@@ -8,7 +8,7 @@ import { ELEMENT_TYPES, type ElementType } from "../model.ts";
 /** INT, EXT, EST, INT./EXT, INT/EXT or I/E, then a dot or a space; any case. */
 const HEADING_PREFIX = /^(?:int\.?\/ext|int|ext|est|i\/e)[. ]/i;
 /** "#1A#" at the end of a heading: letters, digits, dashes and dots. */
-export const SCENE_NUMBER = /\s*(?<!\\)#([\p{L}\p{N}.-]+)#\s*$/u;
+export const SCENE_NUMBER = /(?<!\\)#([\p{L}\p{N}.-]+)#\s*$/u;
 
 export function isHeading(line: string): boolean {
   return HEADING_PREFIX.test(line.trimStart());

@@ -10,7 +10,7 @@
  */
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { readFdx } from "../core/fdx/read.ts";
-import { readFountain } from "../core/fountain/read.ts";
+import { readFountainImport } from "../core/fountain/read.ts";
 import type { ScriptRead } from "../core/import-report.ts";
 import type { Script } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
@@ -345,7 +345,7 @@ export class Projects {
       if (dot < 0 || (format !== "fdx" && format !== "fountain")) {
         throw new Error("Choose a Fountain (.fountain) or Final Draft (.fdx) file.");
       }
-      const read = format === "fdx" ? readFdx(picked.text) : readFountain(picked.text);
+      const read = format === "fdx" ? readFdx(picked.text) : readFountainImport(picked.text);
       const stem = name.slice(0, dot).trim() || UNTITLED;
       return {
         ...read,

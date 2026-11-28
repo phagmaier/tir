@@ -545,6 +545,24 @@ describe("the screen's actions", () => {
       expect(did).toEqual([]);
     });
 
+    it.each([
+      [".A\n".repeat(50_001), "50,000 lines and style ranges"],
+      ["[[Cut]]\n".repeat(5_001), "5,000 omissions"],
+    ])("refuses an over-limit Fountain import before any writes (%#)", async (text, limit) => {
+      const { did, drafts, projects, saver } = screen({
+        picked: { name: "oversize.fountain", text },
+      });
+      const before = { ...drafts };
+      expect(await projects.pickScript()).toBeNull();
+      expect(did).toEqual([
+        expect.stringContaining(
+          `told Tir could not import “oversize.fountain”: The Fountain file exceeds the limit of ${limit}`,
+        ),
+      ]);
+      expect(drafts).toEqual(before);
+      expect(saver.where?.project.folder).toBe("Salt Line");
+    });
+
     it("opens a Final Draft file as a project, preserving the screenplay and reporting the old number", async () => {
       const picked = {
         name: "pump.house.FDX",

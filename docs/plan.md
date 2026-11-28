@@ -9,12 +9,12 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3f10](#task-7-3f10) is done. Next: [7.3g1](#task-7-3g1),
-  bound Fountain import work and report size. The editor review
-  [7.3r2](#task-7-3r2) is also ready. The user wants the
-  [gap follow-ups](#v1-gap-follow-ups) addressed where feasible, one
-  task at a time, and [focused code reviews](#focused-code-reviews) by
-  subsystem. This is not approval to defer the remaining gaps.
+- [7.3g1](#task-7-3g1) is done. Next: [7.3g2](#task-7-3g2), preserve
+  what Fountain can represent. The editor review [7.3r2](#task-7-3r2)
+  is also ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
+  addressed where feasible, one task at a time, and
+  [focused code reviews](#focused-code-reviews) by subsystem. This is
+  not approval to defer the remaining gaps.
 - The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
   is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
   done, and [7.3c](#task-7-3c)'s local work is done.
@@ -585,11 +585,20 @@ mark a documented limit as fixed.
 
 <a id="task-7-3g1"></a>
 
-- [ ] 7.3g1 — Bound Fountain import work and report size
+- [x] 7.3g1 — Bound Fountain import work and report size
   - Done when: small fixtures exercise both sides of parsed-output and
     report limits, including omission-heavy input. Normal imports keep
     accurate counts and locations; an over-limit import explains the
     limit and does not leave a partly imported draft.
+  - Evidence: fixtures exercised both sides of the combined line and
+    style range limit, line and total text limits, and report row and
+    text limits. Isolated WebKitGTK refused a 5,001-note file with a
+    5,000-omission message before asking for a destination or writing
+    to the library. A normal import reported 2 pages, 2 scenes and
+    1 character, with an omission on each expected page. It wrote the
+    draft and Fountain copy; both import sources were unchanged.
+    Focused Vitest (288 tests), Biome, both TypeScript checks and
+    implementation review passed.
 
 <a id="task-7-3g2"></a>
 

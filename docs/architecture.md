@@ -536,6 +536,14 @@ an element keeps its place there: the letters and digits before it on its
 source line, which Fountain's syntax never adds or removes. A paste reads
 with `titlePage: false`, so an opening `Key: value` block is script.
 
+The native picker limits both formats to 8 MiB. Fountain file import also
+limits the cleaned input to 50,000 lines and body style ranges combined,
+1,048,576 UTF-16 code units of line text, and 4,096 per line (counting tabs
+as four). The report can retain up to 5,000 omissions and 262,144 UTF-16
+code units of omission text. The parser refuses an import over any limit
+before asking for a destination; it never truncates the script or report.
+These limits do not apply to Paste or to the writer's round-trip probes.
+
 The writer uses plain Fountain where inference reads an element back
 correctly, a forcing character (`!`, `.`, `>`, `@`) where needed, and
 otherwise appends Tir's type note, such as `[[tir:shot]]`, which other

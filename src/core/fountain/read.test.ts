@@ -2,7 +2,7 @@
 // with worked examples. The example text is original.
 import { describe, expect, it } from "vitest";
 import type { Element } from "../model.ts";
-import { readFountain } from "./read.ts";
+import { readFountain, readFountainImport } from "./read.ts";
 
 const elements = (source: string) => readFountain(source).script.elements;
 const types = (source: string) => elements(source).map((element) => element.type);
@@ -449,6 +449,15 @@ describe("left out: notes, boneyard, sections and synopses", () => {
     ]);
   });
 
+  it("locates a note on a discarded section before the next element, not inside it", () => {
+    const read = readFountain("# Act Two [[for the cut]]\n\nThe light [[keep here]] goes out.");
+    expect(read.leftOut).toEqual([
+      { kind: "note", text: "for the cut", at: 0 },
+      { kind: "section", text: "Act Two", at: 0 },
+      { kind: "note", text: "keep here", at: 0, offset: 9 },
+    ]);
+  });
+
   it("reports something after the last element at the end of the last element", () => {
     expect(readFountain("Rain.\n\nWind.\n\n[[end]]").leftOut).toEqual([
       { kind: "note", text: "end", at: 1, offset: 5 },
@@ -509,5 +518,67 @@ describe("files", () => {
 
   it("reads an empty file as an empty script", () => {
     expect(elements("")).toEqual([]);
+  });
+});
+
+describe("Fountain file import limits", () => {
+  it("accepts 50,000 compact consecutive elements without recursive classification", () => {
+    const source = `${".A\n".repeat(49_999)}.B`;
+    const { elements } = readFountainImport(source).script;
+    expect(elements).toHaveLength(50_000);
+    expect(elements.at(-1)).toEqual({ type: "sceneHeading", text: "B" });
+    expect(() => readFountainImport(`${source}\n.C`)).toThrow(
+      /limit of 50,000 lines and style ranges/,
+    );
+  });
+
+  it("charges retained style ranges as well as lines", () => {
+    const line = "*a* ".repeat(99).trimEnd();
+    const source = Array(500).fill(line).join("\n");
+    const [element] = readFountainImport(source).script.elements;
+    expect(element?.italic).toHaveLength(49_500);
+    expect(element?.italic?.at(-1)).toEqual([98_998, 98_999]);
+    expect(() => readFountainImport(`${source}\nPlain`)).toThrow(
+      /limit of 50,000 lines and style ranges/,
+    );
+  });
+
+  it("bounds script text before layout, including expanded tabs", () => {
+    const line = `${"\t".repeat(1_023)}Rain`;
+    const source = Array(256).fill(line).join("\n");
+    const [element] = readFountainImport(source).script.elements;
+    expect(element?.text.length).toBe(1_048_831);
+    expect(element?.text.slice(4_090, 4_101)).toBe("  Rain\n    ");
+    expect(() => readFountainImport(`${line}!`)).toThrow(/line longer than 4,096/);
+    expect(() => readFountainImport(`${source}\nA`)).toThrow(/limit of 1,048,576/);
+  });
+
+  it("counts both scanned and derived omissions in one budget without losing their locations", () => {
+    const source =
+      `Title: Rain\nTypist: K\n\n${"[[Cut]]\n".repeat(4_996)}` +
+      "# Act One\nEXT. QUAY - DAWN #12#\n\n\nWater rises.";
+    const { script, leftOut } = readFountainImport(source);
+    expect(script.elements).toEqual([
+      { type: "sceneHeading", text: "EXT. QUAY - DAWN" },
+      { type: "action", text: "Water rises." },
+    ]);
+    expect(leftOut).toHaveLength(5_000);
+    expect(leftOut[0]).toEqual({ kind: "titlePageField", text: "Typist", at: null });
+    expect(leftOut[4_996]).toEqual({ kind: "note", text: "Cut", at: 0 });
+    expect(leftOut.slice(-3)).toEqual([
+      { kind: "section", text: "Act One", at: 0 },
+      { kind: "sceneNumber", text: "12", at: 0 },
+      { kind: "layout", text: "extra blank lines", at: 1 },
+    ]);
+    expect(() => readFountainImport(`${source} [[one more]]`)).toThrow(/limit of 5,000 omissions/);
+  });
+
+  it("bounds combined omission text even when the report has few rows", () => {
+    const omitted = "x".repeat(4_096);
+    const source = `[[${omitted}]]\n`.repeat(64);
+    const { leftOut } = readFountainImport(source);
+    expect(leftOut).toHaveLength(64);
+    expect(leftOut.at(-1)).toEqual({ kind: "note", text: omitted, at: null });
+    expect(() => readFountainImport(`${source}/*x*/`)).toThrow(/limit of 262,144/);
   });
 });

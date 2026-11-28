@@ -46,7 +46,7 @@ interface Removed {
    * Letters and digits before it on its line. Fountain's syntax adds and
    * removes none, so they find the same place in the element's text.
    */
-  readonly column?: number;
+  column?: number | undefined;
   /** Where it sat in its element's text, once the element is built. */
   offset?: number;
 }
@@ -80,8 +80,70 @@ export interface ReadOptions {
   readonly titlePage?: boolean;
 }
 
+// The native picker separately limits the source file to 8 MiB. These
+// limits bound what that source can turn into on the interface thread.
+const MAX_RECORDS = 50_000;
+const MAX_TEXT = 1_048_576;
+const MAX_LINE = 4_096;
+const MAX_OMISSIONS = 5_000;
+const MAX_OMISSION_TEXT = 262_144;
+
+class ImportBudget {
+  private recordCount = 0;
+  private textLength = 0;
+  private omissionCount = 0;
+  private omissionLength = 0;
+
+  records(count: number): void {
+    this.recordCount += count;
+    if (this.recordCount > MAX_RECORDS) {
+      throw new Error(
+        "The Fountain file exceeds the limit of 50,000 lines and style ranges combined.",
+      );
+    }
+  }
+
+  line(text: string): void {
+    let length = text.length;
+    for (let i = text.indexOf("\t"); i !== -1; i = text.indexOf("\t", i + 1)) length += 3;
+    if (length > MAX_LINE) {
+      throw new Error("The Fountain file contains a line longer than 4,096 UTF-16 code units.");
+    }
+    this.textLength += length;
+    if (this.textLength > MAX_TEXT) {
+      throw new Error(
+        "The Fountain file exceeds the limit of 1,048,576 UTF-16 code units of line text.",
+      );
+    }
+    this.records(1);
+  }
+
+  omission(text: string): void {
+    if (++this.omissionCount > MAX_OMISSIONS) {
+      throw new Error(
+        "The Fountain file exceeds the limit of 5,000 omissions in the import report.",
+      );
+    }
+    this.omissionLength += text.length;
+    if (this.omissionLength > MAX_OMISSION_TEXT) {
+      throw new Error(
+        "The Fountain file exceeds the limit of 262,144 UTF-16 code units of import report text.",
+      );
+    }
+  }
+}
+
+/** Reads a picked file without letting it produce unbounded script or report records. */
+export function readFountainImport(source: string): ScriptRead {
+  return read(source, {}, new ImportBudget());
+}
+
 export function readFountain(source: string, options: ReadOptions = {}): ScriptRead {
-  const lines = splitLines(source);
+  return read(source, options);
+}
+
+function read(source: string, options: ReadOptions, budget?: ImportBudget): ScriptRead {
+  const lines = splitLines(source, budget);
   const start = lines.findIndex((line) => !isBlank(line));
   let titleEnd = start < 0 ? lines.length : start;
   while (titleEnd < lines.length && !isBlank(lines[titleEnd] as Line)) titleEnd++;
@@ -94,12 +156,12 @@ export function readFountain(source: string, options: ReadOptions = {}): ScriptR
     for (let i = 0; i < start; i++) {
       for (const item of lines[i]?.removed ?? []) leftOut.push(unlocated(item));
     }
-    titlePage = readTitlePage(titleLines, leftOut);
+    titlePage = readTitlePage(titleLines, leftOut, budget);
     body = lines.slice(titleEnd);
   }
 
-  const kept = removeLineSyntax(body);
-  const elements = buildElements(kept);
+  const kept = removeLineSyntax(body, budget);
+  const elements = buildElements(kept, budget);
   collectLeftOut(kept, elements, leftOut);
   return { script: { titlePage, elements }, leftOut };
 }
@@ -114,20 +176,26 @@ function wordChars(text: string): number {
   return count;
 }
 
-/** The offset just after the `count`th letter or digit, or the end of a shorter text. */
-function afterWordChars(text: string, count: number): number {
-  if (count === 0) return 0;
-  let seen = 0;
+/** Locates inline notes in one pass through the letters and digits on their line. */
+function locateNotes(items: readonly Removed[], text: string, start: number): void {
+  let chars: StringIterator<string> | undefined;
   let offset = 0;
-  for (const char of text) {
-    offset += char.length;
-    if (WORD_CHAR.test(char) && ++seen === count) return offset;
+  let seen = 0;
+  for (const item of items) {
+    if (item.column === undefined) continue;
+    if (seen < item.column && offset < text.length) {
+      chars ??= text[Symbol.iterator]();
+      for (const char of chars) {
+        offset += char.length;
+        if (WORD_CHAR.test(char) && ++seen === item.column) break;
+      }
+    }
+    item.offset = start + offset;
   }
-  return text.length;
 }
 
 /** Splits lines and tracks notes as metadata, not as reserved characters in the text. */
-function splitLines(source: string): Line[] {
+function splitLines(source: string, budget?: ImportBudget): Line[] {
   const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const lines: Line[] = [];
   let removed: Removed[] = [];
@@ -136,17 +204,22 @@ function splitLines(source: string): Line[] {
   let segmentStart = 0;
   let removedSyntax = false;
   let leading = true;
+  let column = 0;
+  let noteCanClose = true;
+  let boneyardCanClose = true;
   let i = 0;
   while (i <= text.length) {
     if (i === text.length || text[i] === "\n") {
       cleaned += text.slice(segmentStart, i);
       // An omission alone on a line must not split the surrounding speech.
       if (!removedSyntax || cleaned.trim() || marker !== undefined) {
+        budget?.line(cleaned);
         lines.push({ text: cleaned, marker, removed });
         removed = [];
       }
       marker = undefined;
       cleaned = "";
+      column = 0;
       removedSyntax = false;
       leading = true;
       segmentStart = ++i;
@@ -157,26 +230,29 @@ function splitLines(source: string): Line[] {
       i += i + 1 < text.length && text[i + 1] !== "\n" ? 2 : 1;
       continue;
     }
-    const boneyard = text.startsWith("/*", i);
-    if (boneyard || text.startsWith("[[", i)) {
+    const boneyard = boneyardCanClose && text.startsWith("/*", i);
+    if (boneyard || (noteCanClose && text.startsWith("[[", i))) {
       const end = text.indexOf(boneyard ? "*/" : "]]", i + 2);
       if (end >= 0) {
-        const inside = text.slice(i + 2, end);
-        const type = boneyard ? null : markerType(inside);
-        if (type) marker ??= type;
-        else {
-          const column = wordChars(cleaned) + wordChars(text.slice(segmentStart, i));
-          removed.push({ kind: boneyard ? "boneyard" : "note", text: inside.trim(), column });
-        }
-        removedSyntax = true;
-
         // Remove one space after an opening run of omissions, or before each
         // later omission, so removing the syntax does not leave doubled spaces.
         leading &&= i === segmentStart;
         if (!leading) {
           const trim = i > segmentStart && text[i - 1] === " " ? 1 : 0;
-          cleaned += text.slice(segmentStart, i - trim);
+          const segment = text.slice(segmentStart, i - trim);
+          cleaned += segment;
+          column += wordChars(segment);
         }
+
+        const inside = text.slice(i + 2, end);
+        const type = boneyard ? null : markerType(inside);
+        if (type) marker ??= type;
+        else {
+          const text = inside.trim();
+          budget?.omission(text);
+          removed.push({ kind: boneyard ? "boneyard" : "note", text, column });
+        }
+        removedSyntax = true;
         i = end + 2;
         if (leading && text[i] === " ") {
           i++;
@@ -185,6 +261,10 @@ function splitLines(source: string): Line[] {
         segmentStart = i;
         continue;
       }
+      // No closer anywhere in the remaining input: don't rescan it for
+      // every subsequent literal opener of the same kind.
+      if (boneyard) boneyardCanClose = false;
+      else noteCanClose = false;
     }
     i++;
   }
@@ -249,7 +329,11 @@ function isTitlePage(block: readonly Line[]): boolean {
   return keyed && known;
 }
 
-function readTitlePage(block: readonly Line[], leftOut: LeftOut[]): TitlePage {
+function readTitlePage(
+  block: readonly Line[],
+  leftOut: LeftOut[],
+  budget?: ImportBudget,
+): TitlePage {
   const values = new Map<keyof TitlePage, string[]>();
   const emphasis = new Set<Style>();
   const plain = (value: string) => {
@@ -269,7 +353,9 @@ function readTitlePage(block: readonly Line[], leftOut: LeftOut[]): TitlePage {
     const key = normaliseKey(keyed.key);
     const field = TITLE_FIELDS.get(key);
     if (!field) {
-      leftOut.push({ kind: "titlePageField", text: keyed.key.trim(), at: null });
+      const text = keyed.key.trim();
+      budget?.omission(text);
+      leftOut.push({ kind: "titlePageField", text, at: null });
       current = null;
       continue;
     }
@@ -280,8 +366,11 @@ function readTitlePage(block: readonly Line[], leftOut: LeftOut[]): TitlePage {
     if (value) current.push(plain(value));
   }
   for (const style of STYLES) {
-    if (emphasis.has(style))
-      leftOut.push({ kind: "formatting", text: `title page ${style}`, at: null });
+    if (emphasis.has(style)) {
+      const text = `title page ${style}`;
+      budget?.omission(text);
+      leftOut.push({ kind: "formatting", text, at: null });
+    }
   }
   const text = (field: keyof TitlePage) => (values.get(field) ?? []).join("\n");
   return {
@@ -296,19 +385,30 @@ function readTitlePage(block: readonly Line[], leftOut: LeftOut[]): TitlePage {
 }
 
 /** Removes section and synopsis lines and expands tabs (Fountain: four spaces). */
-function removeLineSyntax(lines: readonly Line[]): Line[] {
+function removeLineSyntax(lines: readonly Line[], budget?: ImportBudget): Line[] {
   const kept: Line[] = [];
   let pending: Removed[] = [];
   for (const line of lines) {
     if (line.marker === undefined && (isSection(line.text) || isSynopsis(line.text))) {
       const t = line.text.trimStart();
       const kind = isSection(t) ? "section" : "synopsis";
-      pending.push(...line.removed, { kind, text: t.replace(/^(#+|=)\s*/, "") });
+      // The line itself is gone; its notes have no inline column on the
+      // next line. Keep them beside it, in report order.
+      for (const item of line.removed) {
+        item.column = undefined;
+        pending.push(item);
+      }
+      const text = t.replace(/^(#+|=)\s*/, "");
+      budget?.omission(text);
+      pending.push({ kind, text });
       continue;
     }
     line.text = line.text.replaceAll("\t", "    ");
-    line.removed = [...pending, ...line.removed];
-    pending = [];
+    if (pending.length > 0) {
+      for (const item of line.removed) pending.push(item);
+      line.removed = pending;
+      pending = [];
+    }
     kept.push(line);
   }
   if (pending.length > 0) kept.push({ text: "", marker: undefined, removed: pending });
@@ -317,8 +417,8 @@ function removeLineSyntax(lines: readonly Line[]): Line[] {
 
 const EXTRA_BLANK_LINES = "extra blank lines";
 
-function buildElements(lines: readonly Line[]): Element[] {
-  const drafts: Draft[] = [];
+function buildElements(lines: readonly Line[], budget?: ImportBudget): Element[] {
+  const elements: Element[] = [];
   let pageBreak = false;
   let paragraph: Line[] = [];
   // Blank lines since the last paragraph; extra ones are reported once.
@@ -326,10 +426,10 @@ function buildElements(lines: readonly Line[]): Element[] {
   let spaced = false;
   const flush = () => {
     if (paragraph.length === 0) return;
-    const made = classify(paragraph);
+    const made = classify(paragraph, budget);
     if (pageBreak && made[0]) made[0].pageBreakBefore = true;
     pageBreak = false;
-    drafts.push(...made);
+    for (const draft of made) elements.push(finish(draft, elements.length, budget));
     paragraph = [];
   };
   lines.forEach((line, i) => {
@@ -338,7 +438,8 @@ function buildElements(lines: readonly Line[]): Element[] {
       pageBreak = true;
       blanks = 0;
     } else if (!isBlank(line)) {
-      if (blanks > 1 && drafts.length > 0 && !spaced) {
+      if (blanks > 1 && elements.length > 0 && !spaced) {
+        budget?.omission(EXTRA_BLANK_LINES);
         line.removed.push({ kind: "layout", text: EXTRA_BLANK_LINES });
         spaced = true;
       }
@@ -354,7 +455,7 @@ function buildElements(lines: readonly Line[]): Element[] {
     }
   });
   flush();
-  return drafts.map((draft, index) => finish(draft, index));
+  return elements;
 }
 
 function continues(next: Line | undefined): boolean {
@@ -362,48 +463,62 @@ function continues(next: Line | undefined): boolean {
 }
 
 /** Classifies one paragraph by its first line, following Fountain's rules. */
-function classify(lines: Line[]): Draft[] {
-  const [first, ...rest] = lines as [Line, ...Line[]];
+function classify(lines: Line[], budget?: ImportBudget): Draft[] {
+  let prefix: Draft[] | undefined;
+  let start = 0;
+  for (; start < lines.length; start++) {
+    const line = lines[start] as Line;
+    const text = line.text.trimStart();
+    let draft: Draft;
+    if (isForcedHeading(text)) {
+      draft = single("sceneHeading", line, heading(text.slice(1)), budget);
+    } else if (text.startsWith(">") && centredText(line.text) === null) {
+      draft = single("transition", line, text.slice(1).trim());
+    } else {
+      break;
+    }
+    if (line.marker) draft.type = line.marker;
+    prefix ??= [];
+    prefix.push(draft);
+  }
+  if (start === lines.length) return prefix ?? [];
+
+  const remaining = start === 0 ? lines : lines.slice(start);
+  const first = remaining[0] as Line;
   const t = first.text.trimStart();
   let made: Draft[];
   if (t.startsWith("!")) {
-    made = [action(lines, first.text.replace("!", ""))];
-  } else if (isForcedHeading(t)) {
-    made = [single("sceneHeading", first, heading(t.slice(1))), ...classifyRest(rest)];
+    made = [action(remaining, first.text.replace("!", ""))];
   } else if (centredText(first.text) !== null) {
     made = [
       {
         type: "action",
         centred: true,
-        lines: lines.map((line) => ({
+        lines: remaining.map((line) => ({
           line,
           text: centredText(line.text) ?? line.text.trim(),
           lyric: false,
         })),
       },
     ];
-  } else if (t.startsWith(">")) {
-    made = [single("transition", first, t.slice(1).trim()), ...classifyRest(rest)];
   } else if (t.startsWith("@")) {
-    made = speech(first, t.slice(1), rest);
+    made = speech(first, t.slice(1), remaining);
   } else if (isLyric(t)) {
-    made = [action(lines)];
-  } else if (rest.length === 0 && isHeading(t)) {
-    made = [single("sceneHeading", first, heading(t))];
-  } else if (rest.length === 0 && isTransition(first.text)) {
+    made = [action(remaining)];
+  } else if (remaining.length === 1 && isHeading(t)) {
+    made = [single("sceneHeading", first, heading(t), budget)];
+  } else if (remaining.length === 1 && isTransition(first.text)) {
     made = [single("transition", first, t.trim())];
-  } else if (rest.length > 0 && isCue(t)) {
-    made = speech(first, t, rest);
+  } else if (remaining.length > 1 && isCue(t)) {
+    made = speech(first, t, remaining);
   } else {
-    made = [action(lines)];
+    made = [action(remaining)];
   }
   const opening = made[0];
   if (opening && first.marker) opening.type = first.marker;
-  return made;
-}
-
-function classifyRest(rest: Line[]): Draft[] {
-  return rest.length > 0 ? classify(rest) : [];
+  if (!prefix) return made;
+  for (const draft of made) prefix.push(draft);
+  return prefix;
 }
 
 /** A scene heading's text, with any scene number set aside. */
@@ -417,9 +532,13 @@ function single(
   type: ElementType,
   line: Line,
   content: string | { text: string; sceneNumber?: string },
+  budget?: ImportBudget,
 ): Draft {
   const { text, sceneNumber } = typeof content === "string" ? { text: content } : content;
-  if (sceneNumber !== undefined) line.removed.push({ kind: "sceneNumber", text: sceneNumber });
+  if (sceneNumber !== undefined) {
+    budget?.omission(sceneNumber);
+    line.removed.push({ kind: "sceneNumber", text: sceneNumber });
+  }
   return { type, lines: [{ line, text, lyric: false }] };
 }
 
@@ -437,11 +556,12 @@ function action(lines: Line[], firstText?: string): Draft {
 }
 
 /** A cue and the parentheticals and dialogue under it. */
-function speech(first: Line, cueText: string, rest: Line[]): Draft[] {
+function speech(first: Line, cueText: string, lines: readonly Line[]): Draft[] {
   const { cue, dual } = splitDual(cueText);
   const made: Draft[] = [{ type: "character", lines: [{ line: first, text: cue, lyric: false }] }];
   if (dual) (made[0] as Draft).dual = true;
-  for (const line of rest) {
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i] as Line;
     const t = line.text.trim();
     const current = made.at(-1) as Draft;
     const entry = { line, text: isLyric(t) ? t.slice(1) : t, lyric: isLyric(t) };
@@ -462,7 +582,7 @@ function speech(first: Line, cueText: string, rest: Line[]): Draft[] {
 }
 
 /** Turns a draft into an element, reading emphasis line by line. */
-function finish(draft: Draft, index: number): Element {
+function finish(draft: Draft, index: number, budget?: ImportBudget): Element {
   let text = "";
   const spans: Record<Style, Span[]> = { bold: [], italic: [], underline: [] };
   draft.lines.forEach(({ line, text: raw, lyric }, i) => {
@@ -473,15 +593,16 @@ function finish(draft: Draft, index: number): Element {
     const offset = text.length;
     line.element = index;
     line.offset = offset;
-    for (const item of line.removed) {
-      if (item.column !== undefined)
-        item.offset = offset + afterWordChars(parsed.text, item.column);
-    }
+    locateNotes(line.removed, parsed.text, offset);
     for (const style of STYLES) {
+      budget?.records(parsed[style].length);
       for (const [start, end] of parsed[style]) spans[style].push([offset + start, offset + end]);
     }
     // Lyrics are set in italics.
-    if (lyric && parsed.text.length > 0) spans.italic.push([offset, offset + parsed.text.length]);
+    if (lyric && parsed.text.length > 0) {
+      budget?.records(1);
+      spans.italic.push([offset, offset + parsed.text.length]);
+    }
     text += parsed.text;
   });
 
@@ -507,7 +628,7 @@ function collectLeftOut(
   let pending: Removed[] = [];
   for (const line of lines) {
     if (line.element === undefined) {
-      pending.push(...line.removed);
+      for (const item of line.removed) pending.push(item);
       continue;
     }
     const start = line.offset ?? 0;
