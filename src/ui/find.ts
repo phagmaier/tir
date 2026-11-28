@@ -6,12 +6,11 @@
  * select a match, and Replace replaces the selected one, or first selects
  * the next.
  *
- * Making a decoration set costs time for every element times every
- * decoration (findings, "Editor"), so a new query makes the set once, and an
- * edit maps it and patches the elements it changed, the only ones searched
- * again.
+ * Paint the other matches as ranges over the text, not thousands of
+ * inline spans that force ProseMirror and WebKit to redraw every paragraph.
+ * The current match stays an inline decoration for scrolling and its ring.
  */
-import type { Node } from "prosemirror-model";
+import { Fragment, type Node } from "prosemirror-model";
 import {
   type Command,
   type EditorState,
@@ -20,7 +19,7 @@ import {
   TextSelection,
   type Transaction,
 } from "prosemirror-state";
-import { Decoration, DecorationSet } from "prosemirror-view";
+import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { type Finder, type FindQuery, finder } from "../core/find.ts";
 import { ELEMENT_FORMATS } from "../core/format.ts";
 import { capitals } from "../core/layout.ts";
@@ -39,8 +38,8 @@ interface Found {
   /** Each element's matches by its node, which any change replaces. */
   readonly spans: WeakMap<Node, readonly Span[]>;
   readonly matches: readonly Match[];
-  /** Every match's highlight. */
-  readonly hits: DecorationSet;
+  /** Fallback highlights on engines without the CSS Custom Highlight API. */
+  readonly hits: DecorationSet | null;
   /** The match the selection covers exactly, as an index into `matches`, or -1. */
   readonly current: number;
   /** The highlights, the current match's included. */
@@ -59,6 +58,11 @@ interface Meta {
 const key = new PluginKey<Found | null>("find");
 const HIT = { class: "find-hit" };
 const CURRENT = { class: "find-current" };
+const HIGHLIGHT = "tir-find-hit";
+const paintsRanges =
+  typeof Highlight !== "undefined" &&
+  typeof StaticRange !== "undefined" &&
+  !!globalThis.CSS?.highlights;
 
 export const find = new Plugin<Found | null>({
   key,
@@ -90,7 +94,55 @@ export const find = new Plugin<Found | null>({
   props: {
     decorations: (state) => key.getState(state)?.decorations ?? null,
   },
+  view: (view) => (paintsRanges ? highlightView(view) : {}),
 });
+
+/** Rebind the ranges when ProseMirror replaces text DOM, even for decoration-only changes. */
+function highlightView(view: EditorView) {
+  const registry = CSS.highlights;
+  const paint = () => {
+    const found = key.getState(view.state);
+    if (!found?.matches.length) {
+      registry.delete(HIGHLIGHT);
+      return;
+    }
+    const highlight = new Highlight();
+    for (let i = 0; i < found.matches.length; i++) {
+      if (i === found.current) continue;
+      const { from, to } = found.matches[i] as Match;
+      const start = view.domAtPos(from, 1);
+      const end = view.domAtPos(to, -1);
+      highlight.add(
+        new StaticRange({
+          startContainer: start.node,
+          startOffset: start.offset,
+          endContainer: end.node,
+          endOffset: end.offset,
+        }),
+      );
+    }
+    registry.set(HIGHLIGHT, highlight);
+  };
+  const observer = new MutationObserver(paint);
+  const update = () => {
+    // Painting the new state uses the new DOM, including any queued mutations.
+    observer.disconnect();
+    paint();
+    if (key.getState(view.state)?.matches.length) {
+      observer.observe(view.dom, { subtree: true, childList: true, characterData: true });
+    }
+  };
+  update();
+  return {
+    update(_view: EditorView, before: EditorState) {
+      if (key.getState(view.state) !== key.getState(before)) update();
+    },
+    destroy() {
+      observer.disconnect();
+      registry.delete(HIGHLIGHT);
+    },
+  };
+}
 
 /** How many matches the query has, and which is selected (-1 for none); null when not finding. */
 export function findStatus(state: EditorState): { count: number; current: number } | null {
@@ -180,15 +232,69 @@ export function replaceAll(text: string): Command {
     const found = key.getState(state);
     if (!found?.matches.length) return false;
     if (dispatch) {
-      const tr = state.tr;
-      // From the end, so the matches before keep their positions.
-      for (let i = found.matches.length - 1; i >= 0; i--) {
-        replace(tr, found.matches[i] as Match, text);
+      const tr = state.tr.setMeta("uiEvent", "replace");
+      // Work backwards across elements so their original positions hold.
+      for (let i = found.matches.length - 1; i >= 0; ) {
+        const match = found.matches[i] as Match;
+        const $match = state.doc.resolve(match.from);
+        const spans = spansOf(found.find, found.spans, $match.parent);
+        if (spans.length === 1) replace(tr, match, text);
+        else {
+          const start = $match.start();
+          const from = (spans[0] as Span)[0];
+          tr.replaceWith(start + from, match.to, replacedContent($match.parent, spans, from, text));
+        }
+        i -= spans.length;
+      }
+      // A paragraph-sized step hides the untouched runs from ProseMirror's
+      // mapping. Map the two text selection endpoints through the actual matches.
+      const { selection } = state;
+      if (selection instanceof TextSelection) {
+        const anchor = replacedPosition(found.matches, selection.anchor, text.length);
+        const head = selection.empty
+          ? anchor
+          : replacedPosition(found.matches, selection.head, text.length);
+        tr.setSelection(TextSelection.create(tr.doc, anchor, head));
       }
       dispatch(ownStep(tr));
     }
     return true;
   };
+}
+
+/** Keep unmodified runs and inherit the marks on each match's first character. */
+function replacedContent(node: Node, spans: readonly Span[], from: number, text: string): Fragment {
+  const content: Node[] = [];
+  let { node: child, offset: start, index: i } = node.childAfter(from);
+  let at = from;
+  const advance = (to: number, keep: boolean) => {
+    while (child && at < to) {
+      const end = Math.min(to, start + child.nodeSize);
+      if (keep) content.push(child.cut(at - start, end - start));
+      at = end;
+      if (at === start + child.nodeSize) {
+        start = at;
+        child = node.maybeChild(++i);
+      }
+    }
+  };
+  for (const [from, to] of spans) {
+    advance(from, true);
+    if (text) content.push(schema.text(text, child?.marks));
+    advance(to, false);
+  }
+  return Fragment.fromArray(content);
+}
+
+/** Like an individual replace step: starts stay put, interiors and ends go to the new end. */
+function replacedPosition(matches: readonly Match[], pos: number, length: number): number {
+  let shift = 0;
+  for (const { from, to } of matches) {
+    if (pos <= from) break;
+    if (pos <= to) return from + shift + length;
+    shift += length - (to - from);
+  }
+  return pos + shift;
 }
 
 /**
@@ -208,19 +314,20 @@ function selectMatch(state: EditorState, { from, to }: Match): Transaction {
 }
 
 /** `find`'s matches throughout `doc`, highlighted. */
-function search(doc: Node, find: Finder): Found {
-  const spans = new WeakMap<Node, readonly Span[]>();
+function search(doc: Node, find: Finder, spans = new WeakMap<Node, readonly Span[]>()): Found {
   const matches: Match[] = [];
   doc.forEach((node, pos) => {
     for (const [start, end] of spansOf(find, spans, node)) {
       matches.push({ from: pos + 1 + start, to: pos + 1 + end });
     }
   });
-  const hits = DecorationSet.create(
-    doc,
-    matches.map(({ from, to }) => Decoration.inline(from, to, HIT)),
-  );
-  return { find, spans, matches, hits, current: -1, decorations: hits };
+  const hits = paintsRanges
+    ? null
+    : DecorationSet.create(
+        doc,
+        matches.map(({ from, to }) => Decoration.inline(from, to, HIT)),
+      );
+  return { find, spans, matches, hits, current: -1, decorations: hits ?? DecorationSet.empty };
 }
 
 /**
@@ -229,6 +336,7 @@ function search(doc: Node, find: Finder): Found {
  */
 function patch(found: Found, tr: Transaction): Found {
   const { doc } = tr;
+  if (!found.hits) return search(doc, found.find, found.spans);
   const positions: number[] = [];
   doc.forEach((_node, pos) => {
     positions.push(pos);
@@ -275,10 +383,11 @@ function withCurrent(found: Found, { doc, selection }: EditorState): Found {
   const match = found.matches[at];
   const current = match && match.from === selection.from && match.to === selection.to ? at : -1;
   if (current === found.current) return found;
+  const hits = found.hits ?? DecorationSet.empty;
   const decorations =
     match && current >= 0
-      ? found.hits.add(doc, [Decoration.inline(match.from, match.to, CURRENT)])
-      : found.hits;
+      ? hits.add(doc, [Decoration.inline(match.from, match.to, CURRENT)])
+      : hits;
   return { ...found, current, decorations };
 }
 

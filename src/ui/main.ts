@@ -133,6 +133,10 @@ const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).ele
       () => titlePage.close(),
       (text) => desk?.toast(text),
       (title, message) => void tell(title, message),
+      (message) =>
+        void invoke("announce_spelling", { message }).catch((error) =>
+          console.error("Tir could not announce the spelling finding:", error),
+        ),
     ),
     findBar(byId("topbar"), (text) => desk?.toast(text)),
     savingPlugin(saver),
@@ -147,7 +151,8 @@ const titlePage = new TitlePageView(
 // After the page position and formatting count, at the top bar's right end:
 // the indicator opens the backup panel.
 let backup: BackupStatus = NOT_CONNECTED;
-const backupPanel = new BackupPanel({
+const topbar = byId("topbar");
+const backupPanel = new BackupPanel(topbar, {
   status: () => backup,
   saved: () => lastSaved.state,
   place: libraryPlace,
@@ -162,6 +167,7 @@ const backupPanel = new BackupPanel({
     return { projects: projects.length, drafts };
   },
   toast: (text) => desk?.toast(text),
+  focusScript,
 });
 // Not while Tir closes: closing has closed the panel.
 const indicator = statusIndicator(byId("bar-right"), (anchor) => {
@@ -187,16 +193,17 @@ const settingsFile = settingsSaver();
 function focusScript(): void {
   if (titlePage.focus()) return;
   // WebKit scrolls to the old selection when focus returns to it.
-  const scroll = scrollY;
+  const x = scrollX;
+  const y = scrollY;
   editor.view.focus();
-  scrollTo(0, scroll);
+  scrollTo(x, y);
 }
 desk = new Desk(
   editor,
   settings,
   settingsFile.save,
   {
-    topbar: byId("topbar"),
+    topbar,
     sidebar: byId("sidebar"),
     footer: byId("side-foot"),
     barLeft: byId("bar-left"),
@@ -205,6 +212,7 @@ desk = new Desk(
     toast: byId("toast"),
   },
   focusScript,
+  () => backupPanel.dismissForFocusMode(),
 );
 
 const draftTrigger = byId("draft") as HTMLButtonElement;

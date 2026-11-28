@@ -30,3 +30,5 @@ percent-encoding = "2"
 soup3 = "0.5"
 # Stops a timed-out Git command and its helpers as a Unix process group.
 libc = "0.2"
+# Emits the native accessibility announcement; already in the build through Tauri.
+gtk = "0.18"

@@ -105,6 +105,35 @@ describe("renaming a character", () => {
     ]);
   });
 
+  it("replaces adjacent and mixed-format matches without moving the selection across them", () => {
+    const script = [
+      action("barbar X", { bold: [[0, 2]], italic: [[2, 5]] }),
+      cue("HALT"),
+      action("Y bar end"),
+    ];
+    const found = run(stateOf([action("|Start"), ...script]), setFindQuery(query("bar")));
+    const { doc } = found;
+    const first = doc.child(0).nodeSize + 1;
+    const last = first + doc.child(1).nodeSize + doc.child(2).nodeSize;
+    // A backwards selection from inside the last match to the boundary
+    // shared by the first two matches.
+    const selected = apply(
+      found,
+      found.tr.setSelection(TextSelection.create(doc, last + 3, first + 3)),
+    );
+    const after = run(selected, replaceAll("bell"));
+    expect(show(after)).toEqual([
+      action("Start"),
+      action("bell{bell X", { bold: [[0, 4]], italic: [[4, 8]] }),
+      cue("HALT"),
+      action("Y bell} end"),
+    ]);
+    expect(after.selection.anchor).toBe(after.selection.to);
+    const undone = press(after, "Ctrl-z").state;
+    expect(fromDocument(undone.doc)).toEqual([action("Start"), ...script]);
+    expect(undone.selection.eq(selected.selection)).toBe(true);
+  });
+
   it("an empty replacement deletes the matches", () => {
     const state = run(stateOf([action("|Very very good.")]), setFindQuery(query("very ")));
     expect(show(run(state, replaceAll(""))).map((el) => el.text)).toEqual(["|good."]);
@@ -201,6 +230,19 @@ describe("next, previous and Replace", () => {
     expect(findStatus(stopped)).toBeNull();
     expect(highlights(stopped)).toEqual([]);
   });
+});
+
+it("highlights and replaces both stored spellings without normalizing other text", () => {
+  const script = [action("|Cafe\u0301. Café! Cafe\u0301? cafe. nai\u0308ve.")];
+  const found = run(stateOf(script), setFindQuery(query("café")));
+  expect(highlights(found)).toEqual(["14–19", "1–6", "8–12"]);
+  expect(show(found)).toEqual([action("{Cafe\u0301}. Café! Cafe\u0301? cafe. nai\u0308ve.")]);
+
+  const once = run(found, replaceMatch("Bistro\u0301"));
+  expect(show(once)).toEqual([action("Bistro\u0301. {Café}! Cafe\u0301? cafe. nai\u0308ve.")]);
+  const all = run(once, replaceAll("Bar"));
+  expect(fromDocument(all.doc)).toEqual([action("Bistro\u0301. Bar! Bar? cafe. nai\u0308ve.")]);
+  expect(show(press(all, "Ctrl-z").state)).toEqual(show(once));
 });
 
 describe("highlights follow edits as a new search finds them", () => {

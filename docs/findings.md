@@ -698,13 +698,20 @@ include the per-task results. Reproduce with
   ProseMirror split a line containing a bold word into three rows.
   Mapping and patching decorations also avoided about 33 ms per
   keystroke spent rebuilding the whole set in the first spike.
-- **Scroll the document and keep the script out of flex and overflow
-  containers.** An overflow scroll container added roughly 3 ms per
+- **Scroll the document and keep the script frame in block flow.** An
+  overflow scroll container added roughly 3 ms per
   keystroke; sizing the editor as a flex item made WebKit lay out every
   line again. The focused contenteditable's native outline and a page
   touch or wheel listener each added about 5 ms per keystroke in the
   original profiling. `content-visibility: auto` on the paragraphs made
   typing slower, not faster.
+- **The editable root can lay out its own paragraphs as a flex column.**
+  This is different from sizing the whole editor as a flex item. With
+  block-flow paragraphs, WebKitGTK spent 17–21 ms in native selection
+  sync alone on the 36-page spike when Backspace removed a page near the
+  start. Moving paragraph restyling after selection sync moved the cost
+  to the later layout pass. Switching the root to a column of non-shrinking
+  paragraphs cut median key-to-layout from 23 to 9 ms on the same draft.
 - **Scale the script with a transform, not CSS `zoom`.** At 110%, CSS
   `zoom` moved lines 22.6 px off the engine's position by page 121 and
   sent thousands of clicks to the wrong line. `transform: scale()` from
@@ -716,6 +723,12 @@ include the per-task results. Reproduce with
   skip a line or lose the column. ProseMirror can reuse the DOM of an
   equal paragraph at another position; recheck the projected paragraph
   styles after update rather than assuming equality implies placement.
+- **At a rendered line end, measure the native selection for scrolling.**
+  An engine break can put the same document offset at the end of one
+  line and the start of the next. In a 931 px Hyprland tile at 200%,
+  End put the native caret at x=1,343 while ProseMirror's
+  `coordsAtPos(head)` measured x=269 on the next line. Its scrolling
+  kept that second position in view and left the caret offscreen.
 - **A tab needs its own span.** With `white-space: pre`, WebKitGTK 2.54
   takes a tab to the next stop measured from the paragraph's content
   edge (eight spaces by default), not the engine's one cell. At
@@ -742,6 +755,17 @@ include the per-task results. Reproduce with
   forced layout, measured under `performance.now()`'s 1 ms resolution.
   Evidence: an AT-SPI event listener and Orca's debug log on the isolated
   trial ([how](architecture.md#desktop-ui-checks)), 2026-11-28.
+- **A WebKitGTK live region is not a spoken spelling cue.** In the
+  isolated WebKitGTK 2.54 / Orca 51.1 trial, the script's polite status
+  acquired “Misspelling: teh. Press F7 for suggestions.” when the caret
+  entered the typo. Orca did not speak that change even with a pause
+  before F7. F7 and the existing active-descendant event still produced
+  the menu and first suggestion. WebKit's
+  [AT-SPI notification switch](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/accessibility/atspi/AXObjectCacheAtspi.cpp)
+  handles active-descendant changes but not live-region changes.
+  [Runic tested the same limit on 2.54.1](https://github.com/Runic-Artifex/runic-sdk/issues/318)
+  and worked around it with the GTK 3 ATK `notification` signal. Tir
+  uses that signal while keeping the finding in the accessibility tree.
 - **The desktop's accessibility bus is dead.** The session lists
   `org.a11y.Bus` (an `at-spi-bus-launcher`), but the socket it names,
   `/run/user/1000/at-spi/bus_0`, is gone, so Tir logs "Couldn't connect
@@ -754,33 +778,58 @@ include the per-task results. Reproduce with
   `busctl --user`, the trial and Orca's log, 2026-11-28.
 - **Test decorations together.** The Stage 1 probe placed find
   highlights, spelling underlines, margin dots and a ghost completion
-  without moving the script's lines. Overlapping inline decorations
-  without `nodeName` share a span, including on a line's last character.
-  Building a full-document decoration set took 51 ms in that probe;
-  map and patch it after edits.
-- **Many highlights cost their drawing, not typing.** On the 120-page
-  spike (2,280 elements, task 5.1), find's query "e" matched 17,040 times
-  and took 561 ms to show: 138 ms to build its decoration set, 151 ms for
-  ProseMirror to redraw the paragraphs and 272 ms of layout. "ma" (1,080
-  matches, replacing "e"'s) took 257 ms, "mara" (600) 75 ms, and removing
-  them 58 ms. Typing's median stayed at 10–11 ms with all 17,040 shown,
-  since edits map the set and patch the elements they change. A spell
-  checker's squiggles meet the same costs.
+  without moving the script's lines. Overlapping inline decorations share a
+  span where their ranges coincide if neither sets `nodeName`; a range
+  split by a mark or another decoration draws its `::after` on each
+  fragment. An empty non-editable widget avoided duplicate breaks but
+  trapped Left at an internal page gap in isolated WebKitGTK (7.3f1).
+  Keep breaks as inline decorations.
+  Building a full-document decoration set took 51 ms in the Stage 1
+  probe; map and patch it after edits.
+- **Thousands of inline highlights force a redraw.** In the Stage 5
+  trial on the 120-page spike (2,280 elements), Find's query "e" matched
+  17,040 times and took 561 ms to show: 138 ms to build its decoration
+  set, 151 ms for ProseMirror to redraw the paragraphs and 272 ms of
+  layout. "ma" (1,080 matches, replacing "e"'s) took 257 ms, "mara"
+  (600) 75 ms, and removing them 58 ms. Typing's median stayed at
+  10–11 ms with all 17,040 shown
+  because the inline highlights were mapped and patched after edits.
 - **Mapping a decoration set costs every step of the transaction.**
   ProseMirror maps each decoration through each step map, so Replace all,
   one step per match, grew with matches times steps: on the spike, ". "
   (2,040 matches) took 977 ms in the app and "the" (6,720) 3.6 s, undo
   alike; in Node, find's highlights took 1,759 ms and the projection's line
   breaks 694 ms of "the"'s, where making either set afresh took 20–120 ms.
-  Since the Stage 5 review both make their sets afresh past 100 steps
+  After the Stage 5 review both sets were made afresh past 100 steps
   (`MANY_STEPS`): 268 ms and 465 ms in the app, undo alike (2026-11-27).
+- **Range paint and batched replacement cut common-query latency.**
+  On an isolated Hyprland/WebKitGTK trial with 16 pages and 1,536
+  matches for "the", median key-to-animation-frame time, with a layout
+  read, was 47 → 22 ms for restoring case-insensitive Find, 58 → 43 ms
+  for replacing every match with "a", and 76 → 54 ms for undo (five
+  trials per action, 7.3f8). WebKitGTK painted the passive ranges on
+  their originating elements (`.script-editor *::highlight(...)`),
+  not with the rule on the editor root alone. The 120-page figures
+  above predate this change.
 - **Test input in WebKitGTK as well as editor state.** ProseMirror
   intercepts Esc before a bubbling window listener can use it. Keep
   composition native and check dead and Compose keys at the window.
   ProseMirror's default copy loses element types; WebKitGTK round-trips
   Tir's custom clipboard type within the app while giving other apps
-  plain text. A middle click delivered the clipboard, not primary
-  selection; see [Known gaps](plan.md#known-gaps) for the open question.
+  plain text.
+- **WebKitGTK exposes PRIMARY in `beforeinput`, not `paste`.** On
+  Hyprland/Wayland with WebKitGTK 2.54.2, a middle release fired `paste`
+  with the regular clipboard text. Letting its native action proceed
+  fired a cancelable `beforeinput` with `inputType: "insertFromPaste"`
+  and PRIMARY text, including Fountain line breaks, in `dataTransfer`.
+  [WebKit's `Editor::paste`](https://github.com/WebKit/WebKit/blob/webkitgtk-2.54.2/Source/WebCore/editing/Editor.cpp#L1655-L1674)
+  dispatches the regular clipboard event before using the passed
+  pasteboard for the native edit.
+- **Capture drag intent at drag start.** In isolated WebKitGTK, a
+  copy-only native drag reported `ctrlKey` at drop without Control held.
+  WebKitGTK also collapsed the selection to the grab point before
+  delivering the drop. Read both the modifier and the source selection
+  at drag start.
 
 ### Typing baseline
 
@@ -798,6 +847,12 @@ main-thread blocked time in the 70 ms after the key.
 | Backspace that removes it | 56–59 ms | 62–64 ms | 63–69 ms |
 | Change a line, `feature` fixture | 15–16 ms | 23–25 ms | 27–29 ms |
 | Type as a save starts or runs | 10–11 ms | 18–21 ms | 12–14 ms |
+
+Task 7.3f7 repeated just the page boundary on the 120-page spike at
+100% zoom (2026-11-28, seven pairs per timing series; other rows above
+were not remeasured). Adding a page took 18 ms layout, 26 ms frame and
+38 ms busy. Backspace removing it took 19 ms layout, 26 ms frame and
+37 ms busy, down from the corresponding row above.
 
 Ordinary typing does not reliably fit a 60 Hz frame. Use paired runs
 on the same machine before attributing a small difference to a change.

@@ -36,8 +36,10 @@ const CHECK = `(async () => {
   const starts = [];
   doc.forEach((_node, pos) => starts.push(pos));
   const cells = (text) => [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)];
-  // What the bars cover, as the editor keeps the caret clear of it.
-  const { top: bar, left: side } = view.someProp("scrollThreshold");
+  // Fixed bars cover part of the viewport when shown.
+  const { focus, sidebarCollapsed } = tirDesk.settings;
+  const bar = focus ? 0 : document.querySelector("#topbar").offsetHeight;
+  const side = focus || sidebarCollapsed ? 0 : document.querySelector("#sidebar").offsetWidth;
   const scroll = [scrollX, scrollY];
   const out = { zoom: Z, focus: tirDesk.settings.focus, pages: 0, lines: 0, empty: 0, marks: 0, characters: 0, offset: null, placed: [], cells: [], clicked: [], shown: [], printed: [] };
 

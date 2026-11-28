@@ -4,7 +4,8 @@
  * the caret, and "{" and "}" the ends of a selection.
  */
 import { AllSelection, type EditorState } from "prosemirror-state";
-import { describe, expect, test } from "vitest";
+import type { EditorView } from "prosemirror-view";
+import { describe, expect, test, vi } from "vitest";
 import {
   type Clipping,
   clippingFromFountain,
@@ -14,7 +15,7 @@ import {
 } from "../core/clipping.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
-import { clippingOf, cut, paste } from "./clipboard.ts";
+import { clipboard, clippingOf, cut, paste } from "./clipboard.ts";
 import {
   action,
   apply,
@@ -432,6 +433,177 @@ describe("the three paths", () => {
     ],
   ])("%s", (_name, before, fountain, after) => {
     expect(pasted(before, clippingFromFountain(fountain))).toEqual(after);
+  });
+});
+
+test("a middle release pastes PRIMARY without stealing a later keyboard paste", () => {
+  const script = [action("Before| after.")];
+  let state = stateOf(script);
+  const view = {
+    editable: true,
+    get state() {
+      return state;
+    },
+    dispatch(tr: Parameters<typeof apply>[1]) {
+      state = apply(state, tr);
+    },
+  } as unknown as EditorView;
+  const handlers = clipboard.props.handleDOMEvents;
+  const mouseup = () => handlers?.mouseup?.call(clipboard, view, { button: 1 } as MouseEvent);
+  const pasteEvent = () =>
+    Object.assign(new Event("paste", { cancelable: true }), {
+      clipboardData: { getData: (type: string) => (type === "text/plain" ? "Regular." : "") },
+    }) as unknown as ClipboardEvent;
+
+  vi.useFakeTimers();
+  try {
+    mouseup();
+    const reported = pasteEvent();
+    expect(handlers?.paste?.call(clipboard, view, reported)).toBe(true);
+    expect(reported.defaultPrevented).toBe(false);
+    const native = Object.assign(new Event("beforeinput", { cancelable: true }), {
+      inputType: "insertFromPaste",
+      dataTransfer: { getData: (type: string) => (type === "text/plain" ? "Primary." : "") },
+    }) as unknown as InputEvent;
+    handlers?.beforeinput?.call(clipboard, view, native);
+    expect(native.defaultPrevented).toBe(true);
+    expect(show(state)).toEqual([action("BeforePrimary.| after.")]);
+    state = press(state, "Ctrl-z").state;
+    expect(show(state)).toEqual(script);
+
+    // A release without a following native paste must not affect the next input.
+    mouseup();
+    vi.runOnlyPendingTimers();
+    handlers?.paste?.call(clipboard, view, pasteEvent());
+    expect(show(state)).toEqual([action("BeforeRegular.| after.")]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe("dropping on a draft", () => {
+  // Stand in for the pointer hit test and browser transfer. The plugin
+  // handles the events and edits a real editor state with undo history.
+  function dragTrial(initial: EditorState) {
+    let state = initial;
+    let target: number | null = null;
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      clearData: () => data.clear(),
+      getData: (type: string) => data.get(type) ?? "",
+      setData: (type: string, value: string) => data.set(type, value),
+    };
+    const dom = new EventTarget();
+    const view = {
+      dom,
+      get state() {
+        return state;
+      },
+      editable: true,
+      focus() {},
+      posAtCoords: () => (target === null ? null : { pos: target, inside: -1 }),
+      dispatch: (tr: Parameters<typeof apply>[1]) => {
+        state = apply(state, tr);
+      },
+    } as unknown as EditorView;
+    function event(type: string, ctrlKey = false): DragEvent {
+      return Object.assign(new Event(type, { cancelable: true }), {
+        dataTransfer,
+        ctrlKey,
+      }) as unknown as DragEvent;
+    }
+    let pluginView = clipboard.spec.view?.(view);
+    const handlers = clipboard.props.handleDOMEvents;
+    return {
+      data,
+      start: (copy = false) => dom.dispatchEvent(event("dragstart", copy)),
+      cancel: () => dom.dispatchEvent(event("dragend")),
+      open: (next: EditorState) => {
+        pluginView?.destroy?.();
+        state = next;
+        pluginView = clipboard.spec.view?.(view);
+      },
+      drop(pos: number | null) {
+        target = pos;
+        // WebKitGTK can send Ctrl on a copy-only drop even when it was not pressed.
+        handlers?.drop?.call(clipboard, view, event("drop", true));
+        return state;
+      },
+    };
+  }
+
+  test("moves whole elements with their types and styles, and undoes the move with its selection", () => {
+    const script = [
+      cue("{MARA"),
+      dialogue("Go.}", { italic: [[0, 2]] }),
+      action("The door shuts."),
+    ];
+    const state = stateOf(script);
+    const trial = dragTrial(state);
+    trial.start();
+    const dropped = trial.drop(state.doc.content.size - 1);
+    expect(show(dropped)).toEqual([
+      action("The door shuts."),
+      cue("MARA"),
+      dialogue("Go.|", { italic: [[0, 2]] }),
+    ]);
+    expect(show(press(dropped, "Ctrl-z").state)).toEqual(script);
+  });
+
+  test("keeps the drop position in retained text when the cut joins two elements", () => {
+    const state = stateOf([action("Rain f{alls."), cue("MARA"), dialogue("Hi} there.")]);
+    const trial = dragTrial(state);
+    trial.start();
+    // Drop after "the" in the existing suffix " there.".
+    expect(show(trial.drop(state.selection.to + 4))).toEqual([
+      action("Rain f thealls."),
+      cue("MARA"),
+      dialogue("Hi|re."),
+    ]);
+  });
+
+  test("holding Ctrl when starting the drag copies without removing the source", () => {
+    const state = stateOf([action("A {red} door."), cue("MA")]);
+    const trial = dragTrial(state);
+    trial.start(true);
+    expect(show(trial.drop(state.doc.content.size - 1))).toEqual([
+      action("A red door."),
+      cue("MAred|"),
+    ]);
+  });
+
+  test("keeps the source if the target is the selection itself or there is no target", () => {
+    const script = [action("A {red} door.")];
+    const state = stateOf(script);
+    for (const pos of [state.selection.from + 1, null]) {
+      const trial = dragTrial(state);
+      trial.start();
+      expect(show(trial.drop(pos))).toEqual(script);
+    }
+  });
+
+  test("a drag from a draft that was closed cannot edit the newly opened draft", () => {
+    const trial = dragTrial(stateOf([action("A {red} door.")]));
+    trial.start();
+    const opened = stateOf([action("|The other door.")]);
+    trial.open(opened);
+    expect(show(trial.drop(1))).toEqual([action("|The other door.")]);
+  });
+
+  test("inserts external Fountain at the pointer instead of replacing the selection or using HTML", () => {
+    const state = stateOf([action("A {red} door."), action("")]);
+    const trial = dragTrial(state);
+    trial.start();
+    trial.cancel();
+    trial.data.set("text/html", "<p>Wrong text</p>");
+    trial.data.set("text/plain", "INT. HALL - NIGHT\n\nMARA\n(quietly)\nGo.");
+    expect(show(trial.drop(state.doc.content.size - 1))).toEqual([
+      action("A red door."),
+      heading("INT. HALL - NIGHT"),
+      cue("MARA"),
+      paren("(quietly)"),
+      dialogue("Go.|"),
+    ]);
   });
 });
 

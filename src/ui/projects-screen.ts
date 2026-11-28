@@ -152,7 +152,7 @@ export class ProjectsScreen {
   private generation = 0;
   private confirmation = 0;
   /** The writing window's scroll, kept for the return. */
-  private scroll = 0;
+  private scroll = { x: 0, y: 0 };
   /** Where the library is, once asked. */
   private place: string | null = null;
   private menuButton: HTMLElement | null = null;
@@ -208,7 +208,7 @@ export class ProjectsScreen {
   async show(state: SaveState, problem: string | null): Promise<void> {
     if (this.shownNow) return;
     this.shownNow = true;
-    this.scroll = scrollY;
+    this.scroll = { x: scrollX, y: scrollY };
     this.indicator.saved(state, problem);
     // No rows until the library is listed afresh: the last showing's would
     // open, or go back to, the wrong project.
@@ -238,7 +238,7 @@ export class ProjectsScreen {
     this.root.hidden = true;
     document.documentElement.classList.remove("projects-shown");
     focus?.();
-    scrollTo(0, this.scroll);
+    scrollTo(this.scroll.x, this.scroll.y);
   }
 
   /** The saved state changed while the screen shows. */

@@ -136,6 +136,7 @@ export class Desk {
   private readonly zoomShown = document.createTextNode("");
   private readonly toggle: HTMLButtonElement;
   private readonly focusScript: () => void;
+  private readonly onEnterFocus: () => void;
   private toastTimer = 0;
   /** Whether the toast has told the writer of F6 and Esc in a bar. */
   private toldKeys = false;
@@ -147,11 +148,13 @@ export class Desk {
     save: (settings: Settings) => void,
     parts: DeskParts,
     focusScript: () => void,
+    onEnterFocus: () => void,
   ) {
     this.editor = editor;
     this.save = save;
     this.parts = parts;
     this.focusScript = focusScript;
+    this.onEnterFocus = onEnterFocus;
     this.shown = settings;
 
     this.paper = button(editor, "paper", "", "Switch the page between dark and white paper");
@@ -283,6 +286,7 @@ export class Desk {
       this.paper.innerHTML = `${svg(icon, 14)}<span>${name}</span>`;
     }
     if (next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed) {
+      if (next.focus && was && !was.focus) this.onEnterFocus();
       // The bars' space comes and goes above the script and beside it. The
       // page centres in the space left, and the script stays where it was
       // in the window, as far as the document's top allows.

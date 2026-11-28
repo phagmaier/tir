@@ -14,6 +14,7 @@
  * copying takes; a paste puts it back where the selection was. Each is an
  * undo step of its own. Backspace, Delete and typing over a selection across
  * elements remove what Cut removes, as typing does.
+ * A drop within the draft uses these same edits in a single transaction.
  */
 import type { Fragment, Node } from "prosemirror-model";
 import {
@@ -78,10 +79,9 @@ interface Reach {
   readonly middle: readonly Node[];
 }
 
-function reach(state: EditorState): Reach | null {
-  const { doc } = state;
-  const $from = doc.resolve(state.selection.from);
-  const $to = doc.resolve(state.selection.to);
+function reach({ doc, selection }: Pick<EditorState, "doc" | "selection">): Reach | null {
+  const $from = doc.resolve(selection.from);
+  const $to = doc.resolve(selection.to);
   // Select all reaches from before the first element to after the last.
   const firstIndex = $from.index(0);
   const lastIndex = $to.depth === 0 ? $to.index(0) - 1 : $to.index(0);
@@ -267,26 +267,34 @@ function replaceElements(tr: Transaction, start: number, end: number, nodes: rea
   tr.replaceWith(from, to, nodes.slice(same, nodes.length - kept));
 }
 
+/** Inserts over the transaction's current selection, including after a cut. */
+function insertClipping(tr: Transaction, clipping: Clipping): boolean {
+  const [only] = clipping.elements;
+  const r = reach(tr);
+  if (!only || !r) return false;
+  if (isText(clipping)) {
+    // Text goes in as typing does, keeping its own styles.
+    const { from, to } = tr.selection;
+    const start = tr.steps.length;
+    tr.replaceWith(from, to, toNode(only).content);
+    const after = tr.mapping.maps[start]?.map(to, 1) ?? to;
+    tr.setSelection(Selection.near(tr.doc.resolve(after), -1));
+  } else {
+    const { nodes, caret } = placeElements(r, clipping);
+    replaceElements(tr, r.start, r.end, nodes);
+    let pos = r.start + 1 + caret[1];
+    for (let i = 0; i < caret[0]; i++) pos += (nodes[i] as Node).nodeSize;
+    tr.setSelection(TextSelection.create(tr.doc, pos));
+  }
+  return true;
+}
+
 /** Pastes `clipping` over the selection, as one undo step. */
 export function paste(clipping: Clipping): Command {
   return (state, dispatch) => {
-    const [only] = clipping.elements;
-    const r = reach(state);
-    if (!only || !r) return false;
-    if (!dispatch) return true;
+    if (!dispatch) return clipping.elements.length > 0 && reach(state) !== null;
     const tr = state.tr;
-    if (isText(clipping)) {
-      // Text goes in as typing does, keeping its own styles.
-      const { from, to } = state.selection;
-      tr.replaceWith(from, to, toNode(only).content);
-      tr.setSelection(Selection.near(tr.doc.resolve(tr.mapping.map(to, 1)), -1));
-    } else {
-      const { nodes, caret } = placeElements(r, clipping);
-      replaceElements(tr, r.start, r.end, nodes);
-      let pos = r.start + 1 + caret[1];
-      for (let i = 0; i < caret[0]; i++) pos += (nodes[i] as Node).nodeSize;
-      tr.setSelection(TextSelection.create(tr.doc, pos));
-    }
+    if (!insertClipping(tr, clipping)) return false;
     dispatch(ownStep(tr.scrollIntoView().setMeta("uiEvent", "paste")));
     return true;
   };
@@ -326,14 +334,19 @@ function removeAcross(tr: Transaction, r: Reach): void {
   tr.setSelection(Selection.near(tr.doc.resolve(caret), 1));
 }
 
+/** Removes the part of the selection that becomes the clipping. */
+function removeClipping(tr: Transaction, r: Reach): void {
+  if (r.within) tr.delete(r.start + 1 + r.from, r.start + 1 + r.to);
+  else removeAcross(tr, r);
+}
+
 /** Removes what copying the selection takes (`removeAcross`), as one undo step. */
 export const cut: Command = (state, dispatch) => {
   const r = state.selection.empty ? null : reach(state);
   if (!r || !coversText(r)) return false;
   if (!dispatch) return true;
   const tr = state.tr;
-  if (r.within) tr.delete(r.start + 1 + r.from, r.start + 1 + r.to);
-  else removeAcross(tr, r);
+  removeClipping(tr, r);
   dispatch(ownStep(tr.scrollIntoView().setMeta("uiEvent", "cut")));
   return true;
 };
@@ -389,6 +402,50 @@ export function typeAcross(state: EditorState, text: string): Transaction | null
   return clearAcross(state)?.insertText(text) ?? null;
 }
 
+interface DraftDrag {
+  readonly selection: Selection;
+  readonly clipping: Clipping;
+  readonly copy: boolean;
+}
+
+const draftDrags = new WeakMap<EditorView, DraftDrag>();
+const middleReleases = new WeakMap<EditorView, MouseEvent>();
+
+/** Builds the whole drop before dispatching; no insertion means no cut. */
+function dropAt(
+  state: EditorState,
+  pos: number,
+  clipping: Clipping,
+  source?: Selection,
+): Transaction | null {
+  const tr = state.tr;
+  if (source) {
+    const r = reach({ doc: state.doc, selection: source });
+    if (!r) return null;
+    const from = !r.within && r.firstCover === "whole" ? r.start : source.from;
+    const to = !r.within && r.lastCover === "whole" ? r.end : source.to;
+    if (pos >= from && pos <= to) return null;
+    removeClipping(tr, r);
+    // The cut may replace whole nodes even where it keeps their text.
+    // A target in the retained prefix keeps its offset from the start
+    // of the draft; one in the retained suffix keeps it from the end.
+    if (pos > to) pos += tr.doc.content.size - state.doc.content.size;
+  }
+  const before = tr.doc;
+  tr.setSelection(Selection.near(before.resolve(pos)));
+  if (!insertClipping(tr, clipping) || tr.doc.eq(before) || (source && tr.doc.eq(state.doc))) {
+    return null;
+  }
+  return ownStep(tr.scrollIntoView().setMeta("uiEvent", "drop"));
+}
+
+/** Advertises the same clipping and Fountain text on the clipboard and on a drag. */
+function writeTransfer(data: DataTransfer, clipping: Clipping): void {
+  data.clearData();
+  data.setData("text/plain", clippingToFountain(clipping));
+  data.setData(CLIPPING_TYPE, writeClipping(clipping));
+}
+
 /** Puts the selection on the clipboard, and with `cutting` removes it. */
 function put(view: EditorView, event: ClipboardEvent, cutting: boolean): boolean {
   const data = event.clipboardData;
@@ -396,15 +453,13 @@ function put(view: EditorView, event: ClipboardEvent, cutting: boolean): boolean
   event.preventDefault();
   const clipping = clippingOf(view.state);
   if (!clipping) return true;
-  data.clearData();
-  data.setData("text/plain", clippingToFountain(clipping));
-  data.setData(CLIPPING_TYPE, writeClipping(clipping));
+  writeTransfer(data, clipping);
   if (cutting) cut(view.state, view.dispatch);
   return true;
 }
 
 /**
- * The editor's copy, cut and paste, in place of ProseMirror's own, and
+ * The editor's clipboard and drag/drop, in place of ProseMirror's own, and
  * typing over a selection across elements (`typeAcross`), which ProseMirror
  * hands to `handleTextInput` from its own key handling. A composed
  * character (a dead key, the Compose key) starts with a key WebKit reports
@@ -412,6 +467,43 @@ function put(view: EditorView, event: ClipboardEvent, cutting: boolean): boolean
  * key clears the selection first, as typing would.
  */
 export const clipboard = new Plugin({
+  view(view) {
+    // Let ProseMirror end its pointer selection gesture first. Otherwise
+    // the mouseup after a drop can reset the selection to the drag start.
+    function start(event: DragEvent) {
+      if (event.defaultPrevented) return;
+      draftDrags.delete(view);
+      const data = event.dataTransfer;
+      const clipping = data && clippingOf(view.state);
+      if (!data || !clipping) {
+        event.preventDefault();
+        return;
+      }
+      // WebKitGTK can report Ctrl at drop just because the transfer is copy-only.
+      const drag = { selection: view.state.selection, clipping, copy: event.ctrlKey };
+      draftDrags.set(view, drag);
+      // The source node may be detached by a redraw before dragend.
+      event.target?.addEventListener(
+        "dragend",
+        () => {
+          if (draftDrags.get(view) === drag) draftDrags.delete(view);
+        },
+        { once: true },
+      );
+      writeTransfer(data, clipping);
+      // Only Tir may remove the source, after it can insert at the drop.
+      // The native transfer itself must never delete editable text.
+      data.effectAllowed = "copy";
+    }
+    view.dom.addEventListener("dragstart", start);
+    return {
+      destroy() {
+        view.dom.removeEventListener("dragstart", start);
+        // Opening another draft also recreates the plugin view. Keep a
+        // pending drag until dragend so that draft can reject the drop.
+      },
+    };
+  },
   props: {
     handleTextInput(view, from, to, text) {
       const { selection } = view.state;
@@ -430,7 +522,20 @@ export const clipboard = new Plugin({
     handleDOMEvents: {
       copy: (view, event) => put(view, event, false),
       cut: (view, event) => put(view, event, true),
+      mouseup(view, event) {
+        if (event.button !== 1) return false;
+        middleReleases.set(view, event);
+        // WebKit's middle-button paste is the default action of this release.
+        // Forget the release even when that action does not send a paste event.
+        setTimeout(() => {
+          if (middleReleases.get(view) === event) middleReleases.delete(view);
+        }, 0);
+        return false;
+      },
       paste(view, event) {
+        // WebKitGTK reports the regular clipboard here even for a middle click.
+        // Skip ProseMirror without canceling WebKit's paste from PRIMARY.
+        if (middleReleases.has(view)) return true;
         // During a composition the browser pastes natively, as ProseMirror leaves it.
         const data = event.clipboardData;
         if (view.composing || !data) return false;
@@ -439,6 +544,36 @@ export const clipboard = new Plugin({
           readClipping(data.getData(CLIPPING_TYPE)) ??
           clippingFromFountain(data.getData("text/plain"));
         paste(clipping)(view.state, view.dispatch);
+        return true;
+      },
+      beforeinput(view, event) {
+        if (event.inputType !== "insertFromPaste" || !middleReleases.delete(view)) return false;
+        if (!view.editable || view.composing || event.isComposing || !event.cancelable)
+          return false;
+        const data = event.dataTransfer;
+        if (!data) return false;
+        // This transfer comes from the selection WebKit is about to insert.
+        event.preventDefault();
+        paste(clippingFromFountain(data.getData("text/plain")))(view.state, view.dispatch);
+        return true;
+      },
+      drop(view, event) {
+        event.preventDefault();
+        const drag = draftDrags.get(view);
+        draftDrags.delete(view);
+        const data = event.dataTransfer;
+        const { state } = view;
+        if (!data || !view.editable || view.composing) return true;
+        // A drag started in a draft that changed or was closed is stale.
+        if (drag && drag.selection.$from.doc !== state.doc) return true;
+        const target = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        if (!target) return true;
+        const clipping = drag?.clipping ?? clippingFromFountain(data.getData("text/plain"));
+        const tr = dropAt(state, target.pos, clipping, drag?.copy ? undefined : drag?.selection);
+        if (tr) {
+          view.focus();
+          view.dispatch(tr);
+        }
         return true;
       },
     },

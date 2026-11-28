@@ -48,12 +48,17 @@ describe("line breaks", () => {
     expect(drawn(projection)).toEqual([]);
   });
 
-  it("keeps a combining accent with its letter", () => {
-    // A word of 70 "é"s, each an e and a combining acute (two code units),
-    // breaks after 61 of them, so the second line starts at code unit 122.
-    const text = "e\u0301".repeat(70);
-    const projection = new Projection(toDocument([{ type: "action", text }]));
-    expect(drawn(projection)).toEqual([[1 + 120, 1 + 122, { class: "line-end" }]]);
+  it.each([
+    ["BMP", "\u0301", 121, 122],
+    ["supplementary", "\u{1e944}", 181, 183],
+  ])("anchors the break on the final %s accent", (_name, accent, from, to) => {
+    // The line holds 61 letters. Bold ends between the last letter and
+    // its accent, which may be encoded as one or two code units.
+    const text = `e${accent}`.repeat(70);
+    const projection = new Projection(
+      toDocument([{ type: "action", text, bold: [[from - 1, from]] }]),
+    );
+    expect(drawn(projection)).toEqual([[1 + from, 1 + to, { class: "line-end" }]]);
   });
 
   it("indents a centred line that starts elsewhere than the first", () => {

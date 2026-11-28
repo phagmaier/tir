@@ -9,17 +9,18 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- Next, for the user: read [Known gaps](#known-gaps) and say whether you
-  agree to deferring each, including the Final Draft checks of
-  [7.3a](#task-7-3a) and [7.3c](#task-7-3c). Agreement closes the
-  [V1 review](#task-7-3); a disagreement becomes a follow-up task. Then
-  run the [user writing check](#task-7-4).
+- [7.3f10](#task-7-3f10) is done. Next: [7.3g1](#task-7-3g1),
+  bound Fountain import work and report size. The editor review
+  [7.3r2](#task-7-3r2) is also ready. The user wants the
+  [gap follow-ups](#v1-gap-follow-ups) addressed where feasible, one
+  task at a time, and [focused code reviews](#focused-code-reviews) by
+  subsystem. This is not approval to defer the remaining gaps.
 - The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
   is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
   done, and [7.3c](#task-7-3c)'s local work is done.
-- Not tested in Final Draft: the user has no copy and deferred 7.3a and
-  7.3c's [Final Draft check](#final-draft-evidence) (2026-11-28). Both
-  are under Known gaps.
+- The two [Final Draft checks](#final-draft-evidence) still need access to
+  Final Draft. Their existing V1 deferral stands. The
+  [user writing check](#task-7-4) remains gated on [7.3](#task-7-3).
 
 ## How to work this plan
 
@@ -76,11 +77,12 @@ V1 is done when [7.4](#task-7-4) passes.
 <a id="task-7-3"></a>
 
 - [ ] 7.3 — Review: V1
-  - Status: verification pending (user agreement to the Known gaps
-    deferrals)
-  - Depends on: [7.2](history.md#task-7-2), 7.3b, 7.3d and 7.3e. The
-    user deferred the Final Draft checks of 7.3a and 7.3c (Known gaps).
-    None of the follow-ups waits for this review to close.
+  - Status: verification pending (gap follow-ups and focused code reviews)
+  - Depends on: [7.2](history.md#task-7-2), 7.3b, 7.3d, 7.3e, the
+    [gap follow-ups](#v1-gap-follow-ups), and the
+    [focused code reviews](#focused-code-reviews). None of that work
+    waits for this review to close. The user's existing V1 deferral of
+    the Final Draft checks in 7.3a and 7.3c still applies.
   - Scope: the whole repository.
   - Check:
     - Trace every item in the brief's "V1 must have" list to working,
@@ -92,9 +94,9 @@ V1 is done when [7.4](#task-7-4) passes.
       exporting.
     - Documents describe the present: architecture.md matches the code,
       and findings.md and Known gaps are current.
-  - Done when: 7.3b, 7.3d and 7.3e are verified, the Final Draft checks
-    and remaining findings have explicit deferrals under Known gaps with
-    the user's agreement, and `mise run check` passes on the resulting V1.
+  - Done when: each follow-up and focused review has evidence, remaining
+    gaps or unavailable checks have an explicit user-agreed disposition
+    under Known gaps, and `mise run check` passes on the resulting V1.
   - Scope reviewed: `920cc30c096e5567f72ee9a2b328a951937ec0ca` plus
     uncommitted changes, using the adopted review method and independent
     product and data-safety reviews. V1 trace:
@@ -197,8 +199,7 @@ V1 is done when [7.4](#task-7-4) passes.
     Known gaps holds the deferrals below, including the Final Draft
     checks. `mise run check` passed (Biome, both TypeScript checks, 791
     Vitest tests, rustfmt, clippy, 100 Rust tests). No new findings to
-    fix. Not done: the user's agreement to the deferrals, which closes
-    this review.
+    fix. At that pass, 7.3 stayed open for the user's deferral decision.
 
 <a id="task-7-3a"></a>
 
@@ -404,6 +405,428 @@ V1 is done when [7.4](#task-7-4) passes.
     and "Spelling", "List with 2 items", "Sago", "SA" for F7 and Down.
     Limits: Orca only, read from its log rather than heard.
 
+### V1 gap follow-ups
+
+Take one ready task per handoff. After 7.3f1 and 7.3f2, the remaining
+tasks are grouped by subsystem, not a serial dependency chain.
+Use original fixtures and isolated native trials for local verification.
+Preserve the [design rules](architecture.md#design-rules) and settled
+choices in the brief. Where a task calls for a feasibility check,
+record what the supported environment can actually do. If the remedy
+requires a product decision or external access, leave the affected
+outcome open and state the exact decision or evidence needed; do not
+mark a documented limit as fixed.
+
+#### Editor and writing
+
+<a id="task-7-3f1"></a>
+
+- [x] 7.3f1 — Keep graphemes on one editor row
+  - Do: Align line-end projection with grapheme boundaries even when
+    emphasis or a Find highlight ends inside a combining sequence.
+  - Done when: a decomposed accent at a line end gets no extra row with
+    either decoration, and the editor still agrees with the layout engine
+    at the next line and page boundary. Check in isolated WebKitGTK.
+  - Evidence: isolated WebKitGTK at 100% reproduced the extra 16 px
+    row and a duplicated internal page gap. After the fix, the base and
+    accent shared a row under both bold and a real Find query, and all
+    112 line starts matched the engine in the four-page fixture.
+    `mise run editor-placement` on that fixture found no cell or click
+    misses. Arrow keys crossed the internal page gap. Focused Vitest
+    (93 tests), Biome, TypeScript and implementation review passed.
+
+<a id="task-7-3f2"></a>
+
+- [x] 7.3f2 — Close the backup panel when focus mode hides its controls
+  - Done when: entering focus mode with the panel open, or letting the
+    revealed bar fade with it open, dismisses it without stranding focus;
+    opening the panel and closing it with Esc still work in a native trial.
+  - Evidence: isolated WebKitGTK reproduced the orphaned panel and
+    trapped focus before the fix. Afterward, Ctrl+Shift+F dismissed it
+    and focused the script or title page. F6, Shift+F6 and a click on
+    bare canvas dismissed it as the revealed bar faded; focus went to
+    the expected destination. Pointer and keyboard opening, Esc back
+    to the indicator, and the separate connect dialog's Esc passed.
+    Focused Vitest (18 tests), Biome, TypeScript and implementation
+    review passed.
+
+<a id="task-7-3f3"></a>
+
+- [x] 7.3f3 — Match canonically equivalent text in Find
+  - Do: Map matches back to the stored text without removing accents or
+    normalizing the rest of the draft.
+  - Done when: composed and decomposed queries find either spelling,
+    and Find, Replace and Replace all use the right ranges on mixed
+    text. Include a native highlight and replacement check.
+  - Evidence: in isolated WebKitGTK, both query spellings visibly
+    highlighted the same three mixed-spelling matches, not the
+    unaccented text. Replace selected the next match; Replace all
+    changed the two remaining matches and one Ctrl+Z restored both.
+    The replacement and unrelated text retained their stored spelling.
+    Focused Vitest (56 tests), Biome, both TypeScript checks and
+    implementation review passed.
+
+<a id="task-7-3f4"></a>
+
+- [x] 7.3f4 — Give drag and drop the editor's copy and paste rules
+  - Done when: dragging within a draft preserves the element boundaries
+    and types that Cut and Paste would, leaves the source intact if the
+    drop fails, and undoes in one step. External drops use Paste's
+    Fountain rules. Verify both paths with a real pointer.
+  - Evidence: in isolated WebKitGTK on Wayland, a pointer drag moved
+    whole Character and Dialogue elements with their types and boundaries
+    intact. A self-drop left the draft unchanged; one Ctrl+Z restored the
+    moved text and caret to the source. A real drop from a separate GTK
+    window read plain text as Fountain and undid in one step. Focused
+    Vitest (211 tests), Biome, TypeScript and implementation review passed.
+
+<a id="task-7-3f5"></a>
+
+- [x] 7.3f5 — Respect Linux primary-selection paste
+  - Done when: middle-click pastes the primary selection, not the regular
+    clipboard, and Ctrl+V still uses the regular clipboard. Prove it with
+    different text in each selection on the supported Wayland desktop.
+    If WebKitGTK cannot expose the selection, document the exact boundary
+    before proposing a wider native clipboard integration.
+  - Evidence: in isolated Hyprland/Wayland with WebKitGTK 2.54.2,
+    middle-click inserted PRIMARY's multiline Fountain at the pointer
+    as a scene heading, character and dialogue. One Ctrl+Z restored the
+    draft. With both selections still holding different text, Ctrl+V
+    inserted only the regular clipboard text. See
+    [WebKitGTK's event boundary](findings.md#editor). Focused Vitest
+    (224 tests), Biome, TypeScript and implementation review passed.
+
+<a id="task-7-3f6"></a>
+
+- [x] 7.3f6 — Cover the checking tools at the desktop surface
+  - Done when: an automated isolated desktop check exercises a Find match,
+    an F8 formatting result, and spell-check refresh after editing plus
+    F7 menu selection. Cover a view or scheduling failure the existing
+    command tests cannot see. Keep the check scoped to these three tools.
+  - Evidence: [`mise run editor-checking`](architecture.md#desktop-ui-checks)
+    passed on isolated Hyprland/WebKitGTK. Find showed two matches and
+    scrolled the second into view; Escape kept the native selection.
+    F8 moved the caret to the cue with no dialogue and activated its
+    margin mark. The spell worker drew a squiggle after typing, before F7
+    could force a check; F7 selected the typo and Enter corrected it.
+    Focused Biome, TypeScript and implementation review passed.
+
+<a id="task-7-3f7"></a>
+
+- [x] 7.3f7 — Reduce the typing pause when a page disappears
+  - Done when: a focused reproduction crossing the page-removal boundary
+    measures the pause, the fix reduces it against that baseline, and
+    selection, page position and undo remain correct. Check the actual
+    editor and keep the [typing baseline](findings.md#typing-baseline) current.
+  - Evidence: isolated WebKitGTK/Hyprland at 100% zoom, 36 pages: median
+    Backspace layout 23 → 9 ms. On the 120-page spike,
+    `mise run editor-timing --page-boundary --pairs 7` measured 19 ms
+    layout, 26 ms frame and 37 ms busy, down from the recorded
+    [baseline](findings.md#typing-baseline). The native caret stayed in
+    view and the page indicator, sheet placement and undo/redo passed.
+    `editor-placement --fixture every --zoom 1` found no misses.
+    Focused Biome, TypeScript, projection and command tests (155), and
+    implementation review passed.
+
+<a id="task-7-3f8"></a>
+
+- [x] 7.3f8 — Keep common Find and Replace all queries responsive
+  - Done when: a scaled draft with a very common match shows lower
+    interface-thread latency, and counts, replacements, formatting and
+    one-step undo remain correct. Depends on [7.3f3](#task-7-3f3).
+  - Evidence: in isolated Hyprland/WebKitGTK on a 16-page draft with
+    1,536 matches, Find, Replace all and Undo all took less
+    [time to frame](findings.md#editor). The native trial checked the
+    count, current and passive highlights, formatting and one Ctrl+Z
+    restoring the matches. `mise run editor-checking` verified Find
+    navigation and Escape with F8 and F7 still working. Focused Vitest
+    (279 tests), TypeScript, Biome and implementation review passed.
+
+<a id="task-7-3f9"></a>
+
+- [x] 7.3f9 — Keep the writing position visible in narrow tiles
+  - Done when: typing and moving the caret at high zoom in an isolated
+    narrow Hyprland tile keep the writing position visible, without
+    rewrapping the script or silently changing zoom. If the page is wider
+    than the tile, retain access to all of it by horizontal scrolling.
+  - Evidence: isolated 931 px Hyprland/WebKitGTK tile at 200%. At a
+    rendered line end, End left the native caret at x=1,343 before the
+    fix and x=929 after it. Home, Right across the break, Shift+End,
+    typing and Go to page kept the caret visible. F6/Esc and Projects/Esc
+    restored both axes. The native horizontal scrollbar reached both
+    paper edges without moving the caret or changing zoom. Zoom kept the
+    engine breaks; `editor-placement --fixture every --zoom 1` found no
+    misses. Focused Biome, TypeScript, 161 tests and implementation
+    review passed.
+
+<a id="task-7-3f10"></a>
+
+- [x] 7.3f10 — Expose inline spelling findings to a screen reader
+  - Done when: a writer can discover a misspelling from the script and
+    reach its correction without a pointer. Verify with audible output
+    and the accessibility tree in an isolated Orca session; distinguish
+    actual speech, logs and any untested reader in the evidence.
+  - Decision: the user approved the native accessibility exception to
+    [design rule 3](architecture.md#design-rules). Spelling and caret
+    logic stay in TypeScript; GTK forwards the announcement.
+  - Evidence: isolated WebKitGTK 2.54 and Orca 51.1. The AT-SPI tree
+    showed the finding beside the focused Script entry. Entering `teh`
+    emitted one polite announcement; moving twice within it did not
+    repeat it. F7 exposed `the` as the selected spelling; Enter replaced
+    the word and returned to the Script entry. Orca logged the exact
+    cue and suggestion. Speech Dispatcher played the cue through
+    eSpeak NG to PipeWire; the playback log reached the final word and
+    the recording contained non-silent output during playback. No human
+    listening check or other screen reader was tested.
+    `editor-checking`, focused Biome, TypeScript, 11 spelling tests,
+    Rust format, the native build, and implementation review passed.
+
+#### Formats and export
+
+<a id="task-7-3g1"></a>
+
+- [ ] 7.3g1 — Bound Fountain import work and report size
+  - Done when: small fixtures exercise both sides of parsed-output and
+    report limits, including omission-heavy input. Normal imports keep
+    accurate counts and locations; an over-limit import explains the
+    limit and does not leave a partly imported draft.
+
+<a id="task-7-3g2"></a>
+
+- [ ] 7.3g2 — Preserve what Fountain can represent
+  - Do: Start with the loss list in `src/core/fountain/write.ts`: tabs,
+    empty first or last element lines, and whitespace and emphasis.
+  - Done when: ordinary script fixtures round-trip each representable
+    case with independent expected text and emphasis. Document and
+    disclose the remaining losses where appropriate, without presenting
+    Fountain as a replacement for the `.tir` draft.
+
+<a id="task-7-3g3"></a>
+
+- [ ] 7.3g3 — Reduce large-script copy and Fountain export stalls
+  - Baseline: the [120-page copy trial](history.md#task-1-6) took
+    200–230 ms. The two-file save measurement is not a Fountain export
+    baseline.
+  - Done when: scaled measurements separate clipboard and export work on
+    the interface thread and show a reduction against their baselines.
+    Verify Paste in another application and the bytes of the exported
+    Fountain file. Keep copying synchronous where the clipboard requires
+    it. Depends on [7.3g2](#task-7-3g2).
+
+<a id="task-7-3g4"></a>
+
+- [ ] 7.3g4 — Establish a safe path to broader PDF character coverage
+  - Do: Evaluate embeddable fallback fonts against the engine's measured
+    cells, on screen and in the PDF. Name the scripts supported by a
+    feasible first change and record which still require shaping or
+    bidirectional layout. Follow the [current PDF contract](brief.md#pdf-export)
+    until the user approves an extension.
+  - Done when: supported additions match editor placement and PDF text
+    extraction in original fixtures, and unknown characters still stop
+    export before a file is written. Record remaining script coverage.
+
+<a id="task-7-3g5"></a>
+
+- [ ] 7.3g5 — Assess shaped and right-to-left screenplay text
+  - Depends on [7.3g4](#task-7-3g4)'s font and metric findings.
+  - Done when: an original mixed-direction fixture demonstrates whether
+    cursor order, wrapping and PDF text/placement can agree with one
+    engine. Record the supported cases and either implement a
+    user-approved scope or name the design constraint and keep the
+    unimplemented coverage open.
+
+<a id="task-7-3g6"></a>
+
+- [ ] 7.3g6 — Keep a Unicode character whole in FDX emphasis
+  - Done when: a hand-edited `.tir` draft with a style boundary between
+    the two UTF-16 units exports and reimports the intact character
+    with a defined style, without changing valid neighboring runs.
+    Export never writes invalid XML or silently replaces characters.
+
+<a id="task-7-3g7"></a>
+
+- [ ] 7.3g7 — Publish exports on filesystems without hard links
+  - Done when: a safe method is verified on a supported non-hard-link
+    filesystem, including new-file publication, an existing name or
+    symlink, and injected write or publication failure. Do not weaken
+    atomic publication or non-overwrite; record unsupported volumes
+    and keep a clear refusal where those guarantees cannot be met.
+
+#### Library and saving
+
+<a id="task-7-3h1"></a>
+
+- [ ] 7.3h1 — Recover the Fountain copy after an interrupted save
+  - Done when: failure between draft and Fountain writes, including a
+    restart, preserves the authoritative draft and reconciles or clearly
+    flags the stale copy. Test both the failure and recovery; never report
+    Saved for an incomplete save or publish a stale copy over a newer draft.
+
+<a id="task-7-3h2"></a>
+
+- [ ] 7.3h2 — Allow case-only project and draft renames
+  - Done when: tests or isolated trials on case-insensitive and
+    case-sensitive volumes verify case-only renames, unrelated-name
+    collision refusal, and reopening the same draft after each rename.
+
+<a id="task-7-3h3"></a>
+
+- [ ] 7.3h3 — Reconcile partially published project operations
+  - Done when: injected directory-sync and folder-move failures leave
+    Create and Rename accurately reported and recoverable. The Projects
+    list and saver follow the state that reached disk, without a
+    duplicate project or a stale follow-up operation.
+
+<a id="task-7-3h4"></a>
+
+- [ ] 7.3h4 — Distinguish a damaged Tir project from an unrelated folder
+  - Done when: deletion of an unrelated folder is refused even with no
+    usable format declaration, and the writer still has an explicit way
+    to remove a damaged Tir project. Cover both, along with refusal of
+    a declared foreign format. Do not broaden the library write scope.
+
+<a id="task-7-3h5"></a>
+
+- [ ] 7.3h5 — Allow only one Tir writer per library
+  - Done when: two isolated instances using different settings directories
+    cannot both write to the same library, separate libraries still work,
+    and relaunch after the first instance exits releases the restriction.
+
+<a id="task-7-3h6"></a>
+
+- [ ] 7.3h6 — Guard saves and deletions against external replacement
+  - Do: Assess and tighten the races between saving or confirmed deletion
+    and external file replacement. Check what the background startup
+    check can warn about before a conflicting edit without making
+    offline writing depend on it.
+  - Done when: injected replacements demonstrate which saves and
+    deletions refuse a changed target and which races remain. Preserve
+    the close–pull–reopen handoff; do not promise protection against
+    arbitrary external writers or add live sync.
+
+#### GitHub backup and recovery
+
+<a id="task-7-3i1"></a>
+
+- [ ] 7.3i1 — Show meaningful draft dates after clone or pull
+  - Done when: a draft written on the other machine shows its earlier
+    edit date rather than the clone or pull time, and a newer local edit
+    still shows its newer date. Check Projects and the draft menu with
+    local bare repositories; avoid walking history on every listing.
+
+<a id="task-7-3i2"></a>
+
+- [ ] 7.3i2 — Avoid unnecessary shutdown work behind an active backup
+  - Done when: an isolated slow or offline backup demonstrates the
+    changed close and relaunch behavior, including edits saved on close
+    after the in-flight backup began. Do not claim Backed up for changes
+    not pushed or release the library lock while work still owns it.
+
+<a id="task-7-3i3"></a>
+
+- [ ] 7.3i3 — Bound what backup trusts from local Git configuration
+  - Do: Identify helpers, filters and other configuration Tir needs for
+    its trusted setup and remove any unnecessary ambient trust.
+  - Done when: local test repositories cover the tightened boundary
+    without breaking the documented credential flow. State what still
+    requires a trusted local Git installation; do not claim arbitrary
+    user configuration is safe.
+
+<a id="task-7-3i4"></a>
+
+- [ ] 7.3i4 — Make deletion warnings account for backup history
+  - Done when: a local bare repository fixture covers a draft renamed
+    since its last backup and one never backed up. Warnings distinguish
+    a version actually found in known remote history from one Tir
+    cannot prove recoverable.
+
+<a id="task-7-3i5"></a>
+
+- [ ] 7.3i5 — Verify a safe recovery workflow from backup history
+  - Done when: a recoverable draft can be restored without overwriting
+    newer work, shown with two isolated libraries and a local bare
+    repository. Document the recovery procedure. In-app history and
+    restore are [outside V1](brief.md#not-in-v1); implementing them
+    requires a separate product decision.
+
+<a id="task-7-3i6"></a>
+
+- [ ] 7.3i6 — Verify the public-repository check against GitHub
+  - Status: verification pending (no permitted live observation recorded)
+  - Done when: a separately authorized, read-only user observation
+    establishes the result from GitHub's unauthenticated public-repository
+    endpoint and that Tir refuses the public destination, without pushing
+    or using a real library, settings or credentials. Automated tests and
+    agent trials stay local; sample responses are not live evidence.
+
+### Focused code reviews
+
+Run each review as a separate handoff after its slice's changes are
+verified or have a recorded blocker. Use the adopted review method and
+the evidence format above. Review requirements, behavior, and test
+quality; fix concrete in-scope findings and rerun affected checks.
+Record any unresolved finding with a task ID or an explicit deferral.
+These passes feed 7.3; they do not replace the final V1 gate or depend
+on the deferred Final Draft checks.
+
+<a id="task-7-3r1"></a>
+
+- [ ] 7.3r1 — Review: Script model, layout, pagination and PDF
+  - Scope: core model and page engine, projection, PDF and parity tools.
+  - After: 7.3f1, 7.3f7, 7.3g4–7.3g5.
+  - Check: offset and page-boundary invariants, title page, both papers,
+    overflow refusals and editor/PDF agreement. Separate that evidence
+    from Final Draft parity and review test oracles for page starts.
+
+<a id="task-7-3r2"></a>
+
+- [ ] 7.3r2 — Review: Editor interaction, checks and accessibility
+  - Scope: the Desk, editor, sidebar, title-page controls, clipboard,
+    Find, formatting and spelling views.
+  - After: 7.3f2–7.3f6, 7.3f8–7.3f10.
+  - Check: key and pointer behavior, selection/undo, focus return,
+    labels and announcements, and asynchronous checks. Exercise a
+    focused keyboard and screen-reader pass on the actual window.
+
+<a id="task-7-3r3"></a>
+
+- [ ] 7.3r3 — Review: Fountain, FDX and native export
+  - Scope: interchange codecs, import reports, dialogs and publication.
+  - After: 7.3g1–7.3g3, 7.3g6–7.3g7.
+  - Check: original fixtures, malformed and oversized input handling,
+    Unicode and loss disclosure, accurate report locations, read-only
+    sources, no-overwrite exports, and interface-thread cost.
+
+<a id="task-7-3r4"></a>
+
+- [ ] 7.3r4 — Review: Library, projects, drafts and saving
+  - Scope: project/draft commands and views, saver and native storage.
+  - After: 7.3h1–7.3h6.
+  - Check: atomic publication, restart recovery, stale-draft handling,
+    names, deletion scope, startup locking, and external-write limits.
+    Check that failure messages and tests reflect the state on disk.
+
+<a id="task-7-3r5"></a>
+
+- [ ] 7.3r5 — Review: GitHub backup, shutdown and recovery
+  - Scope: Git and GitHub boundary, backup state and recovery workflow.
+  - After: 7.3i1–7.3i6.
+  - Check: destination and configuration trust, offline and divergent
+    histories, sync and close ordering, what Backed up asserts, and
+    deletion and recovery claims. Use a local bare repository.
+
+<a id="task-7-3r6"></a>
+
+- [ ] 7.3r6 — Review: Native app boundary, release and tooling
+  - Scope: Tauri command and event boundary, capabilities, CSP, startup,
+    Nix package, pinned tooling and isolated test harness.
+  - After: 7.3g7, 7.3h4–7.3h6, 7.3i2–7.3i3.
+  - Check: path ownership, least privilege, development-only inspector
+    and settings isolation. Verify an isolated release launch and
+    settings failure; confirm checks cover the changed surfaces.
+
+### Writing check
+
 <a id="task-7-4"></a>
 
 - [ ] 7.4 — User check: V1
@@ -433,141 +856,16 @@ Neither check can substitute for the other. Both are deferred by the user
 
 ## Known gaps
 
-This list holds limitations not owned by an open task. No V1 task but
-the review ([7.3](#task-7-3)) and the user's check ([7.4](#task-7-4)) is open.
+The issues the user asked to address are owned by the
+[V1 gap follow-ups](#v1-gap-follow-ups). Keep current blockers on their
+own tasks; list enduring limitations or V1 exceptions here with the
+reason and the user's decision. This is not a list of completed work.
 
-- Not tested in Final Draft (the user's choice, 2026-11-28; see
-  [7.3a](#task-7-3a)). Page parity follows Final Draft's documented
-  default format and the calibration against its PDFs, but Final Draft
-  has never paginated a matched script for comparison: automatic
-  `(CONT'D)`, dual dialogue split across pages and some borderline wraps
-  are unverified. Tir's FDX export follows the structure of files Final
-  Draft saved, and Tir reads it back exactly, but Final Draft has not
-  opened or edited one. Defer; run [Final Draft evidence](#final-draft-evidence)
-  if access appears.
-- Fountain round trips have whitespace and emphasis losses, including
-  tabs and empty first or last element lines (0.3; full list in
-  `src/core/fountain/write.ts`). Defer: the `.tir` draft is authoritative;
-  the Fountain copy is readable interchange, not a fidelity format.
-- Full-script copy took 200–230 ms in the 120-page trial (1.6); explicit
-  Fountain export also serializes on the interface thread. The
-  190–243 ms measurement was for both save texts together, not Fountain
-  alone. Autosave normally serializes in a worker (2.2). Defer unless
-  whole-draft copy or export disrupts writing.
-- Dragging a selection within the script, and dropping text from elsewhere,
-  still go through ProseMirror's own handling (1.6): by ProseMirror's
-  source, a drag carries its own slice, element types included, and places
-  it by its rules, not the paste rules (text dragged into an element can
-  join it and take its type). Neither drop path is verified natively.
-  Middle click pastes clipboard text instead of the primary selection
-  (1.10, findings "Editor"). Defer; use the Cut and Paste commands.
-- Announcing inline spelling squiggles to a screen reader and a broader
-  accessibility audit are deferred beyond [7.3e](#task-7-3e). Its
-  screen-reader check used Orca 51.1 alone, read from Orca's debug log;
-  other screen readers and audible speech are untested.
-- A style boundary inside one grapheme at the end of a line (a combining
-  accent styled apart from its letter) would give the line two line-end
-  decorations and an extra row (1.10 review, from the source), and so
-  would a find highlight ending inside one there, such as "Jose" found in
-  a stored "Jose" and U+0301 (5.4 review). The PDF prints such a
-  character whole, in its letter's style (7.3d). Defer the editor's
-  decoration fix.
-- After a save wrote the draft but failed on its Fountain copy, the copy
-  stays a save behind the draft until a save succeeds; the indicator shows
-  "Not saved" meanwhile (2.2, by design: the draft is written first).
-  Defer a two-file transaction; the `.tir` draft is authoritative.
-- Renaming a project or draft to a name differing only in capitals
-  (`salt line` to `Salt Line`) is refused as already there when the
-  library is on a case-insensitive volume, since the Rust side claims the
-  new name before moving (2.1 review). The desktop's home is on btrfs,
-  which is case-sensitive; there it works.
-  Defer for the supported local library.
-- A new project whose project file is written but whose library folder
-  then fails to sync is reported as not made, though it is there and the
-  Projects screen lists it; making it again makes "Name 2" (2.3 review).
-  A rename or delete is reported done once its folder has moved, since
-  the saver must follow it, and any other change once its project file is
-  in place (2.7); a new project leaves the saver as it was, so only the
-  message is wrong. A project rename whose folder move fails after its
-  project file took the new name leaves the project in its old folder
-  under the new name, and the next change from the screen refused as made
-  from an older reading until it is opened again (2.7 review). Rare:
-  syncing a folder or moving one within the library fails only on a disk
-  error.
-  Defer these rare disk-error paths.
-- Export publishes its file with a hard link, so it fails, with the
-  system's "Operation not permitted", on drives without hard links (FAT
-  and exFAT USB sticks, some network mounts); exporting to the computer's
-  own disk and copying works (2.6; 2.7 review). Defer direct export to
-  these drives; preserve non-overwrite and atomic publication.
-- Use a dedicated library. Tir refuses to delete a folder with a
-  `project.json` declaring another format, but an unrecognisable or
-  format-less project file can still be deleted after confirmation so a
-  damaged Tir project can be removed (2.7, narrowed in 7.3).
-- The PDF prints only what Courier Prime holds; export stops with a
-  message naming any other character and where it is (7.3d). On screen
-  such characters draw in a fallback font, whose widths need not match
-  the engine's cells. Defer a fallback font, full multilingual
-  typesetting and right-to-left layout.
-- FDX export refuses an emphasis span that splits the two UTF-16 code
-  units of one character, which can occur in a hand-edited `.tir` draft
-  (4.3). XML cannot carry either half in a separate text run.
-  Defer; export refuses rather than writing invalid XML.
-- Find compares text as stored, so an accent stored as a separate
-  combining mark ("a" and U+0301, as some macOS files hold it) does not
-  match the single "á" typed in the find bar, nor the other way round
-  (5.1). Normalising both before matching would need offsets mapped back
-  to the text as stored.
-  Defer canonical-equivalent Find.
-- The views of find, the formatting check and spell check have no
-  automated tests, since Vitest here has no DOM: the find bar, the marks,
-  F8, and spell check's scheduling, F7 and menu are checked in the app
-  only (5.1–5.4). Their commands and states are tested.
-  Defer broad view automation; keep focused native checks.
-- Long-draft averages omit known pauses around removing a page and
-  very common Find/Replace all queries (history and findings, "Editor").
-  Narrow tiles can scroll sideways at higher zoom (1.10). Defer unless
-  these interrupt writing. Fountain caps input bytes but not parsed
-  records or report rows; defer stricter limits for unusually large
-  imports.
-- A clone or a pull gives each file it writes the time of the clone or
-  pull (findings, "Library on disk"), so the Projects screen's last edit
-  and the draft menu's dates show a draft brought from the other machine
-  as written then (2.3; left by 6.1). For a draft git holds unchanged,
-  the earlier of its file's time and its last commit's time would be
-  right; reading that walks the history at each listing unless it is
-  kept until HEAD moves.
-  Defer; this affects dates and ordering, not text.
-- The public check against GitHub itself, GitHub's REST API asked with no
-  login through libsoup (`github.rs`'s `get`), runs in no test or trial,
-  which never reach the network; tests read sample answers and trials ask
-  a sandbox git instead (6.3; findings, "GitHub"). The user's check (6.5)
-  connects a private repository through it. Defer a live public-repository
-  check; it has not been verified.
-- Closing still waits behind a sync already under way, then makes its
-  own final attempt. The window is gone during the wait; a new Tir must
-  wait for the old instance to release the lock (6.5a).
-  Defer unless this makes normal relaunch disruptive.
-- Backup trusts the writer's local Git installation and configuration,
-  including credential helpers and clean filters. Destination and file
-  checks do not make arbitrary local Git configuration safe (6.5a).
-  Defer arbitrary Git configurations; use the writer's trusted setup.
-- Deletion warnings compare the current path with the last known remote
-  tip. They do not search old paths after a rename or prove a version
-  recoverable from history (6.5a).
-  Defer history lookup and in-app restoration.
-- Use a local library only this user can write. The instance lock is per
-  settings directory, not per library; don't point multiple instances at
-  one library. Name and symlink checks assume other programs do not
-  replace directory entries while Tir uses them. Close Tir before a
-  manual `git pull` or other external edit: a save can race a replacement
-  after its fingerprint check, and a deletion confirmation is not a
-  guarantee that on-disk drafts are still the versions it showed
-  (6.5a, 7.3).
-  The background startup check cannot guarantee a warning before writing
-  starts. Defer concurrent writers and live sync; use one Tir per library
-  and pull with it closed.
-- In focus mode the top bar fades while the backup panel under it stays
-  open (`app.css`'s focus rules apply to the bar, the panel lives in the
-  page's body); Esc closes it (6.4).
-  Defer.
+- **Not tested in Final Draft.** The user approved this V1 exception
+  because Final Draft is unavailable. Exact page parity
+  ([7.3a](#task-7-3a)) and editable FDX exchange in Final Draft
+  ([7.3c](#task-7-3c)) remain open; run the
+  [two checks](#final-draft-evidence) if access appears.
+- **In-app browsing and restoration of backup history remain outside V1.**
+  [7.3i5](#task-7-3i5) covers a verified recovery procedure without
+  changing the [V1 scope](brief.md#not-in-v1).

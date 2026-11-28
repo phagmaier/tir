@@ -34,6 +34,8 @@ export interface BackupSide {
   /** How many projects and drafts the library holds. */
   library(): Promise<{ readonly projects: number; readonly drafts: number }>;
   toast(text: string): void;
+  /** Returns focus to the script or title page when no bar control should keep it. */
+  focusScript(): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -96,7 +98,7 @@ export class BackupPanel {
   /** The action whose button had focus when it was disabled, to have it back. */
   private refocus: string | null = null;
 
-  constructor(side: BackupSide) {
+  constructor(topbar: HTMLElement, side: BackupSide) {
     this.side = side;
     this.pop.id = "backup";
     this.pop.hidden = true;
@@ -104,7 +106,8 @@ export class BackupPanel {
     this.pop.setAttribute("aria-label", "Backup");
     // The panel takes focus while the button that had it waits.
     this.pop.tabIndex = -1;
-    document.body.append(this.pop);
+    // Focus in the panel keeps the temporarily revealed top bar visible.
+    topbar.append(this.pop);
     void side.place().then((place) => {
       this.place = place;
       this.update();
@@ -167,8 +170,11 @@ export class BackupPanel {
     document.body.append(this.dialog);
   }
 
-  get open(): boolean {
-    return !this.pop.hidden || this.dialog.open;
+  /** Entering focus mode closes the popover, not the separate connect dialog. */
+  dismissForFocusMode(): void {
+    if (this.pop.hidden) return;
+    this.close(false);
+    this.side.focusScript();
   }
 
   /** The connect dialog is open: like any dialog, it keeps the window's keys. */
@@ -387,6 +393,8 @@ export class BackupPanel {
     if (!(event.target instanceof Node) || this.dialog.open) return;
     if (this.pop.contains(event.target) || this.anchor?.contains(event.target)) return;
     this.close(false);
+    // A click on bare window space has no control to take focus.
+    if (document.activeElement === document.body) this.side.focusScript();
   };
 
   // Desk listens on the document in capture; Escape belongs to an open

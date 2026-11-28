@@ -21,8 +21,9 @@ The user delegated these technical choices during planning.
 3. **A pure core with a thin shell.** The model, layout engine, file
    formats and checks are plain TypeScript with no DOM, ProseMirror or
    Tauri imports, so they test quickly in Node. The interface is
-   TypeScript with ProseMirror. The Rust side only reads and writes files,
-   runs git and opens system dialogs.
+   TypeScript with ProseMirror. The Rust side handles file I/O, git,
+   system dialogs, and native accessibility announcements; spelling
+   findings and when to announce them stay in TypeScript.
 4. **Tir writes inside the library or its own settings file.** An export
    may also create a new file at the destination the writer picks in the
    native Save dialog; it never replaces an existing file. Import sources
@@ -39,7 +40,7 @@ The user delegated these technical choices during planning.
 | --- | --- |
 | `src/core/` | Pure TypeScript script model, disk formats and the PDF, layout and pagination, and derived data such as the scene and page map |
 | `src/ui/`, `index.html` | The Desk, ProseMirror and the engine's page projection; saving, projects, drafts, and the bridge to the shell |
-| `src-tauri/` | Tauri and its capabilities; Rust owns settings, library access, backup with git, native dialogs, and window closing |
+| `src-tauri/` | Tauri and its capabilities; Rust owns settings, library access, backup with git, native dialogs, accessibility signals, and window closing |
 | `tools/` | Final Draft PDF parity and native editor placement and timing checks |
 | `docs/`, `docs/prototype/` | Product decisions, architecture, findings, active plan, and approved visual references |
 | `flake.nix`, `mise.toml` | Nix release, system libraries, pinned runtimes and development tasks |
@@ -652,19 +653,29 @@ The [brief](brief.md) governs behaviour.
 
 - **Layout (`editor.ts`, `projection.ts`, `sheets.ts`).** The projection
   turns engine breaks and positions into paragraph styles and inline
-  decorations, never browser wrapping. `sheets.ts` paints page numbers
-  and generated continuation marks outside the editable root. Keep dual
-  dialogue's hit areas in their own columns, even below the shorter
-  speech. Adjust native Up/Down at page gaps: WebKit can lose the column.
+  decorations, never browser wrapping. A break attaches only to the
+  final code point so emphasis or Find inside a grapheme cannot duplicate
+  it. `sheets.ts` paints page numbers and generated continuation marks
+  outside the editable root. Keep dual dialogue's hit areas in their own
+  columns, even below the shorter speech. Adjust native Up/Down at page
+  gaps: WebKit can lose the column.
   ProseMirror can reuse equal paragraph DOM across positions, so recheck
   geometry after drawing. Keep text as typed; display capitals must not
   expand a character into extra cells, and a tab, in a `.tab` decoration
   of its own, takes one cell rather than reaching a tab stop.
 - **WebKit performance.** Scroll the document, not an overflow container.
   Keep touch/wheel listeners off the page and the editor's native outline
-  off; all three otherwise add whole-draft work per keystroke. Use a
-  top-left CSS transform, not CSS `zoom`, to keep the engine's line
-  positions and click targets. See [why and how to measure](findings.md#editor).
+  off; both otherwise add whole-draft work per keystroke. Keep the frame
+  in block flow and lay out only the editor's paragraphs as a flex column
+  without growing or shrinking them. The paragraph spacing and column
+  widths still come from the projection. Use a top-left CSS transform,
+  not CSS `zoom`, to keep the engine's line positions and click targets.
+  See [why and how to measure](findings.md#editor).
+- **Caret scrolling.** Use the native selection endpoint when available:
+  one document offset can be either the end of a rendered line or the
+  start of the next. Reveal that endpoint on both axes of the document,
+  clear of the fixed bars. Returning from Projects or taking focus back
+  from a bar restores both scroll offsets.
 - **State and input (`commands.ts`, `editor-harness.ts`, `desk.ts`).** The
   key and toolbar commands share model tests. Keep test and production
   plugin precedence aligned: open suggestion menus own their keys before
@@ -675,10 +686,21 @@ The [brief](brief.md) governs behaviour.
   caught on the document before the editor: F6 and Shift+F6 go round the
   script region (`#canvas`, which holds the title page too), the top bar
   and the sidebar, and Esc on a bar's control calls `focusScript`.
+  The backup popover belongs to the top bar, so focusing its controls
+  keeps a keyboard-revealed bar visible. Moving focus outside the
+  popover and its indicator dismisses it; entering focus mode dismisses
+  it and restores script or title-page focus. The connect dialog is separate.
 - **Undo and clipboard (`undo.ts`, `clipboard.ts`).** Distinguish typing
   groups from deliberate one-step changes. Copy exposes a typed Tir
   clipping (`application/x-tir-clipping`) for exact paste inside Tir and
   Fountain text for other apps. Default ProseMirror copy loses types.
+  A drop within the draft uses the same Cut and Paste edits in one undo
+  step. The native drag only carries a copy: the editor removes the
+  source only when it can insert at the target. External drops take plain
+  text as Fountain, not HTML.
+  On WebKitGTK a middle release bypasses the clipboard event, then reads
+  PRIMARY's plain text from `beforeinput` and uses the same Fountain paste
+  as other external text. Ctrl+V still reads the regular clipboard event.
   Cut, and Backspace, Delete and typing over a selection across elements,
   share one removal (`removeAcross`), so they leave the same elements and
   types; ProseMirror's own deletion would retype what survives. The keys
@@ -690,6 +712,14 @@ The [brief](brief.md) governs behaviour.
 - **Derived views (`autocomplete.ts`, `find.ts`, `formatting-check.ts`,
   `spelling.ts`).** Keep incremental work on edited elements; rebuild
   decoration sets rather than mapping through huge transactions.
+  Find compares canonically normalized display text but maps matches back
+  to contiguous stored ranges for highlights and replacements.
+  Keep the current match as an inline decoration for its outline and
+  scrolling. Paint other matches with CSS Custom Highlights where
+  available, rebinding ranges after editor text DOM changes; otherwise
+  keep the mapped inline decorations. Replace all batches a single
+  text edit per affected element, but maps the selection through the
+  individual matches.
   Spelling uses a worker for dictionary work and draws answers against
   current nodes, with learned names and locations from the suggestion
   tally. Menus and find, formatting and spelling marks do not become
@@ -697,6 +727,12 @@ The [brief](brief.md) governs behaviour.
   spelling menu set the editable root's `aria-controls` and
   `aria-activedescendant` after drawing their options, each draw under
   new ids, so WebKit tells a screen reader of every highlighted option
+  ([findings](findings.md#editor)).
+  A status outside the editable root exposes the squiggle at a
+  collapsed caret and names F7. Moving within the same finding does not
+  repeat it; leaving the finding, selecting text or blurring clears it.
+  WebKitGTK does not announce changes to the status, so the window sends
+  a polite ATK notification without moving focus
   ([findings](findings.md#editor)).
 - **Navigation (`script-map.ts`, `page-position.ts`, `jump.ts`).** Scene
   navigation and the page indicator read the same map from the engine.
@@ -715,6 +751,19 @@ return focus as appropriate, and Escape reaches the innermost open popup
 or dialog first. Don't use colour alone to convey a state. Preserve the
 script's own shortcuts, caret, and engine-owned layout.
 
+**Checking tools regression (Hyprland/WebKitGTK).** First run
+`trial=$(mise run editor-checking --prepare)` to make a fresh trial with
+an original two-page draft. Start the [isolated native trial](#isolated-native-trial)
+with that directory instead of `mktemp -d` and with
+`WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339 mise run dev` in the subshell.
+Once the draft opens, run `mise run editor-checking "$trial"` from another
+terminal. It sends keys only to that trial's window and reads the resulting
+DOM through the inspector: Find's rendered and scrolled match, the caret
+and margin mark after F8, and the squiggle after typing (before F7 can force
+a check), the status at the caret, then F7 and Enter to correct it. Close
+the trial window normally and stop its dev command. Prepare a fresh
+directory for each run.
+
 For what a screen reader hears, give the [isolated trial](#isolated-native-trial)
 an accessibility bus of its own, since the desktop's has no live
 daemon ([findings](findings.md#editor)). With `AT` the path of
@@ -723,11 +772,13 @@ daemon ([findings](findings.md#editor)). With `AT` the path of
 (from `nixpkgs#dbus`) and `$AT/libexec/at-spi2-registryd`, and launch
 the trial, and then Orca (`nixpkgs#orca`), with
 `AT_SPI_BUS_ADDRESS=unix:path=$trial/a11y-bus`. Run Orca with `HOME` and
-the `XDG_*_HOME` directories inside the trial,
-`SPEECHD_ADDRESS=unix_socket:$trial/none` so it makes no sound, and
-`--debug-file`; its `SPEECH OUTPUT:` lines are what it would say. Move
-focus with a key (F6, then Esc) before checking: Orca follows focus
-changes, not the focus it finds at start. Stop all three afterwards.
+the `XDG_*_HOME` directories inside the trial. Set `SPEECHD_ADDRESS` to a
+trial-local Speech Dispatcher socket with eSpeak NG and PipeWire for
+audible output, or to `unix_socket:$trial/none` for a silent run.
+Orca's `--debug-file` records `SPEECH OUTPUT:` in either mode; it does
+not by itself prove sound. Move focus with a key (F6, then Esc) before
+checking: Orca follows focus changes, not the focus it finds at start.
+Stop the trial processes afterwards.
 
 ## Working here
 
@@ -921,10 +972,12 @@ titled "Tir" on that Hyprland desktop. Their focus and keyboard commands
 target that title, not the inspector's process. If the writer's app is
 open, leave it alone and use address-targeted manual checks instead.
 
-- `mise run editor-timing [--pairs N] [--zoom Z] [--focus]` measures
+- `mise run editor-timing [--pairs N] [--zoom Z] [--focus] [--page-boundary]` measures
   layout, frame and busy times while editing, as automatic saves start
   and run, as spell checks land, and among thousands of squiggles. See the
   [dated baseline](findings.md#typing-baseline).
+  `--page-boundary` runs only the page addition/removal edit, then checks
+  the native caret, page position and sheet placement through undo/redo.
 - `mise run editor-placement [--fixture NAME] [--zoom Z] [--focus]`
   checks engine line and mark positions, rendered text, and click
   placement (including the blank part of a dual dialogue row); in lines

@@ -2,13 +2,11 @@
  * The layout engine's output, projected onto the ProseMirror document
  * (architecture, design rule 1). Each element is a paragraph whose `block`
  * (the space above it and its first line's indent) the editor sets as a
- * style; each later line starts after a decoration on the previous line's
- * last character that ends the line, plus an indent where that line's
- * differs. Decorations sit on single characters, so styled text, whose marks
- * split a line into several DOM nodes, cannot split a line. Where an element
- * calls for capitals, which the editor shows with CSS, a decoration keeps
- * each character whose capital is longer as typed, as the engine does. What
- * a sheet prints that no element holds (page numbers, (MORE), repeated cues
+ * style. Each later line starts after a decoration on the final code
+ * point before the break, so a style boundary inside that grapheme
+ * cannot repeat the break. Where an element calls for capitals, a decoration
+ * keeps each character whose capital is longer as typed, as the engine does.
+ * What a sheet prints that no element holds (page numbers, (MORE), repeated cues
  * and the automatic (CONT'D)) is in `sheets`, for drawing outside the
  * editable text, and `map` holds the scenes and where each page starts.
  *
@@ -329,7 +327,7 @@ function decorate(node: Node, pos: number, { block, breaks }: Placement, out: De
     const x = breaks[j + 1] as number;
     const gap = breaks[j + 2] as number;
     const end = breaks[j + 3] as number;
-    const attrs = gap > 0 ? { class: "page-gap", style: `--gap: ${gap}px` } : { class: "line-end" };
+    const attrs = gap > 0 ? { class: "page-gap", style: `--gap: ${gap}px` } : LINE_END;
     // Where an element splits across pages the engine drops the white space
     // between the two parts, typed line breaks included. Each typed break
     // ends a line in the editor, so only the last shows, carrying the gap.
@@ -341,8 +339,11 @@ function decorate(node: Node, pos: number, { block, breaks }: Placement, out: De
       }
       out.push(Decoration.inline(at + newline, at + newline + 1, attrs, attrs));
     } else if (start > 0 && (text[start - 1] !== "\n" || gap > 0)) {
-      // A typed line break ends its line already, unless a page gap follows.
-      out.push(Decoration.inline(at + graphemeBefore(text, start), at + start, attrs, attrs));
+      // The engine supplies a grapheme boundary. Anchor just the last code
+      // point of that grapheme: ProseMirror would split a wider decoration
+      // at any mark or Find boundary, each fragment drawing its own break.
+      const last = (text.codePointAt(start - 2) ?? 0) > 0xffff ? start - 2 : start - 1;
+      out.push(Decoration.inline(at + last, at + start, attrs, attrs));
     }
     if (x !== block.x && start < text.length && text[start] !== "\n") {
       const attrs = { style: `margin-left: ${Math.round((x - block.x) * 1e6) / 1e6}in` };
@@ -350,6 +351,8 @@ function decorate(node: Node, pos: number, { block, breaks }: Placement, out: De
     }
   }
 }
+
+const LINE_END = { class: "line-end" };
 
 const SKIPPED = { class: "skipped" };
 
@@ -378,14 +381,6 @@ function keepCase(text: string, at: number, out: Decoration[]): void {
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Characters that may belong to the grapheme before them.
 const JOINING = /\p{M}|\u200D|\uFE0E|\uFE0F|[\uDC00-\uDFFF]/u;
-
-/** Where the character (grapheme) ending at `end` starts. */
-function graphemeBefore(text: string, end: number): number {
-  if (!JOINING.test(text[end - 1] as string)) return end - 1;
-  const from = Math.max(0, end - 32);
-  const last = [...segmenter.segment(text.slice(from, end))].at(-1);
-  return from + (last?.index ?? end - from - 1);
-}
 
 /** Where the character (grapheme) starting at `start` ends. */
 function graphemeAfter(text: string, start: number): number {
@@ -416,9 +411,8 @@ function indexAt(positions: readonly number[], pos: number): number {
 
 /**
  * Mapping a decoration costs every step of a transaction, so past this many
- * steps, as in a Replace all of thousands of matches or its undo, one step
- * each, decorations are made afresh instead, which costs their number once
- * (findings, "Editor").
+ * steps (a widespread Replace all or its undo, for example), rebuild
+ * decorations rather than mapping them through every step.
  */
 export const MANY_STEPS = 100;
 

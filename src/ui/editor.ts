@@ -252,13 +252,31 @@ export function scriptState(elements: readonly Element[]): EditorState {
   return EditorState.create({ schema, doc: toDocument(elements), plugins: statePlugins });
 }
 
-const scrollThreshold = ({ top, left }: Covered) => ({ top, left, right: 0, bottom: 0 });
-const scrollMargin = ({ top, left }: Covered) => ({
-  top: top + 5,
-  left: left + 5,
-  right: 5,
-  bottom: 5,
-});
+function caretBounds(view: EditorView) {
+  const selection = document.getSelection();
+  const node = selection?.focusNode;
+  if (selection && node && view.dom.contains(node) && view.hasFocus()) {
+    // At an engine line break the same document position can be the end
+    // of one line or the start of the next. Use WebKit's actual endpoint.
+    const range = selection.isCollapsed ? selection.getRangeAt(0) : document.createRange();
+    if (!selection.isCollapsed) range.setStart(node, selection.focusOffset);
+    const rect = range.getBoundingClientRect();
+    if (rect.height > 0) return rect;
+  }
+  return view.coordsAtPos(view.state.selection.head);
+}
+
+function revealDelta(start: number, end: number, min: number, max: number): number {
+  if (start < min) return start - min - 5;
+  if (end >= max) return end - max + 5;
+  return 0;
+}
+
+function revealAcross(view: EditorView, left: number): void {
+  const caret = caretBounds(view);
+  const dx = revealDelta(caret.left, caret.right, left, document.documentElement.clientWidth);
+  if (dx) scrollBy(dx, 0);
+}
 
 /**
  * Mounts the editor, over its sheets of paper, at the end of `place`.
@@ -331,8 +349,15 @@ export function mountEditor(
         "aria-keyshortcuts": "F6 Shift+F6",
         style: `min-height: ${projection.height}px`,
       }),
-      scrollThreshold: scrollThreshold(covered),
-      scrollMargin: scrollMargin(covered),
+      handleScrollToSelection(view) {
+        // The document scrolls on both axes; the bars stay fixed above it.
+        const caret = caretBounds(view);
+        const { clientWidth, clientHeight } = document.documentElement;
+        const dx = revealDelta(caret.left, caret.right, covered.left, clientWidth);
+        const dy = revealDelta(caret.top, caret.bottom, covered.top, clientHeight);
+        if (dx || dy) scrollBy(dx, dy);
+        return true;
+      },
       decorations: () => projection.decorations,
       nodeViews: {
         element: (node, _view, getPos) =>
@@ -387,21 +412,25 @@ export function mountEditor(
     setZoom(next) {
       if (next === zoom) return;
       const top = frame.getBoundingClientRect().top;
-      const caret = view.coordsAtPos(view.state.selection.head);
+      const caret = caretBounds(view);
       const seen = caret.top >= covered.top && caret.bottom <= innerHeight;
       const anchor = seen ? caret.top : (covered.top + innerHeight) / 2;
+      const seenAcross =
+        caret.left >= covered.left && caret.right < document.documentElement.clientWidth;
       const was = zoom;
       zoom = next;
       scale();
       // Nothing above the frame scales, so its top stays where it was.
       scrollBy(0, (anchor - top) * (next / was - 1));
+      if (seen && seenAcross) revealAcross(view, covered.left);
       // The popup and the spelling menu keep the interface's size, so they follow the caret.
       placePopup(view);
       placeSpellingMenu(view);
     },
     setCovered(next) {
+      const sidebarReturned = next.left > covered.left;
       covered = next;
-      view.setProps({ scrollThreshold: scrollThreshold(next), scrollMargin: scrollMargin(next) });
+      if (sidebarReturned && view.hasFocus()) revealAcross(view, next.left);
     },
   };
 }

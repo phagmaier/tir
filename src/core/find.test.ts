@@ -67,6 +67,44 @@ describe("match case", () => {
   });
 });
 
+describe("canonical equivalents", () => {
+  it.each(["café", "cafe\u0301"])("finds both spellings of %s but not unaccented text", (text) => {
+    const script = "💡 café / cafe\u0301 / cafe";
+    expect(spans(query(text), script)).toEqual([
+      [3, 7],
+      [10, 15],
+    ]);
+    expect(spans(query("cafe"), script)).toEqual([[18, 22]]);
+  });
+
+  it("checks case and whole words on the displayed spelling", () => {
+    const script = "e\u0301lise élisette";
+    const caps = query("ÉLISE", { matchCase: true, wholeWord: true });
+    expect(spans(caps, script, "character")).toEqual([[0, 6]]);
+    expect(spans(caps, script, "action")).toEqual([]);
+  });
+
+  it("maps Hangul jamo and a precomposed syllable to their stored ranges", () => {
+    expect(spans(query("가"), "x 가 가")).toEqual([
+      [2, 4],
+      [5, 6],
+    ]);
+  });
+
+  it("cannot replace part of one character that normalizes to two marks", () => {
+    const script = "x \u0344.";
+    expect(spans(query("\u0308\u0301"), script)).toEqual([[2, 3]]);
+    expect(spans(query("\u0301."), script)).toEqual([]);
+  });
+
+  it("maps only the parts of a grapheme that stay contiguous", () => {
+    expect(spans(query("é"), "e\u0301\u0305!")).toEqual([[0, 2]]);
+    expect(spans(query("\u0305!"), "e\u0301\u0305!")).toEqual([[2, 4]]);
+    expect(spans(query("à\u0315"), "a\u0315\u0300")).toEqual([[0, 3]]);
+    expect(spans(query("à"), "a\u0315\u0300")).toEqual([]);
+  });
+});
+
 describe("whole word next to apostrophes", () => {
   it("an apostrophe ends a word, straight or curly", () => {
     const text = "ELLIS'S boat. ELLIS’ oars. ELLISON.";

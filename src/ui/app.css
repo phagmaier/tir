@@ -96,8 +96,8 @@ button {
 }
 /* The document scrolls, not a container: in WebKitGTK an overflow scroller
    repositions its layers and repaints its scrollbar on every edit
-   (findings, "Editor"). Block layout, not flex: a flex container sizes the
-   editor by laying out all of its lines again. */
+   (findings, "Editor"). Keep the canvas and script frame in block flow:
+   sizing the entire editor as a flex item makes WebKit lay out its lines again. */
 #canvas {
   padding: 50px 0 0 264px;
 }
@@ -1482,6 +1482,10 @@ html.title-page-shown .find-bar {
 /* `white-space: pre` overrides prosemirror.css's pre-wrap, imported above:
    the browser must never wrap script text (architecture, design rule 1). */
 .script-editor {
+  /* WebKit reuses the later paragraphs' line layout when this column
+     shrinks, instead of laying them out again in block flow. */
+  display: flex;
+  flex-direction: column;
   white-space: pre;
   caret-color: var(--caret, var(--ink));
 }
@@ -1492,6 +1496,7 @@ html.title-page-shown .find-bar {
   outline: none;
 }
 .script-editor p {
+  flex: none;
   margin: 0;
 }
 /* Capitals where the element calls for them, with the text kept as typed. A
@@ -1528,7 +1533,11 @@ html.title-page-shown .find-bar {
   border-radius: 1px;
   background: var(--hit);
 }
+.script-editor *::highlight(tir-find-hit) {
+  background-color: var(--hit);
+}
 .script-editor .find-current {
+  border-radius: 1px;
   background: var(--hit-cur);
   color: var(--hit-cur-fg);
   box-shadow: 0 0 0 1px var(--hit-ring);
@@ -1539,6 +1548,16 @@ html.title-page-shown .find-bar {
   text-decoration: underline wavy var(--spell, #d0342c);
   text-decoration-skip-ink: none;
   text-underline-offset: 3px;
+}
+/* The caret's spelling status is spoken, not drawn on the paper. */
+.spelling-status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* The margin marks sit on the engine's rows, outside the editable root. */

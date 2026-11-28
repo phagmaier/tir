@@ -52,3 +52,7 @@ run = "node tools/editor-timing/main.ts"
 [tasks.editor-placement]
 description = "Check that the running dev app shows every line where the layout engine puts it"
 run = "node tools/editor-placement.ts"
+
+[tasks.editor-checking]
+description = "Check Find, formatting and spelling in a prepared isolated desktop trial"
+run = "node tools/editor-checking.ts"

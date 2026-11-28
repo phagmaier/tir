@@ -294,8 +294,8 @@ interface Live {
 
 /**
  * Checks the script after each pause in typing, draws the squiggles, and
- * opens the spelling menu on a right click or F7. `report` tells the writer
- * of a failure, `toast` of anything else.
+ * opens the spelling menu on a right click or F7. `announce` speaks a
+ * finding at the caret; `report` shows failures and `toast` other feedback.
  */
 export function spellCheck(
   checker: Checker,
@@ -304,6 +304,7 @@ export function spellCheck(
   showScript: () => void,
   toast: (text: string) => void,
   report: (title: string, message: string) => void,
+  announce: (text: string) => void,
 ): Plugin {
   // Kept for every editor state the window shows: ProseMirror makes the
   // plugin's view again for each, and elements are nodes, never changed.
@@ -401,6 +402,45 @@ export function spellCheck(
         view,
         (index) => view.editable && applySpelling(index, add)(view.state, view.dispatch),
       );
+      // Keep the finding in the accessibility tree. WebKitGTK does not
+      // announce live-region changes, so the native window speaks it instead.
+      const status = document.createElement("div");
+      status.className = "spelling-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "off");
+      view.dom.parentElement?.parentElement?.append(status);
+      let announced: Decoration | undefined;
+      const clearAnnouncement = () => {
+        if (!announced) return;
+        announced = undefined;
+        status.textContent = "";
+      };
+      const announceAtCaret = () => {
+        const { selection } = view.state;
+        const head = selection.head;
+        const word =
+          selection.empty && view.hasFocus()
+            ? key.getState(view.state)?.squiggles.find(head, head)[0]
+            : undefined;
+        if (!word) {
+          clearAnnouncement();
+          return;
+        }
+        if (
+          word.from === announced?.from &&
+          word.to === announced.to &&
+          word.spec.word === announced.spec.word
+        ) {
+          return;
+        }
+        announced = word;
+        const message = `Misspelling: ${word.spec.word}. Press F7 for suggestions.`;
+        status.textContent = message;
+        announce(message);
+      };
+      view.dom.addEventListener("focus", announceAtCaret);
+      view.dom.addEventListener("blur", clearAnnouncement);
+      announceAtCaret();
       const redraw = () => {
         if (destroyed) return;
         const drawn = drawSquiggles(view.state, (node) => results.get(node), knownIn(view.state));
@@ -476,14 +516,21 @@ export function spellCheck(
       schedule(0);
       return {
         update(next, previous) {
+          const moved = !next.state.selection.eq(previous.selection);
           if (next.state.doc !== previous.doc) schedule(SPELL_CHECK_DELAY_MS);
-          else if (held && !next.state.selection.eq(previous.selection)) schedule(0);
+          else if (held && moved) schedule(0);
           menu.update(next);
+          if (moved || key.getState(next.state)?.squiggles !== key.getState(previous)?.squiggles) {
+            announceAtCaret();
+          }
         },
         destroy() {
           destroyed = true;
           clearTimeout(waiting);
           menu.destroy(view);
+          view.dom.removeEventListener("focus", announceAtCaret);
+          view.dom.removeEventListener("blur", clearAnnouncement);
+          status.remove();
           adders.delete(view);
           if (live?.view === view) live = null;
         },

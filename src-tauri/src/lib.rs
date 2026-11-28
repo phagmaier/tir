@@ -1,8 +1,7 @@
-//! Starts Tir. The Rust side only reads and writes files, runs git and
-//! opens system dialogs (architecture, design rule 3): it keeps the
-//! window's settings and the library, backs the library up with git, shows
-//! the dialogs, and holds the window open on closing until the page has
-//! saved.
+//! Starts Tir. The Rust side keeps the window's settings and the library,
+//! backs the library up with git, shows system dialogs, forwards native
+//! accessibility announcements, and holds the window open on closing
+//! until the page has saved (architecture, design rule 3).
 
 mod backup;
 mod closing;
@@ -143,6 +142,34 @@ fn backup_of(
     backup.coverage(&folder, draft.as_deref())
 }
 
+/// WebKitGTK does not forward live-region changes to AT-SPI. Send the
+/// script's message from the native window without moving keyboard focus.
+#[tauri::command]
+fn announce_spelling(window: tauri::WebviewWindow, message: String) -> Result<(), String> {
+    use gtk::{
+        glib::subclass::SignalId,
+        prelude::{GtkWindowExt, ObjectExt, WidgetExt},
+    };
+
+    // A synchronous Tauri command runs on the GTK thread.
+    let window = window.gtk_window().map_err(|error| error.to_string())?;
+    if !window.is_active() {
+        return Ok(());
+    }
+    if message.contains('\0') {
+        return Err("Accessibility announcements cannot contain NUL.".into());
+    }
+    let accessible = window
+        .accessible()
+        .ok_or("No window accessibility object")?;
+    let signal = SignalId::lookup("notification", accessible.type_())
+        .ok_or("ATK does not support accessibility notifications")?;
+    // The ATK signal takes a gint, and gtk-rs 0.18 does not bind AtkLive.
+    const ATK_LIVE_POLITE: i32 = 1;
+    accessible.emit::<()>(signal, &[&message, &ATK_LIVE_POLITE]);
+    Ok(())
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         // Its dialogs are shown from this side only: the page is given none
@@ -217,6 +244,7 @@ pub fn run() {
             library::commands::delete_draft,
             library::commands::read_dictionary,
             library::commands::add_to_dictionary,
+            announce_spelling,
             backup_status,
             back_up_now,
             resume_backup,

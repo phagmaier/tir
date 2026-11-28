@@ -1,5 +1,5 @@
 /**
- * `mise run editor-timing [--pairs N] [--zoom Z] [--focus]`: times typing in
+ * `mise run editor-timing [--pairs N] [--zoom Z] [--focus] [--page-boundary]`: times typing in
  * the running dev app, measuring layout, frame and busy time as findings
  * ("Editor") defines them, for each edit in its table, at the zoom given
  * (100% by default) and in focus mode with `--focus`; then the window's
@@ -9,7 +9,12 @@
  * the tool puts back the window's settings it found. Keys go to the window
  * titled "Tir" through Hyprland's dispatcher, so this runs only on a
  * Hyprland desktop (architecture, "Measuring the editor").
+ * `--page-boundary` measures only the disappearing-page edit and checks
+ * native selection, pagination, and undo/redo across that boundary.
  */
+import assert from "node:assert/strict";
+import { PAGE } from "../../src/core/format.ts";
+import { ROW_PX } from "../../src/ui/projection.ts";
 import { SAVE_DELAY_MS } from "../../src/ui/saving.ts";
 import { SPELL_CHECK_DELAY_MS } from "../../src/ui/spelling.ts";
 import { load as loadApp, Page, press, sleep } from "../inspector.ts";
@@ -98,7 +103,9 @@ const fillPageOne = `(() => {
   const line = "lamps lamps " + Array(10).fill("lamp").join(" ");
   const text = [line, line, line, line].join(" ");
   const tr = v.state.tr.insertText(text, pos + 1, pos + 1 + v.state.doc.child(16).content.size);
-  v.dispatch(tr.setSelection(v.state.selection.constructor.create(tr.doc, pos + 1 + text.length)));
+  v.dispatch(tr.setMeta("addToHistory", false)
+    .setSelection(v.state.selection.constructor.create(tr.doc, pos + 1 + text.length))
+    .scrollIntoView());
   return true;
 })()`;
 
@@ -185,10 +192,16 @@ interface Scenario {
   readonly note?: string;
 }
 
+const PAGE_BOUNDARY: Scenario = {
+  edit: "Crossing the page-removal boundary",
+  query: "?fixture=spike",
+  setup: fillPageOne,
+};
+
 const SCENARIOS: readonly Scenario[] = [
   { edit: "Ordinary typing in an action", query: "?fixture=spike", setup: caret(1, 2) },
   { edit: "Typing that adds or removes a line", query: "?fixture=spike", setup: fillLastLine(1) },
-  { edit: "Typing that adds a page", query: "?fixture=spike", setup: fillPageOne },
+  PAGE_BOUNDARY,
   { edit: "Line change, ?fixture=feature", query: "?fixture=feature", setup: fillLastLine(4) },
   {
     edit: "Typing in a cue, the autocomplete popup open",
@@ -323,6 +336,67 @@ function tableRow(name: string, key: string, rows: Row[], busyRows: Row[]): stri
   return `| ${name} | ${key} | ${show(rows.map((r) => r.t1 - r.t0))} | ${show(rows.map((r) => r.t3 - r.t0))} | ${median(busy).toFixed(0)} |`;
 }
 
+/** Check real key presses, not just the model or the timing probe's mutation count. */
+async function checkPageBoundary(page: Page, zoom: number, focus: boolean): Promise<void> {
+  const text = await page.evaluate<string>("tirView.state.doc.child(16).textContent");
+  const check = async (step: string, added: boolean) => {
+    const count = added ? 121 : 120;
+    const expected = added ? `${text}x` : text;
+    const actual = await page.evaluate(`(() => {
+      const v = tirView;
+      const { head, $head } = v.state.selection;
+      const native = getSelection();
+      const sheets = document.querySelectorAll(".sheets > .sheet");
+      const nextSheet = sheets[${added ? 2 : 1}].getBoundingClientRect();
+      const heading = v.dom.children[19].getBoundingClientRect();
+      const frame = v.dom.closest(".script-frame").getBoundingClientRect();
+      const lastSheet = sheets[sheets.length - 1].getBoundingClientRect();
+      const caret = v.coordsAtPos(head);
+      const covered = ${focus} ? 0 : document.querySelector("#topbar").getBoundingClientRect().bottom;
+      return {
+        text: v.state.doc.child(16).textContent,
+        element: $head.index(0),
+        offset: $head.parentOffset,
+        nativeCaret: document.activeElement === v.dom && native.isCollapsed &&
+          v.dom.contains(native.anchorNode) && v.posAtDOM(native.anchorNode, native.anchorOffset) === head,
+        caretVisible: caret.top >= covered - 1 && caret.bottom <= innerHeight + 1,
+        indicator: document.querySelector("button.pg").textContent,
+        sheets: sheets.length,
+        nextHeadingAligned: Math.abs(heading.bottom - nextSheet.top - ${
+          zoom * (PAGE.topMarginIn * 96 + ROW_PX)
+        }) < 1,
+        frameFits: Math.abs(frame.bottom - lastSheet.bottom) < 1,
+      };
+    })()`);
+    assert.deepEqual(
+      actual,
+      {
+        text: expected,
+        element: 16,
+        offset: expected.length,
+        nativeCaret: true,
+        caretVisible: true,
+        indicator: `Page 1 of ${count}`,
+        sheets: count,
+        nextHeadingAligned: true,
+        frameFits: true,
+      },
+      step,
+    );
+  };
+  for (const [step, key, mods, added] of [
+    ["Add", "x", "", true],
+    ["Remove", "BackSpace", "", false],
+    ["Undo removal", "z", "CTRL", true],
+    ["Redo removal", "z", "CTRL SHIFT", false],
+  ] as const) {
+    await press(key, mods);
+    // Separate the insertion and deletion into two real typing groups.
+    await sleep(step === "Add" ? 550 : 140);
+    await check(step, added);
+  }
+}
+
 async function main(args: string[]): Promise<number> {
   const option = (name: string) => {
     const at = args.indexOf(name);
@@ -331,6 +405,7 @@ async function main(args: string[]): Promise<number> {
   const pairs = Number(option("--pairs") ?? 15);
   const zoom = Number(option("--zoom") ?? 1);
   const focus = args.includes("--focus");
+  const pageBoundary = args.includes("--page-boundary");
   const open = await Page.open();
   let found: object;
   try {
@@ -347,7 +422,8 @@ async function main(args: string[]): Promise<number> {
     console.log("| Edit | Key | Layout | Frame | Busy median |");
     console.log("| --- | --- | --- | --- | --- |");
     const notes: string[] = [];
-    for (const { edit, query, setup, key = "x", check, gap = () => 140, note } of SCENARIOS) {
+    const scenarios = pageBoundary ? [PAGE_BOUNDARY] : SCENARIOS;
+    for (const { edit, query, setup, key = "x", check, gap = () => 140, note } of scenarios) {
       const page = await load(query, { zoom, focus }, false);
       const keys = [
         { name: key, key },
@@ -361,12 +437,21 @@ async function main(args: string[]): Promise<number> {
         rows = await pressPairs(page, pairs, false, keys, gap);
         busyRows = await pressPairs(page, pairs, true, keys, gap);
         if ((await page.evaluate<string>("tirView.state.doc.textContent")) !== before) {
+          if (pageBoundary) throw new Error(`${edit}: a key was lost.`);
           console.error(`${edit}: the text changed, so a key was lost; the times are suspect.`);
         }
         if (check && !(await page.evaluate<boolean>(check))) {
           console.error(`${edit}: the page was not in the state measured; the times are suspect.`);
         }
         if (note) notes.push(`${edit}: ${await page.evaluate<string>(note)}.`);
+        if (pageBoundary) {
+          for (const list of [rows, busyRows]) {
+            assert.equal(list.filter((row) => row.key === key).length, pairs);
+            assert.equal(list.filter((row) => row.key === "Backspace").length, pairs);
+          }
+          await checkPageBoundary(page, zoom, focus);
+          notes.push("Page count, heading placement, native caret, and undo/redo passed.");
+        }
       } finally {
         page.close();
       }
@@ -376,6 +461,7 @@ async function main(args: string[]): Promise<number> {
       }
     }
     if (notes.length) console.log(`\n${notes.join("\n")}`);
+    if (pageBoundary) return 0;
 
     console.log(
       `\nThe window's keys from ${Math.round(zoom * 100)}%, ${pairs} pairs each, on ?fixture=spike with the caret in the middle; busy over 150 ms.\n`,
