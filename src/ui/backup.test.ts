@@ -119,29 +119,32 @@ describe("the indicator", () => {
 
 describe("the backup panel", () => {
   it("offers what each state allows", () => {
-    expect(panel(NOT_CONNECTED, "saved", "~/Screenplays", NOW)).toMatchObject({
+    expect(panel(NOT_CONNECTED, "saved", null, "~/Screenplays", NOW)).toMatchObject({
       heading: "Not backed up to GitHub",
       text: "Your work is saved on this machine only.",
       actions: ["connect"],
     });
-    expect(panel(backedUp, "saved", "~/Screenplays", NOW)).toMatchObject({
+    expect(panel(backedUp, "saved", null, "~/Screenplays", NOW)).toMatchObject({
       tone: "ok",
       heading: "Backed up",
       text: "Pushed to GitHub 3 minutes ago. Tir backs up again after a few quiet minutes, and when you close it.",
       actions: ["backUpNow", "change"],
       busy: false,
     });
-    expect(panel(backedUp, "saving", "~/Screenplays", NOW)).toMatchObject({
+    expect(panel(backedUp, "saving", null, "~/Screenplays", NOW)).toMatchObject({
       icon: "spin",
       heading: "Saving…",
       busy: false,
     });
-    expect(panel({ ...backedUp, state: "pushing" }, "saved", "~/Screenplays", NOW)).toMatchObject({
+    expect(
+      panel({ ...backedUp, state: "pushing" }, "saved", null, "~/Screenplays", NOW),
+    ).toMatchObject({
       heading: "Backing up…",
       busy: true,
     });
     expect(
-      panel({ ...backedUp, state: "offline", waiting: 1 }, "saved", "~/Screenplays", NOW).text,
+      panel({ ...backedUp, state: "offline", waiting: 1 }, "saved", null, "~/Screenplays", NOW)
+        .text,
     ).toBe(
       "Your work is saved here. 1 change will back up when GitHub is reachable again; Tir keeps retrying on its own.",
     );
@@ -156,15 +159,43 @@ describe("the backup panel", () => {
       { ...backedUp, backedUp: null },
     ]) {
       expect(indicator(backup, "saved", null, NOW).label).toBe("Backup pending");
-      expect(panel(backup, "saved", "~/Screenplays", NOW).heading).toBe("Backup pending");
+      expect(panel(backup, "saved", null, "~/Screenplays", NOW).heading).toBe("Backup pending");
     }
     // The script on screen could not be saved, so it cannot be backed up.
     expect(indicator(backedUp, "failed", "No space left.", NOW).label).toBe("Backup pending");
-    expect(panel(backedUp, "failed", "~/Screenplays", NOW).heading).toBe("Backup pending");
+  });
+
+  it("says first that the latest edits are not saved, then where backup stands", () => {
+    const why = "No space left. Tir tries again in a moment.";
+    const failed = (backup: BackupStatus) => panel(backup, "failed", why, "~/Screenplays", NOW);
+    expect(failed(NOT_CONNECTED)).toMatchObject({
+      tone: "warn",
+      icon: "alert",
+      heading: "Latest edits are not saved",
+      text: "No space left. Tir tries again in a moment. No GitHub repository is connected yet.",
+      actions: ["connect"],
+    });
+    expect(failed({ ...backedUp, state: "offline", waiting: 1 })).toMatchObject({
+      heading: "Latest edits are not saved",
+      text: "No space left. Tir tries again in a moment. Offline: 1 change will back up when GitHub is reachable.",
+      actions: ["backUpNow", "change"],
+    });
+    expect(failed(backedUp).text).toBe(
+      "No space left. Tir tries again in a moment. Changes not yet backed up. Last backed up to GitHub 3 minutes ago.",
+    );
+    // The pull command still shows while paused.
+    expect(failed({ ...backedUp, state: "paused" }).note).not.toBeNull();
+    for (const panelView of [
+      failed(NOT_CONNECTED),
+      failed({ ...backedUp, state: "offline", waiting: 1 }),
+      failed({ ...backedUp, state: "paused" }),
+      failed(backedUp),
+    ])
+      expect(panelView.text).not.toMatch(/saved here|saved on this machine|safe/i);
   });
 
   it("tells how to bring in the other machine's work while paused, with Tir closed", () => {
-    const paused = panel({ ...backedUp, state: "paused" }, "saved", "~/Scripts/Tir", NOW);
+    const paused = panel({ ...backedUp, state: "paused" }, "saved", null, "~/Scripts/Tir", NOW);
     expect(paused).toMatchObject({ tone: "warn", actions: ["resume", "change"] });
     expect(paused.note).toEqual([
       "To bring them in, close Tir, run ",
@@ -179,12 +210,14 @@ describe("the backup panel", () => {
 
   it("puts a problem first, and offers to connect only without a repository", () => {
     const problem = "Tir could not find git on this machine, so it cannot back up the library.";
-    expect(panel({ ...backedUp, problem }, "saved", "~", NOW)).toMatchObject({
+    expect(panel({ ...backedUp, problem }, "saved", null, "~", NOW)).toMatchObject({
       tone: "warn",
       text: problem,
       actions: ["backUpNow", "change"],
     });
-    expect(panel({ ...NOT_CONNECTED, problem }, "saved", "~", NOW).actions).toEqual(["connect"]);
+    expect(panel({ ...NOT_CONNECTED, problem }, "saved", null, "~", NOW).actions).toEqual([
+      "connect",
+    ]);
   });
 });
 

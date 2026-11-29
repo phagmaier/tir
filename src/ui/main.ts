@@ -180,7 +180,7 @@ let backup: BackupStatus = NOT_CONNECTED;
 const topbar = byId("topbar");
 const backupPanel = new BackupPanel(byId("statusbar"), {
   status: () => backup,
-  saved: () => lastSaved.state,
+  saved: () => lastSaved,
   place: libraryPlace,
   backUpNow: () => backUpSaved("back_up_now"),
   resume: () => backUpSaved("resume_backup"),

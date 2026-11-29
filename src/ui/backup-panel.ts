@@ -24,8 +24,8 @@ import { icon } from "./status-indicator.ts";
 export interface BackupSide {
   /** Backup's status as last heard. */
   status(): BackupStatus;
-  /** The saved state as last heard. */
-  saved(): SaveState;
+  /** The saved state as last heard, with why a save failed. */
+  saved(): { readonly state: SaveState; readonly problem: string | null };
   /** Where the library is, as the writer would type it. */
   place(): Promise<string>;
   backUpNow(): Promise<BackupStatus | null>;
@@ -220,7 +220,8 @@ export class BackupPanel {
 
   private render(): void {
     const status = this.side.status();
-    const view = panel(status, this.side.saved(), this.place, Date.now());
+    const saved = this.side.saved();
+    const view = panel(status, saved.state, saved.problem, this.place, Date.now());
     const head = el("div", "bp-h");
     const mark = el("span", `bp-ic${view.tone ? ` ${view.tone}` : ""}`);
     mark.innerHTML = icon(view.icon, view.icon === "spin" ? 17 : 18);

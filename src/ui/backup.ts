@@ -129,21 +129,17 @@ function waiting(backup: BackupStatus): boolean {
   return backup.pending || backup.waiting > 0 || backup.backedUp === null || !backup.private;
 }
 
-/** The indicator's backup half, given the saved state beside it. */
-export function indicator(
+/** The indicator's backup half, said apart from saving, given the saved state beside it. */
+function backupHalf(
   backup: BackupStatus,
   saved: SaveState,
-  problem: string | null,
   now: number,
-): Shown {
-  const off = backup.state === "off" && !backup.problem;
-  const first = savedSentence(saved, problem, off);
-  const shown = (icon: Icon, label: string, warn: boolean, sentence: string): Shown => ({
-    // A save under way turns the cloud, as in prototype piece 5.
-    icon: saved === "saving" && !warn ? "spin" : icon,
+): Omit<Shown, "title"> & { readonly sentence: string } {
+  const shown = (icon: Icon, label: string, warn: boolean, sentence: string) => ({
+    icon,
     label,
     warn,
-    title: `${first} ${sentence}`,
+    sentence,
   });
   if (backup.problem)
     return shown("alert", "Not backed up", true, `Not backed up: ${backup.problem}`);
@@ -186,8 +182,49 @@ export function indicator(
   }
 }
 
-/** The backup panel for `backup`, given the saved state and where the library is. */
+/** The indicator's backup half, given the saved state beside it. */
+export function indicator(
+  backup: BackupStatus,
+  saved: SaveState,
+  problem: string | null,
+  now: number,
+): Shown {
+  const { icon, label, warn, sentence } = backupHalf(backup, saved, now);
+  const off = backup.state === "off" && !backup.problem;
+  return {
+    // A save under way turns the cloud, as in prototype piece 5.
+    icon: saved === "saving" && !warn ? "spin" : icon,
+    label,
+    warn,
+    title: `${savedSentence(saved, problem, off)} ${sentence}`,
+  };
+}
+
+/**
+ * The backup panel for `backup`, given the saved state, why a save failed and
+ * where the library is. A failed save comes first: the backup's own words
+ * would tell the writer their work is saved.
+ */
 export function panel(
+  backup: BackupStatus,
+  saved: SaveState,
+  problem: string | null,
+  place: string,
+  now: number,
+): PanelView {
+  const view = backupPanel(backup, saved, place, now);
+  if (saved !== "failed") return view;
+  const { sentence } = backupHalf(backup, saved, now);
+  return {
+    ...view,
+    tone: "warn",
+    icon: "alert",
+    heading: "Latest edits are not saved",
+    text: problem ? `${problem} ${sentence}` : sentence,
+  };
+}
+
+function backupPanel(
   backup: BackupStatus,
   saved: SaveState,
   place: string,
@@ -267,7 +304,7 @@ export function panel(
           backUp,
         );
       }
-      if (saved === "failed" || waiting(backup)) {
+      if (waiting(backup)) {
         return view(
           "",
           "cloudoff",
