@@ -39,7 +39,7 @@ Reopen the last project on this machine on its active draft, falling back to the
 
 Import Fountain or FDX as a new project or an additional draft. Report unsupported content or formatting with its location when known. Imports are read-only. Exports use the draft on screen, even if it could not be saved, and never replace a destination. Fountain can lose formatting or structure; explicit Fountain export warns before the Save dialog when it would. Prefer FDX for editable exchange and PDF for submissions.
 
-Deletion is not undoable in Tir. Distinguish a matching backup, a different version, no backup found and a backup that could not be verified; never imply recoverability in the last three cases.
+Deletion is not undoable in Tir. Distinguish a matching backup, a different version, no backup found and a backup that could not be verified; never imply recoverability in the last three cases. Delete Project removes only what Tir keeps in a project; when the folder also holds anything else, such as a submission PDF or research, refuse and name what to move out.
 
 ## Scene sidebar
 

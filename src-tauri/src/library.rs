@@ -695,10 +695,11 @@ fn move_project_dir(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Deletes the project `folder` and everything in it, as listed: `version`
 /// is its `project_version` then, and a folder changed since is kept. A
-/// project file is required, but damage does not make Tir's own project
-/// undeletable: one that declares no format Tir can read is deleted only
-/// when its folder holds a draft and nothing Tir does not make in a
-/// project (`holdings`).
+/// project file is required, and the folder must hold nothing Tir does not
+/// make in a project (`holdings`): the confirmation names only drafts, and
+/// a file of the writer's kept beside them is not backed up. Damage does
+/// not make Tir's own project undeletable: one that declares no format Tir
+/// can read is deleted only when its folder also holds a draft.
 pub fn delete_project(root: &Path, folder: &str, version: &str) -> io::Result<()> {
     let dir = project_dir(root, folder)?;
     let changed = || {
@@ -740,8 +741,8 @@ pub fn delete_project(root: &Path, folder: &str, version: &str) -> io::Result<()
         })
         .and_then(|data| data.format)
         .filter(|format| !format.is_empty());
-    match declared.as_deref() {
-        Some("tir-project") => {}
+    let damaged = match declared.as_deref() {
+        Some("tir-project") => false,
         Some(_) => {
             return Err(refused(format!(
                 "“{folder}” is not a Tir project: its project file uses a different format."
@@ -749,30 +750,33 @@ pub fn delete_project(root: &Path, folder: &str, version: &str) -> io::Result<()
         }
         // A damaged project file, or another program's that declares
         // nothing: only what is in the folder can tell them apart.
-        None => {
-            let Holdings { strays, draft } = holdings(&dir)?;
-            if let Some(first) = strays.first() {
-                let what = match strays.len() {
-                    1 => format!("“{first}”, which Tir does not make"),
-                    2 => format!("“{first}” and 1 other entry Tir does not make"),
-                    n => format!("“{first}” and {} other entries Tir does not make", n - 1),
-                };
-                let them = if strays.len() == 1 { "that" } else { "those" };
-                return Err(refused(format!(
-                    "“{folder}” may not be a Tir project: its project file does not say \
-                     so, and the folder holds {what}. If it is a damaged Tir project, \
-                     move {them} out of its folder, then delete it again."
-                )));
-            }
-            // "project.json" alone is no sign of Tir: other programs use it.
-            if !draft {
-                return Err(refused(format!(
-                    "“{folder}” may not be a Tir project: its project file does not say \
-                     so, and the folder holds no draft. If it is a damaged Tir project, \
-                     it has no script to keep: remove its folder outside Tir."
-                )));
-            }
-        }
+        None => true,
+    };
+    let Holdings { strays, draft } = holdings(&dir)?;
+    if !strays.is_empty() {
+        let what = naming(&strays);
+        let them = if strays.len() == 1 { "that" } else { "those" };
+        return Err(refused(if damaged {
+            format!(
+                "“{folder}” may not be a Tir project: its project file does not say so, and \
+                 the folder holds {what}, which Tir does not make. If it is a damaged Tir \
+                 project, move {them} out of its folder, then delete it again."
+            )
+        } else {
+            format!(
+                "“{folder}” also holds {what}, which Tir does not make, so Tir deleted \
+                 nothing. Move {them} out of the project's folder, then delete the project \
+                 again."
+            )
+        }));
+    }
+    // "project.json" alone is no sign of Tir: other programs use it.
+    if damaged && !draft {
+        return Err(refused(format!(
+            "“{folder}” may not be a Tir project: its project file does not say so, and the \
+             folder holds no draft. If it is a damaged Tir project, it has no script to keep: \
+             remove its folder outside Tir."
+        )));
     }
     // Out of the library at once, under a hidden name, then removed, so a
     // removal that fails part way leaves no half project.
@@ -782,8 +786,8 @@ pub fn delete_project(root: &Path, folder: &str, version: &str) -> io::Result<()
         let _ = fs::remove_dir(&trash);
         return Err(error);
     }
-    // What moved is what goes: a change since the check, such as a pull,
-    // puts the project back.
+    // What moved is what goes: a change since the check, such as a pull or
+    // a file put beside the drafts, puts the project back.
     if let Err(why) = as_listed(&trash) {
         return match move_project_dir(&trash, &dir) {
             Ok(()) => {
@@ -853,6 +857,21 @@ fn holdings(dir: &Path) -> io::Result<Holdings> {
     }
     strays.sort();
     Ok(Holdings { strays, draft })
+}
+
+/// `strays`, as a refusal names them: the first three, then how many more.
+fn naming(strays: &[String]) -> String {
+    let shown: Vec<String> = strays
+        .iter()
+        .take(3)
+        .map(|name| format!("“{name}”"))
+        .collect();
+    match (shown.as_slice(), strays.len().saturating_sub(3)) {
+        ([one], _) => one.clone(),
+        ([init @ .., last], 0) => format!("{} and {last}", init.join(", ")),
+        (_, 1) => format!("{} and 1 other entry", shown.join(", ")),
+        (_, more) => format!("{} and {more} other entries", shown.join(", ")),
+    }
 }
 
 /// The file whose write left `name`, if it is such a temporary file:
@@ -3178,6 +3197,52 @@ mod tests {
     }
 
     #[test]
+    fn never_deletes_a_project_folder_that_holds_the_writers_own_files() {
+        let trial = Trial::new();
+        let dir = trial.root.join("Salt Line");
+        fs::write(dir.join("Submission.pdf"), "Keep this.").unwrap();
+        let before = snapshot(&dir);
+        let error = delete(&trial.root, "Salt Line").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(
+            error.to_string(),
+            "“Salt Line” also holds “Submission.pdf”, which Tir does not make, so Tir \
+             deleted nothing. Move that out of the project's folder, then delete the \
+             project again."
+        );
+        assert_eq!(snapshot(&dir), before);
+
+        // Every entry to move is named, up to three, then counted.
+        for name in ["Research", "Notes.txt", "Cover.txt"] {
+            fs::write(dir.join(name), "Keep this.").unwrap();
+        }
+        let error = delete(&trial.root, "Salt Line").unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("holds “Cover.txt”, “Notes.txt”, “Research” and 1 other entry, which"),
+            "{error}"
+        );
+        fs::remove_file(dir.join("Submission.pdf")).unwrap();
+        let error = delete(&trial.root, "Salt Line").unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("holds “Cover.txt”, “Notes.txt” and “Research”, which"),
+            "{error}"
+        );
+        for name in ["Research", "Notes.txt", "Cover.txt"] {
+            fs::remove_file(dir.join(name)).unwrap();
+        }
+        trial.assert_salt_line_untouched();
+
+        // Once they are out, the project goes.
+        delete(&trial.root, "Salt Line").unwrap();
+        assert!(trial.names("").is_empty());
+        trial.assert_outside_untouched();
+    }
+
+    #[test]
     fn adds_renames_and_deletes_drafts_with_their_copies() {
         let trial = Trial::new();
         create_draft(
@@ -4269,7 +4334,13 @@ mod tests {
         );
         assert_eq!(trial.read("Salt Line/project.json"), SALT);
         trial.assert_outside_untouched();
-        // Deleting a project removes the links in it, never what they reach.
+        // Nor is a project deleted while it holds a link, which Tir never
+        // makes; what a link reaches stays either way.
+        refused(delete(&trial.root, "Tide Line"));
+        refused(delete(&trial.root, "Salt Line"));
+        trial.assert_outside_untouched();
+        fs::remove_file(trial.root.join("Tide Line/drafts")).unwrap();
+        fs::remove_file(trial.root.join("Salt Line/drafts/Linked.tir")).unwrap();
         delete(&trial.root, "Tide Line").unwrap();
         delete(&trial.root, "Salt Line").unwrap();
         assert_eq!(trial.names(""), ["Linked"]);
