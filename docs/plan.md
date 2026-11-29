@@ -17,6 +17,9 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   tir` brings it). The user kept the current [PDF scope](brief.md#pdf-export)
   for V1; that and the [Final Draft deferrals](#final-draft-evidence)
   are recorded under [Known gaps](#known-gaps).
+- The user asked for a more polished look. [7.5](#task-7-5) waits for
+  their choice among three directions in
+  [prototype piece 10](prototype/10-look.html).
 
 ## How to work this plan
 
@@ -1519,6 +1522,34 @@ on the deferred Final Draft checks.
     Scene Heading; Ctrl+6 on an empty element opens it, on text it does
     not; moving the caret into an empty transition opens nothing. Part of
     the run above.
+
+### Look
+
+<a id="task-7-5"></a>
+
+- [ ] 7.5 — User check: a more polished look
+  - Status: waiting for the user's choice
+  - Added 2026-11-29, after the writing check. The user: "The application
+    is not ugly but it comes off as a little amateurish and or
+    unpolished. I would like for the application to be cleaner, more
+    professional, sleeker, modern." They agreed to new prototypes.
+  - Check: the user opens [piece 10](prototype/10-look.html) (see the
+    [index](prototype/index.html) for running it), compares A Refined,
+    B Quiet and C Layered on both papers with Find and the shortcuts
+    sheet open, and names a direction or a mix of parts.
+  - What reads as unpolished in the app today (agent's reading of the
+    Vite dev build, `?fixture=sample`, 1,440 px wide): the top bar's
+    items all have one size and grey; the bar, sidebar and Night page are
+    nearly one colour; `app.css` uses ten text sizes and twelve corner
+    radii; scene headings wrap raggedly over two lines; panels appear
+    without motion.
+  - Each direction departs from [Look](brief.md#look) only where its
+    header comment in `10-look.html` says. Change the brief only for what
+    the user chooses.
+  - Then: add a follow-up task that applies the choice to every screen
+    (writing window, Projects, title page, dialogs, find bar, backup
+    panel) through `theme.css` and `app.css`. The page's layout does not
+    change.
 
 ### Final Draft evidence
 
