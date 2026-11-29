@@ -32,6 +32,10 @@ const unsafe: [title: string, name: string][] = [
   ["\uD800", "Untitled"],
   ["東京物語", "東京物語"],
   ["Ninety Miles of Snow ❄️", "Ninety Miles of Snow ❄️"],
+  // Backup leaves out names ending ".tmp".
+  ["Ideas.tmp", "Ideas.tmp_"],
+  ["Notes.TMP. ", "Notes.TMP_"],
+  ["Ideas.tmpl", "Ideas.tmpl"],
 ];
 
 describe("safe names", () => {

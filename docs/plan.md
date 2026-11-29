@@ -17,12 +17,18 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   [7.3h2](#task-7-3h2) (case-only renames),
   [7.3h4](#task-7-3h4) (damaged versus unrelated projects),
   [7.3h5](#task-7-3h5) (one writer per library) and
-  [7.3h6](#task-7-3h6) (external replacement). Next ready gap:
-  [7.3i1](#task-7-3i1) (draft dates after clone or pull). The editor
+  [7.3h6](#task-7-3h6) (external replacement) and [7.3i1](#task-7-3i1)
+  (draft dates after clone or pull) and [7.3i2](#task-7-3i2) (shutdown
+  behind an active backup) and [7.3i3](#task-7-3i3) (local Git
+  configuration), [7.3i4](#task-7-3i4) (deletion warnings) and
+  [7.3i5](#task-7-3i5) (recovery workflow) are done. The editor
   [7.3r2](#task-7-3r2), interchange [7.3r3](#task-7-3r3) and library
-  [7.3r4](#task-7-3r4) reviews are also ready. The user wants the
-  [gap follow-ups](#v1-gap-follow-ups) addressed where feasible, one task
-  at a time, and [focused code reviews](#focused-code-reviews) by subsystem.
+  [7.3r4](#task-7-3r4) reviews are done. The script model
+  [7.3r1](#task-7-3r1), backup [7.3r5](#task-7-3r5) (7.3i6 stays
+  verification pending) and native boundary [7.3r6](#task-7-3r6) reviews
+  are ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
+  addressed where feasible, one task at a time, and
+  [focused code reviews](#focused-code-reviews) by subsystem.
   This is not approval to defer the remaining gaps.
 - The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
   is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
@@ -1008,46 +1014,93 @@ mark a documented limit as fixed.
 
 <a id="task-7-3i1"></a>
 
-- [ ] 7.3i1 — Show meaningful draft dates after clone or pull
+- [x] 7.3i1 — Show meaningful draft dates after clone or pull
   - Done when: a draft written on the other machine shows its earlier
     edit date rather than the clone or pull time, and a newer local edit
     still shows its newer date. Check Projects and the draft menu with
     local bare repositories; avoid walking history on every listing.
+  - Evidence (2026-11-28): isolated native development run with a local bare
+    remote. Projects showed Jan 1, 2020 after clone, Feb 1 after pull, and
+    “Just now” after typing and saving. The draft menu showed the same two
+    historical dates and then “Now” for the edited draft; the untouched
+    draft kept Jan 1. History is cached by HEAD. Adopted review checked
+    local edits, deleted paths and the page count cache. Focused Rust
+    library and Git tests passed (48 and 20; the isolated-volume test was
+    skipped), as did Projects tests (29), Biome, TypeScript, rustfmt and
+    clippy. Historical dates use Git's recorded date, not a recovered
+    file modification time; no real library or GitHub repository was used.
 
 <a id="task-7-3i2"></a>
 
-- [ ] 7.3i2 — Avoid unnecessary shutdown work behind an active backup
+- [x] 7.3i2 — Avoid unnecessary shutdown work behind an active backup
   - Done when: an isolated slow or offline backup demonstrates the
     changed close and relaunch behavior, including edits saved on close
     after the in-flight backup began. Do not claim Backed up for changes
     not pushed or release the library lock while work still owns it.
+  - Evidence (2026-11-28): `cargo fmt --check` and all 30 focused backup
+    tests passed, including failed and successful in-flight pushes and
+    an expired closing budget. In an isolated native run against a local
+    bare repository, close saved an unsaved edit and its Fountain copy
+    during a deliberately blocked push. The library stayed locked until
+    the push returned offline; Tir recorded both files without a second
+    attempt and the window disappeared. Relaunch reopened the edited
+    draft and showed Backed up after both files reached the bare
+    repository. No live GitHub test.
 
 <a id="task-7-3i3"></a>
 
-- [ ] 7.3i3 — Bound what backup trusts from local Git configuration
+- [x] 7.3i3 — Bound what backup trusts from local Git configuration
   - Do: Identify helpers, filters and other configuration Tir needs for
     its trusted setup and remove any unnecessary ambient trust.
   - Done when: local test repositories cover the tightened boundary
     without breaking the documented credential flow. State what still
     requires a trusted local Git installation; do not claim arbitrary
     user configuration is safe.
+  - Evidence (2026-11-28): rustfmt, Clippy and focused Git, backup,
+    GitHub, instance and library tests passed (109 passed; one
+    isolated-volume test skipped). Local bare repositories verified
+    unchanged draft bytes, no redirected push, and refusal of unsafe
+    repository settings. Git's credential command verified the trusted
+    HTTPS helper chain and resets with fixture credentials. Review also
+    caught that push can apply fetch mappings, so only matching `origin`
+    tracking refs are permitted. The shutdown regression passed with
+    explicit lock release after backup finishes. The remaining trust
+    boundary is in [Backup](architecture.md#backup); no live GitHub or
+    SSH login was tested.
 
 <a id="task-7-3i4"></a>
 
-- [ ] 7.3i4 — Make deletion warnings account for backup history
+- [x] 7.3i4 — Make deletion warnings account for backup history
   - Done when: a local bare repository fixture covers a draft renamed
     since its last backup and one never backed up. Warnings distinguish
     a version actually found in known remote history from one Tir
     cannot prove recoverable.
+  - Evidence (2026-11-28): rustfmt, Clippy, Biome and TypeScript passed;
+    54 focused Rust tests and 54 Vitest tests passed. A bare repository
+    fixture verified matches under an old name and after the original
+    version left the remote tip, without counting local-only commits
+    or matches from another project. Review caught the unreadable
+    repository case; it now reports an unverified backup. In isolated
+    native Tir, opened and cancelled the Delete dialogs for a renamed
+    draft, a never-backed-up draft and a project with a different
+    version at its path. No live GitHub test.
 
 <a id="task-7-3i5"></a>
 
-- [ ] 7.3i5 — Verify a safe recovery workflow from backup history
+- [x] 7.3i5 — Verify a safe recovery workflow from backup history
   - Done when: a recoverable draft can be restored without overwriting
     newer work, shown with two isolated libraries and a local bare
     repository. Document the recovery procedure. In-app history and
     restore are [outside V1](brief.md#not-in-v1); implementing them
     requires a separate product decision.
+  - Evidence (2026-11-28): followed the [recovery procedure](architecture.md#recover-a-draft-from-backup-history)
+    with two isolated libraries and a local bare repository. The selected
+    commit predates a draft deletion. The extracted manifest, `.tir`
+    draft and Fountain copy matched the commit byte for byte. Opened the
+    recovered draft through Projects and the draft menu in native Tir
+    (`mise run dev`). After closing, the newer working files (including
+    work not yet backed up), working HEAD and bare remote HEAD were
+    unchanged; the recovery library had no remote. No live GitHub test.
 
 <a id="task-7-3i6"></a>
 
@@ -1080,13 +1133,27 @@ on the deferred Final Draft checks.
 
 <a id="task-7-3r2"></a>
 
-- [ ] 7.3r2 — Review: Editor interaction, checks and accessibility
+- [x] 7.3r2 — Review: Editor interaction, checks and accessibility
   - Scope: the Desk, editor, sidebar, title-page controls, clipboard,
     Find, formatting and spelling views.
   - After: 7.3f2–7.3f6, 7.3f8–7.3f10.
   - Check: key and pointer behavior, selection/undo, focus return,
     labels and announcements, and asynchronous checks. Exercise a
     focused keyboard and screen-reader pass on the actual window.
+  - Evidence (2026-11-28): reviewed `31e0796` with uncommitted changes.
+    Fixed focus return with Title page, Focus mode and Find; gave scene
+    and page numbers distinct spoken labels; prevented stale spelling
+    replies and announcements; corrected the PRIMARY insertion point
+    and undo for whole-element deletion and drag. The checking harness
+    now types only into the addressed trial window. Focused Biome,
+    TypeScript and six Vitest files (246 tests) passed.
+    `mise run editor-checking` passed in isolated Hyprland/WebKitGTK.
+    A separate native Wayland trial exercised F6, Tab, Escape, scene
+    navigation by pointer, Title page and preview, and middle-click
+    inside a selection. Orca 51.1 logged the scene and page, the inline
+    spelling cue, and `the` as the highlighted F7 suggestion. F8 from
+    the top bar did not repeat the old spelling cue. No audio, other
+    screen reader, or artificially delayed worker was tested.
 
 <a id="task-7-3r3"></a>
 
@@ -1117,12 +1184,67 @@ on the deferred Final Draft checks.
 
 <a id="task-7-3r4"></a>
 
-- [ ] 7.3r4 — Review: Library, projects, drafts and saving
+- [x] 7.3r4 — Review: Library, projects, drafts and saving
   - Scope: project/draft commands and views, saver and native storage.
   - After: 7.3h1–7.3h6.
   - Check: atomic publication, restart recovery, stale-draft handling,
     names, deletion scope, startup locking, and external-write limits.
     Check that failure messages and tests reflect the state on disk.
+  - Evidence (2026-11-28): reviewed `3a6081f` plus uncommitted changes
+    (7.3i1–7.3i5's work) with the adopted method: three independent
+    reviews (Rust project storage, Rust draft storage, the saver and
+    project views), then a review of the fixes. Fixed:
+    - Startup locking: `instance` tests failed in 2 of 5 full `cargo
+      test` runs, as a Git child forked by another thread kept the lock
+      until exec ([findings](findings.md#desktop-stack)). Locks now unlock
+      when dropped; a test holding a duplicated descriptor failed before.
+      Eight later full runs passed.
+    - Stale drafts: a save, or the copy repair on opening, of a draft a
+      pull took away (its file, `drafts` or project folder) failed as
+      retryable and retried forever; it is now refused as changed, with
+      the keep-on-screen advice. The indicator promised a retry even for
+      a changed draft. Each refused retry also reset backup's
+      three-minute wait, postponing automatic backup indefinitely.
+    - Restart recovery: a failed copy check on a just-opened, unedited
+      draft blocked opening, switching, deleting and closing, and closing
+      claimed edits would be lost; the draft held the script, so these
+      now proceed and the copy is checked when the draft next opens.
+    - Names: a project named “X.tmp” got a folder Git ignores, never
+      backed up; such names now gain “_”. A project named
+      “dictionary.txt” before the first word broke the dictionary; no
+      project folder takes that name.
+    - Deletion and publication: Delete of a folder Tir cannot read said
+      it changed after listing; it now gives the reason. A draft deletion
+      that kept files now warns; a new draft claims its copy's name; a
+      draft rename whose manifest stayed published despite another
+      program's write is reported done, not undone.
+    - Listing ran Git's draft-date queries under the library command
+      lock (up to about 6 s before a save); they now run after it.
+    - Tests: a simulated case-folding volume runs the interrupted
+      two-hop project rename in the normal suite (it ran only on VFAT).
+  - Verification: `mise run check` passed (Biome, both TypeScript
+    checks, 856 Vitest tests, rustfmt, clippy, 137 Rust tests, 1
+    ignored). The lock and taken-away-draft tests failed against the
+    earlier code. Isolated development WebKitGTK, with the display asleep
+    (no screenshots; window titles from Hyprland, dialog text through
+    AT-SPI): with a folder at
+    Harbour's copy path, launch showed “Tir could not save “Harbour””,
+    then Projects opened Salt Line, the settings named it, and Harbour's
+    draft was byte-identical. With Salt Line's draft renamed on disk,
+    typing showed “… is no longer where Tir opened it … Saving again
+    cannot fix this. To keep what is on screen …” and nothing was made
+    at the old name; moved back, the retry saved the key. Closing with
+    Harbour's copy failing closed Tir without the Close without saving
+    question.
+  - Not changed: deleting the open project after its own save wrote
+    since listing is refused as changed after listing, which is safe;
+    Delete from the refreshed list works. A copy-check retry may still
+    fire after `settle` lets the writer leave; at worst a deletion
+    warning says the backup was not verified. Untested: Delete's
+    could-not-put-back message, a swap-back failure in `publish_if`, the
+    `library.ts` bridge, and `show` during a save under way. The
+    indicator text and naming rules were checked in tests only.
+    Deferred to [7.3r5](#task-7-3r5): the draft-date cache.
 
 <a id="task-7-3r5"></a>
 
@@ -1132,6 +1254,10 @@ on the deferred Final Draft checks.
   - Check: destination and configuration trust, offline and divergent
     histories, sync and close ordering, what Backed up asserts, and
     deletion and recovery claims. Use a local bare repository.
+  - From [7.3r4](#task-7-3r4): `git::DraftDates` keeps an empty result
+    for a HEAD whose `git log` failed or timed out, so drafts show
+    checkout times until HEAD moves. Retrying on each listing no longer
+    delays saves, but costs listing time; decide which.
 
 <a id="task-7-3r6"></a>
 

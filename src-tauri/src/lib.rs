@@ -133,13 +133,16 @@ async fn connect_repository(app: AppHandle, address: String) -> Result<backup::C
 
 /// How much of the project `folder`, or its draft `draft`, GitHub holds:
 /// the warning before deleting it says.
-#[tauri::command(async)]
-fn backup_of(
-    backup: State<'_, backup::Backup>,
+#[tauri::command]
+async fn backup_of(
+    app: AppHandle,
     folder: String,
     draft: Option<String>,
-) -> git::Coverage {
-    backup.coverage(&folder, draft.as_deref())
+) -> Result<git::Coverage, String> {
+    blocking(app, move |backup| {
+        backup.coverage(&folder, draft.as_deref())
+    })
+    .await
 }
 
 /// WebKitGTK does not forward live-region changes to AT-SPI. Send the
@@ -207,9 +210,11 @@ pub fn run() {
             };
             // Keep the instance's locks through the final backup.
             let emitter = app.handle().clone();
+            let git = find_git();
+            app.manage(git.clone());
             let backup = backup::Backup::start(
                 backup::Setup {
-                    git: find_git(),
+                    git,
                     root: library.root().map(Path::to_path_buf).map_err(str::to_owned),
                     held,
                     busy: library.busy(),

@@ -29,9 +29,13 @@ const INVISIBLE = /[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-/** `title` made a safe name; "Untitled" when nothing of it is left. */
+/**
+ * `title` made a safe name; "Untitled" when nothing of it is left. A name
+ * ending ".tmp" gains "_": backup leaves out every such name as a write's
+ * leftover (`git.rs`), so a project folder named so would never reach GitHub.
+ */
 export function safeName(title: string): string {
-  return safePart(title, MAX_BYTES);
+  return safePart(title, MAX_BYTES).replace(/\.tmp$/iu, "$&_");
 }
 
 /** The suggested base name for an export, before appending its extension. */

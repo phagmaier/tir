@@ -17,7 +17,7 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -35,8 +35,8 @@ pub struct Timing {
     pub most: Duration,
     /// How long a push or a check may take.
     pub network: Duration,
-    /// How long the push at closing may take: the window has gone by then,
-    /// and Tir exits once it is done.
+    /// Time from the request to finish backup, not a fresh network budget
+    /// after an earlier check. A check already under way can finish.
     pub closing: Duration,
 }
 
@@ -150,10 +150,16 @@ enum Event {
     Close(Sender<()>),
 }
 
+type Publish = dyn Fn(&Status) + Send + Sync;
+
 /// Backup's thread, and how it stands.
 pub struct Backup {
     events: Sender<Event>,
-    status: Arc<Mutex<Status>>,
+    report: Arc<Mutex<Report>>,
+    // The worker owns the publisher, which can hold the app handle that
+    // in turn owns Backup.
+    publish: Weak<Publish>,
+    closing: Arc<OnceLock<Instant>>,
     git: Git,
     root: Result<PathBuf, String>,
     held: Option<library::Folder>,
@@ -170,10 +176,17 @@ impl Backup {
     pub fn start(
         setup: Setup,
         anonymous: Anonymous,
-        publish: impl Fn(&Status) + Send + 'static,
+        publish: impl Fn(&Status) + Send + Sync + 'static,
     ) -> Self {
         let (events, received) = mpsc::channel();
-        let status = Arc::new(Mutex::new(Status::default()));
+        let report = Arc::new(Mutex::new(Report {
+            status: Status::default(),
+            changes: 0,
+            recorded: 0,
+        }));
+        let closing = Arc::new(OnceLock::new());
+        let publish: Arc<Publish> = Arc::new(publish);
+        let notify = Arc::downgrade(&publish);
         let (git, root, held, busy) = (
             setup.git.clone(),
             setup.root.clone(),
@@ -184,11 +197,13 @@ impl Backup {
         let worker = Worker {
             setup,
             anonymous: anonymous.clone(),
-            status: status.clone(),
-            publish: Box::new(publish),
+            report: report.clone(),
+            publish,
+            closing: closing.clone(),
             due: None,
             next: None,
             failures: 0,
+            failed_at: None,
         };
         thread::Builder::new()
             .name("backup".into())
@@ -196,7 +211,9 @@ impl Backup {
             .expect("Tir could not start its backup thread");
         Backup {
             events,
-            status,
+            report,
+            publish: notify,
+            closing,
             git,
             root,
             held,
@@ -209,7 +226,12 @@ impl Backup {
     /// The library may have changed: its changes are recorded once it has
     /// been quiet for a while.
     pub fn changed(&self) {
-        let _ = self.events.send(Event::Changed);
+        let mut report = lock(&self.report);
+        if let Some(publish) = self.publish.upgrade()
+            && self.events.send(Event::Changed).is_ok()
+        {
+            report.changed(&*publish);
+        }
     }
 
     /// Records what changed and pushes it, without waiting for quiet; how
@@ -231,25 +253,29 @@ impl Backup {
     }
 
     pub fn status(&self) -> Status {
-        lock(&self.status).clone()
+        lock(&self.report).status.clone()
     }
 
     /// How much of the project `folder`, or of its draft `draft`, GitHub
     /// holds as Tir last heard: for the warning before it is deleted.
     pub fn coverage(&self, folder: &str, draft: Option<&str>) -> Coverage {
         let named = |name: &str| !name.is_empty() && !name.contains('/') && !name.starts_with('.');
-        if self.status().remote.is_none() {
-            return Coverage::None;
-        }
         if !named(folder) || !draft.is_none_or(named) {
             return Coverage::Unknown;
         }
         let Ok(root) = here(&self.root, self.held) else {
             return Coverage::Unknown;
         };
-        let Ok(Repository::Branch(branch)) = usable(&self.git, &root) else {
-            return Coverage::Unknown;
+        let branch = match usable(&self.git, &root) {
+            Ok(Repository::Branch(branch)) => branch,
+            Ok(Repository::None) => return Coverage::None,
+            _ => return Coverage::Unknown,
         };
+        match self.git.remote(&root) {
+            Ok(Some(url)) if github::parse(&url).is_some() => {}
+            Ok(None) => return Coverage::None,
+            _ => return Coverage::Unknown,
+        }
         let path = match draft {
             Some(draft) => format!("{folder}/drafts/{draft}"),
             None => format!("{folder}/"),
@@ -333,8 +359,9 @@ impl Backup {
         }
     }
 
-    /// Records and pushes what is left, then stops backup and calls `done`.
+    /// Records what is left, pushes if it can, then stops backup and calls `done`.
     pub fn finish(&self, done: impl FnOnce()) {
+        self.closing.get_or_init(Instant::now);
         let (finished, wait) = mpsc::channel();
         if self.events.send(Event::Close(finished)).is_ok() {
             let _ = wait.recv();
@@ -349,41 +376,103 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Change notifications do not wait for the network thread. Publish them
+/// in the same order as sync results, so an older push cannot clear a save
+/// made during it.
+struct Report {
+    status: Status,
+    changes: u64,
+    recorded: u64,
+}
+
+impl Report {
+    fn changed(&mut self, publish: &Publish) {
+        self.changes += 1;
+        if self.status.remote.is_some() && !self.status.pending {
+            self.status.pending = true;
+            publish(&self.status);
+        }
+    }
+
+    fn update(&mut self, publish: &Publish, change: impl FnOnce(&mut Self)) {
+        let was = self.status.clone();
+        change(self);
+        let status = &mut self.status;
+        status.pending = status.remote.is_some() && self.changes != self.recorded;
+        if status.state != State::Paused {
+            status.incoming.clear();
+        }
+        if *status != was {
+            if status.problem != was.problem
+                && let Some(problem) = &status.problem
+            {
+                eprintln!("Tir's backup: {problem}");
+            }
+            publish(status);
+        }
+    }
+}
+
 struct Worker {
     setup: Setup,
     anonymous: Arc<Anonymous>,
-    status: Arc<Mutex<Status>>,
-    publish: Box<dyn Fn(&Status) + Send>,
+    report: Arc<Mutex<Report>>,
+    publish: Arc<Publish>,
+    closing: Arc<OnceLock<Instant>>,
     /// When to record the library's changes, if it may have changed.
     due: Option<Instant>,
     /// When to ask GitHub again, and push what waits.
     next: Option<Instant>,
     /// Pushes and checks that failed since the last that worked.
     failures: u32,
+    /// When the latest sync failed, if it failed.
+    failed_at: Option<Instant>,
 }
 
 impl Worker {
     fn run(mut self, events: Receiver<Event>) {
         self.look();
         loop {
-            let wake = [self.due, self.next].into_iter().flatten().min();
+            let wake = if self.closing.get().is_some() {
+                None
+            } else {
+                [self.due, self.next].into_iter().flatten().min()
+            };
             let event = match wake {
                 Some(at) => events.recv_timeout(at.saturating_duration_since(Instant::now())),
                 None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             match event {
+                Ok(Event::Close(done)) => {
+                    let requested = *self.closing.get().expect("backup close requested");
+                    let deadline = requested + self.setup.timing.closing;
+                    self.record();
+                    // An in-flight sync that failed during closing was the
+                    // attempt. Keep any later commits for the next launch.
+                    if self.failed_at.is_none_or(|failed| failed < requested)
+                        && Instant::now() < deadline
+                        && self.status().waiting > 0
+                    {
+                        self.check(false, Some(deadline));
+                    }
+                    let _ = done.send(());
+                    return;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+                // The window is gone. Wait for Close, not queued requests
+                // for more network work.
+                _ if self.closing.get().is_some() => {}
                 Ok(Event::Changed) => {
                     self.due = Some(Instant::now() + self.setup.timing.quiet);
-                    self.update(|status| status.pending = status.remote.is_some());
                 }
                 Ok(Event::Now(reply)) => {
                     self.record();
-                    self.check(false, self.setup.timing.network);
+                    self.check(false, None);
                     let _ = reply.send(self.status());
                 }
                 Ok(Event::Resume(reply)) => {
                     self.record();
-                    self.check(true, self.setup.timing.network);
+                    self.check(true, None);
                     let _ = reply.send(self.status());
                 }
                 Ok(Event::Connect(url, reply)) => {
@@ -392,33 +481,24 @@ impl Worker {
                     let _ = reply.send(connected);
                     if done {
                         self.record();
-                        self.check(true, self.setup.timing.network);
+                        self.check(true, None);
                     }
-                }
-                Ok(Event::Close(done)) => {
-                    self.record();
-                    if self.status().waiting > 0 {
-                        self.check(false, self.setup.timing.closing);
-                    }
-                    let _ = done.send(());
-                    return;
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     let now = Instant::now();
                     if self.due.is_some_and(|due| due <= now) && self.record() {
-                        self.check(false, self.setup.timing.network);
+                        self.check(false, None);
                     }
                     if self.next.is_some_and(|next| next <= now) {
-                        self.check(false, self.setup.timing.network);
+                        self.check(false, None);
                     }
                 }
-                Err(RecvTimeoutError::Disconnected) => return,
             }
         }
     }
 
     fn status(&self) -> Status {
-        lock(&self.status).clone()
+        lock(&self.report).status.clone()
     }
 
     /// The library's folder, while its path still reaches the folder Tir
@@ -456,11 +536,13 @@ impl Worker {
             self.due = Some(Instant::now() + self.setup.timing.quiet);
         }
         let problem = looked.err();
-        self.refresh(&root);
-        self.update(|status| {
-            status.problem = problem;
-            status.pending = status.remote.is_some() && may_have_changed;
+        lock(&self.report).update(&*self.publish, |report| {
+            report.status.problem = problem;
+            if may_have_changed {
+                report.changes += 1;
+            }
         });
+        self.refresh(&root);
         if self.status().remote.is_some() {
             self.next = Some(Instant::now());
         }
@@ -480,6 +562,9 @@ impl Worker {
             }
         };
         let busy = self.setup.busy.clone();
+        // Clear only notifications received before staging. A command
+        // can save again as soon as the commit releases the library lock.
+        let seen = lock(&self.report).changes;
         let recorded = {
             let _library = lock(&busy);
             match self.setup.held.map(|held| library::still_held(&root, held)) {
@@ -497,13 +582,13 @@ impl Worker {
         let was = self.status().problem.is_some();
         let problem = recorded.err();
         let mended = was && problem.is_none();
-        self.update(|status| {
-            status.problem = problem;
-            if status.problem.is_none() {
-                status.pending = false;
+        self.refresh(&root);
+        lock(&self.report).update(&*self.publish, |report| {
+            report.status.problem = problem;
+            if report.status.problem.is_none() {
+                report.recorded = seen;
             }
         });
-        self.refresh(&root);
         // Commits may have waited while Tir could not record: ask GitHub.
         if mended && self.status().state != State::Paused {
             self.next = Some(Instant::now());
@@ -550,7 +635,7 @@ impl Worker {
     }
 
     /// Confirms the destination and its visibility before sending commits.
-    fn check(&mut self, resuming: bool, limit: Duration) {
+    fn check(&mut self, resuming: bool, closing: Option<Instant>) {
         self.next = None;
         let paused = self.status().state == State::Paused;
         if paused && !resuming {
@@ -576,7 +661,13 @@ impl Worker {
         if status.remote.is_none() || status.problem.is_some() {
             return;
         }
-        let answer = self.sync(&root, &branch, Instant::now() + limit);
+        let deadline = match closing {
+            Some(deadline) if Instant::now() < deadline => deadline,
+            None if self.closing.get().is_none() => Instant::now() + self.setup.timing.network,
+            _ => return,
+        };
+        let answer = self.sync(&root, &branch, deadline);
+        self.failed_at = answer.is_err().then(Instant::now);
         if paused && let Err(error) = &answer {
             self.update(|status| status.reason = Some(sentence(error)));
             return;
@@ -687,7 +778,6 @@ impl Worker {
         let waiting = standing.as_ref().map_or(0, |standing| standing.waiting);
         self.update(|status| {
             if remote.is_none() {
-                status.pending = false;
                 status.state = State::Off;
                 status.reason = None;
             } else if status.state == State::Off {
@@ -703,25 +793,8 @@ impl Worker {
     }
 
     /// Changes the status, and publishes it if it changed.
-    fn update(&mut self, change: impl FnOnce(&mut Status)) {
-        let (status, problem) = {
-            let mut status = lock(&self.status);
-            let was = status.clone();
-            change(&mut status);
-            // Only a pause has drafts waiting to come in.
-            if status.state != State::Paused {
-                status.incoming.clear();
-            }
-            if *status == was {
-                return;
-            }
-            let problem = status.problem != was.problem;
-            (status.clone(), problem)
-        };
-        if problem && let Some(problem) = &status.problem {
-            eprintln!("Tir's backup: {problem}");
-        }
-        (self.publish)(&status);
+    fn update(&self, change: impl FnOnce(&mut Status)) {
+        lock(&self.report).update(&*self.publish, |report| change(&mut report.status));
     }
 }
 
@@ -901,6 +974,19 @@ mod tests {
             ),
         )
         .unwrap();
+    }
+
+    /// Install a transport fixture in the trial's trusted config, never
+    /// in the library's repository.
+    fn receive_pack(dir: &TempDir, command: Option<&str>) {
+        let file = dir.0.join("gitconfig");
+        let mut args = vec!["config", "--file", file.to_str().unwrap()];
+        if command.is_none() {
+            args.push("--unset");
+        }
+        args.extend(["remote.origin.receivepack"]);
+        args.extend(command);
+        elsewhere(dir, &dir.0, &args);
     }
 
     #[test]
@@ -1283,7 +1369,8 @@ mod tests {
     #[test]
     fn reports_a_damaged_repository() {
         let dir = TempDir::new();
-        let (git, root) = recorded(&dir);
+        let (git, root, _) = connected(&dir);
+        assert_eq!(git.push(&root, BRANCH, git::NETWORK), Ok(Pushed::Done));
         fs::remove_file(root.join(".git/HEAD")).unwrap();
         let (_, backup, heard) = start(&dir, git, TIMING);
         backup.finish(|| {});
@@ -1293,6 +1380,10 @@ mod tests {
                 "Tir could not read the library's git repository. Not a git repository"
             ),
             "{problem}"
+        );
+        assert_eq!(
+            backup.coverage("Salt Line", Some("First Draft.tir")),
+            Coverage::Unknown
         );
         assert_eq!(lock(&heard).len(), 1);
     }
@@ -1528,15 +1619,7 @@ mod tests {
         let (_, backup, _) = start(&dir, git.clone(), timing);
         wait_until("the first push", || on_github(&dir, &bare) == 1);
         // GitHub does not answer in time, as when the line has gone.
-        git.run(
-            &root,
-            &[
-                "config",
-                "remote.origin.receivepack",
-                "sleep 5; git-receive-pack",
-            ],
-        )
-        .unwrap();
+        receive_pack(&dir, Some("sleep 5; git-receive-pack"));
         edit(&root, "{\"offline\":1}\n");
         backup.now();
         wait_until("offline", || backup.status().state == State::Offline);
@@ -1550,8 +1633,7 @@ mod tests {
         // GitHub's answer is now a refusal: the repository is not there.
         let away = dir.0.join("away.git");
         fs::rename(&bare, &away).unwrap();
-        git.run(&root, &["config", "--unset", "remote.origin.receivepack"])
-            .unwrap();
+        receive_pack(&dir, None);
         wait_until("the refusal", || backup.status().state == State::Failing);
         assert!(
             backup
@@ -1690,5 +1772,87 @@ mod tests {
             assert_eq!(subjects(&git, &root).len(), 2);
             assert_eq!(on_github(&dir, &bare), 2);
         });
+    }
+
+    #[test]
+    fn closes_behind_an_active_push_and_relaunches_with_the_latest_draft() {
+        for (online, budget, final_push) in [
+            (false, Duration::from_secs(20), false),
+            (true, Duration::ZERO, false),
+            (true, Duration::from_secs(20), true),
+        ] {
+            let dir = TempDir::new();
+            let (git, root, bare) = connected(&dir);
+            let instance = crate::instance::claim(&dir.0, Some(&root)).unwrap();
+            let next_settings = dir.0.join("next-settings");
+            let attempts = dir.0.join("pushes");
+            let release = dir.0.join("release");
+            let answer = if online {
+                "exec git-receive-pack"
+            } else {
+                "echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :"
+            };
+            let receive = format!(
+                "echo push >> ../pushes; while [ ! -e ../release ]; do sleep 0.02; done; {answer}"
+            );
+            receive_pack(&dir, Some(&receive));
+            let timing = Timing {
+                closing: budget,
+                ..timing(Duration::from_secs(3600))
+            };
+            let (_, backup, heard) = start(&dir, git.clone(), timing);
+            wait_until("the in-flight push", || attempts.exists());
+            edit(&root, "{\"savedOnClose\":1}\n");
+            backup.changed();
+            assert!(backup.status().pending, "the push predates the save");
+            let late = lock(&heard).len();
+
+            let relaunch = thread::scope(|threads| {
+                let closing = threads.spawn(|| backup.finish(|| instance.release()));
+                wait_until("the close request", || backup.closing.get().is_some());
+                let relaunch = crate::instance::claim(&next_settings, Some(&root));
+                fs::write(&release, "").unwrap();
+                closing.join().unwrap();
+                relaunch
+            });
+            assert!(matches!(
+                relaunch,
+                Err(crate::instance::Refused::LibraryOpen)
+            ));
+            let _reopened = crate::instance::claim(&next_settings, Some(&root)).unwrap();
+
+            assert_eq!(
+                fs::read_to_string(&attempts).unwrap().lines().count(),
+                if final_push { 2 } else { 1 }
+            );
+            assert_eq!(
+                on_github(&dir, &bare),
+                usize::from(online) + usize::from(final_push)
+            );
+            let path = "HEAD:Salt Line/drafts/First Draft.tir";
+            assert_eq!(
+                elsewhere(&dir, &root, &["show", path]),
+                r#"{"savedOnClose":1}"#
+            );
+            assert!(!git.changed(&root).unwrap());
+            let fully_backed_up = |status: &Status| {
+                status.state == State::BackedUp && !status.pending && status.waiting == 0
+            };
+            assert_eq!(fully_backed_up(&backup.status()), final_push);
+            if !final_push {
+                assert!(!lock(&heard)[late..].iter().any(fully_backed_up));
+            }
+
+            receive_pack(&dir, None);
+            let (_, reopened, _) = start(&dir, git, timing);
+            wait_until("relaunch to push the final draft", || {
+                fully_backed_up(&reopened.status())
+            });
+            assert_eq!(
+                elsewhere(&dir, &bare, &["show", path]),
+                r#"{"savedOnClose":1}"#
+            );
+            reopened.finish(|| {});
+        }
     }
 }

@@ -4,14 +4,16 @@
 //! environment says, so git never finds or changes a repository outside the
 //! library. Git is never asked to wait for anyone: its input is empty, it may
 //! not prompt on a terminal, and each command is stopped after a time limit.
-//! Hooks, the file system monitor and commit signing are off for Tir's
-//! commands, which run unattended. A missing git, a failure and a command
-//! stopped for taking too long each come back as an `Error`.
+//! Only the Git settings Tir needs are used; see "Backup" in the architecture.
+//! A missing git, a failure and a command stopped for taking too long each
+//! come back as an `Error`.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io::{self, Read};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -22,6 +24,7 @@ use std::time::{Duration, Instant};
 
 /// How long a command that stays on this machine may take.
 const LOCAL: Duration = Duration::from_secs(60);
+const QUICK: Duration = Duration::from_secs(2);
 
 /// How long a command that talks to GitHub may take, a first backup of a
 /// large library over a slow line included.
@@ -30,17 +33,17 @@ pub const NETWORK: Duration = Duration::from_secs(120);
 /// The remote Tir pushes to, which a clone of the library names too.
 pub const REMOTE: &str = "origin";
 
-/// How ssh runs for Tir unless the writer's environment or configuration
-/// names another command: never asking for a passphrase or whether to
-/// trust a host, which only a terminal could answer, and giving up on a
-/// connection that does not open.
+/// Use OpenSSH's keys, agent and host settings without waiting for input.
 const SSH: &str = "ssh -o BatchMode=yes -o ConnectTimeout=20";
 
 /// The branch Tir makes when it makes the library a repository.
 pub const BRANCH: &str = "main";
 
-/// Variables that would point git at another repository, index or object
-/// store than the library's.
+/// The draft files, not the project file or Fountain copies.
+const DRAFT_PATHS: &str = ":(glob)*/drafts/*.tir";
+
+/// Inherited overrides that can change the repository, config or client
+/// selected by Tir, or the meaning of its pathspecs.
 const ELSEWHERE: &[&str] = &[
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -53,19 +56,36 @@ const ELSEWHERE: &[&str] = &[
     "GIT_DISCOVERY_ACROSS_FILESYSTEM",
     "GIT_PREFIX",
     "GIT_CONFIG",
+    "GIT_CONFIG_SYSTEM",
     "GIT_CONFIG_PARAMETERS",
     "GIT_CONFIG_COUNT",
     "GIT_ATTR_SOURCE",
+    "GIT_EXEC_PATH",
+    "GIT_TEMPLATE_DIR",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_SSH",
+    "GIT_SSH_COMMAND",
+    "GIT_SSH_VARIANT",
+    "GIT_SSL_NO_VERIFY",
+    "GIT_LITERAL_PATHSPECS",
+    "GIT_GLOB_PATHSPECS",
+    "GIT_NOGLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS",
 ];
 
-/// Settings for every command Tir runs: no hooks, which could run anything
-/// or wait for an answer, and no file system monitor, which would leave a
-/// daemon watching the library.
+/// Defaults for unattended Git. No hooks, filesystem monitor, automatic
+/// maintenance, ambient attributes or excludes, or HTTP redirects.
 const QUIET: &[&str] = &[
     "-c",
     "core.hooksPath=/dev/null",
     "-c",
     "core.fsmonitor=false",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "core.attributesFile=/dev/null",
+    "-c",
+    "core.excludesFile=/dev/null",
     "-c",
     "http.followRedirects=false",
 ];
@@ -95,11 +115,127 @@ pub const IGNORE: &str = "\
 #[derive(Clone, Debug)]
 pub struct Git {
     program: PathBuf,
-    /// A sandbox's configuration file, for tests and trial runs: git reads
-    /// it and not the machine's, and reaches only files on this machine, so
-    /// nothing a test or trial does can reach GitHub or use the writer's
-    /// login.
+    /// Trusted settings and file-only transport for an isolated trial.
     sandbox: Option<PathBuf>,
+}
+
+/// Draft dates from local history, cached for this session's current HEAD.
+#[derive(Default)]
+pub(crate) struct DraftDates {
+    head: String,
+    commits: HashMap<String, Option<f64>>,
+}
+
+impl DraftDates {
+    /// A clean draft's latest commit at its path can predate its mtime after
+    /// checkout. Keep an earlier mtime (the actual save time on this machine)
+    /// and always keep the local mtime of drafts Git has not recorded.
+    pub(crate) fn prefer_committed<'a>(
+        &mut self,
+        git: &Git,
+        root: &Path,
+        drafts: impl Iterator<Item = (&'a str, &'a str, &'a mut f64)>,
+    ) {
+        let mut drafts = drafts.peekable();
+        if drafts.peek().is_none() || !matches!(git_dir(root), Ok(true)) {
+            return;
+        }
+        let Some(head) = git.date_query(root, &["rev-parse", "--verify", "HEAD"]) else {
+            return;
+        };
+        let Ok(head) = std::str::from_utf8(head.trim_ascii_end()) else {
+            return;
+        };
+        if self.head != head {
+            self.commits = git
+                .date_query(
+                    root,
+                    &[
+                        "log",
+                        "--first-parent",
+                        "--root",
+                        "--no-renames",
+                        "--no-ext-diff",
+                        "--no-textconv",
+                        "--no-notes",
+                        "--no-show-signature",
+                        "--no-color",
+                        "--format=tformat:%x00%at",
+                        "--name-status",
+                        "-z",
+                        head,
+                        "--",
+                        DRAFT_PATHS,
+                    ],
+                )
+                .as_deref()
+                .and_then(draft_commit_dates)
+                .unwrap_or_default();
+            self.head = head.to_owned();
+        }
+        if self.commits.is_empty() {
+            return;
+        }
+        // Plumbing command: a stat difference is enough to keep the local
+        // date. Do not refresh the index or run a clean filter to check it.
+        let Some(changed) = git.date_query(
+            root,
+            &[
+                "diff-index",
+                "--name-only",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--ignore-submodules=all",
+                "-z",
+                head,
+                "--",
+                DRAFT_PATHS,
+            ],
+        ) else {
+            return;
+        };
+        let changed: HashSet<_> = paths(&changed).collect();
+        let mut path = String::new();
+        for (folder, file, edited) in drafts {
+            path.clear();
+            path.push_str(folder);
+            path.push_str("/drafts/");
+            path.push_str(file);
+            if let Some(Some(time)) = self.commits.get(&path)
+                && !changed.contains(path.as_bytes())
+            {
+                *edited = edited.min(*time);
+            }
+        }
+    }
+}
+
+fn draft_commit_dates(log: &[u8]) -> Option<HashMap<String, Option<f64>>> {
+    let mut fields = log.split(|&byte| byte == 0).peekable();
+    let mut commits = HashMap::new();
+    let mut time = None;
+    while let Some(field) = fields.next() {
+        // An empty field introduces a commit's timestamp; only the commit's
+        // first status has a leading newline. --no-renames gives one path
+        // per status. Start at HEAD, so a deletion masks the older entries.
+        if field.is_empty() {
+            if fields.peek().is_none() {
+                break;
+            }
+            let seconds: u64 = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+            time = Some(seconds as f64 * 1_000.0);
+        } else {
+            let status = field.strip_prefix(b"\n").unwrap_or(field);
+            let path = fields.next()?;
+            if let Ok(path) = std::str::from_utf8(path)
+                && !commits.contains_key(path)
+            {
+                commits.insert(path.to_owned(), if status == b"D" { None } else { time });
+            }
+        }
+    }
+    Some(commits)
 }
 
 /// Why a git command did not do its work.
@@ -145,7 +281,7 @@ pub enum Repository {
 }
 
 impl Git {
-    /// The machine's git, with the writer's own configuration and login.
+    /// The machine's git, with its existing GitHub login.
     pub fn system() -> Self {
         Git {
             program: "git".into(),
@@ -153,8 +289,7 @@ impl Git {
         }
     }
 
-    /// Git reading only `config`, a file that need not exist, and reaching
-    /// only files on this machine.
+    /// Git with isolated settings from `config`, reaching only local files.
     pub fn sandboxed(config: PathBuf) -> Self {
         Git {
             program: "git".into(),
@@ -162,7 +297,7 @@ impl Git {
         }
     }
 
-    /// A command for `root`'s repository, its work tree `root`.
+    /// A command without system or user configuration or network access.
     fn command(&self, root: &Path) -> Command {
         let mut command = Command::new(&self.program);
         for name in ELSEWHERE {
@@ -179,19 +314,17 @@ impl Git {
             // command of the writer's needs.
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_ATTR_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ALLOW_PROTOCOL", "")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .args(QUIET);
         if let Some(config) = &self.sandbox {
-            // Nothing of the writer's configuration either: neither their
-            // ignore and attributes files nor settings passed down.
-            let home = config.parent().unwrap_or(config);
-            command
-                .env("GIT_CONFIG_GLOBAL", config)
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("XDG_CONFIG_HOME", home)
-                .env("GIT_ALLOW_PROTOCOL", "file");
+            command.env("XDG_CONFIG_HOME", config.parent().unwrap_or(config));
         }
         command
     }
@@ -203,32 +336,158 @@ impl Git {
         output(command, LOCAL)
     }
 
+    /// Dates are optional and never worth delaying a library command or
+    /// fetching objects from a remote (including in a partial clone).
+    fn date_query(&self, root: &Path, args: &[&str]) -> Option<Vec<u8>> {
+        let deadline = Instant::now() + QUICK;
+        let mut command = self.command_in(root).ok()?;
+        command.args(args);
+        output(command, deadline.checked_duration_since(Instant::now())?).ok()
+    }
+
     /// `command`, refusing a `root` that is no folder: git would start
     /// nowhere else, and the failure would read as no git.
     fn command_in(&self, root: &Path) -> Result<Command, Error> {
         if !root.is_dir() {
             return Err(Error::Io(format!("{} is not a folder", root.display())));
         }
-        git_dir(root)?;
+        if git_dir(root)? {
+            self.check_local_config(root)?;
+        }
         Ok(self.command(root))
     }
 
-    /// A command that talks to the remote, never asking anyone anything:
-    /// no password window (an empty `GIT_ASKPASS` makes git skip
-    /// `core.askPass` and `SSH_ASKPASS` too), no ssh passphrase or host
-    /// question, and ssh in batch mode unless the writer names their own.
+    /// Git still reads its own repository config. Refuse settings outside
+    /// the supported subset before any command can act on them. In
+    /// particular, an include could introduce a filter or another config
+    /// source. Read this file in isolation, without Git discovering a repo.
+    fn check_local_config(&self, root: &Path) -> Result<(), Error> {
+        let file = root.join(".git/config");
+        match fs::symlink_metadata(&file) {
+            Ok(metadata) if metadata.is_file() => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(Error::Io(error.to_string())),
+            Ok(_) => {
+                return Err(Error::Io(
+                    "The library's .git/config must be a regular file.".into(),
+                ));
+            }
+        }
+        let mut command = self.command(root);
+        command
+            .env("GIT_DIR", "/dev/null")
+            .env_remove("GIT_WORK_TREE")
+            .args(["config", "--no-includes", "--null", "--file"])
+            .arg(&file)
+            .arg("--list");
+        for entry in paths(&output(command, QUICK)?) {
+            let (key, value) = config_entry(entry);
+            if !local_setting(key, value) {
+                let (section, rest) = key.split_once('.').unwrap_or((key, ""));
+                let setting = match rest.rsplit_once('.') {
+                    Some((_, name)) => format!("{section}.*.{name}"),
+                    None => key.to_owned(),
+                };
+                return Err(Error::Io(format!(
+                    "Tir does not use the local Git setting {setting}. Remove it from .git/config to resume backup."
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Copy just the needed settings into an otherwise isolated command.
+    /// The query itself only reads config. Git resolves trusted includes
+    /// in the library's context and preserves repeated helper entries and
+    /// their order (including the empty value that resets the helper list).
+    fn apply_settings(
+        &self,
+        root: &Path,
+        target: &mut Command,
+        defaults: &[(&str, &str)],
+        use_key: impl Fn(&[u8], &str) -> bool,
+    ) -> Result<(), Error> {
+        let mut query = self.command(root);
+        match &self.sandbox {
+            Some(file) => {
+                query.env("GIT_CONFIG_GLOBAL", file);
+            }
+            None => {
+                query
+                    .env_remove("GIT_CONFIG_GLOBAL")
+                    .env_remove("GIT_CONFIG_NOSYSTEM");
+            }
+        }
+        query.args(["config", "--includes", "--null", "--show-scope", "--list"]);
+        let settings = output(query, LOCAL)?;
+        let mut pairs = paths(&settings);
+        let mut count = 0;
+        for &(key, value) in defaults {
+            set_config(target, count, key, value.as_ref());
+            count += 1;
+        }
+        while let Some(scope) = pairs.next() {
+            let entry = pairs
+                .next()
+                .ok_or_else(|| Error::Io("Git returned an incomplete setting.".into()))?;
+            let (key, value) = config_entry(entry);
+            if use_key(scope, key) {
+                let value = match value {
+                    Some(value) => value,
+                    None if key.ends_with(".usehttppath") => b"true",
+                    None => {
+                        return Err(Error::Io("A Git setting Tir uses needs a value.".into()));
+                    }
+                };
+                set_config(target, count, key, OsStr::from_bytes(value));
+                count += 1;
+            }
+        }
+        target.env("GIT_CONFIG_COUNT", count.to_string());
+        Ok(())
+    }
+
+    /// The sandbox may map GitHub addresses to its local bare repositories.
+    /// Installed Tir always resolves the literal GitHub address.
+    fn destination(&self, root: &Path, args: &[&str]) -> Result<String, Error> {
+        let mut command = self.command_in(root)?;
+        if self.sandbox.is_some() {
+            self.apply_settings(root, &mut command, &[], |scope, key| {
+                scope == b"global" && sandbox_rewrite(key)
+            })?;
+        }
+        command.args(args);
+        output(command, LOCAL).map(|bytes| {
+            let text = String::from_utf8_lossy(&bytes);
+            text.strip_suffix('\n').unwrap_or(&text).to_owned()
+        })
+    }
+
+    /// A command that talks to the remote, without a login prompt. Only
+    /// trusted machine-wide or user credentials are eligible for HTTPS.
     fn network(&self, root: &Path) -> Result<Command, Error> {
         let mut command = self.command_in(root)?;
         command
             .env("GIT_ASKPASS", "")
             .env("SSH_ASKPASS_REQUIRE", "never")
-            .env("GCM_INTERACTIVE", "never");
-        let named = ["GIT_SSH_COMMAND", "GIT_SSH"]
-            .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()));
-        if self.sandbox.is_none() && !named && self.config(root, "core.sshCommand")?.is_none() {
-            command.env("GIT_SSH_COMMAND", SSH);
-        }
+            .env("GCM_INTERACTIVE", "never")
+            .env("GIT_SSH_COMMAND", SSH)
+            .args(["-c", "credential.interactive=false"]);
+        let sandbox = self.sandbox.is_some();
+        command.env(
+            "GIT_ALLOW_PROTOCOL",
+            if sandbox { "file" } else { "https:ssh" },
+        );
+        self.apply_settings(root, &mut command, &[], |scope, key| {
+            (matches!(scope, b"global" | b"system") && credential_setting(key))
+                || (sandbox
+                    && scope == b"global"
+                    && (sandbox_rewrite(key)
+                        || matches!(
+                            key,
+                            "remote.origin.uploadpack" | "remote.origin.receivepack"
+                        )))
+        })?;
         Ok(command)
     }
 
@@ -282,8 +541,11 @@ impl Git {
     /// first, so no commit is ever made without it.
     pub fn init(&self, root: &Path) -> Result<(), Error> {
         self.ignore(root)?;
-        self.run(root, &["init", "-q", "--initial-branch", BRANCH])
-            .map(drop)
+        self.run(
+            root,
+            &["init", "-q", "--template=", "--initial-branch", BRANCH],
+        )
+        .map(drop)
     }
 
     /// Gives `root` Tir's `.gitignore` (`IGNORE`) unless it has one: the
@@ -367,17 +629,26 @@ impl Git {
             return Ok(None);
         }
         let message = message(paths.into_iter());
-        let mut args = vec!["-c", "commit.gpgSign=false"];
-        // Commits carry the writer's name and address when git has them,
-        // and Tir's otherwise, since git refuses to commit with neither.
-        if self.config(root, "user.name")?.is_none() {
-            args.extend(["-c", "user.name=Tir"]);
-        }
-        if self.config(root, "user.email")?.is_none() {
-            args.extend(["-c", "user.email=tir@localhost"]);
-        }
-        args.extend(["commit", "-q", "--no-verify", "-m", &message]);
-        self.run(root, &args)?;
+        let mut command = self.command_in(root)?;
+        self.apply_settings(
+            root,
+            &mut command,
+            &[("user.name", "Tir"), ("user.email", "tir@localhost")],
+            |scope, key| {
+                matches!(scope, b"system" | b"global" | b"local")
+                    && matches!(key, "user.name" | "user.email")
+            },
+        )?;
+        command.args([
+            "-c",
+            "commit.gpgSign=false",
+            "commit",
+            "-q",
+            "--no-verify",
+            "-m",
+            &message,
+        ]);
+        output(command, LOCAL)?;
         Ok(Some(message))
     }
 
@@ -399,8 +670,9 @@ impl Git {
     /// repository. The sandbox may rewrite that one address to a local file.
     pub fn verify_destination(&self, root: &Path, url: &str) -> Result<(), Error> {
         let expected = self.read_destination(root, url)?;
-        if self.text(root, &["remote", "get-url", "--all", REMOTE])? != expected
-            || self.text(root, &["remote", "get-url", "--push", "--all", REMOTE])? != expected
+        if self.destination(root, &["remote", "get-url", "--all", REMOTE])? != expected
+            || self.destination(root, &["remote", "get-url", "--push", "--all", REMOTE])?
+                != expected
         {
             return Err(wrong_destination());
         }
@@ -408,7 +680,7 @@ impl Git {
     }
 
     fn read_destination(&self, root: &Path, url: &str) -> Result<String, Error> {
-        let reached = self.text(root, &["ls-remote", "--get-url", "--", url])?;
+        let reached = self.destination(root, &["ls-remote", "--get-url", "--", url])?;
         if reached.contains('\n') || (self.sandbox.is_none() && reached != url) {
             return Err(wrong_destination());
         }
@@ -419,34 +691,14 @@ impl Git {
     /// The tracking refs for a replaced destination go with its old address.
     pub fn connect(&self, root: &Path, url: &str) -> Result<(), Error> {
         self.read_destination(root, url)?;
-        let rewrites = match self.run(
-            root,
-            &[
-                "config",
-                "--null",
-                "--get-regexp",
-                r"^url\..*\.pushinsteadof$",
-            ],
-        ) {
-            Ok(values) => values,
-            Err(Error::Failed { code: Some(1), .. }) => Vec::new(),
-            Err(error) => return Err(error),
-        };
-        if self.config(root, "remote.origin.pushurl")?.is_some()
-            || paths(&rewrites).any(|entry| {
-                entry
-                    .iter()
-                    .position(|&byte| byte == b'\n')
-                    .is_some_and(|at| url.as_bytes().starts_with(&entry[at + 1..]))
-            })
-        {
+        if self.config(root, "remote.origin.pushurl")?.is_some() {
             return Err(wrong_destination());
         }
         match self.remote(root)? {
             Some(was) if was == url => {}
             Some(_) => {
                 if self
-                    .text(root, &["remote", "get-url", "--all", REMOTE])?
+                    .destination(root, &["remote", "get-url", "--all", REMOTE])?
                     .contains('\n')
                 {
                     return Err(wrong_destination());
@@ -476,7 +728,7 @@ impl Git {
     pub fn ls_remote(&self, root: &Path, url: &str) -> Result<Vec<(String, String)>, Error> {
         self.read_destination(root, url)?;
         let mut command = self.network(root)?;
-        command.args(["ls-remote", url]);
+        command.args(["ls-remote", "--", url]);
         let listed = output(command, NETWORK)?;
         Ok(String::from_utf8_lossy(&listed)
             .lines()
@@ -548,20 +800,22 @@ impl Git {
         })
     }
 
-    /// How much of `path`, a project's folder or a draft, GitHub's
-    /// `branch` holds as Tir last heard it.
+    /// How much of `path` GitHub holds as Tir last heard. Projects are
+    /// compared as a whole at the tip; a draft's bytes may also be in
+    /// history under a different name in the same project.
     pub fn coverage(&self, root: &Path, branch: &str, path: &str) -> Result<Coverage, Error> {
-        let tracking = tracking(branch);
-        if self.commit_id(root, &tracking)?.is_none() {
+        let Some(tip) = self.commit_id(root, &tracking(branch))? else {
             return Ok(Coverage::None);
+        };
+        if !path.ends_with('/') {
+            return self.draft_coverage(root, &tip, path);
         }
-        // Names are taken as they are, never as patterns.
         let path = format!(":(literal){path}");
-        let held = self.text(root, &["ls-tree", "--name-only", &tracking, "--", &path])?;
+        let held = self.text(root, &["ls-tree", "--name-only", &tip, "--", &path])?;
         if held.is_empty() {
             return Ok(Coverage::None);
         }
-        let same = match self.run(root, &["diff", "--quiet", &tracking, "--", &path]) {
+        let same = match self.run(root, &["diff", "--quiet", &tip, "--", &path]) {
             Ok(_) => true,
             Err(Error::Failed { code: Some(1), .. }) => false,
             Err(error) => return Err(error),
@@ -575,6 +829,81 @@ impl Git {
         } else {
             Coverage::Older
         })
+    }
+
+    fn draft_coverage(&self, root: &Path, tip: &str, path: &str) -> Result<Coverage, Error> {
+        if !path.ends_with(".tir") || !crate::library::is_backup_path(path) {
+            return Err(not_a_library_file(path));
+        }
+        let file = Path::new(path);
+        for directory in file.ancestors().skip(1).take(2) {
+            if !fs::symlink_metadata(root.join(directory))
+                .map_err(|error| Error::Io(error.to_string()))?
+                .is_dir()
+            {
+                return Err(not_a_library_file(path));
+            }
+        }
+        if !fs::symlink_metadata(root.join(file))
+            .map_err(|error| Error::Io(error.to_string()))?
+            .is_file()
+        {
+            return Err(not_a_library_file(path));
+        }
+        let id = self.text(root, &["hash-object", "--no-filters", "--", path])?;
+        let (directory, _) = path
+            .rsplit_once('/')
+            .expect("a library draft has a directory");
+        let directory = format!(":(literal){directory}/");
+        let mut command = self.command_in(root)?;
+        // Compare bytes, not Git's similarity-based rename guesses. Include
+        // every parent so a merge cannot hide a version on the other side.
+        command.args([
+            "log",
+            "--format=",
+            "--raw",
+            "--full-history",
+            "--diff-merges=separate",
+            "--root",
+            "--no-renames",
+            "--no-abbrev",
+            "-z",
+            tip,
+            "--",
+            &directory,
+        ]);
+        let history = output(command, QUICK)?;
+        let mut records = paths(&history);
+        let mut coverage = Coverage::None;
+        while let Some(header) = records.next() {
+            let name = records
+                .next()
+                .ok_or_else(|| Error::Io("Git returned incomplete draft history.".into()))?;
+            let Ok(name) = std::str::from_utf8(name) else {
+                continue;
+            };
+            if !name.ends_with(".tir") || !crate::library::is_backup_path(name) {
+                continue;
+            }
+            let mut fields = header.trim_ascii_start().split(|&byte| byte == b' ');
+            let old_mode = fields.next().and_then(|mode| mode.strip_prefix(b":"));
+            let new_mode = fields.next();
+            let old_id = fields.next();
+            let new_id = fields.next();
+            let regular = |mode: Option<&[u8]>| matches!(mode, Some(b"100644" | b"100755"));
+            for (mode, object) in [(old_mode, old_id), (new_mode, new_id)] {
+                if regular(mode) {
+                    if object == Some(id.as_bytes()) {
+                        self.run(root, &["cat-file", "-e", &format!("{id}^{{blob}}")])?;
+                        return Ok(Coverage::All);
+                    }
+                    if name == path {
+                        coverage = Coverage::Older;
+                    }
+                }
+            }
+        }
+        Ok(coverage)
     }
 
     /// The drafts, as `folder/drafts/file.tir`, that GitHub's `branch`
@@ -620,6 +949,7 @@ impl Git {
             "fetch",
             "-q",
             "--no-write-fetch-head",
+            "--refmap=",
             "--no-tags",
             "--no-recurse-submodules",
             REMOTE,
@@ -696,6 +1026,65 @@ impl Git {
         self.run(root, &["update-ref", &tracking(branch), &head])?;
         Ok(Pushed::Done)
     }
+}
+
+fn config_entry(entry: &[u8]) -> (&str, Option<&[u8]>) {
+    let mut fields = entry.splitn(2, |&byte| byte == b'\n');
+    let key = std::str::from_utf8(fields.next().unwrap_or_default()).unwrap_or("");
+    (key, fields.next())
+}
+
+fn set_config(command: &mut Command, index: usize, key: &str, value: &OsStr) {
+    command
+        .env(format!("GIT_CONFIG_KEY_{index}"), key)
+        .env(format!("GIT_CONFIG_VALUE_{index}"), value);
+}
+
+fn local_setting(key: &str, value: Option<&[u8]>) -> bool {
+    if key == "remote.origin.fetch" {
+        // A successful push also uses this mapping to update a local ref.
+        return value
+            .and_then(|value| std::str::from_utf8(value).ok())
+            .and_then(|value| value.strip_prefix('+').unwrap_or(value).split_once(':'))
+            .is_some_and(|(from, to)| {
+                matches!(
+                    (from.strip_prefix("refs/heads/"), to.strip_prefix("refs/remotes/origin/")),
+                    (Some(branch), Some(tracking)) if !branch.is_empty() && branch == tracking
+                )
+            });
+    }
+    matches!(
+        key,
+        "core.repositoryformatversion"
+            | "core.filemode"
+            | "core.bare"
+            | "core.logallrefupdates"
+            | "core.ignorecase"
+            | "core.precomposeunicode"
+            | "core.symlinks"
+            | "extensions.objectformat"
+            | "extensions.refstorage"
+            | "remote.origin.url"
+            | "remote.origin.pushurl"
+            | "user.name"
+            | "user.email"
+    ) || key
+        .strip_prefix("branch.")
+        .and_then(|key| key.rsplit_once('.'))
+        .is_some_and(|(_, setting)| matches!(setting, "remote" | "merge"))
+}
+
+fn credential_setting(key: &str) -> bool {
+    key.strip_prefix("credential.").is_some_and(|key| {
+        matches!(
+            key.rsplit('.').next(),
+            Some("helper" | "username" | "usehttppath")
+        )
+    })
+}
+
+fn sandbox_rewrite(key: &str) -> bool {
+    key.starts_with("url.") && key.ends_with(".insteadof")
 }
 
 fn wrong_destination() -> Error {
@@ -848,11 +1237,11 @@ pub struct Standing {
 #[derive(serde::Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Coverage {
-    /// None of it.
+    /// No matching version or version at this path was found.
     None,
     /// It as it is here.
     All,
-    /// A different version exists at that path at the last known remote tip.
+    /// A version exists at that path, but it does not match.
     Older,
     /// Tir could not check.
     Unknown,
@@ -1235,6 +1624,126 @@ pub mod tests {
         )
         .unwrap();
         assert!(git.commit(&root).unwrap().is_some());
+    }
+
+    #[test]
+    fn backs_up_draft_bytes_without_ambient_filters_or_url_rewrites() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        let other = dir.0.join("other.git");
+        elsewhere(&dir, &dir.0, &["init", "-q", "--bare", "other.git"]);
+        let config = format!(
+            "[filter \"draft\"]\n\tclean = /nonexistent/filter\n\trequired = true\n\
+             [url \"{}\"]\n\tpushInsteadOf = {}\n",
+            other.display(),
+            bare.display(),
+        );
+        fs::write(dir.0.join("gitconfig"), config).unwrap();
+        fs::create_dir_all(root.join(".git/info")).unwrap();
+        fs::write(root.join(".git/info/attributes"), "*.tir filter=draft\n").unwrap();
+        let draft = "{\"scene\":\"Salt Line\"}\n";
+        edit(&root, draft);
+        git.commit(&root).unwrap();
+        let url = bare.to_str().unwrap();
+        git.verify_destination(&root, url).unwrap();
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let id = format!("{BRANCH}:Salt Line/drafts/First Draft.tir");
+        assert_eq!(elsewhere(&dir, &bare, &["show", &id]), draft.trim_end());
+        assert_eq!(
+            elsewhere(&dir, &bare, &["cat-file", "-s", &id]),
+            draft.len().to_string()
+        );
+        assert_eq!(
+            elsewhere(&dir, &other, &["rev-list", "--count", "--all"]),
+            "0"
+        );
+    }
+
+    #[test]
+    fn refuses_repository_settings_that_widen_backups_authority() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        for (key, value, reported) in [
+            (
+                "remote.origin.receivepack",
+                "/nonexistent/receive-pack",
+                "remote.*.receivepack",
+            ),
+            (
+                "credential.https://github.com.helper",
+                "/nonexistent/helper",
+                "credential.*.helper",
+            ),
+            ("include.path", "/nonexistent/config", "include.path"),
+            (
+                "remote.origin.fetch",
+                "+refs/heads/*:refs/heads/mirror/*",
+                "remote.*.fetch",
+            ),
+        ] {
+            elsewhere(&dir, &root, &["config", key, value]);
+            let error = git.push(&root, BRANCH, NETWORK).unwrap_err().to_string();
+            assert!(error.contains(reported), "{error}");
+            assert_eq!(
+                elsewhere(&dir, &bare, &["rev-list", "--count", "--all"]),
+                "0"
+            );
+            elsewhere(&dir, &root, &["config", "--unset", key]);
+        }
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        assert_eq!(
+            elsewhere(&dir, &bare, &["rev-list", "--count", "--all"]),
+            "1"
+        );
+    }
+
+    #[test]
+    fn uses_the_trusted_https_credential_helper_chain_including_resets() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        let general = dir.0.join("general");
+        let github = dir.0.join("github");
+        fs::write(&general, "https://wrong:wrong@github.com\n").unwrap();
+        fs::write(
+            &github,
+            "https://mara:fixture@github.com/mara/screenplays.git\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.0.join("gitconfig"),
+            format!(
+                "[credential]\n\thelper = store --file={}\n[include]\n\tpath = github-login\n",
+                general.display()
+            ),
+        )
+        .unwrap();
+        fs::write(
+            dir.0.join("github-login"),
+            format!(
+                "[credential \"https://github.com\"]\n\thelper =\n\thelper = store --file={}\n\tuseHttpPath\n",
+                github.display(),
+            ),
+        )
+        .unwrap();
+        let input = dir.0.join("request");
+        fs::write(
+            &input,
+            "protocol=https\nhost=github.com\npath=mara/screenplays.git\n\n",
+        )
+        .unwrap();
+        let mut command = git.network(&root).unwrap();
+        command
+            .args(["credential", "fill"])
+            .stdin(fs::File::open(input).unwrap());
+        let answer = String::from_utf8(output(command, LOCAL).unwrap()).unwrap();
+        assert!(answer.lines().any(|line| line == "username=mara"));
+        assert!(answer.lines().any(|line| line == "password=fixture"));
     }
 
     #[test]
@@ -1726,7 +2235,7 @@ pub mod tests {
             Coverage::All
         );
         // A new draft not yet recorded leaves its project older.
-        fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{}\n").unwrap();
+        fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{\"new\":1}\n").unwrap();
         assert_eq!(
             git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
             Coverage::Older
@@ -1744,5 +2253,38 @@ pub mod tests {
             Coverage::None
         );
         assert_eq!(git.coverage(&root, BRANCH, "S*/").unwrap(), Coverage::None);
+    }
+
+    #[test]
+    fn finds_renamed_draft_bytes_only_in_known_remote_history() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        let original = "Salt Line/drafts/First Draft.tir";
+        let renamed = "Salt Line/drafts/[Final] Rêwrite.tir";
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+
+        // The name has never reached the remote, but the draft has.
+        fs::rename(root.join(original), root.join(renamed)).unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::All));
+
+        // A local commit alone doesn't make edited bytes recoverable.
+        fs::write(root.join(renamed), "{\"local\":1}\n").unwrap();
+        git.commit(&root).unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::None));
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+
+        // The original is no longer at either path at the remote tip.
+        fs::write(root.join(renamed), "{}\n").unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::All));
+        fs::write(root.join(renamed), "{\"new\":1}\n").unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::Older));
+
+        // Identical bytes in another project are not evidence for this one.
+        let other = "Tide Line/drafts/First Draft.tir";
+        fs::create_dir_all(root.join("Tide Line/drafts")).unwrap();
+        fs::write(root.join(other), "{}\n").unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, other), Ok(Coverage::None));
     }
 }

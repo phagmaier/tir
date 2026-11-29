@@ -207,6 +207,17 @@ export function copyOf(file: string): string {
   return file.slice(0, -DRAFT_EXTENSION.length) + COPY_EXTENSION;
 }
 
+/** The writer's dictionary, beside the projects in the library. */
+const DICTIONARY = "dictionary.txt";
+
+/**
+ * A project folder named from `name` that is none of `taken`, the library's
+ * entries, nor the dictionary's file, which may not be there yet.
+ */
+export function projectFolder(name: string, taken: readonly string[]): string {
+  return uniqueName(name, [...taken, DICTIONARY]);
+}
+
 /** A draft file named from `name` that neither it nor its copy makes the same as one in `taken`. */
 function draftFile(name: string, taken: readonly string[]): string {
   return uniqueName(name, taken, [DRAFT_EXTENSION, COPY_EXTENSION]) + DRAFT_EXTENSION;

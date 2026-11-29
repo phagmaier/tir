@@ -117,7 +117,7 @@ function desk(projectName = "Salt Line") {
     remove: async (from, file) => {
       const info = withoutDraft(from.info, file);
       files.delete(file);
-      return publish(info);
+      return { project: publish(info), warning: null };
     },
     tell: async (title, message) => {
       messages.push(`${title}: ${message}`);

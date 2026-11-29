@@ -281,11 +281,13 @@ screenplay convention, shows no number.
   distinguishes a matching backup, a different version at the path,
   no backup found at the path, and a backup it could not verify. Do not
   promise recovery for the last three cases. Deletion cannot be undone
-  in Tir. *(Agent-selected: the screen covers the
-  writing window, and Esc, or a click on the open project, goes back to
+  in Tir. *(Agent-selected, task 7.3i4: a draft whose saved version is in
+  the known backup history of its project counts as matching even if it
+  was backed up under a different name.)* *(Agent-selected: the screen
+  covers the writing window, and Esc, or a click on the open project, goes back to
   the script as it was left; while it shows, the writing window's keys do
-  nothing. A project's last edit comes from the latest modification time
-  of its drafts; its pages are its active draft's. A folder Tir
+  nothing. A project's last edit is the newest of the edit dates in its
+  [draft menu](#drafts); its pages are its active draft's. A folder Tir
   cannot read as a project is listed last, with why, and its menu offers
   only Delete. A new project's title page starts empty. Deleting the
   project on screen leaves the screen up with no script open.)*
@@ -547,6 +549,9 @@ The same applies to Final Draft opening Tir's `.fdx` export.
   show a new draft label and date.
 - The top bar shows the active draft's name. From it the user switches,
   renames or deletes drafts; deleting asks for confirmation.
+- The draft menu shows each draft's last edit. After a clone or pull the
+  date can come from its last commit, not when it reached this machine.
+  A newer local edit shows when it was saved here.
 - Each project reopens on its last active draft.
 
 ## Saving and backup

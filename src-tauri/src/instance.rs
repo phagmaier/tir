@@ -17,9 +17,20 @@ use std::sync::Mutex;
 /// however it ends, or when Tir lets them go at closing, once its window
 /// has gone and its last backup is over.
 pub struct Instance {
-    locks: Mutex<Vec<File>>,
+    locks: Mutex<Vec<Lock>>,
     /// The library's folder as locked, if there is a library.
     library: Option<library::Folder>,
+}
+
+/// A folder Tir has locked, let go explicitly when dropped: a Git child
+/// another thread has just forked holds a copy of the descriptor until it
+/// execs, and closing ours alone would leave the lock with that copy.
+struct Lock(File);
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 impl Instance {
@@ -63,7 +74,7 @@ pub fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refuse
     if !lock(&settings).map_err(Refused::Settings)? {
         return Err(Refused::SettingsOpen);
     }
-    let mut locks = vec![settings];
+    let mut locks = vec![Lock(settings)];
     let mut held = None;
     if let Some(root) = library {
         let folder = library::make_library(root)
@@ -74,11 +85,11 @@ pub fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refuse
         ));
         // A library set to the settings directory is locked already: a
         // second lock on it would be refused as another Tir's.
-        if !same(&folder, &locks[0]).map_err(Refused::Library)? {
+        if !same(&folder, &locks[0].0).map_err(Refused::Library)? {
             if !lock(&folder).map_err(Refused::Library)? {
                 return Err(Refused::LibraryOpen);
             }
-            locks.push(folder);
+            locks.push(Lock(folder));
         }
     }
     Ok(Instance {
@@ -121,8 +132,12 @@ mod tests {
             claim(&settings, Some(&library)),
             Err(Refused::SettingsOpen)
         ));
+        // A Git child forked by another thread holds a copy of the
+        // descriptor until it execs; dropping must let go all the same.
+        let inherited = first.locks.lock().unwrap()[0].0.try_clone().unwrap();
         drop(first);
         assert!(claim(&settings, Some(&library)).is_ok());
+        drop(inherited);
         // Let go at closing, while the process runs on.
         let second = claim(&settings, Some(&library)).unwrap();
         second.release();
@@ -152,8 +167,11 @@ mod tests {
             .expect("a library of its own");
         drop(first);
         let second = claim(&dir.0.join("two"), Some(&library)).expect("the library let go");
+        // A fork can keep a copy of the open file description until exec.
+        let inherited = second.locks.lock().unwrap()[1].0.try_clone().unwrap();
         second.release();
         assert!(claim(&dir.0.join("three"), Some(&link)).is_ok());
+        drop(inherited);
         drop(beside);
     }
 

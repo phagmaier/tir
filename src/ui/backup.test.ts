@@ -109,8 +109,9 @@ describe("the indicator", () => {
     );
   });
 
-  it("says why a save failed before backup", () => {
-    expect(indicator(backedUp, "failed", "No space left.", NOW).title).toBe(
+  it("says why a save failed, as the saver puts it, before backup", () => {
+    const why = "No space left. Tir tries again in a moment.";
+    expect(indicator(backedUp, "failed", why, NOW).title).toBe(
       "Not saved: No space left. Tir tries again in a moment. Changes not yet backed up. Last backed up to GitHub 3 minutes ago.",
     );
   });
@@ -208,13 +209,14 @@ describe("the connect dialog's notes", () => {
 });
 
 describe("the warning before deleting", () => {
-  it("says what GitHub keeps", () => {
-    expect(deletionNote("none")).toContain("no backup at this path");
-    expect(deletionNote("all")).toBe(
-      "GitHub keeps the backup history, so it can still be recovered from there.",
-    );
+  it("distinguishes a match from a different version, no backup, and a failed check", () => {
+    expect(deletionNote("all")).toContain("found this version in GitHub’s known backup history");
     expect(deletionNote("older")).toContain("couldn’t confirm that it holds this version");
+    expect(deletionNote("none")).toContain("no matching backup and no version at this path");
     expect(deletionNote("unknown")).toContain("couldn’t verify the backup");
+    for (const coverage of ["all", "older", "none", "unknown"] as const) {
+      expect(deletionNote(coverage)).toContain("can’t be undone in Tir");
+    }
   });
 });
 

@@ -42,6 +42,9 @@ export class DraftChanged extends Error {}
 const KEEP_WHAT_IS_ON_SCREEN =
   "Saving again cannot fix this. To keep what is on screen, first choose Export Final Draft… in the draft menu. Then close Tir without saving and open it again to see the draft as it is now; Import… on the Projects screen can add the exported script to the project as a new draft.";
 
+/** Said of a failure that a later save may get past: the saver tries again by itself. */
+const TRIES_AGAIN = "Tir tries again in a moment.";
+
 /**
  * Saved: the draft and its Fountain copy hold what is on screen. Saving:
  * a save or copy check waits or is under way. Failed: the last attempt failed.
@@ -93,6 +96,8 @@ export class Saver {
   private shown = 0;
   private state: SaveState = "saved";
   private problem: string | null = null;
+  /** Whether a later save may get past the last failure, so the writer hears that Tir tries again. */
+  private retrying = false;
   /** Whether the writer has heard of the failures since the last save that succeeded. */
   private told = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -181,8 +186,11 @@ export class Saver {
   /**
    * Saves at once whatever waits, after the save under way, until the draft
    * holds what is on screen; false when a save failed, which the caller
-   * tells the writer of. With `report`, a failure is told as one no caller
-   * waits for is: once, until a save succeeds.
+   * tells the writer of, unless the script on screen is still the draft as
+   * Tir read it and only its copy's check failed: nothing is then lost by
+   * leaving it, and the copy is checked again when the draft next opens.
+   * With `report`, a failure is told as one no caller waits for is: once,
+   * until a save succeeds.
    */
   async settle(report = false): Promise<boolean> {
     clearTimeout(this.timer);
@@ -193,7 +201,7 @@ export class Saver {
         this.markSaved();
         return true;
       }
-      if (!(await this.save(report))) return false;
+      if (!(await this.save(report))) return this.copyFrom !== null && this.matchesSavedSnapshot();
     }
   }
 
@@ -273,12 +281,9 @@ export class Saver {
         : detail;
       const changed = error instanceof DraftChanged;
       this.problem = changed ? `${problem} ${KEEP_WHAT_IS_ON_SCREEN}` : problem;
+      this.retrying = !changed;
       this.setState("failed");
-      if (unwaited && !this.told) {
-        this.listener.failed(
-          changed ? this.problem : `${this.problem} Tir tries again in a moment.`,
-        );
-      }
+      if (unwaited && !this.told) this.listener.failed(this.explained() ?? "");
       this.told = true;
       // Typing brings the next try sooner. A changed draft is tried too,
       // in case it is put back as Tir last saw it.
@@ -313,7 +318,12 @@ export class Saver {
   private setState(state: SaveState): void {
     if (state === this.state && state !== "failed") return;
     this.state = state;
-    this.listener.state(state, this.problem);
+    this.listener.state(state, this.explained());
+  }
+
+  /** Why the last save failed, as the writer is told: with whether Tir tries again. */
+  private explained(): string | null {
+    return this.problem && this.retrying ? `${this.problem} ${TRIES_AGAIN}` : this.problem;
   }
 }
 

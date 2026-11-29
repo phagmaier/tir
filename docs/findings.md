@@ -528,7 +528,12 @@ StudioBinder guides, read 2026-11-26.
   a second Tir whose settings named the first one's library, directly
   and through a link, showed "The library is already open" and exited
   on OK. Tir runs no program that keeps the lock after it exits: Rust
-  opens files close-on-exec. Not tested on a network filesystem.
+  opens files close-on-exec. Between fork and exec, though, a child
+  started by another thread shares the lock's open file description, so
+  closing Tir's descriptor alone left the lock held: `instance.rs`'s
+  tests failed in two of five full `cargo test` runs beside the Git
+  tests (task 7.3r4). Tir now unlocks explicitly before closing. Not
+  tested on a network filesystem.
 
 ## Library on disk
 
@@ -554,12 +559,9 @@ StudioBinder guides, read 2026-11-26.
 - Git keeps no file times: a clone gives every file the time of the
   clone, and a pull gives each file it changes the time of the pull,
   neither the time it was written on the other machine nor its commit's
-  time; files the pull leaves alone keep theirs. So the Projects screen's
-  last edit, a draft file's modification time, is right on the machine
-  where the writing happened and shows a pull's time elsewhere; `git log
-  -1 --format=%ct -- FOLDER` gives the commit's time. Evidence: a local
-  bare repository and two clones, a draft changed and its time set back
-  in one, pulled in the other (`stat`, `git log`), 2026-11-27.
+  time; files the pull leaves alone keep theirs. Evidence: a local bare
+  repository and two clones, a draft changed and its time set back in one,
+  pulled in the other (`stat`, `git log`), 2026-11-27.
 
 ### Case-only renames on VFAT
 

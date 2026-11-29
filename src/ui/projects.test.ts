@@ -161,18 +161,19 @@ describe("counting pages", () => {
     expect(await short.count(project("Station"))).toBe(1);
   });
 
-  it("reads a draft again only once its file has changed", async () => {
+  it("recounts a changed draft even when the displayed edit date is unchanged", async () => {
     const reads: string[] = [];
     let text = spike;
     const counter = new PageCounter(async (from, file) => {
       reads.push(`${from.folder}/${file}`);
       return text;
     });
-    expect(await counter.count(project("Station", { "First Draft.tir": 1 }))).toBe(120);
-    expect(await counter.count(project("Station", { "First Draft.tir": 1 }))).toBe(120);
+    const original = project("Station", { "First Draft.tir": 1 });
+    expect(await counter.count(original)).toBe(120);
+    expect(await counter.count(original)).toBe(120);
     expect(reads).toEqual(["Station/First Draft.tir"]);
     text = writeDraft(station);
-    expect(await counter.count(project("Station", { "First Draft.tir": 2 }))).toBe(1);
+    expect(await counter.count({ ...original, version: "Station after pull" })).toBe(1);
     expect(reads).toHaveLength(2);
   });
 

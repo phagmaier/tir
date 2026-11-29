@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProjectInfo } from "./model.ts";
 import {
   newProject,
+  projectFolder,
   readProject,
   withActiveDraft,
   withDraftRenamed,
@@ -119,6 +120,12 @@ describe("a project's changes", () => {
       activeDraft: "First Draft.tir",
     });
     expect(newProject("Salt Line", "../Draft").drafts[0]?.file).toBe("-Draft.tir");
+  });
+
+  it("make a project's folder that takes neither an entry's name nor the dictionary's", () => {
+    expect(projectFolder("Salt Line", ["Salt Line", "dictionary.txt"])).toBe("Salt Line 2");
+    // The dictionary's name is kept for it before its first word.
+    expect(projectFolder("Dictionary.TXT", [])).toBe("Dictionary.TXT 2");
   });
 
   it("add a draft in a file nothing in the folder has, nor its copy", () => {

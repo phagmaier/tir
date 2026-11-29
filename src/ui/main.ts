@@ -281,6 +281,7 @@ function runDraftAction(action: DraftAction): void {
       draftAction = null;
       if (result && "opening" in result) {
         showOpening(result.opening);
+        if (result.warning) void tell("Delete draft", result.warning);
         return;
       }
       if (result) {
@@ -297,8 +298,13 @@ draftMenu = new DraftMenu(draftTrigger, {
   place: () => (closing || draftAction || screen?.shown ? null : saver.where),
   list: listLibrary,
   run: runDraftAction,
-  backupOf: async (folder, file) =>
-    (await saver.settle(true)) ? backupOf(folder, file) : "unknown",
+  backupOf: async (folder, file) => {
+    if (!(await saver.settle(true))) return "unknown";
+    const saved = lastSaved;
+    const coverage = await backupOf(folder, file);
+    // The writer can return to the script while Git checks its history.
+    return saved === lastSaved ? coverage : "unknown";
+  },
 });
 
 function showDraft(place: Place | null): void {

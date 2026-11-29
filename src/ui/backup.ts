@@ -121,7 +121,7 @@ export function repository(remote: string): string {
 
 function savedSentence(saved: SaveState, problem: string | null, off: boolean): string {
   if (saved === "saving") return "Saving to this machine.";
-  if (saved === "failed") return `Not saved: ${problem ?? ""} Tir tries again in a moment.`;
+  if (saved === "failed") return `Not saved: ${problem ?? ""}`;
   return off ? "Saved on this machine only." : "Saved on this machine.";
 }
 
@@ -334,17 +334,18 @@ export function checkedNote(
   }
 }
 
-/** The second sentence of the warning before a project or draft is deleted. */
+/** The backup evidence and undo warning in a Delete confirmation. */
 export function deletionNote(coverage: Coverage): string {
+  const undo = "This can’t be undone in Tir.";
   switch (coverage) {
     case "all":
-      return "GitHub keeps the backup history, so it can still be recovered from there.";
+      return `Tir found this version in GitHub’s known backup history. ${undo}`;
     case "older":
-      return "GitHub has a different version at this path. Tir couldn’t confirm that it holds this version.";
+      return `Tir found a different version at this path in GitHub’s known backup history, but couldn’t confirm that it holds this version. ${undo}`;
     case "none":
-      return "Tir found no backup at this path. This can’t be undone in Tir.";
+      return `Tir found no matching backup and no version at this path. ${undo}`;
     case "unknown":
-      return "Tir couldn’t verify the backup. This can’t be undone in Tir.";
+      return `Tir couldn’t verify the backup. ${undo}`;
   }
 }
 

@@ -11,11 +11,11 @@
  * change fails, `listLibrary` reads what is there.
  */
 import { invoke } from "@tauri-apps/api/core";
-import { uniqueName } from "../core/file-names.ts";
 import type { ProjectInfo } from "../core/model.ts";
 import {
   copyOf,
   newProject,
+  projectFolder,
   readProject,
   withActiveDraft,
   withDraftRenamed,
@@ -35,8 +35,8 @@ export interface Project {
   /** The entries of its `drafts` folder. */
   readonly files: readonly string[];
   /**
-   * When each draft file was last written, in milliseconds since 1970, as
-   * last listed: none for a draft made since.
+   * Each draft's edit date in milliseconds since 1970, as last listed:
+   * none for a draft made since.
    */
   readonly edited: Readonly<Record<string, number>>;
   /** What its folder held as last listed, which Delete must find unchanged; empty for a project made since. */
@@ -106,7 +106,7 @@ export async function createProject(
   draftName: string,
   texts: DraftTexts,
 ): Promise<ProjectChange> {
-  const folder = uniqueName(name, library.names);
+  const folder = projectFolder(name, library.names);
   const info = newProject(name, draftName);
   const text = writeProject(info);
   const warning = await invoke<string | null>("create_project", {
@@ -135,7 +135,7 @@ export async function renameProject(
   project: Project,
   name: string,
 ): Promise<ProjectChange> {
-  const folder = uniqueName(
+  const folder = projectFolder(
     name,
     library.names.filter((entry) => entry !== project.folder),
   );
@@ -302,18 +302,33 @@ export async function renameDraft(
   };
 }
 
-/** Deletes the draft in `file`, and its Fountain copy; never a project's last draft. */
-export async function deleteDraft(project: Project, file: string): Promise<Project> {
+/**
+ * Deletes the draft in `file`, and its Fountain copy; never a project's
+ * last draft. A warning says what was left once the project no longer names it.
+ */
+export async function deleteDraft(
+  project: Project,
+  file: string,
+): Promise<{ project: Project; warning: string | null }> {
   const info = withoutDraft(project.info, file);
   const text = writeProject(info);
-  await invoke("delete_draft", {
+  const warning = await invoke<string | null>("delete_draft", {
     folder: project.folder,
     draft: file,
     was: project.text,
     project: text,
   });
-  const gone = [file, copyOf(file)];
-  return { ...project, info, text, files: project.files.filter((entry) => !gone.includes(entry)) };
+  // With a warning, what was left keeps its names taken.
+  const gone = warning ? [] : [file, copyOf(file)];
+  return {
+    project: {
+      ...project,
+      info,
+      text,
+      files: project.files.filter((entry) => !gone.includes(entry)),
+    },
+    warning,
+  };
 }
 
 /** Makes the draft in `file` the one `project` opens on. */

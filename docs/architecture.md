@@ -105,12 +105,16 @@ library or ambient types, so `document`, `window` or `process` fail.
   library may be cloned to: `/ \ |` and `:` become dashes, `"` an
   apostrophe, `* ? < >` go, as do control and bidirectional characters, a
   leading dot (so never `.`, `..` or `.git`) and trailing dots and spaces;
-  Windows' device names gain `_`; at most 120 bytes; "Untitled" when
+  Windows' device names gain `_`, as does a name ending `.tmp` in any
+  capitals, which backup leaves out as a write's leftover ([Backup](#backup));
+  at most 120 bytes; "Untitled" when
   nothing is left (findings, "Library on disk"). A name already in the
   folder, ignoring capitals and how accents are encoded (compared through
   small letters, capitals and back, so Greek "σ" and "ς" meet, as do "ß",
   "ẞ" and "ss"), gets " 2", " 3" and so
-  on; a draft's file is free only when its Fountain copy's name is too.
+  on; a draft's file is free only when its Fountain copy's name is too,
+  and a project's folder never takes `dictionary.txt`, even before the
+  dictionary is made (`projectFolder` in `src/core/project-file.ts`).
   Renaming a project or draft renames its folder or file.
 - **Who does what.** `src/ui/library.ts` makes every name and every
   file's text from the core and calls the Rust side's commands
@@ -197,13 +201,17 @@ library or ambient types, so `document`, `window` or `process` fail.
     draft to a temporary name beside it (`NAME.<pid>-<n>.tmp`), check it
     there and remove it only if it is what Tir saw or copied; otherwise it
     goes back, a deleted draft's project names it again and the deletion
-    is refused, and a rename keeps it and says so. Fountain copies go
+    is refused, and a rename keeps it and says so. A save, or the copy
+    repair on opening, refuses as changed a draft whose file, `drafts`
+    folder or project folder has gone since Tir saw it, as a pull that
+    renames one takes it away. Fountain copies go
     unchecked: Tir writes them from the draft and never reads them.
   - Deleting a project sends `version`, a token of its folder as listed
     (`project_version`: the name, kind, inode, size, and modification and
     change times of each entry and of each entry of `drafts/`). Delete
     refuses a folder that differs, checks again once the folder is under
-    its hidden `.deleting` name, and moves it back if it differs there.
+    its hidden `.deleting` name, and moves it back if it differs there. A
+    folder it cannot read is refused with the reason, not as changed.
   - Every library command, and backup before it records, pushes or
     connects, refuses once the library's path no longer reaches the folder
     locked at launch (`library::still_held`), as when the library is moved
@@ -218,14 +226,23 @@ library or ambient types, so `document`, `window` or `process` fail.
     folder swapped between the identity check and the command's own path
     lookups is not seen, nor is a library inside another library. If yet
     another program takes a name in the moment Tir puts a file back, the
-    file stays under its temporary name and the message names it. Tir adds
-    no live sync: the close–pull–reopen handoff brings work in.
+    file stays under its temporary name and the message names it; for a
+    deleted draft that message is a warning, as the project no longer
+    names it. Tir adds no live sync: the close–pull–reopen handoff brings
+    work in.
 - **Listing** (`list_library`) gives every entry's name that is not
   hidden, and for each folder that is not a link its `project.json` text,
-  the entries of its `drafts/`, when each draft file there was last
-  written (`edited`, the file's modification time, for the draft menu's
-  dates and the Projects screen's last edit), and its `version`, taken
-  first, for Delete; `listLibrary` reads each.
+  the entries of its `drafts/`, each draft's edit date (`edited`, for the
+  draft menu and Projects), and its `version`, taken first, for Delete
+  and to expire cached page counts. An uncommitted draft uses its
+  modification time. For a clean draft, use the earlier of that time and
+  the author date of its last commit at that path on HEAD's first-parent
+  history. This keeps a save time when available and avoids showing the
+  later checkout time after clone or pull. Tir caches the history by HEAD
+  for the session and checks the working tree on each listing, once the
+  listing is taken and the library's command lock let go, so no save
+  waits for Git. When Git
+  or history is unavailable, listing still shows the modification time.
   A folder whose project file is missing, damaged, newer or a link comes back with the
   reason, never silently dropped. After a change fails, listing again
   shows what is there.
@@ -234,8 +251,8 @@ library or ambient types, so `document`, `window` or `process` fail.
   which the writer may edit. Adding a word appends a line unless one holds
   it, making the library if need be, so a word may come before the first
   project; a word with white space or control characters, or over 100
-  bytes, is refused, as is a link or folder of that name. The listing
-  names it, so no project folder takes the name.
+  bytes, is refused, as is a link or folder of that name. No project's
+  folder takes the name (`projectFolder`).
 
 ## The draft file
 
@@ -355,10 +372,11 @@ both the editor document and title page:
   Only one timer-started save waits behind a save under way, so a slow
   save does not queue one save per key. See the [abrupt-exit measurement](findings.md#typing-baseline).
 - **Say what a conflict needs.** `write_draft` reports `changed` when the
-  draft has changed since Tir saw it, or the library folder is not the
-  one Tir opened (`library::changed`), and `saveDraft` rejects with
-  `DraftChanged`. The saver's message then tells how to keep the script
-  on screen and promises no retry. Other failures say Tir tries again.
+  draft has changed or gone since Tir saw it, or the library folder is not
+  the one Tir opened (`library::changed`), and `saveDraft` rejects with
+  `DraftChanged`. The saver's message and the indicator then tell how to
+  keep the script on screen and promise no retry. Other failures say Tir
+  tries again. A refused save wrote nothing, so it does not delay backup.
 - **Keep serialization off the interface thread.** The page extracts
   the model with unchanged elements reused; `draft-texts.worker.ts`
   writes both texts, falling back to the interface thread if needed.
@@ -370,7 +388,10 @@ both the editor document and title page:
   and replaces only a stale or missing copy. It never opens the copy as
   script content. A failure leaves the draft open and shows Not saved
   with why; retry repairs only the copy unless a full save is needed for
-  edits. Counting pages in Projects does not check or repair copies.
+  edits. Until the script is edited, `settle` counts it as saved for
+  switching, opening another script or closing: the draft holds it, and
+  the copy is checked again when the draft next opens. Counting pages in
+  Projects does not check or repair copies.
 - **Keep close ordering.** `closing.rs` holds the window for the page to
   stop edits, settle the right draft and finish project/settings actions.
   Cancel leaves the editor usable after a save error; a deliberate
@@ -398,8 +419,8 @@ window's keys on the way down so they do nothing there. It saves the
 script on screen before it lists the library, so the open project's row
 is current. Each row's pages are counted by reading and paginating the
 project's active draft on the interface thread, one project at a time
-after the list shows, and kept until the draft's file time changes
-(`PageCounter`); its last edit is the newest of its drafts' file times.
+after the list shows, and kept until the project's listed version changes
+(`PageCounter`); its last edit is the newest of its drafts' edit dates.
 A project whose name another row shares shows its folder (`Row.showFolder`),
 which no two share, in its row and Delete confirmation; Import's list of
 projects does the same among its choices (`repeated`).
@@ -447,10 +468,14 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   changes as one commit once the library has had no change for three
   minutes (`quiet`), then pushes. Back up now (`back_up_now`) records and
   pushes at once. At closing, on `RunEvent::Exit` after the library's
-  command under way has finished (`finish_commands`), backup records what
-  is left and attempts one last sync. Tir holds the instance's locks
-  through that sync: another instance must not fetch or push while this
-  one still updates the tracking ref. A check already under way finishes first.
+  command under way has finished (`finish_commands`), backup lets a sync
+  already under way finish and records what is left, including saves made
+  during that sync. A failure during closing is not retried on the way
+  out. Otherwise, if commits still wait, Tir tries once with the time
+  left from the 60-second closing budget. It holds the instance's locks
+  until the worker is done, including any update to the tracking ref.
+  A save during a sync stays pending until recorded; a successful push
+  cannot report that newer work as backed up.
   At launch, changes git has not recorded, made while Tir was closed or
   left by a Tir that stopped, are recorded after the quiet spell, and backup asks
   GitHub at once. Backup holds the library's command lock
@@ -474,14 +499,12 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   two-minute limit (`git::unreachable`), and `failing` otherwise, with
   git's words as the `reason`, less any credentials an address carries
   (`git::redact`). Offline is shown even when nothing waits. Nothing asks
-  the writer anything: git's ssh runs in batch mode,
-  `ssh -o BatchMode=yes -o ConnectTimeout=20`, unless the writer's
-  environment or configuration names another command, so it never waits
-  for a passphrase or a host
-  question, and an empty `GIT_ASKPASS` (git then skips `core.askPass`
-  and `SSH_ASKPASS` too; findings, "Git"), `SSH_ASKPASS_REQUIRE=never`
-  and `GCM_INTERACTIVE=never` keep any program from opening a window for
-  a login.
+  the writer anything. Tir uses `ssh -o BatchMode=yes -o ConnectTimeout=20`
+  with OpenSSH's keys, agent and host settings, not Git's SSH command
+  overrides. For HTTPS it uses the existing Git credential helpers with
+  prompts disabled (`GIT_TERMINAL_PROMPT=0`, empty `GIT_ASKPASS`,
+  `credential.interactive=false` and `GCM_INTERACTIVE=never`). A helper
+  must itself support unattended use.
 - **Paused.** Tir keeps committing locally and pushes nothing until
   Resume rechecks the remote. Use the [close–pull–reopen handoff](brief.md#saving-and-backup):
   the panel's pull command names the current branch on `origin` and
@@ -521,16 +544,32 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   list, never a shell, in the library, with `GIT_DIR` and
   `GIT_WORK_TREE` naming the library's `.git` and the library, and the
   variables that would point git elsewhere removed (`ELSEWHERE`), so git
-  never finds a repository above the library. Its input is empty,
-  `GIT_TERMINAL_PROMPT=0` keeps it from prompting, `LC_ALL=C` keeps its
-  messages recognisable, and a command is stopped after a time limit.
-  Hooks and the file system monitor are off. Tir refuses a `.git` file,
-  link, or shared common directory. A deadline bounds both the Git process
-  and its output collection; expiry stops its process group. A commit is
-  unsigned (`commit.gpgSign=false`) and falls back to `Tir <tir@localhost>`
-  when git has no name or email for the writer.
+  never finds a repository above the library. Input is empty, `LC_ALL=C`
+  keeps messages recognisable, and a deadline bounds the process and its
+  output; expiry stops the process group. Hooks, the filesystem monitor
+  and automatic maintenance are off. Tir initialises without a template
+  and refuses a `.git` file, link, or shared common directory.
   The commit message names what it backs up ("Back up Salt Line and the
   dictionary").
+- **Configuration boundary.** Tir accepts the local Git settings made by
+  a normal init or clone, the author identity, and the branch and
+  `origin` settings needed by the writer's own pull. It checks
+  `.git/config` without following includes before running Git, and refuses
+  unsupported settings rather than editing that file. `origin` may map
+  branches only to their matching tracking refs; Tir's fetch uses its own
+  explicit mapping. Tir ignores system and user
+  configuration except `user.name` and `user.email` for unsigned commits
+  (fallback `Tir <tir@localhost>`) and HTTPS credential helpers, usernames
+  and `useHttpPath` for login. Git resolves system and user includes for
+  those settings, preserving helper order and empty resets. Git's system
+  and user attributes and user excludes are off; repository attributes
+  and excludes still apply, but cannot select a configured filter.
+  Only the checked GitHub destination over HTTPS or SSH is supported;
+  Git URL rewrites, remote helpers and HTTP redirects are not used.
+  This is not a sandbox for arbitrary repositories. The installed Git,
+  OpenSSH and its configuration, HTTPS credential helpers, and the
+  machine's environment and network trust must be trusted. The writer
+  must not change `.git` while Tir uses it.
 - **What stops it.** Nothing is recorded while the repository's HEAD is
   detached, a merge, squash merge, rebase, cherry-pick or revert is under
   way in it, or files are left in conflict, as a popped stash leaves them
@@ -557,21 +596,67 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
 - **The page.** [Saving and backup](brief.md#saving-and-backup) defines
   the states. Back up now and Resume settle the draft before asking Rust
   to sync. Pending local changes and unpushed commits are separate.
-  Deletion warnings compare the path with the last-known remote tip;
-  they distinguish an unverified backup from no backup found. When a
-  pause names the draft on screen, as status arrives or a draft opens,
+  Deletion warnings use the last-known remote branch without contacting
+  GitHub. For a draft, Tir compares its saved bytes with draft files in
+  that project's remote history, so a rename alone does not hide a
+  match. A different version at the current path is not a match, and an
+  unsuccessful check is not evidence that there is no backup. For a
+  whole project, Tir compares the folder at its path at the remote tip.
+  When a pause names the draft on screen, as status arrives or a draft opens,
   `main.ts` shows `newerOnGitHub`'s message box, once a session for each
   draft, so the writer can bring the changes in before editing.
-- **In a sandbox** (`TIR_CONFIG_DIR` set; tests use the same), git reads
-  only `$TIR_CONFIG_DIR/gitconfig` (`GIT_CONFIG_GLOBAL`, with
-  `GIT_CONFIG_NOSYSTEM`, `XDG_CONFIG_HOME` set to `$TIR_CONFIG_DIR`, and
-  no configuration passed down in `GIT_CONFIG_PARAMETERS`) and may use
-  only the `file` transport (`GIT_ALLOW_PROTOCOL`), so a trial never
-  reads the writer's git configuration, ignore files or login, nor
-  reaches GitHub. What anyone can read is what git reaches reading only
-  `$TIR_CONFIG_DIR/gitconfig-anonymous`.
-  A trial stands local bare repositories in for GitHub with `insteadOf`
-  rules ([Running and checking](#running-and-checking)).
+- **In a sandbox** (`TIR_CONFIG_DIR` set; tests use the same), Git can
+  reach only files. Tir reads the trial's `gitconfig` instead of the
+  writer's and also accepts its `insteadOf` and `origin` transport test
+  settings. What anyone can read is what Git reaches using the trial's
+  `gitconfig-anonymous`. Both point at local bare repositories
+  ([Running and checking](#running-and-checking)).
+
+### Recover a draft from backup history
+
+Recover into a **separate library**, not over the one you write in. This
+only works for a version that reached the backup. Use the private backup
+repository's clone URL in a shell:
+
+```sh
+backup_url='git@github.com:OWNER/REPOSITORY.git'
+recovery=$(mktemp -d "$HOME/tir-recovery.XXXXXXXX") &&
+  git clone --no-checkout -- "$backup_url" "$recovery/history" &&
+  git -C "$recovery/history" log --all --name-status -- '*.tir'
+```
+
+Pick the commit that **contains** the draft you want, not the commit
+that removed it. Use the project folder and draft filename from that
+commit; they may have changed. Replace the example values and check the
+list for the `.tir` file before extracting:
+
+```sh
+commit='COMMIT_ID'
+project='Salt Line'
+git -C "$recovery/history" --literal-pathspecs ls-tree -r --name-only "$commit" -- "$project"
+```
+
+Copy the project as a whole so its `project.json`, drafts and Fountain
+copies agree. The clone stays outside the recovery library, which has
+no remote connected. If a step fails, stop and start in a fresh
+directory; don't extract into your regular library.
+
+```sh
+mkdir -- "$recovery/Screenplays" &&
+  git -C "$recovery/history" --literal-pathspecs archive --format=tar \
+    --output="$recovery/project.tar" "$commit" -- "$project" &&
+  tar --extract --keep-old-files --file="$recovery/project.tar" \
+    --directory="$recovery/Screenplays" &&
+  TIR_CONFIG_DIR="$recovery" XDG_DATA_HOME="$recovery/data" \
+    XDG_CACHE_HOME="$recovery/cache" tir
+```
+
+In that Tir window, open **Projects**, then the recovered project. Use
+the draft menu if the draft wasn't active at the chosen commit. Open the
+`.tir` draft this way to keep all of its content; importing the
+Fountain copy can lose details. Keep the recovery directory while you
+need it. This procedure neither changes the working library nor pushes
+anything to the backup.
 
 ## Settings
 
@@ -1028,10 +1113,10 @@ Not in git:
   is public when `"$trial/public/OWNER/NAME.git"` reaches it (a link
   does), with `"$trial/gitconfig-anonymous"` holding
   `[url "$trial/public/"]` and `insteadOf = https://github.com/`. To go
-  offline, give the library's remote a `receivepack` (and `uploadpack`)
-  that says what ssh says offline and fails:
-  `git -C "$trial/Screenplays" config remote.origin.receivepack "echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :"`;
-  unset it to come back. A clone of a bare repository, committing and
+  offline, set `remote.origin.receivepack` in the trial's `gitconfig`:
+  `git config --file "$trial/gitconfig" remote.origin.receivepack "echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :"`;
+  unset it in the same file to come back. `remote.origin.uploadpack` can
+  simulate a failed fetch. A clone of a bare repository, committing and
   pushing, stands in for the other machine.
 - **`mise run check`** runs, in order and stopping at the first failure:
   Biome (lint and format), the type check of the whole project, the type check

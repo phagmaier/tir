@@ -135,13 +135,13 @@ export const draftsText = (n: number) => count(n, "draft", "drafts");
 
 /**
  * Counts the pages of each project's active draft as the editor lays it
- * out, reading and paginating the draft (a few milliseconds a draft;
- * findings, "Editor"), and remembers each count until the draft's file
- * changes.
+ * out, reading and paginating the draft (a few milliseconds a draft), and
+ * remembers each count until the project on disk changes. Two commits can
+ * have the same edit date, so the displayed date is not a cache key.
  */
 export class PageCounter {
   private readonly read: (project: Project, file: string) => Promise<string>;
-  private readonly known = new Map<string, { edited: number; pages: number }>();
+  private readonly known = new Map<string, { version: string; pages: number }>();
 
   constructor(read: (project: Project, file: string) => Promise<string>) {
     this.read = read;
@@ -150,10 +150,9 @@ export class PageCounter {
   /** The pages of `project`'s active draft; null when it cannot be read. */
   async count(project: Project): Promise<number | null> {
     const file = project.info.activeDraft;
-    const edited = project.edited[file];
     const key = `${project.folder}/${file}`;
     const known = this.known.get(key);
-    if (known && known.edited === edited) return known.pages;
+    if (project.version && known?.version === project.version) return known.pages;
     let read: ReadResult;
     try {
       read = readDraft(await this.read(project, file));
@@ -162,7 +161,7 @@ export class PageCounter {
     }
     if (!read.ok) return null;
     const pages = paginate(read.script.elements).length;
-    if (edited !== undefined) this.known.set(key, { edited, pages });
+    if (project.version) this.known.set(key, { version: project.version, pages });
     return pages;
   }
 }

@@ -24,7 +24,8 @@ interface DraftSide {
   create(project: Project, name: string, texts: DraftTexts, active: boolean): Promise<Project>;
   /** The published draft location, even if the rename could not finish. */
   rename(project: Project, file: string, name: string): Promise<Place & { warning: string | null }>;
-  remove(project: Project, file: string): Promise<Project>;
+  /** The project without the draft, and what was left of it, if anything. */
+  remove(project: Project, file: string): Promise<{ project: Project; warning: string | null }>;
   activate(project: Project, file: string): Promise<Project>;
   exportFountain(name: string, text: string): Promise<void>;
   exportFdx(name: string, text: string): Promise<void>;
@@ -37,7 +38,7 @@ interface DraftSide {
 }
 
 type DraftChange =
-  | { readonly opening: Opening }
+  | { readonly opening: Opening; readonly warning?: string | null }
   | { readonly moved: Place; readonly warning: string | null };
 
 /** The writing window stays inert from before settling until the result is applied. */
@@ -95,7 +96,7 @@ export async function changeDraft(
     return null;
   }
 
-  const show = (script: Script, next: Project): DraftChange => ({
+  const show = (script: Script, next: Project): { readonly opening: Opening } => ({
     opening: { script, place: activePlace(next), name: info.name },
   });
   const load = async (target: string) => {
@@ -130,7 +131,8 @@ export async function changeDraft(
         // Read the replacement before deleting; a damaged one leaves both drafts alone.
         const replacement = withoutDraft(info, file).activeDraft;
         const script = await load(replacement);
-        return show(script, await side.remove(project, file));
+        const { project: next, warning } = await side.remove(project, file);
+        return { ...show(script, next), warning };
       }
     }
   } catch (error) {

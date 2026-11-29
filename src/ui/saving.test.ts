@@ -324,7 +324,10 @@ describe("a save that fails", () => {
     side.fail = "No space left on device.";
     typed("x");
     await pass(SAVE_DELAY_MS);
-    expect(heard.states.at(-1)).toEqual(["failed", "No space left on device."]);
+    expect(heard.states.at(-1)).toEqual([
+      "failed",
+      "No space left on device. Tir tries again in a moment.",
+    ]);
     expect(saver.failure).toBe("No space left on device.");
     // Tried again after a while, and sooner after typing, told only once.
     await pass(RETRY_MS);
@@ -417,6 +420,23 @@ describe("a save that fails", () => {
     expect(heard.last).toBe("saved");
   });
 
+  it("lets the writer leave a reopened draft whose copy alone could not be repaired", async () => {
+    const { side, saver, typed } = editing(harbour);
+    await side.write(salt, draftTexts(harbour));
+    side.failCopy = true;
+    saver.show(salt, harbour.titlePage, scriptState(harbour.elements).doc, harbour);
+    await pass(0);
+    // The draft holds the script on screen, so leaving it loses nothing.
+    expect(await saver.settle()).toBe(true);
+    expect(saver.failure).toContain("Fountain copy");
+    // Typing while the copy is checked again puts an edit at stake.
+    const open = gate(side);
+    const settled = saver.settle();
+    typed("a");
+    open();
+    expect(await settled).toBe(false);
+  });
+
   it("says how to keep what is on screen when the draft changed on disk, without promising a retry", async () => {
     const { side, heard, saver, typed } = editing(harbour);
     const refused =
@@ -432,6 +452,7 @@ describe("a save that fails", () => {
     expect(told).not.toContain("tries again");
     // The indicator, the close question and the draft actions give the same advice.
     expect(saver.failure).toBe(told);
+    expect(heard.states.at(-1)).toEqual(["failed", told]);
   });
 });
 
