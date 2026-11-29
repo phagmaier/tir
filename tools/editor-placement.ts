@@ -1,5 +1,5 @@
 /**
- * `mise run editor-placement [--fixture NAME] [--zoom Z] [--focus] [--paper dark|light]`: checks
+ * `mise run editor-placement <trial> [--fixture NAME] [--zoom Z] [--focus] [--paper dark|light]`: checks
  * design rule 1 in the running dev app. Every line the engine lays out must
  * start in the editor where the engine puts it, scaled by the page's zoom,
  * and a click on its first or last character must put the caret before that
@@ -12,7 +12,7 @@
  * With `--fixture` it loads that script first (`?fixture=NAME`); otherwise
  * it checks the one open. `--zoom` (such as 1.25), `--focus` and `--paper`
  * set the window's settings for the check and put back the ones it found.
- * Start the app with `TIR_CONFIG_DIR=$(mktemp -d) WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339 mise run dev`.
+ * Use the isolated launch in docs/architecture.md#measuring-the-editor.
  */
 import { load, Page } from "./inspector.ts";
 
@@ -231,13 +231,14 @@ interface Result {
   printed: Miss[];
 }
 
-async function main(args: string[]): Promise<number> {
+async function main([trial, ...args]: string[]): Promise<number> {
+  if (!trial) throw new Error("Usage: mise run editor-placement <trial> [options]");
   const option = (name: string) => {
     const at = args.indexOf(name);
     return at >= 0 ? args[at + 1] : undefined;
   };
   const fixture = option("--fixture");
-  const page = fixture ? await load(`?fixture=${fixture}`) : await Page.open();
+  const page = fixture ? await load(trial, `?fixture=${fixture}`) : await Page.open(trial);
   const zoom = option("--zoom");
   const paper = option("--paper");
   const change = {

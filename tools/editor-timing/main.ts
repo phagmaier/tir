@@ -1,14 +1,12 @@
 /**
- * `mise run editor-timing [--pairs N] [--zoom Z] [--focus] [--page-boundary]`: times typing in
+ * `mise run editor-timing <trial> [--pairs N] [--zoom Z] [--focus] [--page-boundary]`: times typing in
  * the running dev app, measuring layout, frame and busy time as findings
  * ("Editor") defines them, for each edit in its table, at the zoom given
  * (100% by default) and in focus mode with `--focus`; then the window's
  * keys that change no text, a zoom step and focus mode on and off, from that
- * zoom. Start the app first with
- * `TIR_CONFIG_DIR=$(mktemp -d) WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339 mise run dev`;
- * the tool puts back the window's settings it found. Keys go to the window
- * titled "Tir" through Hyprland's dispatcher, so this runs only on a
- * Hyprland desktop (architecture, "Measuring the editor").
+ * zoom. Use the isolated launch in docs/architecture.md#measuring-the-editor.
+ * The tool puts back the window's settings; keys go to the trial's
+ * window through Hyprland's dispatcher.
  * `--page-boundary` measures only the disappearing-page edit and checks
  * native selection, pagination, and undo/redo across that boundary.
  */
@@ -17,7 +15,7 @@ import { PAGE } from "../../src/core/format.ts";
 import { ROW_PX } from "../../src/ui/projection.ts";
 import { SAVE_DELAY_MS } from "../../src/ui/saving.ts";
 import { SPELL_CHECK_DELAY_MS } from "../../src/ui/spelling.ts";
-import { load as loadApp, Page, press, sleep } from "../inspector.ts";
+import { load as loadApp, Page, sendKey, sleep } from "../inspector.ts";
 
 /**
  * Installed in the page: for each key, the time from the `keydown` listener
@@ -283,8 +281,13 @@ const middle = `(() => {
  * Loads the app at `query`, gives the window `settings`, installs the probe,
  * for typing or for the window's keys, and focuses the editor.
  */
-async function load(query: string, settings: object, windowKeys: boolean): Promise<Page> {
-  const page = await loadApp(query);
+async function load(
+  trial: string,
+  query: string,
+  settings: object,
+  windowKeys: boolean,
+): Promise<Page> {
+  const page = await loadApp(trial, query);
   try {
     await page.evaluate(`(tirDesk.set(${JSON.stringify(settings)}), true)`);
     await page.evaluate(windowKeys ? probe(150, true) : probe(70, false));
@@ -307,7 +310,7 @@ async function pressPairs(
   await page.evaluate(`(__timing.rows.length = 0, __timing.busy = ${busy}, true)`);
   for (let i = 0; i < pairs; i++) {
     for (const { key, mods } of keys) {
-      await press(key, mods);
+      await sendKey(page.window, key, mods);
       await sleep(gap());
     }
   }
@@ -390,14 +393,15 @@ async function checkPageBoundary(page: Page, zoom: number, focus: boolean): Prom
     ["Undo removal", "z", "CTRL", true],
     ["Redo removal", "z", "CTRL SHIFT", false],
   ] as const) {
-    await press(key, mods);
+    await sendKey(page.window, key, mods);
     // Separate the insertion and deletion into two real typing groups.
     await sleep(step === "Add" ? 550 : 140);
     await check(step, added);
   }
 }
 
-async function main(args: string[]): Promise<number> {
+async function main([trial, ...args]: string[]): Promise<number> {
+  if (!trial) throw new Error("Usage: mise run editor-timing <trial> [options]");
   const option = (name: string) => {
     const at = args.indexOf(name);
     return at >= 0 ? args[at + 1] : undefined;
@@ -406,7 +410,7 @@ async function main(args: string[]): Promise<number> {
   const zoom = Number(option("--zoom") ?? 1);
   const focus = args.includes("--focus");
   const pageBoundary = args.includes("--page-boundary");
-  const open = await Page.open();
+  const open = await Page.open(trial);
   let found: object;
   try {
     found = await open.evaluate<object>("tirDesk.settings");
@@ -424,7 +428,7 @@ async function main(args: string[]): Promise<number> {
     const notes: string[] = [];
     const scenarios = pageBoundary ? [PAGE_BOUNDARY] : SCENARIOS;
     for (const { edit, query, setup, key = "x", check, gap = () => 140, note } of scenarios) {
-      const page = await load(query, { zoom, focus }, false);
+      const page = await load(trial, query, { zoom, focus }, false);
       const keys = [
         { name: key, key },
         { name: "Backspace", key: "BackSpace" },
@@ -469,7 +473,7 @@ async function main(args: string[]): Promise<number> {
     console.log("| Change | Key | Layout | Frame | Busy median |");
     console.log("| --- | --- | --- | --- | --- |");
     for (const keys of WINDOW_KEYS) {
-      const page = await load("?fixture=spike", { zoom, focus: false }, true);
+      const page = await load(trial, "?fixture=spike", { zoom, focus: false }, true);
       let rows: Row[];
       let busyRows: Row[];
       try {
@@ -491,7 +495,7 @@ async function main(args: string[]): Promise<number> {
     }
   } finally {
     // After a failure too, with every connection closed so this one is named the target.
-    const restore = await Page.open();
+    const restore = await Page.open(trial);
     try {
       await restore.evaluate(`(tirDesk.set(${JSON.stringify(found)}), true)`);
     } finally {

@@ -561,12 +561,13 @@ pub mod tests {
         let dir = TempDir::new();
         let path = dir.0.join("draft.tir");
         replace(&path, b"old\n").unwrap();
-        let theirs = dir.0.join("draft.tir.tmp");
+        let candidate = format!("draft.tir.{}-0.tmp", std::process::id());
+        let theirs = dir.0.join(&candidate);
         fs::write(&theirs, b"someone else's notes\n").unwrap();
         replace(&path, b"new\n").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"new\n");
         assert_eq!(fs::read(&theirs).unwrap(), b"someone else's notes\n");
-        assert_eq!(dir.names(), ["draft.tir", "draft.tir.tmp"]);
+        assert_eq!(dir.names(), ["draft.tir", &candidate]);
     }
 
     #[test]

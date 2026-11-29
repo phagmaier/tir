@@ -24,12 +24,12 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   [7.3i5](#task-7-3i5) (recovery workflow) are done. The script model
   [7.3r1](#task-7-3r1), editor [7.3r2](#task-7-3r2), interchange
   [7.3r3](#task-7-3r3), library [7.3r4](#task-7-3r4) and backup
-  [7.3r5](#task-7-3r5) reviews are done; [7.3i6](#task-7-3i6) stays
-  verification pending. The native boundary review [7.3r6](#task-7-3r6)
-  is ready. The user wants
-  the [gap follow-ups](#v1-gap-follow-ups) addressed where feasible, one
-  task at a time, and [focused code reviews](#focused-code-reviews) by
-  subsystem. This is not approval to defer the remaining gaps.
+  [7.3r5](#task-7-3r5) and native boundary [7.3r6](#task-7-3r6)
+  reviews are done; [7.3i6](#task-7-3i6) stays verification pending. The
+  user wants the [gap follow-ups](#v1-gap-follow-ups) addressed where
+  feasible, one task at a time, and
+  [focused code reviews](#focused-code-reviews) by subsystem. This is not
+  approval to defer the remaining gaps.
 - The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
   is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
   done, and [7.3c](#task-7-3c)'s local work is done.
@@ -1399,13 +1399,39 @@ on the deferred Final Draft checks.
 
 <a id="task-7-3r6"></a>
 
-- [ ] 7.3r6 — Review: Native app boundary, release and tooling
+- [x] 7.3r6 — Review: Native app boundary, release and tooling
   - Scope: Tauri command and event boundary, capabilities, CSP, startup,
     Nix package, pinned tooling and isolated test harness.
   - After: 7.3g7, 7.3h4–7.3h6, 7.3i2–7.3i3.
   - Check: path ownership, least privilege, development-only inspector
     and settings isolation. Verify an isolated release launch and
     settings failure; confirm checks cover the changed surfaces.
+  - Evidence (2026-11-29): reviewed `91762c9` (clean), then the
+    uncommitted fixes, using the adopted method. Rust owns the import
+    and export paths; exports refuse existing names. The local main
+    capability grants event listening only, not dialog or filesystem
+    commands. The release CSP and lockfile-backed build needed no changes.
+  - Fixed: GTK now renders percent signs in native warning and error
+    text literally. The editor tools verify that the trial owns the
+    inspector's listener and address that window directly; removed the
+    desktop-wide pointer, text and screenshot helpers. Fixtures and
+    editor globals are absent from the production bundle. The temporary
+    file collision test now occupies the first name Tir would try.
+  - Verification: Biome, TypeScript, 19 focused Vitest tests, rustfmt,
+    Clippy, 29 focused Rust tests, `nixfmt --check`, and the Vite
+    production bundle check passed. The isolated Nix profile opened the
+    trial's last draft at 125% without Vite; neither inspector port
+    listened with both variables supplied. A real edit saved to the
+    draft and its Fountain copy. A file in place of the settings
+    directory showed only the startup error and exited 1 without
+    creating a library. A blocked library path containing `100% full`
+    appeared literally in the native error.
+  - In isolated development WebKitGTK, the editor checking and
+    placement tools passed, and a second Tir window could not borrow
+    the first's inspector; its settings and library were untouched.
+    The one-pair page-boundary timing check passed on a headless output,
+    including actual keys, caret placement and undo/redo. No real
+    settings, library or GitHub repository was used.
 
 ### Writing check
 

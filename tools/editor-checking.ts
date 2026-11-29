@@ -5,7 +5,7 @@ import { writeDraft } from "../src/core/draft-file.ts";
 import { newTitlePage } from "../src/core/model.ts";
 import { newProject, writeProject } from "../src/core/project-file.ts";
 import { DEFAULT_SETTINGS, writeSettings } from "../src/core/settings.ts";
-import { Page, sendKey, sleep, trialWindows, type Window } from "./inspector.ts";
+import { Page, sendKey, sleep, type Window } from "./inspector.ts";
 
 const PREFIX = "tir-checking-";
 const SECOND_MATCH = "The bell falls silent.";
@@ -72,12 +72,11 @@ const PARAGRAPH = `(() => {
 
 async function check(trial: string): Promise<void> {
   const name = basename(trial);
-  const windows = await trialWindows(trial);
-  const [window] = windows.filter(({ title }) => title === "Tir");
-  if (!name.startsWith(PREFIX) || !window || windows.length !== 1) {
-    throw new Error("Expected one Tir window launched from a fresh --prepare trial.");
+  if (!name.startsWith(PREFIX)) {
+    throw new Error("Expected a Tir trial created with --prepare.");
   }
-  const page = await Page.open();
+  const page = await Page.open(trial);
+  const { window } = page;
   try {
     await until(
       page,

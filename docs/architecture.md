@@ -361,6 +361,7 @@ development policy is separate. The release does not build Tauri's
 devtools feature, and the installed wrapper removes WebKitGTK's remote
 inspector environment variables. The development inspector remains
 available through the explicit environment in [Measuring the editor](#measuring-the-editor).
+Test fixtures and editor harness globals are also development-only.
 
 ## Saving and opening
 
@@ -1190,18 +1191,16 @@ Not in git:
   needs it.
 - **Inspect the trial window** with the window helpers in
   `tools/inspector.ts`. `trialWindows` finds the trial's windows, native
-  dialogs included, by their `TIR_CONFIG_DIR`, and each helper targets a
-  window by address, never the shared title "Tir": `screenshot`,
-  `sendKey` (a Hyprland shortcut; in a GTK file dialog `wtype`'s `-k` and
-  `-M` keys did not arrive), `typeText` (`wtype` text), `click` and
-  `closeWindow`, which closes normally so Tir saves. They take Hyprland's
+  dialogs included, by their `TIR_CONFIG_DIR`. `sendKey` and
+  `closeWindow` target a window by address, never the shared title "Tir";
+  closing normally lets Tir save. They take Hyprland's
   instance from `$XDG_RUNTIME_DIR/hypr/` when the shell lacks
   `HYPRLAND_INSTANCE_SIGNATURE`. This Hyprland takes Lua dispatcher calls,
   such as `hyprctl dispatch 'hl.dsp.window.close({ window = "address:0x…" })'`.
-  If needed, float and resize a window for the screenshot and put it back
-  afterwards. If Vite is already running, the prototypes are at
-  `http://localhost:1420/docs/prototype/`; otherwise use the
-  [standalone prototype index](prototype/index.html). After closing the
+  Pointer input, text injection and region screenshots are desktop-wide;
+  use them only on an isolated display. If Vite is already running, the
+  prototypes are at `http://localhost:1420/docs/prototype/`; otherwise use
+  the [standalone prototype index](prototype/index.html). After closing the
   trial window, stop the dev command you started; do not kill Tir
   processes by name.
 - **Rust** builds inside the shell only. The shell sets `RUSTFLAGS` to link
@@ -1240,18 +1239,18 @@ Use the [isolated launch](#isolated-native-trial) with
 `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339 mise run dev` as the command
 inside the subshell.
 
-Run the automated editor tools only when the trial is the only window
-titled "Tir" on that Hyprland desktop. Their focus and keyboard commands
-target that title, not the inspector's process. If the writer's app is
-open, leave it alone and use address-targeted manual checks instead.
+Pass the isolated launch's absolute `"$trial"` path to every tool.
+The tools check that its Tir window's process owns the inspector
+listener before connecting. They focus the window or send it keys by
+address, so another Tir can be open.
 
-- `mise run editor-timing [--pairs N] [--zoom Z] [--focus] [--page-boundary]` measures
+- `mise run editor-timing "$trial" [--pairs N] [--zoom Z] [--focus] [--page-boundary]` measures
   layout, frame and busy times while editing, as automatic saves start
   and run, as spell checks land, and among thousands of squiggles. See the
   [dated baseline](findings.md#typing-baseline).
   `--page-boundary` runs only the page addition/removal edit, then checks
   the native caret, page position and sheet placement through undo/redo.
-- `mise run editor-placement [--fixture NAME] [--zoom Z] [--focus] [--paper dark|light]`
+- `mise run editor-placement "$trial" [--fixture NAME] [--zoom Z] [--focus] [--paper dark|light]`
   checks engine line and mark positions, rendered text, and click
   placement (including the blank part of a dual dialogue row); in lines
   holding a tab or text beyond ASCII it checks every character's cell.
@@ -1270,9 +1269,9 @@ their own and a speech split at a blank line, and `sample` the
 prototype's "Salt Line". A fixture becomes a project in the trial library
 when its first edit is saved.
 
-For a real click, use `click` from `tools/inspector.ts` with the element's
-client coordinates. Use `wtype -k dead_acute -k e` for "é" or
-`wtype -k Multi_key -k o -k c` for "©", but use the Hyprland dispatcher
+On an isolated display, use manual pointer input for real clicks and
+`wtype -k dead_acute -k e` for "é" or `wtype -k Multi_key -k o -k c` for
+"©". Use the address-targeted Hyprland dispatcher
 for arrow keys. These tools, and `wl-copy` and `wl-paste` for clipboard
 checks, are available through `nix shell` (`wl-clipboard` for the latter
 two). `trialWindows` lists native dialogs too; check the dialog's title

@@ -9,7 +9,6 @@ import {
 } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { Desk } from "./desk.ts";
-import { devScript } from "./dev-fixtures.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import { changeDraft, type DraftAction } from "./drafts.ts";
 import { mountEditor } from "./editor.ts";
@@ -76,11 +75,14 @@ async function createInLibrary(...args: Parameters<typeof createProject>) {
 // The settings come first, so the script opens at the zoom it was left at
 // and Tir knows the project it showed last.
 const settings = await loadSettings();
-// `?fixture=NAME` opens a test script, not in the library until its first
-// save (architecture, "Measuring the editor").
-const fixture = new URLSearchParams(location.search).get("fixture");
+// Only the development build can open the editor harness's test scripts.
+// A static import would put the fixtures' eager initialization in the release bundle.
+const fixture = import.meta.env.DEV ? new URLSearchParams(location.search).get("fixture") : null;
 const { opening, problem } = fixture
-  ? { opening: unplaced(devScript(fixture)), problem: null }
+  ? {
+      opening: unplaced((await import("./dev-fixtures.ts")).devScript(fixture)),
+      problem: null,
+    }
   : await openAtLaunch(settings.project, { list: listLibrary, read: readDraftText });
 
 const title = byId("title");

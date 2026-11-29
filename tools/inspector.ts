@@ -1,15 +1,16 @@
 /**
  * Drives the running dev app through WebKitGTK's remote inspector and sends
- * it keys through Hyprland's dispatcher. The window helpers find, type into,
- * click, screenshot and close a trial's windows, native dialogs included.
- * Follow the isolated launch and single-window precautions in
- * docs/architecture.md#measuring-the-editor.
+ * it keys through Hyprland's dispatcher. The window helpers find and close
+ * a trial's windows, native dialogs included.
+ * Follow the isolated launch in docs/architecture.md#measuring-the-editor.
  */
 import { execFile } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 
-const INSPECTOR = "127.0.0.1:9339";
+const INSPECTOR_PORT = 9339;
+const INSPECTOR = `127.0.0.1:${INSPECTOR_PORT}`;
 const APP = "http://localhost:1420/";
 const exec = promisify(execFile);
 
@@ -29,11 +30,6 @@ const env = process.env.HYPRLAND_INSTANCE_SIGNATURE
 
 export async function dispatch(command: string): Promise<void> {
   await exec("hyprctl", ["dispatch", command], { env });
-}
-
-/** A real key press: `wtype` gives arrow keys the wrong code in WebKitGTK (findings, "Editor"). */
-export function press(key: string, mods = ""): Promise<void> {
-  return dispatch(`hl.dsp.send_shortcut({window="title:^Tir$",mods="${mods}",key="${key}"})`);
 }
 
 /** A window as `hyprctl clients -j` lists it. */
@@ -64,6 +60,33 @@ export async function trialWindows(trial: string): Promise<Window[]> {
   return (JSON.parse(stdout) as Window[]).filter((window) => ours(window.pid));
 }
 
+/** The HTTP inspector is a TCP listener in the trial window's own process. */
+function ownsInspector(pid: number): boolean {
+  // /proc/net/tcp lists the local address, state and inode in columns 2, 4 and 10.
+  const loopback = `0100007F:${INSPECTOR_PORT.toString(16).toUpperCase()}`;
+  const listeners = readFileSync("/proc/self/net/tcp", "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .filter((fields) => fields[1] === loopback && fields[3] === "0A");
+  const inode = listeners[0]?.[9];
+  if (listeners.length !== 1 || !inode) return false;
+  const dir = `/proc/${pid}/fd`;
+  try {
+    return readdirSync(dir).some((fd) => {
+      try {
+        return readlinkSync(`${dir}/${fd}`) === `socket:[${inode}]`;
+      } catch {
+        // The process closed this descriptor while we were looking.
+        return false;
+      }
+    });
+  } catch {
+    // The process exited between discovery and the ownership check.
+    return false;
+  }
+}
+
 /**
  * Sends `key`, an XKB name such as "Return" or "BackSpace", to `window`,
  * focused or not. In a GTK file dialog `wtype`'s named keys did not arrive.
@@ -74,49 +97,9 @@ export function sendKey(window: Window, key: string, mods = ""): Promise<void> {
   );
 }
 
-/** Focuses `window` and types `text`, such as a path into a file dialog's name field. */
-export async function typeText(window: Window, text: string): Promise<void> {
-  await dispatch(`hl.dsp.focus({ window = "address:${window.address}" })`);
-  await sleep(200);
-  await exec(await nixTool("wtype"), [text], { env });
-}
-
-/** A real left click at `x`, `y` in `window`, such as a page element's client position. */
-export async function click(window: Window, x: number, y: number): Promise<void> {
-  const { stdout } = await exec("hyprctl", ["cursorpos"], { env });
-  const [fromX = 0, fromY = 0] = stdout.trim().split(", ").map(Number);
-  const wlrctl = await nixTool("wlrctl");
-  const dx = Math.round(window.at[0] + x - fromX);
-  const dy = Math.round(window.at[1] + y - fromY);
-  await exec(wlrctl, ["pointer", "move", String(dx), String(dy)], { env });
-  await sleep(200);
-  await exec(wlrctl, ["pointer", "click", "left"], { env });
-}
-
-/** Screenshots `window` to the PNG `file`. */
-export async function screenshot(window: Window, file: string): Promise<void> {
-  const [x, y] = window.at;
-  const [width, height] = window.size;
-  await exec(await nixTool("grim"), ["-g", `${x},${y} ${width}x${height}`, file], { env });
-}
-
 /** Asks `window` to close, as its close button does: Tir saves first, or asks. */
 export function closeWindow(window: Window): Promise<void> {
   return dispatch(`hl.dsp.window.close({ window = "address:${window.address}" })`);
-}
-
-const built = new Map<string, Promise<string>>();
-
-/** The program `name` from nixpkgs (grim, wtype, wlrctl), built at most once a run. */
-function nixTool(name: string): Promise<string> {
-  let path = built.get(name);
-  if (!path) {
-    path = exec("nix", ["build", "--no-link", "--print-out-paths", `nixpkgs#${name}`]).then(
-      ({ stdout }) => `${stdout.trim().split("\n").at(-1)}/bin/${name}`,
-    );
-    built.set(name, path);
-  }
-  return path;
 }
 
 interface Message {
@@ -140,9 +123,11 @@ export class Page {
   private next = 1;
   private readonly waiting = new Map<number, (message: Message) => void>();
   private readonly socket: WebSocket;
+  readonly window: Window;
 
-  private constructor(socket: WebSocket) {
+  private constructor(socket: WebSocket, window: Window) {
     this.socket = socket;
+    this.window = window;
     socket.onmessage = ({ data }) => {
       const outer = JSON.parse(String(data)) as Message;
       if (outer.method === "Target.targetCreated") {
@@ -154,7 +139,14 @@ export class Page {
     };
   }
 
-  static async open(): Promise<Page> {
+  static async open(trial: string): Promise<Page> {
+    if (!isAbsolute(trial)) throw new Error("Give the absolute path of an isolated trial.");
+    const windows = (await trialWindows(trial)).filter(({ title }) => title === "Tir");
+    const window = windows[0];
+    if (windows.length !== 1 || !window) throw new Error(`Expected one Tir window in ${trial}.`);
+    if (!ownsInspector(window.pid)) {
+      throw new Error(`The Tir window in ${trial} does not own the inspector at ${INSPECTOR}.`);
+    }
     const listing = await (await fetch(`http://${INSPECTOR}/`)).text();
     const path = listing.match(/socket\/\d+\/\d+\/WebPage/g)?.at(-1);
     if (!path) throw new Error("No page in the inspector yet.");
@@ -163,7 +155,11 @@ export class Page {
     socket.onopen = () => opened.resolve();
     socket.onerror = () => opened.reject(new Error(`Cannot reach the inspector at ${INSPECTOR}.`));
     await opened.promise;
-    const page = new Page(socket);
+    if (!ownsInspector(window.pid)) {
+      socket.close();
+      throw new Error(`The inspector at ${INSPECTOR} no longer belongs to ${trial}.`);
+    }
+    const page = new Page(socket, window);
     for (let i = 0; i < 40 && !page.target; i++) await sleep(50);
     if (!page.target) {
       // An open socket keeps the next connection from being named the target.
@@ -219,8 +215,8 @@ export class Page {
 }
 
 /** Loads the app at `query` (such as `?fixture=feature`) and focuses its window. */
-export async function load(query: string): Promise<Page> {
-  const old = await Page.open();
+export async function load(trial: string, query: string): Promise<Page> {
+  const old = await Page.open(trial);
   // The page navigates away before it can reply.
   old.evaluate(`location.href = ${JSON.stringify(APP + query)}`).catch(() => {});
   await sleep(500);
@@ -229,10 +225,10 @@ export async function load(query: string): Promise<Page> {
     await sleep(500);
     let page: Page | undefined;
     try {
-      page = await Page.open();
+      page = await Page.open(trial);
       const ready = `!!globalThis.tirView && location.search === ${JSON.stringify(query)}`;
       if (await page.evaluate<boolean>(ready)) {
-        await dispatch(`hl.dsp.focus({ window = "title:^Tir$" })`);
+        await dispatch(`hl.dsp.focus({ window = "address:${page.window.address}" })`);
         return page;
       }
     } catch {

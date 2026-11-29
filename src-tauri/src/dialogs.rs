@@ -211,10 +211,13 @@ fn write_new(mut path: PathBuf, extension: &str, bytes: &[u8]) -> Result<(), Str
 pub fn ask(window: WebviewWindow, title: String, question: String, yes: String) -> bool {
     window
         .dialog()
-        .message(question)
-        .title(title)
+        .message(dialog_description(question))
+        .title(dialog_label(title))
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(yes, "Cancel".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            dialog_label(yes),
+            "Cancel".into(),
+        ))
         .parent(&window)
         .blocking_show()
 }
@@ -228,11 +231,31 @@ pub fn tell(window: WebviewWindow, title: String, message: String) {
 fn show_failure(window: &WebviewWindow, title: String, message: String) {
     window
         .dialog()
-        .message(message)
-        .title(title)
+        .message(dialog_description(message))
+        .title(dialog_label(title))
         .kind(MessageDialogKind::Error)
         .parent(window)
         .blocking_show();
+}
+
+// The GTK dialog backend in rfd 0.17.2 passes the body as a printf format
+// rather than a literal. Escape it here so excerpts and paths show verbatim.
+fn dialog_description(message: String) -> String {
+    let message = dialog_label(message);
+    if message.contains('%') {
+        message.replace('%', "%%")
+    } else {
+        message
+    }
+}
+
+// rfd converts dialog strings to C strings. An embedded NUL is not displayable.
+fn dialog_label(text: String) -> String {
+    if text.contains('\0') {
+        text.replace('\0', "�")
+    } else {
+        text
+    }
 }
 
 /// Says why Tir will not start, `refused`, then exits; `place` is where the
@@ -271,7 +294,7 @@ pub fn refuse_start(app: &AppHandle, refused: Refused, place: &str) {
 fn tell_and_exit(app: &AppHandle, title: &str, message: String) {
     let exit = app.clone();
     app.dialog()
-        .message(message)
+        .message(dialog_description(message))
         .title(title)
         .kind(MessageDialogKind::Info)
         .show(move |_| exit.exit(0));
@@ -281,9 +304,9 @@ fn tell_and_exit(app: &AppHandle, title: &str, message: String) {
 fn cannot_start(app: &AppHandle, what: &str, error: &io::Error) {
     let exit = app.clone();
     app.dialog()
-        .message(format!(
+        .message(dialog_description(format!(
             "{what} Your drafts were not opened or saved.\n\n{error}"
-        ))
+        )))
         .title("Tir could not start")
         .kind(MessageDialogKind::Error)
         .show(move |_| exit.exit(1));
