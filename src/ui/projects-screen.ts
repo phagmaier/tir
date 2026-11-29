@@ -3,7 +3,9 @@
  * shown by Ctrl+O or the top bar's project name. It covers the writing
  * window, which stays as it was beneath, hidden, so going back with Esc,
  * or a click on the open project, finds the script, its caret, scroll and
- * undo as they were. Its own top bar holds Tir's name and the saved state;
+ * undo as they were. Its own top bar holds Tir's name and the saved and
+ * backed-up state, a button that opens the backup panel, as the status
+ * bar's does, so the library can be connected with no project in it;
  * under it the projects, most recent first, with New project and Import…
  * at the top and Rename and Delete in each row's menu, or, with none, the
  * empty library. Dialogs ask for a name, confirm a delete, or choose and
@@ -51,6 +53,13 @@ export interface ScreenSide {
   back(): boolean;
   /** How much of the project `folder` GitHub holds, for the warning before deleting it. */
   backupOf(folder: string): Promise<Coverage>;
+  /** The writing window's backup panel, shown in the screen when its indicator opens it. */
+  readonly backupPanel: {
+    toggle(anchor: HTMLElement, host: HTMLElement): void;
+    close(refocus: boolean): void;
+    /** The panel or its connect dialog is open, and takes Escape. */
+    readonly open: boolean;
+  };
 }
 
 /** A new project's name until the writer gives one (prototype piece 6). */
@@ -168,7 +177,7 @@ export class ProjectsScreen {
     const bar = el("header", "projects-bar");
     const right = el("div", "bar-right");
     bar.append(el("span", "brand", "Tir"), right);
-    this.indicator = statusIndicator(right);
+    this.indicator = statusIndicator(right, (anchor) => side.backupPanel.toggle(anchor, this.root));
 
     const head = el("div", "projects-head");
     this.count = el("span", "count");
@@ -233,12 +242,18 @@ export class ProjectsScreen {
     this.shownNow = false;
     this.generation++;
     this.closeMenu(false);
+    this.side.backupPanel.close(false);
     if (this.dialog.open) this.dialog.close();
     removeEventListener("keydown", this.onKey, true);
     this.root.hidden = true;
     document.documentElement.classList.remove("projects-shown");
     focus?.();
     scrollTo(this.scroll.x, this.scroll.y);
+  }
+
+  /** Focus on the screen itself, where no control should keep it. */
+  focus(): void {
+    this.root.focus({ preventScroll: true });
   }
 
   /** The saved state changed while the screen shows. */
@@ -262,8 +277,9 @@ export class ProjectsScreen {
 
   /**
    * While the screen shows, the writing window's keys do nothing, and Esc
-   * closes the menu, or goes back once nothing is open; an open dialog
-   * closes itself on Esc. Up and Down move through an open menu.
+   * closes the menu, or goes back once nothing is open; an open dialog or
+   * the backup panel closes itself on Esc. Up and Down move through an
+   * open menu.
    */
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.isComposing) return;
@@ -282,7 +298,7 @@ export class ProjectsScreen {
       event.preventDefault();
       return;
     }
-    if (this.dialog.open) return;
+    if (this.dialog.open || this.side.backupPanel.open) return;
     event.preventDefault();
     if (!this.menu.hidden) this.closeMenu(true);
     else if (!this.busy) this.side.back();

@@ -8,9 +8,8 @@
  * backup half's icon and label are `backup.ts`'s, and the tooltip says both
  * halves in full. The first keystroke after a save changes the indicator,
  * so a change is drawn after that keystroke's frame, as the scene list's
- * changes are (findings, "Editor"). In the writing window the indicator is
- * a button that opens the backup panel; on the Projects screen it only
- * shows.
+ * changes are (findings, "Editor"). In the writing window and on the
+ * Projects screen the indicator is a button that opens the backup panel.
  */
 import { type BackupStatus, type Icon, indicator, NOT_CONNECTED } from "./backup.ts";
 import type { SaveState } from "./saving.ts";

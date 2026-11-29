@@ -691,9 +691,9 @@ impl Worker {
         let git = &self.setup.git;
         let url = git
             .remote(root)?
-            .ok_or_else(|| git::Error::Io("No repository is connected.".into()))?;
+            .ok_or_else(|| git::Error::Refused("No repository is connected.".into()))?;
         let address = github::parse(&url).ok_or_else(|| {
-            git::Error::Io(
+            git::Error::Refused(
                 "This address is not a GitHub repository. Use Change repository… to connect a private one."
                     .into(),
             )
@@ -712,7 +712,7 @@ impl Worker {
         };
         self.update(|status| status.private = reason.is_none());
         if let Some(reason) = reason {
-            return Err(git::Error::Io(reason));
+            return Err(git::Error::Refused(reason));
         }
         let standing = self.setup.git.standing(root, branch)?;
         if standing.behind > 0 {
@@ -939,12 +939,14 @@ fn unreadable(error: &crate::git::Error) -> String {
     failure("Tir could not read the library's git repository.", error)
 }
 
-/// What failed, `what`, and why, `error`; no git at all is a reason of its own.
+/// What failed, `what`, and why, `error`; no git at all is a reason of its
+/// own, and so is a refusal, which says itself what Tir would not do.
 fn failure(what: &str, error: &crate::git::Error) -> String {
     match error {
         crate::git::Error::Missing => {
             "Tir could not find git on this machine, so it cannot back up the library.".into()
         }
+        crate::git::Error::Refused(_) => sentence(error),
         _ => format!("{what} {}", sentence(error)),
     }
 }
@@ -1533,6 +1535,31 @@ mod tests {
         assert_eq!(on_github(&dir, &bare), 0);
         // Mended in a terminal: Tir sees it by itself, and pushes.
         git.run(&root, &["checkout", "-q", BRANCH]).unwrap();
+        wait_until("the push", || on_github(&dir, &bare) == 1);
+        wait_until("the status", || backup.status().state == State::BackedUp);
+        assert_eq!(backup.status().problem, None);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn names_a_refused_git_setting_and_backs_up_with_the_one_early_builds_left() {
+        let dir = TempDir::new();
+        let (git, root, bare) = connected(&dir);
+        elsewhere(&dir, &root, &["config", "core.hooksPath", "/nonexistent"]);
+        let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_millis(100)));
+        wait_until("the refusal", || backup.status().problem.is_some());
+        assert_eq!(
+            backup.status().problem,
+            Some(format!(
+                "The library's Git configuration has a setting Tir does not allow, \
+                 core.hookspath. Remove it from {} to resume backup.",
+                root.join(".git/config").display()
+            ))
+        );
+        assert_eq!(on_github(&dir, &bare), 0);
+        // Mended in a terminal, leaving what a development build wrote.
+        elsewhere(&dir, &root, &["config", "--unset", "core.hooksPath"]);
+        elsewhere(&dir, &root, &["config", "tir.private", "true"]);
         wait_until("the push", || on_github(&dir, &bare) == 1);
         wait_until("the status", || backup.status().state == State::BackedUp);
         assert_eq!(backup.status().problem, None);

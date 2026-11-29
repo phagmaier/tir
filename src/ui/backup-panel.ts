@@ -1,12 +1,13 @@
 /**
  * The backup panel and the connect dialog (brief, "Saving and backup").
- * The status bar's indicator opens the panel above it, with backup's
- * state and its actions: Back up now, Resume backup while paused, and
- * Connect a repository… or Change repository…, which
- * open the connect dialog. The dialog checks the address the writer pastes
- * with the Rust side (`connect_repository`) and connects it only when this
- * machine's git login reaches it, only a login can read it, and it holds
- * nothing the library lacks. The words are `backup.ts`'s.
+ * The status bar's indicator opens the panel above it, and the Projects
+ * screen's indicator below it, so backup can be set up with no script
+ * open. The panel shows backup's state and its actions: Back up now,
+ * Resume backup while paused, and Connect a repository… or Change
+ * repository…, which open the connect dialog. The dialog checks the
+ * address the writer pastes with the Rust side (`connect_repository`) and
+ * connects it only when this machine's git login reaches it, only a login
+ * can read it, and it holds nothing the library lacks. The words are `backup.ts`'s.
  */
 import {
   type Action,
@@ -88,6 +89,7 @@ export class BackupPanel {
   private readonly go = button("btn primary", "Check and connect", "submit");
   private readonly cancel = button("btn quiet", "Cancel");
   private anchor: HTMLElement | null = null;
+  private readonly statusBar: HTMLElement;
   private place = "~/Screenplays";
   /** A Back up now or a Resume waits for its answer. */
   private asking = false;
@@ -100,6 +102,7 @@ export class BackupPanel {
 
   constructor(statusBar: HTMLElement, side: BackupSide) {
     this.side = side;
+    this.statusBar = statusBar;
     this.pop.id = "backup";
     this.pop.hidden = true;
     this.pop.setAttribute("role", "dialog");
@@ -182,13 +185,23 @@ export class BackupPanel {
     return this.dialog.open;
   }
 
-  /** Opens the panel above `anchor`, or closes it when it is open. */
-  toggle(anchor: HTMLElement): void {
+  /** The panel or its connect dialog is open, and takes Escape. */
+  get open(): boolean {
+    return !this.pop.hidden || this.dialog.open;
+  }
+
+  /**
+   * Opens the panel by `anchor`, or closes it when it is open. It goes in
+   * `host`, the status bar unless another bar's indicator opened it: a
+   * hidden bar would hide it too.
+   */
+  toggle(anchor: HTMLElement, host: HTMLElement = this.statusBar): void {
     if (!this.pop.hidden) {
       this.close(true);
       return;
     }
     this.anchor = anchor;
+    if (this.pop.parentElement !== host) host.append(this.pop);
     this.render();
     this.pop.hidden = false;
     anchor.setAttribute("aria-expanded", "true");
@@ -412,12 +425,18 @@ export class BackupPanel {
 
   private readonly position = () => {
     if (!this.anchor || this.pop.hidden) return;
-    const { right, top } = this.anchor.getBoundingClientRect();
+    const { right, top, bottom } = this.anchor.getBoundingClientRect();
     const width = this.pop.offsetWidth;
     const rightmost = document.documentElement.clientWidth - width - 12;
-    // Above the indicator, from its bottom edge, so the panel grows upward
-    // as its contents change.
-    this.pop.style.bottom = `${innerHeight - top + 8}px`;
+    // Above the status bar's indicator, from the panel's bottom edge, so it
+    // grows upward as its contents change; below the top bar's, downward.
+    if (top > innerHeight / 2) {
+      this.pop.style.top = "";
+      this.pop.style.bottom = `${innerHeight - top + 8}px`;
+    } else {
+      this.pop.style.bottom = "";
+      this.pop.style.top = `${bottom + 8}px`;
+    }
     this.pop.style.left = `${Math.max(12, Math.min(rightmost, right - width))}px`;
   };
 }

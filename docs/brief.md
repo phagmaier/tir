@@ -73,7 +73,7 @@ The target is matching every page start from page 1 in Final Draft's default US 
 
 Save automatically, on request, and before switching the script or closing. Do not silently overwrite a changed draft. If a conflict blocks saving, preserve the draft on screen and offer recovery via FDX export followed by import as a new draft. If closing cannot save, warn before discarding; the deliberate second-close escape hatch remains.
 
-Backup uses one private GitHub repository, with the machine's existing Git credentials. Offline work still saves and commits locally. When the remote has work this machine lacks, Tir pauses upload and never merges. Bring work in with Tir closed: use the backup panel's pull command in the library, then reopen. Do not pull while Tir is running; checks against external changes are not locking. No in-app history browser or restore: use [recovery into a separate library](architecture.md#recover-a-draft-from-backup-history).
+Backup uses one private GitHub repository for the whole library, with the machine's existing Git credentials. The backup panel opens from the saved/backed-up indicator in both the status bar and the Projects top bar, so a library with no projects can be connected or moved to another repository. Offline work still saves and commits locally. When the remote has work this machine lacks, Tir pauses upload and never merges. Bring work in with Tir closed: use the backup panel's pull command in the library, then reopen. Do not pull while Tir is running; checks against external changes are not locking. No in-app history browser or restore: use [recovery into a separate library](architecture.md#recover-a-draft-from-backup-history).
 
 ## Storage
 

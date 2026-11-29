@@ -191,7 +191,7 @@ const backupPanel = new BackupPanel(byId("statusbar"), {
     return { projects: projects.length, drafts };
   },
   toast: (text) => desk?.toast(text),
-  focusScript,
+  focusScript: () => (screen?.shown ? screen.focus() : focusScript()),
 });
 // Not while Tir closes: closing has closed the panel.
 const indicator = statusIndicator(byId("status-right"), (anchor) => {
@@ -429,6 +429,7 @@ screen = new ProjectsScreen({
     return true;
   },
   backupOf: (folder) => backupOf(folder),
+  backupPanel,
 });
 screen.backup(backup);
 const showProjects = () => {

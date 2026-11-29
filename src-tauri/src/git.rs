@@ -284,6 +284,8 @@ pub enum Error {
     Missing,
     /// Git could not be started or waited for.
     Io(String),
+    /// Tir declined to run git: the sentence says why and what to do.
+    Refused(String),
     /// Git took longer than its time limit, and was stopped.
     TimedOut,
     /// Git ran and failed, with its exit code and what it said.
@@ -295,6 +297,7 @@ impl fmt::Display for Error {
         match self {
             Error::Missing => write!(f, "Tir could not find git on this machine."),
             Error::Io(error) => write!(f, "Tir could not run git ({error})."),
+            Error::Refused(reason) => write!(f, "{reason}"),
             Error::TimedOut => write!(f, "Git took too long to answer, so Tir stopped it."),
             Error::Failed { message, .. } if message.is_empty() => write!(f, "Git failed."),
             Error::Failed { message, .. } => write!(f, "{message}"),
@@ -407,7 +410,7 @@ impl Git {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(Error::Io(error.to_string())),
             Ok(_) => {
-                return Err(Error::Io(
+                return Err(Error::Refused(
                     "The library's .git/config must be a regular file.".into(),
                 ));
             }
@@ -427,8 +430,10 @@ impl Git {
                     Some((_, name)) => format!("{section}.*.{name}"),
                     None => key.to_owned(),
                 };
-                return Err(Error::Io(format!(
-                    "Tir does not use the local Git setting {setting}. Remove it from .git/config to resume backup."
+                return Err(Error::Refused(format!(
+                    "The library's Git configuration has a setting Tir does not allow, {setting}. \
+                     Remove it from {} to resume backup.",
+                    file.display()
                 )));
             }
         }
@@ -1242,6 +1247,10 @@ fn local_setting(key: &str, value: Option<&[u8]>) -> bool {
             | "remote.origin.pushurl"
             | "user.name"
             | "user.email"
+            // Development builds before 1.0 recorded here whether only a
+            // login could read the repository. Nothing reads it now, and git
+            // gives it no meaning, so a library connected then still backs up.
+            | "tir.private"
     ) || key
         .strip_prefix("branch.")
         .and_then(|key| key.rsplit_once('.'))
@@ -1262,7 +1271,7 @@ fn sandbox_rewrite(key: &str) -> bool {
 }
 
 fn wrong_destination() -> Error {
-    Error::Io(
+    Error::Refused(
         "Git configuration redirects this repository or gives it multiple addresses. \
          Use one GitHub address for both fetching and pushing."
             .into(),
@@ -1276,7 +1285,7 @@ fn git_dir(root: &Path) -> Result<bool, Error> {
     match fs::symlink_metadata(&dir) {
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => {
-            return Err(Error::Io(
+            return Err(Error::Refused(
                 "The library's .git must be a directory, not a file or link.".into(),
             ));
         }
@@ -1286,7 +1295,7 @@ fn git_dir(root: &Path) -> Result<bool, Error> {
     match fs::symlink_metadata(dir.join("commondir")) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
         Err(error) => Err(Error::Io(error.to_string())),
-        Ok(_) => Err(Error::Io(
+        Ok(_) => Err(Error::Refused(
             "The library's .git must not share another repository's storage.".into(),
         )),
     }
@@ -1299,7 +1308,7 @@ fn paths(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
 }
 
 fn not_a_library_file(path: &str) -> Error {
-    Error::Io(format!(
+    Error::Refused(format!(
         "“{path}” is not a Tir file. Tir backs up only its own files."
     ))
 }
@@ -2022,10 +2031,13 @@ pub mod tests {
             format!("gitdir: {}\n", root.join(".git").display()),
         )
         .unwrap();
-        assert!(matches!(git.repository(&other), Err(Error::Io(_))));
+        assert!(matches!(git.repository(&other), Err(Error::Refused(_))));
         fs::remove_file(other.join(".git")).unwrap();
         std::os::unix::fs::symlink(root.join(".git"), other.join(".git")).unwrap();
-        assert!(matches!(git.run(&other, &["status"]), Err(Error::Io(_))));
+        assert!(matches!(
+            git.run(&other, &["status"]),
+            Err(Error::Refused(_))
+        ));
     }
 
     #[test]
