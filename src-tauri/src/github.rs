@@ -7,6 +7,9 @@
 
 use crate::git::{Error, Git};
 use std::path::Path;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+use std::time::Duration;
 
 /// A repository on GitHub, and how this machine's git reaches it.
 #[derive(Debug, PartialEq)]
@@ -92,19 +95,24 @@ pub enum Anonymous {
 const API_SECONDS: u32 = 20;
 
 impl Anonymous {
-    pub fn sees(&self, root: &Path, address: &Address) -> Seen {
+    /// What anyone sees of the repository at `address`, asked for at most
+    /// `limit`.
+    pub fn sees(&self, root: &Path, address: &Address, limit: Duration) -> Seen {
+        if limit.is_zero() {
+            return Seen::Unknown(TOO_LONG.into());
+        }
         match self {
             Anonymous::Api => {
                 let url = format!(
                     "https://api.github.com/repos/{}/{}",
                     address.owner, address.name
                 );
-                match get(&url) {
+                match get(&url, limit) {
                     Ok((status, body)) => answer(status, &body),
                     Err(error) => Seen::Unknown(error),
                 }
             }
-            Anonymous::Sandboxed(git) => match git.ls_remote(root, &address.https()) {
+            Anonymous::Sandboxed(git) => match git.ls_remote(root, &address.https(), limit) {
                 Ok(_) => Seen::Public,
                 Err(Error::Failed { .. }) => Seen::Nothing,
                 Err(error) => Seen::Unknown(error.to_string()),
@@ -112,6 +120,9 @@ impl Anonymous {
         }
     }
 }
+
+/// Why there is no answer when GitHub's took longer than allowed.
+const TOO_LONG: &str = "GitHub took too long to answer";
 
 /// What GitHub's API answering `status` with `body` says about the
 /// repository asked for with no login.
@@ -133,19 +144,42 @@ pub fn answer(status: u32, body: &[u8]) -> Seen {
     }
 }
 
-/// GETs `url` with no login: the status and the body.
-fn get(url: &str) -> Result<(u32, Vec<u8>), String> {
+/// GETs `url` with no login, taking at most `limit` in all: the status and
+/// the body.
+fn get(url: &str, limit: Duration) -> Result<(u32, Vec<u8>), String> {
+    use soup::gio::Cancellable;
     use soup::prelude::*;
     let session = soup::Session::new();
-    session.set_timeout(API_SECONDS);
+    // Soup's timeout counts each step on its own, and none of resolving
+    // the name: the timer below stops the whole request.
+    let seconds = limit
+        .as_secs_f64()
+        .ceil()
+        .clamp(1.0, f64::from(API_SECONDS));
+    session.set_timeout(seconds as u32);
     session.set_user_agent("Tir");
     let message = soup::Message::new("GET", url).map_err(|error| error.to_string())?;
     if let Some(headers) = message.request_headers() {
         headers.append("Accept", "application/vnd.github+json");
     }
-    let body = session
-        .send_and_read(&message, soup::gio::Cancellable::NONE)
-        .map_err(|error| error.to_string())?;
+    let cancellable = Cancellable::new();
+    let (finished, finish) = mpsc::channel::<()>();
+    let timer = cancellable.clone();
+    thread::spawn(move || {
+        // The request ending drops `finished`, which wakes this early.
+        if finish.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+            timer.cancel();
+        }
+    });
+    let sent = session.send_and_read(&message, Some(&cancellable));
+    drop(finished);
+    let body = sent.map_err(|error| {
+        if error.matches(soup::gio::IOErrorEnum::Cancelled) {
+            TOO_LONG.into()
+        } else {
+            error.to_string()
+        }
+    })?;
     Ok((message.status_code(), body.to_vec()))
 }
 
@@ -218,5 +252,39 @@ mod tests {
         assert!(matches!(answer(403, b"{}"), Seen::Unknown(_)));
         assert!(matches!(answer(429, b"{}"), Seen::Unknown(_)));
         assert!(matches!(answer(500, b""), Seen::Unknown(_)));
+    }
+
+    #[test]
+    fn asks_nothing_with_no_time_left() {
+        let dir = crate::files::tests::TempDir::new();
+        let address = parse("git@github.com:mara/screenplays.git").unwrap();
+        let sandboxed = Anonymous::Sandboxed(Git::sandboxed(dir.0.join("gitconfig")));
+        for anonymous in [Anonymous::Api, sandboxed] {
+            assert_eq!(
+                anonymous.sees(&dir.0, &address, Duration::ZERO),
+                Seen::Unknown("GitHub took too long to answer".into())
+            );
+        }
+    }
+
+    #[test]
+    fn stops_a_request_that_outlasts_its_time() {
+        // A server that takes the request and never answers, on this machine.
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://{}/repos/mara/screenplays",
+            server.local_addr().unwrap()
+        );
+        let started = std::time::Instant::now();
+        assert_eq!(
+            get(&url, Duration::from_millis(300)),
+            Err(TOO_LONG.to_string())
+        );
+        // Before soup's own timeout, a second at the least, could end it.
+        assert!(
+            started.elapsed() < Duration::from_millis(900),
+            "{:?}",
+            started.elapsed()
+        );
     }
 }

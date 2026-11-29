@@ -42,6 +42,12 @@ pub const BRANCH: &str = "main";
 /// The draft files, not the project file or Fountain copies.
 const DRAFT_PATHS: &str = ":(glob)*/drafts/*.tir";
 
+/// Hidden names, which Tir never gives but `IGNORE` lets through: a hidden
+/// top folder's files, and hidden files among drafts, such as an editor's
+/// lock or another system's metadata. Backup leaves them out, as a library
+/// may hold hidden entries, rather than refuse to record the library.
+const HIDDEN: [&str; 2] = [":(exclude,glob).*/**", ":(exclude,glob)*/drafts/.*"];
+
 /// Inherited overrides that can change the repository, config or client
 /// selected by Tir, or the meaning of its pathspecs.
 const ELSEWHERE: &[&str] = &[
@@ -124,6 +130,9 @@ pub struct Git {
 pub(crate) struct DraftDates {
     head: String,
     commits: HashMap<String, Option<f64>>,
+    /// `commits` holds the whole of `head`'s history: its walk did not fail
+    /// or time out, so a later HEAD need walk only what it adds.
+    whole: bool,
 }
 
 impl DraftDates {
@@ -147,31 +156,7 @@ impl DraftDates {
             return;
         };
         if self.head != head {
-            self.commits = git
-                .date_query(
-                    root,
-                    &[
-                        "log",
-                        "--first-parent",
-                        "--root",
-                        "--no-renames",
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        "--no-notes",
-                        "--no-show-signature",
-                        "--no-color",
-                        "--format=tformat:%x00%at",
-                        "--name-status",
-                        "-z",
-                        head,
-                        "--",
-                        DRAFT_PATHS,
-                    ],
-                )
-                .as_deref()
-                .and_then(draft_commit_dates)
-                .unwrap_or_default();
-            self.head = head.to_owned();
+            self.walk(git, root, head);
         }
         if self.commits.is_empty() {
             return;
@@ -208,6 +193,60 @@ impl DraftDates {
                 *edited = edited.min(*time);
             }
         }
+    }
+
+    /// Takes in the draft dates of `head`'s history. A HEAD descended from
+    /// a cached whole walk adds only its new commits: Tir never packs, so
+    /// walking every commit again after each backup grows slower with each.
+    /// A walk that fails is cached too, for `head` alone: a timeout would
+    /// only repeat, adding its time to every listing.
+    fn walk(&mut self, git: &Git, root: &Path, head: &str) {
+        let since = format!("{}..{head}", self.head);
+        let grows = self.whole
+            && git
+                .date_query(root, &["merge-base", "--is-ancestor", &self.head, head])
+                .is_some();
+        let walked = git
+            .date_query(
+                root,
+                &[
+                    "log",
+                    "--root",
+                    "--no-renames",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--no-notes",
+                    "--no-show-signature",
+                    "--no-color",
+                    // A merge shows no change of its own, so a draft it
+                    // brought in keeps the date of the commit that changed it.
+                    "--format=tformat:%x00%at",
+                    "--name-status",
+                    "-z",
+                    if grows { &since } else { head },
+                    "--",
+                    DRAFT_PATHS,
+                ],
+            )
+            .as_deref()
+            .and_then(draft_commit_dates);
+        self.whole = match walked {
+            // Newer commits' dates, and deletions, over the older ones.
+            Some(walked) if grows => {
+                self.commits.extend(walked);
+                true
+            }
+            Some(walked) => {
+                self.commits = walked;
+                true
+            }
+            // Older dates alone could hide a newer commit's.
+            None => {
+                self.commits.clear();
+                false
+            }
+        };
+        self.head = head.to_owned();
     }
 }
 
@@ -561,8 +600,9 @@ impl Git {
 
     /// Whether the work tree holds changes git has not recorded.
     pub fn changed(&self, root: &Path) -> Result<bool, Error> {
-        self.run(root, &["status", "--porcelain", "-z"])
-            .map(|status| !status.is_empty())
+        let mut args = vec!["status", "--porcelain", "-z", "--"];
+        args.extend(HIDDEN);
+        self.run(root, &args).map(|status| !status.is_empty())
     }
 
     /// Validates candidates before changing the index. Git with ignorecase
@@ -570,19 +610,19 @@ impl Git {
     /// Drop only stale index entries, never a distinct hard-linked file.
     fn stage(&self, root: &Path) -> Result<(), Error> {
         const EXACT_CASE: &str = "core.ignorecase=false";
-        let candidates = self.run(
-            root,
-            &[
-                "-c",
-                EXACT_CASE,
-                "ls-files",
-                "-t",
-                "-z",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-            ],
-        )?;
+        let mut args = vec![
+            "-c",
+            EXACT_CASE,
+            "ls-files",
+            "-t",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+        ];
+        args.extend(HIDDEN);
+        let candidates = self.run(root, &args)?;
         let mut added = HashSet::new();
         for path in paths(&candidates).filter_map(|record| record.strip_prefix(b"? ")) {
             if let Some(identity) = library_file_identity(root, library_path(path)?)? {
@@ -610,7 +650,9 @@ impl Git {
             args.extend_from_slice(chunk);
             self.run(root, &args)?;
         }
-        self.run(root, &["-c", EXACT_CASE, "add", "--all"])?;
+        let mut args = vec!["-c", EXACT_CASE, "add", "--all", "--"];
+        args.extend(HIDDEN);
+        self.run(root, &args)?;
         Ok(())
     }
 
@@ -724,12 +766,18 @@ impl Git {
     }
 
     /// The branches of the repository at `url`, as this machine's git login
-    /// reaches it: each one's name and its newest commit.
-    pub fn ls_remote(&self, root: &Path, url: &str) -> Result<Vec<(String, String)>, Error> {
+    /// reaches it, asked for at most `limit`: each one's name and its newest
+    /// commit. Needs no repository in the library.
+    pub fn ls_remote(
+        &self,
+        root: &Path,
+        url: &str,
+        limit: Duration,
+    ) -> Result<Vec<(String, String)>, Error> {
         self.read_destination(root, url)?;
         let mut command = self.network(root)?;
         command.args(["ls-remote", "--", url]);
-        let listed = output(command, NETWORK)?;
+        let listed = output(command, limit)?;
         Ok(String::from_utf8_lossy(&listed)
             .lines()
             .filter_map(|line| line.split_once('\t'))
@@ -738,11 +786,11 @@ impl Git {
             .collect())
     }
 
-    /// Whether the branch holds the commit `id`.
+    /// Whether the branch holds the commit `id`; never with no repository.
     pub fn holds(&self, root: &Path, id: &str) -> Result<bool, Error> {
         // An id is hexadecimal: anything else is no commit, and never an
         // option for git.
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) || !git_dir(root)? {
             return Ok(false);
         }
         match self.run(root, &["merge-base", "--is-ancestor", id, "HEAD"]) {
@@ -787,10 +835,13 @@ impl Git {
             ),
         };
         let backed_up = match heard {
-            Some(_) => {
-                let seconds = self.text(root, &["log", "-1", "--format=%ct", &tracking])?;
-                seconds.parse::<f64>().ok().map(|seconds| seconds * 1000.0)
-            }
+            Some(_) => match self.moved(root, &tracking)? {
+                Some(moved) => Some(moved),
+                None => {
+                    let seconds = self.text(root, &["log", "-1", "--format=%ct", &tracking])?;
+                    seconds.parse::<f64>().ok().map(|seconds| seconds * 1000.0)
+                }
+            },
             None => None,
         };
         Ok(Standing {
@@ -798,6 +849,25 @@ impl Git {
             behind,
             backed_up,
         })
+    }
+
+    /// When Tir last saw `tracking`, its record of GitHub's branch, move, in
+    /// milliseconds since 1970: by its own push, or the fetch or clone that
+    /// heard it; `None` when the ref keeps no record of its moves.
+    fn moved(&self, root: &Path, tracking: &str) -> Result<Option<f64>, Error> {
+        // Prints the newest entry as `origin/main@{SECONDS}`.
+        let entry = match self.text(
+            root,
+            &["log", "-g", "-1", "--date=unix", "--format=%gd", tracking],
+        ) {
+            Ok(entry) => entry,
+            Err(Error::Failed { .. }) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(entry
+            .rsplit_once("@{")
+            .and_then(|(_, seconds)| seconds.strip_suffix('}')?.parse::<f64>().ok())
+            .map(|seconds| seconds * 1000.0))
     }
 
     /// How much of `path` GitHub holds as Tir last heard. Projects are
@@ -824,7 +894,26 @@ impl Git {
             root,
             &["ls-files", "--others", "--exclude-standard", "--", &path],
         )?;
-        Ok(if same && new.is_empty() {
+        // Files backup never holds, which deleting the project deletes too.
+        // A write's leftover (`*.tmp`) is no work of the writer's.
+        let ignored = self.run(
+            root,
+            &[
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+                "--",
+                &path,
+            ],
+        )?;
+        let stray = paths(&ignored).any(|file| {
+            !file
+                .split(|&byte| byte == b'/')
+                .any(|part| part.ends_with(b".tmp"))
+        });
+        Ok(if same && new.is_empty() && !stray {
             Coverage::All
         } else {
             Coverage::Older
@@ -1229,7 +1318,9 @@ pub struct Standing {
     pub waiting: u32,
     /// Commits GitHub has that the branch lacks.
     pub behind: u32,
-    /// When the newest commit GitHub has was made, in milliseconds since 1970.
+    /// When Tir last saw GitHub's branch move, by its push or a fetch, in
+    /// milliseconds since 1970; its newest commit's time if Tir has no
+    /// record of that.
     pub backed_up: Option<f64>,
 }
 
@@ -1512,6 +1603,13 @@ pub mod tests {
         fs::create_dir_all(root.join(".deleting.7-0.tmp/drafts")).unwrap();
         fs::write(root.join(".deleting.7-0.tmp/project.json"), "{}\n").unwrap();
         fs::write(root.join("Salt Line/research.pdf"), "%PDF").unwrap();
+        // Hidden names Tir never gives, which its `.gitignore` lets through:
+        // an editor's lock, another system's metadata, a hidden folder.
+        fs::write(root.join("Salt Line/drafts/.#First Draft.tir"), "lock").unwrap();
+        fs::write(root.join("Salt Line/drafts/._First Draft.tir"), "meta").unwrap();
+        fs::create_dir_all(root.join(".old/drafts")).unwrap();
+        fs::write(root.join(".old/project.json"), "{}\n").unwrap();
+        fs::write(root.join(".old/drafts/First Draft.tir"), "{}\n").unwrap();
         fs::write(root.join("notes.txt"), "notes").unwrap();
         fs::write(root.join("dictionary.txt"), "Tomás\n").unwrap();
         assert!(git.changed(&root).unwrap());
@@ -1984,6 +2082,16 @@ pub mod tests {
     /// Runs git as on another machine, or to make a bare repository: in
     /// `cwd`, reading only `dir/gitconfig`, outside any library.
     pub fn elsewhere(dir: &TempDir, cwd: &Path, args: &[&str]) -> String {
+        elsewhere_with(dir, cwd, &[], args)
+    }
+
+    /// `elsewhere`, with the environment `env` added.
+    pub fn elsewhere_with(
+        dir: &TempDir,
+        cwd: &Path,
+        env: &[(&str, &str)],
+        args: &[&str],
+    ) -> String {
         let mut command = Command::new("git");
         for name in ELSEWHERE {
             command.env_remove(name);
@@ -1994,6 +2102,7 @@ pub mod tests {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_ALLOW_PROTOCOL", "file")
             .env("LC_ALL", "C")
+            .envs(env.iter().copied())
             .args([
                 "-c",
                 "user.name=Other",
@@ -2066,11 +2175,8 @@ pub mod tests {
         assert_eq!(elsewhere(&dir, &bare, &["rev-parse", BRANCH]), head);
         let standing = git.standing(&root, BRANCH).unwrap();
         assert_eq!((standing.waiting, standing.behind), (0, 0));
-        let committed = git.text(&root, &["log", "-1", "--format=%ct"]).unwrap();
-        assert_eq!(
-            standing.backed_up,
-            Some(committed.parse::<f64>().unwrap() * 1000.0)
-        );
+        // GitHub's branch moved just now.
+        assert!(within_a_minute_of_now(standing.backed_up), "{standing:?}");
         edit(&root, "{\"two\":2}\n");
         git.commit(&root).unwrap();
         edit(&root, "{\"three\":3}\n");
@@ -2234,6 +2340,20 @@ pub mod tests {
             git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
             Coverage::All
         );
+        // Files backup never holds go with the project when it is deleted;
+        // a write's leftover does not count.
+        fs::write(root.join("Salt Line/research.pdf"), "%PDF").unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::Older
+        );
+        fs::remove_file(root.join("Salt Line/research.pdf")).unwrap();
+        fs::write(root.join("Salt Line/drafts/First Draft.123-1.tmp"), "{").unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::All
+        );
+        fs::remove_file(root.join("Salt Line/drafts/First Draft.123-1.tmp")).unwrap();
         // A new draft not yet recorded leaves its project older.
         fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{\"new\":1}\n").unwrap();
         assert_eq!(
@@ -2286,5 +2406,171 @@ pub mod tests {
         fs::create_dir_all(root.join("Tide Line/drafts")).unwrap();
         fs::write(root.join(other), "{}\n").unwrap();
         assert_eq!(git.coverage(&root, BRANCH, other), Ok(Coverage::None));
+    }
+
+    /// Whether `time`, in milliseconds since 1970, is within a minute of now.
+    fn within_a_minute_of_now(time: Option<f64>) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64()
+            * 1000.0;
+        time.is_some_and(|time| (now - time).abs() < 60_000.0)
+    }
+
+    #[test]
+    fn says_when_github_last_moved_not_when_its_newest_commit_was_made() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        edit(&root, "{\"old\":1}\n");
+        let old = [
+            ("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z"),
+            ("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z"),
+        ];
+        elsewhere_with(&dir, &root, &old, &["commit", "-qam", "Long ago"]);
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let standing = git.standing(&root, BRANCH).unwrap();
+        assert!(within_a_minute_of_now(standing.backed_up), "{standing:?}");
+        // No record of when it moved: the newest commit's time.
+        fs::remove_dir_all(root.join(".git/logs")).unwrap();
+        assert_eq!(
+            git.standing(&root, BRANCH).unwrap().backed_up,
+            Some(1_577_836_800_000.0)
+        );
+    }
+
+    #[test]
+    fn follows_githubs_branch_when_it_is_deleted_or_rewound() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        let first = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        edit(&root, "{\"two\":2}\n");
+        git.commit(&root).unwrap();
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        let main = format!("refs/heads/{BRANCH}");
+        // Deleted on GitHub: it holds none of the commits.
+        elsewhere(&dir, &bare, &["update-ref", "-d", &main]);
+        git.fetch(&root, BRANCH, NETWORK).unwrap();
+        assert_eq!(git.commit_id(&root, &tracking(BRANCH)), Ok(None));
+        let standing = git.standing(&root, BRANCH).unwrap();
+        assert_eq!((standing.waiting, standing.behind), (2, 0));
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        assert_eq!(elsewhere(&dir, &bare, &["rev-parse", &main]), head);
+        // Rewound on GitHub to the first commit: the second waits again.
+        elsewhere(&dir, &bare, &["update-ref", &main, &first]);
+        git.fetch(&root, BRANCH, NETWORK).unwrap();
+        let standing = git.standing(&root, BRANCH).unwrap();
+        assert_eq!((standing.waiting, standing.behind), (1, 0));
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        assert_eq!(elsewhere(&dir, &bare, &["rev-parse", &main]), head);
+    }
+
+    #[test]
+    fn keeps_draft_dates_right_as_head_moves() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        let drafts = root.join("Salt Line/drafts");
+        fs::write(drafts.join("Second.tir"), "{}\n").unwrap();
+        let commit = |subject: &str, date: &str| {
+            elsewhere(&dir, &root, &["add", "--all"]);
+            elsewhere(&dir, &root, &["commit", "-qm", subject, "--date", date]);
+        };
+        commit("Drafts", "2020-01-01T00:00:00Z");
+        let mut dates = DraftDates::default();
+        // Each draft's date as listed, from a modification time later than
+        // any commit.
+        let listed = |dates: &mut DraftDates, files: &[&str]| {
+            let mut edited = vec![2e12; files.len()];
+            dates.prefer_committed(
+                &git,
+                &root,
+                files
+                    .iter()
+                    .zip(edited.iter_mut())
+                    .map(|(file, edited)| ("Salt Line", *file, edited)),
+            );
+            edited
+        };
+        let jan = 1_577_836_800_000.0;
+        let feb = 1_580_515_200_000.0;
+        let mar = 1_583_020_800_000.0;
+        assert_eq!(
+            listed(&mut dates, &["First Draft.tir", "Second.tir"]),
+            [jan, jan]
+        );
+        // A date only the cache holds, for a draft never committed, stays
+        // while HEAD moves on from it: only the new commits are walked.
+        dates
+            .commits
+            .insert("Salt Line/drafts/Kept.tir".into(), Some(42.0));
+
+        fs::write(drafts.join("First Draft.tir"), "{\"two\":2}\n").unwrap();
+        commit("First", "2020-02-01T00:00:00Z");
+        assert_eq!(
+            listed(&mut dates, &["First Draft.tir", "Second.tir", "Kept.tir"]),
+            [feb, jan, 42.0]
+        );
+        fs::write(drafts.join("Second.tir"), "{\"two\":2}\n").unwrap();
+        fs::remove_file(drafts.join("First Draft.tir")).unwrap();
+        commit("Second", "2020-03-01T00:00:00Z");
+        // Made again since, not yet recorded: its own date, not the deleted one's.
+        fs::write(drafts.join("First Draft.tir"), "{}\n").unwrap();
+        assert_eq!(
+            listed(&mut dates, &["First Draft.tir", "Second.tir", "Kept.tir"]),
+            [2e12, mar, 42.0]
+        );
+        // HEAD moved to no descendant: the whole history again.
+        elsewhere(&dir, &root, &["reset", "-q", "--hard", "HEAD~2"]);
+        assert_eq!(
+            listed(&mut dates, &["First Draft.tir", "Second.tir", "Kept.tir"]),
+            [jan, jan, 2e12]
+        );
+    }
+
+    #[test]
+    fn walks_the_whole_history_after_a_walk_that_failed() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        let commit = |date: &str| {
+            elsewhere(&dir, &root, &["add", "--all"]);
+            elsewhere(&dir, &root, &["commit", "-qm", "Drafts", "--date", date]);
+        };
+        commit("2020-01-01T00:00:00Z");
+        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        // As a walk that failed or timed out leaves it for its HEAD.
+        let mut dates = DraftDates {
+            head,
+            ..DraftDates::default()
+        };
+        fs::write(root.join("dictionary.txt"), "Harbour\n").unwrap();
+        commit("2020-02-01T00:00:00Z");
+        let mut edited = 2e12;
+        dates.prefer_committed(
+            &git,
+            &root,
+            std::iter::once(("Salt Line", "First Draft.tir", &mut edited)),
+        );
+        assert_eq!(edited, 1_577_836_800_000.0);
+    }
+
+    /// Git run through `script`, a shell script that ends by running git
+    /// with the arguments it was given.
+    pub fn wrapped(dir: &TempDir, script: &str) -> Git {
+        let program = dir.0.join("wrapped-git");
+        fs::write(&program, format!("#!/bin/sh\n{script}\nexec git \"$@\"\n")).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        Git {
+            program,
+            sandbox: Some(dir.0.join("gitconfig")),
+        }
     }
 }

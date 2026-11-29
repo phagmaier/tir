@@ -236,13 +236,17 @@ library or ambient types, so `document`, `window` or `process` fail.
   draft menu and Projects), and its `version`, taken first, for Delete
   and to expire cached page counts. An uncommitted draft uses its
   modification time. For a clean draft, use the earlier of that time and
-  the author date of its last commit at that path on HEAD's first-parent
-  history. This keeps a save time when available and avoids showing the
-  later checkout time after clone or pull. Tir caches the history by HEAD
-  for the session and checks the working tree on each listing, once the
-  listing is taken and the library's command lock let go, so no save
-  waits for Git. When Git
-  or history is unavailable, listing still shows the modification time.
+  the author date of the newest commit in HEAD's history, other than a
+  merge, that changed that path. This keeps a save time when available
+  and avoids showing the later checkout time after clone or pull, a
+  merging pull included. Tir caches the dates by HEAD for the session;
+  when HEAD moves on from the cached one, as a backup commit or a pull
+  moves it, Git reads only the new commits. A history Git could not read
+  within its two seconds stays unread until HEAD moves, since reading it
+  again would delay every listing as much. Tir checks the working tree on
+  each listing, once the listing is taken and the library's command lock
+  let go, so no save waits for Git. When Git or history is unavailable,
+  listing still shows the modification time.
   A folder whose project file is missing, damaged, newer or a link comes back with the
   reason, never silently dropped. After a change fails, listing again
   shows what is there.
@@ -472,7 +476,8 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   already under way finish and records what is left, including saves made
   during that sync. A failure during closing is not retried on the way
   out. Otherwise, if commits still wait, Tir tries once with the time
-  left from the 60-second closing budget. It holds the instance's locks
+  left from the 60-second closing budget, which bounds the privacy check
+  as well as the fetch and push. It holds the instance's locks
   until the worker is done, including any update to the tracking ref.
   A save during a sync stays pending until recorded; a successful push
   cannot report that newer work as backed up.
@@ -491,8 +496,11 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   privacy again before uploading. An absent branch clears the tracking
   ref; a network failure leaves it alone. Tir checks the paths in outgoing
   commits, then pushes that exact commit, the current branch only, without
-  force, tags or submodules. The fetch and push share one network budget.
-  Tir also checks at launch and every five minutes while all is well.
+  force, tags or submodules. The fetch, privacy check and push share one
+  network budget. Tir also checks at launch and every five minutes while
+  all is well. `Status.backed_up` is when Tir last saw GitHub's branch
+  move (its own push, or the fetch or clone that moved the tracking ref,
+  from the ref's log), else the time of the newest commit GitHub has.
 - **Offline and failures.** A push or check that fails is tried again
   after 30 seconds, doubling to five minutes. The failure is `offline`
   when git's words say GitHub could not be reached or git ran past its
@@ -506,9 +514,14 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   `credential.interactive=false` and `GCM_INTERACTIVE=never`). A helper
   must itself support unattended use.
 - **Paused.** Tir keeps committing locally and pushes nothing until
-  Resume rechecks the remote. Use the [close–pull–reopen handoff](brief.md#saving-and-backup):
+  Resume rechecks the remote. A Resume that finds nothing new ends the
+  pause; a push that then fails is offline or failing and tried again as
+  any other. Use the [close–pull–reopen handoff](brief.md#saving-and-backup):
   the panel's pull command names the current branch on `origin` and
-  specifies a merge, so it works without an upstream. Tir itself never
+  specifies a merge (`--no-rebase --ff`), so it works without an upstream
+  and whatever `pull.rebase`, `pull.ff` or `merge.ff` says. A writer
+  whose Git has no name and email (Tir's commits fall back to its own)
+  is asked by Git for them before the pull can merge. Tir itself never
   merges, rebases, resets or forces. `Library::holds` checks the draft
   fingerprint from the last opening read or write. It detects stale
   saves, but is not a lock against every external write ([Library on
@@ -528,7 +541,10 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   to commit unrelated paths and non-regular files and refuses to push
   unrelated paths even if they have since been deleted from the branch.
   The allowed paths are each project's `project.json`, its drafts and
-  their Fountain copies, `dictionary.txt` and `.gitignore`. Tir makes no
+  their Fountain copies, `dictionary.txt` and `.gitignore`. Hidden names,
+  which Tir never gives, are left out even where the ignore rules let
+  them through (`git::HIDDEN`: a hidden folder's files and hidden files
+  among drafts, such as an editor's lock). Tir makes no
   repository of a folder holding anything but its projects, the
   dictionary, hidden entries and temporary files
   (`library::foreign_entry`), and records nothing in one, checking before
@@ -583,25 +599,34 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   one at a time)
   takes only a GitHub address (`github::parse`: `git@github.com:`,
   `ssh://git@github.com/` or `https://github.com/`, then owner and name),
-  and gives git that address rebuilt from the names. It makes the library
-  a repository if need be, then refuses, with why, a repository this
-  machine's git login cannot list (`git ls-remote`; offline told apart),
-  one anyone can read (`github::Anonymous`: GitHub's REST API asked with
-  no login, which answers a private or missing repository "Not Found";
-  findings, "GitHub"), and one holding a commit the branch lacks, such as
-  a README GitHub made, since pushing would then need a merge. Only then
-  does backup's thread set `origin` (`git::connect`, which drops Tir's
-  tracking refs for the repository it replaces), record and sync, so no
-  push to the old repository is under way while it changes.
+  and gives git that address rebuilt from the names. It refuses, with
+  why, a library backup will not record, a repository this machine's
+  git login cannot list (`git ls-remote`; offline told apart), one
+  anyone can read (`github::Anonymous`: GitHub's REST API asked with no
+  login, which answers a private or missing repository "Not Found";
+  findings, "GitHub"), and one holding a commit the branch lacks, such
+  as a README GitHub made, since pushing would then need a merge; with
+  no repository yet, any commit counts. A refused library is left as it
+  was, so a backup can still be cloned into an empty one. Only then does
+  backup's thread make the library a repository if need be, set `origin`
+  (`git::connect`, which drops Tir's tracking refs for the repository it
+  replaces), record and sync, so no push to the old repository is under
+  way while it changes.
 - **The page.** [Saving and backup](brief.md#saving-and-backup) defines
-  the states. Back up now and Resume settle the draft before asking Rust
-  to sync. Pending local changes and unpushed commits are separate.
+  the states. Back up now and Resume save the script on screen before
+  asking Rust to sync; when that save fails, Tir says why, as Ctrl+S
+  does, and asks nothing. Pending local changes and unpushed commits are
+  separate.
   Deletion warnings use the last-known remote branch without contacting
   GitHub. For a draft, Tir compares its saved bytes with draft files in
   that project's remote history, so a rename alone does not hide a
   match. A different version at the current path is not a match, and an
   unsuccessful check is not evidence that there is no backup. For a
-  whole project, Tir compares the folder at its path at the remote tip.
+  whole project, Tir compares the folder at its path at the remote tip;
+  any file there that backup leaves out, other than a write's leftover
+  (`*.tmp`), means GitHub does not hold all of it. For the project on
+  screen, the script is saved first and must stay saved while Git looks;
+  otherwise the warning says the backup could not be verified.
   When a pause names the draft on screen, as status arrives or a draft opens,
   `main.ts` shows `newerOnGitHub`'s message box, once a session for each
   draft, so the writer can bring the changes in before editing.
@@ -622,7 +647,7 @@ repository's clone URL in a shell:
 backup_url='git@github.com:OWNER/REPOSITORY.git'
 recovery=$(mktemp -d "$HOME/tir-recovery.XXXXXXXX") &&
   git clone --no-checkout -- "$backup_url" "$recovery/history" &&
-  git -C "$recovery/history" log --all --name-status -- '*.tir'
+  git -C "$recovery/history" -c core.quotePath=false log --all --name-status -- '*.tir'
 ```
 
 Pick the commit that **contains** the draft you want, not the commit
@@ -633,7 +658,7 @@ list for the `.tir` file before extracting:
 ```sh
 commit='COMMIT_ID'
 project='Salt Line'
-git -C "$recovery/history" --literal-pathspecs ls-tree -r --name-only "$commit" -- "$project"
+git -C "$recovery/history" -c core.quotePath=false --literal-pathspecs ls-tree -r --name-only "$commit" -- "$project"
 ```
 
 Copy the project as a whole so its `project.json`, drafts and Fountain
@@ -654,9 +679,12 @@ mkdir -- "$recovery/Screenplays" &&
 In that Tir window, open **Projects**, then the recovered project. Use
 the draft menu if the draft wasn't active at the chosen commit. Open the
 `.tir` draft this way to keep all of its content; importing the
-Fountain copy can lose details. Keep the recovery directory while you
-need it. This procedure neither changes the working library nor pushes
-anything to the backup.
+Fountain copy can lose details. Up to here, recovery neither changes the
+working library nor pushes anything to the backup. To bring the draft
+into your regular library, use **Export Final Draft…** from the draft
+menu there, then **Import…** the file in your regular Tir as a new draft
+or project, which backup then records like any other. Keep the recovery
+directory while you need it.
 
 ## Settings
 

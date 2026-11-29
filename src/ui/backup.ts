@@ -226,7 +226,7 @@ export function panel(
           note: [
             "To bring them in, close Tir, run ",
             {
-              code: 'git pull --no-rebase --no-edit origin "refs/heads/$(git branch --show-current)"',
+              code: 'git pull --no-rebase --no-edit --ff origin "refs/heads/$(git branch --show-current)"',
             },
             " in ",
             { code: place },

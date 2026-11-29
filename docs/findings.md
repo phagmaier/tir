@@ -703,6 +703,27 @@ Observed with git 2.56.0 on the desktop, in temporary directories with
   to have cloned an empty repository" for an empty one); a folder
   holding only a `.gitignore` refuses it ("already exists and is not an
   empty directory", exit 128). Git 2.56.1, task 7.3h5, 2026-11-28.
+- Git 2.56.1, task 7.3r5, 2026-11-29:
+  - `git log -g -1 --date=unix --format=%gd REF` prints the ref's newest
+    log entry as `origin/main@{SECONDS}`; with no log for the ref it
+    prints nothing and exits 0. A push, Tir's `update-ref` and a fetch
+    that moves the ref each add an entry; a fetch that does not, none.
+  - `git log --first-parent` shows a merge's changes against its first
+    parent, so a pull that merges lists every file it brought in under
+    the merge's date; without it and without `-m`, a merge shows no
+    changes and each file keeps the commit that changed it.
+  - `git pull --no-rebase --ff` merges whatever `pull.rebase`,
+    `pull.ff=only` or `merge.ff=only` says; without `--ff`,
+    `merge.ff=only` aborts ("Not possible to fast-forward"). A merge
+    with no name and email configured stops with "Please tell me who you
+    are", leaving no merge under way.
+  - With `GIT_DIR` naming a missing folder, `ls-remote URL`,
+    `config --list` and `ls-remote --get-url` work;
+    `merge-base --is-ancestor` fails.
+  - Tir's commits stay loose objects (`maintenance.auto=false`). Draft
+    dates' history walk took 94 ms at 5,000 packed commits, 0.53 s at
+    5,000 loose and 2.2 s at 20,000 loose, on the desktop; `git gc`
+    packs them.
 
 ## GitHub
 

@@ -170,10 +170,8 @@ const backupPanel = new BackupPanel(topbar, {
   status: () => backup,
   saved: () => lastSaved.state,
   place: libraryPlace,
-  backUpNow: async () =>
-    (await saver.settle(true)) ? invoke<BackupStatus | null>("back_up_now") : null,
-  resume: async () =>
-    (await saver.settle(true)) ? invoke<BackupStatus | null>("resume_backup") : null,
+  backUpNow: () => backUpSaved("back_up_now"),
+  resume: () => backUpSaved("resume_backup"),
   connect: (address) => invoke<Checked>("connect_repository", { address }),
   async library() {
     const { projects } = await listLibrary();
@@ -217,9 +215,32 @@ function warnOfNewer(): void {
   warnedNewer.add(key);
   void tell(warning.title, warning.message);
 }
-/** How much of the project `folder`, or its draft `file`, GitHub holds. */
-const backupOf = (folder: string, file?: string): Promise<Coverage> =>
-  invoke<Coverage>("backup_of", { folder, draft: file ?? null }).catch(() => "unknown" as const);
+/**
+ * Saves the script on screen, then asks backup to `command`; how backup
+ * stands then. A failed save is told each time, as Ctrl+S tells it, since
+ * a backup without the script on screen is not what the writer asked for.
+ */
+async function backUpSaved(command: "back_up_now" | "resume_backup"): Promise<BackupStatus | null> {
+  if (await saver.settle()) return invoke<BackupStatus | null>(command);
+  await tell(`Tir could not save “${projectShown()}”`, saver.failure ?? "");
+  return null;
+}
+/**
+ * How much of the project `folder`, or its draft `file`, GitHub holds. For
+ * the project on screen only once the script is saved and stays so while
+ * Git looks: the warning must not vouch for a script whose edits are not
+ * on disk.
+ */
+async function backupOf(folder: string, file?: string): Promise<Coverage> {
+  const ask = () =>
+    invoke<Coverage>("backup_of", { folder, draft: file ?? null }).catch(() => "unknown" as const);
+  if (saver.where?.project.folder !== folder) return ask();
+  if (!(await saver.settle(true))) return "unknown";
+  const saved = lastSaved;
+  const coverage = await ask();
+  // The writer can return to the script while Git checks its history.
+  return saved === lastSaved ? coverage : "unknown";
+}
 const settingsFile = settingsSaver();
 /** Gives focus back to the title page when it shows, else to the script, where it scrolled. */
 function focusScript(): void {
@@ -298,13 +319,7 @@ draftMenu = new DraftMenu(draftTrigger, {
   place: () => (closing || draftAction || screen?.shown ? null : saver.where),
   list: listLibrary,
   run: runDraftAction,
-  backupOf: async (folder, file) => {
-    if (!(await saver.settle(true))) return "unknown";
-    const saved = lastSaved;
-    const coverage = await backupOf(folder, file);
-    // The writer can return to the script while Git checks its history.
-    return saved === lastSaved ? coverage : "unknown";
-  },
+  backupOf,
 });
 
 function showDraft(place: Place | null): void {

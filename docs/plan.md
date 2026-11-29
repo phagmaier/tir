@@ -23,9 +23,10 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   configuration), [7.3i4](#task-7-3i4) (deletion warnings) and
   [7.3i5](#task-7-3i5) (recovery workflow) are done. The script model
   [7.3r1](#task-7-3r1), editor [7.3r2](#task-7-3r2), interchange
-  [7.3r3](#task-7-3r3) and library [7.3r4](#task-7-3r4) reviews are done.
-  The backup [7.3r5](#task-7-3r5) (7.3i6 stays verification pending) and
-  native boundary [7.3r6](#task-7-3r6) reviews are ready. The user wants
+  [7.3r3](#task-7-3r3), library [7.3r4](#task-7-3r4) and backup
+  [7.3r5](#task-7-3r5) reviews are done; [7.3i6](#task-7-3i6) stays
+  verification pending. The native boundary review [7.3r6](#task-7-3r6)
+  is ready. The user wants
   the [gap follow-ups](#v1-gap-follow-ups) addressed where feasible, one
   task at a time, and [focused code reviews](#focused-code-reviews) by
   subsystem. This is not approval to defer the remaining gaps.
@@ -1306,7 +1307,7 @@ on the deferred Final Draft checks.
 
 <a id="task-7-3r5"></a>
 
-- [ ] 7.3r5 — Review: GitHub backup, shutdown and recovery
+- [x] 7.3r5 — Review: GitHub backup, shutdown and recovery
   - Scope: Git and GitHub boundary, backup state and recovery workflow.
   - After: 7.3i1–7.3i6.
   - Check: destination and configuration trust, offline and divergent
@@ -1316,6 +1317,85 @@ on the deferred Final Draft checks.
     for a HEAD whose `git log` failed or timed out, so drafts show
     checkout times until HEAD moves. Retrying on each listing no longer
     delays saves, but costs listing time; decide which.
+  - Evidence (2026-11-29): reviewed `1c9d008` (clean) with the adopted
+    method: three independent reviews (Git and GitHub boundary; backup
+    worker, closing and locks; the page, deletion warnings and recovery
+    procedure), then a review of the fixes. Fixed:
+    - What Backed up says: after connecting a library whose newest commit
+      was days old, the panel said it was pushed that day. `backed_up` is
+      now when Tir last saw GitHub's branch move (the tracking ref's log),
+      else that commit's time. Back up now and Resume did nothing visible
+      when the script on screen could not be saved and that failure had
+      been told once; they now say why each time.
+    - Divergent histories: a Resume that found nothing new and then
+      failed to push stayed "Backing up…" with no retry or check; it is
+      now offline or failing and retried. The panel's pull command gains
+      `--ff`, without which `merge.ff=only` aborted it.
+    - Destination: a refused connect made an empty library a repository,
+      so the advised clone into it failed; the library becomes one only
+      once every check passes. The privacy check ran past the closing
+      budget (20 s per step for GitHub's API); it now has the sync's time
+      left, the whole request bounded.
+    - Deletion warnings: a project holding a file backup leaves out
+      (`research.pdf`, which Delete removes too) was "found in GitHub's
+      known backup history"; it is no longer confirmed. Delete of the open
+      project from Projects vouched for the disk while the edits on
+      screen could not be saved; it now says the backup could not be
+      verified, as the draft menu did.
+    - Backup stopped on a hidden name its `.gitignore` lets through (an
+      editor's `.#First Draft.tir`, a hidden folder's `project.json`) until
+      the writer removed it; hidden names are now left out.
+    - Draft dates: a merging pull dated each draft it brought in at the
+      merge; each now keeps the date of the commit that changed it. The
+      7.3r4 question: a failed or timed-out walk stays cached for its
+      HEAD, since a timeout repeats (2.2 s at 20,000 loose commits; Tir
+      never packs). A HEAD moved on from a whole walk now reads only the
+      new commits, where each backup commit made the next listing re-read
+      all history (0.53 s at 5,000 loose commits).
+    - Recovery procedure: names beyond ASCII printed escaped (now
+      `core.quotePath=false`), and it now says how to bring the draft into
+      the regular library and that this step changes it. Run end to end
+      on a local bare repository with spaces, `$`, `'`, brackets and
+      accents in names; `--keep-old-files` refused a second extraction.
+  - Tests: the regression tests for Resume, the refused connect, project
+    coverage, merge-pull dates, incremental dates and the backed-up time
+    failed against `1c9d008`. The tracking-ref test (GitHub's branch
+    deleted or rewound) failed with `fetch`'s `update-ref -d` removed.
+    Tests of the backoff, a save during a commit staying pending, a
+    connect into a library not yet a repository and a request to a local
+    socket that never answers guard the reviewers' mutations or moved
+    code; they were not run against the old code, nor was the hidden-name
+    case. `backup.test.ts` now holds "Backed up" until a privacy check, a
+    known time and a successful save; removing those guards passed before.
+    The `main.ts` wiring has no unit test; the native trial covers it.
+  - Native trial: isolated development WebKitGTK, a local bare repository
+    for GitHub. After a pull while Tir was open, typing showed the
+    changed-draft message once; Back up now then showed “Tir could not
+    save “Salt Line”” again; Delete of the open project on the Projects
+    screen said “Tir couldn’t verify the backup.” where `backup_of`
+    answered `all`. Cancelled; the pulled draft stayed byte-identical.
+    The indicator said “Last backed up to GitHub just now” for a push made
+    at setup. Keys went by Hyprland's `send_shortcut` to the trial window,
+    as the desktop kept focus; no screenshots.
+  - Sound: destination and configuration trust (only supported
+    `.git/config` keys; rewrites, push URLs and other helpers refused;
+    `https:ssh` only, no redirects), path checks on staging and every
+    outgoing commit, process-group timeouts, offline versus failing,
+    pausing for a remote ahead, diverged or force-pushed, close ordering
+    (the command under way, the sync under way, a record and at most one
+    push in the budget, locks held until the worker answers), and Backed
+    up needing a save, nothing pending or waiting, a privacy check and a
+    known time.
+  - Not changed: a writer whose Git has no name and email is asked for one
+    by Git before the panel's pull can merge (architecture, "Paused").
+    Tir never packs its repository; Git's own pull may. `incoming` stays
+    empty for unrelated histories, or when GitHub moves between Tir's
+    fetch and push, until Resume. Untested: the installed path's Git
+    (`Git::system()`), Git Credential Manager (it may need settings Tir
+    does not pass), GitHub's API itself ([7.3i6](#task-7-3i6) stays
+    pending) and cancelling a slow name lookup.
+  - Verification: `mise run check` passed (Biome, both TypeScript checks,
+    874 Vitest tests, rustfmt, clippy, 149 Rust tests, 1 ignored).
 
 <a id="task-7-3r6"></a>
 

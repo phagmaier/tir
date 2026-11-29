@@ -82,8 +82,9 @@ pub struct Status {
     pub waiting: u32,
     /// Saved changes awaiting their local commit.
     pub pending: bool,
-    /// When the newest commit GitHub has was made, in milliseconds since
-    /// 1970, as Tir last heard.
+    /// When Tir last saw GitHub's branch move, by its own push or a fetch,
+    /// in milliseconds since 1970; when the newest commit GitHub has was
+    /// made, if Tir has no record of that.
     pub backed_up: Option<f64>,
     /// Why the last push or check failed, while Tir tries again.
     pub reason: Option<String>,
@@ -288,7 +289,9 @@ impl Backup {
     /// Connects the repository at the address the writer `pasted`, if this
     /// machine's git login reaches it, only a login can read it, and it
     /// holds nothing the library lacks; backup then records and pushes.
-    /// Makes the library, and the library a repository, if need be.
+    /// Makes the library, and the library a repository, if need be: the
+    /// repository only once every check has passed, so a library left empty
+    /// by a refusal can still take a clone.
     pub fn connect(&self, pasted: &str) -> Checked {
         let _one_at_a_time = lock(&self.connecting);
         let Some(address) = github::parse(pasted) else {
@@ -305,12 +308,12 @@ impl Backup {
                     reason: format!("Tir could not make the library ({error})."),
                 };
             }
-            if let Err(reason) = prepare(&self.git, &root) {
+            if let Err(reason) = usable(&self.git, &root).and_then(|_| owned(&root)) {
                 return Checked::Problem { reason };
             }
         }
         let url = address.url();
-        let branches = match self.git.ls_remote(&root, &url) {
+        let branches = match self.git.ls_remote(&root, &url, git::NETWORK) {
             Ok(branches) => branches,
             Err(error) if git::unreachable(&error) => {
                 return Checked::Offline {
@@ -328,11 +331,12 @@ impl Backup {
                 };
             }
         };
-        match self.anonymous.sees(&root, &address) {
+        match self.anonymous.sees(&root, &address, git::NETWORK) {
             Seen::Public => return Checked::Public,
             Seen::Unknown(reason) => return Checked::Unknown { reason },
             Seen::Nothing => {}
         }
+        // With no repository yet, any branch holds commits the library lacks.
         for (_, id) in &branches {
             match self.git.holds(&root, id) {
                 Ok(true) => {}
@@ -619,6 +623,7 @@ impl Worker {
         }
         {
             let _library = lock(&self.setup.busy);
+            prepare(&self.setup.git, &root)?;
             self.setup
                 .git
                 .connect(&root, url)
@@ -668,7 +673,13 @@ impl Worker {
         };
         let answer = self.sync(&root, &branch, deadline);
         self.failed_at = answer.is_err().then(Instant::now);
-        if paused && let Err(error) = &answer {
+        // A failure before GitHub was heard keeps the pause; one after, such
+        // as a push that failed once Tir found nothing new there, is backup's
+        // like any other, and tried again.
+        if let Err(error) = &answer
+            && paused
+            && self.status().state == State::Paused
+        {
             self.update(|status| status.reason = Some(sentence(error)));
             return;
         }
@@ -688,7 +699,7 @@ impl Worker {
         })?;
         git.verify_destination(root, &url)?;
         git.fetch(root, branch, remaining(deadline)?)?;
-        let reason = match self.anonymous.sees(root, &address) {
+        let reason = match self.anonymous.sees(root, &address, remaining(deadline)?) {
             Seen::Nothing => None,
             Seen::Public => Some(
                 "This repository is public. Make it private or connect a different repository."
@@ -743,11 +754,7 @@ impl Worker {
                 });
             }
             Err(error) => {
-                let timing = self.setup.timing;
-                let pause = timing
-                    .retry
-                    .saturating_mul(2u32.saturating_pow(self.failures))
-                    .min(timing.most);
+                let pause = retry_pause(&self.setup.timing, self.failures);
                 self.failures = self.failures.saturating_add(1);
                 self.next = Some(now + pause);
                 let offline = git::unreachable(&error);
@@ -796,6 +803,15 @@ impl Worker {
     fn update(&self, change: impl FnOnce(&mut Status)) {
         lock(&self.report).update(&*self.publish, |report| change(&mut report.status));
     }
+}
+
+/// How long to wait before trying again after `failures` failures in a row
+/// before this one: `retry`, doubled for each, up to `most`.
+fn retry_pause(timing: &Timing, failures: u32) -> Duration {
+    timing
+        .retry
+        .saturating_mul(2u32.saturating_pow(failures))
+        .min(timing.most)
 }
 
 fn remaining(deadline: Instant) -> Result<Duration, git::Error> {
@@ -913,7 +929,9 @@ fn sentence(error: &crate::git::Error) -> String {
 mod tests {
     use super::*;
     use crate::files::tests::TempDir;
-    use crate::git::tests::{committed, elsewhere, library_in, missing, sandboxed, subjects};
+    use crate::git::tests::{
+        committed, elsewhere, library_in, missing, sandboxed, subjects, wrapped,
+    };
     use crate::git::{BRANCH, NETWORK, REMOTE};
     use std::fs;
 
@@ -1012,6 +1030,27 @@ mod tests {
     }
 
     #[test]
+    fn connects_a_library_not_yet_a_repository() {
+        let dir = TempDir::new();
+        github_with(&dir, &[("screenplays", false)]);
+        // Its first project, made before its first quiet spell has passed.
+        let (root, backup, _) = start(&dir, sandboxed(&dir), TIMING);
+        assert!(!root.join(".git").exists());
+        assert_eq!(
+            backup.connect("git@github.com:mara/screenplays.git"),
+            Checked::Connected
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(".gitignore")).unwrap(),
+            git::IGNORE
+        );
+        let bare = dir.0.join("remotes/mara/screenplays.git");
+        wait_until("the first backup", || on_github(&dir, &bare) == 1);
+        wait_until("the status", || backup.status().state == State::BackedUp);
+        backup.finish(|| {});
+    }
+
+    #[test]
     fn warns_of_a_public_repository_and_connects_nothing() {
         let dir = TempDir::new();
         github_with(&dir, &[("screenplays", true)]);
@@ -1083,21 +1122,8 @@ mod tests {
     fn refuses_a_repository_holding_work_the_library_lacks() {
         let dir = TempDir::new();
         github_with(&dir, &[("screenplays", false)]);
-        // GitHub's "Add a README" made a first commit of its own.
         let bare = dir.0.join("remotes/mara/screenplays.git");
-        elsewhere(
-            &dir,
-            &dir.0,
-            &["clone", "-q", bare.to_str().unwrap(), "web"],
-        );
-        fs::write(dir.0.join("web/README.md"), "# screenplays\n").unwrap();
-        elsewhere(&dir, &dir.0.join("web"), &["add", "README.md"]);
-        elsewhere(
-            &dir,
-            &dir.0.join("web"),
-            &["commit", "-q", "-m", "Initial commit"],
-        );
-        elsewhere(&dir, &dir.0.join("web"), &["push", "-q", REMOTE, BRANCH]);
+        add_a_readme(&dir, &bare);
         let (git, root) = recorded(&dir);
         let (_, backup, _) = start(&dir, git.clone(), TIMING);
         assert_eq!(
@@ -1106,6 +1132,46 @@ mod tests {
         );
         assert_eq!(git.remote(&root).unwrap(), None);
         backup.finish(|| {});
+    }
+
+    /// GitHub's "Add a README" makes a first commit of its own in `bare`.
+    fn add_a_readme(dir: &TempDir, bare: &Path) {
+        let web = dir.0.join("web");
+        elsewhere(dir, &dir.0, &["clone", "-q", bare.to_str().unwrap(), "web"]);
+        fs::write(web.join("README.md"), "# screenplays\n").unwrap();
+        elsewhere(dir, &web, &["add", "README.md"]);
+        elsewhere(dir, &web, &["commit", "-q", "-m", "Initial commit"]);
+        elsewhere(dir, &web, &["push", "-q", REMOTE, BRANCH]);
+        fs::remove_dir_all(web).unwrap();
+    }
+
+    #[test]
+    fn a_refused_connect_leaves_an_empty_library_to_clone_into() {
+        let dir = TempDir::new();
+        github_with(&dir, &[("screenplays", false), ("open", true)]);
+        let bare = dir.0.join("remotes/mara/screenplays.git");
+        add_a_readme(&dir, &bare);
+        // Made at launch, so it can be locked, and nothing in it yet.
+        let root = dir.0.join("Screenplays");
+        fs::create_dir(&root).unwrap();
+        let (_, backup, _) = start(&dir, sandboxed(&dir), TIMING);
+        assert_eq!(
+            backup.connect("git@github.com:mara/screenplays.git"),
+            Checked::Holds
+        );
+        assert_eq!(
+            backup.connect("git@github.com:mara/open.git"),
+            Checked::Public
+        );
+        backup.finish(|| {});
+        // Neither a repository nor a `.gitignore`: a clone can go there.
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+        elsewhere(
+            &dir,
+            &dir.0,
+            &["clone", "-q", bare.to_str().unwrap(), "Screenplays"],
+        );
+        assert!(root.join("README.md").exists());
     }
 
     #[test]
@@ -1757,6 +1823,82 @@ mod tests {
         fs::rename(away, &bare).unwrap();
         assert_eq!(backup.status().state, State::Paused);
         assert_eq!(on_github(&dir, &bare), 3);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn a_resume_whose_push_fails_tries_again_by_itself() {
+        let dir = TempDir::new();
+        let (git, root, bare) = connected(&dir);
+        let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        push_from_the_laptop(&dir, &bare);
+        edit(&root, "{\"desktop\":1}\n");
+        backup.now();
+        wait_until("the pause", || backup.status().state == State::Paused);
+        // The writer brings the library up to date, then resumes offline.
+        elsewhere(
+            &dir,
+            &root,
+            &["pull", "-q", "--no-rebase", "--no-edit", REMOTE, BRANCH],
+        );
+        receive_pack(
+            &dir,
+            Some("echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :"),
+        );
+        let status = backup.resume().unwrap();
+        assert_eq!(status.state, State::Offline, "{status:?}");
+        // Its own commit and the merge.
+        assert_eq!(status.waiting, 2);
+        // Back online, Tir tries again by itself.
+        receive_pack(&dir, None);
+        wait_until("the push", || {
+            elsewhere(&dir, &bare, &["rev-parse", BRANCH]) == head(&git, &root)
+        });
+        wait_until("the status", || backup.status().state == State::BackedUp);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn waits_longer_after_each_failure_up_to_five_minutes() {
+        let seconds = |failures| retry_pause(&TIMING, failures).as_secs();
+        let pauses: Vec<_> = (0..6).map(seconds).collect();
+        assert_eq!(pauses, [30, 60, 120, 240, 300, 300]);
+        assert_eq!(seconds(u32::MAX), 300);
+    }
+
+    #[test]
+    fn a_save_while_recording_stays_pending() {
+        let dir = TempDir::new();
+        let (_, root, bare) = connected(&dir);
+        let started = dir.0.join("committing");
+        let release = dir.0.join("release");
+        // Git that holds its commit until the test releases it.
+        let script = format!(
+            "for arg; do\n\
+             \tif [ \"$arg\" = commit ]; then\n\
+             \t\t: > '{}'\n\
+             \t\twhile [ ! -e '{}' ]; do sleep 0.02; done\n\
+             \tfi\n\
+             done",
+            started.display(),
+            release.display()
+        );
+        let git = wrapped(&dir, &script);
+        let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        edit(&root, "{\"one\":1}\n");
+        backup.changed();
+        thread::scope(|threads| {
+            let now = threads.spawn(|| backup.now().unwrap());
+            wait_until("the commit", || started.exists());
+            edit(&root, "{\"two\":2}\n");
+            backup.changed();
+            fs::write(&release, "").unwrap();
+            let status = now.join().unwrap();
+            assert!(status.pending, "{status:?}");
+        });
+        assert!(backup.status().pending);
         backup.finish(|| {});
     }
 

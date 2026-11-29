@@ -147,14 +147,20 @@ describe("the backup panel", () => {
     );
   });
 
-  it("does not report saved changes or a queued commit as already backed up", () => {
+  it("does not report saved changes, a queued commit or an unchecked backup as backed up", () => {
     for (const backup of [
       { ...backedUp, pending: true },
       { ...backedUp, waiting: 1 },
+      // Not yet checked private since connecting, or GitHub's time unknown.
+      { ...backedUp, private: false },
+      { ...backedUp, backedUp: null },
     ]) {
       expect(indicator(backup, "saved", null, NOW).label).toBe("Backup pending");
       expect(panel(backup, "saved", "~/Screenplays", NOW).heading).toBe("Backup pending");
     }
+    // The script on screen could not be saved, so it cannot be backed up.
+    expect(indicator(backedUp, "failed", "No space left.", NOW).label).toBe("Backup pending");
+    expect(panel(backedUp, "failed", "~/Screenplays", NOW).heading).toBe("Backup pending");
   });
 
   it("tells how to bring in the other machine's work while paused, with Tir closed", () => {
@@ -162,7 +168,9 @@ describe("the backup panel", () => {
     expect(paused).toMatchObject({ tone: "warn", actions: ["resume", "change"] });
     expect(paused.note).toEqual([
       "To bring them in, close Tir, run ",
-      { code: 'git pull --no-rebase --no-edit origin "refs/heads/$(git branch --show-current)"' },
+      {
+        code: 'git pull --no-rebase --no-edit --ff origin "refs/heads/$(git branch --show-current)"',
+      },
       " in ",
       { code: "~/Scripts/Tir" },
       " in a terminal, then open Tir again.",

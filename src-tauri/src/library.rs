@@ -2364,6 +2364,50 @@ mod tests {
     }
 
     #[test]
+    fn a_merge_pull_shows_each_pulled_drafts_own_date() {
+        use crate::git::tests::{elsewhere, github, sandboxed};
+
+        const FIRST_PATH: &str = "Salt Line/drafts/First Draft.tir";
+        const OTHER_PATH: &str = "Salt Line/drafts/Révision 2.tir";
+        let trial = Trial::new();
+        let git = sandboxed(&trial.dir);
+        let bare = github(&trial.dir);
+        git.init(&trial.root).unwrap();
+        fs::write(trial.root.join(OTHER_PATH), FIRST).unwrap();
+        let commit = |root: &Path, subject: &str, date: &str| {
+            elsewhere(&trial.dir, root, &["add", "--all"]);
+            elsewhere(
+                &trial.dir,
+                root,
+                &["commit", "-qm", subject, "--date", date],
+            );
+        };
+        commit(&trial.root, "First drafts", "2020-01-01T00:00:00Z");
+        let remote = bare.to_str().unwrap();
+        elsewhere(&trial.dir, &trial.root, &["push", "-q", remote, "main"]);
+        elsewhere(&trial.dir, &trial.dir.0, &["clone", "-q", remote, "other"]);
+        let other = trial.dir.0.join("other");
+        // The first machine rewrites one draft and pushes it; the other
+        // rewrites the other draft meanwhile, then pulls with a merge.
+        fs::write(trial.root.join(OTHER_PATH), REWRITE).unwrap();
+        commit(&trial.root, "Rewrite", "2020-02-01T00:00:00Z");
+        elsewhere(&trial.dir, &trial.root, &["push", "-q", remote, "main"]);
+        fs::write(other.join(FIRST_PATH), REWRITE).unwrap();
+        commit(&other, "Rewrite here", "2020-03-01T00:00:00Z");
+        elsewhere(
+            &trial.dir,
+            &other,
+            &["pull", "-q", "--no-rebase", "--no-edit"],
+        );
+        let library = Library::new(Some(other.clone()), None);
+        let mut listing = list(&other).unwrap();
+        library.date(&other, &git, &mut listing);
+        let edited = listing.projects.remove(0).edited;
+        assert_eq!(edited["Révision 2.tir"], 1_580_515_200_000.0);
+        assert_eq!(edited["First Draft.tir"], 1_583_020_800_000.0);
+    }
+
+    #[test]
     fn never_makes_a_project_over_anything_already_there() {
         let trial = Trial::new();
         fs::write(trial.root.join("README.md"), "notes").unwrap();
