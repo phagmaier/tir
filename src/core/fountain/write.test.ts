@@ -188,6 +188,15 @@ describe("writeFountain forces a type wherever inference would misread", () => {
   });
 });
 
+it("keeps a supplementary character and its first unit's emphasis through UTF-8", () => {
+  const text = "A🐟B";
+  const fountain = body({ type: "action", text, bold: [[0, 2]], italic: [[3, 4]] });
+  const bytes = Buffer.from(fountain, "utf8");
+  expect(readFountain(bytes.toString("utf8")).script.elements).toEqual([
+    { type: "action", text, bold: [[0, 3]], italic: [[3, 4]] },
+  ]);
+});
+
 it("ignores trailing spaces when choosing how to write an action", () => {
   expect(body({ type: "action", text: "Testing 1 2 3 testing.  " })).toBe(
     "Testing 1 2 3 testing.\n",

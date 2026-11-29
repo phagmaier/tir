@@ -46,4 +46,27 @@ describe("import report pages", () => {
       expect(read.leftOut.map((item) => [item.text, pageOf(item)])).toEqual(expected);
     },
   );
+
+  it("locates a Fountain note after a symbol on the following page", () => {
+    const read = readFountain(fountain.replace("The glass", "🐟 [[fish note]] The glass"));
+    const pageOf = leftOutPages(paginate(read.script.elements, { linesPerPage: 4 }));
+    expect(read.leftOut.map((item) => [item.text, pageOf(item)])).toEqual([
+      ["early", 1],
+      ["fish note", 2],
+      ["late", 2],
+    ]);
+  });
+
+  it("puts an FDX note and the new text run on their respective sides of a hard wrap", () => {
+    const read = readFdx(`<FinalDraft><Content><Paragraph Type="Action">
+      <Text>${"A".repeat(61)}</Text><ScriptNote Name="Previous line"/>
+      <Text Color="#FF0000" RevisionID="2">${"B".repeat(61)}</Text>
+    </Paragraph></Content></FinalDraft>`);
+    const pageOf = leftOutPages(paginate(read.script.elements, { linesPerPage: 1 }));
+    expect(read.leftOut.map((item) => [item.text, pageOf(item)])).toEqual([
+      ["Previous line", 1],
+      ["Revision 2", 2],
+      ["coloured text", 2],
+    ]);
+  });
 });

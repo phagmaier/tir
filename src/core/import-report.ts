@@ -36,18 +36,24 @@ export interface ScriptRead {
  * next page gives that page. Null without a body location.
  */
 export function leftOutPages(pages: readonly Page[]): (item: LeftOut) => number | null {
-  const lines = new Map<number, { readonly page: number; readonly end: number }[]>();
+  const lines = new Map<number, { page: number; start: number; end: number }[]>();
   for (const page of pages) {
-    for (const { kind, element, end } of page.lines) {
+    for (const { kind, element, start, end } of page.lines) {
       if (kind !== "element") continue;
       const list = lines.get(element);
-      if (list) list.push({ page: page.number, end });
-      else lines.set(element, [{ page: page.number, end }]);
+      if (list) list.push({ page: page.number, start, end });
+      else lines.set(element, [{ page: page.number, start, end }]);
     }
   }
-  return ({ at, offset = 0 }) => {
+  return ({ kind, at, offset = 0 }) => {
     const list = at === null ? undefined : lines.get(at);
     if (!list) return null;
-    return (list.find((line) => offset <= line.end) ?? list.at(-1))?.page ?? null;
+    // Formatting and revision marks describe the run that starts here.
+    // An inline note sits after preceding text at that same offset.
+    const runStart = kind === "formatting" || kind === "revision";
+    const line = list.find(
+      ({ start, end }) => offset < end || (offset === end && (!runStart || start === offset)),
+    );
+    return (line ?? list.at(-1))?.page ?? null;
   };
 }

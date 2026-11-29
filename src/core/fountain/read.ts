@@ -44,10 +44,7 @@ import {
 interface Removed {
   readonly kind: LeftOutKind;
   readonly text: string;
-  /**
-   * Letters and digits before it on its line. Fountain's syntax adds and
-   * removes none, so they find the same place in the element's text.
-   */
+  /** UTF-16 offset in the line after note and boneyard syntax is removed. */
   column?: number | undefined;
   /** Where it sat in its element's text, once the element is built. */
   offset?: number;
@@ -63,10 +60,17 @@ interface Line {
   offset?: number;
 }
 
+interface DraftLine {
+  readonly line: Line;
+  readonly text: string;
+  readonly start: number;
+  readonly lyric: boolean;
+}
+
 /** An element being built: its type, flags and raw lines. */
 interface Draft {
   type: ElementType;
-  readonly lines: { readonly line: Line; text: string; readonly lyric: boolean }[];
+  readonly lines: DraftLine[];
   centred?: true;
   dual?: true;
   pageBreakBefore?: true;
@@ -170,43 +174,17 @@ function read(source: string, options: ReadOptions, budget?: ImportBudget): Scri
 
 const unlocated = ({ kind, text }: Removed): LeftOut => ({ kind, text, at: null });
 
-const WORD_CHAR = /[\p{L}\p{N}]/u;
-
-function wordChars(text: string): number {
-  let count = 0;
-  for (const char of text) if (WORD_CHAR.test(char)) count++;
-  return count;
-}
-
-/** Locates inline notes in one pass through the letters and digits on their line. */
-function locateNotes(items: readonly Removed[], text: string, start: number): void {
-  let chars: StringIterator<string> | undefined;
-  let offset = 0;
-  let seen = 0;
-  for (const item of items) {
-    if (item.column === undefined) continue;
-    if (seen < item.column && offset < text.length) {
-      chars ??= text[Symbol.iterator]();
-      for (const char of chars) {
-        offset += char.length;
-        if (WORD_CHAR.test(char) && ++seen === item.column) break;
-      }
-    }
-    item.offset = start + offset;
-  }
-}
-
 /** Splits lines and tracks notes as metadata, not as reserved characters in the text. */
 function splitLines(source: string, budget?: ImportBudget): Line[] {
   const text = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const lines: Line[] = [];
   let removed: Removed[] = [];
+  let firstRemoved = 0;
   let marker: ElementType | undefined;
   let cleaned = "";
   let segmentStart = 0;
   let removedSyntax = false;
   let leading = true;
-  let column = 0;
   let noteCanClose = true;
   let boneyardCanClose = true;
   let i = 0;
@@ -218,10 +196,17 @@ function splitLines(source: string, budget?: ImportBudget): Line[] {
         budget?.line(cleaned);
         lines.push({ text: cleaned, marker, removed });
         removed = [];
+      } else {
+        // A note-only line belongs before the next line, not at a
+        // column inside it. Touch only omissions from this line.
+        for (let j = firstRemoved; j < removed.length; j++) {
+          const item = removed[j];
+          if (item) item.column = undefined;
+        }
       }
+      firstRemoved = removed.length;
       marker = undefined;
       cleaned = "";
-      column = 0;
       removedSyntax = false;
       leading = true;
       segmentStart = ++i;
@@ -241,9 +226,7 @@ function splitLines(source: string, budget?: ImportBudget): Line[] {
         leading &&= i === segmentStart;
         if (!leading) {
           const trim = i > segmentStart && text[i - 1] === " " ? 1 : 0;
-          const segment = text.slice(segmentStart, i - trim);
-          cleaned += segment;
-          column += wordChars(segment);
+          cleaned += text.slice(segmentStart, i - trim);
         }
 
         const inside = text.slice(i + 2, end);
@@ -252,7 +235,11 @@ function splitLines(source: string, budget?: ImportBudget): Line[] {
         else {
           const text = inside.trim();
           budget?.omission(text);
-          removed.push({ kind: boneyard ? "boneyard" : "note", text, column });
+          removed.push({
+            kind: boneyard ? "boneyard" : "note",
+            text,
+            column: cleaned.length,
+          });
         }
         removedSyntax = true;
         i = end + 2;
@@ -405,7 +392,19 @@ function removeLineSyntax(lines: readonly Line[], budget?: ImportBudget): Line[]
       pending.push({ kind, text });
       continue;
     }
-    line.text = line.text.replaceAll("\t", "    ");
+    if (line.text.includes("\t")) {
+      let tab = line.text.indexOf("\t");
+      let extra = 0;
+      for (const item of line.removed) {
+        if (item.column === undefined) continue;
+        while (tab !== -1 && tab < item.column) {
+          extra += 3;
+          tab = line.text.indexOf("\t", tab + 1);
+        }
+        item.column += extra;
+      }
+      line.text = line.text.replaceAll("\t", "    ");
+    }
     if (pending.length > 0) {
       for (const item of line.removed) pending.push(item);
       line.removed = pending;
@@ -479,9 +478,15 @@ function classify(lines: Line[], budget?: ImportBudget): Draft[] {
     const text = line.text.trimStart();
     let draft: Draft;
     if (isForcedHeading(text)) {
-      draft = single("sceneHeading", line, heading(text.slice(1)), budget);
+      draft = single(
+        "sceneHeading",
+        line,
+        heading(text.slice(1)),
+        line.text.length - text.length + 1,
+        budget,
+      );
     } else if (text.startsWith(">") && centredText(line.text) === null) {
-      draft = single("transition", line, text.slice(1).trim());
+      draft = single("transition", line, text.slice(1).trim(), line.text.length - text.length + 1);
     } else {
       break;
     }
@@ -496,25 +501,31 @@ function classify(lines: Line[], budget?: ImportBudget): Draft[] {
   const t = first.text.trimStart();
   let made: Draft[];
   if (t.startsWith("!")) {
-    made = [action(remaining, first.text.replace("!", ""))];
+    const force = first.text.length - t.length;
+    first.text = first.text.slice(0, force) + first.text.slice(force + 1);
+    for (const item of first.removed) {
+      if (item.column !== undefined && item.column > force) item.column--;
+    }
+    made = [action(remaining)];
   } else if (centredText(first.text) !== null) {
     made = [
       {
         type: "action",
         centred: true,
-        lines: remaining.map((line) => ({
-          line,
-          text: centredText(line.text) ?? line.text.trim(),
-          lyric: false,
-        })),
+        lines: remaining.map((line) => {
+          const text = centredText(line.text);
+          return text === null
+            ? entry(line, line.text)
+            : entry(line, text, line.text.indexOf(">") + 1);
+        }),
       },
     ];
   } else if (t.startsWith("@")) {
-    made = speech(first, t.slice(1), remaining);
+    made = speech(first, t.slice(1), remaining, first.text.length - t.length + 1);
   } else if (isLyric(t)) {
     made = [action(remaining)];
   } else if (remaining.length === 1 && isHeading(t)) {
-    made = [single("sceneHeading", first, heading(t), budget)];
+    made = [single("sceneHeading", first, heading(t), first.text.length - t.length, budget)];
   } else if (remaining.length === 1 && isTransition(first.text)) {
     made = [single("transition", first, t.trim())];
   } else if (remaining.length > 1 && isCue(t)) {
@@ -540,6 +551,7 @@ function single(
   type: ElementType,
   line: Line,
   content: string | { text: string; sceneNumber?: string },
+  from = 0,
   budget?: ImportBudget,
 ): Draft {
   const { text, sceneNumber } = typeof content === "string" ? { text: content } : content;
@@ -547,43 +559,50 @@ function single(
     budget?.omission(sceneNumber);
     line.removed.push({ kind: "sceneNumber", text: sceneNumber });
   }
-  return { type, lines: [{ line, text, lyric: false }] };
+  return { type, lines: [entry(line, text, from)] };
 }
 
-/** An action paragraph; `firstText` replaces the first line's text when forced. */
-function action(lines: Line[], firstText?: string): Draft {
+/** `text` is a slice of the line starting at or after `from`, past any forcing syntax. */
+function entry(line: Line, text: string, from = 0, lyric = false): DraftLine {
+  return { line, text, start: text === line.text ? 0 : line.text.indexOf(text, from), lyric };
+}
+
+function action(lines: Line[]): Draft {
   return {
     type: "action",
-    lines: lines.map((line, i) => {
-      const text = i === 0 && firstText !== undefined ? firstText : line.text;
+    lines: lines.map((line) => {
+      const text = line.text.trimStart();
       return isLyric(text)
-        ? { line, text: text.trimStart().slice(1), lyric: true }
-        : { line, text, lyric: false };
+        ? entry(line, text.slice(1), line.text.length - text.length + 1, true)
+        : entry(line, line.text);
     }),
   };
 }
 
 /** A cue and the parentheticals and dialogue under it. */
-function speech(first: Line, cueText: string, lines: readonly Line[]): Draft[] {
+function speech(first: Line, cueText: string, lines: readonly Line[], from = 0): Draft[] {
   const { cue, dual } = splitDual(cueText);
-  const made: Draft[] = [{ type: "character", lines: [{ line: first, text: cue, lyric: false }] }];
+  const made: Draft[] = [{ type: "character", lines: [entry(first, cue, from)] }];
   if (dual) (made[0] as Draft).dual = true;
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i] as Line;
-    const t = line.text.trim();
+    const left = line.text.trimStart();
+    const t = left.trimEnd();
     const current = made.at(-1) as Draft;
-    const entry = { line, text: isLyric(t) ? t.slice(1) : t, lyric: isLyric(t) };
+    const lyric = isLyric(t);
+    const start = line.text.length - left.length;
+    const part = entry(line, lyric ? t.slice(1) : t, start + Number(lyric), lyric);
     if (line.marker) {
-      made.push({ type: line.marker, lines: [entry] });
+      made.push({ type: line.marker, lines: [part] });
     } else if (current.type === "parenthetical" && current.open) {
-      current.lines.push(entry);
+      current.lines.push(part);
       current.open = parentheticalClose(t) < 0;
     } else if (parentheticalOpen(t) >= 0) {
-      made.push({ type: "parenthetical", lines: [entry], open: parentheticalClose(t) < 0 });
+      made.push({ type: "parenthetical", lines: [part], open: parentheticalClose(t) < 0 });
     } else if (current.type === "dialogue") {
-      current.lines.push(entry);
+      current.lines.push(part);
     } else {
-      made.push({ type: "dialogue", lines: [entry] });
+      made.push({ type: "dialogue", lines: [part] });
     }
   }
   return made;
@@ -593,15 +612,28 @@ function speech(first: Line, cueText: string, lines: readonly Line[]): Draft[] {
 function finish(draft: Draft, index: number, budget?: ImportBudget): Element {
   let text = "";
   const spans: Record<Style, Span[]> = { bold: [], italic: [], underline: [] };
-  draft.lines.forEach(({ line, text: raw, lyric }, i) => {
+  draft.lines.forEach(({ line, text: raw, start, lyric }, i) => {
     if (i > 0) text += "\n";
     // Action keeps its indentation; other elements do not (Fountain, "Indenting").
-    const trimmed = draft.type === "action" && !draft.centred ? raw.trimEnd() : raw.trim();
-    const parsed = parseInline(trimmed);
+    const from =
+      draft.type === "action" && !draft.centred ? 0 : raw.length - raw.trimStart().length;
+    const trimmed = raw.slice(from).trimEnd();
+    const notes = line.removed.length
+      ? line.removed.filter(
+          (item): item is Removed & { column: number } => item.column !== undefined,
+        )
+      : undefined;
+    const positions = notes?.map(({ column }) =>
+      Math.min(trimmed.length, Math.max(0, column - start - from)),
+    );
+    const parsed = parseInline(trimmed, positions);
     const offset = text.length;
     line.element = index;
     line.offset = offset;
-    locateNotes(line.removed, parsed.text, offset);
+    positions?.forEach((position, i) => {
+      const note = notes?.[i];
+      if (note) note.offset = offset + position;
+    });
     for (const style of STYLES) {
       budget?.records(parsed[style].length);
       for (const [start, end] of parsed[style]) spans[style].push([offset + start, offset + end]);

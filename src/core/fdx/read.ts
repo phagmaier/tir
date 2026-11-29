@@ -30,6 +30,7 @@ const MAX_DEPTH = 64;
 // also become individual DOM rows, so their smaller budget is separate.
 const MAX_RETAINED_NODES = 50_000;
 const MAX_OMISSIONS = 5_000;
+const MAX_OMISSION_TEXT = 262_144;
 
 const TYPES = new Map(ELEMENT_TYPES.map((type) => [TYPE_NAMES[type], type] as const));
 
@@ -141,6 +142,7 @@ type Revision = (id: string | undefined, at: LeftOut["at"], offset?: LeftOut["of
 interface Settings {
   readonly font: Attrs | undefined;
   readonly paragraph: Attrs | undefined;
+  readonly seenFontAttributes: Set<string>;
 }
 
 interface Reader {
@@ -182,10 +184,11 @@ function elementSettings(root: Node): Map<string, Settings> {
   const settings = new Map<string, Settings>();
   for (const node of root.children) {
     const { Type } = node.attrs;
-    if (node.name !== "ElementSettings" || !Type) continue;
+    if (node.name !== "ElementSettings" || !Type || !TYPES.has(Type)) continue;
     settings.set(Type, {
       font: first(node, "FontSpec")?.attrs,
       paragraph: first(node, "ParagraphSpec")?.attrs,
+      seenFontAttributes: new Set(),
     });
   }
   return settings;
@@ -232,10 +235,19 @@ const EMPHASIS: readonly string[] = Object.values(STYLE_NAMES);
  */
 function lostFormatting(
   run: Attrs,
-  element: Attrs | undefined,
+  settings: Settings | undefined,
   keeps: { readonly emphasis: boolean; readonly capitals: boolean },
 ): string[] {
-  const value = (name: string) => run[name] ?? element?.[name];
+  const value = (name: string) => {
+    // Inherited formatting is the same on every run of this element type.
+    // Check it only on the first run that doesn't override this attribute.
+    const own = run[name];
+    if (own !== undefined) return own;
+    const inherited = settings?.font?.[name];
+    if (inherited === undefined || settings?.seenFontAttributes.has(name)) return undefined;
+    settings?.seenFontAttributes.add(name);
+    return inherited;
+  };
   const lost: string[] = [];
   const font = value("Font");
   if (font && !/courier/i.test(font)) lost.push(`font ${font}`);
@@ -246,7 +258,7 @@ function lostFormatting(
   const background = value("Background");
   if (background && !/^#F+$/i.test(background)) lost.push("highlighting");
   const own = run.Style;
-  for (const style of (own ?? element?.Style ?? "").split("+")) {
+  for (const style of (value("Style") ?? "").split("+")) {
     const kept =
       style === "AllCaps"
         ? keeps.capitals
@@ -287,7 +299,7 @@ function readElement(
     if (child.name !== "Text" || !child.text) continue;
     const start = text.length;
     text += child.text;
-    for (const lost of lostFormatting(child.attrs, settings?.font, keeps)) {
+    for (const lost of lostFormatting(child.attrs, settings, keeps)) {
       once("formatting", lost, at, start);
     }
     if (!child.attrs.Style) continue;
@@ -316,7 +328,7 @@ const SOURCE_LINE = /^(?:based\s+on|adapted\s+from|inspired\s+by)\b/i;
 // story by", "An original screenplay by". A title or a name can also end in
 // "by" ("Stand By"), so any other word keeps the line out of the credit.
 const CREDIT =
-  /^(?:(?:a|an|the|and|&|for|original|screen|screenplay|story|teleplay|script|film|written|directed|created|adapted|developed|produced|additional|material|dialogue|revisions?|rewrites?)[\s,]+)*by[.:]?$/i;
+  /^(?:(?:a|an|the|and|&|for|original|screen|screenplay|story|teleplay|script|film|(?:co-)?written|directed|created|adapted|developed|produced|additional|material|dialogue|revisions?|rewrites?)[\s,]+)*by[.:]?$/i;
 const TITLE_CAPITALS = "title page all caps";
 
 /** Read Final Draft's positioned paragraphs. A Tir label wins only for its
@@ -507,9 +519,16 @@ export function readFdx(source: string): ScriptRead {
   const content = first(root, "Content");
   if (!content) throw new Error("The Final Draft file has no screenplay content.");
   const leftOut: LeftOut[] = [];
+  let omissionLength = 0;
   const report: Report = (kind, text, at, offset) => {
     if (leftOut.length === MAX_OMISSIONS) {
       throw new Error("The Final Draft file contains too many omissions for the import report.");
+    }
+    omissionLength += text.length;
+    if (omissionLength > MAX_OMISSION_TEXT) {
+      throw new Error(
+        "The Final Draft file exceeds the limit of 262,144 UTF-16 code units of import report text.",
+      );
     }
     leftOut.push(offset ? { kind, text, at, offset } : { kind, text, at });
   };

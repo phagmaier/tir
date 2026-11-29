@@ -28,7 +28,7 @@ export interface FountainExport {
 export function fountainExport(script: Script): FountainExport {
   const { fountain, kept } = writeFountainKept(script);
   const losses = new Losses();
-  titlePageLosses(script.titlePage, kept.titlePage, losses);
+  titlePageLosses(script.titlePage, losses);
 
   let pages: Map<number, number> | undefined;
   script.elements.forEach((element, at) => {
@@ -74,16 +74,16 @@ function shownLines(element: Element): string[] {
 }
 
 /** Fountain's title page trims each line of a field and drops its empty lines. */
-function titlePageLosses(page: TitlePage, held: TitlePage, losses: Losses): void {
+function titlePageLosses(page: TitlePage, losses: Losses): void {
   for (const [field, name] of Object.entries(TITLE_FIELD_NAMES) as [TitleField, string][]) {
     if (!page[field].trim() || (field === "draftDate" && !page.showDraftDate)) continue;
     // A line break ending a field starts no line on the title page.
     const lines = page[field].replace(/\n$/, "").split("\n");
-    const heldLines = held[field].split("\n");
     const where = `Title page, ${name}`;
-    if (lines.length !== heldLines.length) {
+    if (lines.some((line) => !line.trim())) {
       losses.add("an empty line, which would end Fountain's title page", where);
-    } else if (lines.some((line, i) => line.trimEnd() !== heldLines[i])) {
+    }
+    if (lines.some((line) => line.trim() && line !== line.trimStart())) {
       losses.add("spaces at the start of a line, which Fountain's title page drops", where);
     }
   }

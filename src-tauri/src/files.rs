@@ -37,7 +37,7 @@ pub(crate) fn replace_checked(
     write_temporary(
         path,
         |file| file.write_all(bytes),
-        |temporary| {
+        |temporary, _| {
             check()?;
             fs::rename(temporary, path)
         },
@@ -116,15 +116,7 @@ pub(crate) fn publish_if(
             ),
         ));
     }
-    // Removed only if it is this write's file again, not yet another's.
-    let ours = |entry: &fs::Metadata, file: &fs::Metadata| {
-        (entry.dev(), entry.ino()) == (file.dev(), file.ino())
-    };
-    if let (Ok(entry), Ok(written)) = (fs::symlink_metadata(&temporary), file.metadata())
-        && ours(&entry, &written)
-    {
-        let _ = fs::remove_file(&temporary);
-    }
+    remove_temporary(&temporary, &file);
     Err(changed())
 }
 
@@ -171,7 +163,7 @@ pub(crate) fn publish_with(
     path: &Path,
     write: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<()> {
-    write_temporary(path, write, |temporary| fs::rename(temporary, path))
+    write_temporary(path, write, |temporary, _| fs::rename(temporary, path))
 }
 
 /// Publishes a complete new file without replacing even a symlink at `path`.
@@ -182,7 +174,14 @@ pub fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 fn create_new_with(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
-    write_temporary(path, write, |temporary| publish_new(temporary, path))?;
+    write_temporary(path, write, |temporary, file| {
+        if !is_open_file(temporary, file)? {
+            return Err(io::Error::other(
+                "the temporary export file changed before publication",
+            ));
+        }
+        publish_new(temporary, path)
+    })?;
     sync_parent(path)
 }
 
@@ -259,18 +258,31 @@ fn sync_parent(path: &Path) -> io::Result<()> {
 fn write_temporary(
     path: &Path,
     write: impl FnOnce(&mut File) -> io::Result<()>,
-    publish: impl FnOnce(&Path) -> io::Result<()>,
+    publish: impl FnOnce(&Path, &File) -> io::Result<()>,
 ) -> io::Result<()> {
     let (temporary, mut file) = create_temporary(path)?;
     let written = write(&mut file)
         .and_then(|()| file.sync_all())
-        .and_then(|()| publish(&temporary));
+        .and_then(|()| publish(&temporary, &file));
     if let Err(error) = written {
         // Leave nothing of this write beside the destination.
-        let _ = fs::remove_file(&temporary);
+        remove_temporary(&temporary, &file);
         return Err(error);
     }
     Ok(())
+}
+
+fn is_open_file(path: &Path, file: &File) -> io::Result<bool> {
+    let entry = fs::symlink_metadata(path)?;
+    let open = file.metadata()?;
+    Ok((entry.dev(), entry.ino()) == (open.dev(), open.ino()))
+}
+
+fn remove_temporary(path: &Path, file: &File) {
+    // Do not remove something else that was put at our old temporary name.
+    if is_open_file(path, file).unwrap_or(false) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 /// Where a test lets another program change `path`: in the moment after
@@ -579,6 +591,37 @@ pub mod tests {
             dir.names(),
             ["Harbour - Export.fountain", "Harbour.fountain"]
         );
+    }
+
+    #[test]
+    fn export_refuses_to_publish_something_that_replaced_its_temporary_file() {
+        for directory in [false, true] {
+            let dir = TempDir::new();
+            let path = dir.0.join("Harbour.fountain");
+            let moved = dir.0.join("moved");
+            let error = create_new_with(&path, |file| {
+                file.write_all(b"The ferry is late.\n")?;
+                let temporary = dir.0.join(&dir.names()[0]);
+                fs::rename(&temporary, &moved)?;
+                if directory {
+                    fs::create_dir(&temporary)?;
+                    fs::write(temporary.join("marker"), b"someone else's file")
+                } else {
+                    fs::write(temporary, b"someone else's file")
+                }
+            })
+            .unwrap_err();
+            assert!(error.to_string().contains("changed before publication"));
+            assert!(!path.exists());
+            let temporary = dir.0.join(&dir.names()[0]);
+            let other = if directory {
+                temporary.join("marker")
+            } else {
+                temporary
+            };
+            assert_eq!(fs::read(other).unwrap(), b"someone else's file");
+            assert_eq!(fs::read(&moved).unwrap(), b"The ferry is late.\n");
+        }
     }
 
     #[test]

@@ -208,6 +208,7 @@ describe("Final Draft import", () => {
     it.each([
       [["Stand By", "Written by", "Jo Vale"], "Stand By", "Written by", "Jo Vale"],
       [["Passing By", "", "Jo By"], "Passing By", "", "Jo By"],
+      [["Neap", "", "Co-written by", "Jo Vale"], "Neap", "Co-written by", "Jo Vale"],
       [
         ["Neap", "", "An original screenplay by", "", "Jo Vale"],
         "Neap",
@@ -256,6 +257,19 @@ describe("Final Draft import", () => {
       { kind: "layout", text: "page breaks within sentences", at: null },
       { kind: "layout", text: "mores and continueds", at: null },
       { kind: "layout", text: "header and footer", at: null },
+    ]);
+  });
+
+  it("locates inherited formatting at its first effective run and still reports later overrides", () => {
+    const source = script(
+      `<Paragraph Type="Action"><Text Style="">Plain.</Text></Paragraph>
+      <Paragraph Type="Action"><Text>Jo </Text><Text>waits.</Text></Paragraph>
+      <Paragraph Type="Action"><Text Style="Strikeout">Kit waits.</Text></Paragraph>`,
+      '<ElementSettings Type="Action"><FontSpec Style="Bold+Bold"/></ElementSettings>',
+    );
+    expect(readFdx(source).leftOut).toEqual([
+      { kind: "formatting", text: "bold", at: 1 },
+      { kind: "formatting", text: "strikeout", at: 2 },
     ]);
   });
 
@@ -391,5 +405,16 @@ describe("Final Draft import", () => {
     );
     const notes = `<UnanchoredScriptNotes>${"<ScriptNote/>".repeat(5_001)}</UnanchoredScriptNotes>`;
     expect(() => readFdx(script("", notes))).toThrow(/too many omissions/);
+  });
+
+  it("bounds the combined report text even when there are few omissions", () => {
+    const notes = (extra: string) => `<UnanchoredScriptNotes>
+      <ScriptNote><Paragraph><Text>${"x".repeat(131_072)}</Text></Paragraph></ScriptNote>
+      <ScriptNote><Paragraph><Text>${"y".repeat(131_072)}${extra}</Text></Paragraph></ScriptNote>
+    </UnanchoredScriptNotes>`;
+    expect(readFdx(script("", notes(""))).leftOut.map(({ text }) => text.length)).toEqual([
+      131_072, 131_072,
+    ]);
+    expect(() => readFdx(script("", notes("z")))).toThrow(/limit of 262,144/);
   });
 });

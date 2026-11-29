@@ -22,6 +22,8 @@ interface Delimiter {
   readonly length: number;
   /** Unmatched characters left in the run; matches use its inner side. */
   remaining: number;
+  /** The part matched as a closer, before the unmatched characters. */
+  closed: number;
   readonly canOpen: boolean;
   readonly canClose: boolean;
   /** Output offsets where its closing and opening uses meet the text. */
@@ -35,8 +37,8 @@ interface Match {
   readonly closer: Delimiter;
 }
 
-/** Parses one line of Fountain into plain text and style spans. */
-export function parseInline(line: string): StyledText {
+/** Parses one line and maps any sorted UTF-16 positions to offsets in its plain text. */
+export function parseInline(line: string, positions?: number[]): StyledText {
   // Only an escape or an emphasis marker makes a line read as other than it is.
   if (!/[\\*_]/.test(line)) return { text: line, bold: [], italic: [], underline: [] };
   const nodes: (string | Delimiter)[] = [];
@@ -57,6 +59,7 @@ export function parseInline(line: string): StyledText {
         char,
         length: end - i,
         remaining: end - i,
+        closed: 0,
         canOpen: after !== undefined && !/\s/.test(after),
         canClose: before !== undefined && !/\s/.test(before),
         closeAt: 0,
@@ -72,7 +75,22 @@ export function parseInline(line: string): StyledText {
   const matches = pairDelimiters(nodes.filter((node) => typeof node !== "string"));
 
   let text = "";
+  let source = 0;
+  let position = 0;
   for (const node of nodes) {
+    if (positions && position < positions.length) {
+      const plain = typeof node === "string";
+      const prefix = plain
+        ? Number(line[source] === "\\" && ASCII_PUNCTUATION.test(line[source + 1] ?? ""))
+        : node.closed;
+      const kept = plain ? node.length : node.remaining;
+      const end = source + (plain ? prefix + kept : node.length);
+      for (let at = positions[position]; at !== undefined && at <= end; ) {
+        positions[position++] = text.length + Math.min(kept, Math.max(0, at - source - prefix));
+        at = positions[position];
+      }
+      source = end;
+    }
     if (typeof node === "string") {
       text += node;
     } else {
@@ -107,6 +125,7 @@ function pairDelimiters(delimiters: Delimiter[]): Match[] {
         matches.push({ style, opener, closer });
         opener.remaining -= use;
         closer.remaining -= use;
+        closer.closed += use;
         // Delimiters between a matched pair can no longer open.
         openers.length = opener.remaining > 0 ? index + 1 : index;
       }
@@ -200,6 +219,11 @@ function styleSets(styled: Styled): Uint8Array {
         sets[i] = (sets[i] ?? 0) | BIT[style];
       }
     }
+  }
+  // Match FDX and the page: a supplementary character takes the style of
+  // its first UTF-16 unit, so a marker never splits its surrogate pair.
+  for (const { index } of text.matchAll(/[\u{10000}-\u{10FFFF}]/gu)) {
+    sets[index + 1] = sets[index] ?? 0;
   }
   return sets;
 }

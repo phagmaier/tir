@@ -422,8 +422,19 @@ describe("left out: notes, boneyard, sections and synopses", () => {
       "Now, Ren.",
     ]);
     expect(read.leftOut).toEqual([
-      { kind: "note", text: "here", at: 0, offset: 15 },
-      { kind: "note", text: "cue", at: 2, offset: 8 },
+      { kind: "note", text: "here", at: 0, offset: 16 },
+      { kind: "note", text: "cue", at: 2, offset: 9 },
+    ]);
+  });
+
+  it("locates notes after tabs, punctuation and supplementary Unicode in centred action", () => {
+    const read = readFountain("   > **Wait…**\t🐟! [[first]] \\* [[second]] <");
+    expect(read.script.elements).toEqual([
+      { type: "action", text: "Wait…    🐟! *", centred: true, bold: [[0, 5]] },
+    ]);
+    expect(read.leftOut).toEqual([
+      { kind: "note", text: "first", at: 0, offset: 12 },
+      { kind: "note", text: "second", at: 0, offset: 14 },
     ]);
   });
 

@@ -301,6 +301,9 @@ first check only ([Library on disk](#library-on-disk), "Changes made
 outside Tir").
 Exports publish the synced temporary file with Linux's no-replace
 rename, falling back to a hard link only if that rename is unavailable.
+Before publication, Tir checks that the temporary name still refers to
+the file it opened. Export destinations should not be modified by
+another process during publication; this check cannot lock the name.
 Both operations leave an existing name, including a symlink, alone. If
 neither operation is available, Tir refuses the export rather than
 publish a partial file or risk replacing one. The directory is synced
@@ -645,9 +648,9 @@ keep (notes, boneyard, sections, synopses, scene numbers, unknown title page
 fields), each with the element it sat in or beside, for the import report.
 It also discloses two simplifications that lose no text: blank lines beyond
 one between paragraphs, once, and emphasis on the title page. A note inside
-an element keeps its place there: the letters and digits before it on its
-source line, which Fountain's syntax never adds or removes. A paste reads
-with `titlePage: false`, so an opening `Key: value` block is script.
+an element keeps its position through escaping, emphasis and removal of
+Fountain's line syntax. A paste reads with `titlePage: false`, so an
+opening `Key: value` block is script.
 
 A line of exactly two spaces after a line of a paragraph is an empty line
 in its element, in a run or at its end as well as between lines; a
@@ -694,7 +697,8 @@ and `.fountain`. Both are limited to 8 MiB. Fountain must be UTF-8; the
 shell also accepts BOM-marked UTF-16 for FDX. `src/core/fdx/read.ts`
 uses Saxes to validate XML without a DOM or a file or network resolver.
 It rejects DOCTYPE declarations and limits nesting to 64 levels, retained
-records to 50,000 and import-report rows to 5,000.
+records to 50,000 and import-report rows to 5,000, with up to 262,144
+UTF-16 code units of omission text.
 
 The reader puts typed paragraphs and emphasis into the model and uses
 the title page's alignment and conventional credit and source wording for

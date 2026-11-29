@@ -1090,12 +1090,30 @@ on the deferred Final Draft checks.
 
 <a id="task-7-3r3"></a>
 
-- [ ] 7.3r3 — Review: Fountain, FDX and native export
+- [x] 7.3r3 — Review: Fountain, FDX and native export
   - Scope: interchange codecs, import reports, dialogs and publication.
   - After: 7.3g1–7.3g3, 7.3g6–7.3g7.
   - Check: original fixtures, malformed and oversized input handling,
     Unicode and loss disclosure, accurate report locations, read-only
     sources, no-overwrite exports, and interface-thread cost.
+  - Evidence (2026-11-28): reviewed `c433d11` plus uncommitted changes
+    with the adopted method, including independent codec and native
+    reviews. Fountain keeps supplementary characters intact in UTF-8,
+    reports both title-field losses, and anchors notes through punctuation,
+    tabs and markup. FDX locates run omissions on the correct side of a
+    wrap, keeps “Co-written by” in Credit, checks inherited formatting
+    once per attribute and bounds report text. Exports refuse a temporary
+    name found to have been replaced before publication. Biome, both
+    TypeScript checks, 354 focused Vitest tests, rustfmt and 17 native
+    file and dialog tests passed. The latter covered read-only sources,
+    byte limits, collisions, symlinks and interrupted publication.
+    In isolated development WebKitGTK, a 265-element, 16-page original
+    fixture took median 3 ms (Fountain) and 5 ms (FDX) to parse and
+    paginate; Fountain export took 3 ms and FDX export was below the
+    timer's resolution. FDX with 1,000 runs inheriting 1,000 style tokens
+    took 2 ms to import. The GTK Open dialog launched, but the chooser
+    flow did not complete with the display asleep. No new VFAT or Final
+    Draft trial.
 
 <a id="task-7-3r4"></a>
 

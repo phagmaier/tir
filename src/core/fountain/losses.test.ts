@@ -61,6 +61,15 @@ describe("fountainExport", () => {
     );
   });
 
+  it("reports both dropped indentation and an empty line in the same title field", () => {
+    const { losses } = fountainExport({
+      titlePage: { ...newTitlePage(), contact: "  Jo Vale\n\n555-0123" },
+      elements: [],
+    });
+    expect(losses).toContain("Title page, Contact: an empty line");
+    expect(losses).toContain("Title page, Contact: spaces at the start of a line");
+  });
+
   it("gives the page an element starts on and its first words", () => {
     const crossing: Element = {
       type: "action",
