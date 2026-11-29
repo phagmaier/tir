@@ -339,6 +339,65 @@ fontTools on 2026-11-26.
   composes (NFC) to one it holds; WebKitGTK's shaping shows it so.
   Evidence: fontkit's `characterSet` of the four files, and the dev app's
   `every` fixture, 2026-11-28.
+- **Courier Prime's Cyrillic** extends Quote-Unquote Apps' Courier Prime
+  1.2 with Cyrillic drawn by Ivan Gladkikh (Jovanny Lemonad), crowdfunded
+  by Dmitry Novikov's workshop (KIT Scenarist, now Story Architect) and
+  released in 2016 under the OFL 1.1 with Reserved Font Name "Courier
+  Prime". Tir bundles the four TrueType files of the workshop's
+  `courierprime.zip` unmodified, renamed `CourierPrimeCyrillic-*.ttf`, with
+  the notice they carry as `src/ui/fonts/OFL-courierprime-cyrillic.txt`.
+  The site is gone; the Wayback Machine's copy of 2024-09-01 has SHA-256
+  `353116b9f47e81c0eca7854bfbf02ef2fe4f73d1d5b93d4e788511c85ff552cd`.
+  Story Architect's repository holds the same release, with one glyph
+  drawn differently in each face; the workshop's OpenType zip has the same
+  characters and advances. Every glyph advances 1228 of 2048 units, as
+  Courier Prime's do; ascent 1421, descent 643, no line gap, no GSUB
+  features. Each face maps 501 or 502 code points: Courier Prime 1.2's
+  Latin and the Cyrillic of Russian, Ukrainian, Belarusian, Bulgarian,
+  Serbian, Macedonian and Kazakh, with Azerbaijani's "Ə ə", "№" and "∆";
+  no Greek beyond Courier Prime's few, no palochka ("Ӏ") and no combining
+  accents. Bold Italic lacks "Ө ө", Italic the superscript "⁴", and only
+  Bold Italic has "Ѳ ѳ". Evidence: the workshop's page (Wayback Machine,
+  2025-01-09) and fontkit's reading of the files, 2026-11-28.
+- **WebKitGTK falls back character by character through `font-family`.**
+  With `"Courier Prime", "Courier Prime Cyrillic", monospace` at a fixed
+  line height, a letter Courier Prime lacks takes the Cyrillic's face of
+  the same weight and style, on the row's baseline, and the row keeps its
+  height. A pasted "и" and breve shows as one "й". `editor-placement` found
+  each of the `every` fixture's 516 characters in lines beyond ASCII in its
+  cell at 75%, 90% in focus mode, 100% and 125%, Cyrillic in all four faces
+  included, and `document.fonts` listed the four Cyrillic faces as loaded.
+  A letter neither family holds falls to the system's `monospace`, which
+  differs between machines. Evidence: the isolated trial, 2026-11-28.
+- **Fallback candidates** for letters Courier Prime lacks, against the
+  engine's 0.6 em cell (Courier Prime: 1228 of 2048). Evidence: fontkit's
+  reading of the files (Liberation, FreeFont, DejaVu, Go, IBM Plex, TeX
+  Gyre and Noto packages from nixpkgs), and a sample page drawn on the
+  grid, 2026-11-28.
+
+  | Font | Licence | Advance | Beyond Courier Prime | Outcome |
+  | --- | --- | --- | --- | --- |
+  | Courier Prime's Cyrillic | OFL, reserved name | 1228/2048 | Cyrillic | Bundled |
+  | Liberation Mono 2.1.5 | OFL | 1229/2048 | Cyrillic, Greek with polytonic, Vietnamese, "ẞ", Latin Extended-B, IPA, Hebrew | Plainer, almost sans serif; offered, not chosen |
+  | FreeMono 2012 | GPL 3 with font exception | 600/1000 | Cyrillic, Greek, Vietnamese, Armenian, Georgian, Hebrew; Bold lacks polytonic Greek and Armenian | Far lighter than Courier Prime |
+  | DejaVu Sans Mono 2.37 | Bitstream Vera | 1233/2048 | Cyrillic, Greek, Armenian, Georgian, half of Vietnamese | 2 px wider over 60 cells at 100% |
+  | Go Mono 2.010 | BSD-style | 1229/2048 | Cyrillic, monotonic Greek | No Vietnamese |
+  | IBM Plex Mono | OFL | 600/1000 | Cyrillic, Vietnamese | No Greek |
+  | TeX Gyre Cursor 2.501 | GUST | 600/1000 | Vietnamese, part of Greek | No Cyrillic; `liga` |
+  | Noto Sans Mono 2.013 | OFL | 600/1000, some 1200 and 1800 | Cyrillic, Greek, Vietnamese | One variable file; double- and triple-width glyphs |
+
+- **What one glyph per cell leaves out.** Greek, Vietnamese tone letters,
+  "ẞ", Latin Extended-B, IPA, Armenian and Georgian need only another font
+  of the same advance (above). A letter and a mark that NFC does not join,
+  such as a Cyrillic stress mark ("а́"), needs a font that positions marks;
+  neither bundled font has combining accents. Hebrew needs right-to-left
+  ordering, which the engine's left-to-right cells lack; Arabic also joins
+  letters into contextual forms, and Devanagari and other Indic scripts
+  reorder and combine letters, as Thai and Lao stack marks, so a character
+  is not one glyph in one cell ([7.3g5](plan.md#task-7-3g5)). Chinese,
+  Japanese kana and Korean are wide (East Asian Width W or F) and would need
+  two cells where the engine counts one. Emoji are colour glyphs, often
+  wide or joined from several code points. The export refuses all of these.
 
 ## Title page conventions
 

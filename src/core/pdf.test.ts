@@ -17,15 +17,20 @@ import { describe, expect, it } from "vitest";
 import { everyFormat } from "./fixtures/scripts.ts";
 import { type Element, type ElementType, newTitlePage, type Script } from "./model.ts";
 import { paginate } from "./paginate.ts";
-import { FONT_FACES, type PdfFonts, writePdf } from "./pdf.ts";
+import { FONT_FACES, type FontFace, type PdfFonts, writePdf } from "./pdf.ts";
 
 const FILES = { regular: "Regular", bold: "Bold", italic: "Italic", boldItalic: "BoldItalic" };
-const fonts = Object.fromEntries(
-  FONT_FACES.map((face) => [
-    face,
-    readFileSync(new URL(`../ui/fonts/CourierPrime-${FILES[face]}.ttf`, import.meta.url)),
-  ]),
-) as unknown as PdfFonts;
+const family = (name: string) =>
+  Object.fromEntries(
+    FONT_FACES.map((face) => [
+      face,
+      readFileSync(new URL(`../ui/fonts/${name}-${FILES[face]}.ttf`, import.meta.url)),
+    ]),
+  ) as unknown as Record<FontFace, Uint8Array>;
+const fonts: PdfFonts = {
+  courierPrime: family("CourierPrime"),
+  cyrillic: family("CourierPrimeCyrillic"),
+};
 
 const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
   type,
@@ -283,8 +288,18 @@ describe("writePdf", () => {
     // A subset holds only the glyphs used: far smaller than the font file.
     for (const [name, size] of every) {
       const face = FONT_FACES.find((key) => name.endsWith(`+CourierPrime-${FILES[key]}`));
-      expect(size).toBeLessThan(fonts[face ?? "regular"].length / 2);
+      expect(size).toBeLessThan(fonts.courierPrime[face ?? "regular"].length / 2);
     }
+    // The Cyrillic is embedded, as a subset, only for the letters it sets.
+    const cyrillic = await embedded({
+      titlePage: newTitlePage(),
+      elements: [el("action", "Жить.")],
+    });
+    expect([...cyrillic.keys()].sort()).toEqual([
+      "TIRAAA+CourierPrime-Regular",
+      "TIRAAE+CourierPrime",
+    ]);
+    expect(cyrillic.get("TIRAAE+CourierPrime")).toBeLessThan(fonts.cyrillic.regular.length / 2);
   });
 
   it("puts the title page first, outside the page numbering", async () => {
@@ -444,6 +459,52 @@ describe("writePdf", () => {
     expect(fontAt(108 + 4 * 7.2)).toBe("TIRAAA+CourierPrime-Regular");
   });
 
+  it("prints Cyrillic in Courier Prime's Cyrillic, one cell to a letter, and the rest in Courier Prime", async () => {
+    const titlePage = { ...newTitlePage(), title: "Соль", authors: "Анна Петрова" };
+    const elements = [
+      el("sceneHeading", "int. квартира анны - ночь"),
+      // "«Жить»" bold, underlined from "reads" to its "ь"; "й" pasted as
+      // "и" and a breve.
+      el("action", "The sign reads «Жить», and Сергеи\u0306 waits.", {
+        bold: [[15, 21]],
+        underline: [[9, 20]],
+      }),
+      el("character", "анна"),
+      el("dialogue", "Привет! Ґанок, Ўладзімір, Ђорђе."),
+    ];
+    const bytes = await writePdf({ titlePage, elements }, fonts, { titlePage: true });
+    const { pages } = await readBack(bytes);
+    const [title = [], one = []] = pages;
+    // Four and twelve cells, centred between 1.5 and 7.5 in.
+    expectAt(lineAt(title, "СОЛЬ"), 309.6, topY(3.5));
+    expectAt(lineAt(title, "Анна Петрова"), 280.8, topY(3.5 + 4 / 6));
+    expectAt(lineAt(one, "INT. КВАРТИРА АННЫ - НОЧЬ"), 108, rowY(0));
+    expectAt(lineAt(one, "The sign reads «Жить», and Сергей waits."), 108, rowY(2));
+    expectAt(lineAt(one, "АННА"), 252, rowY(4));
+    expectAt(lineAt(one, "Привет! Ґанок, Ўладзімір, Ђорђе."), 180, rowY(5));
+    // Each font takes over where the other lacks the letter, on the grid.
+    const [, page] = await drawn(bytes);
+    const fontAt = (cell: number) =>
+      page?.texts.find(
+        (text) =>
+          Math.abs(text.x - (108 + cell * 7.2)) < 0.001 && Math.abs(text.y - rowY(2)) < 0.001,
+      )?.font;
+    expect(fontAt(0)).toBe("TIRAAA+CourierPrime-Regular");
+    expect(fontAt(15)).toBe("TIRAAB+CourierPrime-Bold");
+    expect(fontAt(16)).toBe("TIRAAF+CourierPrime-Bold");
+    expect(fontAt(20)).toBe("TIRAAB+CourierPrime-Bold");
+    expect(fontAt(21)).toBe("TIRAAA+CourierPrime-Regular");
+    expect(fontAt(27)).toBe("TIRAAE+CourierPrime");
+    expect(fontAt(33)).toBe("TIRAAA+CourierPrime-Regular");
+    // The underline runs unbroken from "reads" to "ь", under both fonts.
+    const rules = page?.rules ?? [];
+    expect(rules.at(0)?.from).toBeCloseTo(108 + 9 * 7.2, 3);
+    expect(rules.at(-1)?.to).toBeCloseTo(108 + 20 * 7.2, 3);
+    for (const [before, after] of rules.slice(0, -1).map((rule, i) => [rule, rules[i + 1]])) {
+      expect(after?.from).toBeCloseTo(before?.to ?? Number.NaN, 3);
+    }
+  });
+
   it("sets a tab in the script's text in one cell, as the engine lays it out", async () => {
     const elements = [el("action", "Name:\tMara Ellison\tAge:\t34")];
     const bytes = await writePdf({ titlePage: newTitlePage(), elements }, fonts, noTitlePage);
@@ -460,10 +521,16 @@ describe("writePdf", () => {
   it("makes no PDF of a character it cannot print as shown, and says where each is", async () => {
     const titlePage = { ...newTitlePage(), title: "Salt Line", contact: "mara@example.com ✓" };
     const elements = [
-      el("sceneHeading", "INT. DACHA - NIGHT"),
-      el("action", "A sign over the door reads Жить."),
+      el("sceneHeading", "INT. TAVERNA - NIGHT"),
+      el("action", "A sign over the door reads Ζωή."),
+      // A stress mark joins no Cyrillic letter into one the fonts hold; the
+      // Cyrillic's bold italic has no "Ө", though its other faces do.
+      el("action", "Not за\u0301мок but замо\u0301к. Өскемен, then Өскемен.", {
+        bold: [[37, 44]],
+        italic: [[37, 44]],
+      }),
       el("action", "The hos\u00adpital door swings.", { pageBreakBefore: true }),
-      el("action", "Under it, Жить again."),
+      el("action", "Under it, Ζωή again."),
     ];
     const script = { titlePage, elements };
     const refusal = await writePdf(script, fonts, { titlePage: true }).then(
@@ -471,10 +538,15 @@ describe("writePdf", () => {
       (error: Error) => error.message,
     );
     expect(refusal).toMatch(/Title page, Contact\b.*“✓” \(U\+2713\)/);
-    expect(refusal).toMatch(/Page 1, in “Жить\.”.*“Ж” \(U\+0416\).*1 more place/);
+    expect(refusal).toMatch(/Page 1, in “Ζωή\.”.*“Ζ” \(U\+0396\).*1 more place/);
+    expect(refusal.match(/U\+0396/g)).toHaveLength(1);
+    expect(refusal).toMatch(/Page 1, in “за\u0301мок”.*“а\u0301” \(U\+0430 U\+0301\)/);
+    expect(refusal).toMatch(/Page 1, in “замо\u0301к\.”.*“о\u0301” \(U\+043E U\+0301\)/);
+    // Only the bold italic "Ө" is refused; the regular one prints.
+    expect(refusal).toMatch(/Page 1, in “Өскемен\.”.*“Ө” \(U\+04E8\)/);
+    expect(refusal.match(/U\+04E8/g)).toHaveLength(1);
     // The soft hyphen is invisible on screen but would print: named by its code alone.
     expect(refusal).toMatch(/Page 2, in “hos\u00adpital”.*U\+00AD/);
-    expect(refusal.match(/U\+0416/g)).toHaveLength(1);
     // Without the title page, only the script's own characters count.
     const untitled = await writePdf(script, fonts, noTitlePage).then(
       () => "",

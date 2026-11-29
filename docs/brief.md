@@ -444,7 +444,12 @@ curly apostrophe match each other.
   2026-11-27)*; then the system's Save dialog picks a new file. Like
   Export Fountain…, it exports the draft on screen.
 - Page numbers at the top right from page 2.
-- Courier Prime embedded.
+- Courier Prime embedded, with Courier Prime's own Cyrillic for Cyrillic
+  letters: Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian,
+  Kazakh and Azerbaijani print in the script's typewriter design, as the
+  editor shows them. *(The user's choice, 2026-11-28, over also printing
+  Greek, Vietnamese and other Latin letters in Liberation Mono, a plainer
+  design.)*
 - One PDF bookmark per scene, for the viewer's sidebar; invisible on paper.
   *(agent-selected: a bookmark reads as its heading prints, and an empty
   heading as "Scene 2"; a viewer numbers the pages as they print, the
@@ -456,14 +461,15 @@ curly apostrophe match each other.
   and on paper, as a space does; title-page tabs keep their eight-character
   stops.)*
 - Tir makes no PDF that would print differently from the screen. When the
-  script holds a character Courier Prime lacks (Greek, Cyrillic, emoji,
-  accented letters outside Western and Central European Latin) or a hidden
-  one such as a soft hyphen, dual dialogue longer than a page, or a
+  script holds a character neither Courier Prime nor its Cyrillic has
+  (Greek, emoji, Hebrew, Arabic, Chinese, accented letters outside Western
+  and Central European Latin, a Cyrillic letter with a stress mark) or a
+  hidden one such as a soft hyphen, dual dialogue longer than a page, or a
   title-page line wider or taller than the paper, the export stops before
   the Save dialog with a message listing each problem by page and word, or
   by title-page field. *(Agent-selected, task 7.3d: the existing export
-  error message box; Tir has no fallback font, and the writer changes the
-  text.)*
+  error message box; Tir has no other fallback font, and the writer changes
+  the text.)*
 
 ## Look
 
@@ -472,7 +478,8 @@ curly apostrophe match each other.
   continuous scroll with break lines.
 - **Courier Prime** for the script, on screen and in the PDF: free, made for
   screenplays, and Courier's width, so pages match. Final Draft's own font
-  cannot be bundled.
+  cannot be bundled. Cyrillic letters take Courier Prime's own Cyrillic
+  ([PDF export](#pdf-export)).
 - **Paper follows the theme.** In the dark theme the page is dark with
   light text; in the light theme it is white with black text. PDFs and
   printing are always black on white. The user first accepted white paper

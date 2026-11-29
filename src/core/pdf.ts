@@ -3,10 +3,11 @@
  * as the editor shows them. The PDF does no layout of its own (architecture,
  * design rule 1): every line, its place and its page come from `paginate`,
  * and the title page's places from `TITLE_PAGE`, which its preview uses too.
- * Text is Courier Prime, embedded and subset, black on white whatever the
- * paper on screen. What the PDF cannot print as the screen shows it (a
- * character Courier Prime lacks, text past the paper's edge) stops the
- * export with a message saying where it is, before any PDF is made.
+ * Text is Courier Prime, and its Cyrillic for the letters Courier Prime
+ * lacks, embedded and subset, black on white whatever the paper on screen.
+ * What the PDF cannot print as the screen shows it (a character neither
+ * font has, text past the paper's edge) stops the export with a message
+ * saying where it is, before any PDF is made.
  */
 import fontkit, { type Font } from "@cantoo/fontkit";
 import {
@@ -40,8 +41,15 @@ import { ScriptMap } from "./script-map.ts";
 
 export const FONT_FACES = ["regular", "bold", "italic", "boldItalic"] as const;
 export type FontFace = (typeof FONT_FACES)[number];
-/** Courier Prime's four font files. */
-export type PdfFonts = Readonly<Record<FontFace, Uint8Array>>;
+/**
+ * The script's fonts, in the order the editor's `font-family` falls back
+ * through them: Courier Prime, then its Cyrillic for the letters Courier
+ * Prime lacks (findings, "Courier Prime").
+ */
+export const FONT_FAMILIES = ["courierPrime", "cyrillic"] as const;
+export type FontFamily = (typeof FONT_FAMILIES)[number];
+/** Each family's four font files. */
+export type PdfFonts = Readonly<Record<FontFamily, Readonly<Record<FontFace, Uint8Array>>>>;
 
 export interface PdfOptions {
   /** Whether the title page comes first; the writer may leave it out (brief, "PDF export"). */
@@ -59,20 +67,18 @@ const BLACK = rgb(0, 0, 0);
  * Subset fonts' names start with six capitals and "+" (PDF 1.7, 9.6.4),
  * different for each subset in the file.
  */
-const SUBSET_TAGS: Readonly<Record<FontFace, string>> = {
-  regular: "TIRAAA",
-  bold: "TIRAAB",
-  italic: "TIRAAC",
-  boldItalic: "TIRAAD",
+const SUBSET_TAGS: Readonly<Record<FontFamily, Readonly<Record<FontFace, string>>>> = {
+  courierPrime: { regular: "TIRAAA", bold: "TIRAAB", italic: "TIRAAC", boldItalic: "TIRAAD" },
+  cyrillic: { regular: "TIRAAE", bold: "TIRAAF", italic: "TIRAAG", boldItalic: "TIRAAH" },
 };
+
+/** One face of a font, parsed: each family's, so `setText` can fall back through them. */
+type Glyphs = Readonly<Record<FontFamily, Font>>;
 
 interface Face {
   readonly font: PDFFont;
   /** Added to each character's advance, so every character takes its cell of the engine's line. */
   readonly spacing: number;
-  /** The underline's centre below the baseline, and its thickness, in points. */
-  readonly underlineDrop: number;
-  readonly underlineThickness: number;
 }
 
 /** A stretch of a line's text in one face, as [start, end) offsets into the line's text. */
@@ -83,9 +89,21 @@ interface Run {
   readonly underline: boolean;
 }
 
-/** Text as the PDF sets it (`setText`), in points from the page's left edge and top. */
-interface Placed {
+/** Text in one font, starting `cell` cells into the text it is part of. */
+interface Piece {
   readonly text: string;
+  readonly family: FontFamily;
+  readonly cell: number;
+}
+
+/** Text as `setText` sets it: a piece for each font it changes to, taking `cells` cells. */
+interface SetText {
+  readonly pieces: readonly Piece[];
+  readonly cells: number;
+}
+
+/** Text as the PDF sets it, in points from the page's left edge and top. */
+interface Placed extends SetText {
   readonly x: number;
   readonly top: number;
   readonly run?: Run;
@@ -97,14 +115,16 @@ export async function writePdf(
   options: PdfOptions,
 ): Promise<Uint8Array> {
   const pages = paginate(script.elements);
-  const parsed = new Map<FontFace, Font>();
-  const glyphs = (name: FontFace) => {
-    let font = parsed.get(name);
-    if (!font) {
-      font = parseFont(fonts[name]);
-      parsed.set(name, font);
+  const parsed = new Map<FontFace, Glyphs>();
+  const glyphs = (face: FontFace) => {
+    let set = parsed.get(face);
+    if (!set) {
+      set = Object.fromEntries(
+        FONT_FAMILIES.map((family) => [family, parseFont(fonts[family][face])]),
+      ) as Record<FontFamily, Font>;
+      parsed.set(face, set);
     }
-    return font;
+    return set;
   };
   // Everything is set, and checked, before the PDF is begun.
   const misprints = new Misprints();
@@ -118,47 +138,55 @@ export async function writePdf(
   doc.registerFontkit(fontkit);
   describe(doc, script.titlePage);
 
-  const faces = new Map<FontFace, Promise<Face>>();
-  const face = (name: FontFace) => {
-    let embedded = faces.get(name);
+  const faces = new Map<string, Promise<Face>>();
+  const face = (family: FontFamily, name: FontFace) => {
+    const key = `${family} ${name}`;
+    let embedded = faces.get(key);
     if (!embedded) {
-      embedded = embed(doc, fonts[name], glyphs(name), name);
-      faces.set(name, embedded);
+      const tag = SUBSET_TAGS[family][name];
+      embedded = embed(doc, fonts[family][name], glyphs(name)[family], tag);
+      faces.set(key, embedded);
     }
     return embedded;
   };
   // Every face shares the regular face's vertical metrics; the baseline sits
-  // where the browser puts it in a line box of one row (CSS half-leading).
-  const metrics = glyphs("regular");
+  // where the browser puts it in a line box of one row (CSS half-leading),
+  // and a letter in the Cyrillic sits on it, as the browser sets a fallback
+  // font's glyphs on the line's own baseline.
+  const metrics = glyphs("regular").courierPrime;
   const scale = FONT_SIZE_PT / metrics.unitsPerEm;
   const baseline = (LINE_PT + (metrics.ascent + metrics.descent) * scale) / 2;
 
   // A page given a font gains a font resource each time, so each page is
   // given a face only when its text changes face.
   const onPage = (page: PDFPage) => {
-    let current: FontFace | null = null;
-    return async ({ text, x, top, run }: Placed) => {
-      if (!text) return;
+    let current: Face | null = null;
+    return async ({ pieces, cells, x, top, run }: Placed) => {
+      if (!cells) return;
       const name = run?.face ?? "regular";
-      const { font, spacing, underlineDrop, underlineThickness } = await face(name);
-      if (name !== current) {
-        page.setFont(font);
-        current = name;
-      }
       const y = PAGE_SIZE[1] - top - baseline;
-      page.drawText(text, {
-        x,
-        y,
-        size: FONT_SIZE_PT,
-        color: BLACK,
-        characterSpacing: spacing,
-      });
+      for (const piece of pieces) {
+        const embedded = await face(piece.family, name);
+        if (embedded !== current) {
+          page.setFont(embedded.font);
+          current = embedded;
+        }
+        page.drawText(piece.text, {
+          x: x + piece.cell * CELL_PT,
+          y,
+          size: FONT_SIZE_PT,
+          color: BLACK,
+          characterSpacing: embedded.spacing,
+        });
+      }
       if (run?.underline) {
-        const width = graphemeCount(text) * CELL_PT;
+        // The browser underlines with the first font's line, whatever font
+        // the letters above it come from.
+        const { drop, thickness } = underline(glyphs(name).courierPrime);
         page.drawLine({
-          start: { x, y: y - underlineDrop },
-          end: { x: x + width, y: y - underlineDrop },
-          thickness: underlineThickness,
+          start: { x, y: y - drop },
+          end: { x: x + cells * CELL_PT, y: y - drop },
+          thickness,
           color: BLACK,
         });
       }
@@ -177,7 +205,8 @@ export async function writePdf(
     const label = pageLabel(scriptPage.number);
     if (label) {
       const x = PAGE.widthIn - PAGE.rightMarginIn - graphemeCount(label) / CHARS_PER_INCH;
-      await draw({ text: label, x: x * POINTS, top: PAGE.headerIn * POINTS });
+      const set = setText(label, glyphs("regular"), () => {});
+      await draw({ ...set, x: x * POINTS, top: PAGE.headerIn * POINTS });
     }
     for (const placed of body[i] ?? []) await draw(placed);
   }
@@ -191,7 +220,7 @@ export async function writePdf(
 function pageText(
   page: Page,
   elements: readonly Element[],
-  glyphs: (face: FontFace) => Font,
+  glyphs: (face: FontFace) => Glyphs,
   misprints: Misprints,
 ): Placed[] {
   const where = `Page ${page.number}`;
@@ -206,10 +235,10 @@ function pageText(
     const refused: Refused[] = [];
     for (const run of runsOf(line, elements[line.element])) {
       const x = line.x * POINTS + graphemeCount(line.text.slice(0, run.start)) * CELL_PT;
-      const text = setText(line.text.slice(run.start, run.end), glyphs(run.face), (at, grapheme) =>
+      const set = setText(line.text.slice(run.start, run.end), glyphs(run.face), (at, grapheme) =>
         refused.push({ at: run.start + at, grapheme }),
       );
-      placed.push({ text, x, top, run });
+      placed.push({ ...set, x, top, run });
     }
     misprints.characters(where, line.text, refused);
   }
@@ -255,27 +284,43 @@ const PLAIN = /^[\x20-\x7e]*$/;
 const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/u;
 
 /**
- * Text as the PDF sets it, one of Courier Prime's glyphs to each of the
- * engine's cells. A tab takes one cell, as the engine counts it, so it
- * prints as a space. An accent pasted as a mark after its letter joins it
- * (NFC), as text shaping joins it on screen, into the letter the font
- * holds. Each character (grapheme) the font cannot set as one glyph goes to
+ * Text as the PDF sets it, one glyph to each of the engine's cells, each
+ * from the first font that holds it, as the browser falls back through the
+ * editor's `font-family`. A tab takes one cell, as the engine counts it, so
+ * it prints as a space. An accent pasted as a mark after its letter joins
+ * it (NFC), as text shaping joins it on screen, into the letter a font
+ * holds. Each character (grapheme) no font can set as one glyph goes to
  * `refuse`, with its offset in `text`.
  */
-function setText(text: string, font: Font, refuse: (at: number, grapheme: string) => void): string {
+function setText(
+  text: string,
+  fonts: Glyphs,
+  refuse: (at: number, grapheme: string) => void,
+): SetText {
   const spaced = text.replaceAll("\t", " ");
-  if (PLAIN.test(spaced)) return spaced;
+  if (PLAIN.test(spaced)) {
+    const pieces = spaced ? [{ text: spaced, family: "courierPrime" as const, cell: 0 }] : [];
+    return { pieces, cells: spaced.length };
+  }
   const starts = graphemeStarts(spaced) ?? Array.from({ length: spaced.length + 1 }, (_, i) => i);
-  let set = "";
+  const pieces: { text: string; family: FontFamily; cell: number }[] = [];
   for (let i = 0; i + 1 < starts.length; i++) {
     const at = starts[i] as number;
     const grapheme = spaced.slice(at, starts[i + 1]).normalize("NFC");
     const code = grapheme.codePointAt(0) as number;
     const single = grapheme.length === (code > 0xffff ? 2 : 1);
-    if (!single || UNSEEN.test(grapheme) || !font.hasGlyphForCodePoint(code)) refuse(at, grapheme);
-    set += grapheme;
+    const family =
+      single && !UNSEEN.test(grapheme)
+        ? FONT_FAMILIES.find((name) => fonts[name].hasGlyphForCodePoint(code))
+        : undefined;
+    if (!family) refuse(at, grapheme);
+    // A refused character makes no PDF; its piece is never drawn.
+    const into = family ?? "courierPrime";
+    const last = pieces.at(-1);
+    if (last?.family === into) last.text += grapheme;
+    else pieces.push({ text: grapheme, family: into, cell: i });
   }
-  return set;
+  return { pieces, cells: starts.length - 1 };
 }
 
 /** A character `setText` cannot set as shown, at an offset into its line. */
@@ -385,7 +430,7 @@ async function embed(
   doc: PDFDocument,
   bytes: Uint8Array,
   metrics: Font,
-  name: FontFace,
+  tag: string,
 ): Promise<Face> {
   const scale = FONT_SIZE_PT / metrics.unitsPerEm;
   const advance =
@@ -396,16 +441,17 @@ async function embed(
   const font = await doc.embedFont(bytes, {
     subset: true,
     features: { liga: false },
-    customName: `${SUBSET_TAGS[name]}+${metrics.postscriptName ?? "CourierPrime"}`,
+    customName: `${tag}+${metrics.postscriptName ?? "CourierPrime"}`,
   });
+  return { font, spacing: CELL_PT - advance };
+}
+
+/** A face's underline, from its post table, as its centre below the baseline and its thickness, in points. */
+function underline(metrics: Font): { drop: number; thickness: number } {
+  const scale = FONT_SIZE_PT / metrics.unitsPerEm;
   // The post table gives the underline's top edge; the line is drawn about its centre.
   const thickness = metrics.underlineThickness * scale;
-  return {
-    font,
-    spacing: CELL_PT - advance,
-    underlineDrop: -metrics.underlinePosition * scale + thickness / 2,
-    underlineThickness: thickness,
-  };
+  return { drop: -metrics.underlinePosition * scale + thickness / 2, thickness };
 }
 
 /** The document's title, author and the program that made it, for the viewer. */
@@ -480,7 +526,7 @@ interface TitleLine {
 }
 
 /** The title page as the PDF sets it, noting what it cannot print as the preview shows it. */
-function titlePageText(page: TitlePage, font: Font, misprints: Misprints): Placed[] {
+function titlePageText(page: TitlePage, fonts: Glyphs, misprints: Misprints): Placed[] {
   const off = new Set<TitleField>();
   return titlePageLines(page).map(({ field, text, x, top }) => {
     const where = `Title page, ${TITLE_FIELD_NAMES[field]}`;
@@ -493,9 +539,9 @@ function titlePageText(page: TitlePage, font: Font, misprints: Misprints): Place
       misprints.add(`${where}: a line runs off the paper. Shorten it.`);
     }
     const refused: Refused[] = [];
-    const set = setText(text, font, (at, grapheme) => refused.push({ at, grapheme }));
+    const set = setText(text, fonts, (at, grapheme) => refused.push({ at, grapheme }));
     misprints.characters(where, text, refused);
-    return { text: set, x: x * POINTS, top: top * POINTS };
+    return { ...set, x: x * POINTS, top: top * POINTS };
   });
 }
 

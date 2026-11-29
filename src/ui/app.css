@@ -1,9 +1,10 @@
 @import "prosemirror-view/style/prosemirror.css";
 @import "./theme.css";
 
-/* Courier Prime for the script; IBM Plex Sans and Newsreader for the
-   interface, as in docs/prototype/look.css. Each under the SIL Open Font
-   License 1.1 (fonts/OFL-*.txt). */
+/* Courier Prime for the script, falling back to its Cyrillic for the
+   letters it lacks, as the PDF does (src/core/pdf.ts); IBM Plex Sans and
+   Newsreader for the interface, as in docs/prototype/look.css. Each under
+   the SIL Open Font License 1.1 (fonts/OFL-*.txt). */
 @font-face {
   font-family: "Courier Prime";
   src: url("./fonts/CourierPrime-Regular.ttf") format("truetype");
@@ -25,6 +26,30 @@
 @font-face {
   font-family: "Courier Prime";
   src: url("./fonts/CourierPrime-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Courier Prime Cyrillic";
+  src: url("./fonts/CourierPrimeCyrillic-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Courier Prime Cyrillic";
+  src: url("./fonts/CourierPrimeCyrillic-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Courier Prime Cyrillic";
+  src: url("./fonts/CourierPrimeCyrillic-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+}
+@font-face {
+  font-family: "Courier Prime Cyrillic";
+  src: url("./fonts/CourierPrimeCyrillic-BoldItalic.ttf") format("truetype");
   font-weight: 700;
   font-style: italic;
 }
@@ -607,6 +632,7 @@ body.focus #title-page {
   color: var(--ink);
   font:
     var(--font-size) / var(--row-height) "Courier Prime",
+    "Courier Prime Cyrillic",
     monospace;
 }
 .title-preview [data-print] {
@@ -1456,6 +1482,7 @@ html.title-page-shown .find-bar {
   color: var(--ink);
   font:
     var(--font-size) / var(--row-height) "Courier Prime",
+    "Courier Prime Cyrillic",
     monospace;
 }
 .sheets {
@@ -1662,7 +1689,7 @@ html.title-page-shown .find-bar {
   gap: 16px;
   padding: 5px 8px;
   border-radius: 5px;
-  font-family: "Courier Prime", monospace;
+  font-family: "Courier Prime", "Courier Prime Cyrillic", monospace;
   font-size: 13.5px;
   cursor: pointer;
 }

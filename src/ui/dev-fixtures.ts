@@ -199,13 +199,39 @@ const PASTED: Element[] = [
   { type: "dialogue", text: "Ça va?\tOui. Øresund, Łódź,\tŞiret, and back." },
 ];
 
+/**
+ * Cyrillic, which shows and prints in Courier Prime's Cyrillic, one cell to
+ * a letter, beside Courier Prime's own letters and in each face (task
+ * 7.3g4): typed in lower case where the engine sets capitals, styled across
+ * a change of font, with a "й" pasted as "и" and a breve, centred, and in
+ * dual dialogue.
+ */
+const CYRILLIC: Element[] = [
+  { type: "sceneHeading", text: "int. квартира анны - ночь" },
+  {
+    type: "action",
+    text: "The sign reads «Жить», and Сергеи\u0306 waits by the door of the flat in Київ.",
+    bold: [[15, 21]],
+    italic: [[27, 41]],
+    underline: [[9, 20]],
+  },
+  { type: "action", text: "Ґанок, Ўладзімір, Ђорђе, Љубица, Ѓорѓи, Әлия.", centred: true },
+  { type: "character", text: "анна" },
+  { type: "dialogue", text: "Привет, Борис. Это я, Анна.", bold: [[0, 6]], italic: [[0, 14]] },
+  { type: "character", text: "борис", dual: true },
+  { type: "dialogue", text: "Знаю. Входи, тут холодно." },
+];
+
 /** The script for `?fixture=NAME`: `feature`, `every`, `sample`, or else the 120-page spike. */
 export function devScript(name: string | null): Script {
   switch (name) {
     case "feature":
       return { titlePage: newTitlePage(), elements: featureScript(150) };
     case "every":
-      return { ...everyFormat, elements: [...everyFormat.elements, ...TYPED_LOWER, ...PASTED] };
+      return {
+        ...everyFormat,
+        elements: [...everyFormat.elements, ...TYPED_LOWER, ...PASTED, ...CYRILLIC],
+      };
     case "sample":
       return { titlePage: { ...newTitlePage(), title: "Salt Line" }, elements: sample() };
     default:

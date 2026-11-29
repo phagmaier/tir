@@ -41,9 +41,9 @@ export function makePdf(
 
 /** The PDF made on the interface thread, its code loaded only when needed. */
 async function here(script: Script, options: PdfOptions): Promise<Uint8Array> {
-  const [{ writePdf }, { courierPrime }] = await Promise.all([
+  const [{ writePdf }, { scriptFonts }] = await Promise.all([
     import("../core/pdf.ts"),
     import("./pdf-fonts.ts"),
   ]);
-  return writePdf(script, await courierPrime(), options);
+  return writePdf(script, await scriptFonts(), options);
 }

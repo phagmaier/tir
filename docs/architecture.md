@@ -625,33 +625,39 @@ attribute until it is paired. Other apps may discard these attributes on save.
 
 `src/core/pdf.ts` writes a draft's PDF (brief, "PDF export") from the
 script with `@cantoo/pdf-lib` and `@cantoo/fontkit` (findings, "PDF
-libraries"), taking Courier Prime's four font files as bytes, so the core
-reads no file. It does no layout of its own: it paginates the elements and
-sets each of the engine's lines at its `x` and row, the page number, and
-what the sheets print besides the elements ((MORE), repeated cues, the
-automatic (CONT'D)), unstyled as on screen. Bold, italic and underline
-split a line into runs, each on the engine's character grid: a character
-spacing makes every character take its 7.2 pt cell, where Courier Prime's
-own advance is 7.195 pt, and ligatures are off, as in the editor. The
-baseline sits where CSS puts it in a 12 pt row, from the font's ascent and
-descent (findings, "Courier Prime"). The title page follows the preview's
-rules: the title always takes its line, empty fields close up, and a line
-break ending a field starts no line. Both expand tabs to eight-cell stops
-before aligning a field; the saved text is unchanged.
-Each face the script uses is embedded once as a subset; the outline (one
-bookmark per scene, from `ScriptMap`) and the page labels are written as
-PDF dictionaries, since the library has neither. Text is black on white
-whatever the paper.
+libraries"), taking the four faces of Courier Prime and of its Cyrillic as
+bytes, so the core reads no file. It does no layout of its own: it
+paginates the elements and sets each of the engine's lines at its `x` and
+row, the page number, and what the sheets print besides the elements
+((MORE), repeated cues, the automatic (CONT'D)), unstyled as on screen.
+Bold, italic and underline split a line into runs, each on the engine's
+character grid: a character spacing makes every character take its 7.2 pt
+cell, where Courier Prime's own advance is 7.195 pt, and ligatures are off,
+as in the editor. Each character takes the first of Courier Prime and its
+Cyrillic whose face for the run's style holds it, as the editor's
+`font-family` (`"Courier Prime", "Courier Prime Cyrillic", monospace` in
+`app.css`) falls back, so a run splits again where the font changes. The
+baseline sits where CSS puts it in a 12 pt row, from Courier Prime's ascent
+and descent, for both fonts, and an underline is Courier Prime's under
+either, as the browser draws them (findings, "Courier Prime"). The title
+page follows the preview's rules: the title always takes its line, empty
+fields close up, and a line break ending a field starts no line. Both
+expand tabs to eight-cell stops before aligning a field; the saved text is
+unchanged. Each face of each font the script uses is embedded once as a
+subset; the outline (one bookmark per scene, from `ScriptMap`) and the page
+labels are written as PDF dictionaries, since the library has neither. Text
+is black on white whatever the paper.
 
 Every line is set and checked before the document is begun. Setting
 gives each engine cell one glyph: a body tab prints as a space (the engine
 counts it as one cell, and the editor's `.tab` decoration draws it so), each
 character (grapheme) is composed (NFC), so a pasted letter and accent
 print as the font's accented letter, and a style boundary inside a
-character moves to its end. A character Courier Prime cannot set as one
-glyph, or one that prints differently than it shows (controls, format
-characters, separators, private use), an element line below the page's
-last row, and a title-page line off the paper are collected as misprints;
+character moves to its end. A character neither font can set as one
+glyph in the run's style, or one that prints differently than it shows
+(controls, format characters, separators, private use), an element line
+below the page's last row, and a title-page line off the paper are
+collected as misprints;
 any misprint makes `writePdf` throw a message listing them by page and
 word or title-page field, so no PDF is written and the Save dialog never
 opens. The drawing library would otherwise draw a missing glyph, turn a
@@ -1018,9 +1024,10 @@ Both tools restore the window settings they found.
 `globalThis.tirView`, `tirDesk`, `tirSaver` and `tirScreen` expose
 the dev app's editor, settings, saver and Projects screen. `?fixture=spike`
 opens a 120-page script with forced scene breaks, `feature` one without
-them, `every` every element type and format, with pasted tabs and
-separate accents, and `sample` the prototype's "Salt Line". A fixture
-becomes a project in the trial library when its first edit is saved.
+them, `every` every element type and format, with pasted tabs, separate
+accents and Cyrillic in each face, and `sample` the prototype's "Salt
+Line". A fixture becomes a project in the trial library when its first
+edit is saved.
 
 For a real click, use `click` from `tools/inspector.ts` with the element's
 client coordinates. Use `wtype -k dead_acute -k e` for "é" or

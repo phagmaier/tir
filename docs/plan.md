@@ -9,12 +9,13 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3g3](#task-7-3g3) is done. Next: [7.3g4](#task-7-3g4), a safe path
-  to broader PDF character coverage. The editor review [7.3r2](#task-7-3r2)
-  is also ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
+- [7.3g4](#task-7-3g4) is done: Cyrillic prints in Courier Prime's own
+  Cyrillic. Next: [7.3g5](#task-7-3g5), shaped and right-to-left text,
+  which builds on its findings. The editor review [7.3r2](#task-7-3r2) is
+  also ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
   addressed where feasible, one task at a time, and
-  [focused code reviews](#focused-code-reviews) by subsystem. This is
-  not approval to defer the remaining gaps.
+  [focused code reviews](#focused-code-reviews) by subsystem. This is not
+  approval to defer the remaining gaps.
 - The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
   is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
   done, and [7.3c](#task-7-3c)'s local work is done.
@@ -694,7 +695,7 @@ mark a documented limit as fixed.
 
 <a id="task-7-3g4"></a>
 
-- [ ] 7.3g4 — Establish a safe path to broader PDF character coverage
+- [x] 7.3g4 — Establish a safe path to broader PDF character coverage
   - Do: Evaluate embeddable fallback fonts against the engine's measured
     cells, on screen and in the PDF. Name the scripts supported by a
     feasible first change and record which still require shaping or
@@ -703,6 +704,38 @@ mark a documented limit as fixed.
   - Done when: supported additions match editor placement and PDF text
     extraction in original fixtures, and unknown characters still stop
     export before a file is written. Record remaining script coverage.
+  - Decision: of eight measured fonts ([findings](findings.md#courier-prime)),
+    the user chose Courier Prime's own Cyrillic alone (2026-11-28), over
+    also printing Greek, Vietnamese and other Latin in Liberation Mono.
+    The [brief](brief.md#pdf-export) names the languages it covers;
+    findings records what remains refused and why.
+  - Evidence (2026-11-28, `85b0613` plus uncommitted changes): the editor
+    and the PDF fall back from Courier Prime to its Cyrillic, face by face.
+    New `pdf` tests read back, with pdf.js, a Cyrillic heading, cue,
+    dialogue and title page at their exact points. A pasted "и" and breve
+    prints as "й". Each cell is checked for the font it takes, including
+    across bold, and an underline runs unbroken across both fonts. The
+    Cyrillic is embedded only when used, as a subset. Greek, Cyrillic
+    stress marks and the bold italic "Ө" its font lacks still stop the
+    export; the refusal test failed when coverage was checked in the
+    regular face only. Vitest on `pdf`, `pdf-export`, `commands`,
+    `projects` and `saving` (205 tests), Biome, both TypeScript checks and
+    a Vite build passed. In isolated development WebKitGTK,
+    `editor-placement` on `every`, now with wrapped, centred, dual and
+    four-face Cyrillic, found all 516 characters beyond ASCII in their
+    cells at 75%, 90% in focus mode, 100% and 125%. `document.fonts` showed
+    the four Cyrillic faces loaded. Export PDF…, through the draft menu and
+    GTK Save dialog, wrote a mode-0600 PDF of three pages. `pdffonts`
+    listed eight subset faces, and `pdftotext` read
+    “INT. КВАРТИРА АННЫ - НОЧЬ” and “Сергей”. After typing “Ζωή”, Export
+    PDF… opened only the message box naming page 2 and the three letters,
+    with no Save dialog or file. In Node, writing the 120-page feature
+    script with curly quotes and accents took a median of 422–435 ms,
+    against 414–450 ms at `85b0613`; with Cyrillic in a fifth of its
+    elements, it took 503 ms. Reviewed with the adopted method; no
+    findings remained. Limits: development build only, not the Nix release;
+    150% zoom was not checked (WebKit's known 1.2 px snapping); the font
+    comes from an archived copy of a defunct site.
 
 <a id="task-7-3g5"></a>
 
