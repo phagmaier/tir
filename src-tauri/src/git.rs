@@ -1028,6 +1028,91 @@ impl Git {
         Ok(drafts)
     }
 
+    /// The drafts GitHub's `branch`, as Tir last heard it, lacks though a
+    /// project record in it names them: GitHub can take a push whose
+    /// snapshot leaves a draft out, as when the library's `.gitignore`
+    /// ignores it. A project record Tir cannot read names nothing here.
+    pub fn missing_drafts(&self, root: &Path, branch: &str) -> Result<Vec<MissingDraft>, Error> {
+        #[derive(serde::Deserialize)]
+        struct Record {
+            format: String,
+            #[serde(default)]
+            name: String,
+            drafts: Vec<Draft>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Draft {
+            #[serde(default)]
+            name: String,
+            file: String,
+        }
+        let Some(tip) = self.commit_id(root, &tracking(branch))? else {
+            return Ok(Vec::new());
+        };
+        let tree = self.run(root, &["ls-tree", "-r", "-z", "--full-tree", &tip])?;
+        let mut files = HashSet::new();
+        let mut records = Vec::new();
+        for entry in paths(&tree) {
+            // `MODE TYPE OBJECT\tPATH`
+            let Some(tab) = entry.iter().position(|&byte| byte == b'\t') else {
+                return Err(Error::Io("Git returned an incomplete file list.".into()));
+            };
+            let (Ok(info), Ok(path)) = (
+                std::str::from_utf8(&entry[..tab]),
+                std::str::from_utf8(&entry[tab + 1..]),
+            ) else {
+                continue;
+            };
+            let mut fields = info.split(' ');
+            let (Some(mode), Some(object)) = (fields.next(), fields.nth(1)) else {
+                return Err(Error::Io("Git returned an incomplete file list.".into()));
+            };
+            if !matches!(mode, "100644" | "100755") {
+                continue;
+            }
+            match path.strip_suffix("/project.json") {
+                Some(folder) if crate::library::is_backup_path(path) => {
+                    records.push((folder, object));
+                }
+                _ => {
+                    files.insert(path);
+                }
+            }
+        }
+        let mut missing = Vec::new();
+        for (folder, object) in records {
+            let text = self.run(root, &["cat-file", "blob", object])?;
+            let Ok(record) = serde_json::from_slice::<Record>(&text) else {
+                continue;
+            };
+            if record.format != "tir-project" {
+                continue;
+            }
+            for draft in record.drafts {
+                let path = format!("{folder}/drafts/{}", draft.file);
+                if path.ends_with(".tir")
+                    && crate::library::is_backup_path(&path)
+                    && !files.contains(path.as_str())
+                {
+                    missing.push(MissingDraft {
+                        project: if record.name.is_empty() {
+                            folder.to_owned()
+                        } else {
+                            record.name.clone()
+                        },
+                        draft: if draft.name.is_empty() {
+                            draft.file
+                        } else {
+                            draft.name
+                        },
+                        path,
+                    });
+                }
+            }
+        }
+        Ok(missing)
+    }
+
     /// Hears what GitHub's `branch` holds now, taking at most `limit`,
     /// without changing the work tree or the branch: only Tir's record of
     /// GitHub's branch moves.
@@ -1336,6 +1421,16 @@ pub enum Coverage {
     Older,
     /// Tir could not check.
     Unknown,
+}
+
+/// A draft a project record names that a snapshot lacks.
+#[derive(Debug, PartialEq)]
+pub struct MissingDraft {
+    /// The project's and the draft's names, as the record gives them.
+    pub project: String,
+    pub draft: String,
+    /// The draft's file, as `folder/drafts/file.tir`.
+    pub path: String,
 }
 
 /// What a push did.

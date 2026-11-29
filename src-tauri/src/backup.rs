@@ -10,7 +10,7 @@
 //! how backup stands as `tir://backup`. A missing git or a repository Tir
 //! cannot use is reported there, never crashed on.
 
-use crate::git::{self, Coverage, Git, Pushed, Repository};
+use crate::git::{self, Coverage, Git, MissingDraft, Pushed, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::library;
 use serde::Serialize;
@@ -57,7 +57,8 @@ pub enum State {
     /// only.
     #[default]
     Off,
-    /// GitHub has every commit, as Tir last heard.
+    /// GitHub has every commit, as Tir last heard, and its snapshot every
+    /// draft its project records name.
     BackedUp,
     /// A push is under way.
     Pushing,
@@ -717,12 +718,26 @@ impl Worker {
         if standing.behind > 0 {
             return Ok(Pushed::Behind);
         }
-        if standing.waiting == 0 {
-            return Ok(Pushed::Done);
+        if standing.waiting > 0 {
+            self.setup.git.verify_destination(root, &url)?;
+            self.update(|status| status.state = State::Pushing);
+            if self.setup.git.push(root, branch, remaining(deadline)?)? == Pushed::Behind {
+                return Ok(Pushed::Behind);
+            }
         }
-        self.setup.git.verify_destination(root, &url)?;
-        self.update(|status| status.state = State::Pushing);
-        self.setup.git.push(root, branch, remaining(deadline)?)
+        // GitHub taking the commits does not make them a whole backup:
+        // check that its snapshot holds every draft its projects name.
+        let missing = self.setup.git.missing_drafts(root, branch)?;
+        if let Some(reason) = incomplete(&missing) {
+            // Record again in a while, as the writer may let the drafts in.
+            self.due
+                .get_or_insert(Instant::now() + self.setup.timing.quiet);
+            return Err(git::Error::Failed {
+                code: None,
+                message: reason,
+            });
+        }
+        Ok(Pushed::Done)
     }
 
     /// Takes in what GitHub answered, and when to ask it next.
@@ -818,6 +833,29 @@ fn remaining(deadline: Instant) -> Result<Duration, git::Error> {
     deadline
         .checked_duration_since(Instant::now())
         .ok_or(git::Error::TimedOut)
+}
+
+/// Why GitHub's snapshot is no whole backup, when it lacks the `missing`
+/// drafts its project records name.
+fn incomplete(missing: &[MissingDraft]) -> Option<String> {
+    let (first, rest) = missing.split_first()?;
+    let path = &first.path;
+    Some(if rest.is_empty() {
+        format!(
+            "GitHub's copy of “{}” lacks its draft “{}” ({path}), so that draft could not be \
+             restored from GitHub. Make sure the library's .gitignore does not leave it out.",
+            first.project, first.draft
+        )
+    } else {
+        format!(
+            "GitHub's copy lacks {} drafts their projects name, among them “{}” of “{}” \
+             ({path}), so they could not be restored from GitHub. Make sure the library's \
+             .gitignore does not leave them out.",
+            missing.len(),
+            first.draft,
+            first.project
+        )
+    })
 }
 
 /// The library's folder `root`, while its path still reaches `held`, the
@@ -932,7 +970,7 @@ mod tests {
     use crate::git::tests::{
         committed, elsewhere, library_in, missing, sandboxed, subjects, wrapped,
     };
-    use crate::git::{BRANCH, NETWORK, REMOTE};
+    use crate::git::{BRANCH, IGNORE, NETWORK, REMOTE};
     use std::fs;
 
     const BACKUP_URL: &str = "https://github.com/mara/screenplays.git";
@@ -1657,6 +1695,48 @@ mod tests {
                 .iter()
                 .any(|status| status.state == State::Pushing)
         );
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names() {
+        let dir = TempDir::new();
+        let (git, root, bare) = connected(&dir);
+        let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        // A fork the writer's own `.gitignore` leaves out.
+        fs::write(
+            root.join("Salt Line/project.json"),
+            "{\"format\":\"tir-project\",\"version\":1,\"name\":\"Salt Line\",\
+             \"activeDraft\":\"Rewrite.tir\",\"drafts\":[\
+             {\"name\":\"First Draft\",\"file\":\"First Draft.tir\"},\
+             {\"name\":\"Rewrite\",\"file\":\"Rewrite.tir\"}]}\n",
+        )
+        .unwrap();
+        fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{}\n").unwrap();
+        fs::write(root.join("Salt Line/drafts/Rewrite.fountain"), "INT.\n").unwrap();
+        fs::write(root.join(".gitignore"), format!("{IGNORE}Rewrite.*\n")).unwrap();
+        backup.changed();
+        let status = backup.now().unwrap();
+        // The project record went; GitHub still holds no whole project.
+        assert_eq!(on_github(&dir, &bare), 2);
+        assert_eq!(status.state, State::Failing);
+        assert_eq!(
+            status.reason.as_deref(),
+            Some(
+                "GitHub's copy of “Salt Line” lacks its draft “Rewrite” \
+                 (Salt Line/drafts/Rewrite.tir), so that draft could not be restored from \
+                 GitHub. Make sure the library's .gitignore does not leave it out."
+            )
+        );
+        // A retry with nothing new to push is no more a backup.
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(backup.status().state, State::Failing);
+        fs::write(root.join(".gitignore"), IGNORE).unwrap();
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::BackedUp);
+        assert_eq!(status.reason, None);
+        assert_eq!(on_github(&dir, &bare), 3);
         backup.finish(|| {});
     }
 

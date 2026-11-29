@@ -250,7 +250,7 @@ export function panel(
         "warn",
         "alert",
         "Backup failing",
-        `GitHub did not take the last backup: ${backup.reason ?? ""} Tir keeps trying on its own.`,
+        `The last backup did not finish: ${backup.reason ?? ""} Tir keeps trying on its own.`,
         backUp,
       );
     case "pushing":

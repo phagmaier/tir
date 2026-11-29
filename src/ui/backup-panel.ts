@@ -319,7 +319,7 @@ export class BackupPanel {
           : "Backup paused: GitHub has changes this machine doesn’t have.",
       );
     } else if (status.state === "failing") {
-      this.side.toast("GitHub did not take the backup. Tir keeps trying.");
+      this.side.toast("The backup did not finish. Tir keeps trying.");
     }
   }
 
