@@ -3,14 +3,27 @@
  * (brief, "Page parity"; findings, "Final Draft's default screenplay
  * format"). Space before an element is dropped at the top of a page. Scene
  * headings and shots stay with what follows them, and a transition with
- * what precedes it; a cue never ends a page. Action and dialogue split only at a
+ * what precedes it; a cue never ends a page. Action and dialogue prefer a
  * sentence end, and both parts are wrapped afresh. A split speech ends with
  * (MORE) and resumes under its cue with (CONT'D), and a speaker who returns
  * after action gets an automatic (CONT'D). Settings live in format.ts.
  */
-import { CONTINUED, type Column, ELEMENT_FORMATS, MORE, PAGINATION } from "./format.ts";
-import { type Layout, LayoutCache, type Line } from "./layout.ts";
+import {
+  CHARS_PER_INCH,
+  CONTINUED,
+  type Column,
+  DUAL_FORMATS,
+  ELEMENT_FORMATS,
+  LINES_PER_INCH,
+  MORE,
+  PAGE,
+  PAGINATION,
+} from "./format.ts";
+import { graphemeCount, type Layout, LayoutCache, type Line } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
+
+// Repeated cues may use the rows between the page number and the body.
+const CUE_ROWS_ABOVE = Math.ceil((PAGE.topMarginIn - PAGE.headerIn) * LINES_PER_INCH) - 1;
 
 export type PageLineKind = "element" | "more" | "continued";
 
@@ -20,8 +33,8 @@ export interface PageLine extends Line {
   /** The element shown; for (MORE), the dialogue it follows. */
   readonly element: number;
   /**
-   * Lines down from the top margin, counting from 0. A repeated cue sits at
-   * -1, above the first line, and (MORE) may sit at the row after the last.
+   * Lines down from the top margin, counting from 0. A repeated cue starts
+   * above the first line; (MORE) may sit on the row after the last.
    */
   readonly row: number;
   /** The column of dual dialogue the line sits in, if any. */
@@ -385,6 +398,14 @@ class Pager {
     for (const line of lines) this.lines.push({ ...line, kind, element, row: this.row++ });
   }
 
+  /** A line cut is a last resort, but don't strand a heading or shot to get to it. */
+  private mayCutAtLine(): boolean {
+    if (this.row === 0) return true;
+    const last = this.lines.at(-1);
+    const type = last && this.elements[last.element]?.type;
+    return type === "sceneHeading" || type === "shot";
+  }
+
   /**
    * Places a piece before block `next`. A scene heading never ends a page,
    * so it keeps room for all that block needs to start there; a shot keeps
@@ -401,13 +422,14 @@ class Pager {
       return;
     }
     if (piece.type === "action" && this.split(piece, layout, false, next)) return;
+    if (height > this.perPage && this.mayCutAtLine() && this.split(piece, layout, true, next)) {
+      return;
+    }
     if (this.row > 0) {
       this.newPage();
       this.placeSingle(piece, next);
       return;
     }
-    // An element taller than a page splits at a line.
-    if (height > this.room && this.split(piece, layout, true, next)) return;
     this.put(layout.lines, piece.index, "element");
   }
 
@@ -430,27 +452,39 @@ class Pager {
 
   private cueLayout(cue: number, kind: PageLineKind, column?: Column): Layout {
     const { text: own, centred } = this.elements[cue] as Element;
-    let text = own;
-    if (kind === "continued" || this.continueds.has(cue)) {
-      text = hasContinued(own) ? own : `${own} ${CONTINUED}`;
-    }
+    const append = (kind === "continued" || this.continueds.has(cue)) && !hasContinued(own);
     const input = (text: string) => ({
       type: "character" as const,
       text,
       ...(centred ? { centred } : {}),
     });
-    const layout = this.layouts.layout(input(text), column);
-    // In dual dialogue a cue is centred on its own text, and an added
-    // (CONT'D) follows it (findings, "Dual dialogue").
-    const name = column && text !== own ? this.layouts.layout(input(own), column) : undefined;
+    if (column && append && own) {
+      // Centre the authored name, not its automatic (CONT'D). The left
+      // cue can use the gutter, but the suffix must not enter the right column.
+      const { spaceBefore, lines } = this.layouts.layout(input(own), column);
+      const last = lines.at(-1) as Line;
+      const suffix = ` ${CONTINUED}`;
+      const right = DUAL_FORMATS.right.character[column === "left" ? "left" : "right"];
+      if (last.x + (graphemeCount(last.text) + suffix.length) / CHARS_PER_INCH <= right) {
+        return {
+          spaceBefore,
+          lines: [...lines.slice(0, -1), { ...last, text: last.text + suffix }],
+        };
+      }
+      const [mark] = this.layouts.layout(input(CONTINUED), column).lines;
+      return {
+        spaceBefore,
+        lines: [...lines, { ...(mark as Line), start: own.length, end: own.length }],
+      };
+    }
+    const layout = this.layouts.layout(input(append ? `${own} ${CONTINUED}` : own), column);
+    if (!append) return layout;
     // A suffix shown after the cue is not part of its text.
     const clamp = (offset: number) => Math.min(offset, own.length);
     return {
       spaceBefore: layout.spaceBefore,
       lines: layout.lines.map((line) => ({
         ...line,
-        x:
-          (line.start < own.length && name?.lines.find((l) => l.start === line.start)?.x) || line.x,
         start: clamp(line.start),
         end: clamp(line.end),
       })),
@@ -463,20 +497,20 @@ class Pager {
     let items = speech.items;
     for (;;) {
       const cue = this.cueLayout(speech.cue, kind);
-      // A cue repeated over a split speech sits on the row above the page's
-      // first line, as (MORE) sits on the row below its last, so neither
-      // takes a line of the page (findings, "Pagination").
-      const above = kind === "continued";
-      const cueRows = above ? 0 : cue.lines.length;
+      // A repeated cue normally fits above the body. Reserve body rows
+      // for any extra lines rather than drawing into the page number.
+      const above = kind === "continued" ? Math.min(CUE_ROWS_ABOVE, cue.lines.length) : 0;
+      const cueRows = cue.lines.length - above;
       const gap = this.gap(cue.spaceBefore);
       const placeCue = () => {
-        if (above) this.putAbove(cue.lines, speech.cue);
-        else this.put(cue.lines, speech.cue, kind, gap);
+        this.row -= above;
+        this.put(cue.lines, speech.cue, kind, gap);
       };
       const itemLayouts = items.map((piece) => this.layout(piece));
       const height = itemLayouts.reduce((sum, layout) => sum + layout.lines.length, 0);
-      const trailing = this.trailing(next, cueRows + height);
-      if (gap + cueRows + height + trailing <= this.room) {
+      const total = cueRows + height;
+      const trailing = this.trailing(next, total);
+      if (gap + total + trailing <= this.room) {
         placeCue();
         items.forEach((piece, j) => {
           this.put((itemLayouts[j] as Layout).lines, piece.index, "element");
@@ -485,13 +519,12 @@ class Pager {
       }
       const fits = (cut: SpeechCut) => gap + cueRows + cut.height <= this.room;
       let cut = speechCuts(this.layouts, items, false).filter(fits).at(-1);
+      if (!cut && total > this.perPage && this.mayCutAtLine()) {
+        cut = speechCuts(this.layouts, items, true).filter(fits).at(-1);
+      }
       if (!cut && this.row > 0) {
         this.newPage();
         continue;
-      }
-      // Taller than a page: split dialogue at a line if no sentence end fits.
-      if (!cut && gap + cueRows + height > this.room) {
-        cut = speechCuts(this.layouts, items, true).filter(fits).at(-1);
       }
       if (!cut) {
         placeCue();
@@ -512,13 +545,6 @@ class Pager {
       items = cut.remainder;
       kind = "continued";
     }
-  }
-
-  /** Puts lines on the rows above the page's first, without taking any of its lines. */
-  private putAbove(lines: readonly Line[], element: number): void {
-    lines.forEach((line, k) => {
-      this.lines.push({ ...line, kind: "continued", element, row: k - lines.length });
-    });
   }
 
   /** A dual dialogue block: two speeches side by side, kept together, before block `next`. */
@@ -604,6 +630,10 @@ class Pager {
       const { piece } = block;
       const layout = this.layout(piece);
       const whole = layout.lines.length;
+      if (whole > this.perPage) {
+        const cut = cuts(this.layouts, piece, true)[0];
+        if (cut) return layout.spaceBefore + cut.first;
+      }
       if (keeps && this.keepsWith(piece, i + 1)) {
         return layout.spaceBefore + whole + this.kept(piece, whole, i + 1);
       }
@@ -619,7 +649,11 @@ class Pager {
         (sum, piece) => sum + this.layout(piece).lines.length,
         0,
       );
-      const cut = speechCuts(this.layouts, block.speech.items, false)[0];
+      const cut = speechCuts(
+        this.layouts,
+        block.speech.items,
+        cue.lines.length + whole > this.perPage,
+      )[0];
       return (
         cue.spaceBefore +
         cue.lines.length +

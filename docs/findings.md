@@ -203,7 +203,9 @@ read 2026-11-28.
 
 - A page holds 54 lines (rows 0 to 53). `(MORE)` sits on the line below the
   speech's last, which may be a 55th; the repeated cue `NAME (CONT’D)` sits
-  on the line above the next page's first. Neither counts against the 54.
+  on the line above the next page's first. Neither counts against the 54
+  in the calibration scripts. Tir fits a longer repeated cue below the
+  page number, counting extra lines against the body.
   Scene `CONTINUED:` markers, when on, also sit above the first line (two
   rows up) and below the last.
 - A split leaves at least two lines on each page, falls at a sentence end
@@ -218,6 +220,8 @@ read 2026-11-28.
   before it, dual dialogue included, moves on with it. Where a run of
   headings or transitions would fill more than a page with what is before
   it, no page holds it better, so Tir keeps only the next one's start.
+  If a piece is too tall for a fresh page, Tir can split it across a
+  wrapped line rather than strand a heading or shot while moving it.
 - Not yet known: Final Draft's rule for automatic `(CONT'D)` (the scripts'
   own settings vary, and some show none), and how it splits dual dialogue
   (no block in the corpus crosses a page; Tir keeps one whole).
@@ -241,6 +245,8 @@ read 2026-11-28.
   column's left and holds 29 characters; each cue is centred in its column
   (an automatic `(CONT'D)` is added after centring); parentheticals start a
   quarter inch in (1.75 and 4.875 in) and hold about 23.
+  Tir lets the automatic suffix use the gutter, but wraps the suffix
+  onto its own row if it would enter the other column.
 - Evidence: dual rows in Babygirl, After the Hunt, Queer, Heretic and The
   Fire Inside: left cues of 3 to 15 letters centre at 211.5 pt and right
   ones at 436 pt; dialogue runs start at 108 and 332 to 333 pt, and no
@@ -729,9 +735,10 @@ Observed with git 2.56.0 on the desktop, in temporary directories with
 
 How Tir tells whether a repository is public with no stored token
 (architecture, "Backup"): it asks GitHub's REST API with no login at all,
-`GET https://api.github.com/repos/OWNER/NAME`. Not observed against GitHub
-itself, since no test or trial reaches it; the user's check (task 6.5)
-connects a private repository for real.
+`GET https://api.github.com/repos/OWNER/NAME`. On 2026-11-29 a separately
+authorized, anonymous read of `/repos/git/git` returned HTTP 200,
+`"private": false` and `"visibility": "public"`. Tir's refusal was
+observed separately with a local bare repository ([7.3i6](plan.md#task-7-3i6)).
 
 - With no login, the API answers a public repository with the repository,
   whose `private` is `false`, and a private one with `404 Not Found`, "to
@@ -751,8 +758,8 @@ connects a private repository for real.
   ("Unauthenticated clone of a public repo intermittently returns 401",
   opened 2026-09-02, with GitHub's answer of 2026-09-03), read 2026-11-27.
 - The `soup3` crate (0.5.0), WebKitGTK's HTTP library and already in the
-  build through it, makes the request; its library is named `soup`. It is
-  never called in tests or trials: in a sandbox git reading
+  build through it, makes the request; its library is named `soup`. No
+  test or app trial calls the live endpoint: in a sandbox git reading
   `gitconfig-anonymous` answers instead. Evidence: `Cargo.lock` (`soup3`
   under `webkit2gtk` and `wry`) and the crate's sources, 2026-11-27.
 

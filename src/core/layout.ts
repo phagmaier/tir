@@ -137,9 +137,14 @@ function wrap(paragraph: string, firstOfElement: boolean, fmt: ElementFormat): [
     for (let p = i + width + 1; p > i; p--) {
       const fits = p <= i + width || char(p - 1) === "-";
       if (fits && isSpace(p)) {
-        end = p;
-        while (end > i && isSpace(end - 1)) end--;
-        next = p;
+        let before = p;
+        while (before > i && isSpace(before - 1)) before--;
+        // Leading space is not a line to wrap to. Fill the line with the
+        // start of the word instead, keeping the typed indent.
+        if (before > i) {
+          end = before;
+          next = p;
+        }
         break;
       }
       if (p - 1 > i && hyphenBreak(p - 1)) {

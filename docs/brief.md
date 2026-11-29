@@ -81,6 +81,8 @@ V1.
 - Index cards and outlines.
 - Reports and statistics.
 - Automatic fixes for formatting-check findings.
+- Right-to-left and other shaped text in PDF export. Tir keeps the
+  [existing PDF coverage and refusal](#pdf-export).
 
 The user has said the V1 list above is everything they need.
 

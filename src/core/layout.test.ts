@@ -177,6 +177,14 @@ describe("edge cases", () => {
     ]);
   });
 
+  it("fills a line with the start of an overwide word after a typed indent", () => {
+    const layout = layoutElement(el("action", `  ${"x".repeat(70)}`));
+    expect(layout.lines.map(({ start, end, text }) => [start, end, text])).toEqual([
+      [0, 61, `  ${"x".repeat(59)}`],
+      [61, 72, "x".repeat(11)],
+    ]);
+  });
+
   it("counts an accented letter as one character, composed or not", () => {
     const composed = "é".repeat(60);
     const decomposed = "e\u0301".repeat(60);

@@ -9,33 +9,10 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3g5](#task-7-3g5)'s assessment is done. The Hebrew and shaping
-  work remain open; the PDF contract is unchanged. [7.3g6](#task-7-3g6)
-  is done, as are [7.3g7](#task-7-3g7) (atomic export on VFAT),
-  [7.3h1](#task-7-3h1) (Fountain copy recovery),
-  [7.3h3](#task-7-3h3) (project operation recovery),
-  [7.3h2](#task-7-3h2) (case-only renames),
-  [7.3h4](#task-7-3h4) (damaged versus unrelated projects),
-  [7.3h5](#task-7-3h5) (one writer per library) and
-  [7.3h6](#task-7-3h6) (external replacement) and [7.3i1](#task-7-3i1)
-  (draft dates after clone or pull) and [7.3i2](#task-7-3i2) (shutdown
-  behind an active backup) and [7.3i3](#task-7-3i3) (local Git
-  configuration), [7.3i4](#task-7-3i4) (deletion warnings) and
-  [7.3i5](#task-7-3i5) (recovery workflow) are done. The script model
-  [7.3r1](#task-7-3r1), editor [7.3r2](#task-7-3r2), interchange
-  [7.3r3](#task-7-3r3), library [7.3r4](#task-7-3r4) and backup
-  [7.3r5](#task-7-3r5) and native boundary [7.3r6](#task-7-3r6)
-  reviews are done; [7.3i6](#task-7-3i6) stays verification pending. The
-  user wants the [gap follow-ups](#v1-gap-follow-ups) addressed where
-  feasible, one task at a time, and
-  [focused code reviews](#focused-code-reviews) by subsystem. This is not
-  approval to defer the remaining gaps.
-- The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
-  is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
-  done, and [7.3c](#task-7-3c)'s local work is done.
-- The two [Final Draft checks](#final-draft-evidence) still need access to
-  Final Draft. Their existing V1 deferral stands. The
-  [user writing check](#task-7-4) remains gated on [7.3](#task-7-3).
+- [7.3](#task-7-3) is done. The [user writing check](#task-7-4) is
+  ready. The user kept the current [PDF scope](brief.md#pdf-export)
+  for V1; that and the [Final Draft deferrals](#final-draft-evidence)
+  are recorded under [Known gaps](#known-gaps).
 
 ## How to work this plan
 
@@ -91,8 +68,7 @@ V1 is done when [7.4](#task-7-4) passes.
 
 <a id="task-7-3"></a>
 
-- [ ] 7.3 — Review: V1
-  - Status: verification pending (gap follow-ups and focused code reviews)
+- [x] 7.3 — Review: V1
   - Depends on: [7.2](history.md#task-7-2), 7.3b, 7.3d, 7.3e, the
     [gap follow-ups](#v1-gap-follow-ups), and the
     [focused code reviews](#focused-code-reviews). None of that work
@@ -215,6 +191,22 @@ V1 is done when [7.4](#task-7-4) passes.
     checks. `mise run check` passed (Biome, both TypeScript checks, 791
     Vitest tests, rustfmt, clippy, 100 Rust tests). No new findings to
     fix. At that pass, 7.3 stayed open for the user's deferral decision.
+  - Evidence (2026-11-29, `e77c7cc` plus working-tree fixes): the adopted
+    review method checked the four remaining [7.3r1](#task-7-3r1)
+    findings against the page rules and the hand-worked regression cases.
+    Overlong action and speech can start with their heading at a wrapped
+    line; an overwide word after a typed indent fills its first row;
+    long repeated cues stay below the page number and use body rows when
+    necessary; a dual cue's automatic (CONT'D) wraps before entering the
+    other column. Isolated native WebKitGTK at 100% and PDF.js readback
+    agreed on the action, indent, repeated cue and dual cue in one
+    original five-page draft. These were Tir checks, not Final Draft
+    parity. No capability, file access or backup behavior changed.
+    [7.3i6](#task-7-3i6) records the live metadata read and separate
+    local refusal. The user's PDF scope decision is under Known gaps.
+    Final `mise run check` passed: Biome, both TypeScript checks,
+    879 Vitest tests, rustfmt, clippy and 149 Rust tests. The
+    case-insensitive-volume Rust test was ignored in this run.
 
 <a id="task-7-3a"></a>
 
@@ -771,7 +763,7 @@ mark a documented limit as fixed.
 <a id="task-7-3g5a"></a>
 
 - [ ] 7.3g5a — Support an approved right-to-left text scope
-  - Status: blocked (no right-to-left scope or font approved)
+  - Status: deferred until after V1 by the user (2026-11-29).
   - Done when: the editor and PDF agree on line placement for the
     approved scope, including mixed numbers and punctuation across a
     wrap, the caret follows visual positions without changing logical
@@ -781,7 +773,7 @@ mark a documented limit as fixed.
 <a id="task-7-3g5b"></a>
 
 - [ ] 7.3g5b — Support an approved shaped text scope
-  - Status: blocked (no shaped text scope or fonts approved)
+  - Status: deferred until after V1 by the user (2026-11-29).
   - Done when: the engine uses the approved text's shaped clusters and
     advances to choose breaks; the editor caret and PDF placements
     follow that plan, and PDF extraction keeps the draft's text. Verify
@@ -1104,13 +1096,20 @@ mark a documented limit as fixed.
 
 <a id="task-7-3i6"></a>
 
-- [ ] 7.3i6 — Verify the public-repository check against GitHub
-  - Status: verification pending (no permitted live observation recorded)
+- [x] 7.3i6 — Verify the public-repository check against GitHub
   - Done when: a separately authorized, read-only user observation
     establishes the result from GitHub's unauthenticated public-repository
     endpoint and that Tir refuses the public destination, without pushing
     or using a real library, settings or credentials. Automated tests and
     agent trials stay local; sample responses are not live evidence.
+  - Evidence (2026-11-29): the authorized, unauthenticated metadata
+    read of `api.github.com/repos/git/git` returned HTTP 200,
+    `private: false`, `visibility: public`. In an isolated native trial
+    with that address mapped to a local bare repository readable by
+    both Git configurations, Check and connect warned “This repository
+    is public”, left the status Not backed up, set no origin and left
+    the bare repository without refs. No live Git transport, real
+    library, settings or credentials were used.
 
 ### Focused code reviews
 
@@ -1185,10 +1184,9 @@ on the deferred Final Draft checks.
     874 Vitest tests, rustfmt, clippy, 137 Rust tests, 1 ignored).
     Paginating the 120-page feature script took 5.7 ms median (5.6 ms at
     `bdcee68`); 2,000 headings in a row took 9.5 ms.
-  - Not changed: see the pagination edge cases under
-    [Known gaps](#known-gaps). The reviews found the title page's
-    placement, both papers' metrics and the overflow refusals at their
-    limits sound.
+  - The four remaining pagination findings were fixed in the
+    [final V1 review](#task-7-3). The title page's placement, both papers'
+    metrics and the overflow refusals were sound at the tested limits.
 
 <a id="task-7-3r2"></a>
 
@@ -1392,8 +1390,8 @@ on the deferred Final Draft checks.
     empty for unrelated histories, or when GitHub moves between Tir's
     fetch and push, until Resume. Untested: the installed path's Git
     (`Git::system()`), Git Credential Manager (it may need settings Tir
-    does not pass), GitHub's API itself ([7.3i6](#task-7-3i6) stays
-    pending) and cancelling a slow name lookup.
+    does not pass), the live API at the time of this review (see the
+    later [7.3i6](#task-7-3i6) observation) and cancelling a slow name lookup.
   - Verification: `mise run check` passed (Biome, both TypeScript checks,
     874 Vitest tests, rustfmt, clippy, 149 Rust tests, 1 ignored).
 
@@ -1438,7 +1436,7 @@ on the deferred Final Draft checks.
 <a id="task-7-4"></a>
 
 - [ ] 7.4 — User check: V1
-  - Status: blocked on 7.3.
+  - Status: ready for the user's writing session.
   - Depends on: 7.3
   - Check: the user installs Tir, starts it from the launcher, and writes
     in it for a session.
@@ -1477,15 +1475,8 @@ reason and the user's decision. This is not a list of completed work.
 - **PDF export still refuses right-to-left and otherwise unsupported shaped
   text.** [7.3g5a](#task-7-3g5a) and [7.3g5b](#task-7-3g5b) remain open;
   the [trial](findings.md#mixed-direction-text) explains why adding a
-  fallback font is insufficient. No new V1 exception was approved.
+  fallback font is insufficient. The user kept the existing PDF scope
+  and explicitly deferred both extensions beyond V1 (2026-11-29).
 - **In-app browsing and restoration of backup history remain outside V1.**
   [7.3i5](#task-7-3i5) covers a verified recovery procedure without
   changing the [V1 scope](brief.md#not-in-v1).
-- **Pagination edge cases left by [7.3r1](#task-7-3r1).** A heading can
-  still end a page before an element taller than a page with no sentence
-  end; spaces before a word longer than a line give an empty first line;
-  a repeated cue of three or more lines reaches the page number's row;
-  and a dual left cue of 16 to 19 letters with an automatic (CONT'D) can
-  meet a right cue of 26 or more on their row. The editor and PDF agree
-  on each, and no screenplay is likely to hold them. No V1 exception was
-  approved.

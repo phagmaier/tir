@@ -139,6 +139,25 @@ describe("scene headings and shots stay with what follows", () => {
     ]);
   });
 
+  it.each(["action", "speech"] as const)("starts an overlong %s on the heading's page", (kind) => {
+    // Four rows: heading, gap, then either two action lines (12 words each)
+    // or a cue and one line of dialogue (seven words). Neither has punctuation.
+    const actionLine = Array(12).fill("abcd").join(" ");
+    const dialogueLine = Array(7).fill("abcd").join(" ");
+    const after =
+      kind === "action"
+        ? [el("action", `${`${actionLine} `.repeat(4)}abcd`)]
+        : [el("character", "MAYA"), el("dialogue", Array(4).fill(dialogueLine).join(" "))];
+    const script = [el("action", "Rain."), el("sceneHeading", "INT. LAMP ROOM"), ...after];
+    const pages = rows(paginate(script, { linesPerPage: 4 }));
+    expect(pages[0]).toEqual(["0 Rain."]);
+    expect(pages[1]).toEqual(
+      kind === "action"
+        ? ["0 INT. LAMP ROOM", `2 ${actionLine}`, `3 ${actionLine}`]
+        : ["0 INT. LAMP ROOM", "2 MAYA", `3 ${dialogueLine}`, "4 (MORE) <more>"],
+    );
+  });
+
   it("does not give each heading of a run longer than a page a page of its own", () => {
     // Thirty headings, three rows apart, then "Two.". From heading 13 the
     // rest takes rows 0 to 53, a page, so it moves on whole; the twelve
@@ -375,6 +394,29 @@ describe("a speech split across pages", () => {
     ]);
   });
 
+  it("keeps a three-line repeated cue below the page number and counts its body row", () => {
+    const first = "THE HARBOUR MASTER OF THE OLD TOWN";
+    const second = "AND CAPTAIN OF THE COASTAL WATCH";
+    const third = "WHO LIVES ABOVE THE WHARF";
+    const words = Array(7).fill("abcd").join(" ");
+    const script = [
+      el("character", `${first}\n${second}\n${third}`),
+      el("dialogue", Array(7).fill(words).join(" ")),
+    ];
+    const pages = rows(paginate(script, { linesPerPage: 5 }));
+    expect(pages[1]).toEqual([
+      `-2 ${first} <continued>`,
+      `-1 ${second} <continued>`,
+      `0 ${third} (CONT’D) <continued>`,
+      `1 ${words}`,
+      `2 ${words}`,
+      `3 ${words}`,
+      `4 ${words}`,
+      "5 (MORE) <more>",
+    ]);
+    expect(pages[2]?.at(-1)).toBe(`1 ${words}`);
+  });
+
   it("moves whole when its dialogue has no sentence end to split at", () => {
     // "I waited all night by the harbour" (33), "wall and you never came and the"
     // (31), "lamp went out at dawn" (21): no room for all three after "Rain.".
@@ -535,6 +577,30 @@ describe("dual dialogue", () => {
       x: 2.7375,
       column: "left",
     });
+  });
+
+  it("wraps an automatic (CONT'D) before it enters the other column", () => {
+    const left = "THE NIGHT WATCHMAN";
+    const right = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const script = [
+      el("character", left),
+      el("dialogue", "Hello?"),
+      el("action", "He waits."),
+      el("character", left),
+      el("dialogue", "Left."),
+      el("character", right, { dual: true }),
+      el("dialogue", "Right."),
+    ];
+    // The 18-cell name starts at 2.0375 in. Adding nine cells would end
+    // at 4.7375, inside the right column (which starts at 4.625 in).
+    const lines = paginate(script)[0]?.lines.filter((line) => line.column);
+    expect(lines?.map(({ row, x, text, start, end }) => [row, x, text, start, end])).toEqual([
+      [5, 2.0375, left, 0, 18],
+      [5, 4.7625, right, 0, 26],
+      [6, 2.5375, "(CONT’D)", 18, 18],
+      [6, 4.625, "Right.", 0, 6],
+      [7, 1.5, "Left.", 0, 5],
+    ]);
   });
 });
 
