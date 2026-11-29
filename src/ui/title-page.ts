@@ -90,16 +90,18 @@ export class TitlePageView {
       if (root.hidden) this.open();
       else back();
     });
-    // Draft menus and Projects get Esc first on the window. Desk's Esc for
-    // focus mode is registered after this listener on the document.
+    // A bar's Escape returns to the title page through Desk. Only Escape
+    // from the title page itself (or blank window space) closes it.
     document.addEventListener(
       "keydown",
       (event) => {
+        const { target } = event;
         if (
           root.hidden ||
           this.form.closest("[inert]") ||
           event.isComposing ||
-          event.key !== "Escape"
+          event.key !== "Escape" ||
+          (target !== document.body && (!(target instanceof Node) || !root.contains(target)))
         ) {
           return;
         }

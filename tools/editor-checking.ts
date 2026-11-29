@@ -5,11 +5,21 @@ import { writeDraft } from "../src/core/draft-file.ts";
 import { newTitlePage } from "../src/core/model.ts";
 import { newProject, writeProject } from "../src/core/project-file.ts";
 import { DEFAULT_SETTINGS, writeSettings } from "../src/core/settings.ts";
-import { Page, sendKey, sleep, trialWindows, typeText } from "./inspector.ts";
+import { Page, sendKey, sleep, trialWindows, type Window } from "./inspector.ts";
 
 const PREFIX = "tir-checking-";
 const SECOND_MATCH = "The bell falls silent.";
 const LAST_ACTION = "She opens the door.";
+
+// These fixtures use ASCII; send each key to the verified trial address,
+// rather than sending text to whichever window has desktop focus.
+async function typeFixture(window: Window, text: string): Promise<void> {
+  for (const char of text) {
+    const lower = char.toLowerCase();
+    const key = char === " " ? "space" : char === "." ? "period" : lower;
+    await sendKey(window, key, char === lower ? "" : "SHIFT");
+  }
+}
 
 async function prepare(): Promise<string> {
   const trial = await mkdtemp(join(tmpdir(), PREFIX));
@@ -83,7 +93,7 @@ async function check(trial: string): Promise<void> {
       "the focused Find field",
       `document.activeElement?.matches('input[aria-label="Find"]')`,
     );
-    await typeText(window, "bell");
+    await typeFixture(window, "bell");
     await until(
       page,
       "two rendered matches with the first current, without pressing Enter",
@@ -120,7 +130,28 @@ async function check(trial: string): Promise<void> {
       `document.querySelector('.find-bar')?.hidden && ${FOCUSED} &&
        getSelection()?.toString() === 'bell' && ${PARAGRAPH} === ${JSON.stringify(SECOND_MATCH)}`,
     );
-    console.log("Find: second match scrolled into view; Escape retained the selection.");
+
+    await sendKey(window, "f", "CTRL");
+    await until(
+      page,
+      "Find reopened",
+      `document.activeElement?.matches('input[aria-label="Find"]')`,
+    );
+    await sendKey(window, "F6");
+    await sendKey(window, "F6");
+    await until(
+      page,
+      "F6 returning to the selected match while Find remains open",
+      `!document.querySelector('.find-bar')?.hidden && ${FOCUSED} && getSelection()?.toString() === 'bell'`,
+    );
+    await sendKey(window, "Escape");
+    await until(
+      page,
+      "Escape closing Find from the script without disturbing the selection",
+      `document.querySelector('.find-bar')?.hidden && ${FOCUSED} &&
+       getSelection()?.toString() === 'bell' && ${PARAGRAPH} === ${JSON.stringify(SECOND_MATCH)}`,
+    );
+    console.log("Find: the second match scrolled into view; Escape retained it from either pane.");
 
     await sendKey(window, "F8");
     await until(
@@ -138,7 +169,7 @@ async function check(trial: string): Promise<void> {
       "the caret in the last action",
       `${FOCUSED} && ${PARAGRAPH} === ${JSON.stringify(LAST_ACTION)}`,
     );
-    await typeText(window, " She sees teh train.");
+    await typeFixture(window, " She sees teh train.");
     // F7 can flush a pending check. Wait for the newly typed squiggle first
     // so a broken post-edit schedule cannot pass just because F7 works.
     await until(

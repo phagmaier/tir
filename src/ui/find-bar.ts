@@ -16,6 +16,7 @@
 import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
+import { popupOf } from "./autocomplete.ts";
 import {
   findNext,
   findPrevious,
@@ -25,6 +26,7 @@ import {
   selectedText,
   setFindQuery,
 } from "./find.ts";
+import { spellingMenu } from "./spelling.ts";
 import { undoKeys } from "./undo.ts";
 
 // Prototype piece 5's icons, on a 16-unit grid.
@@ -177,10 +179,18 @@ export function findBar(parent: HTMLElement, toast: (text: string) => void): Plu
     run(setFindQuery(null));
     editor?.focus();
   };
-  // Desk listens on the document in capture; Esc belongs to the bar first.
+  // Desk captures keys on the document. Close Find before leaving focus
+  // mode, but let suggestions in the script handle their own Escape first.
   const onEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.isComposing) return;
-    if (!(event.target instanceof Node) || !bar.contains(event.target)) return;
+    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+    const { target } = event;
+    if (!(target instanceof Node)) return;
+    if (
+      !bar.contains(target) &&
+      (!editor?.dom.contains(target) || popupOf(editor.state) || spellingMenu(editor.state))
+    ) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     shut();

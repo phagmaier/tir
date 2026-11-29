@@ -63,6 +63,10 @@ export function sceneSidebar(
         row.button.title = scene.heading;
       }
       if (was?.page !== scene.page) row.page.data = String(scene.page);
+      if (was?.heading !== scene.heading || was?.page !== scene.page) {
+        const heading = scene.heading ? `: ${scene.heading}` : "";
+        row.button.setAttribute("aria-label", `Scene ${i + 1}${heading}, page ${scene.page}`);
+      }
     });
     shown = scenes;
   };

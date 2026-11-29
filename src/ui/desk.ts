@@ -286,7 +286,11 @@ export class Desk {
       this.paper.innerHTML = `${svg(icon, 14)}<span>${name}</span>`;
     }
     if (next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed) {
-      if (next.focus && was && !was.focus) this.onEnterFocus();
+      if (next.focus && was && !was.focus) {
+        this.onEnterFocus();
+        const active = document.activeElement;
+        if (topbar.contains(active) || sidebar.contains(active)) this.focusScript();
+      }
       // The bars' space comes and goes above the script and beside it. The
       // page centres in the space left, and the script stays where it was
       // in the window, as far as the document's top allows.

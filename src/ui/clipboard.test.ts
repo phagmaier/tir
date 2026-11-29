@@ -3,7 +3,7 @@
  * results worked from the brief's rules by hand. In element text, "|" is
  * the caret, and "{" and "}" the ends of a selection.
  */
-import { AllSelection, type EditorState } from "prosemirror-state";
+import { AllSelection, type EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -366,6 +366,16 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     expect(show(typed)).toEqual([cue("JO|RA"), dialogue("Hi.")]);
     expect(show(undo(typed))).toEqual(script);
   });
+
+  test.each([
+    [cue("{MARA"), dialogue("Go.}"), action("Rain.")],
+    [cue("{MARA"), dialogue("Go."), action("}Rain.")],
+    [action("Rain."), cue("{MARA"), dialogue("Go.}")],
+  ])("groups a whole-element deletion with immediate typing", (...script) => {
+    const deleted = press(stateOf(script), "Backspace").state;
+    const edited = type(deleted, "x");
+    expect(show(press(edited, "Ctrl-z").state)).toEqual(script);
+  });
 });
 
 describe("the three paths", () => {
@@ -437,13 +447,14 @@ describe("the three paths", () => {
 });
 
 test("a middle release pastes PRIMARY without stealing a later keyboard paste", () => {
-  const script = [action("Before| after.")];
+  const script = [action("Be{fore} after.")];
   let state = stateOf(script);
   const view = {
     editable: true,
     get state() {
       return state;
     },
+    posAtDOM: (_node: unknown, offset: number) => offset + 1,
     dispatch(tr: Parameters<typeof apply>[1]) {
       state = apply(state, tr);
     },
@@ -464,10 +475,11 @@ test("a middle release pastes PRIMARY without stealing a later keyboard paste", 
     const native = Object.assign(new Event("beforeinput", { cancelable: true }), {
       inputType: "insertFromPaste",
       dataTransfer: { getData: (type: string) => (type === "text/plain" ? "Primary." : "") },
+      getTargetRanges: () => [{ startOffset: 4, endOffset: 4 }],
     }) as unknown as InputEvent;
     handlers?.beforeinput?.call(clipboard, view, native);
     expect(native.defaultPrevented).toBe(true);
-    expect(show(state)).toEqual([action("BeforePrimary.| after.")]);
+    expect(show(state)).toEqual([action("BefoPrimary.|re after.")]);
     state = press(state, "Ctrl-z").state;
     expect(show(state)).toEqual(script);
 
@@ -475,7 +487,7 @@ test("a middle release pastes PRIMARY without stealing a later keyboard paste", 
     mouseup();
     vi.runOnlyPendingTimers();
     handlers?.paste?.call(clipboard, view, pasteEvent());
-    expect(show(state)).toEqual([action("BeforeRegular.| after.")]);
+    expect(show(state)).toEqual([action("BeRegular.| after.")]);
   } finally {
     vi.useRealTimers();
   }
@@ -518,6 +530,9 @@ describe("dropping on a draft", () => {
       data,
       start: (copy = false) => dom.dispatchEvent(event("dragstart", copy)),
       cancel: () => dom.dispatchEvent(event("dragend")),
+      collapseToStart: () => {
+        state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, 1)));
+      },
       open: (next: EditorState) => {
         pluginView?.destroy?.();
         state = next;
@@ -541,6 +556,7 @@ describe("dropping on a draft", () => {
     const state = stateOf(script);
     const trial = dragTrial(state);
     trial.start();
+    trial.collapseToStart();
     const dropped = trial.drop(state.doc.content.size - 1);
     expect(show(dropped)).toEqual([
       action("The door shuts."),

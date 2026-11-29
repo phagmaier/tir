@@ -246,7 +246,13 @@ function placeElements(r: Reach, clipping: Clipping): Placed {
  * those at either end that stay as they were, so ProseMirror keeps their
  * paragraphs and the undo step covers only what changed.
  */
-function replaceElements(tr: Transaction, start: number, end: number, nodes: readonly Node[]) {
+function replaceElements(
+  tr: Transaction,
+  start: number,
+  end: number,
+  nodes: readonly Node[],
+  typingSide?: -1 | 1,
+) {
   const old = tr.doc.slice(start, end).content;
   let from = start;
   let to = end;
@@ -263,6 +269,15 @@ function replaceElements(tr: Transaction, start: number, end: number, nodes: rea
     if (!(nodes[nodes.length - 1 - kept] as Node).eq(node)) break;
     to -= node.nodeSize;
     kept++;
+  }
+  if (typingSide && same + kept === nodes.length && from < to) {
+    // A whole-element deletion ends just outside the next typing caret.
+    // Include and preserve that block's open edge so history sees the
+    // deletion and the following typing as adjacent.
+    const left = (typingSide === -1 && from > 0) || to === tr.doc.content.size;
+    const edge = left ? from - 1 : to;
+    tr.replace(left ? edge : from, left ? to : edge + 1, tr.doc.slice(edge, edge + 1));
+    return;
   }
   tr.replaceWith(from, to, nodes.slice(same, nodes.length - kept));
 }
@@ -289,14 +304,17 @@ function insertClipping(tr: Transaction, clipping: Clipping): boolean {
   return true;
 }
 
+function dispatchPaste(tr: Transaction, clipping: Clipping, dispatch: (tr: Transaction) => void) {
+  if (!insertClipping(tr, clipping)) return false;
+  dispatch(ownStep(tr.scrollIntoView().setMeta("uiEvent", "paste")));
+  return true;
+}
+
 /** Pastes `clipping` over the selection, as one undo step. */
 export function paste(clipping: Clipping): Command {
   return (state, dispatch) => {
     if (!dispatch) return clipping.elements.length > 0 && reach(state) !== null;
-    const tr = state.tr;
-    if (!insertClipping(tr, clipping)) return false;
-    dispatch(ownStep(tr.scrollIntoView().setMeta("uiEvent", "paste")));
-    return true;
+    return dispatchPaste(state.tr, clipping, dispatch);
   };
 }
 
@@ -312,7 +330,7 @@ function across(state: EditorState): Reach | null {
  * type; when both ends are covered in part, what is left of them joins, as
  * Backspace joins them. The caret goes where a paste puts the clipping back.
  */
-function removeAcross(tr: Transaction, r: Reach): void {
+function removeAcross(tr: Transaction, r: Reach, joinTyping = false): void {
   const { before, after } = remainders(r);
   let nodes = [before, after].filter((node): node is Node => node !== null);
   // A clipping that ends inside the last element but covers none of the
@@ -329,7 +347,7 @@ function removeAcross(tr: Transaction, r: Reach): void {
     // A script always has an element: an empty one of the first's type.
     nodes = [r.first.type.create({ type: r.first.attrs.type })];
   }
-  replaceElements(tr, r.start, r.end, nodes);
+  replaceElements(tr, r.start, r.end, nodes, joinTyping ? (before ? -1 : 1) : undefined);
   if (nodes.length === 0) caret = r.start;
   tr.setSelection(Selection.near(tr.doc.resolve(caret), 1));
 }
@@ -361,7 +379,7 @@ export const deleteAcross: Command = (state, dispatch) => {
   if (!r) return false;
   if (dispatch) {
     const tr = state.tr;
-    removeAcross(tr, r);
+    removeAcross(tr, r, true);
     dispatch(tr.scrollIntoView());
   }
   return true;
@@ -552,9 +570,17 @@ export const clipboard = new Plugin({
           return false;
         const data = event.dataTransfer;
         if (!data) return false;
-        // This transfer comes from the selection WebKit is about to insert.
+        // The native insertion point can already have moved even when
+        // ProseMirror has not seen the selectionchange from the middle click.
+        const tr = view.state.tr;
+        const [range] = event.getTargetRanges();
+        if (range) {
+          const from = view.posAtDOM(range.startContainer, range.startOffset);
+          const to = view.posAtDOM(range.endContainer, range.endOffset);
+          tr.setSelection(TextSelection.between(tr.doc.resolve(from), tr.doc.resolve(to)));
+        }
         event.preventDefault();
-        paste(clippingFromFountain(data.getData("text/plain")))(view.state, view.dispatch);
+        dispatchPaste(tr, clippingFromFountain(data.getData("text/plain")), view.dispatch);
         return true;
       },
       drop(view, event) {
@@ -569,9 +595,15 @@ export const clipboard = new Plugin({
         const target = view.posAtCoords({ left: event.clientX, top: event.clientY });
         if (!target) return true;
         const clipping = drag?.clipping ?? clippingFromFountain(data.getData("text/plain"));
-        const tr = dropAt(state, target.pos, clipping, drag?.copy ? undefined : drag?.selection);
+        const source = drag?.copy ? undefined : drag?.selection;
+        const tr = dropAt(state, target.pos, clipping, source);
         if (tr) {
           view.focus();
+          // History bookmarks the selection before the transaction. WebKit
+          // can have collapsed it to the grab point during the drag.
+          if (source && !source.eq(view.state.selection)) {
+            view.dispatch(view.state.tr.setSelection(source));
+          }
           view.dispatch(tr);
         }
         return true;

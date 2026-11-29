@@ -359,10 +359,23 @@ export function spellCheck(
       return;
     }
     event.preventDefault();
-    const { view } = live;
-    // The word just typed may wait for its check: F7 goes to it once checked.
-    void live.checked().then(() => {
-      if (live?.view !== view || !view.editable || !canNavigate()) return;
+    const check = live;
+    const { view } = check;
+    const { doc, selection } = view.state;
+    const active = document.activeElement;
+    // The word just typed may wait for its check. Don't jump after the
+    // writer changes focus, the selection, or the draft.
+    void check.checked().then(() => {
+      if (
+        live !== check ||
+        document.activeElement !== active ||
+        view.state.doc !== doc ||
+        !view.state.selection.eq(selection) ||
+        !view.editable ||
+        !canNavigate()
+      ) {
+        return;
+      }
       const { held } = drawSquiggles(view.state, (node) => results.get(node), knownIn(view.state));
       const next = nextMisspelling(view.state, held);
       if (!next) {
@@ -371,7 +384,7 @@ export function spellCheck(
       }
       showScript();
       view.focus();
-      live.open(next.from, next.to);
+      check.open(next.from, next.to);
     });
   };
   window.addEventListener("keydown", onKey);
@@ -387,6 +400,7 @@ export function spellCheck(
             at && squigglesOf(view.state).find(({ from, to }) => from <= at.pos && at.pos <= to);
           if (!hit || live?.view !== view || !view.editable) return false;
           event.preventDefault();
+          view.focus();
           live.open(hit.from, hit.to);
           return true;
         },
@@ -396,6 +410,7 @@ export function spellCheck(
       let waiting = 0;
       let held = false;
       let destroyed = false;
+      let suggestion = 0;
       // Settles once every check sent so far has answered.
       let answered: Promise<unknown> = Promise.resolve();
       const menu = new MenuView(
@@ -438,8 +453,19 @@ export function spellCheck(
         status.textContent = message;
         announce(message);
       };
-      view.dom.addEventListener("focus", announceAtCaret);
-      view.dom.addEventListener("blur", clearAnnouncement);
+      const onFocus = () => {
+        // A jump focuses the script before moving the caret. Announcing
+        // synchronously here would speak the word the jump is leaving.
+        queueMicrotask(() => {
+          if (!destroyed) announceAtCaret();
+        });
+      };
+      const onBlur = () => {
+        suggestion++;
+        clearAnnouncement();
+      };
+      view.dom.addEventListener("focus", onFocus);
+      view.dom.addEventListener("blur", onBlur);
       announceAtCaret();
       const redraw = () => {
         if (destroyed) return;
@@ -485,6 +511,7 @@ export function spellCheck(
         waiting = window.setTimeout(refresh, ms);
       };
       const open = (from: number, to: number) => {
+        const request = ++suggestion;
         const { doc } = view.state;
         view.dispatch(
           view.state.tr.setSelection(TextSelection.create(doc, from, to)).scrollIntoView(),
@@ -492,9 +519,14 @@ export function spellCheck(
         checker.suggest(doc.textBetween(from, to), [...learnedWords(view.state)], writers).then(
           (options) => {
             const { selection } = view.state;
-            // Opened only on the word as it was asked about, still selected.
+            // Open only for the latest request, in the focused script
+            // and on the word as it was asked about, still selected.
             if (
               destroyed ||
+              request !== suggestion ||
+              !view.hasFocus() ||
+              !view.editable ||
+              !canNavigate() ||
               view.state.doc !== doc ||
               selection.from !== from ||
               selection.to !== to
@@ -528,8 +560,8 @@ export function spellCheck(
           destroyed = true;
           clearTimeout(waiting);
           menu.destroy(view);
-          view.dom.removeEventListener("focus", announceAtCaret);
-          view.dom.removeEventListener("blur", clearAnnouncement);
+          view.dom.removeEventListener("focus", onFocus);
+          view.dom.removeEventListener("blur", onBlur);
           status.remove();
           adders.delete(view);
           if (live?.view === view) live = null;
