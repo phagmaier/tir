@@ -5,11 +5,11 @@ import { jumpTo } from "./jump.ts";
 import { PITCH_PX, type Projection } from "./projection.ts";
 
 /**
- * The top bar's page position in `dom` (brief, "Page position"):
- * "Page N of M" follows the caret while editing and the view while scrolling;
- * where the bar is narrow it reads "N / M". Go to page (prototype piece 7,
- * A): Ctrl+G or a click turns N into a field; Enter puts the caret at the
- * start of the page typed and scrolls there, Esc goes back to the script.
+ * The status bar's page position (brief, "Page position"): "Page N of M"
+ * follows the caret while editing and the view while scrolling; where the
+ * bar is narrow it reads "N / M". Ctrl+G or a click turns N into a field;
+ * Enter puts the caret at the start of the page typed and scrolls there,
+ * Esc goes back to the script.
  */
 export function pagePosition(
   dom: HTMLElement,

@@ -1,4 +1,4 @@
-/** The draft picker and its actions (brief, "Drafts"; prototype pieces 1 and 5). */
+/** The draft picker and its actions (brief, "Projects" and "Terms"). */
 import { type Coverage, deletionNote } from "./backup.ts";
 import type { DraftAction } from "./drafts.ts";
 import type { Library } from "./library.ts";

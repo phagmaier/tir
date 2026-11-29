@@ -1,8 +1,8 @@
 /**
  * Reads Fountain 1.1 (fountain.io/syntax) into the model. What Tir does not
  * keep (notes, boneyard, sections, synopses, scene numbers and unknown title
- * page fields) is listed in `leftOut` for the import report (brief, "Import
- * report"), each with the element and place it sat at so the report can give
+ * page fields) is listed in `leftOut` for the import report (brief, "Projects"),
+ * each with the element and place it sat at so the report can give
  * its page. Tir's own type notes, `[[tir:shot]]`, set the type of the element
  * they open (see write.ts).
  *

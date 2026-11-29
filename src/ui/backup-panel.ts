@@ -1,8 +1,8 @@
 /**
- * The backup panel and the connect dialog (brief, "Saving and backup";
- * prototype piece 5). The top bar's indicator opens the panel, a popover
- * under it with backup's state and its actions: Back up now, Resume backup
- * while paused, and Connect a repository… or Change repository…, which
+ * The backup panel and the connect dialog (brief, "Saving and backup").
+ * The status bar's indicator opens the panel above it, with backup's
+ * state and its actions: Back up now, Resume backup while paused, and
+ * Connect a repository… or Change repository…, which
  * open the connect dialog. The dialog checks the address the writer pastes
  * with the Rust side (`connect_repository`) and connects it only when this
  * machine's git login reaches it, only a login can read it, and it holds

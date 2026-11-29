@@ -1,8 +1,7 @@
 /**
- * The scripts Tir opens with `?fixture=NAME` until it can open a draft
- * (task 1.9), for measuring and checking the editor (architecture,
- * "Measuring the editor"). All are original, written for Tir or its
- * prototype.
+ * Development scripts selected by `?fixture=NAME`, for measuring and
+ * checking the editor (architecture, "Measuring the editor"). All are
+ * original, written for Tir or its prototype.
  */
 import { everyFormat, featureScript } from "../core/fixtures/scripts.ts";
 import { type Element, type ElementType, newTitlePage, type Script } from "../core/model.ts";

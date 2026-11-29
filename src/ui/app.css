@@ -154,7 +154,7 @@ html {
   overscroll-behavior: none;
 }
 
-/* The sidebar collapsed from its toggle (prototype piece 8, A). */
+/* The top bar's toggle collapses the sidebar entirely. */
 body.sidebar-collapsed #sidebar {
   display: none;
 }
@@ -528,7 +528,7 @@ body.focus #canvas {
     display: inline;
   }
 }
-/* Go to page: "Page N of M" with N as a field (prototype piece 7, A). */
+/* Go to page: "Page N of M" with N as a field. */
 .status-right .pg.editing {
   color: var(--fg);
 }
@@ -1173,7 +1173,7 @@ html.title-page-shown .find-bar {
 .find-action:hover {
   background: var(--hover);
 }
-/* The draft menu (prototype pieces 1 and 5), including the inline fork form. */
+/* The draft menu, including the inline fork form. */
 .draft-menu {
   top: var(--draft-menu-top);
   width: min(300px, calc(100% - 16px));
@@ -1387,7 +1387,7 @@ html.title-page-shown .find-bar {
 .draft-dialog .field {
   margin-top: 14px;
 }
-/* The keyboard shortcuts sheet (prototype piece 9). */
+/* The keyboard shortcuts sheet. */
 .shortcuts {
   width: min(880px, calc(100vw - 40px));
   max-height: calc(100vh - 60px);
@@ -1769,8 +1769,8 @@ html.title-page-shown .find-bar {
 .script-editor .skipped {
   display: none;
 }
-/* Find's matches, coloured for each paper (prototype pieces 3 and 4), on
-   screen only. Backgrounds and a shadow move no line. */
+/* Find's matches, coloured for each paper. Backgrounds and a shadow
+   move no line. */
 .script-editor .find-hit {
   border-radius: 1px;
   background: var(--hit);
@@ -1784,8 +1784,7 @@ html.title-page-shown .find-bar {
   color: var(--hit-cur-fg);
   box-shadow: 0 0 0 1px var(--hit-ring);
 }
-/* The spelling squiggle (prototype pieces 1 and 3): an underline, so it moves no line.
-   White paper takes page.css's red, as look.css leaves it. */
+/* The spelling squiggle is an underline so it moves no line. */
 .script-editor .misspelled {
   text-decoration: underline wavy var(--spell, #d0342c);
   text-decoration-skip-ink: none;

@@ -55,7 +55,7 @@ function oneNameEdit(a: readonly string[], b: readonly string[]): boolean {
 /**
  * The brief's six formatting rules, in draft order. Nothing changes the model.
  * `writing` is the index of the element the writer is typing in, if any: while
- * empty it is the place being written, not a stray line (prototype piece 1).
+ * empty it is the place being written, not a stray line.
  */
 export function checkFormatting(elements: readonly Element[], writing = -1): Finding[] {
   // The one blank Action in a new draft is the starting place, not a stray line.

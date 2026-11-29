@@ -1,6 +1,6 @@
 /**
  * Where things sit in the paginated script, for finding one's way about it
- * (brief, "Scene sidebar" and "Scope", Page position): each scene with the
+ * (brief, "Scene sidebar" and "Page position"): each scene with the
  * page its heading starts on, the page holding any place in the text, and
  * where each page starts. All of it comes from the engine's pages, never
  * from the screen (architecture, design rule 1).

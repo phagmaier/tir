@@ -1,6 +1,6 @@
 /**
- * The top bar's indicator, at its right end (prototype piece 5): whether
- * the work is saved, then whether it is backed up to GitHub. The saved half
+ * The indicator shows whether work is saved, then whether it is backed up
+ * to GitHub. The saved half
  * reads "Saved" once the draft holds what is on screen, "Saving…" from the
  * first change until then, and "Not saved" when a save failed; its three
  * labels share one place, each hidden but the current one, so it keeps the

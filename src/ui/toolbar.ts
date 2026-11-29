@@ -26,7 +26,7 @@ export const ELEMENT_NAMES: Readonly<Record<ElementType, readonly [full: string,
     general: ["General", "General"],
   };
 
-// Prototype piece 9's icons, on a 16-unit grid.
+// Icons on a 16-unit grid.
 const ICONS = {
   chevron: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
   check: '<path d="m3.5 8.5 3 3 6-7"/>',
@@ -98,8 +98,8 @@ interface MenuItem {
 }
 
 /**
- * A group's fold button and its menu (prototype piece 9, A): where the top
- * bar is too narrow for the group's buttons, CSS shows this one button
+ * A group's fold button and its menu: where the top bar is too narrow for
+ * the group's buttons, CSS shows this one button
  * instead, and its menu lists them with their keys, ending with the
  * keyboard shortcuts. Opened by the mouse, the menu leaves focus in the
  * script; opened by a key, it takes focus, the arrows move round it, and

@@ -1,5 +1,5 @@
 /**
- * Spell check (brief, "Scope" and "Stack"): Tir's own checker on a Hunspell
+ * Spell check (brief, "Spell check"): Tir's own checker on a Hunspell
  * dictionary, SCOWL's US English (findings, "Spell check"). It reads the
  * parts of Hunspell's affix format that dictionary uses and refuses any
  * other, so a new dictionary cannot change what it accepts unnoticed.

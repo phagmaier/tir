@@ -1,6 +1,6 @@
 /**
- * The keyboard shortcuts sheet (prototype piece 9): every key Tir has, in
- * groups, opened by the top bar's keyboard button, the Element and Format
+ * The keyboard shortcuts sheet: every key Tir has, grouped and opened by
+ * the top bar's keyboard button, the Element and Format
  * menus, and Ctrl+/. The element and format keys come from the records the
  * keymap is built from, so the sheet names the keys that work. A modal
  * dialog: Esc, a click outside it or its close button closes it, and focus

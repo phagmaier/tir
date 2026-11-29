@@ -1,50 +1,9 @@
 <!doctype html>
 <!--
-  PROTOTYPE, throwaway. A more polished look (2026-11-29): the user finds
-  the finished app pleasant but "a little amateurish or unpolished" and
-  wants it cleaner, sleeker and more modern.
-
-  Round 1 compared three looks. The user: "Refined and Layered look the
-  best", no preference between them; B "Quiet" (nothing boxed, neutral
-  graphite, one typeface) was not chosen and is gone from this file (see
-  commit 2fdc7e7). Of the top bar: "the ugliest part and biggest problem.
-  Tons of negative space it looks scattered and messy and i dislike the
-  two buttons in the middle the element type and then the format."
-
-  Round 2, this file: two looks times three top bars.
-
-    ?look=A  Refined   Ink & Brass on one system of sizes; single-line
-                       scenes; the Night page on a darker desk
-    ?look=C  Layered   a near-black desk, raised panels, a clearer page
-                       (near piece 3's "Dusk"); two-line scenes
-
-    ?bar=1   Everything in the bar   as the brief has it: title, tools,
-                       then the page position, findings, saved state and
-                       window buttons
-    ?bar=2   Status below            page position, findings and saved
-                       state move to a strip along the bottom
-    ?bar=3   Title in the sidebar    the project and draft names head the
-                       sidebar; the bar is as wide as the page and holds
-                       only the tools; status in the strip
-
-  In every bar the tools sit centred over the page, so the empty space
-  matches the desk either side of the page. As the window narrows the bar
-  gives things up in this order: status words, the draft's name, button
-  padding, then the format buttons into a Format menu, then the element
-  buttons into a menu.
-
-  Chosen, 2026-11-29: look A with bar 2, which the file opens on. "I think
-  i prefer refined and i like bar 2 with the status below." The user also
-  took Centre and Page break out of the bar (their keys, Ctrl+E and
-  Ctrl+Enter, stay, and the shortcuts sheet lists them), and asked for
-  less room to move the page about: the desk's margin now shrinks to
-  16 px before the page scrolls sideways, and the space under the last
-  page is smaller. Look C and bars 1 and 3 stay for reference.
-
-  The page itself (Courier Prime, margins, breaks) is the same throughout.
-  The script, pagination, find and formats are simulated by script.js;
-  zoom and the draft menu do nothing. Focused visual comparison, not a
-  behaviour spec.
+  Visual reference for the writing window. Look A (Refined) and bar 2
+  (status below) are the approved defaults. Other variants and the
+  demo controls are not part of Tir. The script and its tools are
+  simulated; see ../brief.md for product behaviour.
 -->
 <html lang="en">
 <head>
@@ -273,8 +232,8 @@ body[data-theme="dark"] {
 
 /* ============ Prototype bar: deliberately not part of any design ============ */
 #proto { position: fixed; z-index: 1000; left: 50%; bottom: 44px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 999px; background: #0b0b0b; border: 1.5px solid #ffd60a; color: #ffd60a; font: 12px/1 ui-monospace, "DejaVu Sans Mono", monospace; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); white-space: nowrap; }
-#proto button, #proto a { padding: 6px 10px; border-radius: 999px; color: inherit; text-decoration: none; }
-#proto button:hover, #proto a:hover { background: rgba(255, 214, 10, 0.16); }
+#proto button { padding: 6px 10px; border-radius: 999px; color: inherit; }
+#proto button:hover { background: rgba(255, 214, 10, 0.16); }
 #proto button.on { background: #ffd60a; color: #0b0b0b; }
 #proto .tag { padding: 6px 10px; border-radius: 999px; background: #ffd60a; color: #0b0b0b; font-weight: 700; letter-spacing: 0.06em; }
 #proto .vl { min-width: 96px; text-align: center; }
@@ -307,8 +266,6 @@ body[data-theme="dark"] {
   <button data-p="theme" id="p-theme"></button>
   <button data-p="find" id="p-find">Find</button>
   <button data-p="keys" id="p-keys">Shortcuts</button>
-  <span class="dv"></span>
-  <a href="09-formats-and-keys.html" id="p-today">Today's look</a>
   <span class="w" id="p-w" title="This window's width"></span>
 </div>
 
@@ -576,7 +533,6 @@ function chrome() {
   $('#p-theme').textContent = S.theme === 'dark' ? 'Paper: dark' : 'Paper: white';
   $('#p-find').classList.toggle('on', S.find.open);
   $('#p-keys').classList.toggle('on', S.sheet);
-  $('#p-today').href = `09-formats-and-keys.html${S.theme === 'light' ? '?theme=light' : ''}`;
   const m = $('#menu');
   m.hidden = !S.menu;
   if (S.menu) {

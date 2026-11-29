@@ -1,10 +1,7 @@
 /**
- * The window's settings (brief, "Scope": Zoom, Focus mode, Dark and light
- * themes; "Scene sidebar"): the paper switch and the zoom control at the
- * status bar's left end (prototype piece 10), the sidebar's toggle at the
- * top bar's left end (piece 8, A), the top bar's last buttons for Find,
- * focus mode and the keyboard shortcuts (piece 9, A), and the keys for
- * zoom, focus mode and the shortcuts. A change shows at once and is saved.
+ * The window's settings (brief, "Look" and "Scene sidebar"). Paper and zoom
+ * sit in the status bar; the sidebar toggle, Find, focus mode and shortcuts
+ * are in the top bar. A settings change shows at once and is saved.
  * Also the keyboard's way round the window: F6 and Shift+F6 go between the
  * script, the top bar, the sidebar and the status bar, and Esc on a control
  * in any of the bars goes back to the script.
@@ -98,7 +95,7 @@ function reachable(dom: Element | null): dom is HTMLElement {
   );
 }
 
-// Icons from prototype pieces 5, 8 and 9, on a 16-unit grid.
+// Icons on a 16-unit grid.
 const ICONS = {
   moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',

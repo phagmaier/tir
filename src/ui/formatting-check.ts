@@ -32,7 +32,7 @@ function caretElement({ selection }: EditorState): number {
   return selection.empty ? selection.$head.index(0) : -1;
 }
 
-/** The count in the top bar and marks on the paper (prototype pieces 1 and 5). */
+/** The count in the status bar and marks on the paper. */
 export function formattingCheck(
   bar: HTMLElement,
   script: HTMLElement,
