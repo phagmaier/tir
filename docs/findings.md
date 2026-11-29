@@ -538,11 +538,25 @@ connects a private repository for real.
   touch mid-word cannot be written at all (bold "ab" with italic "bc" needs
   a run like `****`, which pairs differently). Spans over whole words always
   can. Evidence: seeded random round trips in
-  `src/core/fountain/inline.test.ts`, 2026-11-26.
+  `src/core/fountain/inline.test.ts`, 2026-11-26. A marker opens only
+  before a visible character and closes only after one, and a matched pair
+  discards openers between it, so where an underline crosses bold or
+  italic at a space, the underline cannot cover that space. Evidence: the
+  random round trip in `src/core/fountain/write.test.ts`, 2026-11-28.
 - A literal `/` before a `**` marker reads as the start of boneyard (`/*`),
   and `[` beside `[` as a note, so the writer escapes both and the reader
   skips escaped characters when it looks for them. Found by the random round
   trip in `src/core/fountain/write.test.ts`, 2026-11-26.
+- The spec's whitespace rules: "Tabs are converted to four spaces"; leading
+  tabs or spaces outside Action "will be ignored", and centred text keeps
+  none; a character cue is one line; only Action can be centred; and a
+  title page value cannot hold an empty line, since a blank line ends the
+  title page and further lines need three spaces or a tab before text. An
+  element keeps an empty line typed as two spaces; the spec shows one
+  between dialogue lines and says nothing of one ending an element, which
+  Tir reads as an empty last line. Evidence: fountain.io/syntax ("Action",
+  "Character", "Centered Text", "Title Page", "Line Breaks", "Indenting"),
+  read 2026-11-28.
 
 ## PDF libraries
 

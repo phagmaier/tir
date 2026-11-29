@@ -4,48 +4,83 @@
  * element, forced (`!`, `.`, `>`, `@`) where that is needed, and otherwise
  * with Tir's type note, `[[tir:shot]]`, which other Fountain apps hide as a
  * note. Fountain has no shot, general, or way to force dialogue, so those
- * need the note. Each choice is checked by reading the paragraph back.
+ * need the note. Each choice is checked by reading the paragraph back, and
+ * what it reads is the script as the file holds it (`writeFountainKept`).
  *
- * What a Fountain round trip does not keep: whitespace at the end of a line,
- * indentation outside action, tabs, an empty first or last line of an
- * element, a line break in a character cue, centring inside a speech, empty
- * lines inside title page fields, and some bold and italic spans that cross
- * mid-word (see inline.ts).
+ * An empty line anywhere in an element is a line of two spaces, and a
+ * parenthetical's line ending in ")" with more of it below ends in "\)".
+ * Some changes are too small to list: a tab, one cell in Tir, is written
+ * as the space it prints as (a Fountain tab is four spaces); whitespace
+ * ending a line is dropped; and a space's styles follow the words around
+ * it, so an underline may break or run on under it (inline.ts). What
+ * Fountain cannot hold, `losses.ts` lists for Export Fountain…: spaces
+ * starting a line outside action or in centred text; a cue's line breaks;
+ * the line breaks of a parenthetical under a cue that does not open with
+ * "(" or opens with an empty line (both written as spaces); centring in a
+ * speech; empty lines and spaces starting a title page line; and bold and
+ * italic crossing inside a word (inline.ts).
  */
 import { type Element, type ElementType, type Script, STYLES, type TitlePage } from "../model.ts";
 import { escapeText, type StyledText, writeInline } from "./inline.ts";
 import { readFountain } from "./read.ts";
-import { isLyric, isPageBreak, isSection, isSynopsis, marker, SCENE_NUMBER } from "./syntax.ts";
+import {
+  isLyric,
+  isPageBreak,
+  isSection,
+  isSynopsis,
+  marker,
+  parentheticalClose,
+  parentheticalOpen,
+  SCENE_NUMBER,
+} from "./syntax.ts";
 
 const SPEECH: readonly ElementType[] = ["parenthetical", "dialogue"];
 
 export function writeFountain(script: Script): string {
+  return writeFountainKept(script).fountain;
+}
+
+/** A Fountain file and the script it holds: what reading the file gives. */
+export interface WrittenFountain {
+  readonly fountain: string;
+  readonly kept: Script;
+}
+
+export function writeFountainKept(script: Script): WrittenFountain {
   const blocks: string[] = [];
   const titlePage = writeTitlePage(script.titlePage);
   if (titlePage) blocks.push(titlePage);
 
+  const kept: Element[] = [];
   const { elements } = script;
   let i = 0;
   while (i < elements.length) {
     const element = elements[i] as Element;
     if (element.pageBreakBefore) blocks.push("===");
     const first = blocks.length === 0;
+    let end = i + 1;
+    let written: Paragraph;
     if (element.type === "character") {
       // A cue and the parentheticals and dialogue under it form one paragraph.
-      let end = i + 1;
       while (end < elements.length) {
         const next = elements[end] as Element;
         if (!SPEECH.includes(next.type) || next.pageBreakBefore) break;
         end++;
       }
-      blocks.push(writeSpeech(elements.slice(i, end), first));
-      i = end;
+      written = writeSpeech(elements.slice(i, end), first);
     } else {
-      blocks.push(writeParagraph(element, first));
-      i++;
+      written = writeParagraph(element, first);
     }
+    blocks.push(written.text);
+    written.kept.forEach((read, k) => {
+      kept.push(k === 0 && element.pageBreakBefore ? { ...read, pageBreakBefore: true } : read);
+    });
+    i = end;
   }
-  return blocks.length > 0 ? `${blocks.join("\n\n")}\n` : "";
+  return {
+    fountain: blocks.length > 0 ? `${blocks.join("\n\n")}\n` : "",
+    kept: { titlePage: readFountain(titlePage).script.titlePage, elements: kept },
+  };
 }
 
 function writeTitlePage(page: TitlePage): string {
@@ -78,8 +113,14 @@ function writeTitlePage(page: TitlePage): string {
   return lines.join("\n");
 }
 
+/** A paragraph of Fountain and the elements it reads back as. */
+interface Paragraph {
+  readonly text: string;
+  readonly kept: readonly Element[];
+}
+
 /** Writes an element that is not part of a speech, in the plainest form that reads back. */
-function writeParagraph(element: Element, first: boolean): string {
+function writeParagraph(element: Element, first: boolean): Paragraph {
   const lines = elementLines(element);
   const [line, ...rest] = lines as [string, ...string[]];
   const heading = element.type === "sceneHeading" || element.type === "shot";
@@ -101,111 +142,170 @@ function writeParagraph(element: Element, first: boolean): string {
     if (element.type === "transition") candidates.push(join(forced(">")));
     candidates.push(noted(forced("!")));
   }
-  const expected = [withoutPageBreak(element)];
+  const last = candidates.at(-1) as string;
   return (
-    candidates.find((c) => readsBack(c, expected, { first, strict: true })) ??
-    candidates.find((c) => readsBack(c, expected, { first, strict: false })) ??
-    (candidates.at(-1) as string)
+    choose(candidates, [withoutPageBreak(element)], first, FITS) ?? {
+      text: last,
+      kept: readBack(last, first),
+    }
   );
 }
 
 /** Writes a cue and its speech as one paragraph, checking each element as it goes. */
-function writeSpeech(speech: readonly Element[], first: boolean): string {
+function writeSpeech(speech: readonly Element[], first: boolean): Paragraph {
   const [cue, ...rest] = speech as [Element, ...Element[]];
-  const expected = speech.map(withoutPageBreak);
+  const target = inSpeech(cue);
   // A caret ending the cue's own text would read as dual dialogue.
-  const ownCue = (elementLines(cue)[0] as string).replace(/\^$/, "\\^");
+  const ownCue = (elementLines(target)[0] as string).replace(/\^$/, "\\^");
   const cueLine = ownCue + (cue.dual ? " ^" : "");
   // A plain cue needs a line under it; a cue standing alone is forced.
   const more = rest.length > 0;
-  const cueForm =
-    more && readsBack(cueLine, expected.slice(0, 1), { first, strict: true, more })
-      ? cueLine
-      : `@${cueLine}`;
+  const cueRead = (form: string) => readBack(more ? `${form}\nX` : form, first).slice(0, 1);
+  const plain = more ? cueRead(cueLine) : [];
+  let paragraph: Paragraph = fits(plain, [target], "styles")
+    ? { text: cueLine, kept: plain }
+    : { text: `@${cueLine}`, kept: cueRead(`@${cueLine}`) };
 
-  const lines = [cueForm];
-  rest.forEach((element, k) => {
-    const [head, ...others] = elementLines(element) as [string, ...string[]];
-    const plain = [...lines, head, ...others].join("\n");
-    const noted = [...lines, `${head} ${marker(element.type)}`, ...others].join("\n");
-    const sofar = expected.slice(0, k + 2);
-    const chosen =
-      [plain, noted].find((c) => readsBack(c, sofar, { first, strict: true })) ??
-      [plain, noted].find((c) => readsBack(c, sofar, { first, strict: false })) ??
-      noted;
-    lines.splice(0, lines.length, ...chosen.split("\n"));
-  });
-  return lines.join("\n");
+  for (const element of rest) {
+    const sofar = paragraph;
+    const forms = (shown: Element) => {
+      const [head, ...others] = elementLines(shown) as [string, ...string[]];
+      return [
+        [sofar.text, head, ...others].join("\n"),
+        [sofar.text, `${head} ${marker(shown.type)}`, ...others].join("\n"),
+      ];
+    };
+    const target = inSpeech(element);
+    const expected = [...sofar.kept, target];
+    const best = choose(forms(target), expected, first, FITS);
+    if (best) {
+      paragraph = best;
+      continue;
+    }
+    // Failing that, its lines join into one, which a type note keeps apart.
+    const joined = forms({ ...target, text: target.text.replaceAll("\n", " ") });
+    const noted = joined[1] as string;
+    paragraph = choose(joined, expected, first, ["type"]) ?? {
+      text: noted,
+      kept: readBack(noted, first),
+    };
+  }
+  return paragraph;
 }
 
-interface Check {
-  /** The first paragraph of the file, which could be taken for a title page. */
-  readonly first: boolean;
-  /** Compare styles on visible characters too, not just types, text and flags. */
-  readonly strict: boolean;
-  /** Read as if more lines followed in the same paragraph. */
-  readonly more?: boolean;
+/** A speech's element as a speech can hold it: never centred, and a cue on one line. */
+function inSpeech(element: Element): Element {
+  const { pageBreakBefore: _p, centred: _c, ...rest } = element;
+  return rest.type === "character" ? { ...rest, text: rest.text.replaceAll("\n", " ") } : rest;
 }
 
-/** Whether a paragraph reads back as these elements. */
-function readsBack(paragraph: string, expected: readonly Element[], check: Check): boolean {
-  const probe = check.more ? `${paragraph}\nX` : paragraph;
-  // After a title page, a later paragraph cannot be taken for one.
-  const read = readFountain(check.first ? probe : `Title: -\n\n${probe}`).script.elements;
-  const got = check.more ? read.slice(0, expected.length) : read;
-  const key = (element: Element) => signature(element, check.strict);
+/**
+ * How closely a paragraph must read back: its text and visible styles as
+ * Fountain can hold them, its text alone, or only its element's type.
+ */
+type Fit = "styles" | "text" | "type";
+const FITS: readonly Fit[] = ["styles", "text", "type"];
+
+/**
+ * The first candidate to read back as `expected` at the closest fit, with
+ * what it reads back as, or null. Earlier elements must stay as they read.
+ */
+function choose(
+  candidates: readonly string[],
+  expected: readonly Element[],
+  first: boolean,
+  fitsTried: readonly Fit[],
+): Paragraph | null {
+  const reads = new Map<string, readonly Element[]>();
+  for (const fit of fitsTried) {
+    for (const text of candidates) {
+      let kept = reads.get(text);
+      if (!kept) {
+        kept = readBack(text, first);
+        reads.set(text, kept);
+      }
+      if (fits(kept, expected, fit)) return { text, kept };
+    }
+  }
+  return null;
+}
+
+/** Whether elements read back as expected: all but the last exactly, the last to `fit`. */
+function fits(got: readonly Element[], expected: readonly Element[], fit: Fit): boolean {
+  const last = expected.length - 1;
   return (
-    got.length === expected.length && got.every((e, i) => key(e) === key(expected[i] as Element))
+    got.length === expected.length &&
+    got.every((element, i) => {
+      const level = i < last ? "styles" : fit;
+      return signature(element, level) === signature(expected[i] as Element, level);
+    })
   );
 }
 
-/** Compare types, flags, and text as Fountain can keep it, plus visible styles in strict mode. */
-function signature(element: Element, strict: boolean): string {
-  const { text } = element;
+/** Reads a paragraph as the file would: as its first, or after a title page. */
+function readBack(paragraph: string, first: boolean): readonly Element[] {
+  // After a title page, a later paragraph cannot be taken for one.
+  return readFountain(first ? paragraph : `Title: -\n\n${paragraph}`).script.elements;
+}
+
+/**
+ * An element to the given fit. It leaves out what Fountain changes but
+ * prints the same (tabs, whitespace ending a line, styles on spaces) and
+ * spaces starting a line where Fountain ignores them, outside action.
+ */
+function signature(element: Element, fit: Fit): string {
+  const { type, text } = element;
+  if (fit === "type") return JSON.stringify([type, !!element.dual]);
+  const indented = type === "action" && !element.centred;
+  const lines = text.split("\n").map((line) => {
+    const spaced = line.replaceAll("\t", " ").trimEnd();
+    return indented ? spaced : spaced.trimStart();
+  });
   const styles: string[] = [];
-  for (let i = 0; strict && i < text.length; i++) {
+  for (let i = 0; fit === "styles" && i < text.length; i++) {
     if (!/\s/.test(text[i] as string)) {
       styles.push(
         STYLES.filter((style) => element[style]?.some(([s, e]) => s <= i && i < e)).join(),
       );
     }
   }
-  const trimmed = text
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .join("\n");
-  return JSON.stringify([element.type, trimmed, !!element.centred, !!element.dual, styles]);
+  return JSON.stringify([type, lines, !!element.centred, !!element.dual, styles]);
 }
 
 /** An element's lines, styled and escaped, so no line reads as Fountain syntax. */
 export function elementLines(element: Element): string[] {
-  const lines: string[] = [];
+  const texts = element.text.split("\n");
   let start = 0;
-  for (const text of element.text.split("\n")) {
+  return texts.map((text, k) => {
     const end = start + text.length;
-    const styled: StyledText = { text, bold: [], italic: [], underline: [] };
+    // A Fountain tab is four spaces; Tir gives a tab one cell, as a space.
+    const styled: StyledText = {
+      text: text.replaceAll("\t", " "),
+      bold: [],
+      italic: [],
+      underline: [],
+    };
     for (const style of STYLES) {
       for (const [s, e] of element[style] ?? []) {
         if (s < end && e > start)
           styled[style].push([Math.max(s, start) - start, Math.min(e, end) - start]);
       }
     }
-    lines.push(escapeLine(writeInline(styled).trimEnd(), element.type));
     start = end + 1;
-  }
-  return lines;
+    return escapeLine(writeInline(styled).trimEnd(), element.type, k === texts.length - 1);
+  });
 }
 
-function escapeLine(line: string, type: ElementType): string {
+function escapeLine(text: string, type: ElementType, last: boolean): string {
   // Two spaces keep an empty line inside an element.
-  if (line.trim() === "") return "  ";
-  const special =
-    isSection(line) ||
-    isSynopsis(line) ||
-    isPageBreak(line) ||
-    isLyric(line) ||
-    (type === "dialogue" && line.trimStart().startsWith("("));
-  if (!special) return line;
+  if (text.trim() === "") return "  ";
+  // In a speech, a "(" opening dialogue's line would start a parenthetical,
+  // and a ")" ending a parenthetical's line, with more of it below, end it.
+  let at = -1;
+  if (type === "dialogue") at = parentheticalOpen(text);
+  else if (type === "parenthetical" && !last) at = parentheticalClose(text);
+  const line = at < 0 ? text : `${text.slice(0, at)}\\${text.slice(at)}`;
+  if (!(isSection(line) || isSynopsis(line) || isPageBreak(line) || isLyric(line))) return line;
   const indent = line.length - line.trimStart().length;
   return `${line.slice(0, indent)}\\${line.slice(indent)}`;
 }

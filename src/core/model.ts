@@ -64,6 +64,22 @@ export interface TitlePage {
   readonly showDraftDate: boolean;
 }
 
+/** A title page field holding text. */
+export type TitleField = Exclude<keyof TitlePage, "showDraftDate">;
+
+/**
+ * The title page form's names for its fields (`index.html`), in its
+ * order, for saying where something is.
+ */
+export const TITLE_FIELD_NAMES: Readonly<Record<TitleField, string>> = {
+  title: "Title",
+  credit: "Credit",
+  authors: "Author(s)",
+  source: "Source",
+  contact: "Contact",
+  draftDate: "Draft and date",
+};
+
 /** What a draft holds: its title page and its elements. */
 export interface Script {
   readonly titlePage: TitlePage;

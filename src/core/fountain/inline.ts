@@ -159,18 +159,22 @@ function escapeChar(text: string, i: number): string {
  * exactly, and every non-space character keeps its styles, with one
  * exception: Markdown cannot express every crossing of bold and italic
  * (bold "ab" with italic "bc" needs a run like `****` that pairs
- * differently), so such a line loses its italic, then its bold. Styling on
- * spaces may change, because a marker beside a space does not pair.
+ * differently), so such a line loses its italic, then its bold. A space
+ * keeps its underline, which shows on paper, wherever a marker can mark
+ * it; a marker beside a space does not pair, so an underline that starts
+ * or ends on a space stops at the word. Bold and italic on spaces, which
+ * do not show, follow the words around them.
  */
 export function writeInline(styled: StyledText): string {
   const wanted = styleSets(styled);
   for (const dropped of [[], ["italic"], ["italic", "bold"]] as Style[][]) {
     const kept = wanted.map((set) => new Set([...set].filter((s) => !dropped.includes(s))));
-    // Spaces first take the styles shared by their neighbours, so an
-    // underline runs on across words; failing that, they take none.
-    for (const spaces of ["shared", "none"] as const) {
+    // Spaces first keep their own underline and take the bold and italic
+    // their neighbours share, so a style runs on across words; failing
+    // that, they take all their neighbours share, then nothing.
+    for (const spaces of ["underline", "shared", "none"] as const) {
       const written = markUp(styled.text, fillSpaces(styled.text, kept, spaces));
-      if (readsBackAs(written, styled.text, kept)) return written;
+      if (readsBackAs(written, styled.text, kept, spaces === "underline")) return written;
     }
   }
   return escapeText(styled.text);
@@ -186,7 +190,11 @@ function styleSets(styled: StyledText): Set<Style>[] {
   return sets;
 }
 
-function fillSpaces(text: string, sets: Set<Style>[], mode: "shared" | "none"): Set<Style>[] {
+function fillSpaces(
+  text: string,
+  sets: Set<Style>[],
+  mode: "underline" | "shared" | "none",
+): Set<Style>[] {
   const isSpace = (i: number) => /\s/.test(text[i] as string);
   return sets.map((set, i) => {
     if (!isSpace(i)) return set;
@@ -197,18 +205,32 @@ function fillSpaces(text: string, sets: Set<Style>[], mode: "shared" | "none"): 
     while (right < text.length && isSpace(right)) right++;
     const before = sets[left];
     const after = sets[right];
-    if (!before || !after) return new Set();
-    return new Set([...before].filter((style) => after.has(style)));
+    const shared = new Set(before && after ? [...before].filter((style) => after.has(style)) : []);
+    if (mode === "shared") return shared;
+    shared.delete("underline");
+    if (set.has("underline")) shared.add("underline");
+    return shared;
   });
 }
 
-function readsBackAs(written: string, text: string, wanted: Set<Style>[]): boolean {
+/**
+ * Whether `written` reads back as `text` with the styles wanted on its
+ * visible characters, and on its spaces' underline when `underlinedSpaces`.
+ */
+function readsBackAs(
+  written: string,
+  text: string,
+  wanted: Set<Style>[],
+  underlinedSpaces: boolean,
+): boolean {
   const parsed = parseInline(written);
   if (parsed.text !== text) return false;
   const got = styleSets(parsed);
-  return wanted.every(
-    (set, i) => /\s/.test(text[i] as string) || sameSet(set, got[i] as Set<Style>),
-  );
+  return wanted.every((set, i) => {
+    const had = got[i] as Set<Style>;
+    if (!/\s/.test(text[i] as string)) return sameSet(set, had);
+    return !underlinedSpaces || set.has("underline") === had.has("underline");
+  });
 }
 
 function markUp(text: string, sets: Set<Style>[]): string {

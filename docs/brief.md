@@ -301,7 +301,15 @@ screenplay convention, shows no number.
   library; the original file is never modified, moved or deleted. Exports
   likewise write new files and never overwrite an import's source.
 - **Export Fountain…** in the draft menu writes the draft on screen to a
-  new file chosen in the system's Save dialog.
+  new file chosen in the system's Save dialog. *(Agent-selected, task
+  7.3g2: Fountain cannot hold everything a draft can, such as a line break
+  in a character cue, centring in a speech, spaces starting a line outside
+  action, an empty line in a title-page field, or bold and italic crossing
+  inside a word. When the draft holds any of these, Tir first lists each
+  kind with the page or title-page field where it first appears and asks
+  whether to export anyway (Export Fountain or Cancel). The draft keeps
+  everything, and so does Export Final Draft…. A tab, which prints as one
+  space, is written as a space.)*
 - Scripts come over from Story Architect by exporting each one as FDX there
   and importing it into Tir as a new project.
 
@@ -577,9 +585,10 @@ The same applies to Final Draft opening Tir's `.fdx` export.
   found to have changed since Tir read or last wrote it. Pulling while
   Tir is open can put all edits since the last successful save at risk.
   *(Agent-selected, task 7.3b: the refusal says that saving again cannot
-  fix it, and how to keep what is on screen: Export Fountain… in the
+  fix it, and how to keep what is on screen: Export Final Draft… in the
   draft menu, close without saving, reopen, and Import… the file as a new
-  draft.)*
+  draft. Task 7.3g2 chose Final Draft's format, which keeps all of the
+  draft, over Fountain.)*
 
 ## Stack
 

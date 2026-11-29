@@ -33,6 +33,8 @@ import {
   isSynopsis,
   isTransition,
   markerType,
+  parentheticalClose,
+  parentheticalOpen,
   SCENE_NUMBER,
   splitDual,
   TITLE_CONTINUATION,
@@ -445,8 +447,14 @@ function buildElements(lines: readonly Line[], budget?: ImportBudget): Element[]
       }
       blanks = 0;
       paragraph.push(line);
-    } else if (paragraph.length > 0 && line.text.length >= 2 && continues(lines[i + 1])) {
-      // Two spaces keep an empty line inside an element.
+    } else if (
+      paragraph.length > 0 &&
+      (line.text === "  " || (line.text.length > 2 && continues(lines[i + 1])))
+    ) {
+      // Two spaces keep an empty line in an element (Fountain, "Line
+      // Breaks"), in a run or at its end as well as between lines. Longer
+      // whitespace counts only between lines: an editor can leave it on the
+      // blank line between two paragraphs.
       paragraph.push(line);
     } else {
       flush();
@@ -569,9 +577,9 @@ function speech(first: Line, cueText: string, lines: readonly Line[]): Draft[] {
       made.push({ type: line.marker, lines: [entry] });
     } else if (current.type === "parenthetical" && current.open) {
       current.lines.push(entry);
-      current.open = !t.endsWith(")");
-    } else if (t.startsWith("(")) {
-      made.push({ type: "parenthetical", lines: [entry], open: !t.endsWith(")") });
+      current.open = parentheticalClose(t) < 0;
+    } else if (parentheticalOpen(t) >= 0) {
+      made.push({ type: "parenthetical", lines: [entry], open: parentheticalClose(t) < 0 });
     } else if (current.type === "dialogue") {
       current.lines.push(entry);
     } else {

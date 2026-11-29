@@ -63,6 +63,8 @@ function desk(projectName = "Salt Line") {
   const messages: string[] = [];
   const exports: { name: string; text: string }[] = [];
   const pdfs: { name: string; script: Script; options: PdfOptions }[] = [];
+  const asked: string[] = [];
+  const answer = { yes: true };
   const side: Parameters<typeof changeDraft>[1] = {
     texts: async (script) => draftTexts(script),
     read: async (_project, file) => {
@@ -102,8 +104,14 @@ function desk(projectName = "Salt Line") {
     tell: async (title, message) => {
       messages.push(`${title}: ${message}`);
     },
+    ask: async (title, question, yes) => {
+      asked.push(`${title} [${yes}]: ${question}`);
+      return answer.yes;
+    },
   };
   return {
+    answer,
+    asked,
     exports,
     pdfs,
     fail,
@@ -188,7 +196,7 @@ describe("draft actions", () => {
   ] as const)(
     "exports $format from the draft on screen even if saving fails",
     async ({ kind, extension, read }) => {
-      const { act, edit, exports, fail, files, saver } = desk();
+      const { act, asked, edit, exports, fail, files, saver } = desk();
       const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
       const elements = scene("EXT. FLOODED HARBOUR - NIGHT");
       fail.save = true;
@@ -203,8 +211,28 @@ describe("draft actions", () => {
         leftOut: [],
       });
       expect(contents(files, FIRST)).toEqual({ ok: true, script: original });
+      expect(asked).toEqual([]);
     },
   );
+
+  it("says what a Fountain file would leave out, and exports only if the writer goes on", async () => {
+    const { act, answer, asked, exports, saver } = desk();
+    saver.editTitlePage({ ...titlePage, contact: "Ada Shaw\n\nada@example.test" });
+    answer.yes = false;
+    await act({ kind: "exportFountain" });
+    expect(exports).toEqual([]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(/^Fountain cannot hold all of “First Draft” \[Export Fountain\]: /);
+    expect(asked[0]).toContain("• Title page, Contact: an empty line");
+
+    answer.yes = true;
+    await act({ kind: "exportFountain" });
+    const [exported] = exports;
+    expect(exported?.name).toBe("Salt Line - First Draft.fountain");
+    expect(readFountain(exported?.text ?? "").script.titlePage.contact).toBe(
+      "Ada Shaw\nada@example.test",
+    );
+  });
 
   it("exports a PDF of the draft on screen, with the title page as chosen, even if saving fails", async () => {
     const { act, edit, fail, pdfs, saver } = desk();

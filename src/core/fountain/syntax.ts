@@ -64,6 +64,36 @@ export function isLyric(line: string): boolean {
   return line.trimStart().startsWith("~");
 }
 
+/**
+ * Where a line's "(" opens a parenthetical, or -1: first on the line,
+ * inside any emphasis markers around it, so `*(beat)*` is one too.
+ */
+export function parentheticalOpen(line: string): number {
+  const [start] = withinMarkers(line);
+  return line[start] === "(" ? start : -1;
+}
+
+/**
+ * Where a line's ")" closes a parenthetical, or -1: last on the line,
+ * inside any emphasis markers, and not escaped. An escaped ")" lets the
+ * parenthetical run on to its next line (write.ts).
+ */
+export function parentheticalClose(line: string): number {
+  const [start, end] = withinMarkers(line);
+  const at = end - 1;
+  return at >= start && line[at] === ")" && !escaped(line, at) ? at : -1;
+}
+
+/** Where a line's text starts and ends inside surrounding spaces and unescaped emphasis markers. */
+function withinMarkers(line: string): [number, number] {
+  const marks = (i: number) => line[i] === "*" || line[i] === "_";
+  let start = line.length - line.trimStart().length;
+  while (marks(start)) start++;
+  let end = line.trimEnd().length;
+  while (end > start && marks(end - 1) && !escaped(line, end - 1)) end--;
+  return [start, end];
+}
+
 /** `Key: value` on a title page. */
 export const TITLE_KEY = /^(\p{L}[\p{L}\p{N} ()&'’-]*?)\s*:(.*)$/u;
 /** A title page value's further lines are indented by three spaces or a tab. */
@@ -82,8 +112,12 @@ export function marker(type: ElementType): string {
 
 /** Ends with `char` not escaped by an odd number of backslashes. */
 function endsUnescaped(text: string, char: string): boolean {
-  if (!text.endsWith(char)) return false;
+  return text.endsWith(char) && !escaped(text, text.length - 1);
+}
+
+/** Whether the character at `i` follows an odd number of backslashes. */
+function escaped(text: string, i: number): boolean {
   let slashes = 0;
-  for (let i = text.length - 2; i >= 0 && text[i] === "\\"; i--) slashes++;
-  return slashes % 2 === 0;
+  for (let k = i - 1; k >= 0 && text[k] === "\\"; k--) slashes++;
+  return slashes % 2 === 1;
 }

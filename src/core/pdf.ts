@@ -27,7 +27,14 @@ import {
   TITLE_PAGE,
 } from "./format.ts";
 import { capitals, expandTitleTabs, graphemeCount, graphemeStarts } from "./layout.ts";
-import type { Element, Script, Span, TitlePage } from "./model.ts";
+import {
+  type Element,
+  type Script,
+  type Span,
+  TITLE_FIELD_NAMES,
+  type TitleField,
+  type TitlePage,
+} from "./model.ts";
 import { type Page, type PageLine, pageLabel, paginate } from "./paginate.ts";
 import { ScriptMap } from "./script-map.ts";
 
@@ -464,18 +471,6 @@ function covers(spans: readonly Span[] | undefined, at: number): boolean {
   return at >= 0 && !!spans?.some(([start, end]) => start <= at && at < end);
 }
 
-type TitleField = Exclude<keyof TitlePage, "showDraftDate">;
-
-/** The title page form's names for its fields (`index.html`), for saying where a problem is. */
-const FIELD_NAMES: Readonly<Record<TitleField, string>> = {
-  title: "Title",
-  credit: "Credit",
-  authors: "Author(s)",
-  source: "Source",
-  contact: "Contact",
-  draftDate: "Draft and date",
-};
-
 /** A line of the title page: its field, its text, and where it starts in inches from the left and top edges. */
 interface TitleLine {
   readonly field: TitleField;
@@ -488,7 +483,7 @@ interface TitleLine {
 function titlePageText(page: TitlePage, font: Font, misprints: Misprints): Placed[] {
   const off = new Set<TitleField>();
   return titlePageLines(page).map(({ field, text, x, top }) => {
-    const where = `Title page, ${FIELD_NAMES[field]}`;
+    const where = `Title page, ${TITLE_FIELD_NAMES[field]}`;
     const right = x + graphemeCount(text) / CHARS_PER_INCH;
     const lowest = PAGE.heightIn - 1 / LINES_PER_INCH;
     const edge = 1e-9;

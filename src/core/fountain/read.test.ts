@@ -154,6 +154,22 @@ describe("dialogue", () => {
       text: "One flash.\n\nThen two.",
     });
   });
+
+  it("keeps empty lines typed as two spaces in a run, and at its end", () => {
+    expect(elements("KEEPER\nOne flash.\n  \n  \nThen two.\n  \n\nThe lamp turns.")).toEqual([
+      { type: "character", text: "KEEPER" },
+      { type: "dialogue", text: "One flash.\n\n\nThen two.\n" },
+      { type: "action", text: "The lamp turns." },
+    ]);
+  });
+
+  it("is ended by a longer run of spaces with a blank line after it", () => {
+    expect(elements("KEEPER\nOne flash.\n    \n\nThe lamp turns.")).toEqual([
+      { type: "character", text: "KEEPER" },
+      { type: "dialogue", text: "One flash." },
+      { type: "action", text: "The lamp turns." },
+    ]);
+  });
 });
 
 describe("parentheticals", () => {
@@ -172,6 +188,29 @@ describe("parentheticals", () => {
       type: "parenthetical",
       text: "(to the gulls,\nnot unkindly)",
     });
+  });
+
+  it("go on past a line whose closing parenthesis is escaped", () => {
+    expect(elements("KEEPER\n(to the gulls\\)\n(then to her)\nShoo.")).toEqual([
+      { type: "character", text: "KEEPER" },
+      { type: "parenthetical", text: "(to the gulls)\n(then to her)" },
+      { type: "dialogue", text: "Shoo." },
+    ]);
+  });
+
+  it("find their parentheses inside emphasis markers", () => {
+    expect(elements("KEEPER\n*(to the gulls,*\n*not unkindly)*\nShoo.")).toEqual([
+      { type: "character", text: "KEEPER" },
+      {
+        type: "parenthetical",
+        text: "(to the gulls,\nnot unkindly)",
+        italic: [
+          [0, 14],
+          [15, 28],
+        ],
+      },
+      { type: "dialogue", text: "Shoo." },
+    ]);
   });
 });
 

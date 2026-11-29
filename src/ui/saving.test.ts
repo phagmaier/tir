@@ -370,7 +370,7 @@ describe("a save that fails", () => {
     expect(heard.failures).toHaveLength(1);
     const told = heard.failures[0] ?? "";
     expect(told.startsWith(`${refused} `)).toBe(true);
-    expect(told).toContain("Export Fountain…");
+    expect(told).toContain("Export Final Draft…");
     expect(told).not.toContain("tries again");
     // The indicator, the close question and the draft actions give the same advice.
     expect(saver.failure).toBe(told);

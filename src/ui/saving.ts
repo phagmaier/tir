@@ -35,9 +35,12 @@ export const RETRY_MS = 5000;
  */
 export class DraftChanged extends Error {}
 
-/** What the writer can do with the script on screen once its draft has changed on disk. */
+/**
+ * What the writer can do with the script on screen once its draft has
+ * changed on disk. A Final Draft file keeps all of it; Fountain may not.
+ */
 const KEEP_WHAT_IS_ON_SCREEN =
-  "Saving again cannot fix this. To keep what is on screen, first choose Export Fountain… in the draft menu. Then close Tir without saving and open it again to see the draft as it is now; Import… on the Projects screen can add the exported script to the project as a new draft.";
+  "Saving again cannot fix this. To keep what is on screen, first choose Export Final Draft… in the draft menu. Then close Tir without saving and open it again to see the draft as it is now; Import… on the Projects screen can add the exported script to the project as a new draft.";
 
 /**
  * Saved: the draft holds what is on screen. Saving: it does not yet, and a

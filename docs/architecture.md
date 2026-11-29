@@ -536,6 +536,14 @@ an element keeps its place there: the letters and digits before it on its
 source line, which Fountain's syntax never adds or removes. A paste reads
 with `titlePage: false`, so an opening `Key: value` block is script.
 
+A line of exactly two spaces after a line of a paragraph is an empty line
+in its element, in a run or at its end as well as between lines; a
+longer line of whitespace is one only between two lines, since an editor
+can leave one on the blank line between paragraphs. In a speech, a
+parenthetical opens with "(" and closes with ")" at a line's ends, inside
+any emphasis markers there, so `*(beat)*` is one; a backslash before that
+")" lets it run on to its next line.
+
 The native picker limits both formats to 8 MiB. Fountain file import also
 limits the cleaned input to 50,000 lines and body style ranges combined,
 1,048,576 UTF-16 code units of line text, and 4,096 per line (counting tabs
@@ -551,8 +559,15 @@ Fountain apps hide as a note and Tir's reader treats as the element's type.
 Trailing spaces are not part of the Fountain reader's text: they do not
 cause the writer to force an otherwise plain action or add a type note.
 A draft date that is not shown goes under `Hidden draft date:`. Each
-paragraph is checked by reading it back. What a round trip cannot keep is
-listed at the top of `write.ts`.
+paragraph is checked by reading it back, and those reads are the script
+the file holds (`writeFountainKept`); a speech element that no form keeps
+whole has its line breaks written as spaces, so no word or element is lost. A tab is
+written as the one space it takes on the page. The top of `write.ts`
+lists what a round trip cannot keep. Export Fountain… compares the draft
+with what the file holds (`losses.ts`) and, if the file would leave out
+something the page shows, lists each kind with the page it first appears
+on and asks before the Save dialog. The save's Fountain copy and Copy
+write the same Fountain without asking.
 
 ## Final Draft files
 

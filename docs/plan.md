@@ -9,8 +9,8 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3g1](#task-7-3g1) is done. Next: [7.3g2](#task-7-3g2), preserve
-  what Fountain can represent. The editor review [7.3r2](#task-7-3r2)
+- [7.3g2](#task-7-3g2) is done. Next: [7.3g3](#task-7-3g3), reduce
+  large-script copy and Fountain export stalls. The editor review [7.3r2](#task-7-3r2)
   is also ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
   addressed where feasible, one task at a time, and
   [focused code reviews](#focused-code-reviews) by subsystem. This is
@@ -602,13 +602,43 @@ mark a documented limit as fixed.
 
 <a id="task-7-3g2"></a>
 
-- [ ] 7.3g2 — Preserve what Fountain can represent
+- [x] 7.3g2 — Preserve what Fountain can represent
   - Do: Start with the loss list in `src/core/fountain/write.ts`: tabs,
     empty first or last element lines, and whitespace and emphasis.
   - Done when: ordinary script fixtures round-trip each representable
     case with independent expected text and emphasis. Document and
     disclose the remaining losses where appropriate, without presenting
     Fountain as a replacement for the `.tir` draft.
+  - Evidence (2026-11-28, `2338aa2` plus uncommitted changes): `mise run
+    check` passed (Biome, both TypeScript checks, 832 Vitest tests,
+    rustfmt, clippy, 100 Rust tests). An ordinary-scene fixture holding
+    empty lines first, in a run and last in action, dialogue, a heading,
+    a transition and a shot, a parenthetical with an inner ")" and an
+    empty last line, indented action, underline stopping between words
+    and centred action with an empty line round-trips equal. With it, the
+    new rows for tabs (written as the one space they print as), a cue's
+    line break (now a space; the line after it was dropped) and the
+    reader's two-space and escaped-")" rules: 9 of 10 failed at `2338aa2`;
+    an empty first line in action already worked. 300 seeded scripts
+    with such cases round-trip visibly and report nothing; 300 with
+    indentation, tabs, trailing spaces, centring and mid-word styles read
+    back as exactly what the writer says it kept, with every element and
+    word. Across element types × eight line shapes × centring or a break
+    × four places, failing round trips fell from 284 of 768 to 116, all
+    cue line breaks, centring in a speech, or a parenthetical opening
+    with an empty line. The remaining losses are in `write.ts`,
+    architecture, brief and findings. In isolated development WebKitGTK,
+    Export Fountain… on a draft with a two-line cue, centred dialogue and
+    an empty Contact line asked first, listing those three and naming
+    Export Final Draft… as keeping them; Cancel opened no Save dialog and
+    wrote nothing; Export Fountain wrote a mode-0600 file that read back
+    as the kept script. A changed draft's save refusal now advises Export
+    Final Draft…, which round-trips exactly. Writing the 120-page
+    `featureScript(150)` took a 142 ms median in Node (140 ms before),
+    and 142 ms with the loss check. Limits: no other Fountain app read
+    the output; the native trial preceded three internal changes (the
+    exact-two-space rule, a lazy fallback and skipping unchanged
+    elements in the loss check) that the tests cover.
 
 <a id="task-7-3g3"></a>
 

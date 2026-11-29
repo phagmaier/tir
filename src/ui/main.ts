@@ -231,6 +231,8 @@ const draftSide = {
   exportPdf: (name: string, bytes: Uint8Array) =>
     invoke<void>("export_pdf", bytes, { headers: { "tir-name": encodeURIComponent(name) } }),
   tell,
+  ask: (title: string, question: string, yes: string) =>
+    invoke<boolean>("ask", { title, question, yes }),
 };
 let draftAction: Promise<void> | null = null;
 let closing = false;

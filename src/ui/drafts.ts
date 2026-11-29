@@ -1,7 +1,7 @@
 import { readDraft } from "../core/draft-file.ts";
 import { writeFdx } from "../core/fdx/write.ts";
 import { draftExportBase } from "../core/file-names.ts";
-import { writeFountain } from "../core/fountain/write.ts";
+import { fountainExport } from "../core/fountain/losses.ts";
 import type { Script } from "../core/model.ts";
 import type { PdfOptions } from "../core/pdf.ts";
 import { withoutDraft } from "../core/project-file.ts";
@@ -32,6 +32,8 @@ interface DraftSide {
   pdf(script: Script, options: PdfOptions): Promise<Uint8Array>;
   exportPdf(name: string, bytes: Uint8Array): Promise<void>;
   tell(title: string, message: string): Promise<void>;
+  /** Asks `question` under `title`: true for the button `yes`, false for Cancel. */
+  ask(title: string, question: string, yes: string): Promise<boolean>;
 }
 
 type DraftChange = { readonly opening: Opening } | { readonly moved: Place };
@@ -60,7 +62,14 @@ export async function changeDraft(
     const script = saver.snapshot();
     try {
       if (action.kind === "exportFountain") {
-        await side.exportFountain(`${base}.fountain`, writeFountain(script));
+        const { fountain, losses } = fountainExport(script);
+        if (
+          losses &&
+          !(await side.ask(`Fountain cannot hold all of “${name}”`, losses, "Export Fountain"))
+        ) {
+          return null;
+        }
+        await side.exportFountain(`${base}.fountain`, fountain);
       } else if (action.kind === "exportFdx") {
         await side.exportFdx(`${base}.fdx`, writeFdx(script));
       } else {
