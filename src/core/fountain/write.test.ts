@@ -174,6 +174,14 @@ describe("writeFountain forces a type wherever inference would misread", () => {
       [{ type: "action", text: "Title: the sign says nothing" }],
       "!Title: the sign says nothing",
     ],
+    [
+      "the same line after the first paragraph, where no title page can start",
+      [
+        { type: "action", text: "Rain." },
+        { type: "action", text: "Title: the sign says nothing" },
+      ],
+      "Rain.\n\nTitle: the sign says nothing",
+    ],
   ])("%s", (_name, elements, expected) => {
     expect(body(...elements)).toBe(`${expected}\n`);
     expect(readFountain(`${expected}\n`).script.elements).toEqual(elements);

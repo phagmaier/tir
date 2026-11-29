@@ -16,6 +16,7 @@ import {
   type TitlePage,
 } from "../model.ts";
 import { paginate } from "../paginate.ts";
+import { visibleStyles } from "./inline.ts";
 import { writeFountainKept } from "./write.ts";
 
 export interface FountainExport {
@@ -63,23 +64,13 @@ function elementLosses(element: Element, held: Element | undefined): string[] {
   }
   if (element.centred && !held.centred) found.push(CENTRING);
   const styled = STYLES.some((style) => element[style] || held[style]);
-  if (styled && shownStyles(element) !== shownStyles(held)) found.push(EMPHASIS);
+  if (styled && visibleStyles(element) !== visibleStyles(held)) found.push(EMPHASIS);
   return found;
 }
 
 /** Lines as they print: a tab as a space, without the whitespace ending them. */
 function shownLines(element: Element): string[] {
   return element.text.split("\n").map((line) => line.replaceAll("\t", " ").trimEnd());
-}
-
-/** The styles of each visible character, in order. */
-function shownStyles(element: Element): string {
-  const styles: string[] = [];
-  for (let i = 0; i < element.text.length; i++) {
-    if (/\s/.test(element.text[i] as string)) continue;
-    styles.push(STYLES.filter((style) => element[style]?.some(([s, e]) => s <= i && i < e)).join());
-  }
-  return styles.join("|");
 }
 
 /** Fountain's title page trims each line of a field and drops its empty lines. */

@@ -21,7 +21,7 @@
  * italic crossing inside a word (inline.ts).
  */
 import { type Element, type ElementType, type Script, STYLES, type TitlePage } from "../model.ts";
-import { escapeText, type StyledText, writeInline } from "./inline.ts";
+import { escapeText, type StyledText, visibleStyles, writeInline } from "./inline.ts";
 import { readFountain } from "./read.ts";
 import {
   isLyric,
@@ -235,41 +235,44 @@ function fits(got: readonly Element[], expected: readonly Element[], fit: Fit): 
   const last = expected.length - 1;
   return (
     got.length === expected.length &&
-    got.every((element, i) => {
-      const level = i < last ? "styles" : fit;
-      return signature(element, level) === signature(expected[i] as Element, level);
-    })
+    got.every((element, i) => alike(element, expected[i] as Element, i < last ? "styles" : fit))
   );
 }
 
 /** Reads a paragraph as the file would: as its first, or after a title page. */
 function readBack(paragraph: string, first: boolean): readonly Element[] {
-  // After a title page, a later paragraph cannot be taken for one.
-  return readFountain(first ? paragraph : `Title: -\n\n${paragraph}`).script.elements;
+  // Only the file's first paragraph can be taken for a title page.
+  return readFountain(paragraph, { titlePage: first }).script.elements;
 }
 
 /**
- * An element to the given fit. It leaves out what Fountain changes but
- * prints the same (tabs, whitespace ending a line, styles on spaces) and
- * spaces starting a line where Fountain ignores them, outside action.
+ * Whether `got` is `expected` to the given fit. It leaves out what Fountain
+ * changes but prints the same (tabs, whitespace ending a line, styles on
+ * spaces) and spaces starting a line where Fountain ignores them, outside
+ * action.
  */
-function signature(element: Element, fit: Fit): string {
-  const { type, text } = element;
-  if (fit === "type") return JSON.stringify([type, !!element.dual]);
-  const indented = type === "action" && !element.centred;
-  const lines = text.split("\n").map((line) => {
-    const spaced = line.replaceAll("\t", " ").trimEnd();
-    return indented ? spaced : spaced.trimStart();
-  });
-  const styles: string[] = [];
-  for (let i = 0; fit === "styles" && i < text.length; i++) {
-    if (!/\s/.test(text[i] as string)) {
-      styles.push(
-        STYLES.filter((style) => element[style]?.some(([s, e]) => s <= i && i < e)).join(),
-      );
-    }
-  }
-  return JSON.stringify([type, lines, !!element.centred, !!element.dual, styles]);
+function alike(got: Element, expected: Element, fit: Fit): boolean {
+  if (got.type !== expected.type || !!got.dual !== !!expected.dual) return false;
+  if (fit === "type") return true;
+  if (!!got.centred !== !!expected.centred) return false;
+  if (got.text !== expected.text && shownText(got) !== shownText(expected)) return false;
+  // The same shown text has the same visible characters to compare styles on.
+  if (fit === "text" || (unstyled(got) && unstyled(expected))) return true;
+  return visibleStyles(got) === visibleStyles(expected);
+}
+
+const unstyled = (element: Element) => STYLES.every((style) => !element[style]?.length);
+
+/** An element's lines as `alike` compares them. */
+function shownText({ type, centred, text }: Element): string {
+  const indented = type === "action" && !centred;
+  return text
+    .split("\n")
+    .map((line) => {
+      const spaced = line.replaceAll("\t", " ").trimEnd();
+      return indented ? spaced : spaced.trimStart();
+    })
+    .join("\n");
 }
 
 /** An element's lines, styled and escaped, so no line reads as Fountain syntax. */

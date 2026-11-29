@@ -567,7 +567,12 @@ lists what a round trip cannot keep. Export Fountain… compares the draft
 with what the file holds (`losses.ts`) and, if the file would leave out
 something the page shows, lists each kind with the page it first appears
 on and asks before the Save dialog. The save's Fountain copy and Copy
-write the same Fountain without asking.
+write the same Fountain without asking. Copy writes it inside the `copy`
+event, the only time the clipboard takes data, so it cannot wait for a
+worker. Export Fountain… also writes and checks it on the interface
+thread, which the [copy and export timings](findings.md#typing-baseline)
+allow; the save's copy is made in a worker (`draft-texts.worker.ts`).
+Plain text skips the writer's emphasis search, its costly part.
 
 ## Final Draft files
 

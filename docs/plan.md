@@ -9,8 +9,8 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3g2](#task-7-3g2) is done. Next: [7.3g3](#task-7-3g3), reduce
-  large-script copy and Fountain export stalls. The editor review [7.3r2](#task-7-3r2)
+- [7.3g3](#task-7-3g3) is done. Next: [7.3g4](#task-7-3g4), a safe path
+  to broader PDF character coverage. The editor review [7.3r2](#task-7-3r2)
   is also ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
   addressed where feasible, one task at a time, and
   [focused code reviews](#focused-code-reviews) by subsystem. This is
@@ -642,7 +642,7 @@ mark a documented limit as fixed.
 
 <a id="task-7-3g3"></a>
 
-- [ ] 7.3g3 — Reduce large-script copy and Fountain export stalls
+- [x] 7.3g3 — Reduce large-script copy and Fountain export stalls
   - Baseline: the [120-page copy trial](history.md#task-1-6) took
     200–230 ms. The two-file save measurement is not a Fountain export
     baseline.
@@ -651,6 +651,46 @@ mark a documented limit as fixed.
     Verify Paste in another application and the bytes of the exported
     Fountain file. Keep copying synchronous where the clipboard requires
     it. Depends on [7.3g2](#task-7-3g2).
+  - Evidence (2026-11-28, `44ea074` plus uncommitted changes): the
+    Fountain writer no longer searches for emphasis in unstyled lines,
+    parses lines without escapes or markers directly, compares read-backs
+    without serializing them, reads later paragraphs with
+    `titlePage: false` instead of a dummy title page, and keeps character
+    styles as bitmasks. Copy stays synchronous in the `copy` event, and
+    Export Fountain… stays on the interface thread
+    ([architecture](architecture.md#fountain)). In isolated development
+    WebKitGTK on `?fixture=spike`, real Ctrl+A, Ctrl+C presses (seven at
+    HEAD, nine after) gave the first two rows; the others time each call
+    in the page, median of seven to nine:
+
+    | Work on the interface thread | Before | After |
+    | --- | --- | --- |
+    | Copy handler, median (range) | 195 ms (173–234) | 24 ms (18–42) |
+    | Copy key to next frame, median | 198 ms | 35 ms |
+    | `clippingOf` / `writeClipping` | 2 ms / under 1 ms | 2 ms / under 1 ms |
+    | `clippingToFountain` | 182 ms | 25 ms |
+    | `fountainExport` (Export Fountain…) | 174 ms | 19 ms |
+    | `fountainExport`, a fifth of `featureScript(150)` styled | 215 ms | 58 ms |
+
+    In Node, `writeFountain` on the spike went from 153 to 9 ms. The
+    Fountain, kept script, loss message and clipboard text were identical
+    to HEAD's for `everyFormat`, `featureScript(150)`, the spike, two styled
+    variants and 400 seeded elements of Fountain syntax, plain and styled.
+    `wl-paste`, as another Wayland client, read the copied 195,845
+    characters of `text/plain`; they matched HEAD's bytes and the page's
+    own Fountain, and the offered types were unchanged. Export Fountain…,
+    through the draft menu and GTK Save dialog after one typed letter,
+    asked nothing and wrote a mode-0600 file of 195,867 bytes, identical
+    to HEAD's writer output for the same script. A new write test keeps a
+    later `Title:` line plain; it failed with title-page reading forced on
+    for later paragraphs. Breaking either fast path, the escaping or
+    `visibleStyles` each failed existing tests. Vitest on the 14 related
+    files (499 tests), Biome and both TypeScript checks passed; reviewed
+    with the adopted method, no findings. Limits: no GUI application
+    pasted the text; development build only; neither the tests nor the
+    output comparison fail if `alike` skips the style comparison when
+    only one side is unstyled, a case they never reach; `mise run check`
+    was not run (no Rust change).
 
 <a id="task-7-3g4"></a>
 

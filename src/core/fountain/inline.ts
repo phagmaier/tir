@@ -37,6 +37,8 @@ interface Match {
 
 /** Parses one line of Fountain into plain text and style spans. */
 export function parseInline(line: string): StyledText {
+  // Only an escape or an emphasis marker makes a line read as other than it is.
+  if (!/[\\*_]/.test(line)) return { text: line, bold: [], italic: [], underline: [] };
   const nodes: (string | Delimiter)[] = [];
   const chars = [...line];
   let i = 0;
@@ -141,9 +143,9 @@ const OPEN_ORDER: readonly Style[] = ["underline", "bold", "italic"];
 
 /** Escapes the characters Fountain would read as emphasis, an escape or a note. */
 export function escapeText(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) out += escapeChar(text, i);
-  return out;
+  // What `escapeChar` makes of each character: a "[" beside another is in a
+  // run of them. No lookbehind: WebKit runs one slowly (findings, "Typing baseline").
+  return text.replace(/[\\*_]/g, "\\$&").replace(/\[{2,}/g, (run) => "\\[".repeat(run.length));
 }
 
 function escapeChar(text: string, i: number): string {
@@ -166,9 +168,11 @@ function escapeChar(text: string, i: number): string {
  * do not show, follow the words around them.
  */
 export function writeInline(styled: StyledText): string {
+  // Without styles every attempt below writes the escaped text, the last resort.
+  if (STYLES.every((style) => styled[style].length === 0)) return escapeText(styled.text);
   const wanted = styleSets(styled);
-  for (const dropped of [[], ["italic"], ["italic", "bold"]] as Style[][]) {
-    const kept = wanted.map((set) => new Set([...set].filter((s) => !dropped.includes(s))));
+  for (const dropped of [0, BIT.italic, BIT.italic | BIT.bold]) {
+    const kept = wanted.map((set) => set & ~dropped);
     // Spaces first keep their own underline and take the bold and italic
     // their neighbours share, so a style runs on across words; failing
     // that, they take all their neighbours share, then nothing.
@@ -180,11 +184,21 @@ export function writeInline(styled: StyledText): string {
   return escapeText(styled.text);
 }
 
-function styleSets(styled: StyledText): Set<Style>[] {
-  const sets = Array.from({ length: styled.text.length }, () => new Set<Style>());
+/** Text with the spans of each style it carries, as a line or an element holds them. */
+type Styled = { readonly text: string } & { readonly [S in Style]?: readonly Span[] };
+
+/** The styles of one character, a bit for each. */
+const BIT: Readonly<Record<Style, number>> = { bold: 1, italic: 2, underline: 4 };
+
+/** Each character's styles, as `BIT`s. */
+function styleSets(styled: Styled): Uint8Array {
+  const { text } = styled;
+  const sets = new Uint8Array(text.length);
   for (const style of STYLES) {
-    for (const [start, end] of styled[style]) {
-      for (let i = start; i < end; i++) sets[i]?.add(style);
+    for (const [start, end] of styled[style] ?? []) {
+      for (let i = Math.max(start, 0); i < Math.min(end, text.length); i++) {
+        sets[i] = (sets[i] ?? 0) | BIT[style];
+      }
     }
   }
   return sets;
@@ -192,24 +206,20 @@ function styleSets(styled: StyledText): Set<Style>[] {
 
 function fillSpaces(
   text: string,
-  sets: Set<Style>[],
+  sets: Uint8Array,
   mode: "underline" | "shared" | "none",
-): Set<Style>[] {
+): Uint8Array {
   const isSpace = (i: number) => /\s/.test(text[i] as string);
   return sets.map((set, i) => {
     if (!isSpace(i)) return set;
-    if (mode === "none") return new Set();
+    if (mode === "none") return 0;
     let left = i - 1;
     while (left >= 0 && isSpace(left)) left--;
     let right = i + 1;
     while (right < text.length && isSpace(right)) right++;
-    const before = sets[left];
-    const after = sets[right];
-    const shared = new Set(before && after ? [...before].filter((style) => after.has(style)) : []);
+    const shared = left >= 0 && right < text.length ? (sets[left] ?? 0) & (sets[right] ?? 0) : 0;
     if (mode === "shared") return shared;
-    shared.delete("underline");
-    if (set.has("underline")) shared.add("underline");
-    return shared;
+    return (shared & ~BIT.underline) | (set & BIT.underline);
   });
 }
 
@@ -220,24 +230,24 @@ function fillSpaces(
 function readsBackAs(
   written: string,
   text: string,
-  wanted: Set<Style>[],
+  wanted: Uint8Array,
   underlinedSpaces: boolean,
 ): boolean {
   const parsed = parseInline(written);
   if (parsed.text !== text) return false;
   const got = styleSets(parsed);
   return wanted.every((set, i) => {
-    const had = got[i] as Set<Style>;
-    if (!/\s/.test(text[i] as string)) return sameSet(set, had);
-    return !underlinedSpaces || set.has("underline") === had.has("underline");
+    const had = got[i] ?? 0;
+    if (!/\s/.test(text[i] as string)) return set === had;
+    return !underlinedSpaces || (set & BIT.underline) === (had & BIT.underline);
   });
 }
 
-function markUp(text: string, sets: Set<Style>[]): string {
+function markUp(text: string, sets: Uint8Array): string {
   // Where the run of each style covering a position ends.
   const runEnd = (style: Style, from: number) => {
     let end = from;
-    while (end < text.length && sets[end]?.has(style)) end++;
+    while (end < text.length && (sets[end] ?? 0) & BIT[style]) end++;
     return end;
   };
 
@@ -252,19 +262,17 @@ function markUp(text: string, sets: Set<Style>[]): string {
     for (const style of open.splice(index).reverse()) emit(style);
   };
   for (let i = 0; i < text.length; i++) {
-    const wanted = sets[i] as Set<Style>;
-    const firstUnwanted = open.findIndex((style) => !wanted.has(style));
+    const wanted = sets[i] ?? 0;
+    const firstUnwanted = open.findIndex((style) => !(wanted & BIT[style]));
     if (firstUnwanted >= 0) closeFrom(firstUnwanted);
     // A marker opens only before a visible character, so at a space any
     // style closed above for nesting reopens at the next word instead.
     if (!/\s/.test(text[i] as string)) {
       // Styles whose runs end later open first, so nested runs never need
       // closing and reopening.
-      const opening = [...wanted]
-        .filter((style) => !open.includes(style))
-        .sort(
-          (a, b) => runEnd(b, i) - runEnd(a, i) || OPEN_ORDER.indexOf(a) - OPEN_ORDER.indexOf(b),
-        );
+      const opening = STYLES.filter((style) => wanted & BIT[style] && !open.includes(style)).sort(
+        (a, b) => runEnd(b, i) - runEnd(a, i) || OPEN_ORDER.indexOf(a) - OPEN_ORDER.indexOf(b),
+      );
       for (const style of opening) {
         emit(style);
         open.push(style);
@@ -276,6 +284,20 @@ function markUp(text: string, sets: Set<Style>[]): string {
   return out;
 }
 
-function sameSet(a: Set<Style>, b: Set<Style>): boolean {
-  return a.size === b.size && [...a].every((style) => b.has(style));
+/**
+ * The styles of each visible character of `styled`, in order, one digit
+ * each (its `BIT`s): equal for two texts with the same visible characters
+ * exactly when the page shows them styled alike.
+ */
+export function visibleStyles(styled: Styled): string {
+  const { text } = styled;
+  if (STYLES.every((style) => !styled[style]?.length)) {
+    return "0".repeat(text.replace(/\s/g, "").length);
+  }
+  const sets = styleSets(styled);
+  let out = "";
+  for (const { 0: run, index } of text.matchAll(/\S+/g)) {
+    for (let i = index; i < index + run.length; i++) out += sets[i];
+  }
+  return out;
 }

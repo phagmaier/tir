@@ -872,8 +872,16 @@ Ordinary typing does not reliably fit a 60 Hz frame. Use paired runs
 on the same machine before attributing a small difference to a change.
 Serializing the 120-page draft and its Fountain copy together took
 190–243 ms on the interface thread in task 2.2; the worker kept the
-interface busy for only short periods while saving. Full-script copy
-still pays the Fountain serialization cost on the interface thread.
+interface busy for only short periods while saving.
+
+Copy and Export Fountain… write Fountain on the interface thread (task
+7.3g3, 2026-11-28, the 120-page spike). Copying all of it took a 24 ms
+median (18–42 ms) in the copy handler, down from 195 ms (173–234), and
+Export Fountain…'s writing and loss check 19 ms, down from 174 ms. Emphasis
+still costs time: with styled spans in a fifth of the `featureScript(150)`
+elements, Export Fountain…'s work took 58 ms, down from 215 ms. JavaScriptCore runs a
+regular expression with a lookbehind far slower than V8: one escaping the
+spike's 2,280 lines took 8 ms, and the same work without it under 1 ms.
 
 Abrupt exit (task 7.3b, 2026-11-28, isolated development WebKitGTK, the
 120-page `featureScript(150)` draft): real keys through Hyprland about
