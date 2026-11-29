@@ -2,28 +2,39 @@
 <!--
   PROTOTYPE, throwaway. A more polished look (2026-11-29): the user finds
   the finished app pleasant but "a little amateurish or unpolished" and
-  wants it cleaner, sleeker and more modern. Three complete directions of
-  the writing window, switchable with ?look=A|B|C, the arrows in the yellow
-  bar, or the left and right arrow keys:
+  wants it cleaner, sleeker and more modern.
 
-    A  Refined   Ink & Brass and today's layout, put on one system: four
-                 text sizes, two corner radii, the elements as one
-                 segmented control, single-line scenes, a darker desk so
-                 the Night page lifts
-    B  Quiet     nothing is boxed: no bar, no panel, no borders. Neutral
-                 graphite, one typeface, the element and format controls
-                 lined up with the page's edges, brass only on the caret
-                 and the current scene
-    C  Layered   three clear levels: a near-black desk, raised panels and
-                 a clearer page. The page position, findings and
-                 saved/backed-up state move to a strip along the bottom,
-                 so the top bar holds only what you write with
+  Round 1 compared three looks. The user: "Refined and Layered look the
+  best", no preference between them; B "Quiet" (nothing boxed, neutral
+  graphite, one typeface) was not chosen and is gone from this file (see
+  commit 2fdc7e7). Of the top bar: "the ugliest part and biggest problem.
+  Tons of negative space it looks scattered and messy and i dislike the
+  two buttons in the middle the element type and then the format."
 
-  Every direction keeps the decisions in docs/brief.md "Look" except where
-  noted here: B drops the serif title and the blue-black; C uses a page
-  near piece 3's "Dusk" instead of "Night" and adds the bottom strip. The
-  page itself (Courier Prime, margins, breaks) is the same in all three.
+  Round 2, this file: two looks times three top bars.
 
+    ?look=A  Refined   Ink & Brass on one system of sizes; single-line
+                       scenes; the Night page on a darker desk
+    ?look=C  Layered   a near-black desk, raised panels, a clearer page
+                       (near piece 3's "Dusk"); two-line scenes
+
+    ?bar=1   Everything in the bar   as the brief has it: title, tools,
+                       then the page position, findings, saved state and
+                       window buttons
+    ?bar=2   Status below            page position, findings and saved
+                       state move to a strip along the bottom
+    ?bar=3   Title in the sidebar    the project and draft names head the
+                       sidebar; the bar is as wide as the page and holds
+                       only the tools; status in the strip
+
+  In every bar the tools sit centred over the page, so the empty space
+  matches the desk either side of the page. As the window narrows the bar
+  gives things up in this order, and only at the last step shows the two
+  menu buttons: status words, the draft's name, button padding, the three
+  paragraph formats (into a "more" button), full element names, then the
+  element and format rows.
+
+  The page itself (Courier Prime, margins, breaks) is the same throughout.
   The script, pagination, find and formats are simulated by script.js;
   zoom and the draft menu do nothing. Focused visual comparison, not a
   behaviour spec.
@@ -37,7 +48,6 @@
 <style>
 @font-face { font-family: "IBM Plex Sans"; src: url("fonts/IBMPlexSans-Variable.ttf") format("truetype"); font-weight: 100 700; font-stretch: 85% 100%; }
 @font-face { font-family: "Newsreader"; src: url("fonts/Newsreader-Variable.ttf") format("truetype"); font-weight: 200 800; }
-@font-face { font-family: "Figtree"; src: url("fonts/Figtree-Variable.ttf") format("truetype"); font-weight: 300 900; }
 
 /* ============ One system for every direction ============
    Four text sizes, two radii, one control height, a 4 px spacing grid. */
@@ -55,14 +65,26 @@ ol { list-style: none; margin: 0; padding: 0; }
 :focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .num { font-variant-numeric: tabular-nums; }
 
+body { --strip-h: 0px; }
+body.strip { --strip-h: 30px; }
 #app { position: fixed; inset: 0; }
 #topbar, #sidebar, #strip { position: absolute; z-index: 10; }
-#canvas { position: absolute; right: 0; bottom: 0; overflow: auto; scroll-padding: 120px; scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
+#topbar { left: 0; right: 0; top: 0; height: var(--bar-h); display: flex; align-items: center; padding: 0 8px; }
+#sidebar { left: 0; top: var(--bar-h); bottom: var(--strip-h); width: var(--side-w); padding: 8px 8px 0; }
+#canvas { position: absolute; left: var(--side-w); top: var(--bar-h); right: 0; bottom: var(--strip-h); overflow: auto; scroll-padding: 120px; scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
+#findbar { top: calc(var(--bar-h) + 8px); }
+/* Bar 3: the sidebar runs the window's height and the bar starts beside it. */
+body.sidebrand:not(.noside) #topbar { left: var(--side-w); }
+body.sidebrand:not(.noside) #sidebar { top: 0; z-index: 13; padding-top: 0; }
 #pages { display: flex; flex-direction: column; align-items: center; gap: 32px; width: fit-content; min-width: 100%; margin: 0 auto; padding: 40px 48px 140px; }
 .sheet { box-shadow: var(--sheet-shadow); }
-#strip { display: none; }
+#strip { left: 0; right: 0; bottom: 0; height: 30px; display: none; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--strip); color: var(--muted); font-size: var(--t-meta); }
+body.strip #strip { display: flex; }
+#strip > div { display: flex; align-items: center; gap: 4px; }
+#strip .tb, #strip .ib { height: 22px; border-radius: 5px; }
+#strip .ib { width: 22px; }
 body.noside #sidebar { display: none; }
-body.noside #canvas { left: 0 !important; }
+body.noside #canvas { left: 0; }
 
 /* Controls */
 .ib { flex: none; width: var(--h); height: var(--h); display: grid; place-items: center; border-radius: var(--r); color: var(--muted); transition: background-color 0.1s, color 0.1s; }
@@ -73,17 +95,17 @@ body.noside #canvas { left: 0 !important; }
 .tb.warn:hover { color: var(--warn); }
 kbd { padding: 2px 6px; border-radius: 4px; background: var(--hover); color: var(--muted); font: var(--t-meta)/1.4 var(--ui-font); white-space: nowrap; }
 
-/* Top bar pieces, laid out by each direction. */
-.brand, .tools, .state, .els, .fmts, .els-row, .fmts-row { display: flex; align-items: center; }
-.brand { min-width: 200px; gap: 2px; }
+/* Top bar pieces. fit() places the tools over the page's centre. */
+.brand, .tools, .state, .win, .els, .fmts, .els-row, .fmts-row { display: flex; align-items: center; }
+.brand { flex: none; gap: 2px; }
+.state { flex: none; margin-left: auto; gap: 2px; }
+.win { gap: 2px; }
+.tools.span .win { margin-left: auto; padding-left: 12px; }
 .proj { flex: none; padding: 2px 8px; border-radius: var(--r); white-space: nowrap; font: 500 var(--t-title)/1.3 var(--display); letter-spacing: 0.003em; }
 .proj:hover { background: var(--hover); }
 .slash { color: var(--faint); font-size: var(--t-lead); margin: 0 2px; }
-.draft { flex: 0 1 auto; min-width: 0; }
-.draft span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tools { flex: none; }
-.state { min-width: max-content; justify-content: flex-end; gap: 2px; }
-.elb { flex: none; height: var(--h); padding: 0 10px; border-radius: var(--r); color: var(--muted); font-weight: 500; white-space: nowrap; transition: background-color 0.1s, color 0.1s; }
+.elb { flex: none; height: var(--h); padding: 0 8px; border-radius: var(--r); color: var(--muted); font-weight: 500; white-space: nowrap; transition: background-color 0.1s, color 0.1s; }
 .elb:hover { color: var(--fg); }
 .fb { flex: none; width: var(--h); height: var(--h); display: grid; place-items: center; border-radius: var(--r); color: var(--muted); font-size: var(--t-lead); line-height: 1; transition: background-color 0.1s, color 0.1s; }
 .fb:hover { background: var(--hover); color: var(--fg); }
@@ -91,14 +113,20 @@ kbd { padding: 2px 6px; border-radius: 4px; background: var(--hover); color: var
 .fb[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 .fb[aria-disabled="true"]:hover { background: none; color: var(--muted); }
 .fmts-row { gap: 2px; }
-.fold { display: none; }
-.fold[aria-expanded="true"] { background: var(--hover); color: var(--fg); }
-.fold .cur { color: var(--fg); font-weight: 500; }
+.elb .s, .fb.more, .fold { display: none; }
+.fb[aria-expanded="true"], .fold[aria-expanded="true"] { background: var(--hover); color: var(--fg); }
+.fold { box-shadow: inset 0 0 0 1px var(--rule); color: var(--fg); }
+.fold + .fold, .els + .vr + .fmts .fold { margin-left: 2px; }
+/* What the bar gives up as the window narrows, least missed first. */
 #topbar.f1 .long, #strip.f1 .long { display: none; }
-#topbar.f2 .fmts-row { display: none; }
-#topbar.f2 .fmts .fold { display: inline-flex; }
-#topbar.f3 .els-row { display: none; }
-#topbar.f3 .els .fold { display: inline-flex; }
+#topbar.f2 .draft .nm { display: none; }
+#topbar.f3 .elb { padding: 0 5px; }
+#topbar.f4 .fb.para, #topbar.f4 .fmts-row .vr { display: none; }
+#topbar.f4 .fb.more { display: grid; }
+#topbar.f5 .elb .f { display: none; }
+#topbar.f5 .elb .s { display: inline; }
+#topbar.f6 .els-row, #topbar.f6 .fmts-row { display: none; }
+#topbar.f6 .fold { display: inline-flex; }
 .pos b { color: var(--fg); font-weight: 500; }
 
 /* Sidebar pieces */
@@ -114,6 +142,11 @@ kbd { padding: 2px 6px; border-radius: 4px; background: var(--hover); color: var
 .scenes .no, .scenes .pg { color: var(--faint); font-size: var(--t-meta); }
 .scenes .no { text-align: right; }
 .paper, .zoom { display: flex; align-items: center; }
+.foot { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px; padding: 8px; border-top: 1px solid var(--rule); color: var(--muted); font-size: var(--t-meta); }
+.sb-brand { margin: 0 -8px 8px; padding: 0 8px 8px; border-bottom: 1px solid var(--rule); }
+.sb-top { height: var(--bar-h); display: flex; align-items: center; justify-content: space-between; }
+.sb-brand .proj { margin-left: 2px; }
+.sb-brand .draft { margin-top: -4px; }
 .zoom span { min-width: 44px; text-align: center; }
 
 /* Popovers: menus, the find bar, the shortcuts sheet. */
@@ -160,6 +193,7 @@ kbd { padding: 2px 6px; border-radius: 4px; background: var(--hover); color: var
 
 /* ============ A · Refined: Ink & Brass, on one system ============ */
 body[data-look="A"] {
+  --bar-h: 48px; --side-w: 300px; --strip: #0c0f14;
   --ui-font: "IBM Plex Sans", system-ui, sans-serif; --display: "Newsreader", Georgia, serif;
   --r: 6px; --r-pop: 10px;
   --canvas: #07090c; --chrome: #11151b; --track: rgba(160, 180, 210, 0.05);
@@ -174,61 +208,22 @@ body[data-look="A"][data-theme="dark"] {
   --paper: #141920; --ink: #d9d3c5;
   --sheet-shadow: 0 0 0 1px rgba(160, 180, 210, 0.09), 0 2px 4px rgba(0, 0, 0, 0.4), 0 28px 64px rgba(0, 0, 0, 0.6);
 }
-body[data-look="A"] #topbar { left: 0; right: 0; top: 0; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 8px; background: var(--chrome); border-bottom: 1px solid var(--rule); }
-body[data-look="A"] .brand, body[data-look="A"] .state { flex: 1 1 0; }
+body[data-look="A"] #topbar { background: var(--chrome); border-bottom: 1px solid var(--rule); }
+body[data-look="A"] #strip { border-top: 1px solid var(--rule); }
 body[data-look="A"] .els-row { gap: 1px; padding: 2px; border-radius: 8px; background: var(--track); box-shadow: inset 0 0 0 1px var(--rule); }
 body[data-look="A"] .elb { height: 24px; border-radius: 6px; }
 body[data-look="A"] .elb.on { background: var(--accent-soft); color: var(--accent); }
-body[data-look="A"] #sidebar { left: 0; top: 48px; bottom: 0; width: 300px; padding: 8px 8px 0; background: var(--chrome); border-right: 1px solid var(--rule); }
-body[data-look="A"] #canvas { left: 300px; top: 48px; }
-body[data-look="A"] #findbar { top: 56px; }
+body[data-look="A"] #sidebar { background: var(--chrome); border-right: 1px solid var(--rule); }
 body[data-look="A"] .sc-head { padding: 16px 10px 8px; }
 body[data-look="A"] .scenes li { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; height: 30px; padding: 0 10px; }
 body[data-look="A"] .scenes .hd { letter-spacing: 0.01em; }
 body[data-look="A"] .scenes li.on { background: var(--hover); color: var(--fg); box-shadow: inset 2px 0 0 var(--accent); }
 body[data-look="A"] .scenes li.on .no { color: var(--accent); }
 body[data-look="A"] .scenes .tod { margin-left: 8px; color: var(--faint); }
-body[data-look="A"] .foot { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px; padding: 8px; border-top: 1px solid var(--rule); color: var(--muted); font-size: var(--t-meta); }
-
-/* ============ B · Quiet: nothing boxed ============ */
-body[data-look="B"] {
-  --ui-font: "Figtree", system-ui, sans-serif; --display: "Figtree", system-ui, sans-serif;
-  --r: 6px; --r-pop: 10px;
-  --canvas: #101113;
-  --rule: rgba(255, 255, 255, 0.08); --hover: rgba(255, 255, 255, 0.06); --press: rgba(255, 255, 255, 0.1);
-  --fg: #e9e7e2; --muted: #9c9b98; --faint: #6d6c6a;
-  --accent: #d4b278; --accent-soft: rgba(212, 178, 120, 0.15); --ring: #a9a8a4;
-  --warn: #ee8f76; --mark: #ee8f76; --mark-halo: rgba(238, 143, 118, 0.25);
-  --pop-bg: #1e1f22; --pop-fg: #e9e7e2; --pop-border: rgba(255, 255, 255, 0.1); --field: #141517;
-  --pop-shadow: 0 16px 48px rgba(0, 0, 0, 0.45); --scrim: rgba(8, 8, 9, 0.6);
-}
-body[data-look="B"][data-theme="dark"] {
-  --paper: #18191c; --ink: #d8d5ce;
-  --sheet-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 32px 80px rgba(0, 0, 0, 0.45);
-}
-body[data-look="B"] #topbar { left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; padding: 0 12px 0 8px; }
-body[data-look="B"] .brand { flex: none; gap: 4px; }
-body[data-look="B"] .proj { font: 600 var(--t-lead)/1.3 var(--ui-font); letter-spacing: 0; }
-body[data-look="B"] .draft { padding: 0 6px; }
-/* fit() sets the tools' left margin so the element names start at the page's left edge. */
-body[data-look="B"] .tools { gap: 16px; }
-body[data-look="B"] .state { flex: none; margin-left: auto; padding-left: 16px; }
-body[data-look="B"] .elb { padding: 0 8px; }
-body[data-look="B"] .elb:first-child { margin-left: -8px; }
-body[data-look="B"] .elb.on { color: var(--fg); box-shadow: inset 0 -1.5px 0 var(--fg); border-radius: 0; }
-body[data-look="B"] .els .fold { margin-left: -8px; }
-body[data-look="B"] #sidebar { left: 0; top: 44px; bottom: 0; width: 256px; padding: 16px 8px 0; }
-body[data-look="B"] #canvas { left: 256px; top: 44px; }
-body[data-look="B"] #pages { padding-top: 24px; }
-body[data-look="B"] #findbar { top: 52px; }
-body[data-look="B"] .sc-head { padding: 20px 10px 8px; font-size: var(--t-meta); }
-body[data-look="B"] .scenes li { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; height: 28px; padding: 0 10px; }
-body[data-look="B"] .scenes li.on { color: var(--fg); box-shadow: inset 2px 0 0 var(--accent); border-radius: 0 var(--r) var(--r) 0; }
-body[data-look="B"] .scenes .pre { margin-right: 6px; color: var(--faint); }
-body[data-look="B"] .foot { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px; color: var(--faint); font-size: var(--t-meta); }
 
 /* ============ C · Layered: desk, panels, page ============ */
 body[data-look="C"] {
+  --bar-h: 52px; --side-w: 288px;
   --ui-font: "IBM Plex Sans", system-ui, sans-serif; --display: "Newsreader", Georgia, serif;
   --r: 7px; --r-pop: 12px;
   --canvas: #040506; --chrome: #171b22; --raised: #262c38; --strip: #0f1217;
@@ -243,14 +238,11 @@ body[data-look="C"][data-theme="dark"] {
   --paper: #1b2029; --ink: #e3ddd0;
   --sheet-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.05), 0 4px 8px rgba(0, 0, 0, 0.5), 0 32px 72px rgba(0, 0, 0, 0.7);
 }
-body[data-look="C"] #topbar { z-index: 12; left: 0; right: 0; top: 0; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px; background: var(--chrome); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 0 #000, 0 8px 24px rgba(0, 0, 0, 0.45); }
-body[data-look="C"] .brand, body[data-look="C"] .state { flex: 1 1 0; }
+body[data-look="C"] #topbar { z-index: 12; background: var(--chrome); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 0 #000, 0 8px 24px rgba(0, 0, 0, 0.45); }
 body[data-look="C"] .els-row { gap: 2px; }
 body[data-look="C"] .elb.on { background: var(--raised); color: var(--accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.5); }
 body[data-look="C"] .fb.on { background: var(--raised); color: var(--accent); }
-body[data-look="C"] #sidebar { left: 0; top: 52px; bottom: 30px; width: 288px; padding: 8px 8px 0; background: var(--chrome); box-shadow: 1px 0 0 #000, 8px 0 24px rgba(0, 0, 0, 0.35); }
-body[data-look="C"] #canvas { left: 288px; top: 52px; bottom: 30px; }
-body[data-look="C"] #findbar { top: 64px; }
+body[data-look="C"] #sidebar { background: var(--chrome); box-shadow: 1px 0 0 #000, 8px 0 24px rgba(0, 0, 0, 0.35); }
 body[data-look="C"] .sc-head { padding: 16px 10px 8px; }
 body[data-look="C"] .scenes { padding-bottom: 8px; }
 body[data-look="C"] .scenes li { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 10px; align-items: baseline; padding: 7px 10px; }
@@ -261,10 +253,7 @@ body[data-look="C"] .scenes .meta { grid-column: 2; display: flex; gap: 8px; col
 body[data-look="C"] .scenes li.on { background: var(--raised); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5); }
 body[data-look="C"] .scenes li.on .no { color: var(--accent); }
 body[data-look="C"] .scenes li.on .meta { color: var(--muted); }
-body[data-look="C"] #strip { z-index: 11; left: 0; right: 0; bottom: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--strip); box-shadow: 0 -1px 0 #000, inset 0 1px 0 rgba(255, 255, 255, 0.04); color: var(--muted); font-size: var(--t-meta); }
-body[data-look="C"] #strip > div { display: flex; align-items: center; gap: 4px; }
-body[data-look="C"] #strip .tb, body[data-look="C"] #strip .ib { height: 22px; border-radius: 5px; }
-body[data-look="C"] #strip .ib { width: 22px; }
+body[data-look="C"] #strip { z-index: 11; box-shadow: 0 -1px 0 #000, inset 0 1px 0 rgba(255, 255, 255, 0.04); }
 
 /* White paper: the frame stays as it is in each direction. */
 body[data-theme="light"] {
@@ -283,7 +272,8 @@ body[data-theme="dark"] {
 #proto button:hover, #proto a:hover { background: rgba(255, 214, 10, 0.16); }
 #proto button.on { background: #ffd60a; color: #0b0b0b; }
 #proto .tag { padding: 6px 10px; border-radius: 999px; background: #ffd60a; color: #0b0b0b; font-weight: 700; letter-spacing: 0.06em; }
-#proto .vl { min-width: 110px; text-align: center; }
+#proto .vl { min-width: 96px; text-align: center; }
+#proto .w { padding: 6px 8px; opacity: 0.7; }
 #proto .dv { width: 1px; height: 18px; background: rgba(255, 214, 10, 0.4); margin: 0 4px; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -307,11 +297,14 @@ body[data-theme="dark"] {
   <span class="vl" id="p-look"></span>
   <button data-p="next" aria-label="Next look">›</button>
   <span class="dv"></span>
+  <button data-p="bar" id="p-bar"></button>
+  <span class="dv"></span>
   <button data-p="theme" id="p-theme"></button>
   <button data-p="find" id="p-find">Find</button>
   <button data-p="keys" id="p-keys">Shortcuts</button>
   <span class="dv"></span>
   <a href="09-formats-and-keys.html" id="p-today">Today's look</a>
+  <span class="w" id="p-w" title="This window's width"></span>
 </div>
 
 <script src="script.js"></script>
@@ -322,6 +315,7 @@ const P = window.TirProto;
 const $ = (s) => document.querySelector(s);
 const ICON = {
   chev: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
+  more: '<path d="M3.5 8h.1M8 8h.1M12.5 8h.1" stroke-width="2.2"/>',
   up: '<path d="M4.5 9.5 8 6l3.5 3.5"/>',
   branch: '<circle cx="4.5" cy="3.5" r="1.4"/><circle cx="4.5" cy="12.5" r="1.4"/><circle cx="11.5" cy="5" r="1.4"/><path d="M4.5 4.9v6.2M11.5 6.4c0 2.6-2.2 3.1-4.2 3.5-1.6.3-2.8 1-2.8 1.2"/>',
   alert: '<path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/>',
@@ -344,7 +338,10 @@ const ICON = {
 };
 const svg = (name, size = 15) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
-const LOOKS = { A: 'A · Refined', B: 'B · Quiet', C: 'C · Layered' };
+const LOOKS = { A: 'A · Refined', C: 'C · Layered' };
+const BARS = { 1: 'Bar 1: everything in the bar', 2: 'Bar 2: status below', 3: 'Bar 3: title in the sidebar' };
+const ABBR = { scene: 'Scene', action: 'Action', character: 'Char', paren: 'Paren', dialogue: 'Dial', transition: 'Trans', shot: 'Shot', general: 'Gen' };
+const PAGE = 816; // 8.5in
 const KEY = { scene: 'Ctrl+1', action: 'Ctrl+2', character: 'Ctrl+3', paren: 'Ctrl+4', dialogue: 'Ctrl+5', transition: 'Ctrl+6', shot: 'Ctrl+7', general: 'Ctrl+0' };
 const FORMATS = [
   { id: 'bold', label: 'Bold', key: 'Ctrl+B', glyph: '<b>B</b>' },
@@ -364,7 +361,8 @@ const SHEET = [
 
 const params = new URLSearchParams(location.search);
 const S = {
-  look: LOOKS[params.get('look')] ? params.get('look') : 'A',
+  look: LOOKS[params.get('look')] ? params.get('look') : 'C',
+  bar: BARS[params.get('bar')] ? Number(params.get('bar')) : 3,
   theme: params.get('theme') === 'light' ? 'light' : 'dark',
   side: true,
   els: P.parse(P.SAMPLE),
@@ -430,17 +428,16 @@ function parts(heading) {
   return { pre, loc, tod };
 }
 
-/* ---------- Pieces shared by the directions ---------- */
-const brand = () => `<div class="brand">
-    <button class="ib" data-act="side" title="${S.side ? 'Hide' : 'Show'} the sidebar" aria-label="Sidebar" aria-pressed="${S.side}">${svg('sidebar', 16)}</button>
-    <button class="proj" title="Projects · Ctrl+O">Salt Line</button>
-    ${S.look === 'B' ? '' : '<span class="slash" aria-hidden="true">/</span>'}
-    <button class="tb draft" title="Drafts">${S.look === 'B' ? '' : svg('branch', 14)}<span>Rewrite, Nov 2026</span>${svg('chev', 14)}</button>
-  </div>`;
+/* ---------- Pieces ---------- */
+const sideButton = () => `<button class="ib" data-act="side" title="${S.side ? 'Hide' : 'Show'} the sidebar" aria-label="Sidebar" aria-pressed="${S.side}">${svg('sidebar', 16)}</button>`;
+const project = () => '<button class="proj" title="Projects · Ctrl+O">Salt Line</button>';
+const draft = () => `<button class="tb draft" title="Drafts: Rewrite, Nov 2026">${svg('branch', 14)}<span class="nm">Rewrite, Nov 2026</span>${svg('chev', 14)}</button>`;
+const brand = () => `<div class="brand">${sideButton()}${project()}<span class="slash" aria-hidden="true">/</span>${draft()}</div>`;
+const sideBrand = () => `<div class="sb-brand"><div class="sb-top">${project()}${sideButton()}</div>${draft()}</div>`;
 function elements() {
   const t = curType();
   return `<div class="els" role="toolbar" aria-label="Element">
-    <div class="els-row">${P.ORDER.map((x) => `<button class="elb${x === t ? ' on' : ''}" data-el="${x}" aria-pressed="${x === t}" title="${P.LABELS[x]} · ${KEY[x]}">${P.SHORT[x]}</button>`).join('')}</div>
+    <div class="els-row">${P.ORDER.map((x) => `<button class="elb${x === t ? ' on' : ''}" data-el="${x}" aria-pressed="${x === t}" title="${P.LABELS[x]} · ${KEY[x]}"><span class="f">${P.SHORT[x]}</span><span class="s">${ABBR[x]}</span></button>`).join('')}</div>
     <button class="tb fold" data-menu="element" aria-haspopup="menu" aria-expanded="${S.menu === 'element'}" title="Element · Ctrl+1 to Ctrl+7, Ctrl+0"><span class="cur">${P.SHORT[t] || 'Element'}</span>${svg('chev', 14)}</button>
   </div>`;
 }
@@ -450,8 +447,8 @@ function formats() {
       const on = isOn(f.id);
       const dis = disabled(f.id);
       const tip = dis ? `${f.label}: put the caret in a speech that has another before or after it · ${f.key}` : `${f.label}${f.tip ? `: ${f.tip}` : ''} · ${f.key}`;
-      return `${k === 3 ? '<span class="vr"></span>' : ''}<button class="fb${on ? ' on' : ''}" data-fmt="${f.id}" aria-pressed="${on}"${dis ? ' aria-disabled="true"' : ''} title="${tip}" aria-label="${f.label}">${f.glyph || svg(f.icon, 16)}</button>`;
-    }).join('')}</div>
+      return `${k === 3 ? '<span class="vr"></span>' : ''}<button class="fb${k > 2 ? ' para' : ''}${on ? ' on' : ''}" data-fmt="${f.id}" aria-pressed="${on}"${dis ? ' aria-disabled="true"' : ''} title="${tip}" aria-label="${f.label}">${f.glyph || svg(f.icon, 16)}</button>`;
+    }).join('')}<button class="fb more" data-menu="more" aria-haspopup="menu" aria-expanded="${S.menu === 'more'}" title="Centre, dual dialogue, page break" aria-label="More formats">${svg('more', 16)}</button></div>
     <button class="tb fold" data-menu="format" aria-haspopup="menu" aria-expanded="${S.menu === 'format'}" title="Bold, italic, underline, centre, dual dialogue, page break">Format${svg('chev', 14)}</button>
   </div>`;
 }
@@ -466,24 +463,20 @@ const zoom = () => `<span class="zoom num"><button class="ib" aria-label="Zoom o
 const titlePage = () => `<button class="tp">${svg('page', 15)}<span>Title page</span></button>`;
 const head = (n) => `<div class="sc-head"><span>Scenes</span><span class="num">${n}</span></div>`;
 
-/* ---------- Each direction's own layout ---------- */
+/* ---------- The three top bars, and each look's scene list ---------- */
+const tools = (inner = '') => `${elements()}<span class="vr"></span>${formats()}${inner}`;
 const TOP = {
-  A: () => `${brand()}<div class="tools">${elements()}<span class="vr"></span>${formats()}</div>
-    <div class="state">${pos()}${findings(false)}${status()}<span class="vr"></span>${win()}</div>`,
-  B: () => `${brand()}<div class="tools">${elements()}${formats()}</div>
-    <div class="state">${pos()}${findings(false)}${status()}${win()}</div>`,
-  C: () => `${brand()}<div class="tools">${elements()}<span class="vr"></span>${formats()}</div><div class="state">${win()}</div>`,
+  1: () => `${brand()}<div class="tools">${tools()}</div><div class="state">${pos()}${findings(false)}${status()}<span class="vr"></span>${win()}</div>`,
+  2: () => `${brand()}<div class="tools">${tools()}</div><div class="state">${win()}</div>`,
+  3: () => `${S.side ? '' : brand()}<div class="tools span">${tools(`<div class="win">${win()}</div>`)}</div>`,
 };
-const SIDE = {
-  A: (sc, on) => `${titlePage()}${head(sc.length)}
-    <ol class="scenes">${sc.map((s) => { const h = parts(s.heading); return `<li class="${s.n === on ? 'on' : ''}" data-scene="${s.i}" title="${s.heading}"><span class="no num">${s.n}</span><span class="hd"><span class="loc">${h.pre} ${h.loc}</span><span class="tod">${h.tod}</span></span><span class="pg num">${s.page}</span></li>`; }).join('')}</ol>
-    <div class="foot">${paper()}${zoom()}</div>`,
-  B: (sc, on) => `${titlePage()}${head(sc.length)}
-    <ol class="scenes">${sc.map((s) => { const h = parts(s.heading); return `<li class="${s.n === on ? 'on' : ''}" data-scene="${s.i}" title="${s.heading}"><span class="hd"><span class="pre">${h.pre}</span>${h.loc}</span><span class="pg num">${s.page}</span></li>`; }).join('')}</ol>
-    <div class="foot">${paper()}${zoom()}</div>`,
-  C: (sc, on) => `${titlePage()}${head(sc.length)}
-    <ol class="scenes">${sc.map((s) => { const h = parts(s.heading); return `<li class="${s.n === on ? 'on' : ''}" data-scene="${s.i}" title="${s.heading}"><span class="no num">${s.n}</span><span class="hd"><span class="loc">${h.loc}</span></span><span class="pg num">${s.page}</span><span class="meta"><span>${h.pre}</span><span>${h.tod}</span></span></li>`; }).join('')}</ol>`,
+const SCENE = {
+  A: (s, h) => `<span class="no num">${s.n}</span><span class="hd">${h.pre} ${h.loc}<span class="tod">${h.tod}</span></span><span class="pg num">${s.page}</span>`,
+  C: (s, h) => `<span class="no num">${s.n}</span><span class="hd">${h.loc}</span><span class="pg num">${s.page}</span><span class="meta"><span>${h.pre}</span><span>${h.tod}</span></span>`,
 };
+const side = (sc, on) => `${S.bar === 3 ? sideBrand() : ''}${titlePage()}${head(sc.length)}
+  <ol class="scenes">${sc.map((s) => `<li class="${s.n === on ? 'on' : ''}" data-scene="${s.i}" title="${s.heading}">${SCENE[S.look](s, parts(s.heading))}</li>`).join('')}</ol>
+  ${S.bar === 1 ? `<div class="foot">${paper()}${zoom()}</div>` : ''}`;
 const strip = () => `<div>${paper()}${zoom()}</div><div>${pos()}<span class="vr"></span>${findings(true)}<span class="vr"></span>${status()}</div>`;
 
 function menu() {
@@ -491,7 +484,7 @@ function menu() {
     const t = curType();
     return P.ORDER.map((x) => `<button class="mi" data-el="${x}" role="menuitemradio" aria-checked="${x === t}"><span class="ck">${x === t ? svg('check', 14) : ''}</span><span class="mg"></span><span>${P.LABELS[x]}</span><kbd>${KEY[x]}</kbd></button>`).join('');
   }
-  return FORMATS.map((f) => {
+  return FORMATS.slice(S.menu === 'more' ? 3 : 0).map((f) => {
     const on = isOn(f.id);
     const dis = disabled(f.id);
     return `<button class="mi" data-fmt="${f.id}" role="menuitemcheckbox" aria-checked="${on}"${dis ? ' aria-disabled="true"' : ''}><span class="ck">${on ? svg('check', 14) : ''}</span><span class="mg">${f.glyph || svg(f.icon, 15)}</span><span>${f.label}</span><kbd>${f.key}</kbd></button>`;
@@ -515,21 +508,39 @@ function findbar() {
       <button class="tb rb">Replace</button><button class="tb rb">Replace all</button></div>`;
 }
 
-/* ---------- Folding: the least folding that fits ---------- */
+/* ---------- Fitting: give up as little as fits, then centre the tools on the page ---------- */
 function fit() {
   const bar = $('#topbar');
-  const tools = bar.querySelector('.tools');
-  const draft = bar.querySelector('.draft span');
-  if (S.look === 'B') {
-    const sheet = document.querySelector('.sheet');
-    const gap = sheet.getBoundingClientRect().left - bar.querySelector('.brand').getBoundingClientRect().right;
-    tools.style.marginLeft = `${Math.max(16, gap)}px`;
-  }
-  // Fold until nothing overflows and the draft's name is whole.
-  for (let l = 0; l <= 3; l++) {
-    bar.className = [1, 2, 3].filter((k) => k <= l).map((k) => `f${k}`).join(' ');
-    if (bar.scrollWidth <= bar.clientWidth && tools.scrollWidth <= tools.clientWidth && draft.scrollWidth <= draft.clientWidth) break;
-  }
+  const brandEl = bar.querySelector('.brand');
+  const toolsEl = bar.querySelector('.tools');
+  const stateEl = bar.querySelector('.state');
+  const cs = getComputedStyle(bar);
+  const pad = parseFloat(cs.paddingLeft);
+  const inner = bar.clientWidth - pad - parseFloat(cs.paddingRight);
+  const canvas = $('#canvas');
+  const centre = canvas.getBoundingClientRect().left + canvas.clientWidth / 2 - bar.getBoundingClientRect().left - pad;
+  const GAP = 16;
+  const span = toolsEl.classList.contains('span');
+  // Lay out at fold level l. False when it does not fit, or (strict) when the tools cannot sit centred.
+  const place = (l, strict) => {
+    bar.className = [1, 2, 3, 4, 5, 6].filter((k) => k <= l).map((k) => `f${k}`).join(' ');
+    toolsEl.style.width = '';
+    toolsEl.style.marginLeft = '0px';
+    const b = brandEl ? brandEl.offsetWidth + GAP : 0;
+    const s = stateEl ? stateEl.offsetWidth + GAP : 0;
+    let t = toolsEl.offsetWidth;
+    if (b + t + s > inner && l < 6) return false;
+    // Bar 3's tools stretch to the page's width when there is room.
+    if (span) { t = Math.max(t, Math.min(PAGE, inner - b - s)); toolsEl.style.width = `${t}px`; }
+    const ideal = centre - t / 2;
+    const left = Math.max(b, Math.min(ideal, inner - s - t));
+    if (strict && Math.abs(left - ideal) > 1) return false;
+    toolsEl.style.marginLeft = `${left - (brandEl ? brandEl.offsetWidth : 0)}px`;
+    return true;
+  };
+  // Dropping the status words or the draft's name is worth it to centre the tools; anything more is not.
+  const centred = [0, 1, 2].some((l) => place(l, true));
+  if (!centred) [0, 1, 2, 3, 4, 5, 6].some((l) => place(l, false));
   $('#strip').className = innerWidth < 760 ? 'f1' : '';
 }
 
@@ -551,11 +562,15 @@ function chrome() {
   b.dataset.look = S.look;
   b.dataset.theme = S.theme;
   b.classList.toggle('noside', !S.side);
-  $('#topbar').innerHTML = TOP[S.look]();
-  $('#sidebar').innerHTML = SIDE[S.look](S.lay.scenes, S.lay.sceneOf[S.cur]);
-  $('#strip').innerHTML = S.look === 'C' ? strip() : '';
+  b.classList.toggle('strip', S.bar > 1);
+  b.classList.toggle('sidebrand', S.bar === 3);
+  $('#topbar').innerHTML = TOP[S.bar]();
+  $('#sidebar').innerHTML = side(S.lay.scenes, S.lay.sceneOf[S.cur]);
+  $('#strip').innerHTML = S.bar > 1 ? strip() : '';
   fit();
   $('#p-look').textContent = LOOKS[S.look];
+  $('#p-bar').textContent = BARS[S.bar];
+  $('#p-w').textContent = `${innerWidth} px`;
   $('#p-theme').textContent = S.theme === 'dark' ? 'Paper: dark' : 'Paper: white';
   $('#p-find').classList.toggle('on', S.find.open);
   $('#p-keys').classList.toggle('on', S.sheet);
@@ -564,7 +579,7 @@ function chrome() {
   m.hidden = !S.menu;
   if (S.menu) {
     m.innerHTML = menu();
-    const r = document.querySelector(`.fold[data-menu="${S.menu}"]`).getBoundingClientRect();
+    const r = document.querySelector(`#topbar [data-menu="${S.menu}"]`).getBoundingClientRect();
     m.style.top = `${r.bottom + 6}px`;
     m.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8))}px`;
   }
@@ -573,7 +588,7 @@ function chrome() {
   fb.hidden = !S.find.open;
   $('#scrim').hidden = !S.sheet;
   if (S.sheet) $('#shortcuts').innerHTML = sheet();
-  const q = new URLSearchParams({ look: S.look });
+  const q = new URLSearchParams({ look: S.look, bar: S.bar });
   if (S.theme === 'light') q.set('theme', 'light');
   if (S.find.open) q.set('find', '1');
   if (S.sheet) q.set('keys', '1');
@@ -624,6 +639,7 @@ document.addEventListener('click', (e) => {
   if (d.act === 'theme' || d.p === 'theme') { S.theme = S.theme === 'dark' ? 'light' : 'dark'; chrome(); return; }
   if (d.act === 'find' || d.p === 'find') { S.menu = null; setFind(!S.find.open); return; }
   if (d.act === 'keys' || d.p === 'keys') { S.menu = null; S.sheet = !S.sheet; chrome(); return; }
+  if (d.p === 'bar') { S.bar = (S.bar % 3) + 1; S.menu = null; chrome(); return; }
   if (d.p === 'prev') { cycle(-1); return; }
   if (d.p === 'next') { cycle(1); return; }
   if (t.classList.contains('el')) { S.cur = Number(d.i); S.menu = null; render(); }
@@ -637,6 +653,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.target.id === 'fq' && e.key === 'Enter' && S.hits) { S.find.cur = (S.find.cur + (e.shiftKey ? -1 : 1) + S.hits) % S.hits; refind(); return; }
   if (!typing && !e.ctrlKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); cycle(e.key === 'ArrowLeft' ? -1 : 1); return; }
+  if (!typing && !e.ctrlKey && !e.altKey && BARS[e.key]) { e.preventDefault(); S.bar = Number(e.key); S.menu = null; chrome(); return; }
   if (!e.ctrlKey) return;
   const k = e.key.toLowerCase();
   const el = Object.keys(KEY).find((t) => KEY[t] === `Ctrl+${e.key}`);

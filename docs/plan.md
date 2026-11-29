@@ -18,7 +18,7 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   for V1; that and the [Final Draft deferrals](#final-draft-evidence)
   are recorded under [Known gaps](#known-gaps).
 - The user asked for a more polished look. [7.5](#task-7-5) waits for
-  their choice among three directions in
+  their choice of look and top bar in round 2 of
   [prototype piece 10](prototype/10-look.html).
 
 ## How to work this plan
@@ -1533,10 +1533,19 @@ on the deferred Final Draft checks.
     is not ugly but it comes off as a little amateurish and or
     unpolished. I would like for the application to be cleaner, more
     professional, sleeker, modern." They agreed to new prototypes.
-  - Check: the user opens [piece 10](prototype/10-look.html) (see the
-    [index](prototype/index.html) for running it), compares A Refined,
-    B Quiet and C Layered on both papers with Find and the shortcuts
-    sheet open, and names a direction or a mix of parts.
+  - Round 1 (A Refined, B Quiet, C Layered), the user's report,
+    2026-11-29: "Refined and Layered look the best not sure if i have a
+    prefrence between the two. What I will say is layered's top bar looks
+    the best but the top bar is the ugliest part and biggest problem. Tons
+    of negative space it looks scattered and messy and i dislike the two
+    buttons in the [middle] the element type and then the format. it
+    looks terrible". B is dropped. The two buttons are the element and
+    format menus the bar folded to in the user's window.
+  - Check, round 2: the user opens [piece 10](prototype/10-look.html)
+    (see the [index](prototype/index.html) for running it) and names a
+    look (A or C) and a top bar (1, 2 or 3), or a mix, and reports the
+    window width shown at the right of the yellow bar. Bars 2 and 3 move
+    things the [brief](brief.md#look) puts in the top bar.
   - What reads as unpolished in the app today (agent's reading of the
     Vite dev build, `?fixture=sample`, 1,440 px wide): the top bar's
     items all have one size and grey; the bar, sidebar and Night page are
