@@ -29,10 +29,17 @@
 
   In every bar the tools sit centred over the page, so the empty space
   matches the desk either side of the page. As the window narrows the bar
-  gives things up in this order, and only at the last step shows the two
-  menu buttons: status words, the draft's name, button padding, the three
-  paragraph formats (into a "more" button), full element names, then the
-  element and format rows.
+  gives things up in this order: status words, the draft's name, button
+  padding, then the format buttons into a Format menu, then the element
+  buttons into a menu.
+
+  Chosen, 2026-11-29: look A with bar 2, which the file opens on. "I think
+  i prefer refined and i like bar 2 with the status below." The user also
+  took Centre and Page break out of the bar (their keys, Ctrl+E and
+  Ctrl+Enter, stay, and the shortcuts sheet lists them), and asked for
+  less room to move the page about: the desk's margin now shrinks to
+  16 px before the page scrolls sideways, and the space under the last
+  page is smaller. Look C and bars 1 and 3 stay for reference.
 
   The page itself (Courier Prime, margins, breaks) is the same throughout.
   The script, pagination, find and formats are simulated by script.js;
@@ -71,12 +78,12 @@ body.strip { --strip-h: 30px; }
 #topbar, #sidebar, #strip { position: absolute; z-index: 10; }
 #topbar { left: 0; right: 0; top: 0; height: var(--bar-h); display: flex; align-items: center; padding: 0 8px; }
 #sidebar { left: 0; top: var(--bar-h); bottom: var(--strip-h); width: var(--side-w); padding: 8px 8px 0; }
-#canvas { position: absolute; left: var(--side-w); top: var(--bar-h); right: 0; bottom: var(--strip-h); overflow: auto; scroll-padding: 120px; scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
+#canvas { position: absolute; left: var(--side-w); top: var(--bar-h); right: 0; bottom: var(--strip-h); overflow: auto; overscroll-behavior: none; scroll-padding: 120px; scrollbar-width: thin; scrollbar-color: var(--press) transparent; }
 #findbar { top: calc(var(--bar-h) + 8px); }
 /* Bar 3: the sidebar runs the window's height and the bar starts beside it. */
 body.sidebrand:not(.noside) #topbar { left: var(--side-w); }
 body.sidebrand:not(.noside) #sidebar { top: 0; z-index: 13; padding-top: 0; }
-#pages { display: flex; flex-direction: column; align-items: center; gap: 32px; width: fit-content; min-width: 100%; margin: 0 auto; padding: 40px 48px 140px; }
+#pages { display: flex; flex-direction: column; align-items: center; gap: 32px; width: fit-content; min-width: 100%; margin: 0 auto; padding: 40px max(16px, min(48px, (100% - 8.5in) / 2)) 72px; }
 .sheet { box-shadow: var(--sheet-shadow); }
 #strip { left: 0; right: 0; bottom: 0; height: 30px; display: none; align-items: center; justify-content: space-between; padding: 0 8px; background: var(--strip); color: var(--muted); font-size: var(--t-meta); }
 body.strip #strip { display: flex; }
@@ -113,7 +120,7 @@ kbd { padding: 2px 6px; border-radius: 4px; background: var(--hover); color: var
 .fb[aria-disabled="true"] { opacity: 0.35; cursor: default; }
 .fb[aria-disabled="true"]:hover { background: none; color: var(--muted); }
 .fmts-row { gap: 2px; }
-.elb .s, .fb.more, .fold { display: none; }
+.fold { display: none; }
 .fb[aria-expanded="true"], .fold[aria-expanded="true"] { background: var(--hover); color: var(--fg); }
 .fold { box-shadow: inset 0 0 0 1px var(--rule); color: var(--fg); }
 .fold + .fold, .els + .vr + .fmts .fold { margin-left: 2px; }
@@ -121,12 +128,10 @@ kbd { padding: 2px 6px; border-radius: 4px; background: var(--hover); color: var
 #topbar.f1 .long, #strip.f1 .long { display: none; }
 #topbar.f2 .draft .nm { display: none; }
 #topbar.f3 .elb { padding: 0 5px; }
-#topbar.f4 .fb.para, #topbar.f4 .fmts-row .vr { display: none; }
-#topbar.f4 .fb.more { display: grid; }
-#topbar.f5 .elb .f { display: none; }
-#topbar.f5 .elb .s { display: inline; }
-#topbar.f6 .els-row, #topbar.f6 .fmts-row { display: none; }
-#topbar.f6 .fold { display: inline-flex; }
+#topbar.f4 .fmts-row { display: none; }
+#topbar.f4 .fmts .fold { display: inline-flex; }
+#topbar.f5 .els-row { display: none; }
+#topbar.f5 .els .fold { display: inline-flex; }
 .pos b { color: var(--fg); font-weight: 500; }
 
 /* Sidebar pieces */
@@ -315,7 +320,6 @@ const P = window.TirProto;
 const $ = (s) => document.querySelector(s);
 const ICON = {
   chev: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
-  more: '<path d="M3.5 8h.1M8 8h.1M12.5 8h.1" stroke-width="2.2"/>',
   up: '<path d="M4.5 9.5 8 6l3.5 3.5"/>',
   branch: '<circle cx="4.5" cy="3.5" r="1.4"/><circle cx="4.5" cy="12.5" r="1.4"/><circle cx="11.5" cy="5" r="1.4"/><path d="M4.5 4.9v6.2M11.5 6.4c0 2.6-2.2 3.1-4.2 3.5-1.6.3-2.8 1-2.8 1.2"/>',
   alert: '<path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/>',
@@ -340,7 +344,6 @@ const svg = (name, size = 15) => `<svg viewBox="0 0 16 16" width="${size}" heigh
 
 const LOOKS = { A: 'A · Refined', C: 'C · Layered' };
 const BARS = { 1: 'Bar 1: everything in the bar', 2: 'Bar 2: status below', 3: 'Bar 3: title in the sidebar' };
-const ABBR = { scene: 'Scene', action: 'Action', character: 'Char', paren: 'Paren', dialogue: 'Dial', transition: 'Trans', shot: 'Shot', general: 'Gen' };
 const PAGE = 816; // 8.5in
 const KEY = { scene: 'Ctrl+1', action: 'Ctrl+2', character: 'Ctrl+3', paren: 'Ctrl+4', dialogue: 'Ctrl+5', transition: 'Ctrl+6', shot: 'Ctrl+7', general: 'Ctrl+0' };
 const FORMATS = [
@@ -351,6 +354,8 @@ const FORMATS = [
   { id: 'dual', label: 'Dual dialogue', key: 'Ctrl+Alt+D', icon: 'dual', tip: 'this speech beside the next' },
   { id: 'pb', label: 'Page break', key: 'Ctrl+Enter', icon: 'pagebreak', tip: 'start this element on a new page' },
 ];
+// Centre and Page break have keys only: the user never uses them in a script.
+const BAR_FORMATS = FORMATS.filter((f) => f.id !== 'centred' && f.id !== 'pb');
 const SHEET = [
   ['Elements', [['Scene Heading', ['Ctrl+1']], ['Action', ['Ctrl+2']], ['Character', ['Ctrl+3']], ['Parenthetical', ['Ctrl+4']], ['Dialogue', ['Ctrl+5']], ['Transition', ['Ctrl+6']], ['Shot', ['Ctrl+7']], ['General', ['Ctrl+0']], ['New element after this one', ['Enter']], ['Change an empty element', ['Tab']]]],
   ['Format', [['Bold', ['Ctrl+B']], ['Italic', ['Ctrl+I']], ['Underline', ['Ctrl+U']], ['Centre', ['Ctrl+E']], ['Dual dialogue', ['Ctrl+Alt+D']], ['Page break', ['Ctrl+Enter']]]],
@@ -361,8 +366,8 @@ const SHEET = [
 
 const params = new URLSearchParams(location.search);
 const S = {
-  look: LOOKS[params.get('look')] ? params.get('look') : 'C',
-  bar: BARS[params.get('bar')] ? Number(params.get('bar')) : 3,
+  look: LOOKS[params.get('look')] ? params.get('look') : 'A',
+  bar: BARS[params.get('bar')] ? Number(params.get('bar')) : 2,
   theme: params.get('theme') === 'light' ? 'light' : 'dark',
   side: true,
   els: P.parse(P.SAMPLE),
@@ -437,19 +442,19 @@ const sideBrand = () => `<div class="sb-brand"><div class="sb-top">${project()}$
 function elements() {
   const t = curType();
   return `<div class="els" role="toolbar" aria-label="Element">
-    <div class="els-row">${P.ORDER.map((x) => `<button class="elb${x === t ? ' on' : ''}" data-el="${x}" aria-pressed="${x === t}" title="${P.LABELS[x]} · ${KEY[x]}"><span class="f">${P.SHORT[x]}</span><span class="s">${ABBR[x]}</span></button>`).join('')}</div>
+    <div class="els-row">${P.ORDER.map((x) => `<button class="elb${x === t ? ' on' : ''}" data-el="${x}" aria-pressed="${x === t}" title="${P.LABELS[x]} · ${KEY[x]}">${P.SHORT[x]}</button>`).join('')}</div>
     <button class="tb fold" data-menu="element" aria-haspopup="menu" aria-expanded="${S.menu === 'element'}" title="Element · Ctrl+1 to Ctrl+7, Ctrl+0"><span class="cur">${P.SHORT[t] || 'Element'}</span>${svg('chev', 14)}</button>
   </div>`;
 }
 function formats() {
   return `<div class="fmts" role="toolbar" aria-label="Format">
-    <div class="fmts-row">${FORMATS.map((f, k) => {
+    <div class="fmts-row">${BAR_FORMATS.map((f, k) => {
       const on = isOn(f.id);
       const dis = disabled(f.id);
       const tip = dis ? `${f.label}: put the caret in a speech that has another before or after it · ${f.key}` : `${f.label}${f.tip ? `: ${f.tip}` : ''} · ${f.key}`;
-      return `${k === 3 ? '<span class="vr"></span>' : ''}<button class="fb${k > 2 ? ' para' : ''}${on ? ' on' : ''}" data-fmt="${f.id}" aria-pressed="${on}"${dis ? ' aria-disabled="true"' : ''} title="${tip}" aria-label="${f.label}">${f.glyph || svg(f.icon, 16)}</button>`;
-    }).join('')}<button class="fb more" data-menu="more" aria-haspopup="menu" aria-expanded="${S.menu === 'more'}" title="Centre, dual dialogue, page break" aria-label="More formats">${svg('more', 16)}</button></div>
-    <button class="tb fold" data-menu="format" aria-haspopup="menu" aria-expanded="${S.menu === 'format'}" title="Bold, italic, underline, centre, dual dialogue, page break">Format${svg('chev', 14)}</button>
+      return `${k === 3 ? '<span class="vr"></span>' : ''}<button class="fb${on ? ' on' : ''}" data-fmt="${f.id}" aria-pressed="${on}"${dis ? ' aria-disabled="true"' : ''} title="${tip}" aria-label="${f.label}">${f.glyph || svg(f.icon, 16)}</button>`;
+    }).join('')}</div>
+    <button class="tb fold" data-menu="format" aria-haspopup="menu" aria-expanded="${S.menu === 'format'}" title="Bold, italic, underline, dual dialogue">Format${svg('chev', 14)}</button>
   </div>`;
 }
 const pos = () => { const n = S.lay.pages.length; const p = S.lay.pageOf[S.cur] || 1; return `<button class="tb pos num" title="Go to page · Ctrl+G"><span class="long">Page</span><b>${p}</b><span>of ${n}</span></button>`; };
@@ -484,7 +489,7 @@ function menu() {
     const t = curType();
     return P.ORDER.map((x) => `<button class="mi" data-el="${x}" role="menuitemradio" aria-checked="${x === t}"><span class="ck">${x === t ? svg('check', 14) : ''}</span><span class="mg"></span><span>${P.LABELS[x]}</span><kbd>${KEY[x]}</kbd></button>`).join('');
   }
-  return FORMATS.slice(S.menu === 'more' ? 3 : 0).map((f) => {
+  return BAR_FORMATS.map((f) => {
     const on = isOn(f.id);
     const dis = disabled(f.id);
     return `<button class="mi" data-fmt="${f.id}" role="menuitemcheckbox" aria-checked="${on}"${dis ? ' aria-disabled="true"' : ''}><span class="ck">${on ? svg('check', 14) : ''}</span><span class="mg">${f.glyph || svg(f.icon, 15)}</span><span>${f.label}</span><kbd>${f.key}</kbd></button>`;
@@ -521,26 +526,23 @@ function fit() {
   const centre = canvas.getBoundingClientRect().left + canvas.clientWidth / 2 - bar.getBoundingClientRect().left - pad;
   const GAP = 16;
   const span = toolsEl.classList.contains('span');
-  // Lay out at fold level l. False when it does not fit, or (strict) when the tools cannot sit centred.
-  const place = (l, strict) => {
-    bar.className = [1, 2, 3, 4, 5, 6].filter((k) => k <= l).map((k) => `f${k}`).join(' ');
+  // Lay out at fold level l; false when it does not fit. The tools sit over the
+  // page's centre, or as near as the title and the right end allow.
+  const place = (l) => {
+    bar.className = [1, 2, 3, 4, 5].filter((k) => k <= l).map((k) => `f${k}`).join(' ');
     toolsEl.style.width = '';
     toolsEl.style.marginLeft = '0px';
     const b = brandEl ? brandEl.offsetWidth + GAP : 0;
     const s = stateEl ? stateEl.offsetWidth + GAP : 0;
     let t = toolsEl.offsetWidth;
-    if (b + t + s > inner && l < 6) return false;
+    if (b + t + s > inner && l < 5) return false;
     // Bar 3's tools stretch to the page's width when there is room.
     if (span) { t = Math.max(t, Math.min(PAGE, inner - b - s)); toolsEl.style.width = `${t}px`; }
-    const ideal = centre - t / 2;
-    const left = Math.max(b, Math.min(ideal, inner - s - t));
-    if (strict && Math.abs(left - ideal) > 1) return false;
+    const left = Math.max(b, Math.min(centre - t / 2, inner - s - t));
     toolsEl.style.marginLeft = `${left - (brandEl ? brandEl.offsetWidth : 0)}px`;
     return true;
   };
-  // Dropping the status words or the draft's name is worth it to centre the tools; anything more is not.
-  const centred = [0, 1, 2].some((l) => place(l, true));
-  if (!centred) [0, 1, 2, 3, 4, 5, 6].some((l) => place(l, false));
+  [0, 1, 2, 3, 4, 5].some(place);
   $('#strip').className = innerWidth < 760 ? 'f1' : '';
 }
 

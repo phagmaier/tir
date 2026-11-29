@@ -17,9 +17,10 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   tir` brings it). The user kept the current [PDF scope](brief.md#pdf-export)
   for V1; that and the [Final Draft deferrals](#final-draft-evidence)
   are recorded under [Known gaps](#known-gaps).
-- The user asked for a more polished look. [7.5](#task-7-5) waits for
-  their choice of look and top bar in round 2 of
-  [prototype piece 10](prototype/10-look.html).
+- The user asked for a more polished look and chose
+  [piece 10](prototype/10-look.html)'s look A with the status below
+  ([7.5](#task-7-5)). [7.5a](#task-7-5a) to [7.5d](#task-7-5d) apply it
+  to the app; [7.5e](#task-7-5e) is the user's check of the result.
 
 ## How to work this plan
 
@@ -1527,38 +1528,81 @@ on the deferred Final Draft checks.
 
 <a id="task-7-5"></a>
 
-- [ ] 7.5 — User check: a more polished look
-  - Status: waiting for the user's choice
+- [x] 7.5 — User check: a more polished look
   - Added 2026-11-29, after the writing check. The user: "The application
     is not ugly but it comes off as a little amateurish and or
     unpolished. I would like for the application to be cleaner, more
     professional, sleeker, modern." They agreed to new prototypes.
-  - Round 1 (A Refined, B Quiet, C Layered), the user's report,
-    2026-11-29: "Refined and Layered look the best not sure if i have a
-    prefrence between the two. What I will say is layered's top bar looks
-    the best but the top bar is the ugliest part and biggest problem. Tons
-    of negative space it looks scattered and messy and i dislike the two
-    buttons in the [middle] the element type and then the format. it
-    looks terrible". B is dropped. The two buttons are the element and
-    format menus the bar folded to in the user's window.
-  - Check, round 2: the user opens [piece 10](prototype/10-look.html)
-    (see the [index](prototype/index.html) for running it) and names a
-    look (A or C) and a top bar (1, 2 or 3), or a mix, and reports the
-    window width shown at the right of the yellow bar. Bars 2 and 3 move
-    things the [brief](brief.md#look) puts in the top bar.
-  - What reads as unpolished in the app today (agent's reading of the
-    Vite dev build, `?fixture=sample`, 1,440 px wide): the top bar's
-    items all have one size and grey; the bar, sidebar and Night page are
-    nearly one colour; `app.css` uses ten text sizes and twelve corner
-    radii; scene headings wrap raggedly over two lines; panels appear
-    without motion.
-  - Each direction departs from [Look](brief.md#look) only where its
-    header comment in `10-look.html` says. Change the brief only for what
-    the user chooses.
-  - Then: add a follow-up task that applies the choice to every screen
-    (writing window, Projects, title page, dialogs, find bar, backup
-    panel) through `theme.css` and `app.css`. The page's layout does not
-    change.
+  - Evidence: [piece 10](prototype/10-look.html), two rounds, 2026-11-29.
+    Round 1 (A Refined, B Quiet, C Layered): "Refined and Layered look
+    the best not sure if i have a prefrence between the two. What I will
+    say is layered's top bar looks the best but the top bar is the
+    ugliest part and biggest problem. Tons of negative space it looks
+    scattered and messy and i dislike the two buttons in the [middle] the
+    element type and then the format. it looks terrible". The two buttons
+    were the menus the bar folded to in the user's window. Round 2 (looks
+    A and C with three top bars): "I think i prefer refined and i like
+    bar 2 with the status below." Also: Centre and Page break leave the
+    bar, "these are things almost never needed in scripts … keep as
+    bindings just in case but they don't need a visual cue"; and "i'm
+    given way too much freedom to like move the actual writing page
+    around". The user did not report their window's width.
+  - What read as unpolished in the app (agent's reading of the Vite dev
+    build, `?fixture=sample`, 1,440 px wide): the top bar's items all had
+    one size and grey, and its buttons folded into two menus below
+    1,410 px; the bar, sidebar and Night page were nearly one colour;
+    `app.css` used ten text sizes and twelve corner radii; scene headings
+    wrapped raggedly over two lines; panels appeared without motion.
+
+<a id="task-7-5a"></a>
+
+- [ ] 7.5a — One system of colours, sizes and motion
+  - Done when: `theme.css` holds piece 10's look A colours; `app.css`
+    uses its four text sizes (12, 13, 15 and 20 px), two corner radii
+    and one control height on every screen (writing window, Projects,
+    title page, dialogs, find bar, backup panel, menus); the scene list
+    shows each heading on one line with its time of day dimmed; panels
+    and menus fade in, and not at all under reduced motion. The page's
+    layout does not change.
+
+<a id="task-7-5b"></a>
+
+- [ ] 7.5b — The top bar: four formats, centred on the page
+  - Done when: the bar shows the elements as one segmented control, then
+    bold, italic, underline and dual dialogue; Centre and Page break keep
+    their keys and their rows in the shortcuts sheet only; the tools sit
+    over the page's centre where the title and the right end allow; and
+    as the window narrows the bar gives up, in order, the long element
+    names, the draft's name, button padding, the format buttons (into the
+    Format menu), then the element buttons (into the element menu),
+    never overlapping.
+
+<a id="task-7-5c"></a>
+
+- [ ] 7.5c — The status strip
+  - Done when: a strip along the window's bottom holds the paper switch
+    and zoom at the left, and the page position with Go to page, the
+    finding count and the saved/backed-up indicator at the right; the
+    backup panel opens above the indicator; the strip fades with the bars
+    in focus mode and F6 reaches it; and the caret, a find match, a
+    suggestion list or a jump never ends up under it.
+
+<a id="task-7-5d"></a>
+
+- [ ] 7.5d — Less room to move the page
+  - Done when: the page scrolls sideways only when it is wider than the
+    room beside the sidebar, and then no further than its own edges plus
+    a 16 px margin; the space under the last page is smaller.
+  - The user's words are in 7.5's evidence. Whether this is all of what
+    they meant is for 7.5e.
+
+<a id="task-7-5e"></a>
+
+- [ ] 7.5e — User check: the new look in the installed release
+  - Depends on: 7.5a to 7.5d
+  - Check: the user upgrades the release (`nix profile upgrade tir`),
+    writes in it, and reports on the look, the top bar at their usual
+    window width, the strip, and how far the page moves.
 
 ### Final Draft evidence
 
