@@ -36,7 +36,11 @@ V1 must have:
 - **Element switching** (scene heading, action, character, and so on) from a
   top bar and from keybindings, covering every element a professional
   screenwriting application provides for film, as
-  [Elements and keys](#elements-and-keys) describes.
+  [Elements and keys](#elements-and-keys) describes. Every element and
+  format can be picked with the mouse; no feature needs a remembered key.
+- **Keyboard shortcuts** shown in each control's tooltip and in one sheet
+  of every key, as [Elements and keys](#elements-and-keys) describes
+  *(the user's addition, 2026-11-29)*.
 - **Find and replace**, as [Find and replace](#find-and-replace) describes.
 - **Formatting check**, as [Formatting check](#formatting-check) describes.
 - **Spell check** with a US English dictionary, as [Spell check](#spell-check)
@@ -90,7 +94,7 @@ The user has said the V1 list above is everything they need.
 
 - **Elements**, Final Draft's film set: Scene Heading, Action, Character,
   Parenthetical, Dialogue, Transition, Shot, General. General is rarely
-  written but keeps `.fdx` files exact.
+  written but keeps `.fdx` files exact *(the user kept it, 2026-11-29)*.
 - **Formats**: dual dialogue, centred text, forced page break, and bold,
   italic and underline.
 - **Shortcuts**, as in Final Draft: Ctrl+1 to Ctrl+7 for Scene Heading,
@@ -112,8 +116,27 @@ The user has said the V1 list above is everything they need.
   Final Draft does ([findings](findings.md#final-drafts-keys)); elsewhere it
   does nothing. Neither Tab nor Shift+Tab moves focus out of the script
   *(agent-selected)*.
-- **Top bar** shows all eight elements, highlights the current element's
-  type, and changes it on click; the caret stays where it was.
+- **Top bar** shows the eight elements, then the six formats: bold, italic,
+  underline, centre, dual dialogue and page break *(the user's choice,
+  2026-11-29: [prototype piece 9](prototype/09-formats-and-keys.html?v=A),
+  A)*. The current element's button is highlighted, and a format's shows
+  pressed where the selection has it; a click does what the button's key
+  does, and the caret stays where it was. A format that cannot apply where
+  the caret is, as dual dialogue outside a speech, shows dimmed and its
+  tooltip says why. Every button's tooltip names its key. As the window
+  narrows, the buttons fold rather than overlap: shorter element names,
+  then the formats into a Format menu, then the elements into a menu
+  naming the current one; each menu lists the keys. The right end holds
+  the page position, the formatting count, the saved and backed-up
+  indicator, and buttons for find and replace, focus mode and the keyboard
+  shortcuts. *(agent-selected: the widths where each fold happens, and,
+  below 1,010 px, "N / M" for the page position and the backup icon
+  without its label.)*
+- **Keyboard shortcuts**: Ctrl+/, the top bar's keyboard button, or the
+  last item of the Element and Format menus opens a sheet listing every
+  key Tir has, in groups; Esc closes it *(the user asked for it,
+  2026-11-29; Ctrl+/ agent-selected, and Ctrl+?, GNOME's key for an app's
+  shortcuts, works too)*.
 - **Format keys**: Ctrl+B, Ctrl+I and Ctrl+U for bold, italic and
   underline, and Ctrl+Alt+D for dual dialogue, as in Final Draft for
   Windows. Final Draft has no key for centring or a page break: Ctrl+E
@@ -144,30 +167,37 @@ The user has said the V1 list above is everything they need.
   (prototype piece 5). A cue offers character names, and after a "(" cue
   extensions; a scene heading offers its prefix (INT., EXT., INT./EXT.,
   I/E., EST.), after the prefix and a space the locations already used, and
-  after " - " the times of day; a transition offers transitions. Extensions,
-  times and transitions start from Final Draft's lists
-  ([findings](findings.md#final-drafts-smarttype)). Enter or Tab accepts the
-  highlighted suggestion *(Tab: the user's choice, 2026-11-26)*, the arrows
-  choose and Esc closes; with the popup closed these keys do what this
-  section says above. Accepting a prefix adds the space after it and
-  accepting a location adds " - ", so the popup goes on to the next part, as
-  Final Draft's Tab does. Only typing or deleting opens the popup; moving
-  the caret closes it. *(agent-selected: an accepted suggestion is written
-  as the script writes it most often, or as Final Draft's list does; a part
-  that already matches a suggestion in full opens nothing, so Enter after a
-  whole name starts the dialogue; the arrows wrap round; at most ten
-  suggestions show; a click on one accepts it.)*
+  after " - " the times of day; a transition offers transitions, and an
+  empty Transition lists them all before anything is typed *(2026-11-29:
+  the user leaned to it, and it was recommended)*. Extensions, times and
+  transitions start from Final Draft's lists
+  ([findings](findings.md#final-drafts-smarttype)), and transitions also
+  offer SMASH CUT TO: *(the user's addition, 2026-11-29)*.
+  Enter or Tab accepts the highlighted suggestion *(Tab: the user's choice,
+  2026-11-26)*, the arrows choose and Esc closes; with the popup closed these
+  keys do what this section says above. In an empty Transition, Tab still
+  changes the element as on any empty element, while Enter, the arrows and a
+  click choose *(agent-selected)*. Accepting a prefix adds the space after
+  it and accepting a location adds " - ", so the popup goes on to the next
+  part, as Final Draft's Tab does. Only typing, deleting, or changing the
+  caret's empty element to a Transition opens the popup; moving the caret
+  closes it and opens none, even into an empty Transition. *(agent-selected: an accepted
+  suggestion is written as the script writes it most often, or as Final
+  Draft's list does; a part that already matches a suggestion in full opens
+  nothing, so Enter after a whole name starts the dialogue; the arrows wrap
+  round; at most ten suggestions show; a click on one accepts it; SMASH CUT
+  TO: comes after Final Draft's transitions.)*
 - **Undo and redo**: Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, and each
   puts the caret back at the change. A burst of typing is one step, and an
   element change is one step. *(agent-selected: a burst ends at a pause of
   more than half a second or when the typing moves elsewhere. Enter, and Tab
   that starts an element, begin a step that the typing straight after joins.
   Every other change is a step of its own, apart from the typing before and
-  after it: an element change by key, Tab or the top bar, a format key, an
-  accepted autocomplete suggestion, a paste and a cut. So Ctrl+Z after
-  accepting a suggestion gives back what was typed, and Enter, Tab and a
-  name take three presses to undo. Undo and redo open no autocomplete
-  popup.)*
+  after it: an element change by key, Tab or the top bar, a format by key
+  or the top bar, an accepted autocomplete suggestion, a paste and a cut.
+  So Ctrl+Z after accepting a suggestion gives back what was typed, and
+  Enter, Tab and a name take three presses to undo. Undo and redo open no
+  autocomplete popup.)*
 - **Window keys**: Ctrl+= (or Ctrl++) zooms in and Ctrl+− zooms out, as
   Final Draft's Zoom In and Zoom Out (Cmd++ and Cmd+− on a Mac,
   [findings](findings.md#final-drafts-keys)); no key resets the zoom, since
@@ -347,9 +377,10 @@ view.
 
 ## Page position
 
-"Page N of M" sits at the right of the top bar. N follows the page in view
-as the writer scrolls without moving the caret. Editing or moving the
-caret in the script shows the caret's page. M is the script's page count.
+"Page N of M" sits at the right of the top bar ("N / M" where the window
+is narrow). N follows the page in view as the writer scrolls without
+moving the caret. Editing or moving the caret in the script shows the
+caret's page. M is the script's page count.
 
 **Go to page**: Ctrl+G *(agent-selected: Final Draft's key,
 [findings](findings.md#final-drafts-keys))*, or a click on "Page N of M",
@@ -500,8 +531,9 @@ curly apostrophe match each other.
   in both themes, then reversed it on seeing the prototype: white paper was
   blinding in dark mode.
 - The scene sidebar is on the left. The top bar holds the project and draft name at the left, the
-  element buttons in the centre, and the page position, finding count and
-  saved/backed-up indicator at the right.
+  element and format buttons in the centre, and the page position, finding
+  count, saved/backed-up indicator, and the find, focus mode and keyboard
+  shortcuts buttons at the right.
 - Aesthetic references the user likes: iA Writer, Highland and Arc Studio.
 - The [prototype index](prototype/index.html) leads to the chosen visual
   references. The brief governs behaviour; demo behaviour and rejected

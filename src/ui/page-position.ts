@@ -6,10 +6,10 @@ import { PITCH_PX, type Projection } from "./projection.ts";
 
 /**
  * The top bar's page position in `dom` (brief, "Page position"):
- * "Page N of M" follows the caret while editing and the view while scrolling.
- * Go to page (prototype piece 7, A): Ctrl+G or a click turns N into a field;
- * Enter puts the caret at the start of the page typed and scrolls there,
- * Esc goes back to the script.
+ * "Page N of M" follows the caret while editing and the view while scrolling;
+ * where the bar is narrow it reads "N / M". Go to page (prototype piece 7,
+ * A): Ctrl+G or a click turns N into a field; Enter puts the caret at the
+ * start of the page typed and scrolls there, Esc goes back to the script.
  */
 export function pagePosition(
   dom: HTMLElement,
@@ -22,6 +22,11 @@ export function pagePosition(
   button.className = "pg";
   button.title = "Go to page · Ctrl+G";
   button.setAttribute("aria-keyshortcuts", "Control+G");
+  const long = document.createElement("span");
+  long.className = "pg-long";
+  const compact = document.createElement("span");
+  compact.className = "pg-compact";
+  button.append(long, compact);
   const form = document.createElement("span");
   form.className = "pg editing";
   form.hidden = true;
@@ -40,7 +45,8 @@ export function pagePosition(
   const show = (n: number) => {
     const m = projection.map.pageCount;
     if (n === page && m === count) return;
-    button.textContent = `Page ${n} of ${m}`;
+    long.textContent = `Page ${n} of ${m}`;
+    compact.textContent = `${n} / ${m}`;
     if (m !== count) total.data = ` of ${m}`;
     page = n;
     count = m;

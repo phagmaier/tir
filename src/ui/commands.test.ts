@@ -12,7 +12,7 @@ import { describe, expect, it, test } from "vitest";
 import { layoutElement } from "../core/layout.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
-import { setElementType } from "./commands.ts";
+import { FORMATS, setElementType } from "./commands.ts";
 import { devScript } from "./dev-fixtures.ts";
 import {
   action,
@@ -422,6 +422,57 @@ describe("Ctrl+Alt+D puts two speeches side by side, as Final Draft's Dual Dialo
   });
 });
 
+describe("the top bar shows a format pressed where the selection has it", () => {
+  const pressed = (state: EditorState) =>
+    FORMATS.filter((format) => format.active(state)).map((format) => format.name);
+  const maya = [cue("MAYA"), dialogue("Six.")];
+  test.each([
+    ["none at a plain caret", [action("Rain|.")], []],
+    ["bold inside bold text", [action("The ga|te", { bold: [[4, 8]] })], ["Bold"]],
+    [
+      "the styles a selection touches, not those beside it",
+      [action("The {gate} is", { italic: [[4, 8]], underline: [[0, 3]] })],
+      ["Italic"],
+    ],
+    [
+      "centre when every element the selection touches is centred",
+      [action("{Rain.", { centred: true }), action("Wind.}", { centred: true })],
+      ["Centre"],
+    ],
+    [
+      "no centre when one of them is not, as Ctrl+E then centres both",
+      [action("{Rain.", { centred: true }), action("Wind.}")],
+      [],
+    ],
+    [
+      "dual dialogue in the left column",
+      [cue("MAYA"), dialogue("Si|x."), cue("TOMÁS", { dual: true }), dialogue("Seven.")],
+      ["Dual dialogue"],
+    ],
+    [
+      "dual dialogue in the right column",
+      [...maya, cue("TOM|ÁS", { dual: true }), dialogue("Seven.")],
+      ["Dual dialogue"],
+    ],
+    [
+      "no dual dialogue in a speech beside none",
+      [cue("MAYA"), dialogue("Si|x."), cue("TOMÁS"), dialogue("Seven.")],
+      [],
+    ],
+    [
+      "page break on an element after a forced break",
+      [action("Rain."), action("Wi|nd.", { pageBreakBefore: true })],
+      ["Page break"],
+    ],
+  ])("%s", (_name, elements, expected) => {
+    expect(pressed(stateOf(elements))).toEqual(expected);
+  });
+
+  test("a style chosen at the caret, before anything is typed", () => {
+    expect(pressed(press(stateOf([action("The |")]), "Ctrl-b").state)).toEqual(["Bold"]);
+  });
+});
+
 describe("Ctrl+E centres, and Ctrl+Enter forces a page break, as commands on whole elements", () => {
   checkRows([
     [
@@ -683,6 +734,89 @@ describe("autocomplete", () => {
       expect(press(stateOf([...speeches, cue("ma|")]), key).handled).toBe(false);
     },
   );
+
+  describe("an empty transition lists the transitions before typing", () => {
+    /** Final Draft's nine, then the writer's SMASH CUT TO:, in that order. */
+    const transitions = [
+      "CUT TO:",
+      "FADE IN:",
+      "FADE OUT",
+      "FADE TO:",
+      "DISSOLVE TO:",
+      "BACK TO:",
+      "MATCH CUT TO:",
+      "JUMP CUT TO:",
+      "FADE TO BLACK",
+      "SMASH CUT TO:",
+    ];
+    const texts = (state: EditorState) => popupOf(state)?.options.map((option) => option.text);
+
+    test("Tab from an empty cue opens the popup with all ten, CUT TO: highlighted in full", () => {
+      const state = press(stateOf([cue("|")]), "Tab").state;
+      expect(show(state)).toEqual([transition("|")]);
+      expect(popupOf(state)).toEqual({
+        title: "Transition",
+        options: transitions.map((text) => ({ text, uses: 0 })),
+        chosen: 0,
+        ghost: "CUT TO:",
+      });
+    });
+
+    test("the script's own transition comes first", () => {
+      const state = press(stateOf([transition("SMASH CUT TO:"), cue("|")]), "Tab").state;
+      expect(texts(state)).toEqual(["SMASH CUT TO:", ...transitions.slice(0, -1)]);
+    });
+
+    test("Enter there writes CUT TO:", () => {
+      const state = press(press(stateOf([cue("|")]), "Tab").state, "Enter").state;
+      expect(show(state)).toEqual([transition("CUT TO:|")]);
+      expect(popupOf(state)).toBeNull();
+    });
+
+    test("Down then Enter writes the next", () => {
+      const open = press(stateOf([cue("|")]), "Tab").state;
+      const state = press(press(open, "ArrowDown").state, "Enter").state;
+      expect(show(state)).toEqual([transition("FADE IN:|")]);
+    });
+
+    test("Tab there changes the element as on any empty one: an empty Scene Heading, no popup", () => {
+      const open = press(stateOf([cue("|")]), "Tab").state;
+      const result = press(open, "Tab");
+      expect(result.handled).toBe(true);
+      expect(show(result.state)).toEqual([heading("|")]);
+      expect(popupOf(result.state)).toBeNull();
+    });
+
+    test("typing a letter narrows it, and Tab then accepts", () => {
+      const typed = type(press(stateOf([cue("|")]), "Tab").state, "s");
+      expect(texts(typed)).toEqual(["SMASH CUT TO:"]);
+      expect(popupOf(typed)?.ghost).toBe("MASH CUT TO:");
+      expect(show(press(typed, "Tab").state)).toEqual([transition("SMASH CUT TO:|")]);
+    });
+
+    test("Ctrl+6 on an empty dialogue opens it, as the top bar's Transition does", () => {
+      expect(texts(press(stateOf([dialogue("|")]), "Ctrl-6").state)).toEqual(transitions);
+      expect(texts(run(stateOf([action("|")]), setElementType("transition")))).toEqual(transitions);
+    });
+
+    test("Ctrl+6 on a dialogue with text opens nothing", () => {
+      const state = press(stateOf([dialogue("cut|")]), "Ctrl-6").state;
+      expect(show(state)).toEqual([transition("cut|")]);
+      expect(popupOf(state)).toBeNull();
+    });
+
+    test("moving the caret into an existing empty transition opens nothing", () => {
+      const state = stateOf([action("Rain.|"), transition("")]);
+      const end = state.doc.content.size - 1;
+      const moved = state.apply(state.tr.setSelection(TextSelection.create(state.doc, end)));
+      expect(show(moved)).toEqual([action("Rain."), transition("|")]);
+      expect(popupOf(moved)).toBeNull();
+    });
+
+    test("deleting a transition's text back to empty opens it", () => {
+      expect(texts(erase(type(stateOf([transition("|")]), "x")))).toEqual(transitions);
+    });
+  });
 });
 
 describe("undo and redo", () => {
@@ -819,6 +953,11 @@ describe("undo and redo", () => {
       expect(popupOf(undone)).toBeNull();
       expect(popupOf(press(press(undone, "Ctrl-z").state, "Ctrl-y").state)).toBeNull();
       expect(popupOf(type(undone, "r"))?.options).toEqual([{ text: "MARA", uses: 1 }]);
+    });
+
+    test("a transition accepted in an empty one is a step of its own after the element change", () => {
+      const accepted = press(press(stateOf([cue("|")]), "Tab").state, "Enter").state;
+      expect(undoSteps(accepted)).toEqual([[transition("|")], [cue("|")]]);
     });
   });
 });

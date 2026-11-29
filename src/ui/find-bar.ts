@@ -79,10 +79,14 @@ function countText(status: { count: number; current: number } | null): string {
 }
 
 /**
- * Adds the find bar to `parent`, the top bar, returning the plugin that
- * gives it the editor and Ctrl+F. `toast` reports Replace all.
+ * Adds the find bar to `parent`, the top bar: the plugin gives it the
+ * editor and Ctrl+F, and `open` opens it as Ctrl+F does, for the top bar's
+ * Find button. `toast` reports Replace all.
  */
-export function findBar(parent: HTMLElement, toast: (text: string) => void): Plugin {
+export function findBar(
+  parent: HTMLElement,
+  toast: (text: string) => void,
+): { readonly plugin: Plugin; open(): void } {
   const bar = el("div", "pop find-bar");
   bar.hidden = true;
   bar.setAttribute("role", "search");
@@ -273,7 +277,7 @@ export function findBar(parent: HTMLElement, toast: (text: string) => void): Plu
     }
   });
 
-  return new Plugin({
+  const plugin = new Plugin({
     props: {
       handleKeyDown: keydownHandler({
         "Mod-f": (_state, _dispatch, view) => {
@@ -297,4 +301,10 @@ export function findBar(parent: HTMLElement, toast: (text: string) => void): Plu
       };
     },
   });
+  return {
+    plugin,
+    open() {
+      if (editor) open(editor);
+    },
+  };
 }

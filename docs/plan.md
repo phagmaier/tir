@@ -9,10 +9,12 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3](#task-7-3) is done. The user ran the [writing check](#task-7-4)
-  (2026-11-29); its top bar follow-up [7.4a](#task-7-4a) is done, and
-  [7.4b](#task-7-4b) waits for the user's decision on General. The user
-  kept the current [PDF scope](brief.md#pdf-export)
+- [7.3](#task-7-3) is done, and the user's [writing check](#task-7-4)
+  passed (2026-11-29). Its follow-ups [7.4a](#task-7-4a) to
+  [7.4d](#task-7-4d) are done: the top bar now shows every element and
+  format with their keys, and a sheet lists every key. The user has not
+  yet used that top bar in the installed release (`nix profile upgrade
+  tir` brings it). The user kept the current [PDF scope](brief.md#pdf-export)
   for V1; that and the [Final Draft deferrals](#final-draft-evidence)
   are recorded under [Known gaps](#known-gaps).
 
@@ -1437,9 +1439,7 @@ on the deferred Final Draft checks.
 
 <a id="task-7-4"></a>
 
-- [ ] 7.4 — User check: V1
-  - Status: report received; open until [7.4b](#task-7-4b) is decided
-    and the user confirms the draft reopened with its edits.
+- [x] 7.4 — User check: V1
   - Depends on: 7.3
   - Check: the user installs Tir, starts it from the launcher, and writes
     in it for a session.
@@ -1447,13 +1447,15 @@ on the deferred Final Draft checks.
     Start Tir from the Hyprland launcher, write in a draft, and close and
     reopen it. Report whether the draft reopened with the edits; note
     anything that lagged or interrupted the session.
-  - Report (2026-11-29): "Everything seemed more or less fine but there
-    are a couple issues": the Go to page control covered General in the
-    top bar ([7.4a](#task-7-4a)); what General is and whether Tir needs
-    it ([7.4b](#task-7-4b)); whether the elements are complete, naming
-    simultaneous dialogue; and whether transitions are a fixed list. Tir
-    already has the last two: dual dialogue (Ctrl+Alt+D), and transition
-    autocomplete that accepts any text and learns the script's own.
+  - Evidence: the user's report, 2026-11-29: "Everything seemed more or
+    less fine but there are a couple issues", and, asked whether the
+    draft reopened with the edits after closing and reopening Tir: yes.
+    The issues became [7.4a](#task-7-4a) to [7.4d](#task-7-4d): the Go to
+    page control covered General in the top bar; what General is and
+    whether Tir needs it; whether the elements are complete, naming
+    simultaneous dialogue, which Tir had only as Ctrl+Alt+D ("A user
+    should not have to remember to do all this … allow people to select
+    it visually"); and whether transitions are a fixed list.
 
 <a id="task-7-4a"></a>
 
@@ -1472,15 +1474,51 @@ on the deferred Final Draft checks.
 
 <a id="task-7-4b"></a>
 
-- [ ] 7.4b — Decide whether Tir keeps General
-  - Status: waiting for the user's decision.
-  - Context: General is Final Draft's element for text at action width
-    with no blank line before it ([findings](findings.md#final-drafts-default-screenplay-format));
-    Enter and Tab never reach it, only Ctrl+0 and its button. Imported
-    `.fdx` files keep it, and Tir's Fountain export marks it so it comes
-    back. Without it, an imported General paragraph would become Action
-    and gain a blank line, moving page breaks. Recommended: keep it.
-    Removing it changes the brief's element list.
+- [x] 7.4b — Decide whether Tir keeps General
+  - Evidence: the user kept it, 2026-11-29 ("okay if this is what you
+    think is best we can do it this way"), on the recommendation that
+    imported `.fdx` General paragraphs would otherwise become Action and
+    gain a blank line, moving page breaks. Recorded in the
+    [brief](brief.md#elements-and-keys).
+
+<a id="task-7-4c"></a>
+
+- [x] 7.4c — Every element and format picked visually, and every key shown
+  - Decision: the user chose [prototype piece 9](prototype/09-formats-and-keys.html?v=A),
+    A, one bar, over B, a format row (2026-11-29).
+  - Done when: bold, italic, underline, centre, dual dialogue and page
+    break are top bar buttons that show their state; every element and
+    format control's tooltip names its key; a sheet lists every key; Find
+    and focus mode have buttons; and the bar folds without overlap as the
+    window narrows.
+  - Evidence: focused Vitest (commands, desk, shortcuts, suggestions,
+    clipboard, find, projection, editor-model: 318 tests), both
+    TypeScript checks and Biome passed. In headless WebKit on the Vite
+    dev server (`?fixture=feature`, at "Page 121 of 121"): from 700 to
+    1,920 px nothing overlapped, with at least the bar's 8 px gap between
+    the middle and the right end; the folds fell at 1,640, 1,540, 1,410
+    and 1,010 px. The Format menu's Dual dialogue put two speeches side by
+    side and left focus in the script; Ctrl+B and the Centre button showed
+    pressed; Dual dialogue showed dimmed with its reason in an action.
+    By keyboard, F6 then Tab reached the element menu's button, Enter
+    opened it on the current element, Down and Enter changed the element
+    and returned focus to the script. Ctrl+/ opened the sheet and Esc
+    closed it, back to the script; the Find and focus mode buttons and
+    Esc worked; the title page hid the middle. Not checked in the native
+    window or with a screen reader.
+
+<a id="task-7-4d"></a>
+
+- [x] 7.4d — Transition suggestions before typing, with SMASH CUT TO:
+  - Decision: 2026-11-29. The user added SMASH CUT TO:, and leaned to
+    showing the transitions before typing, which was recommended. Tab
+    still changing an empty element there is agent-selected.
+  - Evidence: Vitest cases through the editor's keys: Tab from an empty
+    cue opens the ten transitions, SMASH CUT TO: last and the script's
+    own first; Enter writes CUT TO: as one undo step; Tab there gives a
+    Scene Heading; Ctrl+6 on an empty element opens it, on text it does
+    not; moving the caret into an empty transition opens nothing. Part of
+    the run above.
 
 ### Final Draft evidence
 

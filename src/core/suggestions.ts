@@ -3,8 +3,9 @@
  * and cue extensions in a cue, a scene heading's prefix, location and time
  * of day, and transitions, each ranked by its uses in the script. The
  * built-in lists are Final Draft's SmartType defaults, with the brief's five
- * prefixes (findings, "Final Draft's SmartType"). A `Tally` counts the uses
- * and changes only by the uses of elements an edit touched, so a keystroke
+ * prefixes and the writer's SMASH CUT TO: after Final Draft's transitions
+ * (findings, "Final Draft's SmartType"). A `Tally` counts the uses and
+ * changes only by the uses of elements an edit touched, so a keystroke
  * never reads the whole script again.
  */
 import type { Element, ElementType } from "./model.ts";
@@ -37,6 +38,7 @@ const BUILT_IN: Readonly<Record<Source, readonly string[]>> = {
     "MATCH CUT TO:",
     "JUMP CUT TO:",
     "FADE TO BLACK",
+    "SMASH CUT TO:",
   ],
 };
 
@@ -186,16 +188,17 @@ export interface Suggestions {
   readonly start: number;
   /** What accepting adds after the suggestion: the space after a prefix, " - " after a location. */
   readonly suffix: string;
-  /** Most used first; unused built-in ones in Final Draft's order. */
+  /** Most used first; unused built-in ones in their list's order. */
   readonly options: readonly Suggestion[];
 }
 
 /**
  * The part of an element that the text's end is typing: a cue's name, or an
- * extension from an unclosed "("; a transition; a heading's prefix while it
- * has no space, then its location, then its time of day from the last
- * " - ". The location and time open as soon as the space or " - " before
- * them is typed; the others need a character.
+ * extension from an unclosed "("; a transition, even before anything is
+ * typed; a heading's prefix while it has no space, then its location, then
+ * its time of day from the last " - ". The location and time open as soon
+ * as the space or " - " before them is typed; a cue and a prefix need a
+ * character.
  */
 function slotOf(type: ElementType, text: string): Omit<Suggestions, "options"> | null {
   const typed = (source: Source) => {
@@ -209,7 +212,7 @@ function slotOf(type: ElementType, text: string): Omit<Suggestions, "options"> |
       return text.includes(")", open) ? null : { source: "extension", start: open, suffix: "" };
     }
     case "transition":
-      return typed("transition");
+      return { source: "transition", start: text.length - text.trimStart().length, suffix: "" };
     case "sceneHeading": {
       if (!/\s/.test(text)) return text ? { source: "prefix", start: 0, suffix: " " } : null;
       const dash = text.lastIndexOf(TIME_SEPARATOR);

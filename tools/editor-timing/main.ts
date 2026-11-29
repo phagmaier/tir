@@ -363,7 +363,7 @@ async function checkPageBoundary(page: Page, zoom: number, focus: boolean): Prom
         nativeCaret: document.activeElement === v.dom && native.isCollapsed &&
           v.dom.contains(native.anchorNode) && v.posAtDOM(native.anchorNode, native.anchorOffset) === head,
         caretVisible: caret.top >= covered - 1 && caret.bottom <= innerHeight + 1,
-        indicator: document.querySelector("button.pg").textContent,
+        indicator: document.querySelector("button.pg .pg-long").textContent,
         sheets: sheets.length,
         nextHeadingAligned: Math.abs(heading.bottom - nextSheet.top - ${
           zoom * (PAGE.topMarginIn * 96 + ROW_PX)

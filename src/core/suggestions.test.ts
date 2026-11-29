@@ -2,8 +2,9 @@
  * Each source's suggestions while an element is typed at the end of a
  * script. The sources, ranking by use and the five prefixes come from the
  * brief; the built-in lists and their order are Final Draft's SmartType
- * defaults (findings, "Final Draft's SmartType"). Each count is worked by
- * hand from its script.
+ * defaults (findings, "Final Draft's SmartType"), with the writer's SMASH
+ * CUT TO: after Final Draft's transitions (brief, "Autocomplete"). Each
+ * count is worked by hand from its script.
  */
 import { describe, expect, test } from "vitest";
 import type { Element, ElementType } from "./model.ts";
@@ -215,12 +216,26 @@ describe("times of day, after ' - ': Final Draft's, then any used", () => {
   });
 });
 
-describe("transitions: Final Draft's, then any used", () => {
-  const script = [transition("SMASH CUT TO:"), transition("CUT TO:"), transition("cut to:")];
+describe("transitions: Final Draft's and SMASH CUT TO:, then any used", () => {
+  const script = [transition("CUT TO:"), transition("WIPE TO:"), transition("cut to:")];
+  const all = [
+    ["CUT TO:", 2],
+    ["WIPE TO:", 1],
+    ["FADE IN:", 0],
+    ["FADE OUT", 0],
+    ["FADE TO:", 0],
+    ["DISSOLVE TO:", 0],
+    ["BACK TO:", 0],
+    ["MATCH CUT TO:", 0],
+    ["JUMP CUT TO:", 0],
+    ["FADE TO BLACK", 0],
+    ["SMASH CUT TO:", 0],
+  ];
 
   test.each([
     ["c", [["CUT TO:", 2]]],
-    ["s", [["SMASH CUT TO:", 1]]],
+    ["s", [["SMASH CUT TO:", 0]]],
+    ["w", [["WIPE TO:", 1]]],
     [
       "f",
       [
@@ -230,9 +245,25 @@ describe("transitions: Final Draft's, then any used", () => {
         ["FADE TO BLACK", 0],
       ],
     ],
-    ["", null],
+    ["", all],
+    ["  ", all],
   ])("typing %j in a transition", (typed, expected) => {
     expect(typing(script, transition(typed))).toEqual(expected);
+  });
+
+  test("an empty transition in a script with none lists the built-in ones in order", () => {
+    expect(typing([], transition(""))?.map(([text]) => text)).toEqual([
+      "CUT TO:",
+      "FADE IN:",
+      "FADE OUT",
+      "FADE TO:",
+      "DISSOLVE TO:",
+      "BACK TO:",
+      "MATCH CUT TO:",
+      "JUMP CUT TO:",
+      "FADE TO BLACK",
+      "SMASH CUT TO:",
+    ]);
   });
 });
 

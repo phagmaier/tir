@@ -950,8 +950,16 @@ The [brief](brief.md) governs behaviour.
   start of the next. Reveal that endpoint on both axes of the document,
   clear of the fixed bars. Returning from Projects or taking focus back
   from a bar restores both scroll offsets.
-- **State and input (`commands.ts`, `editor-harness.ts`, `desk.ts`).** The
-  key and toolbar commands share model tests. Keep test and production
+- **State and input (`commands.ts`, `toolbar.ts`, `shortcuts.ts`,
+  `editor-harness.ts`, `desk.ts`).** The key and toolbar commands share
+  model tests. `ELEMENT_KEYS` and `FORMATS` in `commands.ts` hold each
+  element's and format's key, command and pressed state; the keymap, the
+  top bar's buttons and tooltips, and the keyboard shortcuts sheet are all
+  built from them, so a key changed there changes everywhere. The top bar
+  writes a button only when its state changes, since it follows every
+  keystroke. Its folding is CSS breakpoints measured with the widest right
+  end (`app.css`); a control added to the bar means measuring them again.
+  Keep test and production
   plugin precedence aligned: open suggestion menus own their keys before
   screenplay commands, and Escape closes the innermost control before
   leaving focus mode. New drafts get fresh editor state and undo history.

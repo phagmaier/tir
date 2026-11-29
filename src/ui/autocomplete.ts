@@ -2,12 +2,16 @@
  * Autocomplete (brief, "Elements and keys"). While the writer types at the
  * end of a cue, scene heading or transition, a popup lists the suggestions
  * that continue the part being typed, most used first, and a ghost shows the
- * rest of the highlighted one after the caret. Enter or Tab accepts, the
+ * rest of the highlighted one after the caret. An empty transition lists
+ * every transition before anything is typed. Enter or Tab accepts, the
  * arrows choose, Esc closes; with the popup closed these keys are the
- * screenplay's, so this plugin comes before `screenplayKeys`.
+ * screenplay's, so this plugin comes before `screenplayKeys`. In a
+ * transition with nothing typed, Tab is the screenplay's even with the
+ * popup open, so it changes the empty element as on any other.
  *
- * Only typing or deleting at an element's end opens the popup, so moving the
- * caret never does, and any other change closes it, undo and redo included.
+ * Only typing or deleting at an element's end, or making the caret's empty
+ * element a transition, opens the popup, so moving the caret never does,
+ * and any other change closes it, undo and redo included.
  * Composed input (dead keys, the Compose key) closes it too, so nothing near
  * the caret changes while a composition is under way. Accepting a
  * suggestion is an undo step of its own, so Ctrl+Z gives back what was typed.
@@ -121,24 +125,22 @@ function follow(tally: Tally, before: Node, after: Node): { tally: Tally; only: 
 }
 
 /**
- * Whether `tr` is typing or deleting in the caret's element, which keeps its
- * type: the only edits that open the popup. A format key changes the
- * element but not its text. Paste, drop, cut and find's replacements name
- * themselves in `uiEvent`, ProseMirror marks composed input, and undo and
- * redo are the history's.
+ * Whether `tr` opens the popup: typing or deleting in the caret's element,
+ * which keeps its type, or changing the caret's empty element into a
+ * transition. A format key changes the element but neither its type nor
+ * its text. Paste, drop, cut and find's replacements name themselves in
+ * `uiEvent`, ProseMirror marks composed input, and undo and redo are the
+ * history's.
  */
-function isTyping(tr: Transaction, only: number | null): boolean {
+function opens(tr: Transaction, only: number | null): boolean {
   if (only === null || tr.getMeta("composition") || tr.getMeta("uiEvent")) return false;
   if (isHistoryTransaction(tr)) return false;
   const { selection } = tr;
+  if (!selection.empty || selection.$from.index(0) !== only) return false;
   const before = tr.before.child(only);
   const after = tr.doc.child(only);
-  return (
-    selection.empty &&
-    selection.$from.index(0) === only &&
-    before.attrs.type === after.attrs.type &&
-    before.textContent !== after.textContent
-  );
+  if (before.attrs.type === after.attrs.type) return before.textContent !== after.textContent;
+  return after.attrs.type === "transition" && after.textContent.trim() === "";
 }
 
 /** The popup for the caret, when it ends an element whose text has suggestions. */
@@ -205,10 +207,22 @@ const close: Command = (state, dispatch) => {
   return true;
 };
 
+const acceptChosen = accept();
+
+/**
+ * Tab accepts as Enter does, except in a transition with nothing typed,
+ * where the popup opened before typing: there Tab is the screenplay's.
+ */
+const tab: Command = (state, dispatch, view) => {
+  const open = openIn(state);
+  if (open?.source === "transition" && open.from === open.to) return false;
+  return acceptChosen(state, dispatch, view);
+};
+
 /** The popup's keys, each recorded in brief, "Elements and keys". */
 const KEYS: Readonly<Record<string, Command>> = {
-  Enter: accept(),
-  Tab: accept(),
+  Enter: acceptChosen,
+  Tab: tab,
   ArrowDown: choose(1),
   ArrowUp: choose(-1),
   Escape: close,
@@ -254,11 +268,11 @@ export const autocomplete: Plugin<State> = new Plugin<State>({
     }),
     apply(tr, value, _before, state) {
       let { tally } = value;
-      let typing = false;
+      let opening = false;
       if (tr.docChanged) {
         const followed = follow(tally, tr.before, tr.doc);
         tally = followed.tally;
-        typing = isTyping(tr, followed.only);
+        opening = opens(tr, followed.only);
       }
       const meta = tr.getMeta(key) as Meta | undefined;
       let open: Open | null;
@@ -267,7 +281,7 @@ export const autocomplete: Plugin<State> = new Plugin<State>({
       } else if (meta && "choose" in meta) {
         open = value.open && { ...value.open, chosen: meta.choose };
       } else if (tr.docChanged) {
-        open = typing ? openAt(state, tally) : null;
+        open = opening ? openAt(state, tally) : null;
       } else {
         // The caret leaving the end of the text closes the popup.
         const { selection } = state;

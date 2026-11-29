@@ -53,12 +53,13 @@ import {
   textsInWorker,
 } from "./saving.ts";
 import { loadSettings, settingsSaver } from "./settings-file.ts";
+import { ShortcutsSheet } from "./shortcuts.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { workerChecker } from "./spell-checker.ts";
 import { spellCheck } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
 import { TitlePageView } from "./title-page.ts";
-import { elementToolbar } from "./toolbar.ts";
+import { elementToolbar, formatToolbar } from "./toolbar.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const tell = (title: string, message: string): Promise<void> =>
@@ -120,17 +121,25 @@ const saver = new Saver(
     },
   },
 );
-// A dialog of the draft menu's or the backup panel's keeps the window's
-// keys, as a dialog does.
-const dialogOpen = () => !!draftMenu?.dialogOpen || backupPanel.dialogOpen;
+// A dialog of the draft menu's or the backup panel's, or the keyboard
+// shortcuts, keeps the window's keys, as a dialog does.
+const shortcuts = new ShortcutsSheet(() => focusScript());
+const dialogOpen = () => !!draftMenu?.dialogOpen || backupPanel.dialogOpen || shortcuts.open;
+/** Opens the keyboard shortcuts, or closes them; not over another dialog or while Tir is busy. */
+function toggleShortcuts(): void {
+  if (!shortcuts.open && (draftAction || closing || dialogOpen())) return;
+  shortcuts.toggle();
+}
 // Whether F7 and F8 may take the caret to a misspelling or finding.
 const canNavigate = () => !draftAction && !closing && !screen?.shown && !dialogOpen();
+const find = findBar(byId("topbar"), (text) => desk?.toast(text));
 // With nothing to open, the editor holds an empty script, unseen behind the
 // Projects screen.
 const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).elements, {
   zoom: settings.zoom,
   plugins: (projection, zoom, script) => [
-    elementToolbar(byId("elements")),
+    elementToolbar(byId("elements"), toggleShortcuts),
+    formatToolbar(byId("formats"), toggleShortcuts),
     sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
     pagePosition(byId("bar-right"), projection, zoom, () => titlePage.close()),
     formattingCheck(
@@ -154,7 +163,7 @@ const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).ele
           console.error("Tir could not announce the spelling finding:", error),
         ),
     ),
-    findBar(byId("topbar"), (text) => desk?.toast(text)),
+    find.plugin,
     savingPlugin(saver),
   ],
 });
@@ -262,12 +271,20 @@ desk = new Desk(
     sidebar: byId("sidebar"),
     footer: byId("side-foot"),
     barLeft: byId("bar-left"),
+    barRight: byId("bar-right"),
     pages: byId("pages"),
     canvas: byId("canvas"),
     toast: byId("toast"),
   },
   focusScript,
   () => backupPanel.dismissForFocusMode(),
+  {
+    find() {
+      titlePage.close();
+      find.open();
+    },
+    shortcuts: toggleShortcuts,
+  },
 );
 
 const draftTrigger = byId("draft") as HTMLButtonElement;

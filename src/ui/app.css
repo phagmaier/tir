@@ -254,37 +254,181 @@ body.focus #canvas {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.elements {
+/* The middle of the top bar (prototype piece 9, A): the element buttons,
+   then the format buttons. As the window narrows they fold, never
+   overlapping the sides: shorter element names, then the formats into a
+   Format menu, then the elements into a menu naming the current one.
+   The widths are measured with the widest right side: a three-digit page
+   count, "Not saved" and "Backup pending". */
+.tools {
+  flex: none;
   display: flex;
+  align-items: center;
+}
+.elements,
+.formats,
+.tool-buttons {
+  display: flex;
+  align-items: center;
   gap: 2px;
 }
-.elements button {
+.tools-rule,
+.tool-rule {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--rule);
+}
+.tool-buttons button,
+.fold {
   height: 30px;
-  padding: 0 var(--element-padding, 11px);
   border-radius: 7px;
   color: var(--muted);
   font-size: 12.5px;
   white-space: nowrap;
 }
-.elements button:hover {
+.elements .tool-buttons button {
+  padding: 0 11px;
+}
+.fold {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px 0 11px;
+}
+.tool-buttons button:hover,
+.fold:hover,
+.fold[aria-expanded="true"] {
   color: var(--fg);
   background: var(--hover);
 }
-.elements button[aria-pressed="true"] {
+.tool-buttons button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--accent-soft);
+}
+.elements .tool-buttons button[aria-pressed="true"],
+.elements .fold-name {
   font-weight: 550;
 }
-.elements .short {
+.elements .fold-name {
+  color: var(--accent);
+}
+.format {
+  min-width: 30px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.format-letter {
+  width: 14px;
+  font-size: 14.5px;
+  line-height: 1;
+  text-align: center;
+}
+.format[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+.format[aria-disabled="true"]:hover {
+  color: var(--muted);
+  background: none;
+}
+.elements .short,
+#bar-right .pg-compact {
   display: none;
 }
-@media (max-width: 1560px) {
+@media (max-width: 1640px) {
   .elements .full {
     display: none;
   }
   .elements .short {
     display: inline;
   }
+}
+@media (max-width: 1540px) {
+  .formats .tool-buttons {
+    display: none;
+  }
+  .formats .fold {
+    display: inline-flex;
+  }
+}
+@media (max-width: 1410px) {
+  .elements .tool-buttons {
+    display: none;
+  }
+  .elements .fold {
+    display: inline-flex;
+  }
+}
+@media (max-width: 1010px) {
+  #bar-right .pg-long,
+  #bar-right .backup-label,
+  #bar-right .status .dot {
+    display: none;
+  }
+  #bar-right .pg-compact {
+    display: inline;
+  }
+}
+/* The Element and Format menus, under their fold buttons. */
+.fold-menu {
+  width: 300px;
+  padding: 6px;
+}
+.fold-item {
+  display: grid;
+  grid-template-columns: 16px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  text-align: left;
+}
+.fold-item:hover {
+  background: var(--hover);
+}
+.fold-item[aria-checked="true"] {
+  color: var(--accent);
+}
+.fold-item[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+.fold-item[aria-disabled="true"]:hover {
+  background: none;
+}
+.fold-check,
+.fold-face {
+  display: flex;
+  justify-content: center;
+}
+.fold-face {
+  color: var(--muted);
+}
+.fold-note {
+  display: block;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.fold-menu hr {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--pop-border);
+}
+.fold-item kbd,
+.shortcuts kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--pop-border);
+  border-radius: 5px;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 .bar-right {
   display: flex;
@@ -297,7 +441,6 @@ body.focus #canvas {
 @media (max-width: 1100px) {
   #topbar {
     gap: 8px;
-    --element-padding: 6px;
   }
 }
 .bar-right > * {
@@ -315,10 +458,16 @@ body.focus #canvas {
   color: var(--fg);
   background: var(--hover);
 }
+.bar-right > .bar-icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.bar-right > .bar-icon[aria-pressed="true"] {
+  color: var(--accent);
+}
 @media (max-width: 960px) {
-  #topbar {
-    --element-padding: 4px;
-  }
   .bar-right > :not(.sep) {
     padding-inline: 4px;
   }
@@ -540,7 +689,7 @@ html:not(.title-page-shown) .scenes [aria-current] .no {
 html.title-page-shown #title-page-status {
   display: flex;
 }
-html.title-page-shown #elements {
+html.title-page-shown #tools {
   display: none;
 }
 html.title-page-shown #pages {
@@ -1235,6 +1384,64 @@ html.title-page-shown .find-bar {
 }
 .draft-dialog .field {
   margin-top: 14px;
+}
+/* The keyboard shortcuts sheet (prototype piece 9). */
+.shortcuts {
+  width: min(880px, calc(100vw - 40px));
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.shortcuts-head h2 {
+  margin: 0;
+}
+.shortcuts-close {
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.shortcuts-close:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.shortcuts-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0 28px;
+}
+.shortcuts h3 {
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.shortcuts dl {
+  margin: 0;
+}
+.shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+.shortcut:last-child {
+  border-bottom: 0;
+}
+.shortcut dd {
+  margin: 0;
+  white-space: nowrap;
 }
 
 /* Notes in a panel or dialog (prototype piece 5): what came of a check,

@@ -8,7 +8,7 @@
  * as typed and layout applies them.
  */
 import { chainCommands, toggleMark } from "prosemirror-commands";
-import type { Node } from "prosemirror-model";
+import type { MarkType, Node } from "prosemirror-model";
 import { type Command, type EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import { NEXT_ON_RETURN, NEXT_ON_TAB, NEXT_ON_TAB_AFTER_TEXT } from "../core/format.ts";
 import type { ElementType } from "../core/model.ts";
@@ -330,17 +330,116 @@ const togglePageBreak: Command = (state, dispatch) => {
   return true;
 };
 
-/** Final Draft's element shortcuts (findings, "Final Draft's keys"). */
-const ELEMENT_KEYS: Readonly<Record<string, ElementType>> = {
-  "Mod-1": "sceneHeading",
-  "Mod-2": "action",
-  "Mod-3": "character",
-  "Mod-4": "parenthetical",
-  "Mod-5": "dialogue",
-  "Mod-6": "transition",
-  "Mod-7": "shot",
-  "Mod-0": "general",
+/** Whether the selection has `type`: the caret's marks, or any text a selection covers. */
+const hasMark =
+  (type: MarkType) =>
+  (state: EditorState): boolean => {
+    const { from, to, empty, $from } = state.selection;
+    if (empty) return !!type.isInSet(state.storedMarks ?? $from.marks());
+    return state.doc.rangeHasMark(from, to, type);
+  };
+
+/**
+ * Whether every element the selection touches is centred, as Centre then
+ * undoes. One pass, as the top bar asks after every keystroke and a
+ * selection can hold the whole script.
+ */
+function allCentred(state: EditorState): boolean {
+  const { from, to } = state.selection;
+  let touches = false;
+  let all = true;
+  state.doc.nodesBetween(from, to, (node) => {
+    touches = true;
+    all &&= !!node.attrs.centred;
+    return false;
+  });
+  return touches && all;
+}
+
+/** Whether the speech holding the selection's start sits beside another, as Dual dialogue then undoes. */
+function inDual(state: EditorState): boolean {
+  const { doc } = state;
+  const cue = cueOf(doc, state.selection.$from.index(0));
+  const target = cue === undefined ? undefined : dualTarget(doc, cue);
+  return target !== undefined && !!doc.child(target).attrs.dual;
+}
+
+/** Whether the element holding the selection's start has a forced page break. */
+function hasPageBreak(state: EditorState): boolean {
+  const { $from } = state.selection;
+  return $from.depth > 0 && !!$from.node(1).attrs.pageBreakBefore;
+}
+
+export type FormatId = "bold" | "italic" | "underline" | "centred" | "dual" | "pageBreak";
+
+/** A format the top bar shows and its key applies (brief, "Elements and keys"). */
+export interface Format {
+  readonly id: FormatId;
+  readonly name: string;
+  /** Its key, in ProseMirror's notation. */
+  readonly key: string;
+  /** Applies or removes it; without `dispatch`, whether it can here. */
+  readonly command: Command;
+  /** Whether the selection has it, so its button shows pressed. */
+  readonly active: (state: EditorState) => boolean;
+}
+
+/** The formats in the top bar's order, with Final Draft's keys and Tir's own for centring and a page break. */
+export const FORMATS: readonly Format[] = [
+  {
+    id: "bold",
+    name: "Bold",
+    key: "Mod-b",
+    command: asOwnStep(toggleMark(schema.marks.bold)),
+    active: hasMark(schema.marks.bold),
+  },
+  {
+    id: "italic",
+    name: "Italic",
+    key: "Mod-i",
+    command: asOwnStep(toggleMark(schema.marks.italic)),
+    active: hasMark(schema.marks.italic),
+  },
+  {
+    id: "underline",
+    name: "Underline",
+    key: "Mod-u",
+    command: asOwnStep(toggleMark(schema.marks.underline)),
+    active: hasMark(schema.marks.underline),
+  },
+  { id: "centred", name: "Centre", key: "Mod-e", command: toggleCentred, active: allCentred },
+  { id: "dual", name: "Dual dialogue", key: "Mod-Alt-d", command: toggleDual, active: inDual },
+  {
+    id: "pageBreak",
+    name: "Page break",
+    key: "Mod-Enter",
+    command: togglePageBreak,
+    active: hasPageBreak,
+  },
+];
+
+/** Final Draft's element shortcuts (findings, "Final Draft's keys"), in ProseMirror's notation. */
+export const ELEMENT_KEYS: Readonly<Record<ElementType, string>> = {
+  sceneHeading: "Mod-1",
+  action: "Mod-2",
+  character: "Mod-3",
+  parenthetical: "Mod-4",
+  dialogue: "Mod-5",
+  transition: "Mod-6",
+  shot: "Mod-7",
+  general: "Mod-0",
 };
+
+/**
+ * A key in ProseMirror's notation as the writer reads it: "Mod-Alt-d" is
+ * "Ctrl+Alt+D". Tir runs on Linux, where Mod is Ctrl.
+ */
+export function keyLabel(key: string): string {
+  return key
+    .split("-")
+    .map((part) => (part === "Mod" ? "Ctrl" : part.charAt(0).toUpperCase() + part.slice(1)))
+    .join("+");
+}
 
 /** Every key above, for `keymap`; each is recorded in brief, "Elements and keys". */
 export const screenplayKeys: Readonly<Record<string, Command>> = {
@@ -355,13 +454,8 @@ export const screenplayKeys: Readonly<Record<string, Command>> = {
   "Mod-Delete": deleteAcross,
   "(": openParenthesis,
   ")": closeParenthesis,
-  "Mod-b": asOwnStep(toggleMark(schema.marks.bold)),
-  "Mod-i": asOwnStep(toggleMark(schema.marks.italic)),
-  "Mod-u": asOwnStep(toggleMark(schema.marks.underline)),
-  "Mod-Alt-d": toggleDual,
-  "Mod-e": toggleCentred,
-  "Mod-Enter": togglePageBreak,
+  ...Object.fromEntries(FORMATS.map((format) => [format.key, format.command])),
   ...Object.fromEntries(
-    Object.entries(ELEMENT_KEYS).map(([key, type]) => [key, setElementType(type)]),
+    Object.entries(ELEMENT_KEYS).map(([type, key]) => [key, setElementType(type as ElementType)]),
   ),
 };

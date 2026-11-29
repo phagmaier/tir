@@ -2,10 +2,12 @@
  * The window's settings (brief, "Scope": Zoom, Focus mode, Dark and light
  * themes; "Scene sidebar"): the paper switch and the zoom control in the
  * sidebar's footer (prototype piece 5), the sidebar's toggle at the top
- * bar's left end (piece 8, A), and the keys for zoom and focus mode. A
- * change shows at once and is saved. Also the keyboard's way round the
- * window: F6 and Shift+F6 go between the script, the top bar and the
- * sidebar, and Esc on a control in either bar goes back to the script.
+ * bar's left end (piece 8, A), the top bar's last buttons for Find, focus
+ * mode and the keyboard shortcuts (piece 9, A), and the keys for zoom,
+ * focus mode and the shortcuts. A change shows at once and is saved. Also
+ * the keyboard's way round the window: F6 and Shift+F6 go between the
+ * script, the top bar and the sidebar, and Esc on a control in either bar
+ * goes back to the script.
  *
  * The keys are the window's, not the editor's, so they are caught on the
  * way down to the element with focus, before the editor sees them: the
@@ -25,6 +27,7 @@ export type DeskAction =
   | "zoomOut"
   | "focus"
   | "leaveFocus"
+  | "shortcuts"
   | "nextRegion"
   | "previousRegion"
   | "toScript";
@@ -43,9 +46,10 @@ export interface DeskKeyState {
 /**
  * What a key press does to the window, recorded in brief, "Elements and
  * keys": Ctrl+= (or Ctrl++) and Ctrl+− zoom, Ctrl+Shift+F turns focus mode
- * on and off, F6 and Shift+F6 go round the script and the bars, and Esc
- * goes back to the script from a bar, else leaves focus mode, once nothing
- * nearer takes it. Ctrl+0 is General, so it resets nothing.
+ * on and off, Ctrl+/ shows the keyboard shortcuts, F6 and Shift+F6 go round
+ * the script and the bars, and Esc goes back to the script from a bar, else
+ * leaves focus mode, once nothing nearer takes it. Ctrl+0 is General, so it
+ * resets nothing.
  */
 export function deskKey(
   { key, ctrlKey, shiftKey, altKey, metaKey }: Keys,
@@ -55,6 +59,8 @@ export function deskKey(
   if (ctrlKey && (key === "=" || key === "+")) return "zoomIn";
   if (ctrlKey && !shiftKey && key === "-") return "zoomOut";
   if (ctrlKey && shiftKey && key.toLowerCase() === "f") return "focus";
+  // Ctrl+Shift+/ types "?": GNOME's key for an app's shortcuts.
+  if (ctrlKey && (key === "/" || key === "?")) return "shortcuts";
   if (!ctrlKey && key === "F6") return shiftKey ? "previousRegion" : "nextRegion";
   if (ctrlKey || shiftKey || key !== "Escape" || escTaken) return null;
   if (inBar) return "toScript";
@@ -69,6 +75,8 @@ export interface DeskParts {
   readonly footer: HTMLElement;
   /** The top bar's left end, for the sidebar's toggle. */
   readonly barLeft: HTMLElement;
+  /** The top bar's right end, for Find, focus mode and the keyboard shortcuts. */
+  readonly barRight: HTMLElement;
   /** The script's place in the document, which the bars' space moves. */
   readonly pages: HTMLElement;
   /** What holds the script and the title page, F6's third region. */
@@ -89,13 +97,17 @@ function reachable(dom: Element | null): dom is HTMLElement {
   );
 }
 
-// Icons from prototype pieces 5 and 8, on a 16-unit grid.
+// Icons from prototype pieces 5, 8 and 9, on a 16-unit grid.
 const ICONS = {
   moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
   minus: '<path d="M3.5 8h9"/>',
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
   sidebar: '<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2"/><path d="M6.2 2.6v10.8"/>',
+  search: '<circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.4 3.4"/>',
+  focus: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+  keyboard:
+    '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
 };
 
 const svg = (name: keyof typeof ICONS, size: number) =>
@@ -135,13 +147,18 @@ export class Desk {
   private readonly paper: HTMLButtonElement;
   private readonly zoomShown = document.createTextNode("");
   private readonly toggle: HTMLButtonElement;
+  private readonly focusButton: HTMLButtonElement;
   private readonly focusScript: () => void;
   private readonly onEnterFocus: () => void;
   private toastTimer = 0;
   /** Whether the toast has told the writer of F6 and Esc in a bar. */
   private toldKeys = false;
 
-  /** `focusScript` gives focus back to the script, or to the title page when it shows. */
+  /**
+   * `focusScript` gives focus back to the script, or to the title page when
+   * it shows; `find` opens find and replace, and `shortcuts` the keyboard
+   * shortcuts.
+   */
   constructor(
     editor: Editor,
     settings: Settings,
@@ -149,6 +166,7 @@ export class Desk {
     parts: DeskParts,
     focusScript: () => void,
     onEnterFocus: () => void,
+    { find, shortcuts }: { readonly find: () => void; readonly shortcuts: () => void },
   ) {
     this.editor = editor;
     this.save = save;
@@ -183,6 +201,23 @@ export class Desk {
     );
     parts.barLeft.prepend(this.toggle);
 
+    const finding = button(editor, "bar-icon", svg("search", 15), "Find and replace · Ctrl+F");
+    finding.setAttribute("aria-label", "Find and replace");
+    finding.setAttribute("aria-keyshortcuts", "Control+F");
+    finding.addEventListener("click", find);
+    this.focusButton = button(editor, "bar-icon", svg("focus", 15), "Focus mode · Ctrl+Shift+F");
+    this.focusButton.setAttribute("aria-label", "Focus mode");
+    this.focusButton.setAttribute("aria-keyshortcuts", "Control+Shift+F");
+    this.focusButton.addEventListener("click", () => this.set({ focus: !this.shown.focus }));
+    const keys = button(editor, "bar-icon", svg("keyboard", 16), "Keyboard shortcuts · Ctrl+/");
+    keys.setAttribute("aria-label", "Keyboard shortcuts");
+    keys.setAttribute("aria-keyshortcuts", "Control+/");
+    keys.addEventListener("click", shortcuts);
+    const rule = document.createElement("span");
+    rule.className = "sep";
+    rule.setAttribute("aria-hidden", "true");
+    parts.barRight.append(rule, finding, this.focusButton, keys);
+
     // On the document, not the window, so a probe's capturing listener on
     // the window still sees each key first (tools/editor-timing).
     document.addEventListener(
@@ -208,6 +243,7 @@ export class Desk {
         if (action === "zoomIn") this.set({ zoom: zoomIn(zoom) });
         else if (action === "zoomOut") this.set({ zoom: zoomOut(zoom) });
         else if (action === "toScript") this.focusScript();
+        else if (action === "shortcuts") shortcuts();
         else this.set({ focus: action === "focus" && !focus });
       },
       true,
@@ -305,6 +341,7 @@ export class Desk {
       const open = !next.sidebarCollapsed;
       this.toggle.setAttribute("aria-pressed", String(open));
       this.toggle.title = `${open ? "Hide" : "Show"} the sidebar`;
+      this.focusButton.setAttribute("aria-pressed", String(next.focus));
       if (next.focus && !was?.focus) this.toast("Focus mode · Ctrl+Shift+F or Esc to leave");
     }
     if (next.zoom !== was?.zoom) {

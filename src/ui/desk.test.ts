@@ -34,6 +34,12 @@ describe("the window's keys (brief, Elements and keys)", () => {
     expect(deskKey(keys("Escape"), writing)).toBeNull();
   });
 
+  it("show the keyboard shortcuts with Ctrl+/, or GNOME's Ctrl+?", () => {
+    expect(deskKey(keys("Ctrl-/"), writing)).toBe("shortcuts");
+    expect(deskKey(keys("Ctrl-Shift-?"), focused)).toBe("shortcuts");
+    expect(deskKey(keys("/"), writing)).toBeNull();
+  });
+
   it("leave Esc to the autocomplete popup or a field that is open, in focus mode too", () => {
     expect(deskKey(keys("Escape"), { ...focused, escTaken: true })).toBeNull();
     expect(deskKey(keys("Escape"), { ...focused, escTaken: true, inBar: true })).toBeNull();
