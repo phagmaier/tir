@@ -32,36 +32,38 @@ const ICONS = {
   check: '<path d="m3.5 8.5 3 3 6-7"/>',
   keyboard:
     '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
-  centred: '<path d="M2.5 3.5h11M5 6.5h6M2.5 9.5h11M5 12.5h6"/>',
   dual: '<path d="M3.2 3h2.6M1.8 5.8h5.4M1.8 8.4h5.4M1.8 11h3.6M10.2 3h2.6M8.8 5.8h5.4M8.8 8.4h5.4M8.8 11h3.6"/>',
-  pageBreak:
-    '<path d="M3.5 1.8v3.7h9V1.8M3.5 14.2v-3.7h9v3.7"/><path d="M1.5 8h1.8M5 8h1.8M8.6 8h1.8M12.2 8h2.3"/>',
 };
 
 const svg = (shape: string, size: number): string =>
   `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
 
+/**
+ * The formats the top bar shows (brief, "Elements and keys"). Centre and
+ * Page break have their keys and the keyboard shortcuts' rows only: the
+ * writer does not use them in a script.
+ */
+type BarFormatId = Exclude<FormatId, "centred" | "pageBreak">;
+const BAR_FORMATS = FORMATS.filter(
+  (format): format is Format & { id: BarFormatId } =>
+    format.id !== "centred" && format.id !== "pageBreak",
+);
+
 /** Each format's face on its button and in the Format menu: a styled letter, or an icon. */
-const FACES: Readonly<Record<FormatId, string>> = {
+const FACES: Readonly<Record<BarFormatId, string>> = {
   bold: '<span class="format-letter" style="font-weight: 700">B</span>',
   italic: '<span class="format-letter" style="font-style: italic">I</span>',
   underline: '<span class="format-letter" style="text-decoration: underline">U</span>',
-  centred: svg(ICONS.centred, 16),
   dual: svg(ICONS.dual, 16),
-  pageBreak: svg(ICONS.pageBreak, 16),
 };
 
 /** What a format's tooltip adds to its name, and what it says where the format cannot apply. */
 const HINTS: Readonly<
-  Partial<Record<FormatId, { readonly can: string; readonly cannot: string }>>
+  Partial<Record<BarFormatId, { readonly can: string; readonly cannot: string }>>
 > = {
   dual: {
     can: "this speech beside the next",
     cannot: "put the caret in a speech next to another",
-  },
-  pageBreak: {
-    can: "start this element on a new page",
-    cannot: "not between speeches side by side",
   },
 };
 
@@ -343,22 +345,22 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
 }
 
 /** A format's tooltip: its name, what it does where that needs saying, and its key. */
-function formatTitle(format: Format, can: boolean): string {
+function formatTitle(format: (typeof BAR_FORMATS)[number], can: boolean): string {
   const hint = HINTS[format.id];
   const said = hint ? `${format.name}: ${can ? hint.can : hint.cannot}` : format.name;
   return `${said} · ${keyLabel(format.key)}`;
 }
 
 /**
- * The top bar's format buttons in `dom` (prototype piece 9, A): bold,
- * italic and underline, then centre, dual dialogue and a page break, each
- * pressed where the selection has it and marked unavailable where its
- * command cannot apply, as Dual dialogue outside a speech. A click applies
+ * The top bar's format buttons in `dom` (prototype piece 10): bold, italic
+ * and underline, then dual dialogue, each pressed where the selection has
+ * it and marked unavailable where its command cannot apply, as Dual
+ * dialogue outside a speech. A click applies
  * the format as its key does. Where the bar is narrow, one Format button
  * opens a menu of them. A view plugin, as `elementToolbar` is.
  */
 export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
-  const buttons = new Map<FormatId, HTMLButtonElement>();
+  const buttons = new Map<BarFormatId, HTMLButtonElement>();
   let editor: EditorView | undefined;
   const apply = (format: Format) => {
     if (!editor?.editable) return;
@@ -366,9 +368,9 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
     editor.focus();
   };
   const row = span("tool-buttons");
-  for (const format of FORMATS) {
-    // The paragraph formats after the three styles.
-    if (format.id === "centred") row.append(span("tool-rule"));
+  for (const format of BAR_FORMATS) {
+    // The speech's format after the three styles.
+    if (format.id === "dual") row.append(span("tool-rule"));
     const button = toolButton(formatTitle(format, true), format.key);
     button.classList.add("format");
     button.innerHTML = FACES[format.id];
@@ -387,7 +389,7 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
     "Format",
     "menuitemcheckbox",
     () =>
-      FORMATS.map((format) => {
+      BAR_FORMATS.map((format) => {
         const can = !!state && format.command(state);
         return {
           label: format.name,
@@ -401,16 +403,16 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
     shortcuts,
     () => editor?.focus(),
   );
-  menu.trigger.title = "Bold, italic, underline, centre, dual dialogue, page break";
+  menu.trigger.title = "Bold, italic, underline, dual dialogue";
   menu.trigger.innerHTML = svg(ICONS.chevron, 14);
   menu.trigger.prepend(span("fold-name", "Format"));
   dom.append(row, menu.trigger);
 
   // Each button's last state, so a keystroke writes to the bar only when one changes.
-  const shown = new Map<FormatId, { active: boolean; can: boolean }>();
+  const shown = new Map<BarFormatId, { active: boolean; can: boolean }>();
   const show = (next: EditorState) => {
     state = next;
-    for (const format of FORMATS) {
+    for (const format of BAR_FORMATS) {
       const active = format.active(next);
       const can = format.command(next);
       const was = shown.get(format.id);

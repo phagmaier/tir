@@ -75,7 +75,7 @@ body {
   background: var(--canvas);
   color: var(--fg);
   font-family: "IBM Plex Sans", system-ui, sans-serif;
-  font-size: 13px;
+  font-size: var(--t-ui);
   -webkit-font-smoothing: antialiased;
 }
 button {
@@ -88,10 +88,11 @@ button {
 }
 :focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
-/* ===== The Desk: the top bar and sidebar stay put over the scrolling document ===== */
+/* ===== The Desk: the top bar, sidebar and status bar stay put over the
+   scrolling document (prototype piece 10) ===== */
 #topbar {
   position: fixed;
   /* The draft menu opens in front of the sidebar. */
@@ -99,35 +100,58 @@ button {
   top: 0;
   left: 0;
   right: 0;
-  height: 50px;
+  height: var(--bar-h);
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 12px;
+  padding: 0 8px;
   background: var(--chrome);
   border-bottom: 1px solid var(--rule);
 }
 #sidebar {
   position: fixed;
   z-index: 10;
-  top: 50px;
-  bottom: 0;
+  top: var(--bar-h);
+  bottom: var(--status-h);
   left: 0;
-  width: 264px;
+  width: var(--side-w);
   display: flex;
   flex-direction: column;
   background: var(--chrome);
   border-right: 1px solid var(--rule);
+}
+/* The status bar (prototype piece 10), along the window's bottom. */
+#statusbar {
+  position: fixed;
+  z-index: 11;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--status-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: var(--status);
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: var(--t-meta);
+  white-space: nowrap;
 }
 /* The document scrolls, not a container: in WebKitGTK an overflow scroller
    repositions its layers and repaints its scrollbar on every edit
    (findings, "Editor"). Keep the canvas and script frame in block flow:
    sizing the entire editor as a flex item makes WebKit lay out its lines again. */
 #canvas {
-  padding: 50px 0 0 264px;
+  padding: var(--bar-h) 0 var(--status-h) var(--side-w);
 }
+/* The desk's margin round the page is small, so the page moves sideways
+   only when it is wider than its room, and no further than its own edges
+   (brief, "Look"); the frame's auto margins centre it wherever it fits. */
 #pages {
-  padding: 40px 48px 140px;
+  padding: 40px 16px 72px;
+}
+html {
+  overscroll-behavior: none;
 }
 
 /* The sidebar collapsed from its toggle (prototype piece 8, A). */
@@ -147,26 +171,30 @@ html.title-page-shown {
 }
 html.projects-shown #topbar,
 html.projects-shown #sidebar,
+html.projects-shown #statusbar,
 html.projects-shown #canvas {
   visibility: hidden;
 }
 /* Focus mode (prototype piece 5) fades the bars out, and the page centres
    in the whole window. The bars stay in the page, so a bar holding focus
-   shows again: the top bar while Go to page's field is open, or either
+   shows again: the status bar while Go to page's field is open, or any
    when a key moves focus into it. (Making the sidebar inert instead made
    turning focus mode on or off 12 to 16 ms slower.) They fade only for
    changes made after Tir opens. */
 body.settled #topbar,
-body.settled #sidebar {
+body.settled #sidebar,
+body.settled #statusbar {
   transition: opacity 0.45s ease;
 }
 body.focus #topbar,
-body.focus #sidebar {
+body.focus #sidebar,
+body.focus #statusbar {
   opacity: 0;
   pointer-events: none;
 }
 body.focus #topbar:focus-within,
-body.focus #sidebar:focus-within {
+body.focus #sidebar:focus-within,
+body.focus #statusbar:focus-within {
   opacity: 1;
   pointer-events: auto;
 }
@@ -174,47 +202,56 @@ body.focus #canvas {
   padding: 0;
 }
 
-/* The two sides share the room the element buttons leave, so the buttons
-   stay centred while it lasts. When it runs short, the title gives way:
-   the right side keeps its contents' width, which would otherwise spill
-   left over the buttons. */
+/* The bar's three parts keep their contents' widths. `top-bar.ts` sets the
+   tools' left margin, to put them over the page's centre, and the classes
+   that fold the bar where the window is narrow. */
 .bar-left,
+.tools,
 .bar-right {
-  flex: 1 1 0;
-}
-.bar-left {
-  min-width: 0;
+  flex: none;
   display: flex;
   align-items: center;
+}
+.bar-left {
   gap: 2px;
 }
-.side-toggle {
+.bar-right {
+  margin-left: auto;
+  gap: 2px;
+}
+.side-toggle,
+.bar-icon {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: var(--h);
+  height: var(--h);
   display: grid;
   place-items: center;
-  margin-right: 2px;
-  border-radius: 7px;
+  border-radius: var(--r);
   color: var(--muted);
 }
-.side-toggle:hover {
+.side-toggle:hover,
+.bar-icon:hover {
   color: var(--fg);
   background: var(--hover);
 }
 .side-toggle[aria-pressed="true"] {
   color: var(--fg);
 }
-/* The project's name opens the Projects screen (prototype piece 5). */
+.bar-icon[aria-pressed="true"] {
+  color: var(--accent);
+}
+/* The project's name opens the Projects screen (prototype piece 5). A long
+   name gives way before the buttons do. */
 .title {
-  min-width: 0;
+  max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 3px 8px;
-  border-radius: 7px;
-  font-family: "Newsreader", Georgia, serif;
-  font-size: 19px;
-  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: var(--r);
+  font:
+    500 var(--t-title) / 1.3 "Newsreader",
+    Georgia,
+    serif;
   letter-spacing: 0.003em;
   white-space: nowrap;
 }
@@ -225,8 +262,7 @@ body.focus #canvas {
   flex: none;
   margin: 0 2px;
   color: var(--faint);
-  font-size: 18px;
-  font-weight: 300;
+  font-size: var(--t-lead);
 }
 .draft-slash:has(+ #draft[hidden]),
 #draft[hidden] {
@@ -236,9 +272,9 @@ body.focus #canvas {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 58px;
-  padding: 6px 9px;
-  border-radius: 7px;
+  height: var(--h);
+  padding: 0 8px;
+  border-radius: var(--r);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -251,127 +287,120 @@ body.focus #canvas {
   flex: none;
 }
 .draft-label {
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The middle of the top bar (prototype piece 9, A): the element buttons,
-   then the format buttons. As the window narrows they fold, never
-   overlapping the sides: shorter element names, then the formats into a
-   Format menu, then the elements into a menu naming the current one.
-   The widths are measured with the widest right side: a three-digit page
-   count, "Not saved" and "Backup pending". */
-.tools {
-  flex: none;
-  display: flex;
-  align-items: center;
-}
+/* The middle of the top bar (prototype piece 10): the element buttons as
+   one segmented control, then the format buttons. */
 .elements,
 .formats,
 .tool-buttons {
   display: flex;
   align-items: center;
+}
+.formats .tool-buttons {
   gap: 2px;
+}
+.elements .tool-buttons {
+  gap: 1px;
+  padding: 2px;
+  border-radius: calc(var(--r) + 2px);
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--rule);
 }
 .tools-rule,
 .tool-rule {
   flex: none;
   width: 1px;
-  height: 18px;
+  height: 16px;
   margin: 0 6px;
   background: var(--rule);
 }
 .tool-buttons button,
 .fold {
-  height: 30px;
-  border-radius: 7px;
+  height: var(--h);
+  border-radius: var(--r);
   color: var(--muted);
-  font-size: 12.5px;
   white-space: nowrap;
 }
 .elements .tool-buttons button {
-  padding: 0 11px;
+  height: calc(var(--h) - 4px);
+  padding: 0 8px;
+  font-weight: 500;
 }
 .fold {
   display: none;
   align-items: center;
-  gap: 5px;
-  padding: 0 7px 0 11px;
+  gap: 6px;
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 1px var(--rule);
 }
-.tool-buttons button:hover,
+.formats .tool-buttons button:hover,
 .fold:hover,
 .fold[aria-expanded="true"] {
   color: var(--fg);
   background: var(--hover);
 }
-.tool-buttons button[aria-pressed="true"] {
+.elements .tool-buttons button:hover {
+  color: var(--fg);
+}
+.elements .tool-buttons button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--accent-soft);
 }
-.elements .tool-buttons button[aria-pressed="true"],
-.elements .fold-name {
-  font-weight: 550;
+.formats .tool-buttons button[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--press);
 }
-.elements .fold-name {
-  color: var(--accent);
+.fold-name {
+  color: var(--fg);
+  font-weight: 500;
 }
 .format {
-  min-width: 30px;
-  padding: 0 7px;
+  width: var(--h);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 .format-letter {
-  width: 14px;
-  font-size: 14.5px;
+  font-size: var(--t-lead);
   line-height: 1;
-  text-align: center;
 }
 .format[aria-disabled="true"] {
   opacity: 0.35;
   cursor: default;
 }
-.format[aria-disabled="true"]:hover {
+.formats .tool-buttons .format[aria-disabled="true"]:hover {
   color: var(--muted);
   background: none;
 }
-.elements .short,
-#bar-right .pg-compact {
+/* What the bar gives up as the window narrows, in `top-bar.ts`'s order. */
+.elements .short {
   display: none;
 }
-@media (max-width: 1640px) {
-  .elements .full {
-    display: none;
-  }
-  .elements .short {
-    display: inline;
-  }
+.fold-names .elements .full {
+  display: none;
 }
-@media (max-width: 1540px) {
-  .formats .tool-buttons {
-    display: none;
-  }
-  .formats .fold {
-    display: inline-flex;
-  }
+.fold-names .elements .short {
+  display: inline;
 }
-@media (max-width: 1410px) {
-  .elements .tool-buttons {
-    display: none;
-  }
-  .elements .fold {
-    display: inline-flex;
-  }
+.fold-draft .draft-label {
+  display: none;
 }
-@media (max-width: 1010px) {
-  #bar-right .pg-long,
-  #bar-right .backup-label,
-  #bar-right .status .dot {
-    display: none;
-  }
-  #bar-right .pg-compact {
-    display: inline;
-  }
+.fold-draft .title {
+  max-width: 160px;
+}
+.fold-tight .elements .tool-buttons button {
+  padding: 0 5px;
+}
+.fold-formats .formats .tool-buttons,
+.fold-elements .elements .tool-buttons {
+  display: none;
+}
+.fold-formats .formats .fold,
+.fold-elements .elements .fold {
+  display: inline-flex;
 }
 /* The Element and Format menus, under their fold buttons. */
 .fold-menu {
@@ -385,7 +414,7 @@ body.focus #canvas {
   gap: 8px;
   width: 100%;
   padding: 7px 10px;
-  border-radius: 7px;
+  border-radius: var(--r);
   text-align: left;
 }
 .fold-item:hover {
@@ -412,7 +441,7 @@ body.focus #canvas {
 .fold-note {
   display: block;
   color: var(--faint);
-  font-size: 11.5px;
+  font-size: var(--t-meta);
 }
 .fold-menu hr {
   margin: 6px 4px;
@@ -423,82 +452,97 @@ body.focus #canvas {
 .shortcuts kbd {
   padding: 1px 6px;
   border: 1px solid var(--pop-border);
-  border-radius: 5px;
+  border-radius: var(--r);
   color: var(--muted);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: var(--t-meta);
   line-height: 1.5;
   white-space: nowrap;
 }
-.bar-right {
+/* ===== The status bar's contents: the paper switch and the zoom control at
+   the left; the page position, the finding count and the saved/backed-up
+   indicator at the right ===== */
+.status-left,
+.status-right {
   display: flex;
-  justify-content: flex-end;
   align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-  font-size: 12.5px;
+  gap: 4px;
 }
-@media (max-width: 1100px) {
-  #topbar {
-    gap: 8px;
-  }
-}
-.bar-right > * {
+/* Each of the bar's controls, and the indicator where it is not a button;
+   their hover colours come after the rest. */
+.paper,
+.zoom-step,
+.status-right .pg,
+.formatting-count,
+.status {
+  height: 22px;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
-  border-radius: 7px;
+  padding: 0 8px;
+  border-radius: 5px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-.bar-right > [hidden] {
+.status-right [hidden] {
   display: none;
 }
-.bar-right > button:hover {
-  color: var(--fg);
-  background: var(--hover);
+.zoom {
+  display: flex;
+  align-items: center;
 }
-.bar-right > .bar-icon {
-  width: 30px;
-  height: 30px;
+.zoom-step {
+  width: 22px;
   padding: 0;
   justify-content: center;
 }
-.bar-right > .bar-icon[aria-pressed="true"] {
-  color: var(--accent);
-}
-@media (max-width: 960px) {
-  .bar-right > :not(.sep) {
-    padding-inline: 4px;
-  }
-}
-.bar-right .pg {
+.zoom-shown {
+  min-width: 44px;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.formatting-count {
-  font-variant-numeric: tabular-nums;
-}
-.bar-right > .formatting-count.has-findings {
+.formatting-count.has-findings {
   color: var(--warn);
 }
+.paper:hover,
+.zoom-step:hover,
+.status-right .pg:hover,
+.formatting-count:hover,
+.status[aria-haspopup]:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.formatting-count.has-findings:hover {
+  color: var(--warn);
+}
+.pg-compact {
+  display: none;
+}
+@media (max-width: 720px) {
+  .pg-long,
+  .backup-label,
+  .status .dot {
+    display: none;
+  }
+  .pg-compact {
+    display: inline;
+  }
+}
 /* Go to page: "Page N of M" with N as a field (prototype piece 7, A). */
-.bar-right .pg.editing {
-  padding-top: 0;
-  padding-bottom: 0;
+.status-right .pg.editing {
   color: var(--fg);
 }
 .pg-field {
   width: 5ch;
-  height: 26px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 4px;
   border: 1px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--r);
   background: var(--field);
   color: var(--fg);
   font: inherit;
   font-variant-numeric: tabular-nums;
   text-align: center;
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .pg-field:focus-visible {
   outline: none;
@@ -508,10 +552,10 @@ body.focus #canvas {
    backup's. The saved labels share one grid cell and only the current one
    shows, so the indicator keeps the widest label's width and a change of
    saved state moves nothing. */
-.bar-right > .sep {
+.sep {
+  flex: none;
   width: 1px;
-  height: 16px;
-  padding: 0;
+  height: 14px;
   margin: 0 4px;
   background: var(--rule);
 }
@@ -528,7 +572,8 @@ body.focus #canvas {
 .saved[data-state="failed"] > [data-state="failed"] {
   visibility: visible;
 }
-.bar-right > .status.warn {
+.status.warn,
+.status.warn[aria-haspopup]:hover {
   color: var(--warn);
 }
 .status .dot {
@@ -557,25 +602,23 @@ body.focus #canvas {
   }
 }
 
-/* ===== The scene sidebar (prototype piece 5). The list scrolls on its own:
-   the sidebar is fixed over the scrolling document. Rows are flex rather
-   than the prototype's grid: laid out alike, at half the cost, which counts
-   when an edit moves every later scene's page number (findings,
-   "Editor"). ===== */
+/* ===== The scene sidebar (prototype piece 10). The list scrolls on its
+   own: the sidebar is fixed over the scrolling document. Each heading keeps
+   to one line, so every row has one height. Rows are flex rather than the
+   prototype's grid: laid out alike, at half the cost, which counts when an
+   edit moves every later scene's page number (findings, "Editor"). ===== */
 .scenes-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 18px 18px 10px;
+  padding: 16px 18px 8px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 550;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-weight: 500;
 }
 .scenes-head span + span {
   color: var(--faint);
-  font-weight: 450;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .scenes {
   position: relative;
@@ -587,13 +630,14 @@ body.focus #canvas {
 }
 .scene {
   display: flex;
-  gap: 10px;
-  align-items: baseline;
+  gap: 8px;
+  align-items: center;
   width: 100%;
-  padding: 7px 10px;
-  border-radius: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-meta);
   text-align: left;
 }
 .scene:hover {
@@ -605,19 +649,15 @@ html:not(.title-page-shown) .scene[aria-current] {
   background: var(--hover);
   box-shadow: inset 2px 0 0 var(--accent);
 }
-.scenes .no,
-.scenes .pg {
+.scene .no,
+.scenes .scene .pg {
+  flex: none;
   color: var(--faint);
-  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
-.scenes .no {
-  flex: none;
-  width: 20px;
+.scene .no {
+  width: 16px;
   text-align: right;
-}
-.scenes .pg {
-  flex: none;
 }
 html:not(.title-page-shown) .scenes [aria-current] .no {
   color: var(--accent);
@@ -625,11 +665,9 @@ html:not(.title-page-shown) .scenes [aria-current] .no {
 .scenes .hd {
   flex: 1;
   min-width: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   letter-spacing: 0.01em;
 }
 
@@ -638,12 +676,12 @@ html:not(.title-page-shown) .scenes [aria-current] .no {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
-  margin: 12px 8px 0;
-  padding: 8px 10px;
-  border-radius: 7px;
+  gap: 8px;
+  height: 32px;
+  margin: 8px 8px 0;
+  padding: 0 10px;
+  border-radius: var(--r);
   color: var(--muted);
-  font-size: 12.5px;
   text-align: left;
 }
 #title-page-row:hover,
@@ -662,8 +700,9 @@ html:not(.title-page-shown) .scenes [aria-current] .no {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  margin: 0 16px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-ui);
   white-space: nowrap;
 }
 #title-page-status strong {
@@ -677,9 +716,9 @@ html:not(.title-page-shown) .scenes [aria-current] .no {
 #title-page-status kbd {
   padding: 1px 6px;
   border: 1px solid var(--rule);
-  border-radius: 5px;
+  border-radius: var(--r);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--t-meta);
 }
 @media (max-width: 680px) {
   .title-status-return {
@@ -698,7 +737,7 @@ html.title-page-shown #pages {
 /* The form scrolls without moving the script underneath. */
 #title-page {
   position: fixed;
-  inset: 50px 0 0 264px;
+  inset: var(--bar-h) 0 var(--status-h) var(--side-w);
   overflow: auto;
 }
 body.sidebar-collapsed #title-page {
@@ -711,10 +750,10 @@ body.focus #title-page {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 36px;
+  gap: 32px;
   width: max-content;
   min-width: 100%;
-  padding: 40px 48px 140px;
+  padding: 40px 16px 72px;
   zoom: var(--desk-zoom, 1);
 }
 .title-form {
@@ -728,20 +767,20 @@ body.focus #title-page {
   width: 330px;
   padding: 20px 20px 18px;
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: var(--r-pop);
   background: var(--chrome);
 }
 .title-form h2 {
   margin: 0;
   font:
-    500 23px / 1.2 "Newsreader",
+    500 var(--t-title) / 1.2 "Newsreader",
     Georgia,
     serif;
 }
 .title-note {
   margin: -8px 0 2px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-ui);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -751,7 +790,7 @@ body.focus #title-page {
 .title-form .help,
 .title-optional {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--t-meta);
   font-weight: 400;
 }
 .title-form textarea {
@@ -815,53 +854,6 @@ body.focus #title-page {
   text-align: right;
 }
 
-/* ===== The sidebar's footer: the paper switch and the zoom control (prototype piece 5) ===== */
-.side-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-top: 1px solid var(--rule);
-  color: var(--muted);
-  font-size: 12px;
-}
-.side-foot svg {
-  flex: none;
-}
-.side-foot .paper {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 8px;
-  margin-left: -8px;
-  border-radius: 6px;
-}
-.side-foot .paper:hover {
-  color: var(--fg);
-  background: var(--hover);
-}
-.side-foot .zoom {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.side-foot .zoom button {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-}
-.side-foot .zoom button:hover {
-  color: var(--fg);
-  background: var(--hover);
-}
-.side-foot .zoom span {
-  min-width: 42px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
 /* A short message at the top of the window, as entering focus mode shows
    (prototype piece 5). */
 #toast {
@@ -877,7 +869,7 @@ body.focus #title-page {
   background: var(--pop-bg);
   color: var(--pop-fg);
   border: 1px solid var(--pop-border);
-  font-size: 12.5px;
+  font-size: var(--t-ui);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
   pointer-events: none;
   opacity: 0;
@@ -915,18 +907,18 @@ body.focus #title-page {
   outline: none;
 }
 .projects-bar {
-  height: 50px;
+  height: var(--bar-h);
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 0 12px;
+  padding: 0 8px;
   background: var(--chrome);
   border-bottom: 1px solid var(--rule);
 }
 .projects-bar .brand {
   padding: 0 8px;
   font:
-    500 21px "Newsreader",
+    500 var(--t-title) "Newsreader",
     Georgia,
     serif;
   letter-spacing: 0.01em;
@@ -937,7 +929,7 @@ body.focus #title-page {
 }
 .projects-scroll {
   position: absolute;
-  inset: 50px 0 0;
+  inset: var(--bar-h) 0 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -955,7 +947,7 @@ body.focus #title-page {
 .projects-head h1 {
   margin: 0;
   font:
-    500 34px / 1.1 "Newsreader",
+    500 var(--t-display) / 1.1 "Newsreader",
     Georgia,
     serif;
 }
@@ -977,7 +969,7 @@ body.focus #title-page {
 .plist {
   overflow: hidden;
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: var(--r-pop);
   background: var(--chrome);
 }
 .prow {
@@ -1004,7 +996,7 @@ body.focus #title-page {
   align-items: center;
   gap: 10px;
   font:
-    500 20px / 1.25 "Newsreader",
+    500 var(--t-title) / 1.25 "Newsreader",
     Georgia,
     serif;
 }
@@ -1014,7 +1006,7 @@ body.focus #title-page {
   gap: 4px 14px;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-ui);
 }
 .prow .m span {
   display: inline-flex;
@@ -1029,11 +1021,11 @@ body.focus #title-page {
 }
 .tag {
   padding: 2px 7px;
-  border-radius: 5px;
+  border-radius: var(--r);
   background: var(--accent-soft);
   color: var(--accent);
   font:
-    500 11px "IBM Plex Sans",
+    500 var(--t-meta) "IBM Plex Sans",
     system-ui,
     sans-serif;
   letter-spacing: 0.02em;
@@ -1043,7 +1035,7 @@ body.focus #title-page {
   height: 32px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--r);
   color: var(--muted);
 }
 .more:hover,
@@ -1054,13 +1046,13 @@ body.focus #title-page {
 .empty {
   padding: 70px 20px;
   border: 1.5px dashed var(--rule);
-  border-radius: 14px;
+  border-radius: var(--r-pop);
   text-align: center;
 }
 .empty h2 {
   margin: 0 0 8px;
   font:
-    500 26px "Newsreader",
+    500 var(--t-title) "Newsreader",
     Georgia,
     serif;
 }
@@ -1080,10 +1072,22 @@ body.focus #title-page {
   position: fixed;
   z-index: 40;
   border: 1px solid var(--pop-border);
-  border-radius: 10px;
+  border-radius: var(--r-pop);
   background: var(--pop-bg);
   color: var(--pop-fg);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.32);
+  box-shadow: var(--pop-shadow);
+  animation: pop-in 0.14s ease-out;
+}
+/* Panels and menus fade in where they open; nothing else moves on its own. */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop {
+    animation: none;
+  }
 }
 .pop[hidden] {
   display: none;
@@ -1091,7 +1095,7 @@ body.focus #title-page {
 /* The find bar (prototype piece 5), under the top bar's right end. The title
    page hides it, as it hides the script. */
 .find-bar {
-  top: 58px;
+  top: calc(var(--bar-h) + 8px);
   right: 16px;
   width: min(430px, calc(100% - 32px));
   display: flex;
@@ -1119,7 +1123,7 @@ html.title-page-shown .find-bar {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--pop-border);
-  border-radius: 6px;
+  border-radius: var(--r);
   background: var(--field);
   color: var(--pop-fg);
   font: inherit;
@@ -1127,7 +1131,7 @@ html.title-page-shown .find-bar {
 .find-count {
   min-width: 52px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--t-meta);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
@@ -1138,16 +1142,16 @@ html.title-page-shown .find-bar {
   height: 28px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--r);
   color: var(--muted);
 }
 .find-toggle {
   flex: none;
   height: 28px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--r);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--t-meta);
 }
 .find-icon-button:hover,
 .find-toggle:hover {
@@ -1163,8 +1167,8 @@ html.title-page-shown .find-bar {
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--pop-border);
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--r);
+  font-size: var(--t-meta);
 }
 .find-action:hover {
   background: var(--hover);
@@ -1182,10 +1186,8 @@ html.title-page-shown .find-bar {
   margin: 0;
   padding: 8px 10px 6px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--t-meta);
+  font-weight: 500;
 }
 .draft-heading,
 .draft-name,
@@ -1197,7 +1199,7 @@ html.title-page-shown .find-bar {
 .draft-action {
   width: 100%;
   padding: 7px 10px;
-  border-radius: 7px;
+  border-radius: var(--r);
   text-align: left;
 }
 .draft-row {
@@ -1225,7 +1227,7 @@ html.title-page-shown .find-bar {
 }
 .draft-menu small {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--t-meta);
 }
 .draft-row small {
   white-space: nowrap;
@@ -1251,14 +1253,14 @@ html.title-page-shown .find-bar {
   min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--pop-border);
-  border-radius: 6px;
+  border-radius: var(--r);
   background: var(--field);
   color: var(--fg);
   font: inherit;
 }
 .draft-submit {
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--r);
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 500;
@@ -1266,7 +1268,7 @@ html.title-page-shown .find-bar {
 .draft-note {
   padding: 2px 10px 8px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--t-meta);
 }
 .row-menu {
   width: 180px;
@@ -1276,7 +1278,7 @@ html.title-page-shown .find-bar {
   display: block;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: var(--r);
   text-align: left;
 }
 .row-menu .item:hover {
@@ -1291,10 +1293,10 @@ html.title-page-shown .find-bar {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 34px;
+  height: 32px;
   padding: 0 14px;
   border: 1px solid var(--pop-border);
-  border-radius: 8px;
+  border-radius: var(--r);
   color: var(--fg);
   font-weight: 500;
   white-space: nowrap;
@@ -1332,7 +1334,7 @@ html.title-page-shown .find-bar {
 }
 .field > label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--t-meta);
   font-weight: 550;
   letter-spacing: 0.02em;
 }
@@ -1341,7 +1343,7 @@ html.title-page-shown .find-bar {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--pop-border);
-  border-radius: 8px;
+  border-radius: var(--r);
   background: var(--field);
   color: var(--fg);
   font: inherit;
@@ -1356,7 +1358,7 @@ html.title-page-shown .find-bar {
   width: min(480px, calc(100vw - 40px));
   padding: 22px 24px 20px;
   border: 1px solid var(--pop-border);
-  border-radius: 14px;
+  border-radius: var(--r-pop);
   background: var(--pop-bg);
   color: var(--pop-fg);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
@@ -1367,7 +1369,7 @@ html.title-page-shown .find-bar {
 .dialog h2 {
   margin: 0 0 6px;
   font:
-    500 22px / 1.25 "Newsreader",
+    500 var(--t-title) / 1.25 "Newsreader",
     Georgia,
     serif;
 }
@@ -1404,7 +1406,7 @@ html.title-page-shown .find-bar {
 }
 .shortcuts-close {
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--r);
   color: var(--muted);
 }
 .shortcuts-close:hover {
@@ -1419,10 +1421,8 @@ html.title-page-shown .find-bar {
 .shortcuts h3 {
   margin: 14px 0 6px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 550;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: var(--t-meta);
+  font-weight: 500;
 }
 .shortcuts dl {
   margin: 0;
@@ -1434,7 +1434,7 @@ html.title-page-shown .find-bar {
   gap: 12px;
   padding: 4px 0;
   border-bottom: 1px solid var(--rule);
-  font-size: 13px;
+  font-size: var(--t-ui);
 }
 .shortcut:last-child {
   border-bottom: 0;
@@ -1454,10 +1454,10 @@ html.title-page-shown .find-bar {
   display: flex;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--r-pop);
   background: var(--hover);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-ui);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -1480,7 +1480,9 @@ html.title-page-shown .find-bar {
 .backup-panel {
   width: 360px;
   padding: 16px;
-  font-size: 13px;
+  /* It opens from the status bar, whose line never wraps. */
+  white-space: normal;
+  font-size: var(--t-ui);
 }
 /* The panel holds focus only while the button that had it waits. */
 .backup-panel:focus {
@@ -1497,7 +1499,7 @@ html.title-page-shown .find-bar {
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--r-pop);
   background: var(--hover);
   color: var(--muted);
 }
@@ -1512,12 +1514,12 @@ html.title-page-shown .find-bar {
 .bp-h b {
   display: block;
   margin-bottom: 2px;
-  font-size: 14px;
+  font-size: var(--t-lead);
   font-weight: 600;
 }
 .bp-text {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-ui);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -1528,7 +1530,7 @@ html.title-page-shown .find-bar {
   margin: 14px 0 0;
   padding: 12px 0 0;
   border-top: 1px solid var(--pop-border);
-  font-size: 12.5px;
+  font-size: var(--t-ui);
 }
 .bp-dl dt {
   color: var(--faint);
@@ -1541,10 +1543,10 @@ html.title-page-shown .find-bar {
 .bp-dl small {
   margin-left: 6px;
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--r);
   background: var(--hover);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--t-meta);
 }
 .backup-panel .note {
   margin-top: 12px;
@@ -1552,10 +1554,10 @@ html.title-page-shown .find-bar {
 .backup-panel code,
 .connect-dialog code {
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--r);
   background: var(--field);
   font:
-    12px ui-monospace,
+    var(--t-meta) ui-monospace,
     monospace;
 }
 .bp-actions {
@@ -1565,7 +1567,7 @@ html.title-page-shown .find-bar {
 }
 .connect-dialog .help {
   color: var(--faint);
-  font-size: 12px;
+  font-size: var(--t-meta);
 }
 .connect-result {
   margin-top: 12px;
@@ -1584,7 +1586,7 @@ html.title-page-shown .find-bar {
 .import-choices > div,
 .import-omissions {
   border: 1px solid var(--pop-border);
-  border-radius: 9px;
+  border-radius: var(--r-pop);
 }
 .import-file,
 .import-note {
@@ -1601,7 +1603,7 @@ html.title-page-shown .find-bar {
 .import-choices small {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--t-meta);
 }
 .import-choices {
   display: grid;
@@ -1633,7 +1635,7 @@ html.title-page-shown .find-bar {
   margin: 0 12px 10px 36px;
   padding: 6px 8px;
   border: 1px solid var(--pop-border);
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--field);
   color: var(--fg);
   font: inherit;
@@ -1830,11 +1832,11 @@ html.title-page-shown .find-bar {
   width: 270px;
   padding: 8px 10px;
   border: 1px solid var(--tip-border, transparent);
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--tip-bg, #1e1e1e);
   color: var(--tip-fg, #eee);
   font:
-    12.5px / 1.45 "IBM Plex Sans",
+    var(--t-ui) / 1.45 "IBM Plex Sans",
     system-ui,
     sans-serif;
   white-space: pre-line;
@@ -1875,13 +1877,13 @@ html.title-page-shown .find-bar {
   flex-direction: column;
   min-width: 2.2in;
   padding: 5px;
-  border-radius: 10px;
+  border-radius: var(--r-pop);
   background: var(--pop-bg);
   color: var(--pop-fg);
   border: 1px solid var(--pop-border);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
   font:
-    13px / 1.3 "IBM Plex Sans",
+    var(--t-ui) / 1.3 "IBM Plex Sans",
     system-ui,
     sans-serif;
   white-space: nowrap;
@@ -1891,9 +1893,7 @@ html.title-page-shown .find-bar {
 }
 .completion-title {
   padding: 4px 8px 6px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--t-meta);
   opacity: 0.6;
 }
 .completion-option {
@@ -1901,9 +1901,9 @@ html.title-page-shown .find-bar {
   justify-content: space-between;
   gap: 16px;
   padding: 5px 8px;
-  border-radius: 5px;
+  border-radius: var(--r);
   font-family: "Courier Prime", "Courier Prime Cyrillic", monospace;
-  font-size: 13.5px;
+  font-size: var(--t-ui);
   cursor: pointer;
 }
 .completion-option[aria-selected="true"] {
@@ -1911,7 +1911,7 @@ html.title-page-shown .find-bar {
 }
 .completion-option i {
   font:
-    normal 11px "IBM Plex Sans",
+    normal var(--t-meta) "IBM Plex Sans",
     system-ui,
     sans-serif;
   opacity: 0.6;
@@ -1919,7 +1919,7 @@ html.title-page-shown .find-bar {
 }
 .completion-keys {
   padding: 6px 8px 3px;
-  font-size: 11px;
+  font-size: var(--t-meta);
   opacity: 0.55;
 }
 /* The spelling menu is autocomplete's popup, with its last row in the interface's font. */

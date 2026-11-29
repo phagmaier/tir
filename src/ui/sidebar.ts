@@ -24,7 +24,7 @@ interface Row {
  * laying those rows out in the edit's frame made a page-adding keystroke
  * about 10 ms slower on 120 scenes (findings, "Editor").
  *
- * The heading and list go after the Title page row and before the footer.
+ * The heading and list go after the Title page row.
  */
 export function sceneSidebar(
   dom: HTMLElement,
@@ -41,8 +41,7 @@ export function sceneSidebar(
   head.append(title, count);
   const list = document.createElement("ol");
   list.className = "scenes";
-  dom.insertBefore(head, dom.lastElementChild);
-  head.after(list);
+  dom.append(head, list);
 
   const rows: Row[] = [];
   let shown: readonly Scene[] = [];

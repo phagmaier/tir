@@ -60,6 +60,7 @@ import { spellCheck } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
 import { TitlePageView } from "./title-page.ts";
 import { elementToolbar, formatToolbar } from "./toolbar.ts";
+import { fitTopBar } from "./top-bar.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const tell = (title: string, message: string): Promise<void> =>
@@ -141,9 +142,9 @@ const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).ele
     elementToolbar(byId("elements"), toggleShortcuts),
     formatToolbar(byId("formats"), toggleShortcuts),
     sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
-    pagePosition(byId("bar-right"), projection, zoom, () => titlePage.close()),
+    pagePosition(byId("status-right"), projection, zoom, () => titlePage.close()),
     formattingCheck(
-      byId("bar-right"),
+      byId("status-right"),
       script,
       projection,
       zoom,
@@ -173,11 +174,11 @@ const titlePage = new TitlePageView(
   (page) => saver.editTitlePage(page),
   () => editor.view.focus(),
 );
-// After the page position and formatting count, at the top bar's right end:
-// the indicator opens the backup panel.
+// After the page position and formatting count, at the status bar's right
+// end: the indicator opens the backup panel.
 let backup: BackupStatus = NOT_CONNECTED;
 const topbar = byId("topbar");
-const backupPanel = new BackupPanel(topbar, {
+const backupPanel = new BackupPanel(byId("statusbar"), {
   status: () => backup,
   saved: () => lastSaved.state,
   place: libraryPlace,
@@ -193,7 +194,7 @@ const backupPanel = new BackupPanel(topbar, {
   focusScript,
 });
 // Not while Tir closes: closing has closed the panel.
-const indicator = statusIndicator(byId("bar-right"), (anchor) => {
+const indicator = statusIndicator(byId("status-right"), (anchor) => {
   if (!closing) backupPanel.toggle(anchor);
 });
 showSaved = (state, problem, immediate) => {
@@ -269,7 +270,8 @@ desk = new Desk(
   {
     topbar,
     sidebar: byId("sidebar"),
-    footer: byId("side-foot"),
+    statusBar: byId("statusbar"),
+    statusLeft: byId("status-left"),
     barLeft: byId("bar-left"),
     barRight: byId("bar-right"),
     pages: byId("pages"),
@@ -287,8 +289,16 @@ desk = new Desk(
   },
 );
 
+fitTopBar({
+  bar: topbar,
+  left: byId("bar-left"),
+  tools: byId("tools"),
+  right: byId("bar-right"),
+  sidebar: byId("sidebar"),
+});
+
 const draftTrigger = byId("draft") as HTMLButtonElement;
-const writingWindow = [byId("topbar"), byId("sidebar"), byId("canvas")];
+const writingWindow = [byId("topbar"), byId("sidebar"), byId("canvas"), byId("statusbar")];
 const draftSide = {
   texts,
   read: readDraftText,

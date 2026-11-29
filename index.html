@@ -29,7 +29,6 @@
         <svg class="title-page-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h5l3 3v8H4zM9 2.5v3h3M6 8h4M6 10.5h4" /></svg>
         <span>Title page</span>
       </button>
-      <div class="side-foot" id="side-foot"></div>
     </aside>
     <main id="canvas">
       <div id="pages"></div>
@@ -83,6 +82,10 @@
         </div>
       </section>
     </main>
+    <section id="statusbar" aria-label="Status bar">
+      <div class="status-left" id="status-left"></div>
+      <div class="status-right" id="status-right"></div>
+    </section>
     <div id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>

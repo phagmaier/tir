@@ -98,7 +98,7 @@ export class BackupPanel {
   /** The action whose button had focus when it was disabled, to have it back. */
   private refocus: string | null = null;
 
-  constructor(topbar: HTMLElement, side: BackupSide) {
+  constructor(statusBar: HTMLElement, side: BackupSide) {
     this.side = side;
     this.pop.id = "backup";
     this.pop.hidden = true;
@@ -106,8 +106,8 @@ export class BackupPanel {
     this.pop.setAttribute("aria-label", "Backup");
     // The panel takes focus while the button that had it waits.
     this.pop.tabIndex = -1;
-    // Focus in the panel keeps the temporarily revealed top bar visible.
-    topbar.append(this.pop);
+    // Focus in the panel keeps the temporarily revealed status bar visible.
+    statusBar.append(this.pop);
     void side.place().then((place) => {
       this.place = place;
       this.update();
@@ -182,7 +182,7 @@ export class BackupPanel {
     return this.dialog.open;
   }
 
-  /** Opens the panel under `anchor`, or closes it when it is open. */
+  /** Opens the panel above `anchor`, or closes it when it is open. */
   toggle(anchor: HTMLElement): void {
     if (!this.pop.hidden) {
       this.close(true);
@@ -411,10 +411,12 @@ export class BackupPanel {
 
   private readonly position = () => {
     if (!this.anchor || this.pop.hidden) return;
-    const { right, bottom } = this.anchor.getBoundingClientRect();
+    const { right, top } = this.anchor.getBoundingClientRect();
     const width = this.pop.offsetWidth;
     const rightmost = document.documentElement.clientWidth - width - 12;
-    this.pop.style.top = `${bottom + 8}px`;
+    // Above the indicator, from its bottom edge, so the panel grows upward
+    // as its contents change.
+    this.pop.style.bottom = `${innerHeight - top + 8}px`;
     this.pop.style.left = `${Math.max(12, Math.min(rightmost, right - width))}px`;
   };
 }

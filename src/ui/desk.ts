@@ -1,13 +1,13 @@
 /**
  * The window's settings (brief, "Scope": Zoom, Focus mode, Dark and light
- * themes; "Scene sidebar"): the paper switch and the zoom control in the
- * sidebar's footer (prototype piece 5), the sidebar's toggle at the top
- * bar's left end (piece 8, A), the top bar's last buttons for Find, focus
- * mode and the keyboard shortcuts (piece 9, A), and the keys for zoom,
- * focus mode and the shortcuts. A change shows at once and is saved. Also
- * the keyboard's way round the window: F6 and Shift+F6 go between the
- * script, the top bar and the sidebar, and Esc on a control in either bar
- * goes back to the script.
+ * themes; "Scene sidebar"): the paper switch and the zoom control at the
+ * status bar's left end (prototype piece 10), the sidebar's toggle at the
+ * top bar's left end (piece 8, A), the top bar's last buttons for Find,
+ * focus mode and the keyboard shortcuts (piece 9, A), and the keys for
+ * zoom, focus mode and the shortcuts. A change shows at once and is saved.
+ * Also the keyboard's way round the window: F6 and Shift+F6 go between the
+ * script, the top bar, the sidebar and the status bar, and Esc on a control
+ * in any of the bars goes back to the script.
  *
  * The keys are the window's, not the editor's, so they are caught on the
  * way down to the element with focus, before the editor sees them: the
@@ -39,7 +39,7 @@ export interface DeskKeyState {
   readonly focus: boolean;
   /** Something nearer the writer closes on Esc: a popup, the spelling menu, or a field. */
   readonly escTaken: boolean;
-  /** Focus is on a control in the top bar or the sidebar. */
+  /** Focus is on a control in the top bar, the sidebar or the status bar. */
   readonly inBar: boolean;
 }
 
@@ -71,8 +71,9 @@ export function deskKey(
 export interface DeskParts {
   readonly topbar: HTMLElement;
   readonly sidebar: HTMLElement;
-  /** The sidebar's footer, for the paper switch and the zoom control. */
-  readonly footer: HTMLElement;
+  readonly statusBar: HTMLElement;
+  /** The status bar's left end, for the paper switch and the zoom control. */
+  readonly statusLeft: HTMLElement;
   /** The top bar's left end, for the sidebar's toggle. */
   readonly barLeft: HTMLElement;
   /** The top bar's right end, for Find, focus mode and the keyboard shortcuts. */
@@ -148,6 +149,8 @@ export class Desk {
   private readonly zoomShown = document.createTextNode("");
   private readonly toggle: HTMLButtonElement;
   private readonly focusButton: HTMLButtonElement;
+  /** The bars round the script, in F6's order. */
+  private readonly bars: readonly HTMLElement[];
   private readonly focusScript: () => void;
   private readonly onEnterFocus: () => void;
   private toastTimer = 0;
@@ -171,6 +174,7 @@ export class Desk {
     this.editor = editor;
     this.save = save;
     this.parts = parts;
+    this.bars = [parts.topbar, parts.sidebar, parts.statusBar];
     this.focusScript = focusScript;
     this.onEnterFocus = onEnterFocus;
     this.shown = settings;
@@ -179,20 +183,21 @@ export class Desk {
     this.paper.addEventListener("click", () =>
       this.set({ theme: this.shown.theme === "dark" ? "light" : "dark" }),
     );
-    const out = button(editor, "", svg("minus", 14), "Zoom out · Ctrl+−");
+    const out = button(editor, "zoom-step", svg("minus", 14), "Zoom out · Ctrl+−");
     out.setAttribute("aria-label", "Zoom out");
     out.setAttribute("aria-keyshortcuts", "Control+-");
     out.addEventListener("click", () => this.set({ zoom: zoomOut(this.shown.zoom) }));
-    const into = button(editor, "", svg("plus", 14), "Zoom in · Ctrl+=");
+    const into = button(editor, "zoom-step", svg("plus", 14), "Zoom in · Ctrl+=");
     into.setAttribute("aria-label", "Zoom in");
     into.setAttribute("aria-keyshortcuts", "Control+=");
     into.addEventListener("click", () => this.set({ zoom: zoomIn(this.shown.zoom) }));
     const shown = document.createElement("span");
+    shown.className = "zoom-shown";
     shown.append(this.zoomShown);
     const zoom = document.createElement("span");
     zoom.className = "zoom";
     zoom.append(out, shown, into);
-    parts.footer.append(this.paper, zoom);
+    parts.statusLeft.append(this.paper, zoom);
 
     this.toggle = button(editor, "side-toggle", svg("sidebar", 16), "");
     this.toggle.setAttribute("aria-label", "Scene sidebar");
@@ -229,9 +234,7 @@ export class Desk {
         const escTaken =
           event.key === "Escape" &&
           (!!popupOf(editor.view.state) || !!spellingMenu(editor.view.state) || field);
-        const inBar =
-          target instanceof Node &&
-          (parts.topbar.contains(target) || parts.sidebar.contains(target));
+        const inBar = target instanceof Node && this.bars.some((bar) => bar.contains(target));
         const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar });
         if (!action) return;
         if (action === "nextRegion" || action === "previousRegion") {
@@ -259,16 +262,16 @@ export class Desk {
   }
 
   /**
-   * Moves focus `by` one round the script, the top bar and the sidebar,
-   * passing a bar that shows nothing to reach, such as a collapsed sidebar.
+   * Moves focus `by` one round the script, the top bar, the sidebar and the
+   * status bar, passing a bar that shows nothing to reach, such as a
+   * collapsed sidebar.
    * In the sidebar it lands on the current scene, otherwise on the bar's
    * first control. False, doing nothing, when focus is elsewhere: in a
    * dialog, a panel or the Projects screen.
    */
   private goRound(by: 1 | -1): boolean {
-    const { topbar, sidebar, canvas } = this.parts;
     const active = document.activeElement;
-    const regions = [canvas, topbar, sidebar];
+    const regions = [this.parts.canvas, ...this.bars];
     let at = regions.findIndex((region) => region.contains(active));
     if (at < 0 && active !== document.body) return false;
     at = Math.max(at, 0);
@@ -314,7 +317,7 @@ export class Desk {
   /** Shows `next`, changing only what differs from `was` (everything at first). */
   private show(next: Settings, was: Settings | null): void {
     const { body } = document;
-    const { topbar, sidebar, pages } = this.parts;
+    const { topbar, sidebar, statusBar, pages } = this.parts;
     this.shown = next;
     if (next.theme !== was?.theme) {
       body.dataset.theme = next.theme;
@@ -325,9 +328,9 @@ export class Desk {
       if (next.focus && was && !was.focus) {
         this.onEnterFocus();
         const active = document.activeElement;
-        if (topbar.contains(active) || sidebar.contains(active)) this.focusScript();
+        if (this.bars.some((bar) => bar.contains(active))) this.focusScript();
       }
-      // The bars' space comes and goes above the script and beside it. The
+      // The bars' space comes and goes round the script. The
       // page centres in the space left, and the script stays where it was
       // in the window, as far as the document's top allows.
       const before = pages.getBoundingClientRect().top;
@@ -337,6 +340,7 @@ export class Desk {
       this.editor.setCovered({
         top: next.focus ? 0 : topbar.offsetHeight,
         left: next.focus || next.sidebarCollapsed ? 0 : sidebar.offsetWidth,
+        bottom: next.focus ? 0 : statusBar.offsetHeight,
       });
       const open = !next.sidebarCollapsed;
       this.toggle.setAttribute("aria-pressed", String(open));

@@ -27,6 +27,7 @@ import {
   setFindQuery,
 } from "./find.ts";
 import { spellingMenu } from "./spelling.ts";
+import { scriptFloor } from "./status-bar.ts";
 import { undoKeys } from "./undo.ts";
 
 // Prototype piece 5's icons, on a 16-unit grid.
@@ -218,7 +219,7 @@ export function findBar(
     const { top, bottom, left, right } = hit.getBoundingClientRect();
     if (
       top < bar.getBoundingClientRect().bottom ||
-      bottom > innerHeight ||
+      bottom > scriptFloor() ||
       left < 0 ||
       right > innerWidth
     ) {

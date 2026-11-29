@@ -956,9 +956,16 @@ The [brief](brief.md) governs behaviour.
   element's and format's key, command and pressed state; the keymap, the
   top bar's buttons and tooltips, and the keyboard shortcuts sheet are all
   built from them, so a key changed there changes everywhere. The top bar
-  writes a button only when its state changes, since it follows every
-  keystroke. Its folding is CSS breakpoints measured with the widest right
-  end (`app.css`); a control added to the bar means measuring them again.
+  shows `toolbar.ts`'s `BAR_FORMATS`, not every format, and writes a
+  button only when its state changes, since it follows every keystroke.
+  `top-bar.ts` fits the bar: it measures the title, the buttons and the
+  right end, puts the buttons over the page's centre, and adds the fold
+  classes `app.css` acts on, on a change of the window's width, the
+  title or draft shown, or the bars' layout, never on an edit. A control
+  added to the bar needs no new breakpoint. Sizes come from
+  `theme.css`'s variables (four text sizes and a display size, two corner
+  radii, one height for a bar's controls, the bars' own sizes): `app.css`
+  uses those, not new literal sizes.
   Keep test and production
   plugin precedence aligned: open suggestion menus own their keys before
   screenplay commands, and Escape closes the innermost control before
@@ -966,9 +973,13 @@ The [brief](brief.md) governs behaviour.
   Focus before replacing selection or scrolling; WebKit otherwise
   restores the old selection and scroll. Window keys are `desk.ts`'s,
   caught on the document before the editor: F6 and Shift+F6 go round the
-  script region (`#canvas`, which holds the title page too), the top bar
-  and the sidebar, and Esc on a bar's control calls `focusScript`.
-  The backup popover belongs to the top bar, so focusing its controls
+  script region (`#canvas`, which holds the title page too), the top bar,
+  the sidebar and the status bar, and Esc on a bar's control calls
+  `focusScript`. The status bar is fixed over the document's bottom edge:
+  the editor keeps the caret above it through `setCovered`, and what
+  opens by the caret or scrolls a match into view asks `status-bar.ts`'s
+  `scriptFloor`.
+  The backup popover belongs to the status bar, so focusing its controls
   keeps a keyboard-revealed bar visible. Moving focus outside the
   popover and its indicator dismisses it; entering focus mode dismisses
   it and restores script or title-page focus. The connect dialog is separate.

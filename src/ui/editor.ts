@@ -191,10 +191,11 @@ function crossPageGap(view: EditorView, event: KeyboardEvent, projection: Projec
   return true;
 }
 
-/** Pixels at the window's top and left that fixed bars cover over the scrolling document. */
+/** Pixels at the window's top, left and bottom that fixed bars cover over the scrolling document. */
 export interface Covered {
   readonly top: number;
   readonly left: number;
+  readonly bottom: number;
 }
 
 export interface EditorOptions {
@@ -296,7 +297,7 @@ export function mountEditor(
   const state = scriptState(elements);
   const projection = new Projection(state.doc);
   let zoom = initialZoom;
-  let covered: Covered = { top: 0, left: 0 };
+  let covered: Covered = { top: 0, left: 0, bottom: 0 };
   const script = document.createElement("div");
   script.className = "script";
   script.style.cssText = `--paper-width: ${PAGE.widthIn}in; --paper-height: ${SHEET_PX}px; --row-height: ${ROW_PX}px; --font-size: ${FONT_SIZE_PT}pt; --dual-divider: ${DUAL_SPLIT_IN}in`;
@@ -354,7 +355,7 @@ export function mountEditor(
         const caret = caretBounds(view);
         const { clientWidth, clientHeight } = document.documentElement;
         const dx = revealDelta(caret.left, caret.right, covered.left, clientWidth);
-        const dy = revealDelta(caret.top, caret.bottom, covered.top, clientHeight);
+        const dy = revealDelta(caret.top, caret.bottom, covered.top, clientHeight - covered.bottom);
         if (dx || dy) scrollBy(dx, dy);
         return true;
       },
@@ -413,8 +414,9 @@ export function mountEditor(
       if (next === zoom) return;
       const top = frame.getBoundingClientRect().top;
       const caret = caretBounds(view);
-      const seen = caret.top >= covered.top && caret.bottom <= innerHeight;
-      const anchor = seen ? caret.top : (covered.top + innerHeight) / 2;
+      const floor = innerHeight - covered.bottom;
+      const seen = caret.top >= covered.top && caret.bottom <= floor;
+      const anchor = seen ? caret.top : (covered.top + floor) / 2;
       const seenAcross =
         caret.left >= covered.left && caret.right < document.documentElement.clientWidth;
       const was = zoom;

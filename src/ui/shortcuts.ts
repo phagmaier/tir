@@ -47,7 +47,7 @@ export const SHORTCUTS: readonly (readonly Group[])[] = [
       "Finding",
       [
         ["Find and replace", ["Ctrl+F"]],
-        ["Next match, previous match", ["Enter", "Shift+Enter"]],
+        ["Next, previous match", ["Enter", "Shift+Enter"]],
         ["Go to page", ["Ctrl+G"]],
         ["Next misspelling and its spellings", ["F7"]],
         ["Next formatting finding", ["F8"]],
@@ -60,7 +60,7 @@ export const SHORTCUTS: readonly (readonly Group[])[] = [
         ["Save now", ["Ctrl+S"]],
         ["Zoom in, zoom out", ["Ctrl+=", "Ctrl+−"]],
         ["Focus mode", ["Ctrl+Shift+F"]],
-        ["Top bar, sidebar, script", ["F6", "Shift+F6"]],
+        ["Round the bars and the script", ["F6", "Shift+F6"]],
         ["Back to the script", ["Esc"]],
         ["Keyboard shortcuts", ["Ctrl+/"]],
       ],

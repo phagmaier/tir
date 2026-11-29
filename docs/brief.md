@@ -51,9 +51,9 @@ V1 must have:
   of day, and common transitions.
 - **Copy and paste**, as [Copy and paste](#copy-and-paste) describes, and
   undo and redo.
-- **Page position**: "Page 14 of 108" in the top bar, and Go to page, as
+- **Page position**: "Page 14 of 108" in the status bar, and Go to page, as
   [Page position](#page-position) describes.
-- **Focus mode**: one key hides the sidebar and top bar.
+- **Focus mode**: one key hides the sidebar, the top bar and the status bar.
 - **Zoom** for the page.
 - **Dark and light themes**, dark by default. Both keep the same dark
   frame; the theme changes only the page: dark paper in the dark theme,
@@ -116,22 +116,35 @@ The user has said the V1 list above is everything they need.
   Final Draft does ([findings](findings.md#final-drafts-keys)); elsewhere it
   does nothing. Neither Tab nor Shift+Tab moves focus out of the script
   *(agent-selected)*.
-- **Top bar** shows the eight elements, then the six formats: bold, italic,
-  underline, centre, dual dialogue and page break *(the user's choice,
-  2026-11-29: [prototype piece 9](prototype/09-formats-and-keys.html?v=A),
-  A)*. The current element's button is highlighted, and a format's shows
+- **Top bar** shows the eight elements as one segmented control, then four
+  formats: bold, italic, underline and dual dialogue *(the user's choices,
+  2026-11-29: every element and format visible, from
+  [prototype piece 9](prototype/09-formats-and-keys.html?v=A); then
+  [piece 10](prototype/10-look.html), which took Centre and Page break out
+  of the bar: "these are things almost never needed in scripts … keep as
+  bindings just in case but they don't need a visual cue")*. Centre and
+  Page break keep their keys and their rows in the keyboard shortcuts.
+  The current element's button is highlighted, and a format's shows
   pressed where the selection has it; a click does what the button's key
   does, and the caret stays where it was. A format that cannot apply where
   the caret is, as dual dialogue outside a speech, shows dimmed and its
-  tooltip says why. Every button's tooltip names its key. As the window
-  narrows, the buttons fold rather than overlap: shorter element names,
-  then the formats into a Format menu, then the elements into a menu
-  naming the current one; each menu lists the keys. The right end holds
-  the page position, the formatting count, the saved and backed-up
-  indicator, and buttons for find and replace, focus mode and the keyboard
-  shortcuts. *(agent-selected: the widths where each fold happens, and,
-  below 1,010 px, "N / M" for the page position and the backup icon
-  without its label.)*
+  tooltip says why. Every button's tooltip names its key. The buttons sit
+  over the page's centre, or as near it as the title and the right end
+  allow. The right end holds buttons for find and replace, focus mode and
+  the keyboard shortcuts. The bar is never scrolled: as the window
+  narrows, it gives up one thing at a time rather than overlap, first the
+  elements' long names, then the draft's name, then the buttons' padding,
+  then the format buttons for a Format menu, then the element buttons for
+  a menu naming the current one; each menu lists the keys.
+  *(agent-selected: that order, and folding rather than scrolling. With
+  "Salt Line" and a draft named "Rewrite, Nov 2026", every button shows
+  in a window 940 px wide or wider, and both menus only below 880 px.)*
+- **Status bar**, along the window's bottom *(the user's choice,
+  2026-11-29: "i like bar 2 with the status below")*: the paper switch and
+  the zoom control at the left; the page position, the formatting count
+  and the saved and backed-up indicator at the right. The backup panel
+  opens above the indicator. *(agent-selected: below 720 px, "N / M" for
+  the page position and the backup icon without its label.)*
 - **Keyboard shortcuts**: Ctrl+/, the top bar's keyboard button, or the
   last item of the Element and Format menus opens a sheet listing every
   key Tir has, in groups; Esc closes it *(the user asked for it,
@@ -211,7 +224,8 @@ The user has said the V1 list above is everything they need.
   [find and replace](#find-and-replace) *(agent-selected, from prototype
   piece 5)*.
 - **Moving round the window**: F6 goes from the script to the top bar,
-  then to the sidebar, then back, and Shift+F6 the other way; Tab and
+  then to the sidebar, then to the status bar, then back, and Shift+F6
+  the other way; Tab and
   Shift+Tab then move between a bar's controls, which show a focus ring,
   and Esc on one goes back to the script, before it leaves focus mode.
   The script tells a screen reader which autocomplete suggestion or
@@ -242,7 +256,7 @@ Flags:
 
 Each finding shows as a small mark in the margin beside its element, never
 printed or exported, with an explanation on hover or when the cursor is in
-the element. The top bar shows the number of findings, and F8 jumps to the
+the element. The status bar shows the number of findings, and F8 jumps to the
 next one. What the editor already enforces, such as capitals, is never
 flagged. *(agent-selected, from prototype piece 1)* An empty element the
 writer has just made or emptied is not flagged while the caret stays in
@@ -360,12 +374,12 @@ screenplay convention, shows no number.
 ## Scene sidebar
 
 Each scene shows its number in order (on screen only, never printed), its
-heading and the page it starts on. The scene containing the cursor is
+heading on one line, cut short with "…" where it is too long, and the page
+it starts on. The scene containing the cursor is
 highlighted, and clicking a scene jumps to it. The sidebar collapses, and
 focus mode hides it. A toggle at the top bar's left end collapses the
 sidebar and brings it back ([piece 8](prototype/08-sidebar-collapse.html?v=A),
-A, chosen over a rail on 2026-11-26); the page centres in the space left,
-and the paper switch and zoom control go with the sidebar.
+A, chosen over a rail on 2026-11-26); the page centres in the space left.
 
 *(agent-selected)* Every Scene Heading element is a scene, an empty one
 included, which shows only its number and page; elements before the first
@@ -377,8 +391,8 @@ view.
 
 ## Page position
 
-"Page N of M" sits at the right of the top bar ("N / M" where the window
-is narrow). N follows the page in view as the writer scrolls without
+"Page N of M" sits at the right of the status bar ("N / M" where the
+window is narrow). N follows the page in view as the writer scrolls without
 moving the caret. Editing or moving the caret in the script shows the
 caret's page. M is the script's page count.
 
@@ -397,19 +411,20 @@ switching to another window leaves it open for the return.)*
 
 - **Zoom** scales the pages from 50% to 200%, in steps of 50, 60, 70, 80,
   90, 100, 110, 125, 150, 175 and 200% *(agent-selected, as browsers
-  step)*, from the window keys or the − and + in the sidebar's footer
-  beside the zoom shown (piece 5). Every line stays where it prints at any
+  step)*, from the window keys or the − and + at the status bar's left
+  end, beside the zoom shown. Every line stays where it prints at any
   zoom. A zoom step keeps the caret's line where it is in the window, or
   the window's middle when the caret is out of sight, and the autocomplete
   popup keeps the interface's size at any zoom *(agent-selected)*.
-- **Focus mode** fades out the sidebar and the top bar, and the page
+- **Focus mode** fades out the sidebar, the top bar and the status bar,
+  and the page
   centres in the whole window, staying where it was in height. Entering it,
   or opening Tir in it, shows "Focus mode · Ctrl+Shift+F or Esc to leave"
   at the top of the window for a moment (piece 5). Esc closes the
   autocomplete popup or the Go to page field first, when one is open.
-  *(agent-selected: Go to page still works, showing the top bar while its
-  field is open.)*
-- **The paper switch** in the sidebar's footer turns the page between dark
+  *(agent-selected: Go to page still works, showing the status bar while
+  its field is open.)*
+- **The paper switch** at the status bar's left end turns the page between dark
   and white paper, the dark and light themes ([Look](#look)).
 - Clicking these controls keeps the caret and focus in the script.
 - Tir remembers the zoom, the paper, focus mode and whether the sidebar is
@@ -530,10 +545,17 @@ curly apostrophe match each other.
   printing are always black on white. The user first accepted white paper
   in both themes, then reversed it on seeing the prototype: white paper was
   blinding in dark mode.
-- The scene sidebar is on the left. The top bar holds the project and draft name at the left, the
-  element and format buttons in the centre, and the page position, finding
-  count, saved/backed-up indicator, and the find, focus mode and keyboard
-  shortcuts buttons at the right.
+- The scene sidebar is on the left. The top bar holds the project and
+  draft name at the left, the element and format buttons over the page,
+  and the find, focus mode and keyboard shortcuts buttons at the right.
+  The status bar along the bottom holds the paper switch and zoom at the
+  left, and the page position, finding count and saved/backed-up indicator
+  at the right.
+- **The page moves no more than it must.** It scrolls sideways only when
+  it is wider than the room beside the sidebar, and then no further than
+  its own edges and a 16 px margin; little empty desk lies under the last
+  page. *(The user, 2026-11-29: "i'm given way too much freedom to like
+  move the actual writing page around". Agent-selected: the amounts.)*
 - Aesthetic references the user likes: iA Writer, Highland and Arc Studio.
 - The [prototype index](prototype/index.html) leads to the chosen visual
   references. The brief governs behaviour; demo behaviour and rejected
@@ -543,11 +565,16 @@ curly apostrophe match each other.
   full element toolbar, and a serif project title.
 - **Colours: "Ink & Brass"** ([piece 2](prototype/02-desk-colours.html?palette=brass)).
   Deep blue-black surfaces, muted brass accent and coral warnings.
-- **Dark paper: "Night"** ([piece 3](prototype/03-dark-paper.html?paper=night))
-  barely lifts from the desk. The [light theme](prototype/04-light-theme.html?light=frame)
+- **Dark paper: "Night"** ([piece 3](prototype/03-dark-paper.html?paper=night)).
+  The [light theme](prototype/04-light-theme.html?light=frame)
   uses white paper with the same dark frame. On-screen marks follow the paper.
-- [look.css](prototype/look.css) holds the chosen prototype colours and
-  chrome. The app uses those colours in [theme.css](../src/ui/theme.css).
+- **Finish: "Refined"** ([piece 10](prototype/10-look.html?look=A&bar=2),
+  look A with bar 2; 2026-11-29). The user found the first finished app
+  "a little amateurish and or unpolished" and chose this over a neutral
+  "Quiet" and a higher-contrast "Layered": Ink & Brass on one system of
+  four text sizes and two corner radii, a darker desk so the Night page
+  lifts from it, and panels and menus that fade in. The app holds the
+  colours and sizes in [theme.css](../src/ui/theme.css).
 - **[Writing window](prototype/05-writing-window.html)**: the approved Desk,
   including the Title page preview and backup panel.
 - **[Projects screen](prototype/06-projects.html?variant=list)**: the chosen

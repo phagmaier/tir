@@ -36,6 +36,7 @@ import { tallyOf } from "./autocomplete.ts";
 import { schema } from "./editor-model.ts";
 import { changedRange, ROW_PX } from "./projection.ts";
 import type { Checker } from "./spell-checker.ts";
+import { scriptFloor } from "./status-bar.ts";
 import { ownStep } from "./undo.ts";
 
 /** The menu for a misspelled word: its spellings, then "Add to dictionary". */
@@ -666,7 +667,7 @@ class MenuView {
     const { offsetWidth: width, offsetHeight: height } = this.list;
     const below = top + row + 4;
     const above = top - 4 - height;
-    const y = below + height > innerHeight && above >= 0 ? above : below;
+    const y = below + height > scriptFloor() && above >= 0 ? above : below;
     const x = Math.max(0, Math.min(start.left, document.documentElement.clientWidth - width - 4));
     this.list.style.top = `${y - box.top}px`;
     this.list.style.left = `${x - box.left}px`;

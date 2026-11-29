@@ -19,8 +19,9 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   are recorded under [Known gaps](#known-gaps).
 - The user asked for a more polished look and chose
   [piece 10](prototype/10-look.html)'s look A with the status below
-  ([7.5](#task-7-5)). [7.5a](#task-7-5a) to [7.5d](#task-7-5d) apply it
-  to the app; [7.5e](#task-7-5e) is the user's check of the result.
+  ([7.5](#task-7-5)). [7.5a](#task-7-5a) to [7.5d](#task-7-5d) applied
+  it to the app, checked in a browser only. [7.5e](#task-7-5e), the
+  user's check in the installed release, is next.
 
 ## How to work this plan
 
@@ -1556,45 +1557,70 @@ on the deferred Final Draft checks.
 
 <a id="task-7-5a"></a>
 
-- [ ] 7.5a — One system of colours, sizes and motion
-  - Done when: `theme.css` holds piece 10's look A colours; `app.css`
-    uses its four text sizes (12, 13, 15 and 20 px), two corner radii
-    and one control height on every screen (writing window, Projects,
-    title page, dialogs, find bar, backup panel, menus); the scene list
-    shows each heading on one line with its time of day dimmed; panels
-    and menus fade in, and not at all under reduced motion. The page's
-    layout does not change.
+- [x] 7.5a — One system of colours, sizes and motion
+  - Evidence: `theme.css` holds piece 10's look A colours and the sizes;
+    a scripted pass put every `font-size`, font shorthand and
+    `border-radius` in `app.css` on four text sizes (12, 13, 15, 20 px),
+    a 32 px display size for the Projects heading, and two radii (6 and
+    10 px). The bars' controls are 28 px high, the status bar's 22 px and
+    dialog buttons 32 px. The uppercase labels became plain small
+    headings; `.pop` panels and menus fade in over 0.14 s, not under
+    reduced motion. Scene headings keep to one line with "…". Seen in
+    Chromium on the Vite dev server (`?fixture=sample`): the writing
+    window on both papers, the find bar, the title page, the keyboard
+    shortcuts, the element menu, and, with the native calls stubbed, the
+    backup panel and the empty Projects screen.
+  - Limits: the time of day is not dimmed in a scene's row, as the
+    prototype's is (a row keeps one text node, for the cost of an edit
+    that moves pages; findings, "Editor"). Not seen: a Projects list with
+    projects, the draft menu, the connect and delete dialogs, the
+    autocomplete and spelling lists; their rules took the scripted pass
+    only. Nothing was seen in the native WebKitGTK window.
 
 <a id="task-7-5b"></a>
 
-- [ ] 7.5b — The top bar: four formats, centred on the page
-  - Done when: the bar shows the elements as one segmented control, then
-    bold, italic, underline and dual dialogue; Centre and Page break keep
-    their keys and their rows in the shortcuts sheet only; the tools sit
-    over the page's centre where the title and the right end allow; and
-    as the window narrows the bar gives up, in order, the long element
-    names, the draft's name, button padding, the format buttons (into the
-    Format menu), then the element buttons (into the element menu),
-    never overlapping.
+- [x] 7.5b — The top bar: four formats, centred on the page
+  - Evidence: `toolbar.ts` shows `BAR_FORMATS`; Ctrl+E still moved a
+    line's start from 516 to 540 px and back, and Ctrl+Enter took the
+    sample from 5 pages to 6 and back, with no button for either.
+    `top-bar.ts` places the tools (`top-bar.test.ts`, five worked cases).
+    Measured in Chromium, `?fixture=sample`, from 800 to 1,920 px with
+    the sidebar open and closed: no part overlapped another; the tools'
+    centre matched the page's at 1,280 px and wider. With a draft button
+    naming "Rewrite, Nov 2026" the long names went at 1,180 px, the
+    draft's name at 1,080, the padding at 960, the format buttons at 920
+    and the element buttons at 860.
+  - Limits: not measured in WebKitGTK, whose text widths differ a little.
 
 <a id="task-7-5c"></a>
 
-- [ ] 7.5c — The status strip
-  - Done when: a strip along the window's bottom holds the paper switch
-    and zoom at the left, and the page position with Go to page, the
-    finding count and the saved/backed-up indicator at the right; the
-    backup panel opens above the indicator; the strip fades with the bars
-    in focus mode and F6 reaches it; and the caret, a find match, a
-    suggestion list or a jump never ends up under it.
+- [x] 7.5c — The status bar
+  - Evidence: in Chromium: F6 went script, top bar, sidebar, status bar
+    (the paper switch), script; Ctrl+G opened its field in the status
+    bar and Esc gave focus back to the script; a caret walked down from
+    just above the bar scrolled the document and stayed 5 px above it; a
+    find match came to the window's middle; focus mode faded all three
+    bars to 0 and back; with the native calls stubbed, the backup panel
+    opened above the indicator, its bottom 3 px above the bar.
+  - The plan first called this a strip; the app, the brief and the
+    keyboard shortcuts call it the status bar.
+  - Limits: the autocomplete and spelling lists use `scriptFloor` but
+    were not opened near the bar; a zoom step with the caret near the
+    bar was not tried.
 
 <a id="task-7-5d"></a>
 
-- [ ] 7.5d — Less room to move the page
-  - Done when: the page scrolls sideways only when it is wider than the
-    room beside the sidebar, and then no further than its own edges plus
-    a 16 px margin; the space under the last page is smaller.
+- [x] 7.5d — Less room to move the page
+  - Evidence: the desk's side margin is 16 px, not 48, and 72 px lies
+    under the last page, not 140. In Chromium with the sidebar open the
+    document had no sideways scroll at 1,200 px (before: any width below
+    1,176 px, by up to 96 px of empty desk); at 1,100 px it scrolled 12 px.
+    `overscroll-behavior: none` stops a pull past the document's edges.
   - The user's words are in 7.5's evidence. Whether this is all of what
     they meant is for 7.5e.
+  - Review of 7.5a to 7.5d (uncommitted changes on 823a218): no defect
+    found; Biome, both type checks and Vitest (910 tests) passed. The
+    Rust side is unchanged and its checks were not run.
 
 <a id="task-7-5e"></a>
 

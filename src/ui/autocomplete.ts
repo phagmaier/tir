@@ -45,6 +45,7 @@ import {
   usesOf,
 } from "../core/suggestions.ts";
 import { ROW_PX } from "./projection.ts";
+import { scriptFloor } from "./status-bar.ts";
 import { ownStep } from "./undo.ts";
 
 /** At most this many suggestions show; typing more narrows the rest. */
@@ -438,7 +439,7 @@ class PopupView {
     const { offsetWidth: width, offsetHeight: height } = this.list;
     const below = top + row + 4;
     const above = top - 4 - height;
-    const y = below + height > innerHeight && above >= 0 ? above : below;
+    const y = below + height > scriptFloor() && above >= 0 ? above : below;
     const x = Math.max(0, Math.min(caret.left, document.documentElement.clientWidth - width - 4));
     this.list.style.top = `${y - frame.top}px`;
     this.list.style.left = `${x - frame.left}px`;
