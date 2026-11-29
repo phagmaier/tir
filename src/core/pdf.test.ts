@@ -556,6 +556,36 @@ describe("writePdf", () => {
     expect(untitled).toMatch(/Page 1/);
   });
 
+  it("makes no PDF of an accent with no letter, or of a character only its canonical twin prints", async () => {
+    // A comma below with no letter before it has no width in either font;
+    // U+2126 (OHM SIGN) and U+212B (ANGSTROM SIGN) are in neither, though
+    // "Ω" and "Å", the characters they are canonically equal to, are.
+    const elements = [
+      el("action", "\u0326abc def"),
+      el("action", "ab\n\u0326cd"),
+      el("action", "Ten \u2126, then \u212B."),
+    ];
+    const refusal = await writePdf(
+      { titlePage: newTitlePage(), elements },
+      fonts,
+      noTitlePage,
+    ).then(
+      () => "",
+      (error: Error) => error.message,
+    );
+    expect(refusal).toMatch(/Page 1, in “\u0326abc”: .*U\+0326.* It is in 1 more place\./);
+    expect(refusal).toMatch(/has no “\u2126” \(U\+2126\)/);
+    expect(refusal).toMatch(/has no “\u212B” \(U\+212B\)/);
+    // After its letter the comma below joins it, as "ș" in Pașcani.
+    await expect(
+      writePdf(
+        { titlePage: newTitlePage(), elements: [el("action", "Pas\u0326cani")] },
+        fonts,
+        noTitlePage,
+      ),
+    ).resolves.toBeInstanceOf(Uint8Array);
+  });
+
   it("makes no PDF when dual dialogue is longer than a page, and names its page and speakers", async () => {
     const lines = (count: number) =>
       Array.from({ length: count }, (_, i) => `Line ${i + 1}.`).join("\n");

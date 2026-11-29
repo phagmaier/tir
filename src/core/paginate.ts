@@ -34,7 +34,7 @@ export interface Page {
 }
 
 export interface PaginateOptions {
-  /** Body lines on a page; provisional until task 0.8 settles it. */
+  /** Body lines on a page: Final Draft's 54 unless a test or the parity tool asks for another. */
   readonly linesPerPage?: number;
   /**
    * Layouts kept from earlier runs. An editor passes the same cache on every
@@ -51,11 +51,14 @@ export function pageLabel(number: number): string | null {
 export function paginate(elements: readonly Element[], options: PaginateOptions = {}): Page[] {
   const layouts = options.layouts ?? new LayoutCache();
   layouts.startRun();
-  const pager = new Pager(elements, options.linesPerPage ?? PAGINATION.linesPerPage, layouts);
   const blocks = toBlocks(elements);
-  blocks.forEach((block, i) => {
-    pager.place(block, blocks[i + 1]);
-  });
+  const pager = new Pager(
+    elements,
+    blocks,
+    options.linesPerPage ?? PAGINATION.linesPerPage,
+    layouts,
+  );
+  for (let i = 0; i < blocks.length; i++) pager.place(i);
   return pager.finish();
 }
 
@@ -294,11 +297,20 @@ class Pager {
   private row = 0;
   private readonly continueds: Set<number>;
   private readonly elements: readonly Element[];
+  private readonly blocks: readonly Block[];
   private readonly perPage: number;
   private readonly layouts: LayoutCache;
+  /** `lead`'s answers this run, by block and whether keeps count: they do not depend on the row. */
+  private readonly leads = new Map<number, number>();
 
-  constructor(elements: readonly Element[], perPage: number, layouts: LayoutCache) {
+  constructor(
+    elements: readonly Element[],
+    blocks: readonly Block[],
+    perPage: number,
+    layouts: LayoutCache,
+  ) {
     this.elements = elements;
+    this.blocks = blocks;
     this.perPage = perPage;
     this.layouts = layouts;
     this.continueds = automaticContinueds(elements);
@@ -313,23 +325,44 @@ class Pager {
     return this.pages;
   }
 
-  place(block: Block, next: Block | undefined): void {
+  /** Places block `i`, keeping room for what must stay with it. */
+  place(i: number): void {
+    const block = this.blocks[i] as Block;
     if (this.breaksBefore(block) && this.row > 0) this.newPage();
-    if (block.kind === "single") this.placeSingle(block.piece, next);
-    else if (block.kind === "speech") this.placeSpeech(block.speech, this.trailing(next));
-    else this.placeDual(block.left, block.right);
+    if (block.kind === "single") this.placeSingle(block.piece, i + 1);
+    else if (block.kind === "speech") this.placeSpeech(block.speech, i + 1);
+    else this.placeDual(block.left, block.right, i + 1);
   }
 
   /**
-   * Rows a following transition needs: a transition never starts a page, so
-   * whatever comes before it keeps room for it or moves on with it.
+   * Rows the transitions from block `i` on need after what is `height`
+   * lines tall: a transition never starts a page, so whatever comes before
+   * it keeps room for it or moves on with it. A run that would fill more
+   * than a page with it fits no page better, so then only the first counts.
    */
-  private trailing(next: Block | undefined): number {
-    if (next?.kind !== "single" || next.piece.type !== "transition" || this.breaksBefore(next)) {
-      return 0;
+  private trailing(i: number, height: number): number {
+    let first = 0;
+    let rows = 0;
+    for (let j = i; ; j++) {
+      const next = this.blocks[j];
+      if (next?.kind !== "single" || next.piece.type !== "transition" || this.breaksBefore(next)) {
+        return rows;
+      }
+      const layout = this.layout(next.piece);
+      rows += layout.spaceBefore + layout.lines.length;
+      if (j === i) first = rows;
+      if (height + rows > this.perPage) return first;
     }
-    const layout = this.layout(next.piece);
-    return layout.spaceBefore + layout.lines.length;
+  }
+
+  /** Whether a piece is a scene heading or shot, which stays with block `next` after it. */
+  private keepsWith(piece: Piece, next: number): boolean {
+    const after = this.blocks[next];
+    return (
+      (piece.type === "sceneHeading" || piece.type === "shot") &&
+      !!after &&
+      !this.breaksBefore(after)
+    );
   }
 
   private get room(): number {
@@ -352,31 +385,34 @@ class Pager {
     for (const line of lines) this.lines.push({ ...line, kind, element, row: this.row++ });
   }
 
-  private placeSingle(piece: Piece, next: Block | undefined): void {
+  /**
+   * Places a piece before block `next`. A scene heading never ends a page,
+   * so it keeps room for all that block needs to start there; a shot keeps
+   * room for that block's start alone (findings, "Pagination").
+   */
+  private placeSingle(piece: Piece, next: number): void {
     const layout = this.layout(piece);
     const height = layout.lines.length;
-    // A scene heading or shot needs room for the start of what follows.
-    const keep =
-      (piece.type === "sceneHeading" || piece.type === "shot") && next && !this.breaksBefore(next)
-        ? this.lead(next)
-        : this.trailing(next);
+    const keep = this.keepsWith(piece, next)
+      ? this.kept(piece, height, next)
+      : this.trailing(next, height);
     if (this.gap(layout.spaceBefore) + height + keep <= this.room) {
       this.put(layout.lines, piece.index, "element", this.gap(layout.spaceBefore));
       return;
     }
-    if (piece.type === "action" && this.split(piece, layout, false)) return;
+    if (piece.type === "action" && this.split(piece, layout, false, next)) return;
     if (this.row > 0) {
       this.newPage();
       this.placeSingle(piece, next);
       return;
     }
     // An element taller than a page splits at a line.
-    if (height > this.room && this.split(piece, layout, true)) return;
+    if (height > this.room && this.split(piece, layout, true, next)) return;
     this.put(layout.lines, piece.index, "element");
   }
 
   /** Puts as much of a piece as fits, split at a sentence end (or any line), and the rest after. */
-  private split(piece: Piece, layout: Layout, anyLine: boolean): boolean {
+  private split(piece: Piece, layout: Layout, anyLine: boolean, next: number): boolean {
     const gap = this.gap(layout.spaceBefore);
     const cut = cuts(this.layouts, piece, anyLine)
       .filter(({ first }) => gap + first <= this.room)
@@ -384,7 +420,7 @@ class Pager {
     if (!cut) return false;
     this.put(this.layout(head(piece, cut.split)).lines, piece.index, "element", gap);
     this.newPage();
-    this.placeSingle(tail(piece, cut.split), undefined);
+    this.placeSingle(tail(piece, cut.split), next);
     return true;
   }
 
@@ -398,21 +434,31 @@ class Pager {
     if (kind === "continued" || this.continueds.has(cue)) {
       text = hasContinued(own) ? own : `${own} ${CONTINUED}`;
     }
-    const input = { type: "character" as const, text, ...(centred ? { centred } : {}) };
-    const layout = this.layouts.layout(input, column);
+    const input = (text: string) => ({
+      type: "character" as const,
+      text,
+      ...(centred ? { centred } : {}),
+    });
+    const layout = this.layouts.layout(input(text), column);
+    // In dual dialogue a cue is centred on its own text, and an added
+    // (CONT'D) follows it (findings, "Dual dialogue").
+    const name = column && text !== own ? this.layouts.layout(input(own), column) : undefined;
     // A suffix shown after the cue is not part of its text.
     const clamp = (offset: number) => Math.min(offset, own.length);
     return {
       spaceBefore: layout.spaceBefore,
       lines: layout.lines.map((line) => ({
         ...line,
+        x:
+          (line.start < own.length && name?.lines.find((l) => l.start === line.start)?.x) || line.x,
         start: clamp(line.start),
         end: clamp(line.end),
       })),
     };
   }
 
-  private placeSpeech(speech: Speech, trailing = 0): void {
+  /** Places a speech, keeping room for the transitions from block `next` on. */
+  private placeSpeech(speech: Speech, next: number): void {
     let kind: PageLineKind = "element";
     let items = speech.items;
     for (;;) {
@@ -429,6 +475,7 @@ class Pager {
       };
       const itemLayouts = items.map((piece) => this.layout(piece));
       const height = itemLayouts.reduce((sum, layout) => sum + layout.lines.length, 0);
+      const trailing = this.trailing(next, cueRows + height);
       if (gap + cueRows + height + trailing <= this.room) {
         placeCue();
         items.forEach((piece, j) => {
@@ -443,7 +490,9 @@ class Pager {
         continue;
       }
       // Taller than a page: split dialogue at a line if no sentence end fits.
-      cut ??= speechCuts(this.layouts, items, true).filter(fits).at(-1);
+      if (!cut && gap + cueRows + height > this.room) {
+        cut = speechCuts(this.layouts, items, true).filter(fits).at(-1);
+      }
       if (!cut) {
         placeCue();
         items.forEach((piece, j) => {
@@ -472,8 +521,8 @@ class Pager {
     });
   }
 
-  /** A dual dialogue block: two speeches side by side, kept together. */
-  private placeDual(left: Speech, right: Speech): void {
+  /** A dual dialogue block: two speeches side by side, kept together, before block `next`. */
+  private placeDual(left: Speech, right: Speech, next: number): void {
     const columns = (
       [
         [left, "left"],
@@ -490,8 +539,10 @@ class Pager {
       return { column, spaceBefore: cue.spaceBefore, lines };
     });
     const height = Math.max(...columns.map((column) => column.lines.length));
-    if (this.gap(columns[0]?.spaceBefore ?? 0) + height > this.room && this.row > 0) this.newPage();
-    this.row += this.gap(columns[0]?.spaceBefore ?? 0);
+    const spaceBefore = columns[0]?.spaceBefore ?? 0;
+    const trailing = this.trailing(next, height);
+    if (this.gap(spaceBefore) + height + trailing > this.room && this.row > 0) this.newPage();
+    this.row += this.gap(spaceBefore);
     const top = this.row;
     for (const { column, lines } of columns) {
       lines.forEach(({ line, element }, k) => {
@@ -502,14 +553,65 @@ class Pager {
     this.row = top + height;
   }
 
-  /** Lines a block needs at the foot of a page to start there, space before included. */
-  private lead(block: Block): number {
+  /**
+   * Rows a heading or shot `height` lines tall keeps for block `next`: a
+   * heading all that block needs to start on the page, that block's own
+   * keeps included, unless they fill more than a page with it, which no
+   * page would hold better; a shot that block's start alone.
+   */
+  private kept(piece: Piece, height: number, next: number): number {
+    if (piece.type === "sceneHeading") {
+      const chain = this.lead(next, true);
+      if (height + chain <= this.perPage) return chain;
+    }
+    return this.lead(next, false);
+  }
+
+  /**
+   * Rows block `i` needs at the foot of a page to start there: its space
+   * before and the least it can put on the page. With `keeps`, also what it
+   * keeps there: a transition after it, or what follows a heading or shot.
+   */
+  private lead(i: number, keeps: boolean): number {
+    const key = i * 2 + (keeps ? 1 : 0);
+    const known = this.leads.get(key);
+    if (known !== undefined) return known;
+    if (keeps) {
+      // A heading keeps what the block after it keeps, so a run of headings
+      // (an outline) chains. Measure the run from its far end, each heading
+      // once, rather than recurse down it.
+      const chains = (j: number) => {
+        const block = this.blocks[j];
+        return (
+          block?.kind === "single" &&
+          block.piece.type === "sceneHeading" &&
+          this.keepsWith(block.piece, j + 1)
+        );
+      };
+      let end = i;
+      while (chains(end) && !this.leads.has((end + 1) * 2 + 1)) end++;
+      for (let j = end; j > i; j--) this.lead(j, true);
+    }
+    const rows = this.measureLead(i, keeps);
+    this.leads.set(key, rows);
+    return rows;
+  }
+
+  private measureLead(i: number, keeps: boolean): number {
+    const block = this.blocks[i] as Block;
+    const trailing = (height: number) => (keeps ? this.trailing(i + 1, height) : 0);
     if (block.kind === "single") {
-      const layout = this.layout(block.piece);
+      const { piece } = block;
+      const layout = this.layout(piece);
       const whole = layout.lines.length;
-      const cut =
-        block.piece.type === "action" ? cuts(this.layouts, block.piece, false)[0] : undefined;
-      return layout.spaceBefore + Math.min(whole, cut?.first ?? whole);
+      if (keeps && this.keepsWith(piece, i + 1)) {
+        return layout.spaceBefore + whole + this.kept(piece, whole, i + 1);
+      }
+      const cut = piece.type === "action" ? cuts(this.layouts, piece, false)[0] : undefined;
+      return (
+        layout.spaceBefore +
+        Math.min(whole + trailing(whole), cut?.first ?? Number.POSITIVE_INFINITY)
+      );
     }
     if (block.kind === "speech") {
       const cue = this.cueLayout(block.speech.cue, "element");
@@ -518,14 +620,19 @@ class Pager {
         0,
       );
       const cut = speechCuts(this.layouts, block.speech.items, false)[0];
-      return cue.spaceBefore + cue.lines.length + Math.min(whole, cut?.height ?? whole);
+      return (
+        cue.spaceBefore +
+        cue.lines.length +
+        Math.min(
+          whole + trailing(cue.lines.length + whole),
+          cut?.height ?? Number.POSITIVE_INFINITY,
+        )
+      );
     }
     const height = (speech: Speech, column: Column) =>
       this.cueLayout(speech.cue, "element", column).lines.length +
       speech.items.reduce((sum, piece) => sum + this.layout(piece, column).lines.length, 0);
-    return (
-      ELEMENT_FORMATS.character.spaceBefore +
-      Math.max(height(block.left, "left"), height(block.right, "right"))
-    );
+    const tallest = Math.max(height(block.left, "left"), height(block.right, "right"));
+    return ELEMENT_FORMATS.character.spaceBefore + tallest + trailing(tallest);
   }
 }

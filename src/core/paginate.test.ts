@@ -72,6 +72,87 @@ describe("scene headings and shots stay with what follows", () => {
       ["0 One.", "2 Two.", "5 INT. LAMP ROOM"],
     ]);
   });
+
+  it.each([
+    ["an action", [el("action", "She waits.")], ["2 She waits.", "4 CUT TO:"]],
+    [
+      "a speech",
+      [el("character", "MAYA"), el("dialogue", "Go.")],
+      ["2 MAYA", "3 Go.", "5 CUT TO:"],
+    ],
+    [
+      "dual dialogue",
+      [
+        el("character", "MAYA"),
+        el("dialogue", "Left."),
+        el("character", "TEO", { dual: true }),
+        el("dialogue", "Right."),
+      ],
+      ["2 MAYA", "2 TEO", "3 Left.", "3 Right.", "5 CUT TO:"],
+    ],
+  ])("moves on with %s that keeps a transition", (_what, after, rest) => {
+    // On a 7-row page the heading fits at row 3 and the start of what
+    // follows at row 5, but "CUT TO:" would need row 7 or 8. What follows
+    // moves on to keep it, so the heading moves on with it.
+    const script = [
+      ...before.slice(0, 1),
+      el("sceneHeading", "INT. LAMP ROOM"),
+      ...after,
+      el("transition", "CUT TO:"),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 7 }))).toEqual([
+      ["0 One."],
+      ["0 INT. LAMP ROOM", ...rest],
+    ]);
+  });
+
+  it.each([
+    ["shot", "ON THE LAMP"],
+    ["sceneHeading", "INT. LAMP ROOM - LATER"],
+  ] as const)("moves on with a %s that moves on with its action", (type, text) => {
+    // On an 8-row page the heading (row 3) and what follows it (row 6)
+    // fit, but that element's action would need row 8.
+    const script = [
+      ...before.slice(0, 1),
+      el("sceneHeading", "INT. LAMP ROOM"),
+      el(type, text),
+      el("action", "It flickers."),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 8 }))).toEqual([
+      ["0 One."],
+      ["0 INT. LAMP ROOM", `3 ${text}`, "5 It flickers."],
+    ]);
+  });
+
+  it("keeps a shot with only the start of what follows", () => {
+    // The shot (row 3) keeps room for the heading's row 6 alone, so it stays
+    // when the heading moves on with its action (findings, "Pagination").
+    const script = [
+      ...before.slice(0, 1),
+      el("shot", "CUT TO BLACK"),
+      el("sceneHeading", "INT. LAMP ROOM"),
+      el("action", "It flickers."),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 8 }))).toEqual([
+      ["0 One.", "3 CUT TO BLACK"],
+      ["0 INT. LAMP ROOM", "2 It flickers."],
+    ]);
+  });
+
+  it("does not give each heading of a run longer than a page a page of its own", () => {
+    // Thirty headings, three rows apart, then "Two.". From heading 13 the
+    // rest takes rows 0 to 53, a page, so it moves on whole; the twelve
+    // before it, whose runs no page holds, stay at rows 3 to 36.
+    const script = [
+      el("action", "One."),
+      ...Array.from({ length: 30 }, (_, i) => el("sceneHeading", `INT. ROOM ${i + 1}`)),
+      el("action", "Two."),
+    ];
+    const pages = paginate(script);
+    expect(pages.map((page) => page.lines.length)).toEqual([13, 19]);
+    expect(pages[0]?.lines.at(-1)).toMatchObject({ text: "INT. ROOM 12", row: 36 });
+    expect(pages[1]?.lines.at(-1)).toMatchObject({ text: "Two.", row: 53 });
+  });
 });
 
 describe("action splits only at a sentence end, leaving two lines a side", () => {
@@ -135,6 +216,87 @@ describe("a transition stays with what comes before it", () => {
         "1 all night long",
         "3 CUT TO:",
       ],
+    ]);
+  });
+
+  it("takes dual dialogue onto the next page rather than start a page", () => {
+    // The two speeches fit rows 2 and 3, but "CUT TO:" would need row 5.
+    const script = [
+      el("action", "Rain."),
+      el("character", "MAYA"),
+      el("dialogue", "Left."),
+      el("character", "TEO", { dual: true }),
+      el("dialogue", "Right."),
+      el("transition", "CUT TO:"),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 5 }))).toEqual([
+      ["0 Rain."],
+      ["0 MAYA", "0 TEO", "1 Left.", "1 Right.", "3 CUT TO:"],
+    ]);
+  });
+
+  it("does not split a speech that fits a page whole except at a sentence end", () => {
+    // 21 four-letter words wrap seven to a line. The cue and three lines
+    // fill a 4-row page, so "CUT TO:" must start the next.
+    const seven = Array(7).fill("abcd").join(" ");
+    const script = [
+      el("character", "MAYA"),
+      el("dialogue", Array(21).fill("abcd").join(" ")),
+      el("transition", "CUT TO:"),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 4 }))).toEqual([
+      ["0 MAYA", `1 ${seven}`, `2 ${seven}`, `3 ${seven}`],
+      ["0 CUT TO:"],
+    ]);
+  });
+
+  it("keeps room for a run of transitions", () => {
+    // "Wind." fits row 2 and "CUT TO:" row 4, but "FADE OUT." would need row 6.
+    const script = [
+      el("action", "Rain."),
+      el("action", "Wind."),
+      el("transition", "CUT TO:"),
+      el("transition", "FADE OUT."),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 5 }))).toEqual([
+      ["0 Rain."],
+      ["0 Wind.", "2 CUT TO:", "4 FADE OUT."],
+    ]);
+  });
+
+  it("keeps only the first of a run of transitions too long for a page", () => {
+    // Six transitions take twelve rows of a 6-row page. While the rest of
+    // the run with what is before it would fill more than a page, that
+    // keeps room for the next transition alone; from the fourth, the rest
+    // fits a page and moves on whole.
+    const script = [
+      el("action", "One."),
+      ...Array.from({ length: 6 }, () => el("transition", "CUT TO:")),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 6 }))).toEqual([
+      ["0 One.", "2 CUT TO:"],
+      ["0 CUT TO:", "2 CUT TO:"],
+      ["0 CUT TO:", "2 CUT TO:", "4 CUT TO:"],
+    ]);
+  });
+
+  it("keeps the rest of a split action with its transition", () => {
+    // Eight sentences of 60 characters, a line each. Four fill page 1; the
+    // other four would fill page 2 and leave "CUT TO:" to start page 3, so
+    // that action splits again and its last two lines go on with it.
+    const text = Array.from(
+      { length: 8 },
+      (_, i) => `Line ${i + 1} of the keeper's long log runs on to the harbour wall.`,
+    ).join(" ");
+    const pages = paginate([el("action", text), el("transition", "CUT TO:")], {
+      linesPerPage: 4,
+    });
+    expect(
+      rows(pages).map((page) => page.map((row) => row.split(" ").slice(0, 3).join(" "))),
+    ).toEqual([
+      ["0 Line 1", "1 Line 2", "2 Line 3", "3 Line 4"],
+      ["0 Line 5", "1 Line 6"],
+      ["0 Line 7", "1 Line 8", "3 CUT TO:"],
     ]);
   });
 });
@@ -353,6 +515,26 @@ describe("dual dialogue", () => {
       [1, 1.5, "Left.", "left"],
       [1, 4.625, "Right.", "right"],
     ]);
+  });
+
+  it("centres a cue on its name, adding an automatic (CONT'D) after it", () => {
+    // MAYA returns after action beside TEO. "MAYA" is 0.4 in wide in the
+    // left column's 2.875 in: 1.5 + (2.875 - 0.4) / 2 = 2.7375 in, whatever
+    // follows it (findings, "Dual dialogue").
+    const script = [
+      el("character", "MAYA"),
+      el("dialogue", "Hello?"),
+      el("action", "She turns."),
+      el("character", "MAYA"),
+      el("dialogue", "Left."),
+      el("character", "TEO", { dual: true }),
+      el("dialogue", "Right."),
+    ];
+    expect(paginate(script)[0]?.lines.find((line) => line.element === 3)).toMatchObject({
+      text: "MAYA (CONT’D)",
+      x: 2.7375,
+      column: "left",
+    });
   });
 });
 

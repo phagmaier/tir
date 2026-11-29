@@ -857,14 +857,15 @@ is black on white whatever the paper.
 
 Every line is set and checked before the document is begun. Setting
 gives each engine cell one glyph: a body tab prints as a space (the engine
-counts it as one cell, and the editor's `.tab` decoration draws it so), each
-character (grapheme) is composed (NFC), so a pasted letter and accent
-print as the font's accented letter, and a style boundary inside a
-character moves to its end. A character neither font can set as one
-glyph in the run's style, or one that prints differently than it shows
-(controls, format characters, separators, private use), an element line
-below the page's last row, and a title-page line off the paper are
-collected as misprints;
+counts it as one cell, and the editor's `.tab` decoration draws it so), a
+character (grapheme) of several code points is composed (NFC), so a pasted
+letter and accent print as the font's accented letter, a character of one
+code point stays as typed, and a style boundary inside a character moves
+to its end. A character neither font can set as one glyph in the run's
+style, or one that prints differently than it shows (controls, format
+characters, separators, private use, an accent with no letter), an
+element line below the page's last row, and a title-page line off the
+paper are collected as misprints;
 any misprint makes `writePdf` throw a message listing them by page and
 word or title-page field, so no PDF is written and the Save dialog never
 opens. The drawing library would otherwise draw a missing glyph, turn a
@@ -895,8 +896,11 @@ The [brief](brief.md) governs behaviour.
 - **Layout (`editor.ts`, `projection.ts`, `sheets.ts`).** The projection
   turns engine breaks and positions into paragraph styles and inline
   decorations, never browser wrapping. A break attaches only to the
-  final code point so emphasis or Find inside a grapheme cannot duplicate
-  it. `sheets.ts` paints page numbers and generated continuation marks
+  final code point, and a later line's indent only to its first, so
+  emphasis or Find inside a grapheme cannot duplicate either. A break
+  before a row holding only an automatic (CONT'D) the sheet prints opens
+  that row itself (`.open-row`): a line feed ending a paragraph opens none.
+  `sheets.ts` paints page numbers and generated continuation marks
   outside the editable root. Keep dual dialogue's hit areas in their own
   columns, even below the shorter speech. Adjust native Up/Down at page
   gaps: WebKit can lose the column.
@@ -1219,12 +1223,13 @@ open, leave it alone and use address-targeted manual checks instead.
   [dated baseline](findings.md#typing-baseline).
   `--page-boundary` runs only the page addition/removal edit, then checks
   the native caret, page position and sheet placement through undo/redo.
-- `mise run editor-placement [--fixture NAME] [--zoom Z] [--focus]`
+- `mise run editor-placement [--fixture NAME] [--zoom Z] [--focus] [--paper dark|light]`
   checks engine line and mark positions, rendered text, and click
   placement (including the blank part of a dual dialogue row); in lines
   holding a tab or text beyond ASCII it checks every character's cell.
   It exits 1 on a miss. At 150% WebKit's pixel snapping already puts
-  some boxes 1.2 px off, line starts included.
+  some boxes 1.2 px off, line starts included; at 125%, two dual cues
+  of `every` read 1 px left.
 
 Both tools restore the window settings they found.
 `tools/inspector.ts` discovers the page from the loopback inspector.
@@ -1232,9 +1237,10 @@ Both tools restore the window settings they found.
 the dev app's editor, settings, saver and Projects screen. `?fixture=spike`
 opens a 120-page script with forced scene breaks, `feature` one without
 them, `every` every element type and format, with pasted tabs, separate
-accents and Cyrillic in each face, and `sample` the prototype's "Salt
-Line". A fixture becomes a project in the trial library when its first
-edit is saved.
+accents, Cyrillic in each face, automatic (CONT'D)s wrapped to a row of
+their own and a speech split at a blank line, and `sample` the
+prototype's "Salt Line". A fixture becomes a project in the trial library
+when its first edit is saved.
 
 For a real click, use `click` from `tools/inspector.ts` with the element's
 client coordinates. Use `wtype -k dead_acute -k e` for "é" or

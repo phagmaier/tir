@@ -155,10 +155,14 @@ function wrap(paragraph: string, firstOfElement: boolean, fmt: ElementFormat): [
   return lines;
 }
 
-// Marks, joiners, variation selectors and characters beyond the Basic
-// Multilingual Plane need real grapheme segmentation; everything else is one
-// code unit per character.
-const COMPLEX = /\p{M}|\u200D|\uFE0E|\uFE0F|[\uD800-\uDFFF]|[\u{10000}-\u{10FFFF}]/u;
+// Text holding a character that can join the one before or after it needs
+// real grapheme segmentation (Unicode's grapheme cluster rules): marks and
+// other extenders such as the zero-width non-joiner, the zero-width joiner,
+// prepended signs, Thai and Lao SARA AM, Hangul jamo, and anything beyond
+// the Basic Multilingual Plane. Everything else is one code unit per
+// character.
+const COMPLEX =
+  /\p{M}|\p{Grapheme_Extend}|[\u200D\u0600-\u0605\u06DD\u070F\u0890\u0891\u08E2\u0D4E\u0E33\u0EB3\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF\uD800-\uDFFF\u{10000}-\u{10FFFF}]/u;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**

@@ -1,5 +1,5 @@
 /**
- * `mise run editor-placement [--fixture NAME] [--zoom Z] [--focus]`: checks
+ * `mise run editor-placement [--fixture NAME] [--zoom Z] [--focus] [--paper dark|light]`: checks
  * design rule 1 in the running dev app. Every line the engine lays out must
  * start in the editor where the engine puts it, scaled by the page's zoom,
  * and a click on its first or last character must put the caret before that
@@ -10,9 +10,9 @@
  * sheets print (page numbers, (MORE), repeated cues and the automatic
  * (CONT'D)) must sit where the engine puts it too.
  * With `--fixture` it loads that script first (`?fixture=NAME`); otherwise
- * it checks the one open. `--zoom` (such as 1.25) and `--focus` set the
- * window's settings for the check and put back the ones it found. Start the
- * app with `TIR_CONFIG_DIR=$(mktemp -d) WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339 mise run dev`.
+ * it checks the one open. `--zoom` (such as 1.25), `--focus` and `--paper`
+ * set the window's settings for the check and put back the ones it found.
+ * Start the app with `TIR_CONFIG_DIR=$(mktemp -d) WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339 mise run dev`.
  */
 import { load, Page } from "./inspector.ts";
 
@@ -41,7 +41,7 @@ const CHECK = `(async () => {
   const bar = focus ? 0 : document.querySelector("#topbar").offsetHeight;
   const side = focus || sidebarCollapsed ? 0 : document.querySelector("#sidebar").offsetWidth;
   const scroll = [scrollX, scrollY];
-  const out = { zoom: Z, focus: tirDesk.settings.focus, pages: 0, lines: 0, empty: 0, marks: 0, characters: 0, offset: null, placed: [], cells: [], clicked: [], shown: [], printed: [] };
+  const out = { zoom: Z, focus: tirDesk.settings.focus, paper: tirDesk.settings.theme, pages: 0, lines: 0, empty: 0, marks: 0, characters: 0, offset: null, placed: [], cells: [], clicked: [], shown: [], printed: [] };
 
   /** The caret position a click lands on, \`left\` and \`top\` px at 100% from the editor's corner. */
   const click = (left, top) => {
@@ -67,7 +67,11 @@ const CHECK = `(async () => {
       const left = line.x * 96;
       const box = view.dom.getBoundingClientRect();
       const at = view.coordsAtPos(pos, 1);
-      const dx = at.left - box.left - Z * left;
+      // A row holding only what the sheet prints (an automatic (CONT'D)
+      // wrapped past the cue's text) shows nothing in the editor at its x;
+      // the printed marks below check that. Its row must still open.
+      const printedOnly = line.start === line.end && line.text !== "";
+      const dx = printedOnly ? 0 : at.left - box.left - Z * left;
       const dy = at.top - box.top - Z * top;
       out.offset ??= dy;
       const where = { element: line.element, page: p + 1, row: line.row, text: line.text };
@@ -214,6 +218,7 @@ interface Miss {
 interface Result {
   zoom: number;
   focus: boolean;
+  paper: "dark" | "light";
   pages: number;
   lines: number;
   empty: number;
@@ -234,9 +239,11 @@ async function main(args: string[]): Promise<number> {
   const fixture = option("--fixture");
   const page = fixture ? await load(`?fixture=${fixture}`) : await Page.open();
   const zoom = option("--zoom");
+  const paper = option("--paper");
   const change = {
     ...(zoom ? { zoom: Number(zoom) } : {}),
     ...(args.includes("--focus") ? { focus: true } : {}),
+    ...(paper ? { theme: paper } : {}),
   };
   let result: Result;
   try {
@@ -251,7 +258,7 @@ async function main(args: string[]): Promise<number> {
     page.close();
   }
   console.log(
-    `At ${Math.round(result.zoom * 100)}%${result.focus ? " in focus mode" : ""}: ${result.pages} pages, ${result.lines} lines checked (${result.empty} of them empty), ${result.characters} characters in lines with tabs or text beyond ASCII, and ${result.marks} printed marks besides page numbers.`,
+    `At ${Math.round(result.zoom * 100)}%${result.focus ? " in focus mode" : ""} on ${result.paper === "light" ? "white" : "Night"} paper: ${result.pages} pages, ${result.lines} lines checked (${result.empty} of them empty), ${result.characters} characters in lines with tabs or text beyond ASCII, and ${result.marks} printed marks besides page numbers.`,
   );
   const show = (title: string, misses: Miss[]) => {
     console.log(`${title}: ${misses.length}`);

@@ -211,9 +211,13 @@ read 2026-11-28.
 - A speech may end a page after dialogue or after a parenthetical, with at
   least two lines of dialogue above `(MORE)` and more of the speech to
   follow. A cue never ends a page.
-- A scene heading never ends a page; Tir keeps headings and shots with the
-  start of what follows. A transition never starts a page: the element
-  before it moves on with it.
+- A scene heading never ends a page: Tir keeps one with all the element
+  after it needs to start on the page, that element's own keeps included
+  (a transition after it, or what a shot keeps). Tir keeps a shot with the
+  start of what follows alone. A transition never starts a page: what is
+  before it, dual dialogue included, moves on with it. Where a run of
+  headings or transitions would fill more than a page with what is before
+  it, no page holds it better, so Tir keeps only the next one's start.
 - Not yet known: Final Draft's rule for automatic `(CONT'D)` (the scripts'
   own settings vary, and some show none), and how it splits dual dialogue
   (no block in the corpus crosses a page; Tir keeps one whole).
@@ -226,6 +230,10 @@ read 2026-11-28.
   above `(MORE)`. No page of 941 starts with a transition and none of 702
   ends with a scene heading; Sing Sing page 66 moves a two-line action to
   keep `CUT TO:` with it.
+  Superman pages 59 and 121 end with a capital line at the action indent,
+  read as a shot ("CUT TO BLACK", "OMITTED"), before a heading that starts
+  the next page; keeping that shot with all the heading needs moved both
+  pages (2026-11-29).
 
 ## Dual dialogue
 
@@ -264,9 +272,11 @@ read 2026-11-28.
     `https://a24awards.com/assets/The-Brutalist-screenplay.pdf`;
     `https://d2bu9v0mnky9ur.cloudfront.net/academy2021/scripts/duneMxFtT98NYwBsMltl20211109/dune_final_shooting_script_6_19_20.pdf`;
     `https://www.indiewire.com/wp-content/uploads/2024/12/TRANSFORMERS-ONE-FSS.pdf`.
-- Diagnostic result (`mise run parity`, 2026-11-26): 582 of 605
-  reseeded pages end where Final Draft's do. That comparison excludes
-  99 pages with ambiguous split action and 13 with blank image gaps.
+- Diagnostic result (`mise run parity`, 2026-11-26, unchanged on
+  2026-11-29): 582 of 605 reseeded pages end where Final Draft's do. That
+  comparison excludes 110 pages: 99 with ambiguous split action and 13
+  with blank image gaps, two of them both. A reseeded page starting inside
+  a split speech has its cue above it, as Final Draft repeats it.
   From page 1 without reseeding, 270 of 722 starts match; an early
   difference can move every subsequent page. The two comparisons do
   not use the same denominator. For separate evidence, see [Tir's
@@ -339,6 +349,16 @@ fontTools on 2026-11-26.
   composes (NFC) to one it holds; WebKitGTK's shaping shows it so.
   Evidence: fontkit's `characterSet` of the four files, and the dev app's
   `every` fixture, 2026-11-28.
+- **The comma below has no width**, in all four faces of both fonts: every
+  other character either maps advances 1228 units (the Cyrillic's U+0000
+  aside), so a comma below with no letter before it would print the rest
+  of its line a cell left. NFC also turns seven single characters neither
+  font holds into ones Courier Prime holds (";" for U+037E, "·" for
+  U+0387, "`" for U+1FEF, "´" for U+1FFD, "Ω" for the ohm sign, "K" for
+  the kelvin sign, "Å" for the angstrom sign), so the PDF composes only
+  characters of several code points.
+  Evidence: fontkit's advances, and every code point to U+2FFFF
+  normalized, 2026-11-29.
 - **Courier Prime's Cyrillic** extends Quote-Unquote Apps' Courier Prime
   1.2 with Cyrillic drawn by Ivan Gladkikh (Jovanny Lemonad), crowdfunded
   by Dmitry Novikov's workshop (KIT Scenarist, now Story Architect) and
@@ -982,12 +1002,20 @@ include the per-task results. Reproduce with
   highlights, spelling underlines, margin dots and a ghost completion
   without moving the script's lines. Overlapping inline decorations share a
   span where their ranges coincide if neither sets `nodeName`; a range
-  split by a mark or another decoration draws its `::after` on each
-  fragment. An empty non-editable widget avoided duplicate breaks but
-  trapped Left at an internal page gap in isolated WebKitGTK (7.3f1).
-  Keep breaks as inline decorations.
-  Building a full-document decoration set took 51 ms in the Stage 1
-  probe; map and patch it after edits.
+  split by a mark or another decoration draws its `::after`, or its
+  `margin-left`, on each fragment. An empty non-editable widget avoided
+  duplicate breaks but trapped Left at an internal page gap in isolated
+  WebKitGTK (7.3f1). Keep breaks as inline decorations. With an indent on
+  a parenthetical's "e" and accent and bold ending between them, the line
+  sat a cell (9.6 px) right of the engine's; on the "e" alone, the accent
+  still drew over it (7.3r1). Building a full-document decoration set
+  took 51 ms in the Stage 1 probe; map and patch it after edits.
+- **A line feed ending a paragraph opens no row**, generated content
+  included: WebKitGTK drew no line box for an `::after` of `"\a"` on a
+  paragraph's last character, so the 47 lines after a cue whose automatic
+  (CONT'D) wraps to a row of its own sat a row high each. `"\a"` then a
+  zero-width space opens the row. Evidence: `editor-placement` on the
+  `every` fixture with and without it, 2026-11-29.
 - **Thousands of inline highlights force a redraw.** In the Stage 5
   trial on the 120-page spike (2,280 elements), Find's query "e" matched
   17,040 times and took 561 ms to show: 138 ms to build its decoration

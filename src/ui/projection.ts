@@ -327,7 +327,15 @@ function decorate(node: Node, pos: number, { block, breaks }: Placement, out: De
     const x = breaks[j + 1] as number;
     const gap = breaks[j + 2] as number;
     const end = breaks[j + 3] as number;
-    const attrs = gap > 0 ? { class: "page-gap", style: `--gap: ${gap}px` } : LINE_END;
+    // A line holding none of the text (an automatic (CONT'D) wrapped past
+    // a cue's last character, which the sheet prints) needs a break that
+    // opens its row: a line feed ending a paragraph opens none.
+    const attrs =
+      gap > 0
+        ? { class: "page-gap", style: `--gap: ${gap}px` }
+        : start === text.length
+          ? OPEN_ROW
+          : LINE_END;
     // Where an element splits across pages the engine drops the white space
     // between the two parts, typed line breaks included. Each typed break
     // ends a line in the editor, so only the last shows, carrying the gap.
@@ -346,13 +354,19 @@ function decorate(node: Node, pos: number, { block, breaks }: Placement, out: De
       out.push(Decoration.inline(at + last, at + start, attrs, attrs));
     }
     if (x !== block.x && start < text.length && text[start] !== "\n") {
+      // Its first code point only, as for a break: a style or Find boundary
+      // inside the character would split a wider decoration, and each part
+      // would draw the indent.
+      const first = (text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1;
       const attrs = { style: `margin-left: ${Math.round((x - block.x) * 1e6) / 1e6}in` };
-      out.push(Decoration.inline(at + start, at + graphemeAfter(text, start), attrs, attrs));
+      out.push(Decoration.inline(at + start, at + start + first, attrs, attrs));
     }
   }
 }
 
 const LINE_END = { class: "line-end" };
+
+const OPEN_ROW = { class: "line-end open-row" };
 
 const SKIPPED = { class: "skipped" };
 
@@ -379,15 +393,6 @@ function keepCase(text: string, at: number, out: Decoration[]): void {
 }
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-// Characters that may belong to the grapheme before them.
-const JOINING = /\p{M}|\u200D|\uFE0E|\uFE0F|[\uDC00-\uDFFF]/u;
-
-/** Where the character (grapheme) starting at `start` ends. */
-function graphemeAfter(text: string, start: number): number {
-  if (!JOINING.test(text[start + 1] ?? "")) return start + 1;
-  const first = [...segmenter.segment(text.slice(start, start + 32))][0];
-  return start + (first?.segment.length ?? 1);
-}
 
 function positionsOf(doc: Node): number[] {
   const positions: number[] = [];

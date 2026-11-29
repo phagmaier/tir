@@ -1,7 +1,7 @@
 // Expected lines are worked by hand from docs/findings.md's table: 10
 // characters to the inch, so a line of n characters is n/10 inch wide.
 import { describe, expect, it } from "vitest";
-import { type Layout, LayoutCache, layoutElement } from "./layout.ts";
+import { graphemeCount, type Layout, LayoutCache, layoutElement } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
 
 const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
@@ -195,6 +195,30 @@ describe("edge cases", () => {
     // 30 + 29 + 1 = 60 characters on the first line; the emoji is 2 units.
     expect(shown(layout)).toEqual([`${"—".repeat(30)}${"ñ".repeat(29)}👍`, "next"]);
     expect(layout.lines[0]?.end).toBe(61);
+  });
+
+  it("counts characters as the platform's grapheme segmentation does", () => {
+    // Each character of the Basic Multilingual Plane between letters, and
+    // beside the Hangul letters that join into one syllable: a zero-width
+    // non-joiner, for one, belongs to the letter before it.
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    const misses: string[] = [];
+    for (let code = 0; code <= 0xffff; code++) {
+      if (code >= 0xd800 && code <= 0xdfff) continue;
+      const char = String.fromCharCode(code);
+      for (const text of [`a${char}a`, `\u1100${char}`, `${char}\u1161`, `\uac00${char}`]) {
+        if (graphemeCount(text) !== [...segmenter.segment(text)].length) {
+          misses.push(`U+${code.toString(16).toUpperCase().padStart(4, "0")}`);
+          break;
+        }
+      }
+    }
+    expect(misses).toEqual([]);
+    // Forty letters, each with a non-joiner: 35 to the dialogue's line.
+    expect(layoutElement(el("dialogue", "a\u200c".repeat(40))).lines[0]).toMatchObject({
+      start: 0,
+      end: 70,
+    });
   });
 
   it("capitalises accented letters but keeps ß, whose capital is two letters", () => {

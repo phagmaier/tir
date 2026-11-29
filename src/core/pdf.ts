@@ -279,9 +279,10 @@ const PLAIN = /^[\x20-\x7e]*$/;
 /**
  * Characters that print differently than the screen shows them, whatever
  * the font holds: controls, hidden formatting such as a soft hyphen, line
- * and paragraph separators, private use and unassigned code points.
+ * and paragraph separators, private use and unassigned code points, and an
+ * accent (a mark) with no letter to sit on, which has no width of its own.
  */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/u;
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\p{M}]/u;
 
 /**
  * Text as the PDF sets it, one glyph to each of the engine's cells, each
@@ -289,8 +290,10 @@ const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/u;
  * editor's `font-family`. A tab takes one cell, as the engine counts it, so
  * it prints as a space. An accent pasted as a mark after its letter joins
  * it (NFC), as text shaping joins it on screen, into the letter a font
- * holds. Each character (grapheme) no font can set as one glyph goes to
- * `refuse`, with its offset in `text`.
+ * holds; a character of one code point stays as typed, since NFC would
+ * also trade some (the ohm sign) for another a font holds (Ω). Each
+ * character (grapheme) no font can set as one glyph goes to `refuse`, with
+ * its offset in `text`.
  */
 function setText(
   text: string,
@@ -306,7 +309,9 @@ function setText(
   const pieces: { text: string; family: FontFamily; cell: number }[] = [];
   for (let i = 0; i + 1 < starts.length; i++) {
     const at = starts[i] as number;
-    const grapheme = spaced.slice(at, starts[i + 1]).normalize("NFC");
+    const typed = spaced.slice(at, starts[i + 1]);
+    const first = typed.codePointAt(0) as number;
+    const grapheme = typed.length > (first > 0xffff ? 2 : 1) ? typed.normalize("NFC") : typed;
     const code = grapheme.codePointAt(0) as number;
     const single = grapheme.length === (code > 0xffff ? 2 : 1);
     const family =

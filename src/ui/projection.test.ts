@@ -81,6 +81,42 @@ describe("line breaks", () => {
     expect(projection.block(0)?.x).toBe(first?.x);
   });
 
+  it("indents a later line on its first code point, whatever styles split its first character", () => {
+    // The parenthetical's first line holds 26 characters, up to "as". The
+    // second starts at "é", typed as "e" and an accent (offset 27), 3.0 in
+    // from the edge against the first line's 2.9. Bold ends inside it: a
+    // wider decoration would be split there, each part drawing the indent.
+    const text = "(to the harbour master, as e\u0301tienne waits.)";
+    const projection = new Projection(
+      toDocument([{ type: "parenthetical", text, bold: [[27, 28]] }]),
+    );
+    expect(drawn(projection)).toEqual([
+      [1 + 26, 1 + 27, { class: "line-end" }],
+      [1 + 27, 1 + 28, { style: "margin-left: 0.1in" }],
+    ]);
+  });
+
+  it("opens the row of an automatic (CONT'D) that wraps past the cue's last character", () => {
+    // "THE HARBOUR MASTER'S YOUNGER SON" fills 32 of a cue's 38 characters,
+    // so his returning cue's " (CONT’D)" wraps: the cue takes rows 5 and 6,
+    // the sheet prints "(CONT’D)" on row 6, and his dialogue takes row 7.
+    const name = "THE HARBOUR MASTER'S YOUNGER SON";
+    const script: Element[] = [
+      { type: "character", text: name },
+      { type: "dialogue", text: "Evening." },
+      { type: "action", text: "He waits." },
+      { type: "character", text: name },
+      { type: "dialogue", text: "Still here." },
+    ];
+    const projection = new Projection(toDocument(script));
+    const pos = startOf(projection.doc, 3) + 1;
+    expect(drawn(projection).filter(([from]) => (from as number) >= pos)).toEqual([
+      [pos + 31, pos + 32, { class: "line-end open-row" }],
+    ]);
+    expect(projection.sheets[0]?.printed).toEqual([{ text: "(CONT’D)", top: 96 + 6 * 16, x: 3.5 }]);
+    expect(projection.block(4)).toEqual({ gap: 0, x: 2.5 });
+  });
+
   it("opens a page's gap where an element splits across pages", () => {
     // Seventeen two-line actions fill page 1 to row 50. The long action takes
     // rows 51 to 53, up to "the top.", and goes on at row 0 of page 2, at 144.

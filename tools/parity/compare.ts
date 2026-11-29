@@ -3,6 +3,8 @@
  * pagination of the rebuilt script starts it (brief, "Page parity": every
  * page starts on the same line).
  */
+import { PAGINATION } from "../../src/core/format.ts";
+import { layoutElement } from "../../src/core/layout.ts";
 import type { Element } from "../../src/core/model.ts";
 import { type Page, paginate } from "../../src/core/paginate.ts";
 import type { LinePosition, Rebuilt } from "./rebuild.ts";
@@ -79,8 +81,22 @@ export function localPages(rebuilt: Rebuilt, index: number, linesPerPage?: numbe
   const head = elements[from.element] as Element;
   const window: Element[] = [];
   const indexOf: number[] = [];
-  // A page that continues a speech starts with its dialogue: the cue
-  // repeated above it takes no line.
+  // A page that continues a speech starts with its dialogue, under the cue
+  // repeated above it. The cue starts the window, on rows added to the
+  // page, so what follows still paginates as a speech, with its (MORE).
+  let cue = from.element - 1;
+  while (elements[cue]?.type === "parenthetical" || elements[cue]?.type === "dialogue") cue--;
+  let above = 0;
+  if (
+    (head.type === "parenthetical" || head.type === "dialogue") &&
+    elements[cue]?.type === "character" &&
+    !elements[cue]?.dual
+  ) {
+    const { pageBreakBefore: _, ...name } = elements[cue] as Element;
+    window.push(name);
+    indexOf.push(cue);
+    above = layoutElement(name).lines.length;
+  }
   const { pageBreakBefore: _, ...rest } = head;
   window.push({ ...rest, text: head.text.slice(from.offset) });
   indexOf.push(from.element);
@@ -88,12 +104,21 @@ export function localPages(rebuilt: Rebuilt, index: number, linesPerPage?: numbe
     window.push(elements[k] as Element);
     indexOf.push(k);
   }
-  return paginate(window, linesPerPage ? { linesPerPage } : {}).map((page) => ({
+  const rows = (linesPerPage ?? PAGINATION.linesPerPage) + above;
+  return paginate(window, { linesPerPage: rows }).map((page, p) => ({
     ...page,
     lines: page.lines.map((line) => {
       const element = indexOf[line.element] as number;
       const shift = element === from.element && line.kind !== "continued" ? from.offset : 0;
-      return { ...line, element, start: line.start + shift, end: line.end + shift };
+      const seeded = p === 0 && line.element === 0 && above > 0;
+      return {
+        ...line,
+        kind: seeded ? "continued" : line.kind,
+        element,
+        row: p === 0 ? line.row - above : line.row,
+        start: line.start + shift,
+        end: line.end + shift,
+      };
     }),
   }));
 }
@@ -130,8 +155,10 @@ export function report(
   );
   if (local) {
     const ends = local.filter((result) => result.same).length;
+    const { actionBreaks, unreadable } = rebuilt;
+    const both = [...actionBreaks].filter((page) => unreadable.has(page)).length;
     out.push(
-      `  page by page: ${ends} of ${local.length} pages end where Final Draft's do when Tir starts each where Final Draft does (left out: ${rebuilt.actionBreaks.size} pages ending inside action, ${rebuilt.unreadable.size} with blank gaps).`,
+      `  page by page: ${ends} of ${local.length} pages end where Final Draft's do when Tir starts each where Final Draft does (left out: ${actionBreaks.size + unreadable.size - both} pages, ${actionBreaks.size} ending inside action and ${unreadable.size} with blank gaps).`,
     );
     if (all || !firstDifference) {
       for (const result of local.filter((r) => !r.same)) {

@@ -222,6 +222,40 @@ const CYRILLIC: Element[] = [
   { type: "dialogue", text: "Знаю. Входи, тут холодно." },
 ];
 
+/**
+ * What the engine sets beside the text, and where the editor must follow it
+ * (task 7.3r1): an automatic (CONT'D) wrapped onto a cue's next row, in one
+ * column and in dual dialogue; a parenthetical's later line starting on a
+ * letter and an accent with bold ending between them; and, from a forced
+ * page break, a speech split at a blank line, with (MORE) and its cue
+ * repeated over the next page.
+ */
+const MARKS: Element[] = [
+  { type: "character", text: "THE HARBOUR MASTER'S YOUNGER SON" },
+  { type: "dialogue", text: "Evening." },
+  { type: "action", text: "He waits." },
+  { type: "character", text: "THE HARBOUR MASTER'S YOUNGER SON" },
+  { type: "dialogue", text: "Still here." },
+  { type: "character", text: "THE HARBOUR MASTER'S SON" },
+  { type: "dialogue", text: "Hi." },
+  { type: "action", text: "He waits." },
+  { type: "character", text: "THE HARBOUR MASTER'S SON" },
+  { type: "dialogue", text: "Left, then." },
+  { type: "character", text: "MAYA", dual: true },
+  { type: "dialogue", text: "Right, and a good deal longer than that." },
+  { type: "character", text: "TOMÁS" },
+  {
+    type: "parenthetical",
+    text: "(to the harbour master, as e\u0301tienne waits.)",
+    bold: [[27, 28]],
+  },
+  { type: "dialogue", text: "Fine." },
+  { type: "sceneHeading", text: "INT. LAMP ROOM - NIGHT", pageBreakBefore: true },
+  ...Array.from({ length: 23 }, (): Element => ({ type: "action", text: "Rain." })),
+  { type: "character", text: "MAYA" },
+  { type: "dialogue", text: "One.\nTwo.\nThree.\nFour.\nFive.\n\nSix.\nSeven." },
+];
+
 /** The script for `?fixture=NAME`: `feature`, `every`, `sample`, or else the 120-page spike. */
 export function devScript(name: string | null): Script {
   switch (name) {
@@ -230,7 +264,7 @@ export function devScript(name: string | null): Script {
     case "every":
       return {
         ...everyFormat,
-        elements: [...everyFormat.elements, ...TYPED_LOWER, ...PASTED, ...CYRILLIC],
+        elements: [...everyFormat.elements, ...TYPED_LOWER, ...PASTED, ...CYRILLIC, ...MARKS],
       };
     case "sample":
       return { titlePage: { ...newTitlePage(), title: "Salt Line" }, elements: sample() };

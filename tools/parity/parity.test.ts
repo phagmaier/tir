@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { Element, ElementType, TitlePage } from "../../src/core/model.ts";
 import { pageLabel, paginate } from "../../src/core/paginate.ts";
-import { compare, report } from "./compare.ts";
+import { compare, compareLocally, report } from "./compare.ts";
 import { type PdfText, readPdfText } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
 import { type PdfOptions, writeScriptPdf } from "./write-pdf.ts";
@@ -164,6 +164,29 @@ describe("the parity tool on PDFs made from known scripts", () => {
     expect(at50.pages.every((page) => page.same)).toBe(true);
     const at54 = compare(rebuild(pdf), 54);
     expect(at54.pages.some((page) => !page.same)).toBe(true);
+  });
+
+  it("ends each page where the PDF does, starting inside a speech longer than a page", async () => {
+    // Some three pages of one speech: each page after the first starts in
+    // it, under the cue the PDF repeats above the page.
+    const speech = Array.from(
+      { length: 120 },
+      (_, i) => `The tide turns at ${i + 1} and the boat waits.`,
+    ).join(" ");
+    const elements = [
+      el("sceneHeading", "INT. LAMP ROOM - NIGHT"),
+      el("action", "Rain."),
+      el("character", "MAYA"),
+      el("dialogue", speech),
+      el("action", "She stops."),
+    ];
+    const { pages, pdf } = await pdfOf(elements);
+    expect(pages.length).toBeGreaterThanOrEqual(3);
+    const rebuilt = rebuild(pdf);
+    expect(rebuilt.elements).toEqual(elements);
+    const local = compareLocally(rebuilt);
+    expect(local).toHaveLength(pages.length - 1);
+    expect(local.filter((page) => !page.same)).toEqual([]);
   });
 });
 

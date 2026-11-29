@@ -21,15 +21,14 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
   (draft dates after clone or pull) and [7.3i2](#task-7-3i2) (shutdown
   behind an active backup) and [7.3i3](#task-7-3i3) (local Git
   configuration), [7.3i4](#task-7-3i4) (deletion warnings) and
-  [7.3i5](#task-7-3i5) (recovery workflow) are done. The editor
-  [7.3r2](#task-7-3r2), interchange [7.3r3](#task-7-3r3) and library
-  [7.3r4](#task-7-3r4) reviews are done. The script model
-  [7.3r1](#task-7-3r1), backup [7.3r5](#task-7-3r5) (7.3i6 stays
-  verification pending) and native boundary [7.3r6](#task-7-3r6) reviews
-  are ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
-  addressed where feasible, one task at a time, and
-  [focused code reviews](#focused-code-reviews) by subsystem.
-  This is not approval to defer the remaining gaps.
+  [7.3i5](#task-7-3i5) (recovery workflow) are done. The script model
+  [7.3r1](#task-7-3r1), editor [7.3r2](#task-7-3r2), interchange
+  [7.3r3](#task-7-3r3) and library [7.3r4](#task-7-3r4) reviews are done.
+  The backup [7.3r5](#task-7-3r5) (7.3i6 stays verification pending) and
+  native boundary [7.3r6](#task-7-3r6) reviews are ready. The user wants
+  the [gap follow-ups](#v1-gap-follow-ups) addressed where feasible, one
+  task at a time, and [focused code reviews](#focused-code-reviews) by
+  subsystem. This is not approval to defer the remaining gaps.
 - The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
   is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
   done, and [7.3c](#task-7-3c)'s local work is done.
@@ -1124,12 +1123,71 @@ on the deferred Final Draft checks.
 
 <a id="task-7-3r1"></a>
 
-- [ ] 7.3r1 — Review: Script model, layout, pagination and PDF
+- [x] 7.3r1 — Review: Script model, layout, pagination and PDF
   - Scope: core model and page engine, projection, PDF and parity tools.
   - After: 7.3f1, 7.3f7, 7.3g4–7.3g5.
   - Check: offset and page-boundary invariants, title page, both papers,
     overflow refusals and editor/PDF agreement. Separate that evidence
     from Final Draft parity and review test oracles for page starts.
+  - Evidence (2026-11-29): reviewed `bdcee68` (clean) with the adopted
+    method: three independent reviews (page engine; projection, sheets and
+    placement tools; PDF and parity tools), then a review of the fixes.
+    Fixed:
+    - Pagination: a scene heading ended a page when what followed moved
+      on to keep its transition or what a shot keeps, and a transition
+      started a page after dual dialogue or a split action's rest. A
+      heading now keeps all its next element needs, a shot only its start
+      ([findings](findings.md#pagination)). A run of headings or
+      transitions too long for a page keeps only the next one's start:
+      the review of the fixes found 30 headings in a row taking a page
+      each without that. A speech that fits a page is no longer split
+      mid-sentence for its transition, and a dual cue's automatic
+      (CONT'D) follows its centred name.
+    - Layout: a zero-width non-joiner, Hangul jamo and other joining
+      characters took a cell each; character counts now match
+      `Intl.Segmenter` across the Basic Multilingual Plane.
+    - Editor: a cue whose automatic (CONT'D) wrapped to its own row drew
+      no row for it, so every later line sat a row high; a later line's
+      indent drew twice when bold or Find split its first character.
+    - PDF: an accent with no letter printed with no width, a cell off the
+      grid, and seven single characters neither font holds printed as
+      their NFC twins (Ω for the ohm sign); both now stop the export.
+    - Parity tool: a page starting inside a split speech was paginated
+      without its cue; left-out pages were counted twice in the report.
+  - Test oracles: page starts in the `layout`, `paginate`, `script-map`
+    and `projection` tests are worked by hand from the findings' widths
+    and rules, on short pages and at 54 rows. The layout-cache and
+    long-script `script-map` tests compare with a fresh run or a scan of
+    the same pages: agreement, not correctness. `pdf` tests read back
+    hand-computed points with pdf.js, except "prints every line of the
+    engine's pages", which takes them from `paginate`. The parity round
+    trip takes its page starts from Tir's engine, so it tests the PDF
+    reader. Each new test failed against `bdcee68` or a mutation of its
+    fix.
+  - Editor/PDF agreement, Tir only: in isolated development WebKitGTK,
+    `editor-placement` found no misses on `every` (5 pages, 91 lines, 536
+    characters beyond ASCII, 4 printed marks) at 75%, 90% in focus mode
+    and 100% on Night and white paper, or on `feature` at 100% (121
+    pages, 5,040 lines, 83 marks). At 125% two dual cues at half-pixel
+    places read 1 px left. Without the new CSS, 47 lines sat a row high;
+    with the old indent span, "étienne waits.)" sat a cell right. An
+    inspector snapshot showed the accent over its letter. In the PDF of
+    `every`, read back with pdf.js, the wrapped (CONT'D)s, the dual cue
+    and the accented line sat at the engine's points. The display was
+    asleep at first; the user agreed to wake it, and the session's lock
+    screen ruled out window screenshots.
+  - Final Draft parity: not tested ([7.3a](#task-7-3a), [7.3c](#task-7-3c)
+    deferred). `mise run parity` still gives 582 of 605 reseeded page
+    ends and 270 of 722 starts, page for page as at `bdcee68`; a
+    diagnostic only.
+  - Verification: `mise run check` passed (Biome, both TypeScript checks,
+    874 Vitest tests, rustfmt, clippy, 137 Rust tests, 1 ignored).
+    Paginating the 120-page feature script took 5.7 ms median (5.6 ms at
+    `bdcee68`); 2,000 headings in a row took 9.5 ms.
+  - Not changed: see the pagination edge cases under
+    [Known gaps](#known-gaps). The reviews found the title page's
+    placement, both papers' metrics and the overflow refusals at their
+    limits sound.
 
 <a id="task-7-3r2"></a>
 
@@ -1317,3 +1375,11 @@ reason and the user's decision. This is not a list of completed work.
 - **In-app browsing and restoration of backup history remain outside V1.**
   [7.3i5](#task-7-3i5) covers a verified recovery procedure without
   changing the [V1 scope](brief.md#not-in-v1).
+- **Pagination edge cases left by [7.3r1](#task-7-3r1).** A heading can
+  still end a page before an element taller than a page with no sentence
+  end; spaces before a word longer than a line give an empty first line;
+  a repeated cue of three or more lines reaches the page number's row;
+  and a dual left cue of 16 to 19 letters with an automatic (CONT'D) can
+  meet a right cue of 26 or more on their row. The editor and PDF agree
+  on each, and no screenplay is likely to hold them. No V1 exception was
+  approved.
