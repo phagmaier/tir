@@ -40,8 +40,8 @@ export function icon(name: Icon, size: number): string {
 export interface StatusIndicator {
   /** The indicator, a button when it opens the panel. */
   readonly element: HTMLElement;
-  /** The saved state changed; `problem` is why the last save failed. */
-  saved(state: SaveState, problem: string | null): void;
+  /** A newly opened script updates the indicator before its first frame. */
+  saved(state: SaveState, problem: string | null, immediate?: boolean): void;
   /** Backup's status changed. */
   backup(status: BackupStatus): void;
 }
@@ -115,9 +115,10 @@ export function statusIndicator(
   };
   return {
     element: dom,
-    saved(next, problem) {
+    saved(next, problem, immediate) {
       state = { ...state, saved: next, problem };
-      later();
+      if (immediate) show();
+      else later();
     },
     backup(status) {
       state = { ...state, backup: status };

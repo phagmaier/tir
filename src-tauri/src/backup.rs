@@ -14,6 +14,7 @@ use crate::git::{self, Coverage, Git, Pushed, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::library;
 use serde::Serialize;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -90,6 +91,10 @@ pub struct Status {
     pub problem: Option<String>,
     /// This destination last passed a privacy check.
     pub private: bool,
+    /// While paused, the drafts GitHub changed that this machine lacks, as
+    /// `folder/drafts/file.tir`: the page warns before the one on screen
+    /// is edited.
+    pub incoming: Vec<String>,
 }
 
 /// What came of connecting a repository, for the connect dialog.
@@ -119,6 +124,10 @@ pub struct Setup {
     pub git: Git,
     /// The library's folder, or why there is none.
     pub root: Result<PathBuf, String>,
+    /// The folder Tir locked at launch as the library (`instance.rs`):
+    /// backup records, pushes and connects nothing in another put at `root`
+    /// while Tir runs.
+    pub held: Option<library::Folder>,
     /// The library's command lock (`Library::busy`): a commit waits for a
     /// change under way, and a change for the commit.
     pub busy: Arc<Mutex<()>>,
@@ -147,6 +156,7 @@ pub struct Backup {
     status: Arc<Mutex<Status>>,
     git: Git,
     root: Result<PathBuf, String>,
+    held: Option<library::Folder>,
     busy: Arc<Mutex<()>>,
     anonymous: Arc<Anonymous>,
     /// One connect at a time: two checked side by side would each connect
@@ -164,7 +174,12 @@ impl Backup {
     ) -> Self {
         let (events, received) = mpsc::channel();
         let status = Arc::new(Mutex::new(Status::default()));
-        let (git, root, busy) = (setup.git.clone(), setup.root.clone(), setup.busy.clone());
+        let (git, root, held, busy) = (
+            setup.git.clone(),
+            setup.root.clone(),
+            setup.held,
+            setup.busy.clone(),
+        );
         let anonymous = Arc::new(anonymous);
         let worker = Worker {
             setup,
@@ -184,6 +199,7 @@ impl Backup {
             status,
             git,
             root,
+            held,
             busy,
             anonymous,
             connecting: Mutex::default(),
@@ -228,10 +244,10 @@ impl Backup {
         if !named(folder) || !draft.is_none_or(named) {
             return Coverage::Unknown;
         }
-        let Ok(root) = &self.root else {
+        let Ok(root) = here(&self.root, self.held) else {
             return Coverage::Unknown;
         };
-        let Ok(Repository::Branch(branch)) = usable(&self.git, root) else {
+        let Ok(Repository::Branch(branch)) = usable(&self.git, &root) else {
             return Coverage::Unknown;
         };
         let path = match draft {
@@ -239,7 +255,7 @@ impl Backup {
             None => format!("{folder}/"),
         };
         self.git
-            .coverage(root, &branch, &path)
+            .coverage(&root, &branch, &path)
             .unwrap_or(Coverage::Unknown)
     }
 
@@ -252,13 +268,9 @@ impl Backup {
         let Some(address) = github::parse(pasted) else {
             return Checked::NotGitHub;
         };
-        let root = match &self.root {
-            Ok(root) => root.clone(),
-            Err(problem) => {
-                return Checked::Problem {
-                    reason: problem.clone(),
-                };
-            }
+        let root = match here(&self.root, self.held) {
+            Ok(root) => root,
+            Err(problem) => return Checked::Problem { reason: problem },
         };
         {
             let _library = lock(&self.busy);
@@ -409,28 +421,22 @@ impl Worker {
         lock(&self.status).clone()
     }
 
-    /// The library's folder, when there is a library.
-    fn root(&self) -> Option<PathBuf> {
-        self.setup
-            .root
-            .as_ref()
-            .ok()
-            .filter(|root| root.is_dir())
-            .cloned()
+    /// The library's folder, while its path still reaches the folder Tir
+    /// holds (`here`), or why not.
+    fn library(&self) -> Result<PathBuf, String> {
+        here(&self.setup.root, self.setup.held)
     }
 
     /// At launch: whether the library holds changes to record, made while
     /// Tir was closed or left by one that stopped, and whether Tir can; and
     /// a first check with GitHub, which pushes what waits.
     fn look(&mut self) {
-        let root = match &self.setup.root {
-            Ok(root) if root.is_dir() => root.clone(),
-            // No library yet: its first project or word is a change.
+        let root = match self.library() {
+            Ok(root) if !untouched(&root) => root,
+            // Nothing in the library yet: its first project or word is a
+            // change.
             Ok(_) => return,
-            Err(problem) => {
-                let problem = problem.clone();
-                return self.update(|status| status.problem = Some(problem));
-            }
+            Err(problem) => return self.update(|status| status.problem = Some(problem)),
         };
         let looked = match self.repository(&root) {
             // Making the repository is the first change to record.
@@ -476,10 +482,11 @@ impl Worker {
         let busy = self.setup.busy.clone();
         let recorded = {
             let _library = lock(&busy);
-            if !root.is_dir() {
-                return false;
+            match self.setup.held.map(|held| library::still_held(&root, held)) {
+                Some(Err(error)) => Err(error.to_string()),
+                _ if untouched(&root) => return false,
+                _ => self.commit(&root),
             }
-            self.commit(&root)
         };
         if recorded.is_err() {
             // Whatever stopped it, such as a lock a git of the writer's
@@ -521,9 +528,10 @@ impl Worker {
     /// Pushes to `url` from now on, a repository only a login can read, and
     /// asks it afresh: a pause or failure was the old one's.
     fn connect(&mut self, url: &str) -> Result<(), String> {
-        let root = self
-            .root()
-            .ok_or_else(|| "The library is not there.".to_string())?;
+        let root = self.library()?;
+        if !root.is_dir() {
+            return Err("The library is not there.".into());
+        }
         {
             let _library = lock(&self.setup.busy);
             self.setup
@@ -548,8 +556,10 @@ impl Worker {
         if paused && !resuming {
             return;
         }
-        let Some(root) = self.root() else {
-            return;
+        let root = match self.library() {
+            Ok(root) if root.is_dir() => root,
+            Ok(_) => return,
+            Err(problem) => return self.update(|status| status.problem = Some(problem)),
         };
         let branch = match self.repository(&root) {
             Ok(Repository::Branch(branch)) => branch,
@@ -629,9 +639,16 @@ impl Worker {
             Ok(Pushed::Behind) => {
                 self.failures = 0;
                 self.next = None;
+                let incoming = match self.repository(root) {
+                    Ok(Repository::Branch(branch)) => {
+                        self.setup.git.incoming(root, &branch).unwrap_or_default()
+                    }
+                    _ => Vec::new(),
+                };
                 self.update(|status| {
                     status.state = State::Paused;
                     status.reason = None;
+                    status.incoming = incoming;
                 });
             }
             Err(error) => {
@@ -691,6 +708,10 @@ impl Worker {
             let mut status = lock(&self.status);
             let was = status.clone();
             change(&mut status);
+            // Only a pause has drafts waiting to come in.
+            if status.state != State::Paused {
+                status.incoming.clear();
+            }
             if *status == was {
                 return;
             }
@@ -708,6 +729,16 @@ fn remaining(deadline: Instant) -> Result<Duration, git::Error> {
     deadline
         .checked_duration_since(Instant::now())
         .ok_or(git::Error::TimedOut)
+}
+
+/// The library's folder `root`, while its path still reaches `held`, the
+/// folder Tir locked at launch (`library::still_held`), or why not.
+fn here(root: &Result<PathBuf, String>, held: Option<library::Folder>) -> Result<PathBuf, String> {
+    let root = root.clone()?;
+    if let Some(held) = held {
+        library::still_held(&root, held).map_err(|error| error.to_string())?;
+    }
+    Ok(root)
 }
 
 /// What the library is to git, or why Tir cannot record its changes.
@@ -730,6 +761,23 @@ fn usable(git: &Git, root: &Path) -> Result<Repository, String> {
         Ok(repository) => Ok(repository),
         Err(error) => Err(unreadable(&error)),
     }
+}
+
+/// Whether the library holds nothing yet, or is not there: Tir makes its
+/// folder at launch to lock it (`instance.rs`) but makes it a repository
+/// only with its first project or word, so a backup can still be cloned
+/// into it. Hidden entries, such as a project's making left part way, do
+/// not count; a repository does.
+fn untouched(root: &Path) -> bool {
+    let Ok(mut entries) = fs::read_dir(root) else {
+        return !root.is_dir();
+    };
+    entries.all(|entry| {
+        entry.is_ok_and(|entry| {
+            let name = entry.file_name();
+            name != ".git" && name.as_encoded_bytes().starts_with(b".")
+        })
+    })
 }
 
 /// Whether the library holds nothing but Tir's projects and files, or why
@@ -1059,6 +1107,7 @@ mod tests {
             Setup {
                 git,
                 root: Ok(root.clone()),
+                held: None,
                 busy: Arc::default(),
                 timing,
             },
@@ -1186,6 +1235,34 @@ mod tests {
         let problem = backup.status().problem.unwrap();
         assert!(problem.starts_with("Tir backs up only a library of its own, and “taxes.ods”"));
         assert_eq!(lock(&heard).len(), 1);
+    }
+
+    #[test]
+    fn makes_no_repository_of_a_library_with_nothing_in_it_yet() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        // Made at launch so it can be locked, and left with a hidden folder
+        // by a project whose making stopped part way.
+        let root = dir.0.join("Screenplays");
+        fs::create_dir_all(root.join(".creating.7-0.tmp")).unwrap();
+        let (_, backup, heard) = start(&dir, git.clone(), timing(Duration::from_millis(50)));
+        backup.changed();
+        thread::sleep(Duration::from_millis(300));
+        backup.now();
+        backup.finish(|| {});
+        // No repository and no `.gitignore`: nothing was added.
+        let names: Vec<_> = fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, [".creating.7-0.tmp"]);
+        assert_eq!(backup.status(), Status::default());
+        assert!(lock(&heard).is_empty());
+        // Its first project is the first change to record.
+        library_in(&dir.0);
+        let (_, backup, _) = start(&dir, git.clone(), TIMING);
+        backup.finish(|| {});
+        assert_eq!(subjects(&git, &root), ["Back up Salt Line"]);
     }
 
     #[test]
@@ -1318,6 +1395,7 @@ mod tests {
             Setup {
                 git: sandboxed(&dir),
                 root: Err("Tir could not find the home folder, where the library is.".into()),
+                held: None,
                 busy: Arc::default(),
                 timing: TIMING,
             },
@@ -1341,6 +1419,7 @@ mod tests {
             Setup {
                 git: git.clone(),
                 root: Ok(root.clone()),
+                held: None,
                 busy: busy.clone(),
                 timing: TIMING,
             },
@@ -1355,6 +1434,48 @@ mod tests {
         drop(command);
         closing.join().unwrap();
         assert_eq!(subjects(&git, &root).len(), 2);
+    }
+
+    #[test]
+    fn records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library() {
+        let dir = TempDir::new();
+        let (git, root, bare) = connected(&dir);
+        let held = library::Folder::of(&fs::metadata(&root).unwrap());
+        let backup = Backup::start(
+            Setup {
+                git: git.clone(),
+                root: Ok(root.clone()),
+                held: Some(held),
+                busy: Arc::default(),
+                timing: TIMING,
+            },
+            anonymous(&dir),
+            |_| {},
+        );
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        // The library moved aside while Tir runs, and another put in its place.
+        fs::rename(&root, dir.0.join("Screenplays.old")).unwrap();
+        library_in(&dir.0);
+        edit(&root, "{\"elsewhere\":1}\n");
+        backup.changed();
+        let status = backup.now().unwrap();
+        assert!(
+            status
+                .problem
+                .as_deref()
+                .is_some_and(|problem| problem.contains("is not the one Tir opened")),
+            "{status:?}"
+        );
+        assert_eq!(
+            backup.connect(BACKUP_URL),
+            Checked::Problem {
+                reason: status.problem.unwrap()
+            }
+        );
+        backup.finish(|| {});
+        // Neither a repository made there nor anything more sent.
+        assert!(!root.join(".git").exists());
+        assert_eq!(on_github(&dir, &bare), 1);
     }
 
     #[test]
@@ -1516,6 +1637,7 @@ mod tests {
         });
         wait_until("the status", || backup.status().state == State::BackedUp);
         assert_eq!(backup.status().waiting, 0);
+        assert!(backup.status().incoming.is_empty());
         backup.finish(|| {});
     }
 
@@ -1525,8 +1647,22 @@ mod tests {
         let (git, root, bare) = connected(&dir);
         git.push(&root, BRANCH, NETWORK).unwrap();
         push_from_the_laptop(&dir, &bare);
+        // The laptop changed the draft too.
+        let laptop = dir.0.join("laptop");
+        fs::write(
+            laptop.join("Salt Line/drafts/First Draft.tir"),
+            "{\"laptop\":1}\n",
+        )
+        .unwrap();
+        elsewhere(&dir, &laptop, &["commit", "-qam", "Draft on the laptop"]);
+        elsewhere(&dir, &laptop, &["push", "-q", REMOTE, BRANCH]);
         let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
         wait_until("the pause", || backup.status().state == State::Paused);
+        // What a pull would bring in: the draft, which the page warns of.
+        assert_eq!(
+            backup.status().incoming,
+            ["Salt Line/drafts/First Draft.tir"]
+        );
         assert_eq!(subjects(&git, &root).len(), 1);
         assert!(!root.join("dictionary.txt").exists());
         // Resuming before the library is brought up to date changes nothing.
@@ -1538,7 +1674,7 @@ mod tests {
         assert!(status.reason.is_some());
         fs::rename(away, &bare).unwrap();
         assert_eq!(backup.status().state, State::Paused);
-        assert_eq!(on_github(&dir, &bare), 2);
+        assert_eq!(on_github(&dir, &bare), 3);
         backup.finish(|| {});
     }
 

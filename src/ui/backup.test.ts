@@ -6,6 +6,7 @@ import {
   deletionNote,
   indicator,
   NOT_CONNECTED,
+  newerOnGitHub,
   panel,
   repository,
 } from "./backup.ts";
@@ -214,5 +215,29 @@ describe("the warning before deleting", () => {
     );
     expect(deletionNote("older")).toContain("couldn’t confirm that it holds this version");
     expect(deletionNote("unknown")).toContain("couldn’t verify the backup");
+  });
+});
+
+describe("the warning of a newer draft on GitHub", () => {
+  const paused: BackupStatus = {
+    ...backedUp,
+    state: "paused",
+    incoming: ["Salt Line/drafts/First Draft.tir", "Tide Line/drafts/Rewrite.tir"],
+  };
+
+  it("names the draft on screen when a pull would bring in its changes", () => {
+    const warning = newerOnGitHub(paused, "Salt Line", "First Draft.tir", "First Draft");
+    expect(warning?.title).toBe("GitHub has a newer “First Draft”");
+    expect(warning?.message).toContain(
+      "If you edit it here, the two versions will have to be merged later.",
+    );
+  });
+
+  it("stays quiet for another draft, or once nothing waits to come in", () => {
+    expect(newerOnGitHub(paused, "Salt Line", "Rewrite.tir", "Rewrite")).toBeNull();
+    // The same file name in another project is another draft.
+    expect(newerOnGitHub(paused, "Tide Line", "First Draft.tir", "First Draft")).toBeNull();
+    const resumed: BackupStatus = { ...paused, state: "backedUp" };
+    expect(newerOnGitHub(resumed, "Salt Line", "First Draft.tir", "First Draft")).toBeNull();
   });
 });

@@ -292,6 +292,16 @@ screenplay convention, shows no number.
   *(Agent-selected, task 7.3b: a project whose name another shares shows
   its folder, which no two share, in its row, its Delete confirmation and
   Import's list of projects.)*
+  *(Agent-selected, task 7.3h4: Delete removes a folder Tir cannot read
+  only when its project file says it is Tir's, or it holds a draft and
+  nothing Tir does not make in a project. Otherwise Tir refuses and
+  names what it found, so the writer can move that out of a damaged
+  project and delete it again; a folder of another program stays
+  untouched.)*
+  *(Agent-selected, task 7.3h6: Delete refuses a project whose folder
+  changed after the list was shown, as a `git pull` changes it, and says
+  to look at it again in the list; deleting the draft on screen refuses
+  one that changed on disk since Tir opened it.)*
 - **Import…** uses the system's Open dialog. A Fountain file that is not
   UTF-8 text is refused, not guessed at.
 - **Import** reads a Fountain or FDX file into either a new project (the
@@ -556,17 +566,21 @@ The same applies to Final Draft opening Tir's `.fdx` export.
   request to close, five or more seconds after the first, closes Tir even
   if it has not saved, so a Tir that stops answering can still be closed
   *(the user's choice, 2026-11-27)*.
-- **One Tir at a time per settings directory.** A second launch with the
-  same settings shows "Tir is already open" and no second window, so it
-  cannot save over another instance's work. An isolated trial with its
-  own settings and library can run beside it *(agent-selected, task 2.7)*.
+- **One Tir at a time per settings directory and per library.** A second
+  launch with the same settings shows "Tir is already open" and no second
+  window, so it cannot save over another instance's work. One with other
+  settings naming a library another Tir has open shows "The library is
+  already open" and no window. An isolated trial with its own settings
+  and library can run beside it *(agent-selected, tasks 2.7 and 7.3h5)*.
 - **One private GitHub repository** holds the whole library. Tir runs the
   system `git` with the user's existing GitHub login and stores no tokens.
   The user gives Tir the repository URL once. *(agent-selected, task 6.1:
   the repository records only Tir's own files, the projects' files,
   drafts and Fountain copies and the dictionary, so nothing else put in
   the library reaches GitHub; and Tir makes a library a repository only
-  when it holds nothing but those.)*
+  when it holds nothing but those. Task 7.3h5: and, unless the user
+  connects a repository, only once it holds one of them, so a backup can
+  be cloned into the empty library Tir makes at launch.)*
 - After a few minutes without changes *(agent-selected: three)*, and when
   the app closes, Tir commits the changes and pushes them. A **Back up
   now** command does the same on demand.
@@ -585,7 +599,12 @@ The same applies to Final Draft opening Tir's `.fdx` export.
   lacks, such as a README GitHub made.)*
 - If a background check finds GitHub has changes this machine lacks, Tir
   pauses backup and tells the user. Tir still commits locally and never
-  merges. The startup check may finish after writing starts.
+  merges. The startup check may finish after writing starts. When the
+  changes include the draft on screen, a message box names it as soon as
+  the check finishes, or when such a draft is opened, once a session for
+  each draft: editing it here would mean merging the two versions later,
+  so bring the changes in first *(the user's choice, 2026-11-28)*.
+  Offline, no check runs and writing goes on.
 - **The other machine's work arrives with Tir closed** *(the user's
   choice, 2026-11-27)*: close Tir, run the backup panel's `git pull`
   command in the actual library, then reopen Tir. A save refuses a draft
@@ -596,6 +615,12 @@ The same applies to Final Draft opening Tir's `.fdx` export.
   draft menu, close without saving, reopen, and Import… the file as a new
   draft. Task 7.3g2 chose Final Draft's format, which keeps all of the
   draft, over Fountain.)*
+  *(Agent-selected, task 7.3h6: a save, a change to a project and adding
+  a word are refused, not written over, when the file changes on disk in
+  the moment Tir replaces it; and when the library folder is moved,
+  replaced or deleted while Tir is open, Tir reads and writes nothing
+  there, backup included, and a save says so with the same advice, until
+  Tir is opened again.)*
 
 ## Stack
 

@@ -43,8 +43,8 @@ const KEEP_WHAT_IS_ON_SCREEN =
   "Saving again cannot fix this. To keep what is on screen, first choose Export Final Draft… in the draft menu. Then close Tir without saving and open it again to see the draft as it is now; Import… on the Projects screen can add the exported script to the project as a new draft.";
 
 /**
- * Saved: the draft holds what is on screen. Saving: it does not yet, and a
- * save waits for a pause or is under way. Failed: the last save failed.
+ * Saved: the draft and its Fountain copy hold what is on screen. Saving:
+ * a save or copy check waits or is under way. Failed: the last attempt failed.
  */
 export type SaveState = "saved" | "saving" | "failed";
 
@@ -58,16 +58,16 @@ export interface Place {
 export interface SaveSide {
   /** The texts a save writes for `script`. */
   texts(script: Script): Promise<DraftTexts>;
-  /** Writes `texts` to the draft at `place`; rejects with `DraftChanged` when the draft changed on disk. */
-  write(place: Place, texts: DraftTexts): Promise<void>;
+  /** Writes both texts, or checks and repairs only the copy of the draft just opened. */
+  write(place: Place, texts: DraftTexts, copyOnly: boolean): Promise<void>;
   /** Makes a project holding `texts`, for a script not in the library yet; its draft's place. */
   create(script: Script, texts: DraftTexts): Promise<Place>;
 }
 
 /** What the rest of the window hears from saving. */
 export interface SaveListener {
-  /** The saved state changed; `problem` is why the last save failed. */
-  state(state: SaveState, problem: string | null): void;
+  /** The saved state changed, immediately when replacing the script on screen. */
+  state(state: SaveState, problem: string | null, immediate?: boolean): void;
   /**
    * A save no caller waited for failed, the first since one succeeded: the
    * writer should hear `message`, why and what comes next, once.
@@ -87,6 +87,8 @@ export class Saver {
   private doc!: Node;
   /** The document as the draft holds it. */
   private saved!: Node;
+  /** The exact script read from the draft, until its copy is checked or a full save starts. */
+  private copyFrom: Script | null = null;
   /** Counts the scripts shown, so a save finishing for one shown before changes nothing. */
   private shown = 0;
   private state: SaveState = "saved";
@@ -123,10 +125,16 @@ export class Saver {
 
   /**
    * The script on screen is now `doc` with `titlePage`, as the draft at
-   * `place` holds it, or not in the library when `place` is null. Wait for
-   * `settle` first: a save under way is for the script shown before.
+   * `place` holds it, or not in the library when `place` is null. Pass
+   * `checkCopyOf` to check or repair the copy of a draft just opened,
+   * without rewriting its draft file. Settle any previous save first.
    */
-  show(place: Place | null, titlePage: TitlePage, doc: Node): void {
+  show(
+    place: Place | null,
+    titlePage: TitlePage,
+    doc: Node,
+    checkCopyOf: Script | null = null,
+  ): void {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.unsavedSince = null;
@@ -136,8 +144,10 @@ export class Saver {
     this.doc = this.saved = doc;
     this.problem = null;
     this.told = false;
-    this.state = "saved";
-    this.listener.state("saved", null);
+    this.copyFrom = place ? checkCopyOf : null;
+    this.state = this.copyFrom ? "saving" : "saved";
+    this.listener.state(this.state, null, true);
+    if (this.copyFrom) void this.save(true);
   }
 
   /**
@@ -229,12 +239,16 @@ export class Saver {
     const shown = this.shown;
     const doc = this.doc;
     const place = this.place;
-    const script = this.snapshot();
+    const copyFrom = this.copyFrom && this.matchesSavedSnapshot() ? this.copyFrom : null;
+    // Once a full save starts, even a failed one may publish a different
+    // draft. Only a full save can then restore the pair.
+    this.copyFrom = copyFrom;
+    const script = copyFrom ?? this.snapshot();
     this.unsavedSince = null;
     try {
       const texts = await this.side.texts(script);
       if (place) {
-        await this.side.write(place, texts);
+        await this.side.write(place, texts, copyFrom !== null);
       } else {
         const made = await this.side.create(script, texts);
         if (shown !== this.shown) return true;
@@ -242,6 +256,7 @@ export class Saver {
         this.listener.placed(made);
       }
       if (shown !== this.shown) return true;
+      this.copyFrom = null;
       this.saved = doc;
       this.savedTitlePage = script.titlePage;
       this.problem = null;
@@ -252,7 +267,10 @@ export class Saver {
       if (shown !== this.shown) return false;
       const why = error instanceof Error ? error.message : String(error);
       // The Rust side's messages for system errors end without a full stop.
-      const problem = /[.!?]$/.test(why) ? why : `${why}.`;
+      const detail = /[.!?]$/.test(why) ? why : `${why}.`;
+      const problem = copyFrom
+        ? `Tir could not check or repair the Fountain copy. ${detail}`
+        : detail;
       const changed = error instanceof DraftChanged;
       this.problem = changed ? `${problem} ${KEEP_WHAT_IS_ON_SCREEN}` : problem;
       this.setState("failed");
@@ -275,8 +293,11 @@ export class Saver {
    * until a save succeeds.
    */
   private isSaved(): boolean {
+    return this.copyFrom === null && this.problem === null && this.matchesSavedSnapshot();
+  }
+
+  private matchesSavedSnapshot(): boolean {
     return (
-      this.problem === null &&
       sameTitlePage(this.titlePage, this.savedTitlePage) &&
       (this.doc === this.saved || this.doc.eq(this.saved))
     );

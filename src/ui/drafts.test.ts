@@ -40,12 +40,13 @@ function desk(projectName = "Salt Line") {
       text: writeProject(info),
       files: [...files.keys()],
       edited: {},
+      version: "",
     };
     return shelf;
   }
   const project = publish(newProject(projectName, "First Draft"));
   const doc = (script: Script) => scriptState(script.elements).doc;
-  const fail = { save: false };
+  const fail = { save: false, rename: false };
   const saver = new Saver(
     {
       texts: async (script) => draftTexts(script),
@@ -91,10 +92,27 @@ function desk(projectName = "Salt Line") {
       pdfs.push({ name, script, options });
     },
     rename: async (from, file, name) => {
-      const renamed = withDraftRenamed(from.info, file, name, [...files.keys()]);
-      files.set(renamed.file, files.get(file) ?? "");
+      const renamed = withDraftRenamed(from.info, file, fail.rename ? "Tir rename" : name, [
+        ...files.keys(),
+      ]);
+      const text = files.get(file);
+      const old = from.info.drafts.find((draft) => draft.file === file);
+      if (text === undefined || !old) throw new Error(`Missing draft: ${file}`);
       files.delete(file);
-      return { project: publish(renamed.project), file: renamed.file };
+      files.set(renamed.file, text);
+      const info = fail.rename
+        ? {
+            ...renamed.project,
+            drafts: renamed.project.drafts.map((draft) =>
+              draft.file === renamed.file ? { ...draft, name: old.name } : draft,
+            ),
+          }
+        : renamed.project;
+      return {
+        project: publish(info),
+        file: renamed.file,
+        warning: fail.rename ? "The rename was interrupted." : null,
+      };
     },
     remove: async (from, file) => {
       const info = withoutDraft(from.info, file);
@@ -292,6 +310,27 @@ describe("draft actions", () => {
       script: { titlePage, elements: scene("INT. BOATHOUSE - DAWN") },
     });
     expect(contents(files, FIRST)).toEqual({ ok: true, script: original });
+  });
+
+  it("continues saving to the published draft after an interrupted rename", async () => {
+    const { act, edit, fail, files, reopen, saver } = desk();
+    fail.rename = true;
+    expect(await act({ kind: "rename", name: "first draft" })).toMatchObject({
+      moved: { file: "Tir rename.tir" },
+      warning: "The rename was interrupted.",
+    });
+    edit("INT. BOATHOUSE - DAWN");
+    expect(await saver.settle()).toBe(true);
+    expect((await reopen()).opening).toMatchObject({
+      place: { file: "Tir rename.tir" },
+      script: { elements: scene("INT. BOATHOUSE - DAWN") },
+    });
+    fail.rename = false;
+    await act({ kind: "rename", name: "first draft" });
+    expect([...files.keys()]).toEqual(["first draft.tir"]);
+    expect(contents(files, "first draft.tir")).toMatchObject({
+      script: { elements: scene("INT. BOATHOUSE - DAWN") },
+    });
   });
 
   it("deletes only the draft on screen, then shows the one before it, and never the last", async () => {

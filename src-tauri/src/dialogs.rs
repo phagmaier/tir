@@ -2,6 +2,7 @@
 //! chosen paths: import reads a source and export publishes a new file.
 
 use crate::files;
+use crate::instance::Refused;
 use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use std::ffi::OsStr;
@@ -234,26 +235,54 @@ fn show_failure(window: &WebviewWindow, title: String, message: String) {
         .blocking_show();
 }
 
-/// Tells the writer that Tir is already open, then exits: a second Tir
-/// could save over the first one's work (`instance.rs`).
-pub fn already_open(app: &AppHandle) {
+/// Says why Tir will not start, `refused`, then exits; `place` is where the
+/// library is, as the writer would type it.
+pub fn refuse_start(app: &AppHandle, refused: Refused, place: &str) {
+    match refused {
+        // Another Tir could save over what this one wrote (`instance.rs`).
+        Refused::SettingsOpen => tell_and_exit(
+            app,
+            "Tir is already open",
+            "Switch to its window. A second Tir would show the same drafts, and either could \
+             save over what was written in the other."
+                .into(),
+        ),
+        Refused::LibraryOpen => tell_and_exit(
+            app,
+            "The library is already open",
+            format!(
+                "Another Tir is using the library at {place}. Switch to it, or close it first: \
+                 two Tirs on one library could each save over what was written in the other."
+            ),
+        ),
+        Refused::Settings(error) => cannot_start(
+            app,
+            "Tir could not check whether it is already open.",
+            &error,
+        ),
+        Refused::Library(error) => cannot_start(
+            app,
+            &format!("Tir could not open the library at {place}."),
+            &error,
+        ),
+    }
+}
+
+fn tell_and_exit(app: &AppHandle, title: &str, message: String) {
     let exit = app.clone();
     app.dialog()
-        .message(
-            "Switch to its window. A second Tir would show the same drafts, \
-             and either could save over what was written in the other.",
-        )
-        .title("Tir is already open")
+        .message(message)
+        .title(title)
         .kind(MessageDialogKind::Info)
         .show(move |_| exit.exit(0));
 }
 
-/// The instance lock could not be acquired or checked. Do not open Tir.
-pub(crate) fn cannot_lock(app: &AppHandle, error: &str) {
+/// What Tir could not do, `what`, and why, `error`: Tir opens nothing.
+fn cannot_start(app: &AppHandle, what: &str, error: &io::Error) {
     let exit = app.clone();
     app.dialog()
         .message(format!(
-            "Tir could not check whether it is already open. Your drafts were not opened or saved.\n\n{error}"
+            "{what} Your drafts were not opened or saved.\n\n{error}"
         ))
         .title("Tir could not start")
         .kind(MessageDialogKind::Error)

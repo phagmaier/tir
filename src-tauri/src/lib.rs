@@ -179,30 +179,39 @@ pub fn run() {
         .manage(closing::Closing::default())
         .setup(|app| {
             app.manage(find_library(app.handle()));
-            // The window (`create: false` in tauri.conf.json) is made only
-            // after claiming the settings directory lock.
-            match settings_dir(app.handle())
-                .and_then(|dir| instance::claim(&dir).map_err(|error| error.to_string()))
-            {
-                Ok(Some(instance)) => {
-                    app.manage(instance);
-                }
-                Ok(None) => {
-                    dialogs::already_open(app.handle());
-                    return Ok(());
-                }
-                Err(error) => {
-                    dialogs::cannot_lock(app.handle(), &error);
-                    return Ok(());
-                }
-            }
-            // Keep the instance lock through the final backup.
             let library = app.state::<library::Library>();
+            // The window (`create: false` in tauri.conf.json) is made only
+            // after claiming the settings directory and the library.
+            let claimed = match settings_dir(app.handle()) {
+                Ok(dir) => instance::claim(&dir, library.root().ok()),
+                Err(error) => Err(instance::Refused::Settings(std::io::Error::other(error))),
+            };
+            let held = match claimed {
+                Ok(instance) => {
+                    let held = instance.library();
+                    if let Some(folder) = held {
+                        library.hold(folder);
+                    }
+                    app.manage(instance);
+                    held
+                }
+                Err(refused) => {
+                    let home = app.path().home_dir().ok();
+                    let place = library
+                        .root()
+                        .map(|root| library::shown(root, home.as_deref()))
+                        .unwrap_or_default();
+                    dialogs::refuse_start(app.handle(), refused, &place);
+                    return Ok(());
+                }
+            };
+            // Keep the instance's locks through the final backup.
             let emitter = app.handle().clone();
             let backup = backup::Backup::start(
                 backup::Setup {
                     git: find_git(),
                     root: library.root().map(Path::to_path_buf).map_err(str::to_owned),
+                    held,
                     busy: library.busy(),
                     timing: backup::TIMING,
                 },
@@ -264,8 +273,8 @@ pub fn run() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             // A save or change under way when the window went finishes
-            // first; hold the instance lock through the final push so the
-            // next Tir cannot race this one's update of the tracking ref.
+            // first; hold the instance's locks through the final push so
+            // the next Tir cannot race this one's update of the tracking ref.
             app.state::<library::Library>().finish_commands();
             let release = || {
                 if let Some(instance) = app.try_state::<instance::Instance>() {

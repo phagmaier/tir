@@ -8,9 +8,11 @@
 //! commands, which run unattended. A missing git, a failure and a command
 //! stopped for taking too long each come back as an `Error`.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::{self, Read};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -301,29 +303,59 @@ impl Git {
             .map(|status| !status.is_empty())
     }
 
-    /// Records every change in the work tree as one commit, its message
-    /// naming what changed; the message, or `None` when nothing changed.
-    pub fn commit(&self, root: &Path) -> Result<Option<String>, Error> {
+    /// Validates candidates before changing the index. Git with ignorecase
+    /// disabled lists a new spelling but still sees the old path on disk.
+    /// Drop only stale index entries, never a distinct hard-linked file.
+    fn stage(&self, root: &Path) -> Result<(), Error> {
+        const EXACT_CASE: &str = "core.ignorecase=false";
         let candidates = self.run(
             root,
             &[
+                "-c",
+                EXACT_CASE,
                 "ls-files",
+                "-t",
                 "-z",
                 "--cached",
                 "--others",
                 "--exclude-standard",
             ],
         )?;
-        for path in paths(&candidates) {
-            let path = library_path(path)?;
-            match fs::symlink_metadata(root.join(path)) {
-                Ok(metadata) if !metadata.is_file() => return Err(not_a_library_file(path)),
-                Ok(_) => {}
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(Error::Io(error.to_string())),
+        let mut added = HashSet::new();
+        for path in paths(&candidates).filter_map(|record| record.strip_prefix(b"? ")) {
+            if let Some(identity) = library_file_identity(root, library_path(path)?)? {
+                added.insert(identity);
             }
         }
-        self.run(root, &["add", "--all"])?;
+        let mut stale = Vec::new();
+        let mut spellings = HashMap::new();
+        for record in paths(&candidates).filter(|record| !record.starts_with(b"? ")) {
+            let Some(path) = record.get(2..) else {
+                return Err(Error::Io("Git did not return a tagged file name.".into()));
+            };
+            let path = library_path(path)?;
+            if let Some(identity) = library_file_identity(root, path)?
+                && added.contains(&identity)
+                && !has_stored_spelling(root, path, &mut spellings)
+                    .map_err(|error| Error::Io(error.to_string()))?
+            {
+                stale.push(path);
+            }
+        }
+        // Bound the argv size when renaming a project with many drafts.
+        for chunk in stale.chunks(128) {
+            let mut args = vec!["-c", EXACT_CASE, "update-index", "--force-remove", "--"];
+            args.extend_from_slice(chunk);
+            self.run(root, &args)?;
+        }
+        self.run(root, &["-c", EXACT_CASE, "add", "--all"])?;
+        Ok(())
+    }
+
+    /// Records every change in the work tree as one commit, its message
+    /// naming what changed; the message, or `None` when nothing changed.
+    pub fn commit(&self, root: &Path) -> Result<Option<String>, Error> {
+        self.stage(root)?;
         let staged = self.run(
             root,
             &["diff", "--cached", "--name-only", "--no-renames", "-z"],
@@ -545,6 +577,39 @@ impl Git {
         })
     }
 
+    /// The drafts, as `folder/drafts/file.tir`, that GitHub's `branch`
+    /// changed since it and this branch parted, as Tir last heard it: what
+    /// a pull would bring in, in name order.
+    pub fn incoming(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
+        let tracking = tracking(branch);
+        if self.commit_id(root, &tracking)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let changed = match self.commit_id(root, "HEAD")? {
+            Some(_) => self.run(
+                root,
+                &[
+                    "diff",
+                    "--name-only",
+                    "--no-renames",
+                    "--no-ext-diff",
+                    "-z",
+                    &format!("HEAD...{tracking}"),
+                    "--",
+                ],
+            )?,
+            // No commit here yet: all of GitHub's is new.
+            None => self.run(root, &["ls-tree", "-r", "--name-only", "-z", &tracking])?,
+        };
+        let mut drafts: Vec<String> = paths(&changed)
+            .filter_map(|path| std::str::from_utf8(path).ok())
+            .filter(|path| crate::library::is_backup_path(path) && path.ends_with(".tir"))
+            .map(str::to_owned)
+            .collect();
+        drafts.sort();
+        Ok(drafts)
+    }
+
     /// Hears what GitHub's `branch` holds now, taking at most `limit`,
     /// without changing the work tree or the branch: only Tir's record of
     /// GitHub's branch moves.
@@ -685,6 +750,39 @@ fn library_path(path: &[u8]) -> Result<&str, Error> {
     } else {
         Err(not_a_library_file(path))
     }
+}
+
+fn library_file_identity(root: &Path, path: &str) -> Result<Option<(u64, u64)>, Error> {
+    match fs::symlink_metadata(root.join(path)) {
+        Ok(metadata) if metadata.is_file() => Ok(Some((metadata.dev(), metadata.ino()))),
+        Ok(_) => Err(not_a_library_file(path)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(Error::Io(error.to_string())),
+    }
+}
+
+/// On a case-folding volume, a successful lookup need not have used the
+/// spelling stored in the directory. Cache the shared folder lookups.
+fn has_stored_spelling<'a>(
+    root: &Path,
+    path: &'a str,
+    spellings: &mut HashMap<&'a str, bool>,
+) -> io::Result<bool> {
+    if let Some(&stored) = spellings.get(path) {
+        return Ok(stored);
+    }
+    let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let mut stored = false;
+    if parent.is_empty() || has_stored_spelling(root, parent, spellings)? {
+        for entry in fs::read_dir(root.join(parent))? {
+            if entry?.file_name() == name {
+                stored = true;
+                break;
+            }
+        }
+    }
+    spellings.insert(path, stored);
+    Ok(stored)
 }
 
 /// A commit's message from the paths it changes: "Back up" and what they

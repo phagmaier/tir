@@ -15,7 +15,7 @@ import type { ScriptRead } from "../core/import-report.ts";
 import type { Script } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
 import type { DraftTexts } from "./draft-texts.ts";
-import type { Library, Project } from "./library.ts";
+import type { Library, Project, ProjectChange } from "./library.ts";
 import { emptyScript, FIRST_DRAFT, type Opening, projectName, UNTITLED } from "./opening.ts";
 import type { Place, Saver } from "./saving.ts";
 
@@ -36,6 +36,8 @@ export interface Row {
   readonly edited: number | null;
   /** Whether it is the project in the writing window. */
   readonly open: boolean;
+  /** What its folder held as listed, which Delete must find unchanged. */
+  readonly version: string;
 }
 
 /** When `project`'s script was last edited: the newest of its drafts' files. */
@@ -63,6 +65,7 @@ export function rows(library: Library, open: string | null): Row[] {
       problem: null,
       edited: lastEdit(project),
       open: project.folder === open,
+      version: project.version,
     }),
   );
   projects.sort(
@@ -72,7 +75,7 @@ export function rows(library: Library, open: string | null): Row[] {
   );
   const unreadable = library.unreadable
     .map(
-      ({ folder, error }): Row => ({
+      ({ folder, error, version }): Row => ({
         folder,
         name: folder,
         showFolder: false,
@@ -80,6 +83,7 @@ export function rows(library: Library, open: string | null): Row[] {
         problem: error,
         edited: null,
         open: false,
+        version,
       }),
     )
     .sort((a, b) => a.folder.localeCompare(b.folder));
@@ -189,8 +193,8 @@ export interface ProjectsSide {
   create(library: Library, name: string, draftName: string, texts: DraftTexts): Promise<Project>;
   createDraft(project: Project, name: string, texts: DraftTexts, active: boolean): Promise<Project>;
   activate(project: Project, file: string): Promise<Project>;
-  rename(library: Library, project: Project, name: string): Promise<Project>;
-  remove(project: { readonly folder: string }): Promise<void>;
+  rename(library: Library, project: Project, name: string): Promise<ProjectChange>;
+  remove(project: { readonly folder: string; readonly version: string }): Promise<void>;
   /** Picks and reads a screenplay source; null when the dialog is cancelled. */
   pick(): Promise<Opened | null>;
   tell(title: string, message: string): Promise<void>;
@@ -286,35 +290,47 @@ export class Projects {
       const was = project.info.name;
       const open = this.isOpen(project.folder);
       if (open && !(await this.saved(`“${was}” was not renamed.`))) return false;
-      let renamed: Project;
+      let change: ProjectChange;
       try {
-        renamed = await this.side.rename(await this.side.list(), project, name);
+        change = await this.side.rename(await this.side.list(), project, name);
       } catch (error) {
         await this.side.tell(`Tir could not rename “${was}”`, message(error));
         return false;
       }
+      const { project: renamed, warning } = change;
       const place = this.saver.where;
       if (open && place) {
         const moved = { project: renamed, file: place.file };
         this.saver.move(moved);
         this.window.moved(moved);
       }
-      return true;
+      const complete = renamed.info.name === name;
+      if (warning) {
+        const title = complete
+          ? "Project renamed, but not confirmed on disk"
+          : `Tir could not finish renaming “${was}”`;
+        await this.side.tell(title, warning);
+      }
+      return complete;
     });
   }
 
   /**
-   * Deletes the project in `folder`, named `name`, with everything in it.
-   * A save of the project on screen under way or waiting finishes first,
-   * so none lands after; then no script is open.
+   * Deletes the project in `row`'s folder, named `name`, with everything
+   * in it, if it still holds what the list showed. A save of the project
+   * on screen under way or waiting finishes first, so none lands after;
+   * then no script is open.
    */
-  remove(folder: string, name: string): Promise<boolean> {
+  remove(
+    row: { readonly folder: string; readonly version: string },
+    name: string,
+  ): Promise<boolean> {
     return this.queue(async () => {
-      const open = this.isOpen(folder);
+      const open = this.isOpen(row.folder);
       // What it could not save goes with the project, unless it stays.
       const saved = !open || (await this.saver.settle());
       try {
-        await this.side.remove({ folder });
+        await this.side.remove(row);
       } catch (error) {
         const unsaved = saved ? "" : ` Nor could Tir save it: ${this.saver.failure ?? ""}`;
         await this.side.tell(

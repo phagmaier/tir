@@ -1,9 +1,11 @@
 //! Reading and writing Tir's files (architecture, "Writing files"): the
 //! settings file, the library and exports. A write never leaves a file damaged.
 
+use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::{self, Read, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 /// Replaces the file at `path` with `bytes`. They go to a temporary file
@@ -25,6 +27,139 @@ pub(crate) fn replace_with(
     sync_parent(path)
 }
 
+/// Like `replace`, with a check after the temporary file has been synced,
+/// just before publication. A failed check leaves the destination alone.
+pub(crate) fn replace_checked(
+    path: &Path,
+    bytes: &[u8],
+    check: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    write_temporary(
+        path,
+        |file| file.write_all(bytes),
+        |temporary| {
+            check()?;
+            fs::rename(temporary, path)
+        },
+    )?;
+    sync_parent(path)
+}
+
+/// Replaces `path` like `replace`, but only while it is a file of its own
+/// whose bytes `holds` accepts; otherwise it stays as it is and the error
+/// is `changed()`. The check runs once the new file is synced, just before
+/// publication. Where the volume can swap two names in one step
+/// (`RENAME_EXCHANGE`), the file swapped out is checked again, and one that
+/// another program put there since the check is swapped back; elsewhere a
+/// file put there in that moment is replaced unseen.
+pub(crate) fn replace_if(
+    path: &Path,
+    bytes: &[u8],
+    holds: impl Fn(&[u8]) -> bool,
+    changed: impl Fn() -> io::Error,
+) -> io::Result<()> {
+    publish_if(path, bytes, holds, changed)?;
+    sync_parent(path)
+}
+
+/// `replace_if`, leaving the directory sync to the caller. An error means
+/// the file at `path` was not replaced, or says where its bytes were kept.
+pub(crate) fn publish_if(
+    path: &Path,
+    bytes: &[u8],
+    holds: impl Fn(&[u8]) -> bool,
+    changed: impl Fn() -> io::Error,
+) -> io::Result<()> {
+    let (temporary, mut file) = create_temporary(path)?;
+    let checked = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| match held(path, &holds)? {
+            true => Ok(()),
+            false => Err(changed()),
+        });
+    if let Err(error) = checked {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    race(path);
+    match rename_exchange(&temporary, path) {
+        Ok(()) => {}
+        Err(error) if rename_noreplace_unsupported(&error) => {
+            return fs::rename(&temporary, path).inspect_err(|_| {
+                let _ = fs::remove_file(&temporary);
+            });
+        }
+        Err(error) => {
+            let _ = fs::remove_file(&temporary);
+            // Gone since the check.
+            return Err(match error.kind() {
+                io::ErrorKind::NotFound => changed(),
+                _ => error,
+            });
+        }
+    }
+    // `temporary` names what was at `path`, which goes only if it is what
+    // was checked.
+    if held(&temporary, &holds).unwrap_or(false) {
+        let _ = fs::remove_file(&temporary);
+        return Ok(());
+    }
+    if let Err(error) = rename_exchange(&temporary, path) {
+        return Err(io::Error::new(
+            error.kind(),
+            format!(
+                "“{}” changed on disk while Tir was writing it, and Tir could not put that \
+                 version back: it is kept as “{}” ({error})",
+                name(path),
+                name(&temporary)
+            ),
+        ));
+    }
+    // Removed only if it is this write's file again, not yet another's.
+    let ours = |entry: &fs::Metadata, file: &fs::Metadata| {
+        (entry.dev(), entry.ino()) == (file.dev(), file.ino())
+    };
+    if let (Ok(entry), Ok(written)) = (fs::symlink_metadata(&temporary), file.metadata())
+        && ours(&entry, &written)
+    {
+        let _ = fs::remove_file(&temporary);
+    }
+    Err(changed())
+}
+
+/// Whether `path` is a file of its own whose bytes `holds` accepts. A
+/// missing file, a link or anything but a file holds nothing.
+pub(crate) fn held(path: &Path, holds: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
+    let mut file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                || error.raw_os_error() == Some(libc::ELOOP) =>
+        {
+            return Ok(false);
+        }
+        Err(error) => return Err(error),
+    };
+    if !file.metadata()?.is_file() {
+        return Ok(false);
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(holds(&bytes))
+}
+
+fn name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// Replaces `path` like `replace`, but leaves the directory sync to the
 /// caller. An error means the new file has not been published.
 pub(crate) fn publish(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -40,18 +175,78 @@ pub(crate) fn publish_with(
 }
 
 /// Publishes a complete new file without replacing even a symlink at `path`.
-/// A link, unlike a check followed by a rename, cannot overwrite a file
-/// that appeared while writing. The temporary file is on the same filesystem.
+/// The temporary file is on the same filesystem. A name that appears
+/// while it is being written is still protected.
 pub fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_temporary(
-        path,
-        |file| file.write_all(bytes),
-        |temporary| {
-            fs::hard_link(temporary, path)?;
-            fs::remove_file(temporary)
-        },
-    )?;
+    create_new_with(path, |file| file.write_all(bytes))
+}
+
+fn create_new_with(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    write_temporary(path, write, |temporary| publish_new(temporary, path))?;
     sync_parent(path)
+}
+
+/// Moves an entry without replacing even an empty directory or a symlink.
+pub(crate) fn rename_noreplace(temporary: &Path, path: &Path) -> io::Result<()> {
+    // RENAME_NOREPLACE rejects an existing destination entry, even a symlink.
+    renameat2(temporary, path, libc::RENAME_NOREPLACE)
+}
+
+/// Swaps the entries `a` and `b` in one step: each name then holds what the
+/// other held. Both must be there.
+fn rename_exchange(a: &Path, b: &Path) -> io::Result<()> {
+    #[cfg(test)]
+    if tests::no_exchange() {
+        return Err(io::Error::from_raw_os_error(libc::EINVAL));
+    }
+    renameat2(a, b, libc::RENAME_EXCHANGE)
+}
+
+fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()> {
+    let from = CString::new(from.as_os_str().as_bytes())?;
+    let to = CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: Both pointers come from C strings that stay live through the call.
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            flags,
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+pub(crate) fn rename_noreplace_unsupported(error: &io::Error) -> bool {
+    // Linux can report EINVAL for a filesystem that lacks a rename flag.
+    matches!(
+        error.raw_os_error(),
+        Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)
+    )
+}
+
+fn publish_new(temporary: &Path, path: &Path) -> io::Result<()> {
+    match rename_noreplace(temporary, path) {
+        Err(error) if rename_noreplace_unsupported(&error) => {}
+        result => return result,
+    }
+    // A hard link preserves the no-replace guarantee on these volumes.
+    fs::hard_link(temporary, path).map_err(|error| match error.raw_os_error() {
+        Some(libc::ENOSYS | libc::EOPNOTSUPP | libc::EPERM) => io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!(
+                "this folder does not allow atomic export without replacing existing files; \
+                 choose a different folder ({error})"
+            ),
+        ),
+        _ => error,
+    })?;
+    fs::remove_file(temporary)
 }
 
 fn sync_parent(path: &Path) -> io::Result<()> {
@@ -78,15 +273,26 @@ fn write_temporary(
     Ok(())
 }
 
+/// Where a test lets another program change `path`: in the moment after
+/// Tir last checked it and before the step that commits Tir's change to
+/// it (`tests::racing`). Nothing happens outside tests.
+pub(crate) fn race(path: &Path) {
+    #[cfg(test)]
+    tests::race(path);
+    #[cfg(not(test))]
+    let _ = path;
+}
+
 /// Syncs the directory `dir`, so that a file made, renamed or removed in it
 /// stays so after a crash.
 pub fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
-/// An owner-only file beside `path` that did not exist before,
-/// `NAME.<pid>-<n>.tmp` with the first `n` free. A file of that kind Tir
-/// did not make is never opened, replaced or removed.
+/// Creates `NAME.<pid>-<n>.tmp` beside `path`, with the first `n` free.
+/// Requests mode `0600`; filesystems without Unix modes use their mount
+/// permissions. A temporary file Tir did not make is never opened,
+/// replaced or removed.
 fn create_temporary(path: &Path) -> io::Result<(PathBuf, File)> {
     let name = path
         .file_name()
@@ -153,6 +359,120 @@ pub mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// Another program's change to a path, made at `race`.
+    type Racer = Box<dyn FnMut(&Path)>;
+
+    thread_local! {
+        /// What another program does in this test's thread at `race`.
+        static RACER: std::cell::RefCell<Option<Racer>> = const { std::cell::RefCell::new(None) };
+        /// Whether this test's thread acts as on a volume that cannot swap names.
+        static NO_EXCHANGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Runs `run` with `racer` called at each `race`, with the path Tir is
+    /// about to commit a change to, as another program would act then.
+    pub fn racing<T>(racer: impl FnMut(&Path) + 'static, run: impl FnOnce() -> T) -> T {
+        RACER.set(Some(Box::new(racer)));
+        let result = run();
+        RACER.set(None);
+        result
+    }
+
+    pub(super) fn race(path: &Path) {
+        // Taken out while it runs, so that its own writes do not race.
+        if let Some(mut racer) = RACER.take() {
+            racer(path);
+            RACER.set(Some(racer));
+        }
+    }
+
+    /// Runs `run` as on a volume without `RENAME_EXCHANGE`, which refuses
+    /// the flag with `EINVAL`.
+    pub fn without_exchange<T>(run: impl FnOnce() -> T) -> T {
+        NO_EXCHANGE.set(true);
+        let result = run();
+        NO_EXCHANGE.set(false);
+        result
+    }
+
+    pub(super) fn no_exchange() -> bool {
+        NO_EXCHANGE.get()
+    }
+
+    fn refused() -> io::Error {
+        io::Error::other("changed")
+    }
+
+    /// Another program's new file in place of the old, as `git pull` writes one.
+    fn theirs(path: &Path) {
+        fs::remove_file(path).unwrap();
+        fs::write(path, b"theirs\n").unwrap();
+    }
+
+    #[test]
+    fn replaces_only_what_it_checked() {
+        let dir = TempDir::new();
+        let path = dir.0.join("draft.tir");
+        fs::write(&path, b"seen\n").unwrap();
+        replace_if(&path, b"saved\n", |held| held == b"seen\n", refused).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"saved\n");
+        // Changed before the check: refused, the file as it is.
+        theirs(&path);
+        let error = replace_if(&path, b"again\n", |held| held == b"saved\n", refused);
+        assert_eq!(error.unwrap_err().to_string(), "changed");
+        assert_eq!(fs::read(&path).unwrap(), b"theirs\n");
+        // Gone, or a link: nothing to check, so nothing written.
+        fs::remove_file(&path).unwrap();
+        assert!(replace_if(&path, b"again\n", |_| true, refused).is_err());
+        std::os::unix::fs::symlink(dir.0.join("elsewhere"), &path).unwrap();
+        assert!(replace_if(&path, b"again\n", |_| true, refused).is_err());
+        assert!(fs::symlink_metadata(&path).unwrap().is_symlink());
+        assert_eq!(dir.names(), ["draft.tir"]);
+    }
+
+    #[test]
+    fn swaps_back_a_file_another_program_put_there_after_the_check() {
+        let dir = TempDir::new();
+        let path = dir.0.join("draft.tir");
+        fs::write(&path, b"seen\n").unwrap();
+        let error = racing(theirs, || {
+            replace_if(&path, b"saved\n", |held| held == b"seen\n", refused)
+        });
+        assert_eq!(error.unwrap_err().to_string(), "changed");
+        assert_eq!(fs::read(&path).unwrap(), b"theirs\n");
+        assert_eq!(dir.names(), ["draft.tir"]);
+        // What it accepts may stand in place of what it checked.
+        racing(
+            |path| fs::write(path, b"theirs\n").unwrap(),
+            || replace_if(&path, b"saved\n", |held| held == b"theirs\n", refused),
+        )
+        .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"saved\n");
+        assert_eq!(dir.names(), ["draft.tir"]);
+    }
+
+    #[test]
+    fn without_exchange_only_the_moment_after_the_check_is_unguarded() {
+        let dir = TempDir::new();
+        let path = dir.0.join("draft.tir");
+        fs::write(&path, b"seen\n").unwrap();
+        without_exchange(|| {
+            theirs(&path);
+            let error = replace_if(&path, b"saved\n", |held| held == b"seen\n", refused);
+            assert_eq!(error.unwrap_err().to_string(), "changed");
+            assert_eq!(fs::read(&path).unwrap(), b"theirs\n");
+            replace_if(&path, b"saved\n", |held| held == b"theirs\n", refused).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), b"saved\n");
+            // The race that remains: a file put there after the check is replaced.
+            racing(theirs, || {
+                replace_if(&path, b"again\n", |held| held == b"saved\n", refused)
+            })
+            .unwrap();
+            assert_eq!(fs::read(&path).unwrap(), b"again\n");
+        });
+        assert_eq!(dir.names(), ["draft.tir"]);
     }
 
     /// A draft file's worth of text, about 200 KB as a 120-page draft is,
@@ -235,6 +555,43 @@ pub mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"new\n");
         assert_eq!(fs::read(&theirs).unwrap(), b"someone else's notes\n");
         assert_eq!(dir.names(), ["draft.tir", "draft.tir.tmp"]);
+    }
+
+    #[test]
+    fn export_publication_refuses_a_name_taken_during_the_write() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Harbour.fountain");
+        let export = b"INT. HARBOUR OFFICE - NIGHT\n\nThe tide is in.\n";
+        let error = create_new_with(&path, |file| {
+            file.write_all(export)?;
+            assert!(!path.exists());
+            fs::write(&path, b"The tide is out.\n")
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"The tide is out.\n");
+        assert_eq!(dir.names(), ["Harbour.fountain"]);
+
+        let new_path = dir.0.join("Harbour - Export.fountain");
+        create_new(&new_path, export).unwrap();
+        assert_eq!(fs::read(new_path).unwrap(), export);
+        assert_eq!(
+            dir.names(),
+            ["Harbour - Export.fountain", "Harbour.fountain"]
+        );
+    }
+
+    #[test]
+    fn export_publication_leaves_no_file_after_a_partial_write() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Harbour.fountain");
+        let error = create_new_with(&path, |file| {
+            file.write_all(b"partial export")?;
+            Err(io::Error::from_raw_os_error(libc::ENOSPC))
+        })
+        .unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(libc::ENOSPC));
+        assert!(dir.names().is_empty());
     }
 
     #[test]

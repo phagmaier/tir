@@ -41,7 +41,14 @@ afterEach(() => {
 
 const project = (folder: string): Project => {
   const info = newProject(folder, "First Draft");
-  return { folder, info, text: writeProject(info), files: [info.activeDraft], edited: {} };
+  return {
+    folder,
+    info,
+    text: writeProject(info),
+    files: [info.activeDraft],
+    edited: {},
+    version: "",
+  };
 };
 const salt: Place = { project: project("Salt Line"), file: "First Draft.tir" };
 
@@ -64,12 +71,12 @@ class DiskSide implements SaveSide {
     return draftTexts(script);
   }
 
-  async write(place: Place, texts: DraftTexts): Promise<void> {
+  async write(place: Place, texts: DraftTexts, copyOnly = false): Promise<void> {
     this.mostAtOnce = Math.max(this.mostAtOnce, ++this.writing);
     try {
       if (this.gate) await this.gate;
       if (this.fail) throw typeof this.fail === "string" ? new Error(this.fail) : this.fail;
-      writeFileSync(join(dir, place.file), texts.draft);
+      if (!copyOnly) writeFileSync(join(dir, place.file), texts.draft);
       if (this.failCopy) throw new Error("No space left on device");
       writeFileSync(join(dir, copyOf(place.file)), texts.copy);
       this.writes.push(texts);
@@ -356,6 +363,57 @@ describe("a save that fails", () => {
     const { draft, copy } = side.onDisk();
     expect(draft).toEqual(script());
     expect(copy).toEqual(draft);
+    expect(heard.last).toBe("saved");
+  });
+
+  it("keeps the reopened draft and does not report Saved until its copy is repaired", async () => {
+    const { side, typed, script } = editing(harbour);
+    await side.write(salt, draftTexts(harbour));
+    side.failCopy = true;
+    typed("a");
+    await pass(SAVE_DELAY_MS);
+    expect(side.onDisk()).toEqual({ draft: script(), copy: harbour });
+    vi.clearAllTimers(); // The old session cannot retry after restart.
+
+    // A valid but non-canonical draft makes an accidental rewrite detectable.
+    const file = join(dir, salt.file);
+    const held = `${readFileSync(file, "utf8")}\n`;
+    writeFileSync(file, held);
+    const read = readDraft(held);
+    if (!read.ok) throw new Error(read.error);
+
+    const disk = new DiskSide();
+    disk.failCopy = true;
+    const heard = new Heard();
+    const reopened = new Saver(disk, heard);
+    reopened.show(salt, read.script.titlePage, scriptState(read.script.elements).doc, read.script);
+    expect(heard.last).toBe("saving");
+    await pass(0);
+    expect(heard.last).toBe("failed");
+    expect(heard.failures[0]).toContain("Fountain copy");
+    expect(disk.onDisk()).toEqual({ draft: read.script, copy: harbour });
+
+    disk.failCopy = false;
+    await pass(RETRY_MS);
+    expect(disk.onDisk()).toEqual({ draft: read.script, copy: read.script });
+    expect(readFileSync(file, "utf8")).toBe(held);
+    expect(heard.last).toBe("saved");
+  });
+
+  it("repairs both files if a full save fails during recovery and the writer undoes the edit", async () => {
+    const { side, saver, typed, undo, script, heard } = editing(harbour);
+    await side.write(salt, draftTexts(harbour));
+    side.failCopy = true;
+    saver.show(salt, harbour.titlePage, scriptState(harbour.elements).doc, harbour);
+    await pass(0);
+    typed("a");
+    await pass(SAVE_DELAY_MS);
+    expect(side.onDisk()).toEqual({ draft: script(), copy: harbour });
+
+    undo();
+    side.failCopy = false;
+    await pass(SAVE_DELAY_MS);
+    expect(side.onDisk()).toEqual({ draft: harbour, copy: harbour });
     expect(heard.last).toBe("saved");
   });
 

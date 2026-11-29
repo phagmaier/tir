@@ -12,6 +12,7 @@ const project = (folder: string, info: ProjectInfo = newProject(folder, FIRST_DR
   text: writeProject(info),
   files: [info.activeDraft],
   edited: {},
+  version: "",
 });
 
 const harbour: Script = {
@@ -89,7 +90,7 @@ describe("opening at launch", () => {
   });
 
   it("says why it cannot open the project last shown, and opens another", async () => {
-    const damaged = { folder: "Low Tide", error: "The project file is damaged: …" };
+    const damaged = { folder: "Low Tide", error: "The project file is damaged: …", version: "" };
     const shown = await openAtLaunch("Low Tide", reader(library([tide], [damaged])));
     expect(shown.problem).toEqual({
       title: "Tir could not open “Low Tide”",

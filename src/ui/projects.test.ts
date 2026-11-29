@@ -23,7 +23,14 @@ const project = (
   folder: string,
   edited: Record<string, number> = {},
   info: ProjectInfo = newProject(folder, FIRST_DRAFT),
-): Project => ({ folder, info, text: writeProject(info), files: [info.activeDraft], edited });
+): Project => ({
+  folder,
+  info,
+  text: writeProject(info),
+  files: [info.activeDraft],
+  edited,
+  version: `${folder} as listed`,
+});
 
 const harbour: Script = {
   titlePage: { ...newTitlePage(), title: "Salt Line" },
@@ -72,8 +79,8 @@ describe("the list", () => {
         project("Bright Water", { "First Draft.tir": at(14, 9) }),
       ],
       unreadable: [
-        { folder: "Zebra", error: "The project file is missing." },
-        { folder: "Ashes", error: "The project file is damaged: …" },
+        { folder: "Zebra", error: "The project file is missing.", version: "Zebra as listed" },
+        { folder: "Ashes", error: "The project file is damaged: …", version: "Ashes as listed" },
       ],
     };
     const shown = rows(library, "Low Tide").map((row) => [row.folder, row.open, row.problem]);
@@ -86,6 +93,8 @@ describe("the list", () => {
       ["Ashes", false, "The project file is damaged: …"],
       ["Zebra", false, "The project file is missing."],
     ]);
+    // Delete sends what each folder held as listed.
+    for (const row of rows(library, null)) expect(row.version).toBe(`${row.folder} as listed`);
   });
 
   it("shows the folder, which no two share, of each project whose name another has", () => {
@@ -103,7 +112,13 @@ describe("the list", () => {
         named("Low Tide 2", "Low Tide"),
       ],
       // Named by its folder, which it shows already.
-      unreadable: [{ folder: "Low Tide", error: "The project file is missing." }],
+      unreadable: [
+        {
+          folder: "Low Tide",
+          error: "The project file is missing.",
+          version: "Low Tide as listed",
+        },
+      ],
     };
     const shown = rows(library, null).map((row) => [row.folder, row.showFolder]);
     expect(shown).toEqual([
@@ -225,7 +240,7 @@ describe("the screen's actions", () => {
       projects: [salt, tide],
       unreadable: [],
     };
-    const fail = { remove: false };
+    const fail = { remove: false, renameName: false };
     const side: ProjectsSide = {
       list: async () => library,
       read: async (from, file) => {
@@ -251,8 +266,17 @@ describe("the screen's actions", () => {
       activate: async (from, file) => project(from.folder, {}, withActiveDraft(from.info, file)),
       rename: async (_shelf, from, name) => {
         did.push(`renamed “${from.folder}” “${name}”`);
+        if (fail.renameName) {
+          return {
+            project: { ...from, folder: name },
+            warning: "The folder moved, but the project name is unchanged. Retry Rename to finish.",
+          };
+        }
         const info = { ...from.info, name };
-        return { ...from, folder: name, info, text: writeProject(info) };
+        return {
+          project: { ...from, folder: name, info, text: writeProject(info) },
+          warning: null,
+        };
       },
       remove: async ({ folder }) => {
         did.push(`deleted “${folder}”`);
@@ -388,6 +412,23 @@ describe("the screen's actions", () => {
       expect(did.at(-1)).toBe("saved “Salt Line Redux”");
     });
 
+    it("saves in the moved folder and can retry when the rename kept the old name", async () => {
+      const { did, moved, saver, projects, salt, fail, typeOnScreen } = screen();
+      fail.renameName = true;
+      expect(await projects.rename(salt, "Salt Line Redux")).toBe(false);
+      expect(did.at(-1)).toMatch(/could not finish renaming “Salt Line”/);
+      const [place] = moved;
+      if (!place) throw new Error("The open project did not move.");
+      expect(place.project).toEqual({ ...salt, folder: "Salt Line Redux" });
+      typeOnScreen("y");
+      expect(await saver.settle()).toBe(true);
+      expect(did.at(-1)).toBe("saved “Salt Line Redux”");
+
+      fail.renameName = false;
+      expect(await projects.rename(place.project, "Salt Line Redux")).toBe(true);
+      expect(saver.where?.project.info.name).toBe("Salt Line Redux");
+    });
+
     it("renames the project on screen only once its save under way has finished", async () => {
       const { did, projects, salt, holdNextSave } = screen();
       const release = holdNextSave();
@@ -419,11 +460,11 @@ describe("the screen's actions", () => {
 
   describe("deleting", () => {
     it("deletes the project on screen only after its save under way, then closes it", async () => {
-      const { did, closed, projects, holdNextSave } = screen();
+      const { did, closed, projects, holdNextSave, salt } = screen();
       const release = holdNextSave();
       // The save a moment after typing starts, and is held.
       await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
-      const deleting = projects.remove("Salt Line", "Salt Line");
+      const deleting = projects.remove(salt, "Salt Line");
       await vi.advanceTimersByTimeAsync(0);
       expect(did).toEqual([]);
       release();
@@ -433,16 +474,16 @@ describe("the screen's actions", () => {
     });
 
     it("deletes the project on screen even when its save fails", async () => {
-      const { did, closed, projects } = screen({ saves: false });
-      expect(await projects.remove("Salt Line", "Salt Line")).toBe(true);
+      const { did, closed, projects, salt } = screen({ saves: false });
+      expect(await projects.remove(salt, "Salt Line")).toBe(true);
       expect(did).toEqual(["saved “Salt Line”", "deleted “Salt Line”"]);
       expect(closed()).toBe(1);
     });
 
     it("keeps the project on screen open when it cannot be deleted, and says if it is not saved either", async () => {
-      const { did, closed, projects, fail } = screen();
+      const { did, closed, projects, fail, salt } = screen();
       fail.remove = true;
-      expect(await projects.remove("Salt Line", "Salt Line")).toBe(false);
+      expect(await projects.remove(salt, "Salt Line")).toBe(false);
       expect(did.at(-1)).toBe(
         "told Tir could not delete “Salt Line”: Permission denied (os error 13).",
       );
@@ -450,7 +491,7 @@ describe("the screen's actions", () => {
 
       const failing = screen({ saves: false });
       failing.fail.remove = true;
-      expect(await failing.projects.remove("Salt Line", "Salt Line")).toBe(false);
+      expect(await failing.projects.remove(failing.salt, "Salt Line")).toBe(false);
       expect(failing.did).toEqual([
         "saved “Salt Line”",
         "deleted “Salt Line”",
@@ -460,8 +501,8 @@ describe("the screen's actions", () => {
     });
 
     it("deletes another project without saving or closing the one on screen", async () => {
-      const { did, closed, saver, projects } = screen();
-      expect(await projects.remove("Tide Line", "Tide Line")).toBe(true);
+      const { did, closed, saver, projects, tide } = screen();
+      expect(await projects.remove(tide, "Tide Line")).toBe(true);
       expect(did).toEqual(["deleted “Tide Line”"]);
       expect(closed()).toBe(0);
       expect(saver.where?.project.folder).toBe("Salt Line");

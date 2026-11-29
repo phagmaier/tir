@@ -13,10 +13,10 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, OpenOptions};
 use std::hash::{DefaultHasher, Hasher};
-use std::io;
-use std::os::unix::fs::OpenOptionsExt;
+use std::io::{self, Read};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::UNIX_EPOCH;
 
 const PROJECT: &str = "project.json";
@@ -32,6 +32,9 @@ const LONGEST_WORD: usize = 100;
 /// The library's folder, found when Tir starts, or why there is none.
 pub struct Library {
     root: Result<PathBuf, String>,
+    /// The folder Tir locked at launch (`instance.rs`): no command works in
+    /// another found at the library's path later.
+    held: OnceLock<Folder>,
     /// The library the settings file named when Tir started.
     configured: Option<String>,
     /// One command at a time, so a change checks and writes a project file
@@ -49,6 +52,7 @@ impl Library {
         Library {
             root: root
                 .ok_or_else(|| "Tir could not find the home folder, where the library is.".into()),
+            held: OnceLock::new(),
             configured,
             busy: Arc::default(),
             known: Mutex::default(),
@@ -58,6 +62,12 @@ impl Library {
     /// The library's folder, or why there is none.
     pub fn root(&self) -> Result<&Path, &str> {
         self.root.as_deref().map_err(String::as_str)
+    }
+
+    /// Tir holds `folder`, locked, as its library: from now on each command
+    /// refuses to work in any other folder at the library's path.
+    pub fn hold(&self, folder: Folder) {
+        let _ = self.held.set(folder);
     }
 
     /// The lock each command holds, for backup to hold while it records.
@@ -131,6 +141,34 @@ impl Library {
         saved
     }
 
+    /// Checks or repairs the generated copy of the draft just opened. The
+    /// draft must still be the one used to generate `copy`; it is never written.
+    fn reconcile_copy(
+        &self,
+        root: &Path,
+        folder: &str,
+        draft: &str,
+        copy: &str,
+    ) -> io::Result<bool> {
+        let was = self
+            .holds(folder, draft)
+            .ok_or_else(|| refused("Tir has not opened this draft.".into()))?;
+        let dir = project_dir(root, folder)?;
+        let drafts = drafts_dir(&dir)?;
+        let file = drafts.join(draft_entry(draft)?);
+        let copy_file = checked_copy_path(&file)?;
+        if copy_matches(&copy_file, copy.as_bytes())? {
+            check_draft(&file, Some(was))?;
+            // A prior write may have renamed the copy but failed to sync.
+            files::sync_dir(&drafts)?;
+            return Ok(false);
+        }
+        files::replace_checked(&copy_file, copy.as_bytes(), || {
+            check_draft(&file, Some(was))
+        })?;
+        Ok(true)
+    }
+
     /// The project `folder` has moved to the folder `to`, or gone if `None`.
     fn moved_project(&self, folder: &str, to: Option<&str>) {
         let mut known = self.known();
@@ -155,6 +193,37 @@ pub fn fingerprint(text: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     hasher.write(text);
     hasher.finish()
+}
+
+/// A folder as the system knows it, whatever path reaches it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Folder {
+    device: u64,
+    inode: u64,
+}
+
+impl Folder {
+    pub fn of(metadata: &fs::Metadata) -> Self {
+        Folder {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+        }
+    }
+}
+
+/// Refuses the library `root` unless its path still reaches `held`, the
+/// folder Tir locked at launch. A folder put in its place, or the library
+/// moved or deleted, while Tir runs is not the one Tir holds, and another
+/// Tir may lock it. The refusal is `changed`: saving again cannot help.
+pub fn still_held(root: &Path, held: Folder) -> io::Result<()> {
+    if fs::metadata(root).is_ok_and(|now| Folder::of(&now) == held) {
+        return Ok(());
+    }
+    Err(io::Error::other(Changed(format!(
+        "The library folder {} is not the one Tir opened: it was moved, replaced or deleted \
+         while Tir was open. Tir will not read or write it until you close Tir and open it again.",
+        root.display()
+    ))))
 }
 
 /// The library's folder: the one the settings file names, `configured`,
@@ -211,6 +280,9 @@ pub struct Listed {
     /// milliseconds since 1970: the Projects screen's last edit. A file a
     /// git pull changes takes the pull's time.
     edited: BTreeMap<String, f64>,
+    /// What the folder holds as listed (`project_version`), which Delete
+    /// must find unchanged; empty when it could not be read.
+    version: String,
 }
 
 /// The library's projects; none when there is no library yet.
@@ -241,6 +313,9 @@ pub fn list(root: &Path) -> io::Result<Listing> {
 }
 
 fn listed(dir: &Path, folder: String) -> Listed {
+    // Taken first: a change after it, to what is listed below, makes
+    // Delete refuse rather than remove something the list did not show.
+    let version = project_version(dir).unwrap_or_default();
     let (text, problem) = match read_project(dir) {
         Ok(text) => (Some(text), None),
         Err(error) => (
@@ -271,7 +346,47 @@ fn listed(dir: &Path, folder: String) -> Listed {
         problem,
         files,
         edited,
+        version,
     }
+}
+
+/// A token for what the project folder `dir` holds: the name, kind, inode,
+/// size and modification and change times of each entry, and of each entry
+/// of its `drafts` folder. Writing, replacing, adding or removing anything
+/// there, as a `git pull` does, changes it; moving `dir` itself does not.
+fn project_version(dir: &Path) -> io::Result<String> {
+    fn entries(hasher: &mut DefaultHasher, dir: &Path, drafts: bool) -> io::Result<()> {
+        let mut found = fs::read_dir(dir)?
+            .map(|entry| {
+                let entry = entry?;
+                // Not through links: the entry's own.
+                Ok((entry.file_name(), entry.metadata()?))
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, metadata) in found {
+            hasher.write(name.as_encoded_bytes());
+            hasher.write_u8(0);
+            for value in [
+                i64::from(metadata.mode()),
+                metadata.ino() as i64,
+                metadata.size() as i64,
+                metadata.mtime(),
+                metadata.mtime_nsec(),
+                metadata.ctime(),
+                metadata.ctime_nsec(),
+            ] {
+                hasher.write_i64(value);
+            }
+            if drafts && name == DRAFTS && metadata.is_dir() {
+                entries(hasher, &dir.join(DRAFTS), false)?;
+            }
+        }
+        Ok(())
+    }
+    let mut hasher = DefaultHasher::new();
+    entries(&mut hasher, dir, true)?;
+    Ok(format!("{:016x}", hasher.finish()))
 }
 
 /// When each draft among `files` in `drafts` was last written, leaving out
@@ -335,6 +450,8 @@ pub fn foreign_entry(root: &Path) -> io::Result<Option<String>> {
 /// Makes the project `folder`, with `project` as its `project.json` and one
 /// draft, `draft`, holding `text`, with `copy` as its Fountain copy. The
 /// library is made too, if need be.
+/// An error means no project was published; a warning means it is visible
+/// but syncing the library folder failed.
 pub fn create_project(
     root: &Path,
     folder: &str,
@@ -342,24 +459,46 @@ pub fn create_project(
     draft: &str,
     text: &str,
     copy: &str,
-) -> io::Result<()> {
+) -> io::Result<Option<String>> {
+    create_project_with(root, folder, project, draft, text, copy, files::sync_dir)
+}
+
+fn create_project_with(
+    root: &Path,
+    folder: &str,
+    project: &str,
+    draft: &str,
+    text: &str,
+    copy: &str,
+    sync: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<Option<String>> {
     let dir = root.join(entry(folder)?);
-    let drafts = dir.join(DRAFTS);
-    let file = drafts.join(draft_entry(draft)?);
+    let draft = draft_entry(draft)?;
     make_library(root)?;
-    claim_dir(&dir)?;
-    let made = fs::create_dir(&drafts)
-        .and_then(|()| files::replace(&file, text.as_bytes()))
-        .and_then(|()| files::replace(&copy_of(&file), copy.as_bytes()))
-        // Last: until then the folder is no project.
-        .and_then(|()| files::replace(&dir.join(PROJECT), project.as_bytes()));
-    if made.is_err() {
-        // The folder is this call's own: nothing was in it before, and
-        // without it no project file names a draft.
-        let _ = fs::remove_dir_all(&dir);
+    let staged = claim_hidden_dir(root, "creating")?;
+    let drafts = staged.join(DRAFTS);
+    let file = drafts.join(draft);
+    let made = (|| {
+        fs::create_dir(&drafts)?;
+        // Both files and their directory must be durable before the
+        // project folder can appear in the listing.
+        files::publish(&file, text.as_bytes())?;
+        files::publish(&copy_of(&file), copy.as_bytes())?;
+        sync(&drafts)?;
+        files::publish(&staged.join(PROJECT), project.as_bytes())?;
+        sync(&staged)?;
+        move_project_dir(&staged, &dir)
+    })();
+    if let Err(error) = made {
+        let _ = fs::remove_dir_all(&staged);
+        return Err(error);
     }
-    made?;
-    files::sync_dir(root)
+    Ok(sync(root).err().map(|error| {
+        format!(
+            "The project is in folder “{folder}”, but Tir could not sync the library folder. \
+             The project might not survive a system crash: {error}"
+        )
+    }))
 }
 
 /// Replaces the project `folder`'s `project.json`, which must still be
@@ -367,44 +506,187 @@ pub fn create_project(
 pub fn write_project(root: &Path, folder: &str, was: &str, project: &str) -> io::Result<()> {
     let dir = project_dir(root, folder)?;
     unchanged(&dir, was)?;
-    publish_project(&dir, project)
+    publish_project(&dir, was, project)
+}
+
+/// The folder that reached disk and whether it holds the new manifest.
+#[derive(Debug, Serialize)]
+pub struct ProjectRename {
+    folder: String,
+    renamed: bool,
+    warning: Option<String>,
 }
 
 /// Moves the project `folder` to the folder `to`, with `project` as its
 /// `project.json`, which must still be `was`.
+/// An error means neither the folder nor the manifest changed.
 pub fn rename_project(
     root: &Path,
     folder: &str,
     to: &str,
     was: &str,
     project: &str,
-) -> io::Result<()> {
+) -> io::Result<ProjectRename> {
+    rename_project_with(
+        root,
+        folder,
+        to,
+        was,
+        project,
+        move_project_dir,
+        files::sync_dir,
+    )
+}
+
+fn rename_project_with(
+    root: &Path,
+    folder: &str,
+    to: &str,
+    was: &str,
+    project: &str,
+    move_dir: impl Fn(&Path, &Path) -> io::Result<()>,
+    sync: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<ProjectRename> {
     let dir = project_dir(root, folder)?;
     let moved = root.join(entry(to)?);
     unchanged(&dir, was)?;
-    if folder == to {
-        return publish_project(&dir, project);
+    if folder != to
+        && let Err(error) = move_dir(&dir, &moved)
+    {
+        if error.kind() != io::ErrorKind::AlreadyExists || !spelling_alias(&dir, &moved)? {
+            return Err(error);
+        }
+        // The first hop is itself a listed, openable project. If Tir
+        // stops here, Rename can be retried from that row.
+        let staged = stage_project(root, &dir, &move_dir)?;
+        if let Err(error) = sync(root).and_then(|()| move_dir(&staged, &moved)) {
+            return Ok(incomplete_project_rename(name_of(&staged), error));
+        }
     }
-    claim_dir(&moved)?;
-    // The project is whole in either folder, with either name.
-    let renamed = publish_project(&dir, project)
-        // Over the empty folder just claimed, which a rename may replace.
-        .and_then(|()| fs::rename(&dir, &moved));
-    if renamed.is_err() {
-        let _ = fs::remove_dir(&moved);
+    // Also sync when the requested folder is already in place: this may
+    // be a retry after moving it but failing to sync the library.
+    let named = sync(root)
+        .map_err(|error| {
+            io::Error::other(format!("Tir could not sync the library folder: {error}"))
+        })
+        .and_then(|()| publish_manifest(&moved, was, project));
+    if let Err(error) = named {
+        if folder == to {
+            return Err(error);
+        }
+        return Ok(incomplete_project_rename(to.to_owned(), error));
     }
-    renamed?;
-    // Done: the project is in its new folder. A failure to sync the
-    // library's folder now must not report the rename undone, or the page
-    // would keep saving to the folder that is gone.
-    let _ = files::sync_dir(root);
-    Ok(())
+    Ok(ProjectRename {
+        folder: to.to_owned(),
+        renamed: true,
+        warning: sync(&moved).err().map(|error| {
+            format!(
+                "The new name is in place, but Tir could not sync the project folder. \
+                 The name might not survive a system crash: {error}"
+            )
+        }),
+    })
 }
 
-/// Deletes the project `folder` and everything in it. A project file is
-/// required, but damage does not make the project undeletable.
-pub fn delete_project(root: &Path, folder: &str) -> io::Result<()> {
+fn incomplete_project_rename(folder: String, error: io::Error) -> ProjectRename {
+    ProjectRename {
+        warning: Some(format!(
+            "The project moved to folder “{folder}”, but its project name is unchanged. \
+             Retry Rename from that folder to finish: {error}"
+        )),
+        folder,
+        renamed: false,
+    }
+}
+
+fn stage_project(
+    root: &Path,
+    from: &Path,
+    move_dir: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    let pid = std::process::id();
+    for n in 0..=u32::MAX {
+        let path = root.join(format!("Tir rename {pid}-{n}"));
+        match move_dir(from, &path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free folder name for the interrupted rename",
+    ))
+}
+
+/// Both spellings resolve to the source entry, not to separate entries
+/// (which could have the same inode if one is a hard link).
+fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool> {
+    let source = match fs::symlink_metadata(from) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        result => result?,
+    };
+    let target = match fs::symlink_metadata(to) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        result => result?,
+    };
+    if !(source.is_file() || source.is_dir())
+        || (source.dev(), source.ino()) != (target.dev(), target.ino())
+    {
+        return Ok(false);
+    }
+    let parent = from.parent().expect("rename within a directory");
+    let mut found_source = false;
+    for entry in fs::read_dir(parent)? {
+        let name = entry?.file_name();
+        if Some(name.as_os_str()) == to.file_name() {
+            return Ok(false);
+        }
+        found_source |= Some(name.as_os_str()) == from.file_name();
+    }
+    Ok(found_source)
+}
+
+fn rename_destination(from: &Path, to: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(to) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+        Ok(_) if spelling_alias(from, to)? => Ok(true),
+        Ok(_) => Err(taken(to, io::ErrorKind::AlreadyExists.into())),
+    }
+}
+
+fn move_project_dir(from: &Path, to: &Path) -> io::Result<()> {
+    match files::rename_noreplace(from, to) {
+        Err(error) if files::rename_noreplace_unsupported(&error) => {
+            // On older filesystems, use an empty folder we claimed.
+            claim_dir(to)?;
+            fs::rename(from, to).inspect_err(|_| {
+                let _ = fs::remove_dir(to);
+            })
+        }
+        result => result.map_err(|error| taken(to, error)),
+    }
+}
+
+/// Deletes the project `folder` and everything in it, as listed: `version`
+/// is its `project_version` then, and a folder changed since is kept. A
+/// project file is required, but damage does not make Tir's own project
+/// undeletable: one that declares no format Tir can read is deleted only
+/// when its folder holds a draft and nothing Tir does not make in a
+/// project (`holdings`).
+pub fn delete_project(root: &Path, folder: &str, version: &str) -> io::Result<()> {
     let dir = project_dir(root, folder)?;
+    let as_listed = |dir: &Path| project_version(dir).is_ok_and(|now| now == version);
+    let changed = || {
+        io::Error::other(format!(
+            "“{folder}” changed after the list was shown, so Tir deleted nothing. Look at it \
+             again in the list, then delete it if you still want to."
+        ))
+    };
+    if !as_listed(&dir) {
+        return Err(changed());
+    }
     let manifest = dir.join(PROJECT);
     match fs::symlink_metadata(&manifest) {
         Ok(metadata) if metadata.is_file() => {}
@@ -414,28 +696,73 @@ pub fn delete_project(root: &Path, folder: &str) -> io::Result<()> {
             )));
         }
     }
-    // Only an explicit format identifies a foreign project. An unreadable
-    // file, or one with a missing or damaged marker, may still be Tir's.
     #[derive(serde::Deserialize)]
     struct DeclaredFormat {
         format: Option<String>,
     }
-    if let Ok(file) = fs::File::open(&manifest)
-        && let Ok(data) = serde_json::from_reader::<_, DeclaredFormat>(io::BufReader::new(file))
-        && let Some(format) = data.format
-        && !format.is_empty()
-        && format != "tir-project"
-    {
-        return Err(refused(format!(
-            "“{folder}” is not a Tir project: its project file uses a different format."
-        )));
+    let declared = fs::File::open(&manifest)
+        .ok()
+        .and_then(|file| {
+            serde_json::from_reader::<_, DeclaredFormat>(io::BufReader::new(file)).ok()
+        })
+        .and_then(|data| data.format)
+        .filter(|format| !format.is_empty());
+    match declared.as_deref() {
+        Some("tir-project") => {}
+        Some(_) => {
+            return Err(refused(format!(
+                "“{folder}” is not a Tir project: its project file uses a different format."
+            )));
+        }
+        // A damaged project file, or another program's that declares
+        // nothing: only what is in the folder can tell them apart.
+        None => {
+            let Holdings { strays, draft } = holdings(&dir)?;
+            if let Some(first) = strays.first() {
+                let what = match strays.len() {
+                    1 => format!("“{first}”, which Tir does not make"),
+                    2 => format!("“{first}” and 1 other entry Tir does not make"),
+                    n => format!("“{first}” and {} other entries Tir does not make", n - 1),
+                };
+                let them = if strays.len() == 1 { "that" } else { "those" };
+                return Err(refused(format!(
+                    "“{folder}” may not be a Tir project: its project file does not say \
+                     so, and the folder holds {what}. If it is a damaged Tir project, \
+                     move {them} out of its folder, then delete it again."
+                )));
+            }
+            // "project.json" alone is no sign of Tir: other programs use it.
+            if !draft {
+                return Err(refused(format!(
+                    "“{folder}” may not be a Tir project: its project file does not say \
+                     so, and the folder holds no draft. If it is a damaged Tir project, \
+                     it has no script to keep: remove its folder outside Tir."
+                )));
+            }
+        }
     }
     // Out of the library at once, under a hidden name, then removed, so a
     // removal that fails part way leaves no half project.
-    let trash = claim_hidden_dir(root)?;
+    let trash = claim_hidden_dir(root, "deleting")?;
+    files::race(&dir);
     if let Err(error) = fs::rename(&dir, &trash) {
         let _ = fs::remove_dir(&trash);
         return Err(error);
+    }
+    // What moved is what goes: a change since the check, such as a pull,
+    // puts the project back.
+    if !as_listed(&trash) {
+        return match move_project_dir(&trash, &dir) {
+            Ok(()) => {
+                let _ = files::sync_dir(root);
+                Err(changed())
+            }
+            Err(error) => Err(io::Error::other(format!(
+                "“{folder}” changed as Tir deleted it, and Tir could not put it back: it is in \
+                 the library's hidden folder “{}” ({error}).",
+                name_of(&trash)
+            ))),
+        };
     }
     // Done: the project has left the library. Failures from here must not
     // report it still there, or the page would keep it open; what a failed
@@ -443,6 +770,65 @@ pub fn delete_project(root: &Path, folder: &str) -> io::Result<()> {
     let _ = files::sync_dir(root);
     let _ = fs::remove_dir_all(&trash);
     Ok(())
+}
+
+/// What a project folder holds, as `delete_project` judges it.
+struct Holdings {
+    /// Each entry Tir never makes in a project, as a path from the folder,
+    /// in name order.
+    strays: Vec<String>,
+    /// Whether its `drafts` folder holds a draft.
+    draft: bool,
+}
+
+/// What the project folder `dir` holds. Tir makes in a project only its
+/// project file and its `drafts` folder of drafts and Fountain copies, and
+/// the temporary file a write of one of those leaves if it stops part way
+/// (`written`); links, hidden names and folders within `drafts` are never
+/// Tir's.
+fn holdings(dir: &Path) -> io::Result<Holdings> {
+    let visible = |name: &str, kinds: &[&str]| {
+        !name.starts_with('.') && kinds.iter().any(|kind| name.ends_with(kind))
+    };
+    let mut strays = Vec::new();
+    let mut draft = false;
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        // Not through links: the entry's own type.
+        let kind = entry.file_type()?;
+        let ours = match name.to_str() {
+            Some(DRAFTS) if kind.is_dir() => {
+                for file in fs::read_dir(entry.path())? {
+                    let file = file?;
+                    let name = file.file_name();
+                    let is_file = file.file_type()?.is_file();
+                    match name.to_str().filter(|_| is_file) {
+                        Some(name) if visible(name, &[DRAFT]) => draft = true,
+                        Some(name) if visible(written(name).unwrap_or(name), &[DRAFT, COPY]) => {}
+                        _ => strays.push(format!("{DRAFTS}/{}", name.to_string_lossy())),
+                    }
+                }
+                true
+            }
+            Some(name) => kind.is_file() && written(name).unwrap_or(name) == PROJECT,
+            None => false,
+        };
+        if !ours {
+            strays.push(name.to_string_lossy().into_owned());
+        }
+    }
+    strays.sort();
+    Ok(Holdings { strays, draft })
+}
+
+/// The file whose write left `name`, if it is such a temporary file:
+/// `NAME.<pid>-<n>.tmp`, as `files` names one.
+fn written(name: &str) -> Option<&str> {
+    let (made, tag) = name.strip_suffix(".tmp")?.rsplit_once('.')?;
+    let (pid, n) = tag.split_once('-')?;
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    (number(pid) && number(n)).then_some(made)
 }
 
 /// Adds the draft `draft`, holding `text`, with `copy` as its Fountain
@@ -471,7 +857,7 @@ pub fn create_draft(
     }
     // From here the draft stays, even if naming it fails: a draft the
     // project file does not name harms nothing.
-    publish_project(&dir, project)
+    publish_project(&dir, was, project)
 }
 
 /// The text of the project `folder`'s draft `draft`.
@@ -481,8 +867,9 @@ pub fn read_draft(root: &Path, folder: &str, draft: &str) -> io::Result<String> 
     files::read_text(existing_draft(&file)?)
 }
 
-/// A save refused because the draft has changed on disk since Tir saw it
-/// (`write_draft`), which no later save of the same script can fix.
+/// A change refused because what Tir saw on disk has changed since, as a
+/// `git pull` changes a draft (`write_draft`, `delete_draft`,
+/// `still_held`): no retry of the same change can fix that.
 #[derive(Debug)]
 struct Changed(String);
 
@@ -494,10 +881,27 @@ impl std::fmt::Display for Changed {
 
 impl std::error::Error for Changed {}
 
-/// Whether `error` is a save refused because the draft has changed on disk
-/// since Tir saw it, as opposed to one that failed and may succeed later.
+/// Whether `error` is a change refused because what Tir saw on disk has
+/// changed since, as opposed to one that failed and may succeed later.
 pub fn changed(error: &io::Error) -> bool {
     error.get_ref().is_some_and(|inner| inner.is::<Changed>())
+}
+
+/// The draft `file` has changed on disk since Tir saw it, so Tir did not
+/// do what `undone` says.
+fn draft_changed(file: &Path, undone: &str) -> io::Error {
+    // The interface says what the writer can do about it (`saving.ts`).
+    let name = name_of(file);
+    io::Error::other(Changed(format!(
+        "“{}” has changed on disk since Tir opened it, perhaps by a git pull, so Tir {undone}.",
+        name.strip_suffix(DRAFT).unwrap_or(&name)
+    )))
+}
+
+/// Whether a draft holding `held` is the one whose fingerprint is `seen`,
+/// what Tir last saw there; any is, when Tir has seen none.
+fn as_seen(seen: Option<u64>, held: &[u8]) -> bool {
+    seen.is_none_or(|seen| fingerprint(held) == seen)
 }
 
 /// Saves the project `folder`'s draft `draft`: `text` replaces the draft
@@ -506,7 +910,8 @@ pub fn changed(error: &io::Error) -> bool {
 /// of its own. A link or a folder where the copy goes is refused, as no
 /// copy Tir writes is one. With `was`, the fingerprint of what Tir last
 /// saw in the draft, a draft that has changed since is refused (`changed`),
-/// so that work brought in by a `git pull` is never saved over unseen.
+/// so that work brought in by a `git pull` is never saved over unseen; the
+/// check is made as the new draft takes its place (`files::replace_if`).
 pub fn write_draft(
     root: &Path,
     folder: &str,
@@ -518,17 +923,33 @@ pub fn write_draft(
     let dir = project_dir(root, folder)?;
     let file = drafts_dir(&dir)?.join(draft_entry(draft)?);
     existing_draft(&file)?;
+    let copy_file = checked_copy_path(&file)?;
+    files::replace_if(
+        &file,
+        text.as_bytes(),
+        |held| as_seen(was, held),
+        || draft_changed(&file, "saved nothing over it"),
+    )?;
+    files::replace(&copy_file, copy.as_bytes()).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("The draft was written, but its Fountain copy could not be written: {error}"),
+        )
+    })
+}
+
+fn check_draft(file: &Path, was: Option<u64>) -> io::Result<()> {
+    existing_draft(file)?;
     if let Some(was) = was
-        && fingerprint(&fs::read(&file)?) != was
+        && fingerprint(&fs::read(file)?) != was
     {
-        // The interface says what the writer can do about it (`saving.ts`).
-        return Err(io::Error::other(Changed(format!(
-            "“{}” has changed on disk since Tir opened it, perhaps by a git pull, so Tir \
-             saved nothing over it.",
-            draft.strip_suffix(DRAFT).unwrap_or(draft)
-        ))));
+        return Err(draft_changed(file, "saved nothing over it"));
     }
-    let copy_file = copy_of(&file);
+    Ok(())
+}
+
+fn checked_copy_path(file: &Path) -> io::Result<PathBuf> {
+    let copy_file = copy_of(file);
     match fs::symlink_metadata(&copy_file) {
         Ok(metadata) if !metadata.is_file() => {
             return Err(refused(format!(
@@ -536,16 +957,61 @@ pub fn write_draft(
                 name_of(&copy_file)
             )));
         }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
     }
-    files::replace(&file, text.as_bytes())?;
-    files::replace(&copy_file, copy.as_bytes())
+    Ok(copy_file)
 }
 
-/// Moves the project `folder`'s draft `draft` to the file `to`, with
-/// `project`, which names `to`, as its `project.json`, which must still be
-/// `was`. The Fountain copy follows it if present; a link or folder in its
-/// place is refused.
+fn copy_matches(path: &Path, bytes: &[u8]) -> io::Result<bool> {
+    let mut file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(refused(format!(
+            "“{}” is not a Fountain copy Tir wrote.",
+            name_of(path)
+        )));
+    }
+    if metadata.len() != bytes.len() as u64 {
+        return Ok(false);
+    }
+    let mut buffer = [0; 8192];
+    for chunk in bytes.chunks(buffer.len()) {
+        let buffer = &mut buffer[..chunk.len()];
+        file.read_exact(buffer)?;
+        if buffer != chunk {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The intermediate manifest names a separate file for the same draft
+/// without changing its display name.
+#[derive(serde::Deserialize)]
+pub struct DraftCheckpoint {
+    file: String,
+    project: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DraftRename {
+    file: String,
+    retained: Vec<String>,
+    warning: Option<String>,
+}
+
+/// Renames the draft and its copy, if present. On a case-folding volume,
+/// publish an intermediate manifest before freeing the old spelling.
+/// Once either manifest is published, report the file it actually names.
 pub fn rename_draft(
     root: &Path,
     folder: &str,
@@ -553,64 +1019,188 @@ pub fn rename_draft(
     to: &str,
     was: &str,
     project: &str,
-) -> io::Result<()> {
+    checkpoint: Option<DraftCheckpoint>,
+) -> io::Result<DraftRename> {
+    rename_draft_with(
+        root,
+        folder,
+        draft,
+        to,
+        was,
+        project,
+        checkpoint,
+        files::sync_dir,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rename_draft_with(
+    root: &Path,
+    folder: &str,
+    draft: &str,
+    to: &str,
+    was: &str,
+    project: &str,
+    checkpoint: Option<DraftCheckpoint>,
+    sync: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<DraftRename> {
     let dir = project_dir(root, folder)?;
     let drafts = drafts_dir(&dir)?;
     let from = drafts.join(draft_entry(draft)?);
     let moved = drafts.join(draft_entry(to)?);
     unchanged(&dir, was)?;
     if draft == to {
-        return publish_project(&dir, project);
+        publish_project(&dir, was, project)?;
+        return Ok(draft_rename_result(to, &from, None));
     }
-    let from_copy = copy_of(&from);
-    let mut source = fs::File::open(regular_file(&from)?)?;
+    regular_file(&from)?;
+    let from_copy = checked_copy_path(&from)?;
+    let draft_alias = rename_destination(&from, &moved)?;
+    let copy_alias = rename_destination(&from_copy, &copy_of(&moved))?;
+    if !draft_alias && !copy_alias {
+        let cleanup = publish_draft_rename(&dir, &drafts, &from, &moved, was, project, &sync)?;
+        return Ok(draft_rename_result(
+            to,
+            &from,
+            cleanup.map(draft_cleanup_warning),
+        ));
+    }
+
+    let checkpoint =
+        checkpoint.ok_or_else(|| refused("The rename needs an intermediate draft.".into()))?;
+    let staged = drafts.join(draft_entry(&checkpoint.file)?);
+    // The first publication leaves the draft openable independently of
+    // either spelling, including if syncing or deleting the old files fails.
+    let cleanup = publish_draft_rename(
+        &dir,
+        &drafts,
+        &from,
+        &staged,
+        was,
+        &checkpoint.project,
+        &sync,
+    )?;
+    let finish = match cleanup {
+        None => publish_draft_rename(
+            &dir,
+            &drafts,
+            &staged,
+            &moved,
+            &checkpoint.project,
+            project,
+            &sync,
+        ),
+        Some(error) => Err(error),
+    };
+    match finish {
+        Ok(cleanup) => Ok(draft_rename_result(
+            to,
+            &staged,
+            cleanup.map(draft_cleanup_warning),
+        )),
+        Err(error) => Ok(draft_rename_result(
+            &checkpoint.file,
+            &from,
+            Some(format!(
+                "The draft can still be opened and saved under its existing name. \
+                 Retry Rename to finish: {error}"
+            )),
+        )),
+    }
+}
+
+fn draft_cleanup_warning(error: io::Error) -> String {
+    format!("The renamed draft is in place, but Tir could not finish writing the rename: {error}")
+}
+
+fn draft_rename_result(file: &str, previous: &Path, warning: Option<String>) -> DraftRename {
+    let retained = if warning.is_some() {
+        [previous.to_path_buf(), copy_of(previous)]
+            .into_iter()
+            .filter(|path| path.exists())
+            .map(|path| name_of(&path))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    DraftRename {
+        file: file.to_owned(),
+        retained,
+        warning,
+    }
+}
+
+/// An outer error leaves the previous manifest, `was`, in place. A cleanup
+/// error comes after publication, so the saver must follow the new manifest.
+fn publish_draft_rename(
+    dir: &Path,
+    drafts: &Path,
+    from: &Path,
+    to: &Path,
+    was: &str,
+    project: &str,
+    sync: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<Option<io::Error>> {
+    let from_copy = copy_of(from);
+    let mut source = fs::File::open(regular_file(from)?)?;
     let mut source_copy = match regular_file(&from_copy) {
         Ok(path) => Some(fs::File::open(path)?),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    let moved_copy = claim_draft(&moved)?;
+    let moved_copy = claim_draft(to)?;
     let mut claimed_copy = false;
     let published = (|| {
         if source_copy.is_some() {
             claim_file(&moved_copy)?;
             claimed_copy = true;
         }
-        publish_copy(&mut source, &moved)?;
+        publish_copy(&mut source, to)?;
         if let Some(copy) = &mut source_copy {
             publish_copy(copy, &moved_copy)?;
         }
         // The manifest must not name the draft until both new files are durable.
-        files::sync_dir(&drafts)?;
-        files::publish(&dir.join(PROJECT), project.as_bytes())
+        sync(drafts)?;
+        publish_manifest(dir, was, project)
     })();
     if let Err(error) = published {
-        let _ = fs::remove_file(&moved);
+        let _ = fs::remove_file(to);
         if claimed_copy {
             let _ = fs::remove_file(&moved_copy);
         }
-        let _ = files::sync_dir(&drafts);
+        let _ = sync(drafts);
         return Err(error);
     }
-    // Done: the page must save to the new file. Keep the old files until
-    // the project file's rename is durable, so a crash cannot strand it.
-    if files::sync_dir(&dir).is_ok() {
-        let _ = fs::remove_file(&from);
-        if claimed_copy {
-            let _ = fs::remove_file(&from_copy);
+    let cleanup = (|| {
+        sync(dir)?;
+        // The old draft goes only as it was copied: one another program
+        // put there since stays, and the rename says so.
+        let copied = fs::read(to)?;
+        if !remove_unchanged(from, |held| held == copied)? {
+            return Err(io::Error::other(format!(
+                "“{}” changed on disk during the rename, so Tir kept it",
+                name_of(from)
+            )));
         }
-        let _ = files::sync_dir(&drafts);
-    }
-    Ok(())
+        if claimed_copy {
+            fs::remove_file(&from_copy)?;
+        }
+        sync(drafts)
+    })();
+    Ok(cleanup.err())
 }
 
 /// Deletes the project `folder`'s draft `draft` and its Fountain copy, with
 /// `project`, which no longer names it, as its `project.json`, which must
-/// still be `was`.
+/// still be `was`. With `seen`, the fingerprint of what Tir last saw in the
+/// draft, one that has changed since is kept (`changed`): refused before
+/// anything changes or, if it changes in the moment it goes, put back and
+/// named in the project again.
 pub fn delete_draft(
     root: &Path,
     folder: &str,
     draft: &str,
+    seen: Option<u64>,
     was: &str,
     project: &str,
 ) -> io::Result<()> {
@@ -618,15 +1208,102 @@ pub fn delete_draft(
     let drafts = drafts_dir(&dir)?;
     let file = drafts.join(draft_entry(draft)?);
     unchanged(&dir, was)?;
+    // A draft already gone has nothing to keep.
+    let there = match fs::symlink_metadata(&file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        _ => {
+            regular_file(&file)?;
+            true
+        }
+    };
+    if there && !files::held(&file, |held| as_seen(seen, held))? {
+        return Err(draft_changed(&file, "deleted nothing"));
+    }
     // Commit by publishing the project file, then remove the old files
     // only once it is durable. Cleanup errors cannot undo the deletion.
-    files::publish(&dir.join(PROJECT), project.as_bytes())?;
-    if files::sync_dir(&dir).is_ok() {
-        let _ = fs::remove_file(copy_of(&file));
-        let _ = fs::remove_file(file);
-        let _ = files::sync_dir(&drafts);
+    publish_manifest(&dir, was, project)?;
+    if files::sync_dir(&dir).is_err() {
+        return Ok(());
+    }
+    match remove_unchanged(&file, |held| as_seen(seen, held)) {
+        Ok(true) => {
+            let _ = fs::remove_file(copy_of(&file));
+            let _ = files::sync_dir(&drafts);
+        }
+        Ok(false) => {
+            // It changed as it went and is back: the project names it again.
+            publish_project(&dir, project, was).map_err(|error| {
+                io::Error::other(format!(
+                    "“{draft}” changed on disk as Tir deleted it, so Tir kept the file, but \
+                     could not name it in the project again: {error}"
+                ))
+            })?;
+            return Err(draft_changed(&file, "deleted nothing"));
+        }
+        // Not removed, or kept under the name the error gives: neither
+        // undoes the deletion.
+        Err(_) => {}
     }
     Ok(())
+}
+
+/// Removes `file` only if it holds what `check` accepts. It is moved aside
+/// first, to a free temporary name beside it, then checked there and
+/// removed, so what is checked is what goes; a file another program put in
+/// its place before the move is put back, `false`. A file already gone
+/// counts as removed. An error means it is where it was or, as the error
+/// says, kept under the temporary name.
+fn remove_unchanged(file: &Path, check: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
+    files::race(file);
+    let aside = match set_aside(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+        aside => aside?,
+    };
+    if files::held(&aside, &check).unwrap_or(false) {
+        let _ = fs::remove_file(&aside);
+        return Ok(true);
+    }
+    move_noreplace(&aside, file).map_err(|error| {
+        io::Error::other(format!(
+            "“{}” changed on disk as Tir removed it, and Tir could not put it back: it is kept \
+             as “{}” ({error})",
+            name_of(file),
+            name_of(&aside)
+        ))
+    })?;
+    Ok(false)
+}
+
+/// Moves `file` to the first free `NAME.<pid>-<n>.tmp` beside it, the name
+/// a write's temporary file has (`written`).
+fn set_aside(file: &Path) -> io::Result<PathBuf> {
+    let pid = std::process::id();
+    for n in 0..=u32::MAX {
+        let aside = file.with_file_name(format!("{}.{pid}-{n}.tmp", name_of(file)));
+        match move_noreplace(file, &aside) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            result => return result.map(|()| aside),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free temporary file name",
+    ))
+}
+
+/// Renames `from` to `to`, never over anything there. Where the volume
+/// cannot refuse that in the rename itself, `to` is checked just before.
+fn move_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    match files::rename_noreplace(from, to) {
+        Err(error) if files::rename_noreplace_unsupported(&error) => {
+            match fs::symlink_metadata(to) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+                Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+                Err(error) => Err(error),
+            }
+        }
+        result => result,
+    }
 }
 
 /// The writer's dictionary's text: nothing before the first word is added.
@@ -640,7 +1317,9 @@ pub fn read_dictionary(root: &Path) -> io::Result<String> {
 
 /// Adds `word` to the writer's dictionary, on a line of its own after the
 /// lines already there, unless a line holds it already. The library is
-/// made if need be: a word may come before the first project.
+/// made if need be: a word may come before the first project. A dictionary
+/// changed since it was read here, as in an editor, is refused, not
+/// written over.
 pub fn add_word(root: &Path, word: &str) -> io::Result<()> {
     let one = !word.is_empty()
         && word.len() <= LONGEST_WORD
@@ -650,17 +1329,33 @@ pub fn add_word(root: &Path, word: &str) -> io::Result<()> {
             "“{word}” is not a word Tir adds to the dictionary."
         )));
     }
-    let mut text = read_dictionary(root)?;
-    if text.lines().any(|line| line.trim() == word) {
+    let file = root.join(DICTIONARY);
+    let there = fs::symlink_metadata(&file).is_ok();
+    let was = read_dictionary(root)?;
+    if was.lines().any(|line| line.trim() == word) {
         return Ok(());
     }
+    let mut text = was.clone();
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
     text.push_str(word);
     text.push('\n');
     make_library(root)?;
-    files::replace(&root.join(DICTIONARY), text.as_bytes())
+    if !there {
+        return files::replace(&file, text.as_bytes());
+    }
+    files::replace_if(
+        &file,
+        text.as_bytes(),
+        |held| held == was.as_bytes(),
+        || {
+            io::Error::other(format!(
+                "{DICTIONARY} changed on disk while Tir was adding “{word}”, so Tir left it as \
+                 it is. Add the word again."
+            ))
+        },
+    )
 }
 
 /// `name`, refused unless it is one entry of a folder and not hidden: never
@@ -768,19 +1463,36 @@ fn unchanged(dir: &Path, was: &str) -> io::Result<()> {
     if fs::read(regular_file(&dir.join(PROJECT))?)? == was.as_bytes() {
         Ok(())
     } else {
-        Err(io::Error::other(format!(
-            "“{}” changed since Tir last read it.",
-            name_of(dir)
-        )))
+        Err(project_changed(dir))
     }
 }
 
-/// Replaces the project file in `dir` with `project`. The change is done
-/// once the file is in place: a failure to sync the folder after must not
-/// report it undone, or the page would keep a reading the file no longer
-/// holds and every later change would be refused.
-fn publish_project(dir: &Path, project: &str) -> io::Result<()> {
-    files::publish(&dir.join(PROJECT), project.as_bytes())?;
+fn project_changed(dir: &Path) -> io::Error {
+    io::Error::other(format!(
+        "“{}” changed since Tir last read it.",
+        name_of(dir)
+    ))
+}
+
+/// Puts `project` in place as the project file in `dir` while that file
+/// still holds `was` (`unchanged`), checked as it is replaced
+/// (`files::publish_if`); the folder's sync is the caller's.
+fn publish_manifest(dir: &Path, was: &str, project: &str) -> io::Result<()> {
+    files::publish_if(
+        &dir.join(PROJECT),
+        project.as_bytes(),
+        |held| held == was.as_bytes(),
+        || project_changed(dir),
+    )
+}
+
+/// Replaces the project file in `dir`, which must still be `was`, with
+/// `project`. The change is done once the file is in place: a failure to
+/// sync the folder after must not report it undone, or the page would keep
+/// a reading the file no longer holds and every later change would be
+/// refused.
+fn publish_project(dir: &Path, was: &str, project: &str) -> io::Result<()> {
+    publish_manifest(dir, was, project)?;
     let _ = files::sync_dir(dir);
     Ok(())
 }
@@ -841,12 +1553,12 @@ fn publish_copy(source: &mut fs::File, path: &Path) -> io::Result<()> {
     })
 }
 
-/// A new, empty, hidden folder in `root`, `.deleting.<pid>-<n>.tmp` with
-/// the first `n` free.
-fn claim_hidden_dir(root: &Path) -> io::Result<PathBuf> {
+/// A new, empty, hidden folder in `root`, `.<operation>.<pid>-<n>.tmp`
+/// with the first `n` free.
+fn claim_hidden_dir(root: &Path, operation: &str) -> io::Result<PathBuf> {
     let pid = std::process::id();
     for n in 0..=u32::MAX {
-        let dir = root.join(format!(".deleting.{pid}-{n}.tmp"));
+        let dir = root.join(format!(".{operation}.{pid}-{n}.tmp"));
         match fs::create_dir(&dir) {
             Ok(()) => return Ok(dir),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -901,16 +1613,31 @@ pub mod commands {
     use std::path::Path;
     use tauri::{AppHandle, Manager, State};
 
-    fn run<T>(
+    /// Runs `command` in the library, one command at a time, once the
+    /// library's path still reaches the folder Tir holds (`still_held`).
+    fn attempt<T>(
         library: &Library,
         command: impl FnOnce(&Path) -> io::Result<T>,
-    ) -> Result<T, String> {
+    ) -> io::Result<T> {
         let _one_at_a_time = library
             .busy
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let root = library.root.as_deref().map_err(Clone::clone)?;
-        command(root).map_err(|error| error.to_string())
+        let root = library
+            .root
+            .as_deref()
+            .map_err(|problem| io::Error::other(problem.clone()))?;
+        if let Some(&held) = library.held.get() {
+            super::still_held(root, held)?;
+        }
+        command(root)
+    }
+
+    fn run<T>(
+        library: &Library,
+        command: impl FnOnce(&Path) -> io::Result<T>,
+    ) -> Result<T, String> {
+        attempt(library, command).map_err(|error| error.to_string())
     }
 
     /// `run` for a command that changes the library, even when it fails
@@ -948,11 +1675,11 @@ pub mod commands {
         draft: String,
         text: String,
         copy: String,
-    ) -> Result<(), String> {
+    ) -> Result<Option<String>, String> {
         change(&library, &backup, |root| {
-            super::create_project(root, &folder, &project, &draft, &text, &copy)?;
+            let warning = super::create_project(root, &folder, &project, &draft, &text, &copy)?;
             library.saw(&folder, &draft, &text);
-            Ok(())
+            Ok(warning)
         })
     }
 
@@ -977,22 +1704,26 @@ pub mod commands {
         to: String,
         was: String,
         project: String,
-    ) -> Result<(), String> {
+    ) -> Result<super::ProjectRename, String> {
         change(&library, &backup, |root| {
-            super::rename_project(root, &folder, &to, &was, &project)?;
-            library.moved_project(&folder, Some(&to));
-            Ok(())
+            let renamed = super::rename_project(root, &folder, &to, &was, &project)?;
+            if folder != renamed.folder {
+                library.moved_project(&folder, Some(&renamed.folder));
+            }
+            Ok(renamed)
         })
     }
 
+    /// Deletes the project `folder` if it is still as listed (`version`).
     #[tauri::command(async)]
     pub fn delete_project(
         library: State<'_, Library>,
         backup: State<'_, Backup>,
         folder: String,
+        version: String,
     ) -> Result<(), String> {
         change(&library, &backup, |root| {
-            super::delete_project(root, &folder)?;
+            super::delete_project(root, &folder, &version)?;
             library.moved_project(&folder, None);
             Ok(())
         })
@@ -1036,32 +1767,41 @@ pub mod commands {
         })
     }
 
-    /// Why a save failed, as the page hears it: `changed` when the draft has
-    /// changed on disk since Tir saw it (`super::changed`).
+    /// Why a save failed, as the page hears it: `changed` when what Tir saw
+    /// on disk has changed since (`super::changed`).
     #[derive(serde::Serialize)]
     pub struct SaveFailed {
         message: String,
         changed: bool,
     }
 
+    /// Without `text`, reconciles only the copy of the draft the page opened.
     #[tauri::command(async)]
     pub fn write_draft(
         library: State<'_, Library>,
         backup: State<'_, Backup>,
         folder: String,
         draft: String,
-        text: String,
+        text: Option<String>,
         copy: String,
     ) -> Result<(), SaveFailed> {
-        let mut changed = false;
-        change(&library, &backup, |root| {
-            library
+        let result = attempt(&library, |root| match text {
+            Some(text) => library
                 .save(root, &folder, &draft, &text, &copy)
-                .inspect_err(|error| changed = super::changed(error))
+                .map(|()| true),
+            None => library.reconcile_copy(root, &folder, &draft, &copy),
+        });
+        if !matches!(result, Ok(false)) {
+            backup.changed();
+        }
+        result.map(drop).map_err(|error| SaveFailed {
+            message: error.to_string(),
+            changed: super::changed(&error),
         })
-        .map_err(|message| SaveFailed { message, changed })
     }
 
+    // The page names each argument; a struct would change what it sends.
+    #[allow(clippy::too_many_arguments)]
     #[tauri::command(async)]
     pub fn rename_draft(
         library: State<'_, Library>,
@@ -1071,14 +1811,17 @@ pub mod commands {
         to: String,
         was: String,
         project: String,
-    ) -> Result<(), String> {
+        checkpoint: super::DraftCheckpoint,
+    ) -> Result<super::DraftRename, String> {
         change(&library, &backup, |root| {
-            super::rename_draft(root, &folder, &draft, &to, &was, &project)?;
-            library.moved(&folder, &draft, &to);
-            Ok(())
+            let renamed =
+                super::rename_draft(root, &folder, &draft, &to, &was, &project, Some(checkpoint))?;
+            library.moved(&folder, &draft, &renamed.file);
+            Ok(renamed)
         })
     }
 
+    /// Deletes the draft on screen, as Tir last saw it.
     #[tauri::command(async)]
     pub fn delete_draft(
         library: State<'_, Library>,
@@ -1089,7 +1832,8 @@ pub mod commands {
         project: String,
     ) -> Result<(), String> {
         change(&library, &backup, |root| {
-            super::delete_draft(root, &folder, &draft, &was, &project)?;
+            let seen = library.holds(&folder, &draft);
+            super::delete_draft(root, &folder, &draft, seen, &was, &project)?;
             library.forget(&folder, &draft);
             Ok(())
         })
@@ -1187,6 +1931,13 @@ mod tests {
                 SALT
             );
         }
+    }
+
+    /// Deletes the project `folder` as it is now listed, as the Projects
+    /// screen does.
+    fn delete(root: &Path, folder: &str) -> io::Result<()> {
+        let version = project_version(&root.join(folder)).unwrap_or_default();
+        delete_project(root, folder, &version)
     }
 
     #[test]
@@ -1291,6 +2042,9 @@ mod tests {
         // When the draft was written: `lists_when_each_draft_was_last_written`.
         let edited = std::mem::take(&mut listing.projects[0].edited);
         assert_eq!(edited.keys().collect::<Vec<_>>(), ["First Draft.tir"]);
+        // What Delete must find: `deleting_a_project_keeps_it_if_it_changed_since_it_was_listed`.
+        let version = std::mem::take(&mut listing.projects[0].version);
+        assert!(!version.is_empty());
         assert_eq!(
             listing,
             Listing {
@@ -1301,8 +2055,76 @@ mod tests {
                     problem: None,
                     files: vec!["First Draft.fountain".into(), "First Draft.tir".into()],
                     edited: BTreeMap::new(),
+                    version: String::new(),
                 }],
             }
+        );
+    }
+
+    #[test]
+    fn a_staged_project_whose_directory_does_not_sync_is_not_published() {
+        let trial = Trial::new();
+        let result = create_project_with(
+            &trial.root,
+            "Tide Line",
+            TIDE,
+            "First Draft.tir",
+            REWRITE,
+            REWRITE_COPY,
+            |dir| {
+                if dir.parent() == Some(trial.root.as_path()) {
+                    Err(io::Error::other("injected project directory sync failure"))
+                } else {
+                    files::sync_dir(dir)
+                }
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(trial.names(""), ["Salt Line"]);
+        create_project(
+            &trial.root,
+            "Tide Line",
+            TIDE,
+            "First Draft.tir",
+            REWRITE,
+            REWRITE_COPY,
+        )
+        .unwrap();
+        assert_eq!(trial.names(""), ["Salt Line", "Tide Line"]);
+        assert_eq!(trial.read("Tide Line/drafts/First Draft.tir"), REWRITE);
+    }
+
+    #[test]
+    fn a_created_project_is_openable_after_the_library_sync_fails() {
+        let trial = Trial::new();
+        let warning = create_project_with(
+            &trial.root,
+            "Tide Line",
+            TIDE,
+            "First Draft.tir",
+            REWRITE,
+            REWRITE_COPY,
+            |dir| {
+                if dir == trial.root {
+                    Err(io::Error::other("injected library sync failure"))
+                } else {
+                    files::sync_dir(dir)
+                }
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert!(warning.contains("injected library sync failure"));
+        let listing = list(&trial.root).unwrap();
+        assert_eq!(listing.names, ["Salt Line", "Tide Line"]);
+        assert_eq!(listing.projects[1].text.as_deref(), Some(TIDE));
+        assert_eq!(
+            read_draft(&trial.root, "Tide Line", "First Draft.tir").unwrap(),
+            REWRITE
+        );
+        assert_eq!(
+            trial.read("Tide Line/drafts/First Draft.fountain"),
+            REWRITE_COPY
         );
     }
 
@@ -1476,6 +2298,234 @@ mod tests {
         );
     }
 
+    // These tests also run with TMPDIR on an isolated VFAT volume. Use
+    // valid manifests so each checkpoint can be reopened from the listing.
+    const CASE_OLD: &str = r#"{"format":"tir-project","version":1,"name":"Salt Line","activeDraft":"First Draft.tir","drafts":[{"name":"First Draft","file":"First Draft.tir"}]}"#;
+    const CASE_PROJECT: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"First Draft.tir","drafts":[{"name":"First Draft","file":"First Draft.tir"}]}"#;
+    const CASE_STAGE: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"Tir rename.tir","drafts":[{"name":"First Draft","file":"Tir rename.tir"}]}"#;
+    const CASE_FINAL: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"first draft.tir","drafts":[{"name":"first draft","file":"first draft.tir"}]}"#;
+
+    fn case_checkpoint() -> DraftCheckpoint {
+        DraftCheckpoint {
+            file: "Tir rename.tir".into(),
+            project: CASE_STAGE.into(),
+        }
+    }
+
+    fn reopen_listed_draft(root: &Path, project: &Listed) -> String {
+        let manifest: serde_json::Value =
+            serde_json::from_str(project.text.as_deref().unwrap()).unwrap();
+        let file = manifest["activeDraft"].as_str().unwrap();
+        assert!(project.files.iter().any(|entry| entry == file));
+        read_draft(root, &project.folder, file).unwrap()
+    }
+
+    #[test]
+    fn case_only_renames_store_both_spellings_and_refuse_unrelated_names() {
+        let trial = Trial::new();
+        write_project(&trial.root, "Salt Line", SALT, CASE_OLD).unwrap();
+        let git = crate::git::tests::sandboxed(&trial.dir);
+        git.init(&trial.root).unwrap();
+        git.commit(&trial.root).unwrap().unwrap();
+        fs::create_dir(trial.root.join("Other project")).unwrap();
+        let error =
+            rename_project(&trial.root, "Salt Line", "Other project", CASE_OLD, TIDE).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(trial.names("Other project").is_empty());
+        fs::remove_dir(trial.root.join("Other project")).unwrap();
+
+        let renamed = rename_project(
+            &trial.root,
+            "Salt Line",
+            "salt line",
+            CASE_OLD,
+            CASE_PROJECT,
+        )
+        .unwrap();
+        assert!(renamed.renamed);
+        assert_eq!(renamed.folder, "salt line");
+        assert!(renamed.warning.is_none());
+        let listing = list(&trial.root).unwrap();
+        assert_eq!(listing.names, ["salt line"]);
+        assert_eq!(
+            reopen_listed_draft(&trial.root, &listing.projects[0]),
+            FIRST
+        );
+        git.commit(&trial.root).unwrap().unwrap();
+        assert_eq!(
+            crate::git::tests::committed(&git, &trial.root),
+            [
+                ".gitignore",
+                "salt line/drafts/First Draft.fountain",
+                "salt line/drafts/First Draft.tir",
+                "salt line/project.json",
+            ]
+        );
+
+        let occupied = trial.root.join("salt line/drafts/Notes.fountain");
+        fs::write(&occupied, "Keep these notes.").unwrap();
+        let error = rename_draft(
+            &trial.root,
+            "salt line",
+            "First Draft.tir",
+            "Notes.tir",
+            CASE_PROJECT,
+            CASE_FINAL,
+            Some(case_checkpoint()),
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(files::read_text(&occupied).unwrap(), "Keep these notes.");
+        assert_eq!(trial.read("salt line/project.json"), CASE_PROJECT);
+        fs::remove_file(occupied).unwrap();
+
+        let renamed = rename_draft(
+            &trial.root,
+            "salt line",
+            "First Draft.tir",
+            "first draft.tir",
+            CASE_PROJECT,
+            CASE_FINAL,
+            Some(case_checkpoint()),
+        )
+        .unwrap();
+        assert_eq!(renamed.file, "first draft.tir");
+        assert!(renamed.warning.is_none());
+        assert_eq!(
+            trial.names("salt line/drafts"),
+            ["first draft.fountain", "first draft.tir"]
+        );
+        let listing = list(&trial.root).unwrap();
+        git.commit(&trial.root).unwrap().unwrap();
+        assert_eq!(
+            crate::git::tests::committed(&git, &trial.root),
+            [
+                ".gitignore",
+                "salt line/drafts/first draft.fountain",
+                "salt line/drafts/first draft.tir",
+                "salt line/project.json",
+            ]
+        );
+        assert_eq!(
+            reopen_listed_draft(&trial.root, &listing.projects[0]),
+            FIRST
+        );
+        assert_eq!(
+            trial.read("salt line/drafts/first draft.fountain"),
+            FIRST_COPY
+        );
+    }
+
+    #[test]
+    #[ignore = "requires TMPDIR on an isolated case-insensitive volume"]
+    fn case_only_rename_interruptions_reopen_at_the_published_location() {
+        let trial = Trial::new();
+        assert!(
+            trial.root.join("salt line").is_dir(),
+            "TMPDIR must fold case"
+        );
+        write_project(&trial.root, "Salt Line", SALT, CASE_OLD).unwrap();
+        let moved = rename_project_with(
+            &trial.root,
+            "Salt Line",
+            "salt line",
+            CASE_OLD,
+            CASE_PROJECT,
+            |from, to| {
+                if from != trial.root.join("Salt Line") && to == trial.root.join("salt line") {
+                    return Err(io::Error::other("injected second hop failure"));
+                }
+                move_project_dir(from, to)
+            },
+            files::sync_dir,
+        )
+        .unwrap();
+        assert!(!moved.renamed);
+        assert!(moved.warning.unwrap().contains("second hop failure"));
+        let listing = list(&trial.root).unwrap();
+        assert_eq!(listing.names, [moved.folder.as_str()]);
+        assert_eq!(
+            reopen_listed_draft(&trial.root, &listing.projects[0]),
+            FIRST
+        );
+        rename_project(
+            &trial.root,
+            &moved.folder,
+            "salt line",
+            CASE_OLD,
+            CASE_PROJECT,
+        )
+        .unwrap();
+
+        let dir = trial.root.join("salt line");
+        let old = dir.join("drafts/First Draft.tir");
+        let new = dir.join("drafts/first draft.tir");
+        let moved = rename_draft_with(
+            &trial.root,
+            "salt line",
+            "First Draft.tir",
+            "first draft.tir",
+            CASE_PROJECT,
+            CASE_FINAL,
+            Some(case_checkpoint()),
+            |path| {
+                let listing = list(&trial.root)?;
+                let project = &listing.projects[0];
+                assert_eq!(reopen_listed_draft(&trial.root, project), FIRST);
+                if path == dir {
+                    assert!(old.exists(), "old file stays until its manifest is durable");
+                }
+                if path == dir.join(DRAFTS)
+                    && project.text.as_deref() == Some(CASE_STAGE)
+                    && new.exists()
+                {
+                    return Err(io::Error::other("injected final draft sync failure"));
+                }
+                files::sync_dir(path)
+            },
+        )
+        .unwrap();
+        assert_eq!(moved.file, "Tir rename.tir");
+        assert!(moved.warning.unwrap().contains("final draft sync failure"));
+        assert_eq!(
+            trial.names("salt line/drafts"),
+            ["Tir rename.fountain", "Tir rename.tir"]
+        );
+        let listing = list(&trial.root).unwrap();
+        assert_eq!(
+            reopen_listed_draft(&trial.root, &listing.projects[0]),
+            FIRST
+        );
+        write_draft(
+            &trial.root,
+            "salt line",
+            &moved.file,
+            REWRITE,
+            REWRITE_COPY,
+            Some(fingerprint(FIRST.as_bytes())),
+        )
+        .unwrap();
+        rename_draft(
+            &trial.root,
+            "salt line",
+            &moved.file,
+            "first draft.tir",
+            CASE_STAGE,
+            CASE_FINAL,
+            None,
+        )
+        .unwrap();
+        let listing = list(&trial.root).unwrap();
+        assert_eq!(
+            reopen_listed_draft(&trial.root, &listing.projects[0]),
+            REWRITE
+        );
+        assert_eq!(
+            trial.read("salt line/drafts/first draft.fountain"),
+            REWRITE_COPY
+        );
+    }
+
     #[test]
     fn renames_a_project_and_its_folder() {
         let trial = Trial::new();
@@ -1488,6 +2538,96 @@ mod tests {
         assert_eq!(trial.names(""), ["Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), LOW);
         trial.assert_outside_untouched();
+    }
+
+    #[test]
+    fn a_failed_project_move_keeps_the_original_manifest_for_retry() {
+        let trial = Trial::new();
+        let error = rename_project_with(
+            &trial.root,
+            "Salt Line",
+            "Tide Line",
+            SALT,
+            TIDE,
+            |_, _| Err(io::Error::other("injected move failure")),
+            files::sync_dir,
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "injected move failure");
+        assert_eq!(trial.names(""), ["Salt Line"]);
+        trial.assert_salt_line_untouched();
+        let result = rename_project(&trial.root, "Salt Line", "Tide Line", SALT, TIDE).unwrap();
+        assert!(result.renamed);
+        assert_eq!(trial.names(""), ["Tide Line"]);
+        assert_eq!(trial.read("Tide Line/project.json"), TIDE);
+    }
+
+    #[test]
+    fn a_failed_library_sync_after_a_move_leaves_the_rename_retryable_at_its_new_path() {
+        let trial = Trial::new();
+        let result = rename_project_with(
+            &trial.root,
+            "Salt Line",
+            "Tide Line",
+            SALT,
+            TIDE,
+            move_project_dir,
+            |_| Err(io::Error::other("injected library sync failure")),
+        )
+        .unwrap();
+        assert!(!result.renamed);
+        assert!(
+            result
+                .warning
+                .unwrap()
+                .contains("injected library sync failure")
+        );
+        let listing = list(&trial.root).unwrap();
+        assert_eq!(listing.names, ["Tide Line"]);
+        assert_eq!(listing.projects[0].text.as_deref(), Some(SALT));
+        assert_eq!(
+            read_draft(&trial.root, "Tide Line", "First Draft.tir").unwrap(),
+            FIRST
+        );
+
+        let retry = rename_project(&trial.root, "Tide Line", "Tide Line", SALT, TIDE).unwrap();
+        assert!(retry.renamed);
+        assert_eq!(trial.names(""), ["Tide Line"]);
+        assert_eq!(trial.read("Tide Line/project.json"), TIDE);
+    }
+
+    #[test]
+    fn a_failed_project_sync_after_renaming_keeps_the_new_manifest_for_follow_up() {
+        let trial = Trial::new();
+        let result = rename_project_with(
+            &trial.root,
+            "Salt Line",
+            "Tide Line",
+            SALT,
+            TIDE,
+            move_project_dir,
+            |dir| {
+                if dir == trial.root {
+                    files::sync_dir(dir)
+                } else {
+                    Err(io::Error::other("injected project directory sync failure"))
+                }
+            },
+        )
+        .unwrap();
+        assert!(result.renamed);
+        assert!(
+            result
+                .warning
+                .unwrap()
+                .contains("injected project directory sync failure")
+        );
+        let listing = list(&trial.root).unwrap();
+        assert_eq!(listing.names, ["Tide Line"]);
+        assert_eq!(listing.projects[0].text.as_deref(), Some(TIDE));
+        rename_project(&trial.root, "Tide Line", "Low Tide", TIDE, LOW).unwrap();
+        assert_eq!(trial.names(""), ["Low Tide"]);
+        assert_eq!(trial.read("Low Tide/drafts/First Draft.tir"), FIRST);
     }
 
     #[test]
@@ -1507,6 +2647,11 @@ mod tests {
         assert_eq!(trial.names(""), ["Salt Line", "Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), TIDE);
         assert_eq!(trial.read("Tide Line/drafts/First Draft.tir"), REWRITE);
+        trial.assert_salt_line_untouched();
+        fs::create_dir(trial.root.join("Empty")).unwrap();
+        let error = rename_project(&trial.root, "Salt Line", "Empty", SALT, LOW).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(trial.names("Empty").is_empty());
         trial.assert_salt_line_untouched();
     }
 
@@ -1528,17 +2673,17 @@ mod tests {
             r#"{"name":"Tide Line"}"#,
         )
         .unwrap();
-        delete_project(&trial.root, "Tide Line").unwrap();
+        delete(&trial.root, "Tide Line").unwrap();
         // Nothing left behind, hidden or not.
         assert_eq!(trial.names(""), ["Salt Line"]);
         trial.assert_salt_line_untouched();
         assert_eq!(
-            delete_project(&trial.root, "Tide Line").unwrap_err().kind(),
+            delete(&trial.root, "Tide Line").unwrap_err().kind(),
             io::ErrorKind::NotFound
         );
         // A damaged project is still Tir's to delete.
         fs::write(trial.root.join("Salt Line/project.json"), "{\"form").unwrap();
-        delete_project(&trial.root, "Salt Line").unwrap();
+        delete(&trial.root, "Salt Line").unwrap();
         assert!(trial.names("").is_empty());
         trial.assert_outside_untouched();
     }
@@ -1550,7 +2695,7 @@ mod tests {
         // The files of a folder that cannot be written cannot be removed.
         let drafts = trial.root.join("Salt Line/drafts");
         fs::set_permissions(&drafts, fs::Permissions::from_mode(0o555)).unwrap();
-        let deleted = delete_project(&trial.root, "Salt Line");
+        let deleted = delete(&trial.root, "Salt Line");
         // So the temporary folder can go.
         for entry in fs::read_dir(&trial.root).unwrap() {
             let drafts = entry.unwrap().path().join(DRAFTS);
@@ -1580,7 +2725,7 @@ mod tests {
         )
         .unwrap();
         for folder in ["References", "Linked file"] {
-            let error = delete_project(&trial.root, folder).unwrap_err();
+            let error = delete(&trial.root, folder).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{folder}");
         }
         assert_eq!(trial.names(""), ["Linked file", "References", "Salt Line"]);
@@ -1593,17 +2738,163 @@ mod tests {
     fn never_deletes_a_project_file_with_an_explicit_foreign_format() {
         let trial = Trial::new();
         let foreign = trial.root.join("Other app");
-        fs::create_dir(&foreign).unwrap();
+        fs::create_dir_all(foreign.join(DRAFTS)).unwrap();
         let manifest = r#"{"format":"other-app-project","name":"Harbour","version":1}"#;
         fs::write(foreign.join(PROJECT), manifest).unwrap();
-        fs::write(foreign.join("notes.txt"), "Keep these notes.").unwrap();
+        // Shaped like a Tir project, but the declaration says otherwise.
+        fs::write(foreign.join("drafts/Harbour.tir"), "Keep this.").unwrap();
 
-        let error = delete_project(&trial.root, "Other app").unwrap_err();
+        let error = delete(&trial.root, "Other app").unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert_eq!(trial.names(""), ["Other app", "Salt Line"]);
         assert_eq!(trial.read("Other app/project.json"), manifest);
-        assert_eq!(trial.read("Other app/notes.txt"), "Keep these notes.");
+        assert_eq!(trial.read("Other app/drafts/Harbour.tir"), "Keep this.");
         trial.assert_salt_line_untouched();
+        trial.assert_outside_untouched();
+    }
+
+    /// Project files that declare no format Tir can read.
+    const NO_FORMAT: [&[u8]; 5] = [
+        br#"{"name":"Harbour"}"#,
+        br#"{"format":"","name":"Harbour"}"#,
+        br#"{"format":7}"#,
+        b"{\"form",
+        b"\xff\xfe{}",
+    ];
+
+    /// Every path under `dir`, with each file's bytes and each link's target.
+    fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        use std::os::unix::ffi::OsStringExt;
+        let mut found = Vec::new();
+        let mut pending = vec![dir.to_path_buf()];
+        while let Some(next) = pending.pop() {
+            for entry in fs::read_dir(&next).unwrap() {
+                let path = entry.unwrap().path();
+                let kind = fs::symlink_metadata(&path).unwrap().file_type();
+                let held = if kind.is_symlink() {
+                    fs::read_link(&path).unwrap().into_os_string().into_vec()
+                } else if kind.is_dir() {
+                    pending.push(path.clone());
+                    Vec::new()
+                } else {
+                    fs::read(&path).unwrap()
+                };
+                found.push((path, held));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn never_deletes_an_unrelated_folder_whose_project_file_declares_no_format() {
+        use std::os::unix::ffi::OsStrExt;
+        let trial = Trial::new();
+        let dir = trial.root.join("Unrelated");
+        // Each beside a project file and a draft, something Tir never makes
+        // in a project, named as the refusal names it; given the folder and
+        // `outside`, each puts it there.
+        type Add = fn(&Path, &Path);
+        let others: [(&str, Add); 10] = [
+            ("notes.txt", |dir, _| {
+                fs::write(dir.join("notes.txt"), "Keep these notes.").unwrap()
+            }),
+            ("src", |dir, _| fs::create_dir(dir.join("src")).unwrap()),
+            (".git", |dir, _| fs::create_dir(dir.join(".git")).unwrap()),
+            ("notes.txt.42-0.tmp", |dir, _| {
+                fs::write(dir.join("notes.txt.42-0.tmp"), "Half the notes.").unwrap()
+            }),
+            ("drafts/notes.txt", |dir, _| {
+                fs::write(dir.join("drafts/notes.txt"), "Keep these notes.").unwrap()
+            }),
+            ("drafts/old", |dir, _| {
+                fs::create_dir(dir.join("drafts/old")).unwrap()
+            }),
+            ("drafts/.Hidden.tir", |dir, _| {
+                fs::write(dir.join("drafts/.Hidden.tir"), "Keep this.").unwrap()
+            }),
+            ("drafts/caf\u{FFFD}.tir", |dir, _| {
+                let name = std::ffi::OsStr::from_bytes(b"caf\xe9.tir");
+                fs::write(dir.join(DRAFTS).join(name), "Keep this.").unwrap()
+            }),
+            ("drafts/Linked.tir", |dir, outside| {
+                symlink(outside.join(PROJECT), dir.join("drafts/Linked.tir")).unwrap()
+            }),
+            ("drafts", |dir, outside| {
+                fs::remove_dir_all(dir.join(DRAFTS)).unwrap();
+                symlink(outside, dir.join(DRAFTS)).unwrap()
+            }),
+        ];
+        for manifest in NO_FORMAT {
+            for (shown, add) in others {
+                fs::create_dir_all(dir.join(DRAFTS)).unwrap();
+                fs::write(dir.join(PROJECT), manifest).unwrap();
+                fs::write(dir.join("drafts/Harbour.tir"), "Keep this.").unwrap();
+                add(&dir, &trial.outside);
+                let before = snapshot(&dir);
+
+                let error = delete(&trial.root, "Unrelated").unwrap_err();
+                assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{shown}");
+                assert!(error.to_string().contains(&format!("“{shown}”")), "{error}");
+                assert_eq!(snapshot(&dir), before, "{shown}");
+                assert_eq!(trial.names(""), ["Salt Line", "Unrelated"]);
+                fs::remove_dir_all(&dir).unwrap();
+            }
+            // Nor one without a draft: other programs keep a "project.json"
+            // too, and a copy or a write's temporary file is no draft.
+            for drafts in [false, true] {
+                fs::create_dir(&dir).unwrap();
+                fs::write(dir.join(PROJECT), manifest).unwrap();
+                if drafts {
+                    fs::create_dir(dir.join(DRAFTS)).unwrap();
+                    fs::write(dir.join("drafts/Harbour.fountain"), "Keep this.").unwrap();
+                    fs::write(dir.join("drafts/Harbour.tir.42-0.tmp"), "Keep this.").unwrap();
+                }
+                let before = snapshot(&dir);
+
+                let error = delete(&trial.root, "Unrelated").unwrap_err();
+                assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+                assert_eq!(snapshot(&dir), before);
+                fs::remove_dir_all(&dir).unwrap();
+            }
+        }
+        trial.assert_salt_line_untouched();
+        trial.assert_outside_untouched();
+    }
+
+    #[test]
+    fn deletes_a_damaged_project_that_holds_only_what_tir_makes() {
+        let trial = Trial::new();
+        let dir = trial.root.join("Tide Line");
+        for manifest in NO_FORMAT {
+            create_project(
+                &trial.root,
+                "Tide Line",
+                TIDE,
+                "First Draft.tir",
+                REWRITE,
+                REWRITE_COPY,
+            )
+            .unwrap();
+            // What interrupted writes and renames leave.
+            fs::write(dir.join("project.json.42-0.tmp"), TIDE).unwrap();
+            fs::write(dir.join("drafts/First Draft.tir.42-1.tmp"), "").unwrap();
+            fs::write(dir.join("drafts/Polish.fountain.42-0.tmp"), "").unwrap();
+            fs::write(dir.join("drafts/Tir rename.tir"), REWRITE).unwrap();
+            fs::write(dir.join(PROJECT), manifest).unwrap();
+            delete(&trial.root, "Tide Line").unwrap();
+            assert_eq!(trial.names(""), ["Salt Line"]);
+        }
+
+        // A file of the writer's stops it until they move the file out.
+        fs::write(trial.root.join("Salt Line/project.json"), "{\"form").unwrap();
+        fs::write(trial.root.join("Salt Line/notes.txt"), "Keep these notes.").unwrap();
+        let error = delete(&trial.root, "Salt Line").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(trial.read("Salt Line/notes.txt"), "Keep these notes.");
+        fs::remove_file(trial.root.join("Salt Line/notes.txt")).unwrap();
+        delete(&trial.root, "Salt Line").unwrap();
+        assert!(trial.names("").is_empty());
         trial.assert_outside_untouched();
     }
 
@@ -1640,6 +2931,7 @@ mod tests {
             "Polish.tir",
             TIDE,
             LOW,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -1666,11 +2958,12 @@ mod tests {
             "Polish.tir",
             LOW,
             TIDE,
+            None,
         )
         .unwrap();
         assert_eq!(trial.read("Salt Line/project.json"), TIDE);
 
-        delete_draft(&trial.root, "Salt Line", "Polish.tir", TIDE, SALT).unwrap();
+        delete_draft(&trial.root, "Salt Line", "Polish.tir", None, TIDE, SALT).unwrap();
         trial.assert_salt_line_untouched();
         trial.assert_outside_untouched();
     }
@@ -1691,6 +2984,7 @@ mod tests {
                 "Polish.tir",
                 SALT,
                 TIDE,
+                None,
             )
         };
         assert_eq!(rename().unwrap_err().kind(), io::ErrorKind::InvalidInput);
@@ -1727,7 +3021,7 @@ mod tests {
         fs::remove_file(&copy).unwrap();
         fs::create_dir(&copy).unwrap();
 
-        delete_draft(&trial.root, "Salt Line", "Rewrite.tir", TIDE, SALT).unwrap();
+        delete_draft(&trial.root, "Salt Line", "Rewrite.tir", None, TIDE, SALT).unwrap();
         assert_eq!(trial.read("Salt Line/project.json"), SALT);
         assert!(!trial.root.join("Salt Line/drafts/Rewrite.tir").exists());
         assert!(copy.is_dir());
@@ -1770,6 +3064,9 @@ mod tests {
         trial.assert_outside_untouched();
     }
 
+    /// What the other machine's draft holds once pulled.
+    const PULLED: &str = "{\"format\": \"tir-draft\", \"elements\": [\"laptop\"]}\n";
+
     #[test]
     fn a_save_never_writes_over_a_draft_changed_since_tir_saw_it() {
         let trial = Trial::new();
@@ -1785,9 +3082,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), REWRITE);
-        // A pull brings the other machine's draft.
-        let pulled = "{\"format\": \"tir-draft\", \"elements\": [\"laptop\"]}\n";
-        fs::write(trial.root.join("Salt Line/drafts/First Draft.tir"), pulled).unwrap();
+        // A pull brings the other machine's draft, written in place.
+        fs::write(trial.root.join("Salt Line/drafts/First Draft.tir"), PULLED).unwrap();
         let saw = Some(fingerprint(REWRITE.as_bytes()));
         let error = write_draft(
             &trial.root,
@@ -1805,11 +3101,255 @@ mod tests {
         );
         assert!(changed(&error));
         // Neither the draft nor its copy was written.
-        assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), pulled);
+        assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), PULLED);
         assert_eq!(
             trial.read("Salt Line/drafts/First Draft.fountain"),
             REWRITE_COPY
         );
+    }
+
+    /// Puts `text` at `path` as `git pull` does: a new file in place of the old.
+    fn pull(path: &Path, text: &str) {
+        fs::remove_file(path).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    /// Pulls `text` over `file` the first time Tir is about to commit a
+    /// change to `at` (`files::race`).
+    fn pull_at(at: PathBuf, file: PathBuf, text: &'static str) -> impl FnMut(&Path) {
+        let mut pulled = false;
+        move |path| {
+            if path == at && !pulled {
+                pulled = true;
+                pull(&file, text);
+            }
+        }
+    }
+
+    #[test]
+    fn a_save_never_writes_over_a_draft_pulled_while_it_saves() {
+        let trial = Trial::new();
+        let draft = trial.root.join("Salt Line/drafts/First Draft.tir");
+        let saw = Some(fingerprint(FIRST.as_bytes()));
+        let error = files::tests::racing(pull_at(draft.clone(), draft, PULLED), || {
+            write_draft(
+                &trial.root,
+                "Salt Line",
+                "First Draft.tir",
+                REWRITE,
+                REWRITE_COPY,
+                saw,
+            )
+        })
+        .unwrap_err();
+        assert!(changed(&error), "{error}");
+        assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), PULLED);
+        assert_eq!(
+            trial.read("Salt Line/drafts/First Draft.fountain"),
+            FIRST_COPY
+        );
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            ["First Draft.fountain", "First Draft.tir"]
+        );
+    }
+
+    #[test]
+    fn deleting_a_draft_keeps_one_changed_since_tir_saw_it() {
+        let trial = Trial::new();
+        create_draft(
+            &trial.root,
+            "Salt Line",
+            "Rewrite.tir",
+            REWRITE,
+            REWRITE_COPY,
+            SALT,
+            TIDE,
+        )
+        .unwrap();
+        let draft = trial.root.join("Salt Line/drafts/Rewrite.tir");
+        let seen = Some(fingerprint(REWRITE.as_bytes()));
+        let kept = |trial: &Trial, text: &str| {
+            // The project names the draft, and both files stay.
+            assert_eq!(trial.read("Salt Line/project.json"), TIDE);
+            assert_eq!(trial.read("Salt Line/drafts/Rewrite.tir"), text);
+            assert_eq!(
+                trial.read("Salt Line/drafts/Rewrite.fountain"),
+                REWRITE_COPY
+            );
+            assert_eq!(
+                trial.names("Salt Line/drafts"),
+                [
+                    "First Draft.fountain",
+                    "First Draft.tir",
+                    "Rewrite.fountain",
+                    "Rewrite.tir"
+                ]
+            );
+        };
+        // Pulled as it goes, after Tir checked it: put back, named again.
+        let error = files::tests::racing(pull_at(draft.clone(), draft.clone(), PULLED), || {
+            delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT)
+        })
+        .unwrap_err();
+        assert!(changed(&error), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "“Rewrite” has changed on disk since Tir opened it, perhaps by a git pull, so Tir \
+             deleted nothing."
+        );
+        kept(&trial, PULLED);
+        // Pulled before: refused before anything changes.
+        let error =
+            delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT).unwrap_err();
+        assert!(changed(&error), "{error}");
+        kept(&trial, PULLED);
+        // As Tir saw it: deleted.
+        pull(&draft, REWRITE);
+        delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT).unwrap();
+        trial.assert_salt_line_untouched();
+    }
+
+    #[test]
+    fn deleting_a_project_keeps_it_if_it_changed_since_it_was_listed() {
+        use std::io::Write;
+        let trial = Trial::new();
+        let draft = trial.root.join("Salt Line/drafts/First Draft.tir");
+        let kept = |error: io::Error, text: &str| {
+            assert!(
+                error.to_string().starts_with(
+                    "“Salt Line” changed after the list was shown, so Tir deleted nothing."
+                ),
+                "{error}"
+            );
+            // Whole and in place, with nothing left hidden.
+            assert_eq!(trial.names(""), ["Salt Line"]);
+            assert_eq!(trial.read("Salt Line/project.json"), SALT);
+            assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), text);
+        };
+        // Pulled as it goes, after Tir checked it: put back.
+        let error = files::tests::racing(
+            pull_at(trial.root.join("Salt Line"), draft.clone(), PULLED),
+            || delete(&trial.root, "Salt Line"),
+        )
+        .unwrap_err();
+        kept(error, PULLED);
+        // Pulled after the list was shown: refused before anything moves.
+        let listed = list(&trial.root).unwrap().projects.remove(0).version;
+        pull(&draft, FIRST);
+        kept(
+            delete_project(&trial.root, "Salt Line", &listed).unwrap_err(),
+            FIRST,
+        );
+        // So is a file added beside the drafts, or one written in place.
+        let listed = list(&trial.root).unwrap().projects.remove(0).version;
+        fs::write(trial.root.join("Salt Line/drafts/Notes.fountain"), "").unwrap();
+        assert!(delete_project(&trial.root, "Salt Line", &listed).is_err());
+        let listed = list(&trial.root).unwrap().projects.remove(0).version;
+        OpenOptions::new()
+            .append(true)
+            .open(&draft)
+            .unwrap()
+            .write_all(b" ")
+            .unwrap();
+        assert!(delete_project(&trial.root, "Salt Line", &listed).is_err());
+        // As listed: deleted.
+        let listed = list(&trial.root).unwrap().projects.remove(0).version;
+        delete_project(&trial.root, "Salt Line", &listed).unwrap();
+        assert!(trial.names("").is_empty());
+    }
+
+    #[test]
+    fn renaming_a_draft_keeps_the_old_file_if_it_changes_as_it_goes() {
+        let trial = Trial::new();
+        let draft = trial.root.join("Salt Line/drafts/First Draft.tir");
+        let renamed = files::tests::racing(pull_at(draft.clone(), draft, PULLED), || {
+            rename_draft(
+                &trial.root,
+                "Salt Line",
+                "First Draft.tir",
+                "Polish.tir",
+                SALT,
+                TIDE,
+                None,
+            )
+        })
+        .unwrap();
+        // The rename stands, with what Tir copied; the pulled file stays.
+        assert_eq!(renamed.file, "Polish.tir");
+        assert_eq!(
+            renamed.retained,
+            ["First Draft.tir", "First Draft.fountain"]
+        );
+        assert!(
+            renamed
+                .warning
+                .unwrap()
+                .ends_with("“First Draft.tir” changed on disk during the rename, so Tir kept it"),
+        );
+        assert_eq!(trial.read("Salt Line/project.json"), TIDE);
+        assert_eq!(trial.read("Salt Line/drafts/Polish.tir"), FIRST);
+        assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), PULLED);
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            [
+                "First Draft.fountain",
+                "First Draft.tir",
+                "Polish.fountain",
+                "Polish.tir"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_project_file_or_dictionary_changed_as_tir_writes_it_is_kept() {
+        let trial = Trial::new();
+        let manifest = trial.root.join("Salt Line/project.json");
+        let error = files::tests::racing(pull_at(manifest.clone(), manifest, LOW), || {
+            write_project(&trial.root, "Salt Line", SALT, TIDE)
+        })
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "“Salt Line” changed since Tir last read it."
+        );
+        assert_eq!(trial.read("Salt Line/project.json"), LOW);
+
+        add_word(&trial.root, "Okafor").unwrap();
+        let words = trial.root.join(DICTIONARY);
+        let error =
+            files::tests::racing(pull_at(words.clone(), words, "Okafor\nHalcyon\n"), || {
+                add_word(&trial.root, "Tomás")
+            })
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .starts_with("dictionary.txt changed on disk")
+        );
+        assert_eq!(trial.read(DICTIONARY), "Okafor\nHalcyon\n");
+        add_word(&trial.root, "Tomás").unwrap();
+        assert_eq!(trial.read(DICTIONARY), "Okafor\nHalcyon\nTomás\n");
+        assert_eq!(trial.names(""), ["Salt Line", DICTIONARY]);
+    }
+
+    #[test]
+    fn refuses_a_library_folder_put_in_place_of_the_one_tir_holds() {
+        let trial = Trial::new();
+        let held = Folder::of(&fs::metadata(&trial.root).unwrap());
+        still_held(&trial.root, held).unwrap();
+        // Moved aside and a clone put in its place.
+        let aside = trial.dir.0.join("Screenplays.old");
+        fs::rename(&trial.root, &aside).unwrap();
+        fs::create_dir(&trial.root).unwrap();
+        let error = still_held(&trial.root, held).unwrap_err();
+        assert!(changed(&error), "{error}");
+        // Gone altogether.
+        fs::remove_dir(&trial.root).unwrap();
+        assert!(changed(&still_held(&trial.root, held).unwrap_err()));
+        // Reached through a link, it is the same folder.
+        symlink(&aside, &trial.root).unwrap();
+        still_held(&trial.root, held).unwrap();
     }
 
     #[test]
@@ -1966,6 +3506,72 @@ mod tests {
     }
 
     #[test]
+    fn reopens_and_repairs_an_interrupted_save_without_replacing_the_draft() {
+        use std::os::unix::fs::MetadataExt;
+
+        let trial = Trial::new();
+        let draft = "First Draft.tir";
+        let folder = "Salt Line";
+        let drafts = trial.root.join(folder).join(DRAFTS);
+        let file = drafts.join(draft);
+        let copy = copy_of(&file);
+        // Disk state after the draft replacement reached disk but Tir
+        // stopped before it could publish the copy.
+        files::replace(&file, REWRITE.as_bytes()).unwrap();
+        assert_eq!(files::read_text(&copy).unwrap(), FIRST_COPY);
+        let inode = fs::metadata(&file).unwrap().ino();
+
+        let reopened = Library::new(Some(trial.root.clone()), None);
+        let text = read_draft(&trial.root, folder, draft).unwrap();
+        assert_eq!(text, REWRITE);
+        reopened.saw(folder, draft, &text);
+        assert!(
+            reopened
+                .reconcile_copy(&trial.root, folder, draft, REWRITE_COPY)
+                .unwrap()
+        );
+        assert_eq!(files::read_text(&copy).unwrap(), REWRITE_COPY);
+        assert_eq!(files::read_text(&file).unwrap(), REWRITE);
+        assert_eq!(fs::metadata(&file).unwrap().ino(), inode);
+
+        let copy_inode = fs::metadata(&copy).unwrap().ino();
+        assert!(
+            !reopened
+                .reconcile_copy(&trial.root, folder, draft, REWRITE_COPY)
+                .unwrap()
+        );
+        assert_eq!(fs::metadata(&copy).unwrap().ino(), copy_inode);
+
+        fs::remove_file(&copy).unwrap();
+        assert!(
+            reopened
+                .reconcile_copy(&trial.root, folder, draft, REWRITE_COPY)
+                .unwrap()
+        );
+        assert_eq!(files::read_text(&copy).unwrap(), REWRITE_COPY);
+    }
+
+    #[test]
+    fn does_not_publish_a_copy_for_a_draft_that_changed_after_opening() {
+        let trial = Trial::new();
+        let folder = "Salt Line";
+        let draft = "First Draft.tir";
+        let file = trial.root.join(folder).join(DRAFTS).join(draft);
+        let library = Library::new(Some(trial.root.clone()), None);
+        library.saw(folder, draft, FIRST);
+        files::replace(&file, REWRITE.as_bytes()).unwrap();
+        let copy = copy_of(&file);
+        fs::remove_file(&copy).unwrap();
+
+        let error = library
+            .reconcile_copy(&trial.root, folder, draft, FIRST_COPY)
+            .unwrap_err();
+        assert!(changed(&error), "{error}");
+        assert!(!copy.exists());
+        assert_eq!(files::read_text(&file).unwrap(), REWRITE);
+    }
+
+    #[test]
     fn never_puts_a_draft_over_a_file_or_its_copy() {
         let trial = Trial::new();
         create_draft(
@@ -1990,6 +3596,7 @@ mod tests {
                 draft,
                 TIDE,
                 LOW,
+                None,
             )
             .unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{draft}");
@@ -2023,7 +3630,8 @@ mod tests {
                 "First Draft.tir",
                 &long,
                 SALT,
-                TIDE
+                TIDE,
+                None,
             )
             .is_err()
         );
@@ -2038,7 +3646,16 @@ mod tests {
         let suffix = format!(".{}-0.tmp", std::process::id());
         let to = format!("{}{DRAFT}", "x".repeat(255 - DRAFT.len() - suffix.len()));
         assert!(
-            rename_draft(&trial.root, "Salt Line", "First Draft.tir", &to, SALT, TIDE,).is_err()
+            rename_draft(
+                &trial.root,
+                "Salt Line",
+                "First Draft.tir",
+                &to,
+                SALT,
+                TIDE,
+                None
+            )
+            .is_err()
         );
         trial.assert_salt_line_untouched();
         trial.assert_outside_untouched();
@@ -2061,7 +3678,7 @@ mod tests {
         .unwrap();
         let stale = [
             write_project(&trial.root, "Salt Line", SALT, LOW),
-            rename_project(&trial.root, "Salt Line", "Low Tide", SALT, LOW),
+            rename_project(&trial.root, "Salt Line", "Low Tide", SALT, LOW).map(drop),
             create_draft(
                 &trial.root,
                 "Salt Line",
@@ -2078,8 +3695,10 @@ mod tests {
                 "Polish.tir",
                 SALT,
                 LOW,
-            ),
-            delete_draft(&trial.root, "Salt Line", "Rewrite.tir", SALT, LOW),
+                None,
+            )
+            .map(drop),
+            delete_draft(&trial.root, "Salt Line", "Rewrite.tir", None, SALT, LOW),
         ];
         for result in stale {
             assert_eq!(result.unwrap_err().kind(), io::ErrorKind::Other);
@@ -2121,18 +3740,21 @@ mod tests {
                     "{folder:?}"
                 );
             };
-            refused(create_project(
-                &trial.root,
-                folder,
-                SALT,
-                "First Draft.tir",
-                FIRST,
-                FIRST_COPY,
-            ));
+            refused(
+                create_project(
+                    &trial.root,
+                    folder,
+                    SALT,
+                    "First Draft.tir",
+                    FIRST,
+                    FIRST_COPY,
+                )
+                .map(drop),
+            );
             refused(write_project(&trial.root, folder, SALT, TIDE));
-            refused(rename_project(&trial.root, folder, "Tide Line", SALT, TIDE));
-            refused(rename_project(&trial.root, "Salt Line", folder, SALT, TIDE));
-            refused(delete_project(&trial.root, folder));
+            refused(rename_project(&trial.root, folder, "Tide Line", SALT, TIDE).map(drop));
+            refused(rename_project(&trial.root, "Salt Line", folder, SALT, TIDE).map(drop));
+            refused(delete(&trial.root, folder));
             refused(create_draft(
                 &trial.root,
                 folder,
@@ -2168,14 +3790,9 @@ mod tests {
                     "{draft:?}"
                 );
             };
-            refused(create_project(
-                &trial.root,
-                "Tide Line",
-                TIDE,
-                draft,
-                FIRST,
-                FIRST_COPY,
-            ));
+            refused(
+                create_project(&trial.root, "Tide Line", TIDE, draft, FIRST, FIRST_COPY).map(drop),
+            );
             refused(create_draft(
                 &trial.root,
                 "Salt Line",
@@ -2194,23 +3811,38 @@ mod tests {
                 REWRITE_COPY,
                 None,
             ));
-            refused(rename_draft(
+            refused(
+                rename_draft(
+                    &trial.root,
+                    "Salt Line",
+                    "First Draft.tir",
+                    draft,
+                    SALT,
+                    TIDE,
+                    None,
+                )
+                .map(drop),
+            );
+            refused(
+                rename_draft(
+                    &trial.root,
+                    "Salt Line",
+                    draft,
+                    "Polish.tir",
+                    SALT,
+                    TIDE,
+                    None,
+                )
+                .map(drop),
+            );
+            refused(delete_draft(
                 &trial.root,
                 "Salt Line",
-                "First Draft.tir",
                 draft,
+                None,
                 SALT,
                 TIDE,
             ));
-            refused(rename_draft(
-                &trial.root,
-                "Salt Line",
-                draft,
-                "Polish.tir",
-                SALT,
-                TIDE,
-            ));
-            refused(delete_draft(&trial.root, "Salt Line", draft, SALT, TIDE));
         }
         assert_eq!(trial.names(""), ["Salt Line"]);
         trial.assert_salt_line_untouched();
@@ -2243,8 +3875,8 @@ mod tests {
             assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidInput);
         };
         refused(write_project(&trial.root, "Linked", SALT, TIDE));
-        refused(rename_project(&trial.root, "Linked", "Moved", SALT, TIDE));
-        refused(delete_project(&trial.root, "Linked"));
+        refused(rename_project(&trial.root, "Linked", "Moved", SALT, TIDE).map(drop));
+        refused(delete(&trial.root, "Linked"));
         refused(create_draft(
             &trial.root,
             "Linked",
@@ -2283,17 +3915,22 @@ mod tests {
             &trial.root,
             "Tide Line",
             "First Draft.tir",
+            None,
             TIDE,
             SALT,
         ));
-        refused(rename_draft(
-            &trial.root,
-            "Salt Line",
-            "Linked.tir",
-            "Polish.tir",
-            SALT,
-            TIDE,
-        ));
+        refused(
+            rename_draft(
+                &trial.root,
+                "Salt Line",
+                "Linked.tir",
+                "Polish.tir",
+                SALT,
+                TIDE,
+                None,
+            )
+            .map(drop),
+        );
         assert_eq!(trial.read("Tide Line/project.json"), TIDE);
         assert_eq!(trial.names(""), ["Linked", "Salt Line", "Tide Line"]);
         assert_eq!(
@@ -2303,8 +3940,8 @@ mod tests {
         assert_eq!(trial.read("Salt Line/project.json"), SALT);
         trial.assert_outside_untouched();
         // Deleting a project removes the links in it, never what they reach.
-        delete_project(&trial.root, "Tide Line").unwrap();
-        delete_project(&trial.root, "Salt Line").unwrap();
+        delete(&trial.root, "Tide Line").unwrap();
+        delete(&trial.root, "Salt Line").unwrap();
         assert_eq!(trial.names(""), ["Linked"]);
         trial.assert_outside_untouched();
     }

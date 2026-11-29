@@ -103,9 +103,13 @@ function elementRuns(element: Element): string {
     let style = "";
     for (const [i, mark] of STYLES.entries()) {
       const spans = element[mark];
+      if (!spans) continue;
       let at = indices[i] as number;
-      if (spans?.[at]?.[1] === start) indices[i] = ++at;
-      const span = spans?.[at];
+      let span = spans[at];
+      while (span && span[1] <= start) {
+        indices[i] = ++at;
+        span = spans[at];
+      }
       if (!span) continue;
       if (span[0] <= start) {
         style += (style ? "+" : "") + STYLE_NAMES[mark];
@@ -114,6 +118,9 @@ function elementRuns(element: Element): string {
         end = Math.min(end, span[0]);
       }
     }
+    // A draft's UTF-16 offsets can split a surrogate pair. Give the
+    // whole character the first unit's style, then resume after the pair.
+    if (end < text.length && (text.codePointAt(end - 1) ?? 0) > 0xffff) end++;
     if (style && ELEMENT_FORMATS[element.type].capitals) style += "+AllCaps";
     runs += textRun(text.slice(start, end), style);
     start = end;

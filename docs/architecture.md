@@ -65,7 +65,7 @@ library or ambient types, so `document`, `window` or `process` fail.
     project.json                  its name, drafts and active draft
     drafts/
       First Draft.tir             a draft: title page and elements, its file named from its name
-      First Draft.fountain        its Fountain copy, written with it every time; Tir never reads it
+      First Draft.fountain        its generated Fountain copy, written with it every time
       Rewrite, Nov 2026.tir
       Rewrite, Nov 2026.fountain
 ```
@@ -87,8 +87,8 @@ library or ambient types, so `document`, `window` or `process` fail.
   names ([Settings](#settings)); otherwise `Screenplays` in the home
   folder, or in `TIR_CONFIG_DIR` when that is set, so a trial run gets a
   library of its own. The Rust side finds it at start
-  (`library::root`) and makes it, and syncs each folder it makes, with
-  the first project.
+  (`library::root`) and makes it then, syncing each folder it makes, so
+  that it can lock it ([One Tir for each config directory and library](#settings)).
 - **The project file** is read and written by `src/core/project-file.ts`
   as the draft file is: keys in a fixed order, one draft per line, and a
   damaged or newer file refused whole with a readable message, so Tir
@@ -122,44 +122,110 @@ library or ambient types, so `document`, `window` or `process` fail.
   [Backup](#backup), "Paused"). The Rust side refuses any name that is not one entry of its
   folder or that starts with a dot, and any link where it expects a
   project or `drafts` folder, a project file or a draft, or a link or
-  folder where a copy goes. These checks assume nobody else is changing
-  the library's directory entries while Tir is using them. It never makes
-  a folder or draft over an existing entry: it claims the name first
-  (a new folder, or a new empty file, and the copy's name must be free).
+  folder where a copy goes. These checks do not stop another program
+  changing the library's directory entries while Tir uses them; "Changes
+  made outside Tir" below says what Tir guards. It never makes
+  a folder or draft over an existing entry. Project moves exclude existing
+  names atomically when supported; otherwise they replace an empty folder
+  claimed for the move. A new draft claims its empty files first.
   Project deletion requires a `project.json` file and refuses an explicit
-  foreign format, but permits deletion when the file is damaged. Use a
-  dedicated folder: see the [foreign project caveat](plan.md#known-gaps).
+  foreign format. A file that declares Tir's format is enough. A file that
+  declares no format Tir can read (damaged, or another program's: the name
+  is common) permits deletion only when the folder holds a `.tir` draft
+  and nothing but what Tir makes in a project: that file, and a `drafts`
+  folder of `.tir` and `.fountain` files, plus the temporary files an
+  interrupted write of these leaves (`NAME.<pid>-<n>.tmp`). Anything else,
+  including a link, a hidden entry or a folder inside `drafts`, refuses
+  the deletion and is named in the message, so the writer can move it out
+  and delete again. A folder with no draft has no script to keep; Tir
+  leaves it for the writer to remove outside Tir.
   A change to a project that depends on its manifest sends `was`, the text
   the page used, and is refused when the file now differs, so a
   change made from an older reading never undoes a newer one; the
   commands run one at a time, and Tir does not exit while one runs
   (`finish_commands`).
-- **Order.** Each change leaves every project whole if Tir stops or fails
-  part way: `project.json` names only drafts that are there. A new
-  project's `project.json` is written last, after its draft and copy, and
-  a project that fails to be made is removed whole; a new draft and its
-  copy are written before the project names it, both removed if either
-  fails, and kept if naming it fails; a save writes the draft, then its
-  copy, so the copy is never newer than the draft. A renamed draft and its
-  Fountain copy, if present, are copied to the new names and synced before
-  the project names the new draft. Renaming or deleting a draft cleans up
-  the old files only once the new project file is durable. Cleanup
-  failures cannot undo a published change: the saver must use the new place.
-  A project folder is renamed over an empty folder claimed first, and a
-  deleted project is first moved to a hidden `.deleting.<pid>-<n>.tmp`
-  folder, then removed. Once a renamed project is in its new folder, or a
-  deleted one has left the library, the change is reported done even if
-  syncing the library's folder or removing the files fails after, since
-  the page would otherwise keep saving to a folder that is gone; and once
-  a new project file is in place (`publish_project`), the change it makes
-  is reported done even if syncing its folder fails, since the page would
-  otherwise keep a reading the file no longer holds. A draft
-  the project does not name harms nothing: its name stays taken.
+- **Order.** Each published `project.json` names only drafts that are
+  there. A new project is built and synced in a hidden `.creating.*.tmp`
+  folder, then moved to its library name. A failure before the move
+  leaves no visible project. Failure to sync the library after the move
+  is a warning, not a failed Create: the list, open draft and saver use
+  the project that exists. A new draft and its copy are written before
+  the project names it, both removed if either fails, and kept if naming
+  it fails. A save writes the draft, then its copy, so the copy is never
+  newer than the draft. A renamed draft and its Fountain copy, if
+  present, are copied to the new names and synced before the project
+  names the new draft. Renaming or deleting a draft cleans up the old
+  files only once the new project file is durable.
+  Cleanup failures cannot undo a published change: the saver must use
+  the new place.
+  A project rename moves the folder first, syncs the library, then
+  publishes and syncs the new manifest. A failed move leaves the old
+  project unchanged. If the folder moved but the name could not be
+  published, Tir keeps the old manifest and uses the new folder for
+  saving and for a retry of Rename. If the manifest was published but
+  its directory did not sync, Tir uses the new name and warns that it
+  may not survive a crash. A deleted project is first moved to a hidden
+  `.deleting.<pid>-<n>.tmp` folder, then removed. Once it has left the
+  library, deletion is reported done even if syncing the library or
+  removing the files fails. Other manifest changes (`publish_project`)
+  are reported done once their new file is in place, even if syncing
+  its folder fails; the page must not keep a reading the file no longer
+  holds. A draft the project does not name harms nothing: its name stays
+  taken.
+  When the volume treats two spellings as the same entry, a project
+  folder first moves to a distinct, visible name. If interrupted there,
+  the Projects list still shows the original project and Rename can
+  finish from that row. A draft first gets a distinct file and a synced
+  manifest naming it before either old filename is freed. It keeps its
+  display name at that checkpoint. The saver follows the published
+  location, not the requested spelling. An interruption before cleanup
+  can leave unreferenced files; Tir does not overwrite those on retry.
+- **Changes made outside Tir** (task 7.3h6). Another program, such as
+  `git pull`, may replace a file while Tir works. Tir locks no file
+  against it; it guards its own changes:
+  - A save replaces the draft, a change replaces `project.json`, and
+    adding a word replaces `dictionary.txt` only while the file still
+    holds what Tir last saw there: the draft's fingerprint, the page's
+    `was`, the dictionary as read (`files::replace_if`). The check comes
+    once the new file is synced. Where the volume can swap two names in
+    one step (`RENAME_EXCHANGE`), the file swapped out is checked again,
+    and one another program put there since is swapped back, so the
+    change is refused with that file in place. A dictionary not yet there
+    is made without a check.
+  - Deleting the draft on screen refuses one that differs from what Tir
+    last saw. Draft deletion and a draft rename's cleanup move the old
+    draft to a temporary name beside it (`NAME.<pid>-<n>.tmp`), check it
+    there and remove it only if it is what Tir saw or copied; otherwise it
+    goes back, a deleted draft's project names it again and the deletion
+    is refused, and a rename keeps it and says so. Fountain copies go
+    unchecked: Tir writes them from the draft and never reads them.
+  - Deleting a project sends `version`, a token of its folder as listed
+    (`project_version`: the name, kind, inode, size, and modification and
+    change times of each entry and of each entry of `drafts/`). Delete
+    refuses a folder that differs, checks again once the folder is under
+    its hidden `.deleting` name, and moves it back if it differs there.
+  - Every library command, and backup before it records, pushes or
+    connects, refuses once the library's path no longer reaches the folder
+    locked at launch (`library::still_held`), as when the library is moved
+    aside and a clone put in its place. Tir then neither reads nor writes
+    there until it is opened again; a save says so as a changed draft does.
+  - What remains: where the volume refuses the swap (`EINVAL`, as some
+    network shares may), a file put there between the check and the
+    rename is replaced unseen. A program that keeps a file open and
+    writes into it after Tir's check can lose that write. Fountain copies,
+    including the copy repaired on opening, are written without a check;
+    a copy left stale is repaired when its draft next opens. A library
+    folder swapped between the identity check and the command's own path
+    lookups is not seen, nor is a library inside another library. If yet
+    another program takes a name in the moment Tir puts a file back, the
+    file stays under its temporary name and the message names it. Tir adds
+    no live sync: the close–pull–reopen handoff brings work in.
 - **Listing** (`list_library`) gives every entry's name that is not
   hidden, and for each folder that is not a link its `project.json` text,
-  the entries of its `drafts/`, and when each draft file there was last
+  the entries of its `drafts/`, when each draft file there was last
   written (`edited`, the file's modification time, for the draft menu's
-  dates and the Projects screen's last edit); `listLibrary` reads each.
+  dates and the Projects screen's last edit), and its `version`, taken
+  first, for Delete; `listLibrary` reads each.
   A folder whose project file is missing, damaged, newer or a link comes back with the
   reason, never silently dropped. After a change fails, listing again
   shows what is there.
@@ -220,15 +286,27 @@ diff of a draft reads like the script:
 
 `src-tauri/src/files.rs` replaces a file so that it is always whole, old or
 new: the bytes go to a temporary file beside it, `NAME.<pid>-<n>.tmp`
-created new and owner-only (the first `n` with no file of that name).
+created exclusively (the first `n` with no file of that name), with
+mode `0600` where the filesystem supports Unix permissions.
 Tir syncs it, renames it over the file, then syncs the directory so the
 rename reaches disk. Existing files at candidate temporary names
 are never opened, replaced or removed. A failed write removes its own
 temporary file; a crash can leave it behind without a later save
 reusing it. Settings and library files use this replacement path.
-Exports publish the synced temporary file with a hard link instead of a
-rename, so an existing name, including a symlink, cannot be replaced.
-The destination filesystem must support hard links.
+`replace_if` replaces only a file whose bytes a check accepts, checking
+just before publication and, where Linux can swap the two names in one
+step (`renameat2` with `RENAME_EXCHANGE`), again on the file swapped out,
+which goes back if it fails; a volume that refuses the flag gets the
+first check only ([Library on disk](#library-on-disk), "Changes made
+outside Tir").
+Exports publish the synced temporary file with Linux's no-replace
+rename, falling back to a hard link only if that rename is unavailable.
+Both operations leave an existing name, including a symlink, alone. If
+neither operation is available, Tir refuses the export rather than
+publish a partial file or risk replacing one. The directory is synced
+after publication; a directory-sync error can leave a complete export
+in place. Export volumes without Unix permissions (such as VFAT) use
+their mount permissions.
 A script's file is read as UTF-8 and refused, rather than read with
 replacement characters, when it is not.
 
@@ -274,14 +352,22 @@ both the editor document and title page:
   Only one timer-started save waits behind a save under way, so a slow
   save does not queue one save per key. See the [abrupt-exit measurement](findings.md#typing-baseline).
 - **Say what a conflict needs.** `write_draft` reports `changed` when the
-  draft has changed since Tir saw it (`library::changed`), and
-  `saveDraft` rejects with `DraftChanged`. The saver's message then tells
-  how to keep the script on screen and promises no retry. Other failures
-  say Tir tries again.
+  draft has changed since Tir saw it, or the library folder is not the
+  one Tir opened (`library::changed`), and `saveDraft` rejects with
+  `DraftChanged`. The saver's message then tells how to keep the script
+  on screen and promises no retry. Other failures say Tir tries again.
 - **Keep serialization off the interface thread.** The page extracts
   the model with unchanged elements reused; `draft-texts.worker.ts`
   writes both texts, falling back to the interface thread if needed.
   Rust publishes both files. See the [timings](findings.md#typing-baseline).
+- **Recover the copy on opening.** A save can stop after the draft has
+  reached disk but before its Fountain copy has. When a draft opens, the
+  same worker generates the expected copy from the draft Tir read. Under
+  the library lock, Rust checks that the draft still matches that reading
+  and replaces only a stale or missing copy. It never opens the copy as
+  script content. A failure leaves the draft open and shows Not saved
+  with why; retry repairs only the copy unless a full save is needed for
+  edits. Counting pages in Projects does not check or repair copies.
 - **Keep close ordering.** `closing.rs` holds the window for the page to
   stop edits, settle the right draft and finish project/settings actions.
   Cancel leaves the editor usable after a save error; a deliberate
@@ -359,9 +445,9 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   minutes (`quiet`), then pushes. Back up now (`back_up_now`) records and
   pushes at once. At closing, on `RunEvent::Exit` after the library's
   command under way has finished (`finish_commands`), backup records what
-  is left and attempts one last sync. Tir holds the instance lock through
-  that sync: another instance must not fetch or push while this one still
-  updates the tracking ref. A check already under way finishes first.
+  is left and attempts one last sync. Tir holds the instance's locks
+  through that sync: another instance must not fetch or push while this
+  one still updates the tracking ref. A check already under way finishes first.
   At launch, changes git has not recorded, made while Tir was closed or
   left by a Tir that stopped, are recorded after the quiet spell, and backup asks
   GitHub at once. Backup holds the library's command lock
@@ -399,11 +485,20 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   specifies a merge, so it works without an upstream. Tir itself never
   merges, rebases, resets or forces. `Library::holds` checks the draft
   fingerprint from the last opening read or write. It detects stale
-  saves, but is not a lock against a concurrent external write.
+  saves, but is not a lock against every external write ([Library on
+  disk](#library-on-disk), "Changes made outside Tir"). A pause carries
+  the drafts GitHub's branch changed since it and the library's parted
+  (`git::incoming`, `Status.incoming`, empty in any other state). The
+  check runs at launch and every five minutes; offline, none runs and
+  writing goes on.
 - **The repository.** A library with no `.git` is made a repository on
   the branch `main` (`git init`), with `git::IGNORE` as its `.gitignore`,
   written first, unless one is there; a repository the writer made gets
-  it too. Independently of the ignore rules, Tir refuses
+  it too. Until the library holds a `.git` or an entry that is not hidden,
+  such as its first project or the dictionary, backup records nothing
+  and makes nothing there (`backup::untouched`), so a backup can still
+  be cloned into the empty folder Tir made at launch (findings, "Git").
+  Independently of the ignore rules, Tir refuses
   to commit unrelated paths and non-regular files and refuses to push
   unrelated paths even if they have since been deleted from the branch.
   The allowed paths are each project's `project.json`, its drafts and
@@ -416,6 +511,9 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   repository of the writer's; backup reports the first such entry
   instead. A folder with a `project.json` or a `drafts` folder counts as
   a project.
+  For a case-only rename, Git staging uses the stored spellings and
+  removes stale index entries that resolve to the same on-disk file.
+  This keeps the manifest and paths consistent on a case-sensitive clone.
 - **Running git.** `git.rs` runs the system's `git` from an argument
   list, never a shell, in the library, with `GIT_DIR` and
   `GIT_WORK_TREE` naming the library's `.git` and the library, and the
@@ -457,7 +555,10 @@ thread of its own, so neither git nor GitHub ever holds up the interface;
   the states. Back up now and Resume settle the draft before asking Rust
   to sync. Pending local changes and unpushed commits are separate.
   Deletion warnings compare the path with the last-known remote tip;
-  they distinguish an unverified backup from no backup found.
+  they distinguish an unverified backup from no backup found. When a
+  pause names the draft on screen, as status arrives or a draft opens,
+  `main.ts` shows `newerOnGitHub`'s message box, once a session for each
+  draft, so the writer can bring the changes in before editing.
 - **In a sandbox** (`TIR_CONFIG_DIR` set; tests use the same), git reads
   only `$TIR_CONFIG_DIR/gitconfig` (`GIT_CONFIG_GLOBAL`, with
   `GIT_CONFIG_NOSYSTEM`, `XDG_CONFIG_HOME` set to `$TIR_CONFIG_DIR`, and
@@ -514,14 +615,26 @@ and trial runs use for a temporary directory.
 - `src/ui/settings-file.ts` loads the settings before the editor mounts,
   so the script opens at its zoom, and saves each change, one write at a
   time and the last change last; closing waits for its writes.
-- **One Tir for each config directory** (`src-tauri/src/instance.rs`): at
-  start Tir makes the directory and locks it (`flock`, let go when the
-  process ends, however it ends), then makes its window
-  (`"create": false` in `tauri.conf.json`). A second Tir finding the lock
-  taken opens no writing window, says "Tir is already open" and exits.
-  A trial run with its own `TIR_CONFIG_DIR` and library can run beside.
-  If the lock cannot be taken for another reason, Tir reports the error
-  and exits without opening the library for writing or backup.
+- **One Tir for each config directory and library**
+  (`src-tauri/src/instance.rs`): at start Tir makes the config directory
+  and locks it, then makes the library's folder, if there is a library
+  (`Library::root`), and locks that too (`flock`, let go when the process
+  ends, however it ends, or after the final backup at closing), then
+  makes its window (`"create": false` in `tauri.conf.json`). The lock is
+  on the folder, so another path to it, through a link, meets the same
+  lock; a library set to the config directory is locked once. A second
+  Tir with the same config directory opens no writing window, says "Tir
+  is already open" and exits; one with other settings naming a library
+  another Tir holds says "The library is already open", naming it, and
+  exits. A trial run with its own `TIR_CONFIG_DIR` and library can run
+  beside. If a lock cannot be taken, or the library made, for another
+  reason, Tir reports the error and exits without opening the library
+  for writing or backup. The lock covers the folder found at launch
+  (`Instance::library`): once another folder is at the library's path,
+  this Tir's commands and backup refuse it (`Library::hold`,
+  [Library on disk](#library-on-disk), "Changes made outside Tir"),
+  though another Tir may lock it. A library inside another library is
+  not excluded.
 
 ## Fountain
 
@@ -620,6 +733,11 @@ FDX has no named title fields; Tir labels the text runs for a lossless
 round trip. A hidden draft date is kept in an XML attribute, not printed
 on the title page. An unpaired cue marked dual retains its mark in an
 attribute until it is paired. Other apps may discard these attributes on save.
+
+If a draft's UTF-16 emphasis boundary splits a surrogate pair, FDX gives
+the whole character the first code unit's emphasis without changing the
+draft or the emphasis of neighboring characters. Characters XML 1.0
+cannot represent, including lone surrogates, prevent export.
 
 ## PDF
 

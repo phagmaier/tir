@@ -394,10 +394,57 @@ fontTools on 2026-11-26.
   ordering, which the engine's left-to-right cells lack; Arabic also joins
   letters into contextual forms, and Devanagari and other Indic scripts
   reorder and combine letters, as Thai and Lao stack marks, so a character
-  is not one glyph in one cell ([7.3g5](plan.md#task-7-3g5)). Chinese,
-  Japanese kana and Korean are wide (East Asian Width W or F) and would need
+  is not one glyph in one cell ([mixed-direction trial](#mixed-direction-text)).
+  Chinese, Japanese kana and Korean are wide (East Asian Width W or F) and would need
   two cells where the engine counts one. Emoji are colour glyphs, often
   wide or joined from several code points. The export refuses all of these.
+
+## Mixed-direction text
+
+[Original Fountain fixture](../src/core/fixtures/mixed-direction.fountain),
+2026-11-28. Imported through Tir in isolated development WebKitGTK at 100%.
+The paragraphs use a left-to-right base direction. The PDF probes were
+separate from Tir's export and used local fonts, not new bundled faces.
+
+- **Unpointed Hebrew can keep the grid.** Tir breaks the long Action at
+  offsets `[0, 59)` and `[60, 95)`, between `שלום 12` and `עולם 34`. The
+  probe used [FriBidi](https://github.com/fribidi/fribidi/blob/master/lib/fribidi-bidi.h)
+  to resolve paragraph levels, then reorder each of Tir's lines, the order
+  specified by [UAX #9](https://www.unicode.org/reports/tr9/#Reordering_Resolved_Levels).
+  With Liberation Mono pinned for Hebrew (1229/2048 em), WebKit placed
+  every non-space character in the three tested mixed Hebrew lines within
+  1.2 px of that visual grid; the stock system fallback had unequal
+  advances. Clicking inside `שלום` and pressing Right twice moved the
+  caret through logical UTF-16 offsets 13, 12, 11, in visual order.
+- **Visual order is not extraction order.** A subset PDF drew the probe's
+  resolved runs at Tir's row and cell origins. pdf.js read all three
+  Hebrew runs at the planned positions (x = 180, 504 and 129.6 pt, each
+  28.8 pt wide). It read the short mixed line exactly, as did `pdftotext
+  -raw` apart from directional controls; Poppler's default mode shifted
+  a space at the run boundary. On both wrapped rows the readers put the
+  numbers before the Hebrew words in extracted text, though the draft
+  stores them after. Adding PDF `/ActualText` to each full line did not
+  make the readers agree with the draft.
+- **Shaping can change whether the text fits.** With DejaVu Sans Mono at
+  12 pt, fontkit shaped `سلام` to three glyphs at 21.67 pt, not Tir's
+  four cells at 28.8 pt. The same pinned face occupied 29.42 px on screen
+  rather than the grid's 38.4 px. The vowel marks in `سَلَام` had zero
+  advance and nonzero offsets in both axes. The PDF library's
+  `CustomFontSubsetEmbedder.encodeText` takes glyph IDs from fontkit but
+  ignores its glyph positions. The probe's high-level `drawText` call
+  therefore cannot place those marks as shaped, and pdf.js and Poppler
+  read `سالم` rather than `سلام` from the unmarked run.
+
+**Constraint:** keep text and edit offsets in logical order. For
+one-cell Hebrew, the engine can still choose breaks on the grid, but
+editor and PDF need matching per-line visual run positions and a separate
+logical reading order for export. For shaped text, measure clusters and
+advances before choosing breaks, and use their glyph offsets and caret
+mapping when placing each line. A new fallback font alone solves neither
+case. The trial did not establish right-to-left paragraph alignment,
+caret behavior at run or page boundaries, or extraction across styles.
+No font or export policy changed: stock Tir refused both scripts before
+the native Save dialog.
 
 ## Title page conventions
 
@@ -469,11 +516,19 @@ StudioBinder guides, read 2026-11-26.
   (`WebviewWindowBuilder::from_config`). `std::fs::File::try_lock` (Rust
   1.89 and later) takes `flock` on a directory opened read-only, and two
   opens of one directory in one process exclude each other, so a test can
-  check the lock in one process. Tir locks its config directory
-  (architecture, "Settings"). Evidence: tauri 2.12.7 `src/app.rs`
-  (`setup`), `instance.rs`'s test, and task 2.7's native check: a second
-  Tir on the same `TIR_CONFIG_DIR` showed "Tir is already open" with no
-  window and exited on OK; one on another ran beside, 2026-11-27.
+  check the lock in one process. Tir locks its config directory and its
+  library's folder (architecture, "Settings"). Evidence: tauri 2.12.7
+  `src/app.rs` (`setup`), `instance.rs`'s tests, and task 2.7's native
+  check: a second Tir on the same `TIR_CONFIG_DIR` showed "Tir is already
+  open" with no window and exited on OK; one on another ran beside,
+  2026-11-27.
+- `flock` locks the folder, not the path: a lock taken through a link
+  to the library refuses one taken through its own path. Evidence:
+  `instance.rs`'s tests and task 7.3h5's native check, 2026-11-28, where
+  a second Tir whose settings named the first one's library, directly
+  and through a link, showed "The library is already open" and exited
+  on OK. Tir runs no program that keeps the lock after it exits: Rust
+  opens files close-on-exec. Not tested on a network filesystem.
 
 ## Library on disk
 
@@ -505,6 +560,74 @@ StudioBinder guides, read 2026-11-26.
   -1 --format=%ct -- FOLDER` gives the commit's time. Evidence: a local
   bare repository and two clones, a draft changed and its time set back
   in one, pulled in the other (`stat`, `git log`), 2026-11-27.
+
+### Case-only renames on VFAT
+
+- A syscall probe on Btrfs and on a disposable FAT16 image mounted as
+  VFAT in a Linux 7.3.6 QEMU guest checked the names returned by directory
+  listing, not just whether the destination could be opened. On Btrfs,
+  `rename` recorded the new spelling of a file and a directory. On VFAT
+  both calls returned success but left the old spelling; replacing a file
+  from a temporary name also kept the old spelling. The
+  [Linux VFAT source](https://github.com/torvalds/linux/blob/v7.3/fs/fat/namei_vfat.c)
+  describes this in `vfat_revalidate_ci`.
+- `renameat2(RENAME_NOREPLACE)` refused an unrelated occupied name on both
+  volumes without changing its contents. On VFAT it also refused the
+  alternate spelling of the source. Moving through a temporary name did
+  record the new spelling, but after only the first hop neither spelling
+  could be opened, even after syncing the directory. The draft's bytes
+  were still at the temporary name while `project.json` still named the
+  old one. The first project-folder hop likewise left neither spelling
+  available. This was an interruption-state check, not a power-loss test.
+- In a disposable Git repository on VFAT, `git add --all` with Git's
+  detected `core.ignorecase=true` kept the old draft path in the index.
+  With `core.ignorecase=false` it staged both paths: the old spelling
+  still resolved on disk. Removing the old index entry without touching
+  the work tree, then staging with case-sensitive comparison, kept only
+  the stored spelling. This matters when the backup is cloned to a
+  case-sensitive volume.
+
+### Export publication on VFAT
+
+- Linux's [`renameat2` with `RENAME_NOREPLACE`](https://man7.org/linux/man-pages/man2/rename.2.html)
+  atomically refuses an occupied destination entry; Linux has supported
+  the flag on VFAT since 4.9. VFAT has no hard links or symlinks.
+- On a disposable FAT16 image mounted as VFAT in a Linux 7.3.6 QEMU
+  guest, the original hard-link publisher returned `EPERM` and left
+  no file. With `TMPDIR` on that mount, the new `files.rs` tests read
+  back a complete export, preserved a name claimed during writing, and
+  left no file after an injected `ENOSPC` following a partial write.
+- On the host's Btrfs filesystem, `strace` injected `EINVAL` from
+  `renameat2`: the hard-link fallback published to a free name and
+  refused a collision. With `EOPNOTSUPP` also injected for linking,
+  Tir reported that the folder cannot safely publish the export and
+  left it empty. Mounts lacking both primitives remain unsupported.
+  exFAT, network shares and power-loss recovery were not tested.
+
+### Files another program replaces
+
+Task 7.3h6, 2026-11-28 ([architecture](architecture.md#library-on-disk),
+"Changes made outside Tir").
+
+- `git pull` (git 2.56.1) gives each work-tree file it changes a new
+  inode, not new bytes in the old one: a draft's inode changed from
+  10046888 to 10046902 across a pull in a trial clone. A check that
+  rereads the file Tir swapped out, or compares inodes and change
+  times, therefore sees a pull that lands between Tir's check and its
+  rename.
+- [`renameat2` with `RENAME_EXCHANGE`](https://man7.org/linux/man-pages/man2/rename.2.html)
+  swaps two existing entries in one step; a filesystem that does not
+  support the flag returns `EINVAL`. Linux 7.3's
+  [VFAT](https://github.com/torvalds/linux/blob/v7.3/fs/fat/namei_vfat.c)
+  implements it (`vfat_rename_exchange`). On Btrfs the `files` and
+  `library` tests swapped back a file another program put in place after
+  Tir's check; the `EINVAL` fallback was simulated, not observed on a
+  volume. exFAT and network shares were not tested.
+- On Btrfs, moving a folder to a new name in the same parent left the
+  inode, size and modification and change times of the entries inside
+  it unchanged, so a project's `version` taken before and after the
+  move to its hidden `.deleting` name agree unless something inside
+  changed (`library` tests).
 
 ## Git
 
@@ -554,6 +677,10 @@ Observed with git 2.56.0 on the desktop, in temporary directories with
   (`git ls-files --unmerged`) with no `MERGE_HEAD` or other marker in
   `.git` (`git.rs`'s tests). `git merge --squash` leaves `SQUASH_MSG`
   and no `MERGE_HEAD` until the writer commits (2026-11-28).
+- `git clone` into a folder that is there and empty works ("You appear
+  to have cloned an empty repository" for an empty one); a folder
+  holding only a `.gitignore` refuses it ("already exists and is not an
+  empty directory", exit 128). Git 2.56.1, task 7.3h5, 2026-11-28.
 
 ## GitHub
 

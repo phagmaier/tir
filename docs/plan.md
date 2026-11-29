@@ -9,13 +9,21 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3g4](#task-7-3g4) is done: Cyrillic prints in Courier Prime's own
-  Cyrillic. Next: [7.3g5](#task-7-3g5), shaped and right-to-left text,
-  which builds on its findings. The editor review [7.3r2](#task-7-3r2) is
-  also ready. The user wants the [gap follow-ups](#v1-gap-follow-ups)
-  addressed where feasible, one task at a time, and
-  [focused code reviews](#focused-code-reviews) by subsystem. This is not
-  approval to defer the remaining gaps.
+- [7.3g5](#task-7-3g5)'s assessment is done. The Hebrew and shaping
+  work remain open; the PDF contract is unchanged. [7.3g6](#task-7-3g6)
+  is done, as are [7.3g7](#task-7-3g7) (atomic export on VFAT),
+  [7.3h1](#task-7-3h1) (Fountain copy recovery),
+  [7.3h3](#task-7-3h3) (project operation recovery),
+  [7.3h2](#task-7-3h2) (case-only renames),
+  [7.3h4](#task-7-3h4) (damaged versus unrelated projects),
+  [7.3h5](#task-7-3h5) (one writer per library) and
+  [7.3h6](#task-7-3h6) (external replacement). Next ready gap:
+  [7.3i1](#task-7-3i1) (draft dates after clone or pull). The editor
+  [7.3r2](#task-7-3r2), interchange [7.3r3](#task-7-3r3) and library
+  [7.3r4](#task-7-3r4) reviews are also ready. The user wants the
+  [gap follow-ups](#v1-gap-follow-ups) addressed where feasible, one task
+  at a time, and [focused code reviews](#focused-code-reviews) by subsystem.
+  This is not approval to defer the remaining gaps.
 - The review's final pass after [7.3d](#task-7-3d) and [7.3e](#task-7-3e)
   is done (2026-11-28, `8a7337d`); [7.3b](#task-7-3b), 7.3d and 7.3e are
   done, and [7.3c](#task-7-3c)'s local work is done.
@@ -739,82 +747,262 @@ mark a documented limit as fixed.
 
 <a id="task-7-3g5"></a>
 
-- [ ] 7.3g5 — Assess shaped and right-to-left screenplay text
+- [x] 7.3g5 — Assess shaped and right-to-left screenplay text
   - Depends on [7.3g4](#task-7-3g4)'s font and metric findings.
   - Done when: an original mixed-direction fixture demonstrates whether
     cursor order, wrapping and PDF text/placement can agree with one
     engine. Record the supported cases and either implement a
     user-approved scope or name the design constraint and keep the
     unimplemented coverage open.
+  - Evidence (2026-11-28): [mixed-direction trial](findings.md#mixed-direction-text)
+    records the original fixture, isolated WebKitGTK caret and wrapping
+    measurements, FriBidi line order, and fontkit, pdf.js and Poppler
+    probes. Hebrew fit the shared visual grid; wrapped PDF extraction
+    did not recover logical order. Arabic needs shaped advances and
+    glyph offsets. Reviewed against the PDF contract and confirmed
+    stock export refused the fixture before Save. No production change.
+
+<a id="task-7-3g5a"></a>
+
+- [ ] 7.3g5a — Support an approved right-to-left text scope
+  - Status: blocked (no right-to-left scope or font approved)
+  - Done when: the editor and PDF agree on line placement for the
+    approved scope, including mixed numbers and punctuation across a
+    wrap, the caret follows visual positions without changing logical
+    edit offsets, and PDF text reads back in logical order. Verify run
+    and page boundaries. Keep refusal for unverified coverage.
+
+<a id="task-7-3g5b"></a>
+
+- [ ] 7.3g5b — Support an approved shaped text scope
+  - Status: blocked (no shaped text scope or fonts approved)
+  - Done when: the engine uses the approved text's shaped clusters and
+    advances to choose breaks; the editor caret and PDF placements
+    follow that plan, and PDF extraction keeps the draft's text. Verify
+    joining, mark placement and style boundaries for the chosen scope.
+    For right-to-left text, also meet [7.3g5a](#task-7-3g5a)'s criteria.
+    Keep refusal for unverified coverage.
 
 <a id="task-7-3g6"></a>
 
-- [ ] 7.3g6 — Keep a Unicode character whole in FDX emphasis
+- [x] 7.3g6 — Keep a Unicode character whole in FDX emphasis
   - Done when: a hand-edited `.tir` draft with a style boundary between
     the two UTF-16 units exports and reimports the intact character
     with a defined style, without changing valid neighboring runs.
     Export never writes invalid XML or silently replaces characters.
+  - Evidence: the `.tir`→FDX round trip keeps the whole character in the
+    first UTF-16 unit's style, preserving neighboring emphasis.
+    Separate cases verify refusal of XML-forbidden text, including lone
+    surrogates. The focused FDX reader, writer and draft action checks
+    passed (43 tests), as did implementation review. Final Draft itself
+    was not tested.
 
 <a id="task-7-3g7"></a>
 
-- [ ] 7.3g7 — Publish exports on filesystems without hard links
+- [x] 7.3g7 — Publish exports on filesystems without hard links
   - Done when: a safe method is verified on a supported non-hard-link
     filesystem, including new-file publication, an existing name or
     symlink, and injected write or publication failure. Do not weaken
     atomic publication or non-overwrite; record unsupported volumes
     and keep a clear refusal where those guarantees cannot be met.
+  - Evidence: [isolated Linux VFAT trial](findings.md#export-publication-on-vfat)
+    reproduced the old refusal and verified new-file publication, a
+    late name collision and cleanup after an injected partial write.
+    Syscall injection verified the hard-link fallback and safe refusal
+    when neither operation is available. Rust format and the 13 focused
+    file and dialog tests passed, including symlink protection.
+    Implementation review found no remaining defects in scope.
 
 #### Library and saving
 
 <a id="task-7-3h1"></a>
 
-- [ ] 7.3h1 — Recover the Fountain copy after an interrupted save
+- [x] 7.3h1 — Recover the Fountain copy after an interrupted save
   - Done when: failure between draft and Fountain writes, including a
     restart, preserves the authoritative draft and reconciles or clearly
     flags the stale copy. Test both the failure and recovery; never report
     Saved for an incomplete save or publish a stale copy over a newer draft.
+  - Evidence (2026-11-28): focused Biome and app type checks passed,
+    as did 77 Vitest and 33 Rust library tests, rustfmt and clippy.
+    Tests cover partial publication, a failed repair, retry after reopen,
+    undo after another partial save, and refusing a copy prepared for a
+    draft that changed before publication. In isolated native WebKitGTK,
+    a blocked repair kept the draft open with Not saved; retry and a
+    separate cold restart repaired stale copies without changing the
+    draft's bytes or inode. Ctrl+S after editing wrote both files.
+    Review found no remaining issue in scope; races with writers outside
+    the library lock remain in [7.3h6](#task-7-3h6).
 
 <a id="task-7-3h2"></a>
 
-- [ ] 7.3h2 — Allow case-only project and draft renames
+- [x] 7.3h2 — Allow case-only project and draft renames
+  - Depends on: [7.3h3](#task-7-3h3).
+  - Finding: [Linux VFAT](findings.md#case-only-renames-on-vfat) reports
+    success without changing the stored spelling. A temporary-name hop
+    alone can strand the project or leave the manifest naming a missing
+    draft. Keep the [library's on-disk invariant](architecture.md#library-on-disk):
+    each published manifest must name a draft that can be opened, even
+    between rename steps. Test interruption as well as success.
   - Done when: tests or isolated trials on case-insensitive and
     case-sensitive volumes verify case-only renames, unrelated-name
     collision refusal, and reopening the same draft after each rename.
+  - Evidence (2026-11-28): focused Biome and app type checks, 77 Vitest
+    tests, 86 Rust library/Git/backup tests, rustfmt and clippy passed.
+    The `case_only_` tests on Btrfs and a disposable FAT16/VFAT volume
+    verified the stored and committed spellings, refusal of occupied
+    names and reopening. Injected second-hop failures on VFAT left the
+    project and draft openable and retryable; no power loss was tested.
+    In isolated native WebKitGTK, both Rename dialogs changed case,
+    Ctrl+S wrote the renamed draft and copy, and a cold restart reopened
+    the same draft with the edit. Review found and fixed Git retaining
+    the old spelling on VFAT.
 
 <a id="task-7-3h3"></a>
 
-- [ ] 7.3h3 — Reconcile partially published project operations
+- [x] 7.3h3 — Reconcile partially published project operations
   - Done when: injected directory-sync and folder-move failures leave
     Create and Rename accurately reported and recoverable. The Projects
     list and saver follow the state that reached disk, without a
     duplicate project or a stale follow-up operation.
+  - Evidence (2026-11-28): 38 Rust library tests, 8 file tests and 56
+    Vitest tests passed, as did focused Biome, the app type check,
+    rustfmt and clippy. In isolated native WebKitGTK, an injected
+    library-sync failure after Create warned and opened the only project.
+    An injected move failure kept the original row and manifest. A
+    sync failure after Rename moved the row and saver to the new folder,
+    kept the old name, and allowed retry from that row. Saves between
+    steps reached both the draft and its Fountain copy. Review found no
+    remaining defect in scope. System crash and case-only rename
+    behavior were not tested here.
 
 <a id="task-7-3h4"></a>
 
-- [ ] 7.3h4 — Distinguish a damaged Tir project from an unrelated folder
+- [x] 7.3h4 — Distinguish a damaged Tir project from an unrelated folder
   - Done when: deletion of an unrelated folder is refused even with no
     usable format declaration, and the writer still has an explicit way
     to remove a damaged Tir project. Cover both, along with refusal of
     a declared foreign format. Do not broaden the library write scope.
+  - Evidence (2026-11-28, `43b0814` plus uncommitted changes): a project
+    file declaring no format Tir can read now permits Delete only when
+    its folder holds a `.tir` draft and nothing else Tir does not make
+    ([architecture](architecture.md#library-on-disk)). New Rust tests
+    put five such files (no format, an empty one, a number, truncated,
+    not UTF-8) beside each of ten things Tir never makes: a file, a
+    folder, `.git`, another program's temporary file, a hidden, non-UTF-8
+    or linked draft name, a folder in `drafts`, and `drafts` as a link.
+    They also leave out the draft. Each is refused, naming the entry,
+    with every byte and link target unchanged. The same files beside
+    Tir's temporary leftovers and an extra draft are deleted. A damaged
+    project holding a note is refused until the note is moved out, then
+    deleted; a declared foreign format shaped like a Tir project is
+    refused. The unrelated-folder test and the note step failed against
+    the previous rule. `cargo fmt --check`, clippy and all 112 Rust tests
+    passed; Biome passed on `library.ts`. In isolated development
+    WebKitGTK, through each row's menu and the Delete confirmation,
+    "Harbour" (no format, a `notes.txt`) and "Other app" (a declared
+    foreign format) showed refusal boxes naming `notes.txt` and the other
+    format; their SHA-256s were unchanged. A project Tir had made and
+    saved, its manifest replaced by Git conflict markers, beside a
+    leftover `project.json.4242-0.tmp` and a `notes.txt`, was refused
+    naming `notes.txt`. After the note was moved out, Delete removed the
+    project and left no hidden folder. The adopted review added the
+    draft requirement, since a lone `project.json` was deletable; the
+    native trial preceded it, and the tests cover it. Limits: a folder
+    shaped exactly like a Tir project, with no declaration, is still
+    deletable; races with programs changing the folder during Delete
+    remain in [7.3h6](#task-7-3h6).
 
 <a id="task-7-3h5"></a>
 
-- [ ] 7.3h5 — Allow only one Tir writer per library
+- [x] 7.3h5 — Allow only one Tir writer per library
   - Done when: two isolated instances using different settings directories
     cannot both write to the same library, separate libraries still work,
     and relaunch after the first instance exits releases the restriction.
+  - Evidence (2026-11-28, `43b0814` plus uncommitted changes): at launch
+    Tir now makes the library's folder and locks it with `flock` beside
+    the settings directory, before any window
+    ([architecture](architecture.md#settings)). Backup makes no
+    repository of a library holding nothing but hidden entries, so a
+    backup can still be cloned into the folder made at launch
+    ([findings](findings.md#git)). New `instance` tests refuse a second
+    claim on one library from other settings, also through a link, let
+    a separate library and a library set to the settings directory run,
+    and accept the library again after the first is dropped or released;
+    a library that is a file refuses start and lets the settings go. A
+    new backup test, which failed before the change (`.git` and
+    `.gitignore` were made), leaves an empty library untouched, then
+    records its first project. rustfmt, clippy and all 117 Rust tests
+    passed. In isolated development WebKitGTK: A held its new, empty
+    library (`flock -n` refused) and saved a project. B, with its own
+    settings naming A's library, directly and then through a link,
+    showed only "The library is already open", naming the path, and
+    exited 0 on OK; A's files stayed byte-identical and A saved again
+    afterwards. C, with its own library, ran beside A and saved there. A
+    first B launch whose settings lacked `format` used its own library,
+    ran beside A, and left that empty folder with no `.git` at closing.
+    After A closed (recording its project), its library was unlocked;
+    B relaunched on it, showed A's draft and saved a new project there.
+    Settings naming a file as the library showed "Tir could not start"
+    with `File exists` and exited 1. Reviewed with the adopted method;
+    no findings. Limits: development build only; no network filesystem;
+    the lock covers the folder found at launch, so a folder swapped in
+    while Tir runs ([7.3h6](#task-7-3h6)) or a library inside another
+    library is not excluded.
 
 <a id="task-7-3h6"></a>
 
-- [ ] 7.3h6 — Guard saves and deletions against external replacement
+- [x] 7.3h6 — Guard saves and deletions against external replacement
   - Do: Assess and tighten the races between saving or confirmed deletion
     and external file replacement. Check what the background startup
     check can warn about before a conflicting edit without making
-    offline writing depend on it.
+    offline writing depend on it. Include a library folder replaced
+    while Tir runs, which [7.3h5](#task-7-3h5)'s lock on the folder
+    found at launch misses.
   - Done when: injected replacements demonstrate which saves and
     deletions refuse a changed target and which races remain. Preserve
     the close–pull–reopen handoff; do not promise protection against
     arbitrary external writers or add live sync.
+  - Evidence (2026-11-28, `43b0814` plus uncommitted changes): the
+    guards and remaining races are in [architecture](architecture.md#library-on-disk),
+    "Changes made outside Tir", and the facts behind them in
+    [findings](findings.md#files-another-program-replaces). Rust tests
+    replace files, git-style, at `files::race`, the moment after Tir's
+    last check. A save, a project-file change and adding a word refuse a
+    file replaced then; with `RENAME_EXCHANGE` (Btrfs) the new file is
+    swapped back and kept. Deleting the draft on screen refuses one
+    changed before or during the deletion: it goes back and the project
+    names it again. A draft rename keeps an old file changed during
+    cleanup and warns. Delete refuses a project changed after listing,
+    before or during its move, and moves it back. Commands and backup
+    refuse a library folder put in place of the locked one. The save,
+    draft-deletion and project-deletion race tests failed against the
+    previous code, which overwrote or deleted the pulled draft. With the
+    exchange refused (`EINVAL`, simulated), a file replaced after the
+    check is still overwritten; that race, writers holding a file open,
+    unchecked Fountain copies, a library swapped between Tir's identity
+    check and its path lookups, and a library inside another remain. The
+    startup check now lists the drafts GitHub changed (`git::incoming`);
+    by the user's choice (2026-11-28, from the options shown: “Show a
+    message box once, naming the draft…”), a message box names the draft
+    on screen. Offline, no check runs and writing goes on. `mise run
+    check` passed (Biome, both TypeScript checks, 843 Vitest tests,
+    rustfmt, clippy, 127 Rust tests, 1 ignored). In isolated development
+    WebKitGTK with a local bare repository for GitHub: after another
+    clone pushed a change to the open draft, launch showed Backup paused
+    and “GitHub has a newer ‘First Draft’”; the local draft was
+    unchanged and nothing merged. A git-style replacement of Tide Line's
+    draft after the Projects list showed, then Delete, showed “‘Tide
+    Line’ changed after the list was shown, so Tir deleted nothing”; the
+    draft's SHA-256 was unchanged, and Delete from the refreshed list
+    removed it, leaving no hidden folder. With the library moved aside
+    and a byte-identical copy in its place, typing showed Not saved and
+    the “not the one Tir opened” message with the keep-on-screen advice;
+    neither folder changed, and at closing backup logged the problem and
+    committed and pushed nothing. Limits: development build only; the
+    save and draft-deletion races were exercised in tests, not natively;
+    VFAT's exchange is from the Linux source; no exFAT or network share.
+    Review with the adopted method fixed a draft already gone at deletion
+    leaving its Fountain copy behind.
 
 #### GitHub backup and recovery
 
@@ -978,6 +1166,10 @@ reason and the user's decision. This is not a list of completed work.
   ([7.3a](#task-7-3a)) and editable FDX exchange in Final Draft
   ([7.3c](#task-7-3c)) remain open; run the
   [two checks](#final-draft-evidence) if access appears.
+- **PDF export still refuses right-to-left and otherwise unsupported shaped
+  text.** [7.3g5a](#task-7-3g5a) and [7.3g5b](#task-7-3g5b) remain open;
+  the [trial](findings.md#mixed-direction-text) explains why adding a
+  fallback font is insufficient. No new V1 exception was approved.
 - **In-app browsing and restoration of backup history remain outside V1.**
   [7.3i5](#task-7-3i5) covers a verified recovery procedure without
   changing the [V1 scope](brief.md#not-in-v1).

@@ -1,5 +1,6 @@
 import { SaxesParser } from "saxes";
 import { describe, expect, it } from "vitest";
+import { readDraft } from "../draft-file.ts";
 import { everyFormat } from "../fixtures/scripts.ts";
 import { newTitlePage, type Script } from "../model.ts";
 import { readFdx } from "./read.ts";
@@ -69,6 +70,28 @@ describe("Final Draft export", () => {
     ],
   ] as const)("round-trips %s exactly", (_name, script) => {
     expect(readFdx(writeFdx(script))).toEqual({ script, leftOut: [] });
+  });
+
+  it("keeps a split character in a hand-edited draft in the first unit's style", () => {
+    const draft = readDraft(`{
+      "format": "tir-draft",
+      "version": 1,
+      "titlePage": ${JSON.stringify(empty.titlePage)},
+      "elements": [
+        {"type":"action","text":"A🐟B🐚","bold":[[0,2]],
+         "italic":[[2,4]],"underline":[[2,3],[4,6]]}
+      ]
+    }`);
+    if (!draft.ok) throw new Error(draft.error);
+    expect(readFdx(writeFdx(draft.script))).toEqual({
+      script: {
+        ...empty,
+        elements: [
+          { type: "action", text: "A🐟B🐚", bold: [[0, 3]], italic: [[3, 4]], underline: [[4, 6]] },
+        ],
+      },
+      leftOut: [],
+    });
   });
 
   it("writes the eight native element specifications from the Final Draft defaults", () => {
@@ -178,9 +201,12 @@ describe("Final Draft export", () => {
     expect(runs.map(({ text }) => text)).not.toContain("Second draft");
   });
 
-  it("refuses text that cannot be represented in XML 1.0 instead of making an unreadable file", () => {
-    expect(() =>
-      writeFdx({ ...empty, elements: [{ type: "action", text: "abc\u0000def" }] }),
-    ).toThrow(/cannot represent/);
-  });
+  it.each(["abc\u0000def", "abc\uD83Ddef", "abc\uDC1Fdef"])(
+    "refuses %j instead of making an unreadable XML 1.0 file",
+    (text) => {
+      expect(() => writeFdx({ ...empty, elements: [{ type: "action", text }] })).toThrow(
+        /cannot represent/,
+      );
+    },
+  );
 });

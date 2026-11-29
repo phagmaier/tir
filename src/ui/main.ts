@@ -1,6 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { type BackupStatus, type Checked, type Coverage, NOT_CONNECTED } from "./backup.ts";
+import {
+  type BackupStatus,
+  type Checked,
+  type Coverage,
+  NOT_CONNECTED,
+  newerOnGitHub,
+} from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { Desk } from "./desk.ts";
 import { devScript } from "./dev-fixtures.ts";
@@ -59,6 +65,14 @@ const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const tell = (title: string, message: string): Promise<void> =>
   invoke<void>("tell", { title, message }).catch(console.error);
 
+async function createInLibrary(...args: Parameters<typeof createProject>) {
+  const { project, warning } = await createProject(...args);
+  // Creation reached the library. Let the saver use its place even while
+  // the writer is being told that the directory sync failed.
+  if (warning) void tell("Project created, but not confirmed on disk", warning);
+  return project;
+}
+
 // The settings come first, so the script opens at the zoom it was left at
 // and Tir knows the project it showed last.
 const settings = await loadSettings();
@@ -72,7 +86,7 @@ const { opening, problem } = fixture
 const title = byId("title");
 const projectShown = () => title.textContent ?? "";
 const texts = textsInWorker();
-let showSaved: (state: SaveState, problem: string | null) => void = () => {};
+let showSaved: (state: SaveState, problem: string | null, immediate?: boolean) => void = () => {};
 // The saved state as last heard, for the Projects screen's top bar and the
 // backup panel.
 let lastSaved: { state: SaveState; problem: string | null } = { state: "saved", problem: null };
@@ -82,17 +96,17 @@ let desk: Desk | undefined;
 const saver = new Saver(
   {
     texts,
-    write: (place, made) => saveDraft(place.project, place.file, made),
+    write: (place, made, copyOnly) => saveDraft(place.project, place.file, made, copyOnly),
     async create(script, made) {
       const name = projectName(script.titlePage, UNTITLED);
-      const project = await createProject(await listLibrary(), name, FIRST_DRAFT, made);
+      const project = await createInLibrary(await listLibrary(), name, FIRST_DRAFT, made);
       return { project, file: project.info.activeDraft };
     },
   },
   {
-    state: (state, why) => {
+    state: (state, why, immediate) => {
       lastSaved = { state, problem: why };
-      showSaved(state, why);
+      showSaved(state, why, immediate);
       if (screen?.shown) screen.saved(state, why);
     },
     failed: (message) => void tell(`Tir could not save “${projectShown()}”`, message),
@@ -173,8 +187,8 @@ const backupPanel = new BackupPanel(topbar, {
 const indicator = statusIndicator(byId("bar-right"), (anchor) => {
   if (!closing) backupPanel.toggle(anchor);
 });
-showSaved = (state, problem) => {
-  indicator.saved(state, problem);
+showSaved = (state, problem, immediate) => {
+  indicator.saved(state, problem, immediate);
   backupPanel.update();
 };
 // Once backup has published, its first answer may be older than that.
@@ -184,7 +198,25 @@ const heardBackup = (status: BackupStatus) => {
   indicator.backup(status);
   screen?.backup(status);
   backupPanel.update();
+  warnOfNewer();
 };
+/** Each draft warned of as newer on GitHub, once a session. */
+const warnedNewer = new Set<string>();
+/**
+ * Warns, once for each draft, when backup has paused for changes GitHub has
+ * to the draft on screen, so the writer can bring them in before editing.
+ */
+function warnOfNewer(): void {
+  const place = saver.where;
+  if (!place || closing) return;
+  const { folder, info } = place.project;
+  const name = info.drafts.find(({ file }) => file === place.file)?.name ?? place.file;
+  const warning = newerOnGitHub(backup, folder, place.file, name);
+  const key = `${folder}/${place.file}`;
+  if (!warning || warnedNewer.has(key)) return;
+  warnedNewer.add(key);
+  void tell(warning.title, warning.message);
+}
 /** How much of the project `folder`, or its draft `file`, GitHub holds. */
 const backupOf = (folder: string, file?: string): Promise<Coverage> =>
   invoke<Coverage>("backup_of", { folder, draft: file ?? null }).catch(() => "unknown" as const);
@@ -254,6 +286,7 @@ function runDraftAction(action: DraftAction): void {
       if (result) {
         saver.move(result.moved);
         showDraft(result.moved);
+        if (result.warning) void tell("Rename draft", result.warning);
       }
       focusScript();
     });
@@ -276,11 +309,12 @@ function showDraft(place: Place | null): void {
 
 /** Shows what `opening` holds, as the editor now does. */
 const shown = ({ script, place, name }: Opening) => {
-  saver.show(place, script.titlePage, editor.view.state.doc);
+  saver.show(place, script.titlePage, editor.view.state.doc, script);
   titlePage.load(script.titlePage);
   title.textContent = name;
   showDraft(place);
   if (place) desk?.set({ project: place.project.folder });
+  warnOfNewer();
 };
 /** Whether a script is open in the writing window, for the Projects screen to go back to. */
 let scriptOpen = opening !== null;
@@ -304,7 +338,7 @@ const projects = new Projects(
     list: listLibrary,
     read: readDraftText,
     texts,
-    create: createProject,
+    create: createInLibrary,
     createDraft,
     activate: setActiveDraft,
     rename: renameProject,

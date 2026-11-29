@@ -22,8 +22,8 @@ interface DraftSide {
   texts(script: Script): Promise<DraftTexts>;
   read(project: Project, file: string): Promise<string>;
   create(project: Project, name: string, texts: DraftTexts, active: boolean): Promise<Project>;
-  /** Renames the draft in `file`; the project as renamed, and the draft's new file. */
-  rename(project: Project, file: string, name: string): Promise<Place>;
+  /** The published draft location, even if the rename could not finish. */
+  rename(project: Project, file: string, name: string): Promise<Place & { warning: string | null }>;
   remove(project: Project, file: string): Promise<Project>;
   activate(project: Project, file: string): Promise<Project>;
   exportFountain(name: string, text: string): Promise<void>;
@@ -36,7 +36,9 @@ interface DraftSide {
   ask(title: string, question: string, yes: string): Promise<boolean>;
 }
 
-type DraftChange = { readonly opening: Opening } | { readonly moved: Place };
+type DraftChange =
+  | { readonly opening: Opening }
+  | { readonly moved: Place; readonly warning: string | null };
 
 /** The writing window stays inert from before settling until the result is applied. */
 export async function changeDraft(
@@ -115,9 +117,15 @@ export async function changeDraft(
         const script = await load(action.file);
         return show(script, await side.activate(project, action.file));
       }
-      case "rename":
-        // The draft on screen keeps the screen, under its new file.
-        return { moved: await side.rename(project, file, action.name) };
+      case "rename": {
+        // Apply the published location before notifying about a failure.
+        const {
+          project: renamed,
+          file: reached,
+          warning,
+        } = await side.rename(project, file, action.name);
+        return { moved: { project: renamed, file: reached }, warning };
+      }
       case "delete": {
         // Read the replacement before deleting; a damaged one leaves both drafts alone.
         const replacement = withoutDraft(info, file).activeDraft;

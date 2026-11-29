@@ -715,7 +715,7 @@ export class ProjectsScreen {
       text: `${which}${what} will be deleted from this machine. ${deletionNote(coverage)}`,
       submit: "Delete project",
       danger: true,
-      run: () => void this.act(() => this.side.projects.remove(row.folder, name)),
+      run: () => void this.act(() => this.side.projects.remove(row, name)),
     });
   }
 

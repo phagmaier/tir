@@ -25,6 +25,8 @@ export interface BackupStatus {
   readonly problem: string | null;
   /** This destination last passed a privacy check. */
   readonly private: boolean;
+  /** While paused, the drafts GitHub changed that this machine lacks, as `folder/drafts/file`. */
+  readonly incoming: readonly string[];
 }
 
 export const NOT_CONNECTED: BackupStatus = {
@@ -36,6 +38,7 @@ export const NOT_CONNECTED: BackupStatus = {
   reason: null,
   problem: null,
   private: false,
+  incoming: [],
 };
 
 /** What came of connecting a repository (`backup::Checked`). */
@@ -343,4 +346,25 @@ export function deletionNote(coverage: Coverage): string {
     case "unknown":
       return "Tir couldn’t verify the backup. This can’t be undone in Tir.";
   }
+}
+
+/**
+ * The warning when backup has paused because GitHub has changes to the
+ * draft on screen, `file` of the project `folder`, named `name`, that this
+ * machine lacks; null when it has none. Editing it here would need a merge
+ * when the work is brought in.
+ */
+export function newerOnGitHub(
+  backup: BackupStatus,
+  folder: string,
+  file: string,
+  name: string,
+): { readonly title: string; readonly message: string } | null {
+  if (backup.state !== "paused" || !backup.incoming.includes(`${folder}/drafts/${file}`)) {
+    return null;
+  }
+  return {
+    title: `GitHub has a newer “${name}”`,
+    message: `GitHub has changes to “${name}” that this machine doesn’t have, perhaps from your other computer. If you edit it here, the two versions will have to be merged later. To bring the changes in, close Tir, run the command shown in the backup panel, then open Tir again.`,
+  };
 }

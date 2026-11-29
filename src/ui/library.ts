@@ -39,12 +39,16 @@ export interface Project {
    * last listed: none for a draft made since.
    */
   readonly edited: Readonly<Record<string, number>>;
+  /** What its folder held as last listed, which Delete must find unchanged; empty for a project made since. */
+  readonly version: string;
 }
 
 /** A folder of the library that is no project Tir can open, and why. */
 export interface Unreadable {
   readonly folder: string;
   readonly error: string;
+  /** What it held as listed, which Delete must find unchanged. */
+  readonly version: string;
 }
 
 export interface Library {
@@ -61,6 +65,7 @@ interface Listed {
   readonly problem: string | null;
   readonly files: readonly string[];
   readonly edited: Readonly<Record<string, number>>;
+  readonly version: string;
 }
 
 /** The library's projects, and the folders whose project file Tir cannot read. */
@@ -68,14 +73,14 @@ export async function listLibrary(): Promise<Library> {
   const listing = await invoke<{ names: string[]; projects: Listed[] }>("list_library");
   const projects: Project[] = [];
   const unreadable: Unreadable[] = [];
-  for (const { folder, text, problem, files, edited } of listing.projects) {
+  for (const { folder, text, problem, files, edited, version } of listing.projects) {
     if (text === null) {
-      unreadable.push({ folder, error: problem ?? "" });
+      unreadable.push({ folder, error: problem ?? "", version });
       continue;
     }
     const read = readProject(text);
-    if (read.ok) projects.push({ folder, info: read.project, text, files, edited });
-    else unreadable.push({ folder, error: read.error });
+    if (read.ok) projects.push({ folder, info: read.project, text, files, edited, version });
+    else unreadable.push({ folder, error: read.error, version });
   }
   return { names: listing.names, projects, unreadable };
 }
@@ -88,53 +93,82 @@ export function libraryPlace(): Promise<string> {
   return invoke("library_place");
 }
 
+/** A project that reached the library; a warning does not undo the change. */
+export interface ProjectChange {
+  readonly project: Project;
+  readonly warning: string | null;
+}
+
 /** Makes a project, `name`, in a folder named from it, with one draft, `draftName`, holding `texts`. */
 export async function createProject(
   library: Library,
   name: string,
   draftName: string,
   texts: DraftTexts,
-): Promise<Project> {
+): Promise<ProjectChange> {
   const folder = uniqueName(name, library.names);
   const info = newProject(name, draftName);
   const text = writeProject(info);
-  await invoke("create_project", {
+  const warning = await invoke<string | null>("create_project", {
     folder,
     project: text,
     draft: info.activeDraft,
     text: texts.draft,
     copy: texts.copy,
   });
-  return { folder, info, text, files: [copyOf(info.activeDraft), info.activeDraft], edited: {} };
+  return {
+    project: {
+      folder,
+      info,
+      text,
+      files: [copyOf(info.activeDraft), info.activeDraft],
+      edited: {},
+      version: "",
+    },
+    warning,
+  };
 }
 
-/** Renames `project` `name`; its folder takes the new name too. */
+/** Renames `project`. If only its folder moved, the result keeps the old manifest. */
 export async function renameProject(
   library: Library,
   project: Project,
   name: string,
-): Promise<Project> {
+): Promise<ProjectChange> {
   const folder = uniqueName(
     name,
     library.names.filter((entry) => entry !== project.folder),
   );
   const info = { ...project.info, name };
   const text = writeProject(info);
-  await invoke("rename_project", {
-    folder: project.folder,
-    to: folder,
-    was: project.text,
-    project: text,
-  });
-  return { ...project, folder, info, text };
+  const {
+    folder: reached,
+    renamed,
+    warning,
+  } = await invoke<{
+    folder: string;
+    renamed: boolean;
+    warning: string | null;
+  }>("rename_project", { folder: project.folder, to: folder, was: project.text, project: text });
+  return {
+    project: renamed
+      ? { ...project, folder: reached, info, text }
+      : { ...project, folder: reached },
+    warning,
+  };
 }
 
 /**
- * Deletes a project's folder and everything in it, readable or not. The
- * Rust side deletes only a folder with a project file.
+ * Deletes a project's folder and everything in it, readable or not, if it
+ * still holds what it held as listed (`version`). The Rust side deletes
+ * only a folder with a project file that declares Tir's format or,
+ * declaring none it can read, sits beside a draft among only Tir's files.
  */
-export async function deleteProject(project: { readonly folder: string }): Promise<void> {
-  await invoke("delete_project", { folder: project.folder });
+export async function deleteProject(project: {
+  readonly folder: string;
+  readonly version: string;
+}): Promise<void> {
+  await invoke("delete_project", { folder: project.folder, version: project.version });
 }
 
 /** Adds a draft, `name`, holding `texts`, to `project`; it becomes the active draft when `active`. */
@@ -181,20 +215,21 @@ export function readDraftToCount(
 }
 
 /**
- * Saves the draft in `file`: its file and its Fountain copy. Rejects with
- * `DraftChanged` when the draft has changed on disk since Tir read or
- * wrote it.
+ * Saves the draft in `file`: its file and its Fountain copy. With
+ * `copyOnly`, checks and repairs just the copy of the draft Tir opened.
+ * Rejects with `DraftChanged` when the draft has changed on disk.
  */
 export async function saveDraft(
   project: { readonly folder: string },
   file: string,
   texts: DraftTexts,
+  copyOnly: boolean,
 ): Promise<void> {
   try {
     await invoke("write_draft", {
       folder: project.folder,
       draft: file,
-      text: texts.draft,
+      text: copyOnly ? null : texts.draft,
       copy: texts.copy,
     });
   } catch (error) {
@@ -206,28 +241,65 @@ export async function saveDraft(
 }
 
 /**
- * Renames the draft in `file` `name`; its file, and its Fountain copy, take
- * the new name too. Gives the project as renamed and the draft's new file.
+ * Renames the draft and its Fountain copy. If interrupted after publishing
+ * the intermediate file, the saver follows that file rather than the old one.
  */
 export async function renameDraft(
   project: Project,
   file: string,
   name: string,
-): Promise<{ project: Project; file: string }> {
+): Promise<{ project: Project; file: string; warning: string | null }> {
   const renamed = withDraftRenamed(project.info, file, name, project.files);
   const to = renamed.file;
   const text = writeProject(renamed.project);
-  await invoke("rename_draft", {
+  // The native command only uses this manifest if the volume aliases the
+  // old and new spellings. Its file must be different from both.
+  const staged = withNewDraft(project.info, "Tir rename", [...project.files, to, copyOf(to)]).file;
+  const stagedInfo: ProjectInfo = {
+    ...project.info,
+    drafts: project.info.drafts.map((draft) =>
+      draft.file === file ? { ...draft, file: staged } : draft,
+    ),
+    activeDraft: project.info.activeDraft === file ? staged : project.info.activeDraft,
+  };
+  const stagedText = writeProject(stagedInfo);
+  const {
+    file: reached,
+    retained,
+    warning,
+  } = await invoke<{
+    file: string;
+    retained: string[];
+    warning: string | null;
+  }>("rename_draft", {
     folder: project.folder,
     draft: file,
     to,
     was: project.text,
     project: text,
+    checkpoint: { file: staged, project: stagedText },
   });
-  const moved = (entry: string) =>
-    entry === file ? to : entry === copyOf(file) ? copyOf(to) : entry;
-  const files = project.files.map(moved);
-  return { project: { ...project, info: renamed.project, text, files }, file: to };
+  const oldCopy = copyOf(file);
+  const files = project.files.filter((entry) => entry !== file && entry !== oldCopy);
+  files.push(reached, ...retained);
+  if (project.files.includes(oldCopy)) files.push(copyOf(reached));
+  const edited = { ...project.edited };
+  const time = edited[file];
+  if (time !== undefined) {
+    delete edited[file];
+    edited[reached] = time;
+  }
+  return {
+    project: {
+      ...project,
+      info: reached === to ? renamed.project : stagedInfo,
+      text: reached === to ? text : stagedText,
+      files,
+      edited,
+    },
+    file: reached,
+    warning,
+  };
 }
 
 /** Deletes the draft in `file`, and its Fountain copy; never a project's last draft. */
