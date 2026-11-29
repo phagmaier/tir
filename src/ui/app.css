@@ -174,12 +174,16 @@ body.focus #canvas {
   padding: 0;
 }
 
+/* The two sides share the room the element buttons leave, so the buttons
+   stay centred while it lasts. When it runs short, the title gives way:
+   the right side keeps its contents' width, which would otherwise spill
+   left over the buttons. */
 .bar-left,
 .bar-right {
   flex: 1 1 0;
-  min-width: 0;
 }
 .bar-left {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -294,9 +298,6 @@ body.focus #canvas {
   #topbar {
     gap: 8px;
     --element-padding: 6px;
-  }
-  #topbar .bar-right {
-    flex: 0 0 auto;
   }
 }
 .bar-right > * {

@@ -9,8 +9,10 @@ Completed Stages 0–6 and tasks 7.1–7.2 are in [history.md](history.md).
 
 ## Current status
 
-- [7.3](#task-7-3) is done. The [user writing check](#task-7-4) is
-  ready. The user kept the current [PDF scope](brief.md#pdf-export)
+- [7.3](#task-7-3) is done. The user ran the [writing check](#task-7-4)
+  (2026-11-29); its top bar follow-up [7.4a](#task-7-4a) is done, and
+  [7.4b](#task-7-4b) waits for the user's decision on General. The user
+  kept the current [PDF scope](brief.md#pdf-export)
   for V1; that and the [Final Draft deferrals](#final-draft-evidence)
   are recorded under [Known gaps](#known-gaps).
 
@@ -1436,7 +1438,8 @@ on the deferred Final Draft checks.
 <a id="task-7-4"></a>
 
 - [ ] 7.4 — User check: V1
-  - Status: ready for the user's writing session.
+  - Status: report received; open until [7.4b](#task-7-4b) is decided
+    and the user confirms the draft reopened with its edits.
   - Depends on: 7.3
   - Check: the user installs Tir, starts it from the launcher, and writes
     in it for a session.
@@ -1444,6 +1447,40 @@ on the deferred Final Draft checks.
     Start Tir from the Hyprland launcher, write in a draft, and close and
     reopen it. Report whether the draft reopened with the edits; note
     anything that lagged or interrupted the session.
+  - Report (2026-11-29): "Everything seemed more or less fine but there
+    are a couple issues": the Go to page control covered General in the
+    top bar ([7.4a](#task-7-4a)); what General is and whether Tir needs
+    it ([7.4b](#task-7-4b)); whether the elements are complete, naming
+    simultaneous dialogue; and whether transitions are a fixed list. Tir
+    already has the last two: dual dialogue (Ctrl+Alt+D), and transition
+    autocomplete that accepts any text and learns the script's own.
+
+<a id="task-7-4a"></a>
+
+- [x] 7.4a — Keep the top bar's right side off the element buttons
+  - Done when: at no window width does the page position or indicator
+    cover an element button.
+  - Evidence: in headless WebKit on the Vite dev server (`?fixture=sample`
+    and `feature`), "Page N of M" overlapped General by up to 61 px for
+    windows from about 1,101 to 1,230 px wide before the fix: the right
+    side could shrink below its contents, which spilled left. After it,
+    from 800 to 1,920 px nothing overlapped; layouts at or below 1,100 px
+    and from 1,280 px matched the old ones. With Go to page open or the
+    title page shown at 1,160 px, the bar stayed clear; in that tight
+    range the open field moves the buttons 36 px left, as it already did
+    at or below 1,100 px. Not checked in the native window.
+
+<a id="task-7-4b"></a>
+
+- [ ] 7.4b — Decide whether Tir keeps General
+  - Status: waiting for the user's decision.
+  - Context: General is Final Draft's element for text at action width
+    with no blank line before it ([findings](findings.md#final-drafts-default-screenplay-format));
+    Enter and Tab never reach it, only Ctrl+0 and its button. Imported
+    `.fdx` files keep it, and Tir's Fountain export marks it so it comes
+    back. Without it, an imported General paragraph would become Action
+    and gain a blank line, moving page breaks. Recommended: keep it.
+    Removing it changes the brief's element list.
 
 ### Final Draft evidence
 
