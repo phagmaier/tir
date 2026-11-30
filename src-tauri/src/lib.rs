@@ -13,6 +13,7 @@ mod instance;
 mod library;
 mod settings;
 mod sync;
+mod sync_moves;
 
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};
@@ -155,6 +156,12 @@ async fn bring_in(
         backup.bring_in(keep.as_deref(), may_delete)
     })
     .await
+}
+
+/// Finishes a previously journaled fast-forward before opening a draft.
+#[tauri::command]
+async fn recover_inbound(app: AppHandle) -> Result<Option<sync::BroughtIn>, String> {
+    blocking(app, backup::Backup::recover_inbound).await
 }
 
 /// How this machine's history and GitHub's differ, once the library's
@@ -314,6 +321,7 @@ pub fn run() {
             backup_at_launch,
             glance_at_github,
             bring_in,
+            recover_inbound,
             describe_divergence,
             combine,
             dialogs::open_script,

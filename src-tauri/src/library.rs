@@ -10,8 +10,8 @@
 
 use crate::files;
 use crate::git::{DraftDates, Git};
-use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, Read};
@@ -1464,113 +1464,420 @@ pub struct Write {
     pub bytes: Option<Vec<u8>>,
 }
 
-/// Puts each of `writes` in place by the library's write rules
-/// (architecture, "Library on disk"): every new file but the project
-/// files first, then each changed one, then the project files, then the
-/// removals, so no draft is replaced before a new one written from it, a
-/// project file never names a draft that is not there yet, and a project
-/// left empty goes with its folder. Each file must still hold what it
-/// `was`, checked as it is replaced or removed, so nothing written since
-/// is lost: a file there that should not be, or one changed, stops the
-/// change part way, as the error says. Paths are checked as Tir's own
-/// (`is_backup_path`, or `.gitignore`) and reached through real folders.
-pub fn apply(root: &Path, writes: &[Write]) -> io::Result<()> {
-    apply_with(root, writes, |_| Ok(()))
+/// The incoming names that resolve to an old entry on this volume. This
+/// is decided before the first write, not rediscovered from a half-written
+/// tree. The old entry must be among the planned removals.
+#[derive(Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Application {
+    aliases: BTreeMap<String, String>,
 }
 
-/// `apply`, calling `after` with how many files are done once each is:
-/// a test stops it part way there, as a crash would.
-pub(crate) fn apply_with(
-    root: &Path,
-    writes: &[Write],
-    mut after: impl FnMut(usize) -> io::Result<()>,
-) -> io::Result<()> {
-    let mut done = 0;
-    let mut next = || {
-        done += 1;
-        after(done)
-    };
-    for write in writes {
+enum DiskSpelling {
+    Missing,
+    Exact(PathBuf),
+    Alias { requested: String, stored: String },
+}
+
+/// Resolve existing names without mistaking an alternate spelling for
+/// the actual entry. Cache directory listings during one read-only pass.
+struct DiskNames<'a> {
+    root: &'a Path,
+    names: HashMap<PathBuf, HashSet<std::ffi::OsString>>,
+}
+
+impl<'a> DiskNames<'a> {
+    fn new(root: &'a Path) -> Self {
+        Self {
+            root,
+            names: HashMap::new(),
+        }
+    }
+
+    fn locate(&mut self, path: &str) -> io::Result<DiskSpelling> {
+        let mut parent = self.root.to_owned();
+        let mut parts = path.split('/').peekable();
+        while let Some(part) = parts.next() {
+            let wanted = parent.join(part);
+            let metadata = match fs::symlink_metadata(&wanted) {
+                Ok(metadata) => metadata,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    return Ok(DiskSpelling::Missing);
+                }
+                Err(error) => return Err(error),
+            };
+            if !self.names.contains_key(&parent) {
+                let names = fs::read_dir(&parent)?
+                    .map(|entry| entry.map(|entry| entry.file_name()))
+                    .collect::<io::Result<_>>()?;
+                self.names.insert(parent.clone(), names);
+            }
+            let names = &self.names[&parent];
+            if !names.contains(std::ffi::OsStr::new(part)) {
+                let identity = (metadata.dev(), metadata.ino());
+                let mut found = None;
+                for name in names {
+                    let other = parent.join(name);
+                    let meta = fs::symlink_metadata(&other)?;
+                    if (meta.dev(), meta.ino()) == identity && found.replace(other).is_some() {
+                        return Err(taken(&wanted, io::ErrorKind::AlreadyExists.into()));
+                    }
+                }
+                let relative = |file: &Path| {
+                    file.strip_prefix(self.root)
+                        .ok()
+                        .and_then(Path::to_str)
+                        .map(str::to_owned)
+                        .ok_or_else(|| taken(&wanted, io::ErrorKind::AlreadyExists.into()))
+                };
+                return Ok(DiskSpelling::Alias {
+                    requested: relative(&wanted)?,
+                    stored: relative(
+                        &found
+                            .ok_or_else(|| taken(&wanted, io::ErrorKind::AlreadyExists.into()))?,
+                    )?,
+                });
+            }
+            if parts.peek().is_some() && !metadata.is_dir() {
+                return Err(taken(&wanted, io::ErrorKind::AlreadyExists.into()));
+            }
+            parent = wanted;
+        }
+        Ok(DiskSpelling::Exact(parent))
+    }
+
+    fn exact(&mut self, path: &str, application: &Application) -> io::Result<Option<PathBuf>> {
+        match self.locate(path)? {
+            DiskSpelling::Exact(file) => Ok(Some(file)),
+            DiskSpelling::Missing => Ok(None),
+            DiskSpelling::Alias { requested, stored }
+                if application.aliases.get(&requested) == Some(&stored)
+                    || application.aliases.get(&stored) == Some(&requested) =>
+            {
+                Ok(None)
+            }
+            DiskSpelling::Alias { requested, .. } => Err(taken(
+                &self.root.join(requested),
+                io::ErrorKind::AlreadyExists.into(),
+            )),
+        }
+    }
+}
+
+fn incoming_paths(writes: &[Write]) -> io::Result<BTreeMap<&str, (usize, &Write)>> {
+    let mut paths = BTreeMap::new();
+    for (n, write) in writes.iter().enumerate() {
         if write.path != ".gitignore" && !is_backup_path(&write.path) {
             return Err(refused(format!("“{}” is not a Tir file.", write.path)));
         }
-    }
-    let project = |write: &&Write| write.path.ends_with(&format!("/{PROJECT}"));
-    let (projects, files): (Vec<&Write>, Vec<&Write>) = writes
-        .iter()
-        .filter(|write| write.bytes.is_some())
-        .partition(project);
-    let (new, changed): (Vec<&Write>, Vec<&Write>) =
-        files.into_iter().partition(|write| write.was.is_none());
-    for write in new.into_iter().chain(changed).chain(projects) {
-        let file = place(root, &write.path)?;
-        let bytes = write.bytes.as_deref().unwrap_or_default();
-        match &write.was {
-            None => files::create_new(&file, bytes).map_err(|error| taken(&file, error))?,
-            Some(was) => files::replace_if(
-                regular_file(&file)?,
-                bytes,
-                |held| held == was.as_slice(),
-                || changed_on_disk(&write.path),
-            )?,
+        if paths.insert(write.path.as_str(), (n, write)).is_some() {
+            return Err(refused(format!(
+                "“{}” is written more than once.",
+                write.path
+            )));
         }
-        next()?;
     }
-    let (projects, files): (Vec<&Write>, Vec<&Write>) = writes
-        .iter()
-        .filter(|write| write.bytes.is_none())
-        .partition(project);
-    let mut emptied = Vec::new();
-    for write in files.into_iter().chain(projects) {
-        let Some(was) = &write.was else { continue };
-        let file = root.join(&write.path);
-        match fs::symlink_metadata(&file) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            _ => regular_file(&file)?,
+    Ok(paths)
+}
+
+/// Fails before any mutation if a tracked file changed or a destination
+/// is occupied, even by an ignored file that has the intended bytes.
+pub(crate) fn prepare_application(root: &Path, writes: &[Write]) -> io::Result<Application> {
+    let paths = incoming_paths(writes)?;
+    let mut disk = DiskNames::new(root);
+    let mut application = Application::default();
+    for write in writes {
+        if write.was.is_none()
+            && write.bytes.is_some()
+            && let DiskSpelling::Alias { requested, stored } = disk.locate(&write.path)?
+            && let Some(other) = application.aliases.insert(stored, requested.clone())
+            && other != requested
+        {
+            return Err(taken(
+                &root.join(requested),
+                io::ErrorKind::AlreadyExists.into(),
+            ));
+        }
+    }
+    check_application(&mut disk, writes, &paths, &application, true)?;
+    Ok(application)
+}
+
+/// A deleted file is moved aside before checking the exact entry that
+/// was removed. Use a name derived from the persisted writes so a stopped
+/// deletion can be recognized and completed, never mistaken for a new file.
+fn retiring_name(n: usize) -> String {
+    format!(".tir-inbound-{n}.tmp")
+}
+
+fn retiring_path(path: &str, n: usize) -> String {
+    match path.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/{}", retiring_name(n)),
+        None => retiring_name(n),
+    }
+}
+
+fn project_write(path: &str) -> bool {
+    path.ends_with("/project.json")
+}
+
+fn alias_removal(application: &Application, path: &str) -> bool {
+    application.aliases.contains_key(path)
+        || path
+            .split_once('/')
+            .is_some_and(|(project, _)| application.aliases.contains_key(project))
+}
+
+fn check_application(
+    disk: &mut DiskNames<'_>,
+    writes: &[Write],
+    paths: &BTreeMap<&str, (usize, &Write)>,
+    application: &Application,
+    fresh: bool,
+) -> io::Result<Vec<bool>> {
+    for (from, to) in &application.aliases {
+        let project = !from.contains('/') && !to.contains('/');
+        let draft = from
+            .rsplit_once('/')
+            .zip(to.rsplit_once('/'))
+            .is_some_and(|((a, _), (b, _))| a == b && a.ends_with("/drafts"));
+        let from_file = if project {
+            format!("{from}/{PROJECT}")
+        } else {
+            from.clone()
         };
-        if !remove_unchanged(&file, |held| held == was.as_slice())? {
+        let to_file = if project {
+            format!("{to}/{PROJECT}")
+        } else {
+            to.clone()
+        };
+        let deletion = |path: &str| {
+            paths
+                .get(path)
+                .is_some_and(|(_, write)| write.was.is_some() && write.bytes.is_none())
+        };
+        if from == to
+            || !(project || draft)
+            || !deletion(&from_file)
+            || !paths
+                .get(to_file.as_str())
+                .is_some_and(|(_, write)| write.was.is_none() && write.bytes.is_some())
+        {
+            return Err(taken(
+                &disk.root.join(to),
+                io::ErrorKind::AlreadyExists.into(),
+            ));
+        }
+        if project && let Some(folder) = disk.exact(from, application)? {
+            // A case alias cannot use a second project directory until
+            // the old spelling is gone. Never move or remove unrelated
+            // entries just to make the directory empty.
+            let mut dirs = vec![folder];
+            while let Some(dir) = dirs.pop() {
+                for item in fs::read_dir(dir)? {
+                    let item = item?;
+                    let path = item.path();
+                    let name = item.file_name();
+                    if name == DRAFTS
+                        && path.parent() == Some(disk.root.join(from).as_path())
+                        && item.file_type()?.is_dir()
+                    {
+                        dirs.push(path);
+                        continue;
+                    }
+                    let relative = path.strip_prefix(disk.root).ok().and_then(Path::to_str);
+                    let planned = relative.is_some_and(deletion);
+                    let retiring = !fresh
+                        && name.to_str().is_some_and(|name| {
+                            name.strip_prefix(".tir-inbound-")
+                                .and_then(|n| n.strip_suffix(".tmp"))
+                                .and_then(|n| n.parse::<usize>().ok())
+                                .and_then(|n| writes.get(n).map(|write| (n, write)))
+                                .is_some_and(|(n, write)| {
+                                    deletion(&write.path)
+                                        && relative == Some(retiring_path(&write.path, n).as_str())
+                                })
+                        });
+                    if !planned && !retiring {
+                        return Err(taken(&path, io::ErrorKind::AlreadyExists.into()));
+                    }
+                }
+            }
+        }
+    }
+    let mut pending = Vec::with_capacity(writes.len());
+    for (n, write) in writes.iter().enumerate() {
+        let read = |path: Option<PathBuf>| -> io::Result<Option<Vec<u8>>> {
+            path.map(|file| fs::read(regular_file(&file)?)).transpose()
+        };
+        let current = read(disk.exact(&write.path, application)?)?;
+        let mut needed = current != write.bytes;
+        if (fresh || needed) && current != write.was {
+            if write.was.is_none() {
+                return Err(taken(
+                    &disk.root.join(&write.path),
+                    io::ErrorKind::AlreadyExists.into(),
+                ));
+            }
             return Err(changed_on_disk(&write.path));
         }
-        if let Some(parent) = file.parent() {
-            files::sync_dir(parent)?;
-            emptied.push(parent.to_owned());
+        if write.bytes.is_none() && write.was.is_some() {
+            let aside = retiring_path(&write.path, n);
+            if let Some(file) = disk.exact(&aside, application)? {
+                if fresh || current.is_some() || read(Some(file.clone()))? != write.was {
+                    return Err(taken(&file, io::ErrorKind::AlreadyExists.into()));
+                }
+                needed = true;
+            }
         }
-        next()?;
+        pending.push(needed);
     }
-    // A project whose files all went leaves its folders empty: they go
-    // too, or the Projects screen would list a folder with no project.
-    // Anything else in them, such as a writer's own file, keeps them.
-    emptied.sort();
+    Ok(pending)
+}
+
+/// Replay the original writes. A path must hold exactly its before or after
+/// state, checked again before mutation. Clear only proved aliases before
+/// creating files; otherwise write drafts before manifests and remove last.
+pub(crate) fn apply_application(
+    root: &Path,
+    writes: &[Write],
+    application: &Application,
+    mut after: impl FnMut(usize) -> io::Result<()>,
+) -> io::Result<()> {
+    let paths = incoming_paths(writes)?;
+    let mut disk = DiskNames::new(root);
+    let pending = check_application(&mut disk, writes, &paths, application, false)?;
+    let mut phase = [
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    ];
+    let mut emptied = Vec::new();
+    for (n, write) in writes.iter().enumerate() {
+        let project = project_write(&write.path);
+        let file = root.join(&write.path);
+        if let Some(parent) = file.parent()
+            && !alias_removal(application, &write.path)
+        {
+            if write.bytes.is_none() {
+                emptied.push(parent.to_owned());
+            }
+            if !pending[n] && disk.exact(&write.path, application)?.is_some() {
+                // A previous write may have completed its rename but not
+                // its directory sync.
+                files::sync_dir(parent)?;
+            }
+        }
+        if !pending[n] {
+            continue;
+        }
+        let order = match (&write.bytes, &write.was) {
+            (None, _) if alias_removal(application, &write.path) => usize::from(!project),
+            (Some(_), _) if project => 4,
+            (Some(_), None) => 2,
+            (Some(_), Some(_)) => 3,
+            (None, _) if !project => 5,
+            (None, _) => 6,
+        };
+        phase[order].push(n);
+    }
+    let mut done = 0;
+    for (order, phase) in phase.into_iter().enumerate() {
+        if order == 2 {
+            let mut disk = DiskNames::new(root);
+            for from in application
+                .aliases
+                .keys()
+                .filter(|from| !from.contains('/'))
+            {
+                if let Some(folder) = disk.exact(from, application)? {
+                    match fs::remove_dir(folder.join(DRAFTS)) {
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                        result => result?,
+                    }
+                    files::sync_dir(&folder)?;
+                    fs::remove_dir(folder)?;
+                }
+                files::sync_dir(root)?;
+            }
+        }
+        for n in phase {
+            let write = &writes[n];
+            match (&write.bytes, &write.was) {
+                (Some(bytes), None) => {
+                    let file = place(root, &write.path)?;
+                    files::create_new(&file, bytes).map_err(|error| taken(&file, error))?;
+                }
+                (Some(bytes), Some(was)) => {
+                    let file = place(root, &write.path)?;
+                    files::replace_if(
+                        regular_file(&file)?,
+                        bytes,
+                        |held| held == was.as_slice(),
+                        || changed_on_disk(&write.path),
+                    )?;
+                }
+                (None, Some(was)) => retire(root, &write.path, n, was)?,
+                (None, None) => continue,
+            }
+            done += 1;
+            after(done)?;
+        }
+    }
+    // Leave a writer's other files alone; only empty directories go.
+    emptied.sort_unstable();
     emptied.dedup();
     for dir in emptied.iter().rev() {
         let mut dir = dir.as_path();
-        while dir != root && fs::remove_dir(dir).is_ok() {
+        while dir != root {
+            match fs::remove_dir(dir) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::DirectoryNotEmpty | io::ErrorKind::AlreadyExists
+                    ) =>
+                {
+                    break;
+                }
+                Err(error) => return Err(error),
+            }
             let Some(parent) = dir.parent() else { break };
-            files::sync_dir(parent)?;
+            if parent.is_dir() {
+                files::sync_dir(parent)?;
+            }
             dir = parent;
         }
     }
     Ok(())
 }
 
-/// The bytes of the library file at `path`, a Tir path, through real
-/// folders; `None` when it is not there.
-pub fn read_backup_file(root: &Path, path: &str) -> io::Result<Option<Vec<u8>>> {
-    let mut dir = root.to_owned();
-    let mut parts: Vec<&str> = path.split('/').collect();
-    let name = parts.pop().unwrap_or_default();
-    for part in parts {
-        dir.push(entry(part)?);
-        match fs::symlink_metadata(&dir) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            _ => dir = real_dir(dir)?,
+fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> io::Result<()> {
+    let file = root.join(path);
+    let aside = file.with_file_name(retiring_name(n));
+    let parent = file.parent().unwrap_or(root);
+    match fs::symlink_metadata(&aside) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            move_noreplace(&file, &aside)?;
+            files::sync_dir(parent)?;
         }
+        Err(error) => return Err(error),
+        Ok(_) => {}
     }
-    let file = dir.join(name);
-    match fs::symlink_metadata(&file) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        _ => fs::read(regular_file(&file)?).map(Some),
+    if !files::held(&aside, |bytes| bytes == was)? {
+        // An external process replaced the original just before the move.
+        // Never delete it, even if we cannot restore its old name.
+        move_noreplace(&aside, &file)?;
+        files::sync_dir(parent)?;
+        return Err(changed_on_disk(path));
     }
+    fs::remove_file(&aside)?;
+    files::sync_dir(parent)
 }
 
 /// The file at the library path `path`, its project's folder and `drafts`
@@ -1870,6 +2177,11 @@ pub mod commands {
             .map_err(|problem| io::Error::other(problem.clone()))?;
         if let Some(&held) = library.held.get() {
             super::still_held(root, held)?;
+        }
+        if crate::sync::forwarding(root) || crate::sync::combining(root) {
+            return Err(io::Error::other(
+                "Tir must finish bringing in changes before opening or editing this library.",
+            ));
         }
         command(root)
     }
@@ -2670,6 +2982,122 @@ mod tests {
     const CASE_PROJECT: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"First Draft.tir","drafts":[{"name":"First Draft","file":"First Draft.tir"}]}"#;
     const CASE_STAGE: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"Tir rename.tir","drafts":[{"name":"First Draft","file":"Tir rename.tir"}]}"#;
     const CASE_FINAL: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"first draft.tir","drafts":[{"name":"first draft","file":"first draft.tir"}]}"#;
+
+    fn sync_write(path: &str, was: Option<&str>, bytes: Option<&str>) -> Write {
+        Write {
+            path: path.into(),
+            was: was.map(|text| text.as_bytes().to_vec()),
+            bytes: bytes.map(|text| text.as_bytes().to_vec()),
+        }
+    }
+
+    // Use real alias discovery when run with TMPDIR on VFAT. Otherwise
+    // inject the same observed relationship, not filesystem failures.
+    fn alias_application(root: &Path, writes: &[Write], pairs: &[(&str, &str)]) -> Application {
+        let mut application = prepare_application(root, writes).unwrap();
+        for &(from, to) in pairs {
+            if root.join(to).exists() {
+                assert_eq!(application.aliases.get(from).map(String::as_str), Some(to));
+            } else {
+                assert!(application.aliases.insert(from.into(), to.into()).is_none());
+            }
+        }
+        application
+    }
+
+    #[test]
+    fn incoming_draft_case_alias_keeps_the_new_spelling_and_edited_bytes() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let from = "Salt Line/drafts/First Draft.tir";
+        let to = "Salt Line/drafts/first draft.tir";
+        let from_copy = "Salt Line/drafts/First Draft.fountain";
+        let to_copy = "Salt Line/drafts/first draft.fountain";
+        let writes = [
+            sync_write(from, Some(FIRST), None),
+            sync_write(to, None, Some(REWRITE)),
+            sync_write(from_copy, Some(FIRST_COPY), None),
+            sync_write(to_copy, None, Some(REWRITE_COPY)),
+            sync_write("Salt Line/project.json", Some(SALT), Some(CASE_FINAL)),
+        ];
+        let application = alias_application(root, &writes, &[(from, to), (from_copy, to_copy)]);
+        let interrupted = apply_application(root, &writes, &application, |done| {
+            assert_eq!(done, 1);
+            Err(io::Error::other("Stopped after retiring the old draft"))
+        });
+        assert!(interrupted.is_err());
+        let journal = serde_json::to_vec(&application).unwrap();
+        let application = serde_json::from_slice(&journal).unwrap();
+        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            ["first draft.fountain", "first draft.tir"]
+        );
+        assert_eq!(fs::read_to_string(root.join(to)).unwrap(), REWRITE);
+        assert_eq!(
+            fs::read_to_string(root.join(to_copy)).unwrap(),
+            REWRITE_COPY
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("Salt Line/project.json")).unwrap(),
+            CASE_FINAL
+        );
+    }
+
+    #[test]
+    fn incoming_project_case_alias_resumes_a_retirement_and_protects_unrelated_entries() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let from = "Salt Line/project.json";
+        let to = "salt line/project.json";
+        let writes = [
+            sync_write(from, Some(SALT), None),
+            sync_write("Salt Line/drafts/First Draft.tir", Some(FIRST), None),
+            sync_write(
+                "Salt Line/drafts/First Draft.fountain",
+                Some(FIRST_COPY),
+                None,
+            ),
+            sync_write(to, None, Some(CASE_FINAL)),
+            sync_write("salt line/drafts/first draft.tir", None, Some(REWRITE)),
+            sync_write(
+                "salt line/drafts/first draft.fountain",
+                None,
+                Some(REWRITE_COPY),
+            ),
+        ];
+        let application = alias_application(root, &writes, &[("Salt Line", "salt line")]);
+        let unrelated = root.join("Salt Line/drafts/notes.txt");
+        fs::write(&unrelated, "The writer's notes").unwrap();
+        assert_eq!(
+            apply_application(root, &writes, &application, |_| Ok(()))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(
+            fs::read_to_string(&unrelated).unwrap(),
+            "The writer's notes"
+        );
+        assert_eq!(fs::read_to_string(root.join(from)).unwrap(), SALT);
+        fs::remove_file(unrelated).unwrap();
+        // Interruption after the manifest was moved aside, before it
+        // was removed. The plan recognizes this exact retirement path.
+        fs::rename(root.join(from), root.join(retiring_path(from, 0))).unwrap();
+        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        assert_eq!(trial.names(""), ["salt line"]);
+        assert_eq!(
+            trial.names("salt line/drafts"),
+            ["first draft.fountain", "first draft.tir"]
+        );
+        assert_eq!(fs::read_to_string(root.join(to)).unwrap(), CASE_FINAL);
+        assert_eq!(
+            fs::read_to_string(root.join("salt line/drafts/first draft.tir")).unwrap(),
+            REWRITE
+        );
+    }
 
     fn case_checkpoint() -> DraftCheckpoint {
         DraftCheckpoint {

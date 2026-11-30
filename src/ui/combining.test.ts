@@ -95,27 +95,28 @@ describe("what a plan makes of the draft on screen", () => {
     expect(replaces(deleted)).toBe(true);
   });
 
-  it("follows it when GitHub renamed it, or its project, and this machine left it as it was", () => {
+  it("loads the edited draft at its verified new location rather than closing it as deleted", () => {
     const renamed = writeProject({
       name: "Salt Line",
       drafts: [{ name: "Rewrite", file: "Rewrite.tir" }],
       activeDraft: "Rewrite.tir",
     });
-    const fate = fateUnder(
-      plan(
-        [
-          { path: FIRST, base: "a", ours: "a", theirs: null },
-          { path: "Salt Line/drafts/Rewrite.tir", base: null, ours: null, theirs: "a" },
-          { path: "Salt Line/project.json", base: "p", ours: "p", theirs: "q" },
-          { path: "dictionary.txt", base: "d", ours: "e", theirs: "d" },
-        ],
-        { "Salt Line/project.json": { base: SALT, ours: SALT, theirs: renamed } },
-      ),
-      "Salt Line",
-      "First Draft.tir",
-    );
-    expect(fate).toEqual({ kind: "moved", folder: "Salt Line", file: "Rewrite.tir" });
-    expect(replaces(fate)).toBe(false);
+    const to = "Salt Line/drafts/Rewrite.tir";
+    const described = diverged({
+      changes: [
+        { path: FIRST, base: "a", ours: "a", theirs: null },
+        { path: to, base: null, ours: null, theirs: "b" },
+        { path: "Salt Line/project.json", base: "p", ours: "p", theirs: "q" },
+      ],
+      texts: { "Salt Line/project.json": { base: SALT, ours: SALT, theirs: renamed } },
+      moves: [{ from: FIRST, to, changed: true }],
+    });
+    const fate = fateUnder(planFor(described, DAY), "Salt Line", "First Draft.tir");
+    expect(fate).toEqual({
+      kind: "changed",
+      at: { folder: "Salt Line", file: "Rewrite.tir" },
+    });
+    expect(replaces(fate)).toBe(true);
   });
 
   it("leaves it when the plan does not touch it", () => {

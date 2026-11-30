@@ -12,12 +12,13 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -1212,37 +1213,127 @@ impl Git {
         }
     }
 
-    /// Records the work tree as one commit whose parents are `ours`, where
-    /// `branch` is, and `theirs`, GitHub's, and moves `branch` to it: the
-    /// combination of both machines' changes, which pushes as a
-    /// fast-forward. Its message names what changed from `ours`. No hook
-    /// runs, and nothing is signed, as for every commit Tir makes.
-    pub fn commit_both(
+    /// The first newly added path Git would leave out under the plan's
+    /// effective ignore rules. Tracked writes are unaffected by ignores.
+    pub(crate) fn ignored_write(
         &self,
         root: &Path,
-        branch: &str,
+        writes: &[crate::library::Write],
+    ) -> Result<Option<String>, Error> {
+        let additions: Vec<_> = writes
+            .iter()
+            .filter(|write| write.was.is_none() && write.bytes.is_some())
+            .map(|write| write.path.as_str())
+            .collect();
+        if additions.is_empty() {
+            return Ok(None);
+        }
+        let mut command = self.command_in(root)?;
+        let check = || -> io::Result<_> {
+            let probe = IgnoreProbe::new(root)?;
+            let input = probe.0.join("paths");
+            let mut file = fs::File::create_new(&input)?;
+            for &path in &additions {
+                // No pathspec magic for a library path starting with a
+                // colon. Preserve newlines and every other path byte.
+                write!(file, "./{path}\0")?;
+            }
+            drop(file);
+            command.stdin(fs::File::open(input)?);
+            if let Some(ignore) = writes.iter().find(|write| write.path == ".gitignore") {
+                // Only the root file may be replaced by a plan. Retain
+                // nested rules and .git/info/exclude without changing
+                // the real work tree.
+                let work = probe.0.join("work");
+                fs::create_dir(&work)?;
+                if let Some(bytes) = &ignore.bytes {
+                    fs::write(work.join(".gitignore"), bytes)?;
+                }
+                let mut dirs = HashSet::new();
+                for path in additions {
+                    for dir in Path::new(path).ancestors().skip(1) {
+                        if dir.as_os_str().is_empty() || !dirs.insert(dir) {
+                            continue;
+                        }
+                        let source = root.join(dir).join(".gitignore");
+                        let dest = work.join(dir);
+                        fs::create_dir_all(&dest)?;
+                        match fs::symlink_metadata(&source) {
+                            Ok(metadata) if metadata.is_file() => {
+                                fs::copy(&source, dest.join(".gitignore"))?;
+                            }
+                            Ok(_) => {}
+                            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                            Err(error) => return Err(error),
+                        }
+                    }
+                }
+                command.current_dir(&work).env("GIT_WORK_TREE", work);
+            }
+            Ok(probe)
+        };
+        let _probe = check().map_err(|error| Error::Io(error.to_string()))?;
+        command.args([
+            "-c",
+            "core.ignorecase=false",
+            "check-ignore",
+            "--no-index",
+            "--stdin",
+            "-z",
+        ]);
+        let result = exec(command, LOCAL)?;
+        match result.status.code() {
+            Some(0) => paths(&result.stdout)
+                .next()
+                .and_then(|path| path.strip_prefix(b"./"))
+                .and_then(|path| std::str::from_utf8(path).ok())
+                .map(|path| Some(path.to_owned()))
+                .ok_or_else(|| Error::Io("Git did not identify the ignored file.".into())),
+            Some(1) => Ok(None),
+            _ => Err(failed(&result)),
+        }
+    }
+
+    /// Stages the combination as a commit with both histories as parents,
+    /// but leaves it unpublished. Its tree must differ from `ours` in
+    /// exactly the planned paths and bytes; Git can otherwise silently
+    /// leave out a new ignored path or stage an unrelated change.
+    pub(crate) fn commit_both(
+        &self,
+        root: &Path,
         ours: &str,
         theirs: &str,
-    ) -> Result<String, Error> {
+        writes: &[crate::library::Write],
+    ) -> Result<(String, Vec<Change>), Error> {
         self.stage(root)?;
         let tree = self.text(root, &["write-tree"])?;
-        let staged = self.run(
-            root,
-            &[
-                "diff",
-                "--cached",
-                "--name-only",
-                "--no-renames",
-                "-z",
-                ours,
-            ],
-        )?;
-        let paths = paths(&staged)
-            .map(library_path)
-            .collect::<Result<Vec<_>, _>>()?;
+        let changes = self.changes(root, Some(ours), &tree)?;
+        let mismatch = |path: &str| {
+            Error::Refused(format!(
+                "Git’s staged copy of “{path}” differs from Tir’s combination plan. \
+                 No combination was published."
+            ))
+        };
+        let mut planned: HashMap<_, _> = writes
+            .iter()
+            .map(|write| (write.path.as_str(), write.bytes.as_deref()))
+            .collect();
+        for change in &changes {
+            let Some(bytes) = planned.remove(change.path.as_str()) else {
+                return Err(mismatch(&change.path));
+            };
+            match (&change.after, bytes) {
+                (None, None) => {}
+                (Some(id), Some(bytes)) if self.blob(root, id)?.as_slice() == bytes => {}
+                _ => return Err(mismatch(&change.path)),
+            }
+        }
+        if let Some(path) = planned.keys().min() {
+            return Err(mismatch(path));
+        }
         let message = format!(
             "{}, combined with the other computer's",
-            message(paths.into_iter())
+            message(changes.iter().map(|change| change.path.as_str()))
         );
         let mut command = self.command_in(root)?;
         self.apply_settings(
@@ -1266,7 +1357,17 @@ impl Git {
             &message,
         ]);
         let made = output(command, LOCAL)?;
-        let made = String::from_utf8_lossy(&made).trim().to_owned();
+        Ok((String::from_utf8_lossy(&made).trim().to_owned(), changes))
+    }
+
+    /// Publishes a verified combination, once its commit ID is journaled.
+    pub(crate) fn publish_combination(
+        &self,
+        root: &Path,
+        branch: &str,
+        ours: &str,
+        made: &str,
+    ) -> Result<(), Error> {
         let reference = format!("refs/heads/{branch}");
         self.run(
             root,
@@ -1275,11 +1376,11 @@ impl Git {
                 "-m",
                 "Tir: combined with GitHub",
                 &reference,
-                &made,
+                made,
                 ours,
             ],
-        )?;
-        Ok(made)
+        )
+        .map(drop)
     }
 
     /// The bytes of the blob `id`, as stored: no filter or conversion.
@@ -1290,9 +1391,71 @@ impl Git {
         self.run(root, &["cat-file", "blob", id])
     }
 
-    /// Moves `branch` from the commit `from` (none yet, if `None`) to `to`,
-    /// and makes the index match it, leaving the work tree alone: the
-    /// caller has written it. Refused if the branch is no longer at `from`.
+    /// Check that an inbound transaction still owns this branch and that
+    /// nothing besides its old or new index has been staged meanwhile.
+    pub(crate) fn forward_position(
+        &self,
+        root: &Path,
+        branch: &str,
+        from: Option<&str>,
+        to: &str,
+    ) -> Result<(bool, bool), Error> {
+        let reference = format!("refs/heads/{branch}");
+        let head = self.head(root)?;
+        let at_target = head.as_deref() == Some(to);
+        if self.text(root, &["symbolic-ref", "-q", "HEAD"])? != reference
+            || (!at_target && head.as_deref() != from)
+        {
+            return Err(Error::Refused(
+                "The library’s branch moved while Tir was bringing in changes. \
+                 Tir has kept the unfinished work and will not record it."
+                    .into(),
+            ));
+        }
+        // An absent index has no staging to preserve. Rebuild it from the
+        // target after validating the work tree, as with an unborn branch.
+        if matches!(
+            fs::symlink_metadata(root.join(".git/index")),
+            Err(error) if error.kind() == io::ErrorKind::NotFound
+        ) {
+            return Ok((at_target, false));
+        }
+        let index_at_target = self.index_matches(root, Some(to))?;
+        if !index_at_target && !self.index_matches(root, from)? {
+            return Err(Error::Refused(
+                "The library’s index changed while Tir was bringing in changes. \
+                 Tir has kept the unfinished work and will not record it."
+                    .into(),
+            ));
+        }
+        Ok((at_target, index_at_target))
+    }
+
+    fn index_matches(&self, root: &Path, commit: Option<&str>) -> Result<bool, Error> {
+        let Some(commit) = commit else {
+            return self
+                .run(root, &["ls-files", "-z"])
+                .map(|files| files.is_empty());
+        };
+        match self.run(
+            root,
+            &[
+                "diff-index",
+                "--cached",
+                "--quiet",
+                "--no-ext-diff",
+                commit,
+                "--",
+            ],
+        ) {
+            Ok(_) => Ok(true),
+            Err(Error::Failed { code: Some(1), .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Publish the branch and reconcile the index, leaving the work tree
+    /// alone. An interrupted run may already have published the branch.
     pub fn move_branch(
         &self,
         root: &Path,
@@ -1300,22 +1463,52 @@ impl Git {
         from: Option<&str>,
         to: &str,
     ) -> Result<(), Error> {
+        let (at_target, index_at_target) = self.forward_position(root, branch, from, to)?;
         let reference = format!("refs/heads/{branch}");
-        self.run(
-            root,
-            &[
-                "update-ref",
-                "-m",
-                "Tir: brought in changes from GitHub",
-                &reference,
-                to,
-                from.unwrap_or(""),
-            ],
-        )?;
-        // The index from HEAD's tree, with each file's state refreshed from
-        // the work tree, so the next status need not read every file again.
-        self.run(root, &["reset", "-q", "--mixed", "--no-recurse-submodules"])
-            .map(drop)
+        if !at_target {
+            self.run(
+                root,
+                &[
+                    "-c",
+                    "core.fsync=reference",
+                    "-c",
+                    "core.fsyncMethod=fsync",
+                    "update-ref",
+                    "--no-deref",
+                    "-m",
+                    "Tir: brought in changes from GitHub",
+                    &reference,
+                    to,
+                    from.unwrap_or(""),
+                ],
+            )?;
+        }
+        if !index_at_target {
+            // Import the exact stored spelling, without checking out a
+            // file or letting reset reinterpret the current HEAD.
+            self.run(
+                root,
+                &[
+                    "-c",
+                    "core.fsync=index",
+                    "-c",
+                    "core.fsyncMethod=fsync",
+                    "read-tree",
+                    "--reset",
+                    to,
+                ],
+            )?;
+        }
+        let git_dir = root.join(".git");
+        let reference = git_dir.join(reference);
+        let mut parent = reference.parent().unwrap_or(&git_dir);
+        while parent != git_dir {
+            if parent.is_dir() {
+                crate::files::sync_dir(parent).map_err(|error| Error::Io(error.to_string()))?;
+            }
+            parent = parent.parent().unwrap_or(&git_dir);
+        }
+        crate::files::sync_dir(&git_dir).map_err(|error| Error::Io(error.to_string()))
     }
 
     /// The drafts GitHub's `branch`, as Tir last heard it, lacks though a
@@ -1776,6 +1969,30 @@ pub fn unreachable(error: &Error) -> bool {
     }
 }
 
+/// An isolated work tree for querying proposed ignore rules with Git.
+struct IgnoreProbe(PathBuf);
+
+impl IgnoreProbe {
+    fn new(root: &Path) -> io::Result<Self> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        loop {
+            let next = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = root.join(format!(".git/tir-ignore-{}-{next}", std::process::id()));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+}
+
+impl Drop for IgnoreProbe {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A command that ran to its end.
 struct Ran {
     status: std::process::ExitStatus,
@@ -1974,12 +2191,47 @@ pub mod tests {
         tree.lines().map(str::to_owned).collect()
     }
 
+    pub fn draft_fixture(words: &str, version: u64) -> String {
+        format!(
+            "{{\"format\": \"tir-draft\", \"version\": {version}, \
+             \"titlePage\": {{\"title\": \"\", \"credit\": \"\", \"authors\": \"\", \
+             \"source\": \"\", \"contact\": \"\", \"draftDate\": \"\", \"showDraftDate\": false}}, \
+             \"elements\": [{{\"type\": \"action\", \"text\": {}}}]}}\n",
+            serde_json::Value::String(words.into())
+        )
+    }
+
+    pub fn project_fixture(name: &str, version: u64) -> String {
+        let (project_id, draft_id) = if version >= 2 {
+            (
+                format!(", \"id\": {}", serde_json::Value::String(name.into())),
+                ", \"id\": \"first\"",
+            )
+        } else {
+            (String::new(), "")
+        };
+        format!(
+            "{{\"format\": \"tir-project\", \"version\": {version}, \"name\": {}{project_id}, \
+             \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
+             {{\"name\": \"First Draft\", \"file\": \"First Draft.tir\"{draft_id}}}]}}\n",
+            serde_json::Value::String(name.into())
+        )
+    }
+
     /// A library in `parent`, holding "Salt Line".
     pub fn library_in(parent: &Path) -> PathBuf {
         let root = parent.join("Screenplays");
         fs::create_dir_all(root.join("Salt Line/drafts")).unwrap();
-        fs::write(root.join("Salt Line/project.json"), "{}\n").unwrap();
-        fs::write(root.join("Salt Line/drafts/First Draft.tir"), "{}\n").unwrap();
+        fs::write(
+            root.join("Salt Line/project.json"),
+            project_fixture("Salt Line", 1),
+        )
+        .unwrap();
+        fs::write(
+            root.join("Salt Line/drafts/First Draft.tir"),
+            draft_fixture("INT.", 1),
+        )
+        .unwrap();
         fs::write(root.join("Salt Line/drafts/First Draft.fountain"), "INT.\n").unwrap();
         root
     }
@@ -2798,7 +3050,7 @@ pub mod tests {
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
 
         // The original is no longer at either path at the remote tip.
-        fs::write(root.join(renamed), "{}\n").unwrap();
+        fs::write(root.join(renamed), draft_fixture("INT.", 1)).unwrap();
         assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::All));
         fs::write(root.join(renamed), "{\"new\":1}\n").unwrap();
         assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::Older));
@@ -2806,7 +3058,7 @@ pub mod tests {
         // Identical bytes in another project are not evidence for this one.
         let other = "Tide Line/drafts/First Draft.tir";
         fs::create_dir_all(root.join("Tide Line/drafts")).unwrap();
-        fs::write(root.join(other), "{}\n").unwrap();
+        fs::write(root.join(other), draft_fixture("INT.", 1)).unwrap();
         assert_eq!(git.coverage(&root, BRANCH, other), Ok(Coverage::None));
     }
 

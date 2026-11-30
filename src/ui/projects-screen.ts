@@ -49,6 +49,8 @@ export interface ScreenSide {
   settle(): Promise<unknown>;
   /** The folder of the project in the writing window; null when none is in the library. */
   openFolder(): string | null;
+  /** The draft was covered or revealed. */
+  visibilityChanged(): void;
   /** Goes back to the script in the writing window; false when no script is open. */
   back(): boolean;
   /** How much of the project `folder` GitHub holds, for the warning before deleting it. */
@@ -157,6 +159,7 @@ export class ProjectsScreen {
   private shownNow = false;
   /** An action is under way: the screen takes no other until it ends. */
   private busy = false;
+  private relistPending = false;
   /** Counts the screen's showings and listings, so one overtaken stops. */
   private generation = 0;
   private confirmation = 0;
@@ -204,6 +207,9 @@ export class ProjectsScreen {
       const { clientX: x, clientY: y } = event;
       if (x < left || x > right || y < top || y > bottom) this.dialog.close();
     });
+    this.dialog.addEventListener("close", () => {
+      if (this.relistPending) this.relist();
+    });
 
     this.root.append(bar, this.scroller, this.menu, this.dialog);
     document.body.append(this.root);
@@ -211,6 +217,10 @@ export class ProjectsScreen {
 
   get shown(): boolean {
     return this.shownNow;
+  }
+
+  get dialogOpen(): boolean {
+    return this.dialog.open;
   }
 
   /** Shows the screen over the writing window, with the saved state as it is. */
@@ -228,6 +238,7 @@ export class ProjectsScreen {
     // Out of the script at once, so no key reaches it.
     this.root.focus({ preventScroll: true });
     addEventListener("keydown", this.onKey, true);
+    this.side.visibilityChanged();
     await this.refresh(true);
   }
 
@@ -240,6 +251,7 @@ export class ProjectsScreen {
   hide(focus?: () => void): void {
     if (!this.shownNow) return;
     this.shownNow = false;
+    this.relistPending = false;
     this.generation++;
     this.closeMenu(false);
     this.side.backupPanel.close(false);
@@ -249,6 +261,7 @@ export class ProjectsScreen {
     document.documentElement.classList.remove("projects-shown");
     focus?.();
     scrollTo(this.scroll.x, this.scroll.y);
+    this.side.visibilityChanged();
   }
 
   /** Focus on the screen itself, where no control should keep it. */
@@ -268,10 +281,12 @@ export class ProjectsScreen {
 
   /**
    * The library changed beneath the screen, as when changes from the other
-   * computer come in: list it afresh, unless an action under way will.
+   * computer come in: list it afresh once the screen is free.
    */
   relist(): void {
-    if (this.shownNow && !this.busy) void this.refresh(false);
+    if (!this.shownNow) return;
+    this.relistPending = this.busy || this.dialog.open;
+    if (!this.relistPending) void this.refresh(false);
   }
 
   /**
@@ -333,11 +348,15 @@ export class ProjectsScreen {
     this.root.setAttribute("aria-busy", "true");
     try {
       const result = await action();
-      if (refresh && this.shownNow) await this.refresh(false);
+      if (refresh && this.shownNow) {
+        this.relistPending = false;
+        await this.refresh(false);
+      }
       return result;
     } finally {
       this.busy = false;
       this.root.removeAttribute("aria-busy");
+      if (this.relistPending) this.relist();
     }
   }
 
@@ -532,9 +551,13 @@ export class ProjectsScreen {
   }
 
   private async importScript(): Promise<void> {
-    const source = await this.act(() => this.side.projects.pickScript(), false);
-    if (!source || !this.shownNow) return;
+    await this.act(async () => {
+      const source = await this.side.projects.pickScript();
+      if (source && this.shownNow) this.askImport(source);
+    }, false);
+  }
 
+  private askImport(source: ScriptImport): void {
     const form = el("form", "import-dialog");
     const heading = el("h2", "", "Import a script");
     heading.id = "dialog-title";

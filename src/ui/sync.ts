@@ -17,6 +17,7 @@
  * GitHub's version only at those same moments. No DOM here: `main.ts`
  * does what this decides.
  */
+import type { DraftMove } from "../core/combine.ts";
 import {
   type BackupStatus,
   type BroughtIn,
@@ -30,6 +31,7 @@ import {
   type Combined,
   type Described,
   fateUnder,
+  movedFate,
   type Plan,
   type PlannedFate,
   planFor,
@@ -58,32 +60,25 @@ export type Fate =
   /** Its file is as it was; its project's file may have changed. */
   | { readonly kind: "same" }
   /** Its text changed: it opens again as it now is. */
-  | { readonly kind: "changed" }
+  | { readonly kind: "changed"; readonly at?: { readonly folder: string; readonly file: string } }
   /** Its bytes moved to `file` of the project in `folder`, as a rename does. */
   | { readonly kind: "moved"; readonly folder: string; readonly file: string }
   /** It went, with its whole project when `project`. */
   | { readonly kind: "deleted"; readonly project: boolean };
 
-const DRAFT_PATH = /^([^/]+)\/drafts\/([^/]+\.tir)$/;
-
 /** What `changes` made of the draft in `file` of the project in `folder`. */
-export function fateOf(changes: readonly Change[], folder: string, file: string): Fate {
+export function fateOf(
+  changes: readonly Change[],
+  folder: string,
+  file: string,
+  moves?: readonly DraftMove[],
+): Fate {
   const path = `${folder}/drafts/${file}`;
   const change = changes.find((each) => each.path === path);
   if (!change) return { kind: "same" };
   if (change.after !== null) return { kind: "changed" };
-  // The same bytes arriving elsewhere are this draft moved, as renaming it
-  // or its project on the other computer moves it: in the same project
-  // first, then under the same file name.
-  const arrivals = changes.filter(
-    (each) => each.before === null && each.after === change.before && DRAFT_PATH.test(each.path),
-  );
-  const moved =
-    arrivals.find((each) => each.path.startsWith(`${folder}/`)) ??
-    arrivals.find((each) => each.path.endsWith(`/drafts/${file}`)) ??
-    arrivals[0];
-  const parts = moved && DRAFT_PATH.exec(moved.path);
-  if (parts) return { kind: "moved", folder: parts[1] as string, file: parts[2] as string };
+  const moved = movedFate(path, moves);
+  if (moved) return moved;
   const project = changes.some((each) => each.path === `${folder}/project.json` && !each.after);
   return { kind: "deleted", project };
 }
@@ -141,7 +136,14 @@ export interface SyncSide {
   toast(text: string): void;
 }
 
-const STRENGTH: Readonly<Record<Moment, number>> = { arrival: 0, focus: 1, launch: 2, load: 3 };
+type Request = "arrival" | "load";
+
+interface Current {
+  readonly open: OnScreen | null;
+  readonly moment: Moment;
+  readonly unsaved: boolean;
+  readonly typed: boolean;
+}
 
 export class Sync {
   private readonly side: SyncSide;
@@ -150,11 +152,12 @@ export class Sync {
   private fresh: {
     readonly moment: "launch" | "focus";
     readonly at: number;
-    edits: number;
+    readonly edits: number;
+    readonly draft: OnScreen | null;
   } | null = null;
   private running: Promise<void> | null = null;
   /** The moment to run for once the run under way ends. */
-  private wanted: Moment | null = null;
+  private wanted: Request | null = null;
   /** The newest of backup's statuses heard (`BackupStatus.version`). */
   private version = -1;
   /** What to tell the writer once a combination is done and the window is theirs again. */
@@ -167,14 +170,18 @@ export class Sync {
 
   /** Tir has just opened. */
   launched(): void {
-    this.fresh = { moment: "launch", at: this.now(), edits: this.side.edits() };
-    void this.run("launch");
+    this.arm("launch");
   }
 
   /** The window has regained focus. */
   focused(): void {
-    this.fresh = { moment: "focus", at: this.now(), edits: this.side.edits() };
-    void this.run("focus");
+    this.arm("focus");
+  }
+
+  private arm(moment: "launch" | "focus"): void {
+    const { side } = this;
+    this.fresh = { moment, at: this.now(), edits: side.edits(), draft: side.onScreen() };
+    void this.run("arrival");
   }
 
   /** The window has lost focus: what comes now waits for the writer's return. */
@@ -202,9 +209,9 @@ export class Sync {
     return this.run("load");
   }
 
-  /** Runs for `moment`, after the run under way, if any; one at a time. */
-  private run(moment: Moment): Promise<void> {
-    if (this.wanted === null || STRENGTH[moment] > STRENGTH[this.wanted]) this.wanted = moment;
+  /** Runs after the run under way, if any; one at a time. */
+  private run(wanted: Request): Promise<void> {
+    if (wanted === "load" || this.wanted === null) this.wanted = wanted;
     this.running ??= this.drain().finally(() => {
       this.running = null;
     });
@@ -223,85 +230,106 @@ export class Sync {
     }
   }
 
-  /** The moment a check's answer arriving now counts as. */
-  private moment(moment: Moment): Moment {
-    const fresh = this.fresh;
-    if (!fresh) return moment;
-    if (this.now() - fresh.at > FRESH_MS || this.side.edits() !== fresh.edits) {
-      this.fresh = null;
-      return moment;
-    }
-    return STRENGTH[fresh.moment] > STRENGTH[moment] ? fresh.moment : moment;
+  /** The launch or focus that began this run still authorizes it only while it is fresh. */
+  private moment(asked: Request, fresh: Sync["fresh"], open: OnScreen | null): Moment {
+    return asked === "arrival" &&
+      fresh &&
+      fresh === this.fresh &&
+      (fresh.moment === "launch" || this.side.focused()) &&
+      fresh.draft?.folder === open?.folder &&
+      fresh.draft?.file === open?.file &&
+      this.now() - fresh.at <= FRESH_MS &&
+      this.side.edits() === fresh.edits
+      ? fresh.moment
+      : asked;
   }
 
   /**
    * What the draft on screen allows now: bring in, keeping it as it is or
    * letting it go, or nothing, which the banner explains.
    */
-  private allows(
-    moment: Moment,
-    open: OnScreen | null,
-    unsaved: boolean,
-  ): { readonly keep: string | null; readonly mayDelete: boolean; readonly hold: boolean } | null {
+  private allows({ moment, open, unsaved, typed }: Current): {
+    readonly keep: string | null;
+    readonly mayDelete: boolean;
+    readonly hold: boolean;
+  } | null {
     const status = this.side.status();
-    const path = open ? `${open.folder}/drafts/${open.file}` : null;
-    if (!open || path === null || !status.incoming.includes(path)) {
-      // GitHub changed nothing of it, as backup last heard: the Rust side keeps it so.
+    if (!open) return { keep: null, mayDelete: false, hold: false };
+    const path = `${open.folder}/drafts/${open.file}`;
+    // Load and a covered draft do not depend on backup's list being current.
+    if (moment === "load" || (!open.inView && !typed)) {
+      return typed ? null : { keep: null, mayDelete: true, hold: true };
+    }
+    if (!status.incoming.includes(path)) {
+      // Native sync keeps this draft unchanged if backup's status predates the library.
       return { keep: path, mayDelete: false, hold: false };
     }
-    // Nobody is in a draft the Projects screen covers.
-    if (!open.inView || mayReplace(moment, unsaved))
-      return { keep: null, mayDelete: true, hold: true };
+    if (!typed && mayReplace(moment, unsaved)) return { keep: null, mayDelete: true, hold: true };
     // A draft deleted elsewhere closes, unless it has edits to keep.
-    if (status.deleted.includes(path) && !unsaved)
+    if (!typed && status.deleted.includes(path) && !unsaved)
       return { keep: path, mayDelete: true, hold: true };
     return null;
   }
 
-  private async once(asked: Moment): Promise<void> {
+  private async once(asked: Request): Promise<void> {
     const { side } = this;
     if (!waiting(side.status())) {
       side.banner(null);
       return;
     }
     if (side.busy()) return;
-    const moment = this.moment(asked);
+    const fresh = this.fresh;
     const open = side.onScreen();
     const unsaved = side.unsaved();
-    // Typing from here on means the writer is in the draft after all.
     const edits = side.edits();
+    // The same draft, but its visibility and permission can change as IPC answers.
+    const current = (): Current | null => {
+      if (side.busy()) return null;
+      const now = side.onScreen();
+      if (now?.file !== open?.file || now?.folder !== open?.folder) {
+        this.wanted ??= "arrival";
+        return null;
+      }
+      return {
+        open: now,
+        moment: this.moment(asked, fresh, now),
+        unsaved: unsaved || side.unsaved(),
+        typed: side.edits() !== edits,
+      };
+    };
     // GitHub simply ahead: nothing comes in while the writer is in the
     // draft it changed. Both ahead: the plan says what becomes of it.
-    if (side.status().state === "behind" && !this.allows(moment, open, unsaved)) {
-      if (open && side.focused()) side.banner(changedElsewhere(open.name));
+    if (
+      side.status().state === "behind" &&
+      !this.allows({ open, moment: this.moment(asked, fresh, open), unsaved, typed: false })
+    ) {
+      this.offer(open);
       return;
     }
     await side.exclusive(async () => {
       if (side.busy() || !waiting(side.status())) return;
-      side.syncing(true);
       let release: (() => void) | null = null;
       let held = false;
+      const hold = (on: boolean) => {
+        if (on === held) return;
+        held = on;
+        side.hold(on);
+      };
       try {
+        side.syncing(true);
         if (!(await side.settle())) return;
-        const now = side.onScreen();
-        if (now?.file !== open?.file || now?.folder !== open?.folder) {
-          this.wanted ??= moment;
-          return;
-        }
+        if (side.busy()) return;
         // No save between what Tir reads of the library and what it writes.
         release = await side.holdSaves();
+        const now = current();
+        if (!now || !waiting(side.status())) return;
         if (side.status().state === "behind") {
-          const allowed = this.allows(moment, open, unsaved);
+          const allowed = this.allows(now);
           if (!allowed) {
-            this.wanted ??= moment;
+            this.offer(now.open);
             return;
           }
-          if (allowed.hold && side.edits() !== edits) {
-            if (open && side.focused()) side.banner(changedElsewhere(open.name));
-            return;
-          }
-          held = allowed.hold;
-          if (held) side.hold(true);
+          hold(allowed.hold);
           let brought: BroughtIn;
           try {
             brought = await side.bringIn(allowed.keep, allowed.mayDelete);
@@ -310,15 +338,21 @@ export class Sync {
           }
           if (brought.result !== "diverged") {
             // Edits wait until the draft on screen is what came in.
-            await this.after(brought, open, moment);
+            await this.after(brought, now.open, asked);
             return;
           }
         }
-        held = await this.combine(open, moment, unsaved, edits, held);
+        await this.combine(asked, current, hold);
       } finally {
-        if (held) side.hold(false);
-        release?.();
-        side.syncing(false);
+        try {
+          hold(false);
+        } finally {
+          try {
+            release?.();
+          } finally {
+            side.syncing(false);
+          }
+        }
       }
     });
     // Once saves go on and the indicator is done.
@@ -327,23 +361,17 @@ export class Sync {
     if (told) await side.tell(told.title, told.message);
   }
 
-  /**
-   * Combines both machines' changes, unless that would swap out or close
-   * the draft the writer is in; whether the script on screen is still held.
-   */
+  private offer(open: OnScreen | null): void {
+    if (open && this.side.focused()) this.side.banner(changedElsewhere(open.name));
+  }
+
+  /** Combines both histories, unless that would swap out or close a draft in use. */
   private async combine(
-    open: OnScreen | null,
-    moment: Moment,
-    unsaved: boolean,
-    edits: number,
-    holding: boolean,
-  ): Promise<boolean> {
+    asked: Request,
+    current: () => Current | null,
+    hold: (on: boolean) => void,
+  ): Promise<void> {
     const { side } = this;
-    let held = holding;
-    const hold = (on: boolean) => {
-      if (on !== held) side.hold(on);
-      held = on;
-    };
     // A plan made from a library that changed since is made again.
     for (let attempt = 0; attempt < 3; attempt++) {
       let described: Described;
@@ -358,10 +386,13 @@ export class Sync {
       else {
         // Up to date, or GitHub simply ahead after all, which backup's next
         // check says; or why Tir would not combine.
-        if (described.result !== "behind") side.banner(null);
-        if (moment === "load" && "reason" in described) side.toast(described.reason);
-        return held;
+        if (described.result === "upToDate" || described.result === "refused") side.banner(null);
+        if (asked === "load" && "reason" in described) side.toast(described.reason);
+        return;
       }
+      const now = current();
+      if (!now) return;
+      const { open, moment, unsaved, typed } = now;
       const planned = open ? fateUnder(plan, open.folder, open.file) : null;
       // Load asks for the other computer's version: GitHub's, under the draft's own name.
       const fate: PlannedFate | null =
@@ -370,12 +401,11 @@ export class Sync {
       // Edits made while Tir described the library are the writer's, kept.
       const allowed =
         !swaps ||
-        ((!open?.inView || mayReplace(moment, unsaved) || (fate?.kind === "deleted" && !unsaved)) &&
-          side.edits() === edits);
+        (!typed &&
+          (!open.inView || mayReplace(moment, unsaved) || (fate.kind === "deleted" && !unsaved)));
       if (!allowed) {
-        hold(false);
-        if (open && side.focused()) side.banner(changedElsewhere(open.name));
-        return held;
+        this.offer(open);
+        return;
       }
       hold(swaps);
       let combined: Combined;
@@ -386,12 +416,12 @@ export class Sync {
       }
       if (combined.result === "stale") continue;
       if (combined.result !== "combined") {
-        side.banner(null);
-        if (moment === "load") side.toast(combined.reason);
-        return held;
+        if (combined.result === "refused") side.banner(null);
+        if (asked === "load") side.toast(combined.reason);
+        return;
       }
       side.banner(null);
-      await side.arrived(combined.changes, fate);
+      if (!(await this.arrive(combined.changes, fate))) return;
       if (open && fate?.kind === "deleted") {
         side.toast(deletedElsewhere(fate.project ? open.project : open.name));
       }
@@ -404,18 +434,32 @@ export class Sync {
       ) {
         side.toast(UPDATED);
       }
-      return held;
+      return;
     }
-    return held;
+    if (asked === "load") side.toast("The library changed during Load. Try again.");
   }
 
-  private async after(brought: BroughtIn, open: OnScreen | null, moment: Moment): Promise<void> {
+  /** The library has committed; page reconciliation errors must be told after releasing holds. */
+  private async arrive(changes: readonly Change[], fate: PlannedFate | null): Promise<boolean> {
+    try {
+      await this.side.arrived(changes, fate);
+      return true;
+    } catch (error) {
+      this.toTell = {
+        title: "Tir brought in changes, but could not update the window",
+        message: error instanceof Error ? error.message : String(error),
+      };
+      return false;
+    }
+  }
+
+  private async after(brought: BroughtIn, open: OnScreen | null, asked: Request): Promise<void> {
     const { side } = this;
     switch (brought.result) {
       case "updated": {
         side.banner(null);
-        const fate = open ? fateOf(brought.changes, open.folder, open.file) : null;
-        await side.arrived(brought.changes, fate);
+        const fate = open ? fateOf(brought.changes, open.folder, open.file, brought.moves) : null;
+        if (!(await this.arrive(brought.changes, fate))) return;
         if (open && fate?.kind === "deleted") {
           side.toast(deletedElsewhere(fate.project ? open.project : open.name));
         } else if (side.focused() && brought.changes.length > 0) side.toast(UPDATED);
@@ -428,7 +472,7 @@ export class Sync {
       case "refused":
       case "failed":
         if (brought.result === "refused") side.banner(null);
-        if (moment === "load") side.toast(brought.reason);
+        if (asked === "load") side.toast(brought.reason);
         return;
       case "diverged":
       case "upToDate":

@@ -280,8 +280,47 @@ export function nextMisspelling(state: EditorState, held: Place | null): Place |
 
 /** The writer's own words, in the library, which spell check accepts beside the dictionary's. */
 export interface WritersDictionary {
-  readonly words: Promise<readonly string[]>;
+  read(): Promise<readonly string[]>;
   add(word: string): Promise<void>;
+}
+
+/** Orders local additions and reads so a reload replaces, rather than mixes with, old words. */
+export class DictionaryWords {
+  private readonly dictionary: WritersDictionary;
+  private readonly changed: () => void;
+  private pending = Promise.resolve();
+  private entries: readonly string[] = [];
+
+  constructor(dictionary: WritersDictionary, changed: () => void) {
+    this.dictionary = dictionary;
+    this.changed = changed;
+  }
+
+  get words(): readonly string[] {
+    return this.entries;
+  }
+
+  reload(): Promise<void> {
+    return this.update(() => this.dictionary.read());
+  }
+
+  add(word: string): Promise<void> {
+    return this.update(async () => {
+      await this.dictionary.add(word);
+      return this.entries.includes(word) ? this.entries : [...this.entries, word];
+    });
+  }
+
+  private update(read: () => Promise<readonly string[]>): Promise<void> {
+    const next = this.pending.then(async () => {
+      const words = await read();
+      if (words === this.entries) return;
+      this.entries = words;
+      this.changed();
+    });
+    this.pending = next.catch(() => {});
+    return next;
+  }
 }
 
 /** What the open editor's spell check does at another's asking: the menu's add, a redraw. */
@@ -306,44 +345,40 @@ export function spellCheck(
   toast: (text: string) => void,
   report: (title: string, message: string) => void,
   announce: (text: string) => void,
-): Plugin {
+): { plugin: Plugin; refreshDictionary: () => Promise<void> } {
   // Kept for every editor state the window shows: ProseMirror makes the
   // plugin's view again for each, and elements are nodes, never changed.
   const results = new WeakMap<Node, readonly Word[]>();
   const pending = new WeakSet<Node>();
-  const writers: string[] = [];
   let off = false;
   let live: Live | null = null;
-  let known: { learned: ReadonlySet<string>; words: number; all: Set<string> } | null = null;
+  const writers = new DictionaryWords(dictionary, () => live?.redraw());
+  let known: { learned: ReadonlySet<string>; words: readonly string[]; all: Set<string> } | null =
+    null;
   const knownIn = (state: EditorState) => {
     const learned = learnedWords(state);
-    if (known?.learned !== learned || known.words !== writers.length) {
+    const words = writers.words;
+    if (known?.learned !== learned || known.words !== words) {
       const all = new Set(learned);
-      for (const word of writers) all.add(fold(word));
-      known = { learned, words: writers.length, all };
+      for (const word of words) all.add(fold(word));
+      known = { learned, words, all };
     }
     return known.all;
   };
-  dictionary.words.then(
-    (words) => {
-      writers.push(...words);
-      live?.redraw();
-    },
-    (error) => console.error("Tir could not read the writer's dictionary:", error),
+  const refreshDictionary = () => writers.reload();
+  void refreshDictionary().catch((error) =>
+    console.error("Tir could not read the writer's dictionary:", error),
   );
   const add = (word: string) => {
     const entry = wordToAdd(word);
-    dictionary.add(entry).then(
-      () => {
-        writers.push(entry);
-        live?.redraw();
-      },
-      (error) =>
+    void writers
+      .add(entry)
+      .catch((error) =>
         report(
           "Not added to the dictionary",
           `Tir could not add “${entry}” to the dictionary: ${error instanceof Error ? error.message : String(error)}`,
         ),
-    );
+      );
   };
   const onKey = (event: KeyboardEvent) => {
     if (
@@ -390,7 +425,7 @@ export function spellCheck(
   };
   window.addEventListener("keydown", onKey);
 
-  return new Plugin({
+  const plugin = new Plugin({
     props: {
       handleDOMEvents: {
         contextmenu(view, event) {
@@ -517,7 +552,8 @@ export function spellCheck(
         view.dispatch(
           view.state.tr.setSelection(TextSelection.create(doc, from, to)).scrollIntoView(),
         );
-        checker.suggest(doc.textBetween(from, to), [...learnedWords(view.state)], writers).then(
+        const words = writers.words;
+        checker.suggest(doc.textBetween(from, to), [...learnedWords(view.state)], words).then(
           (options) => {
             const { selection } = view.state;
             // Open only for the latest request, in the focused script
@@ -525,6 +561,7 @@ export function spellCheck(
             if (
               destroyed ||
               request !== suggestion ||
+              writers.words !== words ||
               !view.hasFocus() ||
               !view.editable ||
               !canNavigate() ||
@@ -570,6 +607,7 @@ export function spellCheck(
       };
     },
   });
+  return { plugin, refreshDictionary };
 }
 
 /** Moves the open spelling menu to its word's place in the current layout, as after a zoom. */

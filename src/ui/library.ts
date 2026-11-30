@@ -21,6 +21,7 @@ import {
   withDraftRenamed,
   withNewDraft,
   withoutDraft,
+  withProjectIdentities,
   writeProject,
 } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
@@ -99,6 +100,13 @@ export interface ProjectChange {
   readonly warning: string | null;
 }
 
+/** Available in the custom-protocol webview as well as in the development server. */
+function newId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 /** Makes a project, `name`, in a folder named from it, with one draft, `draftName`, holding `texts`. */
 export async function createProject(
   library: Library,
@@ -107,7 +115,12 @@ export async function createProject(
   texts: DraftTexts,
 ): Promise<ProjectChange> {
   const folder = projectFolder(name, library.names);
-  const info = newProject(name, draftName);
+  const made = newProject(name, draftName);
+  const info: ProjectInfo = {
+    ...made,
+    id: newId(),
+    drafts: made.drafts.map((draft) => ({ ...draft, id: newId() })),
+  };
   const text = writeProject(info);
   const warning = await invoke<string | null>("create_project", {
     folder,
@@ -139,7 +152,7 @@ export async function renameProject(
     name,
     library.names.filter((entry) => entry !== project.folder),
   );
-  const info = { ...project.info, name };
+  const info = { ...withProjectIdentities(project.info, project.folder), name };
   const text = writeProject(info);
   const {
     folder: reached,
@@ -178,7 +191,12 @@ export async function createDraft(
   texts: DraftTexts,
   active: boolean,
 ): Promise<Project> {
-  const added = withNewDraft(project.info, name, project.files);
+  const added = withNewDraft(
+    withProjectIdentities(project.info, project.folder),
+    name,
+    project.files,
+    newId(),
+  );
   const info = active ? withActiveDraft(added.project, added.file) : added.project;
   const text = writeProject(info);
   await invoke("create_draft", {
@@ -249,18 +267,19 @@ export async function renameDraft(
   file: string,
   name: string,
 ): Promise<{ project: Project; file: string; warning: string | null }> {
-  const renamed = withDraftRenamed(project.info, file, name, project.files);
+  const identified = withProjectIdentities(project.info, project.folder);
+  const renamed = withDraftRenamed(identified, file, name, project.files);
   const to = renamed.file;
   const text = writeProject(renamed.project);
   // The native command only uses this manifest if the volume aliases the
   // old and new spellings. Its file must be different from both.
-  const staged = withNewDraft(project.info, "Tir rename", [...project.files, to, copyOf(to)]).file;
+  const staged = withNewDraft(identified, "Tir rename", [...project.files, to, copyOf(to)]).file;
   const stagedInfo: ProjectInfo = {
-    ...project.info,
-    drafts: project.info.drafts.map((draft) =>
+    ...identified,
+    drafts: identified.drafts.map((draft) =>
       draft.file === file ? { ...draft, file: staged } : draft,
     ),
-    activeDraft: project.info.activeDraft === file ? staged : project.info.activeDraft,
+    activeDraft: identified.activeDraft === file ? staged : identified.activeDraft,
   };
   const stagedText = writeProject(stagedInfo);
   const {

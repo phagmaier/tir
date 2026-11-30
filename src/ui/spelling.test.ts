@@ -17,6 +17,7 @@ import {
 } from "./editor-harness.ts";
 import {
   applySpelling,
+  DictionaryWords,
   drawSquiggles,
   learnedWords,
   nextMisspelling,
@@ -125,6 +126,55 @@ describe("spell check's squiggles", () => {
         : misspelled(dictionary, node.attrs.type as ElementType, node.textContent);
     const { tr } = drawSquiggles(edited, flagged, new Set(["halcyn"]));
     expect(squiggled(tr ? apply(edited, tr) : edited)).toEqual(["Teh"]);
+  });
+});
+
+describe("a dictionary changed on the other computer", () => {
+  it("redraws the open script for replaced and deleted words, not just additions", async () => {
+    let disk: readonly string[] = ["recieves"];
+    let state = stateOf([action("Teh tide |recieves the signal.")]);
+    const words = new DictionaryWords({ read: async () => disk, add: async () => {} }, () => {
+      state = checked(state, words.words).state;
+    });
+    await words.reload();
+    expect(squiggled(state)).toEqual(["Teh"]);
+
+    // Keep the editor's state and selection; a same-size replacement is still a new dictionary.
+    disk = ["teh"];
+    await words.reload();
+    expect(squiggled(state)).toEqual(["recieves"]);
+
+    disk = [];
+    await words.reload();
+    expect(squiggled(state)).toEqual(["Teh", "recieves"]);
+  });
+
+  it("keeps a local word added while a remote dictionary read is in flight", async () => {
+    const reading = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<readonly string[]>();
+    const added: string[] = [];
+    const words = new DictionaryWords(
+      {
+        read: () => {
+          reading.resolve();
+          return reply.promise;
+        },
+        add: async (word) => {
+          added.push(word);
+        },
+      },
+      () => {},
+    );
+    const reloaded = words.reload();
+    await reading.promise;
+    const adding = words.add("recieves");
+    await Promise.resolve();
+    expect(added).toEqual([]);
+    reply.resolve(["teh"]);
+    await Promise.all([reloaded, adding]);
+
+    expect(added).toEqual(["recieves"]);
+    expect(words.words).toEqual(["teh", "recieves"]);
   });
 });
 

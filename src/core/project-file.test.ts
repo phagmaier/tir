@@ -98,7 +98,7 @@ describe("the project file", () => {
       "This file is not a Tir project.",
     );
     expect(refusal('{"name": "Salt Line"}')).toBe("This file is not a Tir project.");
-    const newer = file.replace('"version": 1', '"version": 2').replace('"name"', '"title"');
+    const newer = file.replace('"version": 1', '"version": 3').replace('"name"', '"title"');
     expect(refusal(newer)).toMatch(/newer version of Tir/);
   });
 
@@ -109,6 +109,25 @@ describe("the project file", () => {
     expect(() =>
       writeProject({ ...saltLine, drafts: [escaping], activeDraft: "../x.tir" }),
     ).toThrow();
+  });
+
+  it("retains explicit identities across rename and refuses ambiguous records", () => {
+    const draft = { id: "d1", name: "First Draft", file: "First Draft.tir" };
+    const project = { id: "p1", name: "Salt Line", drafts: [draft], activeDraft: draft.file };
+    const renamed = withDraftRenamed(project, draft.file, "Rewrite", []).project;
+    expect(readProject(writeProject(renamed))).toEqual({
+      ok: true,
+      project: {
+        id: "p1",
+        name: "Salt Line",
+        drafts: [{ id: "d1", name: "Rewrite", file: "Rewrite.tir" }],
+        activeDraft: "Rewrite.tir",
+      },
+    });
+    expect(refusal(writeProject(project).replace('"id":"d1"', '"id":""'))).toMatch(/identity/);
+    expect(() =>
+      writeProject({ ...project, drafts: [draft, { ...draft, file: "Other.tir" }] }),
+    ).toThrow(/same identity/);
   });
 });
 

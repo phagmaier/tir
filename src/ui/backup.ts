@@ -4,6 +4,7 @@
  * icons the top bar's indicator, the backup panel and the connect dialog
  * give each state (prototype piece 5). No DOM here, so tests read the words.
  */
+import type { DraftMove } from "../core/combine.ts";
 import type { SaveState } from "./saving.ts";
 
 export type BackupState =
@@ -70,7 +71,11 @@ export interface Change {
 /** What came of bringing GitHub’s changes in (`sync::BroughtIn`). */
 export type BroughtIn =
   | { readonly result: "upToDate" }
-  | { readonly result: "updated"; readonly changes: readonly Change[] }
+  | {
+      readonly result: "updated";
+      readonly changes: readonly Change[];
+      readonly moves: readonly DraftMove[];
+    }
   | { readonly result: "held" }
   | { readonly result: "diverged" }
   | { readonly result: "refused"; readonly reason: string }

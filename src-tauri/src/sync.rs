@@ -15,6 +15,8 @@ use crate::files;
 use crate::git::{self, Change, Git};
 use crate::library;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs;
@@ -25,7 +27,7 @@ use std::path::{Path, PathBuf};
 /// `DRAFT_VERSION` in `src/core/draft-file.ts` and `PROJECT_VERSION` in
 /// `src/core/project-file.ts` (`sync.test.ts` checks they agree).
 pub const DRAFT_VERSION: u64 = 1;
-pub const PROJECT_VERSION: u64 = 1;
+pub const PROJECT_VERSION: u64 = 2;
 
 /// The pause when the other computer has a newer Tir.
 pub const NEWER: &str = "Your other computer saved this library with a newer Tir. Update Tir on \
@@ -38,7 +40,10 @@ pub enum BroughtIn {
     /// This machine has everything GitHub has, as Tir last heard it.
     UpToDate,
     /// The library now holds GitHub's work: what changed, path by path.
-    Updated { changes: Vec<Change> },
+    Updated {
+        changes: Vec<Change>,
+        moves: Vec<crate::sync_moves::Move>,
+    },
     /// GitHub changed the draft the page asked Tir to keep as it is, the
     /// one on screen, so nothing changed.
     Held,
@@ -50,42 +55,111 @@ pub enum BroughtIn {
     Failed { reason: String },
 }
 
-/// Why Tir will not bring in `changes`, made on GitHub, if it will not:
-/// a path that is not Tir's, or a draft or project file this version
-/// cannot read. Reads each changed file's blob through `git`.
-pub fn refusal(git: &Git, root: &Path, changes: &[Change]) -> Option<String> {
-    for change in changes {
-        let path = change.path.as_str();
-        if path != ".gitignore" && !library::is_backup_path(path) {
-            return Some(format!(
-                "GitHub’s copy of the library holds “{path}”, which isn’t a Tir file, so Tir \
-                 brings nothing in. Remove it from the repository to keep syncing."
-            ));
+/// Why Tir will not bring in `changes`, including deletions of non-Tir paths.
+pub fn refusal(changes: &[Change]) -> Option<String> {
+    changes
+        .iter()
+        .map(|change| change.path.as_str())
+        .find(|path| !backup_path(path))
+        .map(unexpected)
+}
+
+fn backup_path(path: &str) -> bool {
+    path == ".gitignore" || library::is_backup_path(path)
+}
+
+fn unexpected(path: &str) -> String {
+    format!(
+        "GitHub’s copy of the library holds “{path}”, which isn’t a Tir file, so Tir \
+         brings nothing in. Remove it from the repository to keep syncing."
+    )
+}
+
+enum Contents<'a> {
+    Blob(&'a str),
+    Planned(&'a [u8]),
+}
+
+fn snapshot(entries: &[Change]) -> BTreeMap<&str, Contents<'_>> {
+    entries
+        .iter()
+        .filter_map(|file| Some((file.path.as_str(), Contents::Blob(file.after.as_deref()?))))
+        .collect()
+}
+
+/// Checks the complete snapshot, including unchanged files, and every
+/// draft named by each project. Git failures aren't content refusals.
+pub fn validate_tree(git: &Git, root: &Path, tip: &str) -> Result<Option<String>, git::Error> {
+    let entries = match git.changes(root, None, tip) {
+        Ok(entries) => entries,
+        Err(git::Error::Refused(reason)) => return Ok(Some(reason)),
+        Err(error) => return Err(error),
+    };
+    validate_snapshot(git, root, &snapshot(&entries), unreadable)
+}
+
+fn validate_snapshot(
+    git: &Git,
+    root: &Path,
+    files: &BTreeMap<&str, Contents<'_>>,
+    damaged: impl Fn(&str) -> String,
+) -> Result<Option<String>, git::Error> {
+    for (&path, contents) in files {
+        if !backup_path(path) {
+            return Ok(Some(unexpected(path)));
         }
-        let Some(after) = &change.after else { continue };
-        let format = if path.ends_with(".tir") {
-            ("tir-draft", DRAFT_VERSION)
-        } else if path.ends_with("/project.json") {
-            ("tir-project", PROJECT_VERSION)
-        } else if path == "dictionary.txt" {
-            match git.blob(root, after) {
-                Ok(bytes) if std::str::from_utf8(&bytes).is_ok() => continue,
-                Ok(_) => return Some(unreadable(path)),
-                Err(error) => return Some(error.to_string()),
-            }
-        } else {
+        let project = path.strip_suffix("/project.json");
+        let draft = path.ends_with(".tir");
+        if !draft && project.is_none() && path != "dictionary.txt" {
             continue;
+        }
+        let bytes = match contents {
+            Contents::Blob(id) => Cow::Owned(git.blob(root, id)?),
+            Contents::Planned(bytes) => Cow::Borrowed(*bytes),
         };
-        match git.blob(root, after) {
-            Ok(bytes) => match readable(&bytes, format) {
-                Readable::Yes => {}
-                Readable::Newer => return Some(NEWER.into()),
-                Readable::No => return Some(unreadable(path)),
-            },
-            Err(error) => return Some(error.to_string()),
+        if path == "dictionary.txt" {
+            if std::str::from_utf8(&bytes).is_err() {
+                return Ok(Some(damaged(path)));
+            }
+            continue;
+        }
+        let Ok(Value::Object(data)) = serde_json::from_slice::<Value>(&bytes) else {
+            return Ok(Some(damaged(path)));
+        };
+        let (format, newest) = if draft {
+            ("tir-draft", DRAFT_VERSION)
+        } else {
+            ("tir-project", PROJECT_VERSION)
+        };
+        let Some(version) = data.get("version").and_then(Value::as_f64) else {
+            return Ok(Some(damaged(path)));
+        };
+        if data.get("format").and_then(Value::as_str) != Some(format)
+            || version < 1.0
+            || version.fract() != 0.0
+        {
+            return Ok(Some(damaged(path)));
+        }
+        if version > newest as f64 {
+            return Ok(Some(NEWER.into()));
+        }
+        if let Some(folder) = project {
+            let Some(drafts) = project_drafts(&data, version == 2.0) else {
+                return Ok(Some(damaged(path)));
+            };
+            for file in drafts {
+                let reference = format!("{folder}/drafts/{file}");
+                if !files.contains_key(reference.as_str()) {
+                    return Ok(Some(format!(
+                        "“{path}” names a missing draft, “{reference}”, so Tir brings nothing in."
+                    )));
+                }
+            }
+        } else if !valid_draft(&data) {
+            return Ok(Some(damaged(path)));
         }
     }
-    None
+    Ok(None)
 }
 
 fn unreadable(path: &str) -> String {
@@ -95,32 +169,133 @@ fn unreadable(path: &str) -> String {
     )
 }
 
-enum Readable {
-    Yes,
-    Newer,
-    No,
+// Keep these shape checks in step with the core's draft-file.ts and
+// project-file.ts. Version is checked first: a newer file can hold anything.
+fn keys(data: &Map<String, Value>, allowed: &[&str]) -> bool {
+    data.keys().all(|key| allowed.contains(&key.as_str()))
 }
 
-/// Whether `bytes` are a file of `format` this version reads: only its
-/// format and version are checked here; the page's reader checks the rest
-/// when it opens the file.
-fn readable(bytes: &[u8], (format, newest): (&str, u64)) -> Readable {
-    #[derive(serde::Deserialize)]
-    struct Head {
-        format: Option<String>,
-        version: Option<serde_json::Number>,
+fn identity(data: &Map<String, Value>) -> Option<&str> {
+    data.get("id")?.as_str().filter(|id| !id.is_empty())
+}
+
+fn project_drafts(data: &Map<String, Value>, has_ids: bool) -> Option<BTreeSet<&str>> {
+    let v1_project = ["format", "version", "name", "activeDraft", "drafts"];
+    let v2_project = ["format", "version", "name", "activeDraft", "drafts", "id"];
+    if !keys(data, if has_ids { &v2_project } else { &v1_project }) {
+        return None;
     }
-    let Ok(head) = serde_json::from_slice::<Head>(bytes) else {
-        return Readable::No;
+    if has_ids {
+        identity(data)?;
+    }
+    data.get("name")?.as_str()?;
+    let mut files = BTreeSet::new();
+    let mut ids = BTreeSet::new();
+    for draft in data.get("drafts")?.as_array()? {
+        let draft = draft.as_object()?;
+        if !keys(
+            draft,
+            if has_ids {
+                &["name", "file", "id"]
+            } else {
+                &["name", "file"]
+            },
+        ) {
+            return None;
+        }
+        draft.get("name")?.as_str()?;
+        let file = draft.get("file")?.as_str()?;
+        if !file.ends_with(".tir")
+            || file.starts_with('.')
+            || file.contains(['/', '\\', '\0'])
+            || file.len() > 255
+            || !files.insert(file)
+        {
+            return None;
+        }
+        if has_ids && !ids.insert(identity(draft)?) {
+            return None;
+        }
+    }
+    files
+        .contains(data.get("activeDraft")?.as_str()?)
+        .then_some(files)
+}
+
+fn valid_draft(data: &Map<String, Value>) -> bool {
+    const TITLE_TEXT: &[&str] = &[
+        "title",
+        "credit",
+        "authors",
+        "source",
+        "contact",
+        "draftDate",
+    ];
+    keys(data, &["format", "version", "titlePage", "elements"])
+        && data
+            .get("titlePage")
+            .and_then(Value::as_object)
+            .is_some_and(|page| {
+                page.len() == TITLE_TEXT.len() + 1
+                    && TITLE_TEXT
+                        .iter()
+                        .all(|key| page.get(*key).is_some_and(Value::is_string))
+                    && page.get("showDraftDate").is_some_and(Value::is_boolean)
+            })
+        && data
+            .get("elements")
+            .and_then(Value::as_array)
+            .is_some_and(|elements| elements.iter().all(valid_element))
+}
+
+fn valid_element(value: &Value) -> bool {
+    let Some(element) = value.as_object() else {
+        return false;
     };
-    if head.format.as_deref() != Some(format) {
-        return Readable::No;
+    let (Some(kind), Some(text)) = (
+        element.get("type").and_then(Value::as_str),
+        element.get("text").and_then(Value::as_str),
+    ) else {
+        return false;
+    };
+    if !matches!(
+        kind,
+        "sceneHeading"
+            | "action"
+            | "character"
+            | "parenthetical"
+            | "dialogue"
+            | "transition"
+            | "shot"
+            | "general"
+    ) {
+        return false;
     }
-    match head.version.and_then(|version| version.as_u64()) {
-        Some(0) | None => Readable::No,
-        Some(version) if version > newest => Readable::Newer,
-        Some(_) => Readable::Yes,
-    }
+    let mut length = None;
+    element.iter().all(|(key, value)| match key.as_str() {
+        "type" | "text" => true,
+        "centred" | "pageBreakBefore" => value.as_bool() == Some(true),
+        "dual" => kind == "character" && value.as_bool() == Some(true),
+        "bold" | "italic" | "underline" => {
+            let length = *length.get_or_insert_with(|| text.encode_utf16().count() as f64);
+            value.as_array().is_some_and(|spans| {
+                spans.iter().all(|span| {
+                    let Some([start, end]) = span.as_array().map(Vec::as_slice) else {
+                        return false;
+                    };
+                    let (Some(start), Some(end)) = (start.as_f64(), end.as_f64()) else {
+                        return false;
+                    };
+                    start.fract() == 0.0
+                        && end.fract() == 0.0
+                        && start >= 0.0
+                        && start < end
+                        && end <= length
+                })
+            })
+        }
+        _ => false,
+    })
 }
 
 /// Brings in what GitHub's `branch` has, as Tir last heard it, when this
@@ -135,7 +310,21 @@ pub fn fast_forward(
     keep: Option<&str>,
     may_delete: bool,
 ) -> BroughtIn {
-    match forward(git, root, branch, keep, may_delete) {
+    fast_forward_with(git, root, branch, keep, may_delete, |_| Ok(()))
+}
+
+pub(crate) fn fast_forward_with(
+    git: &Git,
+    root: &Path,
+    branch: &str,
+    keep: Option<&str>,
+    may_delete: bool,
+    after: impl FnMut(usize) -> io::Result<()>,
+) -> BroughtIn {
+    if let Some(brought) = recover_forward(git, root) {
+        return brought;
+    }
+    match forward(git, root, branch, keep, may_delete, after) {
         Ok(brought) => brought,
         Err(error) => BroughtIn::Failed {
             reason: error.to_string(),
@@ -149,6 +338,7 @@ fn forward(
     branch: &str,
     keep: Option<&str>,
     may_delete: bool,
+    after: impl FnMut(usize) -> io::Result<()>,
 ) -> Result<BroughtIn, Box<dyn Error>> {
     let Some(theirs) = git.heard(root, branch)? else {
         return Ok(BroughtIn::UpToDate);
@@ -173,21 +363,154 @@ fn forward(
         Err(git::Error::Refused(reason)) => return Ok(BroughtIn::Refused { reason }),
         Err(error) => return Err(error.into()),
     };
-    if let Some(reason) = refusal(git, root, &changes) {
+    if let Some(reason) = forward_refusal(git, root, &changes, &theirs)? {
         return Ok(BroughtIn::Refused { reason });
     }
-    let kept = |change: &Change| change.after.is_some() || !may_delete;
+    let moves = crate::sync_moves::between(git, root, head.as_deref(), &theirs, &changes)?;
     if keep.is_some_and(|keep| {
         changes
             .iter()
-            .any(|change| change.path == keep && kept(change))
+            .any(|change| change.path == keep && (change.after.is_some() || !may_delete))
+            || moves
+                .iter()
+                .any(|moved| moved.from == keep && moved.changed)
     }) {
         return Ok(BroughtIn::Held);
     }
+    let writes = forward_writes(git, root, &changes)?;
+    let application = library::prepare_application(root, &writes)?;
+    git.forward_position(root, branch, head.as_deref(), &theirs)?;
+    let plan = ForwardPlan {
+        branch: branch.to_owned(),
+        from: head,
+        to: theirs,
+        application,
+    };
+    files::create_new(&forward_journal(root), &serde_json::to_vec(&plan)?)?;
+    apply_forward(git, root, &plan, &writes, after)?;
+    Ok(BroughtIn::Updated { changes, moves })
+}
+
+const FORWARD_JOURNAL: &str = "tir-forward.json";
+
+fn forward_journal(root: &Path) -> PathBuf {
+    root.join(".git").join(FORWARD_JOURNAL)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ForwardPlan {
+    branch: String,
+    from: Option<String>,
+    to: String,
+    application: library::Application,
+}
+
+/// A journal may exist even after HEAD moved; never infer completion from
+/// the branch alone. Unexpected errors looking for it also block recording.
+pub(crate) fn forwarding(root: &Path) -> bool {
+    !matches!(
+        fs::symlink_metadata(forward_journal(root)),
+        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
+    )
+}
+
+/// Resume an already authorized transaction without recording, fetching
+/// or repeating the page's decision about its visible draft.
+pub(crate) fn recover_forward(git: &Git, root: &Path) -> Option<BroughtIn> {
+    match recover_forward_here(git, root) {
+        Ok(brought) => brought,
+        Err(error) => Some(BroughtIn::Failed {
+            reason: error.to_string(),
+        }),
+    }
+}
+
+fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Box<dyn Error>> {
+    let path = forward_journal(root);
+    let malformed = || {
+        io::Error::other(
+            "Tir cannot read the unfinished incoming changes. \
+        It has kept the plan and will not record a partly changed library.",
+        )
+    };
+    match fs::symlink_metadata(&path) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(None);
+        }
+        Err(error) => return Err(error.into()),
+        Ok(metadata) if !metadata.is_file() => return Err(malformed().into()),
+        Ok(_) => {}
+    }
+    let plan: ForwardPlan = serde_json::from_slice(&fs::read(&path)?).map_err(|_| malformed())?;
+    let object =
+        |id: &str| matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit());
+    if !object(&plan.to) || plan.from.as_deref().is_some_and(|from| !object(from)) {
+        return Err(malformed().into());
+    }
+    if combining(root) || git.repository(root)? != git::Repository::Branch(plan.branch.clone()) {
+        return Err(io::Error::other(
+            "Tir cannot finish bringing in changes while another git operation or branch is active.",
+        ).into());
+    }
+    git.forward_position(root, &plan.branch, plan.from.as_deref(), &plan.to)?;
+    if let Some(from) = &plan.from
+        && (from == &plan.to || !git.is_ancestor(root, from, &plan.to)?)
+    {
+        return Err(malformed().into());
+    }
+    let changes = git.changes(root, plan.from.as_deref(), &plan.to)?;
+    if let Some(reason) = forward_refusal(git, root, &changes, &plan.to)? {
+        return Err(io::Error::other(reason).into());
+    }
+    let moves = crate::sync_moves::between(git, root, plan.from.as_deref(), &plan.to, &changes)?;
+    let writes = forward_writes(git, root, &changes)?;
+    apply_forward(git, root, &plan, &writes, |_| Ok(()))?;
+    Ok(Some(BroughtIn::Updated { changes, moves }))
+}
+
+fn forward_refusal(
+    git: &Git,
+    root: &Path,
+    changes: &[Change],
+    to: &str,
+) -> Result<Option<String>, git::Error> {
+    if let Some(reason) = refusal(changes) {
+        return Ok(Some(reason));
+    }
+    validate_tree(git, root, to)
+}
+
+fn apply_forward(
+    git: &Git,
+    root: &Path,
+    plan: &ForwardPlan,
+    writes: &[library::Write],
+    after: impl FnMut(usize) -> io::Result<()>,
+) -> Result<(), Box<dyn Error>> {
+    library::apply_application(root, writes, &plan.application, after)?;
+    git.move_branch(root, &plan.branch, plan.from.as_deref(), &plan.to)?;
+    fs::remove_file(forward_journal(root))?;
+    // The result is already durable. If a crash resurrects this journal
+    // before the directory sync, replaying it is harmless.
+    let _ = files::sync_dir(&root.join(".git"));
+    Ok(())
+}
+
+fn forward_writes(
+    git: &Git,
+    root: &Path,
+    changes: &[Change],
+) -> Result<Vec<library::Write>, git::Error> {
     let blob = |id: &Option<String>| -> Result<Option<Vec<u8>>, git::Error> {
         id.as_deref().map(|id| git.blob(root, id)).transpose()
     };
-    let writes = changes
+    changes
         .iter()
         .map(|change| {
             Ok(library::Write {
@@ -196,10 +519,7 @@ fn forward(
                 bytes: blob(&change.after)?,
             })
         })
-        .collect::<Result<Vec<_>, git::Error>>()?;
-    library::apply(root, &writes)?;
-    git.move_branch(root, branch, head.as_deref(), &theirs)?;
-    Ok(BroughtIn::Updated { changes })
+        .collect()
 }
 
 /// Where an unfinished combination keeps its plan, inside the repository:
@@ -242,6 +562,7 @@ pub struct Divergence {
     pub texts: BTreeMap<String, Texts>,
     pub files: BTreeMap<String, Vec<String>>,
     pub names: Vec<String>,
+    pub moves: Vec<crate::sync_moves::Move>,
 }
 
 /// How the histories stand, for the page.
@@ -355,8 +676,11 @@ pub fn describe(git: &Git, root: &Path, branch: &str) -> Described {
 }
 
 fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Box<dyn Error>> {
-    if let Some(plan) = unfinished(git, root)? {
-        return Ok(Described::Unfinished { plan });
+    if let Some(stopped) = unfinished(git, root)? {
+        if git.head(root)?.as_deref() != Some(stopped.plan.ours.as_str()) {
+            return Err(stopped_combination().into());
+        }
+        return Ok(Described::Unfinished { plan: stopped.plan });
     }
     let Some(theirs) = git.heard(root, branch)? else {
         return Ok(Described::UpToDate);
@@ -402,7 +726,11 @@ fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Box<
         Err(git::Error::Refused(reason)) => return Ok(Described::Refused { reason }),
         Err(error) => return Err(error.into()),
     };
-    if let Some(reason) = refusal(git, root, &theirs_changes) {
+    let remote_refusal = match refusal(&theirs_changes) {
+        Some(reason) => Some(reason),
+        None => validate_tree(git, root, &theirs)?,
+    };
+    if let Some(reason) = remote_refusal {
         return Ok(Described::Refused { reason });
     }
     let mut sides: BTreeMap<String, Sides> = BTreeMap::new();
@@ -471,15 +799,18 @@ fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Box<
     names.retain(|name| !name.starts_with('.'));
     names.sort();
     names.dedup();
+    let changes: Vec<_> = sides.into_values().collect();
+    let moves = crate::sync_moves::manifests(&texts, &changes);
     Ok(Described::Diverged {
         ours,
         theirs,
         host: host(),
         divergence: Divergence {
-            changes: sides.into_values().collect(),
+            changes,
             texts,
             files,
             names,
+            moves,
         },
     })
 }
@@ -492,22 +823,44 @@ fn on_disk(dir: &Path) -> impl Iterator<Item = String> {
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
 }
 
-/// The plan of a combination that stopped part way, while this branch is
-/// still where it started; a plan the branch has moved on from is dropped.
-fn unfinished(git: &Git, root: &Path) -> Result<Option<Plan>, Box<dyn Error>> {
+#[derive(Deserialize, Serialize)]
+struct StoppedCombination {
+    plan: Plan,
+    application: Option<library::Application>,
+    commit: Option<String>,
+}
+
+fn stopped_combination() -> io::Error {
+    io::Error::other(
+        "Tir cannot safely finish the interrupted combination. It kept the recovery file and \
+         left backup paused.",
+    )
+}
+
+/// Keep incomplete work private. Only a journal whose prepared commit is
+/// already published can be cleared without replaying the writes.
+fn unfinished(git: &Git, root: &Path) -> Result<Option<StoppedCombination>, Box<dyn Error>> {
     let path = journal(root);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
     };
-    match serde_json::from_slice::<Plan>(&bytes) {
-        Ok(plan) if git.head(root)?.as_deref() == Some(plan.ours.as_str()) => Ok(Some(plan)),
-        _ => {
-            fs::remove_file(&path)?;
-            Ok(None)
-        }
+    let stopped = match serde_json::from_slice::<StoppedCombination>(&bytes) {
+        Ok(stopped) => stopped,
+        Err(_) => StoppedCombination {
+            plan: serde_json::from_slice::<Plan>(&bytes).map_err(|_| stopped_combination())?,
+            application: None,
+            commit: None,
+        },
+    };
+    if let Some(commit) = &stopped.commit
+        && git.head(root)?.as_ref() == Some(commit)
+    {
+        fs::remove_file(&path)?;
+        return Ok(None);
     }
+    Ok(Some(stopped))
 }
 
 /// Applies the page's `plan` (`src/core/combine.ts`) to the library while
@@ -550,33 +903,41 @@ fn combine_here(
             reason: reason.clone(),
         });
     }
-    let resuming = match unfinished(git, root)? {
-        Some(journaled) if journaled == *plan => true,
-        Some(_) => return Ok(Combination::Stale),
-        None => false,
-    };
-    if git.head(root)?.as_deref() != Some(plan.ours.as_str()) {
+    let stopped = unfinished(git, root)?;
+    if stopped
+        .as_ref()
+        .is_some_and(|stopped| stopped.plan != *plan)
+        || git.head(root)?.as_deref() != Some(plan.ours.as_str())
+    {
         return Ok(Combination::Stale);
     }
     // GitHub's commit as Tir heard it, or one before, with something this
-    // branch lacks. A stopped plan that no longer is cannot be finished:
-    // it is dropped, so backup records again, and planned afresh.
+    // branch lacks. Retain an interrupted journal if it cannot be finished.
     let heard = git.heard(root, branch)?;
     let current = match &heard {
-        Some(heard) => {
-            git.is_ancestor(root, &plan.theirs, heard)?
-                && !git.is_ancestor(root, &plan.theirs, &plan.ours)?
-        }
+        Some(heard) => git.is_ancestor(root, &plan.theirs, heard)?,
         None => false,
     };
-    if !current {
-        if resuming {
-            fs::remove_file(journal(root))?;
-        }
+    let Some(base) = git.merge_base(root, &plan.ours, &plan.theirs)? else {
+        return Ok(Combination::Stale);
+    };
+    if !current || base == plan.ours || base == plan.theirs {
         return Ok(Combination::Stale);
     }
-    if !resuming && git.changed(root)? {
+    if stopped.is_none() && git.changed(root)? {
         return Ok(Combination::Stale);
+    }
+    let incoming = match git.changes(root, Some(&base), &plan.theirs) {
+        Ok(changes) => changes,
+        Err(git::Error::Refused(reason)) => return Ok(Combination::Refused { reason }),
+        Err(error) => return Err(error.into()),
+    };
+    let remote_refusal = match refusal(&incoming) {
+        Some(reason) => Some(reason),
+        None => validate_tree(git, root, &plan.theirs)?,
+    };
+    if let Some(reason) = remote_refusal {
+        return Ok(Combination::Refused { reason });
     }
     let blob = |commit: &str, path: &str| -> Result<Option<Vec<u8>>, git::Error> {
         git.entry(root, commit, path)?
@@ -584,28 +945,24 @@ fn combine_here(
             .transpose()
     };
     let mut writes = Vec::new();
+    let mut destinations = BTreeSet::new();
     for write in &plan.writes {
         let path = write.path.as_str();
-        let ours_file = || path != ".gitignore" && !library::is_backup_path(path);
-        if ours_file() {
+        if !backup_path(path) {
             return Ok(refused_path(path));
+        }
+        if !destinations.insert(path) {
+            return Ok(Combination::Refused {
+                reason: format!(
+                    "Tir’s plan writes “{path}” more than once, so it combined nothing."
+                ),
+            });
         }
         let bytes = match &write.source {
             None => None,
             Some(Source::Text { text }) => {
-                let format = if path.ends_with("/project.json") {
-                    ("tir-project", PROJECT_VERSION)
-                } else if path == "dictionary.txt" {
-                    ("", 0)
-                } else {
+                if !path.ends_with("/project.json") && path != "dictionary.txt" {
                     return Ok(refused_path(path));
-                };
-                if !format.0.is_empty()
-                    && !matches!(readable(text.as_bytes(), format), Readable::Yes)
-                {
-                    return Ok(Combination::Refused {
-                        reason: unreadable(path),
-                    });
                 }
                 Some(text.clone().into_bytes())
             }
@@ -614,7 +971,7 @@ fn combine_here(
                 path: from,
                 optional,
             }) => {
-                if from != ".gitignore" && !library::is_backup_path(from) {
+                if !backup_path(from) {
                     return Ok(refused_path(from));
                 }
                 let commit = match side {
@@ -636,36 +993,58 @@ fn combine_here(
         if bytes == ours {
             continue;
         }
-        let was = if resuming {
-            // Written before Tir stopped, or not yet.
-            let disk = library::read_backup_file(root, path)?;
-            if disk == bytes {
-                continue;
-            }
-            if disk != ours {
-                // Changed since: plan afresh from what is there now.
-                fs::remove_file(journal(root))?;
-                return Ok(Combination::Stale);
-            }
-            ours
-        } else {
-            ours
-        };
         writes.push(library::Write {
             path: path.to_owned(),
-            was,
+            was: ours,
             bytes,
         });
     }
-    if !resuming {
-        files::replace(&journal(root), &serde_json::to_vec(plan)?)?;
+    let entries = git.changes(root, None, &plan.ours)?;
+    let mut selected = snapshot(&entries);
+    for write in &writes {
+        if let Some(bytes) = &write.bytes {
+            selected.insert(&write.path, Contents::Planned(bytes));
+        } else {
+            selected.remove(write.path.as_str());
+        }
     }
-    library::apply_with(root, &writes, after)?;
-    let combined = git.commit_both(root, branch, &plan.ours, &plan.theirs)?;
+    let damaged =
+        |path: &str| format!("“{path}” in Tir’s plan is damaged, so it combined nothing.");
+    if let Some(reason) = validate_snapshot(git, root, &selected, damaged)? {
+        return Ok(Combination::Refused { reason });
+    }
+
+    let mut stopped = match stopped {
+        Some(stopped) => stopped,
+        None => {
+            let application = library::prepare_application(root, &writes)?;
+            if let Some(path) = git.ignored_write(root, &writes)? {
+                return Ok(Combination::Refused {
+                    reason: format!(
+                        "Git ignores “{path}”, so Tir cannot record all the combined files. \
+                         Change the ignore rules to keep syncing."
+                    ),
+                });
+            }
+            let stopped = StoppedCombination {
+                plan: plan.clone(),
+                application: Some(application),
+                commit: None,
+            };
+            files::replace(&journal(root), &serde_json::to_vec(&stopped)?)?;
+            stopped
+        }
+    };
+    // Old journals held only the plan. Replay those without aliases, and
+    // only if the shared preflight accepts each original or written path.
+    let application = stopped.application.get_or_insert_with(Default::default);
+    library::apply_application(root, &writes, application, after)?;
+    let (commit, changes) = git.commit_both(root, &plan.ours, &plan.theirs, &writes)?;
+    stopped.commit = Some(commit.clone());
+    files::replace(&journal(root), &serde_json::to_vec(&stopped)?)?;
+    git.publish_combination(root, branch, &plan.ours, &commit)?;
     let _ = fs::remove_file(journal(root));
-    Ok(Combination::Combined {
-        changes: git.changes(root, Some(&plan.ours), &combined)?,
-    })
+    Ok(Combination::Combined { changes })
 }
 
 fn refused_path(path: &str) -> Combination {

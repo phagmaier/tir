@@ -329,29 +329,57 @@ impl Backup {
             Ok(root) => root,
             Err(reason) => return BroughtIn::Failed { reason },
         };
-        let brought = {
-            let _library = lock(&self.busy);
-            self.bring_in_here(&root, keep, may_delete)
+        let _library = lock(&self.busy);
+        let brought = self.bring_in_here(&root, keep, may_delete);
+        self.report_brought_in(&root, &brought);
+        brought
+    }
+
+    /// Completes a prior inbound transaction at launch without waiting
+    /// on the network. The page needs its original changes to reopen.
+    pub fn recover_inbound(&self) -> Option<BroughtIn> {
+        let root = self.root.as_ref().ok()?;
+        let _library = lock(&self.busy);
+        if !sync::forwarding(root) {
+            return None;
+        }
+        let brought = match here(&self.root, self.held) {
+            Ok(root) => sync::recover_forward(&self.git, &root)?,
+            Err(reason) => BroughtIn::Failed { reason },
         };
+        self.report_brought_in(root, &brought);
+        Some(brought)
+    }
+
+    fn report_brought_in(&self, root: &Path, brought: &BroughtIn) {
         let Some(publish) = self.publish.upgrade() else {
-            return brought;
+            return;
         };
-        let standing = match (&brought, usable(&self.git, &root)) {
-            (BroughtIn::Updated { .. } | BroughtIn::UpToDate, Ok(Repository::Branch(branch))) => {
-                self.git.standing(&root, &branch).ok()
-            }
-            _ => None,
+        let pending = sync::forwarding(root);
+        let standing = if matches!(brought, BroughtIn::Updated { .. } | BroughtIn::UpToDate)
+            && let Ok(Repository::Branch(branch)) = usable(&self.git, root)
+        {
+            self.git.standing(root, &branch).ok()
+        } else {
+            None
         };
         lock(&self.report).update(&*publish, |report| {
             let status = &mut report.status;
-            match &brought {
+            match brought {
                 BroughtIn::Refused { reason } => {
                     status.state = State::Paused;
                     status.refused = Some(reason.clone());
                 }
                 // Commits of its own now: the page combines them.
                 BroughtIn::Diverged => status.state = State::Diverged,
-                BroughtIn::Failed { reason } => status.reason = Some(reason.clone()),
+                BroughtIn::Failed { reason } => {
+                    if pending {
+                        status.state = State::Behind;
+                        status.waiting = 0;
+                        status.backed_up = None;
+                    }
+                    status.reason = Some(reason.clone());
+                }
                 // GitHub's branch as Tir last heard it, which it has just
                 // checked: the next check confirms the backup.
                 _ if status.state == State::Behind
@@ -363,6 +391,7 @@ impl Backup {
                     status.state = State::BackedUp;
                     status.waiting = standing.waiting;
                     status.backed_up = standing.backed_up;
+                    status.reason = None;
                 }
                 // Only `pending` may have changed, by recording.
                 _ => {}
@@ -371,10 +400,12 @@ impl Backup {
         if matches!(brought, BroughtIn::Updated { .. } | BroughtIn::UpToDate) {
             let _ = self.events.send(Event::Check);
         }
-        brought
     }
 
     fn bring_in_here(&self, root: &Path, keep: Option<&str>, may_delete: bool) -> BroughtIn {
+        if let Some(brought) = sync::recover_forward(&self.git, root) {
+            return brought;
+        }
         // What the library holds first, so nothing saved here is written over.
         let branch = match self.ready(root) {
             Ok(Some(branch)) => branch,
@@ -399,6 +430,11 @@ impl Backup {
         };
         let (described, ids) = {
             let _library = lock(&self.busy);
+            if sync::forwarding(&root) {
+                return sync::Described::Failed {
+                    reason: INBOUND_UNFINISHED.into(),
+                };
+            }
             let branch = match self.ready(&root) {
                 Ok(Some(branch)) => branch,
                 Ok(None) => return sync::Described::UpToDate,
@@ -435,6 +471,11 @@ impl Backup {
         };
         let combined = {
             let _library = lock(&self.busy);
+            if sync::forwarding(&root) {
+                return sync::Combination::Failed {
+                    reason: INBOUND_UNFINISHED.into(),
+                };
+            }
             match usable(&self.git, &root) {
                 Ok(Repository::Branch(branch)) => sync::combine(&self.git, &root, &branch, &plan),
                 Ok(_) => sync::Combination::Stale,
@@ -476,7 +517,7 @@ impl Backup {
             Ok(_) => return Ok(None),
             Err(error) => return Err(unreadable(&error)),
         }
-        if sync::combining(root) || untouched(root) {
+        if sync::forwarding(root) || sync::combining(root) || untouched(root) {
             return Ok(Some(branch));
         }
         let seen = lock(&self.report).changes;
@@ -615,6 +656,9 @@ impl Backup {
         done();
     }
 }
+
+const INBOUND_UNFINISHED: &str =
+    "Tir must finish bringing in changes before recording the library again.";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -797,6 +841,12 @@ impl Worker {
             Ok(_) => return,
             Err(problem) => return self.update(|status| status.problem = Some(problem)),
         };
+        let busy = self.setup.busy.clone();
+        let _library = lock(&busy);
+        if sync::forwarding(&root) || sync::combining(&root) {
+            self.refresh_here(&root);
+            return;
+        }
         let looked = match self.repository(&root) {
             // Making the repository is the first change to record.
             Ok(Repository::None) => Ok(true),
@@ -821,7 +871,7 @@ impl Worker {
                 report.changes += 1;
             }
         });
-        self.refresh(&root);
+        self.refresh_here(&root);
         if self.status().remote.is_some() {
             self.next = Some(Instant::now());
         }
@@ -848,9 +898,9 @@ impl Worker {
             let _library = lock(&busy);
             match self.setup.held.map(|held| library::still_held(&root, held)) {
                 Some(Err(error)) => Err(error.to_string()),
-                // Half this machine's and half combined: kept as it is until
-                // the combination is finished (`sync::combining`).
-                _ if untouched(&root) || sync::combining(&root) => return false,
+                _ if untouched(&root) || sync::combining(&root) || sync::forwarding(&root) => {
+                    return false;
+                }
                 _ => self.commit(&root),
             }
         };
@@ -900,6 +950,9 @@ impl Worker {
         }
         {
             let _library = lock(&self.setup.busy);
+            if sync::forwarding(&root) || sync::combining(&root) {
+                return Err(INBOUND_UNFINISHED.into());
+            }
             prepare(&self.setup.git, &root)?;
             self.setup
                 .git
@@ -937,6 +990,10 @@ impl Worker {
             Ok(_) => return,
             Err(problem) => return self.update(|status| status.problem = Some(problem)),
         };
+        if sync::forwarding(&root) || sync::combining(&root) {
+            self.refresh(&root);
+            return;
+        }
         let branch = match self.repository(&root) {
             Ok(Repository::Branch(branch)) => branch,
             Ok(_) => return,
@@ -967,6 +1024,9 @@ impl Worker {
             && paused
             && self.status().state == State::Paused
         {
+            let pause = retry_pause(&self.setup.timing, self.failures);
+            self.failures = self.failures.saturating_add(1);
+            self.next = Some(Instant::now() + pause);
             self.update(|status| status.reason = Some(sentence(error)));
             return;
         }
@@ -1000,13 +1060,25 @@ impl Worker {
         if let Some(reason) = reason {
             return Err(git::Error::Refused(reason));
         }
-        let standing = self.setup.git.standing(root, branch)?;
+        let standing = {
+            let _library = lock(&self.setup.busy);
+            if sync::forwarding(root) || sync::combining(root) {
+                return Ok(Pushed::Behind);
+            }
+            git.standing(root, branch)?
+        };
         if standing.behind > 0 {
             return Ok(Pushed::Behind);
         }
         if standing.waiting > 0 {
             self.setup.git.verify_destination(root, &url)?;
-            self.update(|status| status.state = State::Pushing);
+            {
+                let _library = lock(&self.setup.busy);
+                if sync::forwarding(root) || sync::combining(root) {
+                    return Ok(Pushed::Behind);
+                }
+                self.update(|status| status.state = State::Pushing);
+            }
             if self.setup.git.push(root, branch, remaining(deadline)?)? == Pushed::Behind {
                 return Ok(Pushed::Behind);
             }
@@ -1029,12 +1101,15 @@ impl Worker {
     /// Takes in what GitHub answered, and when to ask it next.
     fn heard(&mut self, root: &Path, answer: Result<Pushed, git::Error>) {
         self.refresh(root);
+        if sync::forwarding(root) || sync::combining(root) {
+            return;
+        }
         let now = Instant::now();
         match answer {
             Ok(Pushed::Done) => {
                 self.failures = 0;
                 self.next = Some(now + self.setup.timing.check);
-                self.update(|status| {
+                self.update_if_settled(root, |status| {
                     status.state = State::BackedUp;
                     status.reason = None;
                 });
@@ -1077,6 +1152,20 @@ impl Worker {
                 // Tir keeps asking: the other computer may push more, or
                 // mend what Tir refused.
                 self.next = Some(now + self.setup.timing.check);
+                // Full-tree checks are read-only but may take a while.
+                // Don't block saves for them or publish an older result.
+                let _library = lock(&self.setup.busy);
+                if sync::forwarding(root)
+                    || sync::combining(root)
+                    || ids
+                        != (
+                            git.head(root).ok().flatten(),
+                            git.heard(root, &branch).ok().flatten(),
+                        )
+                {
+                    self.next = Some(now + self.setup.timing.retry);
+                    return;
+                }
                 self.update(|status| {
                     status.state = match (&refused, only_behind) {
                         (Some(_), _) => State::Paused,
@@ -1095,7 +1184,7 @@ impl Worker {
                 self.next = Some(now + pause);
                 let offline = git::unreachable(&error);
                 let reason = sentence(&error);
-                self.update(|status| {
+                self.update_if_settled(root, |status| {
                     status.state = if offline {
                         State::Offline
                     } else {
@@ -1109,18 +1198,35 @@ impl Worker {
 
     /// Reads the repository's display address and its last-known branch state.
     fn refresh(&mut self, root: &Path) {
+        let busy = self.setup.busy.clone();
+        let _library = lock(&busy);
+        self.refresh_here(root);
+    }
+
+    fn refresh_here(&self, root: &Path) {
         let git = &self.setup.git;
         let remote = git.remote(root).ok().flatten().map(|url| {
             github::parse(&url)
                 .map_or_else(|| "Unverified repository".into(), |address| address.url())
         });
-        let standing = match self.repository(root) {
-            Ok(Repository::Branch(branch)) if remote.is_some() => git.standing(root, &branch).ok(),
-            _ => None,
+        let forwarding = sync::forwarding(root);
+        let combining = sync::combining(root);
+        let standing = if remote.is_some()
+            && !forwarding
+            && !combining
+            && let Ok(Repository::Branch(branch)) = self.repository(root)
+        {
+            git.standing(root, &branch).ok()
+        } else {
+            None
         };
         let waiting = standing.as_ref().map_or(0, |standing| standing.waiting);
         self.update(|status| {
-            if remote.is_none() {
+            if forwarding {
+                status.state = State::Behind;
+            } else if combining {
+                status.state = State::Diverged;
+            } else if remote.is_none() {
                 status.state = State::Off;
                 status.reason = None;
             } else if status.state == State::Off {
@@ -1133,6 +1239,13 @@ impl Worker {
             status.waiting = waiting;
             status.backed_up = standing.and_then(|standing| standing.backed_up);
         });
+    }
+
+    fn update_if_settled(&self, root: &Path, change: impl FnOnce(&mut Status)) {
+        let _library = lock(&self.setup.busy);
+        if !sync::forwarding(root) && !sync::combining(root) {
+            self.update(change);
+        }
     }
 
     /// Changes the status, and publishes it if it changed.
@@ -1148,11 +1261,18 @@ impl Worker {
 fn refusal(git: &Git, root: &Path, branch: &str) -> Option<String> {
     let theirs = git.heard(root, branch).ok()??;
     let base = match git.head(root).ok()? {
-        Some(head) => Some(git.merge_base(root, &head, &theirs).ok()??),
+        Some(head) => {
+            let base = git.merge_base(root, &head, &theirs).ok()??;
+            if base == theirs {
+                return None;
+            }
+            Some(base)
+        }
         None => None,
     };
     match git.changes(root, base.as_deref(), &theirs) {
-        Ok(changes) => sync::refusal(git, root, &changes),
+        Ok(changes) => sync::refusal(&changes)
+            .or_else(|| sync::validate_tree(git, root, &theirs).ok().flatten()),
         Err(git::Error::Refused(reason)) => Some(reason),
         Err(_) => None,
     }
@@ -1308,7 +1428,8 @@ mod tests {
     use super::*;
     use crate::files::tests::TempDir;
     use crate::git::tests::{
-        committed, elsewhere, library_in, missing, sandboxed, subjects, wrapped,
+        committed, draft_fixture as draft_text, elsewhere, library_in, missing,
+        project_fixture as project_text, sandboxed, subjects, wrapped,
     };
     use crate::git::{BRANCH, IGNORE, NETWORK, REMOTE};
     use std::fs;
@@ -2054,7 +2175,7 @@ mod tests {
         assert_eq!(status.remote.as_deref(), Some(BACKUP_URL));
         assert_eq!(status.waiting, 0);
         assert!(status.backed_up.is_some());
-        edit(&root, "{\"two\":2}\n");
+        edit(&root, &draft_text("Another version", 1));
         backup.changed();
         wait_until("the second push", || on_github(&dir, &bare) == 2);
         wait_until("the status", || {
@@ -2083,7 +2204,11 @@ mod tests {
              {\"name\":\"Rewrite\",\"file\":\"Rewrite.tir\"}]}\n",
         )
         .unwrap();
-        fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{}\n").unwrap();
+        fs::write(
+            root.join("Salt Line/drafts/Rewrite.tir"),
+            draft_text("Rewrite", 1),
+        )
+        .unwrap();
         fs::write(root.join("Salt Line/drafts/Rewrite.fountain"), "INT.\n").unwrap();
         fs::write(root.join(".gitignore"), format!("{IGNORE}Rewrite.*\n")).unwrap();
         backup.changed();
@@ -2116,7 +2241,7 @@ mod tests {
         let (git, root, bare) = connected(&dir);
         let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
         wait_until("the first push", || on_github(&dir, &bare) == 1);
-        edit(&root, "{\"now\":1}\n");
+        edit(&root, &draft_text("Saved now", 1));
         backup.changed();
         backup.now();
         wait_until("the push", || on_github(&dir, &bare) == 2);
@@ -2136,7 +2261,7 @@ mod tests {
         wait_until("the first push", || on_github(&dir, &bare) == 1);
         // GitHub does not answer in time, as when the line has gone.
         receive_pack(&dir, Some("sleep 5; git-receive-pack"));
-        edit(&root, "{\"offline\":1}\n");
+        edit(&root, &draft_text("Saved offline", 1));
         backup.now();
         wait_until("offline", || backup.status().state == State::Offline);
         let status = backup.status();
@@ -2196,7 +2321,7 @@ mod tests {
         let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_millis(200)));
         wait_until("the first push", || on_github(&dir, &bare) == 1);
         push_from_the_laptop(&dir, &bare);
-        edit(&root, "{\"desktop\":1}\n");
+        edit(&root, &draft_text("First desktop edit", 1));
         backup.now();
         wait_until("the divergence", || {
             backup.status().state == State::Diverged
@@ -2204,7 +2329,7 @@ mod tests {
         let paused_at = head(&git, &root);
         // Diverged, Tir still records here, and pushes nothing: only the
         // page combines the two.
-        edit(&root, "{\"desktop\":2}\n");
+        edit(&root, &draft_text("Second desktop edit", 1));
         backup.changed();
         wait_until("the commit", || subjects(&git, &root).len() == 3);
         thread::sleep(Duration::from_millis(400));
@@ -2215,7 +2340,7 @@ mod tests {
         assert!(!root.join("dictionary.txt").exists());
         assert_eq!(
             fs::read_to_string(root.join("Salt Line/drafts/First Draft.tir")).unwrap(),
-            "{\"desktop\":2}\n"
+            draft_text("Second desktop edit", 1)
         );
         assert_eq!(elsewhere(&dir, &root, &["rev-parse", "HEAD~1"]), paused_at);
         assert_eq!(subjects(&git, &root).len(), 3);
@@ -2252,7 +2377,7 @@ mod tests {
         let laptop = dir.0.join("laptop");
         fs::write(
             laptop.join("Salt Line/drafts/First Draft.tir"),
-            "{\"laptop\":1}\n",
+            draft_text("Newer draft on the laptop", sync::DRAFT_VERSION + 1),
         )
         .unwrap();
         elsewhere(&dir, &laptop, &["commit", "-qam", "Draft on the laptop"]);
@@ -2286,7 +2411,7 @@ mod tests {
         let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
         wait_until("the first push", || on_github(&dir, &bare) == 1);
         push_from_the_laptop(&dir, &bare);
-        edit(&root, "{\"desktop\":1}\n");
+        edit(&root, &draft_text("On the desktop", 1));
         backup.now();
         wait_until("the divergence", || {
             backup.status().state == State::Diverged
@@ -2312,20 +2437,6 @@ mod tests {
         });
         wait_until("the status", || backup.status().state == State::BackedUp);
         backup.finish(|| {});
-    }
-
-    /// A draft's text as Tir writes it, as far as backup reads it: its
-    /// format and version.
-    fn draft_text(words: &str, version: u32) -> String {
-        format!("{{\"format\": \"tir-draft\", \"version\": {version}, \"words\": \"{words}\"}}\n")
-    }
-
-    fn project_text(name: &str, version: u32) -> String {
-        format!(
-            "{{\"format\": \"tir-project\", \"version\": {version}, \"name\": \"{name}\", \
-             \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
-             {{\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}}]}}\n"
-        )
     }
 
     /// The other machine: a clone of GitHub's repository in `dir/laptop`,
@@ -2381,7 +2492,7 @@ mod tests {
         let (git, root, bare, backup) = backed_up(&dir);
         let laptop = laptop(&dir, &bare);
         let edited = draft_text("from the laptop", 1);
-        let tide = project_text("Tide Line", 1);
+        let tide = project_text("Tide Line", sync::PROJECT_VERSION);
         push_files(
             &dir,
             &laptop,
@@ -2401,7 +2512,7 @@ mod tests {
         assert_eq!(status.state, State::Behind, "{status:?}");
         assert_eq!(status.incoming, [FIRST, "Tide Line/drafts/First Draft.tir"]);
         assert_eq!(status.refused, None);
-        let BroughtIn::Updated { changes } = backup.bring_in(None, false) else {
+        let BroughtIn::Updated { changes, .. } = backup.bring_in(None, false) else {
             panic!("nothing brought in");
         };
         let paths: Vec<_> = changes.iter().map(|change| change.path.as_str()).collect();
@@ -2491,7 +2602,10 @@ mod tests {
         );
         backup.now();
         assert_eq!(backup.bring_in(Some(FIRST), false), BroughtIn::Held);
-        assert_eq!(fs::read_to_string(root.join(FIRST)).unwrap(), "{}\n");
+        assert_eq!(
+            fs::read_to_string(root.join(FIRST)).unwrap(),
+            draft_text("INT.", 1)
+        );
         assert!(!root.join("dictionary.txt").exists());
         assert_eq!(head(&git, &root), was);
         assert_eq!(backup.status().state, State::Behind);
@@ -2513,6 +2627,7 @@ mod tests {
             &laptop,
             &[
                 ("Salt Line/drafts", None),
+                (SALT_JSON, None),
                 ("dictionary.txt", Some("Tomás\n")),
             ],
         );
@@ -2536,7 +2651,10 @@ mod tests {
         let status = backup.now().unwrap();
         assert_eq!(status.deleted, Vec::<String>::new());
         assert_eq!(backup.bring_in(Some(FIRST), true), BroughtIn::Held);
-        assert_eq!(fs::read_to_string(root.join(FIRST)).unwrap(), "{}\n");
+        assert_eq!(
+            fs::read_to_string(root.join(FIRST)).unwrap(),
+            draft_text("INT.", 1)
+        );
         backup.finish(|| {});
     }
 
@@ -2623,8 +2741,11 @@ mod tests {
     #[test]
     fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
         for (path, text) in [
-            (FIRST, draft_text("newer", 2)),
-            ("Salt Line/project.json", project_text("Salt Line", 2)),
+            (FIRST, draft_text("newer", sync::DRAFT_VERSION + 1)),
+            (
+                SALT_JSON,
+                project_text("Salt Line", sync::PROJECT_VERSION + 1),
+            ),
         ] {
             let dir = TempDir::new();
             let (_, root, bare, backup) = backed_up(&dir);
@@ -2647,6 +2768,63 @@ mod tests {
             assert_ne!(fs::read_to_string(root.join(path)).unwrap(), text);
             backup.finish(|| {});
         }
+    }
+
+    #[test]
+    fn refuses_malformed_current_format_drafts_and_projects() {
+        let draft = draft_text("Rip", sync::DRAFT_VERSION)
+            .replace("\"text\": \"Rip\"", "\"text\": \"Rip\", \"bold\": [[0, 4]]");
+        let project = project_text("Salt Line", sync::PROJECT_VERSION)
+            .replace("\"id\": \"first\"", "\"id\": \"\"");
+        for (path, text) in [(FIRST, draft), (SALT_JSON, project)] {
+            let dir = TempDir::new();
+            let (git, root, bare, backup) = backed_up(&dir);
+            let before = head(&git, &root);
+            let original = fs::read(root.join(path)).unwrap();
+            let laptop = laptop(&dir, &bare);
+            push_files(
+                &dir,
+                &laptop,
+                &[(path, Some(&text)), ("dictionary.txt", Some("Salt\n"))],
+            );
+            let status = backup.now().unwrap();
+            assert_eq!(status.state, State::Paused, "{status:?}");
+            let reason = status.refused.unwrap();
+            assert!(
+                reason.contains(path) && reason.contains("damaged"),
+                "{reason}"
+            );
+            assert_eq!(backup.bring_in(None, false), BroughtIn::Refused { reason });
+            assert_eq!(head(&git, &root), before);
+            assert_eq!(fs::read(root.join(path)).unwrap(), original);
+            assert!(!root.join("dictionary.txt").exists());
+            backup.finish(|| {});
+        }
+    }
+
+    #[test]
+    fn refuses_an_incoming_snapshot_with_a_draft_missing_from_an_unchanged_project() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let before = head(&git, &root);
+        let laptop = laptop(&dir, &bare);
+        push_files(
+            &dir,
+            &laptop,
+            &[(FIRST, None), ("dictionary.txt", Some("Salt\n"))],
+        );
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::Paused, "{status:?}");
+        let reason = status.refused.unwrap();
+        assert!(
+            reason.contains(FIRST) && reason.contains("missing draft"),
+            "{reason}"
+        );
+        assert_eq!(backup.bring_in(None, true), BroughtIn::Refused { reason });
+        assert_eq!(head(&git, &root), before);
+        assert!(root.join(FIRST).is_file());
+        assert!(!root.join("dictionary.txt").exists());
+        backup.finish(|| {});
     }
 
     #[test]
@@ -2909,14 +3087,23 @@ mod tests {
                     "Untitled Screenplay/project.json",
                     Some(&project_text("Untitled Screenplay", 1)),
                 ),
+                (
+                    "Untitled Screenplay/drafts/First Draft.tir",
+                    Some(&draft_text("A new draft", 1)),
+                ),
             ],
         );
         edit(&root, &draft_text("desktop", 1));
         fs::write(root.join("dictionary.txt"), "Aoife\n").unwrap();
-        fs::create_dir_all(root.join("Untitled Screenplay")).unwrap();
+        fs::create_dir_all(root.join("Untitled Screenplay/drafts")).unwrap();
         fs::write(
             root.join("Untitled Screenplay/project.json"),
             project_text("Untitled Screenplay", 1),
+        )
+        .unwrap();
+        fs::write(
+            root.join("Untitled Screenplay/drafts/First Draft.tir"),
+            draft_text("A new draft", 1),
         )
         .unwrap();
         // Something of the writer's beside a draft.
@@ -2993,6 +3180,92 @@ mod tests {
         assert!(status.refused.is_some());
         assert!(matches!(backup.describe(), sync::Described::Refused { .. }));
         backup.finish(|| {});
+    }
+
+    #[test]
+    fn refuses_to_apply_a_plan_for_a_damaged_remote_tip() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = diverged(&dir);
+        let (ours, _, _) = described(&backup);
+        let original = library_files(&root);
+        let laptop = laptop(&dir, &bare);
+        let damaged = draft_text("Tide", 1).replace("\"action\"", "\"unknown\"");
+        push_files(&dir, &laptop, &[(FIRST, Some(&damaged))]);
+        assert_eq!(backup.now().unwrap().state, State::Paused);
+        let theirs = git.heard(&root, BRANCH).unwrap().unwrap();
+        assert!(matches!(
+            backup.describe(),
+            sync::Described::Refused { reason } if reason.contains(FIRST)
+        ));
+        assert!(matches!(
+            backup.combine(clash_plan(&ours, &theirs)),
+            sync::Combination::Refused { reason } if reason.contains(FIRST)
+        ));
+        assert_eq!(library_files(&root), original);
+        assert_eq!(head(&git, &root), ours);
+        assert!(!sync::combining(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn refuses_a_combination_plan_whose_project_names_an_omitted_draft() {
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let original = library_files(&root);
+        let mut plan = clash_plan(&ours, &theirs);
+        plan.writes.retain(|write| write.path != COPY);
+        let result = backup.combine(plan);
+        assert!(
+            matches!(&result, sync::Combination::Refused { reason } if reason.contains(COPY)),
+            "{result:?}"
+        );
+        assert_eq!(head(&git, &root), ours);
+        assert_eq!(library_files(&root), original);
+        assert!(!sync::combining(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn refuses_an_ignored_conflict_copy_before_writing_or_publishing() {
+        for remote_rules in [false, true] {
+            let dir = TempDir::new();
+            let (git, root, bare, backup) = diverged(&dir);
+            let ignore = format!("{IGNORE}*from desk*.fountain\n");
+            if remote_rules {
+                let laptop = laptop(&dir, &bare);
+                push_files(&dir, &laptop, &[(".gitignore", Some(&ignore))]);
+            } else {
+                fs::write(root.join(".gitignore"), &ignore).unwrap();
+                backup.changed();
+            }
+            assert_eq!(backup.now().unwrap().state, State::Diverged);
+            let (ours, theirs, _) = described(&backup);
+            let original = library_files(&root);
+            let mut plan = clash_plan(&ours, &theirs);
+            if remote_rules {
+                plan.writes.push(sync::PlannedWrite {
+                    path: ".gitignore".into(),
+                    source: Some(sync::Source::Side {
+                        side: sync::Side::Theirs,
+                        path: ".gitignore".into(),
+                        optional: false,
+                    }),
+                });
+            }
+            let result = backup.combine(plan);
+            assert!(
+                matches!(&result, sync::Combination::Refused { reason }
+                    if reason.contains("ignores") && reason.contains(COPY_FOUNTAIN)),
+                "{result:?}"
+            );
+            assert_eq!(library_files(&root), original);
+            assert_eq!(head(&git, &root), ours);
+            assert!(!git.changed(&root).unwrap());
+            assert!(!sync::combining(&root));
+            assert_eq!(elsewhere(&dir, &bare, &["rev-parse", BRANCH]), theirs);
+            backup.finish(|| {});
+        }
     }
 
     #[test]
@@ -3113,6 +3386,38 @@ mod tests {
         // Applying it once more changes nothing: the branch has moved on.
         assert_eq!(backup.combine(plan), sync::Combination::Stale);
         assert_eq!(library_files(&root), whole);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn resumes_a_legacy_combination_journal_without_a_second_copy() {
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let plan = clash_plan(&ours, &theirs);
+        // The old app held only the plan and had already installed this
+        // draft copy when interrupted.
+        fs::write(root.join(COPY), fs::read(root.join(FIRST)).unwrap()).unwrap();
+        fs::write(
+            root.join(".git/tir-combine.json"),
+            serde_json::to_vec(&plan).unwrap(),
+        )
+        .unwrap();
+        let sync::Described::Unfinished { plan: again } = backup.describe() else {
+            panic!("the legacy journal was lost");
+        };
+        assert_eq!(again, plan);
+        let result = backup.combine(again);
+        assert!(
+            matches!(result, sync::Combination::Combined { .. }),
+            "{result:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(COPY)).unwrap(),
+            draft_text("desktop", 1)
+        );
+        assert!(!sync::combining(&root));
+        assert!(!git.changed(&root).unwrap());
         backup.finish(|| {});
     }
 
@@ -3301,7 +3606,7 @@ mod tests {
     }
 
     #[test]
-    fn drops_a_stopped_plan_the_library_moved_away_from_and_plans_afresh() {
+    fn leaves_an_interrupted_combination_private_when_it_cannot_be_replayed() {
         let stop = |backup: &Backup, git: &Git, root: &Path, plan: &sync::Plan| {
             let _library = lock(&backup.busy);
             sync::combine_with(git, root, BRANCH, plan, |written| {
@@ -3322,16 +3627,16 @@ mod tests {
         let sync::Described::Unfinished { plan: again } = backup.describe() else {
             panic!("the stopped plan was lost");
         };
-        assert_eq!(backup.combine(again), sync::Combination::Stale);
-        assert!(!sync::combining(&root));
-        // Planned afresh from what is there now, recorded first: nothing lost.
-        let (ours, _, divergence) = described(&backup);
-        assert_ne!(ours, plan.ours);
-        assert!(!git.changed(&root).unwrap());
-        assert!(divergence.changes.iter().any(|sides| sides.path == COPY));
+        assert!(matches!(
+            backup.combine(again),
+            sync::Combination::Failed { .. }
+        ));
+        assert!(sync::combining(&root));
+        backup.now();
+        assert_eq!(head(&git, &root), plan.ours);
         assert_eq!(
-            elsewhere(&dir, &root, &["show", "HEAD:dictionary.txt"]),
-            "Brann\nCiarán"
+            fs::read_to_string(root.join("dictionary.txt")).unwrap(),
+            "Brann\nCiarán\n"
         );
         backup.finish(|| {});
 
@@ -3348,7 +3653,8 @@ mod tests {
             &["update-ref", "refs/remotes/origin/main", &base],
         );
         assert_eq!(backup.combine(plan), sync::Combination::Stale);
-        assert!(!sync::combining(&root));
+        assert!(sync::combining(&root));
+        assert_eq!(head(&git, &root), ours);
         backup.finish(|| {});
     }
 
@@ -3447,7 +3753,7 @@ mod tests {
         thread::scope(|threads| {
             let now = threads.spawn(|| backup.now().unwrap());
             wait_until("the commit", || started.exists());
-            edit(&root, "{\"two\":2}\n");
+            edit(&root, &draft_text("Saved during a commit", 1));
             backup.changed();
             fs::write(&release, "").unwrap();
             let status = now.join().unwrap();
@@ -3463,7 +3769,7 @@ mod tests {
         let (git, root, bare) = connected(&dir);
         let (_, backup, _) = start(&dir, git.clone(), TIMING);
         wait_until("the first push", || on_github(&dir, &bare) == 1);
-        edit(&root, "{\"closing\":1}\n");
+        edit(&root, &draft_text("Saved at close", 1));
         backup.changed();
         backup.finish(|| {
             assert_eq!(subjects(&git, &root).len(), 2);
@@ -3499,7 +3805,8 @@ mod tests {
             };
             let (_, backup, heard) = start(&dir, git.clone(), timing);
             wait_until("the in-flight push", || attempts.exists());
-            edit(&root, "{\"savedOnClose\":1}\n");
+            let draft = draft_text("The last save at close", 1);
+            edit(&root, &draft);
             backup.changed();
             assert!(backup.status().pending, "the push predates the save");
             let late = lock(&heard).len();
@@ -3527,10 +3834,7 @@ mod tests {
                 usize::from(online) + usize::from(final_push)
             );
             let path = "HEAD:Salt Line/drafts/First Draft.tir";
-            assert_eq!(
-                elsewhere(&dir, &root, &["show", path]),
-                r#"{"savedOnClose":1}"#
-            );
+            assert_eq!(elsewhere(&dir, &root, &["show", path]), draft.trim_end());
             assert!(!git.changed(&root).unwrap());
             let fully_backed_up = |status: &Status| {
                 status.state == State::BackedUp && !status.pending && status.waiting == 0
@@ -3545,11 +3849,158 @@ mod tests {
             wait_until("relaunch to push the final draft", || {
                 fully_backed_up(&reopened.status())
             });
-            assert_eq!(
-                elsewhere(&dir, &bare, &["show", path]),
-                r#"{"savedOnClose":1}"#
-            );
+            assert_eq!(elsewhere(&dir, &bare, &["show", path]), draft.trim_end());
             reopened.finish(|| {});
         }
+    }
+
+    fn advance_inbound(dir: &TempDir, root: &Path, bare: &Path) -> String {
+        let mut ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
+        ignore.push_str("\n# On the other computer\n");
+        push_files(
+            dir,
+            &laptop(dir, bare),
+            &[
+                (".gitignore", Some(&ignore)),
+                ("dictionary.txt", Some("Tomás\n")),
+            ],
+        );
+        ignore
+    }
+
+    #[test]
+    fn brings_in_the_original_changes_after_one_file_was_written() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let before = head(&git, &root);
+        let ignore = advance_inbound(&dir, &root, &bare);
+        assert_eq!(backup.now().unwrap().state, State::Behind);
+        let target = git.heard(&root, BRANCH).unwrap().unwrap();
+        let changes = git.changes(&root, Some(&before), &target).unwrap();
+        let stopped = {
+            let _library = lock(&backup.busy);
+            sync::fast_forward_with(&git, &root, BRANCH, None, false, |done| {
+                assert_eq!(done, 1);
+                assert!(sync::forwarding(&root));
+                Err(std::io::Error::other("Stopped after the first write"))
+            })
+        };
+        assert!(matches!(stopped, BroughtIn::Failed { .. }), "{stopped:?}");
+        assert_eq!(
+            fs::read_to_string(root.join("dictionary.txt")).unwrap(),
+            "Tomás\n"
+        );
+        assert_ne!(fs::read_to_string(root.join(".gitignore")).unwrap(), ignore);
+        assert_eq!(head(&git, &root), before);
+        assert_eq!(backup.now().unwrap().state, State::Behind);
+        assert_eq!(head(&git, &root), before);
+        assert_eq!(elsewhere(&dir, &bare, &["rev-parse", BRANCH]), target);
+        assert_eq!(
+            backup.recover_inbound(),
+            Some(BroughtIn::Updated {
+                changes,
+                moves: Vec::new()
+            })
+        );
+        assert_eq!(head(&git, &root), target);
+        assert_eq!(fs::read_to_string(root.join(".gitignore")).unwrap(), ignore);
+        assert!(!git.changed(&root).unwrap());
+        assert!(!sync::forwarding(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn reconciles_a_published_branch_with_its_old_index() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        advance_inbound(&dir, &root, &bare);
+        assert_eq!(backup.now().unwrap().state, State::Behind);
+        let before = head(&git, &root);
+        let target = git.heard(&root, BRANCH).unwrap().unwrap();
+        let changes = git.changes(&root, Some(&before), &target).unwrap();
+        let index_lock = root.join(".git/index.lock");
+        let stopped = {
+            let _library = lock(&backup.busy);
+            fs::write(&index_lock, "").unwrap();
+            sync::fast_forward(&git, &root, BRANCH, None, false)
+        };
+        assert!(matches!(stopped, BroughtIn::Failed { .. }), "{stopped:?}");
+        assert_eq!(head(&git, &root), target);
+        assert!(
+            !git.run(&root, &["diff", "--cached", "--name-only"])
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(backup.now().unwrap().state, State::Behind);
+        assert_eq!(head(&git, &root), target);
+        fs::remove_file(index_lock).unwrap();
+        assert_eq!(
+            backup.recover_inbound(),
+            Some(BroughtIn::Updated {
+                changes,
+                moves: Vec::new()
+            })
+        );
+        assert!(
+            git.run(&root, &["diff", "--cached", "--name-only"])
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(head(&git, &root), target);
+        assert!(!git.changed(&root).unwrap());
+        assert!(!sync::forwarding(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn an_ignored_incoming_path_obstructs_before_any_write() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        fs::write(
+            root.join(".gitignore"),
+            format!("{IGNORE}/dictionary.txt\n"),
+        )
+        .unwrap();
+        backup.changed();
+        backup.now();
+        let old_ignore = fs::read(root.join(".gitignore")).unwrap();
+        advance_inbound(&dir, &root, &bare);
+        assert_eq!(backup.now().unwrap().state, State::Behind);
+        let before = head(&git, &root);
+        // Even when the bytes match, this is the writer's untracked file.
+        fs::write(root.join("dictionary.txt"), "Tomás\n").unwrap();
+        let result = backup.bring_in(None, false);
+        assert!(matches!(result, BroughtIn::Failed { .. }), "{result:?}");
+        assert_eq!(head(&git, &root), before);
+        assert_eq!(fs::read(root.join(".gitignore")).unwrap(), old_ignore);
+        assert_eq!(
+            fs::read_to_string(root.join("dictionary.txt")).unwrap(),
+            "Tomás\n"
+        );
+        assert!(!git.changed(&root).unwrap());
+        assert!(!sync::forwarding(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn keeps_an_unreadable_incoming_journal_and_does_not_commit_the_partial_tree() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let old = head(&git, &root);
+        let journal = root.join(".git/tir-forward.json");
+        {
+            let _library = lock(&backup.busy);
+            fs::write(&journal, "{unreadable").unwrap();
+            fs::write(root.join("dictionary.txt"), "Partial\n").unwrap();
+        }
+        assert!(matches!(
+            backup.recover_inbound(),
+            Some(BroughtIn::Failed { .. })
+        ));
+        assert_eq!(backup.now().unwrap().state, State::Behind);
+        assert_eq!(head(&git, &root), old);
+        assert_eq!(on_github(&dir, &bare), 1);
+        assert_eq!(fs::read_to_string(journal).unwrap(), "{unreadable");
+        backup.finish(|| {});
     }
 }

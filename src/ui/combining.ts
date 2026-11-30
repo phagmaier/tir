@@ -9,6 +9,7 @@ import {
   type Clash,
   combine,
   type Divergence,
+  type DraftMove,
   type LostRename,
   type Source,
 } from "../core/combine.ts";
@@ -37,37 +38,19 @@ export type Described =
 export interface Notes {
   readonly clashes: readonly Clash[];
   readonly renames: readonly LostRename[];
-  /**
-   * Drafts GitHub moved, as renaming them or their project moves them,
-   * that this machine left as they were: each one's file before and after,
-   * as `folder/drafts/file.tir`.
-   */
-  readonly moves?: readonly { readonly from: string; readonly to: string }[];
+  /** Remote draft moves proven by their project and draft identities. */
+  readonly moves?: readonly DraftMove[];
 }
 
 const DRAFT_PATH = /^([^/]+)\/drafts\/([^/]+\.tir)$/;
 
-/** The drafts `divergence` shows GitHub moved, bytes and all, and this machine did not change. */
-function moves(divergence: Divergence): { from: string; to: string }[] {
-  const found: { from: string; to: string }[] = [];
-  for (const gone of divergence.changes) {
-    if (!DRAFT_PATH.test(gone.path) || gone.theirs !== null || gone.ours !== gone.base) continue;
-    const arrivals = divergence.changes.filter(
-      (each) =>
-        DRAFT_PATH.test(each.path) &&
-        each.base === null &&
-        each.ours === null &&
-        each.theirs === gone.base,
-    );
-    const folder = gone.path.slice(0, gone.path.indexOf("/"));
-    const file = gone.path.slice(gone.path.lastIndexOf("/") + 1);
-    const to =
-      arrivals.find((each) => each.path.startsWith(`${folder}/`)) ??
-      arrivals.find((each) => each.path.endsWith(`/drafts/${file}`)) ??
-      arrivals[0];
-    if (to) found.push({ from: gone.path, to: to.path });
-  }
-  return found;
+/** Follows a proven move, or reloads at its destination when the bytes changed as well. */
+export function movedFate(path: string, moves?: readonly DraftMove[]): Fate | undefined {
+  const move = moves?.find((each) => each.from === path && typeof each.changed === "boolean");
+  const to = move && DRAFT_PATH.exec(move.to);
+  if (!move || !to) return undefined;
+  const at = { folder: to[1] as string, file: to[2] as string };
+  return move.changed ? { kind: "changed", at } : { kind: "moved", ...at };
 }
 
 /** A plan as the Rust side applies it (`sync::Plan`). */
@@ -102,7 +85,8 @@ export function planFor(described: Extract<Described, { result: "diverged" }>, d
     };
   }
   const { writes, clashes, renames } = combined.plan;
-  return { ours, theirs, writes, notes: { clashes, renames, moves: moves(divergence) } };
+  const { moves } = divergence;
+  return { ours, theirs, writes, notes: { clashes, renames, ...(moves ? { moves } : {}) } };
 }
 
 /** What `plan` makes of the draft in `file` of the project in `folder`. */
@@ -123,9 +107,8 @@ export function fateUnder(plan: Plan, folder: string, file: string): PlannedFate
   const write = plan.writes.find((each) => each.path === path);
   if (!write) return { kind: "same" };
   if (write.source !== null) return { kind: "changed" };
-  const moved = plan.notes.moves?.find((move) => move.from === path);
-  const to = moved && DRAFT_PATH.exec(moved.to);
-  if (to) return { kind: "moved", folder: to[1] as string, file: to[2] as string };
+  const moved = movedFate(path, plan.notes.moves);
+  if (moved) return moved;
   const project = plan.writes.some(
     (each) => each.path === `${folder}/project.json` && each.source === null,
   );
@@ -145,6 +128,37 @@ export interface LaunchSide {
   combine(plan: Plan): Promise<Combined>;
 }
 
+export interface LaunchUpdate {
+  readonly changes: readonly Change[];
+  readonly moves: readonly DraftMove[];
+  readonly notes: Notes | null;
+}
+
+/** The same project after reconciling the library before the editor mounts. */
+export function lastProjectAfterSync(
+  last: string | null,
+  update: LaunchUpdate | null,
+): string | null {
+  if (last === null || update === null) return last;
+  const copy = update.notes?.clashes.find(
+    (clash) => clash.kind === "project" && clash.folder === last,
+  );
+  if (copy) return copy.copyFolder;
+  if (
+    !update.changes.some(({ path, after }) => path === `${last}/project.json` && after === null)
+  ) {
+    return last;
+  }
+  const destinations = new Set<string>();
+  for (const move of update.moves) {
+    if (typeof move.changed !== "boolean" || DRAFT_PATH.exec(move.from)?.[1] !== last) continue;
+    const to = DRAFT_PATH.exec(move.to)?.[1];
+    if (to) destinations.add(to);
+  }
+  if (destinations.size === 1) return destinations.values().next().value ?? last;
+  return last;
+}
+
 /**
  * Brings in, before the last draft opens, what GitHub has, or combines
  * both machines' changes, finishing first one that stopped part way: what
@@ -152,22 +166,23 @@ export interface LaunchSide {
  * Describing is local, so a combination left unfinished is finished even
  * when GitHub cannot be reached.
  */
-export async function atLaunch(
-  side: LaunchSide,
-  day: Date,
-): Promise<{ readonly changes: readonly Change[]; readonly notes: Notes | null } | null> {
+export async function atLaunch(side: LaunchSide, day: Date): Promise<LaunchUpdate | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const described = await side.describe();
     if (described.result === "behind") {
       const brought = await side.bringIn();
-      if (brought.result === "updated") return { changes: brought.changes, notes: null };
+      if (brought.result === "updated") {
+        return { changes: brought.changes, moves: brought.moves, notes: null };
+      }
       if (brought.result !== "diverged") return null;
       continue;
     }
     if (described.result !== "diverged" && described.result !== "unfinished") return null;
     const plan = described.result === "diverged" ? planFor(described, day) : described.plan;
     const combined = await side.combine(plan);
-    if (combined.result === "combined") return { changes: combined.changes, notes: plan.notes };
+    if (combined.result === "combined") {
+      return { changes: combined.changes, moves: plan.notes.moves ?? [], notes: plan.notes };
+    }
     if (combined.result !== "stale") return null;
   }
   return null;

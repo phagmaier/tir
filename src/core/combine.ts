@@ -18,6 +18,7 @@ import {
   DRAFT_EXTENSION,
   projectFolder,
   readProject,
+  withProjectIdentities,
   writeProject,
 } from "./project-file.ts";
 
@@ -45,6 +46,14 @@ export interface Divergence {
   readonly files: Readonly<Record<string, readonly string[]>>;
   /** The library's entries, on either side or on disk. */
   readonly names: readonly string[];
+  /** Remote relocations proven by manifest identities, supplied by the Git boundary. */
+  readonly moves?: readonly DraftMove[];
+}
+
+export interface DraftMove {
+  readonly from: string;
+  readonly to: string;
+  readonly changed: boolean;
 }
 
 /** What a path holds once combined: a side's file, a text made here, or nothing. */
@@ -131,6 +140,7 @@ export interface Copy {
   readonly of: string;
   readonly file: string;
   readonly name: string;
+  readonly id?: string;
 }
 
 /** The combined project, or null when no draft is left; with any name this machine's beat. */
@@ -185,12 +195,13 @@ export function combineProject(
   const named = (file: string): DraftInfo => {
     const [b, o, t] = [inList(base, file), inList(ours, file), inList(theirs, file)];
     // GitHub's version keeps its name; this machine's is the copy's.
-    if (t && clashed.has(file)) return { name: t.name, file };
+    if (t && clashed.has(file)) return t;
     if (o && t) {
       const name = pickName(b?.name, o.name, t.name, (kept, lost) =>
         renames.push({ kind: "draft", kept, lost }),
       );
-      return { name, file };
+      const identity = o.id === b?.id ? t : o;
+      return { ...identity, name };
     }
     return (o ?? t) as DraftInfo;
   };
@@ -202,7 +213,10 @@ export function combineProject(
   for (const file of order.filter(keep)) {
     drafts.push(named(file));
     for (const copy of copies) {
-      if (copy.of === file) drafts.push({ name: copy.name, file: copy.file });
+      if (copy.of === file) {
+        const { name, file, id } = copy;
+        drafts.push({ name, file, ...(id === undefined ? {} : { id }) });
+      }
     }
   }
   const first = drafts[0];
@@ -230,7 +244,29 @@ export function combineProject(
       [theirs?.activeDraft, ours?.activeDraft].find((file) => file && files.has(file)) ??
       first.file;
   }
-  return { project: { name, drafts, activeDraft: active }, renames };
+  const id = ours?.id ?? theirs?.id;
+  if (id === undefined) return { project: { name, drafts, activeDraft: active }, renames };
+  // An edit on one side and a move on the other can leave two files for
+  // one draft. Keep the remote identity with its current path.
+  const remotePaths = new Map(theirs?.drafts.map((draft) => [draft.id, draft.file]));
+  const used = new Set(drafts.flatMap(({ id }) => (id === undefined ? [] : [id])));
+  const kept = new Set<string>();
+  const identified = drafts.map((draft) => {
+    const remote = remotePaths.get(draft.id);
+    if (
+      draft.id !== undefined &&
+      (remote === draft.file || !files.has(remote ?? "")) &&
+      !kept.has(draft.id)
+    ) {
+      kept.add(draft.id);
+      return draft;
+    }
+    let id = `combined-file:${draft.file}`;
+    while (used.has(id)) id = `${id}:copy`;
+    used.add(id);
+    return { ...draft, id };
+  });
+  return { project: { id, name, drafts: identified, activeDraft: active }, renames };
 }
 
 const DRAFT = /^([^/]+)\/drafts\/([^/]+)$/;
@@ -288,11 +324,16 @@ export function combine(divergence: Divergence, host: string, day: Date): Combin
         return { ok: false, reason: `Tir couldn’t combine “${folder}”: ${side}` };
       }
     }
-    const info = { base, ours, theirs } as {
-      base: ProjectInfo | null;
-      ours: ProjectInfo | null;
-      theirs: ProjectInfo | null;
-    };
+    const identified = [base, ours, theirs].some(
+      (project) => project !== null && typeof project !== "string" && project.id !== undefined,
+    );
+    const prepare = (project: ProjectInfo | string | null): ProjectInfo | null =>
+      !project || typeof project === "string"
+        ? null
+        : identified
+          ? withProjectIdentities(project, folder)
+          : project;
+    const info = { base: prepare(base), ours: prepare(ours), theirs: prepare(theirs) };
     const differs = changes.some((change) => change.ours !== change.theirs);
     if (info.base === null && info.ours && info.theirs && differs) {
       // Both made a project in this folder: GitHub's keeps it, and this
@@ -354,7 +395,10 @@ export function combine(divergence: Divergence, host: string, day: Date): Combin
       const copyFile = stem + DRAFT_EXTENSION;
       const shown = stem === safeName(wanted) ? wanted : stem;
       inFolder.push(copyFile, copyOf(copyFile));
-      copies.push({ of: file, file: copyFile, name: shown });
+      const id = identified
+        ? `combined-draft:${folder}/drafts/${copyFile}:${change.ours}`
+        : undefined;
+      copies.push({ of: file, file: copyFile, name: shown, ...(id === undefined ? {} : { id }) });
       // The copy first: this machine's version is never only in history.
       writes.set(`${folder}/drafts/${copyFile}`, { side: "ours", path: change.path });
       writes.set(`${folder}/drafts/${copyOf(copyFile)}`, {

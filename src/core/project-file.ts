@@ -13,7 +13,7 @@ import type { DraftInfo, ProjectInfo } from "./model.ts";
 
 export const PROJECT_FORMAT = "tir-project";
 /** Raise this whenever the format changes in a way older readers would misread. */
-export const PROJECT_VERSION = 1;
+export const PROJECT_VERSION = 2;
 
 /** A draft's file ends with this; the Fountain copy beside it ends with `COPY_EXTENSION`. */
 export const DRAFT_EXTENSION = ".tir";
@@ -26,15 +26,23 @@ export type ProjectRead =
 // Key order for writing; also the complete list of keys a reader accepts.
 const TOP_KEYS = ["format", "version", "name", "activeDraft", "drafts"] as const;
 const DRAFT_KEYS = ["name", "file"] as const;
+const IDENTIFIED_TOP_KEYS = [...TOP_KEYS, "id"];
+const IDENTIFIED_DRAFT_KEYS = [...DRAFT_KEYS, "id"];
 
 export function writeProject(project: ProjectInfo): string {
+  const { id: projectId } = project;
+  const identified = projectId !== undefined;
   const drafts = project.drafts
-    .map((draft) => `    ${oneLineJson({ name: draft.name, file: draft.file })}`)
+    .map(
+      ({ name, file, id }) =>
+        `    ${oneLineJson(identified ? { name, file, id } : { name, file })}`,
+    )
     .join(",\n");
   const text = [
     "{",
     `  "format": ${JSON.stringify(PROJECT_FORMAT)},`,
-    `  "version": ${PROJECT_VERSION},`,
+    `  "version": ${identified ? PROJECT_VERSION : 1},`,
+    ...(projectId === undefined ? [] : [`  "id": ${oneLineJson(projectId)},`]),
     `  "name": ${oneLineJson(project.name)},`,
     `  "activeDraft": ${oneLineJson(project.activeDraft)},`,
     `  "drafts": [\n${drafts}\n  ]`,
@@ -84,34 +92,54 @@ function readData(data: unknown): ProjectInfo {
       `This project was saved by a newer version of Tir (project format ${version}; this version reads format ${PROJECT_VERSION}). Update Tir to open it.`,
     );
   }
-  rejectUnknownKeys(data, TOP_KEYS, "the file");
+  const identified = version === 2;
+  rejectUnknownKeys(data, identified ? IDENTIFIED_TOP_KEYS : TOP_KEYS, "the file");
   if (typeof data.name !== "string") throw damaged(`the project's "name" is missing or not text`);
   if (!Array.isArray(data.drafts) || data.drafts.length === 0) {
     throw damaged("the draft list is missing or empty");
   }
-  const drafts = data.drafts.map((draft, index) => readDraftInfo(draft, index + 1));
+  const id = identified ? readId(data.id, "the project") : undefined;
+  const drafts = data.drafts.map((draft, index) => readDraftInfo(draft, index + 1, identified));
   const files = new Set<string>();
-  for (const { file } of drafts) {
+  const draftIds = new Set<string>();
+  for (const { file, id } of drafts) {
+    if (id !== undefined) {
+      if (draftIds.has(id)) throw damaged("two drafts have the same identity");
+      draftIds.add(id);
+    }
     if (files.has(file)) throw damaged(`two drafts have the file "${file}"`);
     files.add(file);
   }
   if (typeof data.activeDraft !== "string" || !files.has(data.activeDraft)) {
     throw damaged("its active draft is not one of its drafts");
   }
-  return { name: data.name, drafts, activeDraft: data.activeDraft };
+  return {
+    name: data.name,
+    drafts,
+    activeDraft: data.activeDraft,
+    ...(id === undefined ? {} : { id }),
+  };
 }
 
-function readDraftInfo(data: unknown, number: number): DraftInfo {
+function readId(id: unknown, where: string): string {
+  if (typeof id !== "string" || id === "" || /\p{Cs}/u.test(id)) {
+    throw damaged(`${where} has no valid identity`);
+  }
+  return id;
+}
+
+function readDraftInfo(data: unknown, number: number, identified: boolean): DraftInfo {
   const where = `draft ${number}`;
   if (!isRecord(data)) throw damaged(`${where} is not a draft`);
-  rejectUnknownKeys(data, DRAFT_KEYS, where);
+  rejectUnknownKeys(data, identified ? IDENTIFIED_DRAFT_KEYS : DRAFT_KEYS, where);
   if (typeof data.name !== "string") throw damaged(`${where} has no name`);
   if (!isDraftFile(data.file)) {
     throw damaged(
       `${where}'s file ${JSON.stringify(data.file)} is not a draft file in the project`,
     );
   }
-  return { name: data.name, file: data.file };
+  const id = identified ? { id: readId(data.id, where) } : {};
+  return { name: data.name, file: data.file, ...id };
 }
 
 /** Whether `file` names a draft's file in the project's `drafts` folder. */
@@ -138,6 +166,22 @@ export function newProject(name: string, draftName: string): ProjectInfo {
 }
 
 /**
+ * Anchor a legacy project's identities to its current paths before changing
+ * them. Both computers can match those identities against an older manifest.
+ */
+export function withProjectIdentities(project: ProjectInfo, folder: string): ProjectInfo {
+  if (project.id !== undefined) return project;
+  return {
+    ...project,
+    id: `legacy:${folder}`,
+    drafts: project.drafts.map((draft) => ({
+      ...draft,
+      id: `legacy:${folder}/drafts/${draft.file}`,
+    })),
+  };
+}
+
+/**
  * `project` with a new draft, `name`, after the others, in a file named
  * from it. `inFolder` lists the entries of the project's `drafts` folder,
  * none of which the file or its Fountain copy may replace.
@@ -146,9 +190,11 @@ export function withNewDraft(
   project: ProjectInfo,
   name: string,
   inFolder: readonly string[],
+  id?: string,
 ): ProjectChange {
   const file = draftFile(name, [...inFolder, ...project.drafts.map((draft) => draft.file)]);
-  return { project: { ...project, drafts: [...project.drafts, { name, file }] }, file };
+  const draft = id === undefined ? { name, file } : { name, file, id };
+  return { project: { ...project, drafts: [...project.drafts, draft] }, file };
 }
 
 /**
@@ -172,7 +218,9 @@ export function withDraftRenamed(
   return {
     project: {
       ...project,
-      drafts: project.drafts.map((draft) => (draft.file === file ? { name, file: to } : draft)),
+      drafts: project.drafts.map((draft) =>
+        draft.file === file ? { ...draft, name, file: to } : draft,
+      ),
       activeDraft: project.activeDraft === file ? to : project.activeDraft,
     },
     file: to,

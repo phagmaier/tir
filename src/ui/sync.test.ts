@@ -40,28 +40,25 @@ describe("what became of the draft on screen", () => {
     });
   });
 
-  it("follows its bytes when a rename on the other computer moved them", () => {
+  it("follows a verified move and reloads it at its new path when its text changed", () => {
+    const to = "Salt Line/drafts/Rewrite.tir";
     const renamed = [
       change(FIRST, "a", null),
-      change("Salt Line/drafts/Rewrite.tir", null, "a"),
+      change(to, null, "a"),
       change("Salt Line/project.json", "p", "q"),
     ];
-    expect(fateOf(renamed, "Salt Line", "First Draft.tir")).toEqual({
+    expect(
+      fateOf(renamed, "Salt Line", "First Draft.tir", [{ from: FIRST, to, changed: false }]),
+    ).toEqual({
       kind: "moved",
       folder: "Salt Line",
       file: "Rewrite.tir",
     });
-    const projectRenamed = [
-      change(FIRST, "a", null),
-      change("Salt Line/project.json", "p", null),
-      change("Tide Line/drafts/First Draft.tir", null, "a"),
-      change("Tide Line/project.json", null, "q"),
-    ];
-    expect(fateOf(projectRenamed, "Salt Line", "First Draft.tir")).toEqual({
-      kind: "moved",
-      folder: "Tide Line",
-      file: "First Draft.tir",
-    });
+    expect(
+      fateOf([change(FIRST, "a", null), change(to, null, "b")], "Salt Line", "First Draft.tir", [
+        { from: FIRST, to, changed: true },
+      ]),
+    ).toEqual({ kind: "changed", at: { folder: "Salt Line", file: "Rewrite.tir" } });
   });
 
   it("is deleted when it went, with its project when the project file went too", () => {
@@ -69,11 +66,11 @@ describe("what became of the draft on screen", () => {
       kind: "deleted",
       project: false,
     });
-    // Other bytes arriving are another draft, not this one moved.
+    // A byte-identical blank draft is not evidence that the deleted one moved.
     const gone = [
       change(FIRST, "a", null),
       change("Salt Line/project.json", "p", null),
-      change("Tide Line/drafts/First Draft.tir", null, "b"),
+      change("Tide Line/drafts/First Draft.tir", null, "a"),
     ];
     expect(fateOf(gone, "Salt Line", "First Draft.tir")).toEqual({
       kind: "deleted",
@@ -104,7 +101,7 @@ class Window {
   busy = false;
   focused = true;
   saves = true;
-  brought: BroughtIn = { result: "updated", changes: [change(FIRST, "a", "b")] };
+  brought: BroughtIn = { result: "updated", changes: [change(FIRST, "a", "b")], moves: [] };
   time = 0;
   /** Each bring-in's draft to keep, and whether it may go. */
   readonly kept: [string | null, boolean][] = [];
@@ -119,9 +116,11 @@ class Window {
   readonly toasts: string[] = [];
   banner: string | null = null;
   settled = 0;
-  /** What happens while the script is saved, or the library described, such as the writer typing on. */
-  saving: () => void = () => {};
-  describing: () => void = () => {};
+  /** Events while an IPC reply waits. */
+  saving: () => void | Promise<void> = () => {};
+  holdingSaves: () => void | Promise<void> = () => {};
+  describing: () => void | Promise<void> = () => {};
+  arriving: () => void | Promise<void> = () => {};
 
   readonly sync = new Sync(
     {
@@ -133,7 +132,7 @@ class Window {
       focused: () => this.focused,
       settle: async () => {
         this.settled++;
-        this.saving();
+        await this.saving();
         return this.saves;
       },
       bringIn: async (keep, mayDelete) => {
@@ -156,7 +155,7 @@ class Window {
       exclusive: (task) => task(),
       describe: async () => {
         this.log.push("describe");
-        this.describing();
+        await this.describing();
         return (
           this.described.length > 1 ? this.described.shift() : this.described[0]
         ) as Described;
@@ -174,6 +173,7 @@ class Window {
       },
       holdSaves: async () => {
         this.log.push("saves held");
+        await this.holdingSaves();
         return () => this.log.push("saves go on");
       },
       today: () => new Date(2026, 10, 29, 12),
@@ -186,6 +186,7 @@ class Window {
       arrived: async (_, fate) => {
         this.log.push("arrived");
         this.arrived.push(fate);
+        await this.arriving();
       },
       banner: (text) => {
         this.banner = text;
@@ -208,6 +209,7 @@ describe("bringing in the other computer's changes", () => {
     window.brought = {
       result: "updated",
       changes: [change("Tide Line/drafts/First Draft.tir", "a", "b")],
+      moves: [],
     };
     await window.publish(behind(["Tide Line/drafts/First Draft.tir"]));
     expect(window.settled).toBe(1);
@@ -313,9 +315,73 @@ describe("bringing in the other computer's changes", () => {
     expect(window.log).toContain("hold");
   });
 
+  it("retries a pending change when Projects covers the draft or a dialog closes", async () => {
+    const window = new Window();
+    await window.publish(behind());
+    expect(window.banner).not.toBeNull();
+    window.busy = true;
+    window.screen = { ...(window.screen as OnScreen), inView: false };
+    await window.sync.changed();
+    expect(window.kept).toEqual([]);
+
+    window.busy = false;
+    await window.sync.changed();
+    expect(window.kept).toEqual([[null, true]]);
+    expect(window.arrived).toEqual([{ kind: "changed" }]);
+    expect(window.banner).toBeNull();
+  });
+
+  it("keeps a draft revealed while saves are being held", async () => {
+    const window = new Window();
+    window.screen = { ...(window.screen as OnScreen), inView: false };
+    const holding = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    window.holdingSaves = () => {
+      holding.resolve();
+      return reply.promise;
+    };
+    const updating = window.publish(behind());
+    await holding.promise;
+    window.screen = { ...(window.screen as OnScreen), inView: true };
+    void window.sync.changed();
+    reply.resolve();
+    await updating;
+
+    expect(window.kept).toEqual([]);
+    expect(window.banner).not.toBeNull();
+    expect(window.log).toEqual(["syncing", "saves held", "saves go on", "done"]);
+  });
+
+  it.each(["blurred", "expired"] as const)(
+    "does not replace a draft when a %s focus token was valid before saving",
+    async (invalidated) => {
+      const window = new Window();
+      const saving = Promise.withResolvers<void>();
+      const reply = Promise.withResolvers<void>();
+      window.saving = () => {
+        saving.resolve();
+        return reply.promise;
+      };
+      window.sync.focused();
+      await saving.promise;
+      if (invalidated === "blurred") {
+        window.focused = false;
+        window.sync.blurred();
+      } else {
+        window.time += FRESH_MS + 1;
+      }
+      const done = window.sync.changed();
+      reply.resolve();
+      await done;
+
+      expect(window.kept).toEqual([]);
+      expect(window.arrived).toEqual([]);
+    },
+  );
+
   it("closes a draft deleted elsewhere at once, unless it has unsaved edits", async () => {
     const window = new Window();
-    window.brought = { result: "updated", changes: [change(FIRST, "a", null)] };
+    window.brought = { result: "updated", changes: [change(FIRST, "a", null)], moves: [] };
     await window.publish({ ...behind(), deleted: [FIRST] });
     // Kept as it is if GitHub changed it after all, let go if it deleted it.
     expect(window.kept).toEqual([[FIRST, true]]);
@@ -324,6 +390,7 @@ describe("bringing in the other computer's changes", () => {
     project.brought = {
       result: "updated",
       changes: [change(FIRST, "a", null), change("Salt Line/project.json", "p", null)],
+      moves: [],
     };
     await project.publish({ ...behind(), deleted: [FIRST] });
     expect(project.toasts).toEqual(["“Salt Line” was deleted on your other computer."]);
@@ -349,11 +416,21 @@ describe("bringing in the other computer's changes", () => {
     }
   });
 
-  it("shows the banner when the Rust side keeps the draft after all", async () => {
+  it("loads a draft the Rust side held despite backup's stale list", async () => {
     const window = new Window();
     window.brought = { result: "held" };
     await window.publish(behind([]));
+    expect(window.kept).toEqual([[FIRST, false]]);
     expect(window.banner).not.toBeNull();
+
+    window.brought = { result: "updated", changes: [change(FIRST, "a", "b")], moves: [] };
+    await window.sync.load();
+    expect(window.kept).toEqual([
+      [FIRST, false],
+      [null, true],
+    ]);
+    expect(window.arrived).toEqual([{ kind: "changed" }]);
+    expect(window.banner).toBeNull();
   });
 
   it("does nothing while GitHub is not ahead, the window is busy, or the script cannot be saved", async () => {
@@ -448,6 +525,65 @@ describe("combining both machines' changes", () => {
     expect(window.arrived).toEqual([{ kind: "changed" }]);
     expect(window.log).toContain("hold");
     expect(window.told).toEqual(["Both versions kept"]);
+  });
+
+  it("releases the editor and saver before reporting a failed read after combination", async () => {
+    const window = new Window();
+    window.status = diverged();
+    window.described = [bothChanged("a", "t")];
+    const arrived = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    window.arriving = () => {
+      arrived.resolve();
+      return reply.promise;
+    };
+    const updating = window.sync.load();
+    await arrived.promise;
+    expect(window.log.indexOf("hold")).toBeLessThan(window.log.indexOf("combine"));
+    expect(window.log).not.toContain("release");
+
+    reply.reject(new Error("The new draft could not be read."));
+    await updating;
+    expect(window.log.slice(-5)).toEqual(["arrived", "release", "saves go on", "done", "tell"]);
+    expect(window.told).toEqual(["Tir brought in changes, but could not update the window"]);
+  });
+
+  it("rechecks a revealed draft before applying a described combination", async () => {
+    const window = new Window();
+    window.screen = { ...(window.screen as OnScreen), inView: false };
+    window.described = [bothChanged("a", "t")];
+    const describing = Promise.withResolvers<void>();
+    const reply = Promise.withResolvers<void>();
+    window.describing = () => {
+      describing.resolve();
+      return reply.promise;
+    };
+    const updating = window.publish(diverged());
+    await describing.promise;
+    window.screen = { ...(window.screen as OnScreen), inView: true };
+    reply.resolve();
+    await updating;
+
+    expect(window.plans).toEqual([]);
+    expect(window.arrived).toEqual([]);
+    expect(window.banner).not.toBeNull();
+  });
+
+  it("keeps Load available when a combination fails and can be tried again", async () => {
+    const window = new Window();
+    window.described = [bothChanged("a", "t")];
+    await window.publish(diverged());
+    const message = window.banner;
+    expect(message).not.toBeNull();
+    window.combined.unshift({ result: "failed", reason: "The draft is temporarily unavailable." });
+    await window.sync.load();
+    expect(window.banner).toBe(message);
+    expect(window.toasts).toEqual(["The draft is temporarily unavailable."]);
+    expect(window.arrived).toEqual([]);
+
+    await window.sync.load();
+    expect(window.banner).toBeNull();
+    expect(window.arrived).toEqual([{ kind: "changed" }]);
   });
 
   it("describes again when the library moved on, and combines once the plan is current", async () => {

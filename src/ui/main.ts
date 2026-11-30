@@ -11,7 +11,7 @@ import {
   UPDATED,
 } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
-import { atLaunch, type Combined, type Described } from "./combining.ts";
+import { atLaunch, type Combined, type Described, lastProjectAfterSync } from "./combining.ts";
 import { Desk } from "./desk.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import { changeDraft, type DraftAction } from "./drafts.ts";
@@ -50,6 +50,7 @@ import { PageCounter, Projects } from "./projects.ts";
 import { ProjectsScreen } from "./projects-screen.ts";
 import {
   closer,
+  DraftChanged,
   type Place,
   Saver,
   type SaveState,
@@ -91,6 +92,11 @@ const LAUNCH_WAIT_MS = 3000;
  */
 async function bringInAtLaunch(): ReturnType<typeof atLaunch> {
   try {
+    const recovered = await invoke<BroughtIn | null>("recover_inbound");
+    if (recovered?.result === "updated") {
+      return { changes: recovered.changes, moves: recovered.moves, notes: null };
+    }
+    if (recovered?.result === "failed") return null;
     await invoke<BackupStatus>("backup_at_launch", { within: LAUNCH_WAIT_MS });
     return await atLaunch(
       {
@@ -118,7 +124,10 @@ const { opening, problem } = fixture
       opening: unplaced((await import("./dev-fixtures.ts")).devScript(fixture)),
       problem: null,
     }
-  : await openAtLaunch(settings.project, { list: listLibrary, read: readDraftText });
+  : await openAtLaunch(lastProjectAfterSync(settings.project, broughtAtLaunch), {
+      list: listLibrary,
+      read: readDraftText,
+    });
 
 const title = byId("title");
 const projectShown = () => title.textContent ?? "";
@@ -130,10 +139,17 @@ let lastSaved: { state: SaveState; problem: string | null } = { state: "saved", 
 let screen: ProjectsScreen | undefined;
 let draftMenu: DraftMenu | undefined;
 let desk: Desk | undefined;
+/** A committed change could not be rebound; edited text can be exported, not saved over it. */
+let unavailablePlace: Place | null = null;
 const saver = new Saver(
   {
     texts,
-    write: (place, made, copyOnly) => saveDraft(place.project, place.file, made, copyOnly),
+    write(place, made, copyOnly) {
+      if (place === unavailablePlace) {
+        throw new DraftChanged("Tir could not verify the draft on disk after bringing in changes");
+      }
+      return saveDraft(place.project, place.file, made, copyOnly);
+    },
     async create(script, made) {
       const name = projectName(script.titlePage, UNTITLED);
       const project = await createInLibrary(await listLibrary(), name, FIRST_DRAFT, made);
@@ -157,8 +173,9 @@ const saver = new Saver(
 );
 // A dialog of the draft menu's or the backup panel's, or the keyboard
 // shortcuts, keeps the window's keys, as a dialog does.
-const shortcuts = new ShortcutsSheet(() => focusScript());
-const dialogOpen = () => !!draftMenu?.dialogOpen || backupPanel.dialogOpen || shortcuts.open;
+const shortcuts = new ShortcutsSheet(() => focusWritingWindow());
+const dialogOpen = () =>
+  !!screen?.dialogOpen || !!draftMenu?.dialogOpen || backupPanel.dialogOpen || shortcuts.open;
 /** Opens the keyboard shortcuts, or closes them; not over another dialog or while Tir is busy. */
 function toggleShortcuts(): void {
   if (!shortcuts.open && (draftAction || closing || dialogOpen())) return;
@@ -167,6 +184,18 @@ function toggleShortcuts(): void {
 // Whether F7 and F8 may take the caret to a misspelling or finding.
 const canNavigate = () => !draftAction && !closing && !screen?.shown && !dialogOpen();
 const find = findBar(byId("topbar"), (text) => desk?.toast(text));
+const { plugin: checkSpelling, refreshDictionary } = spellCheck(
+  workerChecker(),
+  { read: readDictionary, add: addToDictionary },
+  canNavigate,
+  () => titlePage.close(),
+  (text) => desk?.toast(text),
+  (title, message) => void tell(title, message),
+  (message) =>
+    void invoke("announce_spelling", { message }).catch((error) =>
+      console.error("Tir could not announce the spelling finding:", error),
+    ),
+);
 // With nothing to open, the editor holds an empty script, unseen behind the
 // Projects screen.
 const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).elements, {
@@ -185,18 +214,7 @@ const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).ele
       canNavigate,
       (text) => desk?.toast(text),
     ),
-    spellCheck(
-      workerChecker(),
-      { words: readDictionary(), add: addToDictionary },
-      canNavigate,
-      () => titlePage.close(),
-      (text) => desk?.toast(text),
-      (title, message) => void tell(title, message),
-      (message) =>
-        void invoke("announce_spelling", { message }).catch((error) =>
-          console.error("Tir could not announce the spelling finding:", error),
-        ),
-    ),
+    checkSpelling,
     find.plugin,
     savingPlugin(saver),
   ],
@@ -228,7 +246,7 @@ const backupPanel = new BackupPanel(byId("statusbar"), {
     return { projects: projects.length, drafts };
   },
   toast: (text) => desk?.toast(text),
-  focusScript: () => (screen?.shown ? screen.focus() : focusScript()),
+  focusScript: focusWritingWindow,
 });
 // Not while Tir closes: closing has closed the panel.
 const indicator = statusIndicator(byId("status-right"), (anchor) => {
@@ -282,8 +300,13 @@ const settingsFile = settingsSaver();
 // Over the script, below the top bar: the other computer changed the draft
 // on screen while the writer is working in it here.
 const banner = new SyncBanner(() => void sync?.load());
-banner.onHidden = () => focusScript();
+banner.onHidden = () => {
+  if (!dialogOpen()) focusWritingWindow();
+};
 let sync: Sync | undefined;
+const wakeSync = () => queueMicrotask(() => void sync?.changed());
+// A dialog's close event does not bubble. All its handlers finish before sync checks the window.
+document.addEventListener("close", wakeSync, true);
 /** Gives focus back to the title page when it shows, else to the script, where it scrolled. */
 function focusScript(): void {
   if (titlePage.focus()) return;
@@ -292,6 +315,11 @@ function focusScript(): void {
   const y = scrollY;
   editor.view.focus();
   scrollTo(x, y);
+}
+
+function focusWritingWindow(): void {
+  if (screen?.shown) screen.focus();
+  else focusScript();
 }
 desk = new Desk(
   editor,
@@ -371,7 +399,7 @@ function runDraftAction(action: DraftAction): void {
       for (const part of writingWindow) part.inert = false;
       draftAction = null;
       // What waited for the action may come in now.
-      queueMicrotask(() => void sync?.changed());
+      wakeSync();
       if (result && "opening" in result) {
         showOpening(result.opening);
         if (result.warning) void tell("Delete draft", result.warning);
@@ -400,7 +428,6 @@ function showDraft(place: Place | null): void {
   titlePage.nameDraft(draft?.name ?? FIRST_DRAFT);
 }
 
-/** Shows what `opening` holds, as the editor now does. */
 /**
  * Shows `next` in place of the draft on screen, as changes from the other
  * computer replace it, leaving the Projects screen over it if it shows.
@@ -418,6 +445,7 @@ function replaceOpening(next: Opening): void {
 
 const shown = ({ script, place, name }: Opening) => {
   saver.show(place, script.titlePage, editor.view.state.doc, script);
+  unavailablePlace = null;
   titlePage.load(script.titlePage);
   title.textContent = name;
   showDraft(place);
@@ -435,6 +463,7 @@ function closeScript(): void {
   const empty = emptyScript();
   editor.open(empty.elements);
   saver.show(null, empty.titlePage, editor.view.state.doc);
+  unavailablePlace = null;
   title.textContent = "";
   showDraft(null);
   desk?.set({ project: null });
@@ -444,6 +473,7 @@ function closeScript(): void {
 /** The draft on screen is now at `place`, as after its project was renamed. */
 function follow(place: Place): void {
   saver.move(place);
+  unavailablePlace = null;
   title.textContent = place.project.info.name;
   showDraft(place);
   desk?.set({ project: place.project.folder });
@@ -493,6 +523,7 @@ screen = new ProjectsScreen({
   // A failure here is told once, as a save after a pause is.
   settle: () => saver.settle(true),
   openFolder: () => saver.where?.project.folder ?? null,
+  visibilityChanged: wakeSync,
   back() {
     if (!scriptOpen) return false;
     screen?.hide(() => editor.view.focus());
@@ -502,12 +533,16 @@ screen = new ProjectsScreen({
   backupPanel,
 });
 screen.backup(backup);
-const showProjects = () => {
-  if (draftAction || closing || dialogOpen()) return;
+/** Reveals Projects even when a dialog opened while a remote deletion was being applied. */
+function openProjects(): void {
+  if (shortcuts.open) shortcuts.toggle();
   draftMenu?.dismiss();
   backupPanel.close(false);
   titlePage.close();
   void screen?.show(lastSaved.state, lastSaved.problem);
+}
+const showProjects = () => {
+  if (!draftAction && !closing && !dialogOpen()) openProjects();
 };
 title.addEventListener("click", showProjects);
 
@@ -534,7 +569,7 @@ sync = new Sync({
     const brought = await invoke<BroughtIn>("bring_in", { keep, mayDelete });
     // How backup stands now, which its event may bring only after a status
     // from before: sync must not take GitHub for ahead still.
-    heardBackup(await invoke<BackupStatus>("backup_status"));
+    await invoke<BackupStatus>("backup_status").then(heardBackup).catch(console.error);
     return brought;
   },
   describe: () => invoke<Described>("describe_divergence"),
@@ -558,54 +593,71 @@ sync = new Sync({
     if (!on && lost && !screen?.shown && !dialogOpen()) focusScript();
   },
   async arrived(changes, fate) {
-    screen?.relist();
     const place = saver.where;
-    if (!place || !fate) return;
-    const { folder } = place.project;
-    const listed = async (folder: string) =>
-      (await listLibrary()).projects.find((project) => project.folder === folder);
-    switch (fate.kind) {
-      case "same": {
-        if (!changes.some(({ path }) => path === `${folder}/project.json`)) return;
-        const project = await listed(folder);
-        if (project?.info.drafts.some(({ file }) => file === place.file)) {
-          follow({ project, file: place.file });
+    try {
+      if (!place || !fate) return;
+      const { folder } = place.project;
+      const listed = async (folder: string, file: string) => {
+        const project = (await listLibrary()).projects.find((entry) => entry.folder === folder);
+        if (!project?.info.drafts.some((entry) => entry.file === file)) {
+          throw new Error(`Tir could not find “${file}” in the project at “${folder}”.`);
         }
-        return;
-      }
-      case "changed": {
-        const project = await listed(folder);
-        const read = project ? readDraft(await readDraftText(project, place.file)) : null;
-        if (project && read?.ok) {
+        return project;
+      };
+      switch (fate.kind) {
+        case "same": {
+          if (changes.some(({ path }) => path === `${folder}/project.json`)) {
+            follow({ project: await listed(folder, place.file), file: place.file });
+          }
+          return;
+        }
+        case "changed": {
+          const at = fate.at ?? { folder, file: place.file };
+          const project = await listed(at.folder, at.file);
+          const read = readDraft(await readDraftText(project, at.file));
+          if (!read.ok) throw new Error(read.error);
           replaceOpening({
             script: read.script,
-            place: { project, file: place.file },
+            place: { project, file: at.file },
             name: project.info.name,
           });
           return;
         }
-        if (read && !read.ok) void tell(`Tir could not open “${project?.info.name}”`, read.error);
-        closeScript();
-        showProjects();
-        return;
-      }
-      case "moved":
-      case "copied": {
-        const project = await listed(fate.folder);
-        if (project?.info.drafts.some(({ file }) => file === fate.file)) {
+        case "moved":
+        case "copied": {
+          const project = await listed(fate.folder, fate.file);
           // The bytes on screen, now there: caret, scroll and undo stay.
           await readDraftText(project, fate.file);
           follow({ project, file: fate.file });
           return;
         }
-        closeScript();
-        showProjects();
-        return;
+        case "deleted":
+          closeScript();
+          openProjects();
+          return;
       }
-      case "deleted":
+    } catch (error) {
+      if (place && saver.where === place) {
+        // A save may already be queued behind sync; it must never use this old target.
+        unavailablePlace = place;
+        if (saver.unsaved) {
+          const detail = error instanceof Error ? error.message : String(error);
+          throw new Error(
+            `${detail}\n\nThe draft on screen could not be rebound. To keep your edits, choose Export Final Draft… in the draft menu.`,
+          );
+        }
         closeScript();
-        showProjects();
-        return;
+        openProjects();
+      }
+      throw error;
+    } finally {
+      // The open row must be labeled from the new saver target, not the old one.
+      screen?.relist();
+      if (changes.some(({ path }) => path === "dictionary.txt")) {
+        void refreshDictionary().catch((error) =>
+          tell("Tir could not refresh the dictionary", String(error)),
+        );
+      }
     }
   },
   banner: (text) => banner.show(text),
@@ -661,6 +713,7 @@ const close = closer(
     }
     setEditable();
     screen?.setEditable(on);
+    if (on) wakeSync();
   },
   projectShown,
 );

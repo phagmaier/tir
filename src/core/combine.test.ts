@@ -284,6 +284,30 @@ describe("combining the library, file by file", () => {
     ] satisfies Clash[]);
   });
 
+  it("keeps the remote draft identity and gives its local conflict copy a separate identity", () => {
+    const draft = { name: "First Draft", file: "First Draft.tir", id: "original-draft" };
+    const project = {
+      name: "Salt Line",
+      id: "original-project",
+      drafts: [draft],
+      activeDraft: draft.file,
+    };
+    const combined = combinedProject(
+      divergence([sides(FIRST, "a", "o", "t")], {
+        base: project,
+        ours: project,
+        theirs: project,
+      }),
+    );
+    expect(combined?.id).toBe("original-project");
+    expect(combined?.drafts[0]).toEqual(draft);
+    expect(combined?.drafts[1]).toMatchObject({
+      id: expect.any(String),
+      file: "First Draft (from nix-laptop, Nov 29).tir",
+    });
+    expect(combined?.drafts[1]?.id).not.toBe(draft.id);
+  });
+
   it("names the copy apart from what the drafts folder holds, the copy too", () => {
     const d = divergence([sides(FIRST, "a", "o", "t")], undefined, {}, [
       "First Draft.tir",

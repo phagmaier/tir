@@ -106,11 +106,15 @@ export function newTitlePage(): TitlePage {
 export interface DraftInfo {
   readonly name: string;
   readonly file: string;
+  /** Stable across path changes; absent in a version 1 project. */
+  readonly id?: string;
 }
 
 /** A project: one feature screenplay, its drafts and its active draft. */
 export interface ProjectInfo {
   readonly name: string;
+  /** Stable across folder renames; absent in a version 1 project. */
+  readonly id?: string;
   readonly drafts: readonly DraftInfo[];
   /** The `file` of the draft open for editing. */
   readonly activeDraft: string;
