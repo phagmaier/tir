@@ -6,7 +6,16 @@
  */
 import type { SaveState } from "./saving.ts";
 
-export type BackupState = "off" | "backedUp" | "pushing" | "offline" | "failing" | "paused";
+export type BackupState =
+  | "off"
+  | "backedUp"
+  | "pushing"
+  | "offline"
+  | "failing"
+  | "behind"
+  | "paused"
+  /** The page's own, never the Rust side's: it is bringing GitHub's changes in. */
+  | "updating";
 
 /** How backup stands (`backup::Status`). */
 export interface BackupStatus {
@@ -25,8 +34,14 @@ export interface BackupStatus {
   readonly problem: string | null;
   /** This destination last passed a privacy check. */
   readonly private: boolean;
-  /** While paused, the drafts GitHub changed that this machine lacks, as `folder/drafts/file`. */
+  /** While behind or paused, the drafts GitHub changed that this machine lacks, as `folder/drafts/file`. */
   readonly incoming: readonly string[];
+  /** Of `incoming`, the drafts GitHub deleted. */
+  readonly deleted: readonly string[];
+  /** While paused, why Tir won’t bring GitHub’s changes in; null when this machine has commits of its own too. */
+  readonly refused: string | null;
+  /** Counts the statuses published: a lower one reached the page late. */
+  readonly version: number;
 }
 
 export const NOT_CONNECTED: BackupStatus = {
@@ -39,7 +54,26 @@ export const NOT_CONNECTED: BackupStatus = {
   problem: null,
   private: false,
   incoming: [],
+  deleted: [],
+  refused: null,
+  version: 0,
 };
+
+/** What a path holds in two commits (`git::Change`): its blob in each, null where absent. */
+export interface Change {
+  readonly path: string;
+  readonly before: string | null;
+  readonly after: string | null;
+}
+
+/** What came of bringing GitHub’s changes in (`sync::BroughtIn`). */
+export type BroughtIn =
+  | { readonly result: "upToDate" }
+  | { readonly result: "updated"; readonly changes: readonly Change[] }
+  | { readonly result: "held" }
+  | { readonly result: "diverged" }
+  | { readonly result: "refused"; readonly reason: string }
+  | { readonly result: "failed"; readonly reason: string };
 
 /** What came of connecting a repository (`backup::Checked`). */
 export type Checked =
@@ -148,6 +182,20 @@ function backupHalf(
       return shown("cloudoff", "Not backed up", false, "No GitHub repository is connected yet.");
     case "pushing":
       return shown("spin", "Backing up…", false, "Backing up to GitHub.");
+    case "updating":
+      return shown(
+        "spin",
+        "Updating from GitHub…",
+        false,
+        "Bringing in changes from your other computer.",
+      );
+    case "behind":
+      return shown(
+        "cloudoff",
+        "Update waiting",
+        false,
+        "GitHub has changes from your other computer. Tir brings them in when nothing here is at risk.",
+      );
     case "offline":
       if (backup.waiting === 0)
         return shown("cloudoff", "Offline", false, "Tir can’t reach GitHub and will try again.");
@@ -169,7 +217,9 @@ function backupHalf(
         "alert",
         "Backup paused",
         true,
-        "Backup paused: GitHub has changes this machine does not, so Tir merged nothing.",
+        backup.refused
+          ? `Backup paused: ${backup.refused}`
+          : "Backup paused: GitHub has changes this machine does not, so Tir merged nothing.",
       );
     case "backedUp": {
       const when = backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`;
@@ -253,6 +303,12 @@ function backupPanel(
         ["connect"],
       );
     case "paused":
+      // A manual pull would bring in what Tir refused: no command for it.
+      if (backup.refused) {
+        return view("warn", "alert", "Backup paused", backup.refused, ["resume", "change"], {
+          note: backup.reason ? [`Last check: ${backup.reason}`] : null,
+        });
+      }
       return view(
         "warn",
         "alert",
@@ -294,6 +350,24 @@ function backupPanel(
       return view("", "spin", "Backing up…", "Sending your changes to GitHub.", backUp, {
         busy: true,
       });
+    case "updating":
+      return view(
+        "",
+        "spin",
+        "Updating from GitHub…",
+        "Bringing in changes from your other computer.",
+        backUp,
+        { busy: true },
+      );
+    case "behind":
+      return view(
+        "",
+        "cloudoff",
+        "Update waiting",
+        "GitHub has changes from your other computer. Tir brings them in by itself as soon as nothing on screen is at risk.",
+        backUp,
+        { note: backup.reason ? [`Last try: ${backup.reason}`] : null },
+      );
     case "backedUp":
       if (saved === "saving") {
         return view(
@@ -317,7 +391,7 @@ function backupPanel(
         "ok",
         "cloudok",
         "Backed up",
-        `Pushed to GitHub${backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`}. Tir backs up again after a few quiet minutes, and when you close it.`,
+        `Pushed to GitHub${backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`}. This machine has everything your other computer has backed up. Tir backs up again after a few quiet minutes, and when you close it.`,
         backUp,
       );
   }
@@ -386,23 +460,22 @@ export function deletionNote(coverage: Coverage): string {
   }
 }
 
+/** The toast once changes from the other computer are in. */
+export const UPDATED = "Updated with changes from your other computer.";
+
 /**
- * The warning when backup has paused because GitHub has changes to the
- * draft on screen, `file` of the project `folder`, named `name`, that this
- * machine lacks; null when it has none. Editing it here would need a merge
- * when the work is brought in.
+ * The banner over the draft on screen, `name`, when the other computer
+ * changed it while the writer is working in it here. Its button is Load.
  */
-export function newerOnGitHub(
-  backup: BackupStatus,
-  folder: string,
-  file: string,
-  name: string,
-): { readonly title: string; readonly message: string } | null {
-  if (backup.state !== "paused" || !backup.incoming.includes(`${folder}/drafts/${file}`)) {
-    return null;
-  }
-  return {
-    title: `GitHub has a newer “${name}”`,
-    message: `GitHub has changes to “${name}” that this machine doesn’t have, perhaps from your other computer. If you edit it here, the two versions will have to be merged later. To bring the changes in, close Tir, run the command shown in the backup panel, then open Tir again.`,
-  };
+export function changedElsewhere(name: string): string {
+  return `“${name}” was changed on your other computer. Load it to continue from there.`;
 }
+
+/** The toast when the draft on screen, or its whole project, went on the other computer. */
+export function deletedElsewhere(name: string): string {
+  return `“${name}” was deleted on your other computer.`;
+}
+
+/** The toast when Load can’t bring the other computer’s work in. */
+export const BOTH_CHANGED =
+  "This computer has changes of its own too, so Tir didn’t load the other computer’s. Backup is paused.";

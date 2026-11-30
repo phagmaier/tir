@@ -305,6 +305,8 @@ impl fmt::Display for Error {
     }
 }
 
+impl std::error::Error for Error {}
+
 /// What the library is to git.
 #[derive(Debug, PartialEq)]
 pub enum Repository {
@@ -1033,6 +1035,170 @@ impl Git {
         Ok(drafts)
     }
 
+    /// The drafts among `incoming` that GitHub deleted, in name order.
+    pub fn gone(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
+        let tracking = tracking(branch);
+        if self.commit_id(root, &tracking)?.is_none() || self.commit_id(root, "HEAD")?.is_none() {
+            return Ok(Vec::new());
+        }
+        let deleted = self.run(
+            root,
+            &[
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "--no-ext-diff",
+                "--diff-filter=D",
+                "-z",
+                &format!("HEAD...{tracking}"),
+                "--",
+            ],
+        )?;
+        let mut drafts: Vec<String> = paths(&deleted)
+            .filter_map(|path| std::str::from_utf8(path).ok())
+            .filter(|path| crate::library::is_backup_path(path) && path.ends_with(".tir"))
+            .map(str::to_owned)
+            .collect();
+        drafts.sort();
+        Ok(drafts)
+    }
+
+    /// The commit Tir last heard GitHub's `branch` at, if it has heard one.
+    pub fn heard(&self, root: &Path, branch: &str) -> Result<Option<String>, Error> {
+        self.commit_id(root, &tracking(branch))
+    }
+
+    /// The commit HEAD names, if there is one yet.
+    pub fn head(&self, root: &Path) -> Result<Option<String>, Error> {
+        self.commit_id(root, "HEAD")
+    }
+
+    /// The newest commit both `a` and `b` descend from, if they share one.
+    pub fn merge_base(&self, root: &Path, a: &str, b: &str) -> Result<Option<String>, Error> {
+        match self.text(root, &["merge-base", "--", a, b]) {
+            Ok(id) => Ok(Some(id)),
+            Err(Error::Failed { code: Some(1), .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Every path whose content differs between the commits `from` and `to`,
+    /// in path order, with its blob in each; with no `from`, every file `to`
+    /// holds. Bytes are compared, never guessed renames. Refuses an entry
+    /// `to` holds that is not a plain file, such as a link or a submodule.
+    pub fn changes(&self, root: &Path, from: Option<&str>, to: &str) -> Result<Vec<Change>, Error> {
+        let listed = match from {
+            Some(from) => self.run(
+                root,
+                &[
+                    "diff-tree",
+                    "-r",
+                    "-z",
+                    "--raw",
+                    "--no-renames",
+                    "--no-abbrev",
+                    from,
+                    to,
+                    "--",
+                ],
+            )?,
+            None => self.run(root, &["ls-tree", "-r", "-z", "--full-tree", to])?,
+        };
+        let incomplete = || Error::Io("Git returned an incomplete list of changes.".into());
+        let mut records = paths(&listed);
+        let mut changes = Vec::new();
+        while let Some(record) = records.next() {
+            // `:OLD NEW OLD-ID NEW-ID STATUS` then the path, or for a tree
+            // listing `MODE TYPE ID\tPATH` in one field.
+            let (fields, path) = match from {
+                Some(_) => (record, records.next().ok_or_else(incomplete)?),
+                None => {
+                    let tab = record
+                        .iter()
+                        .position(|&byte| byte == b'\t')
+                        .ok_or_else(incomplete)?;
+                    (&record[..tab], &record[tab + 1..])
+                }
+            };
+            let path = std::str::from_utf8(path)
+                .map_err(|_| not_a_library_file(&String::from_utf8_lossy(path)))?;
+            let fields: Vec<&[u8]> = fields
+                .strip_prefix(b":")
+                .unwrap_or(fields)
+                .split(|&byte| byte == b' ')
+                .collect();
+            let side = |mode: &[u8], id: &[u8]| -> Result<Option<String>, Error> {
+                if mode.iter().all(|&byte| byte == b'0') {
+                    return Ok(None);
+                }
+                // Tir writes no executable file: one would differ from
+                // GitHub's at the next commit.
+                if mode != b"100644" {
+                    return Err(Error::Refused(format!(
+                        "“{path}” on GitHub is not a plain file, so Tir brought nothing in."
+                    )));
+                }
+                Ok(Some(String::from_utf8_lossy(id).into_owned()))
+            };
+            let (before, after) = match (from, fields.as_slice()) {
+                (Some(_), [old_mode, new_mode, old_id, new_id, _status]) => {
+                    // Only what `to` holds must be a plain file: what this
+                    // library held is Tir's own.
+                    let before = if old_mode.iter().all(|&byte| byte == b'0') {
+                        None
+                    } else {
+                        Some(String::from_utf8_lossy(old_id).into_owned())
+                    };
+                    (before, side(new_mode, new_id)?)
+                }
+                (None, [mode, _kind, id]) => (None, side(mode, id)?),
+                _ => return Err(incomplete()),
+            };
+            changes.push(Change {
+                path: path.to_owned(),
+                before,
+                after,
+            });
+        }
+        Ok(changes)
+    }
+
+    /// The bytes of the blob `id`, as stored: no filter or conversion.
+    pub fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(Error::Io(format!("“{id}” is not a blob")));
+        }
+        self.run(root, &["cat-file", "blob", id])
+    }
+
+    /// Moves `branch` from the commit `from` (none yet, if `None`) to `to`,
+    /// and makes the index match it, leaving the work tree alone: the
+    /// caller has written it. Refused if the branch is no longer at `from`.
+    pub fn move_branch(
+        &self,
+        root: &Path,
+        branch: &str,
+        from: Option<&str>,
+        to: &str,
+    ) -> Result<(), Error> {
+        let reference = format!("refs/heads/{branch}");
+        self.run(
+            root,
+            &[
+                "update-ref",
+                "-m",
+                "Tir: brought in changes from GitHub",
+                &reference,
+                to,
+                from.unwrap_or(""),
+            ],
+        )?;
+        // The index from HEAD's tree, with each file's state refreshed from
+        // the work tree, so the next status need not read every file again.
+        self.run(root, &["reset", "-q", "--mixed", "--no-recurse-submodules"])
+            .map(drop)
+    }
+
     /// The drafts GitHub's `branch`, as Tir last heard it, lacks though a
     /// project record in it names them: GitHub can take a push whose
     /// snapshot leaves a draft out, as when the library's `.gitignore`
@@ -1430,6 +1596,16 @@ pub enum Coverage {
     Older,
     /// Tir could not check.
     Unknown,
+}
+
+/// What a path holds in two commits: its blob in each, `None` where the
+/// path is absent, so an added path has no `before` and a deleted one no
+/// `after`.
+#[derive(serde::Serialize, Debug, PartialEq, Clone)]
+pub struct Change {
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
 }
 
 /// A draft a project record names that a snapshot lacks.

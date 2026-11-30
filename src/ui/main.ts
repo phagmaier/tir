@@ -1,11 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { readDraft } from "../core/draft-file.ts";
 import {
   type BackupStatus,
+  type BroughtIn,
   type Checked,
   type Coverage,
   NOT_CONNECTED,
-  newerOnGitHub,
+  UPDATED,
 } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { Desk } from "./desk.ts";
@@ -58,6 +60,8 @@ import { sceneSidebar } from "./sidebar.ts";
 import { workerChecker } from "./spell-checker.ts";
 import { spellCheck } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
+import { Sync } from "./sync.ts";
+import { SyncBanner } from "./sync-banner.ts";
 import { TitlePageView } from "./title-page.ts";
 import { elementToolbar, formatToolbar } from "./toolbar.ts";
 import { fitTopBar } from "./top-bar.ts";
@@ -74,12 +78,32 @@ async function createInLibrary(...args: Parameters<typeof createProject>) {
   return project;
 }
 
+/** How long launch waits for GitHub before opening the last draft anyway. */
+const LAUNCH_WAIT_MS = 3000;
+
+/**
+ * At launch, what the other computer backed up comes in before the last
+ * draft opens, when GitHub answers quickly and is simply ahead; a slow or
+ * offline GitHub holds nothing up, and sync brings it in later (`sync.ts`).
+ */
+async function bringInAtLaunch(): Promise<BroughtIn | null> {
+  try {
+    const status = await invoke<BackupStatus>("backup_at_launch", { within: LAUNCH_WAIT_MS });
+    if (status.state !== "behind") return null;
+    return await invoke<BroughtIn>("bring_in", { keep: null, mayDelete: true });
+  } catch (error) {
+    console.error("Tir could not bring in changes at launch:", error);
+    return null;
+  }
+}
+
 // The settings come first, so the script opens at the zoom it was left at
 // and Tir knows the project it showed last.
 const settings = await loadSettings();
 // Only the development build can open the editor harness's test scripts.
 // A static import would put the fixtures' eager initialization in the release bundle.
 const fixture = import.meta.env.DEV ? new URLSearchParams(location.search).get("fixture") : null;
+const broughtAtLaunch = fixture ? null : await bringInAtLaunch();
 const { opening, problem } = fixture
   ? {
       opening: unplaced((await import("./dev-fixtures.ts")).devScript(fixture)),
@@ -177,9 +201,13 @@ const titlePage = new TitlePageView(
 // After the page position and formatting count, at the status bar's right
 // end: the indicator opens the backup panel.
 let backup: BackupStatus = NOT_CONNECTED;
+/** Whether Tir is bringing in changes from the other computer, which the indicator says. */
+let updating = false;
+/** Backup's status as the window shows it, while Tir brings changes in too. */
+const shownBackup = (): BackupStatus => (updating ? { ...backup, state: "updating" } : backup);
 const topbar = byId("topbar");
 const backupPanel = new BackupPanel(byId("statusbar"), {
-  status: () => backup,
+  status: shownBackup,
   saved: () => lastSaved,
   place: libraryPlace,
   backUpNow: () => backUpSaved("back_up_now"),
@@ -201,32 +229,20 @@ showSaved = (state, problem, immediate) => {
   indicator.saved(state, problem, immediate);
   backupPanel.update();
 };
-// Once backup has published, its first answer may be older than that.
-let published = false;
-const heardBackup = (status: BackupStatus) => {
-  backup = status;
+/** Shows backup's status, or Tir bringing changes in, wherever it shows. */
+const showBackup = () => {
+  const status = shownBackup();
   indicator.backup(status);
   screen?.backup(status);
   backupPanel.update();
-  warnOfNewer();
 };
-/** Each draft warned of as newer on GitHub, once a session. */
-const warnedNewer = new Set<string>();
-/**
- * Warns, once for each draft, when backup has paused for changes GitHub has
- * to the draft on screen, so the writer can bring them in before editing.
- */
-function warnOfNewer(): void {
-  const place = saver.where;
-  if (!place || closing) return;
-  const { folder, info } = place.project;
-  const name = info.drafts.find(({ file }) => file === place.file)?.name ?? place.file;
-  const warning = newerOnGitHub(backup, folder, place.file, name);
-  const key = `${folder}/${place.file}`;
-  if (!warning || warnedNewer.has(key)) return;
-  warnedNewer.add(key);
-  void tell(warning.title, warning.message);
-}
+const heardBackup = (status: BackupStatus) => {
+  // An answer can reach the page after a newer status.
+  if (status.version < backup.version) return;
+  backup = status;
+  showBackup();
+  void sync?.heard(status);
+};
 /**
  * Saves the script on screen, then asks backup to `command`; how backup
  * stands then. A failed save is told each time, as Ctrl+S tells it, since
@@ -254,6 +270,11 @@ async function backupOf(folder: string, file?: string): Promise<Coverage> {
   return saved === lastSaved ? coverage : "unknown";
 }
 const settingsFile = settingsSaver();
+// Over the script, below the top bar: the other computer changed the draft
+// on screen while the writer is working in it here.
+const banner = new SyncBanner(() => void sync?.load());
+banner.onHidden = () => focusScript();
+let sync: Sync | undefined;
 /** Gives focus back to the title page when it shows, else to the script, where it scrolled. */
 function focusScript(): void {
   if (titlePage.focus()) return;
@@ -277,6 +298,7 @@ desk = new Desk(
     pages: byId("pages"),
     canvas: byId("canvas"),
     toast: byId("toast"),
+    banner: banner.element,
   },
   focusScript,
   () => backupPanel.dismissForFocusMode(),
@@ -318,8 +340,18 @@ const draftSide = {
 };
 let draftAction: Promise<void> | null = null;
 let closing = false;
+/** Changes from the other computer may replace the draft on screen: it takes no edits meanwhile. */
+let holding = false;
+/** Tir is bringing in changes from the other computer: no draft action starts. */
+let syncing = false;
+/** The script and title page take edits unless Tir is closing or replacing them. */
+function setEditable(): void {
+  const on = !closing && !holding;
+  editor.view.setProps({ editable: () => on });
+  titlePage.setEditable(on);
+}
 function runDraftAction(action: DraftAction): void {
-  if (draftAction || closing || screen?.shown) return;
+  if (draftAction || closing || screen?.shown || syncing) return;
   for (const part of writingWindow) part.inert = true;
   draftAction = changeDraft(saver, draftSide, action)
     .catch((error: unknown) => {
@@ -329,6 +361,8 @@ function runDraftAction(action: DraftAction): void {
     .then((result) => {
       for (const part of writingWindow) part.inert = false;
       draftAction = null;
+      // What waited for the action may come in now.
+      queueMicrotask(() => void sync?.changed());
       if (result && "opening" in result) {
         showOpening(result.opening);
         if (result.warning) void tell("Delete draft", result.warning);
@@ -358,18 +392,53 @@ function showDraft(place: Place | null): void {
 }
 
 /** Shows what `opening` holds, as the editor now does. */
+/**
+ * Shows `next` in place of the draft on screen, as changes from the other
+ * computer replace it, leaving the Projects screen over it if it shows.
+ */
+function replaceOpening(next: Opening): void {
+  if (!screen?.shown) {
+    showOpening(next);
+    return;
+  }
+  editor.open(next.script.elements);
+  shown(next);
+  scriptOpen = true;
+  screen.focus();
+}
+
 const shown = ({ script, place, name }: Opening) => {
   saver.show(place, script.titlePage, editor.view.state.doc, script);
   titlePage.load(script.titlePage);
   title.textContent = name;
   showDraft(place);
   if (place) desk?.set({ project: place.project.folder });
-  warnOfNewer();
+  // Another draft on screen may let what waited come in, or keep it waiting.
+  void sync?.changed();
 };
 /** Whether a script is open in the writing window, for the Projects screen to go back to. */
 let scriptOpen = opening !== null;
 if (opening) shown(opening);
 else saver.show(null, emptyScript().titlePage, editor.view.state.doc);
+
+/** No script is open: the editor holds an empty one, unseen behind the Projects screen. */
+function closeScript(): void {
+  const empty = emptyScript();
+  editor.open(empty.elements);
+  saver.show(null, empty.titlePage, editor.view.state.doc);
+  title.textContent = "";
+  showDraft(null);
+  desk?.set({ project: null });
+  scriptOpen = false;
+}
+
+/** The draft on screen is now at `place`, as after its project was renamed. */
+function follow(place: Place): void {
+  saver.move(place);
+  title.textContent = place.project.info.name;
+  showDraft(place);
+  desk?.set({ project: place.project.folder });
+}
 
 function showOpening(next: Opening): void {
   // The writing window shows first, so the script opens at its top
@@ -403,15 +472,7 @@ const projects = new Projects(
       showDraft(place);
       desk?.set({ project: place.project.folder });
     },
-    closed() {
-      const empty = emptyScript();
-      editor.open(empty.elements);
-      saver.show(null, empty.titlePage, editor.view.state.doc);
-      title.textContent = "";
-      showDraft(null);
-      desk?.set({ project: null });
-      scriptOpen = false;
-    },
+    closed: closeScript,
   },
   projectShown,
 );
@@ -441,7 +502,115 @@ const showProjects = () => {
 };
 title.addEventListener("click", showProjects);
 
+sync = new Sync({
+  status: () => backup,
+  onScreen() {
+    const place = saver.where;
+    if (!place) return null;
+    const { folder, info } = place.project;
+    return {
+      folder,
+      file: place.file,
+      name: info.drafts.find(({ file }) => file === place.file)?.name ?? place.file,
+      project: info.name,
+      inView: !screen?.shown,
+    };
+  },
+  unsaved: () => saver.unsaved,
+  edits: () => saver.edits,
+  busy: () => !!draftAction || closing || dialogOpen(),
+  focused: () => document.hasFocus(),
+  settle: () => saver.settle(true),
+  async bringIn(keep, mayDelete) {
+    const brought = await invoke<BroughtIn>("bring_in", { keep, mayDelete });
+    // How backup stands now, which its event may bring only after a status
+    // from before: sync must not take GitHub for ahead still.
+    heardBackup(await invoke<BackupStatus>("backup_status"));
+    return brought;
+  },
+  exclusive: (task) => projects.exclusive(task),
+  syncing(on) {
+    updating = on;
+    syncing = on;
+    banner.waiting = on;
+    showBackup();
+  },
+  hold(on) {
+    holding = on;
+    setEditable();
+    // A script that takes no edits takes no focus either, nor does a
+    // waiting Load: once it may, focus goes back to the script.
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (!on && lost && !screen?.shown && !dialogOpen()) focusScript();
+  },
+  async arrived(changes, fate) {
+    screen?.relist();
+    const place = saver.where;
+    if (!place || !fate) return;
+    const { folder } = place.project;
+    const listed = async (folder: string) =>
+      (await listLibrary()).projects.find((project) => project.folder === folder);
+    switch (fate.kind) {
+      case "same": {
+        if (!changes.some(({ path }) => path === `${folder}/project.json`)) return;
+        const project = await listed(folder);
+        if (project?.info.drafts.some(({ file }) => file === place.file)) {
+          follow({ project, file: place.file });
+        }
+        return;
+      }
+      case "changed": {
+        const project = await listed(folder);
+        const read = project ? readDraft(await readDraftText(project, place.file)) : null;
+        if (project && read?.ok) {
+          replaceOpening({
+            script: read.script,
+            place: { project, file: place.file },
+            name: project.info.name,
+          });
+          return;
+        }
+        if (read && !read.ok) void tell(`Tir could not open “${project?.info.name}”`, read.error);
+        closeScript();
+        showProjects();
+        return;
+      }
+      case "moved": {
+        const project = await listed(fate.folder);
+        if (project?.info.drafts.some(({ file }) => file === fate.file)) {
+          // The bytes on screen, now there: caret, scroll and undo stay.
+          await readDraftText(project, fate.file);
+          follow({ project, file: fate.file });
+          return;
+        }
+        closeScript();
+        showProjects();
+        return;
+      }
+      case "deleted":
+        closeScript();
+        showProjects();
+        return;
+    }
+  },
+  banner: (text) => banner.show(text),
+  toast: (text) => desk?.toast(text),
+});
+// The window's return brings in what came meanwhile, as long as GitHub was
+// asked a moment ago or is asked now.
+addEventListener("focus", () => {
+  void invoke("glance_at_github").catch(console.error);
+  sync?.focused();
+});
+addEventListener("blur", () => sync?.blurred());
+// Launch is a moment nobody is in the draft yet: what GitHub's first answer
+// brings, if it comes after the draft opened, may still replace it.
+sync.launched();
+
 if (problem) void tell(problem.title, problem.message);
+if (broughtAtLaunch?.result === "updated" && broughtAtLaunch.changes.length > 0) {
+  desk.toast(UPDATED);
+}
 // The writer can type at once, from the script's start; ProseMirror's
 // focus leaves the scroll where it is.
 if (opening) editor.view.focus();
@@ -475,19 +644,13 @@ const close = closer(
       draftMenu?.dismiss();
       backupPanel.close(false);
     }
-    editor.view.setProps({ editable: () => on });
-    titlePage.setEditable(on);
+    setEditable();
     screen?.setEditable(on);
   },
   projectShown,
 );
-await listen<BackupStatus>("tir://backup", ({ payload }) => {
-  published = true;
-  heardBackup(payload);
-});
-void invoke<BackupStatus>("backup_status").then((status) => {
-  if (!published) heardBackup(status);
-}, console.error);
+await listen<BackupStatus>("tir://backup", ({ payload }) => heardBackup(payload));
+void invoke<BackupStatus>("backup_status").then(heardBackup, console.error);
 await listen("tir://close", () => {
   // A draft action can change the saver target; close settles that target,
   // even when showing the action's result failed.

@@ -3,8 +3,9 @@
  * sit in the status bar; the sidebar toggle, Find, focus mode and shortcuts
  * are in the top bar. A settings change shows at once and is saved.
  * Also the keyboard's way round the window: F6 and Shift+F6 go between the
- * script, the top bar, the sidebar and the status bar, and Esc on a control
- * in any of the bars goes back to the script.
+ * script, the top bar, the banner over the script while it shows, the
+ * sidebar and the status bar, and Esc on a control in any of them goes
+ * back to the script.
  *
  * The keys are the window's, not the editor's, so they are caught on the
  * way down to the element with focus, before the editor sees them: the
@@ -77,8 +78,10 @@ export interface DeskParts {
   readonly barRight: HTMLElement;
   /** The script's place in the document, which the bars' space moves. */
   readonly pages: HTMLElement;
-  /** What holds the script and the title page, F6's third region. */
+  /** What holds the script and the title page, F6's first region. */
   readonly canvas: HTMLElement;
+  /** The banner over the script, a region of its own while it shows (`sync-banner.ts`). */
+  readonly banner: HTMLElement;
   readonly toast: HTMLElement;
 }
 
@@ -171,7 +174,7 @@ export class Desk {
     this.editor = editor;
     this.save = save;
     this.parts = parts;
-    this.bars = [parts.topbar, parts.sidebar, parts.statusBar];
+    this.bars = [parts.topbar, parts.banner, parts.sidebar, parts.statusBar];
     this.focusScript = focusScript;
     this.onEnterFocus = onEnterFocus;
     this.shown = settings;
@@ -259,9 +262,9 @@ export class Desk {
   }
 
   /**
-   * Moves focus `by` one round the script, the top bar, the sidebar and the
-   * status bar, passing a bar that shows nothing to reach, such as a
-   * collapsed sidebar.
+   * Moves focus `by` one round the script, the top bar, the banner, the
+   * sidebar and the status bar, passing a bar that shows nothing to reach,
+   * such as a collapsed sidebar or a hidden banner.
    * In the sidebar it lands on the current scene, otherwise on the bar's
    * first control. False, doing nothing, when focus is elsewhere: in a
    * dialog, a panel or the Projects screen.

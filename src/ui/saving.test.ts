@@ -165,6 +165,36 @@ const harbour: Script = {
   ],
 };
 
+describe("what sync asks of the saver", () => {
+  it("has unsaved edits from the first change until a save takes them, and counts each", async () => {
+    const { side, saver, typed } = editing(harbour);
+    expect(saver.unsaved).toBe(false);
+    expect(saver.edits).toBe(0);
+    typed("x");
+    typed("y");
+    expect(saver.unsaved).toBe(true);
+    expect(saver.edits).toBe(2);
+    await pass(SAVE_DELAY_MS);
+    expect(saver.unsaved).toBe(false);
+    // A save that failed may have left the draft other than what is on screen.
+    side.fail = "No space left on device";
+    typed("z");
+    await pass(SAVE_DELAY_MS);
+    expect(saver.unsaved).toBe(true);
+    expect(saver.edits).toBe(3);
+  });
+
+  it("has none while it only checks a just-opened draft's Fountain copy", async () => {
+    const side = new DiskSide();
+    const release = gate(side);
+    const saver = new Saver(side, new Heard());
+    saver.show(salt, harbour.titlePage, scriptState(harbour.elements).doc, harbour);
+    expect(saver.unsaved).toBe(false);
+    release();
+    await pass(0);
+  });
+});
+
 describe("saving after a pause", () => {
   it("saves a moment after typing pauses, not while typing goes on", async () => {
     const { side, heard, typed, script } = editing(harbour);

@@ -12,6 +12,7 @@ mod github;
 mod instance;
 mod library;
 mod settings;
+mod sync;
 
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};
@@ -123,6 +124,37 @@ async fn back_up_now(app: AppHandle) -> Result<Option<backup::Status>, String> {
 #[tauri::command]
 async fn resume_backup(app: AppHandle) -> Result<Option<backup::Status>, String> {
     blocking(app, backup::Backup::resume).await
+}
+
+/// How backup stands once its first check with GitHub since launch has
+/// finished, waiting at most `within` milliseconds: the page brings in what
+/// GitHub has before it opens the last draft.
+#[tauri::command]
+async fn backup_at_launch(app: AppHandle, within: u64) -> Result<backup::Status, String> {
+    let within = std::time::Duration::from_millis(within.min(10_000));
+    blocking(app, move |backup| backup.launched(within)).await
+}
+
+/// The window has regained focus: Tir asks GitHub, unless it did a moment ago.
+#[tauri::command]
+fn glance_at_github(backup: State<'_, backup::Backup>) {
+    backup.glance();
+}
+
+/// Brings in what GitHub has, when it is simply ahead and nothing here is
+/// at risk (`sync.rs`); `keep` is the draft on screen, as
+/// `folder/drafts/file.tir`, when it may not change, though it may go when
+/// GitHub deleted it and `may_delete` says so.
+#[tauri::command]
+async fn bring_in(
+    app: AppHandle,
+    keep: Option<String>,
+    may_delete: bool,
+) -> Result<sync::BroughtIn, String> {
+    blocking(app, move |backup| {
+        backup.bring_in(keep.as_deref(), may_delete)
+    })
+    .await
 }
 
 /// Connects the repository at `address`, once it is checked; what came of it.
@@ -264,6 +296,9 @@ pub fn run() {
             resume_backup,
             connect_repository,
             backup_of,
+            backup_at_launch,
+            glance_at_github,
+            bring_in,
             dialogs::open_script,
             dialogs::export_fountain,
             dialogs::export_fdx,

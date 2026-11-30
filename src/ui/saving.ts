@@ -106,6 +106,8 @@ export class Saver {
   private running: Promise<boolean> | null = null;
   /** Whether a save the timer started waits for the one under way. */
   private queued = false;
+  /** Counts the writer's changes to the script on screen, so a caller can tell whether any came since. */
+  private changes = 0;
 
   /** Call `show` first: the editor is made with the saver's plugin, before there is a document. */
   constructor(side: SaveSide, listener: SaveListener) {
@@ -126,6 +128,19 @@ export class Saver {
   /** Why the last save failed, while it is the last. */
   get failure(): string | null {
     return this.problem;
+  }
+
+  /** How many changes the writer has made to the scripts shown: unchanged while nobody types. */
+  get edits(): number {
+    return this.changes;
+  }
+
+  /**
+   * Whether the script on screen holds anything its draft does not, or might
+   * not after a failed save. Checking a just-opened draft's copy is no edit.
+   */
+  get unsaved(): boolean {
+    return this.problem !== null || !this.matchesSavedSnapshot();
   }
 
   /**
@@ -167,12 +182,14 @@ export class Saver {
   /** The editor's document is now `doc`: it is saved once typing pauses. */
   changed(doc: Node): void {
     this.doc = doc;
+    this.changes++;
     this.schedule();
   }
 
   /** The form has changed the title page of the draft on screen. */
   editTitlePage(titlePage: TitlePage): void {
     this.titlePage = titlePage;
+    this.changes++;
     this.schedule();
   }
 

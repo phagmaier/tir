@@ -267,6 +267,14 @@ export class ProjectsScreen {
   }
 
   /**
+   * The library changed beneath the screen, as when changes from the other
+   * computer come in: list it afresh, unless an action under way will.
+   */
+  relist(): void {
+    if (this.shownNow && !this.busy) void this.refresh(false);
+  }
+
+  /**
    * While Tir closes the screen takes no action, so none starts after
    * closing waited for the last; it works again if the writer keeps Tir open.
    */

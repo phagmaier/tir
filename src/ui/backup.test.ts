@@ -6,7 +6,6 @@ import {
   deletionNote,
   indicator,
   NOT_CONNECTED,
-  newerOnGitHub,
   panel,
   repository,
 } from "./backup.ts";
@@ -127,7 +126,7 @@ describe("the backup panel", () => {
     expect(panel(backedUp, "saved", null, "~/Screenplays", NOW)).toMatchObject({
       tone: "ok",
       heading: "Backed up",
-      text: "Pushed to GitHub 3 minutes ago. Tir backs up again after a few quiet minutes, and when you close it.",
+      text: "Pushed to GitHub 3 minutes ago. This machine has everything your other computer has backed up. Tir backs up again after a few quiet minutes, and when you close it.",
       actions: ["backUpNow", "change"],
       busy: false,
     });
@@ -261,26 +260,57 @@ describe("the warning before deleting", () => {
   });
 });
 
-describe("the warning of a newer draft on GitHub", () => {
-  const paused: BackupStatus = {
-    ...backedUp,
-    state: "paused",
-    incoming: ["Salt Line/drafts/First Draft.tir", "Tide Line/drafts/Rewrite.tir"],
-  };
-
-  it("names the draft on screen when a pull would bring in its changes", () => {
-    const warning = newerOnGitHub(paused, "Salt Line", "First Draft.tir", "First Draft");
-    expect(warning?.title).toBe("GitHub has a newer “First Draft”");
-    expect(warning?.message).toContain(
-      "If you edit it here, the two versions will have to be merged later.",
-    );
+describe("syncing with the other computer", () => {
+  it("says GitHub is ahead, and that Tir is bringing its changes in", () => {
+    const behind: BackupStatus = {
+      ...backedUp,
+      state: "behind",
+      incoming: ["Salt Line/drafts/x.tir"],
+    };
+    expect(indicator(behind, "saved", null, NOW)).toEqual({
+      icon: "cloudoff",
+      label: "Update waiting",
+      warn: false,
+      title:
+        "Saved on this machine. GitHub has changes from your other computer. Tir brings them in when nothing here is at risk.",
+    });
+    expect(panel(behind, "saved", null, "~", NOW)).toMatchObject({
+      heading: "Update waiting",
+      note: null,
+      actions: ["backUpNow", "change"],
+    });
+    const updating: BackupStatus = { ...behind, state: "updating" };
+    expect(indicator(updating, "saved", null, NOW)).toMatchObject({
+      icon: "spin",
+      label: "Updating from GitHub…",
+      warn: false,
+    });
+    expect(panel(updating, "saved", null, "~", NOW)).toMatchObject({
+      icon: "spin",
+      heading: "Updating from GitHub…",
+      text: "Bringing in changes from your other computer.",
+      busy: true,
+    });
   });
 
-  it("stays quiet for another draft, or once nothing waits to come in", () => {
-    expect(newerOnGitHub(paused, "Salt Line", "Rewrite.tir", "Rewrite")).toBeNull();
-    // The same file name in another project is another draft.
-    expect(newerOnGitHub(paused, "Tide Line", "First Draft.tir", "First Draft")).toBeNull();
-    const resumed: BackupStatus = { ...paused, state: "backedUp" };
-    expect(newerOnGitHub(resumed, "Salt Line", "First Draft.tir", "First Draft")).toBeNull();
+  it("gives the reason Tir refused GitHub’s changes, with no command to bring them in by hand", () => {
+    const refused =
+      "Your other computer saved this library with a newer Tir. Update Tir on this computer to keep syncing.";
+    const paused: BackupStatus = { ...backedUp, state: "paused", refused };
+    expect(indicator(paused, "saved", null, NOW)).toMatchObject({
+      label: "Backup paused",
+      warn: true,
+      title: `Saved on this machine. Backup paused: ${refused}`,
+    });
+    expect(panel(paused, "saved", null, "~", NOW)).toMatchObject({
+      tone: "warn",
+      heading: "Backup paused",
+      text: refused,
+      note: null,
+      actions: ["resume", "change"],
+    });
+    expect(panel({ ...paused, reason: "Offline." }, "saved", null, "~", NOW).note).toEqual([
+      "Last check: Offline.",
+    ]);
   });
 });

@@ -343,6 +343,17 @@ export class Projects {
     });
   }
 
+  /**
+   * Runs `task` once every action asked for before it has finished, and
+   * before any asked for after: bringing in changes from the other
+   * computer goes between the screen's actions, never under one.
+   */
+  exclusive<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.last.then(task);
+    this.last = next.catch(() => {});
+    return next;
+  }
+
   /** Resolves once every action asked for has finished, so closing waits for them. */
   idle(): Promise<void> {
     return this.last.then(() => {});

@@ -1456,6 +1456,108 @@ pub fn add_word(root: &Path, word: &str) -> io::Result<()> {
     )
 }
 
+/// One file of a sync's change (`sync.rs`): the library path `path` holds
+/// `was`, or nothing when `None`, and is to hold `bytes`, or go when `None`.
+pub struct Write {
+    pub path: String,
+    pub was: Option<Vec<u8>>,
+    pub bytes: Option<Vec<u8>>,
+}
+
+/// Puts each of `writes` in place by the library's write rules
+/// (architecture, "Library on disk"): every new or changed file but the
+/// project files first, then the project files, then the removals, so a
+/// project file never names a draft that is not there yet, and a project
+/// left empty goes with its folder. Each file must still hold what it
+/// `was`, checked as it is replaced or removed, so nothing written since
+/// is lost: a file there that should not be, or one changed, stops the
+/// change part way, as the error says. Paths are checked as Tir's own
+/// (`is_backup_path`, or `.gitignore`) and reached through real folders.
+pub fn apply(root: &Path, writes: &[Write]) -> io::Result<()> {
+    for write in writes {
+        if write.path != ".gitignore" && !is_backup_path(&write.path) {
+            return Err(refused(format!("“{}” is not a Tir file.", write.path)));
+        }
+    }
+    let project = |write: &&Write| write.path.ends_with(&format!("/{PROJECT}"));
+    let (projects, files): (Vec<&Write>, Vec<&Write>) = writes
+        .iter()
+        .filter(|write| write.bytes.is_some())
+        .partition(project);
+    for write in files.into_iter().chain(projects) {
+        let file = place(root, &write.path)?;
+        let bytes = write.bytes.as_deref().unwrap_or_default();
+        match &write.was {
+            None => files::create_new(&file, bytes).map_err(|error| taken(&file, error))?,
+            Some(was) => files::replace_if(
+                regular_file(&file)?,
+                bytes,
+                |held| held == was.as_slice(),
+                || changed_on_disk(&write.path),
+            )?,
+        }
+    }
+    let (projects, files): (Vec<&Write>, Vec<&Write>) = writes
+        .iter()
+        .filter(|write| write.bytes.is_none())
+        .partition(project);
+    let mut emptied = Vec::new();
+    for write in files.into_iter().chain(projects) {
+        let Some(was) = &write.was else { continue };
+        let file = root.join(&write.path);
+        match fs::symlink_metadata(&file) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            _ => regular_file(&file)?,
+        };
+        if !remove_unchanged(&file, |held| held == was.as_slice())? {
+            return Err(changed_on_disk(&write.path));
+        }
+        if let Some(parent) = file.parent() {
+            files::sync_dir(parent)?;
+            emptied.push(parent.to_owned());
+        }
+    }
+    // A project whose files all went leaves its folders empty: they go
+    // too, or the Projects screen would list a folder with no project.
+    // Anything else in them, such as a writer's own file, keeps them.
+    emptied.sort();
+    emptied.dedup();
+    for dir in emptied.iter().rev() {
+        let mut dir = dir.as_path();
+        while dir != root && fs::remove_dir(dir).is_ok() {
+            let Some(parent) = dir.parent() else { break };
+            files::sync_dir(parent)?;
+            dir = parent;
+        }
+    }
+    Ok(())
+}
+
+/// The file at the library path `path`, its project's folder and `drafts`
+/// made if need be, each a real folder of the library's.
+fn place(root: &Path, path: &str) -> io::Result<PathBuf> {
+    let mut dir = root.to_owned();
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let name = parts.pop().unwrap_or_default();
+    for part in parts {
+        dir.push(entry(part)?);
+        match fs::create_dir(&dir) {
+            Ok(()) => files::sync_dir(dir.parent().unwrap_or(root))?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                real_dir(dir.clone())?;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(dir.join(name))
+}
+
+fn changed_on_disk(path: &str) -> io::Error {
+    io::Error::other(Changed(format!(
+        "“{path}” changed on disk while Tir was bringing in changes, so Tir stopped there."
+    )))
+}
+
 /// `name`, refused unless it is one entry of a folder and not hidden: never
 /// `..`, a path, or `.git`. The interface's names are such
 /// (`isSafeName` in `src/core/file-names.ts`).

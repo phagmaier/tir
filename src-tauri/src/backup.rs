@@ -3,9 +3,12 @@
 //! there as a commit once it has been quiet for a few minutes, and when Tir
 //! closes, then pushes them to the connected repository on GitHub. Offline
 //! is normal: commits wait, and Tir tries again by itself, waiting longer
-//! each time. When GitHub has commits this machine lacks, Tir pauses: it
-//! keeps recording here but pushes nothing until it is resumed, and it
-//! never merges, rebases or forces. All of it runs on a thread of its own,
+//! each time. When GitHub is simply ahead, backup says so (`Behind`) and the
+//! page brings the changes in when nothing on screen is at risk
+//! (`Backup::bring_in`, `sync.rs`). When both have commits the other lacks,
+//! or GitHub holds what Tir will not bring in, Tir pauses: it keeps
+//! recording here but pushes nothing until it is resumed, and it never
+//! merges a draft's text, rebases or forces. All of it runs on a thread of its own,
 //! so neither git nor GitHub ever holds up the interface; the page hears
 //! how backup stands as `tir://backup`. A missing git or a repository Tir
 //! cannot use is reported there, never crashed on.
@@ -13,11 +16,12 @@
 use crate::git::{self, Coverage, Git, MissingDraft, Pushed, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::library;
+use crate::sync::{self, BroughtIn};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -35,6 +39,8 @@ pub struct Timing {
     pub most: Duration,
     /// How long a push or a check may take.
     pub network: Duration,
+    /// The least time between checks the window's regaining focus asks for.
+    pub glance: Duration,
     /// Time from the request to finish backup, not a fresh network budget
     /// after an earlier check. A check already under way can finish.
     pub closing: Duration,
@@ -46,6 +52,7 @@ pub const TIMING: Timing = Timing {
     retry: Duration::from_secs(30),
     most: Duration::from_secs(5 * 60),
     network: git::NETWORK,
+    glance: Duration::from_secs(30),
     closing: Duration::from_secs(60),
 };
 
@@ -67,8 +74,12 @@ pub enum State {
     /// GitHub refused or failed the push (`reason`); Tir tries again by
     /// itself.
     Failing,
-    /// GitHub has commits this machine lacks: Tir pushes nothing until it
-    /// is resumed.
+    /// GitHub has commits this machine lacks, and this machine none GitHub
+    /// lacks: the page brings them in (`Backup::bring_in`).
+    Behind,
+    /// GitHub has commits this machine lacks that Tir will not bring in by
+    /// itself, as `refused` says, or this machine has commits of its own
+    /// too: Tir pushes nothing until it is resumed.
     Paused,
 }
 
@@ -93,10 +104,19 @@ pub struct Status {
     pub problem: Option<String>,
     /// This destination last passed a privacy check.
     pub private: bool,
-    /// While paused, the drafts GitHub changed that this machine lacks, as
-    /// `folder/drafts/file.tir`: the page warns before the one on screen
-    /// is edited.
+    /// While behind or paused, the drafts GitHub changed that this machine
+    /// lacks, as `folder/drafts/file.tir`: the page keeps the one on screen
+    /// while the writer is in it.
     pub incoming: Vec<String>,
+    /// Of `incoming`, the drafts GitHub deleted.
+    pub deleted: Vec<String>,
+    /// While paused, why Tir will not bring GitHub's changes in, such as a
+    /// file that is not Tir's; `None` when this machine has commits of its
+    /// own too.
+    pub refused: Option<String>,
+    /// Counts the statuses published, so the page can tell a status that
+    /// reached it late from a newer one.
+    pub version: u64,
 }
 
 /// What came of connecting a repository, for the connect dialog.
@@ -148,8 +168,37 @@ enum Event {
     /// push. On backup's thread, so no push to the one it replaces is under
     /// way; the answer is why it could not, if it could not.
     Connect(String, Sender<Result<(), String>>),
+    /// The window has regained focus: ask GitHub, unless Tir did a moment
+    /// ago (`Timing::glance`).
+    Glance,
+    /// The library's branch moved by Tir's own hand, as bringing changes in
+    /// moves it: record, and ask GitHub again.
+    Check,
     /// Tir is closing: record what is left, push, and stop.
     Close(Sender<()>),
+}
+
+/// Whether backup's first check with GitHub since launch has finished, or
+/// will never come, for the page to wait on before it opens a draft.
+#[derive(Default)]
+struct Latch {
+    done: Mutex<bool>,
+    ready: Condvar,
+}
+
+impl Latch {
+    fn open(&self) {
+        *lock(&self.done) = true;
+        self.ready.notify_all();
+    }
+
+    fn wait(&self, within: Duration) {
+        let done = lock(&self.done);
+        let _ = self
+            .ready
+            .wait_timeout_while(done, within, |done| !*done)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
 }
 
 type Publish = dyn Fn(&Status) + Send + Sync;
@@ -170,6 +219,7 @@ pub struct Backup {
     /// One connect at a time: two checked side by side would each connect
     /// their repository, and push to it, in turn.
     connecting: Mutex<()>,
+    launched: Arc<Latch>,
 }
 
 impl Backup {
@@ -196,8 +246,11 @@ impl Backup {
             setup.busy.clone(),
         );
         let anonymous = Arc::new(anonymous);
+        let launched = Arc::new(Latch::default());
         let worker = Worker {
             setup,
+            launched: launched.clone(),
+            asked: None,
             anonymous: anonymous.clone(),
             report: report.clone(),
             publish,
@@ -222,6 +275,7 @@ impl Backup {
             busy,
             anonymous,
             connecting: Mutex::default(),
+            launched,
         }
     }
 
@@ -246,6 +300,107 @@ impl Backup {
     /// stands then.
     pub fn resume(&self) -> Option<Status> {
         self.ask(Event::Resume)
+    }
+
+    /// The window has regained focus: Tir asks GitHub, unless it did a
+    /// moment ago.
+    pub fn glance(&self) {
+        let _ = self.events.send(Event::Glance);
+    }
+
+    /// How backup stands once its first check with GitHub since launch has
+    /// finished, or `within` has passed: the page brings in what GitHub has
+    /// before it opens a draft, but never waits long on the network.
+    pub fn launched(&self, within: Duration) -> Status {
+        self.launched.wait(within);
+        self.status()
+    }
+
+    /// Brings in what GitHub has when it is simply ahead (`sync.rs`), once
+    /// the library's changes are recorded, while no library command runs.
+    /// `keep` is the draft on screen, as `folder/drafts/file.tir`, when
+    /// the page may not have it change: GitHub changing it holds all back,
+    /// and so does GitHub deleting it unless `may_delete`.
+    pub fn bring_in(&self, keep: Option<&str>, may_delete: bool) -> BroughtIn {
+        let root = match here(&self.root, self.held) {
+            Ok(root) => root,
+            Err(reason) => return BroughtIn::Failed { reason },
+        };
+        let brought = {
+            let _library = lock(&self.busy);
+            self.bring_in_here(&root, keep, may_delete)
+        };
+        let Some(publish) = self.publish.upgrade() else {
+            return brought;
+        };
+        let standing = match (&brought, usable(&self.git, &root)) {
+            (BroughtIn::Updated { .. } | BroughtIn::UpToDate, Ok(Repository::Branch(branch))) => {
+                self.git.standing(&root, &branch).ok()
+            }
+            _ => None,
+        };
+        lock(&self.report).update(&*publish, |report| {
+            let status = &mut report.status;
+            match &brought {
+                BroughtIn::Refused { reason } => {
+                    status.state = State::Paused;
+                    status.refused = Some(reason.clone());
+                }
+                // Commits of its own now: Tir waits to be resumed.
+                BroughtIn::Diverged => status.state = State::Paused,
+                BroughtIn::Failed { reason } => status.reason = Some(reason.clone()),
+                // GitHub's branch as Tir last heard it, which it has just
+                // checked: the next check confirms the backup.
+                _ if status.state == State::Behind
+                    && standing
+                        .as_ref()
+                        .is_some_and(|standing| standing.behind == 0) =>
+                {
+                    let standing = standing.as_ref().expect("checked above");
+                    status.state = State::BackedUp;
+                    status.waiting = standing.waiting;
+                    status.backed_up = standing.backed_up;
+                }
+                // Only `pending` may have changed, by recording.
+                _ => {}
+            }
+        });
+        if matches!(brought, BroughtIn::Updated { .. } | BroughtIn::UpToDate) {
+            let _ = self.events.send(Event::Check);
+        }
+        brought
+    }
+
+    fn bring_in_here(&self, root: &Path, keep: Option<&str>, may_delete: bool) -> BroughtIn {
+        let branch = match usable(&self.git, root) {
+            Ok(Repository::Branch(branch)) => branch,
+            Ok(_) => return BroughtIn::UpToDate,
+            Err(reason) => return BroughtIn::Failed { reason },
+        };
+        match self.git.remote(root) {
+            Ok(Some(url)) if github::parse(&url).is_some() => {}
+            Ok(_) => return BroughtIn::UpToDate,
+            Err(error) => {
+                return BroughtIn::Failed {
+                    reason: unreadable(&error),
+                };
+            }
+        }
+        // What the library holds first, so nothing saved here is written over.
+        let seen = lock(&self.report).changes;
+        if !untouched(root) {
+            let recorded = prepare(&self.git, root).and_then(|()| {
+                self.git.commit(root).map_err(|error| {
+                    failure("Tir could not record the library's changes in git.", &error)
+                })
+            });
+            if let Err(reason) = recorded {
+                return BroughtIn::Failed { reason };
+            }
+            let mut report = lock(&self.report);
+            report.recorded = report.recorded.max(seen);
+        }
+        sync::fast_forward(&self.git, root, &branch, keep, may_delete)
     }
 
     fn ask(&self, event: impl FnOnce(Sender<Status>) -> Event) -> Option<Status> {
@@ -395,6 +550,7 @@ impl Report {
         self.changes += 1;
         if self.status.remote.is_some() && !self.status.pending {
             self.status.pending = true;
+            self.status.version += 1;
             publish(&self.status);
         }
     }
@@ -404,10 +560,15 @@ impl Report {
         change(self);
         let status = &mut self.status;
         status.pending = status.remote.is_some() && self.changes != self.recorded;
-        if status.state != State::Paused {
+        if !matches!(status.state, State::Paused | State::Behind) {
             status.incoming.clear();
+            status.deleted.clear();
+        }
+        if status.state != State::Paused {
+            status.refused = None;
         }
         if *status != was {
+            status.version += 1;
             if status.problem != was.problem
                 && let Some(problem) = &status.problem
             {
@@ -420,6 +581,10 @@ impl Report {
 
 struct Worker {
     setup: Setup,
+    /// Opened once the first check since launch has finished.
+    launched: Arc<Latch>,
+    /// When Tir last asked GitHub.
+    asked: Option<Instant>,
     anonymous: Arc<Anonymous>,
     report: Arc<Mutex<Report>>,
     publish: Arc<Publish>,
@@ -437,6 +602,9 @@ struct Worker {
 impl Worker {
     fn run(mut self, events: Receiver<Event>) {
         self.look();
+        if self.next.is_none() {
+            self.launched.open();
+        }
         loop {
             let wake = if self.closing.get().is_some() {
                 None
@@ -460,6 +628,7 @@ impl Worker {
                     {
                         self.check(false, Some(deadline));
                     }
+                    self.launched.open();
                     let _ = done.send(());
                     return;
                 }
@@ -479,6 +648,18 @@ impl Worker {
                     self.record();
                     self.check(true, None);
                     let _ = reply.send(self.status());
+                }
+                Ok(Event::Glance) => {
+                    let recent = self
+                        .asked
+                        .is_some_and(|asked| asked.elapsed() < self.setup.timing.glance);
+                    if !recent {
+                        self.check(false, None);
+                    }
+                }
+                Ok(Event::Check) => {
+                    self.record();
+                    self.check(false, None);
                 }
                 Ok(Event::Connect(url, reply)) => {
                     let connected = self.connect(&url);
@@ -641,10 +822,19 @@ impl Worker {
     }
 
     /// Confirms the destination and its visibility before sending commits.
+    /// The first since launch lets a page waiting on it go on.
     fn check(&mut self, resuming: bool, closing: Option<Instant>) {
+        self.ask_github(resuming, closing);
+        self.launched.open();
+    }
+
+    fn ask_github(&mut self, resuming: bool, closing: Option<Instant>) {
         self.next = None;
-        let paused = self.status().state == State::Paused;
-        if paused && !resuming {
+        let status = self.status();
+        let paused = status.state == State::Paused;
+        // A refusal may be mended on the other computer: Tir keeps asking.
+        // Commits of this machine's own wait for the writer.
+        if paused && !resuming && status.refused.is_none() {
             return;
         }
         let root = match self.library() {
@@ -672,6 +862,7 @@ impl Worker {
             None if self.closing.get().is_none() => Instant::now() + self.setup.timing.network,
             _ => return,
         };
+        self.asked = Some(Instant::now());
         let answer = self.sync(&root, &branch, deadline);
         self.failed_at = answer.is_err().then(Instant::now);
         // A failure before GitHub was heard keeps the pause; one after, such
@@ -755,17 +946,31 @@ impl Worker {
             }
             Ok(Pushed::Behind) => {
                 self.failures = 0;
-                self.next = None;
-                let incoming = match self.repository(root) {
-                    Ok(Repository::Branch(branch)) => {
-                        self.setup.git.incoming(root, &branch).unwrap_or_default()
-                    }
-                    _ => Vec::new(),
+                let git = &self.setup.git;
+                let (incoming, deleted, only_behind, refused) = match self.repository(root) {
+                    Ok(Repository::Branch(branch)) => (
+                        git.incoming(root, &branch).unwrap_or_default(),
+                        git.gone(root, &branch).unwrap_or_default(),
+                        git.standing(root, &branch)
+                            .is_ok_and(|standing| standing.waiting == 0 && standing.behind > 0),
+                        refusal(git, root, &branch),
+                    ),
+                    _ => (Vec::new(), Vec::new(), false, None),
                 };
+                // Behind, or refused, Tir keeps asking; with commits of its
+                // own too, it waits to be resumed.
+                self.next =
+                    (only_behind || refused.is_some()).then(|| now + self.setup.timing.check);
                 self.update(|status| {
-                    status.state = State::Paused;
+                    status.state = if only_behind && refused.is_none() {
+                        State::Behind
+                    } else {
+                        State::Paused
+                    };
                     status.reason = None;
                     status.incoming = incoming;
+                    status.deleted = deleted;
+                    status.refused = refused;
                 });
             }
             Err(error) => {
@@ -817,6 +1022,23 @@ impl Worker {
     /// Changes the status, and publishes it if it changed.
     fn update(&self, change: impl FnOnce(&mut Status)) {
         lock(&self.report).update(&*self.publish, |report| change(&mut report.status));
+    }
+}
+
+/// Why Tir will not bring in what GitHub's `branch` changed since it and
+/// this branch parted, as Tir last heard it (`sync::refusal`), if it will
+/// not. A question git cannot answer refuses nothing here: bringing the
+/// changes in asks again.
+fn refusal(git: &Git, root: &Path, branch: &str) -> Option<String> {
+    let theirs = git.heard(root, branch).ok()??;
+    let base = match git.head(root).ok()? {
+        Some(head) => Some(git.merge_base(root, &head, &theirs).ok()??),
+        None => None,
+    };
+    match git.changes(root, base.as_deref(), &theirs) {
+        Ok(changes) => sync::refusal(git, root, &changes),
+        Err(git::Error::Refused(reason)) => Some(reason),
+        Err(_) => None,
     }
 }
 
@@ -986,6 +1208,7 @@ mod tests {
             retry: Duration::from_millis(100),
             most: Duration::from_millis(200),
             network: Duration::from_secs(20),
+            glance: Duration::from_millis(300),
             closing: Duration::from_secs(20),
         }
     }
@@ -1521,8 +1744,12 @@ mod tests {
         backup.changed();
         wait_until("the commit", || subjects(&git, &root).len() == 2);
         backup.finish(|| {});
-        assert_eq!(backup.status(), Status::default());
-        assert_eq!(lock(&heard).last(), Some(&Status::default()));
+        let cleared = Status {
+            version: backup.status().version,
+            ..Status::default()
+        };
+        assert_eq!(backup.status(), cleared);
+        assert_eq!(lock(&heard).last(), Some(&cleared));
     }
 
     #[test]
@@ -1963,6 +2190,439 @@ mod tests {
             elsewhere(&dir, &bare, &["rev-parse", BRANCH]) == head(&git, &root)
         });
         wait_until("the status", || backup.status().state == State::BackedUp);
+        backup.finish(|| {});
+    }
+
+    /// A draft's text as Tir writes it, as far as backup reads it: its
+    /// format and version.
+    fn draft_text(words: &str, version: u32) -> String {
+        format!("{{\"format\": \"tir-draft\", \"version\": {version}, \"words\": \"{words}\"}}\n")
+    }
+
+    fn project_text(name: &str, version: u32) -> String {
+        format!(
+            "{{\"format\": \"tir-project\", \"version\": {version}, \"name\": \"{name}\", \
+             \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
+             {{\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}}]}}\n"
+        )
+    }
+
+    /// The other machine: a clone of GitHub's repository in `dir/laptop`,
+    /// made at the first call, brought up to date at each.
+    fn laptop(dir: &TempDir, bare: &Path) -> PathBuf {
+        let laptop = dir.0.join("laptop");
+        if laptop.exists() {
+            elsewhere(dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
+        } else {
+            elsewhere(
+                dir,
+                &dir.0,
+                &["clone", "-q", bare.to_str().unwrap(), "laptop"],
+            );
+        }
+        laptop
+    }
+
+    /// Writes `files`, a path and its text, or `None` to delete it, in the
+    /// laptop's library, and pushes them to GitHub as one commit.
+    fn push_files(dir: &TempDir, laptop: &Path, files: &[(&str, Option<&str>)]) {
+        for (path, text) in files {
+            let file = laptop.join(path);
+            match text {
+                Some(text) => {
+                    fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    fs::write(&file, text).unwrap();
+                }
+                None => {
+                    elsewhere(dir, laptop, &["rm", "-q", "-r", "--", path]);
+                }
+            }
+        }
+        elsewhere(dir, laptop, &["add", "-A", "-f", "."]);
+        elsewhere(dir, laptop, &["commit", "-q", "-m", "On the laptop"]);
+        elsewhere(dir, laptop, &["push", "-q", REMOTE, BRANCH]);
+    }
+
+    /// A connected library backed up once, with its backup running.
+    fn backed_up(dir: &TempDir) -> (Git, PathBuf, PathBuf, Backup) {
+        let (git, root, bare) = connected(dir);
+        let (_, backup, _) = start(dir, git.clone(), timing(Duration::from_secs(3600)));
+        wait_until("the first push", || on_github(dir, &bare) == 1);
+        wait_until("the status", || backup.status().state == State::BackedUp);
+        (git, root, bare, backup)
+    }
+
+    const FIRST: &str = "Salt Line/drafts/First Draft.tir";
+
+    #[test]
+    fn brings_in_what_github_has_when_it_is_simply_ahead() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let laptop = laptop(&dir, &bare);
+        let edited = draft_text("from the laptop", 1);
+        let tide = project_text("Tide Line", 1);
+        push_files(
+            &dir,
+            &laptop,
+            &[
+                (FIRST, Some(&edited)),
+                ("Tide Line/project.json", Some(&tide)),
+                (
+                    "Tide Line/drafts/First Draft.tir",
+                    Some(&draft_text("tide", 1)),
+                ),
+                ("Tide Line/drafts/First Draft.fountain", Some("EXT. TIDE\n")),
+                ("dictionary.txt", Some("Tomás\n")),
+            ],
+        );
+        // Tir hears it, and says GitHub is simply ahead.
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::Behind, "{status:?}");
+        assert_eq!(status.incoming, [FIRST, "Tide Line/drafts/First Draft.tir"]);
+        assert_eq!(status.refused, None);
+        let BroughtIn::Updated { changes } = backup.bring_in(None, false) else {
+            panic!("nothing brought in");
+        };
+        let paths: Vec<_> = changes.iter().map(|change| change.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                FIRST,
+                "Tide Line/drafts/First Draft.fountain",
+                "Tide Line/drafts/First Draft.tir",
+                "Tide Line/project.json",
+                "dictionary.txt",
+            ]
+        );
+        assert!(changes[0].before.is_some() && changes[0].after.is_some());
+        assert!(changes[1].before.is_none() && changes[1].after.is_some());
+        // The library holds the laptop's work, and its branch is GitHub's.
+        assert_eq!(fs::read_to_string(root.join(FIRST)).unwrap(), edited);
+        assert_eq!(
+            fs::read_to_string(root.join("Tide Line/project.json")).unwrap(),
+            tide
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("dictionary.txt")).unwrap(),
+            "Tomás\n"
+        );
+        assert_eq!(
+            head(&git, &root),
+            elsewhere(&dir, &laptop, &["rev-parse", "HEAD"])
+        );
+        assert!(!git.changed(&root).unwrap());
+        assert!(
+            git.run(&root, &["diff", "--cached", "--name-only"])
+                .unwrap()
+                .is_empty()
+        );
+        wait_until("the status", || {
+            let status = backup.status();
+            status.state == State::BackedUp && status.waiting == 0 && status.incoming.is_empty()
+        });
+        assert_eq!(backup.bring_in(None, false), BroughtIn::UpToDate);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn deletes_what_github_deleted_with_the_folders_it_leaves_empty() {
+        let dir = TempDir::new();
+        let (_, root, bare, backup) = backed_up(&dir);
+        let laptop = laptop(&dir, &bare);
+        push_files(
+            &dir,
+            &laptop,
+            &[
+                ("Salt Line", None),
+                (
+                    "Tide Line/project.json",
+                    Some(&project_text("Tide Line", 1)),
+                ),
+                (
+                    "Tide Line/drafts/First Draft.tir",
+                    Some(&draft_text("tide", 1)),
+                ),
+            ],
+        );
+        backup.now();
+        assert!(matches!(
+            backup.bring_in(None, false),
+            BroughtIn::Updated { .. }
+        ));
+        assert!(!root.join("Salt Line").exists());
+        assert!(root.join("Tide Line/drafts/First Draft.tir").is_file());
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn holds_everything_back_when_github_changed_the_draft_kept_on_screen() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let was = head(&git, &root);
+        let laptop = laptop(&dir, &bare);
+        push_files(
+            &dir,
+            &laptop,
+            &[
+                (FIRST, Some(&draft_text("laptop", 1))),
+                ("dictionary.txt", Some("Tomás\n")),
+            ],
+        );
+        backup.now();
+        assert_eq!(backup.bring_in(Some(FIRST), false), BroughtIn::Held);
+        assert_eq!(fs::read_to_string(root.join(FIRST)).unwrap(), "{}\n");
+        assert!(!root.join("dictionary.txt").exists());
+        assert_eq!(head(&git, &root), was);
+        assert_eq!(backup.status().state, State::Behind);
+        // Another draft on screen holds nothing back.
+        assert!(matches!(
+            backup.bring_in(Some("Salt Line/drafts/Rewrite.tir"), false),
+            BroughtIn::Updated { .. }
+        ));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_allows() {
+        let dir = TempDir::new();
+        let (_, root, bare, backup) = backed_up(&dir);
+        let laptop = laptop(&dir, &bare);
+        push_files(
+            &dir,
+            &laptop,
+            &[
+                ("Salt Line/drafts", None),
+                ("dictionary.txt", Some("Tomás\n")),
+            ],
+        );
+        let status = backup.now().unwrap();
+        assert_eq!(status.incoming, [FIRST]);
+        assert_eq!(status.deleted, [FIRST]);
+        assert_eq!(backup.bring_in(Some(FIRST), false), BroughtIn::Held);
+        assert!(root.join(FIRST).exists());
+        assert!(matches!(
+            backup.bring_in(Some(FIRST), true),
+            BroughtIn::Updated { .. }
+        ));
+        assert!(!root.join(FIRST).exists());
+        backup.finish(|| {});
+
+        // A draft GitHub changed stays kept, deletions let go or not.
+        let dir = TempDir::new();
+        let (_, root, bare, backup) = backed_up(&dir);
+        let laptop = self::laptop(&dir, &bare);
+        push_files(&dir, &laptop, &[(FIRST, Some(&draft_text("laptop", 1)))]);
+        let status = backup.now().unwrap();
+        assert_eq!(status.deleted, Vec::<String>::new());
+        assert_eq!(backup.bring_in(Some(FIRST), true), BroughtIn::Held);
+        assert_eq!(fs::read_to_string(root.join(FIRST)).unwrap(), "{}\n");
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn records_first_and_brings_nothing_in_over_this_machines_own_changes() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let laptop = laptop(&dir, &bare);
+        push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+        backup.now();
+        assert_eq!(backup.status().state, State::Behind);
+        // Saved here, and not yet recorded.
+        edit(&root, &draft_text("desktop", 1));
+        assert_eq!(backup.bring_in(None, false), BroughtIn::Diverged);
+        // Said at once, before backup next asks GitHub.
+        assert_eq!(backup.status().state, State::Paused);
+        assert_eq!(
+            fs::read_to_string(root.join(FIRST)).unwrap(),
+            draft_text("desktop", 1)
+        );
+        assert!(!root.join("dictionary.txt").exists());
+        assert_eq!(subjects(&git, &root).len(), 2);
+        assert!(!git.changed(&root).unwrap());
+        wait_until("the pause", || backup.status().state == State::Paused);
+        assert_eq!(backup.status().refused, None);
+        assert_eq!(on_github(&dir, &bare), 2);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn refuses_files_that_are_not_tirs() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let was = head(&git, &root);
+        let laptop = laptop(&dir, &bare);
+        push_files(&dir, &laptop, &[("Salt Line/research.pdf", Some("%PDF"))]);
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::Paused);
+        let refused = status.refused.unwrap();
+        assert!(
+            refused.contains("“Salt Line/research.pdf”, which isn’t a Tir file"),
+            "{refused}"
+        );
+        assert!(
+            matches!(backup.bring_in(None, false), BroughtIn::Refused { reason } if reason == refused)
+        );
+        assert!(!root.join("Salt Line/research.pdf").exists());
+        assert_eq!(head(&git, &root), was);
+        // Mended on the laptop, Tir sees so at its next check.
+        push_files(&dir, &laptop, &[("Salt Line/research.pdf", None)]);
+        assert_eq!(backup.resume().unwrap().state, State::Behind);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn refuses_a_link_or_an_executable_where_github_should_have_a_file() {
+        for executable in [false, true] {
+            let dir = TempDir::new();
+            let (_, root, bare, backup) = backed_up(&dir);
+            let laptop = laptop(&dir, &bare);
+            let rewrite = laptop.join("Salt Line/drafts/Rewrite.tir");
+            if executable {
+                fs::write(&rewrite, draft_text("laptop", 1)).unwrap();
+                fs::set_permissions(
+                    &rewrite,
+                    std::os::unix::fs::PermissionsExt::from_mode(0o755),
+                )
+                .unwrap();
+            } else {
+                std::os::unix::fs::symlink("/etc/passwd", &rewrite).unwrap();
+            }
+            push_files(&dir, &laptop, &[]);
+            let status = backup.now().unwrap();
+            assert_eq!(status.state, State::Paused);
+            assert!(status.refused.unwrap().contains("is not a plain file"));
+            assert!(matches!(
+                backup.bring_in(None, false),
+                BroughtIn::Refused { .. }
+            ));
+            assert!(fs::symlink_metadata(root.join("Salt Line/drafts/Rewrite.tir")).is_err());
+            backup.finish(|| {});
+        }
+    }
+
+    #[test]
+    fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
+        for (path, text) in [
+            (FIRST, draft_text("newer", 2)),
+            ("Salt Line/project.json", project_text("Salt Line", 2)),
+        ] {
+            let dir = TempDir::new();
+            let (_, root, bare, backup) = backed_up(&dir);
+            let laptop = laptop(&dir, &bare);
+            push_files(
+                &dir,
+                &laptop,
+                &[(path, Some(&text)), ("dictionary.txt", Some("x\n"))],
+            );
+            let status = backup.now().unwrap();
+            assert_eq!(status.state, State::Paused);
+            assert_eq!(status.refused.as_deref(), Some(sync::NEWER));
+            assert_eq!(
+                backup.bring_in(None, false),
+                BroughtIn::Refused {
+                    reason: sync::NEWER.into()
+                }
+            );
+            assert!(!root.join("dictionary.txt").exists());
+            assert_ne!(fs::read_to_string(root.join(path)).unwrap(), text);
+            backup.finish(|| {});
+        }
+    }
+
+    #[test]
+    fn never_writes_over_a_file_git_was_told_to_leave_out() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        // The writer's own `.gitignore` leaves a draft out of backup.
+        fs::write(root.join(".gitignore"), format!("{IGNORE}Rewrite.*\n")).unwrap();
+        backup.changed();
+        backup.now();
+        fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "mine\n").unwrap();
+        let was = head(&git, &root);
+        // The laptop adds one by that name all the same.
+        let laptop = laptop(&dir, &bare);
+        push_files(
+            &dir,
+            &laptop,
+            &[(
+                "Salt Line/drafts/Rewrite.tir",
+                Some(&draft_text("laptop", 1)),
+            )],
+        );
+        assert_eq!(backup.now().unwrap().state, State::Behind);
+        let brought = backup.bring_in(None, false);
+        let BroughtIn::Failed { reason } = brought else {
+            panic!("a file was written over: {brought:?}");
+        };
+        assert!(reason.contains("already in the library"), "{reason}");
+        assert_eq!(
+            fs::read_to_string(root.join("Salt Line/drafts/Rewrite.tir")).unwrap(),
+            "mine\n"
+        );
+        assert_eq!(head(&git, &root), was);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn asks_github_when_the_window_regains_focus_unless_it_did_a_moment_ago() {
+        let dir = TempDir::new();
+        let (git, root, bare) = connected(&dir);
+        let timing = Timing {
+            glance: Duration::from_millis(1500),
+            ..timing(Duration::from_secs(3600))
+        };
+        let (_, backup, _) = start(&dir, git, timing);
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        wait_until("the status", || backup.status().state == State::BackedUp);
+        let checked = Instant::now();
+        let laptop = laptop(&dir, &bare);
+        push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+        // A moment after the first check: GitHub is not asked again.
+        backup.glance();
+        thread::sleep(Duration::from_millis(300));
+        assert!(checked.elapsed() < Duration::from_millis(1500));
+        assert_eq!(backup.status().state, State::BackedUp);
+        thread::sleep(Duration::from_millis(1500));
+        backup.glance();
+        wait_until("the check", || backup.status().state == State::Behind);
+        assert!(!root.join("dictionary.txt").exists());
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn waits_at_launch_for_the_first_check_but_not_for_a_slow_github() {
+        let dir = TempDir::new();
+        let (git, root, bare) = connected(&dir);
+        git.push(&root, BRANCH, NETWORK).unwrap();
+        let laptop = laptop(&dir, &bare);
+        push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+        let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+        assert_eq!(
+            backup.launched(Duration::from_secs(10)).state,
+            State::Behind
+        );
+        backup.finish(|| {});
+
+        let config = dir.0.join("gitconfig");
+        elsewhere(
+            &dir,
+            &dir.0,
+            &[
+                "config",
+                "--file",
+                config.to_str().unwrap(),
+                "remote.origin.uploadpack",
+                "sleep 3; git-upload-pack",
+            ],
+        );
+        let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+        let asked = Instant::now();
+        let status = backup.launched(Duration::from_millis(300));
+        assert!(asked.elapsed() < Duration::from_secs(2));
+        assert_ne!(status.state, State::Behind);
+        // The check was still under way, not failed: it hears GitHub later.
+        wait_until("the slow check", || backup.status().state == State::Behind);
+        assert_eq!(backup.status().reason, None);
         backup.finish(|| {});
     }
 

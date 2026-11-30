@@ -1930,3 +1930,48 @@ html.title-page-shown .find-bar {
   padding: 5px 8px;
   opacity: 0.6;
 }
+
+/* The banner over the script when the other computer changed the draft on
+   screen (`sync-banner.ts`): below the top bar, centred over the page's
+   room, and still there in focus mode, which it does not fade. */
+#sync-banner {
+  position: fixed;
+  z-index: 12;
+  top: calc(var(--bar-h) + 10px);
+  left: var(--side-w);
+  right: 0;
+  width: max-content;
+  max-width: calc(100% - var(--side-w) - 32px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r-pop);
+  background: var(--pop-bg);
+  color: var(--pop-fg);
+  border: 1px solid var(--pop-border);
+  font-size: var(--t-ui);
+  line-height: 1.4;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+}
+#sync-banner[hidden] {
+  display: none;
+}
+#sync-banner p {
+  margin: 0;
+}
+#sync-banner .btn {
+  flex: none;
+}
+body.sidebar-collapsed #sync-banner,
+body.focus #sync-banner {
+  left: 0;
+  max-width: calc(100% - 32px);
+}
+body.focus #sync-banner {
+  top: 10px;
+}
+html.projects-shown #sync-banner {
+  visibility: hidden;
+}
