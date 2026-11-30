@@ -108,6 +108,8 @@ export class Saver {
   private queued = false;
   /** Counts the writer's changes to the script on screen, so a caller can tell whether any came since. */
   private changes = 0;
+  /** While held (`holdSaves`), what each save waits for before it starts. */
+  private gate: Promise<void> | null = null;
 
   /** Call `show` first: the editor is made with the saver's plugin, before there is a document. */
   constructor(side: SaveSide, listener: SaveListener) {
@@ -251,6 +253,27 @@ export class Saver {
     else await this.save(true);
   }
 
+  /**
+   * Holds every save from now until the returned function is called, once
+   * the save under way, if any, has finished: combining both machines'
+   * changes reads the library and then writes it, and a save between
+   * would be refused or written over. The writer keeps typing meanwhile;
+   * the next save takes it all, to wherever the draft then is (`move`).
+   */
+  async holdSaves(): Promise<() => void> {
+    const underWay = this.running;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.gate = gate;
+    await underWay?.catch(() => false);
+    return () => {
+      if (this.gate === gate) this.gate = null;
+      release();
+    };
+  }
+
   /** Writes the script as it is now; true when it was written. */
   private save(unwaited: boolean): Promise<boolean> {
     const running = this.write(unwaited).finally(() => {
@@ -261,6 +284,7 @@ export class Saver {
   }
 
   private async write(unwaited: boolean): Promise<boolean> {
+    while (this.gate) await this.gate;
     const shown = this.shown;
     const doc = this.doc;
     const place = this.place;

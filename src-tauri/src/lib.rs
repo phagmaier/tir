@@ -157,6 +157,21 @@ async fn bring_in(
     .await
 }
 
+/// How this machine's history and GitHub's differ, once the library's
+/// changes are recorded, for the page to plan their combination; or the
+/// plan of one that stopped part way.
+#[tauri::command]
+async fn describe_divergence(app: AppHandle) -> Result<sync::Described, String> {
+    blocking(app, backup::Backup::describe).await
+}
+
+/// Applies the page's plan for combining both machines' changes, and
+/// records the result with both histories as parents.
+#[tauri::command]
+async fn combine(app: AppHandle, plan: sync::Plan) -> Result<sync::Combination, String> {
+    blocking(app, move |backup| backup.combine(plan)).await
+}
+
 /// Connects the repository at `address`, once it is checked; what came of it.
 #[tauri::command]
 async fn connect_repository(app: AppHandle, address: String) -> Result<backup::Checked, String> {
@@ -299,6 +314,8 @@ pub fn run() {
             backup_at_launch,
             glance_at_github,
             bring_in,
+            describe_divergence,
+            combine,
             dialogs::open_script,
             dialogs::export_fountain,
             dialogs::export_fdx,

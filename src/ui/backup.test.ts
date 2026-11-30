@@ -3,6 +3,7 @@ import {
   ago,
   type BackupStatus,
   checkedNote,
+  combinedMessage,
   deletionNote,
   indicator,
   NOT_CONNECTED,
@@ -73,7 +74,7 @@ describe("the indicator", () => {
       label: "Backup paused",
       warn: true,
       title:
-        "Saved on this machine. Backup paused: GitHub has changes this machine does not, so Tir merged nothing.",
+        "Saved on this machine. Backup paused: GitHub has changes Tir couldn’t bring in yet. It tries again by itself.",
     });
     expect(indicator(NOT_CONNECTED, "saved", null, NOW)).toEqual({
       icon: "cloudoff",
@@ -118,33 +119,28 @@ describe("the indicator", () => {
 
 describe("the backup panel", () => {
   it("offers what each state allows", () => {
-    expect(panel(NOT_CONNECTED, "saved", null, "~/Screenplays", NOW)).toMatchObject({
+    expect(panel(NOT_CONNECTED, "saved", null, NOW)).toMatchObject({
       heading: "Not backed up to GitHub",
       text: "Your work is saved on this machine only.",
       actions: ["connect"],
     });
-    expect(panel(backedUp, "saved", null, "~/Screenplays", NOW)).toMatchObject({
+    expect(panel(backedUp, "saved", null, NOW)).toMatchObject({
       tone: "ok",
       heading: "Backed up",
       text: "Pushed to GitHub 3 minutes ago. This machine has everything your other computer has backed up. Tir backs up again after a few quiet minutes, and when you close it.",
       actions: ["backUpNow", "change"],
       busy: false,
     });
-    expect(panel(backedUp, "saving", null, "~/Screenplays", NOW)).toMatchObject({
+    expect(panel(backedUp, "saving", null, NOW)).toMatchObject({
       icon: "spin",
       heading: "Saving…",
       busy: false,
     });
-    expect(
-      panel({ ...backedUp, state: "pushing" }, "saved", null, "~/Screenplays", NOW),
-    ).toMatchObject({
+    expect(panel({ ...backedUp, state: "pushing" }, "saved", null, NOW)).toMatchObject({
       heading: "Backing up…",
       busy: true,
     });
-    expect(
-      panel({ ...backedUp, state: "offline", waiting: 1 }, "saved", null, "~/Screenplays", NOW)
-        .text,
-    ).toBe(
+    expect(panel({ ...backedUp, state: "offline", waiting: 1 }, "saved", null, NOW).text).toBe(
       "Your work is saved here. 1 change will back up when GitHub is reachable again; Tir keeps retrying on its own.",
     );
   });
@@ -158,7 +154,7 @@ describe("the backup panel", () => {
       { ...backedUp, backedUp: null },
     ]) {
       expect(indicator(backup, "saved", null, NOW).label).toBe("Backup pending");
-      expect(panel(backup, "saved", null, "~/Screenplays", NOW).heading).toBe("Backup pending");
+      expect(panel(backup, "saved", null, NOW).heading).toBe("Backup pending");
     }
     // The script on screen could not be saved, so it cannot be backed up.
     expect(indicator(backedUp, "failed", "No space left.", NOW).label).toBe("Backup pending");
@@ -166,7 +162,7 @@ describe("the backup panel", () => {
 
   it("says first that the latest edits are not saved, then where backup stands", () => {
     const why = "No space left. Tir tries again in a moment.";
-    const failed = (backup: BackupStatus) => panel(backup, "failed", why, "~/Screenplays", NOW);
+    const failed = (backup: BackupStatus) => panel(backup, "failed", why, NOW);
     expect(failed(NOT_CONNECTED)).toMatchObject({
       tone: "warn",
       icon: "alert",
@@ -182,8 +178,8 @@ describe("the backup panel", () => {
     expect(failed(backedUp).text).toBe(
       "No space left. Tir tries again in a moment. Changes not yet backed up. Last backed up to GitHub 3 minutes ago.",
     );
-    // The pull command still shows while paused.
-    expect(failed({ ...backedUp, state: "paused" }).note).not.toBeNull();
+    // No command to pull by hand while paused: Tir pauses only for what a pull would bring in too.
+    expect(failed({ ...backedUp, state: "paused", refused: "Not Tir’s." }).note).toBeNull();
     for (const panelView of [
       failed(NOT_CONNECTED),
       failed({ ...backedUp, state: "offline", waiting: 1 }),
@@ -193,30 +189,14 @@ describe("the backup panel", () => {
       expect(panelView.text).not.toMatch(/saved here|saved on this machine|safe/i);
   });
 
-  it("tells how to bring in the other machine's work while paused, with Tir closed", () => {
-    const paused = panel({ ...backedUp, state: "paused" }, "saved", null, "~/Scripts/Tir", NOW);
-    expect(paused).toMatchObject({ tone: "warn", actions: ["resume", "change"] });
-    expect(paused.note).toEqual([
-      "To bring them in, close Tir, run ",
-      {
-        code: 'git pull --ff-only origin "refs/heads/$(git branch --show-current)"',
-      },
-      " in ",
-      { code: "~/Scripts/Tir" },
-      " in a terminal, then open Tir again.",
-    ]);
-  });
-
   it("puts a problem first, and offers to connect only without a repository", () => {
     const problem = "Tir could not find git on this machine, so it cannot back up the library.";
-    expect(panel({ ...backedUp, problem }, "saved", null, "~", NOW)).toMatchObject({
+    expect(panel({ ...backedUp, problem }, "saved", null, NOW)).toMatchObject({
       tone: "warn",
       text: problem,
       actions: ["backUpNow", "change"],
     });
-    expect(panel({ ...NOT_CONNECTED, problem }, "saved", null, "~", NOW).actions).toEqual([
-      "connect",
-    ]);
+    expect(panel({ ...NOT_CONNECTED, problem }, "saved", null, NOW).actions).toEqual(["connect"]);
   });
 });
 
@@ -274,7 +254,7 @@ describe("syncing with the other computer", () => {
       title:
         "Saved on this machine. GitHub has changes from your other computer. Tir brings them in when nothing here is at risk.",
     });
-    expect(panel(behind, "saved", null, "~", NOW)).toMatchObject({
+    expect(panel(behind, "saved", null, NOW)).toMatchObject({
       heading: "Update waiting",
       note: null,
       actions: ["backUpNow", "change"],
@@ -285,7 +265,7 @@ describe("syncing with the other computer", () => {
       label: "Updating from GitHub…",
       warn: false,
     });
-    expect(panel(updating, "saved", null, "~", NOW)).toMatchObject({
+    expect(panel(updating, "saved", null, NOW)).toMatchObject({
       icon: "spin",
       heading: "Updating from GitHub…",
       text: "Bringing in changes from your other computer.",
@@ -302,15 +282,62 @@ describe("syncing with the other computer", () => {
       warn: true,
       title: `Saved on this machine. Backup paused: ${refused}`,
     });
-    expect(panel(paused, "saved", null, "~", NOW)).toMatchObject({
+    expect(panel(paused, "saved", null, NOW)).toMatchObject({
       tone: "warn",
       heading: "Backup paused",
       text: refused,
       note: null,
       actions: ["resume", "change"],
     });
-    expect(panel({ ...paused, reason: "Offline." }, "saved", null, "~", NOW).note).toEqual([
+    expect(panel({ ...paused, reason: "Offline." }, "saved", null, NOW).note).toEqual([
       "Last check: Offline.",
     ]);
+  });
+});
+
+describe("combining both computers' changes", () => {
+  it("says both computers have changes while Tir combines them", () => {
+    const diverged: BackupStatus = { ...backedUp, state: "diverged" };
+    expect(indicator(diverged, "saved", null, NOW)).toMatchObject({
+      icon: "cloudoff",
+      label: "Update waiting",
+      warn: false,
+    });
+    expect(panel(diverged, "saved", null, NOW)).toMatchObject({
+      heading: "Update waiting",
+      text: "Both computers have changes. Tir combines them by itself, keeping both versions of a draft both changed.",
+      note: null,
+    });
+  });
+
+  it("tells once which drafts and projects were kept twice, and which names were not kept", () => {
+    expect(
+      combinedMessage({
+        clashes: [
+          {
+            kind: "draft",
+            name: "First Draft",
+            copyName: "First Draft (from nix-laptop, Nov 29)",
+          },
+          {
+            kind: "project",
+            name: "Untitled Screenplay",
+            copyName: "Untitled Screenplay 2",
+          },
+        ],
+        renames: [{ kind: "draft", kept: "Polish", lost: "Rewrite" }],
+      }),
+    ).toEqual({
+      title: "Both versions kept",
+      message: [
+        "“First Draft” was changed on both computers. Both versions are kept: “First Draft” is the one from your other computer, and “First Draft (from nix-laptop, Nov 29)” is this computer’s. Compare them and delete the one you don’t want.",
+        "“Untitled Screenplay” was made on both computers. Both are kept: “Untitled Screenplay” is the one from your other computer, and “Untitled Screenplay 2” is this computer’s.",
+        "Both computers renamed the same draft. This computer’s name, “Polish”, is kept; your other computer’s, “Rewrite”, isn’t.",
+      ].join("\n\n"),
+    });
+    expect(combinedMessage({ clashes: [], renames: [] })).toBeNull();
+    expect(
+      combinedMessage({ clashes: [], renames: [{ kind: "project", kept: "A", lost: "B" }] })?.title,
+    ).toBe("Renamed on both computers");
   });
 });

@@ -5,10 +5,11 @@
 //! is normal: commits wait, and Tir tries again by itself, waiting longer
 //! each time. When GitHub is simply ahead, backup says so (`Behind`) and the
 //! page brings the changes in when nothing on screen is at risk
-//! (`Backup::bring_in`, `sync.rs`). When both have commits the other lacks,
-//! or GitHub holds what Tir will not bring in, Tir pauses: it keeps
-//! recording here but pushes nothing until it is resumed, and it never
-//! merges a draft's text, rebases or forces. All of it runs on a thread of its own,
+//! (`Backup::bring_in`, `sync.rs`). When both have commits the other lacks
+//! (`Diverged`), the page combines them file by file (`Backup::describe`,
+//! `Backup::combine`). When GitHub holds what Tir will not bring in, Tir
+//! pauses: it keeps recording here but pushes nothing until that is
+//! mended, and it never merges a draft's text, rebases or forces. All of it runs on a thread of its own,
 //! so neither git nor GitHub ever holds up the interface; the page hears
 //! how backup stands as `tir://backup`. A missing git or a repository Tir
 //! cannot use is reported there, never crashed on.
@@ -77,9 +78,11 @@ pub enum State {
     /// GitHub has commits this machine lacks, and this machine none GitHub
     /// lacks: the page brings them in (`Backup::bring_in`).
     Behind,
-    /// GitHub has commits this machine lacks that Tir will not bring in by
-    /// itself, as `refused` says, or this machine has commits of its own
-    /// too: Tir pushes nothing until it is resumed.
+    /// Both GitHub and this machine have commits the other lacks: the page
+    /// combines them (`Backup::describe`, `Backup::combine`).
+    Diverged,
+    /// GitHub has commits this machine lacks that Tir will not bring in, as
+    /// `refused` says: Tir pushes nothing until that is mended.
     Paused,
 }
 
@@ -111,8 +114,7 @@ pub struct Status {
     /// Of `incoming`, the drafts GitHub deleted.
     pub deleted: Vec<String>,
     /// While paused, why Tir will not bring GitHub's changes in, such as a
-    /// file that is not Tir's; `None` when this machine has commits of its
-    /// own too.
+    /// file that is not Tir's.
     pub refused: Option<String>,
     /// Counts the statuses published, so the page can tell a status that
     /// reached it late from a newer one.
@@ -235,6 +237,7 @@ impl Backup {
             status: Status::default(),
             changes: 0,
             recorded: 0,
+            refused: None,
         }));
         let closing = Arc::new(OnceLock::new());
         let publish: Arc<Publish> = Arc::new(publish);
@@ -346,8 +349,8 @@ impl Backup {
                     status.state = State::Paused;
                     status.refused = Some(reason.clone());
                 }
-                // Commits of its own now: Tir waits to be resumed.
-                BroughtIn::Diverged => status.state = State::Paused,
+                // Commits of its own now: the page combines them.
+                BroughtIn::Diverged => status.state = State::Diverged,
                 BroughtIn::Failed { reason } => status.reason = Some(reason.clone()),
                 // GitHub's branch as Tir last heard it, which it has just
                 // checked: the next check confirms the backup.
@@ -372,35 +375,118 @@ impl Backup {
     }
 
     fn bring_in_here(&self, root: &Path, keep: Option<&str>, may_delete: bool) -> BroughtIn {
-        let branch = match usable(&self.git, root) {
-            Ok(Repository::Branch(branch)) => branch,
-            Ok(_) => return BroughtIn::UpToDate,
+        // What the library holds first, so nothing saved here is written over.
+        let branch = match self.ready(root) {
+            Ok(Some(branch)) => branch,
+            Ok(None) => return BroughtIn::UpToDate,
             Err(reason) => return BroughtIn::Failed { reason },
+        };
+        // A combination stopped part way: it is finished first.
+        if sync::combining(root) {
+            return BroughtIn::Diverged;
+        }
+        sync::fast_forward(&self.git, root, &branch, keep, may_delete)
+    }
+
+    /// Describes how this machine's history and GitHub's differ, once the
+    /// library's changes are recorded, for the page to plan their
+    /// combination (`sync::describe`); or the plan of one that stopped
+    /// part way, which is finished before anything is recorded.
+    pub fn describe(&self) -> sync::Described {
+        let root = match here(&self.root, self.held) {
+            Ok(root) => root,
+            Err(reason) => return sync::Described::Failed { reason },
+        };
+        let (described, ids) = {
+            let _library = lock(&self.busy);
+            let branch = match self.ready(&root) {
+                Ok(Some(branch)) => branch,
+                Ok(None) => return sync::Described::UpToDate,
+                Err(reason) => return sync::Described::Failed { reason },
+            };
+            let described = sync::describe(&self.git, &root, &branch);
+            let ids = (
+                self.git.head(&root).ok().flatten(),
+                self.git.heard(&root, &branch).ok().flatten(),
+            );
+            (described, ids)
+        };
+        // Tir will not combine these: backup pauses with why, until either
+        // history moves on.
+        if let (sync::Described::Refused { reason }, (Some(ours), Some(theirs))) = (&described, ids)
+            && let Some(publish) = self.publish.upgrade()
+        {
+            lock(&self.report).update(&*publish, |report| {
+                report.status.state = State::Paused;
+                report.status.refused = Some(reason.clone());
+                report.refused = Some((ours, theirs, reason.clone()));
+            });
+        }
+        described
+    }
+
+    /// Applies the page's `plan` for combining both machines' changes
+    /// (`sync::combine`), then backs the result up. A plan the page refused
+    /// pauses backup with its reason until either history moves on.
+    pub fn combine(&self, plan: sync::Plan) -> sync::Combination {
+        let root = match here(&self.root, self.held) {
+            Ok(root) => root,
+            Err(reason) => return sync::Combination::Failed { reason },
+        };
+        let combined = {
+            let _library = lock(&self.busy);
+            match usable(&self.git, &root) {
+                Ok(Repository::Branch(branch)) => sync::combine(&self.git, &root, &branch, &plan),
+                Ok(_) => sync::Combination::Stale,
+                Err(reason) => sync::Combination::Failed { reason },
+            }
+        };
+        let Some(publish) = self.publish.upgrade() else {
+            return combined;
+        };
+        lock(&self.report).update(&*publish, |report| match &combined {
+            sync::Combination::Refused { reason } => {
+                report.status.state = State::Paused;
+                report.status.refused = Some(reason.clone());
+                report.refused = Some((plan.ours.clone(), plan.theirs.clone(), reason.clone()));
+            }
+            sync::Combination::Combined { .. } if report.status.state == State::Diverged => {
+                // Nothing GitHub has is missing now: the next check pushes.
+                report.status.state = State::BackedUp;
+                report.status.incoming.clear();
+            }
+            _ => {}
+        });
+        if matches!(combined, sync::Combination::Combined { .. }) {
+            let _ = self.events.send(Event::Check);
+        }
+        combined
+    }
+
+    /// The library's branch, once its changes are recorded, while it is
+    /// connected to GitHub; `None` when it is not. Unless a combination
+    /// stopped part way: its files stay as they are until it is finished.
+    fn ready(&self, root: &Path) -> Result<Option<String>, String> {
+        let branch = match usable(&self.git, root)? {
+            Repository::Branch(branch) => branch,
+            _ => return Ok(None),
         };
         match self.git.remote(root) {
             Ok(Some(url)) if github::parse(&url).is_some() => {}
-            Ok(_) => return BroughtIn::UpToDate,
-            Err(error) => {
-                return BroughtIn::Failed {
-                    reason: unreadable(&error),
-                };
-            }
+            Ok(_) => return Ok(None),
+            Err(error) => return Err(unreadable(&error)),
         }
-        // What the library holds first, so nothing saved here is written over.
+        if sync::combining(root) || untouched(root) {
+            return Ok(Some(branch));
+        }
         let seen = lock(&self.report).changes;
-        if !untouched(root) {
-            let recorded = prepare(&self.git, root).and_then(|()| {
-                self.git.commit(root).map_err(|error| {
-                    failure("Tir could not record the library's changes in git.", &error)
-                })
-            });
-            if let Err(reason) = recorded {
-                return BroughtIn::Failed { reason };
-            }
-            let mut report = lock(&self.report);
-            report.recorded = report.recorded.max(seen);
-        }
-        sync::fast_forward(&self.git, root, &branch, keep, may_delete)
+        prepare(&self.git, root)?;
+        self.git.commit(root).map_err(|error| {
+            failure("Tir could not record the library's changes in git.", &error)
+        })?;
+        let mut report = lock(&self.report);
+        report.recorded = report.recorded.max(seen);
+        Ok(Some(branch))
     }
 
     fn ask(&self, event: impl FnOnce(Sender<Status>) -> Event) -> Option<Status> {
@@ -543,6 +629,10 @@ struct Report {
     status: Status,
     changes: u64,
     recorded: u64,
+    /// The page would not combine this machine's commit with GitHub's, the
+    /// first two, for the reason given: backup stays paused for it until
+    /// either moves on.
+    refused: Option<(String, String, String)>,
 }
 
 impl Report {
@@ -560,7 +650,10 @@ impl Report {
         change(self);
         let status = &mut self.status;
         status.pending = status.remote.is_some() && self.changes != self.recorded;
-        if !matches!(status.state, State::Paused | State::Behind) {
+        if !matches!(
+            status.state,
+            State::Paused | State::Behind | State::Diverged
+        ) {
             status.incoming.clear();
             status.deleted.clear();
         }
@@ -755,7 +848,9 @@ impl Worker {
             let _library = lock(&busy);
             match self.setup.held.map(|held| library::still_held(&root, held)) {
                 Some(Err(error)) => Err(error.to_string()),
-                _ if untouched(&root) => return false,
+                // Half this machine's and half combined: kept as it is until
+                // the combination is finished (`sync::combining`).
+                _ if untouched(&root) || sync::combining(&root) => return false,
                 _ => self.commit(&root),
             }
         };
@@ -947,25 +1042,46 @@ impl Worker {
             Ok(Pushed::Behind) => {
                 self.failures = 0;
                 let git = &self.setup.git;
-                let (incoming, deleted, only_behind, refused) = match self.repository(root) {
-                    Ok(Repository::Branch(branch)) => (
-                        git.incoming(root, &branch).unwrap_or_default(),
-                        git.gone(root, &branch).unwrap_or_default(),
-                        git.standing(root, &branch)
-                            .is_ok_and(|standing| standing.waiting == 0 && standing.behind > 0),
-                        refusal(git, root, &branch),
-                    ),
-                    _ => (Vec::new(), Vec::new(), false, None),
+                let Ok(Repository::Branch(branch)) = self.repository(root) else {
+                    self.next = Some(now + self.setup.timing.check);
+                    return;
                 };
-                // Behind, or refused, Tir keeps asking; with commits of its
-                // own too, it waits to be resumed.
-                self.next =
-                    (only_behind || refused.is_some()).then(|| now + self.setup.timing.check);
+                let standing = git.standing(root, &branch).ok();
+                let ids = (
+                    git.head(root).ok().flatten(),
+                    git.heard(root, &branch).ok().flatten(),
+                );
+                // The push found GitHub moved on since Tir last heard it:
+                // the next check hears how.
+                if standing
+                    .as_ref()
+                    .is_some_and(|standing| standing.behind == 0)
+                {
+                    self.next = Some(now + self.setup.timing.retry);
+                    return;
+                }
+                let only_behind = standing.is_some_and(|standing| standing.waiting == 0);
+                let refused = refusal(git, root, &branch).or_else(|| {
+                    let report = lock(&self.report);
+                    match (&report.refused, &ids) {
+                        (Some((ours, theirs, reason)), (Some(head), Some(heard)))
+                            if ours == head && theirs == heard =>
+                        {
+                            Some(reason.clone())
+                        }
+                        _ => None,
+                    }
+                });
+                let incoming = git.incoming(root, &branch).unwrap_or_default();
+                let deleted = git.gone(root, &branch).unwrap_or_default();
+                // Tir keeps asking: the other computer may push more, or
+                // mend what Tir refused.
+                self.next = Some(now + self.setup.timing.check);
                 self.update(|status| {
-                    status.state = if only_behind && refused.is_none() {
-                        State::Behind
-                    } else {
-                        State::Paused
+                    status.state = match (&refused, only_behind) {
+                        (Some(_), _) => State::Paused,
+                        (None, true) => State::Behind,
+                        (None, false) => State::Diverged,
                     };
                     status.reason = None;
                     status.incoming = incoming;
@@ -2074,7 +2190,7 @@ mod tests {
     }
 
     #[test]
-    fn pauses_when_github_has_commits_this_machine_lacks_and_merges_nothing() {
+    fn says_both_have_commits_and_merges_nothing_by_itself() {
         let dir = TempDir::new();
         let (git, root, bare) = connected(&dir);
         let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_millis(200)));
@@ -2082,15 +2198,18 @@ mod tests {
         push_from_the_laptop(&dir, &bare);
         edit(&root, "{\"desktop\":1}\n");
         backup.now();
-        wait_until("the pause", || backup.status().state == State::Paused);
+        wait_until("the divergence", || {
+            backup.status().state == State::Diverged
+        });
         let paused_at = head(&git, &root);
-        // Paused, Tir still records here, and pushes nothing.
+        // Diverged, Tir still records here, and pushes nothing: only the
+        // page combines the two.
         edit(&root, "{\"desktop\":2}\n");
         backup.changed();
         wait_until("the commit", || subjects(&git, &root).len() == 3);
         thread::sleep(Duration::from_millis(400));
         assert_eq!(on_github(&dir, &bare), 2);
-        assert_eq!(backup.status().state, State::Paused);
+        assert_eq!(backup.status().state, State::Diverged);
         // Nothing merged: no dictionary here, the draft as written here,
         // and the branch only grew by Tir's own commit.
         assert!(!root.join("dictionary.txt").exists());
@@ -2169,7 +2288,9 @@ mod tests {
         push_from_the_laptop(&dir, &bare);
         edit(&root, "{\"desktop\":1}\n");
         backup.now();
-        wait_until("the pause", || backup.status().state == State::Paused);
+        wait_until("the divergence", || {
+            backup.status().state == State::Diverged
+        });
         // The writer brings the library up to date, then resumes offline.
         elsewhere(
             &dir,
@@ -2431,7 +2552,7 @@ mod tests {
         edit(&root, &draft_text("desktop", 1));
         assert_eq!(backup.bring_in(None, false), BroughtIn::Diverged);
         // Said at once, before backup next asks GitHub.
-        assert_eq!(backup.status().state, State::Paused);
+        assert_eq!(backup.status().state, State::Diverged);
         assert_eq!(
             fs::read_to_string(root.join(FIRST)).unwrap(),
             draft_text("desktop", 1)
@@ -2439,7 +2560,6 @@ mod tests {
         assert!(!root.join("dictionary.txt").exists());
         assert_eq!(subjects(&git, &root).len(), 2);
         assert!(!git.changed(&root).unwrap());
-        wait_until("the pause", || backup.status().state == State::Paused);
         assert_eq!(backup.status().refused, None);
         assert_eq!(on_github(&dir, &bare), 2);
         backup.finish(|| {});
@@ -2623,6 +2743,674 @@ mod tests {
         // The check was still under way, not failed: it hears GitHub later.
         wait_until("the slow check", || backup.status().state == State::Behind);
         assert_eq!(backup.status().reason, None);
+        backup.finish(|| {});
+    }
+
+    // ===== Combining both machines' changes =====
+
+    const COPY: &str = "Salt Line/drafts/First Draft (from desk, Nov 29).tir";
+    const COPY_FOUNTAIN: &str = "Salt Line/drafts/First Draft (from desk, Nov 29).fountain";
+    const FIRST_FOUNTAIN: &str = "Salt Line/drafts/First Draft.fountain";
+    const SALT_JSON: &str = "Salt Line/project.json";
+
+    /// The library on this machine and the laptop, both from one backup,
+    /// each with its own commit since: both changed First Draft.
+    fn diverged(dir: &TempDir) -> (Git, PathBuf, PathBuf, Backup) {
+        let (git, root, bare, backup) = backed_up(dir);
+        fs::write(root.join(SALT_JSON), project_text("Salt Line", 1)).unwrap();
+        edit(&root, &draft_text("base", 1));
+        backup.changed();
+        backup.now();
+        let laptop = laptop(dir, &bare);
+        push_files(
+            dir,
+            &laptop,
+            &[
+                (FIRST, Some(&draft_text("laptop", 1))),
+                (FIRST_FOUNTAIN, Some("LAPTOP\n")),
+                ("dictionary.txt", Some("Aoife\n")),
+            ],
+        );
+        edit(&root, &draft_text("desktop", 1));
+        fs::write(root.join(FIRST_FOUNTAIN), "DESKTOP\n").unwrap();
+        fs::write(root.join("dictionary.txt"), "Brann\n").unwrap();
+        backup.changed();
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::Diverged, "{status:?}");
+        (git, root, bare, backup)
+    }
+
+    /// The plan the page makes for `diverged`'s divergence (`combine.ts`):
+    /// GitHub's First Draft keeps its name, this machine's is a copy, and
+    /// the dictionary has both words.
+    fn clash_plan(ours: &str, theirs: &str) -> sync::Plan {
+        let side = |side, path: &str, optional| {
+            Some(sync::Source::Side {
+                side,
+                path: path.into(),
+                optional,
+            })
+        };
+        let write = |path: &str, source| sync::PlannedWrite {
+            path: path.into(),
+            source,
+        };
+        let project = "{\"format\": \"tir-project\", \"version\": 1, \"name\": \"Salt Line\", \
+             \"activeDraft\": \"First Draft (from desk, Nov 29).tir\", \"drafts\": [\
+             {\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}, \
+             {\"name\": \"First Draft (from desk, Nov 29)\", \
+             \"file\": \"First Draft (from desk, Nov 29).tir\"}]}\n";
+        sync::Plan {
+            ours: ours.into(),
+            theirs: theirs.into(),
+            writes: vec![
+                write(FIRST, side(sync::Side::Theirs, FIRST, false)),
+                write(
+                    FIRST_FOUNTAIN,
+                    side(sync::Side::Theirs, FIRST_FOUNTAIN, true),
+                ),
+                write(COPY, side(sync::Side::Ours, FIRST, false)),
+                write(COPY_FOUNTAIN, side(sync::Side::Ours, FIRST_FOUNTAIN, true)),
+                write(
+                    "dictionary.txt",
+                    Some(sync::Source::Text {
+                        text: "Brann\nAoife\n".into(),
+                    }),
+                ),
+                write(
+                    SALT_JSON,
+                    Some(sync::Source::Text {
+                        text: project.into(),
+                    }),
+                ),
+            ],
+            notes: serde_json::json!({ "clashes": 1 }),
+            refused: None,
+        }
+    }
+
+    fn described(backup: &Backup) -> (String, String, sync::Divergence) {
+        match backup.describe() {
+            sync::Described::Diverged {
+                ours,
+                theirs,
+                host,
+                divergence,
+            } => {
+                assert!(!host.is_empty());
+                (ours, theirs, divergence)
+            }
+            other => panic!("not diverged: {other:?}"),
+        }
+    }
+
+    /// The library's files as they are, path and text.
+    fn library_files(root: &Path) -> Vec<(String, String)> {
+        let mut files = Vec::new();
+        let mut dirs = vec![root.to_owned()];
+        while let Some(dir) = dirs.pop() {
+            for entry in fs::read_dir(&dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                let name = entry.file_name().into_string().unwrap();
+                if name.starts_with('.') {
+                    continue;
+                }
+                if path.is_dir() {
+                    dirs.push(path);
+                } else {
+                    let relative = path
+                        .strip_prefix(root)
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .to_owned();
+                    files.push((relative, fs::read_to_string(&path).unwrap()));
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
+    #[test]
+    fn describes_what_each_side_changed_since_they_parted() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        fs::write(root.join(SALT_JSON), project_text("Salt Line", 1)).unwrap();
+        fs::create_dir_all(root.join("Low Tide/drafts")).unwrap();
+        fs::write(
+            root.join("Low Tide/project.json"),
+            project_text("Low Tide", 1),
+        )
+        .unwrap();
+        fs::write(
+            root.join("Low Tide/drafts/First Draft.tir"),
+            draft_text("low", 1),
+        )
+        .unwrap();
+        backup.changed();
+        backup.now();
+        let laptop = laptop(&dir, &bare);
+        push_files(
+            &dir,
+            &laptop,
+            &[
+                // Changed on GitHub only.
+                (
+                    "Low Tide/drafts/First Draft.tir",
+                    Some(&draft_text("laptop", 1)),
+                ),
+                // Changed on both, the same and differently.
+                (FIRST, Some(&draft_text("laptop", 1))),
+                ("dictionary.txt", Some("Aoife\n")),
+                // Made on both.
+                (
+                    "Untitled Screenplay/project.json",
+                    Some(&project_text("Untitled Screenplay", 1)),
+                ),
+            ],
+        );
+        edit(&root, &draft_text("desktop", 1));
+        fs::write(root.join("dictionary.txt"), "Aoife\n").unwrap();
+        fs::create_dir_all(root.join("Untitled Screenplay")).unwrap();
+        fs::write(
+            root.join("Untitled Screenplay/project.json"),
+            project_text("Untitled Screenplay", 1),
+        )
+        .unwrap();
+        // Something of the writer's beside a draft.
+        fs::write(root.join("Salt Line/drafts/Rewrite.tir.7-0.tmp"), "").unwrap();
+        backup.changed();
+        assert_eq!(backup.now().unwrap().state, State::Diverged);
+        let (ours, theirs, divergence) = described(&backup);
+        assert_eq!(ours, head(&git, &root));
+        assert_eq!(theirs, elsewhere(&dir, &laptop, &["rev-parse", "HEAD"]));
+        let at = |path: &str| {
+            divergence
+                .changes
+                .iter()
+                .find(|sides| sides.path == path)
+                .unwrap_or_else(|| panic!("{path} not described"))
+                .clone()
+        };
+        let low = at("Low Tide/drafts/First Draft.tir");
+        assert!(low.ours == low.base && low.theirs != low.base);
+        let first = at(FIRST);
+        assert!(
+            first.ours != first.base && first.theirs != first.base && first.ours != first.theirs
+        );
+        let dictionary = at("dictionary.txt");
+        assert!(dictionary.base.is_none() && dictionary.ours == dictionary.theirs);
+        let untitled = at("Untitled Screenplay/project.json");
+        assert!(
+            untitled.base.is_none() && untitled.ours.is_some() && untitled.ours == untitled.theirs
+        );
+        assert_eq!(
+            divergence.texts["Salt Line/project.json"],
+            sync::Texts {
+                base: Some(project_text("Salt Line", 1)),
+                ours: Some(project_text("Salt Line", 1)),
+                theirs: Some(project_text("Salt Line", 1)),
+            }
+        );
+        assert_eq!(
+            divergence.texts["Untitled Screenplay/project.json"].base,
+            None
+        );
+        // The dictionary's texts only when both changed it from what they shared.
+        assert!(divergence.texts.contains_key("dictionary.txt"));
+        assert_eq!(
+            divergence.files["Salt Line"],
+            [
+                "First Draft.fountain",
+                "First Draft.tir",
+                "Rewrite.tir.7-0.tmp"
+            ]
+        );
+        assert_eq!(
+            divergence.names,
+            [
+                "Low Tide",
+                "Salt Line",
+                "Untitled Screenplay",
+                "dictionary.txt"
+            ]
+        );
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn refuses_to_combine_what_is_not_tirs() {
+        let dir = TempDir::new();
+        let (_, root, bare, backup) = backed_up(&dir);
+        let laptop = laptop(&dir, &bare);
+        push_files(&dir, &laptop, &[("Salt Line/research.pdf", Some("%PDF"))]);
+        edit(&root, &draft_text("desktop", 1));
+        backup.changed();
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::Paused);
+        assert!(status.refused.is_some());
+        assert!(matches!(backup.describe(), sync::Described::Refused { .. }));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn combines_by_file_and_pushes_both_histories_as_a_fast_forward() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let plan = clash_plan(&ours, &theirs);
+        let sync::Combination::Combined { changes } = backup.combine(plan) else {
+            panic!("not combined");
+        };
+        let paths: Vec<_> = changes.iter().map(|change| change.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                COPY_FOUNTAIN,
+                COPY,
+                FIRST_FOUNTAIN,
+                FIRST,
+                SALT_JSON,
+                "dictionary.txt"
+            ]
+        );
+        // GitHub's under its name, this machine's as the copy.
+        assert_eq!(
+            fs::read_to_string(root.join(FIRST)).unwrap(),
+            draft_text("laptop", 1)
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(COPY)).unwrap(),
+            draft_text("desktop", 1)
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(COPY_FOUNTAIN)).unwrap(),
+            "DESKTOP\n"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(FIRST_FOUNTAIN)).unwrap(),
+            "LAPTOP\n"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("dictionary.txt")).unwrap(),
+            "Brann\nAoife\n"
+        );
+        // One commit with both histories as parents, and nothing left to record.
+        let parents = elsewhere(&dir, &root, &["rev-list", "--parents", "-n", "1", "HEAD"]);
+        assert_eq!(parents, format!("{} {ours} {theirs}", head(&git, &root)));
+        assert!(!git.changed(&root).unwrap());
+        // Pushed as GitHub's next commit, never forced, and the laptop
+        // takes it as a fast-forward.
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::BackedUp, "{status:?}");
+        assert_eq!(
+            elsewhere(&dir, &bare, &["rev-parse", BRANCH]),
+            head(&git, &root)
+        );
+        let laptop = dir.0.join("laptop");
+        elsewhere(&dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
+        assert_eq!(
+            fs::read_to_string(laptop.join(COPY)).unwrap(),
+            draft_text("desktop", 1)
+        );
+        assert_eq!(library_files(&laptop), library_files(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn finishes_a_combination_that_stopped_part_way_with_no_second_copy() {
+        // The library as an uninterrupted run leaves it.
+        let dir = TempDir::new();
+        let (_, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        backup.combine(clash_plan(&ours, &theirs));
+        let whole = library_files(&root);
+        backup.finish(|| {});
+
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let plan = clash_plan(&ours, &theirs);
+        // Tir stops once two files are written, as in a crash.
+        let stopped = {
+            let _library = lock(&backup.busy);
+            sync::combine_with(&git, &root, BRANCH, &plan, |written| {
+                if written == 2 {
+                    Err(std::io::Error::other("Tir stopped"))
+                } else {
+                    Ok(())
+                }
+            })
+        };
+        assert!(
+            matches!(stopped, sync::Combination::Failed { .. }),
+            "{stopped:?}"
+        );
+        assert!(sync::combining(&root));
+        assert!(git.changed(&root).unwrap());
+        // Backup records nothing of the half-combined library meanwhile.
+        backup.changed();
+        backup.now();
+        assert_eq!(head(&git, &root), ours);
+        // The next run is told of the plan, and finishes it as it was.
+        let sync::Described::Unfinished { plan: again } = backup.describe() else {
+            panic!("the stopped plan was lost");
+        };
+        assert_eq!(again, plan);
+        assert!(matches!(
+            backup.combine(again),
+            sync::Combination::Combined { .. }
+        ));
+        assert!(!sync::combining(&root));
+        assert_eq!(library_files(&root), whole);
+        let copies = whole
+            .iter()
+            .filter(|(path, _)| path.contains("(from desk"))
+            .count();
+        assert_eq!(copies, 2, "the copy and its Fountain copy, once");
+        // Applying it once more changes nothing: the branch has moved on.
+        assert_eq!(backup.combine(plan), sync::Combination::Stale);
+        assert_eq!(library_files(&root), whole);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn plans_afresh_from_a_library_changed_since_it_was_described() {
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        // Saved after the page described it.
+        edit(&root, &draft_text("later", 1));
+        assert_eq!(
+            backup.combine(clash_plan(&ours, &theirs)),
+            sync::Combination::Stale
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(FIRST)).unwrap(),
+            draft_text("later", 1)
+        );
+        assert!(!root.join(COPY).exists());
+        assert!(!sync::combining(&root));
+        assert_eq!(head(&git, &root), ours);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn refuses_a_plan_that_writes_what_is_not_tirs() {
+        let dir = TempDir::new();
+        let (_, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        for (path, source) in [
+            ("notes.txt", Some(sync::Source::Text { text: "x".into() })),
+            (FIRST, Some(sync::Source::Text { text: "{}".into() })),
+            (
+                SALT_JSON,
+                Some(sync::Source::Text {
+                    text: project_text("Salt Line", 2),
+                }),
+            ),
+            (
+                FIRST,
+                Some(sync::Source::Side {
+                    side: sync::Side::Theirs,
+                    path: ".git/config".into(),
+                    optional: false,
+                }),
+            ),
+        ] {
+            let plan = sync::Plan {
+                writes: vec![sync::PlannedWrite {
+                    path: path.into(),
+                    source,
+                }],
+                ..clash_plan(&ours, &theirs)
+            };
+            assert!(
+                matches!(backup.combine(plan), sync::Combination::Refused { .. }),
+                "{path}"
+            );
+        }
+        assert!(!root.join("notes.txt").exists());
+        assert!(!sync::combining(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
+        let dir = TempDir::new();
+        let (git, root, bare, backup) = backed_up(&dir);
+        let two = "{\"format\": \"tir-project\", \"version\": 1, \"name\": \"Salt Line\", \
+             \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
+             {\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}, \
+             {\"name\": \"Rewrite\", \"file\": \"Rewrite.tir\"}]}\n";
+        fs::write(root.join(SALT_JSON), two).unwrap();
+        edit(&root, &draft_text("base", 1));
+        fs::write(
+            root.join("Salt Line/drafts/Rewrite.tir"),
+            draft_text("rewrite", 1),
+        )
+        .unwrap();
+        fs::write(root.join("Salt Line/drafts/Rewrite.fountain"), "REWRITE\n").unwrap();
+        backup.changed();
+        backup.now();
+        // The laptop deletes Rewrite, which this machine leaves as it was,
+        // and makes a project; so does this machine, in the same folder.
+        let laptop = laptop(&dir, &bare);
+        let untitled = project_text("Untitled Screenplay", 1);
+        push_files(
+            &dir,
+            &laptop,
+            &[
+                ("Salt Line/drafts/Rewrite.tir", None),
+                ("Salt Line/drafts/Rewrite.fountain", None),
+                (SALT_JSON, Some(&project_text("Salt Line", 1))),
+                ("Untitled Screenplay/project.json", Some(&untitled)),
+                (
+                    "Untitled Screenplay/drafts/First Draft.tir",
+                    Some(&draft_text("laptop", 1)),
+                ),
+            ],
+        );
+        fs::create_dir_all(root.join("Untitled Screenplay/drafts")).unwrap();
+        fs::write(root.join("Untitled Screenplay/project.json"), &untitled).unwrap();
+        fs::write(
+            root.join("Untitled Screenplay/drafts/First Draft.tir"),
+            draft_text("desktop", 1),
+        )
+        .unwrap();
+        backup.changed();
+        assert_eq!(backup.now().unwrap().state, State::Diverged);
+        let (ours, theirs, divergence) = described(&backup);
+        let rewrite = divergence
+            .changes
+            .iter()
+            .find(|sides| sides.path == "Salt Line/drafts/Rewrite.tir")
+            .unwrap();
+        assert!(rewrite.ours == rewrite.base && rewrite.theirs.is_none());
+        // The page's plan (`combine.ts`): Rewrite goes, GitHub's project
+        // keeps its folder, and this machine's moves to its own.
+        let source = |side, path: &str| {
+            Some(sync::Source::Side {
+                side,
+                path: path.into(),
+                optional: false,
+            })
+        };
+        let write = |path: &str, source| sync::PlannedWrite {
+            path: path.into(),
+            source,
+        };
+        let plan = sync::Plan {
+            ours,
+            theirs,
+            writes: vec![
+                write("Salt Line/drafts/Rewrite.tir", None),
+                write("Salt Line/drafts/Rewrite.fountain", None),
+                write(
+                    SALT_JSON,
+                    Some(sync::Source::Text {
+                        text: project_text("Salt Line", 1),
+                    }),
+                ),
+                write(
+                    "Untitled Screenplay 2/drafts/First Draft.tir",
+                    source(
+                        sync::Side::Ours,
+                        "Untitled Screenplay/drafts/First Draft.tir",
+                    ),
+                ),
+                write(
+                    "Untitled Screenplay 2/project.json",
+                    Some(sync::Source::Text {
+                        text: project_text("Untitled Screenplay 2", 1),
+                    }),
+                ),
+                write(
+                    "Untitled Screenplay/drafts/First Draft.tir",
+                    source(
+                        sync::Side::Theirs,
+                        "Untitled Screenplay/drafts/First Draft.tir",
+                    ),
+                ),
+            ],
+            notes: serde_json::Value::Null,
+            refused: None,
+        };
+        assert!(matches!(
+            backup.combine(plan),
+            sync::Combination::Combined { .. }
+        ));
+        assert!(!root.join("Salt Line/drafts/Rewrite.tir").exists());
+        assert!(!root.join("Salt Line/drafts/Rewrite.fountain").exists());
+        assert_eq!(
+            fs::read_to_string(root.join("Untitled Screenplay/drafts/First Draft.tir")).unwrap(),
+            draft_text("laptop", 1)
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("Untitled Screenplay 2/drafts/First Draft.tir")).unwrap(),
+            draft_text("desktop", 1)
+        );
+        assert!(!git.changed(&root).unwrap());
+        assert_eq!(backup.now().unwrap().state, State::BackedUp);
+        let laptop = dir.0.join("laptop");
+        elsewhere(&dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
+        assert_eq!(library_files(&laptop), library_files(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn drops_a_stopped_plan_the_library_moved_away_from_and_plans_afresh() {
+        let stop = |backup: &Backup, git: &Git, root: &Path, plan: &sync::Plan| {
+            let _library = lock(&backup.busy);
+            sync::combine_with(git, root, BRANCH, plan, |written| {
+                if written == 2 {
+                    Err(std::io::Error::other("Tir stopped"))
+                } else {
+                    Ok(())
+                }
+            })
+        };
+        // A planned file changed after Tir stopped, as by the writer.
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let plan = clash_plan(&ours, &theirs);
+        stop(&backup, &git, &root, &plan);
+        fs::write(root.join("dictionary.txt"), "Brann\nCiarán\n").unwrap();
+        let sync::Described::Unfinished { plan: again } = backup.describe() else {
+            panic!("the stopped plan was lost");
+        };
+        assert_eq!(backup.combine(again), sync::Combination::Stale);
+        assert!(!sync::combining(&root));
+        // Planned afresh from what is there now, recorded first: nothing lost.
+        let (ours, _, divergence) = described(&backup);
+        assert_ne!(ours, plan.ours);
+        assert!(!git.changed(&root).unwrap());
+        assert!(divergence.changes.iter().any(|sides| sides.path == COPY));
+        assert_eq!(
+            elsewhere(&dir, &root, &["show", "HEAD:dictionary.txt"]),
+            "Brann\nCiarán"
+        );
+        backup.finish(|| {});
+
+        // GitHub's branch as Tir heard it no longer holds the plan's commit.
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let plan = clash_plan(&ours, &theirs);
+        stop(&backup, &git, &root, &plan);
+        let base = elsewhere(&dir, &root, &["merge-base", &ours, &theirs]);
+        elsewhere(
+            &dir,
+            &root,
+            &["update-ref", "refs/remotes/origin/main", &base],
+        );
+        assert_eq!(backup.combine(plan), sync::Combination::Stale);
+        assert!(!sync::combining(&root));
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn pauses_when_githubs_history_and_this_librarys_share_no_beginning() {
+        let dir = TempDir::new();
+        let (_, root, bare, backup) = backed_up(&dir);
+        // The other computer replaced GitHub's history with one of its own.
+        let other = dir.0.join("other");
+        elsewhere(
+            &dir,
+            &dir.0,
+            &["init", "-q", "--initial-branch", BRANCH, "other"],
+        );
+        fs::write(other.join("dictionary.txt"), "Aoife\n").unwrap();
+        elsewhere(&dir, &other, &["add", "dictionary.txt"]);
+        elsewhere(&dir, &other, &["commit", "-q", "-m", "Elsewhere"]);
+        elsewhere(
+            &dir,
+            &other,
+            &["push", "-q", "-f", bare.to_str().unwrap(), BRANCH],
+        );
+        edit(&root, &draft_text("desktop", 1));
+        backup.changed();
+        assert_eq!(backup.now().unwrap().state, State::Diverged);
+        assert!(matches!(backup.describe(), sync::Described::Refused { .. }));
+        let status = backup.status();
+        assert_eq!(status.state, State::Paused);
+        assert!(status.refused.unwrap().contains("don’t share a beginning"));
+        // It stays paused while neither history moves.
+        assert_eq!(backup.now().unwrap().state, State::Paused);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn pauses_with_the_reason_the_page_will_not_combine() {
+        let dir = TempDir::new();
+        let (_, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let reason = "Both computers changed “.gitignore”.".to_owned();
+        let plan = sync::Plan {
+            writes: Vec::new(),
+            refused: Some(reason.clone()),
+            ..clash_plan(&ours, &theirs)
+        };
+        assert_eq!(
+            backup.combine(plan),
+            sync::Combination::Refused {
+                reason: reason.clone()
+            }
+        );
+        let status = backup.status();
+        assert_eq!(status.state, State::Paused);
+        assert_eq!(status.refused, Some(reason.clone()));
+        // Asking GitHub again changes nothing while neither history moves.
+        assert_eq!(backup.now().unwrap().refused, Some(reason));
+        // A new commit here is a new divergence, for the page to plan afresh.
+        edit(&root, &draft_text("desktop again", 1));
+        backup.changed();
+        let status = backup.now().unwrap();
+        assert_eq!(status.state, State::Diverged);
+        assert_eq!(status.refused, None);
         backup.finish(|| {});
     }
 

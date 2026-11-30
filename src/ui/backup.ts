@@ -13,6 +13,7 @@ export type BackupState =
   | "offline"
   | "failing"
   | "behind"
+  | "diverged"
   | "paused"
   /** The page's own, never the Rust side's: it is bringing GitHub's changes in. */
   | "updating";
@@ -153,6 +154,10 @@ export function repository(remote: string): string {
   return match ? `github.com/${match[1]}` : remote;
 }
 
+const BOTH_HAVE_CHANGES =
+  "Both computers have changes. Tir combines them by itself, keeping both versions of a draft both changed.";
+const NOT_BROUGHT_IN = "GitHub has changes Tir couldn’t bring in yet. It tries again by itself.";
+
 function savedSentence(saved: SaveState, problem: string | null, off: boolean): string {
   if (saved === "saving") return "Saving to this machine.";
   if (saved === "failed") return `Not saved: ${problem ?? ""}`;
@@ -212,14 +217,14 @@ function backupHalf(
         true,
         `Backup failing: ${backup.reason ?? ""} Tir keeps trying.`,
       );
+    case "diverged":
+      return shown("cloudoff", "Update waiting", false, BOTH_HAVE_CHANGES);
     case "paused":
       return shown(
         "alert",
         "Backup paused",
         true,
-        backup.refused
-          ? `Backup paused: ${backup.refused}`
-          : "Backup paused: GitHub has changes this machine does not, so Tir merged nothing.",
+        `Backup paused: ${backup.refused ?? NOT_BROUGHT_IN}`,
       );
     case "backedUp": {
       const when = backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`;
@@ -251,18 +256,17 @@ export function indicator(
 }
 
 /**
- * The backup panel for `backup`, given the saved state, why a save failed and
- * where the library is. A failed save comes first: the backup's own words
+ * The backup panel for `backup`, given the saved state and why a save
+ * failed. A failed save comes first: the backup's own words
  * would tell the writer their work is saved.
  */
 export function panel(
   backup: BackupStatus,
   saved: SaveState,
   problem: string | null,
-  place: string,
   now: number,
 ): PanelView {
-  const view = backupPanel(backup, saved, place, now);
+  const view = backupPanel(backup, saved, now);
   if (saved !== "failed") return view;
   const { sentence } = backupHalf(backup, saved, now);
   return {
@@ -274,12 +278,7 @@ export function panel(
   };
 }
 
-function backupPanel(
-  backup: BackupStatus,
-  saved: SaveState,
-  place: string,
-  now: number,
-): PanelView {
+function backupPanel(backup: BackupStatus, saved: SaveState, now: number): PanelView {
   const connected = backup.remote !== null;
   const view = (
     tone: PanelView["tone"],
@@ -303,31 +302,19 @@ function backupPanel(
         ["connect"],
       );
     case "paused":
-      // A manual pull would bring in what Tir refused: no command for it.
-      if (backup.refused) {
-        return view("warn", "alert", "Backup paused", backup.refused, ["resume", "change"], {
-          note: backup.reason ? [`Last check: ${backup.reason}`] : null,
-        });
-      }
+      // A pull by hand would bring in what Tir refuses: no command for it.
       return view(
         "warn",
         "alert",
         "Backup paused",
-        "GitHub has changes this machine doesn’t have, perhaps from another computer. Tir merged nothing, and your work here is safe.",
+        backup.refused ?? NOT_BROUGHT_IN,
         ["resume", "change"],
-        {
-          note: [
-            "To bring them in, close Tir, run ",
-            {
-              code: 'git pull --ff-only origin "refs/heads/$(git branch --show-current)"',
-            },
-            " in ",
-            { code: place },
-            " in a terminal, then open Tir again.",
-            ...(backup.reason ? [` Last check: ${backup.reason}`] : []),
-          ],
-        },
+        { note: backup.reason ? [`Last check: ${backup.reason}`] : null },
       );
+    case "diverged":
+      return view("", "cloudoff", "Update waiting", BOTH_HAVE_CHANGES, backUp, {
+        note: backup.reason ? [`Last try: ${backup.reason}`] : null,
+      });
     case "offline":
       return view(
         "",
@@ -476,6 +463,39 @@ export function deletedElsewhere(name: string): string {
   return `“${name}” was deleted on your other computer.`;
 }
 
-/** The toast when Load can’t bring the other computer’s work in. */
-export const BOTH_CHANGED =
-  "This computer has changes of its own too, so Tir didn’t load the other computer’s. Backup is paused.";
+/**
+ * What Tir tells the writer, once, after combining both machines' changes:
+ * each draft or project kept twice, and each name of the other computer's
+ * that this machine's beat; null when there is nothing to tell.
+ */
+export function combinedMessage(notes: {
+  readonly clashes: readonly {
+    readonly kind: "draft" | "project";
+    readonly name: string;
+    readonly copyName: string;
+  }[];
+  readonly renames: readonly {
+    readonly kind: "draft" | "project";
+    readonly kept: string;
+    readonly lost: string;
+  }[];
+}): { readonly title: string; readonly message: string } | null {
+  const parts: string[] = [];
+  for (const { kind, name, copyName } of notes.clashes) {
+    parts.push(
+      kind === "draft"
+        ? `“${name}” was changed on both computers. Both versions are kept: “${name}” is the one from your other computer, and “${copyName}” is this computer’s. Compare them and delete the one you don’t want.`
+        : `“${name}” was made on both computers. Both are kept: “${name}” is the one from your other computer, and “${copyName}” is this computer’s.`,
+    );
+  }
+  for (const { kind, kept, lost } of notes.renames) {
+    parts.push(
+      `Both computers renamed the same ${kind}. This computer’s name, “${kept}”, is kept; your other computer’s, “${lost}”, isn’t.`,
+    );
+  }
+  if (parts.length === 0) return null;
+  return {
+    title: notes.clashes.length ? "Both versions kept" : "Renamed on both computers",
+    message: parts.join("\n\n"),
+  };
+}

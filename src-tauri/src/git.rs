@@ -1163,6 +1163,125 @@ impl Git {
         Ok(changes)
     }
 
+    /// The blob of the plain file at `path` in `commit`, if it holds one.
+    pub fn entry(&self, root: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
+        let literal = format!(":(literal){path}");
+        let listed = self.run(root, &["ls-tree", "-z", commit, "--", &literal])?;
+        for record in paths(&listed) {
+            let Some(tab) = record.iter().position(|&byte| byte == b'\t') else {
+                continue;
+            };
+            if &record[tab + 1..] != path.as_bytes() {
+                continue;
+            }
+            let fields: Vec<&[u8]> = record[..tab].split(|&byte| byte == b' ').collect();
+            return Ok(match fields.as_slice() {
+                [b"100644", b"blob", id] => Some(String::from_utf8_lossy(id).into_owned()),
+                _ => None,
+            });
+        }
+        Ok(None)
+    }
+
+    /// The names of the entries of the folder `dir` in `commit`, or of its
+    /// top with no `dir`; none when it holds no such folder.
+    pub fn names(
+        &self,
+        root: &Path,
+        commit: &str,
+        dir: Option<&str>,
+    ) -> Result<Vec<String>, Error> {
+        let mut args = vec!["ls-tree", "-z", "--name-only", commit];
+        let literal = dir.map(|dir| format!(":(literal){dir}/"));
+        if let Some(literal) = &literal {
+            args.extend(["--", literal]);
+        }
+        let listed = self.run(root, &args)?;
+        Ok(paths(&listed)
+            .filter_map(|path| std::str::from_utf8(path).ok())
+            .map(|path| path.rsplit('/').next().unwrap_or(path).to_owned())
+            .collect())
+    }
+
+    /// Whether the commit `a` is `b` or one `b` descends from.
+    pub fn is_ancestor(&self, root: &Path, a: &str, b: &str) -> Result<bool, Error> {
+        match self.run(root, &["merge-base", "--is-ancestor", a, b]) {
+            Ok(_) => Ok(true),
+            Err(Error::Failed { code: Some(1), .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Records the work tree as one commit whose parents are `ours`, where
+    /// `branch` is, and `theirs`, GitHub's, and moves `branch` to it: the
+    /// combination of both machines' changes, which pushes as a
+    /// fast-forward. Its message names what changed from `ours`. No hook
+    /// runs, and nothing is signed, as for every commit Tir makes.
+    pub fn commit_both(
+        &self,
+        root: &Path,
+        branch: &str,
+        ours: &str,
+        theirs: &str,
+    ) -> Result<String, Error> {
+        self.stage(root)?;
+        let tree = self.text(root, &["write-tree"])?;
+        let staged = self.run(
+            root,
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                ours,
+            ],
+        )?;
+        let paths = paths(&staged)
+            .map(library_path)
+            .collect::<Result<Vec<_>, _>>()?;
+        let message = format!(
+            "{}, combined with the other computer's",
+            message(paths.into_iter())
+        );
+        let mut command = self.command_in(root)?;
+        self.apply_settings(
+            root,
+            &mut command,
+            &[("user.name", "Tir"), ("user.email", "tir@localhost")],
+            |scope, key| {
+                matches!(scope, b"system" | b"global" | b"local")
+                    && matches!(key, "user.name" | "user.email")
+            },
+        )?;
+        command.args([
+            "commit-tree",
+            "--no-gpg-sign",
+            &tree,
+            "-p",
+            ours,
+            "-p",
+            theirs,
+            "-m",
+            &message,
+        ]);
+        let made = output(command, LOCAL)?;
+        let made = String::from_utf8_lossy(&made).trim().to_owned();
+        let reference = format!("refs/heads/{branch}");
+        self.run(
+            root,
+            &[
+                "update-ref",
+                "-m",
+                "Tir: combined with GitHub",
+                &reference,
+                &made,
+                ours,
+            ],
+        )?;
+        Ok(made)
+    }
+
     /// The bytes of the blob `id`, as stored: no filter or conversion.
     pub fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
         if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {

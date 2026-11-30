@@ -16,7 +16,7 @@ Open **Tir** from the desktop launcher or run `tir`. No development toolchain is
 
 - Tir saves automatically to `~/Screenplays` by default. Each draft has a `.tir` file and a readable Fountain copy. Use the draft menu to fork an independent copy.
 - Import Fountain or Final Draft (`.fdx`) without changing the original. Export new Fountain, FDX or PDF files. PDF follows Tir's page layout; exact Final Draft pagination and editing Tir's FDX exports in Final Draft itself have not been verified. PDF export refuses text it cannot faithfully print, including right-to-left and other shaping-dependent text.
-- Optional backup uses a private GitHub repository and your existing Git login. Saving works offline. To bring changes in from another machine, close Tir, run the pull command from the backup panel in your library, then reopen. [Recover a draft into a separate library](docs/architecture.md#recover-a-draft-from-backup-history) if you need an older backed-up version.
+- Optional backup uses a private GitHub repository and your existing Git login. Saving works offline. Tir brings in changes from your other machine by itself, and when both machines changed the same draft it keeps both versions. [Recover a draft into a separate library](docs/architecture.md#recover-a-draft-from-backup-history) if you need an older backed-up version.
 
 Press **Ctrl+/** in the editor to see the keyboard shortcuts.
 

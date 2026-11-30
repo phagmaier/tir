@@ -11,17 +11,30 @@
  * or as the window regains focus, while it holds no unsaved edits and the
  * writer has typed nothing since, or when the writer asks with the
  * banner's Load. While the writer is working in it, nothing comes in and
- * the banner says why. No DOM here: `main.ts` does what this decides.
+ * the banner says why. When both machines changed the library, the two
+ * are combined file by file (`combining.ts`): the draft on screen stays,
+ * as this machine's copy when both changed it, and is swapped for
+ * GitHub's version only at those same moments. No DOM here: `main.ts`
+ * does what this decides.
  */
 import {
   type BackupStatus,
-  BOTH_CHANGED,
   type BroughtIn,
   type Change,
   changedElsewhere,
+  combinedMessage,
   deletedElsewhere,
   UPDATED,
 } from "./backup.ts";
+import {
+  type Combined,
+  type Described,
+  fateUnder,
+  type Plan,
+  type PlannedFate,
+  planFor,
+  replaces,
+} from "./combining.ts";
 
 /**
  * Why Tir is bringing changes in now. A check's answer that comes soon
@@ -111,8 +124,18 @@ export interface SyncSide {
   syncing(on: boolean): void;
   /** The script on screen takes no edits while Tir may replace or close it. */
   hold(on: boolean): void;
+  /** How the two histories differ, once the library's changes are recorded (`describe_divergence`). */
+  describe(): Promise<Described>;
+  /** Applies a plan for combining both machines' changes (`combine`). */
+  combine(plan: Plan): Promise<Combined>;
+  /** Holds every save until the returned function is called (`Saver.holdSaves`). */
+  holdSaves(): Promise<() => void>;
+  /** Today, for naming this machine's copies. */
+  today(): Date;
+  /** Tells the writer in a message box. */
+  tell(title: string, message: string): Promise<void>;
   /** Changes came in: show the library as it now is, given the draft on screen's `fate`. */
-  arrived(changes: readonly Change[], fate: Fate | null): Promise<void>;
+  arrived(changes: readonly Change[], fate: PlannedFate | null): Promise<void>;
   /** Shows the banner over the draft on screen, or hides it with null. */
   banner(text: string | null): void;
   toast(text: string): void;
@@ -134,6 +157,8 @@ export class Sync {
   private wanted: Moment | null = null;
   /** The newest of backup's statuses heard (`BackupStatus.version`). */
   private version = -1;
+  /** What to tell the writer once a combination is done and the window is theirs again. */
+  private toTell: { readonly title: string; readonly message: string } | null = null;
 
   constructor(side: SyncSide, now: () => number = () => performance.now()) {
     this.side = side;
@@ -235,7 +260,7 @@ export class Sync {
 
   private async once(asked: Moment): Promise<void> {
     const { side } = this;
-    if (side.status().state !== "behind") {
+    if (!waiting(side.status())) {
       side.banner(null);
       return;
     }
@@ -243,38 +268,145 @@ export class Sync {
     const moment = this.moment(asked);
     const open = side.onScreen();
     const unsaved = side.unsaved();
-    if (!this.allows(moment, open, unsaved)) {
+    // Typing from here on means the writer is in the draft after all.
+    const edits = side.edits();
+    // GitHub simply ahead: nothing comes in while the writer is in the
+    // draft it changed. Both ahead: the plan says what becomes of it.
+    if (side.status().state === "behind" && !this.allows(moment, open, unsaved)) {
       if (open && side.focused()) side.banner(changedElsewhere(open.name));
       return;
     }
     await side.exclusive(async () => {
-      if (side.busy() || side.status().state !== "behind") return;
+      if (side.busy() || !waiting(side.status())) return;
       side.syncing(true);
+      let release: (() => void) | null = null;
       let held = false;
       try {
         if (!(await side.settle())) return;
-        // The draft on screen and what it allows, as they are now.
         const now = side.onScreen();
-        const allowed = this.allows(moment, now, unsaved);
-        if (!allowed || now?.file !== open?.file || now?.folder !== open?.folder) {
+        if (now?.file !== open?.file || now?.folder !== open?.folder) {
           this.wanted ??= moment;
           return;
         }
-        held = allowed.hold;
-        if (held) side.hold(true);
-        let brought: BroughtIn;
-        try {
-          brought = await side.bringIn(allowed.keep, allowed.mayDelete);
-        } catch (error) {
-          brought = { result: "failed", reason: String(error) };
+        // No save between what Tir reads of the library and what it writes.
+        release = await side.holdSaves();
+        if (side.status().state === "behind") {
+          const allowed = this.allows(moment, open, unsaved);
+          if (!allowed) {
+            this.wanted ??= moment;
+            return;
+          }
+          if (allowed.hold && side.edits() !== edits) {
+            if (open && side.focused()) side.banner(changedElsewhere(open.name));
+            return;
+          }
+          held = allowed.hold;
+          if (held) side.hold(true);
+          let brought: BroughtIn;
+          try {
+            brought = await side.bringIn(allowed.keep, allowed.mayDelete);
+          } catch (error) {
+            brought = { result: "failed", reason: String(error) };
+          }
+          if (brought.result !== "diverged") {
+            // Edits wait until the draft on screen is what came in.
+            await this.after(brought, open, moment);
+            return;
+          }
         }
-        // Edits wait until the draft on screen is what came in.
-        await this.after(brought, open, moment);
+        held = await this.combine(open, moment, unsaved, edits, held);
       } finally {
         if (held) side.hold(false);
+        release?.();
         side.syncing(false);
       }
     });
+    // Once saves go on and the indicator is done.
+    const told = this.toTell;
+    this.toTell = null;
+    if (told) await side.tell(told.title, told.message);
+  }
+
+  /**
+   * Combines both machines' changes, unless that would swap out or close
+   * the draft the writer is in; whether the script on screen is still held.
+   */
+  private async combine(
+    open: OnScreen | null,
+    moment: Moment,
+    unsaved: boolean,
+    edits: number,
+    holding: boolean,
+  ): Promise<boolean> {
+    const { side } = this;
+    let held = holding;
+    const hold = (on: boolean) => {
+      if (on !== held) side.hold(on);
+      held = on;
+    };
+    // A plan made from a library that changed since is made again.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let described: Described;
+      try {
+        described = await side.describe();
+      } catch (error) {
+        described = { result: "failed", reason: String(error) };
+      }
+      let plan: Plan;
+      if (described.result === "diverged") plan = planFor(described, side.today());
+      else if (described.result === "unfinished") plan = described.plan;
+      else {
+        // Up to date, or GitHub simply ahead after all, which backup's next
+        // check says; or why Tir would not combine.
+        if (described.result !== "behind") side.banner(null);
+        if (moment === "load" && "reason" in described) side.toast(described.reason);
+        return held;
+      }
+      const planned = open ? fateUnder(plan, open.folder, open.file) : null;
+      // Load asks for the other computer's version: GitHub's, under the draft's own name.
+      const fate: PlannedFate | null =
+        moment === "load" && planned?.kind === "copied" ? { kind: "changed" } : planned;
+      const swaps = !!open && !!fate && replaces(fate);
+      // Edits made while Tir described the library are the writer's, kept.
+      const allowed =
+        !swaps ||
+        ((!open?.inView || mayReplace(moment, unsaved) || (fate?.kind === "deleted" && !unsaved)) &&
+          side.edits() === edits);
+      if (!allowed) {
+        hold(false);
+        if (open && side.focused()) side.banner(changedElsewhere(open.name));
+        return held;
+      }
+      hold(swaps);
+      let combined: Combined;
+      try {
+        combined = await side.combine(plan);
+      } catch (error) {
+        combined = { result: "failed", reason: String(error) };
+      }
+      if (combined.result === "stale") continue;
+      if (combined.result !== "combined") {
+        side.banner(null);
+        if (moment === "load") side.toast(combined.reason);
+        return held;
+      }
+      side.banner(null);
+      await side.arrived(combined.changes, fate);
+      if (open && fate?.kind === "deleted") {
+        side.toast(deletedElsewhere(fate.project ? open.project : open.name));
+      }
+      this.toTell = combinedMessage(plan.notes);
+      if (
+        !this.toTell &&
+        side.focused() &&
+        combined.changes.length > 0 &&
+        fate?.kind !== "deleted"
+      ) {
+        side.toast(UPDATED);
+      }
+      return held;
+    }
+    return held;
   }
 
   private async after(brought: BroughtIn, open: OnScreen | null, moment: Moment): Promise<void> {
@@ -293,20 +425,20 @@ export class Sync {
         // Backup's word was older than the library: the draft changed after all.
         if (open) side.banner(changedElsewhere(open.name));
         return;
-      case "diverged":
-        side.banner(null);
-        if (moment === "load") side.toast(BOTH_CHANGED);
-        return;
       case "refused":
-        side.banner(null);
-        if (moment === "load") side.toast(brought.reason);
-        return;
       case "failed":
+        if (brought.result === "refused") side.banner(null);
         if (moment === "load") side.toast(brought.reason);
         return;
+      case "diverged":
       case "upToDate":
         side.banner(null);
         return;
     }
   }
+}
+
+/** Whether backup says GitHub has changes this machine lacks, which sync brings in. */
+function waiting(status: BackupStatus): boolean {
+  return status.state === "behind" || status.state === "diverged";
 }

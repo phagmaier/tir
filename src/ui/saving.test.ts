@@ -184,6 +184,37 @@ describe("what sync asks of the saver", () => {
     expect(saver.edits).toBe(3);
   });
 
+  it("holds saves while held, after the one under way, then saves to where the draft went", async () => {
+    const { side, saver, typed } = editing(harbour);
+    typed("x");
+    const release = gate(side);
+    await pass(SAVE_DELAY_MS);
+    expect(side.writing).toBe(1);
+    let held = false;
+    const holding = saver.holdSaves().then((open) => {
+      held = true;
+      return open;
+    });
+    await pass(0);
+    // It waits for the save under way.
+    expect(held).toBe(false);
+    release();
+    const open = await holding;
+    expect(side.writes).toHaveLength(1);
+    // Typing goes on, and no save starts.
+    typed("y");
+    await pass(SAVE_WITHIN_MS * 2);
+    expect(side.writes).toHaveLength(1);
+    expect(saver.unsaved).toBe(true);
+    const moved = { ...salt, file: "Rewrite.tir" };
+    saver.move(moved);
+    open();
+    await pass(SAVE_DELAY_MS);
+    expect(side.writes).toHaveLength(2);
+    expect(side.onDisk("Rewrite.tir").draft.elements[0]?.text).toMatch(/^xy/);
+    expect(saver.unsaved).toBe(false);
+  });
+
   it("has none while it only checks a just-opened draft's Fountain copy", async () => {
     const side = new DiskSide();
     const release = gate(side);

@@ -1465,8 +1465,9 @@ pub struct Write {
 }
 
 /// Puts each of `writes` in place by the library's write rules
-/// (architecture, "Library on disk"): every new or changed file but the
-/// project files first, then the project files, then the removals, so a
+/// (architecture, "Library on disk"): every new file but the project
+/// files first, then each changed one, then the project files, then the
+/// removals, so no draft is replaced before a new one written from it, a
 /// project file never names a draft that is not there yet, and a project
 /// left empty goes with its folder. Each file must still hold what it
 /// `was`, checked as it is replaced or removed, so nothing written since
@@ -1474,6 +1475,21 @@ pub struct Write {
 /// change part way, as the error says. Paths are checked as Tir's own
 /// (`is_backup_path`, or `.gitignore`) and reached through real folders.
 pub fn apply(root: &Path, writes: &[Write]) -> io::Result<()> {
+    apply_with(root, writes, |_| Ok(()))
+}
+
+/// `apply`, calling `after` with how many files are done once each is:
+/// a test stops it part way there, as a crash would.
+pub(crate) fn apply_with(
+    root: &Path,
+    writes: &[Write],
+    mut after: impl FnMut(usize) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut done = 0;
+    let mut next = || {
+        done += 1;
+        after(done)
+    };
     for write in writes {
         if write.path != ".gitignore" && !is_backup_path(&write.path) {
             return Err(refused(format!("“{}” is not a Tir file.", write.path)));
@@ -1484,7 +1500,9 @@ pub fn apply(root: &Path, writes: &[Write]) -> io::Result<()> {
         .iter()
         .filter(|write| write.bytes.is_some())
         .partition(project);
-    for write in files.into_iter().chain(projects) {
+    let (new, changed): (Vec<&Write>, Vec<&Write>) =
+        files.into_iter().partition(|write| write.was.is_none());
+    for write in new.into_iter().chain(changed).chain(projects) {
         let file = place(root, &write.path)?;
         let bytes = write.bytes.as_deref().unwrap_or_default();
         match &write.was {
@@ -1496,6 +1514,7 @@ pub fn apply(root: &Path, writes: &[Write]) -> io::Result<()> {
                 || changed_on_disk(&write.path),
             )?,
         }
+        next()?;
     }
     let (projects, files): (Vec<&Write>, Vec<&Write>) = writes
         .iter()
@@ -1516,6 +1535,7 @@ pub fn apply(root: &Path, writes: &[Write]) -> io::Result<()> {
             files::sync_dir(parent)?;
             emptied.push(parent.to_owned());
         }
+        next()?;
     }
     // A project whose files all went leaves its folders empty: they go
     // too, or the Projects screen would list a folder with no project.
@@ -1531,6 +1551,26 @@ pub fn apply(root: &Path, writes: &[Write]) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The bytes of the library file at `path`, a Tir path, through real
+/// folders; `None` when it is not there.
+pub fn read_backup_file(root: &Path, path: &str) -> io::Result<Option<Vec<u8>>> {
+    let mut dir = root.to_owned();
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let name = parts.pop().unwrap_or_default();
+    for part in parts {
+        dir.push(entry(part)?);
+        match fs::symlink_metadata(&dir) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            _ => dir = real_dir(dir)?,
+        }
+    }
+    let file = dir.join(name);
+    match fs::symlink_metadata(&file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        _ => fs::read(regular_file(&file)?).map(Some),
+    }
 }
 
 /// The file at the library path `path`, its project's folder and `drafts`

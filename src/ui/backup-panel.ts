@@ -234,7 +234,7 @@ export class BackupPanel {
   private render(): void {
     const status = this.side.status();
     const saved = this.side.saved();
-    const view = panel(status, saved.state, saved.problem, this.place, Date.now());
+    const view = panel(status, saved.state, saved.problem, Date.now());
     const head = el("div", "bp-h");
     const mark = el("span", `bp-ic${view.tone ? ` ${view.tone}` : ""}`);
     mark.innerHTML = icon(view.icon, view.icon === "spin" ? 17 : 18);

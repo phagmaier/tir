@@ -6,10 +6,12 @@ import {
   type BroughtIn,
   type Checked,
   type Coverage,
+  combinedMessage,
   NOT_CONNECTED,
   UPDATED,
 } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
+import { atLaunch, type Combined, type Described } from "./combining.ts";
 import { Desk } from "./desk.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import { changeDraft, type DraftAction } from "./drafts.ts";
@@ -83,14 +85,21 @@ const LAUNCH_WAIT_MS = 3000;
 
 /**
  * At launch, what the other computer backed up comes in before the last
- * draft opens, when GitHub answers quickly and is simply ahead; a slow or
- * offline GitHub holds nothing up, and sync brings it in later (`sync.ts`).
+ * draft opens, combined with this machine's changes if both have some
+ * (`combining.ts`), once GitHub has answered; a slow or offline GitHub
+ * holds nothing up, and sync brings it in later (`sync.ts`).
  */
-async function bringInAtLaunch(): Promise<BroughtIn | null> {
+async function bringInAtLaunch(): ReturnType<typeof atLaunch> {
   try {
-    const status = await invoke<BackupStatus>("backup_at_launch", { within: LAUNCH_WAIT_MS });
-    if (status.state !== "behind") return null;
-    return await invoke<BroughtIn>("bring_in", { keep: null, mayDelete: true });
+    await invoke<BackupStatus>("backup_at_launch", { within: LAUNCH_WAIT_MS });
+    return await atLaunch(
+      {
+        describe: () => invoke<Described>("describe_divergence"),
+        bringIn: () => invoke<BroughtIn>("bring_in", { keep: null, mayDelete: true }),
+        combine: (plan) => invoke<Combined>("combine", { plan }),
+      },
+      new Date(),
+    );
   } catch (error) {
     console.error("Tir could not bring in changes at launch:", error);
     return null;
@@ -528,6 +537,11 @@ sync = new Sync({
     heardBackup(await invoke<BackupStatus>("backup_status"));
     return brought;
   },
+  describe: () => invoke<Described>("describe_divergence"),
+  combine: (plan) => invoke<Combined>("combine", { plan }),
+  holdSaves: () => saver.holdSaves(),
+  today: () => new Date(),
+  tell,
   exclusive: (task) => projects.exclusive(task),
   syncing(on) {
     updating = on;
@@ -575,7 +589,8 @@ sync = new Sync({
         showProjects();
         return;
       }
-      case "moved": {
+      case "moved":
+      case "copied": {
         const project = await listed(fate.folder);
         if (project?.info.drafts.some(({ file }) => file === fate.file)) {
           // The bytes on screen, now there: caret, scroll and undo stay.
@@ -608,9 +623,9 @@ addEventListener("blur", () => sync?.blurred());
 sync.launched();
 
 if (problem) void tell(problem.title, problem.message);
-if (broughtAtLaunch?.result === "updated" && broughtAtLaunch.changes.length > 0) {
-  desk.toast(UPDATED);
-}
+const toldAtLaunch = broughtAtLaunch?.notes ? combinedMessage(broughtAtLaunch.notes) : null;
+if (toldAtLaunch) void tell(toldAtLaunch.title, toldAtLaunch.message);
+else if (broughtAtLaunch?.changes.length) desk.toast(UPDATED);
 // The writer can type at once, from the script's start; ProseMirror's
 // focus leaves the scroll where it is.
 if (opening) editor.view.focus();

@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DRAFT_VERSION } from "../core/draft-file.ts";
-import { PROJECT_VERSION } from "../core/project-file.ts";
+import { PROJECT_VERSION, writeProject } from "../core/project-file.ts";
 import {
   type BackupStatus,
-  BOTH_CHANGED,
   type BroughtIn,
   type Change,
   NOT_CONNECTED,
   UPDATED,
 } from "./backup.ts";
-import { type Fate, FRESH_MS, fateOf, mayReplace, type OnScreen, Sync } from "./sync.ts";
+import type { Combined, Described, Plan, PlannedFate } from "./combining.ts";
+import { FRESH_MS, fateOf, mayReplace, type OnScreen, Sync } from "./sync.ts";
 
 const FIRST = "Salt Line/drafts/First Draft.tir";
 const change = (path: string, before: string | null, after: string | null): Change => ({
@@ -110,10 +110,18 @@ class Window {
   readonly kept: [string | null, boolean][] = [];
   /** What happened, in order. */
   readonly log: string[] = [];
-  readonly arrived: (Fate | null)[] = [];
+  readonly arrived: (PlannedFate | null)[] = [];
+  /** What describing the divergence answers, in turn; the last again once they run out. */
+  described: Described[] = [{ result: "upToDate" }];
+  combined: Combined[] = [{ result: "combined", changes: [change(FIRST, "a", "t")] }];
+  readonly plans: Plan[] = [];
+  readonly told: string[] = [];
   readonly toasts: string[] = [];
   banner: string | null = null;
   settled = 0;
+  /** What happens while the script is saved, or the library described, such as the writer typing on. */
+  saving: () => void = () => {};
+  describing: () => void = () => {};
 
   readonly sync = new Sync(
     {
@@ -125,6 +133,7 @@ class Window {
       focused: () => this.focused,
       settle: async () => {
         this.settled++;
+        this.saving();
         return this.saves;
       },
       bringIn: async (keep, mayDelete) => {
@@ -145,6 +154,33 @@ class Window {
         return this.brought;
       },
       exclusive: (task) => task(),
+      describe: async () => {
+        this.log.push("describe");
+        this.describing();
+        return (
+          this.described.length > 1 ? this.described.shift() : this.described[0]
+        ) as Described;
+      },
+      combine: async (plan) => {
+        this.log.push("combine");
+        this.plans.push(plan);
+        const combined = (
+          this.combined.length > 1 ? this.combined.shift() : this.combined[0]
+        ) as Combined;
+        if (combined.result === "combined") {
+          this.status = { ...this.status, state: "backedUp", version: this.status.version + 1 };
+        }
+        return combined;
+      },
+      holdSaves: async () => {
+        this.log.push("saves held");
+        return () => this.log.push("saves go on");
+      },
+      today: () => new Date(2026, 10, 29, 12),
+      tell: async (title) => {
+        this.log.push("tell");
+        this.told.push(title);
+      },
       syncing: (on) => this.log.push(on ? "syncing" : "done"),
       hold: (on) => this.log.push(on ? "hold" : "release"),
       arrived: async (_, fate) => {
@@ -176,7 +212,14 @@ describe("bringing in the other computer's changes", () => {
     await window.publish(behind(["Tide Line/drafts/First Draft.tir"]));
     expect(window.settled).toBe(1);
     expect(window.kept).toEqual([[FIRST, false]]);
-    expect(window.log).toEqual(["syncing", "bring in", "arrived", "done"]);
+    expect(window.log).toEqual([
+      "syncing",
+      "saves held",
+      "bring in",
+      "arrived",
+      "saves go on",
+      "done",
+    ]);
     expect(window.arrived).toEqual([{ kind: "same" }]);
     expect(window.banner).toBeNull();
     expect(window.toasts).toEqual([UPDATED]);
@@ -203,7 +246,16 @@ describe("bringing in the other computer's changes", () => {
     await window.sync.changed();
     expect(window.kept).toEqual([[null, true]]);
     // No edits from before the draft is replaced until it has been.
-    expect(window.log).toEqual(["syncing", "hold", "bring in", "arrived", "release", "done"]);
+    expect(window.log).toEqual([
+      "syncing",
+      "saves held",
+      "hold",
+      "bring in",
+      "arrived",
+      "release",
+      "saves go on",
+      "done",
+    ]);
     expect(window.arrived).toEqual([{ kind: "changed" }]);
     expect(window.toasts).toEqual([UPDATED]);
   });
@@ -297,15 +349,11 @@ describe("bringing in the other computer's changes", () => {
     }
   });
 
-  it("shows the banner when the Rust side keeps the draft after all, and says why Load could not", async () => {
+  it("shows the banner when the Rust side keeps the draft after all", async () => {
     const window = new Window();
     window.brought = { result: "held" };
     await window.publish(behind([]));
     expect(window.banner).not.toBeNull();
-    window.brought = { result: "diverged" };
-    await window.sync.load();
-    expect(window.banner).toBeNull();
-    expect(window.toasts).toEqual([BOTH_CHANGED]);
   });
 
   it("does nothing while GitHub is not ahead, the window is busy, or the script cannot be saved", async () => {
@@ -320,6 +368,171 @@ describe("bringing in the other computer's changes", () => {
     await window.sync.changed();
     expect(window.kept).toEqual([]);
     expect(window.log).toEqual(["syncing", "done"]);
+  });
+});
+
+const SALT = writeProject({
+  name: "Salt Line",
+  drafts: [{ name: "First Draft", file: "First Draft.tir" }],
+  activeDraft: "First Draft.tir",
+});
+
+/** Both machines changed the library: First Draft is `ours` on this machine, `theirs` on GitHub. */
+function bothChanged(
+  ours: string,
+  theirs: string,
+  changes?: Extract<Described, { result: "diverged" }>["divergence"]["changes"],
+): Described {
+  return {
+    result: "diverged",
+    ours: "o1",
+    theirs: "t1",
+    host: "nix-desktop",
+    divergence: {
+      changes: changes ?? [
+        { path: FIRST, base: "a", ours, theirs },
+        { path: "dictionary.txt", base: "d", ours: "d", theirs: "e" },
+      ],
+      texts: { "Salt Line/project.json": { base: SALT, ours: SALT, theirs: SALT } },
+      files: { "Salt Line": ["First Draft.fountain", "First Draft.tir"] },
+      names: ["Salt Line", "dictionary.txt"],
+    },
+  };
+}
+
+describe("combining both machines' changes", () => {
+  const diverged = (): BackupStatus => ({ ...behind(), state: "diverged" });
+
+  it("keeps the draft on screen as this machine's copy, at any moment, holding saves meanwhile", async () => {
+    const window = new Window();
+    window.described = [bothChanged("o", "t")];
+    await window.publish(diverged());
+    // Told once saves go on and the indicator is done.
+    expect(window.log).toEqual([
+      "syncing",
+      "saves held",
+      "describe",
+      "combine",
+      "arrived",
+      "saves go on",
+      "done",
+      "tell",
+    ]);
+    expect(window.arrived).toEqual([
+      { kind: "copied", folder: "Salt Line", file: "First Draft (from nix-desktop, Nov 29).tir" },
+    ]);
+    expect(window.told).toEqual(["Both versions kept"]);
+    expect(window.plans[0]).toMatchObject({ ours: "o1", theirs: "t1" });
+  });
+
+  it("swaps the draft on screen for GitHub's only at a moment nobody is in it", async () => {
+    const window = new Window();
+    window.described = [bothChanged("a", "t")];
+    await window.publish(diverged());
+    expect(window.log).not.toContain("combine");
+    expect(window.banner).not.toBeNull();
+    window.sync.focused();
+    await window.sync.changed();
+    expect(window.log).toContain("combine");
+    expect(window.log.indexOf("hold")).toBeLessThan(window.log.indexOf("combine"));
+    expect(window.log.indexOf("release")).toBeGreaterThan(window.log.indexOf("arrived"));
+    expect(window.arrived).toEqual([{ kind: "changed" }]);
+    expect(window.banner).toBeNull();
+  });
+
+  it("opens GitHub's version on Load, this machine's being kept as the copy", async () => {
+    const window = new Window();
+    window.status = diverged();
+    window.described = [bothChanged("o", "t")];
+    await window.sync.load();
+    expect(window.arrived).toEqual([{ kind: "changed" }]);
+    expect(window.log).toContain("hold");
+    expect(window.told).toEqual(["Both versions kept"]);
+  });
+
+  it("describes again when the library moved on, and combines once the plan is current", async () => {
+    const window = new Window();
+    window.described = [bothChanged("o", "t"), bothChanged("o2", "t")];
+    window.combined = [
+      { result: "stale" },
+      { result: "combined", changes: [change(FIRST, "o2", "t")] },
+    ];
+    await window.publish(diverged());
+    expect(window.log.filter((step) => step === "describe")).toHaveLength(2);
+    expect(window.plans).toHaveLength(2);
+    expect(window.arrived).toHaveLength(1);
+  });
+
+  it("combines in the same run when bringing in finds this machine has commits of its own", async () => {
+    const window = new Window();
+    window.status = behind([]);
+    window.brought = { result: "diverged" };
+    window.described = [bothChanged("o", "t")];
+    await window.sync.changed();
+    expect(window.log).toEqual([
+      "syncing",
+      "saves held",
+      "bring in",
+      "describe",
+      "combine",
+      "arrived",
+      "saves go on",
+      "done",
+      "tell",
+    ]);
+  });
+
+  it("keeps the draft on screen when the writer types while Tir describes the library", async () => {
+    const window = new Window();
+    window.status = diverged();
+    window.described = [bothChanged("a", "t")];
+    // The writer types as the Rust side answers.
+    window.describing = () => {
+      window.edits++;
+    };
+    window.sync.focused();
+    await window.sync.changed();
+    expect(window.log).toContain("describe");
+    expect(window.log).not.toContain("combine");
+    expect(window.arrived).toEqual([]);
+    expect(window.banner).not.toBeNull();
+  });
+
+  it("keeps a draft GitHub replaced when the writer types while Tir saves it first", async () => {
+    const window = new Window();
+    window.saving = () => {
+      window.edits++;
+    };
+    window.sync.focused();
+    await window.sync.changed();
+    expect(window.settled).toBeGreaterThan(0);
+    expect(window.kept).toEqual([]);
+    expect(window.banner).not.toBeNull();
+  });
+
+  it("finishes a combination that stopped part way as it was planned", async () => {
+    const window = new Window();
+    const plan: Plan = {
+      ours: "o1",
+      theirs: "t1",
+      writes: [],
+      notes: { clashes: [], renames: [] },
+    };
+    window.described = [{ result: "unfinished", plan }];
+    await window.publish(diverged());
+    expect(window.plans).toEqual([plan]);
+  });
+
+  it("hands Tir's reason not to combine to the Rust side, which pauses for it", async () => {
+    const window = new Window();
+    window.described = [
+      bothChanged("o", "t", [{ path: ".gitignore", base: "a", ours: "o", theirs: "t" }]),
+    ];
+    window.combined = [{ result: "refused", reason: "Both computers changed “.gitignore”." }];
+    await window.publish(diverged());
+    expect(window.plans[0]?.refused).toContain("Both computers changed “.gitignore”");
+    expect(window.plans[0]?.writes).toEqual([]);
+    expect(window.banner).toBeNull();
   });
 });
 
