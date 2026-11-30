@@ -200,7 +200,7 @@ describe("the backup panel", () => {
     expect(paused.note).toEqual([
       "To bring them in, close Tir, run ",
       {
-        code: 'git pull --no-rebase --no-edit --ff origin "refs/heads/$(git branch --show-current)"',
+        code: 'git pull --ff-only origin "refs/heads/$(git branch --show-current)"',
       },
       " in ",
       { code: "~/Scripts/Tir" },
