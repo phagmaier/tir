@@ -4,19 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T005
-- Last done: M1-review (`c7195a9f2a`)
+- Next: T006
+- Last done: T005 (`b48f8e97dc`)
 - Last review: `c7195a9f2a`
-- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue.
+- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue. `mise run editor-checking` stops at its F6 step while the trial sidebar is open; collapse it in the trial settings as [Desktop UI checks](architecture.md#desktop-ui-checks) describes. M2-review should decide whether to fix that step or the fixture.
 
 ## M2 — Writing behaviour
-
-- [ ] T005 — Defer empty-scene findings while writing that scene
-  - Spec: [Findings while writing a scene](brief.md#findings-while-writing-a-scene)
-  - Files: `src/core/formatting-check.ts`, `src/core/formatting-check.test.ts`, `src/core/script-map.ts`, `src/ui/formatting-check.ts`, `tools/editor-checking.ts`
-  - Problem: The mark and count can report an empty scene as soon as its heading is typed.
-  - Change: Track the scene being written separately from whether the element under the caret is blank. Apply one filtered set to the marks, count and F8 navigation.
-  - Done when: With a valid heading and no body, there is no empty-scene finding while the caret is on the heading or in blank Action below it; moving to another scene immediately restores mark, count and F8 eligibility without an edit. Moving back hides it again, adding content clears it, and an unrelated finding still appears during writing.
 
 - [ ] T006 — Leave same-speaker continuation cues to the writer
   - Spec: [Same-speaker continuations](brief.md#same-speaker-continuations)
