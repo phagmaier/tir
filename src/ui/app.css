@@ -153,6 +153,19 @@ button {
 html {
   overscroll-behavior: none;
 }
+html::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: var(--status);
+}
+html::-webkit-scrollbar-thumb {
+  background: #686f79;
+  border: 2px solid var(--status);
+  border-radius: 6px;
+}
+html::-webkit-scrollbar-corner {
+  background: var(--status);
+}
 
 /* The top bar's toggle collapses the sidebar entirely. */
 body.sidebar-collapsed #sidebar {

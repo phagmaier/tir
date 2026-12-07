@@ -119,12 +119,15 @@ export function pagePosition(
         if (caretFrame !== undefined) return;
         if (y <= 0) {
           show(1);
-        } else if (y + innerHeight >= document.documentElement.scrollHeight - 1) {
+          return;
+        }
+        const { clientHeight, scrollHeight } = document.documentElement;
+        if (y + clientHeight >= scrollHeight - 1) {
           show(projection.map.pageCount);
         } else {
           const pitch = PITCH_PX * zoom();
           // Read into the viewport, but not so far that a short sheet is skipped.
-          const offset = Math.min(innerHeight * 0.4, pitch / 2);
+          const offset = Math.min(clientHeight * 0.4, pitch / 2);
           const page = 1 + Math.floor((offset - view.dom.getBoundingClientRect().top) / pitch);
           show(Math.max(1, Math.min(page, projection.map.pageCount)));
         }

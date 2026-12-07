@@ -607,16 +607,22 @@ export function mountEditor(
       if (next === zoom) return;
       const top = frame.getBoundingClientRect().top;
       const caret = caretBounds(view);
-      const floor = innerHeight - covered.bottom;
+      const { clientHeight, clientWidth } = document.documentElement;
+      const floor = clientHeight - covered.bottom;
       const seen = caret.top >= covered.top && caret.bottom <= floor;
       const anchor = seen ? caret.top : (covered.top + floor) / 2;
-      const seenAcross =
-        caret.left >= covered.left && caret.right < document.documentElement.clientWidth;
+      const seenAcross = caret.left >= covered.left && caret.right < clientWidth;
       const was = zoom;
       zoom = next;
       scale();
-      // Nothing above the frame scales, so its top stays where it was.
-      scrollBy(0, (anchor - top) * (next / was - 1));
+      const ratio = next / was;
+      let dy = (anchor - top) * (ratio - 1);
+      if (seen) {
+        const nextFloor = document.documentElement.clientHeight - covered.bottom;
+        const scaledCaretBottom = anchor + (caret.bottom - caret.top) * ratio;
+        dy += revealDelta(anchor, scaledCaretBottom, covered.top, nextFloor);
+      }
+      scrollBy(0, dy);
       if (seen && seenAcross) revealAcross(view, covered.left);
       // The popup and the spelling menu keep the interface's size, so they follow the caret.
       placePopup(view);

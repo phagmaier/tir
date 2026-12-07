@@ -1,6 +1,9 @@
 /* The look from docs/prototype/10-look.html, look A ("Refined": Ink & Brass
    with Night or white paper, docs/brief.md "Look"). Both themes share the
    dark frame; the theme changes only the paper. */
+:root {
+  --status: #0c0f14;
+}
 body {
   /* One system for every screen: four text sizes and a display size, two
      corner radii, one height for a bar's controls, and the bars' sizes. */
@@ -18,7 +21,6 @@ body {
 
   --canvas: #07090c;
   --chrome: #11151b;
-  --status: #0c0f14;
   --track: rgba(160, 180, 210, 0.05);
   --rule: rgba(160, 180, 210, 0.1);
   --hover: rgba(160, 180, 210, 0.08);

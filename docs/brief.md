@@ -49,6 +49,8 @@ Each Scene Heading, including an empty one, contributes a scene. Scene numbers h
 
 The status bar follows the caret when editing or moving it, and the viewport when scrolling. A highlight-only update must not jump back to the caret. Go to page edits the page number in place and moves both the caret and viewport. Zoom must not change breaks; scroll sideways only when the page does not fit.
 
+When the page is too wide, the horizontal scrollbar sits below the status bar. The saved/backed-up indicator and formatting findings button remain clickable while the scrollbar is shown. When the page fits, there is no scrollbar strip.
+
 ## Find and replace
 
 Find within the active draft by displayed text, with match case and whole word options. Canonically equivalent letters and straight/curly apostrophes match; replacements affect the original text ranges. Replace all is one undo step. Escape returns to the script at the current match.
@@ -90,10 +92,6 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Status bar and horizontal scrollbar
-
-When the page is too wide for the window, the horizontal scrollbar and the status bar are separate pointer targets. The strip used to move the page left and right must not compete with the saved/backed-up indicator or formatting findings button. When the page fits, do not reserve space for a scrollbar that is not shown.
 
 ### Pointer access in focus mode
 

@@ -118,6 +118,8 @@ PDF calls the same layout engine as the editor. `pdf.ts` owns faithful placement
 
 Use shared command records for keys, pressed states, tooltips and the shortcut sheet. Preserve plugin order so suggestions get first use of their keys. Avoid whole-draft DOM or model work per keystroke. See [editor findings](findings.md#editor) before changing the document scroller, block flow or top-left transform.
 
+The document scrollbar takes space only when needed; the status bar ends above the horizontal scrollbar. Use the root's `clientHeight` and `clientWidth` for viewport edges so the scrollbar gutters don't count as visible script.
+
 ### Desktop UI checks
 
 Use an [isolated native trial](#isolated-native-trial) for WebKitGTK, dialogs, clipboard, caret, accessibility or sizing effects. Chromium is composition evidence only. For affected panels, check visible focus, F6 and Escape/focus return; don't signal state by colour alone.

@@ -221,7 +221,7 @@ export function findBar(
       top < bar.getBoundingClientRect().bottom ||
       bottom > scriptFloor() ||
       left < 0 ||
-      right > innerWidth
+      right > document.documentElement.clientWidth
     ) {
       hit.scrollIntoView({ block: "center", inline: "nearest" });
     }

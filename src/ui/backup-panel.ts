@@ -427,12 +427,13 @@ export class BackupPanel {
     if (!this.anchor || this.pop.hidden) return;
     const { right, top, bottom } = this.anchor.getBoundingClientRect();
     const width = this.pop.offsetWidth;
-    const rightmost = document.documentElement.clientWidth - width - 12;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const rightmost = clientWidth - width - 12;
     // Above the status bar's indicator, from the panel's bottom edge, so it
     // grows upward as its contents change; below the top bar's, downward.
-    if (top > innerHeight / 2) {
+    if (top > clientHeight / 2) {
       this.pop.style.top = "";
-      this.pop.style.bottom = `${innerHeight - top + 8}px`;
+      this.pop.style.bottom = `${clientHeight - top + 8}px`;
     } else {
       this.pop.style.bottom = "";
       this.pop.style.top = `${bottom + 8}px`;
