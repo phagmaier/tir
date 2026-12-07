@@ -4,18 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T003
-- Last done: T002 (`b667a1150f`)
+- Next: T004
+- Last done: T003 (`fef537dbae`)
 - Last review: none; maintenance baseline `40c34b7`
-- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial), never the writer's library or remote. As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue.
+- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial), never the writer's library or remote. As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue. T003's pointer reveal lives in `Desk` (`revealsTopBar`, the `revealed` class on `#topbar`); new top-bar controls that open menus should set `aria-expanded` so focus mode keeps the bar while they are open. For M1-review: clicking empty top-bar space moves focus from the script to the body in both normal and focus mode; this predates T003 and was left unchanged.
 
 ## M1 — Writing controls and navigation
-
-- [ ] T003 — Reveal the top bar with the pointer in focus mode
-  - Spec: [Pointer access in focus mode](brief.md#pointer-access-in-focus-mode)
-  - Files: `src/ui/desk.ts`, `src/ui/app.css`, `src/ui/desk.test.ts`
-  - Change: Add pointer access to the existing focus mode controls without making a second way to leave focus mode.
-  - Done when: Approaching the top edge reveals just the top bar without a layout jump or focus theft; entering the bar keeps it usable; moving away hides it again when appropriate; clicking the Focus mode button leaves the mode. Verify the pointer flow and the existing F6/Escape routes in an isolated native window.
 
 - [ ] T004 — Add Undo and Redo buttons to the writing top bar
   - Spec: [Undo and Redo buttons](brief.md#undo-and-redo-buttons)
