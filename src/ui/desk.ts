@@ -272,7 +272,10 @@ export class Desk {
         revealsTopBar({
           y: event.clientY,
           pressed: event.buttons !== 0,
-          overBar: target instanceof Node && parts.topbar.contains(target),
+          overBar:
+            target instanceof Node &&
+            parts.topbar.contains(target) &&
+            event.clientY < parts.topbar.offsetHeight,
           overDialog: target instanceof Element && target.closest("dialog") !== null,
         }),
       );

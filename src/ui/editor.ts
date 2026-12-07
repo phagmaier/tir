@@ -212,6 +212,7 @@ export interface EditorOptions {
   ) => readonly Plugin[];
   /** The page's scale at first; 1 by default. */
   readonly zoom?: number;
+  readonly topOverlay?: () => number;
 }
 
 /** The editor, with what the window's settings change in it. */
@@ -279,9 +280,10 @@ function revealAcross(view: EditorView, left: number): void {
   if (dx) scrollBy(dx, 0);
 }
 
-function dragSelection(covered: () => Covered): Plugin {
+function dragSelection(covered: () => Covered, topCover: () => number) {
+  let interrupt: (() => void) | undefined;
   let keepClickSelection = false;
-  return new Plugin({
+  const plugin = new Plugin({
     props: {
       handleClick: () => keepClickSelection,
       handleDoubleClick: () => keepClickSelection,
@@ -303,6 +305,8 @@ function dragSelection(covered: () => Covered): Plugin {
         const listeners = new AbortController();
         const { signal } = listeners;
         let { clientX: x, clientY: y } = event;
+        let furthestUp = y;
+        let furthestDown = y;
         let seenX = scrollX;
         let seenY = scrollY;
         let frame = 0;
@@ -316,6 +320,7 @@ function dragSelection(covered: () => Covered): Plugin {
           cancelAnimationFrame(frame);
           keepClickSelection = false;
           stopDrag = undefined;
+          interrupt = undefined;
         };
         const freeze = () => {
           cancelled = true;
@@ -335,12 +340,12 @@ function dragSelection(covered: () => Covered): Plugin {
           if (!atEdge && seenX === leftInDocument && seenY === topInDocument) return;
           seenX = leftInDocument;
           seenY = topInDocument;
-          const { top, left, bottom } = covered();
+          const { left, bottom } = covered();
           const { clientWidth, clientHeight } = document.documentElement;
           const rect = view.dom.getBoundingClientRect();
           const minX = Math.max(left, rect.left);
           const maxX = Math.min(clientWidth, rect.right) - 1;
-          const minY = Math.max(top, rect.top);
+          const minY = Math.max(topCover(), rect.top);
           const maxY = Math.min(clientHeight - bottom, rect.bottom) - 1;
           if (minX > maxX || minY > maxY) return;
           const hit = view.posAtCoords({
@@ -361,14 +366,17 @@ function dragSelection(covered: () => Covered): Plugin {
             cancel();
             return;
           }
-          const { top, bottom: coveredBottom } = covered();
+          const top = topCover();
+          const { bottom: coveredBottom } = covered();
           const bottom = document.documentElement.clientHeight - coveredBottom - 1;
           const band = Math.min(32, (bottom - top) / 2);
-          const pressure =
-            edgeScroll && band > 0
-              ? Math.min(1, Math.max(0, (y - bottom + band) / band)) -
-                Math.min(1, Math.max(0, (top + band - y) / band))
-              : 0;
+          let pressure = 0;
+          if (edgeScroll && band > 0) {
+            if (y - furthestUp >= 3)
+              pressure += Math.min(1, Math.max(0, (y - bottom + band) / band));
+            if (furthestDown - y >= 3)
+              pressure -= Math.min(1, Math.max(0, (top + band - y) / band));
+          }
           const before = scrollY;
           if (pressure) {
             const elapsed = lastFrame ? Math.min(now - lastFrame, 32) : 16;
@@ -383,6 +391,7 @@ function dragSelection(covered: () => Covered): Plugin {
         };
 
         stopDrag = stop;
+        interrupt = cancel;
         window.addEventListener(
           "mousemove",
           (move) => {
@@ -401,6 +410,8 @@ function dragSelection(covered: () => Covered): Plugin {
               if (keepClickSelection) move.stopPropagation();
               x = move.clientX;
               y = move.clientY;
+              furthestUp = Math.min(furthestUp, y);
+              furthestDown = Math.max(furthestDown, y);
               schedule();
             }
           },
@@ -452,6 +463,7 @@ function dragSelection(covered: () => Covered): Plugin {
         );
         window.addEventListener("pointercancel", cancel, { signal });
         window.addEventListener("blur", cancel, { signal });
+        view.dom.addEventListener("blur", cancel, { signal });
         window.addEventListener("dragstart", stop, { capture: true, signal });
         window.addEventListener(
           "keydown",
@@ -470,6 +482,7 @@ function dragSelection(covered: () => Covered): Plugin {
       };
     },
   });
+  return { plugin, cancel: () => interrupt?.() };
 }
 
 /**
@@ -485,12 +498,14 @@ function dragSelection(covered: () => Covered): Plugin {
 export function mountEditor(
   place: HTMLElement,
   elements: readonly Element[],
-  { plugins = () => [], zoom: initialZoom = 1 }: EditorOptions = {},
+  { plugins = () => [], zoom: initialZoom = 1, topOverlay }: EditorOptions = {},
 ): Editor {
   const state = scriptState(elements);
   const projection = new Projection(state.doc);
   let zoom = initialZoom;
   let covered: Covered = { top: 0, left: 0, bottom: 0 };
+  const topCover = () => covered.top || (topOverlay?.() ?? 0);
+  const drag = dragSelection(() => covered, topCover);
   const script = document.createElement("div");
   script.className = "script";
   script.style.cssText = `--paper-width: ${PAGE.widthIn}in; --paper-height: ${SHEET_PX}px; --row-height: ${ROW_PX}px; --font-size: ${FONT_SIZE_PT}pt; --dual-divider: ${DUAL_SPLIT_IN}in`;
@@ -532,7 +547,7 @@ export function mountEditor(
     { mount: root },
     {
       state,
-      plugins: [...plugins(projection, () => zoom, script), dragSelection(() => covered)],
+      plugins: [...plugins(projection, () => zoom, script), drag.plugin],
       attributes: () => ({
         class: "script-editor",
         "aria-label": "Script",
@@ -548,7 +563,7 @@ export function mountEditor(
         const caret = caretBounds(view);
         const { clientWidth, clientHeight } = document.documentElement;
         const dx = revealDelta(caret.left, caret.right, covered.left, clientWidth);
-        const dy = revealDelta(caret.top, caret.bottom, covered.top, clientHeight - covered.bottom);
+        const dy = revealDelta(caret.top, caret.bottom, topCover(), clientHeight - covered.bottom);
         if (dx || dy) scrollBy(dx, dy);
         return true;
       },
@@ -562,6 +577,9 @@ export function mountEditor(
       dispatchTransaction(this: EditorView, transaction) {
         const { state: next, transactions } = this.state.applyTransaction(transaction);
         const changes = transactions.filter((tr) => tr.docChanged);
+        if (changes.length || (transaction.selectionSet && !transaction.getMeta("pointer"))) {
+          drag.cancel();
+        }
         const restyles = changes.flatMap((tr) => projection.apply(tr));
         if (changes.length) {
           sheets.update(projection.sheets);
@@ -605,12 +623,14 @@ export function mountEditor(
     },
     setZoom(next) {
       if (next === zoom) return;
+      drag.cancel();
       const top = frame.getBoundingClientRect().top;
       const caret = caretBounds(view);
       const { clientHeight, clientWidth } = document.documentElement;
       const floor = clientHeight - covered.bottom;
-      const seen = caret.top >= covered.top && caret.bottom <= floor;
-      const anchor = seen ? caret.top : (covered.top + floor) / 2;
+      const topInset = topCover();
+      const seen = caret.top >= topInset && caret.bottom <= floor;
+      const anchor = seen ? caret.top : (topInset + floor) / 2;
       const seenAcross = caret.left >= covered.left && caret.right < clientWidth;
       const was = zoom;
       zoom = next;
@@ -620,7 +640,7 @@ export function mountEditor(
       if (seen) {
         const nextFloor = document.documentElement.clientHeight - covered.bottom;
         const scaledCaretBottom = anchor + (caret.bottom - caret.top) * ratio;
-        dy += revealDelta(anchor, scaledCaretBottom, covered.top, nextFloor);
+        dy += revealDelta(anchor, scaledCaretBottom, topInset, nextFloor);
       }
       scrollBy(0, dy);
       if (seen && seenAcross) revealAcross(view, covered.left);

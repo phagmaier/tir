@@ -57,32 +57,25 @@ export interface TopBarParts {
   readonly sidebar: HTMLElement;
 }
 
-/**
- * Fits the bar now, and again whenever the window's width, the title or
- * draft shown, or the bars' layout (the sidebar, focus mode, the title
- * page) changes. The fit measures the bar at each step, so it runs on those
- * changes only, never on an edit.
- */
 export function fitTopBar({ bar, left, tools, right, sidebar }: TopBarParts): void {
   const arrange = () => {
     // The title page shows its own line in the tools' place.
     if (tools.getClientRects().length === 0) return;
-    const style = getComputedStyle(bar);
-    const inset = Number.parseFloat(style.paddingLeft);
-    const room = bar.clientWidth - inset - Number.parseFloat(style.paddingRight);
     // The page centres in what the sidebar leaves; focus mode gives it the whole window.
     const beside = document.body.classList.contains("focus") ? 0 : sidebar.offsetWidth;
-    const centre = (beside + document.documentElement.clientWidth) / 2 - inset;
+    const centre = (beside + document.documentElement.clientWidth) / 2;
+    const style = getComputedStyle(bar);
     for (let level = 0; level <= FOLDS.length; level++) {
       FOLDS.forEach((fold, at) => {
         bar.classList.toggle(fold, at < level);
       });
       tools.style.marginLeft = "0";
+      const inset = Number.parseFloat(style.paddingLeft);
+      const room = bar.clientWidth - inset - Number.parseFloat(style.paddingRight);
       const widths = { left: left.offsetWidth, tools: tools.offsetWidth, right: right.offsetWidth };
-      const start = toolsStart(widths, room, centre, GAP);
-      // With everything given up, the tools follow the title whatever the room.
+      const start = toolsStart(widths, room, centre - inset, GAP);
       if (start !== null || level === FOLDS.length) {
-        tools.style.marginLeft = `${(start ?? widths.left + GAP) - widths.left}px`;
+        tools.style.marginLeft = `${start === null ? 0 : start - widths.left}px`;
         return;
       }
     }
@@ -98,6 +91,7 @@ export function fitTopBar({ bar, left, tools, right, sidebar }: TopBarParts): vo
     attributes: true,
     attributeFilter: ["hidden"],
   });
+  changed.observe(tools, { subtree: true, childList: true, characterData: true });
   changed.observe(document.body, { attributes: true, attributeFilter: ["class"] });
   changed.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   // The widths are the fonts': fit again once they have loaded.

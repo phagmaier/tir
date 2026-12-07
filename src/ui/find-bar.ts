@@ -189,6 +189,7 @@ export function findBar(
   // mode, but let suggestions in the script handle their own Escape first.
   const onEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+    if (parent.querySelector('[aria-expanded="true"]')) return;
     const { target } = event;
     if (!(target instanceof Node)) return;
     if (

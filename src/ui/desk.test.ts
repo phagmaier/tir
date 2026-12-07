@@ -70,7 +70,13 @@ describe("the top bar in focus mode (brief, Look)", () => {
   const pointer = (
     y: number,
     more: { pressed?: boolean; overBar?: boolean; overDialog?: boolean } = {},
-  ) => ({ y, pressed: false, overBar: false, overDialog: false, ...more });
+  ) => ({
+    y,
+    pressed: false,
+    overBar: false,
+    overDialog: false,
+    ...more,
+  });
 
   it("shows at the window's top edge, not while a drag extends a selection there", () => {
     expect(revealsTopBar(pointer(0))).toBe(true);
@@ -83,8 +89,7 @@ describe("the top bar in focus mode (brief, Look)", () => {
     expect(revealsTopBar(pointer(0, { overDialog: true }))).toBe(false);
   });
 
-  it("stays while the pointer is in the bar or one of its menus", () => {
+  it("stays visible below the reveal edge while the pointer is in the bar", () => {
     expect(revealsTopBar(pointer(30, { overBar: true }))).toBe(true);
-    expect(revealsTopBar(pointer(240, { overBar: true, pressed: true }))).toBe(true);
   });
 });

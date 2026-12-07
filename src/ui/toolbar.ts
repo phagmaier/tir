@@ -174,7 +174,7 @@ class FoldMenu {
     this.place();
     if (byKey)
       (rows.find((row) => row.getAttribute("aria-checked") === "true") ?? rows[0])?.focus();
-    document.addEventListener("click", this.away, true);
+    document.addEventListener("pointerdown", this.away, true);
     document.addEventListener("focusin", this.away, true);
     window.addEventListener("keydown", this.escape, true);
     window.addEventListener("resize", this.dismiss);
@@ -185,7 +185,7 @@ class FoldMenu {
     if (!this.isOpen) return;
     this.menu.hidden = true;
     this.trigger.setAttribute("aria-expanded", "false");
-    document.removeEventListener("click", this.away, true);
+    document.removeEventListener("pointerdown", this.away, true);
     document.removeEventListener("focusin", this.away, true);
     window.removeEventListener("keydown", this.escape, true);
     window.removeEventListener("resize", this.dismiss);
@@ -275,7 +275,9 @@ export function historyToolbar(dom: HTMLElement): Plugin {
     button.innerHTML = svg(ICONS[step.id], 16);
     button.setAttribute("aria-label", step.name);
     button.addEventListener("click", () => {
-      if (editor?.editable && step.command(editor.state, editor.dispatch, editor)) editor.focus();
+      if (!editor?.editable || !step.command(editor.state)) return;
+      editor.focus();
+      step.command(editor.state, editor.dispatch, editor);
     });
     row.append(button);
     return { step, button, can: undefined as boolean | undefined };

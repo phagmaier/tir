@@ -206,9 +206,8 @@ body.focus #statusbar {
   opacity: 0;
   pointer-events: none;
 }
-body.focus #topbar:focus-within,
-body.focus #topbar.revealed,
-body.focus #topbar:has([aria-expanded="true"]),
+body.focus #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"])),
+body.focus #topbar:has(.find-bar:not([hidden]):hover),
 body.focus #sidebar:focus-within,
 body.focus #statusbar:focus-within {
   opacity: 1;
@@ -424,8 +423,26 @@ body.focus #canvas {
 .fold-elements .elements .fold {
   display: inline-flex;
 }
+#topbar.fold-title {
+  padding-inline: 4px;
+}
+.fold-title .tools-rule {
+  margin-inline: 2px;
+}
+#topbar.fold-title .draft-slash {
+  display: none;
+}
+.fold-title #draft {
+  padding-inline: 4px;
+}
+.fold-title .bar-left {
+  flex-shrink: 1;
+  min-width: 0;
+}
 .fold-title .title {
+  min-width: 0;
   max-width: 90px;
+  padding-inline: 4px;
 }
 /* The Element and Format menus, under their fold buttons. */
 .fold-menu {
@@ -1971,7 +1988,7 @@ body.focus .find-bar::before {
    below the top bar while that shows. */
 #sync-banner {
   position: fixed;
-  z-index: 12;
+  z-index: 10;
   top: calc(var(--bar-h) + 10px);
   left: var(--side-w);
   right: 0;
@@ -2010,8 +2027,7 @@ body.focus #sync-banner {
 html.projects-shown #sync-banner {
   visibility: hidden;
 }
-body.focus #topbar:focus-within ~ #sync-banner,
-body.focus #topbar.revealed ~ #sync-banner,
-body.focus #topbar:has([aria-expanded="true"]) ~ #sync-banner {
+body.focus #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"])) ~ #sync-banner,
+body.focus #topbar:has(.find-bar:not([hidden]):hover) ~ #sync-banner {
   top: calc(var(--bar-h) + 10px);
 }

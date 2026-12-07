@@ -183,7 +183,8 @@ function toggleShortcuts(): void {
 }
 // Whether F7 and F8 may take the caret to a misspelling or finding.
 const canNavigate = () => !draftAction && !closing && !screen?.shown && !dialogOpen();
-const find = findBar(byId("topbar"), (text) => desk?.toast(text));
+const topbar = byId("topbar");
+const find = findBar(topbar, (text) => desk?.toast(text));
 const { plugin: checkSpelling, refreshDictionary } = spellCheck(
   workerChecker(),
   { read: readDictionary, add: addToDictionary },
@@ -200,6 +201,7 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck(
 // Projects screen.
 const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).elements, {
   zoom: settings.zoom,
+  topOverlay: () => (getComputedStyle(topbar).pointerEvents === "none" ? 0 : topbar.offsetHeight),
   plugins: (projection, zoom, script) => [
     historyToolbar(byId("history")),
     elementToolbar(byId("elements"), toggleShortcuts),
@@ -233,7 +235,6 @@ let backup: BackupStatus = NOT_CONNECTED;
 let updating = false;
 /** Backup's status as the window shows it, while Tir brings changes in too. */
 const shownBackup = (): BackupStatus => (updating ? { ...backup, state: "updating" } : backup);
-const topbar = byId("topbar");
 const backupPanel = new BackupPanel(byId("statusbar"), {
   status: shownBackup,
   saved: () => lastSaved,
