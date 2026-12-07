@@ -63,7 +63,7 @@ Within Tir, keep element types and supported formats. The external clipboard is 
 
 ## Look
 
-The approved look is Refined: Ink & Brass, restrained chrome, and Night or white paper within the same dark frame. Tools sit over the page where room allows; page position, findings and backup are along the bottom with zoom and paper controls. Focus mode hides all three bars. Use the [visual references](prototype/index.html) for composition and the running app for current behaviour; prototype controls, data and variants are not part of the app.
+The approved look is Refined: Ink & Brass, restrained chrome, and Night or white paper within the same dark frame. Tools sit over the page where room allows; page position, findings and backup are along the bottom with zoom and paper controls. Focus mode hides all three bars. Moving the pointer to the window's top edge reveals the top bar over the page without moving it or taking focus from the script. The bar stays while the pointer or focus is in it or one of its menus is open, and hides again once the pointer moves away; its Focus mode button leaves the mode. Dragging a selection to the edge does not reveal it. Use the [visual references](prototype/index.html) for composition and the running app for current behaviour; prototype controls, data and variants are not part of the app.
 
 ## PDF export
 
@@ -92,10 +92,6 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Pointer access in focus mode
-
-In focus mode, moving the pointer near the top edge reveals the top bar without moving the page or taking focus from the script. The bar stays usable while the pointer moves into it or focus is inside it. Moving away hides it again unless a control still needs it. Click the existing Focus mode button to leave; keyboard access, Escape and the other bars keep their existing behaviour.
 
 ### Undo and Redo buttons
 

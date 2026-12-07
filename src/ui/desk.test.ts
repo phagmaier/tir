@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deskKey } from "./desk.ts";
+import { deskKey, revealsTopBar } from "./desk.ts";
 
 /** A key press as WebKitGTK reports it, such as "Ctrl-Shift-F". */
 function keys(combo: string) {
@@ -63,5 +63,28 @@ describe("the window's keys (brief, Elements and keys)", () => {
     for (const combo of ["Ctrl-0", "Ctrl-f", "Ctrl-Alt-=", "Ctrl-Alt--", "F7", "F8", "Tab", "="]) {
       expect(deskKey(keys(combo), focused), combo).toBeNull();
     }
+  });
+});
+
+describe("the top bar in focus mode (brief, Look)", () => {
+  const pointer = (
+    y: number,
+    more: { pressed?: boolean; overBar?: boolean; overDialog?: boolean } = {},
+  ) => ({ y, pressed: false, overBar: false, overDialog: false, ...more });
+
+  it("shows at the window's top edge, not while a drag extends a selection there", () => {
+    expect(revealsTopBar(pointer(0))).toBe(true);
+    expect(revealsTopBar(pointer(5))).toBe(true);
+    expect(revealsTopBar(pointer(0, { pressed: true }))).toBe(false);
+  });
+
+  it("stays out of the way below the edge and behind a dialog", () => {
+    expect(revealsTopBar(pointer(30))).toBe(false);
+    expect(revealsTopBar(pointer(0, { overDialog: true }))).toBe(false);
+  });
+
+  it("stays while the pointer is in the bar or one of its menus", () => {
+    expect(revealsTopBar(pointer(30, { overBar: true }))).toBe(true);
+    expect(revealsTopBar(pointer(240, { overBar: true, pressed: true }))).toBe(true);
   });
 });

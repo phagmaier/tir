@@ -168,7 +168,7 @@ Set `MISE_DATA_DIR` before changing `XDG_DATA_HOME` to reuse the pinned runtimes
 
 For backup trials, make a local bare repository at `"$trial/remotes/OWNER/NAME.git"`. In `"$trial/gitconfig"`, configure `[url "$trial/remotes/"]` with `insteadOf = git@github.com:` and `insteadOf = https://github.com/`. Use `"$trial/gitconfig-anonymous"` to map HTTPS to `"$trial/public/"`; a bare repository reachable there represents a public one. Trial Git is file-only. A second clone can simulate the other machine; a failing `remote.origin.receivepack` or `uploadpack` in trial Git config can simulate transport errors.
 
-Close only the trial window normally so it can save, then stop the dev process you started. Use the address-targeted Hyprland helpers in `tools/inspector.ts`, which identify windows by `TIR_CONFIG_DIR`, not title. Pointer input and screenshots are desktop-wide; use an isolated display for them.
+Close only the trial window normally so it can save, then stop the dev process you started. Use the address-targeted Hyprland helpers in `tools/inspector.ts`, which identify windows by `TIR_CONFIG_DIR`, not title. Pointer input and screenshots are desktop-wide; use an isolated display for them. On a bare Xvfb display (`GDK_BACKEND=x11`, no window manager), the page's `devicePixelRatio` is not 1, so scale CSS coordinates before passing them to `xdotool`; keyboard focus follows the pointer, so keep it inside the window when sending keys.
 
 ### Measuring the editor
 

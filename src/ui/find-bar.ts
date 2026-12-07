@@ -11,7 +11,8 @@
  * field's typing.
  *
  * The bar is in the top bar, so it shows and hides with it: in focus mode
- * while it holds focus, and not over the Projects screen.
+ * while it holds focus or the pointer reveals the top bar, and not over the
+ * Projects screen.
  */
 import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";

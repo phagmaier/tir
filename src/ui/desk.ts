@@ -65,6 +65,19 @@ export function deskKey(
   return focus ? "leaveFocus" : null;
 }
 
+const REVEAL_EDGE = 8;
+
+export interface TopBarPointer {
+  readonly y: number;
+  readonly pressed: boolean;
+  readonly overBar: boolean;
+  readonly overDialog: boolean;
+}
+
+export function revealsTopBar({ y, pressed, overBar, overDialog }: TopBarPointer): boolean {
+  return overBar || (!pressed && !overDialog && y < REVEAL_EDGE);
+}
+
 /** The parts of the window the settings change. */
 export interface DeskParts {
   readonly topbar: HTMLElement;
@@ -251,6 +264,22 @@ export class Desk {
       },
       true,
     );
+    document.addEventListener("pointermove", (event) => {
+      if (!this.shown.focus) return;
+      const { target } = event;
+      parts.topbar.classList.toggle(
+        "revealed",
+        revealsTopBar({
+          y: event.clientY,
+          pressed: event.buttons !== 0,
+          overBar: target instanceof Node && parts.topbar.contains(target),
+          overDialog: target instanceof Element && target.closest("dialog") !== null,
+        }),
+      );
+    });
+    document.addEventListener("pointerout", (event) => {
+      if (!event.relatedTarget) parts.topbar.classList.remove("revealed");
+    });
 
     this.show(settings, null);
     // The bars fade only for changes made from now on, not into the state Tir opens in.
@@ -330,6 +359,7 @@ export class Desk {
         const active = document.activeElement;
         if (this.bars.some((bar) => bar.contains(active))) this.focusScript();
       }
+      if (next.focus !== was?.focus) topbar.classList.remove("revealed");
       // The bars' space comes and goes round the script. The
       // page centres in the space left, and the script stays where it was
       // in the window, as far as the document's top allows.
