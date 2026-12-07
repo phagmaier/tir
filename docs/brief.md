@@ -24,7 +24,7 @@ Autocomplete learns names and locations from the script and offers cue extension
 
 ## Formatting check
 
-Formatting findings are advisory: missing dialogue below a cue, speech without a cue, unsupported scene prefixes, stray blank elements, headings with no content and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`, including a space after the slash in combined prefixes. Do not flag the blank element being written. Marks and the count do not alter the draft or print; F8 jumps to the next finding.
+Formatting findings are advisory: missing dialogue below a cue, speech without a cue, unsupported scene prefixes, stray blank elements, headings with no content and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`, including a space after the slash in combined prefixes. Do not flag the blank element being written. While the caret is in a scene, including a blank element beneath its heading, do not flag that scene for having nothing under its heading; moving the caret to another scene makes the finding eligible again without an edit, and scrolling alone does not. A finding left out while writing has no mark, does not count and is not an F8 stop. Marks and the count do not alter the draft or print; F8 jumps to the next finding, so it can land on an empty scene whose finding then hides while the caret is there.
 
 ## Spell check
 
@@ -93,10 +93,6 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Findings while writing a scene
-
-While the caret is in a scene, suppress only that scene's “nothing under its heading” finding, including while the caret is in a blank element beneath the heading. A suppressed finding has no mark, does not count, and is not an F8 stop. Moving the caret out makes the finding eligible again without an edit, if the scene still has no content. Scrolling alone does not change which scene is being written. Other findings remain advisory and keep their existing rules.
 
 ### Same-speaker continuations
 

@@ -52,12 +52,13 @@ function oneNameEdit(a: readonly string[], b: readonly string[]): boolean {
   );
 }
 
-/**
- * The brief's six formatting rules, in draft order. Nothing changes the model.
- * `writing` is the index of the element the writer is typing in, if any: while
- * empty it is the place being written, not a stray line.
- */
-export function checkFormatting(elements: readonly Element[], writing = -1): Finding[] {
+export interface Writing {
+  readonly element: number;
+  readonly sceneHeading: number;
+}
+
+/** The brief's six formatting rules, in draft order. Nothing changes the model. */
+export function checkFormatting(elements: readonly Element[]): Finding[] {
   // The one blank Action in a new draft is the starting place, not a stray line.
   if (elements.length === 1 && elements[0]?.type === "action" && !elements[0].text.trim()) {
     return [];
@@ -70,7 +71,7 @@ export function checkFormatting(elements: readonly Element[], writing = -1): Fin
   elements.forEach(({ type, text }, index) => {
     const trimmed = text.trim();
     const empty = !trimmed || (type === "parenthetical" && /^\(\s*\)$/.test(trimmed));
-    if (empty && index !== writing) findings.push({ kind: "emptyElement", index });
+    if (empty) findings.push({ kind: "emptyElement", index });
 
     if (type === "sceneHeading") {
       if (emptyScene !== -1) findings.push({ kind: "emptyScene", index: emptyScene });
@@ -124,4 +125,12 @@ export function checkFormatting(elements: readonly Element[], writing = -1): Fin
     }
   }
   return findings.sort((a, b) => a.index - b.index);
+}
+
+export function whileWriting(findings: readonly Finding[], writing: Writing): Finding[] {
+  return findings.filter(
+    ({ kind, index }) =>
+      !(kind === "emptyElement" && index === writing.element) &&
+      !(kind === "emptyScene" && index === writing.sceneHeading),
+  );
 }

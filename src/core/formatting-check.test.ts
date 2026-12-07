@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFormatting } from "./formatting-check.ts";
+import { checkFormatting, type Finding, type Writing, whileWriting } from "./formatting-check.ts";
 import type { Element, ElementType } from "./model.ts";
 
 const element = (type: ElementType, text: string, attrs: Partial<Element> = {}): Element => ({
@@ -12,8 +12,10 @@ const cue = (text: string) => element("character", text);
 const dialogue = (text: string) => element("dialogue", text);
 const heading = (text: string) => element("sceneHeading", text);
 const paren = (text: string) => element("parenthetical", text);
-const findings = (...elements: Element[]) =>
-  checkFormatting(elements).map(({ kind, index }) => `${kind}:${index}`);
+const labels = (list: readonly Finding[]) => list.map(({ kind, index }) => `${kind}:${index}`);
+const findings = (...elements: Element[]) => labels(checkFormatting(elements));
+const shown = (writing: Writing, ...elements: Element[]) =>
+  labels(whileWriting(checkFormatting(elements), writing));
 
 describe("formatting check", () => {
   it("looks through parentheticals and empty dialogue for spoken text, but not past the next cue or action", () => {
@@ -93,11 +95,31 @@ describe("formatting check", () => {
 
   it("does not flag the empty element being written, but flags one elsewhere", () => {
     const draft = [cue("AVA"), dialogue("Come in."), action(""), action("She waits."), action("")];
-    expect(checkFormatting(draft, 4).map(({ kind, index }) => `${kind}:${index}`)).toEqual([
-      "emptyElement:2",
-    ]);
+    expect(shown({ element: 4, sceneHeading: -1 }, ...draft)).toEqual(["emptyElement:2"]);
     // Automatic parentheses the writer has just typed are being written too.
-    expect(checkFormatting([cue("AVA"), paren("()"), dialogue("Come in.")], 1)).toEqual([]);
+    expect(
+      shown({ element: 1, sceneHeading: -1 }, cue("AVA"), paren("()"), dialogue("Come in.")),
+    ).toEqual([]);
+  });
+
+  it("does not flag the scene being written for having nothing under its heading", () => {
+    const draft = [
+      heading("INT. HALL - DAY"),
+      heading("EXT. YARD - DAY"),
+      action(""),
+      heading("CELLAR"),
+    ];
+    expect(shown({ element: 2, sceneHeading: 1 }, ...draft)).toEqual([
+      "emptyScene:0",
+      "headingPrefix:3",
+      "emptyScene:3",
+    ]);
+    expect(shown({ element: -1, sceneHeading: 3 }, ...draft)).toEqual([
+      "emptyScene:0",
+      "emptyScene:1",
+      "emptyElement:2",
+      "headingPrefix:3",
+    ]);
   });
 
   it("flags scenes with no content before the next heading or the end", () => {

@@ -10,6 +10,8 @@ import { Page, sendKey, sleep, type Window } from "./inspector.ts";
 const PREFIX = "tir-checking-";
 const SECOND_MATCH = "The bell falls silent.";
 const LAST_ACTION = "She opens the door.";
+const FIRST_HEADING = "INT. STATION - DAY";
+const NEW_HEADING = "INT. CELLAR";
 
 // These fixtures use ASCII; send each key to the verified trial address,
 // rather than sending text to whichever window has desktop focus.
@@ -35,7 +37,7 @@ async function prepare(): Promise<string> {
     writeDraft({
       titlePage: newTitlePage(),
       elements: [
-        { type: "sceneHeading", text: "INT. STATION - DAY" },
+        { type: "sceneHeading", text: FIRST_HEADING },
         { type: "action", text: "The bell rings." },
         { type: "sceneHeading", text: "EXT. PLATFORM - NIGHT", pageBreakBefore: true },
         { type: "action", text: SECOND_MATCH },
@@ -60,6 +62,11 @@ async function until(page: Page, description: string, condition: string): Promis
   throw new Error(`Timed out waiting for ${description}.`);
 }
 
+async function holds(page: Page, description: string, condition: string): Promise<void> {
+  await sleep(500);
+  if (!(await page.evaluate<boolean>(condition))) throw new Error(`Expected ${description}.`);
+}
+
 // Read native focus and selection, not ProseMirror state: the commands can
 // set that state correctly while WebKit leaves focus or selection elsewhere.
 const EDITOR = 'document.querySelector(".script-editor[contenteditable=true]")';
@@ -69,6 +76,9 @@ const PARAGRAPH = `(() => {
   const node = getSelection()?.anchorNode;
   return (node instanceof Element ? node : node?.parentElement)?.closest('.script-editor p')?.textContent;
 })()`;
+const COUNT = `document.querySelector('.formatting-count')?.textContent`;
+const EMPTY_SCENE_MARK = `[...document.querySelectorAll('.finding-mark')].some((mark) =>
+  mark.getAttribute('aria-label')?.includes('nothing under its heading'))`;
 
 async function check(trial: string): Promise<void> {
   const name = basename(trial);
@@ -208,6 +218,65 @@ async function check(trial: string): Promise<void> {
        ${EDITOR}?.lastElementChild?.textContent === ${JSON.stringify(`${LAST_ACTION} She sees the train.`)}`,
     );
     console.log("Spelling: the caret exposed the typo; F7 selected it and Enter corrected it.");
+
+    await sendKey(window, "End", "CTRL");
+    await sendKey(window, "Return");
+    await sendKey(window, "1", "CTRL");
+    await typeFixture(window, NEW_HEADING);
+    await until(
+      page,
+      "a new scene heading at the end of the script",
+      `${FOCUSED} && ${PARAGRAPH} === ${JSON.stringify(NEW_HEADING)} &&
+       [...document.querySelectorAll('.scene .hd')].at(-1)?.textContent === ${JSON.stringify(NEW_HEADING)}`,
+    );
+    await holds(
+      page,
+      "no empty-scene finding with the caret on the new heading, and the cue's finding still counted",
+      `${COUNT} === '1' && !${EMPTY_SCENE_MARK}`,
+    );
+    await sendKey(window, "Return");
+    await until(
+      page,
+      "the caret in a blank element below the new heading",
+      `${FOCUSED} && ${EDITOR}?.lastElementChild?.textContent === '' &&
+       ${EDITOR}.lastElementChild.contains(getSelection()?.anchorNode ?? null) &&
+       ${EDITOR}.lastElementChild.previousElementSibling?.textContent === ${JSON.stringify(NEW_HEADING)}`,
+    );
+    await holds(
+      page,
+      "no empty-scene or blank-element finding while writing below the new heading",
+      `${COUNT} === '1' && !${EMPTY_SCENE_MARK}`,
+    );
+    await sendKey(window, "Home", "CTRL");
+    await until(
+      page,
+      "the empty scene and its blank element flagged, without an edit, once the caret is in another scene",
+      `${FOCUSED} && ${PARAGRAPH} === ${JSON.stringify(FIRST_HEADING)} && ${COUNT} === '3' && ${EMPTY_SCENE_MARK}`,
+    );
+    await sendKey(window, "F8");
+    await until(page, "F8 stopping at the cue first", `${FOCUSED} && ${PARAGRAPH} === 'MARA'`);
+    await sendKey(window, "F8");
+    await until(
+      page,
+      "F8 stopping at the empty scene's heading, whose finding then hides again",
+      `${FOCUSED} && ${PARAGRAPH} === ${JSON.stringify(NEW_HEADING)} && ${COUNT} === '2' && !${EMPTY_SCENE_MARK}`,
+    );
+    await sendKey(window, "Down");
+    await typeFixture(window, "Dark.");
+    await until(
+      page,
+      "content typed under the new heading",
+      `${FOCUSED} && ${EDITOR}?.lastElementChild?.textContent === 'Dark.'`,
+    );
+    await sendKey(window, "Home", "CTRL");
+    await until(
+      page,
+      "no empty-scene finding once the scene has content and the caret is elsewhere",
+      `${FOCUSED} && ${PARAGRAPH} === ${JSON.stringify(FIRST_HEADING)} && ${COUNT} === '1' && !${EMPTY_SCENE_MARK}`,
+    );
+    console.log(
+      "Formatting: the scene being written was not flagged; another scene's caret restored it for F8, and content cleared it.",
+    );
   } finally {
     page.close();
   }

@@ -1,6 +1,11 @@
 import { type EditorState, Plugin } from "prosemirror-state";
 import { PAGE } from "../core/format.ts";
-import { checkFormatting, type Finding } from "../core/formatting-check.ts";
+import {
+  checkFormatting,
+  type Finding,
+  type Writing,
+  whileWriting,
+} from "../core/formatting-check.ts";
 import type { ElementType } from "../core/model.ts";
 import { fromDocument } from "./editor-model.ts";
 import { jumpTo } from "./jump.ts";
@@ -30,6 +35,10 @@ function explanation(finding: Finding, type: ElementType): string {
 /** The element holding the caret, as an index into the draft; -1 for a selection. */
 function caretElement({ selection }: EditorState): number {
   return selection.empty ? selection.$head.index(0) : -1;
+}
+
+function sceneHeadingAt(projection: Projection, { selection }: EditorState): number {
+  return projection.map.scenes[projection.sceneAt(selection.head)]?.element ?? -1;
 }
 
 /** The count in the status bar and marks on the paper. */
@@ -70,16 +79,22 @@ export function formattingCheck(
       const marks = new Map<number, HTMLElement>();
       let current: HTMLElement | undefined;
       let waiting = 0;
+      let all: readonly Finding[] = [];
+      let shown: readonly Finding[] = [];
       // The element the writer last typed in while the caret stays there: empty, it
-      // is the place being written, as after Enter, and no stray line yet.
+      // is the place being written, as after Enter, and no stray line yet. The scene
+      // holding the caret may have nothing under its heading yet.
       // A blank new draft is already at its first writing position.
       const { doc } = view.state;
-      let writing =
-        doc.childCount === 1 &&
-        doc.firstChild?.attrs.type === "sceneHeading" &&
-        doc.firstChild.content.size === 0
-          ? caretElement(view.state)
-          : -1;
+      let writing: Writing = {
+        element:
+          doc.childCount === 1 &&
+          doc.firstChild?.attrs.type === "sceneHeading" &&
+          doc.firstChild.content.size === 0
+            ? caretElement(view.state)
+            : -1,
+        sceneHeading: sceneHeadingAt(projection, view.state),
+      };
       const indicateCaret = () => {
         const { selection } = view.state;
         const next = selection.empty ? marks.get(selection.$head.index(0)) : undefined;
@@ -88,11 +103,9 @@ export function formattingCheck(
         next?.classList.add("at-caret");
         current = next;
       };
-      const refresh = () => {
-        clearTimeout(waiting);
-        waiting = 0;
+      const draw = (findings: readonly Finding[]) => {
+        shown = findings;
         const { doc } = view.state;
-        const findings = checkFormatting(fromDocument(doc), writing);
         const total = String(findings.length);
         if (count.data !== total) {
           count.data = total;
@@ -131,6 +144,21 @@ export function formattingCheck(
         }
         layer.replaceChildren(fragment);
         indicateCaret();
+      };
+      const refresh = () => {
+        clearTimeout(waiting);
+        waiting = 0;
+        all = checkFormatting(fromDocument(view.state.doc));
+        draw(whileWriting(all, writing));
+      };
+      const show = () => {
+        const findings = whileWriting(all, writing);
+        if (
+          findings.length !== shown.length ||
+          findings.some((finding, i) => finding !== shown[i])
+        ) {
+          draw(findings);
+        }
       };
       go = () => {
         if (!view.editable || !canNavigate()) return false;
@@ -172,20 +200,26 @@ export function formattingCheck(
       refresh();
       return {
         update(next, previous) {
-          if (next.state.doc !== previous.doc) {
+          const { state } = next;
+          if (state.doc !== previous.doc) {
             clearTimeout(waiting);
             current?.classList.remove("at-caret");
             current = undefined;
-            writing = caretElement(next.state);
+            writing = {
+              element: caretElement(state),
+              sceneHeading: sceneHeadingAt(projection, state),
+            };
             // Don't scan the draft or draw its marks on the typing path.
             waiting = window.setTimeout(refresh, 150);
-          } else if (writing !== -1 && caretElement(next.state) !== writing) {
-            // The caret left the element being written: an empty one is a stray line now.
-            writing = -1;
-            clearTimeout(waiting);
-            waiting = window.setTimeout(refresh, 150);
+          } else {
+            const element = caretElement(state) === writing.element ? writing.element : -1;
+            const sceneHeading = sceneHeadingAt(projection, state);
+            if (element !== writing.element || sceneHeading !== writing.sceneHeading) {
+              writing = { element, sceneHeading };
+              if (!waiting) show();
+            }
           }
-          if (!waiting && !next.state.selection.eq(previous.selection)) indicateCaret();
+          if (!waiting && !state.selection.eq(previous.selection)) indicateCaret();
         },
         destroy() {
           clearTimeout(waiting);
