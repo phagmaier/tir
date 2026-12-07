@@ -67,6 +67,13 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
     - Select All, Copy and Replace All cannot reach another scene; navigation cannot strand the caret in hidden text. Undo or Redo that affects hidden text exits scene focus first and preserves the normal history step.
     - Save and export still include scenes on both sides of the focused scene. Exercise the flow in isolated WebKitGTK.
 
+- [ ] T009 — Investigate frequent `@` markers in Fountain export
+  - Spec: [Projects](brief.md#projects) (Fountain exchange); investigation only, no change to the export policy agreed.
+  - Files: `src/core/fountain/write.ts`, `src/core/fountain/read.ts`, `src/core/fountain/syntax.ts` and their tests
+  - Problem: The writer noticed frequent leading `@` on Character cues in an exported draft. They know it is valid Fountain syntax but are concerned that Tir may be misreading Fountain or forcing cues unnecessarily. Frequency alone is not evidence of a bug.
+  - Investigate: Trace when Tir forces a cue on export. Use original fixtures to compare plain uppercase cues with dialogue, mixed-case cues, and cues without dialogue against the Fountain syntax and, where available, an independent reader. Check both exported text and the parsed element types, cue case and dialogue; Tir reading its own output is not sufficient to establish compatibility. If needed, request a minimal anonymized example, not the draft.
+  - Done when: Record which cases need `@`, whether Tir misclassifies any cases on import or export, and what evidence is still missing. If there is a confirmed defect, queue a targeted fix with the smallest reproducing fixture. Do not strip `@`, alter cue case, or change parser/writer behaviour as part of this investigation.
+
 - [ ] M2-review — Review writing behaviour
   - Range: Last review..HEAD
   - Check agreement between the editor and exports, caret-driven updates and selection boundaries.
