@@ -40,9 +40,18 @@ export const undoHistory: readonly Plugin[] = [
   }),
 ];
 
-/** Ctrl+Z undoes; Ctrl+Shift+Z and Ctrl+Y redo. */
-export const undoKeys: Readonly<Record<string, Command>> = {
-  "Mod-z": undo,
-  "Mod-Shift-z": redo,
-  "Mod-y": redo,
-};
+export interface HistoryStep {
+  readonly id: "undo" | "redo";
+  readonly name: string;
+  readonly keys: readonly string[];
+  readonly command: Command;
+}
+
+export const HISTORY: readonly HistoryStep[] = [
+  { id: "undo", name: "Undo", keys: ["Mod-z"], command: undo },
+  { id: "redo", name: "Redo", keys: ["Mod-Shift-z", "Mod-y"], command: redo },
+];
+
+export const undoKeys: Readonly<Record<string, Command>> = Object.fromEntries(
+  HISTORY.flatMap(({ keys, command }) => keys.map((key) => [key, command])),
+);

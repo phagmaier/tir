@@ -66,7 +66,7 @@ import { statusIndicator } from "./status-indicator.ts";
 import { Sync } from "./sync.ts";
 import { SyncBanner } from "./sync-banner.ts";
 import { TitlePageView } from "./title-page.ts";
-import { elementToolbar, formatToolbar } from "./toolbar.ts";
+import { elementToolbar, formatToolbar, historyToolbar } from "./toolbar.ts";
 import { fitTopBar } from "./top-bar.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
@@ -201,6 +201,7 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck(
 const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).elements, {
   zoom: settings.zoom,
   plugins: (projection, zoom, script) => [
+    historyToolbar(byId("history")),
     elementToolbar(byId("elements"), toggleShortcuts),
     formatToolbar(byId("formats"), toggleShortcuts),
     sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),

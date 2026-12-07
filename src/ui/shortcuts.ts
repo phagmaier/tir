@@ -1,14 +1,15 @@
 /**
  * The keyboard shortcuts sheet: every key Tir has, grouped and opened by
  * the top bar's keyboard button, the Element and Format
- * menus, and Ctrl+/. The element and format keys come from the records the
- * keymap is built from, so the sheet names the keys that work. A modal
+ * menus, and Ctrl+/. The element, format, undo and redo keys come from the
+ * records the keymap is built from, so the sheet names the keys that work. A modal
  * dialog: Esc, a click outside it or its close button closes it, and focus
  * goes back where it was.
  */
 import { ELEMENT_TYPES } from "../core/model.ts";
 import { ELEMENT_KEYS, FORMATS, keyLabel } from "./commands.ts";
 import { ELEMENT_NAMES } from "./toolbar.ts";
+import { HISTORY } from "./undo.ts";
 
 /** What a key does, and its keys: either of several, as Redo's. */
 type Row = readonly [what: string, keys: readonly string[]];
@@ -33,8 +34,7 @@ export const SHORTCUTS: readonly (readonly Group[])[] = [
     [
       "Editing",
       [
-        ["Undo", ["Ctrl+Z"]],
-        ["Redo", ["Ctrl+Shift+Z", "Ctrl+Y"]],
+        ...HISTORY.map((step): Row => [step.name, step.keys.map(keyLabel)]),
         ["Cut, copy, paste", ["Ctrl+X", "Ctrl+C", "Ctrl+V"]],
         ["Select the whole script", ["Ctrl+A"]],
         ["Accept a suggestion", ["Enter", "Tab"]],

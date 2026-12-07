@@ -25,4 +25,11 @@ describe("the keyboard shortcuts sheet", () => {
       ["Page break", ["Ctrl+Enter"]],
     ]);
   });
+
+  it("names the undo and redo keys", () => {
+    expect(group("Editing")?.slice(0, 2)).toEqual([
+      ["Undo", ["Ctrl+Z"]],
+      ["Redo", ["Ctrl+Shift+Z", "Ctrl+Y"]],
+    ]);
+  });
 });

@@ -9,6 +9,7 @@ import {
   keyLabel,
   setElementType,
 } from "./commands.ts";
+import { HISTORY } from "./undo.ts";
 
 /**
  * How Tir names each element: in full, and shorter where the top bar is
@@ -33,6 +34,8 @@ const ICONS = {
   keyboard:
     '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
   dual: '<path d="M3.2 3h2.6M1.8 5.8h5.4M1.8 8.4h5.4M1.8 11h3.6M10.2 3h2.6M8.8 5.8h5.4M8.8 8.4h5.4M8.8 11h3.6"/>',
+  undo: '<path d="M5.8 3.5 2.8 6.5l3 3"/><path d="M2.8 6.5h6.7a3.5 3.5 0 0 1 0 7H7.5"/>',
+  redo: '<path d="m10.2 3.5 3 3-3 3"/><path d="M13.2 6.5H6.5a3.5 3.5 0 0 0 0 7h2"/>',
 };
 
 const svg = (shape: string, size: number): string =>
@@ -71,11 +74,11 @@ const HINTS: Readonly<
 const ariaKeys = (key: string) => keyLabel(key).replace("Ctrl", "Control");
 
 /** A top bar button that leaves focus, and the caret, in the script when clicked. */
-function toolButton(title: string, key: string): HTMLButtonElement {
+function toolButton(title: string, ...keys: readonly string[]): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.title = title;
-  button.setAttribute("aria-keyshortcuts", ariaKeys(key));
+  button.setAttribute("aria-keyshortcuts", keys.map(ariaKeys).join(" "));
   button.addEventListener("mousedown", (event) => event.preventDefault());
   return button;
 }
@@ -261,6 +264,41 @@ class FoldMenu {
 /** The type of the element the selection starts in; none when it starts outside one (select all). */
 function currentType(state: EditorState): ElementType | undefined {
   return state.selection.$from.parent.attrs.type;
+}
+
+export function historyToolbar(dom: HTMLElement): Plugin {
+  let editor: EditorView | undefined;
+  const row = span("tool-buttons");
+  const buttons = HISTORY.map((step) => {
+    const button = toolButton("", ...step.keys);
+    button.classList.add("history-step");
+    button.innerHTML = svg(ICONS[step.id], 16);
+    button.setAttribute("aria-label", step.name);
+    button.addEventListener("click", () => {
+      if (editor?.editable && step.command(editor.state, editor.dispatch, editor)) editor.focus();
+    });
+    row.append(button);
+    return { step, button, can: undefined as boolean | undefined };
+  });
+  dom.append(row);
+  const show = (state: EditorState) => {
+    for (const shown of buttons) {
+      const can = shown.step.command(state);
+      if (can === shown.can) continue;
+      const { name, keys } = shown.step;
+      if (can) shown.button.removeAttribute("aria-disabled");
+      else shown.button.setAttribute("aria-disabled", "true");
+      shown.button.title = `${can ? name : `Nothing to ${name.toLowerCase()}`} · ${keys.map(keyLabel).join(", ")}`;
+      shown.can = can;
+    }
+  };
+  return new Plugin({
+    view(view) {
+      editor = view;
+      show(view.state);
+      return { update: (view) => show(view.state) };
+    },
+  });
 }
 
 /**

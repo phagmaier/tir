@@ -307,14 +307,16 @@ body.focus #canvas {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The middle of the top bar (prototype piece 10): the element buttons as
-   one segmented control, then the format buttons. */
+/* The middle of the top bar (prototype piece 10): undo and redo, the
+   element buttons as one segmented control, then the format buttons. */
+.history,
 .elements,
 .formats,
 .tool-buttons {
   display: flex;
   align-items: center;
 }
+.history .tool-buttons,
 .formats .tool-buttons {
   gap: 2px;
 }
@@ -340,6 +342,13 @@ body.focus #canvas {
   color: var(--muted);
   white-space: nowrap;
 }
+.history-step,
+.format {
+  width: var(--h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .elements .tool-buttons button {
   height: calc(var(--h) - 4px);
   padding: 0 8px;
@@ -352,6 +361,7 @@ body.focus #canvas {
   padding: 0 8px;
   box-shadow: inset 0 0 0 1px var(--rule);
 }
+.history-step:hover,
 .formats .tool-buttons button:hover,
 .fold:hover,
 .fold[aria-expanded="true"] {
@@ -373,20 +383,16 @@ body.focus #canvas {
   color: var(--fg);
   font-weight: 500;
 }
-.format {
-  width: var(--h);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
 .format-letter {
   font-size: var(--t-lead);
   line-height: 1;
 }
+.history-step[aria-disabled="true"],
 .format[aria-disabled="true"] {
   opacity: 0.35;
   cursor: default;
 }
+.history-step[aria-disabled="true"]:hover,
 .formats .tool-buttons .format[aria-disabled="true"]:hover {
   color: var(--muted);
   background: none;
@@ -417,6 +423,9 @@ body.focus #canvas {
 .fold-formats .formats .fold,
 .fold-elements .elements .fold {
   display: inline-flex;
+}
+.fold-title .title {
+  max-width: 90px;
 }
 /* The Element and Format menus, under their fold buttons. */
 .fold-menu {

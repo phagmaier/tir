@@ -14,7 +14,8 @@ Tir is a local desktop editor for writing feature-film spec screenplays. It is b
 
 - The film elements are Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot and General. Keep General for interchange. Element shortcuts switch the current element or the elements touched by the selection, rather than inserting a new paragraph. Enter and Tab retain their screenplay roles inside the script; Tab is not a focus-navigation key there.
 - Capitals in headings, cues, transitions and shots are presentation, not edits to stored text. Parentheticals keep their parentheses. Continuation marks are generated, not inserted into the draft. A forced page break cannot split a dual dialogue pair.
-- The top bar gives mouse access to all elements and to bold, italic, underline and dual dialogue. Centre and forced page break are keyboard-only by choice. Fold crowded controls into menus rather than scrolling the bar. The keyboard shortcuts sheet (`Ctrl+/`) and control tooltips make keys discoverable; the command definitions and shortcut sheet are the binding reference.
+- The top bar gives mouse access to Undo and Redo, all elements, and bold, italic, underline and dual dialogue. Centre and forced page break are keyboard-only by choice. Fold crowded controls into menus rather than scrolling the bar; Undo and Redo stay buttons at narrow widths. The keyboard shortcuts sheet (`Ctrl+/`) and control tooltips make keys discoverable; the command definitions and shortcut sheet are the binding reference.
+- The Undo and Redo buttons run the active draft's history, as their keys do, and are unavailable when there is no step to take. Clicking keeps the script selection and leaves the caret ready for typing. They do not act on title-page fields or the Projects view.
 - F6 cycles script, top bar, sidebar and status bar, skipping hidden regions; Shift+F6 reverses the route. Escape closes the innermost popup or dialog before returning to the script or leaving focus mode. Bars can reveal themselves for keyboard use during focus mode.
 
 ### Autocomplete
@@ -92,10 +93,6 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Undo and Redo buttons
-
-Offer Undo and Redo in the writing top bar, including at narrow widths. Each invokes the active draft's existing command and is unavailable when there is no corresponding history. Clicking does not discard the script selection before the command; writing can resume immediately afterward. The buttons do not affect title-page fields or the Projects view, and the keyboard bindings stay the same.
 
 ### Findings while writing a scene
 

@@ -1,6 +1,6 @@
 /**
  * Fits the top bar to the window (prototype piece 10; brief, "Look"). The
- * element and format buttons sit over the page's centre, or as near it as
+ * undo, element and format buttons sit over the page's centre, or as near it as
  * the title at the left and the buttons at the right allow, so the bar's
  * empty space matches the desk either side of the page. Where the window is
  * too narrow for everything, the bar gives up what is missed least, one
@@ -34,10 +34,17 @@ export function toolsStart(
 /**
  * What the bar gives up as the window narrows, in order, each a class on
  * the bar that `app.css` acts on: the elements' long names, the draft's
- * name, the buttons' padding, then the format buttons for the Format menu
- * and the element buttons for the element menu.
+ * name, the buttons' padding, then the format buttons for the Format menu,
+ * the element buttons for the element menu, and more of the project's title.
  */
-const FOLDS = ["fold-names", "fold-draft", "fold-tight", "fold-formats", "fold-elements"] as const;
+const FOLDS = [
+  "fold-names",
+  "fold-draft",
+  "fold-tight",
+  "fold-formats",
+  "fold-elements",
+  "fold-title",
+] as const;
 
 /** The least room left between the bar's parts. */
 const GAP = 16;
