@@ -48,6 +48,8 @@ On 2026-11-29, 582 of 605 reseeded page ends matched after excluding ambiguous p
 
 A PDF cannot distinguish a split action from two paragraphs at a page boundary, authored breaks from layout breaks, or an empty element from vertical spacing. A shot can look like action at the top of a page; image gaps and custom templates can make reconstruction misleading. Read the tool's extraction warnings; do not treat all mismatches as layout defects or pass a parity check on reseeded comparisons.
 
+A PDF cannot tell whether a suffix on a new Character cue was typed or generated. The diagnostic keeps that text and sets aside only repeated cues at a page break.
+
 ### Final Draft verification
 
 If desktop Final Draft becomes available, use original fixtures and record the app version, template and settings for each check:

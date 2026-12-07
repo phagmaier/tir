@@ -1806,11 +1806,6 @@ body.focus .find-bar::before {
 .script-editor .line-end::after {
   content: "\a";
 }
-/* A line feed ending a paragraph opens no row; one before a zero-width space
-   does, for an automatic (CONT'D) the sheet prints on the cue's next row. */
-.script-editor .line-end.open-row::after {
-  content: "\a\200b";
-}
 .script-editor .page-gap::after {
   content: "";
   display: block;

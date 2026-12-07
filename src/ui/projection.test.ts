@@ -96,10 +96,7 @@ describe("line breaks", () => {
     ]);
   });
 
-  it("opens the row of an automatic (CONT'D) that wraps past the cue's last character", () => {
-    // "THE HARBOUR MASTER'S YOUNGER SON" fills 32 of a cue's 38 characters,
-    // so his returning cue's " (CONT’D)" wraps: the cue takes rows 5 and 6,
-    // the sheet prints "(CONT’D)" on row 6, and his dialogue takes row 7.
+  it("fits a long returning cue on one row until the writer types an extension", () => {
     const name = "THE HARBOUR MASTER'S YOUNGER SON";
     const script: Element[] = [
       { type: "character", text: name },
@@ -108,13 +105,16 @@ describe("line breaks", () => {
       { type: "character", text: name },
       { type: "dialogue", text: "Still here." },
     ];
-    const projection = new Projection(toDocument(script));
-    const pos = startOf(projection.doc, 3) + 1;
-    expect(drawn(projection).filter(([from]) => (from as number) >= pos)).toEqual([
-      [pos + 31, pos + 32, { class: "line-end open-row" }],
-    ]);
-    expect(projection.sheets[0]?.printed).toEqual([{ text: "(CONT’D)", top: 96 + 6 * 16, x: 3.5 }]);
-    expect(projection.block(4)).toEqual({ gap: 0, x: 2.5 });
+    const state = EditorState.create({ doc: toDocument(script) });
+    const projection = new Projection(state.doc);
+    expect(drawn(projection)).toEqual([]);
+    expect(projection.sheets[0]?.printed).toEqual([]);
+
+    const at = startOf(state.doc, 3) + 1 + name.length;
+    projection.apply(state.tr.insertText(" (cont’d)", at));
+    expect(fromDocument(projection.doc)[3]?.text).toBe(`${name} (cont’d)`);
+    expect(drawn(projection)).toEqual([[at, at + 1, { class: "line-end" }]]);
+    expect(projection.sheets[0]?.printed).toEqual([]);
   });
 
   it("opens a page's gap where an element splits across pages", () => {
@@ -204,29 +204,19 @@ describe("tabs", () => {
 });
 
 describe("sheets", () => {
-  it("numbers pages from 2 and places (MORE), repeated cues and the automatic (CONT'D)", () => {
-    // 24 one-line actions take rows 0 to 46; the cue takes row 48. Rows 49
-    // to 53 hold five of the seven dialogue lines, so (MORE) sits on row 54,
-    // the cue repeats on page 2's row -1, and the last two lines take rows 0
-    // and 1. After action, MAYA's next cue (row 5) gets (CONT'D) after her
-    // name's four characters. A row is 16 px below the 96 px top margin.
+  it("numbers pages from 2 and prints continuation marks only for the split speech", () => {
     const script: Element[] = [
       ...Array.from({ length: 24 }, (): Element => ({ type: "action", text: "Rain." })),
       { type: "character", text: "MAYA" },
       { type: "dialogue", text: "One.\nTwo.\nThree.\nFour.\nFive.\nSix.\nSeven." },
       { type: "action", text: "She turns." },
+      { type: "action", text: "The lamp goes out." },
       { type: "character", text: "Maya" },
       { type: "dialogue", text: "Again." },
     ];
     expect(new Projection(toDocument(script)).sheets).toEqual([
       { label: null, printed: [{ text: "(MORE)", top: 96 + 54 * 16, x: 3.5 }] },
-      {
-        label: "2.",
-        printed: [
-          { text: "MAYA (CONT’D)", top: 96 - 16, x: 3.5 },
-          { text: " (CONT’D)", top: 96 + 5 * 16, x: 3.9 },
-        ],
-      },
+      { label: "2.", printed: [{ text: "MAYA (CONT’D)", top: 96 - 16, x: 3.5 }] },
     ]);
   });
 });

@@ -35,6 +35,8 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 2. Write on the page. Use **Enter** and **Tab** to move between screenplay elements, the scene list to jump around, and **Ctrl+/** to see the shortcuts. Drag a text selection across pages and press **Ctrl+C** to copy it as Fountain for other apps.
 3. Open the draft menu next to the project name to **Fork this draft…** or export a copy.
 
+Type `(CONT’D)` on a Character cue if you want it after intervening action. Tir adds continuation marks automatically only when one speech splits across pages.
+
 ### Where your scripts live
 
 Tir autosaves in `~/Screenplays` by default. Each draft has a `.tir` file (the working draft) and a generated `.fountain` copy you can read without Tir. No account or connection is needed to write.

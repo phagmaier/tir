@@ -101,6 +101,14 @@ describe("writeFountain forces a type wherever inference would misread", () => {
       ],
       "@Maya\nGo.",
     ],
+    [
+      "an authored continuation",
+      [
+        { type: "character", text: "MAYA (CONT’D)" },
+        { type: "dialogue", text: "Go." },
+      ],
+      "MAYA (CONT’D)\nGo.",
+    ],
     ["a cue with nothing under it", [{ type: "character", text: "MAYA" }], "@MAYA"],
     [
       "dual dialogue",

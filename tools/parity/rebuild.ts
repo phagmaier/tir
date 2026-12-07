@@ -521,7 +521,7 @@ function readDual(block: readonly PdfLine[], elements: Building[]): void {
     if (cue === undefined) continue;
     const fmt = DUAL_FORMATS[column];
     elements.push({
-      ...building("character", stripContinued(cue), fmt.character),
+      ...building("character", cue, fmt.character),
       dual: column === "right",
     });
     for (const text of rest) {
@@ -675,11 +675,7 @@ function building(type: ElementType, text: string, format: ElementFormat): Build
 
 function start(kind: Kind, text: string, line: PdfLine): Building {
   const type = kind as ElementType;
-  const made = building(
-    type,
-    type === "character" ? stripContinued(text) : text,
-    ELEMENT_FORMATS[type],
-  );
+  const made = building(type, text, ELEMENT_FORMATS[type]);
   if (type === "action" && centredLine(line)) made.centred = true;
   return made;
 }
@@ -790,10 +786,6 @@ function split(elements: Element[], starts: (LinePosition | null)[], junction: J
       starts[i] = { ...start, element: start.element + 1, offset: start.offset - junction.offset };
     }
   });
-}
-
-function stripContinued(cue: string): string {
-  return cue.replace(/\s*\(CONT['’]D\)$/i, "");
 }
 
 function finish(built: Building): Element {

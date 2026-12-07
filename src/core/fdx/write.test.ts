@@ -53,7 +53,7 @@ describe("Final Draft export", () => {
       },
     ],
     [
-      "consecutive speeches, a forced break and an unfinished pair",
+      "consecutive speeches, a forced break, an authored continuation and an unfinished pair",
       {
         titlePage: { ...newTitlePage(), showDraftDate: true },
         elements: [
@@ -63,7 +63,7 @@ describe("Final Draft export", () => {
           { type: "parenthetical", text: "(listening)" },
           { type: "dialogue", text: "Now?" },
           { type: "dialogue", text: "Wait.", pageBreakBefore: true },
-          { type: "character", text: "JO", dual: true },
+          { type: "character", text: "JO (CONT’D)", dual: true },
           { type: "dialogue", text: "Too late." },
         ],
       },
@@ -146,7 +146,7 @@ describe("Final Draft export", () => {
     expect(behaviors.at(-1)?.attrs.PaginateAs).toBe("Scene Heading");
   });
 
-  it("uses Letter, omits the first page number and enables dialogue continueds only", () => {
+  it("uses Letter, omits the first page number and enables only page-break continuations", () => {
     const tags = tagsOf(empty);
     const attrs = (path: string) => tags.find((tag) => tag.path === `/FinalDraft/${path}`)?.attrs;
     expect(attrs("PageLayout")).toMatchObject({
@@ -166,7 +166,7 @@ describe("Final Draft export", () => {
     expect(attrs("HeaderAndFooter/Header/Paragraph/DynamicLabel")?.Type).toBe("Page #");
     expect(attrs("TitlePage/HeaderAndFooter")?.HeaderVisible).toBe("No");
     expect(attrs("MoresAndContinueds/DialogueBreaks")).toMatchObject({
-      AutomaticCharacterContinueds: "Yes",
+      AutomaticCharacterContinueds: "No",
       BottomOfPage: "Yes",
       TopOfNext: "Yes",
       DialogueBottom: "(MORE)",

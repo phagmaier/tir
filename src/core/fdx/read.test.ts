@@ -273,7 +273,7 @@ describe("Final Draft import", () => {
     ]);
   });
 
-  it("discloses nothing for Final Draft's defaults written out in full", () => {
+  it("reads matching layout settings and warns about the former automatic continuation setting", () => {
     const run =
       'AdornmentStyle="0" Background="#FFFFFFFFFFFF" Color="#000000000000" Font="Courier Final Draft" Size="12"';
     const spec = (type: string, left: string, right: string, before: string, extra = "") =>
@@ -301,7 +301,7 @@ describe("Final Draft import", () => {
         <PageSize Height="11.00" Width="8.50"/>
       </PageLayout>
       <MoresAndContinueds>
-        <DialogueBreaks AutomaticCharacterContinueds="Yes" BottomOfPage="Yes" DialogueBottom="(MORE)" DialogueTop="(CONT'D)" TopOfNext="Yes"/>
+        <DialogueBreaks AutomaticCharacterContinueds="No" BottomOfPage="Yes" DialogueBottom="(MORE)" DialogueTop="(CONT'D)" TopOfNext="Yes"/>
         <SceneBreaks ContinuedNumber="No" SceneBottom="(CONTINUED)" SceneBottomOfPage="No" SceneTop="CONTINUED:" SceneTopOfNext="No"/>
       </MoresAndContinueds>
       <HeaderAndFooter FooterFirstPage="Yes" FooterVisible="No" HeaderFirstPage="No" HeaderVisible="Yes" StartingPage="1">
@@ -315,7 +315,15 @@ describe("Final Draft import", () => {
         <Paragraph Alignment="Center"><Text ${run} Style="">Kit Moss</Text></Paragraph>
       </Content></TitlePage>`,
     );
-    expect(readFdx(source).leftOut).toEqual([]);
+    const matching = readFdx(source);
+    expect(matching.leftOut).toEqual([]);
+    const legacy = readFdx(
+      source.replace('AutomaticCharacterContinueds="No"', 'AutomaticCharacterContinueds="Yes"'),
+    );
+    expect(legacy).toEqual({
+      script: matching.script,
+      leftOut: [{ kind: "layout", text: "mores and continueds", at: null }],
+    });
   });
 
   it("reports notes and revisions on the paragraph wrapping a dual pair and on the title page", () => {

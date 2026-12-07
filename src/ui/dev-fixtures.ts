@@ -221,14 +221,6 @@ const CYRILLIC: Element[] = [
   { type: "dialogue", text: "Знаю. Входи, тут холодно." },
 ];
 
-/**
- * What the engine sets beside the text, and where the editor must follow it
- * (task 7.3r1): an automatic (CONT'D) wrapped onto a cue's next row, in one
- * column and in dual dialogue; a parenthetical's later line starting on a
- * letter and an accent with bold ending between them; and, from a forced
- * page break, a speech split at a blank line, with (MORE) and its cue
- * repeated over the next page.
- */
 const MARKS: Element[] = [
   { type: "character", text: "THE HARBOUR MASTER'S YOUNGER SON" },
   { type: "dialogue", text: "Evening." },
@@ -238,6 +230,7 @@ const MARKS: Element[] = [
   { type: "character", text: "THE HARBOUR MASTER'S SON" },
   { type: "dialogue", text: "Hi." },
   { type: "action", text: "He waits." },
+  { type: "action", text: "The lamp goes out." },
   { type: "character", text: "THE HARBOUR MASTER'S SON" },
   { type: "dialogue", text: "Left, then." },
   { type: "character", text: "MAYA", dual: true },

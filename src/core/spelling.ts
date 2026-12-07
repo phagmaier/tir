@@ -42,10 +42,9 @@ export function wordsOf(text: string): Word[] {
 }
 
 /**
- * Words a screenplay uses that the dictionary lacks: the (CONT'D) Tir adds
- * itself, which scripts from other applications hold as typed, and the
- * terms of the trade: POV, PRE-LAP and PRELAP, SFX, VFX, FX, MOS, MCU, OTS,
- * OFFSCREEN, VOICEOVER, SLO-MO and WALKIE-TALKIE.
+ * Words a screenplay uses that the dictionary lacks: the authored (CONT'D)
+ * and terms of the trade: POV, PRE-LAP and PRELAP, SFX, VFX, FX, MOS, MCU,
+ * OTS, OFFSCREEN, VOICEOVER, SLO-MO and WALKIE-TALKIE.
  */
 export const SCREENPLAY_WORDS: readonly string[] = [
   "cont'd",

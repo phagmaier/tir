@@ -6,9 +6,8 @@
  * point before the break, so a style boundary inside that grapheme
  * cannot repeat the break. Where an element calls for capitals, a decoration
  * keeps each character whose capital is longer as typed, as the engine does.
- * What a sheet prints that no element holds (page numbers, (MORE), repeated cues
- * and the automatic (CONT'D)) is in `sheets`, for drawing outside the
- * editable text, and `map` holds the scenes and where each page starts.
+ * What a sheet prints outside the editable text (page numbers, (MORE) and
+ * repeated cues) is in `sheets`; `map` holds the scenes and where each page starts.
  *
  * `apply` follows each edit: the engine paginates the whole script again
  * (reusing unchanged elements' layouts), and only elements whose lines or
@@ -19,13 +18,7 @@
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
-import {
-  CHARS_PER_INCH,
-  type Column,
-  ELEMENT_FORMATS,
-  LINES_PER_INCH,
-  PAGE,
-} from "../core/format.ts";
+import { type Column, ELEMENT_FORMATS, LINES_PER_INCH, PAGE } from "../core/format.ts";
 import { keepsCase, LayoutCache } from "../core/layout.ts";
 import type { ElementType } from "../core/model.ts";
 import { type Page, pageLabel, paginate } from "../core/paginate.ts";
@@ -62,7 +55,7 @@ export interface Printed {
 export interface Sheet {
   /** The page number shown at the top right; none on page 1. */
   readonly label: string | null;
-  /** (MORE), repeated cues and automatic (CONT'D)s. */
+  /** (MORE) and repeated cues. */
   readonly printed: readonly Printed[];
 }
 
@@ -289,27 +282,12 @@ function place(pages: readonly Page[], count: number): Placement[] {
   });
 }
 
-/**
- * What a page prints besides its elements' text: its number, (MORE) and
- * repeated cues, which are lines of their own, and the automatic (CONT'D),
- * which the engine sets on a cue's line after the cue's own text.
- */
 function sheetOf(page: Page): Sheet {
   const printed: Printed[] = [];
   for (const line of page.lines) {
+    if (line.kind === "element") continue;
     const top = PAGE.topMarginIn * 96 + line.row * ROW_PX;
-    if (line.kind !== "element") {
-      printed.push({ text: line.text, top, x: line.x });
-      continue;
-    }
-    // Capitals keep the text's length, so only an added suffix makes a line
-    // longer than the stretch of text it shows.
-    const own = line.end - line.start;
-    if (line.text.length > own) {
-      const cells = [...segmenter.segment(line.text.slice(0, own))].length;
-      const x = Math.round((line.x + cells / CHARS_PER_INCH) * 1e6) / 1e6;
-      printed.push({ text: line.text.slice(own), top, x });
-    }
+    printed.push({ text: line.text, top, x: line.x });
   }
   return { label: pageLabel(page.number), printed };
 }
@@ -327,15 +305,7 @@ function decorate(node: Node, pos: number, { block, breaks }: Placement, out: De
     const x = breaks[j + 1] as number;
     const gap = breaks[j + 2] as number;
     const end = breaks[j + 3] as number;
-    // A line holding none of the text (an automatic (CONT'D) wrapped past
-    // a cue's last character, which the sheet prints) needs a break that
-    // opens its row: a line feed ending a paragraph opens none.
-    const attrs =
-      gap > 0
-        ? { class: "page-gap", style: `--gap: ${gap}px` }
-        : start === text.length
-          ? OPEN_ROW
-          : LINE_END;
+    const attrs = gap > 0 ? { class: "page-gap", style: `--gap: ${gap}px` } : LINE_END;
     // Where an element splits across pages the engine drops the white space
     // between the two parts, typed line breaks included. Each typed break
     // ends a line in the editor, so only the last shows, carrying the gap.
@@ -366,8 +336,6 @@ function decorate(node: Node, pos: number, { block, breaks }: Placement, out: De
 
 const LINE_END = { class: "line-end" };
 
-const OPEN_ROW = { class: "line-end open-row" };
-
 const SKIPPED = { class: "skipped" };
 
 const KEEP_CASE = { class: "keep-case" };
@@ -391,8 +359,6 @@ function keepCase(text: string, at: number, out: Decoration[]): void {
     offset += char.length;
   }
 }
-
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 function positionsOf(doc: Node): number[] {
   const positions: number[] = [];

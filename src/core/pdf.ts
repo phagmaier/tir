@@ -478,25 +478,25 @@ function describe(doc: PDFDocument, titlePage: TitlePage): void {
 /**
  * The runs of a line, split where its element's bold, italic or underline
  * starts or stops. Capitals keep the text's length, so the line's text at
- * `k` shows the element's at `line.start + k`. As on screen, what no element
- * holds ((MORE), a repeated cue, an automatic (CONT'D)) prints unstyled. A
- * style starting or stopping inside a character (an accent styled apart
- * from its letter) takes effect after it: a character prints whole, in its
+ * `k` shows the element's at `line.start + k`. As on screen, (MORE) and
+ * repeated cues print unstyled. A style starting or stopping inside a
+ * character takes effect after it: a character prints whole, in its
  * first code point's style.
  */
 function runsOf(line: PageLine, element: Element | undefined): Run[] {
   const length = line.text.length;
-  const own = line.kind === "element" && element ? line.end - line.start : 0;
-  const cuts = new Set([0, own, length]);
-  if (own > 0 && element) {
-    const starts = graphemeStarts(line.text);
-    for (const spans of [element.bold, element.italic, element.underline]) {
-      for (const span of spans ?? []) {
-        for (const at of span) {
-          let k = at - line.start;
-          if (starts) k = starts.find((start) => start >= k) ?? length;
-          if (k > 0 && k < own) cuts.add(k);
-        }
+  if (length === 0) return [];
+  if (line.kind !== "element" || !element) {
+    return [{ start: 0, end: length, face: "regular", underline: false }];
+  }
+  const cuts = new Set([0, length]);
+  const starts = graphemeStarts(line.text);
+  for (const spans of [element.bold, element.italic, element.underline]) {
+    for (const span of spans ?? []) {
+      for (const at of span) {
+        let k = at - line.start;
+        if (starts) k = starts.find((start) => start >= k) ?? length;
+        if (k > 0 && k < length) cuts.add(k);
       }
     }
   }
@@ -505,21 +505,21 @@ function runsOf(line: PageLine, element: Element | undefined): Run[] {
   edges.forEach((start, i) => {
     const end = edges[i + 1];
     if (end === undefined || end <= start) return;
-    const at = start < own ? line.start + start : -1;
-    const bold = covers(element?.bold, at);
-    const italic = covers(element?.italic, at);
+    const at = line.start + start;
+    const bold = covers(element.bold, at);
+    const italic = covers(element.italic, at);
     runs.push({
       start,
       end,
       face: bold && italic ? "boldItalic" : bold ? "bold" : italic ? "italic" : "regular",
-      underline: covers(element?.underline, at),
+      underline: covers(element.underline, at),
     });
   });
   return runs;
 }
 
 function covers(spans: readonly Span[] | undefined, at: number): boolean {
-  return at >= 0 && !!spans?.some(([start, end]) => start <= at && at < end);
+  return !!spans?.some(([start, end]) => start <= at && at < end);
 }
 
 /** A line of the title page: its field, its text, and where it starts in inches from the left and top edges. */

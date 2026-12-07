@@ -1,8 +1,7 @@
 /**
  * The sheets of paper behind the editor, with what they print that no
- * element holds: page numbers, (MORE), repeated cues and the automatic
- * (CONT'D). They sit outside the editable element, so WebKit's editing never
- * walks them, and a sheet is redrawn only when its own marks change.
+ * element holds: page numbers, (MORE) and repeated cues. They sit outside
+ * the editable element, and a sheet is redrawn only when its marks change.
  */
 import { PITCH_PX, type Printed, type Sheet } from "./projection.ts";
 

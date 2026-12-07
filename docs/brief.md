@@ -13,7 +13,8 @@ Tir is a local desktop editor for writing feature-film spec screenplays. It is b
 ## Elements and keys
 
 - The film elements are Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot and General. Keep General for interchange. Element shortcuts switch the current element or the elements touched by the selection, rather than inserting a new paragraph. Enter and Tab retain their screenplay roles inside the script; Tab is not a focus-navigation key there.
-- Capitals in headings, cues, transitions and shots are presentation, not edits to stored text. Parentheticals keep their parentheses. Continuation marks are generated, not inserted into the draft. A forced page break cannot split a dual dialogue pair.
+- Capitals in headings, cues, transitions and shots are presentation, not edits to stored text. Parentheticals keep their parentheses. A forced page break cannot split a dual dialogue pair.
+- Type `(CONT’D)` on the Character cue to mark a new speech after Action. Tir leaves the authored suffix in the draft and its exports. If one speech splits across pages, the editor and PDF still show `(MORE)` and a repeated cue with `(CONT’D)`.
 - The top bar gives mouse access to Undo and Redo, all elements, and bold, italic, underline and dual dialogue. Centre and forced page break are keyboard-only by choice. Fold crowded controls into menus rather than scrolling the bar; Undo and Redo stay buttons at narrow widths. The keyboard shortcuts sheet (`Ctrl+/`) and control tooltips make keys discoverable; the command definitions and shortcut sheet are the binding reference.
 - The Undo and Redo buttons run the active draft's history, as their keys do, and are unavailable when there is no step to take. Clicking keeps the script selection and leaves the caret ready for typing. They do not act on title-page fields or the Projects view.
 - F6 cycles script, top bar, sidebar and status bar, skipping hidden regions; Shift+F6 reverses the route. Escape closes the innermost popup or dialog before returning to the script or leaving focus mode. Bars can reveal themselves for keyboard use during focus mode.
@@ -39,6 +40,8 @@ Use structured fields and a live print preview, not a free-form page. Place titl
 Reopen the last project on this machine on its active draft, falling back to the first listed project when the last is unavailable. With no project to open or an unreadable draft, show Projects; explain unreadable data and leave it unchanged. Projects is a separate view over the mounted editor: returning to the same draft preserves caret, scroll and undo. Switching drafts does not carry that undo history over.
 
 Import Fountain or FDX as a new project or an additional draft. Report unsupported content or formatting with its location when known. Imports are read-only. Exports use the draft on screen, even if it could not be saved, and never replace a destination. Fountain can lose formatting or structure; explicit Fountain export warns before the Save dialog when it would. Prefer FDX for editable exchange and PDF for submissions.
+
+FDX export enables page-break continuations but not automatic suffixes between separate speeches. Older FDX files that enable automatic suffixes still import, with a layout warning.
 
 Deletion is not undoable in Tir. Distinguish a matching backup, a different version, no backup found and a backup that could not be verified; never imply recoverability in the last three cases. Delete Project removes only what Tir keeps in a project; when the folder also holds anything else, such as a submission PDF or research, refuse and name what to move out.
 
@@ -93,10 +96,6 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Same-speaker continuations
-
-Do not generate `(CONT’D)` when the same character starts a new speech after Action, however many Action elements intervene. To use it there, type it on the Character cue; there is no setting. That authored text stays in the draft and its exports. A single speech split by pagination still gets `(MORE)` and a repeated cue with `(CONT’D)` as before. The editor and PDF use the same rule, and FDX export declares it without turning off page-break continuations.
 
 ### Single-scene focus
 

@@ -7,8 +7,8 @@
  * must land at that line's end. In a line holding a tab or text beyond
  * ASCII, every character must sit in its own cell of the engine's line.
  * Each element must show the engine's text, capitals included. What the
- * sheets print (page numbers, (MORE), repeated cues and the automatic
- * (CONT'D)) must sit where the engine puts it too.
+ * sheets print (page numbers, (MORE) and repeated cues) must sit where the
+ * engine puts it too.
  * With `--fixture` it loads that script first (`?fixture=NAME`); otherwise
  * it checks the one open. `--zoom` (such as 1.25), `--focus` and `--paper`
  * set the window's settings for the check and put back the ones it found.
@@ -67,11 +67,7 @@ const CHECK = `(async () => {
       const left = line.x * 96;
       const box = view.dom.getBoundingClientRect();
       const at = view.coordsAtPos(pos, 1);
-      // A row holding only what the sheet prints (an automatic (CONT'D)
-      // wrapped past the cue's text) shows nothing in the editor at its x;
-      // the printed marks below check that. Its row must still open.
-      const printedOnly = line.start === line.end && line.text !== "";
-      const dx = printedOnly ? 0 : at.left - box.left - Z * left;
+      const dx = at.left - box.left - Z * left;
       const dy = at.top - box.top - Z * top;
       out.offset ??= dy;
       const where = { element: line.element, page: p + 1, row: line.row, text: line.text };
@@ -131,7 +127,7 @@ const CHECK = `(async () => {
     for (const line of page.lines) {
       if (line.kind !== "element") continue;
       const text = want[line.element];
-      want[line.element] = text.slice(0, line.start) + line.text.slice(0, line.end - line.start) + text.slice(line.end);
+      want[line.element] = text.slice(0, line.start) + line.text + text.slice(line.end);
       const before = lastLine.get(line.element);
       if (before && before.page !== p) skips.push([line.element, before.end, line.start]);
       lastLine.set(line.element, { page: p, end: line.end });
@@ -161,12 +157,7 @@ const CHECK = `(async () => {
     const want = [];
     for (const line of page.lines) {
       const top = PAGE.topMarginIn * 96 + line.row * ROW_PX;
-      const own = line.end - line.start;
       if (line.kind !== "element") want.push({ text: line.text, top, x: line.x });
-      else if (line.text.length > own) {
-        const x = line.x + cells(line.text.slice(0, own)).length / CHARS_PER_INCH;
-        want.push({ text: line.text.slice(own), top, x });
-      }
     }
     const drawn = [...(sheets[p]?.querySelectorAll(".printed") ?? [])];
     out.marks += want.length;

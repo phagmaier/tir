@@ -72,7 +72,7 @@ export const MARGINS = {
 } as const;
 
 export const DIALOGUE_BREAKS = {
-  AutomaticCharacterContinueds: "Yes",
+  AutomaticCharacterContinueds: "No",
   BottomOfPage: "Yes",
   TopOfNext: "Yes",
   DialogueBottom: MORE,

@@ -5,21 +5,18 @@
  * headings and shots stay with what follows them, and a transition with
  * what precedes it; a cue never ends a page. Action and dialogue prefer a
  * sentence end, and both parts are wrapped afresh. A split speech ends with
- * (MORE) and resumes under its cue with (CONT'D), and a speaker who returns
- * after action gets an automatic (CONT'D). Settings live in format.ts.
+ * (MORE) and resumes under its cue with (CONT'D). Settings live in format.ts.
  */
 import {
-  CHARS_PER_INCH,
   CONTINUED,
   type Column,
-  DUAL_FORMATS,
   ELEMENT_FORMATS,
   LINES_PER_INCH,
   MORE,
   PAGE,
   PAGINATION,
 } from "./format.ts";
-import { graphemeCount, type Layout, LayoutCache, type Line } from "./layout.ts";
+import { type Layout, LayoutCache, type Line } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
 
 // Repeated cues may use the rows between the page number and the body.
@@ -133,33 +130,6 @@ function toBlocks(elements: readonly Element[]): Block[] {
     }
   }
   return blocks;
-}
-
-/**
- * Cues that get an automatic (CONT'D): the same speaker again after action,
- * with nobody else speaking between, within one scene.
- */
-export function automaticContinueds(elements: readonly Element[]): Set<number> {
-  const cues = new Set<number>();
-  let speaker: string | null = null;
-  let interrupted = false;
-  elements.forEach((element, index) => {
-    if (element.type === "sceneHeading") {
-      speaker = null;
-    } else if (element.type === "character") {
-      const name = (element.text.split("(")[0] as string).trim().toUpperCase();
-      if (element.dual) {
-        speaker = null;
-      } else {
-        if (name === speaker && interrupted && !hasContinued(element.text)) cues.add(index);
-        speaker = name;
-      }
-      interrupted = false;
-    } else if (element.type !== "parenthetical" && element.type !== "dialogue") {
-      interrupted = true;
-    }
-  });
-  return cues;
 }
 
 function hasContinued(cue: string): boolean {
@@ -308,7 +278,6 @@ class Pager {
   private readonly pages: Page[] = [];
   private lines: PageLine[] = [];
   private row = 0;
-  private readonly continueds: Set<number>;
   private readonly elements: readonly Element[];
   private readonly blocks: readonly Block[];
   private readonly perPage: number;
@@ -326,7 +295,6 @@ class Pager {
     this.blocks = blocks;
     this.perPage = perPage;
     this.layouts = layouts;
-    this.continueds = automaticContinueds(elements);
   }
 
   private layout(piece: Piece, column?: Column): Layout {
@@ -450,53 +418,29 @@ class Pager {
     return !!this.elements[firstIndex(block)]?.pageBreakBefore;
   }
 
-  private cueLayout(cue: number, kind: PageLineKind, column?: Column): Layout {
-    const { text: own, centred } = this.elements[cue] as Element;
-    const append = (kind === "continued" || this.continueds.has(cue)) && !hasContinued(own);
-    const input = (text: string) => ({
-      type: "character" as const,
-      text,
-      ...(centred ? { centred } : {}),
+  private continuedCue(cue: Element): Layout {
+    if (hasContinued(cue.text)) return this.layouts.layout(cue);
+    const { spaceBefore, lines } = this.layouts.layout({
+      ...cue,
+      text: `${cue.text} ${CONTINUED}`,
     });
-    if (column && append && own) {
-      // Centre the authored name, not its automatic (CONT'D). The left
-      // cue can use the gutter, but the suffix must not enter the right column.
-      const { spaceBefore, lines } = this.layouts.layout(input(own), column);
-      const last = lines.at(-1) as Line;
-      const suffix = ` ${CONTINUED}`;
-      const right = DUAL_FORMATS.right.character[column === "left" ? "left" : "right"];
-      if (last.x + (graphemeCount(last.text) + suffix.length) / CHARS_PER_INCH <= right) {
-        return {
-          spaceBefore,
-          lines: [...lines.slice(0, -1), { ...last, text: last.text + suffix }],
-        };
-      }
-      const [mark] = this.layouts.layout(input(CONTINUED), column).lines;
-      return {
-        spaceBefore,
-        lines: [...lines, { ...(mark as Line), start: own.length, end: own.length }],
-      };
-    }
-    const layout = this.layouts.layout(input(append ? `${own} ${CONTINUED}` : own), column);
-    if (!append) return layout;
-    // A suffix shown after the cue is not part of its text.
-    const clamp = (offset: number) => Math.min(offset, own.length);
+    const end = cue.text.length;
     return {
-      spaceBefore: layout.spaceBefore,
-      lines: layout.lines.map((line) => ({
-        ...line,
-        start: clamp(line.start),
-        end: clamp(line.end),
-      })),
+      spaceBefore,
+      lines: lines.map((line) =>
+        line.end <= end ? line : { ...line, start: Math.min(line.start, end), end },
+      ),
     };
   }
 
   /** Places a speech, keeping room for the transitions from block `next` on. */
   private placeSpeech(speech: Speech, next: number): void {
+    const character = this.elements[speech.cue] as Element;
     let kind: PageLineKind = "element";
     let items = speech.items;
     for (;;) {
-      const cue = this.cueLayout(speech.cue, kind);
+      const cue =
+        kind === "continued" ? this.continuedCue(character) : this.layouts.layout(character);
       // A repeated cue normally fits above the body. Reserve body rows
       // for any extra lines rather than drawing into the page number.
       const above = kind === "continued" ? Math.min(CUE_ROWS_ABOVE, cue.lines.length) : 0;
@@ -555,7 +499,7 @@ class Pager {
         [right, "right"],
       ] as const
     ).map(([speech, column]) => {
-      const cue = this.cueLayout(speech.cue, "element", column);
+      const cue = this.layouts.layout(this.elements[speech.cue] as Element, column);
       const lines = [
         ...cue.lines.map((line) => ({ line, element: speech.cue })),
         ...speech.items.flatMap((piece) =>
@@ -644,7 +588,7 @@ class Pager {
       );
     }
     if (block.kind === "speech") {
-      const cue = this.cueLayout(block.speech.cue, "element");
+      const cue = this.layouts.layout(this.elements[block.speech.cue] as Element);
       const whole = block.speech.items.reduce(
         (sum, piece) => sum + this.layout(piece).lines.length,
         0,
@@ -664,7 +608,7 @@ class Pager {
       );
     }
     const height = (speech: Speech, column: Column) =>
-      this.cueLayout(speech.cue, "element", column).lines.length +
+      this.layouts.layout(this.elements[speech.cue] as Element, column).lines.length +
       speech.items.reduce((sum, piece) => sum + this.layout(piece, column).lines.length, 0);
     const tallest = Math.max(height(block.left, "left"), height(block.right, "right"));
     return ELEMENT_FORMATS.character.spaceBefore + tallest + trailing(tallest);

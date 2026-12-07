@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { featureScript } from "./fixtures/scripts.ts";
 import { LayoutCache } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
-import { automaticContinueds, type Page, pageLabel, paginate } from "./paginate.ts";
+import { type Page, pageLabel, paginate } from "./paginate.ts";
 
 const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
   type,
@@ -485,47 +485,30 @@ describe("a speech split across pages", () => {
   });
 });
 
-describe("automatic (CONT'D)", () => {
-  it("marks a speaker who returns after action", () => {
+describe("separate speeches", () => {
+  it.each([1, 2])("fits a returning speaker unchanged after %i Action elements", (actions) => {
+    const name = "THE HARBOUR MASTER'S YOUNGER SON";
     const script = [
-      el("character", "MAYA (V.O.)"),
+      el("character", name),
       el("dialogue", "Hello?"),
-      el("action", "She turns."),
-      el("character", "Maya"),
+      ...Array.from({ length: actions }, () => el("action", "He waits.")),
+      el("character", name),
       el("dialogue", "Again."),
     ];
-    expect(automaticContinueds(script)).toEqual(new Set([3]));
-    expect(rows(paginate(script))[0]?.[3]).toBe("5 MAYA (CONT’D)");
-  });
-
-  it.each([
-    ["another speaker came between", ["MAYA", "Hi.", "TOMÁS", "Yo.", "action", "MAYA", "Again."]],
-    ["a scene heading came between", ["MAYA", "Hi.", "heading", "MAYA", "Again."]],
-    ["nothing came between", ["MAYA", "Hi.", "MAYA", "Again."]],
-    ["the cue already says so", ["MAYA", "Hi.", "action", "MAYA (CONT'D)", "Again."]],
-  ])("is not added when %s", (_why, items) => {
-    const script = items.map((text) =>
-      text === "action"
-        ? el("action", "She turns.")
-        : text === "heading"
-          ? el("sceneHeading", "INT. LAMP ROOM - NIGHT")
-          : /^[A-ZÁ (').]+$/.test(text)
-            ? el("character", text)
-            : el("dialogue", text),
-    );
-    expect(automaticContinueds(script)).toEqual(new Set());
+    const cueRow = 3 + 2 * actions;
+    const pages = rows(paginate(script, { linesPerPage: cueRow + 2 }));
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.slice(-2)).toEqual([`${cueRow} ${name}`, `${cueRow + 1} Again.`]);
   });
 });
 
 describe("a centred cue", () => {
-  it("is centred between the cue's indents, its automatic (CONT'D) included", () => {
-    // "MAYA" is 0.4 in wide: (3.5 + 7.25 - 0.4) / 2 = 5.175 in. With
-    // " (CONT’D)" it is 13 characters, 1.3 in: (3.5 + 7.25 - 1.3) / 2 = 4.725 in.
+  it("centres the whole cue, including an authored extension", () => {
     const script = [
       el("character", "Maya", { centred: true }),
       el("dialogue", "Hello?"),
       el("action", "She turns."),
-      el("character", "Maya", { centred: true }),
+      el("character", "Maya (cont’d)", { centred: true }),
       el("dialogue", "Again."),
     ];
     const cues = paginate(script)[0]?.lines.filter((line) => line.element % 3 === 0);
@@ -559,27 +542,7 @@ describe("dual dialogue", () => {
     ]);
   });
 
-  it("centres a cue on its name, adding an automatic (CONT'D) after it", () => {
-    // MAYA returns after action beside TEO. "MAYA" is 0.4 in wide in the
-    // left column's 2.875 in: 1.5 + (2.875 - 0.4) / 2 = 2.7375 in, whatever
-    // follows it (findings, "Dual dialogue").
-    const script = [
-      el("character", "MAYA"),
-      el("dialogue", "Hello?"),
-      el("action", "She turns."),
-      el("character", "MAYA"),
-      el("dialogue", "Left."),
-      el("character", "TEO", { dual: true }),
-      el("dialogue", "Right."),
-    ];
-    expect(paginate(script)[0]?.lines.find((line) => line.element === 3)).toMatchObject({
-      text: "MAYA (CONT’D)",
-      x: 2.7375,
-      column: "left",
-    });
-  });
-
-  it("wraps an automatic (CONT'D) before it enters the other column", () => {
+  it("fits a returning cue and its dialogue in the same rows as the other column", () => {
     const left = "THE NIGHT WATCHMAN";
     const right = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     const script = [
@@ -591,15 +554,12 @@ describe("dual dialogue", () => {
       el("character", right, { dual: true }),
       el("dialogue", "Right."),
     ];
-    // The 18-cell name starts at 2.0375 in. Adding nine cells would end
-    // at 4.7375, inside the right column (which starts at 4.625 in).
     const lines = paginate(script)[0]?.lines.filter((line) => line.column);
     expect(lines?.map(({ row, x, text, start, end }) => [row, x, text, start, end])).toEqual([
       [5, 2.0375, left, 0, 18],
       [5, 4.7625, right, 0, 26],
-      [6, 2.5375, "(CONT’D)", 18, 18],
+      [6, 1.5, "Left.", 0, 5],
       [6, 4.625, "Right.", 0, 6],
-      [7, 1.5, "Left.", 0, 5],
     ]);
   });
 });

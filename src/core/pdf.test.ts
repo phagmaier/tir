@@ -163,7 +163,7 @@ describe("writePdf", () => {
     expectAt(lineAt(two, "THE END"), 298.8, rowY(7));
   });
 
-  it("prints every line of the engine's pages, (MORE) and (CONT’D) included", async () => {
+  it("prints continued speeches but leaves separate cues as written", async () => {
     const elements = [
       el("sceneHeading", "INT. LAMP ROOM - NIGHT"),
       ...Array.from({ length: 24 }, (_, i) => el("action", `The lamp turns, turn ${i + 1}.`)),
@@ -175,6 +175,13 @@ describe("writePdf", () => {
       el("action", "She waits."),
       el("character", "MAYA"),
       el("dialogue", "Still here."),
+      el("action", "The light dims."),
+      el("action", "She closes the door."),
+      el("character", "MAYA"),
+      el("dialogue", "Come in."),
+      el("action", "Nobody moves."),
+      el("character", "Maya (cont'd)"),
+      el("dialogue", "Please."),
     ];
     const script = { titlePage: newTitlePage(), elements };
     const engine = paginate(elements);
@@ -198,7 +205,15 @@ describe("writePdf", () => {
       );
       expect(found, `“${line.text}” on page ${page.number}, row ${line.row}`).toBe(true);
     }
-    expect(pages.flat().some((line) => line.text === "MAYA (CONT’D)")).toBe(true);
+    const texts = pages.flat().map(({ text }) => text);
+    expect(texts.filter((text) => text.startsWith("MAYA"))).toEqual([
+      "MAYA",
+      "MAYA (CONT’D)",
+      "MAYA",
+      "MAYA",
+      "MAYA (CONT'D)",
+    ]);
+    expect(texts.filter((text) => text === "(MORE)")).toEqual(["(MORE)"]);
   });
 
   it("styles runs in Courier Prime's faces on the engine's character grid", async () => {
@@ -226,15 +241,10 @@ describe("writePdf", () => {
     }
   });
 
-  it("keeps italic “fi” and “fl” as two characters, and an automatic (CONT’D) unstyled", async () => {
+  it("keeps italic “fi” and “fl” as two characters", async () => {
     const elements = [
       el("sceneHeading", "INT. LAMP ROOM - NIGHT"),
       el("action", "The final flight leaves now.", { italic: [[0, 16]] }),
-      el("character", "MAYA", { bold: [[0, 4]] }),
-      el("dialogue", "Hi."),
-      el("action", "She turns."),
-      el("character", "MAYA", { bold: [[0, 4]] }),
-      el("dialogue", "Again."),
     ];
     const bytes = await writePdf({ titlePage: newTitlePage(), elements }, fonts, noTitlePage);
     // Courier Prime Italic would join "fi" and "fl" into one glyph each,
@@ -245,14 +255,6 @@ describe("writePdf", () => {
     expect(word("final")).toBeCloseTo(108 + 4 * 7.2, 3);
     expect(word("flight")).toBeCloseTo(108 + 10 * 7.2, 3);
     expect(word("leaves")).toBeCloseTo(108 + 17 * 7.2, 3);
-    // The second cue, on row 9, gets an automatic (CONT'D): its name bold
-    // as typed, the suffix in the regular face, as the screen prints it.
-    const [one] = await drawn(bytes);
-    const fontAt = (x: number) =>
-      one?.texts.find((text) => Math.abs(text.x - x) < 0.001 && Math.abs(text.y - rowY(9)) < 0.001)
-        ?.font;
-    expect(fontAt(252)).toBe("TIRAAB+CourierPrime-Bold");
-    expect(fontAt(252 + 4 * 7.2)).toBe("TIRAAA+CourierPrime-Regular");
   });
 
   it("embeds a subset of each Courier Prime face the script uses, and only those", async () => {

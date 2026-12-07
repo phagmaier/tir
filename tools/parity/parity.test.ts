@@ -60,10 +60,9 @@ function harbourScript(): Element[] {
       script.push(el("action", "TIDE TABLE\nHigh water 05:52\nLow water 12:07"));
     }
     if (scene === 5) {
-      // The same speaker after action gets an automatic (CONT'D).
       script.push(el("character", "MAYA"), el("dialogue", "Still here?"));
       script.push(el("action", "The keeper says nothing."));
-      script.push(el("character", "MAYA"), el("dialogue", "I thought so."));
+      script.push(el("character", "MAYA (CONT’D)"), el("dialogue", "I thought so."));
       script.push(
         el("character", "THE KEEPER"),
         el("parenthetical", "(to the gulls, not unkindly, with a long look at the sea)"),
@@ -72,7 +71,7 @@ function harbourScript(): Element[] {
     }
     if (scene === 7) {
       // Dual dialogue, then an empty line the PDF shows only as a wider gap.
-      script.push(el("character", "MAYA"), el("dialogue", "Left, then."));
+      script.push(el("character", "MAYA (CONT’D)"), el("dialogue", "Left, then."));
       script.push(el("character", "TOMÁS", { dual: true }), el("dialogue", "Right."));
       script.push(el("action", "They part."), el("general", ""), el("action", "The lamp turns."));
     }
