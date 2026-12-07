@@ -32,7 +32,7 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 ## Start writing
 
 1. In **Projects**, choose **New project** to start fresh or **Import…** to bring in an existing script. Press **Ctrl+O** to get back to Projects from the editor.
-2. Write on the page. Use **Enter** and **Tab** to move between screenplay elements, the scene list to jump around, and **Ctrl+/** to see the shortcuts.
+2. Write on the page. Use **Enter** and **Tab** to move between screenplay elements, the scene list to jump around, and **Ctrl+/** to see the shortcuts. Drag a text selection across pages and press **Ctrl+C** to copy it as Fountain for other apps.
 3. Open the draft menu next to the project name to **Fork this draft…** or export a copy.
 
 ### Where your scripts live

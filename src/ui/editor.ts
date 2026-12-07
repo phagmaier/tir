@@ -1,7 +1,7 @@
 import { baseKeymap } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
 import type { Node, NodeType } from "prosemirror-model";
-import { EditorState, type Plugin, TextSelection } from "prosemirror-state";
+import { EditorState, Plugin, TextSelection } from "prosemirror-state";
 import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element, ElementType } from "../core/model.ts";
@@ -279,6 +279,199 @@ function revealAcross(view: EditorView, left: number): void {
   if (dx) scrollBy(dx, 0);
 }
 
+function dragSelection(covered: () => Covered): Plugin {
+  let keepClickSelection = false;
+  return new Plugin({
+    props: {
+      handleClick: () => keepClickSelection,
+      handleDoubleClick: () => keepClickSelection,
+      handleTripleClick: () => keepClickSelection,
+    },
+    view(view) {
+      let stopDrag: (() => void) | undefined;
+      const start = (event: MouseEvent) => {
+        if (event.button !== 0 || !view.editable) return;
+        stopDrag?.();
+        const { doc, selection } = view.state;
+        const canScroll =
+          event.detail === 1 &&
+          event.defaultPrevented &&
+          selection instanceof TextSelection &&
+          (selection.empty || event.shiftKey);
+
+        const { anchor } = selection;
+        const listeners = new AbortController();
+        const { signal } = listeners;
+        let { clientX: x, clientY: y } = event;
+        let seenX = scrollX;
+        let seenY = scrollY;
+        let frame = 0;
+        let lastFrame = 0;
+        let edgeScroll = false;
+        let moved = false;
+        let dragged = false;
+        let cancelled = false;
+        const stop = () => {
+          listeners.abort();
+          cancelAnimationFrame(frame);
+          keepClickSelection = false;
+          stopDrag = undefined;
+        };
+        const freeze = () => {
+          cancelled = true;
+          cancelAnimationFrame(frame);
+        };
+        const cancel = () => {
+          keepClickSelection = true;
+          freeze();
+        };
+        const schedule = () => {
+          if (!cancelled && !frame) frame = requestAnimationFrame(advance);
+        };
+        const isCurrent = () => doc === view.state.doc && view.hasFocus() && view.editable;
+        const updateHead = (atEdge: boolean) => {
+          const leftInDocument = scrollX;
+          const topInDocument = scrollY;
+          if (!atEdge && seenX === leftInDocument && seenY === topInDocument) return;
+          seenX = leftInDocument;
+          seenY = topInDocument;
+          const { top, left, bottom } = covered();
+          const { clientWidth, clientHeight } = document.documentElement;
+          const rect = view.dom.getBoundingClientRect();
+          const minX = Math.max(left, rect.left);
+          const maxX = Math.min(clientWidth, rect.right) - 1;
+          const minY = Math.max(top, rect.top);
+          const maxY = Math.min(clientHeight - bottom, rect.bottom) - 1;
+          if (minX > maxX || minY > maxY) return;
+          const hit = view.posAtCoords({
+            left: Math.min(maxX, Math.max(minX, x)),
+            top: Math.min(maxY, Math.max(minY, y)),
+          });
+          if (!hit) return;
+          const current = view.state.selection;
+          if (current.anchor === anchor && current.head === hit.pos) return;
+          const next = TextSelection.between(doc.resolve(anchor), doc.resolve(hit.pos));
+          if (next.eq(current)) return;
+          keepClickSelection = true;
+          view.dispatch(view.state.tr.setSelection(next).setMeta("pointer", true));
+        };
+        const advance = (now: number) => {
+          frame = 0;
+          if (!isCurrent()) {
+            cancel();
+            return;
+          }
+          const { top, bottom: coveredBottom } = covered();
+          const bottom = document.documentElement.clientHeight - coveredBottom - 1;
+          const band = Math.min(32, (bottom - top) / 2);
+          const pressure =
+            edgeScroll && band > 0
+              ? Math.min(1, Math.max(0, (y - bottom + band) / band)) -
+                Math.min(1, Math.max(0, (top + band - y) / band))
+              : 0;
+          const before = scrollY;
+          if (pressure) {
+            const elapsed = lastFrame ? Math.min(now - lastFrame, 32) : 16;
+            const step = Math.max(1, Math.round(Math.abs(pressure) * 1.4 * elapsed));
+            scrollBy(0, Math.sign(pressure) * step);
+          }
+          const scrolled = before !== scrollY;
+          lastFrame = scrolled ? now : 0;
+          updateHead(pressure !== 0 || (moved && keepClickSelection));
+          moved = false;
+          if (scrolled) schedule();
+        };
+
+        stopDrag = stop;
+        window.addEventListener(
+          "mousemove",
+          (move) => {
+            if (!(move.buttons & 1)) stop();
+            else if (cancelled) {
+              move.preventDefault();
+              move.stopPropagation();
+            } else if (canScroll) {
+              const distance = Math.max(
+                Math.abs(move.clientX - event.clientX),
+                Math.abs(move.clientY - event.clientY),
+              );
+              dragged ||= distance > 8;
+              edgeScroll = dragged;
+              moved = true;
+              if (keepClickSelection) move.stopPropagation();
+              x = move.clientX;
+              y = move.clientY;
+              schedule();
+            }
+          },
+          { capture: true, signal },
+        );
+        if (canScroll) {
+          window.addEventListener(
+            "wheel",
+            (wheel) => {
+              if (cancelled || !isCurrent() || wheel.defaultPrevented || wheel.ctrlKey) return;
+              edgeScroll = false;
+              if (
+                !wheel.cancelable ||
+                !(wheel.target instanceof window.Node) ||
+                !view.dom.contains(wheel.target)
+              )
+                return;
+              wheel.preventDefault();
+              const unit = wheel.deltaMode;
+              if (unit === WheelEvent.DOM_DELTA_PIXEL) {
+                scrollBy(wheel.deltaX, wheel.deltaY);
+              } else if (unit === WheelEvent.DOM_DELTA_PAGE) {
+                const { clientWidth, clientHeight } = document.documentElement;
+                scrollBy(wheel.deltaX * clientWidth, wheel.deltaY * clientHeight);
+              } else {
+                scrollBy(wheel.deltaX * ROW_PX, wheel.deltaY * ROW_PX);
+              }
+              schedule();
+            },
+            { passive: false, signal },
+          );
+          window.addEventListener("scroll", schedule, { passive: true, signal });
+        }
+        window.addEventListener(
+          "mouseup",
+          (up) => {
+            if (up.button !== 0) return;
+            if (canScroll && !cancelled && isCurrent()) updateHead(moved && keepClickSelection);
+            freeze();
+          },
+          { capture: true, signal },
+        );
+        window.addEventListener(
+          "mouseup",
+          (up) => {
+            if (up.button === 0) stop();
+          },
+          { signal },
+        );
+        window.addEventListener("pointercancel", cancel, { signal });
+        window.addEventListener("blur", cancel, { signal });
+        window.addEventListener("dragstart", stop, { capture: true, signal });
+        window.addEventListener(
+          "keydown",
+          (key) => {
+            if (key.key === "Escape") cancel();
+          },
+          { capture: true, signal },
+        );
+      };
+      view.dom.addEventListener("mousedown", start);
+      return {
+        destroy() {
+          stopDrag?.();
+          view.dom.removeEventListener("mousedown", start);
+        },
+      };
+    },
+  });
+}
+
 /**
  * Mounts the editor, over its sheets of paper, at the end of `place`.
  *
@@ -339,7 +532,7 @@ export function mountEditor(
     { mount: root },
     {
       state,
-      plugins: plugins(projection, () => zoom, script),
+      plugins: [...plugins(projection, () => zoom, script), dragSelection(() => covered)],
       attributes: () => ({
         class: "script-editor",
         "aria-label": "Script",

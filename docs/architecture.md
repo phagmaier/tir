@@ -122,6 +122,8 @@ Use shared command records for keys, pressed states, tooltips and the shortcut s
 
 Use an [isolated native trial](#isolated-native-trial) for WebKitGTK, dialogs, clipboard, caret, accessibility or sizing effects. Chromium is composition evidence only. For affected panels, check visible focus, F6 and Escape/focus return; don't signal state by colour alone.
 
+For cross-page selection, open `?fixture=spike` in an isolated native trial. Hold the primary button from inside script text, drag toward each window edge, and try scrolling while holding the button. Check that the anchor stays put, that motion after release or Escape does not extend the selection, and that Copy includes the selected text on offscreen pages. Record whether the trial used a mouse, trackpad or emulated pointer.
+
 For the Find/F8/F7 regression, prepare `trial=$(mise run editor-checking --prepare)` instead of `mktemp -d`, use the [inspector launch](#measuring-the-editor), then run `mise run editor-checking "$trial"` once the draft opens.
 
 If the session's accessibility bus is unavailable, use a trial-local one for Orca. Take `AT` from `nix build --no-link --print-out-paths nixpkgs#at-spi2-core`. In separate processes, run `dbus-daemon --config-file="$AT/share/defaults/at-spi2/accessibility.conf" --address="unix:path=$trial/a11y-bus" --nofork` and `"$AT/libexec/at-spi2-registryd"`. Set `AT_SPI_BUS_ADDRESS=unix:path=$trial/a11y-bus` for the registry, Tir and Orca. Give Orca a trial-local `HOME` and XDG directories. Move focus away and back before checking; Orca's `--debug-file` `SPEECH OUTPUT:` lines do not by themselves prove playback.

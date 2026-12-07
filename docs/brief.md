@@ -55,6 +55,8 @@ Find within the active draft by displayed text, with match case and whole word o
 
 ## Copy and paste
 
+Drag toward the top or bottom of the window, or scroll while holding the trackpad or mouse button, to extend the selection across pages from the original anchor. Release the button or press Escape to stop. Copy includes exactly the selected script text, even on pages no longer visible.
+
 Within Tir, keep element types and supported formats. The external clipboard is plain Fountain, not HTML; pasted text is read as script, never as title-page fields. Inline text behaves like typing. Whole elements retain their types and split the receiving element when inserted inside it. Across element boundaries, Cut, Backspace, Delete and typing over a selection use the same removal rules so surviving text keeps its type.
 
 ## Look
@@ -88,10 +90,6 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Selecting across pages
-
-Holding a trackpad or mouse button to select script text and scrolling toward either viewport edge keeps extending the selection from its original anchor across pages. Releasing the button ends the drag; Copy takes exactly the selected text, not just the pages still visible.
 
 ### Status bar and horizontal scrollbar
 
