@@ -4,19 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T001
-- Last done: none in this queue
+- Next: T002
+- Last done: T001 (`8dc90ead57`)
 - Last review: none; maintenance baseline `40c34b7`
 - Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial), never the writer's library or remote. As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue.
 
 ## M1 — Writing controls and navigation
-
-- [ ] T001 — Select and copy text across pages
-  - Spec: [Selecting across pages](brief.md#selecting-across-pages)
-  - Files: `src/ui/editor.ts`, `src/ui/projection.ts`, `src/ui/clipboard.ts`, `src/ui/app.css`; [native editor checks](architecture.md#desktop-ui-checks)
-  - Problem: On the writer's laptop, holding the trackpad down and scrolling toward the bottom while selecting stops scrolling before they can span multiple pages. The stop condition and behaviour on the desktop are unconfirmed.
-  - Change: Reproduce the held-button gesture in isolated WebKitGTK on a multi-page fixture before choosing a fix. Fix scrolling and selection together; retain the document scroller and the existing clipboard formats.
-  - Done when: A held selection can extend past at least two page breaks down and up; releasing or cancelling stops the drag; Copy contains exactly the selected text across those breaks. Report the input device and gesture verified rather than claiming laptop proof from Chromium or a keyboard-only check.
 
 - [ ] T002 — Separate the horizontal scrollbar from the status bar
   - Spec: [Status bar and horizontal scrollbar](brief.md#status-bar-and-horizontal-scrollbar)
