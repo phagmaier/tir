@@ -4,16 +4,10 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: M1-review
-- Last done: T004 (`43810e413a`)
-- Last review: none; maintenance baseline `40c34b7`
-- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial), never the writer's library or remote. As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue. T003's pointer reveal lives in `Desk` (`revealsTopBar`, the `revealed` class on `#topbar`); new top-bar controls that open menus should set `aria-expanded` so focus mode keeps the bar while they are open. T004's Undo and Redo come from the `HISTORY` records in `undo.ts` (keys, sheet rows, buttons) and `historyToolbar` in `toolbar.ts`; the buttons never fold, and a last `fold-title` step narrows the project title so the bar still fits down to about 620 px. For M1-review: clicking empty top-bar space moves focus from the script to the body in both normal and focus mode; this predates T003 and was left unchanged.
-
-## M1 — Writing controls and navigation
-
-- [ ] M1-review — Review writing controls and navigation
-  - Range: `40c34b7`..HEAD
-  - Check the shared window state, pointer handling and focus order for regressions across tasks.
+- Next: T005
+- Last done: M1-review (`c7195a9f2a`)
+- Last review: `c7195a9f2a`
+- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue.
 
 ## M2 — Writing behaviour
 
