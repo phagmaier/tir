@@ -4,19 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T006
-- Last done: T005 (`b48f8e97dc`)
+- Next: T007
+- Last done: T006 (`c858397fcd`)
 - Last review: `c7195a9f2a`
-- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report, not as a second task queue. `mise run editor-checking` stops at its F6 step while the trial sidebar is open; collapse it in the trial settings as [Desktop UI checks](architecture.md#desktop-ui-checks) describes. M2-review should decide whether to fix that step or the fixture.
+- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report. M2-review should revisit the [editor-checking F6 workaround](architecture.md#desktop-ui-checks).
 
 ## M2 — Writing behaviour
-
-- [ ] T006 — Leave same-speaker continuation cues to the writer
-  - Spec: [Same-speaker continuations](brief.md#same-speaker-continuations)
-  - Files: `src/core/paginate.ts`, `src/core/pdf.ts`, `src/core/fdx/format.ts`, `src/ui/projection.ts`; pagination, PDF, FDX and projection tests
-  - Problem: Starting another speech after Action can add an unwanted generated `(CONT’D)` and consume space on the page.
-  - Change: Remove automatic same-speaker suffixes between distinct speeches across the editor and export paths. Preserve authored suffixes and genuine page-break continuations; keep FDX import of older exports readable.
-  - Done when: A return after one or several Action elements has no generated suffix in the editor or PDF; an authored suffix survives editing and export; one speech split across a page still prints the continuation pair. FDX declares matching settings and a file with the former setting still imports under Tir's existing warning policy.
 
 - [ ] T007 — Edit one scene in isolation
   - Spec: [Single-scene focus](brief.md#single-scene-focus)
