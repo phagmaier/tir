@@ -1,33 +1,27 @@
 # Tir
 
-Personal desktop screenwriting for one feature-film writer on NixOS. The writer directs development. The app is in maintenance: work on the requested fix, refinement or feature, not a standing build plan.
+Tir is a local desktop editor for feature-film spec screenplays, built for one writer on NixOS. Work on the requested change, not unrelated cleanup. Ask before changing the writing experience or data handling beyond the request; show consequential visual departures before replacing an approved design.
 
-## Before changing anything
+## Read by task
 
-Read only the relevant sections:
-
-| When | Read |
+| Need | Read only what's relevant |
 | --- | --- |
-| Changing behaviour or terminology | [Product decisions](docs/brief.md), including [known limits and verification gaps](docs/brief.md#known-limits-and-verification-gaps) |
-| Working across a subsystem or running a command | [Architecture](docs/architecture.md) and [Working here](docs/architecture.md#working-here) |
-| Changing compatibility, layout, native integration or performance | [Technical findings](docs/findings.md) for evidence and failed approaches |
-| Changing the look | [Visual references](docs/prototype/index.html); use the running app for current behaviour |
-
-Use the product's terms: library, project, draft, active draft, fork, element, saved and backed up. Keep settled product decisions unless the writer changes them. Decide routine technical details from the code; ask about trade-offs that change the writing experience or data handling. Show consequential visual departures before replacing an approved design. Use codebase-memory for cross-file structure and impact, and Context7 before adding or debugging library, framework or CLI calls.
+| Next planned task | `docs/TASKS.md` when present, starting at Status |
+| Behaviour, product terms or compatibility limits | [Product brief](docs/brief.md) |
+| Subsystem boundaries | Relevant section of [architecture](docs/architecture.md) |
+| Setup, checks or running Tir | [Setup](docs/architecture.md#setting-up-a-machine), [focused checks](docs/architecture.md#running-and-checking), [isolated launch](docs/architecture.md#isolated-native-trial) |
+| Prior layout, interchange, native or performance evidence | Relevant section of [technical findings](docs/findings.md) |
+| Visual changes | Running app for current behaviour; [approved references](docs/prototype/index.html) for composition |
 
 ## Invariants
 
-- **Never test against the real library, settings, install profile or GitHub repository.** Use [isolated native trials](docs/architecture.md#isolated-native-trial), temporary test data and local bare Git repositories. Do not put other people's scripts in Git; keep calibration PDFs and sample FDX files in ignored locations. Test fixtures are original.
-- **Tir writes only in the library and its own settings file**, apart from creating a new file through the native Save dialog. Imports are read-only and exports never replace anything. Preserve those boundaries across the webview and Rust.
-- **The layout engine owns all script line and page breaks.** No browser wrapping or separate print layout. Keep `src/core/` independent of DOM, ProseMirror, Tauri and Node in production.
-- Keep lockfiles and pnpm's supply-chain settings. Explain any new dependency in the handoff.
+- **Never test against the writer's library, settings, install profile or GitHub remote.** Use [isolated trials](docs/architecture.md#isolated-native-trial), original fixtures and local bare repositories. Keep third-party scripts and calibration inputs out of Git.
+- Tir writes only to the library and its settings file, except for a new file chosen in the native Save dialog. Imports are read-only; exports never overwrite.
+- The layout engine owns script line and page breaks for both editor and PDF. No browser wrapping or separate print layout. Production `src/core/` has no DOM, ProseMirror, Tauri or Node dependencies.
+- Preserve lockfiles and pnpm's supply-chain settings; justify any new dependency.
 
-## Finish the change
+## Finish
 
-Check the changed behaviour and callers with the smallest relevant test or static check. For native UI effects, [exercise the changed flow in WebKitGTK](docs/architecture.md#desktop-ui-checks); distinguish browser preview and native evidence. Review meaningful changes with the adopted `code-review` method (`user-code-review` in Claude Code). Report checks and remaining limits, not just that work is done.
+Use the smallest check that covers the change and its callers. Exercise native effects in [WebKitGTK](docs/architecture.md#desktop-ui-checks); label browser preview separately. Review meaningful changes against their done criteria and report evidence and remaining limits.
 
-Update docs only when a decision, durable constraint, maintenance procedure or known gap changes. Put implementation detail in code and tests. Replace stale text rather than adding a task log; Git holds prior plans, prototypes and evidence.
-
-## Commits and pushes
-
-Agents may commit verified, in-scope work and push normally to the current Tir branch's configured upstream. Neither is required. Preserve others' staged work and exclude unrelated edits, credentials, private scripts and real settings. No force or unrelated commits. If no upstream is configured or a normal push is rejected, leave the commit local and say why.
+Update the canonical doc only when behaviour, a constraint, a procedure or a known gap changes. Commit verified in-scope work. Normal push to this branch's configured upstream is allowed; never force-push.

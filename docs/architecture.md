@@ -1,10 +1,8 @@
 # Tir: architecture and maintenance
 
-## Design rules
+Start at the affected subsystem below, or jump to [development commands](#working-here). [Repository invariants](../AGENTS.md#invariants) and the [product brief](brief.md) define what must stay true.
 
-1. **One layout engine.** The editor, PDF, scene map and page counts use the same line and page breaks. The browser never wraps script text. Tir editor/PDF agreement is not evidence of Final Draft parity.
-2. **The script model is authoritative.** A `.tir` draft stores text as typed, with element types and formatting. Fountain, FDX and PDF are interchange or presentation formats.
-3. **Pure TypeScript core, native I/O.** `src/core/` has no DOM, ProseMirror, Tauri or Node dependencies in production. Biome's import rules and the core's own `tsconfig.json` enforce this. The UI owns editor state; Rust owns settings, file access, Git, native dialogs and window close. Spelling decisions stay in TypeScript; native GTK can relay an announcement to assistive technology.
+The webview owns editor state. Rust owns settings, file access, Git, dialogs and window close. Biome and the core's `tsconfig.json` enforce the core boundary. Spelling decisions stay in TypeScript; native GTK can relay announcements.
 
 ## Repository layout
 
@@ -30,7 +28,9 @@ Screenplays/
       First Draft.fountain       # Generated copy
 ```
 
-The default is `~/Screenplays` (under `TIR_CONFIG_DIR` for a trial). Project folder and draft file names are derived from display names; manifest version 2 keeps stable project and draft identities separately. New projects and drafts get new identities. The first path-changing action on a version 1 manifest anchors its existing identities to the old paths before moving anything. Tir can still read version 1, but cannot prove a rename made by an older writer from matching file contents. Update both computers before using version 2 manifests. `src/core/file-names.ts` and Rust validation enforce portable entries. The manifest, draft file and settings schemas live in the core's format readers/writers. Refuse a project or draft the current version cannot read rather than rewriting it. Raise its format version if older readers would misinterpret the change. Keep stable field ordering and one element per line for meaningful Git diffs.
+The default is `~/Screenplays` (under `TIR_CONFIG_DIR` in a trial). Names derive from display names; version 2 manifests store stable project and draft IDs separately. The first path change on a version 1 manifest anchors IDs to the old paths. Matching content alone does not prove an older client's rename. Update both machines before using version 2 manifests.
+
+`src/core/file-names.ts` and Rust enforce portable names. Refuse unreadable data rather than rewriting it. Bump the format version if old readers would misinterpret a change. Preserve field order and one element per line for useful Git diffs.
 
 Publish a project manifest only after the files it names are ready; remove superseded draft paths only after the new manifest is durable. Once a change is visible, the UI and saver must follow the published location even when directory sync or cleanup fails. A case-only rename on a case-insensitive volume needs a recoverable intermediate location; a direct rename can report success without changing the spelling. See [filesystem findings](findings.md#library-on-disk).
 
@@ -46,7 +46,7 @@ Rust writes an exclusive temporary file beside the destination, syncs it, publis
 
 ## File access
 
-Tir writes only in the library or its own settings file, except for a new export file chosen in the native Save dialog. Import sources are read-only. The webview cannot pass an arbitrary path to read or write; library operations use Rust-validated names and dialogs keep paths on the Rust side. Keep the release capability and CSP narrow; no general filesystem or dialog IPC, no release devtools or environment-enabled WebKit inspector. Development fixtures and harness globals are not release features.
+The webview never supplies arbitrary paths. Rust validates library names and keeps native picker paths on its side. Keep release capabilities and CSP narrow: no general filesystem or dialog IPC, devtools, inspector or test harness globals.
 
 ## Saving and opening
 
@@ -54,11 +54,11 @@ Keep saves serialized and bounded during continuous typing; settle the current s
 
 ## Backup
 
-`backup.rs` owns scheduling, sync and status; `git.rs` owns the Git command boundary; `github.rs` owns destination parsing and the privacy check. Recording is serialized with library writes, but network operations do not hold the library command lock. A save during a sync stays pending. Only Tir-owned paths belong in commits or outgoing history, not merely paths matched by `.gitignore`. Tir keeps a writer's existing `.gitignore`, so a successful push is not proof of a whole backup: report **Backed up** only when GitHub's snapshot holds every draft its project records name. Do not use backup to finish an in-progress Git operation or accept an unrelated repository. Tir never merges a draft's text, rebases or force-pushes.
+`backup.rs` schedules backup, `git.rs` owns Git commands, and `github.rs` owns destination parsing and privacy checks. Recording is serialized with library writes; network calls do not hold the library command lock. A save during sync stays pending. Only Tir-owned paths belong in outgoing history, regardless of `.gitignore`. Preserve an existing `.gitignore` and report **Backed up** only if the remote contains every draft named in the manifests. Refuse unrelated repositories and in-progress Git operations.
 
-In-app sync (`sync.rs`, `src/ui/sync.ts`): the webview knows the saver's state and decides when it is safe to change the draft on screen. The backup thread fetches without changing the work tree and publishes **behind** when GitHub is strictly ahead. The page checks at launch (waiting at most about 3 s for the first network check), on focus, on status and view changes, and on **Load**. Under the library command lock, `bring_in` records local changes first unless an old transaction must be finished. Before publishing incoming files, Tir verifies the selected Git tree contains readable drafts and manifests and all their referenced drafts. It journals a fast-forward before touching the work tree and resolves the work tree, branch and index before recording again. In an interrupted transaction the known before and after objects remain in Git; the journal is not an ordinary local edit. The draft on screen only follows a new path when its manifest identity proves the move. If its contents also changed, the same replacement rules apply as for an edit without a rename. Statuses carry a `version` so the page can ignore stale notifications.
+`sync.rs` applies incoming work; `src/ui/sync.ts` uses saver state to decide when to replace the on-screen draft. The backup thread fetches without touching the work tree; versioned statuses let the UI ignore stale notifications. `bring_in` records local changes under the library command lock unless recovering an existing transaction. Validate the incoming tree and all manifest-referenced drafts, then journal before touching the work tree. Resolve work tree, branch and index before recording again. A pending journal is not a local edit. Follow a rename on screen only when manifest IDs prove identity.
 
-When both machines have commits (**diverged**), `describe_divergence` describes both sides relative to a common base, and the page plans a file-by-file combination (`src/core/combine.ts`). The native side verifies the plan against the disk and Git objects. The plan is journaled in `.git/tir-combine.json` before any file is written. The result must stage every planned file, including conflict copies, and have all the drafts its manifests name before `commit-tree` publishes the two-parent commit. The same application layer handles inbound case-only changes on folding volumes. Keep an obstructed recovery journal rather than recording a half-applied result as local work. The plan writes this machine's conflict copy before replacing the original. The saver waits for reconciliation; when the draft on screen is that copy or an unchanged move, its caret, scroll and undo stay.
+For diverged history, `describe_divergence` describes both sides and `src/core/combine.ts` plans the file-level combination. Rust validates the plan against disk and Git objects and journals it in `.git/tir-combine.json` before writing files. Write the conflict copy before replacing the original. Stage every planned file and validate manifest coverage before the two-parent commit. Keep an obstructed journal and never record a half-applied result as local work. This path also handles incoming case-only changes on folding volumes; the saver waits for reconciliation.
 
 The supported remote is private GitHub over SSH or HTTPS, using unattended authentication via OpenSSH or supported Git credential settings. Check the actual fetch/push destination and verify privacy before uploading. The anonymous REST check is a public-visibility test, not proof of identity or existence; a `404` needs the separate authenticated Git check. Do not weaken this boundary to support a credential helper. See [GitHub findings](findings.md#github).
 
@@ -102,7 +102,7 @@ Settings are in `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (`~/.config` by
 
 ## Fountain
 
-Fountain is also the external clipboard format. The internal clipboard has a typed Tir representation; do not replace it with ProseMirror's default copy. Paste treats the text as body, not title-page metadata, and must complete clipboard writes synchronously. Explicit Fountain export checks what its own writer retains before offering to save; the automatic copy does not prompt. See [format notes](findings.md#fountain) before changing round-trip rules.
+Use the typed Tir clipboard representation internally, not ProseMirror's default copy. Clipboard writes must complete synchronously. Explicit Fountain export checks writer losses before offering to save; the automatic copy cannot prompt. See [format findings](findings.md#fountain) before changing round trips.
 
 ## Final Draft files
 
@@ -114,13 +114,13 @@ PDF calls the same layout engine as the editor. `pdf.ts` owns faithful placement
 
 ## The editor
 
-One ProseMirror view edits the draft. `projection.ts` applies engine breaks and positions; `sheets.ts` draws page numbers and generated continuations outside the editable root. Use the native selection endpoint for caret scrolling: the same model offset can be on either side of a visual break. Clear the status bar using `status-bar.ts`'s `scriptFloor` for popups and match scrolling. Keep the editor mounted when showing Projects or the title page. Opening a different draft starts fresh editor history.
+`projection.ts` positions engine breaks in the ProseMirror view; `sheets.ts` draws page numbers and generated cues outside the editable root. Use the native selection endpoint for caret scrolling: one model offset can have two visual positions at a break. Use `status-bar.ts`'s `scriptFloor` for popups and match scrolling. Keep the editor mounted over Projects and title-page transitions; a different draft gets fresh history.
 
-Use shared command records to change keys, pressed states, tooltips and the shortcut sheet. Preserve plugin order so suggestion menus take their own keys first. Avoid whole-draft DOM or model work per keystroke. Scroll the document, keep the editor frame in block flow and scale the script with a top-left transform, not CSS `zoom`. [Native editor findings](findings.md#editor) record why and what to retest.
+Use shared command records for keys, pressed states, tooltips and the shortcut sheet. Preserve plugin order so suggestions get first use of their keys. Avoid whole-draft DOM or model work per keystroke. See [editor findings](findings.md#editor) before changing the document scroller, block flow or top-left transform.
 
 ### Desktop UI checks
 
-Exercise the changed flow in an [isolated native trial](#isolated-native-trial) when it depends on WebKitGTK, native dialogs, clipboard, caret, screen readers or window sizing. A Chromium preview is useful for composition, not substitute evidence. Check visible keyboard focus, F6, and Escape/focus return for affected panels; don't convey state by colour alone. Use the [visual references](prototype/index.html) only for the affected surface.
+Use an [isolated native trial](#isolated-native-trial) for WebKitGTK, dialogs, clipboard, caret, accessibility or sizing effects. Chromium is composition evidence only. For affected panels, check visible focus, F6 and Escape/focus return; don't signal state by colour alone.
 
 For the Find/F8/F7 regression, prepare `trial=$(mise run editor-checking --prepare)` instead of `mktemp -d`, use the [inspector launch](#measuring-the-editor), then run `mise run editor-checking "$trial"` once the draft opens.
 
@@ -138,7 +138,7 @@ mise install
 mise run install
 ```
 
-`mise.toml` pins Node, pnpm and Rust; `flake.lock` pins the GTK/WebKitGTK system stack. `mise run dev` and `mise run check` enter `nix develop` automatically. Run direct native builds inside that shell; otherwise linker flags and runtime libraries differ. For blank windows or EGL/DRI errors, compare the system's NixOS revision with `flake.lock` before debugging UI code. The release is installed from the source checkout as described in the [README](../README.md#install).
+`mise.toml` pins Node, pnpm and Rust; `flake.lock` pins GTK/WebKitGTK. `mise run dev` and `mise run check` enter `nix develop`; run direct native builds in that shell. For blank windows or EGL/DRI errors, compare the workstation's NixOS revision with `flake.lock`. See [README](../README.md#install) for the release install.
 
 ### Running and checking
 
@@ -168,4 +168,4 @@ Close only the trial window normally so it can save, then stop the dev process y
 
 ### Measuring the editor
 
-For inspector tools, use the isolated launch with `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339 mise run dev` in the subshell. Pass the absolute `"$trial"` path to each tool; the inspector listener must belong to that trial. The dev fixtures include `sample`, `every` (elements, emphasis, continuations, tabs and non-ASCII geometry), `spike` and `feature` (long drafts, with and without forced breaks). Use `mise run editor-placement "$trial"` for layout and hit-testing, and `mise run editor-timing "$trial"` for native editing, with `--page-boundary` to limit the timing probe. Consult their options and the [baseline](findings.md#typing-baseline); prefer paired short runs on the same machine. Timing the pagination core alone is not a measurement of the typing experience.
+For inspector tools, add `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339` to the isolated dev launch. Pass the absolute `"$trial"` path and use only that trial's listener. Use `mise run editor-placement "$trial"` with `every` for layout and hit-testing, and `mise run editor-timing "$trial"` with a long fixture such as `spike` for paired typing probes against the [baseline](findings.md#typing-baseline). Use `--page-boundary` when only testing that transition. Core pagination timing does not measure editor responsiveness.

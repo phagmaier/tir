@@ -6,30 +6,22 @@ Evidence that is expensive to reconstruct from code. Read the affected section o
 
 `ElementSettings`, `PageLayout` and `MoresAndContinueds` broadly agreed across three Final Draft FDX documents (file versions 1, 5 and 6: `unclebob/ScriptSchedule/script.fdx`, `cullvox/bluemetal/Docs/Maginvox.fdx`, `darrenprx/azkript/examples/sample.fdx`, read 2026-11-26). FDX stores settings per document: custom tabs, margins, spacing and styles are not evidence of defaults. The table is the reference used for Tir; widths are measured from the [PDF corpus](#calibration), not calculated from the printed cell.
 
-| Element | Left (in) | Right (in) | Width (cells) | Space before (rows) | Alignment | Capitals | Return | Tab on blank |
-| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
-| Scene Heading | 1.50 | 7.50 | 61 | 2 | Left | Yes | Action | Action |
-| Action | 1.50 | 7.50 | 61 | 1 | Left | No | Action | Character |
-| Character | 3.50 | 7.25 | 38 | 1 | Left | Yes | Dialogue | Transition |
-| Parenthetical | 3.00 (2.90 first) | 5.50 | 25 (26 first) | 0 | Left | No | Dialogue | Dialogue |
-| Dialogue | 2.50 | 6.00 | 35 | 0 | Left | No | Action | Parenthetical |
-| Transition | 5.50 | 7.10 | 16 | 1 | Right | Yes | Scene Heading | Scene Heading |
-| Shot | 1.50 | 7.50 | 61 | 2 | Left | Yes | Action | — |
-| General | 1.50 | 7.50 | 61 | 0 | Left | No | General | — |
+| Element | Left (in) | Right (in) | Width (cells) | Space before (rows) | Alignment | Capitals |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Scene Heading | 1.50 | 7.50 | 61 | 2 | Left | Yes |
+| Action | 1.50 | 7.50 | 61 | 1 | Left | No |
+| Character | 3.50 | 7.25 | 38 | 1 | Left | Yes |
+| Parenthetical | 3.00 (2.90 first) | 5.50 | 25 (26 first) | 0 | Left | No |
+| Dialogue | 2.50 | 6.00 | 35 | 0 | Left | No |
+| Transition | 5.50 | 7.10 | 16 | 1 | Right | Yes |
+| Shot | 1.50 | 7.50 | 61 | 2 | Left | Yes |
+| General | 1.50 | 7.50 | 61 | 0 | Left | No |
 
 The reference is US Letter with 1 in top and bottom margins, 0.5 in header/footer, 12 pt Courier, 10 characters and six rows per inch. Default sentence breaking and dialogue continuations are on; scene continuations are off. Page numbers generally end with a period; not all samples do.
 
 ### FDX import structure
 
 Root `Content` contains typed `Paragraph` elements with `Text` runs. Dual dialogue uses a `DualDialogue` inside a paragraph. `ScriptNote` can be anchored among runs or unanchored; `RevisionID="0"` is unrevised. `TitlePage/Content` is positioned text, not named fields; Story Architect also uses `General` for title paragraphs and emits margin values that are not points. Final Draft run `Style` appears to replace, not supplement, `FontSpec` style; not tested in the app. Sources: [example-file comparison](https://github.com/NoJuanNobody/scriptcraft/blob/fce1d3c57a1964742d989d6488df638fc97f089d/docs/fdx-format.md) and [Story Architect exporter](https://github.com/story-apps/starc/blob/1caa60f03b2f907ceaf3a9772b9f1596151eae10/src/corelib/business_layer/export/screenplay/screenplay_fdx_exporter.cpp).
-
-## Final Draft's keys
-
-Final Draft's element shortcuts insert a new paragraph unless the current one is blank; Tir intentionally switches the current selection instead. In Final Draft, Tab after a named cue starts a parenthetical unless the character extension option is enabled; a blank cue goes to Transition. Windows Dual Dialogue uses Ctrl+Alt+D; alignment and Insert Page Break have no defaults. Source: Final Draft 13 Windows User Guide (Element Shortcuts, Tab Key, SmartType and Dual Dialogue) and Final Draft's keyboard shortcut tables, read 2026-11-26.
-
-## Final Draft's SmartType
-
-The bundled defaults derive from `<SmartType>` in `rsdoiel/fdx`'s `testdata/sample-01.fdx` (older document version 3); the Final Draft 13 tutorial additionally offers I/E. Its Tab workflow supplies a period and space after the scene intro and ` - ` before the time. Tir's extensions, prefixes and ranking are product choices, not a promise of identical SmartType behaviour. See [Autocomplete](brief.md#autocomplete).
 
 ## Line widths
 
@@ -62,10 +54,6 @@ If desktop Final Draft becomes available, use original fixtures and record the a
 
 1. **Final Draft → Tir:** save FDX and export its matching PDF from Final Draft (default US Letter feature template, Normal spacing). Compare the first script line of every page from page 1 and the page count, without reseeding. Include a feature-length draft and focused cases for sentence splits, automatic/repeated cues, dual dialogue at a page break and borderline widths. Use the FDX to separate authored breaks from layout.
 2. **Tir → Final Draft:** open and edit Tir's exported FDX. Check title fields, element types, emphasis, dual dialogue, explicit breaks and default layout settings. Tir reading its own export is not this check, and this check does not prove page parity.
-
-## Title page conventions
-
-Spec-script guides place the title in capitals about a third down, credit and authors below, optional source below that and contact at bottom left. Final Draft distinguishes spec scripts (no draft date) from assignments that may show one. Source: Final Draft's title-page articles, No Film School and StudioBinder guides, read 2026-11-26.
 
 ## Courier Prime
 
