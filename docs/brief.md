@@ -79,6 +79,48 @@ Backup uses one private GitHub repository for the whole library, with the machin
 
 The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. Settings are per machine, outside the backup.
 
+## Agreed maintenance changes
+
+These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
+
+### Selecting across pages
+
+Holding a trackpad or mouse button to select script text and scrolling toward either viewport edge keeps extending the selection from its original anchor across pages. Releasing the button ends the drag; Copy takes exactly the selected text, not just the pages still visible.
+
+### Status bar and horizontal scrollbar
+
+When the page is too wide for the window, the horizontal scrollbar and the status bar are separate pointer targets. The strip used to move the page left and right must not compete with the saved/backed-up indicator or formatting findings button. When the page fits, do not reserve space for a scrollbar that is not shown.
+
+### Pointer access in focus mode
+
+In focus mode, moving the pointer near the top edge reveals the top bar without moving the page or taking focus from the script. The bar stays usable while the pointer moves into it or focus is inside it. Moving away hides it again unless a control still needs it. Click the existing Focus mode button to leave; keyboard access, Escape and the other bars keep their existing behaviour.
+
+### Undo and Redo buttons
+
+Offer Undo and Redo in the writing top bar, including at narrow widths. Each invokes the active draft's existing command and is unavailable when there is no corresponding history. Clicking does not discard the script selection before the command; writing can resume immediately afterward. The buttons do not affect title-page fields or the Projects view, and the keyboard bindings stay the same.
+
+### Findings while writing a scene
+
+While the caret is in a scene, suppress only that scene's “nothing under its heading” finding, including while the caret is in a blank element beneath the heading. A suppressed finding has no mark, does not count, and is not an F8 stop. Moving the caret out makes the finding eligible again without an edit, if the scene still has no content. Scrolling alone does not change which scene is being written. Other findings remain advisory and keep their existing rules.
+
+### Same-speaker continuations
+
+Do not generate `(CONT’D)` when the same character starts a new speech after Action, however many Action elements intervene. To use it there, type it on the Character cue; there is no setting. That authored text stays in the draft and its exports. A single speech split by pagination still gets `(MORE)` and a repeated cue with `(CONT’D)` as before. The editor and PDF use the same rule, and FDX export declares it without turning off page-break continuations.
+
+### Single-scene focus
+
+From the writing view, focus the scene at the caret. Hide all other scenes rather than dimming them. Keep the focused scene's line breaks, page breaks and page numbers from the full draft. This is independent of regular focus mode, which only hides the bars.
+
+Leave scene focus to navigate to an existing different scene. If you create a new Scene Heading while focused, the new scene becomes the focus so you can keep writing. Leave scene focus at the current writing position, not where you entered. The mode is not carried into another draft. If no scene contains the caret, there is nothing to focus.
+
+Select All and Find/Replace operate only within the focused scene; a selection or navigation command must not put the caret in hidden text. Undo and Redo still use the draft's history; if a step needs to change hidden text, leave scene focus rather than edit it invisibly. Saving, backup and export still use the full draft.
+
+### Open an existing backup on this machine
+
+When connecting a populated private GitHub backup from another machine, Tir offers to clone it instead of sending the writer to a terminal. Show the repository and destination and wait for explicit confirmation. Use the current library folder if it is empty or contains only unused Tir setup state; if it contains local work, other files or meaningful Git state, ask for a separate new or empty folder through the native picker. Never overwrite, merge into or push from the original library as part of cloning.
+
+Keep the private-repository and readable-library checks. After success, open the clone as the library and use the same repository for backup. If switching libraries requires a restart, disclose it before confirmation and handle it from Tir. Cancellation, a refused repository, a failed download or an unsafe destination must not switch the active library or damage either location. Connecting an empty private repository to back up the current library is unchanged.
+
 ## Known limits and verification gaps
 
 - **Final Draft:** FDX exchange is implemented; neither opening and editing a Tir export in desktop Final Draft nor exact pagination has been verified there. Story Architect import, Tir round trips and PDF reconstruction do not substitute. The [two independent checks](findings.md#final-draft-verification) are deferred until access is available. Fountain export's loss reporting was checked in Tir; output from that trial was not opened in another Fountain app.
