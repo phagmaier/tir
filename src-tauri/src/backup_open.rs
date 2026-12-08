@@ -764,6 +764,35 @@ mod tests {
     }
 
     #[test]
+    fn the_next_open_keeps_a_checkout_with_an_edited_file() {
+        for edit in [false, true] {
+            let temp = TempDir::new();
+            let root = temp.0.join("Screenplays");
+            fs::create_dir(&root).unwrap();
+            let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
+                .unwrap()
+                .unwrap();
+            let mut staged = Staged::new(&destination).unwrap();
+            let draft = staged.library().unwrap().join("First Draft.tir");
+            fs::write(&draft, "draft").unwrap();
+            staged.checkpoint(Some("main"), Some(b"First Draft.tir\0"));
+            staged.ours = false;
+            let stage = staged.directory.clone();
+            drop(staged);
+            if edit {
+                fs::write(&draft, "edits").unwrap();
+            }
+
+            drop(Staged::new(&destination).unwrap());
+
+            assert_eq!(stage.exists(), edit);
+            if edit {
+                assert_eq!(fs::read_to_string(draft).unwrap(), "edits");
+            }
+        }
+    }
+
+    #[test]
     fn the_next_open_keeps_what_tir_did_not_make_or_still_uses() {
         let temp = TempDir::new();
         let root = temp.0.join("Screenplays");
