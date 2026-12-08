@@ -118,7 +118,7 @@ PDF calls the same layout engine as the editor. `pdf.ts` owns faithful placement
 
 ## The editor
 
-`projection.ts` positions engine breaks in the ProseMirror view; `sheets.ts` draws page numbers and generated cues outside the editable root. Use the native selection endpoint for caret scrolling: one model offset can have two visual positions at a break. Use `status-bar.ts`'s `scriptFloor` for popups and match scrolling. Keep the editor mounted over Projects and title-page transitions; a different draft gets fresh history.
+`projection.ts` positions engine breaks in the ProseMirror view; `sheets.ts` draws page numbers and generated cues outside the editable root. Use the native selection endpoint for caret scrolling: one model offset can have two visual positions at a break. Finish applying paragraph positions before measuring that endpoint, even when the view requests a scroll during its update. Use `status-bar.ts`'s `scriptFloor` for popups and match scrolling. Keep the editor mounted over Projects and title-page transitions; a different draft gets fresh history.
 
 Use shared command records for keys, pressed states, tooltips and the shortcut sheet. Preserve plugin order so suggestions get first use of their keys. Avoid whole-draft DOM or model work per keystroke. See [editor findings](findings.md#editor) before changing the document scroller, block flow or top-left transform.
 
@@ -129,6 +129,8 @@ The document scrollbar takes space only when needed; the status bar ends above t
 Use an [isolated native trial](#isolated-native-trial) for WebKitGTK, dialogs, clipboard, caret, accessibility or sizing effects. Chromium is composition evidence only. For affected panels, check visible focus, F6 and Escape/focus return; don't signal state by colour alone.
 
 For cross-page selection, open `?fixture=spike` in an isolated native trial. Hold the primary button from inside script text, drag toward each window edge, and try scrolling while holding the button. Check that the anchor stays put, that motion after release or Escape does not extend the selection, and that Copy includes the selected text on offscreen pages. Record whether the trial used a mouse, trackpad or emulated pointer.
+
+For focused-scene reflow, use a short isolated window (about 390 px high). In a scene with a forced break before a 25-line Action, followed by a one-line Action and a 27-line General element, turn on Scene focus. Select forward from the first Action into General and press Ctrl+Enter to remove the break. Check the active end of the selection, not its start: it stays visible above the status bar on the page the bar reports.
 
 For the Find, F8 and F7 regression, prepare `trial=$(mise run editor-checking --prepare)` instead of `mktemp -d`, use the [inspector launch](#measuring-the-editor), then run `mise run editor-checking "$trial"` once the draft opens. It checks the F6 route with the sidebar in its current state and checks that moving into an empty scene hides its finding even before a pending edit check runs.
 

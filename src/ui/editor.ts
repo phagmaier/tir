@@ -552,7 +552,14 @@ export function mountEditor(
       if (dom instanceof HTMLElement) setBlock(dom, block);
     }
   };
+  let restylePending = false;
+  const finishRestyles = (view: EditorView) => {
+    if (!restylePending) return;
+    restylePending = false;
+    restyleAll(view);
+  };
   const revealSelection = (view: EditorView) => {
+    finishRestyles(view);
     const caret = caretBounds(view);
     const { clientWidth, clientHeight } = document.documentElement;
     const dx = revealDelta(caret.left, caret.right, covered.left, clientWidth);
@@ -612,8 +619,9 @@ export function mountEditor(
           }
         }
         if (relayout && !changes.length) restyleAll(this);
+        restylePending = changes.length > 0;
         this.updateState(next);
-        if (changes.length) restyleAll(this);
+        finishRestyles(this);
         let heading = before?.from;
         if (heading !== undefined && scope) {
           for (const tr of changes) heading = tr.mapping.map(heading, 1);

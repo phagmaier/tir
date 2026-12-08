@@ -59,7 +59,7 @@ Create a Scene Heading while focused to continue writing in that new scene. To n
 
 ## Page position
 
-The status bar follows the caret when editing or moving it, and the viewport when scrolling. A highlight-only update must not jump back to the caret. Go to page edits the page number in place and moves both the caret and viewport. Zoom must not change breaks; scroll sideways only when the page does not fit.
+The status bar follows the caret when editing or moving it, and the viewport when scrolling. After an edit reflows a focused scene, keep the active end of the selection visible. A highlight-only update must not jump back to the caret. Go to page edits the page number in place and moves both the caret and viewport. Zoom must not change breaks; scroll sideways only when the page does not fit.
 
 When the page is too wide, the horizontal scrollbar sits below the status bar. The saved/backed-up indicator and formatting findings button remain clickable while the scrollbar is shown. When the page fits, there is no scrollbar strip.
 
