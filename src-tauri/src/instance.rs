@@ -50,6 +50,10 @@ impl Lock {
             .metadata()
             .map(|metadata| library::Folder::of(&metadata))
     }
+
+    pub(crate) fn share(&self) -> io::Result<File> {
+        self.0.try_clone()
+    }
 }
 
 impl Instance {

@@ -11,13 +11,15 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -124,6 +126,7 @@ pub struct Git {
     program: PathBuf,
     /// Trusted settings and file-only transport for an isolated trial.
     sandbox: Option<PathBuf>,
+    folder_lock: Option<Arc<File>>,
 }
 
 /// Draft dates from local history, cached for this session's current HEAD.
@@ -331,6 +334,7 @@ impl Git {
         Git {
             program: "git".into(),
             sandbox: None,
+            folder_lock: None,
         }
     }
 
@@ -339,6 +343,14 @@ impl Git {
         Git {
             program: "git".into(),
             sandbox: Some(config),
+            folder_lock: None,
+        }
+    }
+
+    pub(crate) fn holding(&self, folder_lock: File) -> Self {
+        Git {
+            folder_lock: Some(Arc::new(folder_lock)),
+            ..self.clone()
         }
     }
 
@@ -370,6 +382,25 @@ impl Git {
             .args(QUIET);
         if let Some(config) = &self.sandbox {
             command.env("XDG_CONFIG_HOME", config.parent().unwrap_or(config));
+        }
+        if let Some(folder_lock) = &self.folder_lock {
+            let folder_lock = Arc::clone(folder_lock);
+            let tir = std::process::id() as libc::pid_t;
+            // SAFETY: the child only makes async-signal-safe calls, and
+            // allocates nothing, between fork and exec.
+            unsafe {
+                command.pre_exec(move || {
+                    if libc::fcntl(folder_lock.as_raw_fd(), libc::F_SETFD, 0) == -1
+                        || libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == -1
+                    {
+                        return Err(io::Error::last_os_error());
+                    }
+                    if libc::getppid() != tir {
+                        return Err(io::Error::from_raw_os_error(libc::ESRCH));
+                    }
+                    Ok(())
+                });
+            }
         }
         command
     }
@@ -2595,6 +2626,7 @@ pub mod tests {
         Git {
             program: dir.0.join("no-git-here"),
             sandbox: Some(dir.0.join("gitconfig")),
+            folder_lock: None,
         }
     }
 
@@ -3279,6 +3311,7 @@ pub mod tests {
         Git {
             program,
             sandbox: Some(dir.0.join("gitconfig")),
+            folder_lock: None,
         }
     }
 }

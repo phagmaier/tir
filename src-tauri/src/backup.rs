@@ -656,21 +656,18 @@ impl Backup {
         let stage = Staged::new(&destination)?;
         let root = stage.library()?;
         self.require_private(&root, &address)?;
+        let git = stage.git(&self.git)?;
         let url = address.url();
         let could_not_open = |error| failure("Tir could not open the backup.", &error);
-        let (branch, tip) = self
-            .git
-            .download_backup(&root, &url)
-            .map_err(could_not_open)?;
-        if let Some(reason) = sync::validate_tree(&self.git, &root, &tip).map_err(could_not_open)? {
+        let (branch, tip) = git.download_backup(&root, &url).map_err(could_not_open)?;
+        if let Some(reason) = sync::validate_tree(&git, &root, &tip).map_err(could_not_open)? {
             return Err(reason);
         }
-        self.git
-            .checkout_backup(&root, &branch, &tip)
+        git.checkout_backup(&root, &branch, &tip)
             .map_err(could_not_open)?;
         owned(&root)?;
         crate::backup_open::check_project_folders(&root)?;
-        if self.git.changed(&root).map_err(could_not_open)? {
+        if git.changed(&root).map_err(could_not_open)? {
             return Err("The destination cannot store the files in this backup as named.".into());
         }
         if !confirm(&destination.path, &url) {
@@ -1990,14 +1987,136 @@ mod tests {
         backup.finish(|| {});
     }
 
-    fn staging_left(dir: &TempDir) -> bool {
-        fs::read_dir(&dir.0).unwrap().any(|entry| {
-            entry
-                .unwrap()
-                .file_name()
-                .as_encoded_bytes()
-                .starts_with(b".tir-open-backup-")
+    const QUITTING: &str = "TIR_TEST_QUITTING";
+    const QUIT_AT: &str = "TIR_TEST_QUIT_AT";
+
+    #[test]
+    fn the_next_open_removes_what_an_open_left_when_tir_quit() {
+        if let Some(dir) = std::env::var_os(QUITTING) {
+            quit_while_opening(PathBuf::from(dir));
+        }
+        let dir = TempDir::new();
+        populated_backup(&dir, false);
+        let root = dir.0.join("Screenplays");
+        fs::create_dir(&root).unwrap();
+        let (started, release) = (dir.0.join("started"), dir.0.join("release"));
+        let git_process = dir.0.join("git-process");
+        let config = dir.0.join("gitconfig");
+        let mut slow_github = fs::read_to_string(&config).unwrap();
+        slow_github.push_str(&format!(
+            "[remote \"origin\"]\n\tuploadpack = \"echo $PPID > '{}'; touch '{}'; until [ -e '{}' ] || [ ! -d '{}' ]; do sleep 0.05; done; git-upload-pack\"\n",
+            git_process.display(),
+            started.display(),
+            release.display(),
+            dir.0.display()
+        ));
+        fs::write(&config, slow_github).unwrap();
+        let quit = |at: &str| {
+            let test = concat!(
+                module_path!(),
+                "::the_next_open_removes_what_an_open_left_when_tir_quit"
+            );
+            let quitting = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", test.split_once("::").unwrap().1, "--quiet"])
+                .env(QUITTING, &dir.0)
+                .env(QUIT_AT, at)
+                .output()
+                .unwrap();
+            assert!(
+                quitting.status.success(),
+                "the Tir quitting at the {at} failed: {}",
+                String::from_utf8_lossy(&quitting.stdout)
+            );
+        };
+        fs::write(&release, "").unwrap();
+        quit("confirmation");
+        let confirming = staged_folders(&dir);
+        fs::remove_file(&release).unwrap();
+        fs::remove_file(&started).unwrap();
+        quit("download");
+        let downloading: Vec<_> = staged_folders(&dir)
+            .into_iter()
+            .filter(|folder| !confirming.contains(folder))
+            .collect();
+        assert_eq!((confirming.len(), downloading.len()), (1, 1));
+        let git_process = fs::read_to_string(&git_process).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while running(git_process.trim()) {
+            assert!(
+                Instant::now() < deadline,
+                "Git outlived the Tir that started it"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+
+        let destination = Destination::choose(&root, &dir.0, || panic!("picker"))
+            .unwrap()
+            .unwrap();
+        drop(Staged::new(&destination).unwrap());
+        assert_eq!(staged_folders(&dir), downloading);
+        fs::write(&release, "").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while staging_left(&dir) {
+            assert!(
+                Instant::now() < deadline,
+                "the download was kept after its Git ended"
+            );
+            thread::sleep(Duration::from_millis(50));
+            drop(Staged::new(&destination).unwrap());
+        }
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    }
+
+    fn running(process: &str) -> bool {
+        fs::read_to_string(format!("/proc/{process}/stat")).is_ok_and(|stat| {
+            stat.rsplit_once(") ")
+                .is_some_and(|(_, state)| !state.starts_with(['Z', 'X']))
         })
+    }
+
+    fn quit_while_opening(dir: PathBuf) -> ! {
+        let dir = std::mem::ManuallyDrop::new(TempDir(dir));
+        let at = std::env::var(QUIT_AT).unwrap();
+        let (_, backup, _) = start(&dir, sandboxed(&dir), TIMING);
+        if at == "download" {
+            let started = dir.0.join("started");
+            thread::spawn(move || {
+                while !started.exists() {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                std::process::exit(0)
+            });
+        }
+        let opened = backup.open_existing(
+            &dir.0,
+            BACKUP_URL,
+            || panic!("picker"),
+            |_, _| {
+                assert_eq!(at, "confirmation");
+                std::process::exit(0)
+            },
+        );
+        panic!("the open ended before Tir quit: {opened:?}")
+    }
+
+    fn staging_left(dir: &TempDir) -> bool {
+        !staged_folders(dir).is_empty()
+    }
+
+    fn staged_folders(dir: &TempDir) -> Vec<PathBuf> {
+        let mut folders: Vec<_> = fs::read_dir(&dir.0)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .as_encoded_bytes()
+                    .starts_with(b".tir-open-backup-")
+            })
+            .map(|entry| entry.path())
+            .collect();
+        folders.sort();
+        folders
     }
 
     fn populated_backup(dir: &TempDir, public: bool) -> (Git, PathBuf, String) {

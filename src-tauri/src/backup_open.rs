@@ -1,14 +1,20 @@
 use crate::{files, git, instance, library, settings};
-use std::fs::{self, DirBuilder};
-use std::io;
+use std::ffi::OsStr;
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+const STAGING: &str = ".tir-open-backup-";
+const CHECKOUT: &str = "library";
+const RECORD: &str = "library.inode";
 
 pub(super) struct Destination {
     pub path: PathBuf,
     reuse: bool,
     folder: library::Folder,
+    beside_library: Option<PathBuf>,
     _lock: Option<instance::Lock>,
 }
 
@@ -20,6 +26,7 @@ impl Destination {
     ) -> Result<Option<Self>, String> {
         let current = current.canonicalize().map_err(folder_error)?;
         let settings = settings.canonicalize().map_err(folder_error)?;
+        let beside_library = current.parent().map(Path::to_path_buf);
         let reuse =
             !settings.starts_with(&current) && unused(&current, true).map_err(folder_error)?;
         let (path, lock, folder) = if reuse {
@@ -50,6 +57,7 @@ impl Destination {
             path,
             reuse,
             folder,
+            beside_library,
             _lock: lock,
         };
         destination.check(&destination.path)?;
@@ -101,7 +109,7 @@ pub(super) fn check_project_folders(root: &Path) -> Result<(), String> {
 pub(super) struct Staged {
     directory: PathBuf,
     folder: library::Folder,
-    _directory_lock: instance::Lock,
+    directory_lock: instance::Lock,
     clone: Option<(instance::Lock, library::Folder)>,
     ours: bool,
 }
@@ -113,11 +121,17 @@ impl Staged {
             .path
             .parent()
             .ok_or("Choose a folder, not a filesystem root.")?;
+        remove_abandoned(parent);
+        if let Some(beside_library) = destination.beside_library.as_deref()
+            && beside_library != parent
+        {
+            remove_abandoned(beside_library);
+        }
         let mut builder = DirBuilder::new();
         builder.mode(0o700);
         loop {
             let next = NEXT.fetch_add(1, Ordering::Relaxed);
-            let directory = parent.join(format!(".tir-open-backup-{}-{next}", std::process::id()));
+            let directory = parent.join(format!("{STAGING}{}-{next}", std::process::id()));
             match builder.create(&directory) {
                 Ok(()) => {
                     let directory_lock =
@@ -126,7 +140,7 @@ impl Staged {
                     let mut staged = Self {
                         directory,
                         folder,
-                        _directory_lock: directory_lock,
+                        directory_lock,
                         clone: None,
                         ours: true,
                     };
@@ -138,11 +152,21 @@ impl Staged {
                     {
                         return Err("This filesystem cannot keep the backup private. Choose a different folder.".into());
                     }
-                    let checkout = staged.directory.join("library");
+                    let checkout = staged.directory.join(CHECKOUT);
                     builder.create(&checkout).map_err(folder_error)?;
                     let lock = instance::Lock::folder(&checkout).map_err(folder_error)?;
                     let folder = lock.identity().map_err(folder_error)?;
                     staged.clone = Some((lock, folder));
+                    let mut record = OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(staged.directory.join(RECORD))
+                        .map_err(folder_error)?;
+                    record
+                        .write_all(folder.inode().to_string().as_bytes())
+                        .and_then(|()| record.sync_all())
+                        .and_then(|()| files::sync_dir(&staged.directory))
+                        .map_err(folder_error)?;
                     return Ok(staged);
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -151,8 +175,15 @@ impl Staged {
         }
     }
 
+    pub fn git(&self, git: &git::Git) -> Result<git::Git, String> {
+        self.directory_lock
+            .share()
+            .map(|lock| git.holding(lock))
+            .map_err(folder_error)
+    }
+
     pub fn library(&self) -> Result<PathBuf, String> {
-        let clone = self.directory.join("library");
+        let clone = self.directory.join(CHECKOUT);
         if same_folder(&self.directory, self.folder)
             && self
                 .clone
@@ -213,8 +244,10 @@ impl Staged {
             {
                 let _ = fs::remove_file(clone.join(".gitignore"));
             }
-            let _ = fs::remove_dir(clone);
-            let _ = fs::remove_dir(&self.directory);
+            if fs::remove_dir(clone).is_ok() {
+                let _ = fs::remove_file(self.directory.join(RECORD));
+                let _ = fs::remove_dir(&self.directory);
+            }
         }
         Ok(self.clone.take().expect("checked staged library").0)
     }
@@ -224,13 +257,81 @@ impl Drop for Staged {
     fn drop(&mut self) {
         if self.ours && same_folder(&self.directory, self.folder) {
             if self.library().is_ok() {
-                let _ = fs::remove_dir_all(&self.directory);
+                remove_staging(&self.directory);
             } else if self.clone.is_none() {
-                let _ = fs::remove_dir(self.directory.join("library"));
+                let _ = fs::remove_dir(self.directory.join(CHECKOUT));
                 let _ = fs::remove_dir(&self.directory);
             }
         }
     }
+}
+
+fn remove_abandoned(parent: &Path) {
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if staging_name(&entry.file_name()) {
+            remove_if_abandoned(&entry.path());
+        }
+    }
+}
+
+fn staging_name(name: &OsStr) -> bool {
+    name.to_str()
+        .and_then(|name| name.strip_prefix(STAGING))
+        .and_then(|numbers| numbers.split_once('-'))
+        .is_some_and(|(pid, next)| {
+            [pid, next]
+                .iter()
+                .all(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+        })
+}
+
+fn remove_if_abandoned(directory: &Path) {
+    if !fs::symlink_metadata(directory).is_ok_and(|metadata| metadata.is_dir())
+        || !fs::read_dir(directory).is_ok_and(|mut entries| entries.next().is_some())
+    {
+        return;
+    }
+    let Ok(lock) = instance::Lock::folder(directory) else {
+        return;
+    };
+    if !lock
+        .identity()
+        .is_ok_and(|folder| same_folder(directory, folder))
+    {
+        return;
+    }
+    let recorded = match fs::read_to_string(directory.join(RECORD)) {
+        Ok(text) => match text.parse::<u64>() {
+            Ok(inode) => Some(inode),
+            Err(_) => return,
+        },
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => return,
+    };
+    let checkout = directory.join(CHECKOUT);
+    match (recorded, fs::symlink_metadata(&checkout)) {
+        (Some(inode), Ok(metadata)) if metadata.is_dir() && metadata.ino() == inode => {
+            remove_staging(directory);
+        }
+        (Some(_), Err(error)) if error.kind() == io::ErrorKind::NotFound => {
+            let _ = fs::remove_file(directory.join(RECORD));
+            let _ = fs::remove_dir(directory);
+        }
+        (None, Ok(_)) => {
+            let _ = fs::remove_dir(&checkout);
+            let _ = fs::remove_dir(directory);
+        }
+        _ => {}
+    }
+}
+
+fn remove_staging(directory: &Path) {
+    let _ = fs::remove_dir_all(directory.join(CHECKOUT));
+    let _ = fs::remove_file(directory.join(RECORD));
+    let _ = fs::remove_dir(directory);
 }
 
 fn folder_error(error: io::Error) -> String {
@@ -261,5 +362,63 @@ mod tests {
             "keep this"
         );
         assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_next_open_keeps_what_tir_did_not_make_or_still_uses() {
+        let temp = TempDir::new();
+        let root = temp.0.join("Screenplays");
+        fs::create_dir(&root).unwrap();
+        let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
+            .unwrap()
+            .unwrap();
+        let kept = left_when_tir_exited(&destination).join("library");
+        fs::rename(&kept, temp.0.join("installed")).unwrap();
+        fs::create_dir(&kept).unwrap();
+        let shared = left_when_tir_exited(&destination);
+        fs::write(shared.join("notes.txt"), "keep this").unwrap();
+        let running = Staged::new(&destination).unwrap();
+        let unrecorded = temp.0.join(".tir-open-backup-1-1/library");
+        fs::create_dir_all(&unrecorded).unwrap();
+        fs::write(unrecorded.join("notes.txt"), "keep this").unwrap();
+        let unrelated = temp.0.join(".tir-open-backup-notes");
+        fs::create_dir(&unrelated).unwrap();
+
+        drop(Staged::new(&destination).unwrap());
+        assert!(kept.is_dir());
+        assert!(!shared.join("library").exists());
+        assert_eq!(
+            fs::read_to_string(shared.join("notes.txt")).unwrap(),
+            "keep this"
+        );
+        assert!(running.library().is_ok());
+        assert!(unrecorded.join("notes.txt").is_file());
+        assert!(unrelated.is_dir());
+    }
+
+    #[test]
+    fn an_open_elsewhere_removes_a_download_left_beside_the_library() {
+        let temp = TempDir::new();
+        let root = temp.0.join("Screenplays");
+        fs::create_dir(&root).unwrap();
+        let beside = Destination::choose(&root, &temp.0, || panic!("picker"))
+            .unwrap()
+            .unwrap();
+        let left = left_when_tir_exited(&beside);
+        drop(beside);
+        fs::write(root.join("notes.txt"), "written since").unwrap();
+        let elsewhere = temp.0.join("Elsewhere/From GitHub");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let destination = Destination::choose(&root, &temp.0, || Ok(Some(elsewhere.clone())))
+            .unwrap()
+            .unwrap();
+        drop(Staged::new(&destination).unwrap());
+        assert!(!left.exists());
+    }
+
+    fn left_when_tir_exited(destination: &Destination) -> PathBuf {
+        let mut stage = Staged::new(destination).unwrap();
+        stage.ours = false;
+        stage.directory.clone()
     }
 }
