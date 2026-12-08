@@ -103,6 +103,14 @@ describe("writeFountain forces a type wherever inference would misread", () => {
       ],
       "MAYA (CONT’D)\nGo.",
     ],
+    [
+      "a speech whose name has no capitals",
+      [
+        { type: "character", text: "מאיה" },
+        { type: "dialogue", text: "Go." },
+      ],
+      "@מאיה\nGo.",
+    ],
     ["a cue with nothing under it", [{ type: "character", text: "MAYA" }], "@MAYA"],
     [
       "dual dialogue",
@@ -196,6 +204,9 @@ describe("Fountain writes the capitals Tir prints", () => {
   it.each<[Element[], string]>([
     [[{ type: "character", text: "maya" }, go], "MAYA\nGo."],
     [[{ type: "character", text: "Maya (V.O.)" }, go], "MAYA (V.O.)\nGo."],
+    [[{ type: "character", text: "R2D2" }, go], "R2D2\nGo."],
+    [[{ type: "character", text: "TOMÁS" }, go], "TOMÁS\nGo."],
+    [[{ type: "character", text: "HANS (on the radio)" }, go], "HANS (ON THE RADIO)\nGo."],
     [[{ type: "sceneHeading", text: "int. house - day" }], "INT. HOUSE - DAY"],
     [[{ type: "transition", text: "cut to:" }], "CUT TO:"],
     [[{ type: "shot", text: "close on lamp" }], ".CLOSE ON LAMP [[tir:shot]]"],

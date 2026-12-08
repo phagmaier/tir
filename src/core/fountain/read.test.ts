@@ -81,6 +81,10 @@ describe("action", () => {
     expect(types("SCANNING THE HORIZON...\nNo ship tonight.")).toEqual(["character", "dialogue"]);
   });
 
+  it.each(["שלום עולם\nעוד שורה", "מאיה (V.O.)\nGo."])("keeps %j as action", (text) => {
+    expect(elements(text)).toEqual([{ type: "action", text }]);
+  });
+
   it("keeps every line break, and splits at blank lines", () => {
     expect(elements("She waits.\n\nAnd waits.\nLonger than is kind.\nThen longer.")).toEqual([
       { type: "action", text: "She waits." },
@@ -112,12 +116,14 @@ describe("characters", () => {
     ["MAYA (V.O.)", "MAYA (V.O.)"],
     ["MOTHER (O. S.)", "MOTHER (O. S.)"],
     ["TOMÁS (on the radio)", "TOMÁS (on the radio)"],
+    ["HANS (on the radio)", "HANS (on the radio)"],
   ])("takes the extension in %s", (cue, text) => {
     expect(elements(`${cue}\nOver.`)[0]).toEqual({ type: "character", text });
   });
 
-  it("needs a letter in the name: R2D2 is a cue, 23 is not", () => {
+  it("requires an uppercase or titlecase letter in the name", () => {
     expect(types("R2D2\nBeep.")).toEqual(["character", "dialogue"]);
+    expect(types("ǅ\nGo.")).toEqual(["character", "dialogue"]);
     expect(types("23\nSkidoo.")).toEqual(["action"]);
   });
 

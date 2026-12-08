@@ -39,13 +39,9 @@ export function splitDual(cue: string): { readonly cue: string; readonly dual: b
   return { cue: t.slice(0, -1).trimEnd(), dual: true };
 }
 
-/**
- * A character cue: its name, before any "(" extension, has a letter and no
- * lower case. "R2D2" is a cue; "23" is not.
- */
 export function isCue(line: string): boolean {
   const name = (splitDual(line).cue.split("(")[0] as string).trim();
-  return /\p{L}/u.test(name) && !/\p{Ll}/u.test(name);
+  return /[\p{Lu}\p{Lt}]/u.test(name) && !/\p{Ll}/u.test(name);
 }
 
 export function isPageBreak(line: string): boolean {
