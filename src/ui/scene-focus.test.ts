@@ -166,6 +166,30 @@ describe("scene focus", () => {
     });
   });
 
+  it("keeps only Select All's whole heading and break after Replace All", () => {
+    const on = run(
+      stateOf([
+        heading("Before"),
+        heading("{INT. ROOM - DAY}", { pageBreakBefore: true }),
+        heading("After"),
+      ]),
+      toggleSceneFocus,
+    );
+    const found = run(on, setFindQuery({ text: "ROOM", matchCase: true, wholeWord: true }, false));
+    const replaceRoom = replaceAll("HALLWAY");
+    const selected = heading("INT. HALLWAY - DAY");
+    expect(clippingOf(run(press(found, "Ctrl-a").state, replaceRoom))).toEqual({
+      elements: [{ ...selected, pageBreakBefore: true }],
+      openStart: false,
+      openEnd: false,
+    });
+    expect(clippingOf(run(found, replaceRoom))).toEqual({
+      elements: [selected],
+      openStart: true,
+      openEnd: true,
+    });
+  });
+
   it("keeps a focused heading and its break when its whole text is cut, deleted or typed over", () => {
     const current = heading("{INT. OFFICE - DAY}", { pageBreakBefore: true });
     const state = run(stateOf([heading("Before"), current, heading("After")]), toggleSceneFocus);

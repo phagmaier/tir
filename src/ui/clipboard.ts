@@ -1,9 +1,9 @@
 /**
  * Copy, cut and paste (brief, "Copy and paste"). Copying puts the selection
  * on the clipboard twice: as Fountain text, which other applications see,
- * and as a clipping under Tir's own type, which WebKitGTK keeps in a
- * clipboard entry of its own that other applications are not offered
- * (findings, "Editor"). A paste takes Tir's clipping when there is one and
+ * and as a clipping under Tir's own type. WebKitGTK holds the private type
+ * inside `org.webkitgtk.WebKit.custom-pasteboard-data` (findings, "Clipboard
+ * fragments and other apps"). Paste uses Tir's clipping when present and
  * otherwise reads the text as Fountain (`src/core/clipping.ts`).
  *
  * A selection within one element copies text. One across elements copies

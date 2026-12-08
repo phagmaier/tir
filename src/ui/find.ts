@@ -26,7 +26,7 @@ import { capitals } from "../core/layout.ts";
 import type { ElementType, Span } from "../core/model.ts";
 import { schema } from "./editor-model.ts";
 import { changedElements, MANY_STEPS } from "./projection.ts";
-import { type SceneRange, sceneRange } from "./scene-focus.ts";
+import { type SceneRange, SceneSelection, sceneRange } from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
 interface Match {
@@ -259,7 +259,8 @@ export function replaceAll(text: string): Command {
         const head = selection.empty
           ? anchor
           : replacedPosition(found.matches, selection.head, text.length);
-        tr.setSelection(TextSelection.create(tr.doc, anchor, head));
+        const selectionType = selection instanceof SceneSelection ? SceneSelection : TextSelection;
+        tr.setSelection(selectionType.create(tr.doc, anchor, head));
       }
       dispatch(ownStep(tr));
     }
