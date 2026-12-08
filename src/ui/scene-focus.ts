@@ -25,7 +25,8 @@ export function sceneRange(state: EditorState): SceneRange | null {
 type Mappable = Parameters<Selection["map"]>[1];
 
 function whole(selection: Selection): Selection {
-  return selection instanceof TextSelection && !selection.empty
+  return selection instanceof TextSelection &&
+    (!selection.empty || selection.$head.parent.content.size === 0)
     ? new SceneSelection(selection.$anchor, selection.$head)
     : selection;
 }
@@ -162,5 +163,16 @@ export const sceneFocus = new Plugin<SceneRange | null>({
     if (anchor === selection.anchor && head === selection.head) return null;
     return state.tr.setSelection(TextSelection.create(state.doc, anchor, head));
   },
-  props: { handleKeyDown: keydownHandler({ "Mod-a": selectScene }) },
+  props: {
+    handleKeyDown: keydownHandler({ "Mod-a": selectScene }),
+    handleClick(view, pos) {
+      const { selection } = view.state;
+      if (!(selection instanceof SceneSelection && selection.empty && selection.head === pos)) {
+        return false;
+      }
+      const caret = TextSelection.create(view.state.doc, pos);
+      view.dispatch(view.state.tr.setSelection(caret).setMeta("pointer", true));
+      return true;
+    },
+  },
 });

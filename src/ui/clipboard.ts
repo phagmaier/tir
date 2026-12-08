@@ -121,6 +121,8 @@ function reach({ doc, selection }: Pick<EditorState, "doc" | "selection">): Reac
   };
 }
 
+const isCaret = (selection: Selection) => selection.empty && !(selection instanceof SceneSelection);
+
 /** Whether a selection covers any text: not only the break between two elements. */
 const coversText = (r: Reach) =>
   r.within || r.single || r.firstCover !== "none" || r.lastCover !== "none" || r.middle.length > 0;
@@ -132,7 +134,7 @@ function endPart(node: Node, content: Fragment): Node {
 
 /** The selection as a clipping; null when it covers no text. */
 export function clippingOf(state: EditorState): Clipping | null {
-  const r = state.selection.empty ? null : reach(state);
+  const r = isCaret(state.selection) ? null : reach(state);
   if (!r || !coversText(r)) return null;
   if (r.within) {
     const text = r.first.type.create(
@@ -370,7 +372,7 @@ function removeClipping(tr: Transaction, r: Reach): void {
 
 /** Removes what copying the selection takes (`removeAcross`), as one undo step. */
 export const cut: Command = (state, dispatch) => {
-  const r = state.selection.empty ? null : reach(state);
+  const r = isCaret(state.selection) ? null : reach(state);
   if (!r || !coversText(r)) return false;
   if (!dispatch) return true;
   const tr = state.tr;
@@ -477,7 +479,7 @@ function writeTransfer(data: DataTransfer, clipping: Clipping): void {
 /** Puts the selection on the clipboard, and with `cutting` removes it. */
 function put(view: EditorView, event: ClipboardEvent, cutting: boolean): boolean {
   const data = event.clipboardData;
-  if (view.state.selection.empty || !data) return false;
+  if (isCaret(view.state.selection) || !data) return false;
   event.preventDefault();
   const clipping = clippingOf(view.state);
   if (!clipping) return true;

@@ -141,22 +141,34 @@ function keyEvent(combo: string): KeyboardEvent {
   } as KeyboardEvent;
 }
 
-/** Presses `combo` in `state` through the editor's key plugins. */
-export function press(state: EditorState, combo: string): { state: EditorState; handled: boolean } {
-  let next = state;
-  const view = {
+function viewOf(state: EditorState): EditorView {
+  let current = state;
+  return {
     get state() {
-      return next;
+      return current;
     },
     dispatch: (tr: Transaction) => {
-      next = apply(next, tr);
+      current = apply(current, tr);
     },
   } as unknown as EditorView;
+}
+
+/** Presses `combo` in `state` through the editor's key plugins. */
+export function press(state: EditorState, combo: string): { state: EditorState; handled: boolean } {
+  const view = viewOf(state);
   const event = keyEvent(combo);
   const handled = keyPlugins.some(
     (plugin) => !!plugin.props.handleKeyDown?.call(plugin, view, event),
   );
-  return { state: next, handled };
+  return { state: view.state, handled };
+}
+
+/** Clicks at `pos` without moving the caret, as the editor's click handlers see it. */
+export function click(state: EditorState, pos: number): EditorState {
+  const view = viewOf(state);
+  const event = { button: 0, detail: 1 } as MouseEvent;
+  keyPlugins.some((plugin) => !!plugin.props.handleClick?.call(plugin, view, pos, event));
+  return view.state;
 }
 
 /**

@@ -5,6 +5,7 @@ import { clippingOf, cut, paste } from "./clipboard.ts";
 import {
   action,
   apply,
+  click,
   cue,
   dialogue,
   heading,
@@ -164,6 +165,27 @@ describe("scene focus", () => {
       openStart: false,
       openEnd: false,
     });
+  });
+
+  it("copies, cuts and pastes over a scene of one empty heading only after Select All", () => {
+    const script = [heading("Before"), heading("|", { pageBreakBefore: true }), heading("After")];
+    const caret = run(stateOf(script), toggleSceneFocus);
+    expect(clippingOf(caret)).toBeNull();
+    expect(cut(caret)).toBe(false);
+    const all = press(caret, "Ctrl-a").state;
+    const clipping = clippingOf(all);
+    expect(clipping).toEqual({
+      elements: [heading("", { pageBreakBefore: true })],
+      openStart: false,
+      openEnd: false,
+    });
+    expect(clippingOf(click(all, all.selection.head))).toBeNull();
+    expect(show(run(all, paste(clipping as Clipping)))).toEqual(script);
+    const removed = run(all, cut);
+    expect(show(removed)).toEqual([heading("Before"), heading("|After")]);
+    const restored = press(removed, "Ctrl-z").state;
+    expect(show(restored)).toEqual(script);
+    expect(clippingOf(restored)).toEqual(clipping);
   });
 
   it("keeps only Select All's whole heading and break after Replace All", () => {
