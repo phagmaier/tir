@@ -4,7 +4,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T026
+- Next: T027
 - Last done: T025 (`beabfcb76a`), recorded as checked
 - Last review: `c4725d3` (survey baseline)
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
@@ -18,15 +18,11 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `combine.ts` `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged. The brief asks only that the dictionary keep all words, so the code is right. Drop the claim when T049 removes the comments.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
 - `backup.rs` `Worker::sync` returns `Pushed::Done` when a library switch skips the push, and `heard` then sets `State::BackedUp`, but the skipped commits stay counted in `waiting`, so the page shows **Backup pending**, never **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
+- `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T026 — Errors read as "absent" in journal and Git checks
-  - Files: `src-tauri/src/sync.rs` (`combining`, `forwarding`), `src-tauri/src/git.rs` (`holds`, `moved` and every `Err(Error::Failed { .. }) => Ok(false)` or `None`)
-  - Problem: `combining` treats any `symlink_metadata` error, such as `EACCES`, as no journal, so recording can proceed. `forwarding` blocks on unexpected errors. Some Git helpers turn every failure into `false`, not just exit code 1.
-  - Done when: both journal checks share one policy where an unexpected error blocks recording. Each Git site either matches exit code 1 only or is shown by a test to need the broader match. `cargo-test backup:: git::`, `clippy`.
 
 - [ ] T027 — Small interface bugs
   - Files: `src/ui/spelling.ts` (`spellCheck` → `refresh`), `src/ui/projects-screen.ts` (`onKey`)
@@ -41,6 +37,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `fountain/write.ts` `writeSpeech`: is the read-back `[0]` always present?
     - `core/find.ts` `finder`: does it drop matches whose ends are missing from `typedOffsets`?
     - `combine.ts` `numbered` checks collisions by exact NFC string, while `file-names.ts` `uniqueName` uses `nameKey`. Can a combined copy collide with a name that differs only in case?
+    - `git.rs` `commit_id`: `rev-parse -q --verify` exits 1 when a ref names a missing object, so a damaged `HEAD` reads as no commit yet. Does a caller then report a state it cannot know, such as `push` returning `Pushed::Done`?
   - Done when: every item is fixed, tasked or recorded. Run the checks for any code that changed.
 
 - [ ] T029 — Settings write failures

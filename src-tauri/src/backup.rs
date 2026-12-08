@@ -619,11 +619,16 @@ impl Backup {
         }
         if !branches.is_empty() {
             let _library = lock(&self.busy);
-            if branches
-                .iter()
-                .any(|(_, id)| self.git.holds(&root, id) != Ok(true))
-            {
-                return Checked::Holds;
+            for (_, id) in &branches {
+                match self.git.holds(&root, id) {
+                    Ok(true) => {}
+                    Ok(false) => return Checked::Holds,
+                    Err(error) => {
+                        return Checked::Problem {
+                            reason: unreadable(&error),
+                        };
+                    }
+                }
             }
             if let Err(reason) = usable(&self.git, &root).and_then(|_| owned(&root)) {
                 return Checked::Problem { reason };
@@ -1740,6 +1745,31 @@ mod tests {
         elsewhere(dir, &web, &["commit", "-q", "-m", "Initial commit"]);
         elsewhere(dir, &web, &["push", "-q", REMOTE, BRANCH]);
         fs::remove_dir_all(web).unwrap();
+    }
+
+    #[test]
+    fn a_history_git_cannot_read_is_a_problem_not_work_the_library_lacks() {
+        let dir = TempDir::new();
+        github_with(&dir, &[("screenplays", false)]);
+        let (_, root) = recorded(&dir);
+        let bare = dir.0.join("remotes/mara/screenplays.git");
+        elsewhere(&dir, &root, &["push", "-q", bare.to_str().unwrap(), BRANCH]);
+        let git = wrapped(
+            &dir,
+            "for arg; do\n\
+             \tif [ \"$arg\" = merge-base ]; then echo 'fatal: unreadable history' >&2; exit 128; fi\n\
+             done",
+        );
+        let (_, backup, _) = start(&dir, git.clone(), TIMING);
+        assert_eq!(
+            backup.connect("git@github.com:mara/screenplays.git"),
+            Checked::Problem {
+                reason: "Tir could not read the library's git repository. Unreadable history."
+                    .into()
+            }
+        );
+        assert_eq!(git.remote(&root).unwrap(), None);
+        backup.finish(|| {});
     }
 
     #[test]
@@ -4705,5 +4735,17 @@ mod tests {
         assert_eq!(on_github(&dir, &bare), 1);
         assert_eq!(fs::read_to_string(journal).unwrap(), "{unreadable");
         backup.finish(|| {});
+    }
+
+    #[test]
+    fn either_journal_counts_as_unfinished_when_tir_cannot_look_for_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new();
+        let (_, root) = recorded(&dir);
+        let repository = root.join(".git");
+        fs::set_permissions(&repository, fs::Permissions::from_mode(0o600)).unwrap();
+        let unfinished = (sync::forwarding(&root), sync::combining(&root));
+        fs::set_permissions(&repository, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(unfinished, (true, true));
     }
 }

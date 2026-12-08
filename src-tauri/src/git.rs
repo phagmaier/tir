@@ -882,19 +882,15 @@ impl Git {
         self.run(root, &["reset", "--hard", tip]).map(drop)
     }
 
-    /// Whether the branch holds the commit `id`; never with no repository.
     pub fn holds(&self, root: &Path, id: &str) -> Result<bool, Error> {
-        // An id is hexadecimal: anything else is no commit, and never an
-        // option for git.
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) || !git_dir(root)? {
+        if !object_name(id)
+            || !git_dir(root)?
+            || self.head(root)?.is_none()
+            || self.commit_id(root, id)?.is_none()
+        {
             return Ok(false);
         }
-        match self.run(root, &["merge-base", "--is-ancestor", id, "HEAD"]) {
-            Ok(_) => Ok(true),
-            // Not in the branch, or not here at all, or no branch yet.
-            Err(Error::Failed { .. }) => Ok(false),
-            Err(error) => Err(error),
-        }
+        self.is_ancestor(root, id, "HEAD")
     }
 
     /// The commit `name` names, if it names one.
@@ -947,19 +943,11 @@ impl Git {
         })
     }
 
-    /// When Tir last saw `tracking`, its record of GitHub's branch, move, in
-    /// milliseconds since 1970: by its own push, or the fetch or clone that
-    /// heard it; `None` when the ref keeps no record of its moves.
     fn moved(&self, root: &Path, tracking: &str) -> Result<Option<f64>, Error> {
-        // Prints the newest entry as `origin/main@{SECONDS}`.
-        let entry = match self.text(
+        let entry = self.text(
             root,
             &["log", "-g", "-1", "--date=unix", "--format=%gd", tracking],
-        ) {
-            Ok(entry) => entry,
-            Err(Error::Failed { .. }) => return Ok(None),
-            Err(error) => return Err(error),
-        };
+        )?;
         Ok(entry
             .rsplit_once("@{")
             .and_then(|(_, seconds)| seconds.strip_suffix('}')?.parse::<f64>().ok())
@@ -1473,7 +1461,7 @@ impl Git {
 
     /// The bytes of the blob `id`, as stored: no filter or conversion.
     pub fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+        if !object_name(id) {
             return Err(Error::Io(format!("“{id}” is not a blob")));
         }
         self.run(root, &["cat-file", "blob", id])
@@ -1842,6 +1830,10 @@ fn wrong_destination() -> Error {
          Use one GitHub address for both fetching and pushing."
             .into(),
     )
+}
+
+fn object_name(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// A gitfile, link, or worktree's common directory can route operations out
@@ -3182,6 +3174,17 @@ pub mod tests {
             git.standing(&root, BRANCH).unwrap().backed_up,
             Some(1_577_836_800_000.0)
         );
+    }
+
+    #[test]
+    fn holds_no_commit_before_its_first_even_one_git_has() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        let tree = elsewhere(&dir, &root, &["write-tree"]);
+        let made = elsewhere(&dir, &root, &["commit-tree", &tree, "-m", "Elsewhere"]);
+        assert_eq!(git.holds(&root, &made), Ok(false));
     }
 
     #[test]

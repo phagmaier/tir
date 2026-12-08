@@ -54,9 +54,9 @@ Serialize saves and keep them bounded under continuous typing. Settle the curren
 
 ## Backup
 
-`backup.rs` schedules; `git.rs` runs Git; `github.rs` validates the remote. Serialize recording with library writes, not network calls; saves during sync stay pending. Only Tir-owned paths enter outgoing history, regardless of `.gitignore`; preserve the writer's ignore file. Report **Backed up** only when the remote contains the drafts named by manifests. Refuse unrelated repos or in-progress operations.
+`backup.rs` schedules; `git.rs` runs Git; `github.rs` validates the remote. Serialize recording with library writes, not network calls; saves during sync stay pending. Only Tir-owned paths enter outgoing history, regardless of `.gitignore`; preserve the writer's ignore file. Report **Backed up** only when the remote contains the drafts named by manifests. Refuse unrelated repos or in-progress operations. Object ids reach Git only once checked as hexadecimal, so none can be read as an option.
 
-`sync.rs` applies incoming work; `src/ui/sync.ts` uses saver state and versioned notifications to reconcile the open draft. Fetch does not touch the work tree. `bring_in` records local changes unless recovering; validate incoming trees and drafts, journal before applying, then reconcile work tree, branch and index before recording again. A pending journal is not a local edit. Follow renames only with proven manifest identity.
+`sync.rs` applies incoming work; `src/ui/sync.ts` uses saver state and versioned notifications to reconcile the open draft. Fetch does not touch the work tree. `bring_in` records local changes unless recovering; validate incoming trees and drafts, journal before applying, then reconcile work tree, branch and index before recording again. A pending journal is not a local edit. A journal, not the branch, marks unfinished work, and one Tir cannot look for counts as pending. Follow renames only with proven manifest identity.
 
 For divergence, `describe_divergence` feeds `src/core/combine.ts`; Rust validates its plan, journals to `.git/tir-combine.json`, writes conflict copies before replacing originals, and validates staged manifest coverage before committing. Keep obstructed journals; never record a half-applied combination as local work. The saver waits for reconciliation, including case-only moves.
 

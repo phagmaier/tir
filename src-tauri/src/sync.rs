@@ -406,12 +406,18 @@ struct ForwardPlan {
     application: library::Application,
 }
 
-/// A journal may exist even after HEAD moved; never infer completion from
-/// the branch alone. Unexpected errors looking for it also block recording.
 pub(crate) fn forwarding(root: &Path) -> bool {
-    !matches!(
-        fs::symlink_metadata(forward_journal(root)),
-        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
+    journal_kept(&forward_journal(root))
+}
+
+fn journal_kept(path: &Path) -> bool {
+    !fs::symlink_metadata(path).is_err_and(|error| absent(&error))
+}
+
+fn absent(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
     )
 }
 
@@ -435,14 +441,7 @@ fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Box
         )
     };
     match fs::symlink_metadata(&path) {
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            return Ok(None);
-        }
+        Err(error) if absent(&error) => return Ok(None),
         Err(error) => return Err(error.into()),
         Ok(metadata) if !metadata.is_file() => return Err(malformed().into()),
         Ok(_) => {}
@@ -531,10 +530,8 @@ fn journal(root: &Path) -> PathBuf {
     root.join(".git").join(JOURNAL)
 }
 
-/// Whether a combination stopped part way: backup records nothing until it
-/// is finished, as its files are half this machine's and half combined.
 pub fn combining(root: &Path) -> bool {
-    fs::symlink_metadata(journal(root)).is_ok()
+    journal_kept(&journal(root))
 }
 
 /// A path either side changed since they parted, with its blob at the base
@@ -843,7 +840,7 @@ fn unfinished(git: &Git, root: &Path) -> Result<Option<StoppedCombination>, Box<
     let path = journal(root);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if absent(&error) => return Ok(None),
         Err(error) => return Err(error.into()),
     };
     let stopped = match serde_json::from_slice::<StoppedCombination>(&bytes) {

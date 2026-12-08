@@ -116,6 +116,8 @@ Portable names avoid Windows reserved device names and trailing dots/spaces. The
 
 On disposable VFAT (Linux 7.3.6), case-only `rename` returned success without changing stored spelling. A two-hop rename changes spelling, but a crash between hops must leave a valid manifest and reachable draft. Git on VFAT kept the old index spelling with `core.ignorecase=true`; setting it false alone staged both paths. Stage the stored spelling and remove the stale index entry without touching the worktree. `RENAME_NOREPLACE` can publish on VFAT, where hard links cannot. Btrfs supported `RENAME_EXCHANGE`; on a filesystem without it, a check followed by rename is not atomic against external changes. These were interruption/failure probes, not power-loss tests.
 
+Git 2.56 does not signal absence consistently. `merge-base --is-ancestor` exits 1 only for a commit that is not an ancestor, and 128 for an unknown commit or an unborn `HEAD`; `rev-parse -q --verify NAME^{commit}` exits 1 for either. `log -g` prints nothing and exits 0 for a missing, empty, unreadable or malformed reflog.
+
 ## GitHub
 
 GitHub's anonymous REST endpoint returns `200` and `private: false` for a public repo (observed with `/repos/git/git`, 2026-11-29). A private or missing repo can return `404`; rate limits and unexpected responses do not establish privacy. Anonymous Git transport is not equivalent: public HTTPS can demand credentials during unusual traffic. The app's refusal and backup flows were tested separately against local bare repositories. See [Backup](architecture.md#backup).
