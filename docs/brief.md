@@ -101,6 +101,10 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
 
+### Fountain export writes printed capitals
+
+When writing Fountain, Tir writes Scene Heading, Character, Transition and Shot text in capitals, as they appear in print, not as typed. Case alone no longer forces a cue with `@` or a transition with `>`, and other apps print the capitals that Tir prints. The `.tir` draft keeps the typed text. Importing such a file stores capitals, which look the same in Tir. A character that Tir prints in lowercase, such as `ß`, keeps its case. The generated Fountain copy and text copied for other apps, including part of one of these elements, follow the same rule. Opening an older draft rewrites its generated copy, so the next backup can include drafts that were not edited. Export Fountain does not report case as a loss.
+
 ### Open an existing backup on this machine
 
 When connecting a populated private GitHub backup from another machine, Tir offers to clone it instead of sending the writer to a terminal. Show the repository and destination and wait for explicit confirmation. Use the current library folder if it is empty or contains only unused Tir setup state; if it contains local work, other files or meaningful Git state, ask for a separate new or empty folder through the native picker. Never overwrite, merge into or push from the original library as part of cloning.
@@ -109,7 +113,7 @@ Keep the private-repository and readable-library checks. After success, open the
 
 ## Known limits and verification gaps
 
-- **Interchange:** Desktop Final Draft editing of Tir's FDX exports and exact pagination remain unverified; see the [separate checks](findings.md#final-draft-verification). Fountain loss warnings were exercised in Tir, not checked against an independent Fountain reader. PDF rejects shaping-dependent and unsupported text; see [PDF export](#pdf-export).
+- **Interchange:** Desktop Final Draft editing of Tir's FDX exports and exact pagination remain unverified; see the [separate checks](findings.md#final-draft-verification). Fountain loss warnings compare the output with Tir's own reader. Cue classification was checked against fountain-js, screenplain and jouvence, not Highland, Beat, Fade In or Final Draft's Fountain import. Some readers read a cue with nothing under it, or a name in a script without capitals, as action without a warning; see [Fountain cues](findings.md#character-cues-and-other-readers). PDF rejects shaping-dependent and unsupported text; see [PDF export](#pdf-export).
 - **Installed UI:** v1.0.0 passed isolated WebKitGTK smoke checks on X11 at 1440 and 900 px, and a nested Wayland narrow-window check. The native trial included keyboard focus, autocomplete, spelling, Projects, save/reopen and PDF export. Scene times of day are not dimmed as in the visual reference.
 - **Accessibility:** Native Orca/AT-SPI covered suggestions and the inline spelling cue, including generated audio. No human listening check, other screen reader or broad audit.
 - **Storage and backup:** Filesystem trials covered Btrfs and disposable VFAT, not power loss, exFAT or network storage. Very large Git histories may use file times for draft dates. Native sync trials used a local bare remote and covered launch and focus pulls, the **Load** banner, conflicts, renames and deletion. Crash-interrupted combination has automated but not native coverage. Live authenticated GitHub and Git Credential Manager remain unverified.
