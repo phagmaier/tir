@@ -41,9 +41,11 @@ Reopen the last project on this machine on its active draft, falling back to the
 
 Import Fountain or FDX as a new project or an additional draft. Report unsupported content or formatting with its location when known. Imports are read-only. Exports use the draft on screen, even if it could not be saved, and never replace a destination. Fountain can lose formatting or structure; explicit Fountain export warns before the Save dialog when it would. Prefer FDX for editable exchange and PDF for submissions.
 
-Fountain writes Scene Headings, Character cues, Transitions and Shots in the capitals Tir prints, including cue extensions. Characters that Tir prints unchanged, such as `ß`, stay unchanged. Tir only adds type markers when needed to read the element back as closely as possible. Export Fountain does not warn about printed case alone. Importing the exported file stores the exported spelling; the original `.tir` draft keeps what was typed.
+Fountain writes Scene Headings, Character cues, Transitions and Shots in the capitals Tir prints, including cue extensions. Characters that Tir prints unchanged, such as `ß`, stay unchanged. Tir only adds type markers when needed to keep the intended element. Export Fountain does not warn about printed case alone. Importing the exported file stores the exported spelling; the original `.tir` draft keeps what was typed.
 
 A plain Fountain cue needs an uppercase or titlecase letter and no lowercase letters in its name, before any extension. For names in scripts without capitals, Tir writes `@` to mark the cue. Unmarked text without capitals is not inferred to be a cue.
+
+Explicit Fountain exports and generated Fountain copies also disambiguate three forms for other readers: `@` on transition-like Character cues (such as `CUT TO:` or `FADE OUT.`) and cues at the top of a file without a title page that look like title fields with a value (such as `TITLE: RAY`); `!` on multiline Action whose first line looks like a cue and has letters but none with case. A standalone Transition `CUT TO:` stays plain. These extra markers are not added to copied fragments.
 
 FDX export enables page-break continuations but not automatic suffixes between separate speeches. Older FDX files that enable automatic suffixes still import, with a layout warning.
 

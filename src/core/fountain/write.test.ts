@@ -37,6 +37,18 @@ describe("writeFountain forces a type wherever inference would misread", () => {
       "!BANG\nThe door shakes.",
     ],
     [
+      "multiline Action starting with uncased letters",
+      [{ type: "action", text: "מאיה\nGo." }],
+      "!מאיה\nGo.",
+    ],
+    [
+      "multiline Action whose parenthesized first line is not a cue",
+      [{ type: "action", text: "  (מאיה)\nGo." }],
+      "  (מאיה)\nGo.",
+    ],
+    ["single-line Action with uncased letters", [{ type: "action", text: "מאיה" }], "מאיה"],
+    ["multiline Action starting with digits", [{ type: "action", text: "2026\nGo." }], "2026\nGo."],
+    [
       "a lone all-caps action line, which reads as action",
       [{ type: "action", text: "THE END" }],
       "THE END",
@@ -94,6 +106,39 @@ describe("writeFountain forces a type wherever inference would misread", () => {
         { type: "dialogue", text: "Go." },
       ],
       "MAYA\n(quietly)\nGo.",
+    ],
+    [
+      "a cue whose closing emphasis already distinguishes it from a transition",
+      [
+        { type: "character", text: "CUT TO:", bold: [[0, 7]] },
+        { type: "dialogue", text: "Go." },
+      ],
+      "**CUT TO:**\nGo.",
+    ],
+    [
+      "an opening cue with an unrecognized title key",
+      [
+        { type: "character", text: "CAPTAIN: RAY" },
+        { type: "dialogue", text: "Go." },
+      ],
+      "CAPTAIN: RAY\nGo.",
+    ],
+    [
+      "an opening cue with a title key but no value",
+      [
+        { type: "character", text: "TITLE:" },
+        { type: "dialogue", text: "Go." },
+      ],
+      "TITLE:\nGo.",
+    ],
+    [
+      "a title-field-like cue later in the script",
+      [
+        { type: "action", text: "Rain." },
+        { type: "character", text: "TITLE: RAY" },
+        { type: "dialogue", text: "Go." },
+      ],
+      "Rain.\n\nTITLE: RAY\nGo.",
     ],
     [
       "an authored continuation",
@@ -207,6 +252,11 @@ describe("Fountain writes the capitals Tir prints", () => {
     [[{ type: "character", text: "R2D2" }, go], "R2D2\nGo."],
     [[{ type: "character", text: "TOMÁS" }, go], "TOMÁS\nGo."],
     [[{ type: "character", text: "HANS (on the radio)" }, go], "HANS (ON THE RADIO)\nGo."],
+    [[{ type: "character", text: "cut to:" }, go], "@CUT TO:\nGo."],
+    [[{ type: "character", text: "cut to: (v.o.)" }, go], "@CUT TO: (V.O.)\nGo."],
+    [[{ type: "character", text: "fade out." }, go], "@FADE OUT.\nGo."],
+    [[{ type: "character", text: "Title: Ray" }, go], "@TITLE: RAY\nGo."],
+    [[{ type: "character", text: "Notes: Ray" }, go], "@NOTES: RAY\nGo."],
     [[{ type: "sceneHeading", text: "int. house - day" }], "INT. HOUSE - DAY"],
     [[{ type: "transition", text: "cut to:" }], "CUT TO:"],
     [[{ type: "shot", text: "close on lamp" }], ".CLOSE ON LAMP [[tir:shot]]"],
@@ -224,6 +274,15 @@ describe("Fountain writes the capitals Tir prints", () => {
       fountain: `${expected}\n`,
       losses: null,
     });
+  });
+
+  it("leaves a title-field-like cue plain after a real title page", () => {
+    const script: Script = {
+      titlePage: { ...noTitle, title: "Low Tide" },
+      elements: [{ type: "character", text: "TITLE: RAY" }, go],
+    };
+    expect(writeFountain(script)).toBe("Title: Low Tide\n\nTITLE: RAY\nGo.\n");
+    expect(roundTrip(script)).toEqual(script);
   });
 
   it("does not force a cue just because some emphasis cannot be written", () => {

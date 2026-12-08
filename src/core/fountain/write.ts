@@ -30,6 +30,7 @@ import {
   isPageBreak,
   isSection,
   isSynopsis,
+  isTransition,
   marker,
   parentheticalClose,
   parentheticalOpen,
@@ -37,9 +38,13 @@ import {
 } from "./syntax.ts";
 
 const SPEECH: readonly ElementType[] = ["parenthetical", "dialogue"];
+const OPENING_TITLE_FIELD =
+  /^\s*(?:TITLE|CREDIT|AUTHORS?|SOURCE|NOTES|DRAFT ?DATE|DATE|CONTACT|COPYRIGHT|REVISIONS?):\s*\S/;
+const TRANSITION_CUE = /^(?:FADE (?:TO BLACK|OUT)|CUT TO BLACK)\.$/;
+const PLAIN_CUE_SHAPE = /^(?!\\@|[!.>~=#])([^()^]+)(?:\(.*\)[ *_]*)?\^?$/;
 
-export function writeFountain(script: Script): string {
-  return writeFountainKept(script).fountain;
+export function writeFountain(script: Script, output: "file" | "fragment" = "file"): string {
+  return write(script, output === "file").fountain;
 }
 
 /** A Fountain file and the script it holds: what reading the file gives. */
@@ -49,6 +54,10 @@ export interface WrittenFountain {
 }
 
 export function writeFountainKept(script: Script): WrittenFountain {
+  return write(script, true);
+}
+
+function write(script: Script, compatibilityMarkers: boolean): WrittenFountain {
   const blocks: string[] = [];
   const titlePage = writeTitlePage(script.titlePage);
   if (titlePage) blocks.push(titlePage);
@@ -69,9 +78,9 @@ export function writeFountainKept(script: Script): WrittenFountain {
         if (!SPEECH.includes(next.type) || next.pageBreakBefore) break;
         end++;
       }
-      written = writeSpeech(elements.slice(i, end), first);
+      written = writeSpeech(elements.slice(i, end), first, compatibilityMarkers);
     } else {
-      written = writeParagraph(element, first);
+      written = writeParagraph(element, first, compatibilityMarkers);
     }
     blocks.push(written.text);
     written.kept.forEach((read, k) => {
@@ -122,7 +131,11 @@ interface Paragraph {
 }
 
 /** Writes an element that is not part of a speech, in the plainest form that reads back. */
-function writeParagraph(element: Element, first: boolean): Paragraph {
+function writeParagraph(
+  element: Element,
+  first: boolean,
+  compatibilityMarkers: boolean,
+): Paragraph {
   const lines = elementLines(element);
   const [line, ...rest] = lines as [string, ...string[]];
   const heading = element.type === "sceneHeading" || element.type === "shot";
@@ -138,7 +151,12 @@ function writeParagraph(element: Element, first: boolean): Paragraph {
     const centred = lines.map((l) => `>${l.trim()}<`);
     candidates.push(centred.join("\n"), noted(centred[0] as string, centred.slice(1)));
   } else {
-    candidates.push(join(head));
+    const forceAction =
+      compatibilityMarkers &&
+      element.type === "action" &&
+      rest.length > 0 &&
+      looksLikeUncasedCue(head);
+    if (!forceAction) candidates.push(join(head));
     if (element.type === "action") candidates.push(join(forced("!")));
     if (heading) candidates.push(join(forced(".")), noted(forced(".")));
     if (element.type === "transition") candidates.push(join(forced(">")));
@@ -154,7 +172,11 @@ function writeParagraph(element: Element, first: boolean): Paragraph {
 }
 
 /** Writes a cue and its speech as one paragraph, checking each element as it goes. */
-function writeSpeech(speech: readonly Element[], first: boolean): Paragraph {
+function writeSpeech(
+  speech: readonly Element[],
+  first: boolean,
+  compatibilityMarkers: boolean,
+): Paragraph {
   const [cue, ...rest] = speech as [Element, ...Element[]];
   const target = inSpeech(cue);
   // A caret ending the cue's own text would read as dual dialogue.
@@ -164,7 +186,11 @@ function writeSpeech(speech: readonly Element[], first: boolean): Paragraph {
   const more = rest.length > 0;
   const cueRead = (form: string) => readBack(more ? `${form}\nX` : form, first).slice(0, 1);
   const forced = `@${cueLine}`;
-  const candidates = more ? [cueLine, forced] : [forced];
+  const forceCue =
+    !more ||
+    (compatibilityMarkers &&
+      (transitionLikeCue(ownCue) || (first && OPENING_TITLE_FIELD.test(cueLine))));
+  const candidates = forceCue ? [forced] : [cueLine, forced];
   let paragraph = choose(candidates, [target], cueRead, FITS) ?? {
     text: forced,
     kept: cueRead(forced),
@@ -196,6 +222,18 @@ function writeSpeech(speech: readonly Element[], first: boolean): Paragraph {
     };
   }
   return paragraph;
+}
+
+function looksLikeUncasedCue(line: string): boolean {
+  if (/\p{Cased}/u.test(line)) return false;
+  const name = PLAIN_CUE_SHAPE.exec(line.trimStart())?.[1];
+  return name !== undefined && /\p{L}/u.test(name);
+}
+
+function transitionLikeCue(cue: string): boolean {
+  const extension = cue.indexOf("(");
+  const name = (extension < 0 ? cue : cue.slice(0, extension)).trim();
+  return isTransition(name) || TRANSITION_CUE.test(name);
 }
 
 /** A speech's element as a speech can hold it: never centred, and a cue on one line. */

@@ -73,10 +73,11 @@ export function clippingToFountain(clipping: Clipping): string {
     // As action, the plainest element: the text has no element of its own.
     return elementLines(first, "action").join("\n");
   }
-  return writeFountain({ titlePage: NO_TITLE_PAGE, elements: clipping.elements }).replace(
-    /\n$/,
-    "",
+  const fountain = writeFountain(
+    { titlePage: NO_TITLE_PAGE, elements: clipping.elements },
+    "fragment",
   );
+  return fountain.replace(/\n$/, "");
 }
 
 /**

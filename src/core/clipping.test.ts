@@ -114,6 +114,17 @@ describe("a copy gives other applications Fountain", () => {
       "MARA\nHi.\n\n!INT. is short for interior.",
     ],
     [
+      "the extra markers for Fountain files do not appear on the clipboard",
+      elements(
+        cue("Title: Ray"),
+        dialogue("Go."),
+        action("מאיה\nGo."),
+        cue("cut to:"),
+        dialogue("Go."),
+      ),
+      "TITLE: RAY\nGo.\n\nמאיה\nGo.\n\nCUT TO:\nGo.",
+    ],
+    [
       "styles, centring, a forced break and dual dialogue",
       elements(
         cue("MAYA"),
