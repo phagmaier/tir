@@ -229,6 +229,8 @@ pub struct Backup {
     connecting: Mutex<()>,
     switching: Mutex<Option<instance::Lock>>,
     launched: Arc<Latch>,
+    #[cfg(test)]
+    close_waiting: Option<Sender<()>>,
 }
 
 impl Backup {
@@ -287,6 +289,8 @@ impl Backup {
             connecting: Mutex::default(),
             switching: Mutex::default(),
             launched,
+            #[cfg(test)]
+            close_waiting: None,
         }
     }
 
@@ -726,7 +730,15 @@ impl Backup {
         }
         let (finished, wait) = mpsc::channel();
         if self.events.send(Event::Close(finished)).is_ok() {
-            let _ = wait.recv();
+            let wait_for_worker = || wait.recv();
+            #[cfg(test)]
+            let wait_for_worker = || {
+                if let Some(waiting) = &self.close_waiting {
+                    let _ = waiting.send(());
+                }
+                wait_for_worker()
+            };
+            let _ = wait_for_worker();
         }
         lock(&self.switching).take();
         done();
@@ -1814,6 +1826,79 @@ mod tests {
             "2"
         );
         reopened.finish(|| {});
+    }
+
+    #[test]
+    fn the_published_clone_stays_locked_through_close() {
+        let dir = TempDir::new();
+        let (git, _, tip) = populated_backup(&dir, false);
+        let current = dir.0.join("source/Screenplays");
+        git.run(&current, &["remote", "add", REMOTE, BACKUP_URL])
+            .unwrap();
+        let settings = dir.0.join("settings");
+        let first = instance::claim(&settings, Some(&current)).unwrap();
+        let destination = dir.0.join("opened");
+        fs::create_dir(&destination).unwrap();
+
+        let (worker_paused, paused) = mpsc::channel();
+        let (release_worker, worker_release) = mpsc::channel::<()>();
+        let worker_release = Mutex::new(Some(worker_release));
+        let mut backup = Backup::start(
+            Setup {
+                git: git.clone(),
+                root: Ok(current),
+                held: first.library(),
+                busy: Arc::default(),
+                timing: TIMING,
+            },
+            anonymous(&dir),
+            move |status| {
+                if status.private
+                    && let Some(release) = lock(&worker_release).take()
+                    && worker_paused.send(()).is_ok()
+                {
+                    let _ = release.recv();
+                }
+            },
+        );
+        let within = Duration::from_secs(10);
+        paused.recv_timeout(within).expect("backup worker paused");
+        assert!(
+            backup
+                .open_existing(
+                    &settings,
+                    BACKUP_URL,
+                    || Ok(Some(destination.clone())),
+                    |_, _| true,
+                )
+                .unwrap()
+        );
+        assert_eq!(head(&git, &destination), tip);
+
+        let next_settings = dir.0.join("next-settings");
+        let claim = || instance::claim(&next_settings, Some(&destination));
+        assert!(
+            matches!(claim(), Err(instance::Refused::LibraryOpen)),
+            "the published clone must be locked after handover"
+        );
+
+        let (waiting, close_waiting) = mpsc::channel();
+        backup.close_waiting = Some(waiting);
+        thread::scope(|threads| {
+            let release_worker = release_worker;
+            let closing = threads.spawn(|| backup.finish(|| first.release()));
+            close_waiting
+                .recv_timeout(within)
+                .expect("close waiting for the backup worker");
+            assert!(
+                matches!(claim(), Err(instance::Refused::LibraryOpen)),
+                "the published clone must be locked while close waits"
+            );
+            drop(release_worker);
+            closing.join().unwrap();
+        });
+
+        let _second = claim().expect("shutdown released the published clone");
     }
 
     #[test]
