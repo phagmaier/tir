@@ -21,15 +21,17 @@ export function sleep(ms: number): Promise<void> {
 }
 
 // An agent's shell may lack Hyprland's instance variable; its folder names it.
-const env = process.env.HYPRLAND_INSTANCE_SIGNATURE
-  ? process.env
-  : {
-      ...process.env,
-      HYPRLAND_INSTANCE_SIGNATURE: readdirSync(`${process.env.XDG_RUNTIME_DIR}/hypr`)[0],
-    };
+function hyprlandEnv() {
+  return process.env.HYPRLAND_INSTANCE_SIGNATURE
+    ? process.env
+    : {
+        ...process.env,
+        HYPRLAND_INSTANCE_SIGNATURE: readdirSync(`${process.env.XDG_RUNTIME_DIR}/hypr`)[0],
+      };
+}
 
 export async function dispatch(command: string): Promise<void> {
-  await exec("hyprctl", ["dispatch", command], { env });
+  await exec("hyprctl", ["dispatch", command], { env: hyprlandEnv() });
 }
 
 /** A window as `hyprctl clients -j` lists it. */
@@ -47,7 +49,7 @@ export interface Window {
  * Target them by address, never by the shared title "Tir".
  */
 export async function trialWindows(trial: string): Promise<Window[]> {
-  const { stdout } = await exec("hyprctl", ["clients", "-j"], { env });
+  const { stdout } = await exec("hyprctl", ["clients", "-j"], { env: hyprlandEnv() });
   return (JSON.parse(stdout) as Window[]).filter((window) => runsTrial(window.pid, trial));
 }
 
