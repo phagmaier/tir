@@ -22,6 +22,7 @@ import {
   shot,
   show,
   stateOf,
+  transition,
   type,
   typeEach,
 } from "./editor-harness.ts";
@@ -373,14 +374,8 @@ describe("Backspace, Delete and typing over a selection across elements remove w
 });
 
 describe("the three paths", () => {
-  test("copy gives other apps printed Fountain and pastes the typed draft within Tir", () => {
-    let state = stateOf([
-      cue("{maya"),
-      dialogue("Six.", { centred: true }),
-      cue("TOMÁS", { dual: true }),
-      dialogue("Seven.", { bold: [[0, 5]] }),
-      action("THE END}", { centred: true, pageBreakBefore: true }),
-    ]);
+  function clipboardTrial(script: Element[]) {
+    let state = stateOf(script);
     const data = new Map<string, string>();
     const clipboardData = {
       clearData: () => data.clear(),
@@ -400,18 +395,57 @@ describe("the three paths", () => {
         clipboardData,
       }) as unknown as ClipboardEvent;
     const handlers = clipboard.props.handleDOMEvents;
-    handlers?.copy?.call(clipboard, view, event("copy"));
-    expect(data.get("text/plain")).toBe("MAYA\nSix.\n\nTOMÁS ^\n**Seven**.\n\n===\n\n>THE END<");
+    return {
+      data,
+      copy() {
+        handlers?.copy?.call(clipboard, view, event("copy"));
+      },
+      pasteInto(receiving: Element[]) {
+        state = stateOf(receiving);
+        handlers?.paste?.call(clipboard, view, event("paste"));
+        return show(state);
+      },
+    };
+  }
 
-    state = stateOf([action("Rain.|")]);
-    handlers?.paste?.call(clipboard, view, event("paste"));
-    expect(show(state)).toEqual([
+  test("copy gives other apps printed Fountain and pastes the typed draft within Tir", () => {
+    const trial = clipboardTrial([
+      cue("{maya"),
+      dialogue("Six.", { centred: true }),
+      cue("TOMÁS", { dual: true }),
+      dialogue("Seven.", { bold: [[0, 5]] }),
+      action("THE END}", { centred: true, pageBreakBefore: true }),
+    ]);
+    trial.copy();
+    expect(trial.data.get("text/plain")).toBe(
+      "MAYA\nSix.\n\nTOMÁS ^\n**Seven**.\n\n===\n\n>THE END<",
+    );
+    expect(trial.pasteInto([action("Rain.|")])).toEqual([
       action("Rain."),
       cue("maya"),
       dialogue("Six.", { centred: true }),
       cue("TOMÁS", { dual: true }),
       dialogue("Seven.", { bold: [[0, 5]] }),
       action("THE END|", { centred: true, pageBreakBefore: true }),
+    ]);
+  });
+
+  test("text from inside a Transition pastes as text within Tir and as a Transition from plain text", () => {
+    const trial = clipboardTrial([transition("{cut to:}")]);
+    trial.copy();
+    const plain = trial.data.get("text/plain") as string;
+    expect(plain).toBe("CUT TO:");
+    const receiving = [action("The barrier drops.| A horn sounds.")];
+    expect(trial.pasteInto(receiving)).toEqual([
+      action("The barrier drops.cut to:| A horn sounds."),
+    ]);
+
+    trial.data.clear();
+    trial.data.set("text/plain", plain);
+    expect(trial.pasteInto(receiving)).toEqual([
+      action("The barrier drops."),
+      transition("CUT TO:|"),
+      action(" A horn sounds."),
     ]);
   });
 

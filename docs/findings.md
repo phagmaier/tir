@@ -97,7 +97,15 @@ The markers do not resolve every reader difference. Fountain-js reads `!  מאי
 
 ### Clipboard fragments and other apps
 
-If another app copies back a Fountain fragment without Tir's private clipboard format, the paste infers its type from the text. For example, `cut to:` copied from inside a Transition is plain text `CUT TO:` to other apps. When pasted back from another app it becomes a whole Transition, not inline text. Direct copy and paste within Tir retains the typed fragment and pastes it inline.
+Only Tir's private clipboard type distinguishes text from within an element from whole elements. In an isolated WebKitGTK 2.54.2 trial on Xvfb (2026-12-08, original draft), a copy offered other X11 clients `text/plain` and `UTF8_STRING`; the private type appeared only inside `org.webkitgtk.WebKit.custom-pasteboard-data`. `xclip` stood in for an app that copies back only text. Each Ctrl+V paste went into `The barrier drops.| A horn sounds.` and into an empty Action; the middle-click went into the first only:
+
+- **Text selected inside a Transition typed `cut to:`, through a plain-text app:** the clipboard held `CUT TO:`. Tir inserted a Transition `CUT TO:` between Action `The barrier drops.` and Action ` A horn sounds.`, and replaced the empty Action with one.
+- **An intentional Fountain Transition, `CUT TO:` or `\nCUT TO:\n\n`:** the same result.
+- **Ctrl+C and Ctrl+V within Tir:** typed `cut to:` went in inline, giving `The barrier drops.cut to: A horn sounds.`; the empty Action became Action `cut to:`.
+- **Middle-click within Tir:** PRIMARY held WebKit's displayed `CUT TO:`, and the paste inserted a Transition.
+- **`!CUT TO:` from a plain-text app:** inline `CUT TO:`; the empty Action became Action `CUT TO:`.
+
+T013 kept fragments plain and plain text read as script: identical text cannot carry the copier's intent, and a forcing `!` would show in other apps. Through Tir's clipping functions, other fragments that look like Fountain syntax also return as elements or lose a leading marker. `TO:` from `CUT TO:`, a heading's text, `int. house` and `MAYA` over `Go.` become elements; `.38 revolver` becomes the Scene Heading `38 revolver`, and `!Stop` becomes `Stop`. Ordinary words, cue names, `(beat)` and `FADE OUT.` return inline.
 
 ## PDF libraries
 
