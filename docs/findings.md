@@ -89,6 +89,8 @@ Other differences seen in the reader comparison:
 
 Jouvence accepts only ASCII capitals, spaces, `-`, `.` and `_` in an unforced cue, and it has no dual dialogue. It reads `R2D2`, `TOMÁS`, `O’BRIEN` and unforced `^` cues as action. The reference parser's plain-cue rule, `^[^a-z]+(\(cont'd\))?$`, would reject lowercase extensions other than `(cont'd)`, including the spec's `HANS (on the radio)`. Highland, Beat, Fade In and Final Draft's Fountain import were not checked.
 
+The M2 review also checked two original exports in Tir and fountain-js 1.2.4. Tir reads `מאיה` over `Go.` as the original multiline Action, but fountain-js reads a Character and Dialogue; placing `!` before `מאיה` makes it read Action. At the start of a script with no title page, Tir reads `TITLE: RAY` over `Go.` as the original Character and Dialogue, but fountain-js treats `RAY` as title metadata and `Go.` as Action; `@TITLE: RAY` keeps both in the script. Neither export warned about a loss in Tir.
+
 ### Clipboard fragments and other apps
 
 If another app copies back a Fountain fragment without Tir's private clipboard format, the paste infers its type from the text. For example, `cut to:` copied from inside a Transition is plain text `CUT TO:` to other apps. When pasted back from another app it becomes a whole Transition, not inline text. Direct copy and paste within Tir retains the typed fragment and pastes it inline.

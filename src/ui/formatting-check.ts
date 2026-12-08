@@ -226,10 +226,11 @@ export function formattingCheck(
           } else {
             const element = caretElement(state) === writing.element ? writing.element : -1;
             const sceneHeading = sceneHeadingAt(projection, state);
-            const writingChanged =
-              element !== writing.element || sceneHeading !== writing.sceneHeading;
+            const sceneChanged = sceneHeading !== writing.sceneHeading;
+            const writingChanged = element !== writing.element || sceneChanged;
             if (writingChanged) writing = { element, sceneHeading };
-            if (!waiting && (writingChanged || displayChanged)) show(displayChanged);
+            if (waiting && sceneChanged) refresh();
+            else if (!waiting && (writingChanged || displayChanged)) show(displayChanged);
           }
           if (waiting && displayChanged) draw([]);
           if (!waiting && !state.selection.eq(previous.selection)) indicateCaret();

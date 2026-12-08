@@ -146,7 +146,23 @@ async function check(trial: string): Promise<void> {
       "Find reopened",
       `document.activeElement?.matches('input[aria-label="Find"]')`,
     );
+    const sidebarOpen = await page.evaluate<boolean>(
+      `document.querySelector('[aria-label="Scene sidebar"]')?.getAttribute('aria-pressed') === 'true'`,
+    );
+    if (sidebarOpen) {
+      await sendKey(window, "F6");
+      await until(
+        page,
+        "F6 moving from Find to the current scene in the sidebar",
+        `document.activeElement?.matches('#sidebar .scene[aria-current]')`,
+      );
+    }
     await sendKey(window, "F6");
+    await until(
+      page,
+      "F6 reaching the status bar",
+      `!!document.activeElement?.closest('#statusbar')`,
+    );
     await sendKey(window, "F6");
     await until(
       page,
@@ -160,7 +176,7 @@ async function check(trial: string): Promise<void> {
       `document.querySelector('.find-bar')?.hidden && ${FOCUSED} &&
        getSelection()?.toString() === 'bell' && ${PARAGRAPH} === ${JSON.stringify(SECOND_MATCH)}`,
     );
-    console.log("Find: the second match scrolled into view; Escape retained it from either pane.");
+    console.log("Find: F6 followed visible regions; Escape retained the match.");
 
     await sendKey(window, "F8");
     await until(
@@ -253,6 +269,20 @@ async function check(trial: string): Promise<void> {
       "the empty scene and its blank element flagged, without an edit, once the caret is in another scene",
       `${FOCUSED} && ${PARAGRAPH} === ${JSON.stringify(FIRST_HEADING)} && ${COUNT} === '3' && ${EMPTY_SCENE_MARK}`,
     );
+    const hiddenWhilePending = await page.evaluate<boolean>(`(() => {
+      const view = tirView;
+      const caret = view.state.selection;
+      const endOfAction = view.state.doc.child(0).nodeSize + view.state.doc.child(1).nodeSize - 1;
+      view.dispatch(view.state.tr.insertText(' Again.', endOfAction));
+      const emptyHeadingEnd = view.state.doc.content.size - view.state.doc.lastChild.nodeSize - 1;
+      view.dispatch(view.state.tr.setSelection(caret.constructor.create(view.state.doc, emptyHeadingEnd)));
+      const hidden = ${COUNT} === '2' && !${EMPTY_SCENE_MARK};
+      view.dispatch(view.state.tr.setSelection(caret.constructor.create(view.state.doc, caret.head)));
+      return hidden;
+    })()`);
+    if (!hiddenWhilePending) {
+      throw new Error("Expected the empty-scene finding to hide before the edit timer.");
+    }
     await sendKey(window, "F8");
     await until(page, "F8 stopping at the cue first", `${FOCUSED} && ${PARAGRAPH} === 'MARA'`);
     await sendKey(window, "F8");
