@@ -133,20 +133,24 @@ impl Staged {
             remove_abandoned(beside_library);
         }
         let directory = private_folder(parent, STAGING).map_err(folder_error)?;
-        let directory_lock = instance::Lock::folder(&directory).map_err(folder_error)?;
-        let folder = directory_lock.identity().map_err(folder_error)?;
+        Self::prepare(directory.clone()).map_err(|error| {
+            let _ = fs::remove_dir(directory.join(CHECKOUT));
+            let _ = fs::remove_dir(&directory);
+            folder_error(error)
+        })
+    }
+
+    fn prepare(directory: PathBuf) -> io::Result<Self> {
+        let directory_lock = instance::Lock::folder(&directory)?;
+        let folder = directory_lock.identity()?;
         let checkout = directory.join(CHECKOUT);
-        DirBuilder::new()
-            .mode(0o700)
-            .create(&checkout)
-            .map_err(folder_error)?;
-        let lock = instance::Lock::folder(&checkout).map_err(folder_error)?;
-        let checkout_folder = lock.identity().map_err(folder_error)?;
+        DirBuilder::new().mode(0o700).create(&checkout)?;
+        let lock = instance::Lock::folder(&checkout)?;
+        let checkout_folder = lock.identity()?;
         let record = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(directory.join(RECORD))
-            .map_err(folder_error)?;
+            .open(directory.join(RECORD))?;
         let mut staged = Self {
             directory,
             folder,
