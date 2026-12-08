@@ -842,9 +842,12 @@ impl Git {
             .collect())
     }
 
-    pub fn download_backup(&self, root: &Path, url: &str) -> Result<(String, String), Error> {
+    pub fn prepare_backup(&self, root: &Path, url: &str) -> Result<(), Error> {
         self.init_repository(root)?;
-        self.connect(root, url)?;
+        self.connect(root, url)
+    }
+
+    pub fn download_backup(&self, root: &Path) -> Result<(String, String), Error> {
         let deadline = Instant::now() + NETWORK;
         let mut command = self.network(root)?;
         command.args(["ls-remote", "--symref", REMOTE, "HEAD"]);

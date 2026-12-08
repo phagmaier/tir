@@ -1,14 +1,19 @@
 use crate::{files, git, instance, library, settings};
-use std::ffi::OsStr;
-use std::fs::{self, DirBuilder, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::ffi::{CString, OsStr, OsString};
+use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
+use std::io::{self, Read, Seek, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const STAGING: &str = ".tir-open-backup-";
 const CHECKOUT: &str = "library";
-const RECORD: &str = "library.inode";
+const RECORD: &str = "checkout.v1";
+const DISPOSAL: &str = ".tir-cleanup-backup-";
 
 pub(super) struct Destination {
     pub path: PathBuf,
@@ -111,12 +116,12 @@ pub(super) struct Staged {
     folder: library::Folder,
     directory_lock: instance::Lock,
     clone: Option<(instance::Lock, library::Folder)>,
+    record: File,
     ours: bool,
 }
 
 impl Staged {
     pub fn new(destination: &Destination) -> Result<Self, String> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let parent = destination
             .path
             .parent()
@@ -127,52 +132,50 @@ impl Staged {
         {
             remove_abandoned(beside_library);
         }
-        let mut builder = DirBuilder::new();
-        builder.mode(0o700);
-        loop {
-            let next = NEXT.fetch_add(1, Ordering::Relaxed);
-            let directory = parent.join(format!("{STAGING}{}-{next}", std::process::id()));
-            match builder.create(&directory) {
-                Ok(()) => {
-                    let directory_lock =
-                        instance::Lock::folder(&directory).map_err(folder_error)?;
-                    let folder = directory_lock.identity().map_err(folder_error)?;
-                    let mut staged = Self {
-                        directory,
-                        folder,
-                        directory_lock,
-                        clone: None,
-                        ours: true,
-                    };
-                    if fs::symlink_metadata(&staged.directory)
-                        .map_err(folder_error)?
-                        .mode()
-                        & 0o077
-                        != 0
-                    {
-                        return Err("This filesystem cannot keep the backup private. Choose a different folder.".into());
-                    }
-                    let checkout = staged.directory.join(CHECKOUT);
-                    builder.create(&checkout).map_err(folder_error)?;
-                    let lock = instance::Lock::folder(&checkout).map_err(folder_error)?;
-                    let folder = lock.identity().map_err(folder_error)?;
-                    staged.clone = Some((lock, folder));
-                    let mut record = OpenOptions::new()
-                        .write(true)
-                        .create_new(true)
-                        .open(staged.directory.join(RECORD))
-                        .map_err(folder_error)?;
-                    record
-                        .write_all(folder.inode().to_string().as_bytes())
-                        .and_then(|()| record.sync_all())
-                        .and_then(|()| files::sync_dir(&staged.directory))
-                        .map_err(folder_error)?;
-                    return Ok(staged);
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(folder_error(error)),
-            }
+        let directory = private_folder(parent, STAGING).map_err(folder_error)?;
+        let directory_lock = instance::Lock::folder(&directory).map_err(folder_error)?;
+        let folder = directory_lock.identity().map_err(folder_error)?;
+        let checkout = directory.join(CHECKOUT);
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&checkout)
+            .map_err(folder_error)?;
+        let lock = instance::Lock::folder(&checkout).map_err(folder_error)?;
+        let checkout_folder = lock.identity().map_err(folder_error)?;
+        let record = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(directory.join(RECORD))
+            .map_err(folder_error)?;
+        let mut staged = Self {
+            directory,
+            folder,
+            directory_lock,
+            clone: Some((lock, checkout_folder)),
+            record,
+            ours: true,
+        };
+        let _ = staged.write_checkpoint(&Footprint::default());
+        Ok(staged)
+    }
+
+    pub fn checkpoint(&mut self, branch: Option<&str>, tracked: Option<&[u8]>) {
+        let _ = self.write_checkpoint(&Footprint::for_backup(branch, tracked));
+    }
+
+    fn write_checkpoint(&mut self, footprint: &Footprint) -> io::Result<()> {
+        let stage = self.directory_lock.share()?;
+        let checkout = self.clone.as_ref().expect("created checkout").0.share()?;
+        let tree = checkout_tree(&stage, &checkout)?;
+        if !tree.fits(Path::new(""), footprint) {
+            return Ok(());
         }
+        let evidence = evidence(&stage, &self.record.metadata()?, &tree)?;
+        self.record.rewind()?;
+        self.record.set_len(0)?;
+        self.record.write_all(&evidence)?;
+        self.record.sync_all()?;
+        stage.sync_all()
     }
 
     pub fn git(&self, git: &git::Git) -> Result<git::Git, String> {
@@ -245,7 +248,9 @@ impl Staged {
                 let _ = fs::remove_file(clone.join(".gitignore"));
             }
             if fs::remove_dir(clone).is_ok() {
-                let _ = fs::remove_file(self.directory.join(RECORD));
+                if let Ok(mut cleanup) = Cleanup::new(&self.directory) {
+                    cleanup.remove_record(&self.directory.join(RECORD), &self.record);
+                }
                 let _ = fs::remove_dir(&self.directory);
             }
         }
@@ -255,13 +260,8 @@ impl Staged {
 
 impl Drop for Staged {
     fn drop(&mut self) {
-        if self.ours && same_folder(&self.directory, self.folder) {
-            if self.library().is_ok() {
-                remove_staging(&self.directory);
-            } else if self.clone.is_none() {
-                let _ = fs::remove_dir(self.directory.join(CHECKOUT));
-                let _ = fs::remove_dir(&self.directory);
-            }
+        if self.ours {
+            let _ = sweep(&self.directory, &self.directory_lock);
         }
     }
 }
@@ -271,8 +271,11 @@ fn remove_abandoned(parent: &Path) {
         return;
     };
     for entry in entries.flatten() {
-        if staging_name(&entry.file_name()) {
-            remove_if_abandoned(&entry.path());
+        if staging_name(&entry.file_name())
+            && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            && let Ok(lock) = instance::Lock::folder(&entry.path())
+        {
+            let _ = sweep(&entry.path(), &lock);
         }
     }
 }
@@ -288,39 +291,366 @@ fn staging_name(name: &OsStr) -> bool {
         })
 }
 
-fn remove_if_abandoned(directory: &Path) {
-    if !fs::symlink_metadata(directory).is_ok_and(|metadata| metadata.is_dir())
-        || !fs::read_dir(directory).is_ok_and(|mut entries| entries.next().is_some())
-    {
-        return;
-    }
-    let Ok(lock) = instance::Lock::folder(directory) else {
-        return;
-    };
-    let Ok(folder) = lock.identity() else {
-        return;
-    };
-    let checkout = directory.join(CHECKOUT);
-    if files::held(&directory.join(RECORD), |bytes| {
-        str::from_utf8(bytes)
-            .ok()
-            .and_then(|text| text.parse::<u64>().ok())
-            .is_some_and(|inode| {
-                same_folder(directory, folder)
-                    && fs::symlink_metadata(&checkout)
-                        .is_ok_and(|metadata| metadata.is_dir() && metadata.ino() == inode)
-            })
-    })
-    .unwrap_or(false)
-    {
-        remove_staging(directory);
+fn private_folder(parent: &Path, prefix: &str) -> io::Result<PathBuf> {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let mut builder = DirBuilder::new();
+    builder.mode(0o700);
+    loop {
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = parent.join(format!("{prefix}{}-{next}", std::process::id()));
+        match builder.create(&path) {
+            Ok(()) => {
+                if fs::symlink_metadata(&path)?.mode() & 0o077 == 0 {
+                    return Ok(path);
+                }
+                let _ = fs::remove_dir(&path);
+                return Err(io::Error::other(
+                    "This filesystem cannot keep the backup private. Choose a different folder.",
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
     }
 }
 
-fn remove_staging(directory: &Path) {
-    if fs::remove_dir_all(directory.join(CHECKOUT)).is_ok() {
-        let _ = fs::remove_file(directory.join(RECORD));
-        let _ = fs::remove_dir(directory);
+fn pinned(file: &File) -> PathBuf {
+    PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()))
+}
+
+fn open_entry(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_PATH | libc::O_NOFOLLOW)
+        .open(path)
+}
+
+#[derive(PartialEq, Serialize)]
+struct Stamp {
+    identity: (u64, u64),
+    mode: u32,
+    len: u64,
+    modified: (i64, i64),
+    changed: Option<(i64, i64)>,
+}
+
+impl Stamp {
+    fn of(metadata: &Metadata, check_ctime: bool) -> Self {
+        Self {
+            identity: (metadata.dev(), metadata.ino()),
+            mode: metadata.mode(),
+            len: metadata.len(),
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+            changed: check_ctime.then(|| (metadata.ctime(), metadata.ctime_nsec())),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Footprint {
+    files: BTreeSet<PathBuf>,
+    dirs: BTreeSet<PathBuf>,
+    objects: bool,
+}
+
+impl Footprint {
+    fn for_backup(branch: Option<&str>, tracked: Option<&[u8]>) -> Self {
+        let mut footprint = Self::default();
+        for path in [".git/HEAD", ".git/config"] {
+            footprint.file(Path::new(path));
+        }
+        footprint.dirs.extend(
+            [
+                ".git/objects/info",
+                ".git/objects/pack",
+                ".git/refs/heads",
+                ".git/refs/tags",
+            ]
+            .map(PathBuf::from),
+        );
+        footprint.dirs.insert(PathBuf::from(".git/objects"));
+        footprint.dirs.insert(PathBuf::from(".git/refs"));
+        if let Some(branch) = branch {
+            footprint.objects = true;
+            for prefix in [".git/refs/remotes/origin", ".git/logs/refs/remotes/origin"] {
+                footprint.file(&Path::new(prefix).join(branch));
+            }
+            if tracked.is_some() {
+                footprint.file(&Path::new(".git/refs/heads").join(branch));
+                footprint.file(&Path::new(".git/logs/refs/heads").join(branch));
+                for path in [".git/ORIG_HEAD", ".git/index", ".git/logs/HEAD"] {
+                    footprint.file(Path::new(path));
+                }
+            }
+        }
+        for name in tracked
+            .unwrap_or_default()
+            .split(|&byte| byte == 0)
+            .filter(|name| !name.is_empty())
+        {
+            footprint.file(Path::new(OsStr::from_bytes(name)));
+        }
+        footprint
+    }
+
+    fn file(&mut self, path: &Path) {
+        self.files.insert(path.to_owned());
+        self.dirs
+            .extend(path.ancestors().skip(1).map(Path::to_path_buf));
+    }
+
+    fn contains(&self, path: &Path, directory: bool) -> bool {
+        if if directory {
+            self.dirs.contains(path)
+        } else {
+            self.files.contains(path)
+        } {
+            return true;
+        }
+        self.objects
+            && path.strip_prefix(".git/objects").is_ok_and(|path| {
+                let bytes = path.as_os_str().as_bytes();
+                let hex = |name: &[u8]| {
+                    name.iter()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+                };
+                if directory {
+                    bytes.len() == 2 && hex(bytes)
+                } else if let Some(pack) = bytes.strip_prefix(b"pack/pack-") {
+                    [b".pack".as_slice(), b".idx", b".rev"]
+                        .iter()
+                        .any(|suffix| {
+                            pack.strip_suffix(*suffix)
+                                .is_some_and(|id| id.len() == 40 && hex(id))
+                        })
+                } else {
+                    bytes.len() == 41 && bytes[2] == b'/' && hex(&bytes[..2]) && hex(&bytes[3..])
+                }
+            })
+    }
+}
+
+#[derive(Serialize)]
+struct Tree {
+    stamp: Stamp,
+    children: Vec<(OsString, Tree)>,
+}
+
+impl Tree {
+    fn read(file: &File, device: u64, checkout: bool) -> io::Result<Self> {
+        let metadata = file.metadata()?;
+        let mut children = Vec::new();
+        if metadata.dev() != device {
+            return Err(io::Error::other("the download crosses filesystems"));
+        }
+        if metadata.is_dir() {
+            for item in fs::read_dir(pinned(file))? {
+                let item = item?;
+                children.push((
+                    item.file_name(),
+                    Self::read(&open_entry(&item.path())?, device, false)?,
+                ));
+            }
+            children.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+        } else if !metadata.is_file() || metadata.nlink() != 1 {
+            return Err(io::Error::other(
+                "the download contains an unverified entry",
+            ));
+        }
+        let stamp = Stamp::of(&metadata, !checkout);
+        if Stamp::of(&file.metadata()?, !checkout) != stamp {
+            return Err(io::Error::other("the download changed during verification"));
+        }
+        Ok(Self { stamp, children })
+    }
+
+    fn fits(&self, path: &Path, footprint: &Footprint) -> bool {
+        self.children.iter().all(|(name, tree)| {
+            let path = path.join(name);
+            let directory = tree.stamp.mode & libc::S_IFMT == libc::S_IFDIR;
+            footprint.contains(&path, directory) && tree.fits(&path, footprint)
+        })
+    }
+}
+
+fn checkout_tree(stage: &File, checkout: &File) -> io::Result<Tree> {
+    if !checkout.metadata()?.is_dir() {
+        return Err(io::Error::other("the checkout is not a folder"));
+    }
+    Tree::read(checkout, stage.metadata()?.dev(), true)
+}
+
+fn evidence(stage: &File, record: &Metadata, tree: &Tree) -> io::Result<Vec<u8>> {
+    let stage = stage.metadata()?;
+    Ok(serde_json::to_vec(&(
+        stage.dev(),
+        stage.ino(),
+        record.dev(),
+        record.ino(),
+        tree,
+    ))?)
+}
+
+fn sweep(directory: &Path, lock: &instance::Lock) -> io::Result<()> {
+    let stage = lock.share()?;
+    let folder = lock.identity()?;
+    if !same_folder(directory, folder) || stage.metadata()?.mode() & 0o077 != 0 {
+        return Ok(());
+    }
+    let inside = pinned(&stage);
+    let mut record = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(inside.join(RECORD))?;
+    let metadata = record.metadata()?;
+    if !metadata.is_file() || metadata.nlink() != 1 {
+        return Ok(());
+    }
+    let checkout = open_entry(&inside.join(CHECKOUT))?;
+    let tree = checkout_tree(&stage, &checkout)?;
+    let expected = evidence(&stage, &metadata, &tree)?;
+    if metadata.len() != expected.len() as u64 {
+        return Ok(());
+    }
+    let mut actual = vec![0; expected.len()];
+    record.read_exact(&mut actual)?;
+    if actual != expected || Stamp::of(&metadata, true) != Stamp::of(&record.metadata()?, true) {
+        return Ok(());
+    }
+    let mut cleanup = Cleanup::new(directory)?;
+    files::race(directory);
+    let record_path = inside.join(RECORD);
+    let verified_record = Stamp::of(&metadata, true);
+    cleanup.claim(directory, |cleanup, claimed| {
+        if !same_folder(claimed, folder)
+            || !fs::symlink_metadata(&record_path)
+                .is_ok_and(|now| Stamp::of(&now, true) == verified_record)
+            || !cleanup.remove(&inside.join(CHECKOUT), &tree)
+            || !cleanup.remove_entry(&record_path, &record, &metadata, &[])
+        {
+            return false;
+        }
+        fs::remove_dir(claimed).is_ok()
+    });
+    Ok(())
+}
+
+struct Cleanup {
+    path: PathBuf,
+    folder: File,
+    next: usize,
+}
+
+impl Cleanup {
+    fn new(stage: &Path) -> io::Result<Self> {
+        let mut template = CString::new(
+            stage
+                .with_file_name(format!("{DISPOSAL}XXXXXX"))
+                .as_os_str()
+                .as_bytes(),
+        )?
+        .into_bytes_with_nul();
+        if unsafe { libc::mkdtemp(template.as_mut_ptr().cast()) }.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        template.pop();
+        let path = PathBuf::from(OsString::from_vec(template));
+        let created = fs::symlink_metadata(&path)?;
+        let folder = open_entry(&path)?;
+        let held = folder.metadata()?;
+        if !created.is_dir()
+            || created.mode() & 0o077 != 0
+            || library::Folder::of(&created) != library::Folder::of(&held)
+        {
+            return Err(io::Error::other("the private removal directory changed"));
+        }
+        Ok(Self {
+            path,
+            folder,
+            next: 0,
+        })
+    }
+
+    fn claim(&mut self, path: &Path, use_entry: impl FnOnce(&mut Self, &Path) -> bool) -> bool {
+        let claimed = pinned(&self.folder).join(self.next.to_string());
+        self.next += 1;
+        if files::rename_noreplace(path, &claimed).is_err() {
+            return false;
+        }
+        if use_entry(self, &claimed) {
+            return true;
+        }
+        if files::rename_noreplace(&claimed, path).is_err() {
+            let description =
+                pinned(&self.folder).join(path.file_name().expect("named cleanup entry"));
+            let _ = files::rename_noreplace(&claimed, &description);
+        }
+        false
+    }
+
+    fn remove(&mut self, path: &Path, tree: &Tree) -> bool {
+        let Ok(file) = open_entry(path) else {
+            return false;
+        };
+        let Ok(metadata) = file.metadata() else {
+            return false;
+        };
+        if Stamp::of(&metadata, tree.stamp.changed.is_some()) != tree.stamp {
+            return false;
+        }
+        self.remove_entry(path, &file, &metadata, &tree.children)
+    }
+
+    fn remove_entry(
+        &mut self,
+        path: &Path,
+        file: &File,
+        metadata: &Metadata,
+        children: &[(OsString, Tree)],
+    ) -> bool {
+        if !file
+            .metadata()
+            .is_ok_and(|now| Stamp::of(&now, true) == Stamp::of(metadata, true))
+        {
+            return false;
+        }
+        self.claim(path, |cleanup, claimed| {
+            if !fs::symlink_metadata(claimed)
+                .is_ok_and(|now| Stamp::of(&now, false) == Stamp::of(metadata, false))
+            {
+                return false;
+            }
+            if metadata.is_dir() {
+                let inside = pinned(file);
+                for (name, tree) in children {
+                    if !cleanup.remove(&inside.join(name), tree) {
+                        return false;
+                    }
+                }
+                same_folder(claimed, library::Folder::of(metadata))
+                    && fs::remove_dir(claimed).is_ok()
+            } else {
+                fs::remove_file(claimed).is_ok()
+            }
+        })
+    }
+
+    fn remove_record(&mut self, path: &Path, record: &File) {
+        if let Ok(metadata) = record.metadata() {
+            self.remove_entry(path, record, &metadata, &[]);
+        }
+    }
+}
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        if self
+            .folder
+            .metadata()
+            .is_ok_and(|metadata| same_folder(&self.path, library::Folder::of(&metadata)))
+        {
+            let _ = fs::remove_dir(&self.path);
+        }
     }
 }
 
@@ -352,6 +682,81 @@ mod tests {
             "keep this"
         );
         assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_next_open_keeps_a_checkout_or_stage_replaced_after_verification() {
+        for replace_checkout in [false, true] {
+            let temp = TempDir::new();
+            let root = temp.0.join("Screenplays");
+            fs::create_dir(&root).unwrap();
+            let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
+                .unwrap()
+                .unwrap();
+            let stage = left_when_tir_exited(&destination);
+            let replaced = if replace_checkout {
+                stage.join("library")
+            } else {
+                stage.clone()
+            };
+            let moved = temp.0.join("moved");
+            files::tests::racing(
+                {
+                    let (stage, replaced, moved) = (stage.clone(), replaced.clone(), moved.clone());
+                    move |path| {
+                        if path == stage {
+                            fs::rename(&replaced, &moved).unwrap();
+                            let checkout = if replace_checkout {
+                                replaced.clone()
+                            } else {
+                                replaced.join("library")
+                            };
+                            fs::create_dir_all(&checkout).unwrap();
+                            fs::write(checkout.join("notes.txt"), "keep replacement").unwrap();
+                        }
+                    }
+                },
+                || drop(Staged::new(&destination).unwrap()),
+            );
+            assert!(moved.is_dir());
+            assert_eq!(
+                fs::read_to_string(stage.join("library/notes.txt")).unwrap(),
+                "keep replacement"
+            );
+        }
+    }
+
+    #[test]
+    fn the_next_open_keeps_a_copied_or_edited_checkpoint() {
+        for copy_before_sweep in [false, true] {
+            let temp = TempDir::new();
+            let root = temp.0.join("Screenplays");
+            fs::create_dir(&root).unwrap();
+            let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
+                .unwrap()
+                .unwrap();
+            let stage = left_when_tir_exited(&destination);
+            let record = stage.join(RECORD);
+            let expected = if copy_before_sweep {
+                let moved = temp.0.join("original");
+                fs::rename(&record, &moved).unwrap();
+                fs::copy(&moved, &record).unwrap();
+                drop(Staged::new(&destination).unwrap());
+                fs::read(moved).unwrap()
+            } else {
+                files::tests::racing(
+                    move |path| {
+                        if path == stage {
+                            fs::write(path.join(RECORD), "keep the edit").unwrap();
+                        }
+                    },
+                    || drop(Staged::new(&destination).unwrap()),
+                );
+                b"keep the edit".to_vec()
+            };
+            assert_eq!(fs::read(&record).unwrap(), expected);
+            assert!(record.with_file_name(CHECKOUT).is_dir());
+        }
     }
 
     #[test]
@@ -397,29 +802,33 @@ mod tests {
 
         let empty_checkout = temp.0.join(".tir-open-backup-1-1/library");
         fs::create_dir_all(&empty_checkout).unwrap();
-        let missing_checkout = temp.0.join(".tir-open-backup-1-2");
-        fs::create_dir(&missing_checkout).unwrap();
-        fs::write(missing_checkout.join("library.inode"), "123").unwrap();
-        let linked_record = temp.0.join(".tir-open-backup-1-3");
-        let checkout = linked_record.join("library");
-        fs::create_dir_all(&checkout).unwrap();
+        let missing_checkout = private_folder(&temp.0, STAGING).unwrap();
+        fs::write(missing_checkout.join(RECORD), "incomplete").unwrap();
+        let legacy = private_folder(&temp.0, STAGING).unwrap();
+        let checkout = legacy.join(CHECKOUT);
+        fs::create_dir(&checkout).unwrap();
         fs::write(checkout.join("notes.txt"), "keep this").unwrap();
         let inode = fs::metadata(&checkout).unwrap().ino().to_string();
-        let original = temp.0.join("notes.inode");
-        fs::write(&original, inode).unwrap();
-        std::os::unix::fs::symlink(&original, linked_record.join("library.inode")).unwrap();
+        fs::write(legacy.join("library.inode"), inode).unwrap();
+        let linked_stage = left_when_tir_exited(&destination);
+        let linked_record = linked_stage.join(RECORD);
+        let original = temp.0.join("original-checkpoint");
+        fs::rename(&linked_record, &original).unwrap();
+        std::os::unix::fs::symlink(&original, &linked_record).unwrap();
 
         drop(Staged::new(&destination).unwrap());
 
         assert!(empty_checkout.is_dir());
         assert_eq!(
-            fs::read_to_string(missing_checkout.join("library.inode")).unwrap(),
-            "123"
+            fs::read_to_string(missing_checkout.join(RECORD)).unwrap(),
+            "incomplete"
         );
         assert_eq!(
             fs::read_to_string(checkout.join("notes.txt")).unwrap(),
             "keep this"
         );
+        assert!(linked_stage.join(CHECKOUT).is_dir());
+        assert!(linked_record.is_symlink());
     }
 
     #[test]

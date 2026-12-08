@@ -232,10 +232,6 @@ impl Folder {
             inode: metadata.ino(),
         }
     }
-
-    pub fn inode(self) -> u64 {
-        self.inode
-    }
 }
 
 /// Refuses the library `root` unless its path still reaches `held`, the

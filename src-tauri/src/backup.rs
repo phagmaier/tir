@@ -653,18 +653,25 @@ impl Backup {
         let Some(destination) = Destination::choose(&current, config, pick)? else {
             return Ok(false);
         };
-        let stage = Staged::new(&destination)?;
+        let mut stage = Staged::new(&destination)?;
         let root = stage.library()?;
         self.require_private(&root, &address)?;
         let git = stage.git(&self.git)?;
         let url = address.url();
         let could_not_open = |error| failure("Tir could not open the backup.", &error);
-        let (branch, tip) = git.download_backup(&root, &url).map_err(could_not_open)?;
+        git.prepare_backup(&root, &url).map_err(could_not_open)?;
+        stage.checkpoint(None, None);
+        let (branch, tip) = git.download_backup(&root).map_err(could_not_open)?;
+        stage.checkpoint(Some(&branch), None);
         if let Some(reason) = sync::validate_tree(&git, &root, &tip).map_err(could_not_open)? {
             return Err(reason);
         }
+        let tracked = git.run(&root, &["ls-tree", "-r", "--name-only", "-z", &tip]);
         git.checkout_backup(&root, &branch, &tip)
             .map_err(could_not_open)?;
+        if let Ok(tracked) = tracked {
+            stage.checkpoint(Some(&branch), Some(&tracked));
+        }
         owned(&root)?;
         crate::backup_open::check_project_folders(&root)?;
         if git.changed(&root).map_err(could_not_open)? {
@@ -1991,6 +1998,51 @@ mod tests {
     const QUIT_AT: &str = "TIR_TEST_QUIT_AT";
 
     #[test]
+    fn the_next_open_keeps_foreign_content_inside_an_abandoned_checkout() {
+        if let Some(dir) = std::env::var_os(QUITTING) {
+            quit_while_opening(PathBuf::from(dir));
+        }
+        for during_download in [false, true] {
+            let dir = TempDir::new();
+            populated_backup(&dir, false);
+            let root = dir.0.join("Screenplays");
+            fs::create_dir(&root).unwrap();
+            if during_download {
+                let config = dir.0.join("gitconfig");
+                let mut text = fs::read_to_string(&config).unwrap();
+                text.push_str(&format!(
+                    "[remote \"origin\"]\n\tuploadpack = \"for notes in '{}'/.tir-open-backup-*/library/.git; do if [ -d \\\"$notes\\\" ]; then echo keep this > \\\"$notes/notes.txt\\\"; fi; done; git-upload-pack\"\n",
+                    dir.0.display()
+                ));
+                fs::write(config, text).unwrap();
+            }
+            quit_at(
+                &dir,
+                "confirmation",
+                "the_next_open_keeps_foreign_content_inside_an_abandoned_checkout",
+            );
+            let stages = staged_folders(&dir);
+            assert_eq!(stages.len(), 1);
+            let checkout = stages[0].join("library");
+            let notes = checkout.join(".git/notes.txt");
+            let draft = checkout.join("Salt Line/drafts/First Draft.tir");
+            let original = fs::read(&draft).unwrap();
+            if !during_download {
+                fs::write(&notes, "keep this\n").unwrap();
+            }
+            assert_eq!(fs::read_to_string(&notes).unwrap(), "keep this\n");
+
+            let destination = Destination::choose(&root, &dir.0, || panic!("picker"))
+                .unwrap()
+                .unwrap();
+            drop(Staged::new(&destination).unwrap());
+
+            assert_eq!(fs::read_to_string(notes).unwrap(), "keep this\n");
+            assert_eq!(fs::read(draft).unwrap(), original);
+        }
+    }
+
+    #[test]
     fn the_next_open_removes_what_an_open_left_when_tir_quit() {
         if let Some(dir) = std::env::var_os(QUITTING) {
             quit_while_opening(PathBuf::from(dir));
@@ -2011,29 +2063,13 @@ mod tests {
             dir.0.display()
         ));
         fs::write(&config, slow_github).unwrap();
-        let quit = |at: &str| {
-            let test = concat!(
-                module_path!(),
-                "::the_next_open_removes_what_an_open_left_when_tir_quit"
-            );
-            let quitting = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", test.split_once("::").unwrap().1, "--quiet"])
-                .env(QUITTING, &dir.0)
-                .env(QUIT_AT, at)
-                .output()
-                .unwrap();
-            assert!(
-                quitting.status.success(),
-                "the Tir quitting at the {at} failed: {}",
-                String::from_utf8_lossy(&quitting.stdout)
-            );
-        };
         fs::write(&release, "").unwrap();
-        quit("confirmation");
+        let test = "the_next_open_removes_what_an_open_left_when_tir_quit";
+        quit_at(&dir, "confirmation", test);
         let confirming = staged_folders(&dir);
         fs::remove_file(&release).unwrap();
         fs::remove_file(&started).unwrap();
-        quit("download");
+        quit_at(&dir, "download", test);
         let downloading: Vec<_> = staged_folders(&dir)
             .into_iter()
             .filter(|folder| !confirming.contains(folder))
@@ -2065,6 +2101,20 @@ mod tests {
             drop(Staged::new(&destination).unwrap());
         }
         assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    }
+
+    fn quit_at(dir: &TempDir, at: &str, test: &str) {
+        let quitting = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("backup::tests::{test}"), "--quiet"])
+            .env(QUITTING, &dir.0)
+            .env(QUIT_AT, at)
+            .output()
+            .unwrap();
+        assert!(
+            quitting.status.success(),
+            "the Tir quitting at the {at} failed: {}",
+            String::from_utf8_lossy(&quitting.stdout)
+        );
     }
 
     fn running(process: &str) -> bool {
