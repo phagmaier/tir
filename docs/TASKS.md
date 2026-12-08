@@ -4,16 +4,11 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: The writer picks from Unscheduled. Recommended: T019, because cleanup can delete files Tir did not create.
-- Last done: T013 plain-text clipboard fragments stay read as script (`58438fc631`)
+- Next: The writer picks from Unscheduled.
+- Last done: T019 preserves unverified files when cleaning up abandoned backup downloads (`bb9e41a05e`)
 - Last review: `c7aa571bce`
 
 ## Unscheduled — Backup
-
-- [ ] T019 — Preserve unverified files when cleaning up abandoned backup downloads
-  - Spec: [Open an existing backup on this machine](brief.md#open-an-existing-backup-on-this-machine) · Files: `src-tauri/src/backup_open.rs`, `src-tauri/src/backup.rs`.
-  - Review finding: A matching checkout inode does not establish ownership of its contents. Adding a file inside an abandoned `library/` leaves its inode unchanged, so the next open deletes the file. Cleanup also reopens a path after verifying it, so a replacement between those steps can redirect deletion.
-  - Done when: Cleanup deletes only content it can verify Tir created, in the checkout it verified. Tests preserve a foreign file inside a genuine abandoned checkout and preserve the replacement and its contents when the staging directory or checkout changes between verification and removal. An untouched abandoned download is still cleaned up after its Git processes stop, and live downloads stay locked. Verify with isolated folders and a local bare remote.
 
 - [ ] T020 — Cover the TypeScript Review backup… flow
   - Spec: [Open an existing backup on this machine](brief.md#open-an-existing-backup-on-this-machine) · Files: `src/ui/backup-panel.ts`, `src/ui/main.ts`.
