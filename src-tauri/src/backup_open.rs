@@ -132,25 +132,26 @@ impl Staged {
         {
             remove_abandoned(beside_library);
         }
-        let directory = private_folder(parent, STAGING).map_err(folder_error)?;
-        Self::prepare(directory.clone()).map_err(|error| {
-            let _ = fs::remove_dir(directory.join(CHECKOUT));
-            let _ = fs::remove_dir(&directory);
-            folder_error(error)
-        })
+        let (directory, folder) = private_folder(parent, STAGING).map_err(folder_error)?;
+        files::race(&directory);
+        Self::prepare(directory, folder).map_err(folder_error)
     }
 
-    fn prepare(directory: PathBuf) -> io::Result<Self> {
+    fn prepare(directory: PathBuf, folder: library::Folder) -> io::Result<Self> {
         let directory_lock = instance::Lock::folder(&directory)?;
-        let folder = directory_lock.identity()?;
-        let checkout = directory.join(CHECKOUT);
+        if directory_lock.identity()? != folder {
+            return Err(io::Error::other("the temporary backup folder changed"));
+        }
+        let stage = directory_lock.share()?;
+        let inside = pinned(&stage);
+        let checkout = inside.join(CHECKOUT);
         DirBuilder::new().mode(0o700).create(&checkout)?;
         let lock = instance::Lock::folder(&checkout)?;
         let checkout_folder = lock.identity()?;
         let record = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(directory.join(RECORD))?;
+            .open(inside.join(RECORD))?;
         let mut staged = Self {
             directory,
             folder,
@@ -295,7 +296,7 @@ fn staging_name(name: &OsStr) -> bool {
         })
 }
 
-fn private_folder(parent: &Path, prefix: &str) -> io::Result<PathBuf> {
+fn private_folder(parent: &Path, prefix: &str) -> io::Result<(PathBuf, library::Folder)> {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let mut builder = DirBuilder::new();
     builder.mode(0o700);
@@ -304,10 +305,10 @@ fn private_folder(parent: &Path, prefix: &str) -> io::Result<PathBuf> {
         let path = parent.join(format!("{prefix}{}-{next}", std::process::id()));
         match builder.create(&path) {
             Ok(()) => {
-                if fs::symlink_metadata(&path)?.mode() & 0o077 == 0 {
-                    return Ok(path);
+                let metadata = fs::symlink_metadata(&path)?;
+                if metadata.is_dir() && metadata.mode() & 0o077 == 0 {
+                    return Ok((path, library::Folder::of(&metadata)));
                 }
-                let _ = fs::remove_dir(&path);
                 return Err(io::Error::other(
                     "This filesystem cannot keep the backup private. Choose a different folder.",
                 ));
@@ -669,6 +670,34 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     #[test]
+    fn failed_preparation_keeps_unrecorded_folders() {
+        for foreign in [CHECKOUT, RECORD] {
+            let temp = TempDir::new();
+            let root = temp.0.join("Screenplays");
+            fs::create_dir(&root).unwrap();
+            let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
+                .unwrap()
+                .unwrap();
+
+            files::tests::racing(
+                move |path| {
+                    fs::create_dir(path.join(foreign)).unwrap();
+                },
+                || assert!(Staged::new(&destination).is_err()),
+            );
+
+            let stage = fs::read_dir(&temp.0)
+                .unwrap()
+                .map(|entry| entry.unwrap())
+                .find(|entry| staging_name(&entry.file_name()))
+                .unwrap()
+                .path();
+            assert!(stage.join(foreign).is_dir());
+            assert!(stage.join(CHECKOUT).is_dir());
+        }
+    }
+
+    #[test]
     fn refuses_to_install_or_remove_a_replacement_checkout() {
         let temp = TempDir::new();
         let root = temp.0.join("Screenplays");
@@ -842,9 +871,9 @@ mod tests {
 
         let empty_checkout = temp.0.join(".tir-open-backup-1-1/library");
         fs::create_dir_all(&empty_checkout).unwrap();
-        let missing_checkout = private_folder(&temp.0, STAGING).unwrap();
+        let (missing_checkout, _) = private_folder(&temp.0, STAGING).unwrap();
         fs::write(missing_checkout.join(RECORD), "incomplete").unwrap();
-        let legacy = private_folder(&temp.0, STAGING).unwrap();
+        let (legacy, _) = private_folder(&temp.0, STAGING).unwrap();
         let checkout = legacy.join(CHECKOUT);
         fs::create_dir(&checkout).unwrap();
         fs::write(checkout.join("notes.txt"), "keep this").unwrap();

@@ -179,13 +179,38 @@ describe("scene focus", () => {
       openStart: false,
       openEnd: false,
     });
-    expect(clippingOf(click(all, all.selection.head))).toBeNull();
-    expect(show(run(all, paste(clipping as Clipping)))).toEqual(script);
+    for (const count of [1, 2, 3] as const) {
+      expect(clippingOf(click(all, all.selection.head, count)), `click count ${count}`).toBeNull();
+    }
+    const replacement = { elements: [heading("Replacement")], openStart: false, openEnd: false };
+    expect(show(run(all, paste(replacement)))).toEqual([
+      heading("Before"),
+      heading("Replacement|"),
+      heading("After"),
+    ]);
     const removed = run(all, cut);
     expect(show(removed)).toEqual([heading("Before"), heading("|After")]);
     const restored = press(removed, "Ctrl-z").state;
     expect(show(restored)).toEqual(script);
     expect(clippingOf(restored)).toEqual(clipping);
+  });
+
+  it("clears Select All when a click at the page boundary resolves to the same empty heading", () => {
+    const focused = run(stateOf([heading("|", { pageBreakBefore: true })]), toggleSceneFocus);
+    const all = press(focused, "Ctrl-a").state;
+    expect(cut(click(all, all.doc.content.size))).toBe(false);
+  });
+
+  it("does not transfer Select All to the next empty scene when the selected heading is deleted", () => {
+    const focused = run(
+      stateOf([heading("|"), heading("", { pageBreakBefore: true })]),
+      toggleSceneFocus,
+    );
+    const all = run(press(focused, "Ctrl-a").state, toggleSceneFocus);
+    const { head } = all.selection;
+    const next = apply(all, all.tr.delete(head - 1, head + 1));
+    expect(show(next)).toEqual([heading("|", { pageBreakBefore: true })]);
+    expect(cut(next)).toBe(false);
   });
 
   it("keeps only Select All's whole heading and break after Replace All", () => {

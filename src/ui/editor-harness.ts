@@ -164,10 +164,12 @@ export function press(state: EditorState, combo: string): { state: EditorState; 
 }
 
 /** Clicks at `pos` without moving the caret, as the editor's click handlers see it. */
-export function click(state: EditorState, pos: number): EditorState {
+export function click(state: EditorState, pos: number, count: 1 | 2 | 3 = 1): EditorState {
   const view = viewOf(state);
-  const event = { button: 0, detail: 1 } as MouseEvent;
-  keyPlugins.some((plugin) => !!plugin.props.handleClick?.call(plugin, view, pos, event));
+  const event = { button: 0, detail: count } as MouseEvent;
+  const handler =
+    count === 1 ? "handleClick" : count === 2 ? "handleDoubleClick" : "handleTripleClick";
+  keyPlugins.some((plugin) => !!plugin.props[handler]?.call(plugin, view, pos, event));
   return view.state;
 }
 

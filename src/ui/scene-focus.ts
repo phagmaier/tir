@@ -10,6 +10,7 @@ import {
   TextSelection,
   type Transaction,
 } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 
 export interface SceneRange {
   readonly from: number;
@@ -33,7 +34,12 @@ function whole(selection: Selection): Selection {
 
 export class SceneSelection extends TextSelection {
   override map(doc: Node, mapping: Mappable): Selection {
-    return whole(super.map(doc, mapping));
+    if (!this.empty) return whole(super.map(doc, mapping));
+    const { pos, deletedAcross } = mapping.mapResult(this.head);
+    const $pos = doc.resolve(pos);
+    return !deletedAcross && $pos.parent.isTextblock && $pos.parent.content.size === 0
+      ? new SceneSelection($pos)
+      : TextSelection.between($pos, $pos);
   }
 
   override getBookmark(): SceneBookmark {
@@ -138,6 +144,14 @@ const selectScene: Command = (state, dispatch) => {
   return true;
 };
 
+function clearEmptySceneSelection(view: EditorView): void {
+  const { selection } = view.state;
+  if (selection instanceof SceneSelection && selection.empty) {
+    const caret = new TextSelection(selection.$head);
+    view.dispatch(view.state.tr.setSelection(caret).setMeta("pointer", true));
+  }
+}
+
 export const sceneFocus = new Plugin<SceneRange | null>({
   key,
   state: {
@@ -165,14 +179,8 @@ export const sceneFocus = new Plugin<SceneRange | null>({
   },
   props: {
     handleKeyDown: keydownHandler({ "Mod-a": selectScene }),
-    handleClick(view, pos) {
-      const { selection } = view.state;
-      if (!(selection instanceof SceneSelection && selection.empty && selection.head === pos)) {
-        return false;
-      }
-      const caret = TextSelection.create(view.state.doc, pos);
-      view.dispatch(view.state.tr.setSelection(caret).setMeta("pointer", true));
-      return true;
-    },
+    handleClick: clearEmptySceneSelection,
+    handleDoubleClick: clearEmptySceneSelection,
+    handleTripleClick: clearEmptySceneSelection,
   },
 });
