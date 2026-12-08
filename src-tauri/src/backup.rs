@@ -730,15 +730,11 @@ impl Backup {
         }
         let (finished, wait) = mpsc::channel();
         if self.events.send(Event::Close(finished)).is_ok() {
-            let wait_for_worker = || wait.recv();
             #[cfg(test)]
-            let wait_for_worker = || {
-                if let Some(waiting) = &self.close_waiting {
-                    let _ = waiting.send(());
-                }
-                wait_for_worker()
-            };
-            let _ = wait_for_worker();
+            if let Some(waiting) = &self.close_waiting {
+                let _ = waiting.send(());
+            }
+            let _ = wait.recv();
         }
         lock(&self.switching).take();
         done();
