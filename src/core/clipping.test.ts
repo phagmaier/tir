@@ -109,9 +109,9 @@ describe("a copy gives other applications Fountain", () => {
       "INT. HARBOUR OFFICE - NIGHT\n\nRain hammers the glass.\n\nMARA\n(quietly)\nWe sail at dawn.\n\nCUT TO:",
     ],
     [
-      "elements Fountain would misread, forced",
+      "a printed cue and action Fountain would misread",
       elements(cue("mara"), dialogue("Hi."), action("INT. is short for interior.")),
-      "@mara\nHi.\n\n!INT. is short for interior.",
+      "MARA\nHi.\n\n!INT. is short for interior.",
     ],
     [
       "styles, centring, a forced break and dual dialogue",
@@ -134,7 +134,11 @@ describe("a copy gives other applications Fountain", () => {
       { elements: [action("alls."), cue("MA")], openStart: true, openEnd: true },
       "alls.\n\n@MA",
     ],
-    ["text from within an element, without element syntax", text(cue("ARA")), "ARA"],
+    [
+      "text from within a cue prints without element syntax",
+      text(cue("ra (v.o.)", { bold: [[0, 2]] })),
+      "**RA** (V.O.)",
+    ],
     [
       "text with emphasis and characters Fountain would read as emphasis",
       text(action("the gate, 5*3", { italic: [[4, 8]] })),

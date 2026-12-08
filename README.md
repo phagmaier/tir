@@ -13,7 +13,7 @@ I built Tir as my personal screenwriting app for NixOS. It’s designed for one 
 - **See the script as you write it.** Tir formats scene headings, action, cues, and dialogue on the page. Use white or dark paper, hide the controls in focus mode, and edit the title page separately.
 - **Stay in the draft.** Jump straight to a scene, find and replace text, or let autocomplete pick up characters and locations from the script. Formatting and US English spelling checks flag potential mistakes without changing the text.
 - **Try a different direction without losing the old one.** Fork a draft, including its title page, and keep writing in the new copy. Neither draft changes the other.
-- **Bring a script in or send it out.** Import Fountain or Final Draft (`.fdx`). Export PDF for a fixed-layout read, FDX for editable exchange, or Fountain for plain text. Imports leave the original file alone; exports never overwrite an existing file.
+- **Bring a script in or send it out.** Import Fountain or Final Draft (`.fdx`). Export PDF for a fixed-layout read, FDX for editable exchange, or Fountain for plain text with headings, cues, transitions and shots capitalized as printed. Imports leave the original file alone; exports never overwrite an existing file.
 
 ## Install
 

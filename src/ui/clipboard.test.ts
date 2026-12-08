@@ -6,13 +6,7 @@
 import { AllSelection, type EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { describe, expect, test, vi } from "vitest";
-import {
-  type Clipping,
-  clippingFromFountain,
-  clippingToFountain,
-  readClipping,
-  writeClipping,
-} from "../core/clipping.ts";
+import { type Clipping, clippingFromFountain } from "../core/clipping.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { clipboard, clippingOf, cut, paste } from "./clipboard.ts";
@@ -379,36 +373,46 @@ describe("Backspace, Delete and typing over a selection across elements remove w
 });
 
 describe("the three paths", () => {
-  test("within Tir, pasted elements keep types, dual dialogue, centring, forced breaks and styles", () => {
-    const source = stateOf([
-      cue("{MAYA"),
+  test("copy gives other apps printed Fountain and pastes the typed draft within Tir", () => {
+    let state = stateOf([
+      cue("{maya"),
       dialogue("Six.", { centred: true }),
       cue("TOMÁS", { dual: true }),
       dialogue("Seven.", { bold: [[0, 5]] }),
       action("THE END}", { centred: true, pageBreakBefore: true }),
     ]);
-    const carried = readClipping(writeClipping(clippingOf(source) as Clipping)) as Clipping;
-    expect(show(run(stateOf([action("Rain.|")]), paste(carried)))).toEqual([
+    const data = new Map<string, string>();
+    const clipboardData = {
+      clearData: () => data.clear(),
+      getData: (type: string) => data.get(type) ?? "",
+      setData: (type: string, value: string) => data.set(type, value),
+    };
+    const view = {
+      get state() {
+        return state;
+      },
+      dispatch: (tr: Parameters<typeof apply>[1]) => {
+        state = apply(state, tr);
+      },
+    } as EditorView;
+    const event = (type: string) =>
+      Object.assign(new Event(type, { cancelable: true }), {
+        clipboardData,
+      }) as unknown as ClipboardEvent;
+    const handlers = clipboard.props.handleDOMEvents;
+    handlers?.copy?.call(clipboard, view, event("copy"));
+    expect(data.get("text/plain")).toBe("MAYA\nSix.\n\nTOMÁS ^\n**Seven**.\n\n===\n\n>THE END<");
+
+    state = stateOf([action("Rain.|")]);
+    handlers?.paste?.call(clipboard, view, event("paste"));
+    expect(show(state)).toEqual([
       action("Rain."),
-      cue("MAYA"),
+      cue("maya"),
       dialogue("Six.", { centred: true }),
       cue("TOMÁS", { dual: true }),
       dialogue("Seven.", { bold: [[0, 5]] }),
       action("THE END|", { centred: true, pageBreakBefore: true }),
     ]);
-  });
-
-  test("copying to another application gives Fountain", () => {
-    const source = stateOf([
-      cue("{MAYA"),
-      dialogue("Six."),
-      cue("TOMÁS", { dual: true }),
-      dialogue("Seven.", { bold: [[0, 6]] }),
-      action("THE END}", { centred: true, pageBreakBefore: true }),
-    ]);
-    expect(clippingToFountain(clippingOf(source) as Clipping)).toBe(
-      "MAYA\nSix.\n\nTOMÁS ^\n**Seven.**\n\n===\n\n>THE END<",
-    );
   });
 
   test.each<[string, Element[], string, Element[]]>([

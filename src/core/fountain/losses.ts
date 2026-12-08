@@ -17,7 +17,7 @@ import {
 } from "../model.ts";
 import { paginate } from "../paginate.ts";
 import { visibleStyles } from "./inline.ts";
-import { writeFountainKept } from "./write.ts";
+import { printedText, writeFountainKept } from "./write.ts";
 
 export interface FountainExport {
   readonly fountain: string;
@@ -70,7 +70,9 @@ function elementLosses(element: Element, held: Element | undefined): string[] {
 
 /** Lines as they print: a tab as a space, without the whitespace ending them. */
 function shownLines(element: Element): string[] {
-  return element.text.split("\n").map((line) => line.replaceAll("\t", " ").trimEnd());
+  return printedText(element)
+    .split("\n")
+    .map((line) => line.replaceAll("\t", " ").trimEnd());
 }
 
 /** Fountain's title page trims each line of a field and drops its empty lines. */

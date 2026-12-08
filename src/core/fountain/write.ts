@@ -20,6 +20,8 @@
  * speech; empty lines and spaces starting a title page line; and bold and
  * italic crossing inside a word (inline.ts).
  */
+import { ELEMENT_FORMATS } from "../format.ts";
+import { capitals } from "../layout.ts";
 import { type Element, type ElementType, type Script, STYLES, type TitlePage } from "../model.ts";
 import { escapeText, type StyledText, visibleStyles, writeInline } from "./inline.ts";
 import { readFountain } from "./read.ts";
@@ -144,7 +146,7 @@ function writeParagraph(element: Element, first: boolean): Paragraph {
   }
   const last = candidates.at(-1) as string;
   return (
-    choose(candidates, [withoutPageBreak(element)], first, FITS) ?? {
+    choose(candidates, [withoutPageBreak(element)], (text) => readBack(text, first), FITS) ?? {
       text: last,
       kept: readBack(last, first),
     }
@@ -161,10 +163,13 @@ function writeSpeech(speech: readonly Element[], first: boolean): Paragraph {
   // A plain cue needs a line under it; a cue standing alone is forced.
   const more = rest.length > 0;
   const cueRead = (form: string) => readBack(more ? `${form}\nX` : form, first).slice(0, 1);
-  const plain = more ? cueRead(cueLine) : [];
-  let paragraph: Paragraph = fits(plain, [target], "styles")
-    ? { text: cueLine, kept: plain }
-    : { text: `@${cueLine}`, kept: cueRead(`@${cueLine}`) };
+  const forced = `@${cueLine}`;
+  const candidates = more ? [cueLine, forced] : [forced];
+  let paragraph = choose(candidates, [target], cueRead, FITS) ?? {
+    text: forced,
+    kept: cueRead(forced),
+  };
+  const read = (text: string) => readBack(text, first);
 
   for (const element of rest) {
     const sofar = paragraph;
@@ -177,7 +182,7 @@ function writeSpeech(speech: readonly Element[], first: boolean): Paragraph {
     };
     const target = inSpeech(element);
     const expected = [...sofar.kept, target];
-    const best = choose(forms(target), expected, first, FITS);
+    const best = choose(forms(target), expected, read, FITS);
     if (best) {
       paragraph = best;
       continue;
@@ -185,9 +190,9 @@ function writeSpeech(speech: readonly Element[], first: boolean): Paragraph {
     // Failing that, its lines join into one, which a type note keeps apart.
     const joined = forms({ ...target, text: target.text.replaceAll("\n", " ") });
     const noted = joined[1] as string;
-    paragraph = choose(joined, expected, first, ["type"]) ?? {
+    paragraph = choose(joined, expected, read, ["type"]) ?? {
       text: noted,
-      kept: readBack(noted, first),
+      kept: read(noted),
     };
   }
   return paragraph;
@@ -213,7 +218,7 @@ const FITS: readonly Fit[] = ["styles", "text", "type"];
 function choose(
   candidates: readonly string[],
   expected: readonly Element[],
-  first: boolean,
+  read: (text: string) => readonly Element[],
   fitsTried: readonly Fit[],
 ): Paragraph | null {
   const reads = new Map<string, readonly Element[]>();
@@ -221,7 +226,7 @@ function choose(
     for (const text of candidates) {
       let kept = reads.get(text);
       if (!kept) {
-        kept = readBack(text, first);
+        kept = read(text);
         reads.set(text, kept);
       }
       if (fits(kept, expected, fit)) return { text, kept };
@@ -263,10 +268,14 @@ function alike(got: Element, expected: Element, fit: Fit): boolean {
 
 const unstyled = (element: Element) => STYLES.every((style) => !element[style]?.length);
 
+export function printedText({ type, text }: Element): string {
+  return ELEMENT_FORMATS[type].capitals ? capitals(text) : text;
+}
+
 /** An element's lines as `alike` compares them. */
-function shownText({ type, centred, text }: Element): string {
-  const indented = type === "action" && !centred;
-  return text
+function shownText(element: Element): string {
+  const indented = element.type === "action" && !element.centred;
+  return printedText(element)
     .split("\n")
     .map((line) => {
       const spaced = line.replaceAll("\t", " ").trimEnd();
@@ -276,8 +285,8 @@ function shownText({ type, centred, text }: Element): string {
 }
 
 /** An element's lines, styled and escaped, so no line reads as Fountain syntax. */
-export function elementLines(element: Element): string[] {
-  const texts = element.text.split("\n");
+export function elementLines(element: Element, syntaxType = element.type): string[] {
+  const texts = printedText(element).split("\n");
   let start = 0;
   return texts.map((text, k) => {
     const end = start + text.length;
@@ -295,7 +304,7 @@ export function elementLines(element: Element): string[] {
       }
     }
     start = end + 1;
-    return escapeLine(writeInline(styled).trimEnd(), element.type, k === texts.length - 1);
+    return escapeLine(writeInline(styled).trimEnd(), syntaxType, k === texts.length - 1);
   });
 }
 

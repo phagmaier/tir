@@ -165,6 +165,11 @@ const harbour: Script = {
   ],
 };
 
+const withHeading = (script: Script, text: string): Script => ({
+  ...script,
+  elements: [{ type: "sceneHeading", text }, ...script.elements.slice(1)],
+});
+
 describe("what sync asks of the saver", () => {
   it("has unsaved edits from the first change until a save takes them, and counts each", async () => {
     const { side, saver, typed } = editing(harbour);
@@ -426,7 +431,27 @@ describe("a save that fails", () => {
     await pass(SAVE_DELAY_MS);
     const { draft, copy } = side.onDisk();
     expect(draft).toEqual(script());
-    expect(copy).toEqual(draft);
+    expect(copy).toEqual(withHeading(draft, "AINT. HARBOUR OFFICE - NIGHT"));
+    expect(heard.last).toBe("saved");
+  });
+
+  it("updates only the Fountain copy when opening an older draft", async () => {
+    const older = withHeading(harbour, "int. harbour office - night");
+    const file = join(dir, salt.file);
+    const oldCopy = join(dir, copyOf(salt.file));
+    const held = `${draftTexts(older).draft}\n`;
+    writeFileSync(file, held);
+    writeFileSync(
+      oldCopy,
+      "Title: Salt Line\nCredit: Written by\n\nint. harbour office - night\n\nThe gate is locked.\n",
+    );
+    const side = new DiskSide();
+    const heard = new Heard();
+    const reopened = new Saver(side, heard);
+    reopened.show(salt, older.titlePage, scriptState(older.elements).doc, older);
+    await pass(0);
+    expect(side.onDisk()).toEqual({ draft: older, copy: harbour });
+    expect(readFileSync(file, "utf8")).toBe(held);
     expect(heard.last).toBe("saved");
   });
 
@@ -459,7 +484,10 @@ describe("a save that fails", () => {
 
     disk.failCopy = false;
     await pass(RETRY_MS);
-    expect(disk.onDisk()).toEqual({ draft: read.script, copy: read.script });
+    expect(disk.onDisk()).toEqual({
+      draft: read.script,
+      copy: withHeading(read.script, "AINT. HARBOUR OFFICE - NIGHT"),
+    });
     expect(readFileSync(file, "utf8")).toBe(held);
     expect(heard.last).toBe("saved");
   });

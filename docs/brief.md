@@ -41,6 +41,8 @@ Reopen the last project on this machine on its active draft, falling back to the
 
 Import Fountain or FDX as a new project or an additional draft. Report unsupported content or formatting with its location when known. Imports are read-only. Exports use the draft on screen, even if it could not be saved, and never replace a destination. Fountain can lose formatting or structure; explicit Fountain export warns before the Save dialog when it would. Prefer FDX for editable exchange and PDF for submissions.
 
+Fountain writes Scene Headings, Character cues, Transitions and Shots in the capitals Tir prints, including cue extensions. Characters that Tir prints unchanged, such as `ß`, stay unchanged. Tir only adds type markers when needed to read the element back as closely as possible. Export Fountain does not warn about printed case alone. Importing the exported file stores the exported spelling; the original `.tir` draft keeps what was typed.
+
 FDX export enables page-break continuations but not automatic suffixes between separate speeches. Older FDX files that enable automatic suffixes still import, with a layout warning.
 
 Deletion is not undoable in Tir. Distinguish a matching backup, a different version, no backup found and a backup that could not be verified; never imply recoverability in the last three cases. Delete Project removes only what Tir keeps in a project; when the folder also holds anything else, such as a submission PDF or research, refuse and name what to move out.
@@ -67,7 +69,7 @@ Find within the active draft by displayed text, with match case and whole word o
 
 Drag toward the top or bottom of the window, or scroll while holding the trackpad or mouse button, to extend the selection across pages from the original anchor. Release the button or press Escape to stop. Copy includes exactly the selected script text, even on pages no longer visible.
 
-Within Tir, keep element types and supported formats. The external clipboard is plain Fountain, not HTML; pasted text is read as script, never as title-page fields. Inline text behaves like typing. Whole elements retain their types and split the receiving element when inserted inside it. Across element boundaries, Cut, Backspace, Delete and typing over a selection use the same removal rules so surviving text keeps its type.
+Within Tir, keep typed text, element types and supported formats. The external clipboard is plain Fountain, not HTML. Copied text uses printed capitals where applicable, even within part of one element. Pasted external text is read as script, never as title-page fields. Inline text behaves like typing. Whole elements retain their types and split the receiving element when inserted inside it. Across element boundaries, Cut, Backspace, Delete and typing over a selection use the same removal rules so surviving text keeps its type.
 
 ## Look
 
@@ -95,15 +97,11 @@ Pause with a reason for incoming files Tir cannot accept: foreign files, newer f
 
 ## Storage
 
-The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. Settings are per machine, outside the backup.
+The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. Opening an older draft refreshes an out-of-date Fountain copy without rewriting the draft, so the next backup can include the refreshed copy without edits. Settings are per machine, outside the backup.
 
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Fountain export writes printed capitals
-
-When writing Fountain, Tir writes Scene Heading, Character, Transition and Shot text in capitals, as they appear in print, not as typed. Case alone no longer forces a cue with `@` or a transition with `>`, and other apps print the capitals that Tir prints. The `.tir` draft keeps the typed text. Importing such a file stores capitals, which look the same in Tir. A character that Tir prints in lowercase, such as `ß`, keeps its case. The generated Fountain copy and text copied for other apps, including part of one of these elements, follow the same rule. Opening an older draft rewrites its generated copy, so the next backup can include drafts that were not edited. Export Fountain does not report case as a loss.
 
 ### Open an existing backup on this machine
 

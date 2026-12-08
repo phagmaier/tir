@@ -71,7 +71,7 @@ export function clippingToFountain(clipping: Clipping): string {
   const [first] = clipping.elements;
   if (first && isText(clipping)) {
     // As action, the plainest element: the text has no element of its own.
-    return elementLines({ ...first, type: "action" }).join("\n");
+    return elementLines(first, "action").join("\n");
   }
   return writeFountain({ titlePage: NO_TITLE_PAGE, elements: clipping.elements }).replace(
     /\n$/,

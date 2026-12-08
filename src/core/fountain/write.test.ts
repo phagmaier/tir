@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { everyFormat } from "../fixtures/scripts.ts";
+import { ELEMENT_FORMATS } from "../format.ts";
+import { capitals } from "../layout.ts";
 import {
   type Element,
   type ElementType,
@@ -92,14 +94,6 @@ describe("writeFountain forces a type wherever inference would misread", () => {
         { type: "dialogue", text: "Go." },
       ],
       "MAYA\n(quietly)\nGo.",
-    ],
-    [
-      "a mixed-case cue",
-      [
-        { type: "character", text: "Maya" },
-        { type: "dialogue", text: "Go." },
-      ],
-      "@Maya\nGo.",
     ],
     [
       "an authored continuation",
@@ -196,6 +190,39 @@ describe("writeFountain forces a type wherever inference would misread", () => {
   });
 });
 
+describe("Fountain writes the capitals Tir prints", () => {
+  const go: Element = { type: "dialogue", text: "Go." };
+
+  it.each<[Element[], string]>([
+    [[{ type: "character", text: "maya" }, go], "MAYA\nGo."],
+    [[{ type: "character", text: "Maya (V.O.)" }, go], "MAYA (V.O.)\nGo."],
+    [[{ type: "sceneHeading", text: "int. house - day" }], "INT. HOUSE - DAY"],
+    [[{ type: "transition", text: "cut to:" }], "CUT TO:"],
+    [[{ type: "shot", text: "close on lamp" }], ".CLOSE ON LAMP [[tir:shot]]"],
+    [
+      [
+        { type: "character", text: "weiß" },
+        { type: "dialogue", text: "Ja." },
+      ],
+      "@WEIß\nJa.",
+    ],
+    [[{ type: "character", text: "maya" }], "@MAYA"],
+    [[{ type: "character", text: "23" }, go], "@23\nGo."],
+  ])("writes %j without loss", (elements, expected) => {
+    expect(fountainExport({ titlePage: noTitle, elements })).toEqual({
+      fountain: `${expected}\n`,
+      losses: null,
+    });
+  });
+
+  it("does not force a cue just because some emphasis cannot be written", () => {
+    const cue: Element = { type: "character", text: "MAYA", bold: [[0, 2]], italic: [[1, 3]] };
+    const { fountain, losses } = fountainExport({ titlePage: noTitle, elements: [cue, go] });
+    expect(fountain).toBe("**MA**YA\nGo.\n");
+    expect(losses).toContain("bold, italic or underline Fountain cannot mark");
+  });
+});
+
 it("keeps a supplementary character and its first unit's emphasis through UTF-8", () => {
   const text = "A🐟B";
   const fountain = body({ type: "action", text, bold: [[0, 2]], italic: [[3, 4]] });
@@ -277,7 +304,7 @@ describe("model → Fountain → model", () => {
   it("round-trips private-use characters, emphasis and literal note delimiters", () => {
     const script: Script = {
       titlePage: { ...noTitle, title: "\uE000\uE001" },
-      elements: [{ type: "shot", text: "\uE000 \uE001 [[literal]]", bold: [[2, 3]] }],
+      elements: [{ type: "shot", text: "\uE000 \uE001 [[LITERAL]]", bold: [[2, 3]] }],
     };
     expect(readFountain(writeFountain(script))).toEqual({ script, leftOut: [] });
   });
@@ -336,6 +363,9 @@ function random(seed: number): () => number {
   };
 }
 
+const printed = (element: Element) =>
+  ELEMENT_FORMATS[element.type].capitals ? capitals(element.text) : element.text;
+
 /**
  * An element as the page shows it: tabs as the spaces they print as, and
  * the styles of visible characters. Styles on spaces may change, as a
@@ -348,7 +378,7 @@ function visible(element: Element) {
       ? ""
       : STYLES.filter((style) => element[style]?.some(([s, e]) => s <= i && i < e)).join(),
   );
-  return { ...rest, text: element.text.replaceAll("\t", " "), styles };
+  return { ...rest, text: printed(element).replaceAll("\t", " "), styles };
 }
 
 describe("random scripts", () => {
@@ -523,7 +553,7 @@ describe("random scripts", () => {
       expect(
         kept.elements.map((e) => ink(e.text)),
         fountain,
-      ).toEqual(elements.map((e) => ink(e.text)));
+      ).toEqual(elements.map((e) => ink(printed(e))));
       expect([ink(kept.titlePage.title), ink(kept.titlePage.contact)], fountain).toEqual([
         ink(titlePage.title),
         ink(titlePage.contact),

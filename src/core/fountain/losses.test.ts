@@ -11,17 +11,17 @@ describe("fountainExport", () => {
       titlePage: { ...newTitlePage(), title: "Salt Line " },
       elements: [
         { type: "action", text: "Name:\tMaya   \nAge:\t41", bold: [[0, 6]] },
-        { type: "character", text: "MAYA" },
+        { type: "character", text: "weiß (v.o.)", bold: [[6, 9]] },
         { type: "dialogue", text: "Rain falls.", underline: [[0, 5]] },
       ],
     };
     const { fountain, losses } = fountainExport(script);
     expect(losses).toBeNull();
-    expect(readFountain(fountain).script.elements[0]).toEqual({
-      type: "action",
-      text: "Name: Maya\nAge: 41",
-      bold: [[0, 5]],
-    });
+    expect(readFountain(fountain).script.elements).toEqual([
+      { type: "action", text: "Name: Maya\nAge: 41", bold: [[0, 5]] },
+      { type: "character", text: "WEIß (V.O.)", bold: [[6, 9]] },
+      { type: "dialogue", text: "Rain falls.", underline: [[0, 4]] },
+    ]);
   });
 
   it("lists each kind of loss once, where it is first, with how many more", () => {

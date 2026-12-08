@@ -209,23 +209,34 @@ describe("draft actions", () => {
   });
 
   it.each([
-    { format: "Fountain", kind: "exportFountain", extension: "fountain", read: readFountain },
-    { format: "Final Draft", kind: "exportFdx", extension: "fdx", read: readFdx },
+    {
+      format: "Fountain",
+      kind: "exportFountain",
+      extension: "fountain",
+      read: readFountain,
+      heading: "EXT. FLOODED HARBOUR - NIGHT",
+    },
+    {
+      format: "Final Draft",
+      kind: "exportFdx",
+      extension: "fdx",
+      read: readFdx,
+      heading: "ext. flooded harbour - night",
+    },
   ] as const)(
     "exports $format from the draft on screen even if saving fails",
-    async ({ kind, extension, read }) => {
+    async ({ kind, extension, read, heading }) => {
       const { act, asked, edit, exports, fail, files, saver } = desk();
       const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
-      const elements = scene("EXT. FLOODED HARBOUR - NIGHT");
       fail.save = true;
-      edit("EXT. FLOODED HARBOUR - NIGHT");
+      edit("ext. flooded harbour - night");
       saver.editTitlePage(revised);
       await act({ kind });
       const [exported] = exports;
       if (!exported) throw new Error("Expected an export");
       expect(exported.name).toBe(`Salt Line - First Draft.${extension}`);
       expect(read(exported.text)).toEqual({
-        script: { titlePage: revised, elements },
+        script: { titlePage: revised, elements: scene(heading) },
         leftOut: [],
       });
       expect(contents(files, FIRST)).toEqual({ ok: true, script: original });
