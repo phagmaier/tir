@@ -4,19 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T011
-- Last done: T010 (`ba75308ed7`)
+- Next: M2-review
+- Last done: T011 (`8826894bff`)
 - Last review: `c7195a9f2a`
-- Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report. M2-review should revisit the [editor-checking F6 workaround](architecture.md#desktop-ui-checks).
+- Notes for the next session: M2-review should revisit the [editor-checking F6 workaround](architecture.md#desktop-ui-checks). Use [isolated native trials](architecture.md#isolated-native-trial) for editor checks.
 
 ## M2 — Writing behaviour
-
-- [ ] T011 — Force cues in scripts without capitals
-  - Spec: [Fountain cues](findings.md#character-cues-and-other-readers), based on the Fountain syntax's advice that `@` helps with non-Roman names
-  - Files: `isCue` in `src/core/fountain/syntax.ts`; `src/core/fountain/read.test.ts`, `src/core/fountain/write.test.ts`
-  - Problem: `isCue` accepts any name with a letter and no lowercase letter, so names in scripts without capitals, such as Hebrew, count as capitals. Tir writes `מאיה\nGo.` without `@`, which screenplain and jouvence read as action. It also imports two lines of Hebrew action as a cue and dialogue.
-  - Change: A plain cue's name needs an uppercase or titlecase letter (`\p{Lu}` or `\p{Lt}`); the writer's readback then forces other names with `@`. Fountain-js would then read such an unforced line as a cue where Tir reads action.
-  - Done when: `מאיה` over `Go.` writes `@מאיה\nGo.`; `שלום עולם\nעוד שורה` imports as one action; `R2D2`, `TOMÁS` and `HANS (on the radio)` still write and read as plain cues.
 
 - [ ] M2-review — Review writing behaviour
   - Range: Last review..HEAD
