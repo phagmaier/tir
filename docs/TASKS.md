@@ -4,16 +4,10 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: M2-review
-- Last done: T011 (`8826894bff`)
-- Last review: `c7195a9f2a`
-- Notes for the next session: M2-review should revisit the [editor-checking F6 workaround](architecture.md#desktop-ui-checks). Use [isolated native trials](architecture.md#isolated-native-trial) for editor checks.
-
-## M2 — Writing behaviour
-
-- [ ] M2-review — Review writing behaviour
-  - Range: Last review..HEAD
-  - Check agreement between the editor and exports, caret-driven updates and selection boundaries.
+- Next: T008
+- Last done: M2-review (`deef5ea5fd`)
+- Last review: `deef5ea5fd`
+- Notes for the next session: Use the [isolated native backup trial](architecture.md#isolated-native-trial) for T008. Do not use the writer's library or GitHub backup.
 
 ## M3 — Backup setup on another machine
 
@@ -34,10 +28,20 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Unscheduled — Fountain interoperability
 
-- [ ] T012 — Decide how to export cues named like transitions
-  - Evidence: [Fountain cues](findings.md#character-cues-and-other-readers). `cut to:` as a Character cue now writes `CUT TO:` over dialogue; Tir and screenplain read a cue, but fountain-js reads action.
-  - Done when: Decide whether to force transition-like cues for interoperability or retain the literal Fountain rule. Verify the decision in Tir, fountain-js and screenplain; a standalone Transition `CUT TO:` must still export plainly.
+- [ ] T012 — Decide which ambiguous Fountain elements to force
+  - Evidence: [Fountain cues](findings.md#character-cues-and-other-readers). Readers disagree on transition-like cues, multiline Action whose first line has no cased letters, and a title-field-shaped cue at the start of a script with no title page.
+  - Done when: Settle the export-marker policy and verify the three examples in Tir, fountain-js and screenplain. A standalone Transition `CUT TO:` must still export plainly, and Tir's import rule for unmarked text without capitals must not change.
 
 - [ ] T013 — Decide how plain-text clipboard round trips handle fragments
   - Evidence: [Clipboard fragments](findings.md#clipboard-fragments-and-other-apps). Copied `CUT TO:` becomes a whole Transition on paste when another app has discarded Tir's clipboard format.
   - Done when: Settle whether plain Fountain fragments should carry disambiguating syntax visible to other apps or be inferred as script on return. Verify a partial Transition copied through another app, an intentional external Fountain Transition, and a direct paste within Tir.
+
+## Unscheduled — Scene focus
+
+- [ ] T014 — Keep scene clipboard operations consistent with the selection
+  - Evidence: In a focused heading-only scene, manually selecting the whole heading text and cutting it removes the heading and its forced page break. In a focused scene ending in a blank Action, Select All, Copy and Paste duplicates the blank and its break.
+  - Done when: Cutting or deleting a manual text selection preserves the heading and break; Select All still copies a complete heading-only scene. Pasting a copied complete scene back over Select All does not duplicate its trailing blank or break. Adjacent scenes stay unchanged.
+
+- [ ] T015 — Reveal the caret after a focused scene reflows
+  - Review finding: The editor can reveal the selection before updating paragraph positions in a focused scene. Try a forced break before a 25-line Action, followed by a one-line Action and a 27-line General element. Select forward from the first Action into General and remove the forced break with Ctrl+Enter.
+  - Done when: In a short isolated WebKitGTK window, the caret remains visible after that reflow, and the status bar and visible page agree with its new position.
