@@ -5,7 +5,7 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 ## Status
 
 - Next: The writer picks from Unscheduled.
-- Last done: T019 preserves unverified files when cleaning up abandoned backup downloads (`bb9e41a05e`)
+- Last done: T022 covers quitting during the backup fetch, after discovery (`c260f6ee60`)
 - Last review: `c7aa571bce`
 
 ## Unscheduled — Backup
@@ -17,11 +17,6 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 - [ ] T021 — Prove the published clone stays locked through close
   - Spec: [Backup architecture](architecture.md#backup) · Files: `src-tauri/src/backup.rs`, `src-tauri/src/instance.rs`.
   - Done when: After opening a backup from an isolated local bare repository, a second Tir claim with a different settings directory receives `LibraryOpen` for the published clone, both after handover and while close waits for the backup worker. The claim succeeds after shutdown releases the lock. Use a test barrier, not sleeps, to hold close in progress.
-
-- [ ] T022 — Cover quitting during the backup fetch
-  - Spec: [Backup architecture](architecture.md#backup) · Files: `src-tauri/src/backup.rs`, `src-tauri/src/git.rs`.
-  - Review finding: The interrupted-download test stops at the first `uploadpack`, during repository discovery. It does not reach the fetch that writes into the checkout.
-  - Done when: A test using an isolated local bare repository lets discovery finish and quits Tir while the fetch is blocked. The staging folder survives the next cleanup while the fetch helper holds the lock, then a later cleanup removes it after the helper exits. Keep coverage for an interruption at confirmation.
 
 ## Unscheduled — Scene focus
 
