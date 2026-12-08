@@ -35,6 +35,7 @@ import type { Tally } from "../core/suggestions.ts";
 import { tallyOf } from "./autocomplete.ts";
 import { schema } from "./editor-model.ts";
 import { changedRange, ROW_PX } from "./projection.ts";
+import { sceneRange } from "./scene-focus.ts";
 import type { Checker } from "./spell-checker.ts";
 import { scriptFloor } from "./status-bar.ts";
 import { ownStep } from "./undo.ts";
@@ -266,9 +267,12 @@ export function drawSquiggles(
  * selection; from the last, the first. Null when there is none.
  */
 export function nextMisspelling(state: EditorState, held: Place | null): Place | null {
-  if (held) return held;
+  const scope = sceneRange(state);
+  if (held && (!scope || (held.from > scope.from && held.to < scope.to))) return held;
   const { selection } = state;
-  const squiggles = [...squigglesOf(state)].sort((a, b) => a.from - b.from);
+  const squiggles = (key.getState(state)?.squiggles.find(scope?.from, scope?.to) ?? []).sort(
+    (a, b) => a.from - b.from,
+  );
   return (
     squiggles.find((squiggle) =>
       selection.empty ? squiggle.to >= selection.from : squiggle.from >= selection.to,

@@ -81,6 +81,8 @@ export function formattingCheck(
       let waiting = 0;
       let all: readonly Finding[] = [];
       let shown: readonly Finding[] = [];
+      let focused = projection.focusedScene?.element;
+      let firstPage = projection.firstPage;
       // The element the writer last typed in while the caret stays there: empty, it
       // is the place being written, as after Enter, and no stray line yet. The scene
       // holding the caret may have nothing under its heading yet.
@@ -130,7 +132,8 @@ export function formattingCheck(
           const mark = document.createElement("span");
           mark.className = "finding-mark";
           mark.classList.toggle("right", projection.block(index)?.column === "right");
-          mark.style.top = `${(first.page - 1) * PITCH_PX + PAGE.topMarginIn * 96 + first.row * ROW_PX}px`;
+          const top = PAGE.topMarginIn * 96 + first.row * ROW_PX;
+          mark.style.top = `${(first.page - firstPage) * PITCH_PX + top}px`;
           mark.tabIndex = 0;
           mark.setAttribute("role", "img");
           mark.setAttribute("aria-label", messages.join(" "));
@@ -149,11 +152,15 @@ export function formattingCheck(
         clearTimeout(waiting);
         waiting = 0;
         all = checkFormatting(fromDocument(view.state.doc));
-        draw(whileWriting(all, writing));
+        show(true);
       };
-      const show = () => {
-        const findings = whileWriting(all, writing);
+      const show = (redraw = false) => {
+        let findings = whileWriting(all, writing);
+        if (projection.focusedScene) {
+          findings = findings.filter((finding) => projection.visibleBlock(finding.index));
+        }
         if (
+          redraw ||
           findings.length !== shown.length ||
           findings.some((finding, i) => finding !== shown[i])
         ) {
@@ -201,6 +208,11 @@ export function formattingCheck(
       return {
         update(next, previous) {
           const { state } = next;
+          const scene = projection.focusedScene?.element;
+          const page = projection.firstPage;
+          const displayChanged = scene !== focused || page !== firstPage;
+          focused = scene;
+          firstPage = page;
           if (state.doc !== previous.doc) {
             clearTimeout(waiting);
             current?.classList.remove("at-caret");
@@ -214,11 +226,12 @@ export function formattingCheck(
           } else {
             const element = caretElement(state) === writing.element ? writing.element : -1;
             const sceneHeading = sceneHeadingAt(projection, state);
-            if (element !== writing.element || sceneHeading !== writing.sceneHeading) {
-              writing = { element, sceneHeading };
-              if (!waiting) show();
-            }
+            const writingChanged =
+              element !== writing.element || sceneHeading !== writing.sceneHeading;
+            if (writingChanged) writing = { element, sceneHeading };
+            if (!waiting && (writingChanged || displayChanged)) show(displayChanged);
           }
+          if (waiting && displayChanged) draw([]);
           if (!waiting && !state.selection.eq(previous.selection)) indicateCaret();
         },
         destroy() {

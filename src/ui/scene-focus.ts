@@ -1,0 +1,129 @@
+import { isHistoryTransaction } from "prosemirror-history";
+import { keydownHandler } from "prosemirror-keymap";
+import type { Node } from "prosemirror-model";
+import {
+  type Command,
+  type EditorState,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type Transaction,
+} from "prosemirror-state";
+
+export interface SceneRange {
+  readonly from: number;
+  readonly to: number;
+}
+
+const key = new PluginKey<SceneRange | null>("sceneFocus");
+
+export function sceneRange(state: EditorState): SceneRange | null {
+  return key.getState(state) ?? null;
+}
+
+function clampText(pos: number, { from, to }: SceneRange): number {
+  return Math.max(from + 1, Math.min(to - 1, pos));
+}
+
+function sceneAt(doc: Node, head: number, min = 0): SceneRange | null {
+  const $head = doc.resolve(head);
+  let index = $head.index(0);
+  let from = $head.depth ? $head.before(1) : head;
+  if (index === doc.childCount) from -= doc.child(--index).nodeSize;
+  while (from >= min && doc.child(index).attrs.type !== "sceneHeading") {
+    if (index === 0) return null;
+    from -= doc.child(--index).nodeSize;
+  }
+  if (from < min) return null;
+  let to = from + doc.child(index).nodeSize;
+  for (index++; index < doc.childCount && doc.child(index).attrs.type !== "sceneHeading"; index++) {
+    to += doc.child(index).nodeSize;
+  }
+  return { from, to };
+}
+
+function mappedScene(tr: Transaction, range: SceneRange): SceneRange | null {
+  const from = tr.mapping.map(range.from, -1);
+  const to = tr.mapping.map(range.to, 1);
+  if (from >= to) return null;
+  const head = clampText(tr.selection.head, { from, to });
+  return sceneAt(tr.doc, head, from);
+}
+
+function changesOutside(tr: Transaction, range: SceneRange, history = false): boolean {
+  let { from, to } = range;
+  for (const [i, map] of tr.mapping.maps.entries()) {
+    let outside = false;
+    let mapped = false;
+    map.forEach((start, end, newStart, newEnd) => {
+      mapped = true;
+      outside ||= start < from || end > to;
+      if (outside || start !== end || newStart === newEnd) return;
+      if (start === from) {
+        const after = tr.docs[i + 1] ?? tr.doc;
+        outside = history || after.nodeAt(newStart)?.attrs.type !== "sceneHeading";
+      } else if (history && start === to) {
+        const after = tr.docs[i + 1] ?? tr.doc;
+        after.nodesBetween(newStart, newEnd, (node) => {
+          outside ||= node.attrs.type === "sceneHeading";
+          return false;
+        });
+      }
+    });
+    if (outside) return true;
+    if (!mapped) {
+      const before = (tr.docs[i] as Node).content;
+      const after = (tr.docs[i + 1] ?? tr.doc).content;
+      const start = before.findDiffStart(after);
+      if (start !== null && (start < from || (before.findDiffEnd(after)?.a ?? start) > to)) {
+        return true;
+      }
+    }
+    from = map.map(from, -1);
+    to = map.map(to, 1);
+  }
+  return false;
+}
+
+export const toggleSceneFocus: Command = (state, dispatch) => {
+  const active = sceneRange(state);
+  const next = active ? null : sceneAt(state.doc, state.selection.head);
+  if (!active && !next) return false;
+  dispatch?.(state.tr.setMeta(key, next));
+  return true;
+};
+
+const selectScene: Command = (state, dispatch) => {
+  const range = sceneRange(state);
+  if (!range) return false;
+  dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, range.from + 1, range.to - 1)));
+  return true;
+};
+
+export const sceneFocus = new Plugin<SceneRange | null>({
+  key,
+  state: {
+    init: () => null,
+    apply(tr, range) {
+      const next = tr.getMeta(key) as SceneRange | null | undefined;
+      if (next !== undefined) return next;
+      if (!range || !tr.docChanged) return range;
+      if (isHistoryTransaction(tr) && changesOutside(tr, range, true)) return null;
+      return mappedScene(tr, range);
+    },
+  },
+  filterTransaction(tr, state) {
+    const range = sceneRange(state);
+    return !range || !tr.docChanged || isHistoryTransaction(tr) || !changesOutside(tr, range);
+  },
+  appendTransaction(_transactions, _before, state) {
+    const range = sceneRange(state);
+    if (!range) return null;
+    const { selection } = state;
+    const anchor = clampText(selection.anchor, range);
+    const head = clampText(selection.head, range);
+    if (anchor === selection.anchor && head === selection.head) return null;
+    return state.tr.setSelection(TextSelection.create(state.doc, anchor, head));
+  },
+  props: { handleKeyDown: keydownHandler({ "Mod-a": selectScene }) },
+});

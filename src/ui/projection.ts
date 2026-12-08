@@ -22,7 +22,7 @@ import { type Column, ELEMENT_FORMATS, LINES_PER_INCH, PAGE } from "../core/form
 import { keepsCase, LayoutCache } from "../core/layout.ts";
 import type { ElementType } from "../core/model.ts";
 import { type Page, pageLabel, paginate } from "../core/paginate.ts";
-import { ScriptMap } from "../core/script-map.ts";
+import { type Scene, ScriptMap } from "../core/script-map.ts";
 import { fromDocument } from "./editor-model.ts";
 
 export const ROW_PX = 96 / LINES_PER_INCH;
@@ -88,6 +88,17 @@ export class Projection {
   sheets: Sheet[] = [];
   /** The scenes, and where each page starts. */
   map!: ScriptMap;
+  private scope:
+    | {
+        readonly scene: Scene;
+        readonly end: number;
+        readonly lastPage: number;
+        readonly heading: Block;
+        readonly sheets: readonly Sheet[];
+      }
+    | undefined;
+  /** Original element indices corresponding to each sheet's generated text. */
+  private readonly printedElements: number[][] = [];
   private placements!: Placement[];
   private positions!: number[];
   private readonly layouts = new LayoutCache();
@@ -146,6 +157,63 @@ export class Projection {
 
   block(index: number): Block | undefined {
     return this.placements[index]?.block;
+  }
+
+  /** Restrict the display to the scene heading at `first` after laying out the latest full draft. */
+  setScene(first?: number): void {
+    if (first === undefined) {
+      this.scope = undefined;
+      return;
+    }
+    const index = this.map.sceneAt(first);
+    const scene = this.map.scenes[index] as Scene;
+    const end = this.map.scenes[index + 1]?.element ?? this.doc.childCount;
+    const lastPage = this.map.pageAt(end - 1, this.doc.child(end - 1).content.size);
+    const sheets = this.sheets.slice(scene.page - 1, lastPage);
+    const contains = (element: number) => first <= element && element < end;
+    for (let i = 0; i < sheets.length; i++) {
+      const elements = this.printedElements[scene.page - 1 + i];
+      if (!elements || elements.every(contains)) continue;
+      const sheet = sheets[i] as Sheet;
+      sheets[i] = {
+        label: sheet.label,
+        printed: sheet.printed.filter((_, j) => contains(elements[j] as number)),
+      };
+    }
+    this.scope = {
+      scene,
+      end,
+      lastPage,
+      heading: { ...(this.block(first) as Block), gap: PAGE.topMarginIn * 96 + scene.row * ROW_PX },
+      sheets,
+    };
+  }
+
+  get focusedScene(): Scene | undefined {
+    return this.scope?.scene;
+  }
+
+  get firstPage(): number {
+    return this.scope?.scene.page ?? 1;
+  }
+
+  get lastPage(): number {
+    return this.scope?.lastPage ?? this.map.pageCount;
+  }
+
+  get displayHeight(): number {
+    return this.scope ? this.scope.sheets.length * PITCH_PX - GUTTER_PX : this.height;
+  }
+
+  get displaySheets(): readonly Sheet[] {
+    return this.scope?.sheets ?? this.sheets;
+  }
+
+  visibleBlock(index: number): Block | undefined {
+    const { scope } = this;
+    if (!scope) return this.block(index);
+    if (index < scope.scene.element || index >= scope.end) return undefined;
+    return index === scope.scene.element ? scope.heading : this.block(index);
   }
 
   /** The index of the element starting at `pos`. */
@@ -219,7 +287,8 @@ export class Projection {
     const elements = fromDocument(doc);
     const pages = paginate(elements, { layouts: this.layouts });
     this.height = Math.max(1, pages.length) * PITCH_PX - GUTTER_PX;
-    this.sheets = pages.map(sheetOf);
+    this.printedElements.length = 0;
+    this.sheets = pages.map((page) => sheetOf(page, this.printedElements));
     this.map = new ScriptMap(elements, pages);
     return place(pages, doc.childCount);
   }
@@ -282,10 +351,13 @@ function place(pages: readonly Page[], count: number): Placement[] {
   });
 }
 
-function sheetOf(page: Page): Sheet {
+function sheetOf(page: Page, printedElements: number[][]): Sheet {
   const printed: Printed[] = [];
   for (const line of page.lines) {
     if (line.kind === "element") continue;
+    const index = page.number - 1;
+    printedElements[index] ??= [];
+    printedElements[index].push(line.element);
     const top = PAGE.topMarginIn * 96 + line.row * ROW_PX;
     printed.push({ text: line.text, top, x: line.x });
   }

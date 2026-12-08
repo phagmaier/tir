@@ -21,6 +21,7 @@ import { typeAcross } from "./clipboard.ts";
 import { screenplayKeys } from "./commands.ts";
 import { fromDocument, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
+import { sceneFocus } from "./scene-focus.ts";
 import { spelling } from "./spelling.ts";
 import { undoHistory, undoKeys } from "./undo.ts";
 
@@ -64,7 +65,7 @@ export function stateOf(elements: readonly Element[]): EditorState {
   return EditorState.create({
     doc,
     selection: TextSelection.create(doc, anchor, head),
-    plugins: [...undoHistory, autocomplete, spelling, find],
+    plugins: [...undoHistory, sceneFocus, autocomplete, spelling, find],
   });
 }
 
@@ -106,6 +107,7 @@ export function run(state: EditorState, command: Command): EditorState {
 
 /** The editor's plugins that take keys, in its order. */
 const keyPlugins: readonly Plugin[] = [
+  sceneFocus,
   autocomplete,
   spelling,
   keymap(screenplayKeys),

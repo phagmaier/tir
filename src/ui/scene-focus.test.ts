@@ -1,0 +1,166 @@
+import { TextSelection } from "prosemirror-state";
+import { describe, expect, it } from "vitest";
+import { clippingOf, cut, paste } from "./clipboard.ts";
+import {
+  action,
+  apply,
+  cue,
+  dialogue,
+  heading,
+  press,
+  run,
+  show,
+  stateOf,
+} from "./editor-harness.ts";
+import { findNext, findStatus, replaceAll, setFindQuery } from "./find.ts";
+import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
+
+describe("scene focus", () => {
+  it("limits Find and Replace All, restoring full-draft results when leaving", () => {
+    let state = stateOf([
+      heading("INT. HALL - DAY"),
+      action("Lamp."),
+      heading("INT. OFFICE - DAY"),
+      action("|Lamp, lamp."),
+      heading("EXT. STREET - DAY"),
+      action("Lamp."),
+    ]);
+    state = run(state, setFindQuery({ text: "lamp", matchCase: false, wholeWord: true }));
+    state = run(state, toggleSceneFocus);
+    expect(findStatus(state)?.count).toBe(2);
+    state = run(run(state, findNext), findNext);
+    expect(state.selection.$head.index(0)).toBe(3);
+    state = run(state, replaceAll("Light"));
+    expect(show(state).filter((el) => el.type === "action")).toEqual([
+      action("Lamp."),
+      action("{Light}, Light."),
+      action("Lamp."),
+    ]);
+    expect(findStatus(run(state, toggleSceneFocus))?.count).toBe(2);
+  });
+
+  it("keeps Select All and a backwards extension inside the scene", () => {
+    let state = run(
+      stateOf([heading("Before"), heading("Current"), action("Ke|ep it."), heading("After")]),
+      toggleSceneFocus,
+    );
+    expect(clippingOf(press(state, "Ctrl-a").state)?.elements).toEqual([
+      heading("Current"),
+      action("Keep it."),
+    ]);
+    state = apply(
+      state,
+      state.tr.setSelection(TextSelection.create(state.doc, state.selection.head, 1)),
+    );
+    expect(show(state)).toEqual([
+      heading("Before"),
+      heading("{Current"),
+      action("Ke}ep it."),
+      heading("After"),
+    ]);
+  });
+
+  it("retargets to a new heading and exits before undoing or redoing hidden changes", () => {
+    let state = stateOf([
+      heading("Before"),
+      action("{Word}"),
+      heading("Current"),
+      action("Next"),
+      action("Keep it."),
+      heading("After"),
+    ]);
+    state = press(state, "Ctrl-b").state;
+    const pos = [0, 1, 2].reduce((at, i) => at + state.doc.child(i).nodeSize, 1);
+    const focusMiddle = () => {
+      state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, pos)));
+      state = run(state, toggleSceneFocus);
+    };
+    focusMiddle();
+    state = press(state, "Ctrl-z").state;
+    expect(sceneRange(state)).toBeNull();
+    expect(show(state)[1]).toEqual(action("{Word}"));
+    focusMiddle();
+    state = press(state, "Ctrl-Shift-z").state;
+    expect(sceneRange(state)).toBeNull();
+    expect(state.doc.child(1).firstChild?.marks[0]?.type.name).toBe("bold");
+    focusMiddle();
+    state = press(state, "Ctrl-1").state;
+    expect(clippingOf(press(state, "Ctrl-a").state)?.elements).toEqual([
+      heading("Next"),
+      action("Keep it."),
+    ]);
+  });
+
+  it("does not enter before the first heading or let a boundary edit join hidden text", () => {
+    const before = stateOf([action("|Preface"), heading("Current")]);
+    expect(toggleSceneFocus(before)).toBe(false);
+    let state = run(
+      stateOf([heading("Before"), action("Earlier"), heading("|Current"), heading("After")]),
+      toggleSceneFocus,
+    );
+    const boundary = state.selection.head;
+    state = apply(state, state.tr.delete(boundary - 2, boundary));
+    expect(show(state)).toEqual([
+      heading("Before"),
+      action("Earlier"),
+      heading("|Current"),
+      heading("After"),
+    ]);
+  });
+
+  it("undoes a cut that restores the following scene outside the focused one", () => {
+    let state = run(
+      stateOf([heading("Keep"), action("Stay."), heading("{Return"), action("Speak.}")]),
+      cut,
+    );
+    state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, 1)));
+    state = run(state, toggleSceneFocus);
+    state = press(state, "Ctrl-z").state;
+    expect(sceneRange(state)).toBeNull();
+    expect(show(state)).toEqual([
+      heading("Keep"),
+      action("Stay."),
+      heading("{Return"),
+      action("Speak.}"),
+    ]);
+  });
+
+  it("does not paste a speech into the preceding scene from the focused heading", () => {
+    const scene = [heading("Before"), action("Wait"), heading("|Current"), action("Stay")];
+    const state = run(stateOf(scene), toggleSceneFocus);
+    const pasted = run(
+      state,
+      paste({ elements: [cue("ELLIS"), dialogue("Go.")], openStart: false, openEnd: false }),
+    );
+    expect(show(pasted)).toEqual(scene);
+    expect(sceneRange(pasted)).not.toBeNull();
+  });
+
+  it("starts writing in the new blank heading when Enter is at the focused heading's start", () => {
+    let state = run(
+      stateOf([heading("Before"), heading("|Current"), action("Stay")]),
+      toggleSceneFocus,
+    );
+    state = press(state, "Enter").state;
+    expect(show(state)).toEqual([
+      heading("Before"),
+      heading("|"),
+      heading("Current"),
+      action("Stay"),
+    ]);
+    expect(sceneRange(state)).toEqual({ from: 8, to: 10 });
+  });
+
+  it("copies a selected one-heading scene as a whole element", () => {
+    const current = heading("INT. OFFICE - DAY", { pageBreakBefore: true });
+    const state = run(
+      stateOf([heading("Before"), { ...current, text: `|${current.text}` }, heading("After")]),
+      toggleSceneFocus,
+    );
+    expect(clippingOf(press(state, "Ctrl-a").state)).toEqual({
+      elements: [current],
+      openStart: false,
+      openEnd: false,
+    });
+  });
+});

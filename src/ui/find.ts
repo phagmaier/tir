@@ -26,6 +26,7 @@ import { capitals } from "../core/layout.ts";
 import type { ElementType, Span } from "../core/model.ts";
 import { schema } from "./editor-model.ts";
 import { changedElements, MANY_STEPS } from "./projection.ts";
+import { type SceneRange, sceneRange } from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
 interface Match {
@@ -68,12 +69,15 @@ export const find = new Plugin<Found | null>({
   key,
   state: {
     init: () => null,
-    apply(tr, found, _before, state) {
+    apply(tr, found, before, state) {
       const meta = tr.getMeta(key) as Meta | undefined;
+      const scope = sceneRange(state);
       let next = found;
       if (meta?.query !== undefined) {
         const find = meta.query && finder(meta.query);
-        next = find ? search(state.doc, find) : null;
+        next = find ? search(state.doc, find, scope) : null;
+      } else if (found && (scope !== sceneRange(before) || (scope && tr.docChanged))) {
+        next = search(state.doc, found.find, scope, found.spans);
       } else if (found && tr.docChanged) {
         next = patch(found, tr);
       }
@@ -167,9 +171,10 @@ export function selectedText({ doc, selection }: EditorState): string | null {
  * Finds `query`, or stops finding when it is null, selecting the first
  * match at or after the selection's start.
  */
-export function setFindQuery(query: FindQuery | null): Command {
+export function setFindQuery(query: FindQuery | null, selectMatch = true): Command {
   return (state, dispatch) => {
-    dispatch?.(state.tr.setMeta(key, { query, select: state.selection.from } satisfies Meta));
+    const meta: Meta = selectMatch ? { query, select: state.selection.from } : { query };
+    dispatch?.(state.tr.setMeta(key, meta));
     return true;
   };
 }
@@ -314,12 +319,18 @@ function selectMatch(state: EditorState, { from, to }: Match): Transaction {
 }
 
 /** `find`'s matches throughout `doc`, highlighted. */
-function search(doc: Node, find: Finder, spans = new WeakMap<Node, readonly Span[]>()): Found {
+function search(
+  doc: Node,
+  find: Finder,
+  scope: SceneRange | null,
+  spans = new WeakMap<Node, readonly Span[]>(),
+): Found {
   const matches: Match[] = [];
-  doc.forEach((node, pos) => {
+  doc.nodesBetween(scope?.from ?? 0, scope?.to ?? doc.content.size, (node, pos) => {
     for (const [start, end] of spansOf(find, spans, node)) {
       matches.push({ from: pos + 1 + start, to: pos + 1 + end });
     }
+    return false;
   });
   const hits = paintsRanges
     ? null
@@ -336,7 +347,7 @@ function search(doc: Node, find: Finder, spans = new WeakMap<Node, readonly Span
  */
 function patch(found: Found, tr: Transaction): Found {
   const { doc } = tr;
-  if (!found.hits) return search(doc, found.find, found.spans);
+  if (!found.hits) return search(doc, found.find, null, found.spans);
   const positions: number[] = [];
   doc.forEach((_node, pos) => {
     positions.push(pos);

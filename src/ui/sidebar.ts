@@ -46,6 +46,7 @@ export function sceneSidebar(
   const rows: Row[] = [];
   let shown: readonly Scene[] = [];
   let current = -1;
+  let focused: number | undefined;
 
   const showList = (scenes: readonly Scene[]) => {
     if (scenes === shown) return;
@@ -57,6 +58,9 @@ export function sceneSidebar(
       // than an element's text, keeps its node.
       const was = shown[i];
       const row = rows[i] ?? addRow(list, rows);
+      if (focused !== undefined && was?.element !== scene.element) {
+        row.button.disabled = scene.element !== focused;
+      }
       if (was?.heading !== scene.heading) {
         row.heading.data = scene.heading;
         row.button.title = scene.heading;
@@ -68,6 +72,16 @@ export function sceneSidebar(
       }
     });
     shown = scenes;
+  };
+
+  const showScope = () => {
+    const next = projection.focusedScene?.element;
+    if (next === focused) return;
+    focused = next;
+    shown.forEach((scene, i) => {
+      const row = rows[i] as Row;
+      row.button.disabled = next !== undefined && scene.element !== next;
+    });
   };
 
   // Keep the current scene in view in the list, which scrolls on its own.
@@ -105,12 +119,20 @@ export function sceneSidebar(
   });
   list.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("button") : null;
-    // The scene as it is now, should the list still show the edit before.
-    const scene = projection.map.scenes[rows.findIndex((row) => row.button === button)];
-    if (scene && editor) {
-      showScript();
-      jumpTo(editor, projection, scene, zoom());
-    }
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    const index = rows.findIndex((row) => row.button === button);
+    // The list still shows the prior draft layout until its deferred redraw.
+    const scene = projection.map.scenes[index];
+    const scope = projection.focusedScene;
+    const row = shown[index];
+    if (!scene || !editor) return;
+    if (
+      scope &&
+      (scene !== scope || row?.element !== scene.element || row.heading !== scene.heading)
+    )
+      return;
+    showScript();
+    jumpTo(editor, projection, scene, zoom());
   });
 
   return new Plugin({
@@ -119,12 +141,14 @@ export function sceneSidebar(
       let waiting = false;
       const show = () => {
         waiting = false;
+        showScope();
         showList(projection.map.scenes);
         showCurrent(projection.sceneAt(view.state.selection.head));
       };
       show();
       return {
         update: () => {
+          showScope();
           if (waiting) return;
           if (projection.map.scenes === shown) {
             showCurrent(projection.sceneAt(view.state.selection.head));

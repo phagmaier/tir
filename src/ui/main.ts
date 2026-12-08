@@ -12,7 +12,7 @@ import {
 } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { atLaunch, type Combined, type Described, lastProjectAfterSync } from "./combining.ts";
-import { Desk } from "./desk.ts";
+import { Desk, sceneFocusControl } from "./desk.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import { changeDraft, type DraftAction } from "./drafts.ts";
 import { mountEditor } from "./editor.ts";
@@ -206,6 +206,10 @@ const editor = mountEditor(byId("pages"), (opening?.script ?? emptyScript()).ele
     historyToolbar(byId("history")),
     elementToolbar(byId("elements"), toggleShortcuts),
     formatToolbar(byId("formats"), toggleShortcuts),
+    sceneFocusControl(byId("bar-right"), projection, () => {
+      titlePage.close();
+      find.flushQuery();
+    }),
     sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
     pagePosition(byId("status-right"), projection, zoom, () => titlePage.close()),
     formattingCheck(

@@ -14,6 +14,7 @@ import { NEXT_ON_RETURN, NEXT_ON_TAB, NEXT_ON_TAB_AFTER_TEXT } from "../core/for
 import type { ElementType } from "../core/model.ts";
 import { deleteAcross } from "./clipboard.ts";
 import { schema } from "./editor-model.ts";
+import { sceneRange } from "./scene-focus.ts";
 import { asOwnStep, newStep, ownStep } from "./undo.ts";
 
 const typeOf = (node: Node) => node.attrs.type as ElementType;
@@ -132,6 +133,8 @@ const enter: Command = (state, dispatch) => {
   const type = typeOf(node);
   if (endsText(node, $from.parentOffset)) {
     startElement(tr, $from.after(), blank(NEXT_ON_RETURN[type]));
+  } else if ($from.parentOffset === 0 && type === "sceneHeading" && sceneRange(state)) {
+    startElement(tr, $from.before(), blank(type));
   } else if ($from.parentOffset === 0) {
     // A split at the start, so the step ends at the caret and typing
     // straight after joins it (`undo.ts`). The empty first part is a new

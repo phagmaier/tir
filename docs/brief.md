@@ -49,6 +49,10 @@ Deletion is not undoable in Tir. Distinguish a matching backup, a different vers
 
 Each Scene Heading, including an empty one, contributes a scene. Scene numbers here are navigation only, not production numbers. The sidebar shows the starting page and follows the caret's scene. Collapse it entirely, not to a rail.
 
+**Scene focus** in the top bar shows only the scene at the caret, with its line breaks, pages and page numbers from the full draft. It is unavailable before the first heading. It is independent of regular focus mode, which only hides the bars.
+
+Create a Scene Heading while focused to continue writing in that new scene. To navigate to an existing different scene, leave scene focus first. Leaving keeps the current writing position; switching drafts clears the mode. Select All, Find and Replace, and navigation stay in the focused scene. Undo and Redo still use the draft's history and leave scene focus if the step changes hidden text. Saving, backup and export still use the full draft.
+
 ## Page position
 
 The status bar follows the caret when editing or moving it, and the viewport when scrolling. A highlight-only update must not jump back to the caret. Go to page edits the page number in place and moves both the caret and viewport. Zoom must not change breaks; scroll sideways only when the page does not fit.
@@ -96,14 +100,6 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 ## Agreed maintenance changes
 
 These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
-
-### Single-scene focus
-
-From the writing view, focus the scene at the caret. Hide all other scenes rather than dimming them. Keep the focused scene's line breaks, page breaks and page numbers from the full draft. This is independent of regular focus mode, which only hides the bars.
-
-Leave scene focus to navigate to an existing different scene. If you create a new Scene Heading while focused, the new scene becomes the focus so you can keep writing. Leave scene focus at the current writing position, not where you entered. The mode is not carried into another draft. If no scene contains the caret, there is nothing to focus.
-
-Select All and Find/Replace operate only within the focused scene; a selection or navigation command must not put the caret in hidden text. Undo and Redo still use the draft's history; if a step needs to change hidden text, leave scene focus rather than edit it invisibly. Saving, backup and export still use the full draft.
 
 ### Open an existing backup on this machine
 

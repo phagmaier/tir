@@ -10,7 +10,8 @@ import { clipboard, deleteAcross } from "./clipboard.ts";
 import { screenplayKeys } from "./commands.ts";
 import { schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
-import { type Block, Projection, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
+import { type Block, PITCH_PX, Projection, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
+import { sceneFocus, sceneRange } from "./scene-focus.ts";
 import { SheetLayer } from "./sheets.ts";
 import { placeSpellingMenu, spelling, spellingMenu } from "./spelling.ts";
 import { undoHistory, undoKeys } from "./undo.ts";
@@ -23,14 +24,22 @@ import { undoHistory, undoKeys } from "./undo.ts";
 const DUAL_SPLIT_IN = (DUAL_FORMATS.left.dialogue.right + DUAL_FORMATS.right.dialogue.left) / 2;
 
 /** The block each paragraph was last set to. */
-const written = new WeakMap<HTMLElement, Block>();
+const written = new WeakMap<HTMLElement, Block | null>();
 
 /**
  * Places an element's paragraph: the space above and below it, its first
  * line's indent, and its column in dual dialogue.
  */
-function setBlock(dom: HTMLElement, block: Block): void {
+function setBlock(dom: HTMLElement, block: Block | undefined): void {
   const was = written.get(dom);
+  if (!block) {
+    if (was !== null) {
+      dom.hidden = true;
+      written.set(dom, null);
+    }
+    return;
+  }
+  if (was === null) dom.hidden = false;
   if (was && sameBlock(was, block)) return;
   written.set(dom, block);
   const { gap, x, column, below } = block;
@@ -85,8 +94,7 @@ class ElementView implements NodeView {
       this.caps = caps;
       this.dom.className = caps ? "caps" : "";
     }
-    const block = this.block();
-    if (block) setBlock(this.dom, block);
+    setBlock(this.dom, this.block());
   }
 }
 
@@ -235,6 +243,7 @@ export interface Editor {
 
 const statePlugins = [
   ...undoHistory,
+  sceneFocus,
   // Before the screenplay's keys: the popup's Enter, Tab and arrows win while it is open,
   // as the spelling menu's do.
   autocomplete,
@@ -522,7 +531,7 @@ export function mountEditor(
   let framed = "";
   // The frame's size follows the zoom and the page count.
   const sizeFrame = () => {
-    const css = `width: ${PAGE.widthIn * 96 * zoom}px; height: ${projection.height * zoom}px`;
+    const css = `width: ${PAGE.widthIn * 96 * zoom}px; height: ${projection.displayHeight * zoom}px`;
     if (css !== framed) frame.style.cssText = framed = css;
   };
   // No transform at 100%: a transformed element is a layer of its own.
@@ -539,9 +548,17 @@ export function mountEditor(
   const restyleAll = (view: EditorView) => {
     let index = 0;
     for (let dom = view.dom.firstElementChild; dom; dom = dom.nextElementSibling) {
-      const block = projection.block(index++);
-      if (dom instanceof HTMLElement && block) setBlock(dom, block);
+      const block = projection.visibleBlock(index++);
+      if (dom instanceof HTMLElement) setBlock(dom, block);
     }
+  };
+  const revealSelection = (view: EditorView) => {
+    const caret = caretBounds(view);
+    const { clientWidth, clientHeight } = document.documentElement;
+    const dx = revealDelta(caret.left, caret.right, covered.left, clientWidth);
+    const dy = revealDelta(caret.top, caret.bottom, topCover(), clientHeight - covered.bottom);
+    if (dx || dy) scrollBy(dx, dy);
+    return true;
   };
   const view = new EditorView(
     { mount: root },
@@ -556,48 +573,61 @@ export function mountEditor(
         // Suggestions show beside the script (`autocomplete.ts`); F6 leaves it for the bars (`desk.ts`).
         "aria-autocomplete": "list",
         "aria-keyshortcuts": "F6 Shift+F6",
-        style: `min-height: ${projection.height}px`,
+        style: `min-height: ${projection.displayHeight}px`,
       }),
-      handleScrollToSelection(view) {
-        // The document scrolls on both axes; the bars stay fixed above it.
-        const caret = caretBounds(view);
-        const { clientWidth, clientHeight } = document.documentElement;
-        const dx = revealDelta(caret.left, caret.right, covered.left, clientWidth);
-        const dy = revealDelta(caret.top, caret.bottom, topCover(), clientHeight - covered.bottom);
-        if (dx || dy) scrollBy(dx, dy);
-        return true;
-      },
+      handleScrollToSelection: revealSelection,
       decorations: () => projection.decorations,
       nodeViews: {
         element: (node, _view, getPos) =>
-          new ElementView(node, () => projection.block(projection.indexAt(getPos() ?? 0))),
+          new ElementView(node, () => projection.visibleBlock(projection.indexAt(getPos() ?? 0))),
       },
       handleDOMEvents: { beforeinput: directInput },
       handleKeyDown: (view, event) => crossPageGap(view, event, projection),
       dispatchTransaction(this: EditorView, transaction) {
         const { state: next, transactions } = this.state.applyTransaction(transaction);
         const changes = transactions.filter((tr) => tr.docChanged);
-        if (changes.length || (transaction.selectionSet && !transaction.getMeta("pointer"))) {
+        const before = sceneRange(this.state);
+        const scope = sceneRange(next);
+        const relayout = changes.length > 0 || before !== scope;
+        if (relayout || (transaction.selectionSet && !transaction.getMeta("pointer"))) {
           drag.cancel();
         }
+        const pageBefore = projection.firstPage;
+        const y = relayout && (before || scope) ? scrollY : 0;
         const restyles = changes.flatMap((tr) => projection.apply(tr));
-        if (changes.length) {
-          sheets.update(projection.sheets);
+        if (relayout) {
+          projection.setScene(scope ? projection.indexAt(scope.from) : undefined);
+          sheets.update(projection.displaySheets);
           sizeFrame();
         }
         // Restyle the paragraphs of unchanged nodes before ProseMirror redraws,
         // so WebKit lays the script out once: each layout that moves the rest
         // of the script costs time for every paragraph it moves (findings,
         // "Editor"). With several transactions, indices may have shifted.
-        if (changes.length === 1) {
+        if (changes.length === 1 && !before && !scope) {
           for (const { index, before } of restyles) {
             const dom = before === undefined ? null : this.nodeDOM(before);
             const block = projection.block(index);
             if (dom instanceof HTMLElement && block) setBlock(dom, block);
           }
         }
+        if (relayout && !changes.length) restyleAll(this);
         this.updateState(next);
         if (changes.length) restyleAll(this);
+        let heading = before?.from;
+        if (heading !== undefined && scope) {
+          for (const tr of changes) heading = tr.mapping.map(heading, 1);
+        }
+        const switched = heading !== scope?.from || pageBefore !== projection.firstPage;
+        const clamped =
+          scope && !transaction.docChanged && !transaction.selection.eq(next.selection);
+        if ((switched || clamped) && this.hasFocus()) this.focus();
+        if (switched) {
+          scrollTo(scrollX, y + (pageBefore - projection.firstPage) * PITCH_PX * zoom);
+          revealSelection(this);
+          placePopup(this);
+          placeSpellingMenu(this);
+        }
       },
     },
   );
@@ -615,7 +645,8 @@ export function mountEditor(
       // views reading it, show the new document. A new state also makes
       // ProseMirror make those views again.
       projection.rebuild(next.doc);
-      sheets.update(projection.sheets);
+      projection.setScene();
+      sheets.update(projection.displaySheets);
       sizeFrame();
       view.updateState(next);
       restyleAll(view);

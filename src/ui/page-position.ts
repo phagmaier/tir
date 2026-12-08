@@ -65,13 +65,14 @@ export function pagePosition(
     button.hidden = false;
   };
   const go = (view: EditorView) => {
-    // A page number, kept within the script: past the end is the last page.
+    // Clamp the typed page number to the sheets currently shown.
     if (!/^\s*\d+\s*$/.test(field.value)) {
       field.select();
       return;
     }
-    const n = Math.min(Math.max(Number(field.value), 1), count);
-    const start = projection.map.pageStart(n);
+    const { firstPage, lastPage, focusedScene } = projection;
+    const n = Math.min(Math.max(Number(field.value), firstPage), lastPage);
+    const start = n === firstPage && focusedScene ? focusedScene : projection.map.pageStart(n);
     close();
     if (start) jumpTo(view, projection, start, zoom());
     else view.focus();
@@ -110,6 +111,7 @@ export function pagePosition(
     view(view) {
       editor = view;
       show(projection.pageAt(view.state.selection.head));
+      let focused = projection.focusedScene;
       let lastY = scrollY;
       let caretFrame: number | undefined;
       const onScroll = () => {
@@ -118,26 +120,35 @@ export function pagePosition(
         lastY = y;
         if (caretFrame !== undefined) return;
         if (y <= 0) {
-          show(1);
+          show(projection.firstPage);
           return;
         }
         const { clientHeight, scrollHeight } = document.documentElement;
         if (y + clientHeight >= scrollHeight - 1) {
-          show(projection.map.pageCount);
+          show(projection.lastPage);
         } else {
           const pitch = PITCH_PX * zoom();
           // Read into the viewport, but not so far that a short sheet is skipped.
           const offset = Math.min(clientHeight * 0.4, pitch / 2);
-          const page = 1 + Math.floor((offset - view.dom.getBoundingClientRect().top) / pitch);
-          show(Math.max(1, Math.min(page, projection.map.pageCount)));
+          const { firstPage, lastPage } = projection;
+          const top = view.dom.getBoundingClientRect().top;
+          const page = firstPage + Math.floor((offset - top) / pitch);
+          show(Math.max(firstPage, Math.min(page, lastPage)));
         }
       };
       window.addEventListener("scroll", onScroll, { passive: true });
       return {
         update(next, previous) {
           // A spell-check decoration update must not undo scroll-based page position.
-          if (next.state.doc === previous.doc && next.state.selection.eq(previous.selection))
+          const scene = projection.focusedScene;
+          if (
+            scene === focused &&
+            next.state.doc === previous.doc &&
+            next.state.selection.eq(previous.selection)
+          ) {
             return;
+          }
+          focused = scene;
           show(projection.pageAt(next.state.selection.head));
           // Let editing and jumps win over the scroll they trigger in this frame.
           // Scroll events are delivered before animation frame callbacks.

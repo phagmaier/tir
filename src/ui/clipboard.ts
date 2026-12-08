@@ -35,6 +35,7 @@ import {
   writeClipping,
 } from "../core/clipping.ts";
 import { fromNode, toNode } from "./editor-model.ts";
+import { type SceneRange, sceneRange } from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
 /** Tir's clipboard type: a clipping, as `writeClipping` writes it. */
@@ -79,7 +80,10 @@ interface Reach {
   readonly middle: readonly Node[];
 }
 
-function reach({ doc, selection }: Pick<EditorState, "doc" | "selection">): Reach | null {
+function reach(
+  { doc, selection }: Pick<EditorState, "doc" | "selection">,
+  scope?: SceneRange | null,
+): Reach | null {
   const $from = doc.resolve(selection.from);
   const $to = doc.resolve(selection.to);
   // Select all reaches from before the first element to after the last.
@@ -90,7 +94,8 @@ function reach({ doc, selection }: Pick<EditorState, "doc" | "selection">): Reac
   const last = doc.child(lastIndex);
   const from = $from.depth === 0 ? 0 : $from.parentOffset;
   const to = $to.depth === 0 ? last.content.size : $to.parentOffset;
-  const within = $from.depth === 1 && $to.depth === 1 && firstIndex === lastIndex;
+  const wholeScene = scope?.from === $from.pos - 1 && scope.to === $to.pos + 1;
+  const within = !wholeScene && $from.depth === 1 && $to.depth === 1 && firstIndex === lastIndex;
   const single = !within && firstIndex === lastIndex;
   const [firstStart, firstEnd] = textRange(first);
   const [lastStart, lastEnd] = textRange(last);
@@ -108,7 +113,13 @@ function reach({ doc, selection }: Pick<EditorState, "doc" | "selection">): Reac
     // An empty element where the selection starts is covered whole; one
     // where it ends, not at all.
     firstCover: from <= firstStart ? "whole" : from >= firstEnd ? "none" : "part",
-    lastCover: to <= lastStart && $to.depth === 1 ? "none" : to >= lastEnd ? "whole" : "part",
+    lastCover: wholeScene
+      ? "whole"
+      : to <= lastStart && $to.depth === 1
+        ? "none"
+        : to >= lastEnd
+          ? "whole"
+          : "part",
     middle,
   };
 }
@@ -124,7 +135,7 @@ function endPart(node: Node, content: Fragment): Node {
 
 /** The selection as a clipping; null when it covers no text. */
 export function clippingOf(state: EditorState): Clipping | null {
-  const r = state.selection.empty ? null : reach(state);
+  const r = state.selection.empty ? null : reach(state, sceneRange(state));
   if (!r || !coversText(r)) return null;
   if (r.within) {
     const text = r.first.type.create(
@@ -251,7 +262,7 @@ function replaceElements(
   start: number,
   end: number,
   nodes: readonly Node[],
-  typingSide?: -1 | 1,
+  typing?: SceneRange & { readonly side: -1 | 1 },
 ) {
   const old = tr.doc.slice(start, end).content;
   let from = start;
@@ -270,14 +281,16 @@ function replaceElements(
     to -= node.nodeSize;
     kept++;
   }
-  if (typingSide && same + kept === nodes.length && from < to) {
+  if (typing && same + kept === nodes.length && from < to) {
     // A whole-element deletion ends just outside the next typing caret.
     // Include and preserve that block's open edge so history sees the
     // deletion and the following typing as adjacent.
-    const left = (typingSide === -1 && from > 0) || to === tr.doc.content.size;
-    const edge = left ? from - 1 : to;
-    tr.replace(left ? edge : from, left ? to : edge + 1, tr.doc.slice(edge, edge + 1));
-    return;
+    const left = from > typing.from && (typing.side === -1 || to === typing.to);
+    if (left || to < typing.to) {
+      const edge = left ? from - 1 : to;
+      tr.replace(left ? edge : from, left ? to : edge + 1, tr.doc.slice(edge, edge + 1));
+      return;
+    }
   }
   tr.replaceWith(from, to, nodes.slice(same, nodes.length - kept));
 }
@@ -320,7 +333,7 @@ export function paste(clipping: Clipping): Command {
 
 /** A selection across elements that covers text: what Cut, Backspace, Delete and typing remove. */
 function across(state: EditorState): Reach | null {
-  const r = state.selection.empty ? null : reach(state);
+  const r = state.selection.empty ? null : reach(state, sceneRange(state));
   return r && !r.within && coversText(r) ? r : null;
 }
 
@@ -330,7 +343,7 @@ function across(state: EditorState): Reach | null {
  * type; when both ends are covered in part, what is left of them joins, as
  * Backspace joins them. The caret goes where a paste puts the clipping back.
  */
-function removeAcross(tr: Transaction, r: Reach, joinTyping = false): void {
+function removeAcross(tr: Transaction, r: Reach, typing?: SceneRange): void {
   const { before, after } = remainders(r);
   let nodes = [before, after].filter((node): node is Node => node !== null);
   // A clipping that ends inside the last element but covers none of the
@@ -347,7 +360,7 @@ function removeAcross(tr: Transaction, r: Reach, joinTyping = false): void {
     // A script always has an element: an empty one of the first's type.
     nodes = [r.first.type.create({ type: r.first.attrs.type })];
   }
-  replaceElements(tr, r.start, r.end, nodes, joinTyping ? (before ? -1 : 1) : undefined);
+  replaceElements(tr, r.start, r.end, nodes, typing && { ...typing, side: before ? -1 : 1 });
   if (nodes.length === 0) caret = r.start;
   tr.setSelection(Selection.near(tr.doc.resolve(caret), 1));
 }
@@ -360,7 +373,7 @@ function removeClipping(tr: Transaction, r: Reach): void {
 
 /** Removes what copying the selection takes (`removeAcross`), as one undo step. */
 export const cut: Command = (state, dispatch) => {
-  const r = state.selection.empty ? null : reach(state);
+  const r = state.selection.empty ? null : reach(state, sceneRange(state));
   if (!r || !coversText(r)) return false;
   if (!dispatch) return true;
   const tr = state.tr;
@@ -379,7 +392,7 @@ export const deleteAcross: Command = (state, dispatch) => {
   if (!r) return false;
   if (dispatch) {
     const tr = state.tr;
-    removeAcross(tr, r, true);
+    removeAcross(tr, r, sceneRange(state) ?? { from: 0, to: state.doc.content.size });
     dispatch(tr.scrollIntoView());
   }
   return true;

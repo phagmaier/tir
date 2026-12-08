@@ -255,6 +255,15 @@ body.focus #canvas {
 .bar-icon[aria-pressed="true"] {
   color: var(--accent);
 }
+.scene-focus[aria-pressed="true"] {
+  box-shadow: inset 0 -2px currentColor;
+}
+.scene-focus:disabled {
+  background: none;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: default;
+}
 /* The project's name opens the Projects screen (prototype piece 5). A long
    name gives way before the buttons do. */
 .title {
@@ -682,7 +691,10 @@ body.focus #canvas {
   font-size: var(--t-meta);
   text-align: left;
 }
-.scene:hover {
+.scene:disabled {
+  cursor: default;
+}
+.scene:not(:disabled):hover {
   color: var(--fg);
   background: var(--hover);
 }

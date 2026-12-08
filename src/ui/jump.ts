@@ -10,9 +10,11 @@ import { PITCH_PX, type Projection, ROW_PX } from "./projection.ts";
  * first, then let the editor pan across if that line's caret is hidden.
  */
 export function jumpTo(view: EditorView, projection: Projection, spot: Spot, zoom: number): void {
-  const pos = (projection.positionOf(spot.element) ?? 0) + 1 + spot.offset;
+  const start = projection.positionOf(spot.element);
+  if (start === undefined || !projection.visibleBlock(spot.element)) return;
+  const pos = start + 1 + spot.offset;
   view.focus();
-  scrollTo(0, zoom * ((spot.page - 1) * PITCH_PX + spot.row * ROW_PX));
+  scrollTo(0, zoom * ((spot.page - projection.firstPage) * PITCH_PX + spot.row * ROW_PX));
   view.dispatch(
     view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)).scrollIntoView(),
   );

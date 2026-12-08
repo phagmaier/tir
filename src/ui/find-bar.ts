@@ -88,7 +88,7 @@ function countText(status: { count: number; current: number } | null): string {
 export function findBar(
   parent: HTMLElement,
   toast: (text: string) => void,
-): { readonly plugin: Plugin; open(): void } {
+): { readonly plugin: Plugin; open(): void; flushQuery(): void } {
   const bar = el("div", "pop find-bar");
   bar.hidden = true;
   bar.setAttribute("role", "search");
@@ -144,7 +144,7 @@ export function findBar(
   // thousands of highlights take a long script a noticeable time to draw
   // (findings, "Editor"), which each keystroke would wait for.
   let pending = 0;
-  const search = () => {
+  const search = (select = true) => {
     clearTimeout(pending);
     pending = 0;
     run(
@@ -152,6 +152,7 @@ export function findBar(
         query.value
           ? { text: query.value, matchCase: pressed(matchCase), wholeWord: pressed(wholeWord) }
           : null,
+        select,
       ),
     );
   };
@@ -308,6 +309,9 @@ export function findBar(
     plugin,
     open() {
       if (editor) open(editor);
+    },
+    flushQuery() {
+      if (pending) search(false);
     },
   };
 }

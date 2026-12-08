@@ -15,9 +15,12 @@
  * an Esc of its own: the popup, the spelling menu, and a field such as Go
  * to page's.
  */
+import { Plugin } from "prosemirror-state";
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { popupOf } from "./autocomplete.ts";
 import type { Editor } from "./editor.ts";
+import type { Projection } from "./projection.ts";
+import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
 import { spellingMenu } from "./spelling.ts";
 
 export type DeskAction =
@@ -120,6 +123,7 @@ const ICONS = {
   sidebar: '<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2"/><path d="M6.2 2.6v10.8"/>',
   search: '<circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.4 3.4"/>',
   focus: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+  scene: '<rect x="1.8" y="5.6" width="12.4" height="4.8" rx="1"/><path d="M4 2.7h8M4 13.3h8"/>',
   keyboard:
     '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
 };
@@ -151,6 +155,57 @@ function button(editor: Editor, className: string, html: string, title: string):
     }
   });
   return dom;
+}
+
+export function sceneFocusControl(
+  bar: HTMLElement,
+  projection: Projection,
+  showScript: () => void,
+): Plugin {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.className = "bar-icon scene-focus";
+  control.innerHTML = svg("scene", 16);
+  control.setAttribute("aria-label", "Scene focus");
+  bar.append(control);
+  return new Plugin({
+    view(view) {
+      const show = () => {
+        const active = !!sceneRange(view.state);
+        control.disabled = !active && projection.sceneAt(view.state.selection.head) < 0;
+        const pressed = String(active);
+        if (control.getAttribute("aria-pressed") !== pressed) {
+          control.setAttribute("aria-pressed", pressed);
+          control.title = active ? "Show the full script" : "Focus the scene at the caret";
+        }
+      };
+      const listeners = new AbortController();
+      const { signal } = listeners;
+      control.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
+      control.addEventListener(
+        "click",
+        () => {
+          showScript();
+          view.focus();
+          toggleSceneFocus(view.state, view.dispatch);
+        },
+        { signal },
+      );
+      show();
+      return {
+        update(next, previous) {
+          if (
+            next.state.doc !== previous.doc ||
+            !next.state.selection.eq(previous.selection) ||
+            sceneRange(next.state) !== sceneRange(previous)
+          ) {
+            show();
+          }
+        },
+        destroy: () => listeners.abort(),
+      };
+    },
+  });
 }
 
 export class Desk {
@@ -234,7 +289,8 @@ export class Desk {
     const rule = document.createElement("span");
     rule.className = "sep";
     rule.setAttribute("aria-hidden", "true");
-    parts.barRight.append(rule, finding, this.focusButton, keys);
+    parts.barRight.prepend(rule, finding);
+    parts.barRight.append(this.focusButton, keys);
 
     // On the document, not the window, so a probe's capturing listener on
     // the window still sees each key first (tools/editor-timing).

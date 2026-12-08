@@ -221,6 +221,62 @@ describe("sheets", () => {
   });
 });
 
+describe("scene focus", () => {
+  it("keeps the scene on its original sheet and at its original rows on a shared page", () => {
+    const projection = new Projection(
+      toDocument([
+        heading("EXT. DOCK - NIGHT"),
+        heading("INT. GARAGE - NIGHT", { pageBreakBefore: true }),
+        action("The engine stops."),
+        heading("INT. LIFT - NIGHT"),
+        action("The doors close."),
+        heading("EXT. ROOF - NIGHT"),
+        action("Rain gathers."),
+      ]),
+    );
+    projection.setScene(3);
+    const { firstPage, lastPage, displayHeight } = projection;
+    expect([firstPage, lastPage, displayHeight]).toEqual([2, 2, 1056]);
+    expect(projection.displaySheets).toEqual([{ label: "2.", printed: [] }]);
+    expect(projection.visibleBlock(2)).toBeUndefined();
+    expect(projection.visibleBlock(3)).toEqual({ gap: 96 + 5 * 16, x: 1.5 });
+    expect(projection.visibleBlock(4)).toEqual({ gap: 16, x: 1.5 });
+    expect(projection.visibleBlock(5)).toBeUndefined();
+
+    projection.setScene();
+    expect(projection.visibleBlock(3)).toEqual({ gap: 32, x: 1.5 });
+    expect(projection.displaySheets.map((sheet) => sheet.label)).toEqual([null, "2."]);
+  });
+
+  it("keeps both of the scene's continuation marks but not those of its neighbours", () => {
+    const speech = (name: string): Element[] => [
+      { type: "character", text: name },
+      { type: "dialogue", text: Array.from({ length: 54 }, () => "Wait.").join("\n") },
+    ];
+    const projection = new Projection(
+      toDocument([
+        heading("EXT. DOCK - NIGHT"),
+        ...speech("NELL"),
+        heading("INT. LIFT - NIGHT"),
+        ...speech("MAYA"),
+        heading("EXT. ROOF - NIGHT"),
+        ...speech("ADA"),
+      ]),
+    );
+    projection.setScene(3);
+    expect([projection.firstPage, projection.lastPage]).toEqual([2, 3]);
+    expect(projection.displaySheets).toEqual([
+      { label: "2.", printed: [{ text: "(MORE)", top: 96 + 54 * 16, x: 3.5 }] },
+      { label: "3.", printed: [{ text: "MAYA (CONT’D)", top: 96 - 16, x: 3.5 }] },
+    ]);
+    expect(projection.lineAcrossGap(5, 45 * 6, true)).toEqual({
+      from: 45 * 6,
+      start: 46 * 6,
+      end: 46 * 6 + 5,
+    });
+  });
+});
+
 describe("dual dialogue", () => {
   // Two lines at 29 characters a column: "Wait, and a good deal longer" (28),
   // "than that.".
