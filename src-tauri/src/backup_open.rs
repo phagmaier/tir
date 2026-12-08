@@ -297,41 +297,31 @@ fn remove_if_abandoned(directory: &Path) {
     let Ok(lock) = instance::Lock::folder(directory) else {
         return;
     };
-    if !lock
-        .identity()
-        .is_ok_and(|folder| same_folder(directory, folder))
-    {
+    let Ok(folder) = lock.identity() else {
         return;
-    }
-    let recorded = match fs::read_to_string(directory.join(RECORD)) {
-        Ok(text) => match text.parse::<u64>() {
-            Ok(inode) => Some(inode),
-            Err(_) => return,
-        },
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(_) => return,
     };
     let checkout = directory.join(CHECKOUT);
-    match (recorded, fs::symlink_metadata(&checkout)) {
-        (Some(inode), Ok(metadata)) if metadata.is_dir() && metadata.ino() == inode => {
-            remove_staging(directory);
-        }
-        (Some(_), Err(error)) if error.kind() == io::ErrorKind::NotFound => {
-            let _ = fs::remove_file(directory.join(RECORD));
-            let _ = fs::remove_dir(directory);
-        }
-        (None, Ok(_)) => {
-            let _ = fs::remove_dir(&checkout);
-            let _ = fs::remove_dir(directory);
-        }
-        _ => {}
+    if files::held(&directory.join(RECORD), |bytes| {
+        str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| text.parse::<u64>().ok())
+            .is_some_and(|inode| {
+                same_folder(directory, folder)
+                    && fs::symlink_metadata(&checkout)
+                        .is_ok_and(|metadata| metadata.is_dir() && metadata.ino() == inode)
+            })
+    })
+    .unwrap_or(false)
+    {
+        remove_staging(directory);
     }
 }
 
 fn remove_staging(directory: &Path) {
-    let _ = fs::remove_dir_all(directory.join(CHECKOUT));
-    let _ = fs::remove_file(directory.join(RECORD));
-    let _ = fs::remove_dir(directory);
+    if fs::remove_dir_all(directory.join(CHECKOUT)).is_ok() {
+        let _ = fs::remove_file(directory.join(RECORD));
+        let _ = fs::remove_dir(directory);
+    }
 }
 
 fn folder_error(error: io::Error) -> String {
@@ -394,6 +384,42 @@ mod tests {
         assert!(running.library().is_ok());
         assert!(unrecorded.join("notes.txt").is_file());
         assert!(unrelated.is_dir());
+    }
+
+    #[test]
+    fn the_next_open_keeps_lookalikes_without_a_matching_regular_record() {
+        let temp = TempDir::new();
+        let root = temp.0.join("Screenplays");
+        fs::create_dir(&root).unwrap();
+        let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
+            .unwrap()
+            .unwrap();
+
+        let empty_checkout = temp.0.join(".tir-open-backup-1-1/library");
+        fs::create_dir_all(&empty_checkout).unwrap();
+        let missing_checkout = temp.0.join(".tir-open-backup-1-2");
+        fs::create_dir(&missing_checkout).unwrap();
+        fs::write(missing_checkout.join("library.inode"), "123").unwrap();
+        let linked_record = temp.0.join(".tir-open-backup-1-3");
+        let checkout = linked_record.join("library");
+        fs::create_dir_all(&checkout).unwrap();
+        fs::write(checkout.join("notes.txt"), "keep this").unwrap();
+        let inode = fs::metadata(&checkout).unwrap().ino().to_string();
+        let original = temp.0.join("notes.inode");
+        fs::write(&original, inode).unwrap();
+        std::os::unix::fs::symlink(&original, linked_record.join("library.inode")).unwrap();
+
+        drop(Staged::new(&destination).unwrap());
+
+        assert!(empty_checkout.is_dir());
+        assert_eq!(
+            fs::read_to_string(missing_checkout.join("library.inode")).unwrap(),
+            "123"
+        );
+        assert_eq!(
+            fs::read_to_string(checkout.join("notes.txt")).unwrap(),
+            "keep this"
+        );
     }
 
     #[test]
