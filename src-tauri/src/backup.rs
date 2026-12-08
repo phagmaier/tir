@@ -3925,8 +3925,9 @@ mod tests {
     #[test]
     fn refuses_a_plan_that_writes_what_is_not_tirs() {
         let dir = TempDir::new();
-        let (_, root, _, backup) = diverged(&dir);
+        let (git, root, _, backup) = diverged(&dir);
         let (ours, theirs, _) = described(&backup);
+        let manifest = fs::read(root.join(SALT_JSON)).unwrap();
         for (path, source) in [
             ("notes.txt", Some(sync::Source::Text { text: "x".into() })),
             (FIRST, Some(sync::Source::Text { text: "{}".into() })),
@@ -3952,12 +3953,24 @@ mod tests {
                 }],
                 ..clash_plan(&ours, &theirs)
             };
-            assert!(
-                matches!(backup.combine(plan), sync::Combination::Refused { .. }),
-                "{path}"
-            );
+            let result = backup.combine(plan);
+            if path == SALT_JSON {
+                assert_eq!(
+                    result,
+                    sync::Combination::Refused {
+                        reason: sync::NEWER.into()
+                    }
+                );
+            } else {
+                assert!(
+                    matches!(result, sync::Combination::Refused { .. }),
+                    "{path}"
+                );
+            }
         }
         assert!(!root.join("notes.txt").exists());
+        assert_eq!(fs::read(root.join(SALT_JSON)).unwrap(), manifest);
+        assert_eq!(head(&git, &root), ours);
         assert!(!sync::combining(&root));
         backup.finish(|| {});
     }
