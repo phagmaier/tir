@@ -4,16 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: None ready. T012 and T013 need the writer's decision.
-- Last done: T016 staging cleanup safety (`360988e8b8`)
+- Next: None ready. T013 needs the writer's decision.
+- Last done: T012 Fountain export markers (`264f3b41e7`)
 - Last review: `70fe03f222`
 - Notes for the next session: Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close.
 
 ## Unscheduled — Fountain interoperability
-
-- [ ] T012 — Decide which ambiguous Fountain elements to force
-  - Evidence: [Fountain cues](findings.md#character-cues-and-other-readers). Readers disagree on transition-like cues, multiline Action whose first line has no cased letters, and a title-field-shaped cue at the start of a script with no title page.
-  - Done when: Settle the export-marker policy and verify the three examples in Tir, fountain-js and screenplain. A standalone Transition `CUT TO:` must still export plainly, and Tir's import rule for unmarked text without capitals must not change.
 
 - [ ] T013 — Decide how plain-text clipboard round trips handle fragments
   - Evidence: [Clipboard fragments](findings.md#clipboard-fragments-and-other-apps). Copied `CUT TO:` becomes a whole Transition on paste when another app has discarded Tir's clipboard format.
