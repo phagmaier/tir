@@ -4,16 +4,20 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: M3-review
-- Last done: T008 (`4231e53bf0`)
-- Last review: `deef5ea5fd`
-- Notes for the next session: Use the [isolated native backup trial](architecture.md#isolated-native-trial). The existing Rust `refuses_a_plan_that_writes_what_is_not_tirs` test still fails at `Salt Line/project.json`; T008 reproduced it on the unchanged base.
+- Next: T017, then the writer picks from Unscheduled. T014–T016 need no product decision; T012 and T013 need the writer's.
+- Last done: M3-review (`70fe03f222`)
+- Last review: `70fe03f222`
+- Notes for the next session: M3 is closed. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close. Use the [isolated native backup trial](architecture.md#isolated-native-trial) for T016.
 
-## M3 — Backup setup on another machine
+## Unscheduled — Backup
 
-- [ ] M3-review — Review backup setup
-  - Range: Last review..HEAD
-  - Check the library handover, data preservation on failure and the existing connect/backup flow.
+- [ ] T016 — Remove a backup download abandoned by quitting
+  - Review finding: Tir can exit while **Preparing the backup for review…** runs or its confirmation is open without dropping the staged checkout. A hidden `.tir-open-backup-<pid>-<n>` copy of the private backup stays beside the destination (`~` for the default library), and Git children may keep writing to it.
+  - Done when: Quitting during the download or the confirmation leaves no temporary folder, or the next open removes folders left by an exited Tir, without removing anything Tir did not create. Verify in an isolated native trial with a slow local bare remote.
+
+- [ ] T017 — Restore the stale combine refusal test
+  - Evidence: `backup::tests::refuses_a_plan_that_writes_what_is_not_tirs` fails at `Salt Line/project.json`. The case writes a version 2 manifest to stand for a newer format; `155b903` made version 2 current (`sync::PROJECT_VERSION`).
+  - Done when: The case writes a manifest newer than `sync::PROJECT_VERSION`, the plan is refused, and the Rust suite passes.
 
 ## Unscheduled — Fountain interoperability
 
