@@ -2047,60 +2047,72 @@ mod tests {
         if let Some(dir) = std::env::var_os(QUITTING) {
             quit_while_opening(PathBuf::from(dir));
         }
-        let dir = TempDir::new();
-        populated_backup(&dir, false);
-        let root = dir.0.join("Screenplays");
-        fs::create_dir(&root).unwrap();
-        let (started, release) = (dir.0.join("started"), dir.0.join("release"));
-        let git_process = dir.0.join("git-process");
-        let config = dir.0.join("gitconfig");
-        let mut slow_github = fs::read_to_string(&config).unwrap();
-        slow_github.push_str(&format!(
-            "[remote \"origin\"]\n\tuploadpack = \"echo $PPID > '{}'; touch '{}'; until [ -e '{}' ] || [ ! -d '{}' ]; do sleep 0.05; done; git-upload-pack\"\n",
-            git_process.display(),
-            started.display(),
-            release.display(),
-            dir.0.display()
-        ));
-        fs::write(&config, slow_github).unwrap();
-        fs::write(&release, "").unwrap();
-        let test = "the_next_open_removes_what_an_open_left_when_tir_quit";
-        quit_at(&dir, "confirmation", test);
-        let confirming = staged_folders(&dir);
-        fs::remove_file(&release).unwrap();
-        fs::remove_file(&started).unwrap();
-        quit_at(&dir, "download", test);
-        let downloading: Vec<_> = staged_folders(&dir)
-            .into_iter()
-            .filter(|folder| !confirming.contains(folder))
-            .collect();
-        assert_eq!((confirming.len(), downloading.len()), (1, 1));
-        let git_process = fs::read_to_string(&git_process).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while running(git_process.trim()) {
+        for held in ["ls-remote", "fetch"] {
+            let dir = TempDir::new();
+            populated_backup(&dir, false);
+            let root = dir.0.join("Screenplays");
+            fs::create_dir(&root).unwrap();
+            let (started, release) = (dir.0.join("started"), dir.0.join("release"));
+            let (git_process, helper) = (dir.0.join("git-process"), dir.0.join("helper"));
+            let config = dir.0.join("gitconfig");
+            let mut slow_github = fs::read_to_string(&config).unwrap();
+            slow_github.push_str(&format!(
+                "[remote \"origin\"]\n\tuploadpack = \"if grep -qxzF {held} /proc/$PPID/cmdline; then echo $$ > '{helper}'; echo $PPID > '{git_process}'; touch '{started}'; until [ -e '{release}' ] || [ ! -d '{dir}' ]; do sleep 0.05; done; fi; git-upload-pack\"\n",
+                helper = helper.display(),
+                git_process = git_process.display(),
+                started = started.display(),
+                release = release.display(),
+                dir = dir.0.display()
+            ));
+            fs::write(&config, slow_github).unwrap();
+            fs::write(&release, "").unwrap();
+            let test = "the_next_open_removes_what_an_open_left_when_tir_quit";
+            quit_at(&dir, "confirmation", test);
+            let confirming = staged_folders(&dir);
+            fs::remove_file(&release).unwrap();
+            fs::remove_file(&started).unwrap();
+            quit_at(&dir, "download", test);
+            let downloading: Vec<_> = staged_folders(&dir)
+                .into_iter()
+                .filter(|folder| !confirming.contains(folder))
+                .collect();
+            assert_eq!((confirming.len(), downloading.len()), (1, 1));
+            let git_process = fs::read_to_string(&git_process).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while running(git_process.trim()) {
+                assert!(
+                    Instant::now() < deadline,
+                    "Git outlived the Tir that started it"
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+            let helper = fs::read_to_string(&helper).unwrap();
             assert!(
-                Instant::now() < deadline,
-                "Git outlived the Tir that started it"
+                running(helper.trim()),
+                "the {held} helper left the barrier before its release"
             );
-            thread::sleep(Duration::from_millis(20));
-        }
 
-        let destination = Destination::choose(&root, &dir.0, || panic!("picker"))
-            .unwrap()
-            .unwrap();
-        drop(Staged::new(&destination).unwrap());
-        assert_eq!(staged_folders(&dir), downloading);
-        fs::write(&release, "").unwrap();
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while staging_left(&dir) {
-            assert!(
-                Instant::now() < deadline,
-                "the download was kept after its Git ended"
-            );
-            thread::sleep(Duration::from_millis(50));
+            let destination = Destination::choose(&root, &dir.0, || panic!("picker"))
+                .unwrap()
+                .unwrap();
             drop(Staged::new(&destination).unwrap());
+            assert_eq!(staged_folders(&dir), downloading);
+            fs::write(&release, "").unwrap();
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while running(helper.trim()) {
+                assert!(
+                    Instant::now() < deadline,
+                    "the {held} helper outlived its release"
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+            drop(Staged::new(&destination).unwrap());
+            assert!(
+                !staging_left(&dir),
+                "the next open kept the download Tir left during {held}"
+            );
+            assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
         }
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
     }
 
     fn quit_at(dir: &TempDir, at: &str, test: &str) {
