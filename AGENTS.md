@@ -6,6 +6,7 @@ Tir is a local desktop editor for one writer's feature-film spec screenplays on 
 
 | Need | Read only what's relevant |
 | --- | --- |
+| Next planned task | [Task list](docs/TASKS.md), starting at Status; every task follows the [refactoring rules](docs/refactoring.md) |
 | Writing behaviour, terminology, compatibility | [Product decisions](docs/brief.md) |
 | Subsystem boundaries | Relevant section of [architecture](docs/architecture.md) |
 | Setup, focused checks, safe native launch | [Working here](docs/architecture.md#working-here) |
