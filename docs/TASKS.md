@@ -4,16 +4,10 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T016 (recommended: it leaves a private backup copy outside the library), then T015. T012 and T013 need the writer's decision.
-- Last done: T014 (`9b37f02`)
+- Next: T015. T012 and T013 need the writer's decision.
+- Last done: T016 (`004bf9f`)
 - Last review: `70fe03f222`
-- Notes for the next session: M3 is closed and the full Rust suite passes (191 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close. Use the [isolated native backup trial](architecture.md#isolated-native-trial) for T016. On Xvfb, `Page.open` in `tools/inspector.ts` finds no Hyprland window; T014 connected to the inspector's WebSocket directly, sent keys with the dev shell's `xdotool` and read the X clipboard with `nixpkgs#xclip`.
-
-## Unscheduled — Backup
-
-- [ ] T016 — Remove a backup download abandoned by quitting
-  - Review finding: Tir can exit while **Preparing the backup for review…** runs or its confirmation is open without dropping the staged checkout. A hidden `.tir-open-backup-<pid>-<n>` copy of the private backup stays beside the destination (`~` for the default library), and Git children may keep writing to it.
-  - Done when: Quitting during the download or the confirmation leaves no temporary folder, or the next open removes folders left by an exited Tir, without removing anything Tir did not create. Verify in an isolated native trial with a slow local bare remote.
+- Notes for the next session: The full Rust suite passes (194 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close. The [isolated native trial](architecture.md#isolated-native-trial) now describes Xvfb with Openbox for normal close requests; on Xvfb, `Page.open` in `tools/inspector.ts` finds no Hyprland window, so connect to the inspector's WebSocket directly and send keys with `nixpkgs#xdotool`. The writer may have a `.tir-open-backup-*` folder in `~` from Tir before T016; Tir keeps it, so mention it rather than removing it.
 
 ## Unscheduled — Fountain interoperability
 

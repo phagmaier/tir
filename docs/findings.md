@@ -131,7 +131,7 @@ GitHub's anonymous REST endpoint returns `200` and `private: false` for a public
 
 ## Desktop stack
 
-Use the Rust-side close handshake. Tauri's JS close listener can outlive a page reload, and JS `destroy` requires a capability Tir does not grant. Invoke blocking GTK picker calls off the main thread; plugin permissions govern JS commands, not native calls. A test reporting `Gtk-CRITICAL` during path entry still completed the picker; observe the result. Release WebKit's environment inspector is independent of the Tauri devtools flag, so keep the wrapper unsetting both inspector variables.
+Use the Rust-side close handshake. Tauri's JS close listener can outlive a page reload, and JS `destroy` requires a capability Tir does not grant. Invoke blocking GTK picker calls off the main thread; plugin permissions govern JS commands, not native calls. A test reporting `Gtk-CRITICAL` during path entry still completed the picker; observe the result. Release WebKit's environment inspector is independent of the Tauri devtools flag, so keep the wrapper unsetting both inspector variables. While a native message dialog is open, GTK ignores a window manager's close request for the main window (Xvfb with Openbox, 2026-12-07): during the backup-open confirmation, only ending the session or killing Tir quits it.
 
 ## NixOS development shell
 

@@ -16,7 +16,7 @@ Tir is a local desktop editor for feature-film spec screenplays, built for one w
 ## Invariants
 
 - **Never test against the writer's library, settings, install profile or GitHub remote.** Use [isolated trials](docs/architecture.md#isolated-native-trial), original fixtures and local bare repositories. Keep third-party scripts and calibration inputs out of Git.
-- Tir writes only to the library and its settings file, except for a new file chosen in the native Save dialog and the temporary download folder beside the destination when opening a backup. Imports are read-only; exports never overwrite.
+- Tir writes only to the library and its settings file, except for a new file chosen in the native Save dialog and, when opening a backup, its temporary download folders beside the destination or the current library. Imports are read-only; exports never overwrite.
 - The layout engine owns script line and page breaks for both editor and PDF. No browser wrapping or separate print layout. Production `src/core/` has no DOM, ProseMirror, Tauri or Node dependencies.
 - Preserve lockfiles and pnpm's supply-chain settings; justify any new dependency.
 
