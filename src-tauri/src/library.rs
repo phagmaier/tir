@@ -79,7 +79,8 @@ impl Library {
     }
 
     /// The settings file's `library` when Tir started, which only the writer,
-    /// editing the file, changes: the page may not name another.
+    /// editing the file, or opening a backup elsewhere changes: the page may
+    /// not name another.
     pub fn configured(&self) -> Option<&str> {
         self.configured.as_deref()
     }

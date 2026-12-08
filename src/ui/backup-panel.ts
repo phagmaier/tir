@@ -420,7 +420,7 @@ export class BackupPanel {
     );
     const opened = await this.side
       .openBackup(address)
-      .catch((error: unknown): string => String(error));
+      .catch((error: unknown): string => (error instanceof Error ? error.message : String(error)));
     if (opened === true) return;
     this.setChecking(false);
     if (!this.dialog.open) return;

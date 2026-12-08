@@ -100,7 +100,7 @@ Open the recovered project and select the draft in Tir; the `.tir` keeps details
 
 ## Settings
 
-Settings are in `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (`~/.config` by default), or `$TIR_CONFIG_DIR/settings.json` in a trial. A custom `library` is set by editing the settings file while Tir is closed; use an absolute or `~/` path. Runtime changes to the library path are not supported. Development and release builds use the same locations unless isolated.
+Settings are in `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (`~/.config` by default), or `$TIR_CONFIG_DIR/settings.json` in a trial. A custom `library` is set by editing the settings file while Tir is closed; use an absolute or `~/` path. Tir changes it only when [opening a backup](#backup) into a separate folder, and restarts to apply it; the page cannot change the library path. Development and release builds use the same locations unless isolated.
 
 ## Fountain
 

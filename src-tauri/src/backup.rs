@@ -615,12 +615,14 @@ impl Backup {
         }
         if !branches.is_empty() {
             let _library = lock(&self.busy);
-            if usable(&self.git, &root).and_then(|_| owned(&root)).is_err()
-                || branches
-                    .iter()
-                    .any(|(_, id)| self.git.holds(&root, id) != Ok(true))
+            if branches
+                .iter()
+                .any(|(_, id)| self.git.holds(&root, id) != Ok(true))
             {
                 return Checked::Holds;
+            }
+            if let Err(reason) = usable(&self.git, &root).and_then(|_| owned(&root)) {
+                return Checked::Problem { reason };
             }
         }
         let (reply, answer) = mpsc::channel();
@@ -1782,6 +1784,7 @@ mod tests {
                 .unwrap()
         );
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert!(!staging_left(&dir));
         assert!(
             backup
                 .open_existing(&dir.0, BACKUP_URL, || panic!("picker"), |_, _| true)
@@ -1796,6 +1799,7 @@ mod tests {
         assert_eq!(git.remote(&root).unwrap().as_deref(), Some(BACKUP_URL));
         assert_eq!(on_github(&dir, &bare), 1);
         assert!(root.join("Salt Line/drafts/First Draft.tir").is_file());
+        assert!(!staging_left(&dir));
 
         fs::write(root.join("dictionary.txt"), "estuary\n").unwrap();
         let (_, reopened, _) = start(&dir, git, TIMING);
@@ -1822,7 +1826,13 @@ mod tests {
         assert_eq!(backup.connect(BACKUP_URL), Checked::Holds);
         let draft = root.join("Salt Line/drafts/First Draft.tir");
         let original = fs::read(&draft).unwrap();
-        for refused in [&root, &dir.0] {
+        let inside = root.join("Salt Line");
+        let occupied = dir.0.join("Occupied");
+        fs::create_dir(&occupied).unwrap();
+        fs::write(occupied.join("notes.txt"), "keep this").unwrap();
+        let link = dir.0.join("Link");
+        std::os::unix::fs::symlink(&destination, &link).unwrap();
+        for refused in [&root, &inside, &dir.0, &occupied, &link] {
             assert!(
                 backup
                     .open_existing(
@@ -1874,6 +1884,11 @@ mod tests {
         );
         assert_eq!(fs::read_dir(&destination).unwrap().count(), 0);
         fs::remove_dir(&settings_file).unwrap();
+        crate::settings::write(
+            &dir.0,
+            "{\"format\": \"tir-settings\", \"version\": 1, \"zoom\": 2, \"project\": \"Salt Line\"}\n",
+        )
+        .unwrap();
         assert!(
             backup
                 .open_existing(
@@ -1886,6 +1901,11 @@ mod tests {
                     }
                 )
                 .unwrap()
+        );
+        assert!(
+            backup
+                .write_settings(&dir.0, "{\"format\": \"tir-settings\", \"version\": 1}\n")
+                .is_err()
         );
         backup.finish(|| {});
         assert_eq!(fs::read_to_string(unrelated).unwrap(), "keep this");
@@ -1900,7 +1920,15 @@ mod tests {
             crate::settings::library(&text).as_deref(),
             destination.to_str()
         );
+        let settings: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(settings["zoom"], 2);
+        assert_eq!(settings.get("project"), None);
         assert_eq!(on_github(&dir, &bare), 1);
+        assert_eq!(
+            fs::read_to_string(occupied.join("notes.txt")).unwrap(),
+            "keep this"
+        );
+        assert!(!staging_left(&dir));
     }
 
     #[test]
@@ -1958,7 +1986,18 @@ mod tests {
         );
         assert_eq!(fs::read_dir(root).unwrap().count(), 0);
         assert_eq!(on_github(&dir, &bare), 3);
+        assert!(!staging_left(&dir));
         backup.finish(|| {});
+    }
+
+    fn staging_left(dir: &TempDir) -> bool {
+        fs::read_dir(&dir.0).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(b".tir-open-backup-")
+        })
     }
 
     fn populated_backup(dir: &TempDir, public: bool) -> (Git, PathBuf, String) {
@@ -2001,6 +2040,23 @@ mod tests {
             git.remote(&root).unwrap().as_deref(),
             Some("git@github.com:mara/screenplays.git")
         );
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn tells_why_a_library_cannot_reconnect_its_own_backup() {
+        let dir = TempDir::new();
+        github_with(&dir, &[("screenplays", false)]);
+        let (git, root) = recorded(&dir);
+        let (_, backup, _) = start(&dir, git, TIMING);
+        assert_eq!(backup.connect(BACKUP_URL), Checked::Connected);
+        let bare = dir.0.join("remotes/mara/screenplays.git");
+        wait_until("the first backup", || on_github(&dir, &bare) == 1);
+        fs::write(root.join("notes.txt"), "keep this").unwrap();
+        assert!(matches!(
+            backup.connect(BACKUP_URL),
+            Checked::Problem { reason } if reason.contains("“notes.txt”")
+        ));
         backup.finish(|| {});
     }
 

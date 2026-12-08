@@ -109,7 +109,7 @@ The [implementation queue](TASKS.md) tracks rollout and review.
 
 When connecting a populated private GitHub backup from another machine, Tir offers to clone it instead of sending the writer to a terminal. Show the repository and destination and wait for explicit confirmation. Use the current library folder if it is empty or contains only unused Tir setup state; if it contains local work, other files or meaningful Git state, ask for a separate new or empty folder through the native picker. Never overwrite, merge into or push from the original library as part of cloning.
 
-Tir checks the private repository’s default branch and validates its library before asking for confirmation. It restarts into the clone and backs up to the same repository. Cancellation, a refused repository, a failed download or an unsafe destination leaves the current library active. Connecting an empty private repository to back up the current library is unchanged.
+Tir checks the private repository’s default branch and validates its library before asking for confirmation, and says before confirmation that it will restart into the clone. It then backs up to the same repository. Cancellation, a refused repository, a failed download or an unsafe destination leaves the current library active and does not damage either location. Connecting an empty private repository to back up the current library is unchanged.
 
 ## Known limits and verification gaps
 

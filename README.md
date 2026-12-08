@@ -45,7 +45,7 @@ Tir autosaves in `~/Screenplays` by default. Each draft has a `.tir` file (the w
 
 To enable optional backup, open the backup indicator in the status bar and connect a **private GitHub repository** using your existing Git credentials. **Saved** means the draft is on this machine; **Backed up** means it has reached GitHub. If both machines change the same draft offline, Tir keeps both versions instead of trying to merge the text. See [how to recover an older draft into a separate library](docs/architecture.md#recover-a-draft-from-backup-history).
 
-On another machine, paste the address of the same private backup and choose **Review backup…**. Tir shows the repository and library folder before it restarts. If your current library already holds work, choose a separate empty folder; Tir leaves the original library where it is.
+On another machine, paste the address of the same private backup, choose **Check and connect**, then **Review backup…**. Tir shows the repository and library folder before it restarts. If your current library already holds work, choose a separate empty folder; Tir leaves the original library where it is. To return to it, set `library` in the [settings file](docs/architecture.md#settings) while Tir is closed.
 
 ## Known limits
 
