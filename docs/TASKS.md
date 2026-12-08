@@ -5,7 +5,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 ## Status
 
 - Next: T026
-- Last done: T025 (recorded as checked)
+- Last done: T025 (`beabfcb76a`), recorded as checked
 - Last review: `c4725d3` (survey baseline)
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
