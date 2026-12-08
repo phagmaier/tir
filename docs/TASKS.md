@@ -5,9 +5,9 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 ## Status
 
 - Next: None ready. T012 and T013 need the writer's decision.
-- Last done: T015 (`e760a63bd3`)
+- Last done: T016 staging cleanup safety (`360988e8b8`)
 - Last review: `70fe03f222`
-- Notes for the next session: The full Rust suite passes (194 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close.
+- Notes for the next session: Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close.
 
 ## Unscheduled — Fountain interoperability
 

@@ -64,7 +64,7 @@ The supported remote is private GitHub over SSH or HTTPS, using unattended authe
 
 To open a populated backup, Tir downloads and validates the default branch in a private temporary folder beside the destination. The native picker and confirmation keep paths on the Rust side. Tir settles the open draft and settings before handover, locks the clone, and publishes it by atomic directory exchange (the destination filesystem must support it). A separate destination updates the library setting without carrying over the last-open project. The original library is not merged or backed up on this restart.
 
-The temporary folder records its checkout's inode. The download's Git processes inherit the folder's lock and receive `SIGKILL` when Tir exits; a helper they started may outlive them and keeps the lock until it ends. Each open first sweeps temporary folders beside its destination and beside the current library. It skips empty or locked ones, since another Tir may be creating or using them, and removes only a recorded checkout, an empty unrecorded one and the record. A library folder left there by a failed exchange, or anything else, stays.
+The temporary folder records its checkout's inode before downloading. The download's Git processes inherit the folder's lock and receive `SIGKILL` when Tir exits; a helper they started may outlive them and keeps the lock until it ends. Each open first sweeps temporary folders beside its destination and beside the current library. The sweep skips locked folders and only removes a checkout if a regular record matches its inode. Empty unrecorded folders, records without a checkout, unrelated files, and library folders left by a failed exchange stay.
 
 ### Recover a draft from backup history
 
