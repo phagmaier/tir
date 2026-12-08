@@ -4,23 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T008
-- Last done: M2-review (`deef5ea5fd`)
+- Next: M3-review
+- Last done: T008 (`4231e53bf0`)
 - Last review: `deef5ea5fd`
-- Notes for the next session: Use the [isolated native backup trial](architecture.md#isolated-native-trial) for T008. Do not use the writer's library or GitHub backup.
+- Notes for the next session: Use the [isolated native backup trial](architecture.md#isolated-native-trial). The existing Rust `refuses_a_plan_that_writes_what_is_not_tirs` test still fails at `Salt Line/project.json`; T008 reproduced it on the unchanged base.
 
 ## M3 — Backup setup on another machine
-
-- [ ] T008 — Open a populated GitHub backup without a terminal
-  - Spec: [Open an existing backup on this machine](brief.md#open-an-existing-backup-on-this-machine)
-  - Files: `src/ui/backup.ts`, `src/ui/backup-panel.ts`, `src-tauri/src/backup.rs`, `src-tauri/src/git.rs`, `src-tauri/src/github.rs`, `src-tauri/src/dialogs.rs`, `src-tauri/src/lib.rs`; [native backup trials](architecture.md#isolated-native-trial)
-  - Problem: Connect currently reports that the repository holds work and tells the writer to clone it with Tir closed.
-  - Change: Offer a confirmed clone of a verified private, readable Tir backup. Reuse the unused current library when safe; otherwise choose a separate empty destination with the native picker. Preserve the locking, save-on-close and file access boundaries when handing over to the clone. Keep ordinary backup connection to a new empty remote.
-  - Done when:
-    - With a populated private test remote and fresh library, confirmation names both locations, the backup opens in Tir without a terminal, and subsequent backup uses the same remote.
-    - With local work, unrelated files or meaningful Git state, the current location is not changed, the destination must be separate and safe, and the original work remains available after reopening the clone.
-    - Cancelling, choosing an unsafe destination, failed transport, a non-private repository or an unreadable remote tree leaves the current library active and intact, with no new upload. Check privacy and transport failures with isolated fixtures and the success flow in native Tir against a local bare remote.
-    - Connecting an empty private remote still backs up the current library.
 
 - [ ] M3-review — Review backup setup
   - Range: Last review..HEAD
