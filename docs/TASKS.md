@@ -4,22 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T007
-- Last done: T006 (`c858397fcd`)
+- Next: T009
+- Last done: T007 (`c629f3c533`)
 - Last review: `c7195a9f2a`
 - Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report. M2-review should revisit the [editor-checking F6 workaround](architecture.md#desktop-ui-checks).
 
 ## M2 — Writing behaviour
-
-- [ ] T007 — Edit one scene in isolation
-  - Spec: [Single-scene focus](brief.md#single-scene-focus)
-  - Files: `src/ui/desk.ts`, `src/ui/sidebar.ts`, `src/ui/editor.ts`, `src/ui/projection.ts`, `src/ui/find.ts`, `src/ui/page-position.ts`, `src/core/script-map.ts`
-  - Change: Add a discoverable scene-focus control independent of regular focus mode. Filter the visible editor rather than creating another draft or paginating a shortened copy. Keep selection, navigation and modifications coherent with the visible scene.
-  - Done when:
-    - Enter with the caret in a middle scene that spans pages. Other scenes are hidden, the remaining lines and page numbers match the full draft, and regular focus mode can be toggled independently.
-    - Creating a Scene Heading focuses that new scene. Leaving scene focus keeps the current caret and shows the full script; switching drafts clears the mode. Entry is unavailable when no scene contains the caret.
-    - Select All, Copy and Replace All cannot reach another scene; navigation cannot strand the caret in hidden text. Undo or Redo that affects hidden text exits scene focus first and preserves the normal history step.
-    - Save and export still include scenes on both sides of the focused scene. Exercise the flow in isolated WebKitGTK.
 
 - [ ] T009 — Investigate frequent `@` markers in Fountain export
   - Spec: [Projects](brief.md#projects) (Fountain exchange); investigation only, no change to the export policy agreed.
