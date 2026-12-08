@@ -7,7 +7,7 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 - Next: T015. T012 and T013 need the writer's decision.
 - Last done: T016 (`004bf9f`)
 - Last review: `70fe03f222`
-- Notes for the next session: The full Rust suite passes (194 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close. The [isolated native trial](architecture.md#isolated-native-trial) now describes Xvfb with Openbox for normal close requests; on Xvfb, `Page.open` in `tools/inspector.ts` finds no Hyprland window, so connect to the inspector's WebSocket directly and send keys with `nixpkgs#xdotool`. The writer may have a `.tir-open-backup-*` folder in `~` from Tir before T016; Tir keeps it, so mention it rather than removing it.
+- Notes for the next session: The full Rust suite passes (194 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close.
 
 ## Unscheduled — Fountain interoperability
 

@@ -48,20 +48,20 @@ export interface Window {
  */
 export async function trialWindows(trial: string): Promise<Window[]> {
   const { stdout } = await exec("hyprctl", ["clients", "-j"], { env });
-  const ours = (pid: number) => {
-    try {
-      const environment = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
-      return environment.includes(`TIR_CONFIG_DIR=${trial}`);
-    } catch {
-      // Gone, or another user's process.
-      return false;
-    }
-  };
-  return (JSON.parse(stdout) as Window[]).filter((window) => ours(window.pid));
+  return (JSON.parse(stdout) as Window[]).filter((window) => runsTrial(window.pid, trial));
 }
 
-/** The HTTP inspector is a TCP listener in the trial window's own process. */
-function ownsInspector(pid: number): boolean {
+function runsTrial(pid: number, trial: string): boolean {
+  try {
+    const environment = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
+    return environment.includes(`TIR_CONFIG_DIR=${trial}`);
+  } catch {
+    // Gone, or another user's process.
+    return false;
+  }
+}
+
+function inspectorOwner(): number | undefined {
   // /proc/net/tcp lists the local address, state and inode in columns 2, 4 and 10.
   const loopback = `0100007F:${INSPECTOR_PORT.toString(16).toUpperCase()}`;
   const listeners = readFileSync("/proc/self/net/tcp", "utf8")
@@ -70,21 +70,25 @@ function ownsInspector(pid: number): boolean {
     .map((line) => line.trim().split(/\s+/))
     .filter((fields) => fields[1] === loopback && fields[3] === "0A");
   const inode = listeners[0]?.[9];
-  if (listeners.length !== 1 || !inode) return false;
-  const dir = `/proc/${pid}/fd`;
-  try {
-    return readdirSync(dir).some((fd) => {
-      try {
-        return readlinkSync(`${dir}/${fd}`) === `socket:[${inode}]`;
-      } catch {
-        // The process closed this descriptor while we were looking.
-        return false;
-      }
-    });
-  } catch {
-    // The process exited between discovery and the ownership check.
-    return false;
+  if (listeners.length !== 1 || !inode) return undefined;
+  const socket = `socket:[${inode}]`;
+  const holds = (dir: string, fd: string) => {
+    try {
+      return readlinkSync(`${dir}/${fd}`) === socket;
+    } catch {
+      // The process closed this descriptor while we were looking.
+      return false;
+    }
+  };
+  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+    const dir = `/proc/${pid}/fd`;
+    try {
+      if (readdirSync(dir).some((fd) => holds(dir, fd))) return Number(pid);
+    } catch {
+      // Gone, or another user's process.
+    }
   }
+  return undefined;
 }
 
 /**
@@ -123,11 +127,11 @@ export class Page {
   private next = 1;
   private readonly waiting = new Map<number, (message: Message) => void>();
   private readonly socket: WebSocket;
-  readonly window: Window;
+  readonly hyprland: Window | undefined;
 
-  private constructor(socket: WebSocket, window: Window) {
+  private constructor(socket: WebSocket, hyprland: Window | undefined) {
     this.socket = socket;
-    this.window = window;
+    this.hyprland = hyprland;
     socket.onmessage = ({ data }) => {
       const outer = JSON.parse(String(data)) as Message;
       if (outer.method === "Target.targetCreated") {
@@ -139,14 +143,20 @@ export class Page {
     };
   }
 
+  get window(): Window {
+    if (!this.hyprland) throw new Error("The trial has no Hyprland window to send keys to.");
+    return this.hyprland;
+  }
+
   static async open(trial: string): Promise<Page> {
     if (!isAbsolute(trial)) throw new Error("Give the absolute path of an isolated trial.");
-    const windows = (await trialWindows(trial)).filter(({ title }) => title === "Tir");
-    const window = windows[0];
-    if (windows.length !== 1 || !window) throw new Error(`Expected one Tir window in ${trial}.`);
-    if (!ownsInspector(window.pid)) {
-      throw new Error(`The Tir window in ${trial} does not own the inspector at ${INSPECTOR}.`);
+    const owner = inspectorOwner();
+    if (owner === undefined || !runsTrial(owner, trial)) {
+      throw new Error(`The inspector at ${INSPECTOR} does not belong to the Tir in ${trial}.`);
     }
+    const windows = (await trialWindows(trial).catch(() => [])).filter(
+      ({ title }) => title === "Tir",
+    );
     const listing = await (await fetch(`http://${INSPECTOR}/`)).text();
     const path = listing.match(/socket\/\d+\/\d+\/WebPage/g)?.at(-1);
     if (!path) throw new Error("No page in the inspector yet.");
@@ -155,11 +165,11 @@ export class Page {
     socket.onopen = () => opened.resolve();
     socket.onerror = () => opened.reject(new Error(`Cannot reach the inspector at ${INSPECTOR}.`));
     await opened.promise;
-    if (!ownsInspector(window.pid)) {
+    if (inspectorOwner() !== owner) {
       socket.close();
       throw new Error(`The inspector at ${INSPECTOR} no longer belongs to ${trial}.`);
     }
-    const page = new Page(socket, window);
+    const page = new Page(socket, windows.length === 1 ? windows[0] : undefined);
     for (let i = 0; i < 40 && !page.target; i++) await sleep(50);
     if (!page.target) {
       // An open socket keeps the next connection from being named the target.
@@ -228,7 +238,9 @@ export async function load(trial: string, query: string): Promise<Page> {
       page = await Page.open(trial);
       const ready = `!!globalThis.tirView && location.search === ${JSON.stringify(query)}`;
       if (await page.evaluate<boolean>(ready)) {
-        await dispatch(`hl.dsp.focus({ window = "address:${page.window.address}" })`);
+        if (page.hyprland) {
+          await dispatch(`hl.dsp.focus({ window = "address:${page.hyprland.address}" })`);
+        }
         return page;
       }
     } catch {
