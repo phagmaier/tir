@@ -5,7 +5,7 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 ## Status
 
 - Next: The writer picks from Unscheduled.
-- Last done: T022 covers quitting during the backup fetch, after discovery (`c260f6ee60`)
+- Last done: T021 proves the published clone stays locked through close (`db1798c320`)
 - Last review: `c7aa571bce`
 
 ## Unscheduled — Backup
@@ -13,10 +13,6 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 - [ ] T020 — Cover the TypeScript Review backup… flow
   - Spec: [Open an existing backup on this machine](brief.md#open-an-existing-backup-on-this-machine) · Files: `src/ui/backup-panel.ts`, `src/ui/main.ts`.
   - Done when: Automated tests drive the populated-repository result through **Review backup…**; nothing opens automatically, and submitting shows progress and prevents a second submission. Cancellation restores the focused review button, an error shows the reason and permits a retry, and an address edit requires a fresh check. A failed save prevents the native open call; cancellation or failure restores editing. Keep the native confirmation and restart in isolated WebKitGTK checks.
-
-- [ ] T021 — Prove the published clone stays locked through close
-  - Spec: [Backup architecture](architecture.md#backup) · Files: `src-tauri/src/backup.rs`, `src-tauri/src/instance.rs`.
-  - Done when: After opening a backup from an isolated local bare repository, a second Tir claim with a different settings directory receives `LibraryOpen` for the published clone, both after handover and while close waits for the backup worker. The claim succeeds after shutdown releases the lock. Use a test barrier, not sleeps, to hold close in progress.
 
 ## Unscheduled — Scene focus
 
