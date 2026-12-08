@@ -666,6 +666,7 @@ fn folder_error(error: io::Error) -> String {
 mod tests {
     use super::*;
     use crate::files::tests::TempDir;
+    use std::time::{Duration, SystemTime};
 
     #[test]
     fn refuses_to_install_or_remove_a_replacement_checkout() {
@@ -781,6 +782,12 @@ mod tests {
             drop(staged);
             if edit {
                 fs::write(&draft, "edits").unwrap();
+                File::options()
+                    .write(true)
+                    .open(&draft)
+                    .unwrap()
+                    .set_modified(SystemTime::now() + Duration::from_secs(60))
+                    .unwrap();
             }
 
             drop(Staged::new(&destination).unwrap());
