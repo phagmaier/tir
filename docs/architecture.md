@@ -172,8 +172,36 @@ Set `MISE_DATA_DIR` before changing `XDG_DATA_HOME` to reuse the pinned runtimes
 
 For backup trials, make a local bare repository at `"$trial/remotes/OWNER/NAME.git"`. In `"$trial/gitconfig"`, configure `[url "$trial/remotes/"]` with `insteadOf = git@github.com:` and `insteadOf = https://github.com/`. Use `"$trial/gitconfig-anonymous"` to map HTTPS to `"$trial/public/"`; a bare repository reachable there represents a public one. Trial Git is file-only. A second clone can simulate the other machine; a failing `remote.origin.receivepack` or `uploadpack` in trial Git config can simulate transport errors, and `uploadpack = "sleep 25; git-upload-pack"` a slow GitHub.
 
-Close only the trial window normally so it can save, then stop the dev process you started. Use the address-targeted Hyprland helpers in `tools/inspector.ts`, which identify windows by `TIR_CONFIG_DIR`, not title. Pointer input and screenshots are desktop-wide; use an isolated display for them. On a bare Xvfb display (`GDK_BACKEND=x11`, no window manager), the page's `devicePixelRatio` is not 1, so scale CSS coordinates before passing them to `xdotool`; keyboard focus follows the pointer, so keep it inside the window when sending keys. For a normal close request there, run `nixpkgs#openbox` on the same display and close the window by ID with `nixpkgs#wmctrl` (`wmctrl -i -c`). `Page.open` finds the trial by its inspector on any display; `sendKey` and `closeWindow` need Hyprland. GTK's folder picker opens on Recent, where a typed path does nothing: click Home, then press Ctrl+L, type the path with a trailing slash, and press End and Return.
+For editor placement on Xvfb, create `trial=$(mktemp -d)` first and reuse that path in the launch subshell above. Pick an unused display, then start Xvfb at 96 DPI and run an XSettings daemon with unhinted text:
+
+```sh
+xvfb=$(nix build --no-link --print-out-paths nixpkgs#xvfb)
+"$xvfb/bin/Xvfb" :77 -screen 0 1440x900x24 -dpi 96 -nolisten tcp &
+xvfb_pid=$!
+```
+
+After the X server is ready:
+
+```sh
+xsettings=$(nix build --no-link --print-out-paths nixpkgs#xsettingsd)
+cat > "$trial/xsettings" <<'EOF'
+Xft/Antialias 1
+Xft/HintStyle "hintnone"
+Xft/Hinting 0
+Xft/RGBA "none"
+EOF
+DISPLAY=:77 "$xsettings/bin/xsettingsd" -c "$trial/xsettings" &
+xsettings_pid=$!
+```
+
+Start the isolated dev launch only after `DISPLAY=:77 "$xsettings/bin/dump_xsettings"` lists those settings. In the launch subshell, unset `WAYLAND_DISPLAY` and export `DISPLAY=:77 GDK_BACKEND=x11`. In this setup WebKit reports `devicePixelRatio === 1`; the default DPI and font settings give different [placement failures](findings.md#editor).
+
+Close only the trial window normally so it can save, then stop the dev process you started. Use the address-targeted Hyprland helpers in `tools/inspector.ts`, which identify windows by `TIR_CONFIG_DIR`, not title. On Xvfb, run `nixpkgs#openbox` on the same display and close the trial window by ID with `nixpkgs#wmctrl` (`wmctrl -i -c`), then stop the Openbox, XSettings and Xvfb processes you started. `Page.open` finds the trial by its inspector on any display; `sendKey` and `closeWindow` need Hyprland.
+
+Pointer input and screenshots are desktop-wide; use an isolated display for them. If `devicePixelRatio` is not 1, scale CSS coordinates before passing them to `xdotool`. Without a window manager, keyboard focus follows the pointer; keep it inside the window when sending keys. GTK's folder picker opens on Recent, where a typed path does nothing: click Home, then press Ctrl+L, type the path with a trailing slash, and press End and Return.
 
 ### Measuring the editor
 
 For inspector tools, add `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339` to the isolated dev launch. Pass the absolute `"$trial"` path and use only that trial's listener. Use `mise run editor-placement "$trial"` with `every` for layout and hit-testing, and `mise run editor-timing "$trial"` with a long fixture such as `spike` for paired typing probes against the [baseline](findings.md#typing-baseline). Use `--page-boundary` when only testing that transition. Core pagination timing does not measure editor responsiveness.
+
+To verify an Xvfb setup, run `mise run editor-placement "$trial" --fixture spike` at the default 100% editor zoom. A short draft can pass even when placement drifts across a long script.
