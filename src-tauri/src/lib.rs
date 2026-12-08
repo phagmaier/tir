@@ -4,6 +4,7 @@
 //! until the page has saved (architecture, design rule 3).
 
 mod backup;
+mod backup_open;
 mod closing;
 mod dialogs;
 mod files;
@@ -53,12 +54,13 @@ fn read_settings(app: AppHandle) -> Result<Option<String>, String> {
 fn write_settings(
     app: AppHandle,
     library: State<'_, library::Library>,
+    backup: State<'_, backup::Backup>,
     text: String,
 ) -> Result<(), String> {
     if settings::library(&text).as_deref() != library.configured() {
         return Err("The settings may not move the library.".into());
     }
-    settings::write(&settings_dir(&app)?, &text).map_err(|error| error.to_string())
+    backup.write_settings(&settings_dir(&app)?, &text)
 }
 
 /// The library, where the settings file says or in its default place
@@ -183,6 +185,38 @@ async fn combine(app: AppHandle, plan: sync::Plan) -> Result<sync::Combination, 
 #[tauri::command]
 async fn connect_repository(app: AppHandle, address: String) -> Result<backup::Checked, String> {
     blocking(app, move |backup| backup.connect(&address)).await
+}
+
+#[tauri::command]
+async fn open_existing_backup(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    address: String,
+) -> Result<bool, String> {
+    let config = settings_dir(&app)?;
+    let installed = blocking(app.clone(), move |backup| {
+        backup.open_existing(
+            &config,
+            &address,
+            || dialogs::backup_folder(&window),
+            |path, url| {
+                dialogs::ask(
+                    window.clone(),
+                    "Open GitHub backup".into(),
+                    format!(
+                        "Repository:\n{url}\n\nLibrary folder:\n{}\n\nTir will restart and open this backup.",
+                        path.display()
+                    ),
+                    "Open and restart".into(),
+                )
+            },
+        )
+    })
+    .await??;
+    if installed {
+        app.request_restart();
+    }
+    Ok(installed)
 }
 
 /// How much of the project `folder`, or its draft `draft`, GitHub holds:
@@ -317,6 +351,7 @@ pub fn run() {
             back_up_now,
             resume_backup,
             connect_repository,
+            open_existing_backup,
             backup_of,
             backup_at_launch,
             glance_at_github,

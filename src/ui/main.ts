@@ -174,8 +174,13 @@ const saver = new Saver(
 // A dialog of the draft menu's or the backup panel's, or the keyboard
 // shortcuts, keeps the window's keys, as a dialog does.
 const shortcuts = new ShortcutsSheet(() => focusWritingWindow());
+let openingBackup = false;
 const dialogOpen = () =>
-  !!screen?.dialogOpen || !!draftMenu?.dialogOpen || backupPanel.dialogOpen || shortcuts.open;
+  openingBackup ||
+  !!screen?.dialogOpen ||
+  !!draftMenu?.dialogOpen ||
+  backupPanel.dialogOpen ||
+  shortcuts.open;
 /** Opens the keyboard shortcuts, or closes them; not over another dialog or while Tir is busy. */
 function toggleShortcuts(): void {
   if (!shortcuts.open && (draftAction || closing || dialogOpen())) return;
@@ -246,6 +251,32 @@ const backupPanel = new BackupPanel(byId("statusbar"), {
   backUpNow: () => backUpSaved("back_up_now"),
   resume: () => backUpSaved("resume_backup"),
   connect: (address) => invoke<Checked>("connect_repository", { address }),
+  async openBackup(address) {
+    await draftAction;
+    await projects.idle();
+    if (closing || !backupPanel.dialogOpen) return false;
+    openingBackup = true;
+    setEditable();
+    screen?.setEditable(false);
+    let opened = false;
+    try {
+      if (!(await saver.settle())) {
+        throw new Error(saver.failure ?? "Tir could not save the current draft.");
+      }
+      await settingsFile.written();
+      if (!closing && backupPanel.dialogOpen) {
+        opened = await invoke<boolean>("open_existing_backup", { address });
+      }
+      return opened;
+    } finally {
+      if (!opened) {
+        openingBackup = false;
+        setEditable();
+        screen?.setEditable(!closing);
+        wakeSync();
+      }
+    }
+  },
   async library() {
     const { projects } = await listLibrary();
     const drafts = projects.reduce((count, project) => count + project.info.drafts.length, 0);
@@ -389,12 +420,12 @@ let holding = false;
 let syncing = false;
 /** The script and title page take edits unless Tir is closing or replacing them. */
 function setEditable(): void {
-  const on = !closing && !holding;
+  const on = !closing && !holding && !openingBackup;
   editor.view.setProps({ editable: () => on });
   titlePage.setEditable(on);
 }
 function runDraftAction(action: DraftAction): void {
-  if (draftAction || closing || screen?.shown || syncing) return;
+  if (draftAction || closing || openingBackup || screen?.shown || syncing) return;
   for (const part of writingWindow) part.inert = true;
   draftAction = changeDraft(saver, draftSide, action)
     .catch((error: unknown) => {
@@ -718,7 +749,7 @@ const close = closer(
       backupPanel.close(false);
     }
     setEditable();
-    screen?.setEditable(on);
+    screen?.setEditable(on && !openingBackup);
     if (on) wakeSync();
   },
   projectShown,

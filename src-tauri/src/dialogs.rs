@@ -65,6 +65,17 @@ pub fn open_script(
     read_script(&path).map(Some)
 }
 
+pub(crate) fn backup_folder(window: &WebviewWindow) -> Result<Option<PathBuf>, String> {
+    window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_title("Choose a separate empty folder for the backup")
+        .blocking_pick_folder()
+        .map(|picked| picked.into_path().map_err(|error| error.to_string()))
+        .transpose()
+}
+
 /// The page suggests a file name; only the native dialog supplies the path.
 #[tauri::command(async)]
 pub fn export_fountain(window: WebviewWindow, name: String, text: String) -> Result<(), String> {

@@ -5,9 +5,7 @@
  * open. The panel shows backup's state and its actions: Back up now,
  * Resume backup while paused, and Connect a repository… or Change
  * repository…, which open the connect dialog. The dialog checks the
- * address the writer pastes with the Rust side (`connect_repository`) and
- * connects it only when this machine's git login reaches it, only a login
- * can read it, and it holds nothing the library lacks. The words are `backup.ts`'s.
+ * address the writer pastes and offers to open an existing private backup.
  */
 import {
   type Action,
@@ -32,6 +30,7 @@ export interface BackupSide {
   backUpNow(): Promise<BackupStatus | null>;
   resume(): Promise<BackupStatus | null>;
   connect(address: string): Promise<Checked>;
+  openBackup(address: string): Promise<boolean>;
   /** How many projects and drafts the library holds. */
   library(): Promise<{ readonly projects: number; readonly drafts: number }>;
   toast(text: string): void;
@@ -97,6 +96,7 @@ export class BackupPanel {
   private checking = false;
   /** The address is connected: the dialog's button closes it. */
   private connected = false;
+  private holds = false;
   /** The action whose button had focus when it was disabled, to have it back. */
   private refocus: string | null = null;
 
@@ -137,7 +137,7 @@ export class BackupPanel {
     const help = el(
       "span",
       "help",
-      "Create an empty private repository on GitHub first, then paste its address here.",
+      "Paste the address of a new, empty private repository or an existing Tir backup.",
     );
     help.id = "connect-help";
     field.append(label, this.address, help);
@@ -347,6 +347,7 @@ export class BackupPanel {
 
   private unconnect(): void {
     this.connected = false;
+    this.holds = false;
     this.result.replaceChildren();
     this.go.textContent = "Check and connect";
     this.go.disabled = this.checking;
@@ -367,11 +368,12 @@ export class BackupPanel {
       this.address.focus();
       return;
     }
+    if (this.holds) {
+      await this.openBackup(address);
+      return;
+    }
     // One check at a time: two could connect two repositories in turn.
-    this.checking = true;
-    this.go.disabled = true;
-    this.cancel.disabled = true;
-    this.address.readOnly = true;
+    this.setChecking(true);
     this.result.replaceChildren(
       note({
         tone: "",
@@ -386,10 +388,7 @@ export class BackupPanel {
       checked.result === "connected"
         ? await this.side.library().catch(() => ({ projects: 0, drafts: 0 }))
         : { projects: 0, drafts: 0 };
-    this.checking = false;
-    this.go.disabled = false;
-    this.cancel.disabled = false;
-    this.address.readOnly = false;
+    this.setChecking(false);
     // The dialog was closed, or opened afresh, meanwhile.
     if (!this.dialog.open || this.address.value.trim() !== address) {
       if (checked.result === "connected") this.side.toast("Connected. Backups now go to GitHub.");
@@ -400,7 +399,40 @@ export class BackupPanel {
       this.connected = true;
       this.go.textContent = "Done";
       this.go.focus();
+    } else if (checked.result === "holds") {
+      this.holds = true;
+      this.go.textContent = "Review backup…";
+      this.go.focus();
     } else this.address.focus();
+  }
+
+  private setChecking(on: boolean): void {
+    this.checking = on;
+    this.go.disabled = on;
+    this.cancel.disabled = on;
+    this.address.readOnly = on;
+  }
+
+  private async openBackup(address: string): Promise<void> {
+    this.setChecking(true);
+    this.result.replaceChildren(
+      note({ tone: "", icon: "spin", words: ["Preparing the backup for review…"] }),
+    );
+    const opened = await this.side
+      .openBackup(address)
+      .catch((error: unknown): string => String(error));
+    if (opened === true) return;
+    this.setChecking(false);
+    if (!this.dialog.open) return;
+    this.result.replaceChildren(
+      note(
+        checkedNote(
+          opened === false ? { result: "holds" } : { result: "problem", reason: opened },
+          { projects: 0, drafts: 0 },
+        ),
+      ),
+    );
+    this.go.focus();
   }
 
   private readonly away = (event: Event) => {

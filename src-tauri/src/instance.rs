@@ -25,11 +25,30 @@ pub struct Instance {
 /// A folder Tir has locked, let go explicitly when dropped: a Git child
 /// another thread has just forked holds a copy of the descriptor until it
 /// execs, and closing ours alone would leave the lock with that copy.
-struct Lock(File);
+pub(crate) struct Lock(File);
 
 impl Drop for Lock {
     fn drop(&mut self) {
         let _ = self.0.unlock();
+    }
+}
+
+impl Lock {
+    pub(crate) fn folder(path: &Path) -> io::Result<Self> {
+        let folder = File::open(path)?;
+        if !folder.metadata()?.is_dir() {
+            return Err(io::Error::other("Choose a folder."));
+        }
+        if !lock(&folder)? {
+            return Err(io::Error::other("Another Tir has this folder open."));
+        }
+        Ok(Self(folder))
+    }
+
+    pub(crate) fn identity(&self) -> io::Result<library::Folder> {
+        self.0
+            .metadata()
+            .map(|metadata| library::Folder::of(&metadata))
     }
 }
 

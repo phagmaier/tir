@@ -103,13 +103,13 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 
 ## Agreed maintenance changes
 
-These decisions describe target behaviour, not features already shipped. The [implementation queue](TASKS.md) tracks the work.
+The [implementation queue](TASKS.md) tracks rollout and review.
 
 ### Open an existing backup on this machine
 
 When connecting a populated private GitHub backup from another machine, Tir offers to clone it instead of sending the writer to a terminal. Show the repository and destination and wait for explicit confirmation. Use the current library folder if it is empty or contains only unused Tir setup state; if it contains local work, other files or meaningful Git state, ask for a separate new or empty folder through the native picker. Never overwrite, merge into or push from the original library as part of cloning.
 
-Keep the private-repository and readable-library checks. After success, open the clone as the library and use the same repository for backup. If switching libraries requires a restart, disclose it before confirmation and handle it from Tir. Cancellation, a refused repository, a failed download or an unsafe destination must not switch the active library or damage either location. Connecting an empty private repository to back up the current library is unchanged.
+Tir checks the private repository’s default branch and validates its library before asking for confirmation. It restarts into the clone and backs up to the same repository. Cancellation, a refused repository, a failed download or an unsafe destination leaves the current library active. Connecting an empty private repository to back up the current library is unchanged.
 
 ## Known limits and verification gaps
 

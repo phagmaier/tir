@@ -449,12 +449,11 @@ impl Git {
     /// their order (including the empty value that resets the helper list).
     fn apply_settings(
         &self,
-        root: &Path,
+        mut query: Command,
         target: &mut Command,
         defaults: &[(&str, &str)],
         use_key: impl Fn(&[u8], &str) -> bool,
     ) -> Result<(), Error> {
-        let mut query = self.command(root);
         match &self.sandbox {
             Some(file) => {
                 query.env("GIT_CONFIG_GLOBAL", file);
@@ -499,7 +498,7 @@ impl Git {
     fn destination(&self, root: &Path, args: &[&str]) -> Result<String, Error> {
         let mut command = self.command_in(root)?;
         if self.sandbox.is_some() {
-            self.apply_settings(root, &mut command, &[], |scope, key| {
+            self.apply_settings(self.command(root), &mut command, &[], |scope, key| {
                 scope == b"global" && sandbox_rewrite(key)
             })?;
         }
@@ -513,7 +512,10 @@ impl Git {
     /// A command that talks to the remote, without a login prompt. Only
     /// trusted machine-wide or user credentials are eligible for HTTPS.
     fn network(&self, root: &Path) -> Result<Command, Error> {
-        let mut command = self.command_in(root)?;
+        self.network_with(self.command_in(root)?, self.command(root))
+    }
+
+    fn network_with(&self, mut command: Command, query: Command) -> Result<Command, Error> {
         command
             .env("GIT_ASKPASS", "")
             .env("SSH_ASKPASS_REQUIRE", "never")
@@ -525,7 +527,7 @@ impl Git {
             "GIT_ALLOW_PROTOCOL",
             if sandbox { "file" } else { "https:ssh" },
         );
-        self.apply_settings(root, &mut command, &[], |scope, key| {
+        self.apply_settings(query, &mut command, &[], |scope, key| {
             (matches!(scope, b"global" | b"system") && credential_setting(key))
                 || (sandbox
                     && scope == b"global"
@@ -588,6 +590,10 @@ impl Git {
     /// first, so no commit is ever made without it.
     pub fn init(&self, root: &Path) -> Result<(), Error> {
         self.ignore(root)?;
+        self.init_repository(root)
+    }
+
+    fn init_repository(&self, root: &Path) -> Result<(), Error> {
         self.run(
             root,
             &["init", "-q", "--template=", "--initial-branch", BRANCH],
@@ -681,7 +687,7 @@ impl Git {
         let message = message(paths.into_iter());
         let mut command = self.command_in(root)?;
         self.apply_settings(
-            root,
+            self.command(root),
             &mut command,
             &[("user.name", "Tir"), ("user.email", "tir@localhost")],
             |scope, key| {
@@ -782,8 +788,19 @@ impl Git {
         url: &str,
         limit: Duration,
     ) -> Result<Vec<(String, String)>, Error> {
-        self.read_destination(root, url)?;
-        let mut command = self.network(root)?;
+        let probe = || {
+            let mut command = self.command(root);
+            command
+                .env("GIT_DIR", "/dev/null")
+                .env_remove("GIT_WORK_TREE");
+            command
+        };
+        let query = if self.command_in(root).is_ok() {
+            self.command(root)
+        } else {
+            probe()
+        };
+        let mut command = self.network_with(probe(), query)?;
         command.args(["ls-remote", "--", url]);
         let listed = output(command, limit)?;
         Ok(String::from_utf8_lossy(&listed)
@@ -792,6 +809,43 @@ impl Git {
             .filter(|(_, name)| name.starts_with("refs/heads/"))
             .map(|(id, name)| (name.to_owned(), id.to_owned()))
             .collect())
+    }
+
+    pub fn download_backup(&self, root: &Path, url: &str) -> Result<(String, String), Error> {
+        self.init_repository(root)?;
+        self.connect(root, url)?;
+        let deadline = Instant::now() + NETWORK;
+        let mut command = self.network(root)?;
+        command.args(["ls-remote", "--symref", REMOTE, "HEAD"]);
+        let listed = output(command, NETWORK)?;
+        let listed = std::str::from_utf8(&listed).map_err(|_| {
+            Error::Refused("GitHub’s default branch has an unreadable name.".into())
+        })?;
+        let branch = listed
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix("ref: refs/heads/")?
+                    .strip_suffix("\tHEAD")
+            })
+            .ok_or_else(|| Error::Refused("GitHub has no default backup branch to open.".into()))?;
+        self.run(root, &["check-ref-format", &format!("refs/heads/{branch}")])?;
+        self.fetch(
+            root,
+            branch,
+            deadline.saturating_duration_since(Instant::now()),
+        )?;
+        let tip = self.heard(root, branch)?.ok_or_else(|| {
+            Error::Refused("GitHub’s default backup branch no longer exists.".into())
+        })?;
+        Ok((branch.to_owned(), tip))
+    }
+
+    pub fn checkout_backup(&self, root: &Path, branch: &str, tip: &str) -> Result<(), Error> {
+        self.run(
+            root,
+            &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+        )?;
+        self.run(root, &["reset", "--hard", tip]).map(drop)
     }
 
     /// Whether the branch holds the commit `id`; never with no repository.
@@ -1337,7 +1391,7 @@ impl Git {
         );
         let mut command = self.command_in(root)?;
         self.apply_settings(
-            root,
+            self.command(root),
             &mut command,
             &[("user.name", "Tir"), ("user.email", "tir@localhost")],
             |scope, key| {

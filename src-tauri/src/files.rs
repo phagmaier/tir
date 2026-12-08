@@ -193,7 +193,7 @@ pub(crate) fn rename_noreplace(temporary: &Path, path: &Path) -> io::Result<()> 
 
 /// Swaps the entries `a` and `b` in one step: each name then holds what the
 /// other held. Both must be there.
-fn rename_exchange(a: &Path, b: &Path) -> io::Result<()> {
+pub(crate) fn rename_exchange(a: &Path, b: &Path) -> io::Result<()> {
     #[cfg(test)]
     if tests::no_exchange() {
         return Err(io::Error::from_raw_os_error(libc::EINVAL));

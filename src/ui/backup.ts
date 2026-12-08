@@ -429,9 +429,13 @@ export function checkedNote(
         `Tir couldn’t check whether this repository is private (${checked.reason.replace(/\.$/, "")}). Try again in a minute.`,
       ]);
     case "holds":
-      return warn([
-        "This repository already holds work that isn’t in this library. Use a new, empty private repository. To use this one on a second computer, clone it as that computer’s library instead, with Tir closed.",
-      ]);
+      return {
+        tone: "",
+        icon: "cloudoff",
+        words: [
+          "This repository already holds work. Tir can check it and open it as a library without merging it with your local work.",
+        ],
+      };
     case "problem":
       return warn([checked.reason]);
   }

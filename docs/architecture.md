@@ -62,6 +62,8 @@ For diverged history, `describe_divergence` describes both sides and `src/core/c
 
 The supported remote is private GitHub over SSH or HTTPS, using unattended authentication via OpenSSH or supported Git credential settings. Check the actual fetch/push destination and verify privacy before uploading. The anonymous REST check is a public-visibility test, not proof of identity or existence; a `404` needs the separate authenticated Git check. Do not weaken this boundary to support a credential helper. See [GitHub findings](findings.md#github).
 
+To open a populated backup, Tir downloads and validates the default branch in a private temporary folder beside the destination. The native picker and confirmation keep paths on the Rust side. Tir settles the open draft and settings before handover, locks the clone, and publishes it by atomic directory exchange (the destination filesystem must support it). A separate destination updates the library setting without carrying over the last-open project. The original library is not merged or backed up on this restart.
+
 ### Recover a draft from backup history
 
 Recover into a separate library, not the working one. Use the private backup's clone URL. A version that never reached backup cannot be recovered this way.

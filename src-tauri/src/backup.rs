@@ -14,10 +14,11 @@
 //! how backup stands as `tir://backup`. A missing git or a repository Tir
 //! cannot use is reported there, never crashed on.
 
+use crate::backup_open::{Destination, Staged};
 use crate::git::{self, Coverage, Git, MissingDraft, Pushed, Repository};
 use crate::github::{self, Anonymous, Seen};
-use crate::library;
 use crate::sync::{self, BroughtIn};
+use crate::{instance, library, settings};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -205,6 +206,11 @@ impl Latch {
 
 type Publish = dyn Fn(&Status) + Send + Sync;
 
+struct Shutdown {
+    requested: Instant,
+    switching: bool,
+}
+
 /// Backup's thread, and how it stands.
 pub struct Backup {
     events: Sender<Event>,
@@ -212,7 +218,7 @@ pub struct Backup {
     // The worker owns the publisher, which can hold the app handle that
     // in turn owns Backup.
     publish: Weak<Publish>,
-    closing: Arc<OnceLock<Instant>>,
+    closing: Arc<OnceLock<Shutdown>>,
     git: Git,
     root: Result<PathBuf, String>,
     held: Option<library::Folder>,
@@ -221,6 +227,7 @@ pub struct Backup {
     /// One connect at a time: two checked side by side would each connect
     /// their repository, and push to it, in turn.
     connecting: Mutex<()>,
+    switching: Mutex<Option<instance::Lock>>,
     launched: Arc<Latch>,
 }
 
@@ -278,6 +285,7 @@ impl Backup {
             busy,
             anonymous,
             connecting: Mutex::default(),
+            switching: Mutex::default(),
             launched,
         }
     }
@@ -572,9 +580,6 @@ impl Backup {
     /// Connects the repository at the address the writer `pasted`, if this
     /// machine's git login reaches it, only a login can read it, and it
     /// holds nothing the library lacks; backup then records and pushes.
-    /// Makes the library, and the library a repository, if need be: the
-    /// repository only once every check has passed, so a library left empty
-    /// by a refusal can still take a clone.
     pub fn connect(&self, pasted: &str) -> Checked {
         let _one_at_a_time = lock(&self.connecting);
         let Some(address) = github::parse(pasted) else {
@@ -584,17 +589,6 @@ impl Backup {
             Ok(root) => root,
             Err(problem) => return Checked::Problem { reason: problem },
         };
-        {
-            let _library = lock(&self.busy);
-            if let Err(error) = library::make_library(&root) {
-                return Checked::Problem {
-                    reason: format!("Tir could not make the library ({error})."),
-                };
-            }
-            if let Err(reason) = usable(&self.git, &root).and_then(|_| owned(&root)) {
-                return Checked::Problem { reason };
-            }
-        }
         let url = address.url();
         let branches = match self.git.ls_remote(&root, &url, git::NETWORK) {
             Ok(branches) => branches,
@@ -619,16 +613,14 @@ impl Backup {
             Seen::Unknown(reason) => return Checked::Unknown { reason },
             Seen::Nothing => {}
         }
-        // With no repository yet, any branch holds commits the library lacks.
-        for (_, id) in &branches {
-            match self.git.holds(&root, id) {
-                Ok(true) => {}
-                Ok(false) => return Checked::Holds,
-                Err(error) => {
-                    return Checked::Problem {
-                        reason: unreadable(&error),
-                    };
-                }
+        if !branches.is_empty() {
+            let _library = lock(&self.busy);
+            if usable(&self.git, &root).and_then(|_| owned(&root)).is_err()
+                || branches
+                    .iter()
+                    .any(|(_, id)| self.git.holds(&root, id) != Ok(true))
+            {
+                return Checked::Holds;
             }
         }
         let (reply, answer) = mpsc::channel();
@@ -646,13 +638,91 @@ impl Backup {
         }
     }
 
+    pub fn open_existing(
+        &self,
+        config: &Path,
+        pasted: &str,
+        pick: impl FnOnce() -> Result<Option<PathBuf>, String>,
+        confirm: impl FnOnce(&Path, &str) -> bool,
+    ) -> Result<bool, String> {
+        let _one_at_a_time = lock(&self.connecting);
+        let address = github::parse(pasted).ok_or("Paste the address of a GitHub repository.")?;
+        let current = here(&self.root, self.held)?;
+        let Some(destination) = Destination::choose(&current, config, pick)? else {
+            return Ok(false);
+        };
+        let stage = Staged::new(&destination)?;
+        let root = stage.library()?;
+        self.require_private(&root, &address)?;
+        let url = address.url();
+        let could_not_open = |error| failure("Tir could not open the backup.", &error);
+        let (branch, tip) = self
+            .git
+            .download_backup(&root, &url)
+            .map_err(could_not_open)?;
+        if let Some(reason) = sync::validate_tree(&self.git, &root, &tip).map_err(could_not_open)? {
+            return Err(reason);
+        }
+        self.git
+            .checkout_backup(&root, &branch, &tip)
+            .map_err(could_not_open)?;
+        owned(&root)?;
+        crate::backup_open::check_project_folders(&root)?;
+        if self.git.changed(&root).map_err(could_not_open)? {
+            return Err("The destination cannot store the files in this backup as named.".into());
+        }
+        if !confirm(&destination.path, &url) {
+            return Ok(false);
+        }
+        self.require_private(&stage.library()?, &address)?;
+        let mut switching = lock(&self.switching);
+        if self.closing.get().is_some() {
+            return Err("Tir is closing.".into());
+        }
+        let _library = lock(&self.busy);
+        here(&self.root, self.held)?;
+        *switching = Some(stage.install(&destination, config)?);
+        self.closing.get_or_init(|| Shutdown {
+            requested: Instant::now(),
+            switching: true,
+        });
+        Ok(true)
+    }
+
+    fn require_private(&self, root: &Path, address: &github::Address) -> Result<(), String> {
+        match self.anonymous.sees(root, address, git::NETWORK) {
+            Seen::Nothing => Ok(()),
+            Seen::Public => {
+                Err("This repository is public. Only private backups can be opened.".into())
+            }
+            Seen::Unknown(reason) => Err(format!(
+                "Tir could not check that the repository is private: {reason}"
+            )),
+        }
+    }
+
+    pub fn write_settings(&self, dir: &Path, text: &str) -> Result<(), String> {
+        let _switching = lock(&self.switching);
+        if self.closing.get().is_some() {
+            return Err("Tir is opening another library.".into());
+        }
+        settings::write(dir, text).map_err(|error| error.to_string())
+    }
+
     /// Records what is left, pushes if it can, then stops backup and calls `done`.
     pub fn finish(&self, done: impl FnOnce()) {
-        self.closing.get_or_init(Instant::now);
+        {
+            let _switching = lock(&self.switching);
+            self.closing.get_or_init(|| Shutdown {
+                requested: Instant::now(),
+                switching: false,
+            });
+        }
         let (finished, wait) = mpsc::channel();
         if self.events.send(Event::Close(finished)).is_ok() {
             let _ = wait.recv();
         }
+        lock(&self.switching).take();
         done();
     }
 }
@@ -725,7 +795,7 @@ struct Worker {
     anonymous: Arc<Anonymous>,
     report: Arc<Mutex<Report>>,
     publish: Arc<Publish>,
-    closing: Arc<OnceLock<Instant>>,
+    closing: Arc<OnceLock<Shutdown>>,
     /// When to record the library's changes, if it may have changed.
     due: Option<Instant>,
     /// When to ask GitHub again, and push what waits.
@@ -754,7 +824,13 @@ impl Worker {
             };
             match event {
                 Ok(Event::Close(done)) => {
-                    let requested = *self.closing.get().expect("backup close requested");
+                    let shutdown = self.closing.get().expect("backup close requested");
+                    if shutdown.switching {
+                        self.launched.open();
+                        let _ = done.send(());
+                        return;
+                    }
+                    let requested = shutdown.requested;
                     let deadline = requested + self.setup.timing.closing;
                     self.record();
                     // An in-flight sync that failed during closing was the
@@ -1074,6 +1150,13 @@ impl Worker {
             self.setup.git.verify_destination(root, &url)?;
             {
                 let _library = lock(&self.setup.busy);
+                if self
+                    .closing
+                    .get()
+                    .is_some_and(|shutdown| shutdown.switching)
+                {
+                    return Ok(Pushed::Done);
+                }
                 if sync::forwarding(root) || sync::combining(root) {
                     return Ok(Pushed::Behind);
                 }
@@ -1672,6 +1755,228 @@ mod tests {
             &["clone", "-q", bare.to_str().unwrap(), "Screenplays"],
         );
         assert!(root.join("README.md").exists());
+    }
+
+    #[test]
+    fn opening_backup_reuses_unused_library_without_uploading() {
+        let dir = TempDir::new();
+        let (git, bare, tip) = populated_backup(&dir, false);
+        elsewhere(&dir, &bare, &["branch", "-m", BRANCH, "feature"]);
+        let root = dir.0.join("Screenplays");
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join(".gitignore"), IGNORE).unwrap();
+        let (_, backup, _) = start(&dir, git.clone(), TIMING);
+        assert_eq!(backup.connect(BACKUP_URL), Checked::Holds);
+        assert!(
+            !backup
+                .open_existing(
+                    &dir.0,
+                    BACKUP_URL,
+                    || panic!("picker"),
+                    |path, url| {
+                        assert_eq!(path, root);
+                        assert_eq!(url, BACKUP_URL);
+                        false
+                    }
+                )
+                .unwrap()
+        );
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert!(
+            backup
+                .open_existing(&dir.0, BACKUP_URL, || panic!("picker"), |_, _| true)
+                .unwrap()
+        );
+        backup.finish(|| {});
+        assert_eq!(git.head(&root).unwrap().as_deref(), Some(tip.as_str()));
+        assert_eq!(
+            git.repository(&root).unwrap(),
+            Repository::Branch("feature".into())
+        );
+        assert_eq!(git.remote(&root).unwrap().as_deref(), Some(BACKUP_URL));
+        assert_eq!(on_github(&dir, &bare), 1);
+        assert!(root.join("Salt Line/drafts/First Draft.tir").is_file());
+
+        fs::write(root.join("dictionary.txt"), "estuary\n").unwrap();
+        let (_, reopened, _) = start(&dir, git, TIMING);
+        assert_eq!(reopened.now().unwrap().state, State::BackedUp);
+        assert_eq!(on_github(&dir, &bare), 2);
+        assert_eq!(
+            elsewhere(&dir, &bare, &["rev-list", "--count", "feature"]),
+            "2"
+        );
+        reopened.finish(|| {});
+    }
+
+    #[test]
+    fn opening_backup_preserves_local_work_and_refuses_unsafe_folders() {
+        let dir = TempDir::new();
+        let (git, bare, _) = populated_backup(&dir, false);
+        let root = library_in(&dir.0);
+        let unrelated = root.join(".notes");
+        fs::write(&unrelated, "keep this").unwrap();
+        git.init(&root).unwrap();
+        let destination = dir.0.join("From GitHub");
+        fs::create_dir(&destination).unwrap();
+        let (_, backup, _) = start(&dir, git.clone(), TIMING);
+        assert_eq!(backup.connect(BACKUP_URL), Checked::Holds);
+        let draft = root.join("Salt Line/drafts/First Draft.tir");
+        let original = fs::read(&draft).unwrap();
+        for refused in [&root, &dir.0] {
+            assert!(
+                backup
+                    .open_existing(
+                        &dir.0,
+                        BACKUP_URL,
+                        || Ok(Some(refused.clone())),
+                        |_, _| { panic!("confirmed an unsafe location") }
+                    )
+                    .is_err()
+            );
+        }
+        assert!(
+            !backup
+                .open_existing(
+                    &dir.0,
+                    BACKUP_URL,
+                    || Ok(None),
+                    |_, _| panic!("confirmed after cancel")
+                )
+                .unwrap()
+        );
+        let came_late = destination.join(".notes");
+        assert!(
+            backup
+                .open_existing(
+                    &dir.0,
+                    BACKUP_URL,
+                    || Ok(Some(destination.clone())),
+                    |_, _| {
+                        fs::write(&came_late, "also keep this").unwrap();
+                        true
+                    }
+                )
+                .is_err()
+        );
+        assert_eq!(fs::read_to_string(&came_late).unwrap(), "also keep this");
+        fs::remove_file(came_late).unwrap();
+        let settings_file = dir.0.join("settings.json");
+        fs::create_dir(&settings_file).unwrap();
+        assert!(
+            backup
+                .open_existing(
+                    &dir.0,
+                    BACKUP_URL,
+                    || Ok(Some(destination.clone())),
+                    |_, _| true
+                )
+                .is_err()
+        );
+        assert_eq!(fs::read_dir(&destination).unwrap().count(), 0);
+        fs::remove_dir(&settings_file).unwrap();
+        assert!(
+            backup
+                .open_existing(
+                    &dir.0,
+                    BACKUP_URL,
+                    || Ok(Some(destination.clone())),
+                    |path, _| {
+                        assert_eq!(path, destination);
+                        true
+                    }
+                )
+                .unwrap()
+        );
+        backup.finish(|| {});
+        assert_eq!(fs::read_to_string(unrelated).unwrap(), "keep this");
+        assert_eq!(fs::read(draft).unwrap(), original);
+        assert_eq!(git.remote(&root).unwrap(), None);
+        assert_eq!(
+            git.remote(&destination).unwrap().as_deref(),
+            Some(BACKUP_URL)
+        );
+        let text = crate::settings::read(&dir.0).unwrap().unwrap();
+        assert_eq!(
+            crate::settings::library(&text).as_deref(),
+            destination.to_str()
+        );
+        assert_eq!(on_github(&dir, &bare), 1);
+    }
+
+    #[test]
+    fn opening_backup_rejects_public_unreadable_and_failed_downloads() {
+        let dir = TempDir::new();
+        let (git, bare, _) = populated_backup(&dir, true);
+        let root = dir.0.join("Screenplays");
+        fs::create_dir(&root).unwrap();
+        let (_, backup, _) = start(&dir, git.clone(), TIMING);
+        let attempt = || {
+            backup.open_existing(
+                &dir.0,
+                BACKUP_URL,
+                || panic!("picker"),
+                |_, _| panic!("confirmed a backup that cannot be opened"),
+            )
+        };
+        assert!(attempt().unwrap_err().contains("public"));
+        fs::remove_file(dir.0.join("public/mara/screenplays.git")).unwrap();
+        let config = dir.0.join("gitconfig");
+        let original = fs::read_to_string(&config).unwrap();
+        fs::write(
+            &config,
+            format!("{original}\n[remote \"origin\"]\n    uploadpack = false\n"),
+        )
+        .unwrap();
+        assert!(attempt().is_err());
+        fs::write(config, original).unwrap();
+        let other = dir.0.join("other");
+        elsewhere(
+            &dir,
+            &dir.0,
+            &["clone", "-q", bare.to_str().unwrap(), "other"],
+        );
+        fs::write(
+            other.join("Salt Line/drafts/First Draft.tir"),
+            "not a draft",
+        )
+        .unwrap();
+        elsewhere(&dir, &other, &["commit", "-qam", "Damaged draft"]);
+        elsewhere(&dir, &other, &["push", "-q", REMOTE, BRANCH]);
+        assert!(attempt().unwrap_err().contains("damaged"));
+        fs::write(
+            other.join("Salt Line/drafts/First Draft.tir"),
+            draft_text("INT.", 1),
+        )
+        .unwrap();
+        fs::remove_file(other.join("Salt Line/project.json")).unwrap();
+        elsewhere(&dir, &other, &["commit", "-qam", "Missing project record"]);
+        elsewhere(&dir, &other, &["push", "-q", REMOTE, BRANCH]);
+        assert!(
+            attempt()
+                .unwrap_err()
+                .contains("missing the project record")
+        );
+        assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+        assert_eq!(on_github(&dir, &bare), 3);
+        backup.finish(|| {});
+    }
+
+    fn populated_backup(dir: &TempDir, public: bool) -> (Git, PathBuf, String) {
+        github_with(dir, &[("screenplays", public)]);
+        let git = sandboxed(dir);
+        let source = dir.0.join("source");
+        fs::create_dir(&source).unwrap();
+        let source = library_in(&source);
+        git.init(&source).unwrap();
+        git.commit(&source).unwrap();
+        let bare = dir.0.join("remotes/mara/screenplays.git");
+        elsewhere(
+            dir,
+            &source,
+            &["push", "-q", bare.to_str().unwrap(), BRANCH],
+        );
+        let tip = git.head(&source).unwrap().unwrap();
+        (git, bare, tip)
     }
 
     #[test]

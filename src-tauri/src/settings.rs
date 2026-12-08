@@ -27,6 +27,27 @@ pub fn write(dir: &Path, text: &str) -> io::Result<()> {
     files::replace(&dir.join(FILE), text.as_bytes())
 }
 
+pub(crate) fn open_library(dir: &Path, path: &str) -> io::Result<()> {
+    let existing = read(dir)?
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .filter(|file| {
+            file.get("format").and_then(serde_json::Value::as_str) == Some("tir-settings")
+        });
+    let mut file =
+        existing.unwrap_or_else(|| serde_json::json!({"format": "tir-settings", "version": 1}));
+    file["library"] = path.into();
+    file.as_object_mut()
+        .expect("Tir settings are an object")
+        .remove("project");
+    let mut text = serde_json::to_vec_pretty(&file)?;
+    text.push(b'\n');
+    files::publish(&dir.join(FILE), &text)?;
+    if let Err(error) = files::sync_dir(dir) {
+        eprintln!("Tir could not confirm the new library setting on disk: {error}");
+    }
+    Ok(())
+}
+
 /// The library's folder as the settings file's `text` names it, if it
 /// does; the interface keeps the field and never reads it (`library` in
 /// `src/core/settings.ts`). A damaged or foreign file names none, as the
