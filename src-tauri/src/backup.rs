@@ -3814,7 +3814,7 @@ mod tests {
             (
                 SALT_JSON,
                 Some(sync::Source::Text {
-                    text: project_text("Salt Line", 2),
+                    text: project_text("Salt Line", sync::PROJECT_VERSION + 1),
                 }),
             ),
             (
