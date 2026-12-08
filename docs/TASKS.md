@@ -4,7 +4,7 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: The writer picks from Unscheduled (T023 or T024).
+- Next: T023, scheduled by the writer. T024 waits for the writer's decision; don't start it.
 - Last done: T020 covers the TypeScript Review backup… flow (`878053db15`)
 - Last review: `38ffd88aec`
 
