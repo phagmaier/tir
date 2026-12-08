@@ -4,10 +4,10 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: The writer picks from Unscheduled. T014–T016 need no product decision; T012 and T013 need the writer's.
-- Last done: T017 (`8aea1ed481`)
+- Next: T016 (recommended: it leaves a private backup copy outside the library), then T015. T012 and T013 need the writer's decision.
+- Last done: T014 (`9b37f02`)
 - Last review: `70fe03f222`
-- Notes for the next session: M3 is closed and the full Rust suite passes (191 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close. Use the [isolated native backup trial](architecture.md#isolated-native-trial) for T016.
+- Notes for the next session: M3 is closed and the full Rust suite passes (191 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close. Use the [isolated native backup trial](architecture.md#isolated-native-trial) for T016. On Xvfb, `Page.open` in `tools/inspector.ts` finds no Hyprland window; T014 connected to the inspector's WebSocket directly, sent keys with the dev shell's `xdotool` and read the X clipboard with `nixpkgs#xclip`.
 
 ## Unscheduled — Backup
 
@@ -26,10 +26,6 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
   - Done when: Settle whether plain Fountain fragments should carry disambiguating syntax visible to other apps or be inferred as script on return. Verify a partial Transition copied through another app, an intentional external Fountain Transition, and a direct paste within Tir.
 
 ## Unscheduled — Scene focus
-
-- [ ] T014 — Keep scene clipboard operations consistent with the selection
-  - Evidence: In a focused heading-only scene, manually selecting the whole heading text and cutting it removes the heading and its forced page break. In a focused scene ending in a blank Action, Select All, Copy and Paste duplicates the blank and its break.
-  - Done when: Cutting or deleting a manual text selection preserves the heading and break; Select All still copies a complete heading-only scene. Pasting a copied complete scene back over Select All does not duplicate its trailing blank or break. Adjacent scenes stay unchanged.
 
 - [ ] T015 — Reveal the caret after a focused scene reflows
   - Review finding: The editor can reveal the selection before updating paragraph positions in a focused scene. Try a forced break before a 25-line Action, followed by a one-line Action and a 27-line General element. Select forward from the first Action into General and remove the forced break with Ctrl+Enter.

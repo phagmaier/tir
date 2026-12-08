@@ -55,7 +55,7 @@ Each Scene Heading, including an empty one, contributes a scene. Scene numbers h
 
 **Scene focus** in the top bar shows only the scene at the caret, with its line breaks, pages and page numbers from the full draft. It is unavailable before the first heading. It is independent of regular focus mode, which only hides the bars.
 
-Create a Scene Heading while focused to continue writing in that new scene. To navigate to an existing different scene, leave scene focus first. Leaving keeps the current writing position; switching drafts clears the mode. Select All, Find and Replace, and navigation stay in the focused scene. Undo and Redo still use the draft's history and leave scene focus if the step changes hidden text. Saving, backup and export still use the full draft.
+Create a Scene Heading while focused to continue writing in that new scene. To navigate to an existing different scene, leave scene focus first. Leaving keeps the current writing position; switching drafts clears the mode. Select All, Find and Replace, and navigation stay in the focused scene. Select All there covers the whole scene, so Copy, Cut and Paste over it take the heading and any trailing blank element whole; a manual selection of the same text covers only text. Undo and Redo still use the draft's history and leave scene focus if the step changes hidden text. Saving, backup and export still use the full draft.
 
 ## Page position
 
