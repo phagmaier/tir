@@ -6,6 +6,7 @@ import {
   type EditorState,
   Plugin,
   PluginKey,
+  type Selection,
   TextSelection,
   type Transaction,
 } from "prosemirror-state";
@@ -19,6 +20,42 @@ const key = new PluginKey<SceneRange | null>("sceneFocus");
 
 export function sceneRange(state: EditorState): SceneRange | null {
   return key.getState(state) ?? null;
+}
+
+type Mappable = Parameters<Selection["map"]>[1];
+
+function whole(selection: Selection): Selection {
+  return selection instanceof TextSelection && !selection.empty
+    ? new SceneSelection(selection.$anchor, selection.$head)
+    : selection;
+}
+
+export class SceneSelection extends TextSelection {
+  override map(doc: Node, mapping: Mappable): Selection {
+    return whole(super.map(doc, mapping));
+  }
+
+  override getBookmark(): SceneBookmark {
+    return new SceneBookmark(this.anchor, this.head);
+  }
+}
+
+class SceneBookmark {
+  readonly anchor: number;
+  readonly head: number;
+
+  constructor(anchor: number, head: number) {
+    this.anchor = anchor;
+    this.head = head;
+  }
+
+  map(mapping: Mappable): SceneBookmark {
+    return new SceneBookmark(mapping.map(this.anchor), mapping.map(this.head));
+  }
+
+  resolve(doc: Node): Selection {
+    return whole(TextSelection.between(doc.resolve(this.anchor), doc.resolve(this.head)));
+  }
 }
 
 function clampText(pos: number, { from, to }: SceneRange): number {
@@ -96,7 +133,7 @@ export const toggleSceneFocus: Command = (state, dispatch) => {
 const selectScene: Command = (state, dispatch) => {
   const range = sceneRange(state);
   if (!range) return false;
-  dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, range.from + 1, range.to - 1)));
+  dispatch?.(state.tr.setSelection(SceneSelection.create(state.doc, range.from + 1, range.to - 1)));
   return true;
 };
 

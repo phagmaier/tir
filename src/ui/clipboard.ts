@@ -35,7 +35,7 @@ import {
   writeClipping,
 } from "../core/clipping.ts";
 import { fromNode, toNode } from "./editor-model.ts";
-import { type SceneRange, sceneRange } from "./scene-focus.ts";
+import { type SceneRange, SceneSelection, sceneRange } from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
 /** Tir's clipboard type: a clipping, as `writeClipping` writes it. */
@@ -80,10 +80,7 @@ interface Reach {
   readonly middle: readonly Node[];
 }
 
-function reach(
-  { doc, selection }: Pick<EditorState, "doc" | "selection">,
-  scope?: SceneRange | null,
-): Reach | null {
+function reach({ doc, selection }: Pick<EditorState, "doc" | "selection">): Reach | null {
   const $from = doc.resolve(selection.from);
   const $to = doc.resolve(selection.to);
   // Select all reaches from before the first element to after the last.
@@ -94,7 +91,7 @@ function reach(
   const last = doc.child(lastIndex);
   const from = $from.depth === 0 ? 0 : $from.parentOffset;
   const to = $to.depth === 0 ? last.content.size : $to.parentOffset;
-  const wholeScene = scope?.from === $from.pos - 1 && scope.to === $to.pos + 1;
+  const wholeScene = selection instanceof SceneSelection;
   const within = !wholeScene && $from.depth === 1 && $to.depth === 1 && firstIndex === lastIndex;
   const single = !within && firstIndex === lastIndex;
   const [firstStart, firstEnd] = textRange(first);
@@ -135,7 +132,7 @@ function endPart(node: Node, content: Fragment): Node {
 
 /** The selection as a clipping; null when it covers no text. */
 export function clippingOf(state: EditorState): Clipping | null {
-  const r = state.selection.empty ? null : reach(state, sceneRange(state));
+  const r = state.selection.empty ? null : reach(state);
   if (!r || !coversText(r)) return null;
   if (r.within) {
     const text = r.first.type.create(
@@ -333,7 +330,7 @@ export function paste(clipping: Clipping): Command {
 
 /** A selection across elements that covers text: what Cut, Backspace, Delete and typing remove. */
 function across(state: EditorState): Reach | null {
-  const r = state.selection.empty ? null : reach(state, sceneRange(state));
+  const r = state.selection.empty ? null : reach(state);
   return r && !r.within && coversText(r) ? r : null;
 }
 
@@ -373,7 +370,7 @@ function removeClipping(tr: Transaction, r: Reach): void {
 
 /** Removes what copying the selection takes (`removeAcross`), as one undo step. */
 export const cut: Command = (state, dispatch) => {
-  const r = state.selection.empty ? null : reach(state, sceneRange(state));
+  const r = state.selection.empty ? null : reach(state);
   if (!r || !coversText(r)) return false;
   if (!dispatch) return true;
   const tr = state.tr;

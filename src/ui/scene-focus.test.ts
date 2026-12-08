@@ -1,5 +1,6 @@
 import { TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
+import type { Clipping } from "../core/clipping.ts";
 import { clippingOf, cut, paste } from "./clipboard.ts";
 import {
   action,
@@ -11,6 +12,7 @@ import {
   run,
   show,
   stateOf,
+  type,
 } from "./editor-harness.ts";
 import { findNext, findStatus, replaceAll, setFindQuery } from "./find.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
@@ -162,5 +164,41 @@ describe("scene focus", () => {
       openStart: false,
       openEnd: false,
     });
+  });
+
+  it("keeps a focused heading and its break when its whole text is cut, deleted or typed over", () => {
+    const current = heading("{INT. OFFICE - DAY}", { pageBreakBefore: true });
+    const state = run(stateOf([heading("Before"), current, heading("After")]), toggleSceneFocus);
+    const left = heading("|", { pageBreakBefore: true });
+    expect(show(run(state, cut))).toEqual([heading("Before"), left, heading("After")]);
+    for (const key of ["Backspace", "Delete"]) expect(press(state, key).handled, key).toBe(false);
+    expect(show(type(state, "I"))).toEqual([
+      heading("Before"),
+      heading("I|", { pageBreakBefore: true }),
+      heading("After"),
+    ]);
+  });
+
+  it("keeps Select All's whole scene through formatting and Undo, pasting it back without repeats", () => {
+    const blank = action("", { pageBreakBefore: true });
+    const all = press(
+      run(
+        stateOf([heading("Before"), heading("|Current"), action("Stay."), blank, heading("After")]),
+        toggleSceneFocus,
+      ),
+      "Ctrl-a",
+    ).state;
+    const clipping = clippingOf(all) as Clipping;
+    expect(clipping.elements).toEqual([heading("Current"), action("Stay."), blank]);
+    expect(clippingOf(press(all, "Ctrl-b").state)?.elements.at(-1)).toEqual(blank);
+    for (const state of [all, press(type(all, "x"), "Ctrl-z").state]) {
+      expect(show(run(state, paste(clipping)))).toEqual([
+        heading("Before"),
+        heading("Current"),
+        action("Stay."),
+        { ...blank, text: "|" },
+        heading("After"),
+      ]);
+    }
   });
 });
