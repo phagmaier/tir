@@ -4,19 +4,31 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T009
-- Last done: T007 (`c629f3c533`)
+- Next: T010
+- Last done: T009 (`d2cb4d7db7`)
 - Last review: `c7195a9f2a`
 - Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report. M2-review should revisit the [editor-checking F6 workaround](architecture.md#desktop-ui-checks).
 
 ## M2 — Writing behaviour
 
-- [ ] T009 — Investigate frequent `@` markers in Fountain export
-  - Spec: [Projects](brief.md#projects) (Fountain exchange); investigation only, no change to the export policy agreed.
-  - Files: `src/core/fountain/write.ts`, `src/core/fountain/read.ts`, `src/core/fountain/syntax.ts` and their tests
-  - Problem: The writer noticed frequent leading `@` on Character cues in an exported draft. They know it is valid Fountain syntax but are concerned that Tir may be misreading Fountain or forcing cues unnecessarily. Frequency alone is not evidence of a bug.
-  - Investigate: Trace when Tir forces a cue on export. Use original fixtures to compare plain uppercase cues with dialogue, mixed-case cues, and cues without dialogue against the Fountain syntax and, where available, an independent reader. Check both exported text and the parsed element types, cue case and dialogue; Tir reading its own output is not sufficient to establish compatibility. If needed, request a minimal anonymized example, not the draft.
-  - Done when: Record which cases need `@`, whether Tir misclassifies any cases on import or export, and what evidence is still missing. If there is a confirmed defect, queue a targeted fix with the smallest reproducing fixture. Do not strip `@`, alter cue case, or change parser/writer behaviour as part of this investigation.
+- [ ] T010 — Write printed capitals in Fountain
+  - Spec: [Fountain export writes printed capitals](brief.md#fountain-export-writes-printed-capitals); evidence in [Fountain cues](findings.md#character-cues-and-other-readers)
+  - Files: `src/core/fountain/write.ts`, `src/core/fountain/losses.ts`, `src/core/clipping.ts` and their tests; `capitals` in `src/core/layout.ts`; `ELEMENT_FORMATS` in `src/core/format.ts`; caller tests that assert Fountain text (`src/ui/clipboard.test.ts`, `src/ui/drafts.test.ts`, `src/ui/saving.test.ts`)
+  - Problem: T009 found that Tir stores cues as typed and prints them in capitals. The writer types names in lowercase, so every cue is exported as `@maya`, and other Fountain apps print `maya`. Separately, a cue with emphasis Fountain cannot mark gets an unnecessary `@`.
+  - Change: For elements whose format prints capitals, write the text as `capitals` prints it, including text copied from within one such element. Then choose the plainest form that reads back. Compare those elements in printed capitals when checking readback and losses. Try the plain cue before `@` at each fit, as `choose` does. Keep `@` for a name with no letter, a name that still has a lowercase letter in print, and a cue with nothing under it.
+  - Done when:
+    - Smallest fixtures: `maya` over `Go.` writes `MAYA\nGo.`; `Maya (V.O.)` over `Go.` writes `MAYA (V.O.)\nGo.`; `int. house - day` writes `INT. HOUSE - DAY`; `cut to:` writes `CUT TO:` without `>`; a `close on lamp` shot writes `.CLOSE ON LAMP [[tir:shot]]`. `weiß` over `Ja.` writes `@WEIß\nJa.`, and a cue with nothing under it still writes `@`. `MAYA` with bold on `MA` and italic on `AY`, over `Go.`, writes `**MA**YA\nGo.`.
+    - Export Fountain reports no loss for case alone, and emphasis in those elements stays on the same characters.
+    - Dialogue, action, parentheticals, the `.tir` draft and pasting within Tir are unchanged. Opening an older draft rewrites only its generated copy, and the next backup succeeds.
+    - fountain-js and screenplain, installed in a temporary directory outside Git, read those cues as cues in printed capitals.
+    - [Fountain cues](findings.md#character-cues-and-other-readers) describes the new output.
+
+- [ ] T011 — Force cues in scripts without capitals
+  - Spec: [Fountain cues](findings.md#character-cues-and-other-readers), based on the Fountain syntax's advice that `@` helps with non-Roman names
+  - Files: `isCue` in `src/core/fountain/syntax.ts`; `src/core/fountain/read.test.ts`, `src/core/fountain/write.test.ts`
+  - Problem: `isCue` accepts any name with a letter and no lowercase letter, so names in scripts without capitals, such as Hebrew, count as capitals. Tir writes `מאיה\nGo.` without `@`, which screenplain and jouvence read as action. It also imports two lines of Hebrew action as a cue and dialogue.
+  - Change: A plain cue's name needs an uppercase or titlecase letter (`\p{Lu}` or `\p{Lt}`); the writer's readback then forces other names with `@`. Fountain-js would then read such an unforced line as a cue where Tir reads action.
+  - Done when: `מאיה` over `Go.` writes `@מאיה\nGo.`; `שלום עולם\nעוד שורה` imports as one action; `R2D2`, `TOMÁS` and `HANS (on the radio)` still write and read as plain cues.
 
 - [ ] M2-review — Review writing behaviour
   - Range: Last review..HEAD
