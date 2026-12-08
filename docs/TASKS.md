@@ -4,24 +4,12 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T010
-- Last done: T009 (`d2cb4d7db7`)
+- Next: T011
+- Last done: T010 (`ba75308ed7`)
 - Last review: `c7195a9f2a`
 - Notes for the next session: Use [isolated native trials](architecture.md#isolated-native-trial). As each task ships, fold its agreed behaviour into the corresponding standing section of the [product brief](brief.md) and remove the completed planned section. Use `to-do.md` only as the original report. M2-review should revisit the [editor-checking F6 workaround](architecture.md#desktop-ui-checks).
 
 ## M2 — Writing behaviour
-
-- [ ] T010 — Write printed capitals in Fountain
-  - Spec: [Fountain export writes printed capitals](brief.md#fountain-export-writes-printed-capitals); evidence in [Fountain cues](findings.md#character-cues-and-other-readers)
-  - Files: `src/core/fountain/write.ts`, `src/core/fountain/losses.ts`, `src/core/clipping.ts` and their tests; `capitals` in `src/core/layout.ts`; `ELEMENT_FORMATS` in `src/core/format.ts`; caller tests that assert Fountain text (`src/ui/clipboard.test.ts`, `src/ui/drafts.test.ts`, `src/ui/saving.test.ts`)
-  - Problem: T009 found that Tir stores cues as typed and prints them in capitals. The writer types names in lowercase, so every cue is exported as `@maya`, and other Fountain apps print `maya`. Separately, a cue with emphasis Fountain cannot mark gets an unnecessary `@`.
-  - Change: For elements whose format prints capitals, write the text as `capitals` prints it, including text copied from within one such element. Then choose the plainest form that reads back. Compare those elements in printed capitals when checking readback and losses. Try the plain cue before `@` at each fit, as `choose` does. Keep `@` for a name with no letter, a name that still has a lowercase letter in print, and a cue with nothing under it.
-  - Done when:
-    - Smallest fixtures: `maya` over `Go.` writes `MAYA\nGo.`; `Maya (V.O.)` over `Go.` writes `MAYA (V.O.)\nGo.`; `int. house - day` writes `INT. HOUSE - DAY`; `cut to:` writes `CUT TO:` without `>`; a `close on lamp` shot writes `.CLOSE ON LAMP [[tir:shot]]`. `weiß` over `Ja.` writes `@WEIß\nJa.`, and a cue with nothing under it still writes `@`. `MAYA` with bold on `MA` and italic on `AY`, over `Go.`, writes `**MA**YA\nGo.`.
-    - Export Fountain reports no loss for case alone, and emphasis in those elements stays on the same characters.
-    - Dialogue, action, parentheticals, the `.tir` draft and pasting within Tir are unchanged. Opening an older draft rewrites only its generated copy, and the next backup succeeds.
-    - fountain-js and screenplain, installed in a temporary directory outside Git, read those cues as cues in printed capitals.
-    - [Fountain cues](findings.md#character-cues-and-other-readers) describes the new output.
 
 - [ ] T011 — Force cues in scripts without capitals
   - Spec: [Fountain cues](findings.md#character-cues-and-other-readers), based on the Fountain syntax's advice that `@` helps with non-Roman names
@@ -50,3 +38,13 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 - [ ] M3-review — Review backup setup
   - Range: Last review..HEAD
   - Check the library handover, data preservation on failure and the existing connect/backup flow.
+
+## Unscheduled — Fountain interoperability
+
+- [ ] T012 — Decide how to export cues named like transitions
+  - Evidence: [Fountain cues](findings.md#character-cues-and-other-readers). `cut to:` as a Character cue now writes `CUT TO:` over dialogue; Tir and screenplain read a cue, but fountain-js reads action.
+  - Done when: Decide whether to force transition-like cues for interoperability or retain the literal Fountain rule. Verify the decision in Tir, fountain-js and screenplain; a standalone Transition `CUT TO:` must still export plainly.
+
+- [ ] T013 — Decide how plain-text clipboard round trips handle fragments
+  - Evidence: [Clipboard fragments](findings.md#clipboard-fragments-and-other-apps). Copied `CUT TO:` becomes a whole Transition on paste when another app has discarded Tir's clipboard format.
+  - Done when: Settle whether plain Fountain fragments should carry disambiguating syntax visible to other apps or be inferred as script on return. Verify a partial Transition copied through another app, an intentional external Fountain Transition, and a direct paste within Tir.
