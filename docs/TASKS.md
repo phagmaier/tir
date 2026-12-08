@@ -4,10 +4,16 @@ Spec: [Agreed maintenance changes](brief.md#agreed-maintenance-changes). Existin
 
 ## Status
 
-- Next: T015. T012 and T013 need the writer's decision.
+- Next: T018, then T015 (its native check needs T018). T012 and T013 need the writer's decision.
 - Last done: T016 (`004bf9f`)
 - Last review: `70fe03f222`
 - Notes for the next session: The full Rust suite passes (194 passed, 1 ignored), so any Rust failure is new. Still without automated coverage: the backup panel's **Review backup…** flow in TypeScript, and the clone lock held from handover until close.
+
+## Unscheduled — Native checks
+
+- [ ] T018 — Make the Xvfb trial lay out the script as the engine does
+  - Evidence: In an isolated dev trial on bare Xvfb (`Xvfb :77 -screen 0 1440x900x24 -nolisten tcp`, `GDK_BACKEND=x11`), `devicePixelRatio` was 1.0398, and `mise run editor-placement "$trial" --fixture spike` reported 4111 of 4200 lines off the engine's positions and 7106 missed clicks, with drift growing by page (page 16: 24992 px instead of 24930). The default one-line draft passed. Not compared on Hyprland. The ratio is about 100/96, so Xvfb's default DPI is a suspect; `-dpi 96` is untested. Compare the [CSS `zoom` drift](findings.md#editor).
+  - Done when: Either a documented Xvfb launch gives ratio 1 and `editor-placement --fixture spike` passes there, or the drift is shown to be Tir's at a non-1 ratio and is recorded as a fix task, with whether the writer's own display scale is affected.
 
 ## Unscheduled — Fountain interoperability
 
