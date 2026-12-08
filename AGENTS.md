@@ -1,17 +1,16 @@
 # Tir
 
-Tir is a local desktop editor for feature-film spec screenplays, built for one writer on NixOS. Work on the requested change, not unrelated cleanup. Ask before changing the writing experience or data handling beyond the request; show consequential visual departures before replacing an approved design.
+Tir is a local desktop editor for one writer's feature-film spec screenplays on NixOS. For refactors, isolate one seam and preserve writing behaviour, document compatibility and recovery guarantees. Ask before changing any of those beyond the request; show consequential visual changes before replacing an approved design.
 
 ## Read by task
 
 | Need | Read only what's relevant |
 | --- | --- |
-| Next planned task | `docs/TASKS.md` when present, starting at Status |
-| Behaviour, product terms or compatibility limits | [Product brief](docs/brief.md) |
+| Writing behaviour, terminology, compatibility | [Product decisions](docs/brief.md) |
 | Subsystem boundaries | Relevant section of [architecture](docs/architecture.md) |
-| Setup, checks or running Tir | [Setup](docs/architecture.md#setting-up-a-machine), [focused checks](docs/architecture.md#running-and-checking), [isolated launch](docs/architecture.md#isolated-native-trial) |
-| Prior layout, interchange, native or performance evidence | Relevant section of [technical findings](docs/findings.md) |
-| Visual changes | Running app for current behaviour; [approved references](docs/prototype/index.html) for composition |
+| Setup, focused checks, safe native launch | [Working here](docs/architecture.md#working-here) |
+| Layout, interchange, filesystem or WebKit gotchas | [Technical findings](docs/findings.md) |
+| Visual changes | Running app for behaviour; [approved references](docs/prototype/index.html) for composition |
 
 ## Invariants
 
@@ -22,6 +21,6 @@ Tir is a local desktop editor for feature-film spec screenplays, built for one w
 
 ## Finish
 
-Use the smallest check that covers the change and its callers. Exercise native effects in [WebKitGTK](docs/architecture.md#desktop-ui-checks); label browser preview separately. Review meaningful changes against their done criteria and report evidence and remaining limits.
+Check the affected seam and its callers. Use [isolated WebKitGTK checks](docs/architecture.md#desktop-ui-checks) for native effects; Chromium covers composition only.
 
-Update the canonical doc only when behaviour, a constraint, a procedure or a known gap changes. Commit verified in-scope work. Normal push to this branch's configured upstream is allowed; never force-push.
+Update the one doc whose contract, procedure or known limit changed. Commit verified work; never force-push.

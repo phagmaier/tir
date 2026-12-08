@@ -4,7 +4,7 @@ Evidence that is expensive to reconstruct from code. Read the affected section o
 
 ## Final Draft's default screenplay format
 
-`ElementSettings`, `PageLayout` and `MoresAndContinueds` broadly agreed across three Final Draft FDX documents (file versions 1, 5 and 6: `unclebob/ScriptSchedule/script.fdx`, `cullvox/bluemetal/Docs/Maginvox.fdx`, `darrenprx/azkript/examples/sample.fdx`, read 2026-11-26). FDX stores settings per document: custom tabs, margins, spacing and styles are not evidence of defaults. The table is the reference used for Tir; widths are measured from the [PDF corpus](#calibration), not calculated from the printed cell.
+Default-format reference used by Tir, inferred from three Final Draft FDX files (versions 1, 5 and 6: `unclebob/ScriptSchedule/script.fdx`, `cullvox/bluemetal/Docs/Maginvox.fdx`, `darrenprx/azkript/examples/sample.fdx`; inspected 2026-11-26). FDX stores per-document settings, not proof of defaults. Widths come from the [PDF corpus](#calibration).
 
 | Element | Left (in) | Right (in) | Width (cells) | Space before (rows) | Alignment | Capitals |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
@@ -42,13 +42,11 @@ Left and right columns are 1.5–4.375 in and 4.625–7.5 in. Dialogue fits 29 c
 - [A Real Pain](https://assets.debut.disney.com/documents/A%20REAL%20PAIN_Shooting%20Script%20FINAL%20copy.pdf), [After the Hunt](https://amazonmgmstudiosguilds.com/app/uploads/2025/08/After_The_Hunt_Screenplay_FIN.pdf), and [Superman](https://www.superman.com/script/supermanscript.pdf).
 - A24 awards PDFs: `https://a24awards.com/assets/<name>-screenplay.pdf`, with `Babygirl`, `Heretic`, `Queer` and `Sing-Sing`.
 
-On 2026-11-29, 582 of 605 reseeded page ends matched after excluding ambiguous pages; from page 1 without reseeding, 270 of 722 page starts matched. The denominators differ. This diagnoses local layout mismatches; it does not establish [page parity](brief.md#page-parity).
+On 2026-11-29, 582/605 reseeded page ends matched after ambiguity exclusions; without reseeding, 270/722 page starts matched from page 1. This diagnoses local layout mismatches, not [page parity](brief.md#page-parity).
 
 ### Reading screenplay PDFs
 
-A PDF cannot distinguish a split action from two paragraphs at a page boundary, authored breaks from layout breaks, or an empty element from vertical spacing. A shot can look like action at the top of a page; image gaps and custom templates can make reconstruction misleading. Read the tool's extraction warnings; do not treat all mismatches as layout defects or pass a parity check on reseeded comparisons.
-
-A PDF cannot tell whether a suffix on a new Character cue was typed or generated. The diagnostic keeps that text and sets aside only repeated cues at a page break.
+Extraction cannot distinguish split Action from two paragraphs, authored from layout breaks, or empty elements from spacing. Shots at page starts, images and custom templates muddy reconstruction. The diagnostic retains ambiguous new-cue suffixes and discards only repeated cues at page breaks. Read extraction warnings before changing layout to fit a PDF.
 
 ### Final Draft verification
 
@@ -73,39 +71,18 @@ The [Fountain 1.1 syntax](https://fountain.io/syntax/) cannot directly express S
 
 ### Character cues and other readers
 
-On 2026-12-07, 43 original fixtures were compared across Tir, fountain-js 1.2.4, screenplain 0.12.0 and jouvence 0.4.2: 25 drafts exported by Tir and 18 hand-written imports. The readers ran in a temporary directory outside Git, and the fixtures were not kept.
+The 2026-12-07 comparison used 43 original inputs across Tir, fountain-js 1.2.4, screenplain 0.12.0 and jouvence 0.4.2. It did not cover Highland, Beat, Fade In or Final Draft's Fountain reader.
 
-Tir stores the typed case and writes the printed capitals for Scene Headings, Character cues, Transitions and Shots. For cues it tries the plain form before `@` at each readback fit: visible emphasis and text, text alone, then element type. Crossing emphasis no longer forces a cue: `**MA**YA` over `Go.` keeps the bold and drops the overlapping italic, which Export Fountain reports.
-
-A plain cue's name before `(` needs an uppercase or titlecase letter and no lowercase letter. It must not start with `!`, `@` or `>`, or with `.` followed by a letter or digit, and a parenthetical or dialogue must follow in the same speech. As typed, `maya` and `Maya (V.O.)` write plainly as `MAYA` and `MAYA (V.O.)`. A name with no capitals or with a letter Tir still prints in lowercase, as in `@WEIß`, needs `@`. A cue standing alone also needs `@`: another element or a forced page break follows, or the script ends.
-
-The new output was checked in a temporary directory with fountain-js 1.2.4 and screenplain 0.12.0. Both read `MAYA`, `MAYA (V.O.)`, `@WEIß` and `**MA**YA` over dialogue as cues with the printed text. Both still read a lone `@MAYA` as action. Before printed-capitals export, lowercase names such as `maya` were forced as `@maya`, and both readers kept the lowercase.
-
-Other differences seen in the reader comparison:
-
-- **A forced cue with nothing under it**, such as `@MAYA` followed by a blank line: Tir reads it as a cue. The source of the reference parser, [FastFountainParser](https://github.com/nyousefi/Fountain/blob/c09b65e9d4bf6cb1c672501f793b9b3f2becd452/Fountain/FastFountainParser.m), implies the same reading, but that parser was not run. Fountain-js and screenplain read action text `@MAYA`; jouvence rejects the file. Export Fountain does not warn because it checks the output with Tir's reader.
-- **A name in a script without capitals**, such as Hebrew `מאיה` over `Go.`: in the comparison, Tir wrote it plainly and read it as a cue, as fountain-js did and the reference parser's rule would. Screenplain and jouvence read action. Tir now writes `@מאיה` and reads an unmarked paragraph such as `שלום עולם` over `עוד שורה` as action. The syntax calls `@` helpful for non-Roman languages. The forced output was not retested in the other readers.
-- **`CUT TO:` directly over another line:** Tir and screenplain read a cue under the spec's literal rules. Fountain-js and jouvence read action, and the reference parser's source implies a transition. Before T012, a Character cue typed `cut to:` wrote plain `CUT TO:`, just like one typed in capitals.
-
-Jouvence accepts only ASCII capitals, spaces, `-`, `.` and `_` in an unforced cue, and it has no dual dialogue. It reads `R2D2`, `TOMÁS`, `O’BRIEN` and unforced `^` cues as action. The reference parser's plain-cue rule, `^[^a-z]+(\(cont'd\))?$`, would reject lowercase extensions other than `(cont'd)`, including the spec's `HANS (on the radio)`. Highland, Beat, Fade In and Final Draft's Fountain import were not checked.
-
-The M2 review also checked two original exports in Tir and fountain-js 1.2.4. Tir reads `מאיה` over `Go.` as the original multiline Action, but fountain-js reads a Character and Dialogue; placing `!` before `מאיה` makes it read Action. At the start of a script with no title page, Tir reads `TITLE: RAY` over `Go.` as the original Character and Dialogue, but fountain-js treats `RAY` as title metadata and `Go.` as Action; `@TITLE: RAY` keeps both in the script. Neither export warned about a loss in Tir.
-
-In the three original examples, [fountain-js 1.2.4](https://www.npmjs.com/package/fountain-js/v/1.2.4) disagreed with Tir and [screenplain 0.12.0](https://pypi.org/project/screenplain/0.12.0/) on the unmarked output. All three kept the intended type and text when Tir exported `@CUT TO:`, `!מאיה` and `@TITLE: RAY`, each over `Go.`. Explicit export and the generated copy matched. A standalone `CUT TO:` stayed plain and all three read it as a Transition; Tir still read the unmarked `שלום עולם` over `עוד שורה` as one Action.
-
-The markers do not resolve every reader difference. Fountain-js reads `!  מאיה` over `Go.` as Action but leaves the `!` in the text. Screenplain can take `@TITLE: RAY` for metadata if the dialogue below it is also shaped like a title field.
+- Fountain-js and screenplain read `MAYA`, `MAYA (V.O.)`, `@WEIß` and `**MA**YA` over Dialogue as cues. A lone `@MAYA` reads as Action in both; jouvence rejects it. Tir reads the lone forced cue as a cue, as the [reference parser's source](https://github.com/nyousefi/Fountain/blob/c09b65e9d4bf6cb1c672501f793b9b3f2becd452/Fountain/FastFountainParser.m) suggests it would; that parser was not run.
+- Plain `CUT TO:` over Dialogue disagreed across readers; a bare standalone `CUT TO:` read as Transition in Tir, fountain-js and screenplain. Unmarked multiline Action starting with `מאיה` and a top-of-file cue `TITLE: RAY` were also misread by fountain-js. In those three cases `@CUT TO:`, `!מאיה` and `@TITLE: RAY` kept type and text in Tir, fountain-js and screenplain.
+- Tir now forces cues whose names have no uppercase or titlecase letters (`@מאיה` over Dialogue); that output was not retested in other readers. Jouvence also misreads plain `R2D2`, `TOMÁS`, `O’BRIEN` and dual cues. The reference parser's unforced cue rule would reject lowercase extensions other than `(cont'd)`.
+- Markers are not a universal fix: fountain-js can retain `!` before leading spaces, and screenplain can still interpret `@TITLE: RAY` as metadata if the Dialogue also looks like a title field. Tir's loss check cannot detect disagreement with another reader.
 
 ### Clipboard fragments and other apps
 
-Only Tir's private clipboard type distinguishes text from within an element from whole elements. In an isolated WebKitGTK 2.54.2 trial on Xvfb (2026-12-08, original draft), a copy offered other X11 clients `text/plain` and `UTF8_STRING`; the private type appeared only inside `org.webkitgtk.WebKit.custom-pasteboard-data`. `xclip` stood in for an app that copies back only text. Each Ctrl+V paste went into `The barrier drops.| A horn sounds.` and into an empty Action; the middle-click went into the first only:
+Isolated WebKitGTK 2.54.2 on Xvfb, 2026-12-08: X11 clients received `text/plain` and `UTF8_STRING`; Tir's private type was inside `org.webkitgtk.WebKit.custom-pasteboard-data`. `xclip` simulated an app returning only text.
 
-- **Text selected inside a Transition typed `cut to:`, through a plain-text app:** the clipboard held `CUT TO:`. Tir inserted a Transition `CUT TO:` between Action `The barrier drops.` and Action ` A horn sounds.`, and replaced the empty Action with one.
-- **An intentional Fountain Transition, `CUT TO:` or `\nCUT TO:\n\n`:** the same result.
-- **Ctrl+C and Ctrl+V within Tir:** typed `cut to:` went in inline, giving `The barrier drops.cut to: A horn sounds.`; the empty Action became Action `cut to:`.
-- **Middle-click within Tir:** PRIMARY held WebKit's displayed `CUT TO:`, and the paste inserted a Transition.
-- **`!CUT TO:` from a plain-text app:** inline `CUT TO:`; the empty Action became Action `CUT TO:`.
-
-T013 kept fragments plain and plain text read as script: identical text cannot carry the copier's intent, and a forcing `!` would show in other apps. Through Tir's clipping functions, other fragments that look like Fountain syntax also return as elements or lose a leading marker. `TO:` from `CUT TO:`, a heading's text, `int. house` and `MAYA` over `Go.` become elements; `.38 revolver` becomes the Scene Heading `38 revolver`, and `!Stop` becomes `Stop`. Ordinary words, cue names, `(beat)` and `FADE OUT.` return inline.
+Copy from a Transition typed `cut to:` and paste within Tir kept the typed fragment inline. After text-only transfer or middle click, `CUT TO:` inserted a Transition; explicit plain `!CUT TO:` pasted inline text. That is a parser result, not an identifiable clipboard origin. Other syntax lookalikes can also change type or shed a marker (`.38 revolver`, `!Stop`); adding a forcing marker to copied fragments would expose it in other apps.
 
 ## PDF libraries
 
@@ -120,18 +97,18 @@ The bundled dictionary is SCOWL US English Hunspell release `2026.02.25`, size 6
 Native WebKitGTK 2.54 observations; Chromium alone misses these cases:
 
 - Scroll the document, not an overflow container; keep the script frame in block flow. A flex **column of non-shrinking paragraphs inside** the editable root made page-removal layout faster. A native outline on the script or broad touch/wheel handlers introduce whole-draft work. Scale from the top left with a transform: CSS `zoom` drifted 22.6 px by page 121 at 110% and sent clicks to wrong lines.
-- On bare Xvfb at 1440×900, the default 100 DPI gave `devicePixelRatio` 1.0398. At 100% editor zoom the page 120 heading was 47.29 CSS px above the engine's position while the sheet was in place. The `spike` check found 4,111 of 4,200 lines misplaced and 7,106 missed hits; the one-line draft passed. `-dpi 96` made the ratio 1 and removed the vertical drift, but text advanced 10 CSS px per cell instead of the engine's 9.6, producing 3,960 missed hits. At the same 96 DPI, explicit antialiased, unhinted XSettings restored the measured advance to 9.594 CSS px. See [the Xvfb launch](architecture.md#isolated-native-trial) before drawing conclusions from a bare display.
+- Bare Xvfb at 100 DPI gave `devicePixelRatio` 1.0398, drifting 47.29 CSS px vertically by page 120; a one-line draft passed. 96 DPI removed vertical drift, but text still advanced 10 CSS px instead of 9.6 until unhinted XSettings restored a 9.594 px advance. Use the [Xvfb launch](architecture.md#isolated-native-trial) before diagnosing placement.
 - Native focus can restore the old selection and scroll despite `preventScroll`; focus before moving selection and restoring scroll. At a line break, use the native endpoint rather than position-derived coordinates; Up/Down across page gaps can skip a line. ProseMirror can reuse an equal paragraph at a new position, so reapply its geometry.
 - A tab needs a separate span at `tab-size: 0` to consume exactly one cell off the paragraph's grid. Break/indent decorations must attach to one edge even when emphasis or Find splits a grapheme; noneditable break widgets trapped Left. A trailing line feed alone opens no row for a generated `(CONT'D)`; a zero-width space after it does.
 - Mapping a decoration set through many edit steps scales poorly. For Find, paint passive matches with CSS Custom Highlights where available and keep an inline current match. WebKit paints ranges via the originating elements' highlight rule, not just the root. Batch Replace all text edits by element; rebuild decoration sets when mapping would be more expensive.
-- Ctrl+C and Ctrl+X fire `copy` and `cut` even when the selection is collapsed, so Tir's handlers decide what a caret copies. Select All in a scene of one empty heading leaves the native caret where it was. ProseMirror's `TextSelection.eq` ignores the `SceneSelection` subclass, so Tir clears the whole-scene selection before normal single-, double- or triple-click handling, even when the click leaves the caret in place. End, and arrows within scene focus, still keep the whole scene when the caret does not move.
+- WebKit dispatches `copy` and `cut` for a collapsed selection. `TextSelection.eq` ignores the `SceneSelection` subclass, so normal clicks must explicitly clear a whole-scene selection even when the caret stays put. See the [remaining keyboard limit](brief.md#known-limits-and-verification-gaps).
 - Native middle paste fires `paste` with regular clipboard text; the subsequent cancelable `beforeinput` carries PRIMARY. Native drag can change selection and modifier state before drop; capture source and intent at drag start. Check dead keys and composition in the native window.
 - With the primary button held over editable text, WebKitGTK can deliver wheel events without scrolling the document. A wheel listener scoped to the selection gesture avoids that stall without adding a broad wheel listener to the mounted editor.
 - WebKitGTK exposes an external popup's selected option through the editable root's `aria-controls` and `aria-activedescendant` once the option exists. A live region alone did not announce inline spelling in Orca 51.1; retain the ATK notification with the finding in the accessibility tree. See [desktop checks](architecture.md#desktop-ui-checks).
 
 ### Typing baseline
 
-Isolated Hyprland/WebKitGTK 2.54.2 at 100% zoom with the 120-page spike, 2026-11-27–28: ordinary typing took 10–12 ms median to layout and 17–19 ms through a frame and timer; page removal after its fix took 19 ms layout and 26 ms through the frame and timer. Ordinary typing does not reliably fit a 60 Hz frame. These are reference points, not budgets. For a change use paired, short same-machine [probe runs](architecture.md#measuring-the-editor); force layout on the affected subtree (the body's height misses fixed subtrees). The inspector Timeline and Hyprland key event timestamps were unusable; the probes use `performance.now()`. At 150%, pixel snapping can move some measured boxes about 1.2 px; check hit-testing separately. Avoid lookbehind in hot Fountain code: in one script sample JavaScriptCore took 8 ms with it vs under 1 ms without it.
+Isolated Hyprland/WebKitGTK 2.54.2, 120-page `spike`, 100% zoom, 2026-11-27–28: median ordinary typing took 10–12 ms to layout and 17–19 ms through frame and timer; page removal took 19 and 26 ms. Reference points, not budgets. [Pair short probes](architecture.md#measuring-the-editor) on the same machine; force layout on the affected subtree, not body height. At 150%, snapping can shift boxes by about 1.2 px; check hits separately. In one JavaScriptCore sample, Fountain lookbehind cost 8 ms versus under 1 ms without it.
 
 ## Library on disk
 

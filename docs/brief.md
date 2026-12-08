@@ -1,6 +1,8 @@
 # Tir: product decisions
 
-Tir is a local desktop editor for writing feature-film spec screenplays. It is built for one writer on NixOS. The editor shows pages as they will print, not source markup. Custom templates, production revisions and locked pages, outlines, notes, scene reordering and draft comparison or merging are outside the current scope, not a backlog.
+Tir is a local desktop editor for feature-film spec screenplays. The editor shows pages as they print, not source markup. Custom templates, production revisions, locked pages, outlining, notes, scene reordering, draft comparison and live collaboration are out of scope.
+
+Use [architecture](architecture.md) for implementation boundaries and [technical findings](findings.md) for evidence, not as additional specs.
 
 ## Terms
 
@@ -12,20 +14,19 @@ Tir is a local desktop editor for writing feature-film spec screenplays. It is b
 
 ## Elements and keys
 
-- The film elements are Scene Heading, Action, Character, Parenthetical, Dialogue, Transition, Shot and General. Keep General for interchange. Element shortcuts switch the current element or the elements touched by the selection, rather than inserting a new paragraph. Enter and Tab retain their screenplay roles inside the script; Tab is not a focus-navigation key there.
-- Capitals in headings, cues, transitions and shots are presentation, not edits to stored text. Parentheticals keep their parentheses. A forced page break cannot split a dual dialogue pair.
-- Type `(CONT’D)` on the Character cue to mark a new speech after Action. Tir leaves the authored suffix in the draft and its exports. If one speech splits across pages, the editor and PDF still show `(MORE)` and a repeated cue with `(CONT’D)`.
-- The top bar gives mouse access to Undo and Redo, all elements, and bold, italic, underline and dual dialogue. Centre and forced page break are keyboard-only by choice. Fold crowded controls into menus rather than scrolling the bar; Undo and Redo stay buttons at narrow widths. The keyboard shortcuts sheet (`Ctrl+/`) and control tooltips make keys discoverable; the command definitions and shortcut sheet are the binding reference.
-- The Undo and Redo buttons run the active draft's history, as their keys do, and are unavailable when there is no step to take. Clicking keeps the script selection and leaves the caret ready for typing. They do not act on title-page fields or the Projects view.
-- F6 cycles script, top bar, sidebar and status bar, skipping hidden regions; Shift+F6 reverses the route. Escape closes the innermost popup or dialog before returning to the script or leaving focus mode. Bars can reveal themselves for keyboard use during focus mode.
+- Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor.
+- Headings, cues, transitions and shots display in capitals without changing stored text. Parentheticals retain parentheses. A forced break cannot split a dual dialogue pair.
+- The writer adds `(CONT’D)` after intervening Action; keep that suffix in drafts and exports. A speech split across pages adds `(MORE)` and a repeated cue with `(CONT’D)` in the editor and PDF.
+- The toolbar exposes history, elements, emphasis and dual dialogue; Centre and forced page break are keyboard-only. Collapse crowded controls into menus, but keep Undo and Redo as buttons. They act on draft history, not Projects or title fields, are disabled without a step to take, and preserve the script selection and typing focus. The shortcut sheet and command definitions are the binding reference.
+- F6 cycles script, top bar, sidebar and status bar, skipping hidden regions; Shift+F6 reverses. Escape closes the innermost overlay before returning to the script or leaving focus mode. Bars can reveal themselves for keyboard use in focus mode.
 
 ### Autocomplete
 
-Autocomplete learns names and locations from the script and offers cue extensions, scene prefixes, times of day and transitions, including `SMASH CUT TO:`. Rank matching suggestions by use. Enter or Tab normally accepts; Tab in an empty Transition still changes element type. Moving the caret alone does not open suggestions. Accepting a suggestion is independently undoable.
+Learn names and locations from the draft; suggest cue extensions, scene prefixes, times of day and transitions, ranked by use. Moving the caret alone does not open suggestions. Enter or Tab accepts in one undoable step; Tab in an empty Transition changes the element instead.
 
 ## Formatting check
 
-Formatting findings are advisory: missing dialogue below a cue, speech without a cue, unsupported scene prefixes, stray blank elements, headings with no content and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`, including a space after the slash in combined prefixes. Do not flag the blank element being written. While the caret is in a scene, including a blank element beneath its heading, do not flag that scene for having nothing under its heading; moving the caret to another scene makes the finding eligible again without an edit, and scrolling alone does not. A finding left out while writing has no mark, does not count and is not an F8 stop. Marks and the count do not alter the draft or print; F8 jumps to the next finding, so it can land on an empty scene whose finding then hides while the caret is there.
+Findings are advisory and never print. Check for missing cues or dialogue, unsupported scene prefixes, stray blanks, empty scenes and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`, also with a space after a combined prefix's slash. Suppress the blank element being written and an empty scene containing the caret (including its blank elements): no mark, count or F8 stop. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding.
 
 ## Spell check
 
@@ -37,15 +38,13 @@ Use structured fields and a live print preview, not a free-form page. Place titl
 
 ## Projects
 
-Reopen the last project on this machine on its active draft, falling back to the first listed project when the last is unavailable. With no project to open or an unreadable draft, show Projects; explain unreadable data and leave it unchanged. Projects is a separate view over the mounted editor: returning to the same draft preserves caret, scroll and undo. Switching drafts does not carry that undo history over.
+Reopen the last project on this machine at its active draft; if unavailable, use the first listed project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history.
 
-Import Fountain or FDX as a new project or an additional draft. Report unsupported content or formatting with its location when known. Imports are read-only. Exports use the draft on screen, even if it could not be saved, and never replace a destination. Fountain can lose formatting or structure; explicit Fountain export warns before the Save dialog when it would. Prefer FDX for editable exchange and PDF for submissions.
+Import Fountain or FDX as a project or an additional draft; report unsupported content or formatting with its location when known. Export the draft on screen even if saving failed. Explicit Fountain export warns about detected loss before the Save dialog; use FDX for editable exchange and PDF for submissions.
 
-Fountain writes Scene Headings, Character cues, Transitions and Shots in the capitals Tir prints, including cue extensions. Characters that Tir prints unchanged, such as `ß`, stay unchanged. Tir only adds type markers when needed to keep the intended element. Export Fountain does not warn about printed case alone. Importing the exported file stores the exported spelling; the original `.tir` draft keeps what was typed.
+Fountain export uses printed capitals, including cue extensions, without changing stored text or warning about case alone. A plain cue needs an uppercase or titlecase letter and no lowercase letter in the name before the extension; text without capitals is not inferred to be a cue. Unchanged glyphs such as `ß` remain unchanged.
 
-A plain Fountain cue needs an uppercase or titlecase letter and no lowercase letters in its name, before any extension. For names in scripts without capitals, Tir writes `@` to mark the cue. Unmarked text without capitals is not inferred to be a cue.
-
-Explicit Fountain exports and generated Fountain copies also disambiguate three forms for other readers: `@` on transition-like Character cues (such as `CUT TO:` or `FADE OUT.`) and cues at the top of a file without a title page that look like title fields with a value (such as `TITLE: RAY`); `!` on multiline Action whose first line looks like a cue and has letters but none with case. A standalone Transition `CUT TO:` stays plain. These extra markers are not added to copied fragments.
+Explicit exports and generated copies add markers where other readers may misclassify a cue or Action: `@` for transition-like cues or title-field-shaped cues at the start of a script with no title page, and `!` for multiline Action starting with a cue-like line whose letters have no case. A standalone Transition `CUT TO:` stays plain. These extra markers are not added to clipboard fragments.
 
 FDX export enables page-break continuations but not automatic suffixes between separate speeches. Older FDX files that enable automatic suffixes still import, with a layout warning.
 
@@ -57,13 +56,11 @@ Each Scene Heading, including an empty one, contributes a scene. Scene numbers h
 
 **Scene focus** in the top bar shows only the scene at the caret, with its line breaks, pages and page numbers from the full draft. It is unavailable before the first heading. It is independent of regular focus mode, which only hides the bars.
 
-Create a Scene Heading while focused to continue writing in that new scene. To navigate to an existing different scene, leave scene focus first. Leaving keeps the current writing position; switching drafts clears the mode. Select All, Find and Replace, and navigation stay in the focused scene. Select All there covers the whole scene, so Copy, Cut and Paste over it take the heading and any trailing blank element whole, also after leaving scene focus until the selection changes; a manual selection of the same text covers only text. Undo and Redo still use the draft's history and leave scene focus if the step changes hidden text. Saving, backup and export still use the full draft.
+A new heading made while focused becomes the focused scene. Leave the mode to navigate to another existing scene; leaving preserves the writing position and switching drafts clears the mode. Find, Replace and navigation stay in the scene. Select All covers the whole scene, including its heading and any trailing blank, for Copy, Cut and Paste over it. This also holds after leaving the mode until the selection changes; an equivalent manual selection covers only text. Undo and Redo use draft history and leave scene focus if they change hidden text. Save, backup and export always use the full draft.
 
 ## Page position
 
-The status bar follows the caret when editing or moving it, and the viewport when scrolling. After an edit reflows a focused scene, keep the active end of the selection visible. A highlight-only update must not jump back to the caret. Go to page edits the page number in place and moves both the caret and viewport. Zoom must not change breaks; scroll sideways only when the page does not fit.
-
-When the page is too wide, the horizontal scrollbar sits below the status bar. The saved/backed-up indicator and formatting findings button remain clickable while the scrollbar is shown. When the page fits, there is no scrollbar strip.
+Page status follows the caret on edits or caret movement, and the viewport on scroll. After focused-scene reflow, keep the active selection end visible; highlight updates must not jump to the caret. Go to Page moves both caret and viewport. Zoom preserves breaks. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
 
 ## Find and replace
 
@@ -71,13 +68,13 @@ Find within the active draft by displayed text, with match case and whole word o
 
 ## Copy and paste
 
-Drag toward the top or bottom of the window, or scroll while holding the trackpad or mouse button, to extend the selection across pages from the original anchor. Release the button or press Escape to stop. Copy includes exactly the selected script text, even on pages no longer visible.
+Extend a selection across pages by dragging to a window edge or scrolling with the button held; preserve the anchor and stop on release or Escape. Copy includes selected text on offscreen pages.
 
-Within Tir, keep typed text, element types and supported formats. The external clipboard is plain Fountain, not HTML. Copied text uses printed capitals where applicable, even within part of one element, and carries no marker to say it came from within one. Pasted plain text is read as script, never as title-page fields. Only Tir's own clipboard format marks text as coming from within an element, so plain text that reads as an element arrives as one: `CUT TO:` copied from inside a Transition and copied back from another app arrives as a Transition, like an intentional Fountain Transition. Middle-click pastes the primary selection's displayed text, which is plain text too. Inline text behaves like typing. Whole elements retain their types and split the receiving element when inserted inside it. Across element boundaries, Cut, Backspace, Delete and typing over a selection use the same removal rules so surviving text keeps its type.
+Tir's private clipboard type preserves typed case, element types, emphasis and whether a selection came from inside an element. External copy uses plain Fountain with printed capitals, even for fragments. Middle-click pastes displayed plain text. Parse plain text as script, never title metadata: `CUT TO:` that leaves Tir as text returns as a Transition. Inline paste behaves like typing; whole elements retain type and split a receiving element. Cut, Delete, Backspace and typing over a cross-element selection share removal rules so surviving text keeps its type.
 
 ## Look
 
-The approved look is Refined: Ink & Brass, restrained chrome, and Night or white paper within the same dark frame. Tools sit over the page where room allows; page position, findings and backup are along the bottom with zoom and paper controls. Focus mode hides all three bars. Moving the pointer to the window's top edge reveals the top bar over the page without moving it or taking focus from the script. The bar stays while the pointer or focus is in it or one of its menus is open, and hides again once the pointer moves away; its Focus mode button leaves the mode. Dragging a selection to the edge does not reveal it. Use the [visual references](prototype/index.html) for composition and the running app for current behaviour; prototype controls, data and variants are not part of the app.
+Refined: Ink & Brass, restrained chrome, Night or white paper in the same dark frame. Tools overlay the page where space allows. Focus mode hides all three bars; pointer at the top edge reveals the toolbar without moving the page or stealing focus, except during drag-selection. Keep it visible while hovered, focused or hosting an open menu; its Focus mode button exits the mode. Use the [approved references](prototype/index.html) for composition, not demo behaviour.
 
 ## PDF export
 
@@ -95,28 +92,24 @@ Backup uses one private GitHub repository for the library and the machine's exis
 
 Pull incoming work at launch before opening the last draft, for drafts not on screen, and for a clean draft on screen when the window regains focus. Close a remotely deleted clean draft to Projects. Never replace the draft while the writer is working in it; offer **Load** for an incoming change instead.
 
-When both sides changed, combine whole files, not draft text. An edit beats a deletion; keep every dictionary word. For the same draft edited on both sides, GitHub's version keeps its name and the local version becomes `<Draft> (from <hostname>, <Mon D>)`. If that copy was on screen, it stays there with its caret, scroll and undo. Independently created projects at the same path both survive. Report once what was kept twice. Join history with an ordinary two-parent commit, never conflict markers, rebase or force-push.
+Combine divergent changes at whole-file granularity. An edit beats deletion and the dictionary keeps all words. For two edits to one draft, the remote keeps its name; the local copy becomes `<Draft> (from <hostname>, <Mon D>)` and stays on screen with its editing state if it was already open. Keep independently created projects at the same path and report duplicates once. Join history with an ordinary two-parent commit, never conflict markers, rebase or force-push.
 
-Pause with a reason for incoming files Tir cannot accept: foreign files, newer formats or unreadable data. Close Tir before changing library files outside it; checks are not locking. No in-app history browser or restore; use [recovery into a separate library](architecture.md#recover-a-draft-from-backup-history).
+Pause with a reason for foreign files, newer formats or unreadable data. No in-app history browser: [recover into a separate library](architecture.md#recover-a-draft-from-backup-history).
 
 ## Storage
 
 The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. Opening an older draft refreshes an out-of-date Fountain copy without rewriting the draft, so the next backup can include the refreshed copy without edits. Settings are per machine, outside the backup.
 
-## Agreed maintenance changes
+## Open an existing backup
 
-The [implementation queue](TASKS.md) tracks rollout and review.
+For a populated private remote, validate the default branch and show the repository, destination and restart before confirmation. Reuse the current library only if it is empty or contains unused setup state; otherwise offer a separate new or empty folder. Never merge into, overwrite work in, or push from the original library during handover.
 
-### Open an existing backup on this machine
-
-When connecting a populated private GitHub backup from another machine, Tir offers to clone it instead of sending the writer to a terminal. Show the repository and destination and wait for explicit confirmation. Use the current library folder if it is empty or contains only unused Tir setup state; if it contains local work, other files or meaningful Git state, ask for a separate new or empty folder through the native picker. Never overwrite, merge into or push from the original library as part of cloning.
-
-Tir checks the private repository’s default branch and validates its library before asking for confirmation, and says before confirmation that it will restart into the clone. It then backs up to the same repository. Cancellation, a refused repository, a failed download or an unsafe destination leaves the current library active and does not damage either location. If Tir exits while it prepares the backup or asks for confirmation, the next open removes the hidden download it left beside the current library or the chosen folder, once the Git it started has stopped and Tir can verify the download is unchanged. Tir leaves unverified files alone; [Known limits](#known-limits-and-verification-gaps) lists the downloads it keeps. Connecting an empty private repository to back up the current library is unchanged.
+Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote backs up the current library instead of replacing it.
 
 ## Known limits and verification gaps
 
-- **Interchange:** Desktop Final Draft editing of Tir's FDX exports and exact pagination remain unverified; see the [separate checks](findings.md#final-draft-verification). Fountain loss warnings compare the output with Tir's own reader. Cue classification was checked against fountain-js, screenplain and jouvence, not Highland, Beat, Fade In or Final Draft's Fountain import. Readers can disagree on cues with nothing under them and on unmarked names without capitals; see [Fountain cues](findings.md#character-cues-and-other-readers). PDF rejects shaping-dependent and unsupported text; see [PDF export](#pdf-export).
-- **Installed UI:** v1.0.0 passed isolated WebKitGTK smoke checks on X11 at 1440 and 900 px, and a nested Wayland narrow-window check. The native trial included keyboard focus, autocomplete, spelling, Projects, save/reopen and PDF export. Scene times of day are not dimmed as in the visual reference.
-- **Scene focus:** Nothing shows Select All in a scene of one empty heading. A click or typing ends it, but keys that leave the caret where it is, such as End or an arrow in scene focus, do not; a later Cut still removes the scene.
-- **Accessibility:** Native Orca/AT-SPI covered suggestions and the inline spelling cue, including generated audio. No human listening check, other screen reader or broad audit.
-- **Storage and backup:** Filesystem trials covered Btrfs and disposable VFAT, not power loss, exFAT or network storage. Very large Git histories may use file times for draft dates. Native sync trials used a local bare remote and covered launch and focus pulls, the **Load** banner, conflicts, renames and deletion. Crash-interrupted combination has automated but not native coverage. Live authenticated GitHub and Git Credential Manager remain unverified. A hidden download left when Tir exited stays until a later backup open beside the same library or folder. Tir keeps changed downloads, downloads it never recorded, downloads from older versions that recorded only the folder’s identity, and downloads Git was writing to when Tir exited or a Git step failed, even if Git cleaned up after itself. These stay as hidden `.tir-open-backup-*` folders beside the library or chosen folder. If Tir exits while cleaning up, or cannot put back an entry that changed, what it had moved stays in a hidden `.tir-cleanup-backup-*` folder there.
+- **Interchange:** Desktop Final Draft editing and exact pagination are unverified; see [separate checks](findings.md#final-draft-verification). Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
+- **Installed UI:** v1.0.0 received isolated WebKitGTK smoke checks on X11 at 1440 and 900 px and on nested Wayland at narrow width. Orca/AT-SPI covered suggestions and inline spelling, not a broad accessibility audit or a human listening check. Scene times of day are not dimmed as in the reference.
+- **Scene focus:** Select All on a scene with one empty heading has no visible selection. A click or typing ends it, but a key that leaves the caret in place may not; Cut still removes the scene.
+- **Storage and backup:** Trials used Btrfs, disposable VFAT and local bare Git remotes. Power loss, exFAT, network storage, live authenticated GitHub and Git Credential Manager are unverified. Crash-interrupted combination has automated but not native coverage. Large histories may fall back to file times for draft dates.
+- **Retained downloads:** A later backup open sweeps beside its destination and current library. It leaves `.tir-open-backup-*` downloads that were changed, not recorded, recorded by older identity-only versions, or left by an unfinished or failed Git phase. Interrupted cleanup or a changed entry that cannot be put back can leave `.tir-cleanup-backup-*`; Tir does not sweep these.
