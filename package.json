@@ -7,6 +7,7 @@
     "@biomejs/biome": "^2.6.9",
     "@tauri-apps/cli": "^2.12.6",
     "@types/node": "^24.19.4",
+    "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "unpdf": "^2.2.2",
     "vite": "^8.3.8",

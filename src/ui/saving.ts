@@ -442,6 +442,36 @@ export function closer(
   };
 }
 
+export interface BackupOpenSide {
+  idle(): Promise<void>;
+  wanted(): boolean;
+  settingsWritten(): Promise<void>;
+  open(address: string): Promise<boolean>;
+}
+
+export function backupOpener(
+  saver: Saver,
+  side: BackupOpenSide,
+  editable: (on: boolean) => void,
+): (address: string) => Promise<boolean> {
+  return async (address) => {
+    await side.idle();
+    if (!side.wanted()) return false;
+    editable(false);
+    let opened = false;
+    try {
+      if (!(await saver.settle())) {
+        throw new Error(saver.failure ?? "Tir could not save the current draft.");
+      }
+      await side.settingsWritten();
+      if (side.wanted()) opened = await side.open(address);
+      return opened;
+    } finally {
+      if (!opened) editable(true);
+    }
+  };
+}
+
 /**
  * Makes a save's texts in a worker, off the interface thread
  * (`draft-texts.worker.ts`). A worker that cannot be made, or that fails,

@@ -15,6 +15,8 @@ import { pause, press, type } from "./editor-harness.ts";
 import { fromDocument } from "./editor-model.ts";
 import type { Project } from "./library.ts";
 import {
+  type BackupOpenSide,
+  backupOpener,
   type CloseSide,
   closer,
   DraftChanged,
@@ -670,5 +672,95 @@ describe("closing", () => {
     ]);
     await close();
     expect(window.did.slice(4)).toEqual(["frozen", "ask Tir could not save “Salt Line”", "close"]);
+  });
+});
+
+describe("opening a backup", () => {
+  const address = "git@github.com:you/screenplays.git";
+
+  function handover(disk: DiskSide, opens: () => Promise<boolean>, wanted = () => true) {
+    const did: string[] = [];
+    const side: BackupOpenSide = {
+      idle: async () => {
+        did.push("idle");
+      },
+      wanted,
+      settingsWritten: async () => {
+        did.push("settings");
+      },
+      open: (to) => {
+        did.push(`open ${to} over “${disk.onDisk().draft.elements[0]?.text}”`);
+        return opens();
+      },
+    };
+    return { did, side, editable: (on: boolean) => did.push(on ? "editable" : "frozen") };
+  }
+
+  it("saves what was typed and the settings before opening, and keeps typing stopped for the restart", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const window = handover(side, async () => true);
+    typed("a");
+    expect(await backupOpener(saver, window.side, window.editable)(address)).toBe(true);
+    expect(window.did).toEqual([
+      "idle",
+      "frozen",
+      "settings",
+      `open ${address} over “aINT. HARBOUR OFFICE - NIGHT”`,
+    ]);
+  });
+
+  it("never opens after a failed save, and gives the reason with typing back", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const window = handover(side, async () => true);
+    side.fail = "No space left on device.";
+    typed("a");
+    await expect(backupOpener(saver, window.side, window.editable)(address)).rejects.toThrow(
+      "No space left on device.",
+    );
+    expect(window.did).toEqual(["idle", "frozen", "editable"]);
+  });
+
+  it("does not open once Tir starts closing during the save, and gives typing back", async () => {
+    const { side, saver, typed } = editing(harbour);
+    let closing = false;
+    const window = handover(
+      side,
+      async () => true,
+      () => !closing,
+    );
+    const open = gate(side);
+    typed("a");
+    const opening = backupOpener(saver, window.side, window.editable)(address);
+    await pass(0);
+    closing = true;
+    open();
+    expect(await opening).toBe(false);
+    expect(window.did).toEqual(["idle", "frozen", "settings", "editable"]);
+  });
+
+  it("gives typing back when the writer cancels", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const window = handover(side, async () => false);
+    typed("a");
+    expect(await backupOpener(saver, window.side, window.editable)(address)).toBe(false);
+    expect(window.did.slice(-2)).toEqual([
+      `open ${address} over “aINT. HARBOUR OFFICE - NIGHT”`,
+      "editable",
+    ]);
+  });
+
+  it("gives typing back when the backup cannot be opened", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const window = handover(side, async () => {
+      throw new Error("The download failed.");
+    });
+    typed("a");
+    await expect(backupOpener(saver, window.side, window.editable)(address)).rejects.toThrow(
+      "The download failed.",
+    );
+    expect(window.did.slice(-2)).toEqual([
+      `open ${address} over “aINT. HARBOUR OFFICE - NIGHT”`,
+      "editable",
+    ]);
   });
 });

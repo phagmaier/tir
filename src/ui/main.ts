@@ -49,6 +49,7 @@ import { makePdf } from "./pdf-export.ts";
 import { PageCounter, Projects } from "./projects.ts";
 import { ProjectsScreen } from "./projects-screen.ts";
 import {
+  backupOpener,
   closer,
   DraftChanged,
   type Place,
@@ -251,32 +252,24 @@ const backupPanel = new BackupPanel(byId("statusbar"), {
   backUpNow: () => backUpSaved("back_up_now"),
   resume: () => backUpSaved("resume_backup"),
   connect: (address) => invoke<Checked>("connect_repository", { address }),
-  async openBackup(address) {
-    await draftAction;
-    await projects.idle();
-    if (closing || !backupPanel.dialogOpen) return false;
-    openingBackup = true;
-    setEditable();
-    screen?.setEditable(false);
-    let opened = false;
-    try {
-      if (!(await saver.settle())) {
-        throw new Error(saver.failure ?? "Tir could not save the current draft.");
-      }
-      await settingsFile.written();
-      if (!closing && backupPanel.dialogOpen) {
-        opened = await invoke<boolean>("open_existing_backup", { address });
-      }
-      return opened;
-    } finally {
-      if (!opened) {
-        openingBackup = false;
-        setEditable();
-        screen?.setEditable(!closing);
-        wakeSync();
-      }
-    }
-  },
+  openBackup: backupOpener(
+    saver,
+    {
+      async idle() {
+        await draftAction;
+        await projects.idle();
+      },
+      wanted: () => !closing && backupPanel.dialogOpen,
+      settingsWritten: () => settingsFile.written(),
+      open: (address) => invoke<boolean>("open_existing_backup", { address }),
+    },
+    (on) => {
+      openingBackup = !on;
+      setEditable();
+      screen?.setEditable(on && !closing);
+      if (on) wakeSync();
+    },
+  ),
   async library() {
     const { projects } = await listLibrary();
     const drafts = projects.reduce((count, project) => count + project.info.drafts.length, 0);
