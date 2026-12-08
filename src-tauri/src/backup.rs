@@ -1836,29 +1836,11 @@ mod tests {
         let destination = dir.0.join("opened");
         fs::create_dir(&destination).unwrap();
 
-        let (worker_paused, paused) = mpsc::channel();
-        let (release_worker, worker_release) = mpsc::channel::<()>();
-        let worker_release = Mutex::new(Some(worker_release));
-        let mut backup = Backup::start(
-            Setup {
-                git: git.clone(),
-                root: Ok(current),
-                held: first.library(),
-                busy: Arc::default(),
-                timing: TIMING,
-            },
-            anonymous(&dir),
-            move |status| {
-                if status.private
-                    && let Some(release) = lock(&worker_release).take()
-                    && worker_paused.send(()).is_ok()
-                {
-                    let _ = release.recv();
-                }
-            },
-        );
-        let within = Duration::from_secs(10);
-        paused.recv_timeout(within).expect("backup worker paused");
+        let Stopped {
+            mut backup,
+            release,
+            ..
+        } = stopped_in_first_check(&dir, git.clone(), current, first.library());
         assert!(
             backup
                 .open_existing(
@@ -1881,20 +1863,104 @@ mod tests {
         let (waiting, close_waiting) = mpsc::channel();
         backup.close_waiting = Some(waiting);
         thread::scope(|threads| {
-            let release_worker = release_worker;
             let closing = threads.spawn(|| backup.finish(|| first.release()));
             close_waiting
-                .recv_timeout(within)
+                .recv_timeout(Duration::from_secs(10))
                 .expect("close waiting for the backup worker");
             assert!(
                 matches!(claim(), Err(instance::Refused::LibraryOpen)),
                 "the published clone must be locked while close waits"
             );
-            drop(release_worker);
+            drop(release);
             closing.join().unwrap();
         });
 
         let _second = claim().expect("shutdown released the published clone");
+    }
+
+    #[test]
+    fn a_push_skipped_for_the_opened_backup_is_never_reported_backed_up() {
+        let dir = TempDir::new();
+        let (git, bare, _) = populated_backup(&dir, false);
+        let current = dir.0.join("source/Screenplays");
+        git.run(&current, &["remote", "add", REMOTE, BACKUP_URL])
+            .unwrap();
+        edit(&current, &draft_text("Not on GitHub yet", 1));
+        git.commit(&current).unwrap();
+        let settings = dir.0.join("settings");
+        fs::create_dir(&settings).unwrap();
+        let destination = dir.0.join("opened");
+        fs::create_dir(&destination).unwrap();
+
+        let Stopped {
+            backup,
+            heard,
+            release,
+        } = stopped_in_first_check(&dir, git, current, None);
+        assert!(
+            backup
+                .open_existing(
+                    &settings,
+                    BACKUP_URL,
+                    || Ok(Some(destination.clone())),
+                    |_, _| true,
+                )
+                .unwrap()
+        );
+        let switched = lock(&heard).len();
+        drop(release);
+        backup.finish(|| {});
+
+        assert_eq!(on_github(&dir, &bare), 1);
+        let after = lock(&heard)[switched..].to_vec();
+        assert!(!after.iter().any(fully_backed_up), "{after:?}");
+        assert_eq!(backup.status().waiting, 1, "{:?}", backup.status());
+    }
+
+    struct Stopped {
+        backup: Backup,
+        heard: Arc<Mutex<Vec<Status>>>,
+        release: Sender<()>,
+    }
+
+    fn stopped_in_first_check(
+        dir: &TempDir,
+        git: Git,
+        root: PathBuf,
+        held: Option<library::Folder>,
+    ) -> Stopped {
+        let (worker_stopped, stopped) = mpsc::channel();
+        let (release, worker_release) = mpsc::channel::<()>();
+        let worker_release = Mutex::new(Some(worker_release));
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let published = heard.clone();
+        let backup = Backup::start(
+            Setup {
+                git,
+                root: Ok(root),
+                held,
+                busy: Arc::default(),
+                timing: TIMING,
+            },
+            anonymous(dir),
+            move |status| {
+                lock(&published).push(status.clone());
+                if status.private
+                    && let Some(release) = lock(&worker_release).take()
+                    && worker_stopped.send(()).is_ok()
+                {
+                    let _ = release.recv();
+                }
+            },
+        );
+        stopped
+            .recv_timeout(Duration::from_secs(10))
+            .expect("backup worker stopped");
+        Stopped {
+            backup,
+            heard,
+            release,
+        }
     }
 
     #[test]
@@ -2420,6 +2486,10 @@ mod tests {
         elsewhere(dir, bare, &["rev-list", "--count", "--all"])
             .parse()
             .unwrap()
+    }
+
+    fn fully_backed_up(status: &Status) -> bool {
+        status.state == State::BackedUp && !status.pending && status.waiting == 0
     }
 
     /// Waits up to ten seconds for `ready`; when it came.
@@ -4472,9 +4542,6 @@ mod tests {
             let path = "HEAD:Salt Line/drafts/First Draft.tir";
             assert_eq!(elsewhere(&dir, &root, &["show", path]), draft.trim_end());
             assert!(!git.changed(&root).unwrap());
-            let fully_backed_up = |status: &Status| {
-                status.state == State::BackedUp && !status.pending && status.waiting == 0
-            };
             assert_eq!(fully_backed_up(&backup.status()), final_push);
             if !final_push {
                 assert!(!lock(&heard)[late..].iter().any(fully_backed_up));

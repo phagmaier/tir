@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T025
-- Last done: none in this effort. The feature effort closed at M4-review (`61da8c65c9`).
+- Next: T026
+- Last done: T025 (recorded as checked)
 - Last review: `c4725d3` (survey baseline)
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
@@ -17,15 +17,11 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `backup-panel.ts` `openBackup` leaves the editor locked after success on purpose: `open_existing_backup` restarts the app.
 - `combine.ts` `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged. The brief asks only that the dictionary keep all words, so the code is right. Drop the claim when T049 removes the comments.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
+- `backup.rs` `Worker::sync` returns `Pushed::Done` when a library switch skips the push, and `heard` then sets `State::BackedUp`, but the skipped commits stay counted in `waiting`, so the page shows **Backup pending**, never **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T025 — Backup state when a library switch skips the push
-  - Files: `src-tauri/src/backup.rs` (`Worker::sync`, `Worker::heard`)
-  - Problem: when `closing` holds a switching `Shutdown`, `Worker::sync` returns `Ok(Pushed::Done)` without pushing, and `heard` may then set `State::BackedUp`. The brief allows **Backed up** only when the remote holds the drafts.
-  - Done when: a test shows what status the page sees when a switch interrupts a pending push. Either the status is not **Backed up**, or the test proves the window never shows it and it is recorded as checked. `cargo-test backup::`, `clippy`.
 
 - [ ] T026 — Errors read as "absent" in journal and Git checks
   - Files: `src-tauri/src/sync.rs` (`combining`, `forwarding`), `src-tauri/src/git.rs` (`holds`, `moved` and every `Err(Error::Failed { .. }) => Ok(false)` or `None`)
@@ -163,6 +159,7 @@ Low-risk consolidation that later chunks build on.
     - an incomplete-drafts refusal is built as `git::Error::Failed { code: None, … }` instead of `Refused`;
     - `#[cfg(test)]` fields and blocks sit in `Backup` and `finish`;
     - `(git.head(..).ok().flatten(), git.heard(..).ok().flatten())` repeats; decide on purpose whether to swallow or propagate;
+    - `sync` reports a push skipped for a library switch as `Pushed::Done`; give it a named outcome that does not claim a push. Keep `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` passing;
     - `ask_github(resuming: bool, …)` takes a flag.
   - Done when: each item is fixed or dropped with a reason. The page sees identical status and messages. `cargo-test backup::`, `clippy`.
 
