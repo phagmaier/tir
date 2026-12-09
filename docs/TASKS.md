@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T045
-- Last done: T044 (`d420408d39`)
+- Next: T074
+- Last done: T045 (`84bbaf8a77`)
 - Last review: `20cc5101d5`
 - Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking).
 
@@ -32,18 +32,13 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name. In `heard_behind`, a failed read makes the two readings of the tips differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known. T078 left it.
 - `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
 - `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` writes them into v2 manifests, so they are persisted.
+- `backup/` and `backup_open/` keep `String` reasons: they are status text the page shows, so `open_existing_backup`'s refusals reach the page as kind `other`, which nothing reads. `launch` and `open_window` keep `Box<dyn Error>` because Tauri's setup hook takes it (T045).
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
 ## M7 — Rust backend structure
-
-- [ ] T045 — Typed errors across Rust and the page
-  - Files: Rust commands and the slice-wide error types (`git::Error`, `io::Error`, `Box<dyn Error>`, `String`, `Option<String>` refusals, and `sync/`'s `Result<Result<_, String>, git::Error>` in `validate::incoming_changes`, `forward::Incoming::read`, `combine::planned_writes` and `StoppedCombination::begin`); `src/ui/ipc.ts` and the callers that branch on message text
-  - Change: an error enum that serialises as `{ kind, message }` (for example `Changed`, `Refused`, `Taken`, `ProjectChanged` and `Other`). The page branches on `kind`, never on message text. `library::Changed` stops being found by downcasting.
-  - Seeded (T044): `lib.rs` `write_settings`'s refusal "The settings may not move the library." has no test; give it one when its error type changes.
-  - Done when: no UI code matches Rust message text. Visible messages are unchanged. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`. A WebKitGTK trial covers a stale-file conflict and a backup refusal.
 
 - [ ] T074 — Untested write fallbacks
   - Files: `src-tauri/src/files.rs`, `test_support.rs`; `library/commands.rs`
