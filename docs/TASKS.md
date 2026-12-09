@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T041
-- Last done: T040 (`75eb708bd0`)
+- Next: T077
+- Last done: T041 (`208fc23919`)
 - Last review: `20cc5101d5`
 - Notes for the next session: bug tasks (M5) come first because their regression tests protect later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking).
 
@@ -17,7 +17,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `backup-panel.ts` `openBackup` leaves the editor locked after success on purpose: `open_existing_backup` restarts the app.
 - `combine.ts` `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged. The brief asks only that the dictionary keep all words, so the code is right. Drop the claim when T049 removes the comments.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
-- `backup.rs` `Worker::sync` returns `Pushed::Done` when a library switch skips the push, and `heard` then sets `State::BackedUp`, but the skipped commits stay counted in `waiting`, so the page shows **Backup pending**, never **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
+- `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push, and `heard` publishes nothing for it; the skipped commits stay counted in `waiting`, so the page never shows **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
 - `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow while the view lives: only checks still in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Under `node --expose-gc`, the first link was collected and the heap was the same after 1,000 and 100,000 settled checks.
 - `dialogs.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
@@ -25,7 +25,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue first (`read.ts` `classify`), never as a title page, so `cueRead` always holds the cue and `elementLines(..)[0]` always exists. The random-script tests check that every element's shape survives.
 - `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders, on purpose: no contiguous range of stored text could be replaced. Two `find.test.ts` cases under "canonical equivalents" pin it.
 - `combine.ts` `numbered` names the combined copy's project, and project names need not be unique (`projects.ts` `repeated`). Its folder comes from `projectFolder` → `uniqueName`, which compares by `nameKey`, so no on-disk name collides by case.
-- `backup.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` flaked because it swapped the folder as soon as GitHub's branch moved, while `git push` was still writing `refs/remotes/origin/main` and its reflog by path: strace showed the push making `.git/logs/refs/remotes/origin` in the new folder. `Worker::record` → `prepare` → `git init` was not involved. Git commands, like library commands, check the folder before they start, not while they write ([Library on disk](architecture.md#library-on-disk)), so the test now swaps once the first backup has finished. A swap while GitHub was still answering left nothing in the new folder: there, the push could not find the objects to write the remote-tracking ref, and Tir's own `update-ref` found no `.git`.
+- `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` flaked because it swapped the folder as soon as GitHub's branch moved, while `git push` was still writing `refs/remotes/origin/main` and its reflog by path: strace showed the push making `.git/logs/refs/remotes/origin` in the new folder. `Worker::record` → `prepare` → `git init` was not involved. Git commands, like library commands, check the folder before they start, not while they write ([Library on disk](architecture.md#library-on-disk)), so the test now swaps once the first backup has finished. A swap while GitHub was still answering left nothing in the new folder: there, the push could not find the objects to write the remote-tracking ref, and Tir's own `update-ref` found no `.git`.
 - prosemirror-view 1.44 never takes WebKitGTK for iOS, touchscreen or not. Its `ios` needs `navigator.vendor` containing "Apple Computer" and either `Mobile/…` in the user agent or `navigator.maxTouchPoints > 2`. In WebKitGTK 2.54.2's `Navigator::maxTouchPoints`, only an `ENABLE(IOS_TOUCH_EVENTS)` build returns 5, and that private CMake option is off for GTK (on only for iOS-family builds with Apple's internal SDK), so the value is 0 whatever the hardware. The flake's build read 0 in an isolated trial, and its user agent had no `Mobile/`. Only a tablet or handset chassis (`/etc/machine-info`, DMI or ACPI) changes the user agent, to `Linux; like Android 4.4` and `Mobile Safari/605.1.15`, which ProseMirror reads as Android, not iOS; DMI's Convertible and Detachable types count as desktops.
 - `main.ts`'s dictionary refresh could not show "Error: …": `spellCheck`'s `refreshDictionary` rejects with an `Error` only if `DictionaryWords`'s `changed` callback, `live.redraw()`, throws, and its `view.dispatch` throws only on a programming fault. A test could force one only with a made-up throwing plugin. T072 switched it, `backup-panel.ts` `check` and `sync.ts`'s `bringIn`, `describe` and `combine` to `errorMessage` anyway, for one convention; their rejections are Tauri's strings, so no text changed.
 
@@ -33,22 +33,12 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
-## M7 — Rust backend structure
+- [ ] T077 — Backup takes a failed Git read for an answer
+  - Files: `src-tauri/src/backup/worker.rs`, `backup/tests.rs`
+  - Evidence (T041 review): `refresh_here` maps an error from `git.remote` to no remote, so the status turns **Off** and `ask_github` returns at `status.remote.is_none()` without setting `ask_at`: Tir stops asking GitHub until it makes a commit or the window regains focus. `heard_behind` maps a failed `standing` read to "not only behind", so Tir shows **Diverged** where it is only behind, and failed `incoming` and `gone` reads to no incoming drafts.
+  - Reproduce each with `test_support::wrapped` failing that one Git command once. Fix what a test shows wrong; record the rest under "Checked, don't redo".
 
-- [ ] T041 — Backup scheduler
-  - Files: `src-tauri/src/backup.rs` → `backup/{mod,worker,report,tests}.rs`; `github.rs`
-  - Seeded:
-    - `Shutdown { requested, switching: bool }` should be an enum;
-    - `Report.refused` is an unnamed `(String, String, String)` and should become a `Refusal` struct;
-    - the `here` + `lock(&busy)` preamble repeats about eight times and should become `with_library`;
-    - `.map_err(|e| failure("…", &e))` repeats;
-    - `failure("", &git::Error::Missing)` passes a misleading empty argument;
-    - an incomplete-drafts refusal is built as `git::Error::Failed { code: None, … }` instead of `Refused`. T040 decided: make it `Refused`, since Tir declines to call that snapshot a whole backup, and `heard` shows the same sentence either way; a ref naming a missing object is now `git::Error::Damaged`;
-    - `#[cfg(test)]` fields and blocks sit in `Backup` and `finish`;
-    - `(git.head(..).ok().flatten(), git.heard(..).ok().flatten())` repeats; decide on purpose whether to swallow or propagate;
-    - `sync` reports a push skipped for a library switch as `Pushed::Done`; give it a named outcome that does not claim a push. Keep `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` passing;
-    - `ask_github(resuming: bool, …)` takes a flag.
-  - Done when: each item is fixed or dropped with a reason. The page sees identical status and messages. `cargo-test backup:: github::`, `clippy`.
+## M7 — Rust backend structure
 
 - [ ] T042 — Sync and move detection
   - Files: `src-tauri/src/sync.rs` (no test module of its own; covered through `backup::`), `sync_moves.rs`
@@ -60,7 +50,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `fast_forward(…, may_delete: bool)` takes a flag;
     - `combine_here` tests `path.ends_with("/project.json")`, which `library/apply.rs` `is_manifest` owns;
     - `library::apply::Write` keeps `was` and `bytes` as two options, so a write that changes nothing is representable though neither builder makes one; consider building `Write`s from a change enum.
-  - Consider splitting `sync.rs` into `sync/{validate,forward,combine}.rs` if the seams hold.
+  - Consider splitting `sync.rs` into `sync/{validate,forward,combine}.rs` if the seams hold. `backup/mod.rs` `sync_unfinished` (`forwarding || combining`) may belong in `sync.rs`.
   - Done when: there is one manifest reader, recovery still skips the `after` hook, and `sync_moves` has tests for v1 and v2 manifests. `cargo-test backup:: sync_moves:: library::`, `clippy`.
 
 - [ ] T043 — Opening a backup: staging and cleanup
@@ -107,9 +97,9 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Done when: refusals, messages and write order are unchanged, the crash-interruption tests still pass, and no function needs `too_many_arguments`. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
 
 - [ ] T076 — Git module interfaces
-  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup.rs`, `sync.rs`, `library/listing.rs`
+  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup/mod.rs`, `sync.rs`, `library/listing.rs`
   - Seeded (T040 review):
-    - `coverage(path)` tells a project from a draft by a trailing `/` that `backup.rs` `coverage` appends; take the folder and an optional draft, or two methods;
+    - `coverage(path)` tells a project from a draft by a trailing `/` that `backup/mod.rs` `coverage` appends; take the folder and an optional draft, or two methods;
     - `DraftDates::prefer_committed` takes an iterator of unnamed `(&str, &str, &mut f64)`;
     - `names(dir: Option<&str>)` lists a folder or the top of a commit behind an option;
     - `library_file_identity` returns an unnamed `(u64, u64)`.
@@ -189,7 +179,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - two different `waiting` functions share a name;
     - the "The library changed during Load…" literal is inline;
     - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
-    - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator.
+    - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator;
+    - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead.
   - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] T054 — Saver, title-page fields and worker fallback
@@ -211,7 +202,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `sceneFocusControl` sits in `desk.ts`;
     - the toast is re-declared in several sides;
     - `sync-banner.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`;
-    - T034 left the comments in `opening.ts`, which holds `openAtLaunch`, and T035 those in `settings-file.ts`, which loads the settings at launch and saves them.
+    - T034 left the comments in `opening.ts`, which holds `openAtLaunch`, and T035 those in `settings-file.ts`, which loads the settings at launch and saves them;
+    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial.
   - Done when: `main.ts` only composes, and callbacks fire in the same order. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial covers launch, opening the last draft, save, close with unsaved work, and an incoming sync.
 
 - [ ] T056 — Popovers, dialogs and Escape
