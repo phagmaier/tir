@@ -7,7 +7,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - Next: T078
 - Last done: T077 (`f7a5572797`)
 - Last review: `20cc5101d5`
-- Notes for the next session: bug tasks (M5) come first because their regression tests protect later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking). T078 finishes what T077 began in `backup/worker.rs`; its tests can copy T077's in `backup/tests.rs`, after `waits_at_launch_for_the_first_check_but_not_for_a_slow_github`.
+- Notes for the next session: bug tasks (M5) come first because their regression tests protect later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking).
 
 ## Checked, don't redo
 
@@ -15,7 +15,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `fountain/read.ts` `splitLines` carries omissions from a note-only line onto the next line on purpose. Its shadowed `text` is a readability issue, not a bug.
 - `library/draft.rs` `delete_draft`'s `publish_project(&dir, project, was)` argument order is correct.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success on purpose: `open_existing_backup` restarts the app.
-- `combine.ts` `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged. The brief asks only that the dictionary keep all words, so the code is right. Drop the claim when T049 removes the comments.
+- `combine.ts` `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged. The brief asks only that the dictionary keep all words, so the code is right. Drop the claim when T048 removes the comments.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
 - `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push, and `heard` publishes nothing for it; the skipped commits stay counted in `waiting`, so the page never shows **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
@@ -37,6 +37,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Files: `src-tauri/src/backup/worker.rs`, `backup/tests.rs`
   - Evidence (T077): `refresh_here` maps a failed `standing` read to nothing waiting and no backup time, and `close` pushes on closing only when `status().waiting > 0` after `record`, so one failed read there skips the closing push. `known_refusal` maps failed `heard`, `head`, `merge_base`, `changes_since` and `validate_tree` reads to no refusal, so a check can show **Update waiting** where it should pause; the page's bring-in or describe may then find the refusal itself. `heard_behind` maps a failed `usable` read to a check after `check_every` and publishes nothing.
   - Reproduce each with `failing_once` or `failing_while`, as T077 did; a read repeated within one check needs a counter, as in `a_standing_git_could_not_read_is_not_taken_for_both_having_changes`. A failed read fails the check through `check_failed`, which keeps a pause. Fix what a test shows wrong; record the rest under "Checked, don't redo".
+  - Done when: each read is fixed or recorded, and the [Backup](architecture.md#backup) section states that a failed Git read fails the check: back off, say why, keep a pause.
 
 ## M7 — Rust backend structure
 
