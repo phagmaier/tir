@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T072, the new M5 bug task, then T035
-- Last done: T034 (`d3db666cdd`)
+- Next: T035
+- Last done: T072 (`607a064ba6`)
 - Last review: `6ef254f67e`
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` and random scripts with `seededRandom` from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`.
 
@@ -27,14 +27,11 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `combine.ts` `numbered` names the combined copy's project, and project names need not be unique (`projects.ts` `repeated`). Its folder comes from `projectFolder` → `uniqueName`, which compares by `nameKey`, so no on-disk name collides by case.
 - `backup.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` flaked because it swapped the folder as soon as GitHub's branch moved, while `git push` was still writing `refs/remotes/origin/main` and its reflog by path: strace showed the push making `.git/logs/refs/remotes/origin` in the new folder. `Worker::record` → `prepare` → `git init` was not involved. Git commands, like library commands, check the folder before they start, not while they write ([Library on disk](architecture.md#library-on-disk)), so the test now swaps once the first backup has finished. A swap while GitHub was still answering left nothing in the new folder: there, the push could not find the objects to write the remote-tracking ref, and Tir's own `update-ref` found no `.git`.
 - prosemirror-view 1.44 never takes WebKitGTK for iOS, touchscreen or not. Its `ios` needs `navigator.vendor` containing "Apple Computer" and either `Mobile/…` in the user agent or `navigator.maxTouchPoints > 2`. In WebKitGTK 2.54.2's `Navigator::maxTouchPoints`, only an `ENABLE(IOS_TOUCH_EVENTS)` build returns 5, and that private CMake option is off for GTK (on only for iOS-family builds with Apple's internal SDK), so the value is 0 whatever the hardware. The flake's build read 0 in an isolated trial, and its user agent had no `Mobile/`. Only a tablet or handset chassis (`/etc/machine-info`, DMI or ACPI) changes the user agent, to `Linux; like Android 4.4` and `Mobile Safari/605.1.15`, which ProseMirror reads as Android, not iOS; DMI's Convertible and Detachable types count as desktops.
+- `main.ts`'s dictionary refresh could not show "Error: …": `spellCheck`'s `refreshDictionary` rejects with an `Error` only if `DictionaryWords`'s `changed` callback, `live.redraw()`, throws, and its `view.dispatch` throws only on a programming fault. A test could force one only with a made-up throwing plugin. T072 switched it, `backup-panel.ts` `check` and `sync.ts`'s `bringIn`, `describe` and `combine` to `errorMessage` anyway, for one convention; their rejections are Tauri's strings, so no text changed.
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T072 — The dictionary refresh's message would read "Error: …" for a thrown error
-  - Files: `src/ui/main.ts` (`refreshDictionary().catch`), `spelling.ts` (`DictionaryWords.update`); also `backup-panel.ts` `check` and the `sync.ts` reasons
-  - Suspected: the message is `String(error)`, not `messages.ts` `errorMessage`. A command's rejection, Tauri's string, reads the same either way, but `DictionaryWords.update` also runs its `changed` callback (`live?.redraw()`) in the page, and an `Error` thrown there would reach the writer as "Error: …". `main.ts` has no tests, so reproduce through `spellCheck`'s `refreshDictionary` rejection if possible; if it cannot be reproduced, record it under "Checked, don't redo". `backup-panel.ts` `check` (connect) and `sync.ts` (`bringIn`, `describe`, `combine`) use `String(error)` too, but each wraps only `invoke`, whose rejections are strings, so they show nothing wrong today; switch them to `errorMessage` with any fix so the interface has one convention.
 
 ## M6 — Shared foundations
 
