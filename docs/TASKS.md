@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T078
-- Last done: T077 (`f7a5572797`)
+- Next: T042
+- Last done: T078 (`c65782c3cb`)
 - Last review: `20cc5101d5`
-- Notes for the next session: bug tasks (M5) come first because their regression tests protect later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking).
+- Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking). `backup/worker.rs` `known_refusal` fails the check on an `Err` from `sync::validate_tree`, which keeps a refusal (`Ok(Some)`) apart from a failed Git read; T042 must keep that split. If T042 or T076 changes the Git reads a backup check makes, rerun `backup::`: the `failing_at` cases count reads.
 
 ## Checked, don't redo
 
@@ -28,16 +28,12 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` flaked because it swapped the folder while `git push` was still writing the remote-tracking ref and its reflog by path; `git init` was not involved. Git commands check the folder before they start, not while they write ([Library on disk](architecture.md#library-on-disk)), so the test swaps once the first backup has finished.
 - prosemirror-view 1.44 never takes WebKitGTK for iOS: it needs an "Apple Computer" vendor plus `Mobile/` in the user agent or `navigator.maxTouchPoints > 2`. WebKitGTK 2.54.2 on GTK always reports 0 touch points, and a tablet or handset chassis only gets an Android user agent, which ProseMirror reads as Android.
 - `main.ts`'s dictionary refresh could not show "Error: …": `spellCheck`'s `refreshDictionary` rejects with an `Error` only if `DictionaryWords`'s `changed` callback, `live.redraw()`, throws, and its `view.dispatch` throws only on a programming fault. A test could force one only with a made-up throwing plugin. T072 switched it, `backup-panel.ts` `check` and `sync.ts`'s `bringIn`, `describe` and `combine` to `errorMessage` anyway, for one convention; their rejections are Tauri's strings, so no text changed.
+- `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name. In `heard_behind`, a failed read makes the two readings of the tips differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known. T078 left it.
+- `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T078 — Backup's other swallowed Git reads
-  - Files: `src-tauri/src/backup/worker.rs`, `backup/tests.rs`
-  - Evidence (T077): `refresh_here` maps a failed `standing` read to nothing waiting and no backup time, and `close` pushes on closing only when `status().waiting > 0` after `record`, so one failed read there skips the closing push. `known_refusal` maps failed `heard`, `head`, `merge_base`, `changes_since` and `validate_tree` reads to no refusal, so a check can show **Update waiting** where it should pause; the page's bring-in or describe may then find the refusal itself. `heard_behind` maps a failed `usable` read to a check after `check_every` and publishes nothing.
-  - Reproduce each with `failing_once` or `failing_while`, as T077 did; a read repeated within one check needs a counter, as in `a_standing_git_could_not_read_is_not_taken_for_both_having_changes`. A failed read fails the check through `check_failed`, which keeps a pause. Fix what a test shows wrong; record the rest under "Checked, don't redo".
-  - Done when: each read is fixed or recorded, and the [Backup](architecture.md#backup) section states that a failed Git read fails the check: back off, say why, keep a pause.
 
 ## M7 — Rust backend structure
 
