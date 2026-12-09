@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T033
-- Last done: T032 (`69430c8982`)
+- Next: T034
+- Last done: T033 (`fccb22f8f9`)
 - Last review: `6ef254f67e`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` and random scripts with `seededRandom` from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`; T034's DOM `el` is a different helper in `src/ui/`.
 
 ## Checked, don't redo
 
@@ -35,15 +35,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M6 — Shared foundations
 
 Low-risk consolidation that later chunks build on.
-
-- [ ] T033 — Core shared rules and test builders
-  - Files: `src/core/format.ts`, `fountain/read.ts`, `fdx/read.ts`, `core/spelling.ts`, `fountain/write.ts`, `fdx/write.ts`; UI callers `autocomplete.ts`, `spelling.ts`, `find.ts`, `editor.ts`; `src/core/fixtures/`
-  - Seeded:
-    - `ELEMENT_FORMATS[type].capitals ? capitals(x) : x` is repeated in about six places; it becomes `displayedText(type, text)` in `format.ts`;
-    - `MAX_OMISSIONS`, `MAX_OMISSION_TEXT` and the import budget are duplicated in the Fountain and FDX readers, and only Fountain has `ImportBudget`;
-    - the test builder `el(type, text, more)` is copied in the layout, paginate, script-map and pdf tests;
-    - the seeded `random` is copied in two Fountain tests.
-  - Done when: one implementation of each, and user-visible limit messages are unchanged. `vitest src/core src/ui/find.test.ts src/ui/spelling.test.ts`, `tsc`, `biome src/core src/ui`.
 
 - [ ] T034 — UI DOM primitives
   - Files: new `src/ui/dom.ts`; `toolbar.ts`, `find-bar.ts`, `autocomplete.ts`, `shortcuts.ts`, `formatting-check.ts`, `projects-screen.ts`, `draft-menu.ts`, `backup-panel.ts`, `desk.ts`, `status-indicator.ts`, `opening.ts`, `projects.ts`, `drafts.ts`
