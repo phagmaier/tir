@@ -44,6 +44,7 @@ import {
   type Use,
   usesOf,
 } from "../core/suggestions.ts";
+import { el } from "./dom.ts";
 import { ROW_PX } from "./projection.ts";
 import { scriptFloor } from "./status-bar.ts";
 import { ownStep } from "./undo.ts";
@@ -338,17 +339,15 @@ interface CaretPlace {
  */
 class PopupView {
   private readonly script: HTMLElement;
-  private readonly ghost = document.createElement("span");
-  private readonly list = document.createElement("div");
+  private readonly ghost = el("span", "completion-ghost");
+  private readonly list = el("div", "completion");
   private shown: Open | null = null;
   /** Counts the lists drawn, so each draws its options under new ids. */
   private drawn = 0;
 
   constructor(view: EditorView) {
     this.script = view.dom.parentElement as HTMLElement;
-    this.ghost.className = "completion-ghost";
     this.ghost.setAttribute("aria-hidden", "true");
-    this.list.className = "completion";
     this.list.id = "completion";
     this.list.setAttribute("role", "listbox");
     this.hide(view);
@@ -385,9 +384,7 @@ class PopupView {
         option.setAttribute("role", "option");
         option.setAttribute("aria-selected", String(index === popup.chosen));
         if (index === popup.chosen && uses > 0) {
-          const count = document.createElement("i");
-          count.textContent = `used ${uses}×`;
-          option.append(count);
+          option.append(el("i", "", `used ${uses}×`));
         }
         return option;
       }),
@@ -457,10 +454,7 @@ class PopupView {
 }
 
 function line(className: string, text: string): HTMLElement {
-  const dom = document.createElement("div");
-  dom.className = className;
-  const span = document.createElement("span");
-  span.textContent = text;
-  dom.append(span);
+  const dom = el("div", className);
+  dom.append(el("span", "", text));
   return dom;
 }

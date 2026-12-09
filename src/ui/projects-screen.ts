@@ -22,7 +22,9 @@ import { paginate } from "../core/paginate.ts";
 import { usesOf } from "../core/suggestions.ts";
 import { type BackupStatus, type Coverage, deletionNote } from "./backup.ts";
 import { deskKey } from "./desk.ts";
+import { button, el, type IconName, icon } from "./dom.ts";
 import type { Library, Project } from "./library.ts";
+import { errorMessage } from "./messages.ts";
 import { FIRST_DRAFT } from "./opening.ts";
 import {
   draftsText,
@@ -86,45 +88,10 @@ const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 
 /** A project's folder, named beside a name another project shares. */
 const inFolder = (folder: string) => `folder “${folder}”`;
 
-// Icons from prototype piece 6, on a 16-unit grid.
-const ICONS = {
-  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
-  import: '<path d="M8 2.5v7.5M5 7l3 3 3-3M3 11.5v2h10v-2"/>',
-  dots: '<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>',
-  branch:
-    '<circle cx="4.5" cy="3.5" r="1.4"/><circle cx="4.5" cy="12.5" r="1.4"/><circle cx="11.5" cy="5" r="1.4"/><path d="M4.5 4.9v6.2M11.5 6.4c0 2.6-2.2 3.1-4.2 3.5-1.6.3-2.8 1-2.8 1.2"/>',
-  clock: '<circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/>',
-  alert: '<path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/>',
-  file: '<path d="M4 2h5l3 3v9H4Z"/><path d="M9 2v3h3"/>',
-  info: '<circle cx="8" cy="8" r="5.6"/><path d="M8 7.5v3M8 5.3v.1"/>',
-};
-
-const svg = (name: keyof typeof ICONS, size: number) =>
-  `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text = "",
-): HTMLElementTagNameMap[K] {
-  const dom = document.createElement(tag);
-  if (className) dom.className = className;
-  if (text) dom.textContent = text;
-  return dom;
-}
-
-function button(className: string, label: string, icon?: keyof typeof ICONS): HTMLButtonElement {
-  const dom = el("button", className);
-  dom.type = "button";
-  if (icon) dom.innerHTML = svg(icon, 15);
-  dom.append(label);
-  return dom;
-}
-
 /** A part of a row's second line, with its icon. */
-function meta(text: string, icon?: keyof typeof ICONS): HTMLSpanElement {
+function meta(text: string, mark?: IconName): HTMLSpanElement {
   const dom = el("span");
-  if (icon) dom.innerHTML = svg(icon, 13);
+  if (mark) dom.innerHTML = icon(mark, 13);
   dom.append(text);
   return dom;
 }
@@ -143,8 +110,6 @@ interface DialogSpec {
   /** Runs once the writer confirms, with each field's value. */
   readonly run: (values: string[]) => void;
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export class ProjectsScreen {
   private readonly side: ScreenSide;
@@ -336,10 +301,14 @@ export class ProjectsScreen {
 
   /** Import… and New project, for the top of the list and the empty library. */
   private actions(): HTMLButtonElement[] {
-    const imports = button("btn", "Import…", "import");
+    const imports = button("btn");
+    imports.innerHTML = icon("import", 15);
+    imports.append("Import…");
     imports.title = "Import a Fountain or Final Draft file";
     imports.addEventListener("click", () => void this.importScript());
-    const create = button("btn primary", "New project", "plus");
+    const create = button("btn primary");
+    create.innerHTML = icon("plus", 15);
+    create.append("New project");
     create.dataset.create = "";
     create.addEventListener("click", () => this.newProject());
     return [imports, create];
@@ -380,7 +349,7 @@ export class ProjectsScreen {
     try {
       library = await this.side.list();
     } catch (failed) {
-      error = message(failed);
+      error = errorMessage(failed);
     }
     if (library && !library.projects.length && !library.unreadable.length && this.place === null) {
       this.place = await this.side.place().catch(() => "");
@@ -461,18 +430,17 @@ export class ProjectsScreen {
       line.append(why);
     }
     // A folder Tir cannot read opens nothing; its menu can still delete it.
-    const open = el(project ? "button" : "div", "open");
+    const open = project ? button("open") : el("div", "open");
     open.append(title, line);
-    if (open instanceof HTMLButtonElement) {
-      open.type = "button";
+    if (project) {
       open.addEventListener("click", () => {
         if (row.open) {
           if (!this.busy) this.side.back();
-        } else void this.act(() => this.side.projects.open(project as Project));
+        } else void this.act(() => this.side.projects.open(project));
       });
     }
-    const more = button("more", "");
-    more.innerHTML = svg("dots", 16);
+    const more = button("more");
+    more.innerHTML = icon("dots", 16);
     more.setAttribute(
       "aria-label",
       `More for ${name}${row.showFolder ? `, ${inFolder(row.folder)}` : ""}`,
@@ -569,7 +537,7 @@ export class ProjectsScreen {
     const heading = el("h2", "", "Import a script");
     heading.id = "dialog-title";
     const file = el("div", "import-file");
-    file.innerHTML = svg("file", 18);
+    file.innerHTML = icon("file", 18);
     const fileName = el("div", "", source.fileName);
     fileName.append(
       el("small", "", source.format === "fdx" ? "Final Draft file" : "Fountain file"),
@@ -619,14 +587,13 @@ export class ProjectsScreen {
     }
 
     const note = el("div", "import-note");
-    note.innerHTML = svg("info", 16);
+    note.innerHTML = icon("info", 16);
     note.append(
       "Tir makes its own copy in your library. The file you picked is never changed, moved or deleted.",
     );
     const cancel = button("btn quiet", "Cancel");
     cancel.addEventListener("click", () => this.dialog.close());
-    const confirm = button("btn primary", "Import");
-    confirm.type = "submit";
+    const confirm = button("btn primary", "Import", "submit");
     const actions = el("div", "actions");
     actions.append(cancel, confirm);
     form.append(heading, file, choices, note, actions);
@@ -800,8 +767,7 @@ export class ProjectsScreen {
     });
     const cancel = button("btn quiet", "Cancel");
     cancel.addEventListener("click", () => this.dialog.close());
-    const confirm = button(`btn ${danger ? "danger" : "primary"}`, submit);
-    confirm.type = "submit";
+    const confirm = button(`btn ${danger ? "danger" : "primary"}`, submit, "submit");
     const actions = el("div", "actions");
     actions.append(cancel, confirm);
     form.append(actions);

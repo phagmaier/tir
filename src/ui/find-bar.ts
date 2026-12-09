@@ -18,6 +18,7 @@ import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { popupOf } from "./autocomplete.ts";
+import { button, el, type IconName, icon } from "./dom.ts";
 import {
   findNext,
   findPrevious,
@@ -31,38 +32,16 @@ import { spellingMenu } from "./spelling.ts";
 import { scriptFloor } from "./status-bar.ts";
 import { undoKeys } from "./undo.ts";
 
-// Prototype piece 5's icons, on a 16-unit grid.
-const ICONS = {
-  search: '<circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/>',
-  up: '<path d="M4.5 9.5 8 6l3.5 3.5"/>',
-  down: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
-  swap: '<path d="M3 5.5h9l-2.5-2.5M13 10.5H4l2.5 2.5"/>',
-  close: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>',
-};
-
-const svg = (name: keyof typeof ICONS) =>
-  `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-): HTMLElementTagNameMap[K] {
-  const dom = document.createElement(tag);
-  dom.className = className;
-  return dom;
-}
-
-function button(className: string, title: string, html: string, label = ""): HTMLButtonElement {
-  const dom = el("button", className);
-  dom.type = "button";
+function iconButton(name: IconName, title: string, label: string): HTMLButtonElement {
+  const dom = button("find-icon-button");
   dom.title = title;
-  dom.innerHTML = html;
-  if (label) dom.setAttribute("aria-label", label);
+  dom.innerHTML = icon(name, 15);
+  dom.setAttribute("aria-label", label);
   return dom;
 }
 
 function field(label: string): HTMLInputElement {
-  const dom = el("input", "");
+  const dom = el("input");
   dom.type = "text";
   dom.autocomplete = "off";
   dom.spellcheck = false;
@@ -96,15 +75,12 @@ export function findBar(
   const query = field("Find");
   const count = el("span", "find-count");
   count.setAttribute("role", "status");
-  const previous = button(
-    "find-icon-button",
-    "Previous match · Shift+Enter",
-    svg("up"),
-    "Previous match",
-  );
-  const next = button("find-icon-button", "Next match · Enter", svg("down"), "Next match");
+  const previous = iconButton("up", "Previous match · Shift+Enter", "Previous match");
+  const next = iconButton("down", "Next match · Enter", "Next match");
   const toggle = (text: string, label: string) => {
-    const dom = button("find-toggle", label, text, label);
+    const dom = button("find-toggle", text);
+    dom.title = label;
+    dom.setAttribute("aria-label", label);
     dom.setAttribute("aria-pressed", "false");
     dom.addEventListener("click", () => {
       dom.setAttribute("aria-pressed", String(!pressed(dom)));
@@ -115,13 +91,15 @@ export function findBar(
   const pressed = (dom: HTMLButtonElement) => dom.getAttribute("aria-pressed") === "true";
   const matchCase = toggle("Aa", "Match case");
   const wholeWord = toggle("Word", "Whole word");
-  const close = button("find-icon-button", "Close · Esc", svg("close"), "Close find");
+  const close = iconButton("close", "Close · Esc", "Close find");
   const replacement = field("Replace with");
-  const replace = button("find-action", "Replace this match · Enter", "Replace");
-  const replaceEvery = button("find-action", "Replace every match", "Replace all");
-  const icon = (name: keyof typeof ICONS) => {
+  const replace = button("find-action", "Replace");
+  replace.title = "Replace this match · Enter";
+  const replaceEvery = button("find-action", "Replace all");
+  replaceEvery.title = "Replace every match";
+  const rowIcon = (name: IconName) => {
     const dom = el("span", "find-icon");
-    dom.innerHTML = svg(name);
+    dom.innerHTML = icon(name, 15);
     return dom;
   };
   const row = (...children: HTMLElement[]) => {
@@ -130,8 +108,8 @@ export function findBar(
     return dom;
   };
   bar.append(
-    row(icon("search"), query, count, previous, next, matchCase, wholeWord, close),
-    row(icon("swap"), replacement, replace, replaceEvery),
+    row(rowIcon("query"), query, count, previous, next, matchCase, wholeWord, close),
+    row(rowIcon("swap"), replacement, replace, replaceEvery),
   );
   parent.append(bar);
 

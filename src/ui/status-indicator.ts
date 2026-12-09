@@ -12,6 +12,7 @@
  * Projects screen the indicator is a button that opens the backup panel.
  */
 import { type BackupStatus, type Icon, indicator, NOT_CONNECTED } from "./backup.ts";
+import { button, el, icon } from "./dom.ts";
 import type { SaveState } from "./saving.ts";
 
 const LABELS: Readonly<Record<SaveState, string>> = {
@@ -19,22 +20,6 @@ const LABELS: Readonly<Record<SaveState, string>> = {
   saving: "Saving…",
   failed: "Not saved",
 };
-
-// Prototype piece 5's icons, on a 16-unit grid.
-const CLOUD =
-  '<path d="M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z"/>';
-export const ICONS: Readonly<Record<Icon, string>> = {
-  cloudok: `${CLOUD}<path d="m6.4 9.7 1.2 1.2 2.3-2.5"/>`,
-  cloudoff: `${CLOUD}<path d="m2.5 2.5 11 11"/>`,
-  alert: '<path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/>',
-  spin: '<path d="M8 2.6a5.4 5.4 0 1 1-5.4 5.4"/>',
-  check: '<path d="m3.5 8.5 3 3 6-7"/>',
-};
-
-export function icon(name: Icon, size: number): string {
-  const spin = name === "spin" ? ' class="spin"' : "";
-  return `<svg${spin} viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
-}
 
 export interface StatusIndicator {
   /** The indicator, a button when it opens the panel. */
@@ -53,32 +38,23 @@ export function statusIndicator(
   bar: HTMLElement,
   open?: (anchor: HTMLElement) => void,
 ): StatusIndicator {
-  const rule = document.createElement("span");
-  rule.className = "sep";
-  const dom = document.createElement(open ? "button" : "span");
-  dom.className = "status";
-  if (dom instanceof HTMLButtonElement && open) {
-    dom.type = "button";
+  const rule = el("span", "sep");
+  const dom = open ? button("status") : el("span", "status");
+  if (open) {
     dom.setAttribute("aria-haspopup", "dialog");
     dom.setAttribute("aria-expanded", "false");
     dom.addEventListener("click", () => open(dom));
   }
-  const saved = document.createElement("span");
-  saved.className = "saved";
+  const saved = el("span", "saved");
   for (const [state, label] of Object.entries(LABELS)) {
-    const span = document.createElement("span");
+    const span = el("span", "", label);
     span.dataset.state = state;
-    span.textContent = label;
     saved.append(span);
   }
-  const dot = document.createElement("span");
-  dot.className = "dot";
+  const dot = el("span", "dot", "·");
   dot.setAttribute("aria-hidden", "true");
-  dot.textContent = "·";
-  const mark = document.createElement("span");
-  mark.className = "backup-icon";
-  const label = document.createElement("span");
-  label.className = "backup-label";
+  const mark = el("span", "backup-icon");
+  const label = el("span", "backup-label");
   dom.append(saved, dot, mark, label);
   bar.append(rule, dom);
 

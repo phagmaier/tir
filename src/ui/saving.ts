@@ -16,6 +16,7 @@ import type { Script, TitlePage } from "../core/model.ts";
 import { type DraftTexts, draftTexts } from "./draft-texts.ts";
 import { fromDocument } from "./editor-model.ts";
 import type { Project } from "./library.ts";
+import { couldNotSave, errorMessage, sentence } from "./messages.ts";
 
 /** The pause in typing after which the script is saved. */
 export const SAVE_DELAY_MS = 1000;
@@ -314,9 +315,7 @@ export class Saver {
       return true;
     } catch (error) {
       if (shown !== this.shown) return false;
-      const why = error instanceof Error ? error.message : String(error);
-      // The Rust side's messages for system errors end without a full stop.
-      const detail = /[.!?]$/.test(why) ? why : `${why}.`;
+      const detail = sentence(errorMessage(error));
       const problem = copyFrom
         ? `Tir could not check or repair the Fountain copy. ${detail}`
         : detail;
@@ -424,7 +423,7 @@ export function closer(
       const close =
         (await saver.settle()) ||
         (await side.ask(
-          `Tir could not save “${name()}”`,
+          couldNotSave(name()),
           `${saver.failure ?? ""} Closing now loses what was written since the last save.`,
           "Close without saving",
         ));

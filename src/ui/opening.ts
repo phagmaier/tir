@@ -9,6 +9,7 @@
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script, type TitlePage } from "../core/model.ts";
 import type { Library, Project } from "./library.ts";
+import { errorMessage } from "./messages.ts";
 import type { Place } from "./saving.ts";
 
 /** The name of a new project's draft. */
@@ -44,8 +45,6 @@ export function unplaced(script: Script): Opening {
   return { script, place: null, name: projectName(script.titlePage, UNTITLED) };
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 /** What opening at launch reads from the library (`library.ts`). */
 export interface LibraryReader {
   list(): Promise<Library>;
@@ -66,7 +65,7 @@ export async function openAtLaunch(
   try {
     library = await reader.list();
   } catch (error) {
-    const problem = { title: "Tir could not read the library", message: message(error) };
+    const problem = { title: "Tir could not read the library", message: errorMessage(error) };
     return { opening: null, problem };
   }
   const lost = library.unreadable.find((folder) => folder.folder === last);
@@ -79,7 +78,7 @@ export async function openAtLaunch(
   try {
     read = readDraft(await reader.read(project, file));
   } catch (error) {
-    read = { ok: false, error: message(error) };
+    read = { ok: false, error: errorMessage(error) };
   }
   if (read.ok) return { opening: { script: read.script, place: { project, file }, name }, problem };
   problem = { title: `Tir could not open “${name}”`, message: read.error };

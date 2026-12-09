@@ -481,7 +481,9 @@ describe("a save that fails", () => {
     expect(heard.last).toBe("saving");
     await pass(0);
     expect(heard.last).toBe("failed");
-    expect(heard.failures[0]).toContain("Fountain copy");
+    expect(heard.failures[0]).toBe(
+      "Tir could not check or repair the Fountain copy. No space left on device. Tir tries again in a moment.",
+    );
     expect(disk.onDisk()).toEqual({ draft: read.script, copy: harbour });
 
     disk.failCopy = false;
@@ -519,7 +521,9 @@ describe("a save that fails", () => {
     await pass(0);
     // The draft holds the script on screen, so leaving it loses nothing.
     expect(await saver.settle()).toBe(true);
-    expect(saver.failure).toContain("Fountain copy");
+    expect(saver.failure).toBe(
+      "Tir could not check or repair the Fountain copy. No space left on device.",
+    );
     // Typing while the copy is checked again puts an edit at stake.
     const open = gate(side);
     const settled = saver.settle();

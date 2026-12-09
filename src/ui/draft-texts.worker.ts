@@ -5,6 +5,7 @@
  * be written.
  */
 import { draftTexts } from "./draft-texts.ts";
+import { errorMessage } from "./messages.ts";
 
 // The DOM's types, which the interface's code is checked with, describe a
 // window; a worker has only these of them.
@@ -17,6 +18,6 @@ scope.onmessage = ({ data: { id, script } }) => {
   try {
     scope.postMessage({ id, texts: draftTexts(script) });
   } catch (error) {
-    scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+    scope.postMessage({ id, error: errorMessage(error) });
   }
 };

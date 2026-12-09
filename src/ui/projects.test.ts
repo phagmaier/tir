@@ -588,8 +588,8 @@ describe("the screen's actions", () => {
     });
 
     it.each([
-      [".A\n".repeat(50_001), "50,000 lines and style ranges"],
-      ["[[Cut]]\n".repeat(5_001), "5,000 omissions"],
+      [".A\n".repeat(50_001), "50,000 lines and style ranges combined"],
+      ["[[Cut]]\n".repeat(5_001), "5,000 omissions in the import report"],
     ])("refuses an over-limit Fountain import before any writes (%#)", async (text, limit) => {
       const { did, drafts, projects, saver } = screen({
         picked: { name: "oversize.fountain", text },
@@ -597,9 +597,7 @@ describe("the screen's actions", () => {
       const before = { ...drafts };
       expect(await projects.pickScript()).toBeNull();
       expect(did).toEqual([
-        expect.stringContaining(
-          `told Tir could not import “oversize.fountain”: The Fountain file exceeds the limit of ${limit}`,
-        ),
+        `told Tir could not import “oversize.fountain”: The Fountain file exceeds the limit of ${limit}.`,
       ]);
       expect(drafts).toEqual(before);
       expect(saver.where?.project.folder).toBe("Salt Line");
@@ -639,7 +637,7 @@ describe("the screen's actions", () => {
       });
       expect(await projects.pickScript()).toBeNull();
       expect(did).toEqual([
-        expect.stringMatching(/^told Tir could not import “broken.fdx”: .*invalid XML/),
+        "told Tir could not import “broken.fdx”: The Final Draft file contains invalid XML (1:21: unclosed tag: Content).",
       ]);
     });
   });

@@ -7,6 +7,7 @@ import type { PdfOptions } from "../core/pdf.ts";
 import { withoutDraft } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
 import type { Project } from "./library.ts";
+import { couldNotSave, errorMessage } from "./messages.ts";
 import type { Opening } from "./opening.ts";
 import type { Place, Saver } from "./saving.ts";
 
@@ -80,17 +81,14 @@ export async function changeDraft(
         await side.exportPdf(`${base}.pdf`, pdf);
       }
     } catch (error) {
-      await side.tell(
-        `Tir could not export “${name}”`,
-        error instanceof Error ? error.message : String(error),
-      );
+      await side.tell(`Tir could not export “${name}”`, errorMessage(error));
     }
     return null;
   }
   const operation = action.kind === "switch" ? "switch drafts" : `${action.kind} “${name}”`;
   if (!(await saver.settle())) {
     await side.tell(
-      `Tir could not save “${name}”`,
+      couldNotSave(name),
       `${saver.failure ?? ""} The draft on screen stays; Tir did not ${operation}.`,
     );
     return null;
@@ -136,10 +134,7 @@ export async function changeDraft(
       }
     }
   } catch (error) {
-    await side.tell(
-      `Tir could not ${operation}`,
-      error instanceof Error ? error.message : String(error),
-    );
+    await side.tell(`Tir could not ${operation}`, errorMessage(error));
     return null;
   }
 }

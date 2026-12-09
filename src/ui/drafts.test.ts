@@ -205,7 +205,9 @@ describe("draft actions", () => {
     expect(files.has(FORK)).toBe(false);
     expect(saver.where?.file).toBe(FIRST);
     expect(saver.snapshot().elements).toEqual(scene("INT. UNSAVED ROOM - NIGHT"));
-    expect(messages[0]).toContain("Disk full");
+    expect(messages[0]).toBe(
+      "Tir could not save “First Draft”: Disk full. The draft on screen stays; Tir did not fork “First Draft”.",
+    );
   });
 
   it.each([
@@ -301,9 +303,12 @@ describe("draft actions", () => {
     expect(saver.where?.file).toBe(FORK);
     expect((await reopen()).opening?.place?.file).toBe(FORK);
     expect(contents(files, FORK)).toEqual({ ok: true, script: original });
+    const damaged = readDraft("{damaged draft");
+    if (damaged.ok) throw new Error("Expected a damaged draft");
+    const unread = `“First Draft” could not be read. ${damaged.error}`;
     expect(messages).toEqual([
-      expect.stringContaining("Tir could not switch drafts: “First Draft” could not be read"),
-      expect.stringContaining("Tir could not delete “Rewrite”: “First Draft” could not be read"),
+      `Tir could not switch drafts: ${unread}`,
+      `Tir could not delete “Rewrite”: ${unread}`,
     ]);
   });
 

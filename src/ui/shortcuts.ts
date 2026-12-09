@@ -8,6 +8,7 @@
  */
 import { ELEMENT_TYPES } from "../core/model.ts";
 import { ELEMENT_KEYS, FORMATS, keyLabel } from "./commands.ts";
+import { button, el } from "./dom.ts";
 import { ELEMENT_NAMES } from "./toolbar.ts";
 import { HISTORY } from "./undo.ts";
 
@@ -69,17 +70,6 @@ export const SHORTCUTS: readonly (readonly Group[])[] = [
   ],
 ];
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text = "",
-): HTMLElementTagNameMap[K] {
-  const dom = document.createElement(tag);
-  if (className) dom.className = className;
-  if (text) dom.textContent = text;
-  return dom;
-}
-
 export class ShortcutsSheet {
   private readonly dialog = el("dialog", "dialog shortcuts");
   private readonly toScript: () => void;
@@ -90,8 +80,7 @@ export class ShortcutsSheet {
     this.toScript = toScript;
     const title = el("h2", "", "Keyboard shortcuts");
     title.id = "shortcuts-title";
-    const close = el("button", "shortcuts-close", "Close");
-    close.type = "button";
+    const close = button("shortcuts-close", "Close");
     close.addEventListener("click", () => this.dialog.close());
     const head = el("div", "shortcuts-head");
     head.append(title, close);

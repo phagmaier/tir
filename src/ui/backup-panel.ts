@@ -17,8 +17,9 @@ import {
   repository,
   type Words,
 } from "./backup.ts";
+import { button, el, icon } from "./dom.ts";
+import { errorMessage } from "./messages.ts";
 import type { SaveState } from "./saving.ts";
-import { icon } from "./status-indicator.ts";
 
 export interface BackupSide {
   /** Backup's status as last heard. */
@@ -36,23 +37,6 @@ export interface BackupSide {
   toast(text: string): void;
   /** Returns focus to the script or title page when no bar control should keep it. */
   focusScript(): void;
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text = "",
-): HTMLElementTagNameMap[K] {
-  const dom = document.createElement(tag);
-  if (className) dom.className = className;
-  if (text) dom.textContent = text;
-  return dom;
-}
-
-function button(className: string, text: string, type: "button" | "submit" = "button") {
-  const dom = el("button", className, text);
-  dom.type = type;
-  return dom;
 }
 
 /** `words` as nodes, the code parts as code. */
@@ -418,9 +402,7 @@ export class BackupPanel {
     this.result.replaceChildren(
       note({ tone: "", icon: "spin", words: ["Preparing the backup for review…"] }),
     );
-    const opened = await this.side
-      .openBackup(address)
-      .catch((error: unknown): string => (error instanceof Error ? error.message : String(error)));
+    const opened = await this.side.openBackup(address).catch(errorMessage);
     if (opened === true) return;
     this.setChecking(false);
     if (!this.dialog.open) return;

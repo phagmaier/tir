@@ -35,6 +35,7 @@ import {
   saveDraft,
   setActiveDraft,
 } from "./library.ts";
+import { couldNotSave, errorMessage } from "./messages.ts";
 import {
   emptyScript,
   FIRST_DRAFT,
@@ -164,7 +165,7 @@ const saver = new Saver(
       showSaved(state, why, immediate);
       if (screen?.shown) screen.saved(state, why);
     },
-    failed: (message) => void tell(`Tir could not save “${projectShown()}”`, message),
+    failed: (message) => void tell(couldNotSave(projectShown()), message),
     placed: (place) => {
       const { project } = place;
       title.textContent = project.info.name;
@@ -308,7 +309,7 @@ const heardBackup = (status: BackupStatus) => {
  */
 async function backUpSaved(command: "back_up_now" | "resume_backup"): Promise<BackupStatus | null> {
   if (await saver.settle()) return invoke<BackupStatus | null>(command);
-  await tell(`Tir could not save “${projectShown()}”`, saver.failure ?? "");
+  await tell(couldNotSave(projectShown()), saver.failure ?? "");
   return null;
 }
 /**
@@ -672,7 +673,7 @@ sync = new Sync({
         // A save may already be queued behind sync; it must never use this old target.
         unavailablePlace = place;
         if (saver.unsaved) {
-          const detail = error instanceof Error ? error.message : String(error);
+          const detail = errorMessage(error);
           throw new Error(
             `${detail}\n\nThe draft on screen could not be rebound. To keep your edits, choose Export Final Draft… in the draft menu.`,
           );
@@ -719,7 +720,7 @@ listenForFileKeys((action) => {
   else if (draftAction || closing || dialogOpen()) return;
   else
     void saver.settle().then(async (saved) => {
-      if (!saved) await tell(`Tir could not save “${projectShown()}”`, saver.failure ?? "");
+      if (!saved) await tell(couldNotSave(projectShown()), saver.failure ?? "");
     });
 });
 

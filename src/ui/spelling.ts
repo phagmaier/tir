@@ -34,6 +34,7 @@ import { accepts, fold, type Word, wordSet, wordToAdd } from "../core/spelling.t
 import type { Tally } from "../core/suggestions.ts";
 import { tallyOf } from "./autocomplete.ts";
 import { schema } from "./editor-model.ts";
+import { errorMessage } from "./messages.ts";
 import { changedRange, ROW_PX } from "./projection.ts";
 import { sceneRange } from "./scene-focus.ts";
 import type { Checker } from "./spell-checker.ts";
@@ -384,7 +385,7 @@ export function spellCheck(
       .catch((error) =>
         report(
           "Not added to the dictionary",
-          `Tir could not add “${entry}” to the dictionary: ${error instanceof Error ? error.message : String(error)}`,
+          `Tir could not add “${entry}” to the dictionary: ${errorMessage(error)}`,
         ),
       );
   };

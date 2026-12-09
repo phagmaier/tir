@@ -6,6 +6,7 @@
  */
 import { misspelled } from "../core/spelling.ts";
 import { loadDictionary } from "./dictionary.ts";
+import { errorMessage } from "./messages.ts";
 import type { Answer, Request } from "./spell-checker.ts";
 
 // The DOM's types, which the interface's code is checked with, describe a
@@ -29,6 +30,6 @@ scope.onmessage = async ({ data: request }) => {
       scope.postMessage({ id, suggestions });
     }
   } catch (error) {
-    scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+    scope.postMessage({ id, error: errorMessage(error) });
   }
 };

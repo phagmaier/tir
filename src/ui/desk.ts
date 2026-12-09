@@ -18,6 +18,7 @@
 import { Plugin } from "prosemirror-state";
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { popupOf } from "./autocomplete.ts";
+import { button, el, type IconName, icon } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import type { Projection } from "./projection.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
@@ -114,24 +115,7 @@ function reachable(dom: Element | null): dom is HTMLElement {
   );
 }
 
-// Icons on a 16-unit grid.
-const ICONS = {
-  moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
-  sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
-  minus: '<path d="M3.5 8h9"/>',
-  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
-  sidebar: '<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2"/><path d="M6.2 2.6v10.8"/>',
-  search: '<circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.4 3.4"/>',
-  focus: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
-  scene: '<rect x="1.8" y="5.6" width="12.4" height="4.8" rx="1"/><path d="M4 2.7h8M4 13.3h8"/>',
-  keyboard:
-    '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
-};
-
-const svg = (name: keyof typeof ICONS, size: number) =>
-  `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
-
-const PAPER: Readonly<Record<Theme, { icon: keyof typeof ICONS; name: string }>> = {
+const PAPER: Readonly<Record<Theme, { icon: IconName; name: string }>> = {
   dark: { icon: "moon", name: "Dark paper" },
   light: { icon: "sun", name: "White paper" },
 };
@@ -141,10 +125,13 @@ const PAPER: Readonly<Record<Theme, { icon: keyof typeof ICONS; name: string }>>
  * field with focus, such as Go to page's, gives it to the editor, so it
  * closes as a click elsewhere closes it.
  */
-function button(editor: Editor, className: string, html: string, title: string): HTMLButtonElement {
-  const dom = document.createElement("button");
-  dom.type = "button";
-  dom.className = className;
+function barButton(
+  editor: Editor,
+  className: string,
+  html: string,
+  title: string,
+): HTMLButtonElement {
+  const dom = button(className);
   dom.title = title;
   dom.innerHTML = html;
   dom.addEventListener("mousedown", (event) => {
@@ -162,10 +149,8 @@ export function sceneFocusControl(
   projection: Projection,
   showScript: () => void,
 ): Plugin {
-  const control = document.createElement("button");
-  control.type = "button";
-  control.className = "bar-icon scene-focus";
-  control.innerHTML = svg("scene", 16);
+  const control = button("bar-icon scene-focus");
+  control.innerHTML = icon("scene", 16);
   control.setAttribute("aria-label", "Scene focus");
   bar.append(control);
   return new Plugin({
@@ -247,47 +232,49 @@ export class Desk {
     this.onEnterFocus = onEnterFocus;
     this.shown = settings;
 
-    this.paper = button(editor, "paper", "", "Switch the page between dark and white paper");
+    this.paper = barButton(editor, "paper", "", "Switch the page between dark and white paper");
     this.paper.addEventListener("click", () =>
       this.set({ theme: this.shown.theme === "dark" ? "light" : "dark" }),
     );
-    const out = button(editor, "zoom-step", svg("minus", 14), "Zoom out · Ctrl+−");
+    const out = barButton(editor, "zoom-step", icon("minus", 14), "Zoom out · Ctrl+−");
     out.setAttribute("aria-label", "Zoom out");
     out.setAttribute("aria-keyshortcuts", "Control+-");
     out.addEventListener("click", () => this.set({ zoom: zoomOut(this.shown.zoom) }));
-    const into = button(editor, "zoom-step", svg("plus", 14), "Zoom in · Ctrl+=");
+    const into = barButton(editor, "zoom-step", icon("plus", 14), "Zoom in · Ctrl+=");
     into.setAttribute("aria-label", "Zoom in");
     into.setAttribute("aria-keyshortcuts", "Control+=");
     into.addEventListener("click", () => this.set({ zoom: zoomIn(this.shown.zoom) }));
-    const shown = document.createElement("span");
-    shown.className = "zoom-shown";
+    const shown = el("span", "zoom-shown");
     shown.append(this.zoomShown);
-    const zoom = document.createElement("span");
-    zoom.className = "zoom";
+    const zoom = el("span", "zoom");
     zoom.append(out, shown, into);
     parts.statusLeft.append(this.paper, zoom);
 
-    this.toggle = button(editor, "side-toggle", svg("sidebar", 16), "");
+    this.toggle = barButton(editor, "side-toggle", icon("sidebar", 16), "");
     this.toggle.setAttribute("aria-label", "Scene sidebar");
     this.toggle.addEventListener("click", () =>
       this.set({ sidebarCollapsed: !this.shown.sidebarCollapsed }),
     );
     parts.barLeft.prepend(this.toggle);
 
-    const finding = button(editor, "bar-icon", svg("search", 15), "Find and replace · Ctrl+F");
+    const finding = barButton(editor, "bar-icon", icon("find", 15), "Find and replace · Ctrl+F");
     finding.setAttribute("aria-label", "Find and replace");
     finding.setAttribute("aria-keyshortcuts", "Control+F");
     finding.addEventListener("click", find);
-    this.focusButton = button(editor, "bar-icon", svg("focus", 15), "Focus mode · Ctrl+Shift+F");
+    this.focusButton = barButton(
+      editor,
+      "bar-icon",
+      icon("focus", 15),
+      "Focus mode · Ctrl+Shift+F",
+    );
     this.focusButton.setAttribute("aria-label", "Focus mode");
     this.focusButton.setAttribute("aria-keyshortcuts", "Control+Shift+F");
     this.focusButton.addEventListener("click", () => this.set({ focus: !this.shown.focus }));
-    const keys = button(editor, "bar-icon", svg("keyboard", 16), "Keyboard shortcuts · Ctrl+/");
+    const keys = barButton(editor, "bar-icon", icon("keyboard", 16), "Keyboard shortcuts · Ctrl+/");
     keys.setAttribute("aria-label", "Keyboard shortcuts");
     keys.setAttribute("aria-keyshortcuts", "Control+/");
     keys.addEventListener("click", shortcuts);
-    const rule = document.createElement("span");
-    rule.className = "sep";
+    const rule = el("span", "sep");
     rule.setAttribute("aria-hidden", "true");
     parts.barRight.prepend(rule, finding);
     parts.barRight.append(this.focusButton, keys);
@@ -409,8 +396,8 @@ export class Desk {
     this.shown = next;
     if (next.theme !== was?.theme) {
       body.dataset.theme = next.theme;
-      const { icon, name } = PAPER[next.theme];
-      this.paper.innerHTML = `${svg(icon, 14)}<span>${name}</span>`;
+      const paper = PAPER[next.theme];
+      this.paper.innerHTML = `${icon(paper.icon, 14)}<span>${paper.name}</span>`;
     }
     if (next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed) {
       if (next.focus && was && !was.focus) {

@@ -9,6 +9,7 @@ import {
   keyLabel,
   setElementType,
 } from "./commands.ts";
+import { button, el, icon } from "./dom.ts";
 import { HISTORY } from "./undo.ts";
 
 /**
@@ -27,20 +28,6 @@ export const ELEMENT_NAMES: Readonly<Record<ElementType, readonly [full: string,
     general: ["General", "General"],
   };
 
-// Icons on a 16-unit grid.
-const ICONS = {
-  chevron: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
-  check: '<path d="m3.5 8.5 3 3 6-7"/>',
-  keyboard:
-    '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
-  dual: '<path d="M3.2 3h2.6M1.8 5.8h5.4M1.8 8.4h5.4M1.8 11h3.6M10.2 3h2.6M8.8 5.8h5.4M8.8 8.4h5.4M8.8 11h3.6"/>',
-  undo: '<path d="M5.8 3.5 2.8 6.5l3 3"/><path d="M2.8 6.5h6.7a3.5 3.5 0 0 1 0 7H7.5"/>',
-  redo: '<path d="m10.2 3.5 3 3-3 3"/><path d="M13.2 6.5H6.5a3.5 3.5 0 0 0 0 7h2"/>',
-};
-
-const svg = (shape: string, size: number): string =>
-  `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
-
 /**
  * The formats the top bar shows (brief, "Elements and keys"). Centre and
  * Page break have their keys and the keyboard shortcuts' rows only: the
@@ -57,7 +44,7 @@ const FACES: Readonly<Record<BarFormatId, string>> = {
   bold: '<span class="format-letter" style="font-weight: 700">B</span>',
   italic: '<span class="format-letter" style="font-style: italic">I</span>',
   underline: '<span class="format-letter" style="text-decoration: underline">U</span>',
-  dual: svg(ICONS.dual, 16),
+  dual: icon("dual", 16),
 };
 
 /** What a format's tooltip adds to its name, and what it says where the format cannot apply. */
@@ -75,18 +62,10 @@ const ariaKeys = (key: string) => keyLabel(key).replace("Ctrl", "Control");
 
 /** A top bar button that leaves focus, and the caret, in the script when clicked. */
 function toolButton(title: string, ...keys: readonly string[]): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.title = title;
-  button.setAttribute("aria-keyshortcuts", keys.map(ariaKeys).join(" "));
-  button.addEventListener("mousedown", (event) => event.preventDefault());
-  return button;
-}
-
-function span(className: string, text = ""): HTMLSpanElement {
-  const dom = document.createElement("span");
-  dom.className = className;
-  dom.textContent = text;
+  const dom = button();
+  dom.title = title;
+  dom.setAttribute("aria-keyshortcuts", keys.map(ariaKeys).join(" "));
+  dom.addEventListener("mousedown", (event) => event.preventDefault());
   return dom;
 }
 
@@ -110,8 +89,8 @@ interface MenuItem {
  * the script.
  */
 class FoldMenu {
-  readonly trigger = document.createElement("button");
-  private readonly menu = document.createElement("div");
+  readonly trigger = button("fold");
+  private readonly menu = el("div", "pop fold-menu");
   private readonly role: "menuitemradio" | "menuitemcheckbox";
   private readonly items: () => readonly MenuItem[];
   private readonly shortcuts: () => void;
@@ -130,8 +109,6 @@ class FoldMenu {
     this.items = items;
     this.shortcuts = shortcuts;
     this.toScript = toScript;
-    this.trigger.type = "button";
-    this.trigger.className = "fold";
     this.trigger.setAttribute("aria-haspopup", "menu");
     this.trigger.setAttribute("aria-expanded", "false");
     this.trigger.setAttribute("aria-controls", id);
@@ -142,7 +119,6 @@ class FoldMenu {
       else this.open(event.detail === 0);
     });
     this.menu.id = id;
-    this.menu.className = "pop fold-menu";
     this.menu.hidden = true;
     this.menu.setAttribute("role", "menu");
     this.menu.setAttribute("aria-label", label);
@@ -160,13 +136,13 @@ class FoldMenu {
     const shortcuts = this.row({
       label: "Keyboard shortcuts",
       key: "Mod-/",
-      face: svg(ICONS.keyboard, 15),
+      face: icon("keyboard", 15),
       checked: false,
       run: this.shortcuts,
     });
     shortcuts.setAttribute("role", "menuitem");
     shortcuts.removeAttribute("aria-checked");
-    const rule = document.createElement("hr");
+    const rule = el("hr");
     rule.setAttribute("role", "separator");
     this.menu.replaceChildren(...rows, rule, shortcuts);
     this.menu.hidden = false;
@@ -193,23 +169,20 @@ class FoldMenu {
   }
 
   private row(item: MenuItem): HTMLButtonElement {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "fold-item";
+    const row = button("fold-item");
     row.setAttribute("role", this.role);
     row.setAttribute("aria-checked", String(item.checked));
     row.setAttribute("aria-keyshortcuts", ariaKeys(item.key));
-    const check = span("fold-check");
-    if (item.checked) check.innerHTML = svg(ICONS.check, 14);
-    const face = span("fold-face");
+    const check = el("span", "fold-check");
+    if (item.checked) check.innerHTML = icon("check", 14);
+    const face = el("span", "fold-face");
     face.innerHTML = item.face;
-    const label = span("fold-label", item.label);
+    const label = el("span", "fold-label", item.label);
     if (item.unavailable) {
       row.setAttribute("aria-disabled", "true");
-      label.append(span("fold-note", item.unavailable));
+      label.append(el("span", "fold-note", item.unavailable));
     }
-    const key = document.createElement("kbd");
-    key.textContent = keyLabel(item.key);
+    const key = el("kbd", "", keyLabel(item.key));
     row.append(check, face, label, key);
     row.addEventListener("click", () => {
       if (item.unavailable) return;
@@ -268,11 +241,11 @@ function currentType(state: EditorState): ElementType | undefined {
 
 export function historyToolbar(dom: HTMLElement): Plugin {
   let editor: EditorView | undefined;
-  const row = span("tool-buttons");
+  const row = el("span", "tool-buttons");
   const buttons = HISTORY.map((step) => {
     const button = toolButton("", ...step.keys);
     button.classList.add("history-step");
-    button.innerHTML = svg(ICONS[step.id], 16);
+    button.innerHTML = icon(step.id, 16);
     button.setAttribute("aria-label", step.name);
     button.addEventListener("click", () => {
       if (!editor?.editable || !step.command(editor.state)) return;
@@ -321,13 +294,13 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
     setElementType(type)(editor.state, editor.dispatch);
     editor.focus();
   };
-  const row = span("tool-buttons");
+  const row = el("span", "tool-buttons");
   for (const type of ELEMENT_TYPES) {
     const [full, short] = ELEMENT_NAMES[type];
     const key = ELEMENT_KEYS[type];
     const button = toolButton(`${full} · ${keyLabel(key)}`, key);
     button.setAttribute("aria-pressed", "false");
-    button.append(span("full", full), span("short", short));
+    button.append(el("span", "full", full), el("span", "short", short));
     button.addEventListener("click", () => change(type));
     buttons.set(type, button);
     row.append(button);
@@ -349,9 +322,9 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
     shortcuts,
     () => editor?.focus(),
   );
-  const named = span("fold-name", "Element");
+  const named = el("span", "fold-name", "Element");
   menu.trigger.title = "Element · Ctrl+1 to Ctrl+7, Ctrl+0";
-  menu.trigger.innerHTML = svg(ICONS.chevron, 14);
+  menu.trigger.innerHTML = icon("down", 14);
   menu.trigger.prepend(named);
   dom.append(row, menu.trigger);
 
@@ -407,10 +380,10 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
     format.command(editor.state, editor.dispatch, editor);
     editor.focus();
   };
-  const row = span("tool-buttons");
+  const row = el("span", "tool-buttons");
   for (const format of BAR_FORMATS) {
     // The speech's format after the three styles.
-    if (format.id === "dual") row.append(span("tool-rule"));
+    if (format.id === "dual") row.append(el("span", "tool-rule"));
     const button = toolButton(formatTitle(format, true), format.key);
     button.classList.add("format");
     button.innerHTML = FACES[format.id];
@@ -444,8 +417,8 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
     () => editor?.focus(),
   );
   menu.trigger.title = "Bold, italic, underline, dual dialogue";
-  menu.trigger.innerHTML = svg(ICONS.chevron, 14);
-  menu.trigger.prepend(span("fold-name", "Format"));
+  menu.trigger.innerHTML = icon("down", 14);
+  menu.trigger.prepend(el("span", "fold-name", "Format"));
   dom.append(row, menu.trigger);
 
   // Each button's last state, so a keystroke writes to the bar only when one changes.

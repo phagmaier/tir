@@ -7,11 +7,10 @@ import {
   whileWriting,
 } from "../core/formatting-check.ts";
 import type { ElementType } from "../core/model.ts";
+import { button, el, icon } from "./dom.ts";
 import { fromDocument } from "./editor-model.ts";
 import { jumpTo } from "./jump.ts";
 import { PITCH_PX, type Projection, ROW_PX } from "./projection.ts";
-
-const ALERT = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/></svg>`;
 
 function explanation(finding: Finding, type: ElementType): string {
   switch (finding.kind) {
@@ -51,28 +50,24 @@ export function formattingCheck(
   canNavigate: () => boolean,
   toast: (text: string) => void,
 ): Plugin {
-  const divider = document.createElement("span");
-  divider.className = "sep";
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "formatting-count";
-  button.title = "Formatting findings · F8 next";
-  button.setAttribute("aria-keyshortcuts", "F8");
-  button.innerHTML = ALERT;
+  const divider = el("span", "sep");
+  const counter = button("formatting-count");
+  counter.title = "Formatting findings · F8 next";
+  counter.setAttribute("aria-keyshortcuts", "F8");
+  counter.innerHTML = icon("alert", 15);
   const count = document.createTextNode("");
-  button.append(count);
-  bar.append(divider, button);
+  counter.append(count);
+  bar.append(divider, counter);
 
   let go: (() => boolean) | undefined;
   // Pressing the button would take focus, and the caret, from the editor.
-  button.addEventListener("mousedown", (event) => event.preventDefault());
-  button.addEventListener("click", () => go?.());
+  counter.addEventListener("mousedown", (event) => event.preventDefault());
+  counter.addEventListener("click", () => go?.());
   return new Plugin({
     view(view) {
       // A sibling of the editable root: neither the document, its geometry,
       // clipboard nor any export contains a mark or explanation.
-      const layer = document.createElement("div");
-      layer.className = "formatting-marks";
+      const layer = el("div", "formatting-marks");
       // Pressing a mark would take focus from the editor; its tip shows on hover.
       layer.addEventListener("mousedown", (event) => event.preventDefault());
       script.append(layer);
@@ -111,8 +106,8 @@ export function formattingCheck(
         const total = String(findings.length);
         if (count.data !== total) {
           count.data = total;
-          button.classList.toggle("has-findings", findings.length > 0);
-          button.setAttribute(
+          counter.classList.toggle("has-findings", findings.length > 0);
+          counter.setAttribute(
             "aria-label",
             `${total} formatting ${findings.length === 1 ? "finding" : "findings"} · Next finding`,
           );
@@ -129,18 +124,15 @@ export function formattingCheck(
         for (const [index, messages] of groups) {
           const first = projection.map.firstSpot(index);
           if (!first) continue;
-          const mark = document.createElement("span");
-          mark.className = "finding-mark";
+          const mark = el("span", "finding-mark");
           mark.classList.toggle("right", projection.block(index)?.column === "right");
           const top = PAGE.topMarginIn * 96 + first.row * ROW_PX;
           mark.style.top = `${(first.page - firstPage) * PITCH_PX + top}px`;
           mark.tabIndex = 0;
           mark.setAttribute("role", "img");
           mark.setAttribute("aria-label", messages.join(" "));
-          const tip = document.createElement("span");
-          tip.className = "finding-tip";
+          const tip = el("span", "finding-tip", messages.join("\n"));
           tip.setAttribute("aria-hidden", "true");
-          tip.textContent = messages.join("\n");
           mark.append(tip);
           fragment.append(mark);
           marks.set(index, mark);

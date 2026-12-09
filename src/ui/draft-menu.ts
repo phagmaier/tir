@@ -1,5 +1,6 @@
 /** The draft picker and its actions (brief, "Projects" and "Terms"). */
 import { type Coverage, deletionNote } from "./backup.ts";
+import { button, el, type IconName, icon } from "./dom.ts";
 import type { DraftAction } from "./drafts.ts";
 import type { Library } from "./library.ts";
 import type { Place } from "./saving.ts";
@@ -12,13 +13,7 @@ interface DraftMenuSide {
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
 
-// Prototype piece 5's icons, on a 16-unit grid.
-const BRANCH =
-  '<circle cx="4.5" cy="3.5" r="1.4"/><circle cx="4.5" cy="12.5" r="1.4"/><circle cx="11.5" cy="5" r="1.4"/><path d="M4.5 4.9v6.2M11.5 6.4c0 2.6-2.2 3.1-4.2 3.5-1.6.3-2.8 1-2.8 1.2"/>';
-const CHEVRON = '<path d="M4.5 6.5 8 10l3.5-3.5"/>';
-const CHECK = '<path d="m3.5 8.5 3 3 6-7"/>';
-const svg = (shape: string) =>
-  `<svg class="draft-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
+const draftIcon = (name: IconName) => icon(name, 14, "draft-icon");
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const OLD_DATE = new Intl.DateTimeFormat("en-US", {
@@ -26,23 +21,6 @@ const OLD_DATE = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   year: "numeric",
 });
-
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text = "",
-): HTMLElementTagNameMap[K] {
-  const dom = document.createElement(tag);
-  if (className) dom.className = className;
-  if (text) dom.textContent = text;
-  return dom;
-}
-
-function button(className: string, text: string, type: "button" | "submit" = "button") {
-  const dom = el("button", className, text);
-  dom.type = type;
-  return dom;
-}
 
 function nameInput(): HTMLInputElement {
   const dom = el("input");
@@ -80,7 +58,7 @@ export class DraftMenu {
     this.trigger = trigger;
     this.side = side;
     trigger.hidden = true;
-    trigger.innerHTML = svg(BRANCH) + svg(CHEVRON);
+    trigger.innerHTML = draftIcon("branch") + draftIcon("down");
     trigger.insertBefore(this.label, trigger.lastChild);
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", "draft-menu");
@@ -150,7 +128,7 @@ export class DraftMenu {
       const time = el("small");
       if (selected) {
         row.setAttribute("aria-current", "true");
-        check.innerHTML = svg(CHECK);
+        check.innerHTML = draftIcon("check");
       }
       row.append(check, el("span", "draft-name", draft.name), time);
       row.addEventListener("click", () => {

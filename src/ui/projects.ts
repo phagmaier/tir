@@ -16,6 +16,7 @@ import type { Script } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
 import type { DraftTexts } from "./draft-texts.ts";
 import type { Library, Project, ProjectChange } from "./library.ts";
+import { couldNotSave, errorMessage, sentence } from "./messages.ts";
 import { emptyScript, FIRST_DRAFT, type Opening, projectName, UNTITLED } from "./opening.ts";
 import type { Place, Saver } from "./saving.ts";
 
@@ -166,10 +167,6 @@ export class PageCounter {
   }
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-/** `text` ending as a sentence: the Rust side's messages for system errors end without a full stop. */
-const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
-
 /** A source picked in the native dialog, without its path. */
 export interface Opened {
   readonly name: string;
@@ -239,7 +236,7 @@ export class Projects {
       try {
         read = readDraft(await this.side.read(project, file));
       } catch (error) {
-        read = { ok: false, error: message(error) };
+        read = { ok: false, error: errorMessage(error) };
       }
       if (!read.ok) {
         await this.side.tell(`Tir could not open “${name}”`, read.error);
@@ -249,7 +246,7 @@ export class Projects {
         try {
           project = await this.side.activate(project, file);
         } catch (error) {
-          await this.side.tell(`Tir could not open “${name}”`, message(error));
+          await this.side.tell(`Tir could not open “${name}”`, errorMessage(error));
           return false;
         }
       }
@@ -268,7 +265,7 @@ export class Projects {
         const texts = await this.side.texts(script);
         project = await this.side.create(await this.side.list(), name, draftName, texts);
       } catch (error) {
-        await this.side.tell(`Tir could not make “${name}”`, message(error));
+        await this.side.tell(`Tir could not make “${name}”`, errorMessage(error));
         return false;
       }
       const opening = {
@@ -293,7 +290,7 @@ export class Projects {
       try {
         change = await this.side.rename(await this.side.list(), project, name);
       } catch (error) {
-        await this.side.tell(`Tir could not rename “${was}”`, message(error));
+        await this.side.tell(`Tir could not rename “${was}”`, errorMessage(error));
         return false;
       }
       const { project: renamed, warning } = change;
@@ -334,7 +331,7 @@ export class Projects {
         const unsaved = saved ? "" : ` Nor could Tir save it: ${this.saver.failure ?? ""}`;
         await this.side.tell(
           `Tir could not delete “${name}”`,
-          `${sentence(message(error))}${unsaved}`,
+          `${sentence(errorMessage(error))}${unsaved}`,
         );
         return false;
       }
@@ -384,7 +381,7 @@ export class Projects {
     } catch (error) {
       await this.side.tell(
         name ? `Tir could not import “${name}”` : "Tir could not import the script",
-        message(error),
+        errorMessage(error),
       );
       return null;
     }
@@ -415,7 +412,7 @@ export class Projects {
         }
         return { project, file: added.file };
       } catch (error) {
-        await this.side.tell(`Tir could not import “${fileName}”`, message(error));
+        await this.side.tell(`Tir could not import “${fileName}”`, errorMessage(error));
         return false;
       }
     });
@@ -449,7 +446,7 @@ export class Projects {
   private async saved(after: string): Promise<boolean> {
     if (await this.saver.settle()) return true;
     await this.side.tell(
-      `Tir could not save “${this.name()}”`,
+      couldNotSave(this.name()),
       `${this.saver.failure ?? ""} So the script on screen stays, and ${after}`,
     );
     return false;

@@ -37,6 +37,7 @@ import {
   planFor,
   replaces,
 } from "./combining.ts";
+import { errorMessage } from "./messages.ts";
 
 /**
  * Why Tir is bringing changes in now. A check's answer that comes soon
@@ -447,7 +448,7 @@ export class Sync {
     } catch (error) {
       this.toTell = {
         title: "Tir brought in changes, but could not update the window",
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage(error),
       };
       return false;
     }
