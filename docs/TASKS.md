@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T074
-- Last done: T045 (`84bbaf8a77`)
+- Next: T075
+- Last done: T074 (`15faf64367`)
 - Last review: `20cc5101d5`
 - Notes for the next session: none.
 
@@ -39,15 +39,6 @@ Each entry is intended behaviour or a verified non-bug.
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug goes here and comes before other open work, because its regression test protects later moves.
 
 ## M7 — Rust backend structure
-
-- [ ] T074 — Untested write fallbacks
-  - Files: `src-tauri/src/files.rs`, `test_support.rs`; `library/commands.rs`
-  - Seeded (M6 review):
-    - `files::publish_new`'s refusal on a volume with neither `RENAME_NOREPLACE` nor hard links ("this folder does not allow atomic export without replacing existing files; …") has no test: the `Volume` seam simulates only `renameat2`, so `hard_link` needs to go through it, with a `without_hard_links` switch;
-    - `publish_if`'s "could not put that version back: it is kept as …" path, stated in architecture, has no test; a `SimulatedVolume` that fails the second exchange would reach it;
-    - nothing pins that a save or copy repair refused because the draft changed does not tell backup (`commands::attempt_save`); that needs `Backup::start` beside the library;
-    - `library::set_aside_and_check`'s `NotPutBack` outcome has no test: a changed draft "kept as …", a changed project left in "the library's hidden folder …", or an incoming removal that cannot be put back. A `SimulatedVolume` that refuses the move back would reach all three.
-  - Done when: each guarantee has a test that fails when it breaks, and no production path gains a `cfg(test)` branch. `cargo-test files:: library::`, `clippy`.
 
 - [ ] T075 — Library write functions' shape
   - Files: `library/project.rs`, `library/draft.rs`, `library/commands.rs`
