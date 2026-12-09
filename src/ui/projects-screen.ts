@@ -267,8 +267,7 @@ export class ProjectsScreen {
    * While the screen shows, the writing window's keys do nothing, and Esc
    * closes the menu, or goes back once nothing is open; an open dialog or
    * the backup panel closes itself on Esc. Up and Down move through an
-   * open menu. Tab and Shift+Tab close it, and focus goes on from its More
-   * button: the menu sits at the end of the screen, not after its button.
+   * open menu.
    */
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.isComposing) return;

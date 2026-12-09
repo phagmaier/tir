@@ -238,7 +238,7 @@ export function saveDraft(
   );
 }
 
-export function reconcileCopy(
+export function reconcileDraftCopy(
   project: { readonly folder: string },
   file: string,
   copy: string,

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from "vitest";
+import { SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
 import { elementToolbar } from "./toolbar.ts";
 
 afterEach(() => document.body.replaceChildren());
@@ -15,11 +16,8 @@ function elementMenuOpenedByKey(): { trigger: HTMLButtonElement; menu: HTMLEleme
 }
 
 it.each([
-  ["Tab", { key: "Tab", code: "Tab", keyCode: 9 }],
-  [
-    "Shift+Tab as WebKitGTK reports it",
-    { key: "Unidentified", code: "Tab", keyCode: 9, shiftKey: true },
-  ],
+  ["Tab", TAB],
+  ["Shift+Tab as WebKitGTK reports it", SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT],
 ])("%s from a fold menu's row closes the menu and leaves focus to move on", (_, init) => {
   const { trigger, menu } = elementMenuOpenedByKey();
   const row = document.activeElement as HTMLElement;

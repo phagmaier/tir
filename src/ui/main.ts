@@ -27,7 +27,7 @@ import {
   readDictionary,
   readDraftText,
   readDraftToCount,
-  reconcileCopy,
+  reconcileDraftCopy,
   renameDraft,
   renameProject,
   saveDraft,
@@ -156,7 +156,7 @@ const saver = new Saver(
     },
     reconcileCopy(place, copy) {
       refuseUnavailable(place);
-      return reconcileCopy(place.project, place.file, copy);
+      return reconcileDraftCopy(place.project, place.file, copy);
     },
     async create(script, made) {
       const name = projectName(script.titlePage, UNTITLED);

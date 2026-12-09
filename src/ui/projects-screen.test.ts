@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { newProject, writeProject } from "../core/project-file.ts";
+import { SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
 import type { Library } from "./library.ts";
 import { FIRST_DRAFT } from "./opening.ts";
 import { PageCounter, type Projects } from "./projects.ts";
@@ -35,14 +36,6 @@ const side: ScreenSide = {
   back: () => false,
   backupOf: async () => "none",
   backupPanel: { toggle: () => {}, close: () => {}, open: false },
-};
-
-const TAB = { key: "Tab", code: "Tab", keyCode: 9 };
-const SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT = {
-  key: "Unidentified",
-  code: "Tab",
-  keyCode: 9,
-  shiftKey: true,
 };
 
 function press(init: KeyboardEventInit): KeyboardEvent {

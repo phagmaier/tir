@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reconcileCopy, saveDraft } from "./library.ts";
+import { reconcileDraftCopy, saveDraft } from "./library.ts";
 import { DraftChanged } from "./saving.ts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -19,7 +19,7 @@ describe("a save the library refuses", () => {
     const saving = saveDraft(salt, "First Draft.tir", texts);
     await expect(saving).rejects.toBeInstanceOf(DraftChanged);
     await expect(saving).rejects.toThrow(CHANGED);
-    const reconciling = reconcileCopy(salt, "First Draft.tir", texts.copy);
+    const reconciling = reconcileDraftCopy(salt, "First Draft.tir", texts.copy);
     await expect(reconciling).rejects.toBeInstanceOf(DraftChanged);
     await expect(reconciling).rejects.toThrow(CHANGED);
   });
