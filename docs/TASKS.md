@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T030
-- Last done: T070 (`31476878d2`)
+- Next: T031
+- Last done: T030 (`3310c737c1`)
 - Last review: `6ef254f67e`
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
@@ -36,19 +36,14 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 Low-risk consolidation that later chunks build on.
 
-- [ ] T030 — Rust test support module
-  - Files: new `src-tauri/src/test_support.rs` (`#[cfg(test)]`); `files.rs`, `git.rs`, `library.rs`, `backup.rs`, `github.rs`, `settings.rs`, `instance.rs`, `dialogs.rs` test modules
-  - Change: move `files::tests::TempDir` and the `git::tests` helpers that other modules import (`sandboxed`, `library_in`, `committed`, `draft_fixture`, `project_fixture`, `elsewhere`, `missing`, `subjects`, `wrapped`) into `test_support`. `files` and `git` drop `pub mod tests`. Give the repeated `create_project(&root, "Salt Line", …)` setup in `library.rs` tests a shared builder.
-  - Done when: no test module imports another module's `tests`. The same tests run under the same names. `cargo-test` (whole crate), `clippy`.
-
 - [ ] T031 — Filesystem primitives in `files.rs`
-  - Files: `src-tauri/src/files.rs`, `library.rs`, `dialogs.rs`, `backup_open.rs`
+  - Files: `src-tauri/src/files.rs`, `library.rs`, `dialogs.rs`, `backup_open.rs`, `test_support.rs`
   - Seeded:
     - the "first free numbered name" loop is copied in `files::create_temporary`, `library::claim_hidden_dir`, `library::set_aside` and `library::stage_project`;
     - no-replace moves are written three ways: `files::publish_new`, `library::move_project_dir` and `library::move_noreplace`;
     - the lossy name helper exists three times: `files::name`, `library::name_of` and `dialogs::file_name`;
     - `O_NOFOLLOW|O_NONBLOCK` opens and `create_new` + `0o600` creates are duplicated;
-    - the `#[cfg(test)]` hooks `race` and `no_exchange` sit on production paths.
+    - the `#[cfg(test)]` hooks in `files::race` and `files::rename_exchange` sit on production paths; they read per-thread state in `test_support`, which `racing` and `without_exchange` set.
   - Change: one helper each in `files.rs`. Move the test hooks behind one injected seam. Every on-disk name format stays byte-identical.
   - Done when: each primitive has one implementation. The name formats are unchanged, and a test pins each format. `cargo-test files:: library:: dialogs:: backup_open:: instance:: settings::`, `clippy`.
 
