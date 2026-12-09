@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T068
-- Last done: T066 (`bb8596802b`)
+- Next: T069
+- Last done: T068 (`11b6cafb58`)
 - Last review: `c4725d3` (survey baseline)
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. T068 needs a WebKitGTK window that reports touch points: check `navigator.maxTouchPoints` there before changing any code.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
 ## Checked, don't redo
 
