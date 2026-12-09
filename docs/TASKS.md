@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: M6-review, in a fresh session
+- Next: T073
 - Last done: T035 (`0e05617012`)
-- Last review: `6ef254f67e`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` and random scripts with `seededRandom` from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase.
+- Last review: `20cc5101d5`
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase.
 
 ## Checked, don't redo
 
@@ -33,18 +33,17 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
-## M6 — Shared foundations
-
-Low-risk consolidation that later chunks build on.
-
-- [ ] M6-review — Review M6
-  - Range: M5-review commit..HEAD
+- [ ] T073 — A backup test's glance window outlasts GitHub's last answer under load
+  - Files: `src-tauri/src/backup.rs` (`asks_github_when_the_window_regains_focus_unless_it_did_a_moment_ago`)
+  - Suspected: the test times its 1.5 s glance window from `checked`, taken once the status reads Backed up, but `Worker::check` sets `asked` before `sync` fetches and pushes, so the real window starts earlier. The first push, the status poll, `laptop` and `push_files` can use it up, and the first `glance` then asks GitHub. In the M6 review's `mise run check`, `assert_eq!(backup.status().state, State::BackedUp)` failed with `Behind` while `checked.elapsed() < 1500 ms` held; the test passed alone three times and in the next whole-crate run.
+  - Done when: a delay inserted before the first `glance` fails the old test and not the new one, which still shows a glance skipped and a later one checking. `cargo-test backup::`, `clippy`.
 
 ## M7 — Rust backend structure
 
 - [ ] T036 — Split `library.rs` into modules
   - Files: `src-tauri/src/library.rs` → `library/{mod,listing,project,draft,dictionary,names,commands}.rs`. Leave the sync-application code in `mod.rs` for T037.
   - Change: a pure move, with tests beside the code they cover. Use the narrowest visibility that compiles.
+  - As a split, T036 is about `library.rs`, so no moved line keeps a comment: about 280 production and 110 test comment lines today. Each one's fact becomes a test or a line in architecture or findings, as T031 did for `files.rs`.
   - Done when: no behaviour change, and every test still runs. `cargo-test library::`, `cargo-test` (whole crate), `clippy`.
 
 - [ ] T037 — Sync-application phases
@@ -75,7 +74,8 @@ Low-risk consolidation that later chunks build on.
     - `commit_id` reports a ref naming a missing object as `Error::Failed { code: None, … }`, though Git exited 0; decide its variant together with T041's incomplete-drafts refusal, which is built the same way;
     - `incoming` and `gone` duplicate their diff, filter and sort;
     - the `command_in` + `apply_settings` pairing and the `Tir`/`tir@localhost` identity are repeated;
-    - `ignored_write` is a 70-line closure.
+    - `ignored_write` is a 70-line closure;
+    - `IgnoreProbe::new` names its probe `.git/tir-ignore-<pid>-<n>` from a process-wide counter, like `backup_open.rs` `private_folder` (T043), where `files::claim_first_free` takes the first free number.
   - Change: a shared `TreeRecord` parser, split `diff_changes` from `tree_changes`, one exit-1 helper, one drafts-diff helper, `command_with_identity`, and a decomposed `IgnoreProbe` that still never touches the real work tree.
   - Done when: parsing is byte-for-byte identical, with tests for a non-UTF-8 path and a path containing a tab. `cargo-test git:: backup::`, `clippy`.
 
@@ -112,11 +112,12 @@ Low-risk consolidation that later chunks build on.
     - the `Staged.ours: bool` ownership flag is read in `Drop`;
     - two private-folder creators exist, `private_folder` and `Cleanup::new` with `mkdtemp`. `private_folder` numbers folders from a process-wide counter; `files::claim_first_free` (T031) takes the first free number instead, which keeps the name format but changes which number a folder gets;
     - `Staged::install` duplicates the removal steps of `sweep`;
-    - `Footprint::contains` should be a `GitObjects` type.
+    - `Footprint::contains` should be a `GitObjects` type;
+    - `staging_name` repeats the `<pid>-<n>` digits check that `files::temporary_target` holds; share one helper.
   - Done when: the names that `staging_name` and `sweep` recognise are unchanged and pinned by tests, and the Drop paths behave the same. `cargo-test backup_open:: backup::`, `clippy`.
 
 - [ ] T044 — App setup and dialogs
-  - Files: `src-tauri/src/lib.rs`, `dialogs.rs`, `settings.rs`, `instance.rs`, new `paths.rs` and `accessibility.rs`, `Cargo.toml`
+  - Files: `src-tauri/src/lib.rs`, `dialogs.rs`, `settings.rs`, `instance.rs`, `closing.rs`, `main.rs`, new `paths.rs` and `accessibility.rs`, `Cargo.toml`
   - Seeded:
     - the sandbox, settings-folder and home branching is recomputed in `write_settings`, `open_existing_backup`, `find_library`, `find_git`, `find_anonymous` and `library_place`;
     - `setup` is about 70 lines;
@@ -130,6 +131,14 @@ Low-risk consolidation that later chunks build on.
   - Change: an error enum that serialises as `{ kind, message }` (for example `Changed`, `Refused`, `Taken`, `ProjectChanged` and `Other`). The page branches on `kind`, never on message text. `library::Changed` stops being found by downcasting.
   - Done when: no UI code matches Rust message text. Visible messages are unchanged. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`. A WebKitGTK trial covers a stale-file conflict and a backup refusal.
 
+- [ ] T074 — Untested write fallbacks
+  - Files: `src-tauri/src/files.rs`, `test_support.rs`; `library.rs` `commands` (`library/commands.rs` after T036)
+  - Seeded (M6 review):
+    - `files::publish_new`'s refusal on a volume with neither `RENAME_NOREPLACE` nor hard links ("this folder does not allow atomic export without replacing existing files; …") has no test: the `Volume` seam simulates only `renameat2`, so `hard_link` needs to go through it, with a `without_hard_links` switch;
+    - `publish_if`'s "could not put that version back: it is kept as …" path, stated in architecture, has no test; a `SimulatedVolume` that fails the second exchange would reach it;
+    - nothing pins that a save or copy repair refused because the draft changed does not tell backup (`commands::attempt_save`); that needs `Backup::start` beside the library.
+  - Done when: each guarantee has a test that fails when it breaks, and no production path gains a `cfg(test)` branch. `cargo-test files:: library::`, `clippy`.
+
 - [ ] M7-review — Review M7
   - Range: M6-review commit..HEAD
 
@@ -141,14 +150,15 @@ Low-risk consolidation that later chunks build on.
   - Done when: breaks are identical and `pagination-timing` doesn't regress. If `calibration/` is present, `mise run parity` shows no difference from before. `vitest src/core/paginate.test.ts src/core/script-map.test.ts src/core/pdf.test.ts src/core/layout.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T047 — Layout and the script map
-  - Files: `src/core/layout.ts`, `script-map.ts`
+  - Files: `src/core/layout.ts`, `script-map.ts`, `format.ts`, `fixtures/scripts.ts`
   - Seeded:
     - `wrap` runs about 70 lines;
     - `place` takes six parameters, and `element` is used only for `centred`;
     - the `LayoutCache` key uses `ELEMENT_TYPES.indexOf` on every call;
     - `graphemeCount` and `graphemeStarts` repeat the complex-script check;
     - `pageAt` reads pairs by index with `as number` casts;
-    - the constructor mixes page scanning with scene collection.
+    - the constructor mixes page scanning with scene collection;
+    - no other task owns `format.ts`, which holds the capitals rule since T033, or the shared test fixtures; their comments are this task's.
   - Done when: layout is identical and `pagination-timing` doesn't regress. `vitest src/core/layout.test.ts src/core/script-map.test.ts src/core/paginate.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T048 — Combining divergent libraries
@@ -175,12 +185,12 @@ Low-risk consolidation that later chunks build on.
   - Done when: PDF output and refusals are unchanged. `vitest src/core/pdf.test.ts src/ui/pdf-export.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T051 — Fountain reader and inline styles
-  - Files: `src/core/fountain/read.ts`, `inline.ts`, `write.ts`, `losses.ts`
+  - Files: `src/core/fountain/read.ts`, `inline.ts`, `write.ts`, `losses.ts`, `syntax.ts`
   - Seeded: `splitLines` and `classify` mix tokenising, notes and boneyard, and classification. `parseInline` mutates a `positions` out-parameter. `Styled` and `StyledText` are two shapes for one idea. A test-local `visibleStyles` shadows the export.
   - Done when: a separate tokenise step returns lines plus omissions. A test pins an omission column after a note-only line. `vitest src/core/fountain src/core/import-report.test.ts src/core/clipping.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T052 — FDX reader and the shared span walk
-  - Files: `src/core/fdx/read.ts`, `fdx/write.ts`, `fountain/inline.ts`
+  - Files: `src/core/fdx/read.ts`, `fdx/write.ts`, `fdx/format.ts`, `fountain/inline.ts`
   - Seeded: `lostFormatting` mutates `settings.seenFontAttributes`. `readTitlePage` packs about 110 lines of heuristics. `elementRuns` repeats the span walk from `fountain/inline.ts` `styleSets`.
   - Done when: imports and reports are unchanged, and there is one span-walk helper. `vitest src/core/fdx src/core/fountain src/core/import-report.test.ts`, `tsc`, `biome src/core`.
 
@@ -207,7 +217,7 @@ Low-risk consolidation that later chunks build on.
   - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] T054 — Saver, title-page fields and worker fallback
-  - Files: `src/ui/saving.ts`, `title-page.ts`, `src/core/model.ts`, `pdf-export.ts`, `draft-texts*.ts`, `pdf.worker.ts`
+  - Files: `src/ui/saving.ts`, `title-page.ts`, `src/core/model.ts`, `pdf-export.ts`, `pdf-fonts.ts`, `draft-texts*.ts`, `pdf.worker.ts`
   - Seeded:
     - `saving.ts` holds `Saver`, `closer`, `backupOpener`, `textsInWorker`, the save plugin and `sameTitlePage`;
     - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core;
@@ -216,7 +226,7 @@ Low-risk consolidation that later chunks build on.
   - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts`, `tsc`, `biome src/ui src/core`.
 
 - [ ] T055 — The composition root
-  - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`, `settings-file.ts`
+  - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`, `settings-file.ts`, `dev-fixtures.ts`
   - Seeded:
     - `main.ts` mixes launch, development hooks, saver, sync and backup wiring, opening, focus and closing;
     - `?.` guards exist only because objects are built after the wiring that uses them;
@@ -235,7 +245,7 @@ Low-risk consolidation that later chunks build on.
   - Done when: one popover helper and one form-dialog builder. Escape order and focus return are identical in WebKitGTK on every affected panel, along with F6 cycling. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T057 — Projects screen and draft actions
-  - Files: `src/ui/projects-screen.ts`, `projects.ts`, `drafts.ts`, `library.ts`, `sidebar.ts`, `src/core/import-report.ts`
+  - Files: `src/ui/projects-screen.ts`, `projects.ts`, `drafts.ts`, `library.ts`, `sidebar.ts`, `src/core/import-report.ts`, `src/core/file-names.ts`
   - Seeded:
     - `projects-screen.ts` (814 lines) holds the list, dialogs, the import report and an embedded backup panel;
     - `importReport` computes scenes, characters and pages in view code, and that computation belongs in core;
@@ -258,13 +268,14 @@ Low-risk consolidation that later chunks build on.
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
 - [ ] T059 — Key and command records; one plugin list
-  - Files: `src/ui/commands.ts`, `shortcuts.ts`, `toolbar.ts`, `editor.ts`, `editor-harness.ts`
+  - Files: `src/ui/commands.ts`, `shortcuts.ts`, `toolbar.ts`, `top-bar.ts`, `undo.ts`, `editor.ts`, `editor-harness.ts`
   - Seeded:
     - `editor.ts` `statePlugins` and the harness `stateOf`/`keyPlugins` write the plugin order twice, and the harness omits some plugins;
     - `SHORTCUTS` hard-codes key labels that the records already hold;
     - `ELEMENT_NAMES` lives in `toolbar.ts`;
     - `commands.ts` mixes the commands, the `FORMATS`/`ELEMENT_KEYS` records, `keyLabel` and the dual-dialogue rules;
-    - `retype` returns step indices that its caller maps.
+    - `retype` returns step indices that its caller maps;
+    - `editor-harness.ts` writes out per-type element builders that `src/core/fixtures/scripts.ts` exports.
   - Done when: one ordered plugin list is used by both the editor and the tests, and every key label comes from a record. `vitest src/ui`, `tsc`, `biome src/ui`. The WebKitGTK shortcut sheet is unchanged.
 
 - [ ] T060 — Small editor duplications
@@ -281,13 +292,13 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T061 — One list popup and the fold menu
   - Files: `src/ui/autocomplete.ts` (`PopupView`), `spelling.ts` (`MenuView`), `toolbar.ts` (`FoldMenu`)
-  - Seeded: `PopupView` and `MenuView` duplicate placement against `scriptFloor`, `aria-activedescendant` and the `completion-*` classes. `FoldMenu` is about 150 lines inside `toolbar.ts`, whose `show` methods repeat their caching and gating.
+  - Seeded: `PopupView` and `MenuView` duplicate placement against `scriptFloor`, `aria-activedescendant` and the `completion-*` classes. `MenuView` builds its list and rows by hand, where `autocomplete.ts` uses `dom.ts` `el`. `FoldMenu` is about 150 lines inside `toolbar.ts`, whose `show` methods repeat their caching and gating.
   - First add behaviour tests for the autocomplete popup, which has none.
   - Done when: one `ListPopup` and a separate fold-menu module. In WebKitGTK, placement, focus and the Orca announcements behave the same. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T062 — Spelling interface split
-  - Files: `src/ui/spelling.ts`, `spell-checker.ts`, `spelling.worker.ts`
-  - Seeded: `spelling.ts` (729 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling.
+  - Files: `src/ui/spelling.ts`, `spell-checker.ts`, `spelling.worker.ts`, `dictionary.ts`
+  - Seeded: `spelling.ts` (729 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`.
   - Done when: modules split along those seams, and one `answer(dictionary, request)` is used by both the worker and its fallback. `vitest src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/ui`. `mise run editor-checking` passes on a prepared trial.
 
 - [ ] T063 — Clipboard split
@@ -298,17 +309,18 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T064 — Editor mount decomposition
   - Files: `src/ui/editor.ts`, new drag-selection and viewport modules
-  - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`.
+  - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`.
   - Done when: the cross-page selection and focused-scene reflow [desktop UI checks](architecture.md#desktop-ui-checks) pass, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T065 — Projection records and scene focus
-  - Files: `src/ui/projection.ts`, `scene-focus.ts`
+  - Files: `src/ui/projection.ts`, `scene-focus.ts`, `sheets.ts`
   - Seeded:
     - flat stride-4 `number[]` tuples are read by index arithmetic; replace them with typed records only if measurement shows no cost;
     - `!` fields are public;
     - `sheetOf` writes through `this.printedElements`;
     - `place` carries a fallback for "a broken engine";
-    - `changesOutside(…, history: boolean)` takes a flag.
+    - `changesOutside(…, history: boolean)` takes a flag;
+    - `sheets.ts` builds its elements by hand rather than with `dom.ts` `el`.
   - Done when: `editor-placement` passes and typing probes don't regress. `vitest src/ui/projection.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] M10-review — Review M10
