@@ -1598,12 +1598,20 @@ mod tests {
     /// Install a transport fixture in the trial's trusted config, never
     /// in the library's repository.
     fn receive_pack(dir: &TempDir, command: Option<&str>) {
+        transport(dir, "remote.origin.receivepack", command);
+    }
+
+    fn upload_pack(dir: &TempDir, command: &str) {
+        transport(dir, "remote.origin.uploadpack", Some(command));
+    }
+
+    fn transport(dir: &TempDir, key: &str, command: Option<&str>) {
         let file = dir.0.join("gitconfig");
         let mut args = vec!["config", "--file", file.to_str().unwrap()];
         if command.is_none() {
             args.push("--unset");
         }
-        args.extend(["remote.origin.receivepack"]);
+        args.push(key);
         args.extend(command);
         elsewhere(dir, &dir.0, &args);
     }
@@ -3585,26 +3593,46 @@ mod tests {
         backup.finish(|| {});
     }
 
+    fn github_asks(dir: &TempDir) -> impl Fn() -> usize {
+        let log = dir.0.join("github-asks");
+        upload_pack(
+            dir,
+            &format!("echo >> '{}'; git-upload-pack", log.display()),
+        );
+        move || fs::read_to_string(&log).unwrap_or_default().lines().count()
+    }
+
     #[test]
-    fn asks_github_when_the_window_regains_focus_unless_it_did_a_moment_ago() {
+    fn does_not_ask_github_when_the_window_regains_focus_a_moment_after_it_did() {
+        let dir = TempDir::new();
+        let (git, _, bare) = connected(&dir);
+        let hour = Duration::from_secs(3600);
+        let (_, backup, _) = start(
+            &dir,
+            git,
+            Timing {
+                glance: hour,
+                ..timing(hour)
+            },
+        );
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        let asks = github_asks(&dir);
+        backup.glance();
+        backup.now();
+        assert_eq!(asks(), 1);
+        backup.finish(|| {});
+    }
+
+    #[test]
+    fn asks_github_when_the_window_regains_focus_a_while_after_it_last_did() {
         let dir = TempDir::new();
         let (git, root, bare) = connected(&dir);
-        let timing = Timing {
-            glance: Duration::from_millis(1500),
-            ..timing(Duration::from_secs(3600))
-        };
+        let timing = timing(Duration::from_secs(3600));
         let (_, backup, _) = start(&dir, git, timing);
         wait_until("the first push", || on_github(&dir, &bare) == 1);
-        wait_until("the status", || backup.status().state == State::BackedUp);
-        let checked = Instant::now();
         let laptop = laptop(&dir, &bare);
         push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
-        // A moment after the first check: GitHub is not asked again.
-        backup.glance();
-        thread::sleep(Duration::from_millis(300));
-        assert!(checked.elapsed() < Duration::from_millis(1500));
-        assert_eq!(backup.status().state, State::BackedUp);
-        thread::sleep(Duration::from_millis(1500));
+        thread::sleep(timing.glance);
         backup.glance();
         wait_until("the check", || backup.status().state == State::Behind);
         assert!(!root.join("dictionary.txt").exists());
@@ -3625,18 +3653,7 @@ mod tests {
         );
         backup.finish(|| {});
 
-        let config = dir.0.join("gitconfig");
-        elsewhere(
-            &dir,
-            &dir.0,
-            &[
-                "config",
-                "--file",
-                config.to_str().unwrap(),
-                "remote.origin.uploadpack",
-                "sleep 3; git-upload-pack",
-            ],
-        );
+        upload_pack(&dir, "sleep 3; git-upload-pack");
         let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
         let asked = Instant::now();
         let status = backup.launched(Duration::from_millis(300));
