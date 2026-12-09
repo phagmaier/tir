@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T037
-- Last done: T036 (`71928531b0`)
+- Next: T038
+- Last done: T037 (`e8188480ee`)
 - Last review: `20cc5101d5`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits` and the long-name builders; `cargo-test library::` runs them all. Tauri commands compile as `pub(crate)`.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `cargo-test library::` runs them all. Tauri commands compile as `pub(crate)`.
 
 ## Checked, don't redo
 
@@ -34,13 +34,6 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
 ## M7 — Rust backend structure
-
-- [ ] T037 — Sync-application phases
-  - Files: `library/apply.rs` (new, holding `Write`, `Application`, `DiskNames`, `DiskSpelling`, `prepare_application`, `check_application`, `apply_application`, `retire`, their helpers and the `library::tests` that cover them, all in `library/mod.rs` since T036); `sync.rs` and `git.rs` imports
-  - The `case_only_*` tests are in `library::project::tests`. Architecture's Backup section records the apply order T036 read from the comments.
-  - Seeded: `apply_application` buckets writes into `[Vec<usize>; 7]` by magic numbers. `if order == 2` hides the alias-folder cleanup and a second `DiskNames::new`.
-  - Change: a `Phase` enum with named variants, and alias cleanup as an explicit step between phases. The write order stays identical.
-  - Done when: the `incoming_*` and `case_only_*` tests pass unchanged. `cargo-test library:: backup::`, `clippy`.
 
 - [ ] T038 — Library write paths and their tests
   - Files: `library/project.rs`, `library/draft.rs`, tests
@@ -92,7 +85,9 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `sync_moves::manifest` parses `project.json` apart from `sync::project_drafts`, including the v1/v2 `has_ids` difference;
     - `manifests` and `between` both build `Blobs`;
     - `"legacy:…"` identity strings should become an enum, unless those strings are persisted;
-    - `fast_forward(…, may_delete: bool)` takes a flag.
+    - `fast_forward(…, may_delete: bool)` takes a flag;
+    - `combine_here` tests `path.ends_with("/project.json")`, which `library/apply.rs` `is_manifest` owns;
+    - `library::apply::Write` keeps `was` and `bytes` as two options, so a write that changes nothing is representable though neither builder makes one; consider building `Write`s from a change enum.
   - Consider splitting `sync.rs` into `sync/{validate,forward,combine}.rs` if the seams hold.
   - Done when: there is one manifest reader, recovery still skips the `after` hook, and `sync_moves` has tests for v1 and v2 manifests. `cargo-test backup:: sync_moves:: library::`, `clippy`.
 
