@@ -4,16 +4,16 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T036
-- Last done: T073 (`5e72500a42`)
+- Next: T037
+- Last done: T036 (`71928531b0`)
 - Last review: `20cc5101d5`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits` and the long-name builders; `cargo-test library::` runs them all. Tauri commands compile as `pub(crate)`.
 
 ## Checked, don't redo
 
 - `fdx/write.ts` `elementRuns` handles surrogate pairs correctly.
 - `fountain/read.ts` `splitLines` carries omissions from a note-only line onto the next line on purpose. Its shadowed `text` is a readability issue, not a bug.
-- `library.rs` `delete_draft`'s `publish_project(&dir, project, was)` argument order is correct.
+- `library/draft.rs` `delete_draft`'s `publish_project(&dir, project, was)` argument order is correct.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success on purpose: `open_existing_backup` restarts the app.
 - `combine.ts` `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged. The brief asks only that the dictionary keep all words, so the code is right. Drop the claim when T049 removes the comments.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
@@ -35,14 +35,9 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M7 — Rust backend structure
 
-- [ ] T036 — Split `library.rs` into modules
-  - Files: `src-tauri/src/library.rs` → `library/{mod,listing,project,draft,dictionary,names,commands}.rs`. Leave the sync-application code in `mod.rs` for T037.
-  - Change: a pure move, with tests beside the code they cover. Use the narrowest visibility that compiles.
-  - As a split, T036 is about `library.rs`, so no moved line keeps a comment: about 280 production and 110 test comment lines today. Each one's fact becomes a test or a line in architecture or findings, as T031 did for `files.rs`.
-  - Done when: no behaviour change, and every test still runs. `cargo-test library::`, `cargo-test` (whole crate), `clippy`.
-
 - [ ] T037 — Sync-application phases
-  - Files: `library/apply.rs` (new, holding `Write`, `Application`, `DiskNames`, `DiskSpelling`, `prepare_application`, `check_application`, `apply_application`, `retire`); `sync.rs` and `git.rs` imports
+  - Files: `library/apply.rs` (new, holding `Write`, `Application`, `DiskNames`, `DiskSpelling`, `prepare_application`, `check_application`, `apply_application`, `retire`, their helpers and the `library::tests` that cover them, all in `library/mod.rs` since T036); `sync.rs` and `git.rs` imports
+  - The `case_only_*` tests are in `library::project::tests`. Architecture's Backup section records the apply order T036 read from the comments.
   - Seeded: `apply_application` buckets writes into `[Vec<usize>; 7]` by magic numbers. `if order == 2` hides the alias-folder cleanup and a second `DiskNames::new`.
   - Change: a `Phase` enum with named variants, and alias cleanup as an explicit step between phases. The write order stays identical.
   - Done when: the `incoming_*` and `case_only_*` tests pass unchanged. `cargo-test library:: backup::`, `clippy`.
@@ -53,7 +48,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `delete_project` and `delete_draft` each hand-roll "move aside, check, put back";
     - `write_draft`, `check_draft` and `reconcile_copy` repeat `checked_copy_path`, `existing_draft` and `taken_away`;
     - tests assert hop-by-hop internal names such as `"Tir rename.tir"` from `CASE_STAGE`, and since T035 every `rename_draft` test passes `case_checkpoint()`, even where no case-only alias arises and it goes unused;
-    - `std::mem::take` blanks volatile fields before comparing a whole `Listing`.
+    - `std::mem::take` blanks volatile fields before comparing a whole `Listing`;
+    - `delete_draft` and `publish_draft_rename`'s cleanup remove the Fountain copy unchecked, unlike the draft (T036 review); decide whether copies go through the move-aside primitive, which architecture's "Writing files" now claims only for drafts, project folders and incoming removals.
   - Done when: there is one move-aside primitive. Tests assert observable end states and keep the crash-interruption cases. `cargo-test library::`, `clippy`.
 
 - [ ] T039 — Split `git.rs` into modules
@@ -127,7 +123,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Done when: no UI code matches Rust message text. Visible messages are unchanged. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`. A WebKitGTK trial covers a stale-file conflict and a backup refusal.
 
 - [ ] T074 — Untested write fallbacks
-  - Files: `src-tauri/src/files.rs`, `test_support.rs`; `library.rs` `commands` (`library/commands.rs` after T036)
+  - Files: `src-tauri/src/files.rs`, `test_support.rs`; `library/commands.rs`
   - Seeded (M6 review):
     - `files::publish_new`'s refusal on a volume with neither `RENAME_NOREPLACE` nor hard links ("this folder does not allow atomic export without replacing existing files; …") has no test: the `Volume` seam simulates only `renameat2`, so `hard_link` needs to go through it, with a `without_hard_links` switch;
     - `publish_if`'s "could not put that version back: it is kept as …" path, stated in architecture, has no test; a `SimulatedVolume` that fails the second exchange would reach it;
