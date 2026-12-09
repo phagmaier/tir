@@ -351,7 +351,7 @@ fn the_published_clone_stays_locked_through_close() {
     let next_settings = dir.0.join("next-settings");
     let claim = || instance::claim(&next_settings, Some(&destination));
     assert!(
-        matches!(claim(), Err(instance::Refused::LibraryOpen)),
+        matches!(claim(), Err(instance::Refused::LibraryOpen(_))),
         "the published clone must be locked after handover"
     );
 
@@ -360,7 +360,7 @@ fn the_published_clone_stays_locked_through_close() {
         let waiting_until = Instant::now() + Duration::from_millis(300);
         while Instant::now() < waiting_until {
             assert!(
-                matches!(claim(), Err(instance::Refused::LibraryOpen)),
+                matches!(claim(), Err(instance::Refused::LibraryOpen(_))),
                 "the published clone must be locked while close waits"
             );
             thread::sleep(Duration::from_millis(20));
@@ -3468,7 +3468,7 @@ fn closes_behind_an_active_push_and_relaunches_with_the_latest_draft() {
         });
         assert!(matches!(
             relaunch,
-            Err(crate::instance::Refused::LibraryOpen)
+            Err(crate::instance::Refused::LibraryOpen(_))
         ));
         let _reopened = crate::instance::claim(&next_settings, Some(&root)).unwrap();
 

@@ -144,30 +144,6 @@ pub(crate) fn still_held(root: &Path, held: Folder) -> io::Result<()> {
     ))))
 }
 
-pub(crate) fn root(
-    configured: Option<&str>,
-    home: Option<&Path>,
-    sandbox: Option<&Path>,
-) -> Option<PathBuf> {
-    let named = configured.and_then(|path| {
-        let path = match path.strip_prefix('~') {
-            Some("") => home?.to_path_buf(),
-            Some(rest) => home?.join(rest.strip_prefix('/')?),
-            None => PathBuf::from(path),
-        };
-        path.is_absolute().then_some(path)
-    });
-    named.or_else(|| Some(sandbox.or(home)?.join("Screenplays")))
-}
-
-pub(crate) fn shown(root: &Path, home: Option<&Path>) -> String {
-    match home.and_then(|home| root.strip_prefix(home).ok()) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Some(rest) => format!("~/{}", rest.display()),
-        None => root.display().to_string(),
-    }
-}
-
 #[derive(Debug)]
 struct Changed(String);
 
@@ -247,71 +223,6 @@ mod tests {
     use super::*;
     use crate::library::fixtures::*;
     use std::os::unix::fs::symlink;
-
-    #[test]
-    fn finds_the_library() {
-        let home = Path::new("/home/you");
-        let sandbox = Path::new("/tmp/tir-trial");
-        assert_eq!(
-            root(None, Some(home), None),
-            Some(PathBuf::from("/home/you/Screenplays"))
-        );
-        assert_eq!(
-            root(None, Some(home), Some(sandbox)),
-            Some(PathBuf::from("/tmp/tir-trial/Screenplays"))
-        );
-        assert_eq!(
-            root(Some("/srv/scripts"), Some(home), Some(sandbox)),
-            Some(PathBuf::from("/srv/scripts"))
-        );
-        assert_eq!(
-            root(Some("~/Scripts/Tir"), Some(home), None),
-            Some(PathBuf::from("/home/you/Scripts/Tir"))
-        );
-        assert_eq!(
-            root(Some("~"), Some(home), None),
-            Some(PathBuf::from("/home/you"))
-        );
-        for unplaceable in ["Scripts", "", "~other/Scripts", "./Scripts"] {
-            assert_eq!(
-                root(Some(unplaceable), Some(home), None),
-                Some(PathBuf::from("/home/you/Screenplays")),
-                "{unplaceable}"
-            );
-        }
-        assert_eq!(
-            root(Some("~/Scripts"), None, Some(sandbox)),
-            Some(PathBuf::from("/tmp/tir-trial/Screenplays"))
-        );
-        assert_eq!(root(None, None, None), None);
-    }
-
-    #[test]
-    fn shows_the_library_from_the_home_folder() {
-        let home = Path::new("/home/you");
-        let shown_in = |root: &str, home| shown(Path::new(root), home);
-        assert_eq!(
-            shown_in("/home/you/Screenplays", Some(home)),
-            "~/Screenplays"
-        );
-        assert_eq!(
-            shown_in("/home/you/Scripts/Tir", Some(home)),
-            "~/Scripts/Tir"
-        );
-        assert_eq!(shown_in("/home/you", Some(home)), "~");
-        assert_eq!(
-            shown_in("/home/young/Screenplays", Some(home)),
-            "/home/young/Screenplays"
-        );
-        assert_eq!(
-            shown_in("/tmp/tir-trial/Screenplays", Some(home)),
-            "/tmp/tir-trial/Screenplays"
-        );
-        assert_eq!(
-            shown_in("/home/you/Screenplays", None),
-            "/home/you/Screenplays"
-        );
-    }
 
     #[test]
     fn refuses_a_library_folder_put_in_place_of_the_one_tir_holds() {

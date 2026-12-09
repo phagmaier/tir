@@ -1,17 +1,13 @@
-//! Tir's settings file (architecture, "Settings"): the window's settings,
-//! one file per machine in Tir's config directory, never in the library. The
-//! interface reads and checks the text (`src/core/settings.ts`); this side
-//! reads the file and replaces it, and takes the library's folder from it.
-
 use crate::files;
+use serde_json::{Value, json};
 use std::fs;
 use std::io;
 use std::path::Path;
 
 const FILE: &str = "settings.json";
+const FORMAT: &str = "tir-settings";
+const VERSION: u32 = 1;
 
-/// The file's text, or `None` when there is no file yet. Bytes that are not
-/// UTF-8 come back replaced, so the interface reads them as a damaged file.
 pub fn read(dir: &Path) -> io::Result<Option<String>> {
     match fs::read(dir.join(FILE)) {
         Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
@@ -20,21 +16,16 @@ pub fn read(dir: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// Replaces the file with `text`, making the directory if needed, so that
-/// the file is always whole, old or new (`files::replace`).
 pub fn write(dir: &Path, text: &str) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     files::replace(&dir.join(FILE), text.as_bytes())
 }
 
 pub(crate) fn open_library(dir: &Path, path: &str) -> io::Result<()> {
-    let existing = read(dir)?
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .filter(|file| {
-            file.get("format").and_then(serde_json::Value::as_str) == Some("tir-settings")
-        });
-    let mut file =
-        existing.unwrap_or_else(|| serde_json::json!({"format": "tir-settings", "version": 1}));
+    let mut file = read(dir)?
+        .as_deref()
+        .and_then(tir_settings)
+        .unwrap_or_else(|| json!({"format": FORMAT, "version": VERSION}));
     file["library"] = path.into();
     file.as_object_mut()
         .expect("Tir settings are an object")
@@ -48,16 +39,20 @@ pub(crate) fn open_library(dir: &Path, path: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// The library's folder as the settings file's `text` names it, if it
-/// does; the interface keeps the field and never reads it (`library` in
-/// `src/core/settings.ts`). A damaged or foreign file names none, as the
-/// interface reads it.
 pub fn library(text: &str) -> Option<String> {
-    let value: serde_json::Value = serde_json::from_str(text).ok()?;
-    if value.get("format").and_then(serde_json::Value::as_str) != Some("tir-settings") {
-        return None;
-    }
-    value.get("library")?.as_str().map(str::to_owned)
+    tir_settings(text)?
+        .get("library")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+pub fn library_in(dir: &Path) -> Option<String> {
+    read(dir).ok().flatten().as_deref().and_then(library)
+}
+
+fn tir_settings(text: &str) -> Option<Value> {
+    let value: Value = serde_json::from_str(text).ok()?;
+    (value.get("format").and_then(Value::as_str) == Some(FORMAT)).then_some(value)
 }
 
 #[cfg(test)]
@@ -66,15 +61,15 @@ mod tests {
     use crate::test_support::TempDir;
 
     const TEXT: &str = "{\n  \"format\": \"tir-settings\",\n  \"zoom\": 1.25\n}\n";
+    const NAMED: &str = "{\n  \"format\": \"tir-settings\",\n  \"version\": 1,\n  \"zoom\": 1,\n  \"library\": \"~/Scripts\"\n}\n";
 
     #[test]
-    fn reads_back_what_it_wrote() {
+    fn reads_back_what_it_wrote_and_leaves_no_temporary_file() {
         let dir = TempDir::new();
         write(&dir.0, TEXT).unwrap();
         assert_eq!(read(&dir.0).unwrap().as_deref(), Some(TEXT));
         write(&dir.0, "{}\n").unwrap();
         assert_eq!(read(&dir.0).unwrap().as_deref(), Some("{}\n"));
-        // Only the settings file remains: the temporary one was renamed.
         assert_eq!(dir.names(), ["settings.json"]);
     }
 
@@ -107,8 +102,7 @@ mod tests {
 
     #[test]
     fn takes_the_library_from_a_settings_file() {
-        let named = "{\n  \"format\": \"tir-settings\",\n  \"version\": 1,\n  \"zoom\": 1,\n  \"library\": \"~/Scripts\"\n}\n";
-        assert_eq!(library(named).as_deref(), Some("~/Scripts"));
+        assert_eq!(library(NAMED).as_deref(), Some("~/Scripts"));
         for text in [
             TEXT,
             "{\"format\": \"tir-settings\", \"library\": 42}",
@@ -123,12 +117,53 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_file_tir_cannot_read_names_no_library() {
+        let dir = TempDir::new();
+        write(&dir.0, NAMED).unwrap();
+        assert_eq!(library_in(&dir.0).as_deref(), Some("~/Scripts"));
+        let file_for_folder = dir.0.join("blocked");
+        fs::write(&file_for_folder, "").unwrap();
+        assert_eq!(library_in(&file_for_folder), None);
+        assert_eq!(library_in(&dir.0.join("missing")), None);
+    }
+
+    #[test]
+    fn a_new_library_setting_keeps_the_other_settings_but_not_the_last_project() {
+        let dir = TempDir::new();
+        let fresh = "{\n  \"format\": \"tir-settings\",\n  \"library\": \"/srv/scripts\",\n  \"version\": 1\n}\n";
+        open_library(&dir.0, "/srv/scripts").unwrap();
+        assert_eq!(read(&dir.0).unwrap().as_deref(), Some(fresh));
+
+        write(
+            &dir.0,
+            "{\"zoom\": 1.25, \"project\": \"Salt Line\", \"format\": \"tir-settings\", \"version\": 1, \"library\": \"~/Old\"}\n",
+        )
+        .unwrap();
+        open_library(&dir.0, "/srv/scripts").unwrap();
+        assert_eq!(
+            read(&dir.0).unwrap().as_deref(),
+            Some(
+                "{\n  \"format\": \"tir-settings\",\n  \"library\": \"/srv/scripts\",\n  \"version\": 1,\n  \"zoom\": 1.25\n}\n"
+            )
+        );
+
+        for foreign in [
+            "{\"format\": \"tir-draft\", \"zoom\": 2}\n",
+            "{\"format\": \"tir-settings\", \"zoom\": ",
+        ] {
+            write(&dir.0, foreign).unwrap();
+            open_library(&dir.0, "/srv/scripts").unwrap();
+            assert_eq!(read(&dir.0).unwrap().as_deref(), Some(fresh), "{foreign}");
+        }
+        assert_eq!(dir.names(), ["settings.json"]);
+    }
+
+    #[test]
     fn reports_a_directory_it_cannot_write_in() {
         let dir = TempDir::new();
-        // A file where the directory should be.
-        let blocked = dir.0.join("blocked");
-        fs::write(&blocked, "").unwrap();
-        assert!(write(&blocked, TEXT).is_err());
-        assert!(read(&blocked).is_err());
+        let file_for_folder = dir.0.join("blocked");
+        fs::write(&file_for_folder, "").unwrap();
+        assert!(write(&file_for_folder, TEXT).is_err());
+        assert!(read(&file_for_folder).is_err());
     }
 }

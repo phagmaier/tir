@@ -1,9 +1,10 @@
 use super::Library;
 use crate::backup::Backup;
 use crate::git::Git;
+use crate::paths::Paths;
 use std::io;
 use std::path::Path;
-use tauri::{AppHandle, Manager, State};
+use tauri::State;
 
 fn attempt<T>(library: &Library, command: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
     let _one_at_a_time = library
@@ -52,9 +53,12 @@ pub(crate) fn list_library(
 }
 
 #[tauri::command(async)]
-pub(crate) fn library_place(app: AppHandle, library: State<'_, Library>) -> Result<String, String> {
+pub(crate) fn library_place(
+    paths: State<'_, Paths>,
+    library: State<'_, Library>,
+) -> Result<String, String> {
     let root = library.root.as_deref().map_err(Clone::clone)?;
-    Ok(super::shown(root, app.path().home_dir().ok().as_deref()))
+    Ok(paths.shown(root))
 }
 
 #[tauri::command(async)]

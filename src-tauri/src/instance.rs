@@ -1,30 +1,16 @@
-//! One Tir at a time for each settings directory and for each library: a
-//! second Tir would show the same drafts, and whichever held the older
-//! script would save it over the other's newer work. A trial run with its
-//! own `TIR_CONFIG_DIR` has its own settings and, unless they name another,
-//! its own library, and runs beside; one whose settings name a library
-//! another Tir has open does not start.
-
 use crate::library;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Held while Tir runs: locks (`flock`) on Tir's settings directory and on
-/// its library's folder, which the system lets go when the process ends,
-/// however it ends, or when Tir lets them go at closing, once its window
-/// has gone and its last backup is over.
 pub struct Instance {
+    settings: PathBuf,
     locks: Mutex<Vec<Lock>>,
-    /// The library's folder as locked, if there is a library.
     library: Option<library::Folder>,
 }
 
-/// A folder Tir has locked, let go explicitly when dropped: a Git child
-/// another thread has just forked holds a copy of the descriptor until it
-/// execs, and closing ours alone would leave the lock with that copy.
 pub(crate) struct Lock(File);
 
 impl Drop for Lock {
@@ -57,13 +43,14 @@ impl Lock {
 }
 
 impl Instance {
-    /// The library's folder Tir locked: commands and backup refuse another
-    /// put at its path while Tir runs (`library::still_held`).
+    pub fn settings(&self) -> &Path {
+        &self.settings
+    }
+
     pub fn library(&self) -> Option<library::Folder> {
         self.library
     }
 
-    /// Lets another Tir start, once this one is done with the library.
     pub fn release(&self) {
         self.locks
             .lock()
@@ -72,56 +59,43 @@ impl Instance {
     }
 }
 
-/// Why this Tir may not run.
 #[derive(Debug)]
 pub enum Refused {
-    /// Another Tir has the settings directory.
     SettingsOpen,
-    /// Another Tir, with other settings, has the library.
-    LibraryOpen,
-    /// The settings directory could not be made or locked.
+    LibraryOpen(PathBuf),
     Settings(io::Error),
-    /// The library's folder could not be made or locked.
-    Library(io::Error),
+    Library(PathBuf, io::Error),
 }
 
-/// Locks the settings directory `settings`, then the library's folder
-/// `library`, if there is one, making each if need be: the library is
-/// made at launch, before its first project, so that it can be locked
-/// (`library::make_library`). The lock is on the folder itself, so a path
-/// through a link reaches the same lock, and nothing is written in it.
 pub fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refused> {
-    let settings = fs::create_dir_all(settings)
+    let settings_folder = fs::create_dir_all(settings)
         .and_then(|()| File::open(settings))
         .map_err(Refused::Settings)?;
-    if !lock(&settings).map_err(Refused::Settings)? {
+    if !lock(&settings_folder).map_err(Refused::Settings)? {
         return Err(Refused::SettingsOpen);
     }
-    let mut locks = vec![Lock(settings)];
+    let mut locks = vec![Lock(settings_folder)];
     let mut held = None;
     if let Some(root) = library {
+        let refused = |error| Refused::Library(root.to_path_buf(), error);
         let folder = library::make_library(root)
             .and_then(|()| File::open(root))
-            .map_err(Refused::Library)?;
-        held = Some(library::Folder::of(
-            &folder.metadata().map_err(Refused::Library)?,
-        ));
-        // A library set to the settings directory is locked already: a
-        // second lock on it would be refused as another Tir's.
-        if !same(&folder, &locks[0].0).map_err(Refused::Library)? {
-            if !lock(&folder).map_err(Refused::Library)? {
-                return Err(Refused::LibraryOpen);
+            .map_err(refused)?;
+        held = Some(library::Folder::of(&folder.metadata().map_err(refused)?));
+        if !same_folder(&folder, &locks[0].0).map_err(refused)? {
+            if !lock(&folder).map_err(refused)? {
+                return Err(Refused::LibraryOpen(root.to_path_buf()));
             }
             locks.push(Lock(folder));
         }
     }
     Ok(Instance {
+        settings: settings.to_path_buf(),
         locks: Mutex::new(locks),
         library: held,
     })
 }
 
-/// Locks the folder `dir`; `false` when another Tir holds it.
 fn lock(dir: &File) -> io::Result<bool> {
     match dir.try_lock() {
         Ok(()) => Ok(true),
@@ -130,8 +104,7 @@ fn lock(dir: &File) -> io::Result<bool> {
     }
 }
 
-/// Whether `a` and `b` are one folder.
-fn same(a: &File, b: &File) -> io::Result<bool> {
+fn same_folder(a: &File, b: &File) -> io::Result<bool> {
     let (a, b) = (a.metadata()?, b.metadata()?);
     Ok(a.dev() == b.dev() && a.ino() == b.ino())
 }
@@ -142,71 +115,101 @@ mod tests {
     use crate::test_support::TempDir;
     use std::os::unix::fs::symlink;
 
-    // Two opens of one folder in one process exclude each other, as two
-    // processes do (findings, "Desktop stack").
+    fn copy_a_forked_child_holds(instance: &Instance, lock: usize) -> File {
+        instance.locks.lock().unwrap()[lock].0.try_clone().unwrap()
+    }
 
     #[test]
     fn one_tir_at_a_time_for_each_settings_directory() {
         let dir = TempDir::new();
         let settings = dir.0.join("dev.tir.desktop");
         let library = dir.0.join("Screenplays");
-        let first = claim(&settings, Some(&library)).expect("the first Tir runs");
+        let _first = claim(&settings, Some(&library)).expect("the first Tir runs");
         assert!(matches!(
             claim(&settings, Some(&library)),
             Err(Refused::SettingsOpen)
         ));
-        // A Git child forked by another thread holds a copy of the
-        // descriptor until it execs; dropping must let go all the same.
-        let inherited = first.locks.lock().unwrap()[0].0.try_clone().unwrap();
+    }
+
+    #[test]
+    fn dropping_lets_go_though_a_forked_child_holds_a_copy_of_the_lock() {
+        let dir = TempDir::new();
+        let settings = dir.0.join("dev.tir.desktop");
+        let library = dir.0.join("Screenplays");
+        let first = claim(&settings, Some(&library)).unwrap();
+        let inherited = copy_a_forked_child_holds(&first, 0);
         drop(first);
         assert!(claim(&settings, Some(&library)).is_ok());
         drop(inherited);
-        // Let go at closing, while the process runs on.
-        let second = claim(&settings, Some(&library)).unwrap();
-        second.release();
+    }
+
+    #[test]
+    fn releasing_at_closing_lets_go_while_the_process_runs_on() {
+        let dir = TempDir::new();
+        let settings = dir.0.join("dev.tir.desktop");
+        let library = dir.0.join("Screenplays");
+        let first = claim(&settings, Some(&library)).unwrap();
+        let inherited = copy_a_forked_child_holds(&first, 1);
+        first.release();
         assert!(claim(&settings, Some(&library)).is_ok());
+        assert!(claim(&dir.0.join("other"), Some(&library)).is_ok());
+        drop(inherited);
     }
 
     #[test]
     fn one_tir_at_a_time_for_each_library_whatever_its_settings() {
         let dir = TempDir::new();
         let library = dir.0.join("Screenplays");
-        let first = claim(&dir.0.join("one"), Some(&library)).expect("the first Tir runs");
+        let _first = claim(&dir.0.join("one"), Some(&library)).expect("the first Tir runs");
         assert!(matches!(
             claim(&dir.0.join("two"), Some(&library)),
-            Err(Refused::LibraryOpen)
+            Err(Refused::LibraryOpen(refused)) if refused == library
         ));
-        // The same folder, named through a link.
-        let link = dir.0.join("Linked");
-        symlink(&library, &link).unwrap();
-        assert!(matches!(
-            claim(&dir.0.join("three"), Some(&link)),
-            Err(Refused::LibraryOpen)
-        ));
-        // Refused, the second let its settings go.
-        drop(claim(&dir.0.join("two"), Some(&dir.0.join("Other"))).expect("its own library"));
-        // A trial run with its own library runs beside.
-        let beside = claim(&dir.0.join("trial"), Some(&dir.0.join("trial/Screenplays")))
-            .expect("a library of its own");
-        drop(first);
-        let second = claim(&dir.0.join("two"), Some(&library)).expect("the library let go");
-        // A fork can keep a copy of the open file description until exec.
-        let inherited = second.locks.lock().unwrap()[1].0.try_clone().unwrap();
-        second.release();
-        assert!(claim(&dir.0.join("three"), Some(&link)).is_ok());
-        drop(inherited);
-        drop(beside);
     }
 
     #[test]
-    fn makes_the_library_to_lock_it() {
+    fn a_library_reached_through_a_link_is_the_same_lock() {
+        let dir = TempDir::new();
+        let library = dir.0.join("Screenplays");
+        let _first = claim(&dir.0.join("one"), Some(&library)).unwrap();
+        let link = dir.0.join("Linked");
+        symlink(&library, &link).unwrap();
+        assert!(matches!(
+            claim(&dir.0.join("two"), Some(&link)),
+            Err(Refused::LibraryOpen(_))
+        ));
+    }
+
+    #[test]
+    fn a_tir_refused_the_library_lets_its_settings_go() {
+        let dir = TempDir::new();
+        let library = dir.0.join("Screenplays");
+        let _first = claim(&dir.0.join("one"), Some(&library)).unwrap();
+        assert!(claim(&dir.0.join("two"), Some(&library)).is_err());
+        assert!(claim(&dir.0.join("two"), Some(&dir.0.join("Other"))).is_ok());
+    }
+
+    #[test]
+    fn a_trial_with_its_own_library_runs_beside() {
+        let dir = TempDir::new();
+        let _first = claim(&dir.0.join("one"), Some(&dir.0.join("Screenplays"))).unwrap();
+        assert!(claim(&dir.0.join("trial"), Some(&dir.0.join("trial/Screenplays"))).is_ok());
+    }
+
+    #[test]
+    fn makes_the_library_to_lock_it_and_writes_nothing_in_it() {
         let dir = TempDir::new();
         let library = dir.0.join("Writing/Tir");
         let _running = claim(&dir.0.join("settings"), Some(&library)).unwrap();
         assert!(library.is_dir());
         assert_eq!(fs::read_dir(&library).unwrap().count(), 0);
-        // With no home folder there is no library to lock.
-        assert!(claim(&dir.0.join("homeless"), None).is_ok());
+    }
+
+    #[test]
+    fn claims_the_settings_alone_without_a_library() {
+        let dir = TempDir::new();
+        let running = claim(&dir.0.join("settings"), None).unwrap();
+        assert_eq!(running.library(), None);
     }
 
     #[test]
@@ -216,20 +219,19 @@ mod tests {
         let _running = claim(&settings, Some(&settings)).expect("not taken for another Tir");
         assert!(matches!(
             claim(&dir.0.join("other"), Some(&settings)),
-            Err(Refused::LibraryOpen)
+            Err(Refused::LibraryOpen(_))
         ));
     }
 
     #[test]
-    fn refuses_a_library_that_is_no_folder() {
+    fn refuses_a_library_that_is_no_folder_and_lets_its_settings_go() {
         let dir = TempDir::new();
         let file = dir.0.join("Screenplays");
         fs::write(&file, "").unwrap();
         assert!(matches!(
             claim(&dir.0.join("settings"), Some(&file)),
-            Err(Refused::Library(_))
+            Err(Refused::Library(refused, _)) if refused == file
         ));
-        // Its settings directory is let go.
         assert!(claim(&dir.0.join("settings"), None).is_ok());
     }
 }
