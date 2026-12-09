@@ -2861,7 +2861,9 @@ mod tests {
             anonymous(&dir),
             |_| {},
         );
-        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        wait_until("the first backup to finish", || {
+            fully_backed_up(&backup.status())
+        });
         // The library moved aside while Tir runs, and another put in its place.
         fs::rename(&root, dir.0.join("Screenplays.old")).unwrap();
         library_in(&dir.0);
