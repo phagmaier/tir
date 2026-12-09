@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T032
-- Last done: T031 (`4c551b8b4f`)
+- Next: T033
+- Last done: T032 (`69430c8982`)
 - Last review: `6ef254f67e`
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
@@ -35,15 +35,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M6 — Shared foundations
 
 Low-risk consolidation that later chunks build on.
-
-- [ ] T032 — Core file-format plumbing and one empty title page
-  - Files: new `src/core/json-file.ts`; `draft-file.ts`, `project-file.ts`, `settings.ts`, `clipping.ts`, `model.ts`, `fountain/read.ts`
-  - Seeded:
-    - `Refusal`, `damaged`, unknown-key rejection and the newer-version check are duplicated in `draft-file.ts` and `project-file.ts`;
-    - an empty title page is defined three times: `model.ts` `newTitlePage`, `clipping.ts` `NO_TITLE_PAGE` and `fountain/read.ts` `emptyTitlePage`;
-    - the `"dictionary.txt"` literal appears in both `combine.ts` and `project-file.ts`;
-    - `draft-file.ts` `TOP_KEYS` claims to set the write order but is used only for reading.
-  - Done when: one implementation of each. Error messages are unchanged. `vitest src/core/draft-file.test.ts src/core/project-file.test.ts src/core/settings.test.ts src/core/clipping.test.ts src/core/fountain/read.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T033 — Core shared rules and test builders
   - Files: `src/core/format.ts`, `fountain/read.ts`, `fdx/read.ts`, `core/spelling.ts`, `fountain/write.ts`, `fdx/write.ts`; UI callers `autocomplete.ts`, `spelling.ts`, `find.ts`, `editor.ts`; `src/core/fixtures/`
