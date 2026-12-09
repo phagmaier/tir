@@ -55,7 +55,7 @@ Commands run from the repository root. The task lists the files or modules to ch
 | `vitest <files>` | `mise exec -- pnpm exec vitest run <files>` |
 | `tsc` | `mise exec -- pnpm exec tsc -p tsconfig.json && mise exec -- pnpm exec tsc -p src/core/tsconfig.json` |
 | `biome <paths>` | `mise exec -- pnpm exec biome check <paths>` |
-| `cargo-test <filter>` | `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked <filter>` |
+| `cargo-test <filters>` | `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- <filters>` |
 | `clippy` | `nix develop --command cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings`, then `cargo fmt --check` with the same manifest |
 
 - Every task runs `tsc` and `biome` on its paths for TypeScript changes, and `clippy` for Rust changes. Moving Rust code changes visibility and dead-code lints. When a Rust move must keep test names, save `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- --list 2>/dev/null | grep ': test$' | sort` before the change and `diff` it with the same list after.

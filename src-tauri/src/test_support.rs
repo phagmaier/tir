@@ -1,6 +1,8 @@
+use crate::files::{Disk, Volume};
 use crate::git::{BRANCH, ELSEWHERE, Error, Git};
 use std::cell::{Cell, RefCell};
 use std::fs;
+use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -38,7 +40,26 @@ type OtherProgramsChange = Box<dyn FnMut(&Path)>;
 
 thread_local! {
     static RACER: RefCell<Option<OtherProgramsChange>> = const { RefCell::new(None) };
-    static VOLUME_CANNOT_EXCHANGE: Cell<bool> = const { Cell::new(false) };
+    static UNSUPPORTED_RENAME_FLAGS: Cell<libc::c_uint> = const { Cell::new(0) };
+}
+
+pub(crate) struct SimulatedVolume;
+
+impl Volume for SimulatedVolume {
+    fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()> {
+        if flags & UNSUPPORTED_RENAME_FLAGS.get() != 0 {
+            return Err(io::Error::from_raw_os_error(libc::EINVAL));
+        }
+        Disk::renameat2(from, to, flags)
+    }
+
+    fn race(path: &Path) {
+        let Some(mut racer) = RACER.take() else {
+            return;
+        };
+        racer(path);
+        RACER.set(Some(racer));
+    }
 }
 
 pub(crate) fn racing<T>(racer: impl FnMut(&Path) + 'static, run: impl FnOnce() -> T) -> T {
@@ -48,23 +69,19 @@ pub(crate) fn racing<T>(racer: impl FnMut(&Path) + 'static, run: impl FnOnce() -
     result
 }
 
-pub(crate) fn race(path: &Path) {
-    let Some(mut racer) = RACER.take() else {
-        return;
-    };
-    racer(path);
-    RACER.set(Some(racer));
-}
-
 pub(crate) fn without_exchange<T>(run: impl FnOnce() -> T) -> T {
-    VOLUME_CANNOT_EXCHANGE.set(true);
-    let result = run();
-    VOLUME_CANNOT_EXCHANGE.set(false);
-    result
+    without_rename_flag(libc::RENAME_EXCHANGE, run)
 }
 
-pub(crate) fn no_exchange() -> bool {
-    VOLUME_CANNOT_EXCHANGE.get()
+pub(crate) fn without_noreplace<T>(run: impl FnOnce() -> T) -> T {
+    without_rename_flag(libc::RENAME_NOREPLACE, run)
+}
+
+fn without_rename_flag<T>(flag: libc::c_uint, run: impl FnOnce() -> T) -> T {
+    let before = UNSUPPORTED_RENAME_FLAGS.replace(UNSUPPORTED_RENAME_FLAGS.get() | flag);
+    let result = run();
+    UNSUPPORTED_RENAME_FLAGS.set(before);
+    result
 }
 
 pub(crate) fn sandboxed(dir: &TempDir) -> Git {

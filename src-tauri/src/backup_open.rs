@@ -503,10 +503,7 @@ fn sweep(directory: &Path, lock: &instance::Lock) -> io::Result<()> {
         return Ok(());
     }
     let inside = pinned(&stage);
-    let mut record = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(inside.join(RECORD))?;
+    let mut record = files::open_to_check(&inside.join(RECORD))?;
     let metadata = record.metadata()?;
     if !metadata.is_file() || metadata.nlink() != 1 {
         return Ok(());

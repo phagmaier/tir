@@ -1,6 +1,3 @@
-//! Reading and writing Tir's files (architecture, "Writing files"): the
-//! settings file, the library and exports. A write never leaves a file damaged.
-
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -8,17 +5,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-/// Replaces the file at `path` with `bytes`. They go to a temporary file
-/// beside it, new to this write, which is synced and then renamed over the
-/// old file, and the directory is synced so the rename itself reaches the
-/// disk: the file is always whole, old or new. A write that fails removes
-/// its temporary file; an error syncing the directory comes after the
-/// rename, with the new file in place.
 pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     replace_with(path, |file| file.write_all(bytes))
 }
 
-/// `replace`, with `write` filling the temporary file.
 pub(crate) fn replace_with(
     path: &Path,
     write: impl FnOnce(&mut File) -> io::Result<()>,
@@ -27,8 +17,6 @@ pub(crate) fn replace_with(
     sync_parent(path)
 }
 
-/// Like `replace`, with a check after the temporary file has been synced,
-/// just before publication. A failed check leaves the destination alone.
 pub(crate) fn replace_checked(
     path: &Path,
     bytes: &[u8],
@@ -45,13 +33,6 @@ pub(crate) fn replace_checked(
     sync_parent(path)
 }
 
-/// Replaces `path` like `replace`, but only while it is a file of its own
-/// whose bytes `holds` accepts; otherwise it stays as it is and the error
-/// is `changed()`. The check runs once the new file is synced, just before
-/// publication. Where the volume can swap two names in one step
-/// (`RENAME_EXCHANGE`), the file swapped out is checked again, and one that
-/// another program put there since the check is swapped back; elsewhere a
-/// file put there in that moment is replaced unseen.
 pub(crate) fn replace_if(
     path: &Path,
     bytes: &[u8],
@@ -62,8 +43,6 @@ pub(crate) fn replace_if(
     sync_parent(path)
 }
 
-/// `replace_if`, leaving the directory sync to the caller. An error means
-/// the file at `path` was not replaced, or says where its bytes were kept.
 pub(crate) fn publish_if(
     path: &Path,
     bytes: &[u8],
@@ -85,49 +64,41 @@ pub(crate) fn publish_if(
     race(path);
     match rename_exchange(&temporary, path) {
         Ok(()) => {}
-        Err(error) if rename_noreplace_unsupported(&error) => {
+        Err(error) if rename_flag_unsupported(&error) => {
             return fs::rename(&temporary, path).inspect_err(|_| {
                 let _ = fs::remove_file(&temporary);
             });
         }
         Err(error) => {
             let _ = fs::remove_file(&temporary);
-            // Gone since the check.
             return Err(match error.kind() {
                 io::ErrorKind::NotFound => changed(),
                 _ => error,
             });
         }
     }
-    // `temporary` names what was at `path`, which goes only if it is what
-    // was checked.
-    if held(&temporary, &holds).unwrap_or(false) {
-        let _ = fs::remove_file(&temporary);
+    let displaced = temporary;
+    if known_held(&displaced, &holds) {
+        let _ = fs::remove_file(&displaced);
         return Ok(());
     }
-    if let Err(error) = rename_exchange(&temporary, path) {
+    if let Err(error) = rename_exchange(&displaced, path) {
         return Err(io::Error::new(
             error.kind(),
             format!(
                 "“{}” changed on disk while Tir was writing it, and Tir could not put that \
                  version back: it is kept as “{}” ({error})",
-                name(path),
-                name(&temporary)
+                shown_name(path),
+                shown_name(&displaced)
             ),
         ));
     }
-    remove_temporary(&temporary, &file);
+    remove_own_temporary(&displaced, &file);
     Err(changed())
 }
 
-/// Whether `path` is a file of its own whose bytes `holds` accepts. A
-/// missing file, a link or anything but a file holds nothing.
 pub(crate) fn held(path: &Path, holds: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
-    let mut file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    let mut file = match open_to_check(path) {
         Ok(file) => file,
         Err(error)
             if error.kind() == io::ErrorKind::NotFound
@@ -145,20 +116,36 @@ pub(crate) fn held(path: &Path, holds: impl Fn(&[u8]) -> bool) -> io::Result<boo
     Ok(holds(&bytes))
 }
 
-fn name(path: &Path) -> String {
+pub(crate) fn known_held(path: &Path, holds: impl Fn(&[u8]) -> bool) -> bool {
+    matches!(held(path, holds), Ok(true))
+}
+
+pub(crate) fn open_to_check(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+}
+
+pub(crate) fn create_private(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+
+pub(crate) fn shown_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
         .into_owned()
 }
 
-/// Replaces `path` like `replace`, but leaves the directory sync to the
-/// caller. An error means the new file has not been published.
 pub(crate) fn publish(path: &Path, bytes: &[u8]) -> io::Result<()> {
     publish_with(path, |file| file.write_all(bytes))
 }
 
-/// `publish`, with `write` filling the temporary file.
 pub(crate) fn publish_with(
     path: &Path,
     write: impl FnOnce(&mut File) -> io::Result<()>,
@@ -166,9 +153,6 @@ pub(crate) fn publish_with(
     write_temporary(path, write, |temporary, _| fs::rename(temporary, path))
 }
 
-/// Publishes a complete new file without replacing even a symlink at `path`.
-/// The temporary file is on the same filesystem. A name that appears
-/// while it is being written is still protected.
 pub fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     create_new_with(path, |file| file.write_all(bytes))
 }
@@ -185,67 +169,114 @@ fn create_new_with(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>)
     sync_parent(path)
 }
 
-/// Moves an entry without replacing even an empty directory or a symlink.
-pub(crate) fn rename_noreplace(temporary: &Path, path: &Path) -> io::Result<()> {
-    // RENAME_NOREPLACE rejects an existing destination entry, even a symlink.
-    renameat2(temporary, path, libc::RENAME_NOREPLACE)
+fn publish_new(temporary: &Path, path: &Path) -> io::Result<()> {
+    rename_noreplace_or(temporary, path, || {
+        fs::hard_link(temporary, path).map_err(|error| match error.raw_os_error() {
+            Some(libc::ENOSYS | libc::EOPNOTSUPP | libc::EPERM) => io::Error::new(
+                io::ErrorKind::Unsupported,
+                format!(
+                    "this folder does not allow atomic export without replacing existing files; \
+                     choose a different folder ({error})"
+                ),
+            ),
+            _ => error,
+        })?;
+        fs::remove_file(temporary)
+    })
 }
 
-/// Swaps the entries `a` and `b` in one step: each name then holds what the
-/// other held. Both must be there.
+pub(crate) fn move_new(from: &Path, to: &Path) -> io::Result<()> {
+    rename_noreplace_or(from, to, || {
+        if fs::symlink_metadata(from)?.is_dir() {
+            rename_over_claimed_folder(from, to)
+        } else {
+            rename_if_free(from, to)
+        }
+    })
+}
+
+pub(crate) fn set_aside(file: &Path) -> io::Result<PathBuf> {
+    claim_temporary(file, |aside| move_new(file, aside)).map(|(aside, ())| aside)
+}
+
+fn rename_noreplace_or(
+    from: &Path,
+    to: &Path,
+    unsupported: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    match rename_noreplace(from, to) {
+        Err(error) if rename_flag_unsupported(&error) => unsupported(),
+        result => result,
+    }
+}
+
+fn rename_over_claimed_folder(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir(to)?;
+    fs::rename(from, to).inspect_err(|_| {
+        let _ = fs::remove_dir(to);
+    })
+}
+
+fn rename_if_free(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(to) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) trait Volume {
+    fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()>;
+
+    fn race(_path: &Path) {}
+}
+
+pub(crate) struct Disk;
+
+impl Volume for Disk {
+    fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()> {
+        let from = CString::new(from.as_os_str().as_bytes())?;
+        let to = CString::new(to.as_os_str().as_bytes())?;
+        // SAFETY: Both pointers come from C strings that stay live through the call.
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                from.as_ptr(),
+                libc::AT_FDCWD,
+                to.as_ptr(),
+                flags,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+}
+
+#[cfg(not(test))]
+type ActiveVolume = Disk;
+#[cfg(test)]
+type ActiveVolume = crate::test_support::SimulatedVolume;
+
+pub(crate) fn race(path: &Path) {
+    ActiveVolume::race(path);
+}
+
+pub(crate) fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    ActiveVolume::renameat2(from, to, libc::RENAME_NOREPLACE)
+}
+
 pub(crate) fn rename_exchange(a: &Path, b: &Path) -> io::Result<()> {
-    #[cfg(test)]
-    if crate::test_support::no_exchange() {
-        return Err(io::Error::from_raw_os_error(libc::EINVAL));
-    }
-    renameat2(a, b, libc::RENAME_EXCHANGE)
+    ActiveVolume::renameat2(a, b, libc::RENAME_EXCHANGE)
 }
 
-fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()> {
-    let from = CString::new(from.as_os_str().as_bytes())?;
-    let to = CString::new(to.as_os_str().as_bytes())?;
-    // SAFETY: Both pointers come from C strings that stay live through the call.
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            flags,
-        )
-    };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
-}
-
-pub(crate) fn rename_noreplace_unsupported(error: &io::Error) -> bool {
-    // Linux can report EINVAL for a filesystem that lacks a rename flag.
+fn rename_flag_unsupported(error: &io::Error) -> bool {
     matches!(
         error.raw_os_error(),
         Some(libc::ENOSYS | libc::EINVAL | libc::EOPNOTSUPP)
     )
-}
-
-fn publish_new(temporary: &Path, path: &Path) -> io::Result<()> {
-    match rename_noreplace(temporary, path) {
-        Err(error) if rename_noreplace_unsupported(&error) => {}
-        result => return result,
-    }
-    // A hard link preserves the no-replace guarantee on these volumes.
-    fs::hard_link(temporary, path).map_err(|error| match error.raw_os_error() {
-        Some(libc::ENOSYS | libc::EOPNOTSUPP | libc::EPERM) => io::Error::new(
-            io::ErrorKind::Unsupported,
-            format!(
-                "this folder does not allow atomic export without replacing existing files; \
-                 choose a different folder ({error})"
-            ),
-        ),
-        _ => error,
-    })?;
-    fs::remove_file(temporary)
 }
 
 fn sync_parent(path: &Path) -> io::Result<()> {
@@ -253,6 +284,10 @@ fn sync_parent(path: &Path) -> io::Result<()> {
         Some(parent) if !parent.as_os_str().is_empty() => sync_dir(parent),
         _ => sync_dir(Path::new(".")),
     }
+}
+
+pub fn sync_dir(dir: &Path) -> io::Result<()> {
+    File::open(dir)?.sync_all()
 }
 
 fn write_temporary(
@@ -265,8 +300,7 @@ fn write_temporary(
         .and_then(|()| file.sync_all())
         .and_then(|()| publish(&temporary, &file));
     if let Err(error) = written {
-        // Leave nothing of this write beside the destination.
-        remove_temporary(&temporary, &file);
+        remove_own_temporary(&temporary, &file);
         return Err(error);
     }
     Ok(())
@@ -278,59 +312,56 @@ fn is_open_file(path: &Path, file: &File) -> io::Result<bool> {
     Ok((entry.dev(), entry.ino()) == (open.dev(), open.ino()))
 }
 
-fn remove_temporary(path: &Path, file: &File) {
-    // Do not remove something else that was put at our old temporary name.
-    if is_open_file(path, file).unwrap_or(false) {
+fn remove_own_temporary(path: &Path, file: &File) {
+    if matches!(is_open_file(path, file), Ok(true)) {
         let _ = fs::remove_file(path);
     }
 }
 
-pub(crate) fn race(path: &Path) {
-    #[cfg(test)]
-    crate::test_support::race(path);
-    #[cfg(not(test))]
-    let _ = path;
-}
-
-/// Syncs the directory `dir`, so that a file made, renamed or removed in it
-/// stays so after a crash.
-pub fn sync_dir(dir: &Path) -> io::Result<()> {
-    File::open(dir)?.sync_all()
-}
-
-/// Creates `NAME.<pid>-<n>.tmp` beside `path`, with the first `n` free.
-/// Requests mode `0600`; filesystems without Unix modes use their mount
-/// permissions. A temporary file Tir did not make is never opened,
-/// replaced or removed.
 fn create_temporary(path: &Path) -> io::Result<(PathBuf, File)> {
+    claim_temporary(path, create_private)
+}
+
+fn claim_temporary<T>(
+    path: &Path,
+    claim: impl FnMut(&Path) -> io::Result<T>,
+) -> io::Result<(PathBuf, T)> {
     let name = path
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no file name"))?;
+    claim_first_free(
+        |tag| {
+            let mut temporary = name.to_owned();
+            temporary.push(format!(".{tag}.tmp"));
+            path.with_file_name(temporary)
+        },
+        claim,
+    )
+}
+
+pub(crate) fn temporary_target(name: &str) -> Option<&str> {
+    let (target, tag) = name.strip_suffix(".tmp")?.rsplit_once('.')?;
+    let (pid, n) = tag.split_once('-')?;
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    (number(pid) && number(n)).then_some(target)
+}
+
+pub(crate) fn claim_first_free<T>(
+    named: impl Fn(&str) -> PathBuf,
+    mut claim: impl FnMut(&Path) -> io::Result<T>,
+) -> io::Result<(PathBuf, T)> {
     let pid = std::process::id();
     for n in 0..=u32::MAX {
-        let mut temporary = name.to_owned();
-        temporary.push(format!(".{pid}-{n}.tmp"));
-        let temporary = path.with_file_name(temporary);
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&temporary)
-        {
-            Ok(file) => return Ok((temporary, file)),
+        let path = named(&format!("{pid}-{n}"));
+        match claim(&path) {
+            Ok(claimed) => return Ok((path, claimed)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
     }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "no free temporary file name",
-    ))
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))
 }
 
-/// The file's text. Bytes that are not UTF-8 are refused, as
-/// `io::ErrorKind::InvalidData`, rather than replaced: a draft or script
-/// read with replacement characters would be saved with them.
 pub fn read_text(path: &Path) -> io::Result<String> {
     String::from_utf8(fs::read(path)?)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "not UTF-8 text"))
@@ -339,14 +370,13 @@ pub fn read_text(path: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TempDir, racing, without_exchange};
+    use crate::test_support::{TempDir, racing, without_exchange, without_noreplace};
 
     fn refused() -> io::Error {
         io::Error::other("changed")
     }
 
-    /// Another program's new file in place of the old, as `git pull` writes one.
-    fn theirs(path: &Path) {
+    fn pull_theirs(path: &Path) {
         fs::remove_file(path).unwrap();
         fs::write(path, b"theirs\n").unwrap();
     }
@@ -358,16 +388,17 @@ mod tests {
         fs::write(&path, b"seen\n").unwrap();
         replace_if(&path, b"saved\n", |held| held == b"seen\n", refused).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"saved\n");
-        // Changed before the check: refused, the file as it is.
-        theirs(&path);
-        let error = replace_if(&path, b"again\n", |held| held == b"saved\n", refused);
-        assert_eq!(error.unwrap_err().to_string(), "changed");
+        pull_theirs(&path);
+        let changed_before_the_check =
+            replace_if(&path, b"again\n", |held| held == b"saved\n", refused);
+        assert_eq!(changed_before_the_check.unwrap_err().to_string(), "changed");
         assert_eq!(fs::read(&path).unwrap(), b"theirs\n");
-        // Gone, or a link: nothing to check, so nothing written.
         fs::remove_file(&path).unwrap();
-        assert!(replace_if(&path, b"again\n", |_| true, refused).is_err());
+        let gone = replace_if(&path, b"again\n", |_| true, refused);
+        assert!(gone.is_err());
         std::os::unix::fs::symlink(dir.0.join("elsewhere"), &path).unwrap();
-        assert!(replace_if(&path, b"again\n", |_| true, refused).is_err());
+        let linked = replace_if(&path, b"again\n", |_| true, refused);
+        assert!(linked.is_err());
         assert!(fs::symlink_metadata(&path).unwrap().is_symlink());
         assert_eq!(dir.names(), ["draft.tir"]);
     }
@@ -377,18 +408,17 @@ mod tests {
         let dir = TempDir::new();
         let path = dir.0.join("draft.tir");
         fs::write(&path, b"seen\n").unwrap();
-        let error = racing(theirs, || {
+        let error = racing(pull_theirs, || {
             replace_if(&path, b"saved\n", |held| held == b"seen\n", refused)
         });
         assert_eq!(error.unwrap_err().to_string(), "changed");
         assert_eq!(fs::read(&path).unwrap(), b"theirs\n");
         assert_eq!(dir.names(), ["draft.tir"]);
-        // What it accepts may stand in place of what it checked.
-        racing(
+        let accepted_in_its_place = racing(
             |path| fs::write(path, b"theirs\n").unwrap(),
             || replace_if(&path, b"saved\n", |held| held == b"theirs\n", refused),
-        )
-        .unwrap();
+        );
+        accepted_in_its_place.unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"saved\n");
         assert_eq!(dir.names(), ["draft.tir"]);
     }
@@ -399,25 +429,22 @@ mod tests {
         let path = dir.0.join("draft.tir");
         fs::write(&path, b"seen\n").unwrap();
         without_exchange(|| {
-            theirs(&path);
+            pull_theirs(&path);
             let error = replace_if(&path, b"saved\n", |held| held == b"seen\n", refused);
             assert_eq!(error.unwrap_err().to_string(), "changed");
             assert_eq!(fs::read(&path).unwrap(), b"theirs\n");
             replace_if(&path, b"saved\n", |held| held == b"theirs\n", refused).unwrap();
             assert_eq!(fs::read(&path).unwrap(), b"saved\n");
-            // The race that remains: a file put there after the check is replaced.
-            racing(theirs, || {
+            let replaced_unseen = racing(pull_theirs, || {
                 replace_if(&path, b"again\n", |held| held == b"saved\n", refused)
-            })
-            .unwrap();
+            });
+            replaced_unseen.unwrap();
             assert_eq!(fs::read(&path).unwrap(), b"again\n");
         });
         assert_eq!(dir.names(), ["draft.tir"]);
     }
 
-    /// A draft file's worth of text, about 200 KB as a 120-page draft is,
-    /// with accents, an emoji and the escapes a draft holds.
-    fn draft_text(words: &str) -> String {
+    fn long_draft_text(words: &str) -> String {
         let line = format!(
             "    {{\"type\":\"action\",\"text\":\"{words} Tomás, große straße, 🌊, \\u2028 \\\"quoted\\\"\"}},\n"
         );
@@ -431,10 +458,10 @@ mod tests {
     fn replaces_a_file_and_reads_it_back_identical() {
         let dir = TempDir::new();
         let path = dir.0.join("Salt Line.tir");
-        let first = draft_text("The gate is locked.");
+        let first = long_draft_text("The gate is locked.");
         replace(&path, first.as_bytes()).unwrap();
         assert_eq!(read_text(&path).unwrap(), first);
-        let second = draft_text("The gate stands open.");
+        let second = long_draft_text("The gate stands open.");
         replace(&path, second.as_bytes()).unwrap();
         assert_eq!(read_text(&path).unwrap(), second);
         assert_eq!(dir.names(), ["Salt Line.tir"]);
@@ -460,9 +487,9 @@ mod tests {
     fn a_write_that_fails_part_way_leaves_the_old_file_whole() {
         let dir = TempDir::new();
         let path = dir.0.join("draft.tir");
-        let old = draft_text("The gate is locked.");
+        let old = long_draft_text("The gate is locked.");
         replace(&path, old.as_bytes()).unwrap();
-        let new = draft_text("The gate stands open.");
+        let new = long_draft_text("The gate stands open.");
         let error = replace_with(&path, |file| {
             file.write_all(&new.as_bytes()[..new.len() / 2])?;
             Err(io::Error::other("no space left on device"))
@@ -476,11 +503,10 @@ mod tests {
     #[test]
     fn a_rename_that_fails_leaves_nothing_beside_the_file() {
         let dir = TempDir::new();
-        // A directory where the file should go: the rename over it fails.
-        let path = dir.0.join("draft.tir");
-        fs::create_dir(&path).unwrap();
-        assert!(replace(&path, b"{}\n").is_err());
-        assert!(path.is_dir());
+        let folder_in_the_way = dir.0.join("draft.tir");
+        fs::create_dir(&folder_in_the_way).unwrap();
+        assert!(replace(&folder_in_the_way, b"{}\n").is_err());
+        assert!(folder_in_the_way.is_dir());
         assert_eq!(dir.names(), ["draft.tir"]);
     }
 
@@ -496,6 +522,38 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"new\n");
         assert_eq!(fs::read(&theirs).unwrap(), b"someone else's notes\n");
         assert_eq!(dir.names(), ["draft.tir", &candidate]);
+    }
+
+    #[test]
+    fn a_temporary_file_is_named_for_its_file_this_process_and_the_first_free_number() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Salt Line.tir");
+        let pid = std::process::id();
+        let taken = format!("Salt Line.tir.{pid}-0.tmp");
+        fs::write(dir.0.join(&taken), b"").unwrap();
+        let temporary = format!("Salt Line.tir.{pid}-1.tmp");
+        replace_with(&path, |file| {
+            assert_eq!(dir.names(), [taken.clone(), temporary.clone()]);
+            file.write_all(b"saved\n")
+        })
+        .unwrap();
+        assert_eq!(temporary_target(&temporary), Some("Salt Line.tir"));
+    }
+
+    #[test]
+    fn a_file_set_aside_takes_a_write_s_temporary_name_with_the_first_free_number() {
+        let dir = TempDir::new();
+        let pid = std::process::id();
+        let file = dir.0.join("First Draft.tir");
+        fs::write(&file, b"draft\n").unwrap();
+        let taken = format!("First Draft.tir.{pid}-0.tmp");
+        fs::write(dir.0.join(&taken), b"theirs\n").unwrap();
+        let aside = set_aside(&file).unwrap();
+        let name = format!("First Draft.tir.{pid}-1.tmp");
+        assert_eq!(aside, dir.0.join(&name));
+        assert_eq!(temporary_target(&name), Some("First Draft.tir"));
+        assert_eq!(fs::read(&aside).unwrap(), b"draft\n");
+        assert_eq!(dir.names(), [taken, name]);
     }
 
     #[test]
@@ -570,8 +628,8 @@ mod tests {
     fn refuses_text_that_is_not_utf8() {
         let dir = TempDir::new();
         let path = dir.0.join("Salt Line.fountain");
-        // "Tomás" as Windows-1252 writes it.
-        fs::write(&path, b"INT. HARBOUR - NIGHT\n\nTom\xe1s waits.\n").unwrap();
+        let windows_1252 = b"INT. HARBOUR - NIGHT\n\nTom\xe1s waits.\n";
+        fs::write(&path, windows_1252).unwrap();
         assert_eq!(
             read_text(&path).unwrap_err().kind(),
             io::ErrorKind::InvalidData
@@ -584,5 +642,112 @@ mod tests {
                 .kind(),
             io::ErrorKind::NotFound
         );
+    }
+
+    #[test]
+    fn a_file_removed_after_the_check_is_refused_as_changed() {
+        let dir = TempDir::new();
+        let path = dir.0.join("draft.tir");
+        fs::write(&path, b"seen\n").unwrap();
+        let error = racing(
+            |path| fs::remove_file(path).unwrap(),
+            || replace_if(&path, b"saved\n", |held| held == b"seen\n", refused),
+        );
+        assert_eq!(error.unwrap_err().to_string(), "changed");
+        assert!(dir.names().is_empty());
+    }
+
+    #[test]
+    fn a_failed_check_before_publication_leaves_the_file_and_nothing_beside_it() {
+        let dir = TempDir::new();
+        let path = dir.0.join("draft.fountain");
+        fs::write(&path, b"old\n").unwrap();
+        let error = replace_checked(&path, b"new\n", || Err(io::Error::other("draft changed")));
+        assert_eq!(error.unwrap_err().to_string(), "draft changed");
+        assert_eq!(fs::read(&path).unwrap(), b"old\n");
+        assert_eq!(dir.names(), ["draft.fountain"]);
+    }
+
+    #[test]
+    fn a_fifo_or_folder_holds_nothing_and_a_fifo_is_never_waited_on() {
+        let dir = TempDir::new();
+        let fifo = dir.0.join("draft.tir");
+        let name = CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        // SAFETY: The pointer comes from a C string that stays live through the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        assert!(!held(&fifo, |_| true).unwrap());
+        let folder = dir.0.join("drafts");
+        fs::create_dir(&folder).unwrap();
+        assert!(!held(&folder, |_| true).unwrap());
+    }
+
+    #[test]
+    fn export_never_replaces_a_dangling_link() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Harbour.fountain");
+        std::os::unix::fs::symlink(dir.0.join("elsewhere"), &path).unwrap();
+        let error = create_new(&path, b"The tide is in.\n").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(fs::symlink_metadata(&path).unwrap().is_symlink());
+        assert_eq!(dir.names(), ["Harbour.fountain"]);
+    }
+
+    #[test]
+    fn without_rename_noreplace_export_publishes_by_hard_link_and_never_replaces() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Harbour.fountain");
+        let export = b"INT. HARBOUR OFFICE - NIGHT\n";
+        without_noreplace(|| {
+            create_new(&path, export).unwrap();
+            let error = create_new(&path, b"The tide is out.\n").unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        });
+        assert_eq!(fs::read(&path).unwrap(), export);
+        assert_eq!(fs::metadata(&path).unwrap().nlink(), 1);
+        assert_eq!(dir.names(), ["Harbour.fountain"]);
+    }
+
+    #[test]
+    fn a_move_never_replaces_an_empty_folder_or_a_link_on_any_volume() {
+        for lacks_noreplace in [false, true] {
+            let dir = TempDir::new();
+            let file = dir.0.join("First Draft.tir");
+            let folder = dir.0.join("Salt Line");
+            let empty = dir.0.join("empty");
+            let link = dir.0.join("link");
+            fs::write(&file, b"draft\n").unwrap();
+            fs::create_dir(&folder).unwrap();
+            fs::create_dir(&empty).unwrap();
+            std::os::unix::fs::symlink(dir.0.join("elsewhere"), &link).unwrap();
+            let moves = || {
+                for from in [&file, &folder] {
+                    for to in [&empty, &link] {
+                        let error = move_new(from, to).unwrap_err();
+                        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+                    }
+                }
+                move_new(&file, &dir.0.join("Polish.tir")).unwrap();
+                move_new(&folder, &dir.0.join("Tide Line")).unwrap();
+            };
+            if lacks_noreplace {
+                without_noreplace(moves);
+            } else {
+                moves();
+            }
+            assert_eq!(dir.names(), ["Polish.tir", "Tide Line", "empty", "link"]);
+            assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+            assert_eq!(fs::read_dir(&empty).unwrap().count(), 0);
+        }
+    }
+
+    #[test]
+    fn a_failed_folder_move_without_rename_noreplace_leaves_no_folder_behind() {
+        let dir = TempDir::new();
+        let folder = dir.0.join("Salt Line");
+        fs::create_dir(&folder).unwrap();
+        let into_itself = without_noreplace(|| move_new(&folder, &folder.join("Tide Line")));
+        assert_eq!(into_itself.unwrap_err().raw_os_error(), Some(libc::EINVAL));
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        assert_eq!(dir.names(), ["Salt Line"]);
     }
 }

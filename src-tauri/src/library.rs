@@ -12,10 +12,10 @@ use crate::files;
 use crate::git::{DraftDates, Git};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, Read};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::UNIX_EPOCH;
@@ -585,7 +585,7 @@ fn rename_project_with(
         // stops here, Rename can be retried from that row.
         let staged = stage_project(root, &dir, &move_dir)?;
         if let Err(error) = sync(root).and_then(|()| move_dir(&staged, &moved)) {
-            return Ok(incomplete_project_rename(name_of(&staged), error));
+            return Ok(incomplete_project_rename(files::shown_name(&staged), error));
         }
     }
     // Also sync when the requested folder is already in place: this may
@@ -629,19 +629,11 @@ fn stage_project(
     from: &Path,
     move_dir: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<PathBuf> {
-    let pid = std::process::id();
-    for n in 0..=u32::MAX {
-        let path = root.join(format!("Tir rename {pid}-{n}"));
-        match move_dir(from, &path) {
-            Ok(()) => return Ok(path),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "no free folder name for the interrupted rename",
-    ))
+    files::claim_first_free(
+        |tag| root.join(format!("Tir rename {tag}")),
+        |path| move_dir(from, path),
+    )
+    .map(|(path, ())| path)
 }
 
 /// Both spellings resolve to the source entry, not to separate entries
@@ -682,16 +674,7 @@ fn rename_destination(from: &Path, to: &Path) -> io::Result<bool> {
 }
 
 fn move_project_dir(from: &Path, to: &Path) -> io::Result<()> {
-    match files::rename_noreplace(from, to) {
-        Err(error) if files::rename_noreplace_unsupported(&error) => {
-            // On older filesystems, use an empty folder we claimed.
-            claim_dir(to)?;
-            fs::rename(from, to).inspect_err(|_| {
-                let _ = fs::remove_dir(to);
-            })
-        }
-        result => result.map_err(|error| taken(to, error)),
-    }
+    files::move_new(from, to).map_err(|error| taken(to, error))
 }
 
 /// Deletes the project `folder` and everything in it, as listed: `version`
@@ -798,7 +781,7 @@ pub fn delete_project(root: &Path, folder: &str, version: &str) -> io::Result<()
             Err(error) => Err(io::Error::other(format!(
                 "“{folder}” changed as Tir deleted it, and Tir could not put it back: it is in \
                  the library's hidden folder “{}” ({error}).",
-                name_of(&trash)
+                files::shown_name(&trash)
             ))),
         };
     }
@@ -819,11 +802,6 @@ struct Holdings {
     draft: bool,
 }
 
-/// What the project folder `dir` holds. Tir makes in a project only its
-/// project file and its `drafts` folder of drafts and Fountain copies, and
-/// the temporary file a write of one of those leaves if it stops part way
-/// (`written`); links, hidden names and folders within `drafts` are never
-/// Tir's.
 fn holdings(dir: &Path) -> io::Result<Holdings> {
     let visible = |name: &str, kinds: &[&str]| {
         !name.starts_with('.') && kinds.iter().any(|kind| name.ends_with(kind))
@@ -843,13 +821,19 @@ fn holdings(dir: &Path) -> io::Result<Holdings> {
                     let is_file = file.file_type()?.is_file();
                     match name.to_str().filter(|_| is_file) {
                         Some(name) if visible(name, &[DRAFT]) => draft = true,
-                        Some(name) if visible(written(name).unwrap_or(name), &[DRAFT, COPY]) => {}
+                        Some(name)
+                            if visible(
+                                files::temporary_target(name).unwrap_or(name),
+                                &[DRAFT, COPY],
+                            ) => {}
                         _ => strays.push(format!("{DRAFTS}/{}", name.to_string_lossy())),
                     }
                 }
                 true
             }
-            Some(name) => kind.is_file() && written(name).unwrap_or(name) == PROJECT,
+            Some(name) => {
+                kind.is_file() && files::temporary_target(name).unwrap_or(name) == PROJECT
+            }
             None => false,
         };
         if !ours {
@@ -873,15 +857,6 @@ fn naming(strays: &[String]) -> String {
         (_, 1) => format!("{} and 1 other entry", shown.join(", ")),
         (_, more) => format!("{} and {more} other entries", shown.join(", ")),
     }
-}
-
-/// The file whose write left `name`, if it is such a temporary file:
-/// `NAME.<pid>-<n>.tmp`, as `files` names one.
-fn written(name: &str) -> Option<&str> {
-    let (made, tag) = name.strip_suffix(".tmp")?.rsplit_once('.')?;
-    let (pid, n) = tag.split_once('-')?;
-    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-    (number(pid) && number(n)).then_some(made)
 }
 
 /// Adds the draft `draft`, holding `text`, with `copy` as its Fountain
@@ -948,7 +923,7 @@ pub fn changed(error: &io::Error) -> bool {
 /// do what `undone` says.
 fn draft_changed(file: &Path, undone: &str) -> io::Error {
     // The interface says what the writer can do about it (`saving.ts`).
-    let name = name_of(file);
+    let name = files::shown_name(file);
     io::Error::other(Changed(format!(
         "“{}” has changed on disk since Tir opened it, perhaps by a git pull, so Tir {undone}.",
         name.strip_suffix(DRAFT).unwrap_or(&name)
@@ -1016,7 +991,7 @@ pub fn write_draft(
 
 fn check_draft(file: &Path, was: Option<u64>) -> io::Result<()> {
     existing_draft(file).map_err(|error| match was {
-        Some(_) => taken_away(error, &name_of(file)),
+        Some(_) => taken_away(error, &files::shown_name(file)),
         None => error,
     })?;
     if let Some(was) = was
@@ -1033,7 +1008,7 @@ fn checked_copy_path(file: &Path) -> io::Result<PathBuf> {
         Ok(metadata) if !metadata.is_file() => {
             return Err(refused(format!(
                 "“{}” is not a Fountain copy Tir wrote.",
-                name_of(&copy_file)
+                files::shown_name(&copy_file)
             )));
         }
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -1043,11 +1018,7 @@ fn checked_copy_path(file: &Path) -> io::Result<PathBuf> {
 }
 
 fn copy_matches(path: &Path, bytes: &[u8]) -> io::Result<bool> {
-    let mut file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    let mut file = match files::open_to_check(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error),
@@ -1056,7 +1027,7 @@ fn copy_matches(path: &Path, bytes: &[u8]) -> io::Result<bool> {
     if !metadata.is_file() {
         return Err(refused(format!(
             "“{}” is not a Fountain copy Tir wrote.",
-            name_of(path)
+            files::shown_name(path)
         )));
     }
     if metadata.len() != bytes.len() as u64 {
@@ -1197,7 +1168,7 @@ fn draft_rename_result(file: &str, previous: &Path, warning: Option<String>) -> 
         [previous.to_path_buf(), copy_of(previous)]
             .into_iter()
             .filter(|path| path.exists())
-            .map(|path| name_of(&path))
+            .map(|path| files::shown_name(&path))
             .collect()
     } else {
         Vec::new()
@@ -1268,7 +1239,7 @@ fn publish_draft_rename(
         if !remove_unchanged(from, |held| held == copied)? {
             return Err(io::Error::other(format!(
                 "“{}” changed on disk during the rename, so Tir kept it",
-                name_of(from)
+                files::shown_name(from)
             )));
         }
         if claimed_copy {
@@ -1354,55 +1325,23 @@ pub fn delete_draft(
 /// says, kept under the temporary name.
 fn remove_unchanged(file: &Path, check: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
     files::race(file);
-    let aside = match set_aside(file) {
+    let aside = match files::set_aside(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
         aside => aside?,
     };
-    if files::held(&aside, &check).unwrap_or(false) {
+    if files::known_held(&aside, &check) {
         let _ = fs::remove_file(&aside);
         return Ok(true);
     }
-    move_noreplace(&aside, file).map_err(|error| {
+    files::move_new(&aside, file).map_err(|error| {
         io::Error::other(format!(
             "“{}” changed on disk as Tir removed it, and Tir could not put it back: it is kept \
              as “{}” ({error})",
-            name_of(file),
-            name_of(&aside)
+            files::shown_name(file),
+            files::shown_name(&aside)
         ))
     })?;
     Ok(false)
-}
-
-/// Moves `file` to the first free `NAME.<pid>-<n>.tmp` beside it, the name
-/// a write's temporary file has (`written`).
-fn set_aside(file: &Path) -> io::Result<PathBuf> {
-    let pid = std::process::id();
-    for n in 0..=u32::MAX {
-        let aside = file.with_file_name(format!("{}.{pid}-{n}.tmp", name_of(file)));
-        match move_noreplace(file, &aside) {
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            result => return result.map(|()| aside),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "no free temporary file name",
-    ))
-}
-
-/// Renames `from` to `to`, never over anything there. Where the volume
-/// cannot refuse that in the rename itself, `to` is checked just before.
-fn move_noreplace(from: &Path, to: &Path) -> io::Result<()> {
-    match files::rename_noreplace(from, to) {
-        Err(error) if files::rename_noreplace_unsupported(&error) => {
-            match fs::symlink_metadata(to) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
-                Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
-                Err(error) => Err(error),
-            }
-        }
-        result => result,
-    }
 }
 
 /// The writer's dictionary's text: nothing before the first word is added.
@@ -1864,7 +1803,7 @@ fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> io::Result<()> {
     let parent = file.parent().unwrap_or(root);
     match fs::symlink_metadata(&aside) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            move_noreplace(&file, &aside)?;
+            files::move_new(&file, &aside)?;
             files::sync_dir(parent)?;
         }
         Err(error) => return Err(error),
@@ -1873,7 +1812,7 @@ fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> io::Result<()> {
     if !files::held(&aside, |bytes| bytes == was)? {
         // An external process replaced the original just before the move.
         // Never delete it, even if we cannot restore its old name.
-        move_noreplace(&aside, &file)?;
+        files::move_new(&aside, &file)?;
         files::sync_dir(parent)?;
         return Err(changed_on_disk(path));
     }
@@ -1929,7 +1868,7 @@ fn existing_draft(file: &Path) -> io::Result<&Path> {
     match fs::symlink_metadata(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Err(io::Error::new(
             io::ErrorKind::NotFound,
-            format!("The draft file “{}” is missing.", name_of(file)),
+            format!("The draft file “{}” is missing.", files::shown_name(file)),
         )),
         _ => regular_file(file),
     }
@@ -1981,7 +1920,7 @@ fn real_dir(dir: PathBuf) -> io::Result<PathBuf> {
     } else {
         Err(refused(format!(
             "“{}” is not a folder in the library.",
-            name_of(&dir)
+            files::shown_name(&dir)
         )))
     }
 }
@@ -1994,7 +1933,7 @@ fn regular_file(file: &Path) -> io::Result<&Path> {
     } else {
         Err(refused(format!(
             "“{}” is not a file in the library.",
-            name_of(file)
+            files::shown_name(file)
         )))
     }
 }
@@ -2018,7 +1957,7 @@ fn unchanged(dir: &Path, was: &str) -> io::Result<()> {
 fn project_changed(dir: &Path) -> io::Error {
     io::Error::other(format!(
         "“{}” changed since Tir last read it.",
-        name_of(dir)
+        files::shown_name(dir)
     ))
 }
 
@@ -2066,11 +2005,6 @@ pub fn make_library(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Makes the folder `dir`, refusing when anything has its name.
-fn claim_dir(dir: &Path) -> io::Result<()> {
-    fs::create_dir(dir).map_err(|error| taken(dir, error))
-}
-
 /// Makes the empty file `file` for a draft and returns its Fountain copy's
 /// path, refusing when either name is taken.
 fn claim_draft(file: &Path) -> io::Result<PathBuf> {
@@ -2083,11 +2017,7 @@ fn claim_draft(file: &Path) -> io::Result<PathBuf> {
 }
 
 fn claim_file(file: &Path) -> io::Result<()> {
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(file)
+    files::create_private(file)
         .map(drop)
         .map_err(|error| taken(file, error))
 }
@@ -2101,38 +2031,21 @@ fn publish_copy(source: &mut fs::File, path: &Path) -> io::Result<()> {
     })
 }
 
-/// A new, empty, hidden folder in `root`, `.<operation>.<pid>-<n>.tmp`
-/// with the first `n` free.
 fn claim_hidden_dir(root: &Path, operation: &str) -> io::Result<PathBuf> {
-    let pid = std::process::id();
-    for n in 0..=u32::MAX {
-        let dir = root.join(format!(".{operation}.{pid}-{n}.tmp"));
-        match fs::create_dir(&dir) {
-            Ok(()) => return Ok(dir),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "no free temporary folder name",
-    ))
+    files::claim_first_free(
+        |tag| root.join(format!(".{operation}.{tag}.tmp")),
+        |dir| fs::create_dir(dir),
+    )
+    .map(|(dir, ())| dir)
 }
 
 /// The Fountain copy beside the draft `file`.
 fn copy_of(file: &Path) -> PathBuf {
-    let name = name_of(file);
+    let name = files::shown_name(file);
     file.with_file_name(format!(
         "{}{COPY}",
         name.strip_suffix(DRAFT).unwrap_or(&name)
     ))
-}
-
-fn name_of(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
 }
 
 fn refused(message: String) -> io::Error {
@@ -2145,7 +2058,7 @@ fn taken(path: &Path, error: io::Error) -> io::Error {
     }
     io::Error::new(
         io::ErrorKind::AlreadyExists,
-        format!("“{}” is already in the library.", name_of(path)),
+        format!("“{}” is already in the library.", files::shown_name(path)),
     )
 }
 
@@ -2418,7 +2331,8 @@ pub mod commands {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TempDir, racing};
+    use crate::test_support::{TempDir, racing, without_noreplace};
+    use std::fs::OpenOptions;
     use std::os::unix::fs::symlink;
 
     // The texts are the interface's to make and this side's only to write,
@@ -4886,6 +4800,58 @@ mod tests {
         delete(&trial.root, "Tide Line").unwrap();
         delete(&trial.root, "Salt Line").unwrap();
         assert_eq!(trial.names(""), ["Linked"]);
+        trial.assert_outside_untouched();
+    }
+
+    #[test]
+    fn a_hidden_folder_is_named_for_its_operation_this_process_and_the_first_free_number() {
+        let dir = TempDir::new();
+        let pid = std::process::id();
+        let claimed = [
+            claim_hidden_dir(&dir.0, "creating").unwrap(),
+            claim_hidden_dir(&dir.0, "creating").unwrap(),
+            claim_hidden_dir(&dir.0, "deleting").unwrap(),
+        ];
+        let names = [
+            format!(".creating.{pid}-0.tmp"),
+            format!(".creating.{pid}-1.tmp"),
+            format!(".deleting.{pid}-0.tmp"),
+        ];
+        assert_eq!(claimed, names.clone().map(|name| dir.0.join(name)));
+        assert_eq!(dir.names(), names);
+    }
+
+    #[test]
+    fn a_project_staged_for_a_case_only_rename_takes_the_first_free_tir_rename_name() {
+        let dir = TempDir::new();
+        let pid = std::process::id();
+        let project = dir.0.join("Salt Line");
+        fs::create_dir(&project).unwrap();
+        let taken = format!("Tir rename {pid}-0");
+        fs::create_dir(dir.0.join(&taken)).unwrap();
+        let staged = stage_project(&dir.0, &project, move_project_dir).unwrap();
+        let name = format!("Tir rename {pid}-1");
+        assert_eq!(staged, dir.0.join(&name));
+        assert_eq!(dir.names(), [taken, name]);
+    }
+
+    #[test]
+    fn without_rename_noreplace_projects_still_move_only_to_free_names() {
+        let trial = Trial::new();
+        without_noreplace(|| {
+            create_tide_line(&trial.root);
+            let error =
+                rename_project(&trial.root, "Salt Line", "Tide Line", SALT, LOW).unwrap_err();
+            assert_eq!(error.to_string(), "“Tide Line” is already in the library.");
+            assert!(
+                rename_project(&trial.root, "Salt Line", "Low Tide", SALT, LOW)
+                    .unwrap()
+                    .renamed
+            );
+        });
+        assert_eq!(trial.names(""), ["Low Tide", "Tide Line"]);
+        assert_eq!(trial.read("Low Tide/project.json"), LOW);
+        assert_eq!(trial.read("Tide Line/project.json"), TIDE);
         trial.assert_outside_untouched();
     }
 }

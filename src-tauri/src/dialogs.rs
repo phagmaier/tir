@@ -158,7 +158,7 @@ fn export(window: &WebviewWindow, to: Export, name: String, bytes: &[u8]) -> Res
 }
 
 fn read_script(path: &Path) -> Result<Opened, String> {
-    let name = file_name(path);
+    let name = files::shown_name(path);
     let fdx = has_extension(path, FDX);
     if !fdx && !has_extension(path, FOUNTAIN) {
         return Err(format!("“{name}” is not a .fountain or .fdx file."));
@@ -208,7 +208,7 @@ fn write_new(mut path: PathBuf, extension: &str, bytes: &[u8]) -> Result<(), Str
         return Err(format!("Choose a name that ends in .{extension}."));
     }
     files::create_new(&path, bytes).map_err(|error| {
-        let name = file_name(&path);
+        let name = files::shown_name(&path);
         if error.kind() == io::ErrorKind::AlreadyExists {
             format!("“{name}” already exists. Choose a new file name; Tir won't replace it.")
         } else {
@@ -326,13 +326,6 @@ fn cannot_start(app: &AppHandle, what: &str, error: &io::Error) {
 fn has_extension(path: &Path, extension: &str) -> bool {
     path.extension()
         .is_some_and(|found| found.eq_ignore_ascii_case(extension))
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
 }
 
 #[cfg(test)]

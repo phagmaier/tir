@@ -42,7 +42,7 @@ Settings and library locks exclude another Tir, not other programs. Rust checks 
 
 ## Writing files
 
-Create an exclusive temporary file beside the destination, sync it, publish, then sync the directory. Do not reuse another process's temporary paths. Export uses no-replace rename or hard link and refuses without either. A directory sync error after publication can leave a complete file; retry must not overwrite it.
+Create an exclusive temporary file beside the destination, sync it, publish, then sync the directory. Do not reuse another process's temporary paths. Export uses no-replace rename or hard link and refuses without either. A directory sync error after publication can leave a complete file; retry must not overwrite it. Where the volume supports `RENAME_EXCHANGE`, a checked replace never discards another program's file: one put in its place after the check is swapped back or, failing that, kept under the temporary name its error gives. Elsewhere, one put there between the check and the rename is replaced unseen.
 
 ## File access
 

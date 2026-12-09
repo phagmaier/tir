@@ -21,7 +21,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
 - `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow while the view lives: only checks still in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Under `node --expose-gc`, the first link was collected and the heap was the same after 1,000 and 100,000 settled checks.
 - `dialogs.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
-- `files.rs` `publish_if`'s `held(&temporary, ..).unwrap_or(false)` is intended: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried. `backup_open.rs` `Staged::install`'s is best-effort cleanup after the library is installed, like the `let _ = fs::remove_file` beside it; a read error leaves only the staging folder. T031 and T043 should make each read as intended.
+- `files.rs` `publish_if`'s `known_held(&displaced, ..)` is intended: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried. `backup_open.rs` `Staged::install`'s `held(..).unwrap_or(false)` is best-effort cleanup after the library is installed, like the `let _ = fs::remove_file` beside it; a read error leaves only the staging folder. T043 should make it read as intended, for example with `files::known_held`.
 - `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue first (`read.ts` `classify`), never as a title page, so `cueRead` always holds the cue and `elementLines(..)[0]` always exists. The random-script tests check that every element's shape survives.
 - `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders, on purpose: no contiguous range of stored text could be replaced. Two `find.test.ts` cases under "canonical equivalents" pin it.
 - `combine.ts` `numbered` names the combined copy's project, and project names need not be unique (`projects.ts` `repeated`). Its folder comes from `projectFolder` → `uniqueName`, which compares by `nameKey`, so no on-disk name collides by case.
@@ -158,7 +158,7 @@ Low-risk consolidation that later chunks build on.
   - Seeded:
     - the flags `Stamp::of(check_ctime)`, `Tree::read(checkout)` and `unused(allow_ignore)` should be named enums, and `Cleanup::remove` infers checkout mode implicitly;
     - the `Staged.ours: bool` ownership flag is read in `Drop`;
-    - two private-folder creators exist, `private_folder` and `Cleanup::new` with `mkdtemp`;
+    - two private-folder creators exist, `private_folder` and `Cleanup::new` with `mkdtemp`. `private_folder` numbers folders from a process-wide counter; `files::claim_first_free` (T031) takes the first free number instead, which keeps the name format but changes which number a folder gets;
     - `Staged::install` duplicates the removal steps of `sweep`;
     - `Footprint::contains` should be a `GitObjects` type.
   - Done when: the names that `staging_name` and `sweep` recognise are unchanged and pinned by tests, and the Drop paths behave the same. `cargo-test backup_open:: backup::`, `clippy`.
