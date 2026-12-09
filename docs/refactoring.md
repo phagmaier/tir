@@ -17,7 +17,7 @@ The commands, arguments, results and error types between the webview and Rust ma
 
 1. Read the task, this file and the architecture section for its files. The seeded findings come from a read-only survey at `c4725d3`. Line numbers drift, so find code by symbol. Verify each finding before acting on it. Drop one that is wrong or not worth the churn, and say so in the commit.
 2. Read every file in the task's scope for the smells below, and fix those within scope. Findings are a starting point, not the limit.
-3. Before moving behaviour that no test covers, add a behaviour test against the current code, using the tdd skill. It must pass before the refactor and after it.
+3. Before moving behaviour that no test covers, add a behaviour test against the current code, using the tdd skill. It must pass before the refactor and after it. Because it passes from the start, break the behaviour once in a copy of the file and see the test fail; do the same for each test a comment becomes.
 4. Change in small steps, with a clean cutover. Leave every file the task is about fully converted, comments included (see [Comments](#comments)).
 5. Run the task's checks, plus the performance and native checks below when they apply.
 6. Record what you leave behind. Improvements outside the task become new tasks in the matching milestone, using the next unused ID. Suspected bugs become tasks in the bug milestone, with evidence; never fix them in a refactor commit.
@@ -59,6 +59,7 @@ Commands run from the repository root. The task lists the files or modules to ch
 | `clippy` | `nix develop --command cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings`, then `cargo fmt --check` with the same manifest |
 
 - Every task runs `tsc` and `biome` on its paths for TypeScript changes, and `clippy` for Rust changes. Moving Rust code changes visibility and dead-code lints. When a Rust move must keep test names, save `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- --list 2>/dev/null | grep ': test$' | sort` before the change and `diff` it with the same list after.
+- Split a file in two steps. Convert its comments in the one file first, then move it mechanically: map each item to a line range, assert the ranges cover every non-blank line once, write the new files from those slices, and let `cargo fmt` and clippy find imports and visibility. Give the reviewer the conversion diff and a diff from each slice to its new file.
 - For changes to the hot paths (`src/core/layout.ts`, `src/core/paginate.ts`, `src/ui/projection.ts`, `src/ui/editor.ts`), run `mise run pagination-timing` before and after for core code. For editor code, use paired [typing probes](architecture.md#measuring-the-editor). A regression beyond noise blocks the change.
 - For changes to DOM, focus, popups, dialogs or the IPC surface, compare an [isolated WebKitGTK trial](architecture.md#isolated-native-trial) before and after on the affected panels, using the [desktop UI checks](architecture.md#desktop-ui-checks). Browser preview shows composition only.
 - Milestone reviews run `mise run check`.
