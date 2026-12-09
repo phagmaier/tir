@@ -100,6 +100,10 @@ describe("Final Draft import", () => {
     });
   });
 
+  it("reads a file that starts with a UTF-8 byte order mark, as the import passes it on", () => {
+    expect(readFdx(`\uFEFF${finalDraft}`)).toEqual(readFdx(finalDraft));
+  });
+
   it("recovers external title fields without overriding labels or reading the byline as an author", () => {
     const source = script(
       "",

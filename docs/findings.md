@@ -116,7 +116,7 @@ Portable names avoid Windows reserved device names and trailing dots/spaces. The
 
 On disposable VFAT (Linux 7.3.6), case-only `rename` returned success without changing stored spelling. A two-hop rename changes spelling, but a crash between hops must leave a valid manifest and reachable draft. Git on VFAT kept the old index spelling with `core.ignorecase=true`; setting it false alone staged both paths. Stage the stored spelling and remove the stale index entry without touching the worktree. `RENAME_NOREPLACE` can publish on VFAT, where hard links cannot. Btrfs supported `RENAME_EXCHANGE`; on a filesystem without it, a check followed by rename is not atomic against external changes. These were interruption/failure probes, not power-loss tests.
 
-Git 2.56 does not signal absence consistently. `merge-base --is-ancestor` exits 1 only for a commit that is not an ancestor, and 128 for an unknown commit or an unborn `HEAD`; `rev-parse -q --verify NAME^{commit}` exits 1 for either. `log -g` prints nothing and exits 0 for a missing, empty, unreadable or malformed reflog.
+Git 2.56 does not signal absence consistently. `merge-base --is-ancestor` exits 1 only for a commit that is not an ancestor, and 128 for an unknown commit or an unborn `HEAD`; `rev-parse -q --verify NAME^{commit}` exits 1 for either, and also for a ref naming an object the repository lacks. Without `^{commit}`, that ref verifies, which is how Tir tells a damaged ref from an absent one; a loose ref file Git cannot parse still reads as absent. `log -g` prints nothing and exits 0 for a missing, empty, unreadable or malformed reflog.
 
 ## GitHub
 

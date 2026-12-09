@@ -20,6 +20,11 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `backup.rs` `Worker::sync` returns `Pushed::Done` when a library switch skips the push, and `heard` then sets `State::BackedUp`, but the skipped commits stay counted in `waiting`, so the page shows **Backup pending**, never **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
 - `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow while the view lives: only checks still in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Under `node --expose-gc`, the first link was collected and the heap was the same after 1,000 and 100,000 settled checks.
+- `dialogs.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
+- `files.rs` `publish_if`'s `held(&temporary, ..).unwrap_or(false)` is intended: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried. `backup_open.rs` `Staged::install`'s is best-effort cleanup after the library is installed, like the `let _ = fs::remove_file` beside it; a read error leaves only the staging folder. T031 and T043 should make each read as intended.
+- `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue first (`read.ts` `classify`), never as a title page, so `cueRead` always holds the cue and `elementLines(..)[0]` always exists. The random-script tests check that every element's shape survives.
+- `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders, on purpose: no contiguous range of stored text could be replaced. Two `find.test.ts` cases under "canonical equivalents" pin it.
+- `combine.ts` `numbered` names the combined copy's project, and project names need not be unique (`projects.ts` `repeated`). Its folder comes from `projectFolder` → `uniqueName`, which compares by `nameKey`, so no on-disk name collides by case.
 
 ## M5 — Confirm suspected bugs
 
@@ -38,6 +43,15 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 - [ ] T029 — Settings write failures
   - Blocked: needs the writer's decision. `settings-file.ts` `settingsSaver` logs a failed settings write and drops it, and `backupOpener` then proceeds after `settingsWritten()`. Should a failed write be reported, and should it stop opening a backup? This changes data handling, so the writer must decide.
+
+- [ ] T066 — Shift+Enter and Shift+Tab over a suggestion menu
+  - Blocked: needs the writer's decision. With the spelling menu open, `spelling.ts` `handleKeyDown` takes only unshifted Enter and Tab, as `autocomplete.ts` does for its popup, and Shift with the arrows extends the selection (`editor.ts` `crossPageGap`). Shift+Tab does nothing and leaves the menu open, since `commands.ts` binds it to a no-op. Shift+Enter is bound nowhere, and prosemirror-view 1.44 cancels every Enter keydown outside iOS and Android (`captureKeyDown`), so it too does nothing and leaves the menu open. That is read from the code, not checked in WebKitGTK. The brief and the shortcut sheet name only Enter and Tab. Should Shift+Enter and Shift+Tab accept the highlighted suggestion in both menus, close the menu, or keep doing nothing?
+
+- [ ] T067 — A folder put in the library's place can still get a repository
+  - `backup::tests::records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` fails at its `!root.join(".git").exists()` assertion in 2 of 30 runs at `c8d0de0`, and about as often with T028's change. Suspect: `Worker::record` checks `library::still_held`, then `prepare` runs `git init` by path, so a swap between the two makes a repository in the new folder. Reproduce it reliably, then decide whether the code or the test's guarantee is wrong.
+
+- [ ] T068 — ProseMirror may take WebKitGTK on a touchscreen for iOS
+  - prosemirror-view 1.44 sets `ios` when `navigator.vendor` contains "Apple Computer" and `navigator.maxTouchPoints > 2`, and `mac` whenever `ios` is set. WebKitGTK reports that vendor. If it also reports more than two touch points, Enter waits for a DOM change or a 200 ms fallback instead of being handled on keydown, and unbound Ctrl keys take ProseMirror's Mac meanings, such as Ctrl+H as Backspace. Check `navigator.maxTouchPoints` in WebKitGTK with a real or simulated touchscreen first.
 
 - [ ] M5-review — Review M5
   - Range: `c4725d3`..HEAD

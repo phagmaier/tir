@@ -886,19 +886,26 @@ impl Git {
         if !object_name(id)
             || !git_dir(root)?
             || self.head(root)?.is_none()
-            || self.commit_id(root, id)?.is_none()
+            || self.verified(root, &format!("{id}^{{commit}}"))?.is_none()
         {
             return Ok(false);
         }
         self.is_ancestor(root, id, "HEAD")
     }
 
-    /// The commit `name` names, if it names one.
     fn commit_id(&self, root: &Path, name: &str) -> Result<Option<String>, Error> {
-        match self.text(
-            root,
-            &["rev-parse", "-q", "--verify", &format!("{name}^{{commit}}")],
-        ) {
+        let commit = self.verified(root, &format!("{name}^{{commit}}"))?;
+        if commit.is_none() && self.verified(root, name)?.is_some() {
+            return Err(Error::Failed {
+                code: None,
+                message: format!("bad object {name}"),
+            });
+        }
+        Ok(commit)
+    }
+
+    fn verified(&self, root: &Path, name: &str) -> Result<Option<String>, Error> {
+        match self.text(root, &["rev-parse", "-q", "--verify", name]) {
             Ok(id) => Ok(Some(id)),
             Err(Error::Failed { code: Some(1), .. }) => Ok(None),
             Err(error) => Err(error),
@@ -3185,6 +3192,23 @@ pub mod tests {
         let tree = elsewhere(&dir, &root, &["write-tree"]);
         let made = elsewhere(&dir, &root, &["commit-tree", &tree, "-m", "Elsewhere"]);
         assert_eq!(git.holds(&root, &made), Ok(false));
+    }
+
+    #[test]
+    fn a_ref_naming_a_missing_commit_is_damaged_not_absent() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        fs::remove_file(root.join(".git/objects").join(&head[..2]).join(&head[2..])).unwrap();
+        assert!(git.head(&root).is_err());
+        assert!(git.heard(&root, BRANCH).is_err());
+        assert!(git.standing(&root, BRANCH).is_err());
+        assert!(git.push(&root, BRANCH, NETWORK).is_err());
+        assert!(git.coverage(&root, BRANCH, "Salt Line/").is_err());
+        assert!(git.holds(&root, &head).is_err());
     }
 
     #[test]
