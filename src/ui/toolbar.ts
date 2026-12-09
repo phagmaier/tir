@@ -254,7 +254,7 @@ class FoldMenu {
     else if (event.key === "ArrowUp") next = at - 1;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = rows.length - 1;
-    else if (event.key === "Tab") this.close(false);
+    else if (event.code === "Tab") this.close(false);
     if (next === undefined) return;
     event.preventDefault();
     rows[(next + rows.length) % rows.length]?.focus();

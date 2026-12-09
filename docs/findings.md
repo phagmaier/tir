@@ -105,7 +105,7 @@ Native WebKitGTK 2.54 observations; Chromium alone misses these cases:
 - Native middle paste fires `paste` with regular clipboard text; the subsequent cancelable `beforeinput` carries PRIMARY. Native drag can change selection and modifier state before drop; capture source and intent at drag start. Check dead keys and composition in the native window.
 - With the primary button held over editable text, WebKitGTK can deliver wheel events without scrolling the document. A wheel listener scoped to the selection gesture avoids that stall without adding a broad wheel listener to the mounted editor.
 - WebKitGTK exposes an external popup's selected option through the editable root's `aria-controls` and `aria-activedescendant` once the option exists. A live region alone did not announce inline spelling in Orca 51.1; retain the ATK notification with the finding in the accessibility tree. See [desktop checks](architecture.md#desktop-ui-checks).
-- WebKitGTK reports Shift+Tab with `key` "Unidentified" (`code` "Tab", `keyCode` 9); Shift+Enter keeps `key` "Enter". Match editor keys by prosemirror-keymap's names (`keydownHandler`), which fall back to `keyCode`, not by `event.key`. `editor-harness.ts` reports Shift+Tab the same way.
+- WebKitGTK reports Shift+Tab with `key` "Unidentified" (`code` "Tab", `keyCode` 9); Shift+Enter keeps `key` "Enter". Match editor keys by prosemirror-keymap's names (`keydownHandler`), which fall back to `keyCode`, not by `event.key`; outside the editor, as in the toolbar's fold menus, match Tab by `code`. `editor-harness.ts` reports Shift+Tab the same way.
 
 ### Typing baseline
 
