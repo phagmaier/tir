@@ -33,8 +33,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
 - [ ] T072 — The dictionary refresh's message would read "Error: …" for a thrown error
-  - Files: `src/ui/main.ts` (`refreshDictionary().catch`), `spelling.ts` (`Writers.update`); also `backup-panel.ts` `check` and the `sync.ts` reasons
-  - Suspected: the message is `String(error)`, not `messages.ts` `errorMessage`. A command's rejection, Tauri's string, reads the same either way, but `Writers.update` also runs `changed()` in the page, and an `Error` thrown there would reach the writer as "Error: …". Make it throw in a test first. `backup-panel.ts` `check` (connect) and `sync.ts` (`bringIn`, `describe`, `combine`) use `String(error)` too, but each wraps only `invoke`, whose rejections are strings, so they show nothing wrong today; switch them to `errorMessage` with the fix so the interface has one convention.
+  - Files: `src/ui/main.ts` (`refreshDictionary().catch`), `spelling.ts` (`DictionaryWords.update`); also `backup-panel.ts` `check` and the `sync.ts` reasons
+  - Suspected: the message is `String(error)`, not `messages.ts` `errorMessage`. A command's rejection, Tauri's string, reads the same either way, but `DictionaryWords.update` also runs its `changed` callback (`live?.redraw()`) in the page, and an `Error` thrown there would reach the writer as "Error: …". `main.ts` has no tests, so reproduce through `spellCheck`'s `refreshDictionary` rejection if possible; if it cannot be reproduced, record it under "Checked, don't redo". `backup-panel.ts` `check` (connect) and `sync.ts` (`bringIn`, `describe`, `combine`) use `String(error)` too, but each wraps only `invoke`, whose rejections are strings, so they show nothing wrong today; switch them to `errorMessage` with any fix so the interface has one convention.
 
 ## M6 — Shared foundations
 
