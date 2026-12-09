@@ -1069,7 +1069,7 @@ pub fn rename_draft(
     to: &str,
     was: &str,
     project: &str,
-    checkpoint: Option<DraftCheckpoint>,
+    checkpoint: DraftCheckpoint,
 ) -> io::Result<DraftRename> {
     rename_draft_with(
         root,
@@ -1091,7 +1091,7 @@ fn rename_draft_with(
     to: &str,
     was: &str,
     project: &str,
-    checkpoint: Option<DraftCheckpoint>,
+    checkpoint: DraftCheckpoint,
     sync: impl Fn(&Path) -> io::Result<()>,
 ) -> io::Result<DraftRename> {
     let dir = project_dir(root, folder)?;
@@ -1116,8 +1116,6 @@ fn rename_draft_with(
         ));
     }
 
-    let checkpoint =
-        checkpoint.ok_or_else(|| refused("The rename needs an intermediate draft.".into()))?;
     let staged = drafts.join(draft_entry(&checkpoint.file)?);
     // The first publication leaves the draft openable independently of
     // either spelling, including if syncing or deleting the old files fails.
@@ -2221,20 +2219,24 @@ pub mod commands {
         })
     }
 
-    /// The draft's text; with `shown`, the text the page shows and edits,
-    /// which saves may then replace.
     #[tauri::command(async)]
     pub fn read_draft(
         library: State<'_, Library>,
         folder: String,
         draft: String,
-        shown: bool,
+    ) -> Result<String, String> {
+        run(&library, |root| super::read_draft(root, &folder, &draft))
+    }
+
+    #[tauri::command(async)]
+    pub fn open_draft(
+        library: State<'_, Library>,
+        folder: String,
+        draft: String,
     ) -> Result<String, String> {
         run(&library, |root| {
             let text = super::read_draft(root, &folder, &draft)?;
-            if shown {
-                library.saw(&folder, &draft, &text);
-            }
+            library.saw(&folder, &draft, &text);
             Ok(text)
         })
     }
@@ -2247,30 +2249,49 @@ pub mod commands {
         changed: bool,
     }
 
-    /// Without `text`, reconciles only the copy of the draft the page opened.
+    fn attempt_save(
+        library: &Library,
+        backup: &Backup,
+        command: impl FnOnce(&Path) -> io::Result<bool>,
+    ) -> Result<(), SaveFailed> {
+        let result = attempt(library, command);
+        let wrote_or_may_have =
+            !matches!(result, Ok(false)) && !result.as_ref().is_err_and(super::changed);
+        if wrote_or_may_have {
+            backup.changed();
+        }
+        result.map(drop).map_err(|error| SaveFailed {
+            message: error.to_string(),
+            changed: super::changed(&error),
+        })
+    }
+
     #[tauri::command(async)]
     pub fn write_draft(
         library: State<'_, Library>,
         backup: State<'_, Backup>,
         folder: String,
         draft: String,
-        text: Option<String>,
+        text: String,
         copy: String,
     ) -> Result<(), SaveFailed> {
-        let result = attempt(&library, |root| match text {
-            Some(text) => library
+        attempt_save(&library, &backup, |root| {
+            library
                 .save(root, &folder, &draft, &text, &copy)
-                .map(|()| true),
-            None => library.reconcile_copy(root, &folder, &draft, &copy),
-        });
-        // A refused save wrote nothing: it must not put backup off again,
-        // as each retry would.
-        if !matches!(result, Ok(false)) && !result.as_ref().is_err_and(super::changed) {
-            backup.changed();
-        }
-        result.map(drop).map_err(|error| SaveFailed {
-            message: error.to_string(),
-            changed: super::changed(&error),
+                .map(|()| true)
+        })
+    }
+
+    #[tauri::command(async)]
+    pub fn reconcile_copy(
+        library: State<'_, Library>,
+        backup: State<'_, Backup>,
+        folder: String,
+        draft: String,
+        copy: String,
+    ) -> Result<(), SaveFailed> {
+        attempt_save(&library, &backup, |root| {
+            library.reconcile_copy(root, &folder, &draft, &copy)
         })
     }
 
@@ -2289,7 +2310,7 @@ pub mod commands {
     ) -> Result<super::DraftRename, String> {
         change(&library, &backup, |root| {
             let renamed =
-                super::rename_draft(root, &folder, &draft, &to, &was, &project, Some(checkpoint))?;
+                super::rename_draft(root, &folder, &draft, &to, &was, &project, checkpoint)?;
             library.moved(&folder, &draft, &renamed.file);
             Ok(renamed)
         })
@@ -3084,7 +3105,7 @@ mod tests {
             "Notes.tir",
             CASE_PROJECT,
             CASE_FINAL,
-            Some(case_checkpoint()),
+            case_checkpoint(),
         )
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
@@ -3099,7 +3120,7 @@ mod tests {
             "first draft.tir",
             CASE_PROJECT,
             CASE_FINAL,
-            Some(case_checkpoint()),
+            case_checkpoint(),
         )
         .unwrap();
         assert_eq!(renamed.file, "first draft.tir");
@@ -3230,7 +3251,7 @@ mod tests {
             "first draft.tir",
             CASE_PROJECT,
             CASE_FINAL,
-            Some(case_checkpoint()),
+            case_checkpoint(),
             |path| {
                 let listing = list(&trial.root)?;
                 let project = &listing.projects[0];
@@ -3275,7 +3296,7 @@ mod tests {
             "first draft.tir",
             CASE_STAGE,
             CASE_FINAL,
-            None,
+            case_checkpoint(),
         )
         .unwrap();
         let listing = list(&trial.root).unwrap();
@@ -3740,7 +3761,7 @@ mod tests {
             "Polish.tir",
             TIDE,
             LOW,
-            None,
+            case_checkpoint(),
         )
         .unwrap();
         assert_eq!(
@@ -3767,7 +3788,7 @@ mod tests {
             "Polish.tir",
             LOW,
             TIDE,
-            None,
+            case_checkpoint(),
         )
         .unwrap();
         assert_eq!(trial.read("Salt Line/project.json"), TIDE);
@@ -3793,7 +3814,7 @@ mod tests {
                 "Polish.tir",
                 SALT,
                 TIDE,
-                None,
+                case_checkpoint(),
             )
         };
         assert_eq!(rename().unwrap_err().kind(), io::ErrorKind::InvalidInput);
@@ -4135,7 +4156,7 @@ mod tests {
                 "Polish.tir",
                 SALT,
                 TIDE,
-                None,
+                case_checkpoint(),
             )
         })
         .unwrap();
@@ -4459,7 +4480,7 @@ mod tests {
                 draft,
                 TIDE,
                 LOW,
-                None,
+                case_checkpoint(),
             )
             .unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{draft}");
@@ -4494,7 +4515,7 @@ mod tests {
                 &long,
                 SALT,
                 TIDE,
-                None,
+                case_checkpoint(),
             )
             .is_err()
         );
@@ -4516,7 +4537,7 @@ mod tests {
                 &to,
                 SALT,
                 TIDE,
-                None
+                case_checkpoint()
             )
             .is_err()
         );
@@ -4558,7 +4579,7 @@ mod tests {
                 "Polish.tir",
                 SALT,
                 LOW,
-                None,
+                case_checkpoint(),
             )
             .map(drop),
             delete_draft(&trial.root, "Salt Line", "Rewrite.tir", None, SALT, LOW).map(drop),
@@ -4682,7 +4703,7 @@ mod tests {
                     draft,
                     SALT,
                     TIDE,
-                    None,
+                    case_checkpoint(),
                 )
                 .map(drop),
             );
@@ -4694,7 +4715,7 @@ mod tests {
                     "Polish.tir",
                     SALT,
                     TIDE,
-                    None,
+                    case_checkpoint(),
                 )
                 .map(drop),
             );
@@ -4778,7 +4799,7 @@ mod tests {
                 "Polish.tir",
                 SALT,
                 TIDE,
-                None,
+                case_checkpoint(),
             )
             .map(drop),
         );

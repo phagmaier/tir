@@ -1,0 +1,110 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { BackupStatus, BroughtIn, Checked, Coverage } from "./backup.ts";
+import type { Combined, Described, Plan } from "./combining.ts";
+import type { Opened } from "./projects.ts";
+
+interface Listed {
+  readonly folder: string;
+  readonly text: string | null;
+  readonly problem: string | null;
+  readonly files: readonly string[];
+  readonly edited: Readonly<Record<string, number>>;
+  readonly version: string;
+}
+
+type NoArgs = Record<string, never>;
+
+interface Signature<Args, Result> {
+  args: Args;
+  result: Result;
+}
+
+interface Commands {
+  read_settings: Signature<NoArgs, string | null>;
+  write_settings: Signature<{ text: string }, void>;
+  list_library: Signature<NoArgs, { names: string[]; projects: Listed[] }>;
+  library_place: Signature<NoArgs, string>;
+  create_project: Signature<
+    { folder: string; project: string; draft: string; text: string; copy: string },
+    string | null
+  >;
+  write_project: Signature<{ folder: string; was: string; project: string }, void>;
+  rename_project: Signature<
+    { folder: string; to: string; was: string; project: string },
+    { folder: string; renamed: boolean; warning: string | null }
+  >;
+  delete_project: Signature<{ folder: string; version: string }, void>;
+  create_draft: Signature<
+    { folder: string; draft: string; text: string; copy: string; was: string; project: string },
+    void
+  >;
+  read_draft: Signature<{ folder: string; draft: string }, string>;
+  open_draft: Signature<{ folder: string; draft: string }, string>;
+  write_draft: Signature<{ folder: string; draft: string; text: string; copy: string }, void>;
+  reconcile_copy: Signature<{ folder: string; draft: string; copy: string }, void>;
+  rename_draft: Signature<
+    {
+      folder: string;
+      draft: string;
+      to: string;
+      was: string;
+      project: string;
+      checkpoint: { file: string; project: string };
+    },
+    { file: string; retained: string[]; warning: string | null }
+  >;
+  delete_draft: Signature<
+    { folder: string; draft: string; was: string; project: string },
+    string | null
+  >;
+  read_dictionary: Signature<NoArgs, string>;
+  add_to_dictionary: Signature<{ word: string }, void>;
+  announce_spelling: Signature<{ message: string }, void>;
+  backup_status: Signature<NoArgs, BackupStatus>;
+  back_up_now: Signature<NoArgs, BackupStatus | null>;
+  resume_backup: Signature<NoArgs, BackupStatus | null>;
+  connect_repository: Signature<{ address: string }, Checked>;
+  open_existing_backup: Signature<{ address: string }, boolean>;
+  backup_of: Signature<{ folder: string; draft: string | null }, Coverage>;
+  backup_at_launch: Signature<{ within: number }, BackupStatus>;
+  glance_at_github: Signature<NoArgs, void>;
+  bring_in: Signature<{ keep: string | null; mayDelete: boolean }, BroughtIn>;
+  recover_inbound: Signature<NoArgs, BroughtIn | null>;
+  describe_divergence: Signature<NoArgs, Described>;
+  combine: Signature<{ plan: Plan }, Combined>;
+  open_script: Signature<NoArgs, Opened | null>;
+  export_fountain: Signature<{ name: string; text: string }, void>;
+  export_fdx: Signature<{ name: string; text: string }, void>;
+  ask: Signature<{ title: string; question: string; yes: string }, boolean>;
+  tell: Signature<{ title: string; message: string }, void>;
+  hold_close: Signature<NoArgs, void>;
+  close_window: Signature<NoArgs, void>;
+}
+
+type Command = keyof Commands;
+type ArgList<C extends Command> = Commands[C]["args"] extends NoArgs ? [] : [Commands[C]["args"]];
+
+export function call<C extends Command>(
+  command: C,
+  ...args: ArgList<C>
+): Promise<Commands[C]["result"]>;
+export function call(command: Command, args?: Record<string, unknown>): Promise<unknown> {
+  return invoke(command, args);
+}
+
+export function exportPdf(name: string, bytes: Uint8Array): Promise<void> {
+  return invoke("export_pdf", bytes, { headers: { "tir-name": encodeURIComponent(name) } });
+}
+
+interface Events {
+  "tir://backup": BackupStatus;
+  "tir://close": null;
+}
+
+export async function onEvent<E extends keyof Events>(
+  event: E,
+  heard: (payload: Events[E]) => void,
+): Promise<void> {
+  await listen<Events[E]>(event, ({ payload }) => heard(payload));
+}

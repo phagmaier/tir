@@ -223,6 +223,9 @@ describe("the screen's actions", () => {
           did.push(`saved “${place.project.folder}”`);
           if (!saves) throw new Error("No space left on device.");
         },
+        reconcileCopy: async () => {
+          throw new Error("Expected no copy check");
+        },
         create: async () => {
           throw new Error("The script on screen is in the library.");
         },

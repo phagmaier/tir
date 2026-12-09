@@ -62,8 +62,8 @@ export interface Place {
 export interface SaveSide {
   /** The texts a save writes for `script`. */
   texts(script: Script): Promise<DraftTexts>;
-  /** Writes both texts, or checks and repairs only the copy of the draft just opened. */
-  write(place: Place, texts: DraftTexts, copyOnly: boolean): Promise<void>;
+  write(place: Place, texts: DraftTexts): Promise<void>;
+  reconcileCopy(place: Place, copy: string): Promise<void>;
   /** Makes a project holding `texts`, for a script not in the library yet; its draft's place. */
   create(script: Script, texts: DraftTexts): Promise<Place>;
 }
@@ -297,8 +297,10 @@ export class Saver {
     this.unsavedSince = null;
     try {
       const texts = await this.side.texts(script);
-      if (place) {
-        await this.side.write(place, texts, copyFrom !== null);
+      if (place && copyFrom) {
+        await this.side.reconcileCopy(place, texts.copy);
+      } else if (place) {
+        await this.side.write(place, texts);
       } else {
         const made = await this.side.create(script, texts);
         if (shown !== this.shown) return true;

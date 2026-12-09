@@ -73,18 +73,32 @@ class DiskSide implements SaveSide {
     return draftTexts(script);
   }
 
-  async write(place: Place, texts: DraftTexts, copyOnly = false): Promise<void> {
+  write(place: Place, texts: DraftTexts): Promise<void> {
+    return this.attempt(() => {
+      writeFileSync(join(dir, place.file), texts.draft);
+      this.writeCopy(place, texts.copy);
+      this.writes.push(texts);
+    });
+  }
+
+  reconcileCopy(place: Place, copy: string): Promise<void> {
+    return this.attempt(() => this.writeCopy(place, copy));
+  }
+
+  private async attempt(write: () => void): Promise<void> {
     this.mostAtOnce = Math.max(this.mostAtOnce, ++this.writing);
     try {
       if (this.gate) await this.gate;
       if (this.fail) throw typeof this.fail === "string" ? new Error(this.fail) : this.fail;
-      if (!copyOnly) writeFileSync(join(dir, place.file), texts.draft);
-      if (this.failCopy) throw new Error("No space left on device");
-      writeFileSync(join(dir, copyOf(place.file)), texts.copy);
-      this.writes.push(texts);
+      write();
     } finally {
       this.writing--;
     }
+  }
+
+  private writeCopy(place: Place, copy: string): void {
+    if (this.failCopy) throw new Error("No space left on device");
+    writeFileSync(join(dir, copyOf(place.file)), copy);
   }
 
   async create(script: Script, texts: DraftTexts): Promise<Place> {

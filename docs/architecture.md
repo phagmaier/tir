@@ -9,7 +9,7 @@ The webview owns editor state and spelling decisions; Rust owns trusted paths, s
 | Path | Start here for |
 | --- | --- |
 | `src/core/` | `model.ts`, `format.ts`, `layout.ts`, `paginate.ts`, `script-map.ts`; versioned readers, interchange codecs, PDF and checks |
-| `src/ui/` | `main.ts` composition; `editor.ts`, `projection.ts`, `sheets.ts` for script rendering; `saving.ts`, `opening.ts`, `library.ts` for persistence and IPC |
+| `src/ui/` | `main.ts` composition; `editor.ts`, `projection.ts`, `sheets.ts` for script rendering; `saving.ts`, `opening.ts`, `library.ts` for persistence; `ipc.ts`, the one typed table of Rust commands and events |
 | `src-tauri/src/` | `library.rs`, `files.rs`, `settings.rs`, `instance.rs`, `dialogs.rs`; `backup.rs`, `git.rs`, `github.rs` and `closing.rs` |
 | `tools/` | Parity diagnostics and native editor checks; task entry points in `mise.toml` |
 | `flake.nix`, `mise.toml` | Release, development shell and pinned tools |
@@ -50,7 +50,7 @@ The webview never supplies arbitrary paths. Rust validates library names and kee
 
 ## Saving and opening
 
-Serialize saves and keep them bounded under continuous typing. Settle the current snapshot before switching or closing. Publish `.tir` before its Fountain copy; opening repairs the derived copy without rewriting the draft. Use a worker for serialization where available. A stale-file refusal is a conflict, not a retry. Close settles draft and settings work, in-flight library commands, then backup before releasing locks.
+Serialize saves and keep them bounded under continuous typing. Settle the current snapshot before switching or closing. Publish `.tir` before its Fountain copy; opening repairs the derived copy without rewriting the draft. Use a worker for serialization where available. A stale-file refusal is a conflict, not a retry. A save or copy repair refused because the draft changed wrote nothing, so it does not tell backup of a change; otherwise each retry would put the backup off again. Close settles draft and settings work, in-flight library commands, then backup before releasing locks.
 
 ## Backup
 

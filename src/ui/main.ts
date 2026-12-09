@@ -1,24 +1,21 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { readDraft } from "../core/draft-file.ts";
 import { DICTIONARY } from "../core/project-file.ts";
 import {
   type BackupStatus,
-  type BroughtIn,
-  type Checked,
   type Coverage,
   combinedMessage,
   NOT_CONNECTED,
   UPDATED,
 } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
-import { atLaunch, type Combined, type Described, lastProjectAfterSync } from "./combining.ts";
+import { atLaunch, lastProjectAfterSync } from "./combining.ts";
 import { Desk, sceneFocusControl } from "./desk.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import { changeDraft, type DraftAction } from "./drafts.ts";
 import { mountEditor } from "./editor.ts";
 import { findBar } from "./find-bar.ts";
 import { formattingCheck } from "./formatting-check.ts";
+import { call, exportPdf, onEvent } from "./ipc.ts";
 import {
   addToDictionary,
   createDraft,
@@ -30,6 +27,7 @@ import {
   readDictionary,
   readDraftText,
   readDraftToCount,
+  reconcileCopy,
   renameDraft,
   renameProject,
   saveDraft,
@@ -74,7 +72,7 @@ import { fitTopBar } from "./top-bar.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const tell = (title: string, message: string): Promise<void> =>
-  invoke<void>("tell", { title, message }).catch(console.error);
+  call("tell", { title, message }).catch(console.error);
 
 async function createInLibrary(...args: Parameters<typeof createProject>) {
   const { project, warning } = await createProject(...args);
@@ -95,17 +93,17 @@ const LAUNCH_WAIT_MS = 3000;
  */
 async function bringInAtLaunch(): ReturnType<typeof atLaunch> {
   try {
-    const recovered = await invoke<BroughtIn | null>("recover_inbound");
+    const recovered = await call("recover_inbound");
     if (recovered?.result === "updated") {
       return { changes: recovered.changes, moves: recovered.moves, notes: null };
     }
     if (recovered?.result === "failed") return null;
-    await invoke<BackupStatus>("backup_at_launch", { within: LAUNCH_WAIT_MS });
+    await call("backup_at_launch", { within: LAUNCH_WAIT_MS });
     return await atLaunch(
       {
-        describe: () => invoke<Described>("describe_divergence"),
-        bringIn: () => invoke<BroughtIn>("bring_in", { keep: null, mayDelete: true }),
-        combine: (plan) => invoke<Combined>("combine", { plan }),
+        describe: () => call("describe_divergence"),
+        bringIn: () => call("bring_in", { keep: null, mayDelete: true }),
+        combine: (plan) => call("combine", { plan }),
       },
       new Date(),
     );
@@ -144,14 +142,21 @@ let draftMenu: DraftMenu | undefined;
 let desk: Desk | undefined;
 /** A committed change could not be rebound; edited text can be exported, not saved over it. */
 let unavailablePlace: Place | null = null;
+function refuseUnavailable(place: Place): void {
+  if (place === unavailablePlace) {
+    throw new DraftChanged("Tir could not verify the draft on disk after bringing in changes");
+  }
+}
 const saver = new Saver(
   {
     texts,
-    write(place, made, copyOnly) {
-      if (place === unavailablePlace) {
-        throw new DraftChanged("Tir could not verify the draft on disk after bringing in changes");
-      }
-      return saveDraft(place.project, place.file, made, copyOnly);
+    write(place, made) {
+      refuseUnavailable(place);
+      return saveDraft(place.project, place.file, made);
+    },
+    reconcileCopy(place, copy) {
+      refuseUnavailable(place);
+      return reconcileCopy(place.project, place.file, copy);
     },
     async create(script, made) {
       const name = projectName(script.titlePage, UNTITLED);
@@ -201,7 +206,7 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck(
   (text) => desk?.toast(text),
   (title, message) => void tell(title, message),
   (message) =>
-    void invoke("announce_spelling", { message }).catch((error) =>
+    void call("announce_spelling", { message }).catch((error) =>
       console.error("Tir could not announce the spelling finding:", error),
     ),
 );
@@ -253,7 +258,7 @@ const backupPanel = new BackupPanel(byId("statusbar"), {
   place: libraryPlace,
   backUpNow: () => backUpSaved("back_up_now"),
   resume: () => backUpSaved("resume_backup"),
-  connect: (address) => invoke<Checked>("connect_repository", { address }),
+  connect: (address) => call("connect_repository", { address }),
   openBackup: backupOpener(
     saver,
     {
@@ -263,7 +268,7 @@ const backupPanel = new BackupPanel(byId("statusbar"), {
       },
       wanted: () => !closing && backupPanel.dialogOpen,
       settingsWritten: () => settingsFile.written(),
-      open: (address) => invoke<boolean>("open_existing_backup", { address }),
+      open: (address) => call("open_existing_backup", { address }),
     },
     (on) => {
       openingBackup = !on;
@@ -308,7 +313,7 @@ const heardBackup = (status: BackupStatus) => {
  * a backup without the script on screen is not what the writer asked for.
  */
 async function backUpSaved(command: "back_up_now" | "resume_backup"): Promise<BackupStatus | null> {
-  if (await saver.settle()) return invoke<BackupStatus | null>(command);
+  if (await saver.settle()) return call(command);
   await tell(couldNotSave(projectShown()), saver.failure ?? "");
   return null;
 }
@@ -320,7 +325,7 @@ async function backUpSaved(command: "back_up_now" | "resume_backup"): Promise<Ba
  */
 async function backupOf(folder: string, file?: string): Promise<Coverage> {
   const ask = () =>
-    invoke<Coverage>("backup_of", { folder, draft: file ?? null }).catch(() => "unknown" as const);
+    call("backup_of", { folder, draft: file ?? null }).catch(() => "unknown" as const);
   if (saver.where?.project.folder !== folder) return ask();
   if (!(await saver.settle(true))) return "unknown";
   const saved = lastSaved;
@@ -397,15 +402,12 @@ const draftSide = {
   rename: renameDraft,
   remove: deleteDraft,
   activate: setActiveDraft,
-  exportFountain: (name: string, text: string) => invoke<void>("export_fountain", { name, text }),
-  exportFdx: (name: string, text: string) => invoke<void>("export_fdx", { name, text }),
+  exportFountain: (name: string, text: string) => call("export_fountain", { name, text }),
+  exportFdx: (name: string, text: string) => call("export_fdx", { name, text }),
   pdf: makePdf,
-  // The PDF goes as the request's body; a header carries its suggested name.
-  exportPdf: (name: string, bytes: Uint8Array) =>
-    invoke<void>("export_pdf", bytes, { headers: { "tir-name": encodeURIComponent(name) } }),
+  exportPdf,
   tell,
-  ask: (title: string, question: string, yes: string) =>
-    invoke<boolean>("ask", { title, question, yes }),
+  ask: (title: string, question: string, yes: string) => call("ask", { title, question, yes }),
 };
 let draftAction: Promise<void> | null = null;
 let closing = false;
@@ -533,7 +535,7 @@ const projects = new Projects(
     activate: setActiveDraft,
     rename: renameProject,
     remove: deleteProject,
-    pick: () => invoke("open_script"),
+    pick: () => call("open_script"),
     tell,
   },
   {
@@ -598,14 +600,14 @@ sync = new Sync({
   focused: () => document.hasFocus(),
   settle: () => saver.settle(true),
   async bringIn(keep, mayDelete) {
-    const brought = await invoke<BroughtIn>("bring_in", { keep, mayDelete });
+    const brought = await call("bring_in", { keep, mayDelete });
     // How backup stands now, which its event may bring only after a status
     // from before: sync must not take GitHub for ahead still.
-    await invoke<BackupStatus>("backup_status").then(heardBackup).catch(console.error);
+    await call("backup_status").then(heardBackup).catch(console.error);
     return brought;
   },
-  describe: () => invoke<Described>("describe_divergence"),
-  combine: (plan) => invoke<Combined>("combine", { plan }),
+  describe: () => call("describe_divergence"),
+  combine: (plan) => call("combine", { plan }),
   holdSaves: () => saver.holdSaves(),
   today: () => new Date(),
   tell,
@@ -698,7 +700,7 @@ sync = new Sync({
 // The window's return brings in what came meanwhile, as long as GitHub was
 // asked a moment ago or is asked now.
 addEventListener("focus", () => {
-  void invoke("glance_at_github").catch(console.error);
+  void call("glance_at_github").catch(console.error);
   sync?.focused();
 });
 addEventListener("blur", () => sync?.blurred());
@@ -729,13 +731,13 @@ listenForFileKeys((action) => {
 const close = closer(
   saver,
   {
-    hold: () => invoke("hold_close"),
+    hold: () => call("hold_close"),
     close: async () => {
       await projects.idle();
       await settingsFile.written();
-      await invoke("close_window");
+      await call("close_window");
     },
-    ask: (heading, question, yes) => invoke("ask", { title: heading, question, yes }),
+    ask: (heading, question, yes) => call("ask", { title: heading, question, yes }),
   },
   (on) => {
     closing = !on;
@@ -749,15 +751,15 @@ const close = closer(
   },
   projectShown,
 );
-await listen<BackupStatus>("tir://backup", ({ payload }) => heardBackup(payload));
-void invoke<BackupStatus>("backup_status").then(heardBackup, console.error);
-await listen("tir://close", () => {
+await onEvent("tir://backup", heardBackup);
+void call("backup_status").then(heardBackup, console.error);
+await onEvent("tir://close", () => {
   // A draft action can change the saver target; close settles that target,
   // even when showing the action's result failed.
   if (draftAction) void draftAction.then(close, close);
   else void close();
 });
-await invoke("hold_close");
+await call("hold_close");
 
 if (import.meta.env.DEV) {
   Object.assign(globalThis, {

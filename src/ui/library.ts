@@ -10,7 +10,6 @@
  * newer one. Each change returns the project as it leaves it; after a
  * change fails, `listLibrary` reads what is there.
  */
-import { invoke } from "@tauri-apps/api/core";
 import type { ProjectInfo } from "../core/model.ts";
 import {
   copyOf,
@@ -25,6 +24,7 @@ import {
   writeProject,
 } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
+import { call } from "./ipc.ts";
 import { DraftChanged } from "./saving.ts";
 
 /** A project in the library. */
@@ -59,19 +59,9 @@ export interface Library {
   readonly unreadable: readonly Unreadable[];
 }
 
-/** A folder as `list_library` gives it: its project file's text, or why it has none. */
-interface Listed {
-  readonly folder: string;
-  readonly text: string | null;
-  readonly problem: string | null;
-  readonly files: readonly string[];
-  readonly edited: Readonly<Record<string, number>>;
-  readonly version: string;
-}
-
 /** The library's projects, and the folders whose project file Tir cannot read. */
 export async function listLibrary(): Promise<Library> {
-  const listing = await invoke<{ names: string[]; projects: Listed[] }>("list_library");
+  const listing = await call("list_library");
   const projects: Project[] = [];
   const unreadable: Unreadable[] = [];
   for (const { folder, text, problem, files, edited, version } of listing.projects) {
@@ -91,7 +81,7 @@ export async function listLibrary(): Promise<Library> {
  * "~/Screenplays", to show. No command takes a path back.
  */
 export function libraryPlace(): Promise<string> {
-  return invoke("library_place");
+  return call("library_place");
 }
 
 /** A project that reached the library; a warning does not undo the change. */
@@ -122,7 +112,7 @@ export async function createProject(
     drafts: made.drafts.map((draft) => ({ ...draft, id: newId() })),
   };
   const text = writeProject(info);
-  const warning = await invoke<string | null>("create_project", {
+  const warning = await call("create_project", {
     folder,
     project: text,
     draft: info.activeDraft,
@@ -158,11 +148,12 @@ export async function renameProject(
     folder: reached,
     renamed,
     warning,
-  } = await invoke<{
-    folder: string;
-    renamed: boolean;
-    warning: string | null;
-  }>("rename_project", { folder: project.folder, to: folder, was: project.text, project: text });
+  } = await call("rename_project", {
+    folder: project.folder,
+    to: folder,
+    was: project.text,
+    project: text,
+  });
   return {
     project: renamed
       ? { ...project, folder: reached, info, text }
@@ -181,7 +172,7 @@ export async function deleteProject(project: {
   readonly folder: string;
   readonly version: string;
 }): Promise<void> {
-  await invoke("delete_project", { folder: project.folder, version: project.version });
+  await call("delete_project", { folder: project.folder, version: project.version });
 }
 
 /** Adds a draft, `name`, holding `texts`, to `project`; it becomes the active draft when `active`. */
@@ -199,7 +190,7 @@ export async function createDraft(
   );
   const info = active ? withActiveDraft(added.project, added.file) : added.project;
   const text = writeProject(info);
-  await invoke("create_draft", {
+  await call("create_draft", {
     folder: project.folder,
     draft: added.file,
     text: texts.draft,
@@ -221,7 +212,7 @@ export async function createDraft(
  * `git pull` changes it (architecture, "Backup").
  */
 export function readDraftText(project: { readonly folder: string }, file: string): Promise<string> {
-  return invoke("read_draft", { folder: project.folder, draft: file, shown: true });
+  return call("open_draft", { folder: project.folder, draft: file });
 }
 
 /** The text of the draft in `file`, only to read, as the Projects screen counts its pages. */
@@ -229,29 +220,36 @@ export function readDraftToCount(
   project: { readonly folder: string },
   file: string,
 ): Promise<string> {
-  return invoke("read_draft", { folder: project.folder, draft: file, shown: false });
+  return call("read_draft", { folder: project.folder, draft: file });
 }
 
-/**
- * Saves the draft in `file`: its file and its Fountain copy. With
- * `copyOnly`, checks and repairs just the copy of the draft Tir opened.
- * Rejects with `DraftChanged` when the draft has changed on disk.
- */
-export async function saveDraft(
+export function saveDraft(
   project: { readonly folder: string },
   file: string,
   texts: DraftTexts,
-  copyOnly: boolean,
 ): Promise<void> {
-  try {
-    await invoke("write_draft", {
+  return withSaveFailures(
+    call("write_draft", {
       folder: project.folder,
       draft: file,
-      text: copyOnly ? null : texts.draft,
+      text: texts.draft,
       copy: texts.copy,
-    });
+    }),
+  );
+}
+
+export function reconcileCopy(
+  project: { readonly folder: string },
+  file: string,
+  copy: string,
+): Promise<void> {
+  return withSaveFailures(call("reconcile_copy", { folder: project.folder, draft: file, copy }));
+}
+
+async function withSaveFailures(saving: Promise<void>): Promise<void> {
+  try {
+    await saving;
   } catch (error) {
-    // The command's own failures are `{ message, changed }`; Tauri's are strings.
     if (typeof error !== "object" || error === null || !("message" in error)) throw error;
     const message = String(error.message);
     throw "changed" in error && error.changed ? new DraftChanged(message) : new Error(message);
@@ -286,11 +284,7 @@ export async function renameDraft(
     file: reached,
     retained,
     warning,
-  } = await invoke<{
-    file: string;
-    retained: string[];
-    warning: string | null;
-  }>("rename_draft", {
+  } = await call("rename_draft", {
     folder: project.folder,
     draft: file,
     to,
@@ -331,7 +325,7 @@ export async function deleteDraft(
 ): Promise<{ project: Project; warning: string | null }> {
   const info = withoutDraft(project.info, file);
   const text = writeProject(info);
-  const warning = await invoke<string | null>("delete_draft", {
+  const warning = await call("delete_draft", {
     folder: project.folder,
     draft: file,
     was: project.text,
@@ -354,13 +348,13 @@ export async function deleteDraft(
 export async function setActiveDraft(project: Project, file: string): Promise<Project> {
   const info = withActiveDraft(project.info, file);
   const text = writeProject(info);
-  await invoke("write_project", { folder: project.folder, was: project.text, project: text });
+  await call("write_project", { folder: project.folder, was: project.text, project: text });
   return { ...project, info, text };
 }
 
 /** The words the writer added to the dictionary, `dictionary.txt` in the library, one a line. */
 export async function readDictionary(): Promise<string[]> {
-  const text = await invoke<string>("read_dictionary");
+  const text = await call("read_dictionary");
   return text
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -369,5 +363,5 @@ export async function readDictionary(): Promise<string[]> {
 
 /** Adds `word` to the writer's dictionary; the Rust side makes the library if need be. */
 export async function addToDictionary(word: string): Promise<void> {
-  await invoke("add_to_dictionary", { word });
+  await call("add_to_dictionary", { word });
 }

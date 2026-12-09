@@ -3,13 +3,13 @@
  * `write_settings` (architecture, "Settings"): Tir's own file in its config
  * directory, never the library.
  */
-import { invoke } from "@tauri-apps/api/core";
 import { readSettings, type Settings, writeSettings } from "../core/settings.ts";
+import { call } from "./ipc.ts";
 
 /** The settings as last saved; the defaults when there are none or they cannot be read. */
 export async function loadSettings(): Promise<Settings> {
   try {
-    return readSettings(await invoke<string | null>("read_settings"));
+    return readSettings(await call("read_settings"));
   } catch (error) {
     console.error("Tir could not read its settings file:", error);
     return readSettings(null);
@@ -35,7 +35,7 @@ export function settingsSaver(toast: (text: string) => void): SettingsSaver {
       const text = next;
       next = null;
       try {
-        await invoke("write_settings", { text });
+        await call("write_settings", { text });
         toldOfFailure = false;
       } catch (error) {
         console.error("Tir could not save its settings file:", error);

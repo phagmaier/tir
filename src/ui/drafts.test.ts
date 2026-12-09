@@ -54,6 +54,9 @@ function desk(projectName = "Salt Line") {
         if (fail.save) throw new Error("Disk full");
         files.set(place.file, made.draft);
       },
+      reconcileCopy: async () => {
+        throw new Error("Expected no copy check");
+      },
       create: async () => {
         throw new Error("Expected to save to an existing draft");
       },
