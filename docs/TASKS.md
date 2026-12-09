@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T073
-- Last done: T035 (`0e05617012`)
+- Next: T036
+- Last done: T073 (`5e72500a42`)
 - Last review: `20cc5101d5`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side.
 
 ## Checked, don't redo
 
@@ -32,11 +32,6 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T073 — A backup test's glance window outlasts GitHub's last answer under load
-  - Files: `src-tauri/src/backup.rs` (`asks_github_when_the_window_regains_focus_unless_it_did_a_moment_ago`)
-  - Suspected: the test times its 1.5 s glance window from `checked`, taken once the status reads Backed up, but `Worker::check` sets `asked` before `sync` fetches and pushes, so the real window starts earlier. The first push, the status poll, `laptop` and `push_files` can use it up, and the first `glance` then asks GitHub. In the M6 review's `mise run check`, `assert_eq!(backup.status().state, State::BackedUp)` failed with `Behind` while `checked.elapsed() < 1500 ms` held; the test passed alone three times and in the next whole-crate run.
-  - Done when: a delay inserted before the first `glance` fails the old test and not the new one, which still shows a glance skipped and a later one checking. `cargo-test backup::`, `clippy`.
 
 ## M7 — Rust backend structure
 
