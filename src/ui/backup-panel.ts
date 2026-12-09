@@ -367,7 +367,7 @@ export class BackupPanel {
     );
     const checked = await this.side
       .connect(address)
-      .catch((error: unknown): Checked => ({ result: "problem", reason: String(error) }));
+      .catch((error: unknown): Checked => ({ result: "problem", reason: errorMessage(error) }));
     const library =
       checked.result === "connected"
         ? await this.side.library().catch(() => ({ projects: 0, drafts: 0 }))

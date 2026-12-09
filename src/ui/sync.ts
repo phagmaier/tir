@@ -335,7 +335,7 @@ export class Sync {
           try {
             brought = await side.bringIn(allowed.keep, allowed.mayDelete);
           } catch (error) {
-            brought = { result: "failed", reason: String(error) };
+            brought = { result: "failed", reason: errorMessage(error) };
           }
           if (brought.result !== "diverged") {
             // Edits wait until the draft on screen is what came in.
@@ -379,7 +379,7 @@ export class Sync {
       try {
         described = await side.describe();
       } catch (error) {
-        described = { result: "failed", reason: String(error) };
+        described = { result: "failed", reason: errorMessage(error) };
       }
       let plan: Plan;
       if (described.result === "diverged") plan = planFor(described, side.today());
@@ -413,7 +413,7 @@ export class Sync {
       try {
         combined = await side.combine(plan);
       } catch (error) {
-        combined = { result: "failed", reason: String(error) };
+        combined = { result: "failed", reason: errorMessage(error) };
       }
       if (combined.result === "stale") continue;
       if (combined.result !== "combined") {

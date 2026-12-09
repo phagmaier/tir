@@ -687,7 +687,7 @@ sync = new Sync({
       screen?.relist();
       if (changes.some(({ path }) => path === DICTIONARY)) {
         void refreshDictionary().catch((error) =>
-          tell("Tir could not refresh the dictionary", String(error)),
+          tell("Tir could not refresh the dictionary", errorMessage(error)),
         );
       }
     }
