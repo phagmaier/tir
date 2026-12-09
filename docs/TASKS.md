@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T069
-- Last done: T068 (`11b6cafb58`)
+- Next: M5-review
+- Last done: T069 (`28e06ca45f`)
 - Last review: `c4725d3` (survey baseline)
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
@@ -31,9 +31,6 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T069 — Shift+Tab may leave a toolbar fold menu open
-  - WebKitGTK reports Shift+Tab with `key` "Unidentified" ([findings](findings.md#editor)). `toolbar.ts` `FoldMenu.navigate` closes the menu on `event.key === "Tab"`, so Shift+Tab from a menu row skips that close. The `focusin` listener `away` closes it only when focus leaves both the menu and its trigger, so if Shift+Tab moves focus to the trigger, the menu may stay open with `aria-expanded="true"`. Read from the code and the key value seen in T066's trial; not checked in WebKitGTK. Open the Element or Format fold menu by key in a narrow window and press Shift+Tab first.
 
 - [ ] M5-review — Review M5
   - Range: `c4725d3`..HEAD
