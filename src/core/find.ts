@@ -9,8 +9,7 @@
  * whole word finds ELLIS in "ELLIS'S" and not "Tom" in "Tomás". A straight
  * and a curly apostrophe match each other.
  */
-import { ELEMENT_FORMATS } from "./format.ts";
-import { capitals } from "./layout.ts";
+import { displayedText } from "./format.ts";
 import type { ElementType, Span } from "./model.ts";
 
 export interface FindQuery {
@@ -41,7 +40,7 @@ export function finder({ text, matchCase, wholeWord }: FindQuery): Finder | null
     .replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
   const pattern = new RegExp(literal, matchCase ? "gu" : "giu");
   return (type, typed) => {
-    const shown = straight(ELEMENT_FORMATS[type].capitals ? capitals(typed) : typed);
+    const shown = straight(displayedText(type, typed));
     const normalized = shown.normalize("NFC");
     const differs = normalized !== shown;
     let offsets: number[] | undefined;

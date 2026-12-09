@@ -8,6 +8,7 @@
 import {
   CHARS_PER_INCH,
   type Column,
+  capitals,
   DUAL_FORMATS,
   ELEMENT_FORMATS,
   type ElementFormat,
@@ -217,23 +218,4 @@ function place(
   }
   // Round away floating-point dust: 7.1 - 0.7 is 6.3999999999999995.
   return { start, end, text: shown, x: Math.round(x * 1e6) / 1e6 };
-}
-
-/**
- * Upper case, character by character, keeping any character whose capital
- * would change the text's length ("ß" would become "SS"), so offsets and
- * widths still match the text.
- */
-export function capitals(text: string): string {
-  const upper = text.toUpperCase();
-  // No character's capital is shorter, so equal lengths mean none is kept.
-  if (upper.length === text.length) return upper;
-  let out = "";
-  for (const char of text) out += keepsCase(char) ? char : char.toUpperCase();
-  return out;
-}
-
-/** Whether capitals leave this character (code point) as typed: its capital is longer. */
-export function keepsCase(char: string): boolean {
-  return char.toUpperCase().length !== char.length;
 }

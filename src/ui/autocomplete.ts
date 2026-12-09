@@ -34,8 +34,7 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { ELEMENT_FORMATS } from "../core/format.ts";
-import { capitals } from "../core/layout.ts";
+import { displayedText } from "../core/format.ts";
 import type { ElementType } from "../core/model.ts";
 import {
   type Source,
@@ -245,13 +244,12 @@ export function popupOf(state: EditorState): Popup | null {
   const open = openIn(state);
   if (!open) return null;
   const type = state.doc.resolve(open.to).parent.attrs.type as ElementType;
-  const shown = ELEMENT_FORMATS[type].capitals ? capitals : (text: string) => text;
   const chosen = open.options[open.chosen] as Suggestion;
   return {
     title: TITLES[open.source],
-    options: open.options.map(({ text, uses }) => ({ text: shown(text), uses })),
+    options: open.options.map(({ text, uses }) => ({ text: displayedText(type, text), uses })),
     chosen: open.chosen,
-    ghost: shown(chosen.text.slice(open.to - open.from)),
+    ghost: displayedText(type, chosen.text.slice(open.to - open.from)),
   };
 }
 

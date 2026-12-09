@@ -21,13 +21,14 @@ import {
 } from "@cantoo/pdf-lib";
 import {
   CHARS_PER_INCH,
+  capitals,
   FONT_SIZE_PT,
   LINES_PER_INCH,
   PAGE,
   PAGINATION,
   TITLE_PAGE,
 } from "./format.ts";
-import { capitals, expandTitleTabs, graphemeCount, graphemeStarts } from "./layout.ts";
+import { expandTitleTabs, graphemeCount, graphemeStarts } from "./layout.ts";
 import {
   type Element,
   type Script,

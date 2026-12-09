@@ -91,6 +91,22 @@ export const ELEMENT_FORMATS: Readonly<Record<ElementType, ElementFormat>> = {
   general: format(1.5, 7.5, 0, 61),
 };
 
+export function displayedText(type: ElementType, text: string): string {
+  return ELEMENT_FORMATS[type].capitals ? capitals(text) : text;
+}
+
+export function capitals(text: string): string {
+  const upper = text.toUpperCase();
+  if (upper.length === text.length) return upper;
+  let out = "";
+  for (const char of text) out += keepsCase(char) ? char : char.toUpperCase();
+  return out;
+}
+
+export function keepsCase(char: string): boolean {
+  return char.toUpperCase().length !== char.length;
+}
+
 /**
  * The element each key starts or gives (findings, the table's "Return
  * gives" and "Tab gives" columns, and "Final Draft's keys"). Return at the

@@ -6,6 +6,7 @@
  * written as the space it prints as, whitespace ending a line, and styles
  * on a space, where an underline may break or run on under it.
  */
+import { displayedText } from "../format.ts";
 import { graphemeStarts } from "../layout.ts";
 import {
   type Element,
@@ -17,7 +18,7 @@ import {
 } from "../model.ts";
 import { paginate } from "../paginate.ts";
 import { visibleStyles } from "./inline.ts";
-import { printedText, writeFountainKept } from "./write.ts";
+import { writeFountainKept } from "./write.ts";
 
 export interface FountainExport {
   readonly fountain: string;
@@ -70,7 +71,7 @@ function elementLosses(element: Element, held: Element | undefined): string[] {
 
 /** Lines as they print: a tab as a space, without the whitespace ending them. */
 function shownLines(element: Element): string[] {
-  return printedText(element)
+  return displayedText(element.type, element.text)
     .split("\n")
     .map((line) => line.replaceAll("\t", " ").trimEnd());
 }

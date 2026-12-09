@@ -14,8 +14,8 @@ import {
 } from "@cantoo/pdf-lib";
 import { getDocumentProxy } from "unpdf";
 import { describe, expect, it } from "vitest";
-import { everyFormat } from "./fixtures/scripts.ts";
-import { type Element, type ElementType, newTitlePage, type Script } from "./model.ts";
+import { el, everyFormat } from "./fixtures/scripts.ts";
+import { newTitlePage, type Script } from "./model.ts";
 import { paginate } from "./paginate.ts";
 import { FONT_FACES, type FontFace, type PdfFonts, writePdf } from "./pdf.ts";
 
@@ -31,12 +31,6 @@ const fonts: PdfFonts = {
   courierPrime: family("CourierPrime"),
   cyrillic: family("CourierPrimeCyrillic"),
 };
-
-const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
-  type,
-  text,
-  ...more,
-});
 
 // US Letter is 612 by 792 pt. Rows are 12 pt from the 1 in top margin.
 // Courier Prime's ascent (1600) and descent (700 of its 2048 em) centred in a

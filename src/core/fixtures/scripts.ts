@@ -1,6 +1,12 @@
 // Original test scripts, written for Tir's tests. Other people's scripts
 // never enter version control (AGENTS.md).
-import type { Element, Script } from "../model.ts";
+import type { Element, ElementType, Script } from "../model.ts";
+
+export const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
+  type,
+  text,
+  ...more,
+});
 
 /** Every element type and every format the model holds. */
 export const everyFormat: Script = {
@@ -45,8 +51,7 @@ export const everyFormat: Script = {
   ],
 };
 
-// A seeded generator keeps the script the same on every run.
-function random(seed: number): () => number {
+export function seededRandom(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
@@ -61,7 +66,7 @@ function random(seed: number): () => number {
  * speeches, without forced page breaks. 150 scenes come to about 122 pages.
  */
 export function featureScript(scenes: number): Element[] {
-  const next = random(120);
+  const next = seededRandom(120);
   const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)] as T;
   const words =
     "the lamp harbour keeper glass night wall boat tide stair window rope salt bell light cold dark water old long slow".split(

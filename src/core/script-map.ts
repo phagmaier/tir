@@ -5,7 +5,7 @@
  * where each page starts. All of it comes from the engine's pages, never
  * from the screen (architecture, design rule 1).
  */
-import { capitals } from "./layout.ts";
+import { capitals } from "./format.ts";
 import type { Element } from "./model.ts";
 import type { Page } from "./paginate.ts";
 

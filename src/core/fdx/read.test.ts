@@ -416,7 +416,9 @@ describe("Final Draft import", () => {
       /too many screenplay records/,
     );
     const notes = `<UnanchoredScriptNotes>${"<ScriptNote/>".repeat(5_001)}</UnanchoredScriptNotes>`;
-    expect(() => readFdx(script("", notes))).toThrow(/too many omissions/);
+    expect(() => readFdx(script("", notes))).toThrow(
+      "The Final Draft file contains too many omissions for the import report.",
+    );
   });
 
   it("bounds the combined report text even when there are few omissions", () => {
@@ -427,6 +429,8 @@ describe("Final Draft import", () => {
     expect(readFdx(script("", notes(""))).leftOut.map(({ text }) => text.length)).toEqual([
       131_072, 131_072,
     ]);
-    expect(() => readFdx(script("", notes("z")))).toThrow(/limit of 262,144/);
+    expect(() => readFdx(script("", notes("z")))).toThrow(
+      "The Final Draft file exceeds the limit of 262,144 UTF-16 code units of import report text.",
+    );
   });
 });

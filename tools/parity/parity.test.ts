@@ -2,32 +2,17 @@
 // rebuild each script exactly, find every page the same, and report each
 // page break moved on purpose.
 import { describe, expect, it } from "vitest";
-import type { Element, ElementType, TitlePage } from "../../src/core/model.ts";
+import { el, seededRandom } from "../../src/core/fixtures/scripts.ts";
+import type { Element, TitlePage } from "../../src/core/model.ts";
 import { pageLabel, paginate } from "../../src/core/paginate.ts";
 import { compare, compareLocally, report } from "./compare.ts";
 import { type PdfText, readPdfText } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
 import { type PdfOptions, writeScriptPdf } from "./write-pdf.ts";
 
-const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
-  type,
-  text,
-  ...more,
-});
-
-function random(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** An original script of some ten pages using every element the tool reads. */
 function harbourScript(): Element[] {
-  const next = random(2026);
+  const next = seededRandom(2026);
   const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)] as T;
   const words =
     "the lamp harbour keeper glass night wall boat tide stair window rope salt bell light cold dark water old long slow gull".split(

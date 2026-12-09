@@ -1,6 +1,6 @@
 import { SaxesParser } from "saxes";
 import { ELEMENT_FORMATS } from "../format.ts";
-import type { LeftOut, ScriptRead } from "../import-report.ts";
+import { type LeftOut, OmissionBudget, type ScriptRead } from "../import-report.ts";
 import {
   ELEMENT_TYPES,
   type Element,
@@ -26,11 +26,7 @@ import {
 
 const MAX_LENGTH = 8 * 1024 * 1024; // Code units here; the native picker caps file bytes.
 const MAX_DEPTH = 64;
-// Short XML tags can fan out into many model elements and style spans. Omissions
-// also become individual DOM rows, so their smaller budget is separate.
 const MAX_RETAINED_NODES = 50_000;
-const MAX_OMISSIONS = 5_000;
-const MAX_OMISSION_TEXT = 262_144;
 
 const TYPES = new Map(ELEMENT_TYPES.map((type) => [TYPE_NAMES[type], type] as const));
 
@@ -519,17 +515,13 @@ export function readFdx(source: string): ScriptRead {
   const content = first(root, "Content");
   if (!content) throw new Error("The Final Draft file has no screenplay content.");
   const leftOut: LeftOut[] = [];
-  let omissionLength = 0;
+  const budget = new OmissionBudget({
+    tooMany: "The Final Draft file contains too many omissions for the import report.",
+    tooMuchText:
+      "The Final Draft file exceeds the limit of 262,144 UTF-16 code units of import report text.",
+  });
   const report: Report = (kind, text, at, offset) => {
-    if (leftOut.length === MAX_OMISSIONS) {
-      throw new Error("The Final Draft file contains too many omissions for the import report.");
-    }
-    omissionLength += text.length;
-    if (omissionLength > MAX_OMISSION_TEXT) {
-      throw new Error(
-        "The Final Draft file exceeds the limit of 262,144 UTF-16 code units of import report text.",
-      );
-    }
+    budget.omission(text);
     leftOut.push(offset ? { kind, text, at, offset } : { kind, text, at });
   };
   const reported = new Set<string>();

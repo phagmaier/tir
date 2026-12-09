@@ -20,8 +20,7 @@
  * speech; empty lines and spaces starting a title page line; and bold and
  * italic crossing inside a word (inline.ts).
  */
-import { ELEMENT_FORMATS } from "../format.ts";
-import { capitals } from "../layout.ts";
+import { displayedText } from "../format.ts";
 import { type Element, type ElementType, type Script, STYLES, type TitlePage } from "../model.ts";
 import { escapeText, type StyledText, visibleStyles, writeInline } from "./inline.ts";
 import { readFountain } from "./read.ts";
@@ -306,14 +305,10 @@ function alike(got: Element, expected: Element, fit: Fit): boolean {
 
 const unstyled = (element: Element) => STYLES.every((style) => !element[style]?.length);
 
-export function printedText({ type, text }: Element): string {
-  return ELEMENT_FORMATS[type].capitals ? capitals(text) : text;
-}
-
 /** An element's lines as `alike` compares them. */
 function shownText(element: Element): string {
   const indented = element.type === "action" && !element.centred;
-  return printedText(element)
+  return displayedText(element.type, element.text)
     .split("\n")
     .map((line) => {
       const spaced = line.replaceAll("\t", " ").trimEnd();
@@ -324,7 +319,7 @@ function shownText(element: Element): string {
 
 /** An element's lines, styled and escaped, so no line reads as Fountain syntax. */
 export function elementLines(element: Element, syntaxType = element.type): string[] {
-  const texts = printedText(element).split("\n");
+  const texts = displayedText(element.type, element.text).split("\n");
   let start = 0;
   return texts.map((text, k) => {
     const end = start + text.length;

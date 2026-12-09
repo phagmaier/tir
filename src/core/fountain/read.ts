@@ -11,7 +11,12 @@
  * blank line that is not an element; and emphasis on the title page is
  * dropped, because Tir sets the title page in its own fixed style.
  */
-import type { LeftOut, LeftOutKind, ScriptRead } from "../import-report.ts";
+import {
+  type LeftOut,
+  type LeftOutKind,
+  OmissionBudget,
+  type ScriptRead,
+} from "../import-report.ts";
 import {
   type Element,
   type ElementType,
@@ -92,14 +97,18 @@ export interface ReadOptions {
 const MAX_RECORDS = 50_000;
 const MAX_TEXT = 1_048_576;
 const MAX_LINE = 4_096;
-const MAX_OMISSIONS = 5_000;
-const MAX_OMISSION_TEXT = 262_144;
 
-class ImportBudget {
+class ImportBudget extends OmissionBudget {
   private recordCount = 0;
   private textLength = 0;
-  private omissionCount = 0;
-  private omissionLength = 0;
+
+  constructor() {
+    super({
+      tooMany: "The Fountain file exceeds the limit of 5,000 omissions in the import report.",
+      tooMuchText:
+        "The Fountain file exceeds the limit of 262,144 UTF-16 code units of import report text.",
+    });
+  }
 
   records(count: number): void {
     this.recordCount += count;
@@ -123,20 +132,6 @@ class ImportBudget {
       );
     }
     this.records(1);
-  }
-
-  omission(text: string): void {
-    if (++this.omissionCount > MAX_OMISSIONS) {
-      throw new Error(
-        "The Fountain file exceeds the limit of 5,000 omissions in the import report.",
-      );
-    }
-    this.omissionLength += text.length;
-    if (this.omissionLength > MAX_OMISSION_TEXT) {
-      throw new Error(
-        "The Fountain file exceeds the limit of 262,144 UTF-16 code units of import report text.",
-      );
-    }
   }
 }
 

@@ -1,4 +1,4 @@
-import { capitals } from "./layout.ts";
+import { capitals } from "./format.ts";
 import type { Element } from "./model.ts";
 
 export type Finding =

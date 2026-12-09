@@ -13,8 +13,7 @@
  * words the writer adds are accepted in any capitals (`accepts`), apart
  * from the dictionary, which the interface keeps in a worker.
  */
-import { ELEMENT_FORMATS } from "./format.ts";
-import { capitals } from "./layout.ts";
+import { displayedText } from "./format.ts";
 import type { ElementType } from "./model.ts";
 
 /** A word in an element's text: where it is, [start, end) in UTF-16 code units, and its text. */
@@ -514,9 +513,8 @@ function likeness(a: string, b: string): number {
  * for them, so a heading's "paris" is the "PARIS" it shows.
  */
 export function misspelled(dictionary: Dictionary, type: ElementType, text: string): Word[] {
-  const shown = ELEMENT_FORMATS[type].capitals ? capitals : (word: string) => word;
   return wordsOf(text).filter(
-    (word) => !DIGIT.test(word.text) && !dictionary.has(shown(word.text)),
+    (word) => !DIGIT.test(word.text) && !dictionary.has(displayedText(type, word.text)),
   );
 }
 

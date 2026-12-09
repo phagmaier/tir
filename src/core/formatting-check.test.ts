@@ -1,17 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { el } from "./fixtures/scripts.ts";
 import { checkFormatting, type Finding, type Writing, whileWriting } from "./formatting-check.ts";
-import type { Element, ElementType } from "./model.ts";
+import type { Element } from "./model.ts";
 
-const element = (type: ElementType, text: string, attrs: Partial<Element> = {}): Element => ({
-  type,
-  text,
-  ...attrs,
-});
-const action = (text: string) => element("action", text);
-const cue = (text: string) => element("character", text);
-const dialogue = (text: string) => element("dialogue", text);
-const heading = (text: string) => element("sceneHeading", text);
-const paren = (text: string) => element("parenthetical", text);
+const action = (text: string) => el("action", text);
+const cue = (text: string) => el("character", text);
+const dialogue = (text: string) => el("dialogue", text);
+const heading = (text: string) => el("sceneHeading", text);
+const paren = (text: string) => el("parenthetical", text);
 const labels = (list: readonly Finding[]) => list.map(({ kind, index }) => `${kind}:${index}`);
 const findings = (...elements: Element[]) => labels(checkFormatting(elements));
 const shown = (writing: Writing, ...elements: Element[]) =>
@@ -54,10 +50,10 @@ describe("formatting check", () => {
       findings(
         cue("AVA"),
         dialogue("Now!"),
-        element("character", "BEN", { dual: true }),
+        el("character", "BEN", { dual: true }),
         dialogue("Not yet."),
         cue("DEV"),
-        element("dialogue", "Quiet.", { pageBreakBefore: true }),
+        el("dialogue", "Quiet.", { pageBreakBefore: true }),
       ),
     ).toEqual([]);
   });
@@ -128,7 +124,7 @@ describe("formatting check", () => {
         heading("EXT. YARD - DAY"),
         action(""),
         heading("INT. HALL - DAY"),
-        element("shot", "WIDE ON THE HALL"),
+        el("shot", "WIDE ON THE HALL"),
         heading("INT. CELLAR - DAY"),
       ),
     ).toEqual(["emptyScene:0", "emptyElement:1", "emptyScene:4"]);

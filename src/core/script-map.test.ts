@@ -2,16 +2,11 @@
 // against the engine's own pages on long scripts. Rows count down from the
 // top margin: a scene heading has two blank lines above it, an action one.
 import { describe, expect, it } from "vitest";
-import { everyFormat, featureScript } from "./fixtures/scripts.ts";
-import type { Element, ElementType } from "./model.ts";
+import { el, everyFormat, featureScript } from "./fixtures/scripts.ts";
+import type { Element } from "./model.ts";
 import { paginate } from "./paginate.ts";
 import { ScriptMap } from "./script-map.ts";
 
-const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
-  type,
-  text,
-  ...more,
-});
 const mapOf = (elements: Element[], linesPerPage?: number) =>
   new ScriptMap(elements, paginate(elements, linesPerPage ? { linesPerPage } : {}));
 

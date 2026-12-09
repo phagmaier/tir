@@ -18,8 +18,8 @@
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
-import { type Column, ELEMENT_FORMATS, LINES_PER_INCH, PAGE } from "../core/format.ts";
-import { keepsCase, LayoutCache } from "../core/layout.ts";
+import { type Column, ELEMENT_FORMATS, keepsCase, LINES_PER_INCH, PAGE } from "../core/format.ts";
+import { LayoutCache } from "../core/layout.ts";
 import type { ElementType } from "../core/model.ts";
 import { type Page, pageLabel, paginate } from "../core/paginate.ts";
 import { type Scene, ScriptMap } from "../core/script-map.ts";

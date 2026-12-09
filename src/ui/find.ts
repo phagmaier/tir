@@ -21,8 +21,7 @@ import {
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { type Finder, type FindQuery, finder } from "../core/find.ts";
-import { ELEMENT_FORMATS } from "../core/format.ts";
-import { capitals } from "../core/layout.ts";
+import { displayedText } from "../core/format.ts";
 import type { ElementType, Span } from "../core/model.ts";
 import { schema } from "./editor-model.ts";
 import { changedElements, MANY_STEPS } from "./projection.ts";
@@ -164,7 +163,7 @@ export function selectedText({ doc, selection }: EditorState): string | null {
   if (from === to || !$from.parent.isTextblock || !$from.sameParent($to)) return null;
   const text = doc.textBetween(from, to);
   if (text.includes("\n")) return null;
-  return ELEMENT_FORMATS[$from.parent.attrs.type as ElementType].capitals ? capitals(text) : text;
+  return displayedText($from.parent.attrs.type as ElementType, text);
 }
 
 /**

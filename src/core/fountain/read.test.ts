@@ -626,7 +626,9 @@ describe("Fountain file import limits", () => {
       { kind: "sceneNumber", text: "12", at: 0 },
       { kind: "layout", text: "extra blank lines", at: 1 },
     ]);
-    expect(() => readFountainImport(`${source} [[one more]]`)).toThrow(/limit of 5,000 omissions/);
+    expect(() => readFountainImport(`${source} [[one more]]`)).toThrow(
+      "The Fountain file exceeds the limit of 5,000 omissions in the import report.",
+    );
   });
 
   it("bounds combined omission text even when the report has few rows", () => {
@@ -635,6 +637,8 @@ describe("Fountain file import limits", () => {
     const { leftOut } = readFountainImport(source);
     expect(leftOut).toHaveLength(64);
     expect(leftOut.at(-1)).toEqual({ kind: "note", text: omitted, at: null });
-    expect(() => readFountainImport(`${source}/*x*/`)).toThrow(/limit of 262,144/);
+    expect(() => readFountainImport(`${source}/*x*/`)).toThrow(
+      "The Fountain file exceeds the limit of 262,144 UTF-16 code units of import report text.",
+    );
   });
 });

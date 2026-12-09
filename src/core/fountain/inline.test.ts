@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { seededRandom } from "../fixtures/scripts.ts";
 import { type Span, STYLES } from "../model.ts";
 import { parseInline, type StyledText, writeInline } from "./inline.ts";
 
@@ -71,17 +72,6 @@ describe("writeInline", () => {
   });
 });
 
-// A seeded generator keeps failures reproducible.
-function random(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** Each non-space character's styles, as "3d:bi" strings. */
 function visibleStyles(styled: StyledText): string[] {
   return [...styled.text].flatMap((char, i) =>
@@ -102,7 +92,7 @@ const pick = <T>(next: () => number, items: readonly T[]): T =>
 
 describe("writeInline then parseInline", () => {
   it("keeps the text and every visible character's styles when styles cover whole words", () => {
-    const next = random(20261126);
+    const next = seededRandom(20261126);
     for (let round = 0; round < 3000; round++) {
       const words = Array.from({ length: 1 + Math.floor(next() * 6) }, () =>
         Array.from({ length: 1 + Math.floor(next() * 4) }, () =>
@@ -137,7 +127,7 @@ describe("writeInline then parseInline", () => {
   });
 
   it("always keeps the text exactly, wherever styles start and end", () => {
-    const next = random(42);
+    const next = seededRandom(42);
     for (let round = 0; round < 3000; round++) {
       const length = 1 + Math.floor(next() * 14);
       const text = Array.from({ length }, () => pick(next, [..."ab cdé *_\\[]!."])).join("");

@@ -1,14 +1,10 @@
 // Expected lines are worked by hand from docs/findings.md's table: 10
 // characters to the inch, so a line of n characters is n/10 inch wide.
 import { describe, expect, it } from "vitest";
+import { el } from "./fixtures/scripts.ts";
 import { graphemeCount, type Layout, LayoutCache, layoutElement } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
 
-const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
-  type,
-  text,
-  ...more,
-});
 const shown = (layout: Layout) => layout.lines.map((line) => line.text);
 const xs = (layout: Layout) => layout.lines.map((line) => Number(line.x.toFixed(4)));
 

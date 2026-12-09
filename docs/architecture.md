@@ -110,7 +110,7 @@ Clipboard writes are synchronous and use Tir's typed representation internally, 
 
 ## Final Draft files
 
-Keep bounded, resolver-free XML parsing and DOCTYPE refusal. Do not truncate input or omission reports. Unlabelled title fields use conventional positions; custom export attributes are only guaranteed on Tir's own round trip. Report unsupported layout settings. For an anchored note on a split element, use the page of its offset.
+Keep bounded, resolver-free XML parsing and DOCTYPE refusal. Do not truncate input or omission reports. Fountain and Final Draft imports share `import-report.ts`'s `OmissionBudget`, kept apart from the script's limits because each omission becomes a row of the import report. Unlabelled title fields use conventional positions; custom export attributes are only guaranteed on Tir's own round trip. Report unsupported layout settings. For an anchored note on a split element, use the page of its offset.
 
 ## PDF
 

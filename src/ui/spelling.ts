@@ -28,8 +28,7 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
-import { ELEMENT_FORMATS } from "../core/format.ts";
-import { capitals } from "../core/layout.ts";
+import { displayedText } from "../core/format.ts";
 import type { ElementType } from "../core/model.ts";
 import { accepts, fold, type Word, wordSet, wordToAdd } from "../core/spelling.ts";
 import type { Tally } from "../core/suggestions.ts";
@@ -666,7 +665,6 @@ class MenuView {
       return;
     }
     const type = view.state.doc.resolve(menu.from).parent.attrs.type as ElementType;
-    const shown = ELEMENT_FORMATS[type].capitals ? capitals : (text: string) => text;
     const drawn = ++this.drawn;
     const row = (className: string, text: string, index?: number) => {
       const dom = document.createElement("div");
@@ -684,11 +682,13 @@ class MenuView {
     };
     this.list.replaceChildren(
       row("completion-title", "Spelling"),
-      ...menu.options.map((option, index) => row("completion-option", shown(option), index)),
+      ...menu.options.map((option, index) =>
+        row("completion-option", displayedText(type, option), index),
+      ),
       ...(menu.options.length ? [] : [row("spelling-none", "No suggestions")]),
       row(
         "completion-option spelling-add",
-        `Add “${shown(wordToAdd(menu.word))}” to dictionary`,
+        `Add “${displayedText(type, wordToAdd(menu.word))}” to dictionary`,
         menu.options.length,
       ),
       row("completion-keys", "Enter chooses · ↑↓ · Esc"),

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { everyFormat } from "../fixtures/scripts.ts";
-import { ELEMENT_FORMATS } from "../format.ts";
-import { capitals } from "../layout.ts";
+import { everyFormat, seededRandom } from "../fixtures/scripts.ts";
+import { displayedText } from "../format.ts";
 import {
   type Element,
   type ElementType,
+  emptyTitlePage,
   normaliseSpans,
   type Script,
   type Span,
@@ -15,15 +15,7 @@ import { fountainExport } from "./losses.ts";
 import { readFountain } from "./read.ts";
 import { writeFountain, writeFountainKept } from "./write.ts";
 
-const noTitle: TitlePage = {
-  title: "",
-  credit: "",
-  authors: "",
-  source: "",
-  contact: "",
-  draftDate: "",
-  showDraftDate: false,
-};
+const noTitle = emptyTitlePage();
 const body = (...elements: Element[]) => writeFountain({ titlePage: noTitle, elements });
 const roundTrip = (script: Script) => readFountain(writeFountain(script)).script;
 
@@ -422,20 +414,6 @@ describe("model → Fountain → model", () => {
   });
 });
 
-// A seeded generator keeps failures reproducible.
-function random(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const printed = (element: Element) =>
-  ELEMENT_FORMATS[element.type].capitals ? capitals(element.text) : element.text;
-
 /**
  * An element as the page shows it: tabs as the spaces they print as, and
  * the styles of visible characters. Styles on spaces may change, as a
@@ -448,7 +426,7 @@ function visible(element: Element) {
       ? ""
       : STYLES.filter((style) => element[style]?.some(([s, e]) => s <= i && i < e)).join(),
   );
-  return { ...rest, text: printed(element).replaceAll("\t", " "), styles };
+  return { ...rest, text: displayedText(element.type, element.text).replaceAll("\t", " "), styles };
 }
 
 describe("random scripts", () => {
@@ -508,7 +486,7 @@ describe("random scripts", () => {
   const speech: ElementType[] = ["character", "parenthetical", "dialogue"];
 
   it("come back with the same elements and visible styles wherever Fountain can hold them", () => {
-    const next = random(7);
+    const next = seededRandom(7);
     const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)] as T;
     const phrase = () =>
       Array.from({ length: 1 + Math.floor(next() * 5) }, () => pick(words)).join(" ");
@@ -577,7 +555,7 @@ describe("random scripts", () => {
   });
 
   it("hold what the writer says they keep, and never lose a word or an element", () => {
-    const next = random(11);
+    const next = seededRandom(11);
     const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)] as T;
     const phrase = () =>
       Array.from({ length: 1 + Math.floor(next() * 4) }, () => pick(words)).join(" ");
@@ -623,7 +601,7 @@ describe("random scripts", () => {
       expect(
         kept.elements.map((e) => ink(e.text)),
         fountain,
-      ).toEqual(elements.map((e) => ink(printed(e))));
+      ).toEqual(elements.map((e) => ink(displayedText(e.type, e.text))));
       expect([ink(kept.titlePage.title), ink(kept.titlePage.contact)], fountain).toEqual([
         ink(titlePage.title),
         ink(titlePage.contact),

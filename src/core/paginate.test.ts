@@ -2,16 +2,11 @@
 // shows in a few lines. Rows count down from the top margin; dialogue wraps
 // at 35 characters and action at 60 (findings, the table).
 import { describe, expect, it } from "vitest";
-import { featureScript } from "./fixtures/scripts.ts";
+import { el, featureScript } from "./fixtures/scripts.ts";
 import { LayoutCache } from "./layout.ts";
-import type { Element, ElementType } from "./model.ts";
+import type { ElementType } from "./model.ts";
 import { type Page, pageLabel, paginate } from "./paginate.ts";
 
-const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
-  type,
-  text,
-  ...more,
-});
 const rows = (pages: Page[]) =>
   pages.map((page) =>
     page.lines.map(
