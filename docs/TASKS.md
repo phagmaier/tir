@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: M5-review
-- Last done: T069 (`28e06ca45f`)
-- Last review: `c4725d3` (survey baseline)
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
+- Next: T070, then T030
+- Last done: M5-review (`6ef254f67e`)
+- Last review: `6ef254f67e`
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. T070 came out of the M5 review; the writer chose to close the menu.
 
 ## Checked, don't redo
 
@@ -32,8 +32,9 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
-- [ ] M5-review — Review M5
-  - Range: `c4725d3`..HEAD
+- [ ] T070 — Tab and Shift+Tab leave a project's menu open
+  - Decided (the writer): close the Projects row menu when Tab or Shift+Tab leaves it, as the toolbar's fold menus do (T069). `projects-screen.ts`'s row menu (`role="menu"`; `openMenu`, `closeMenu`, `clickAway`, `onKey`) closes only on a click outside, a scroll, Esc or `hide`. It sits at the end of the screen, not after its More button, so Tab from Delete… leaves the screen and Shift+Tab from the first item reaches the last row's More button. Either way the menu stays shown with `aria-expanded="true"`, and Up/Down, caught on the window, pull focus back in. As in the fold menus, focus should go on from the row's More button: Shift+Tab to that button, Tab to the control after it. Match Tab by `code` ([findings](findings.md#editor)). T027's "with no item focused" cases in `projects-screen.test.ts` depend on the menu staying open. Keep them for any way that state remains reachable, otherwise replace them, and update T056's note about them.
+  - Done when: `projects-screen.test.ts` shows Tab, and Shift+Tab as WebKitGTK reports it (`key` "Unidentified", `code` "Tab"), closing the menu with `aria-expanded="false"`, with focus on the row's More button for Shift+Tab. `vitest src/ui/projects-screen.test.ts`, `tsc`, `biome src/ui`. A scripted Hyprland check shows both keys closing the menu from its first and last items, with focus where it should be, and Esc still closing it to the More button.
 
 ## M6 — Shared foundations
 
@@ -128,6 +129,7 @@ Low-risk consolidation that later chunks build on.
   - Seeded:
     - three `ls-tree -z` record parsers live in `changes`, `entry` and `missing_drafts`, and `changes` mixes two formats behind `from: Option<&str>`;
     - "exit code 1 means absent" is matched by hand four or more times;
+    - `commit_id` reports a ref naming a missing object as `Error::Failed { code: None, … }`, though Git exited 0; decide its variant together with T041's incomplete-drafts refusal, which is built the same way;
     - `incoming` and `gone` duplicate their diff, filter and sort;
     - the `command_in` + `apply_settings` pairing and the `Tir`/`tir@localhost` identity are repeated;
     - `ignored_write` is a 70-line closure.
