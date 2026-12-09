@@ -204,6 +204,8 @@ Wait until `DISPLAY=:77 "$xsettings/bin/dump_xsettings"` lists those settings. I
 
 Close the trial window normally before stopping its dev and display processes. On Hyprland, use address-targeted helpers in `tools/inspector.ts`; on Xvfb, use Openbox and `wmctrl -i -c` with the trial window ID. `Page.open` uses the inspector on either display; `sendKey` and `closeWindow` require Hyprland.
 
+**Scripted Hyprland check:** Prepare a fresh `trial=$(mise run editor-checking --prepare | tail -1)` for each run, because a run changes its draft. Launch with the [inspector](#measuring-the-editor) and wait for port 9339. Drive it from a throwaway Node script inside `"$trial"` that imports `Page`, `dispatch`, `sendKey`, `closeWindow` and `sleep` from `tools/inspector.ts`; dev builds expose the editor view as `globalThis.tirView`. `sendKey` takes XKB key names and modifiers (`sendKey(window, "Tab", "SHIFT")`); Hyprland cannot send keysyms such as `ISO_Left_Tab`. For a narrow window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })`, then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`; at 600 px every top-bar fold applies. For a picture, send `Page.snapshotRect` (`{ x, y, width, height, coordinateSystem: "Viewport" }`) through `Page`'s private `call`, which returns a PNG data URL. Close the window with `closeWindow`, then stop the launch and delete `"$trial"`.
+
 Use an isolated display for pointer input and captures. Scale CSS coordinates for `xdotool` if the device pixel ratio differs from 1. On bare Xvfb, keep the pointer inside the window for key input. If the GTK folder picker starts on Recent, choose Home before entering the folder with Ctrl+L.
 
 ### Measuring the editor
