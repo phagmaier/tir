@@ -15,6 +15,7 @@ import type { DraftInfo, ProjectInfo } from "./model.ts";
 import {
   COPY_EXTENSION,
   copyOf,
+  DICTIONARY,
   DRAFT_EXTENSION,
   projectFolder,
   readProject,
@@ -475,7 +476,7 @@ function topFile(
     return { ok: true, source: theirs === null ? null : { side: "theirs", path } };
   }
   if (theirs === null) return keep;
-  if (path === "dictionary.txt" && texts?.ours != null && texts.theirs != null) {
+  if (path === DICTIONARY && texts?.ours != null && texts.theirs != null) {
     return { ok: true, source: { text: unionWords(texts.ours, texts.theirs) } };
   }
   return {

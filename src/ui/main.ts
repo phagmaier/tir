@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { readDraft } from "../core/draft-file.ts";
+import { DICTIONARY } from "../core/project-file.ts";
 import {
   type BackupStatus,
   type BroughtIn,
@@ -683,7 +684,7 @@ sync = new Sync({
     } finally {
       // The open row must be labeled from the new saver target, not the old one.
       screen?.relist();
-      if (changes.some(({ path }) => path === "dictionary.txt")) {
+      if (changes.some(({ path }) => path === DICTIONARY)) {
         void refreshDictionary().catch((error) =>
           tell("Tir could not refresh the dictionary", String(error)),
         );

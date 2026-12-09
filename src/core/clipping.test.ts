@@ -1,9 +1,3 @@
-/**
- * The clipboard's three forms (brief, "Copy and paste"): Fountain for other
- * applications, Fountain read from them, and Tir's own form within Tir.
- * Expected Fountain follows fountain.io/syntax and Tir's writer (architecture,
- * "Fountain"), worked by hand.
- */
 import { describe, expect, test } from "vitest";
 import {
   type Clipping,

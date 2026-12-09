@@ -86,16 +86,20 @@ export interface Script {
   readonly elements: readonly Element[];
 }
 
-export function newTitlePage(): TitlePage {
+export function emptyTitlePage(): TitlePage {
   return {
     title: "",
-    credit: "Written by",
+    credit: "",
     authors: "",
     source: "",
     contact: "",
     draftDate: "",
     showDraftDate: false,
   };
+}
+
+export function newTitlePage(): TitlePage {
+  return { ...emptyTitlePage(), credit: "Written by" };
 }
 
 /**

@@ -221,6 +221,11 @@ Low-risk consolidation that later chunks build on.
   - Seeded: `lostFormatting` mutates `settings.seenFontAttributes`. `readTitlePage` packs about 110 lines of heuristics. `elementRuns` repeats the span walk from `fountain/inline.ts` `styleSets`.
   - Done when: imports and reports are unchanged, and there is one span-walk helper. `vitest src/core/fdx src/core/fountain src/core/import-report.test.ts`, `tsc`, `biome src/core`.
 
+- [ ] T071 — Project file versions and identities
+  - Files: `src/core/project-file.ts`, `project-file.test.ts`; UI callers of `withNewDraft` (`library.ts`)
+  - Seeded (T032's review): `readDraftInfo(…, identified: boolean)` and `withNewDraft(…, id?)` select behaviour through a flag or an optional parameter; `readData`'s `version === 2` and `writeProject`'s literal `1` are unnamed versions.
+  - Done when: the version 1 and version 2 paths are named, not flagged, and `project.json` output is unchanged. `vitest src/core/project-file.test.ts src/ui/drafts.test.ts src/ui/projects.test.ts`, `tsc`, `biome src/core src/ui`.
+
 - [ ] M8-review — Review M8
   - Range: M7-review commit..HEAD
 

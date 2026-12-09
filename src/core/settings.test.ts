@@ -8,8 +8,6 @@ import {
   zoomOut,
 } from "./settings.ts";
 
-// Written by hand: the file a writer at 125% on white paper, in focus mode,
-// with the sidebar collapsed, leaves behind.
 const file = `{
   "format": "tir-settings",
   "version": 1,
@@ -58,13 +56,16 @@ describe("the settings file", () => {
       sidebarCollapsed: false,
     });
     expect(readSettings(file.replace("1.25", '"125%"'))).toEqual({ ...settings, zoom: 1 });
-    // Fields it does not know, as a newer Tir might write, are left alone.
-    expect(read('"focus": true, "ruler": "on"')).toEqual(settings);
+  });
+
+  it("reads a newer Tir's file, leaving the fields it does not know alone", () => {
+    expect(readSettings(file.replace(/"focus": true/, '"focus": true, "ruler": "on"'))).toEqual(
+      settings,
+    );
     expect(readSettings(file.replace('"version": 1', '"version": 7'))).toEqual(settings);
   });
 
   it("keeps the library the writer set, and reads a file without one as the default", () => {
-    // The file above, from before Tir had a library, reads with none set.
     expect(readSettings(file).library).toBeNull();
     const moved = file.replace('"collapsed"', '"collapsed",\n  "library": "~/Scripts/Tir"');
     expect(readSettings(moved)).toEqual({ ...settings, library: "~/Scripts/Tir" });

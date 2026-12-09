@@ -15,6 +15,7 @@ import type { LeftOut, LeftOutKind, ScriptRead } from "../import-report.ts";
 import {
   type Element,
   type ElementType,
+  emptyTitlePage,
   normaliseSpans,
   type Span,
   STYLES,
@@ -263,18 +264,6 @@ function splitLines(source: string, budget?: ImportBudget): Line[] {
 
 function isBlank(line: Line): boolean {
   return line.marker === undefined && line.text.trim() === "";
-}
-
-function emptyTitlePage(): TitlePage {
-  return {
-    title: "",
-    credit: "",
-    authors: "",
-    source: "",
-    contact: "",
-    draftDate: "",
-    showDraftDate: false,
-  };
 }
 
 const TITLE_FIELDS = new Map<string, keyof TitlePage>([

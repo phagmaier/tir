@@ -8,10 +8,10 @@ import {
   withDraftRenamed,
   withNewDraft,
   withoutDraft,
+  withProjectIdentities,
   writeProject,
 } from "./project-file.ts";
 
-// Written by hand: a project with two drafts, the second active.
 const file = `{
   "format": "tir-project",
   "version": 1,
@@ -102,6 +102,28 @@ describe("the project file", () => {
     expect(refusal(newer)).toMatch(/newer version of Tir/);
   });
 
+  it("words each refusal it shares with the draft file exactly", () => {
+    expect(refusal("{")).toMatch(/^The project file is damaged: it is not complete JSON \(.+\)\.$/);
+    expect(refusal("[]")).toBe("This file is not a Tir project.");
+    expect(refusal(file.replace('"version": 1', '"version": "1"'))).toBe(
+      "The project file is damaged: its format version is missing or invalid.",
+    );
+    expect(refusal(file.replace('"version": 1', '"version": 3'))).toBe(
+      "This project was saved by a newer version of Tir (project format 3; this version reads format 2). Update Tir to open it.",
+    );
+    expect(
+      refusal(file.replace('"name": "Salt Line"', '"name": "Salt Line", "colour": "red"')),
+    ).toBe('The project file is damaged: the file has an unexpected field "colour".');
+    expect(
+      refusal(file.replace('{"name":"First Draft",', '{"name":"First Draft","words":1,')),
+    ).toBe('The project file is damaged: draft 1 has an unexpected field "words".');
+    expect(() => writeProject({ ...saltLine, activeDraft: "Polish.tir" })).toThrow(
+      new Error(
+        "Tir made a project file it could not read back. The project file is damaged: its active draft is not one of its drafts.",
+      ),
+    );
+  });
+
   it("is never written when it could not be read back", () => {
     expect(() => writeProject({ ...saltLine, activeDraft: "Polish.tir" })).toThrow();
     expect(() => writeProject({ ...saltLine, drafts: [] })).toThrow();
@@ -141,9 +163,8 @@ describe("a project's changes", () => {
     expect(newProject("Salt Line", "../Draft").drafts[0]?.file).toBe("-Draft.tir");
   });
 
-  it("make a project's folder that takes neither an entry's name nor the dictionary's", () => {
+  it("make a project's folder that takes neither an entry's name nor the dictionary's, even before the dictionary is there", () => {
     expect(projectFolder("Salt Line", ["Salt Line", "dictionary.txt"])).toBe("Salt Line 2");
-    // The dictionary's name is kept for it before its first word.
     expect(projectFolder("Dictionary.TXT", [])).toBe("Dictionary.TXT 2");
   });
 
@@ -160,12 +181,35 @@ describe("a project's changes", () => {
       ...saltLine,
       drafts: [...saltLine.drafts, { name: "Rewrite", file: "Rewrite 2.tir" }],
     });
-    // A listed draft's file is taken even when the folder's list missed it.
-    expect(withNewDraft(saltLine, "first draft", []).file).toBe("first draft 2.tir");
     expect(withNewDraft(saltLine, "Polish", inFolder).file).toBe("Polish.tir");
   });
 
-  it("rename a draft and move it to a file named from the new name", () => {
+  it("count a listed draft's file as taken even when the folder's list missed it", () => {
+    expect(withNewDraft(saltLine, "first draft", []).file).toBe("first draft 2.tir");
+  });
+
+  it("anchor a version 1 project's identities to its folder and draft paths, as the other computer derives them", () => {
+    expect(withProjectIdentities(saltLine, "Salt Line")).toEqual({
+      ...saltLine,
+      id: "legacy:Salt Line",
+      drafts: [
+        {
+          name: "First Draft",
+          file: "First Draft.tir",
+          id: "legacy:Salt Line/drafts/First Draft.tir",
+        },
+        {
+          name: "Rewrite, Nov 2026",
+          file: "Rewrite, Nov 2026.tir",
+          id: "legacy:Salt Line/drafts/Rewrite, Nov 2026.tir",
+        },
+      ],
+    });
+    const identified = { ...saltLine, id: "p1" };
+    expect(withProjectIdentities(identified, "Salt Line")).toBe(identified);
+  });
+
+  it("rename a draft into a file named from the new name, keeping its own when the name gives it again", () => {
     const inFolder = [
       "First Draft.tir",
       "First Draft.fountain",
@@ -181,7 +225,6 @@ describe("a project's changes", () => {
       },
       file: "Final.tir",
     });
-    // A name that gives the same file keeps it, and its copy does not count against it.
     expect(withDraftRenamed(saltLine, "First Draft.tir", "First Draft?", inFolder).file).toBe(
       "First Draft.tir",
     );
@@ -197,14 +240,13 @@ describe("a project's changes", () => {
     });
   });
 
-  it("delete a draft but never the last, making a neighbour active", () => {
+  it("delete a draft but never the last, making the one before it, or else the one after, active", () => {
     const three: ProjectInfo = {
       ...saltLine,
       drafts: [...saltLine.drafts, { name: "Polish", file: "Polish.tir" }],
       activeDraft: "First Draft.tir",
     };
     expect(withoutDraft(three, "Polish.tir")).toEqual({ ...three, drafts: saltLine.drafts });
-    // The active draft goes: the one before it, or else the one after, takes over.
     expect(withoutDraft({ ...three, activeDraft: "Polish.tir" }, "Polish.tir").activeDraft).toBe(
       "Rewrite, Nov 2026.tir",
     );

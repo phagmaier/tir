@@ -21,7 +21,6 @@ const small: Script = {
   ],
 };
 
-// Written by hand: the format a git diff shows, one element per line.
 const smallFile = `{
   "format": "tir-draft",
   "version": 1,
@@ -50,7 +49,6 @@ function expectRefused(text: string, ...phrases: string[]): void {
   for (const phrase of phrases) expect(result.error).toContain(phrase);
 }
 
-/** A valid file as plain data, for building damaged variants. */
 function validData(): Record<string, unknown> {
   return JSON.parse(writeDraft(small));
 }
@@ -226,5 +224,29 @@ describe("readDraft", () => {
     data.elements[data.elements.length - 1].type = "unknown";
     const result = readDraft(JSON.stringify(data));
     expect(result).toEqual({ ok: false, error: expect.stringContaining("element 15") });
+  });
+
+  it("words each refusal it shares with the project file exactly", () => {
+    const refusal = (text: string) => {
+      const read = readDraft(text);
+      return read.ok ? null : read.error;
+    };
+    expect(refusal("{")).toMatch(/^The draft file is damaged: it is not complete JSON \(.+\)\.$/);
+    expect(refusal("[]")).toBe("This file is not a Tir draft.");
+    expect(refusal(JSON.stringify({ ...validData(), version: "1" }))).toBe(
+      "The draft file is damaged: its format version is missing or invalid.",
+    );
+    expect(refusal(JSON.stringify({ ...validData(), version: 2 }))).toBe(
+      "This draft was saved by a newer version of Tir (draft format 2; this version reads format 1). Update Tir to open it.",
+    );
+    expect(refusal(JSON.stringify({ ...validData(), notes: [] }))).toBe(
+      'The draft file is damaged: the file has an unexpected field "notes".',
+    );
+    const broken = { type: "action", text: "short", bold: [[2, 9]] } as const;
+    expect(() => writeDraft({ titlePage: small.titlePage, elements: [broken] })).toThrow(
+      new Error(
+        "Tir made a draft file it could not read back. The draft file is damaged: element 1's bold styling has a span outside the text: [2,9].",
+      ),
+    );
   });
 });

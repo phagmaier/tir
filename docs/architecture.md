@@ -102,11 +102,11 @@ Open the recovered project and select the draft in Tir; the `.tir` keeps details
 
 ## Settings
 
-Settings are in `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (`~/.config` by default), or `$TIR_CONFIG_DIR/settings.json` in a trial. A custom `library` is set by editing the settings file while Tir is closed; use an absolute or `~/` path. Tir changes it only when [opening a backup](#backup) into a separate folder, and restarts to apply it; the page cannot change the library path. Development and release builds use the same locations unless isolated.
+Settings are in `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (`~/.config` by default), or `$TIR_CONFIG_DIR/settings.json` in a trial. A custom `library` is set by editing the settings file while Tir is closed; use an absolute or `~/` path. Tir changes it only when [opening a backup](#backup) into a separate folder, and restarts to apply it; the page cannot change the library path. Development and release builds use the same locations unless isolated. A reader takes the fields it knows from any settings version and the default for the rest, so raise the version only when a field changes meaning.
 
 ## Fountain
 
-Clipboard writes are synchronous and use Tir's typed representation internally, not ProseMirror's default copy. Preserve explicit export's loss preflight; the automatic copy cannot prompt. See [round-trip findings](findings.md#fountain).
+Clipboard writes are synchronous and use Tir's typed representation internally, not ProseMirror's default copy. Preserve explicit export's loss preflight; the automatic copy cannot prompt. See [round-trip findings](findings.md#fountain). A clipping is open at its start when its first element is the end of one, which a paste joins to the text before the caret, and open at its end when its last is the start of one, which takes in the text after the caret; text from within one element is open at both ends.
 
 ## Final Draft files
 
