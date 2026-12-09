@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T067
-- Last done: T028 (`2fc7879136`)
+- Next: T068
+- Last done: T067 (`e9b80a00e0`)
 - Last review: `c4725d3` (survey baseline)
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. T029 and T066 wait on the writer; ask before M5-review. T067's test fails only about once in 15 runs, so loop it inside one `nix develop --command bash -c '…'` shell to measure.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. T029 and T066 wait on the writer; ask before M5-review. T068 needs a WebKitGTK window that reports touch points: check `navigator.maxTouchPoints` there before changing any code.
 
 ## Checked, don't redo
 
