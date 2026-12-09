@@ -1,9 +1,9 @@
 use super::names::{copy_of, draft_entry, drafts_dir, project_dir, regular_file, spelling_alias};
 use super::project::{publish_manifest, publish_project, unchanged};
 use super::{
-    Changed, Checked, DRAFT, Library, PROJECT, already_in_library, fingerprint, refused,
-    set_aside_and_check, taken,
+    Checked, DRAFT, Library, PROJECT, already_in_library, fingerprint, set_aside_and_check, taken,
 };
+use crate::error::Error;
 use crate::files;
 use serde::Serialize;
 use std::fs;
@@ -18,7 +18,7 @@ impl Library {
         draft: &str,
         text: &str,
         copy: &str,
-    ) -> io::Result<()> {
+    ) -> Result<(), Error> {
         let saved = write_draft(root, folder, draft, text, copy, self.holds(folder, draft));
         if saved.is_ok() || read_draft(root, folder, draft).is_ok_and(|held| held == text) {
             self.saw(folder, draft, text);
@@ -32,10 +32,10 @@ impl Library {
         folder: &str,
         draft: &str,
         copy: &str,
-    ) -> io::Result<bool> {
+    ) -> Result<bool, Error> {
         let was = self
             .holds(folder, draft)
-            .ok_or_else(|| refused("Tir has not opened this draft.".into()))?;
+            .ok_or_else(|| Error::Refused("Tir has not opened this draft.".into()))?;
         let gone = |error| taken_away(error, draft);
         let DraftFiles { drafts, file } = opened_draft(root, folder, draft).map_err(gone)?;
         let copy_file = checked_copy_path(&file)?;
@@ -57,7 +57,7 @@ pub(super) fn create_draft(
     copy: &str,
     was: &str,
     project: &str,
-) -> io::Result<()> {
+) -> Result<(), Error> {
     let dir = project_dir(root, folder)?;
     let file = drafts_dir(&dir)?.join(draft_entry(draft)?);
     unchanged(&dir, was)?;
@@ -71,33 +71,33 @@ pub(super) fn create_draft(
     if let Err(error) = written {
         let _ = fs::remove_file(&copy_file);
         let _ = fs::remove_file(&file);
-        return Err(error);
+        return Err(error.into());
     }
     publish_project(&dir, was, project)
 }
 
-pub(super) fn read_draft(root: &Path, folder: &str, draft: &str) -> io::Result<String> {
+pub(super) fn read_draft(root: &Path, folder: &str, draft: &str) -> Result<String, Error> {
     let dir = project_dir(root, folder)?;
     let file = drafts_dir(&dir)?.join(draft_entry(draft)?);
-    files::read_text(existing_draft(&file)?)
+    Ok(files::read_text(existing_draft(&file)?)?)
 }
 
-fn draft_changed(file: &Path, undone: &str) -> io::Error {
+fn draft_changed(file: &Path, undone: &str) -> Error {
     let name = files::shown_name(file);
-    io::Error::other(Changed(format!(
+    Error::Changed(format!(
         "“{}” has changed on disk since Tir opened it, perhaps by a git pull, so Tir {undone}.",
         name.strip_suffix(DRAFT).unwrap_or(&name)
-    )))
+    ))
 }
 
-fn taken_away(error: io::Error, draft: &str) -> io::Error {
-    if error.kind() != io::ErrorKind::NotFound {
+fn taken_away(error: Error, draft: &str) -> Error {
+    if !error.is_missing() {
         return error;
     }
-    io::Error::other(Changed(format!(
+    Error::Changed(format!(
         "“{}” is no longer where Tir opened it, perhaps after a git pull, so Tir saved nothing.",
         draft.strip_suffix(DRAFT).unwrap_or(draft)
-    )))
+    ))
 }
 
 fn as_seen(seen: Option<u64>, held: &[u8]) -> bool {
@@ -109,7 +109,7 @@ struct DraftFiles {
     file: PathBuf,
 }
 
-fn opened_draft(root: &Path, folder: &str, draft: &str) -> io::Result<DraftFiles> {
+fn opened_draft(root: &Path, folder: &str, draft: &str) -> Result<DraftFiles, Error> {
     let dir = project_dir(root, folder)?;
     let drafts = drafts_dir(&dir)?;
     let file = drafts.join(draft_entry(draft)?);
@@ -123,7 +123,7 @@ pub(super) fn write_draft(
     text: &str,
     copy: &str,
     was: Option<u64>,
-) -> io::Result<()> {
+) -> Result<(), Error> {
     let gone = |error| match was {
         Some(_) => taken_away(error, draft),
         None => error,
@@ -142,10 +142,11 @@ pub(super) fn write_draft(
             error.kind(),
             format!("The draft was written, but its Fountain copy could not be written: {error}"),
         )
+        .into()
     })
 }
 
-fn check_draft(file: &Path, was: u64) -> io::Result<()> {
+fn check_draft(file: &Path, was: u64) -> Result<(), Error> {
     existing_draft(file).map_err(|error| taken_away(error, &files::shown_name(file)))?;
     if fingerprint(&fs::read(file)?) != was {
         return Err(draft_changed(file, "saved nothing over it"));
@@ -153,30 +154,30 @@ fn check_draft(file: &Path, was: u64) -> io::Result<()> {
     Ok(())
 }
 
-fn checked_copy_path(file: &Path) -> io::Result<PathBuf> {
+fn checked_copy_path(file: &Path) -> Result<PathBuf, Error> {
     let copy_file = copy_of(file);
     match fs::symlink_metadata(&copy_file) {
         Ok(metadata) if !metadata.is_file() => {
-            return Err(refused(format!(
+            return Err(Error::Refused(format!(
                 "“{}” is not a Fountain copy Tir wrote.",
                 files::shown_name(&copy_file)
             )));
         }
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
         _ => {}
     }
     Ok(copy_file)
 }
 
-fn copy_matches(path: &Path, bytes: &[u8]) -> io::Result<bool> {
+fn copy_matches(path: &Path, bytes: &[u8]) -> Result<bool, Error> {
     let mut file = match files::open_to_check(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error),
+        Err(error) => return Err(error.into()),
     };
     let metadata = file.metadata()?;
     if !metadata.is_file() {
-        return Err(refused(format!(
+        return Err(Error::Refused(format!(
             "“{}” is not a Fountain copy Tir wrote.",
             files::shown_name(path)
         )));
@@ -216,7 +217,7 @@ pub(super) fn rename_draft(
     was: &str,
     project: &str,
     checkpoint: DraftCheckpoint,
-) -> io::Result<DraftRename> {
+) -> Result<DraftRename, Error> {
     rename_draft_with(
         root,
         folder,
@@ -239,7 +240,7 @@ pub(super) fn rename_draft_with(
     project: &str,
     checkpoint: DraftCheckpoint,
     sync: impl Fn(&Path) -> io::Result<()>,
-) -> io::Result<DraftRename> {
+) -> Result<DraftRename, Error> {
     let dir = project_dir(root, folder)?;
     let drafts = drafts_dir(&dir)?;
     let from = drafts.join(draft_entry(draft)?);
@@ -301,16 +302,16 @@ pub(super) fn rename_draft_with(
     }
 }
 
-fn rename_destination(from: &Path, to: &Path) -> io::Result<bool> {
+fn rename_destination(from: &Path, to: &Path) -> Result<bool, Error> {
     match fs::symlink_metadata(to) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
+        Err(error) => Err(error.into()),
         Ok(_) if spelling_alias(from, to)? => Ok(true),
         Ok(_) => Err(already_in_library(to)),
     }
 }
 
-fn draft_cleanup_warning(error: io::Error) -> String {
+fn draft_cleanup_warning(error: Error) -> String {
     format!("The renamed draft is in place, but Tir could not finish writing the rename: {error}")
 }
 
@@ -339,17 +340,17 @@ fn publish_draft_rename(
     was: &str,
     project: &str,
     sync: impl Fn(&Path) -> io::Result<()>,
-) -> io::Result<Option<io::Error>> {
+) -> Result<Option<Error>, Error> {
     let from_copy = copy_of(from);
     let mut source = fs::File::open(regular_file(from)?)?;
     let mut source_copy = match regular_file(&from_copy) {
         Ok(path) => Some(fs::File::open(path)?),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) if error.is_missing() => None,
         Err(error) => return Err(error),
     };
     let moved_copy = claim_draft(to)?;
     let mut claimed_copy = false;
-    let published = (|| {
+    let published = (|| -> Result<(), Error> {
         if source_copy.is_some() {
             claim_file(&moved_copy)?;
             claimed_copy = true;
@@ -374,11 +375,11 @@ fn publish_draft_rename(
         let _ = sync(drafts);
         return Err(error);
     }
-    let cleanup = (|| {
+    let cleanup = (|| -> Result<(), Error> {
         sync(dir)?;
         let copied = fs::read(to)?;
         if !remove_unchanged(from, |held| held == copied)? {
-            return Err(io::Error::other(format!(
+            return Err(Error::Other(format!(
                 "“{}” changed on disk during the rename, so Tir kept it",
                 files::shown_name(from)
             )));
@@ -386,7 +387,7 @@ fn publish_draft_rename(
         if claimed_copy {
             fs::remove_file(&from_copy)?;
         }
-        sync(drafts)
+        Ok(sync(drafts)?)
     })();
     Ok(cleanup.err())
 }
@@ -398,7 +399,7 @@ pub(super) fn delete_draft(
     seen: Option<u64>,
     was: &str,
     project: &str,
-) -> io::Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     let dir = project_dir(root, folder)?;
     let drafts = drafts_dir(&dir)?;
     let file = drafts.join(draft_entry(draft)?);
@@ -429,7 +430,7 @@ pub(super) fn delete_draft(
         }
         Ok(false) => {
             publish_project(&dir, project, was).map_err(|error| {
-                io::Error::other(format!(
+                Error::Other(format!(
                     "“{draft}” changed on disk as Tir deleted it, so Tir kept the file, but \
                      could not name it in the project again: {error}"
                 ))
@@ -445,7 +446,7 @@ pub(super) fn delete_draft(
     Ok(None)
 }
 
-fn remove_unchanged(file: &Path, check: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
+fn remove_unchanged(file: &Path, check: impl Fn(&[u8]) -> bool) -> Result<bool, Error> {
     let changed = |aside: &Path| {
         Ok(if files::known_held(aside, &check) {
             None
@@ -455,13 +456,13 @@ fn remove_unchanged(file: &Path, check: impl Fn(&[u8]) -> bool) -> io::Result<bo
     };
     match set_aside_and_check(file, files::set_aside, changed) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
-        Err(error) => Err(error),
+        Err(error) => Err(error.into()),
         Ok(Checked::Unchanged(aside)) => {
             let _ = fs::remove_file(&aside);
             Ok(true)
         }
         Ok(Checked::PutBack(())) => Ok(false),
-        Ok(Checked::NotPutBack { aside, error }) => Err(io::Error::other(format!(
+        Ok(Checked::NotPutBack { aside, error }) => Err(Error::Other(format!(
             "“{}” changed on disk as Tir removed it, and Tir could not put it back: it is kept \
              as “{}” ({error})",
             files::shown_name(file),
@@ -470,17 +471,18 @@ fn remove_unchanged(file: &Path, check: impl Fn(&[u8]) -> bool) -> io::Result<bo
     }
 }
 
-fn existing_draft(file: &Path) -> io::Result<&Path> {
+fn existing_draft(file: &Path) -> Result<&Path, Error> {
     match fs::symlink_metadata(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Err(io::Error::new(
             io::ErrorKind::NotFound,
             format!("The draft file “{}” is missing.", files::shown_name(file)),
-        )),
+        )
+        .into()),
         _ => regular_file(file),
     }
 }
 
-fn claim_draft(file: &Path) -> io::Result<PathBuf> {
+fn claim_draft(file: &Path) -> Result<PathBuf, Error> {
     let copy = copy_of(file);
     if fs::symlink_metadata(&copy).is_ok() {
         return Err(already_in_library(&copy));
@@ -489,7 +491,7 @@ fn claim_draft(file: &Path) -> io::Result<PathBuf> {
     Ok(copy)
 }
 
-fn claim_file(file: &Path) -> io::Result<()> {
+fn claim_file(file: &Path) -> Result<(), Error> {
     files::create_private(file)
         .map(drop)
         .map_err(|error| taken(file, error))
@@ -507,10 +509,10 @@ fn publish_copy(source: &mut fs::File, path: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::library::DRAFTS;
+    use crate::library::fingerprint;
     use crate::library::fixtures::*;
     use crate::library::listing::list;
     use crate::library::project::create_project;
-    use crate::library::{changed, fingerprint};
     use crate::test_support::{pull, racing};
     use std::fs::OpenOptions;
     use std::os::unix::fs::symlink;
@@ -522,7 +524,7 @@ mod tests {
         to: &str,
         was: &str,
         project: &str,
-    ) -> io::Result<DraftRename> {
+    ) -> Result<DraftRename, Error> {
         rename_draft(
             root,
             "Salt Line",
@@ -595,7 +597,7 @@ mod tests {
 
         let rename =
             || rename_in_salt_line(&trial.root, "First Draft.tir", "Polish.tir", SALT, TIDE);
-        assert_eq!(rename().unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        assert!(matches!(rename(), Err(Error::Refused(_))));
         assert_eq!(fs::read_link(&copy).unwrap(), target);
         assert_eq!(
             trial.names("Salt Line/drafts"),
@@ -721,7 +723,7 @@ mod tests {
             "“First Draft” has changed on disk since Tir opened it, perhaps by a git pull, so \
              Tir saved nothing over it."
         );
-        assert!(changed(&error));
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), PULLED);
         assert_eq!(
             trial.read("Salt Line/drafts/First Draft.fountain"),
@@ -745,7 +747,7 @@ mod tests {
             )
         })
         .unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), PULLED);
         assert_eq!(
             trial.read("Salt Line/drafts/First Draft.fountain"),
@@ -782,9 +784,9 @@ mod tests {
             }
         };
         let error = racing(pulled, save).unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         let error = save().unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(
             error.to_string(),
             "“First Draft” is no longer where Tir opened it, perhaps after a git pull, so \
@@ -793,11 +795,11 @@ mod tests {
         let repair =
             || library.reconcile_copy(&trial.root, "Salt Line", "First Draft.tir", REWRITE_COPY);
         let error = repair().unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         fs::rename(trial.root.join("Salt Line"), trial.root.join("Tide Line")).unwrap();
-        assert!(changed(&save().unwrap_err()));
+        assert!(matches!(save(), Err(Error::Changed(_))));
         let error = repair().unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(trial.names(""), ["Tide Line"]);
         assert_eq!(
             trial.names("Tide Line/drafts"),
@@ -843,7 +845,7 @@ mod tests {
             || delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT),
         )
         .unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(
             error.to_string(),
             "“Rewrite” has changed on disk since Tir opened it, perhaps by a git pull, so Tir \
@@ -852,7 +854,7 @@ mod tests {
         kept(&trial, PULLED);
         let error =
             delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT).unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         kept(&trial, PULLED);
         pull(&draft, REWRITE);
         delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT).unwrap();
@@ -904,11 +906,11 @@ mod tests {
             None,
         )
         .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(error.is_missing(), "{error}");
         assert_eq!(error.to_string(), "The draft file “Gone.tir” is missing.");
         let error = read_draft(&trial.root, "Salt Line", "Gone.tir").unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
-        assert_eq!(
+        assert!(error.is_missing(), "{error}");
+        assert!(
             write_draft(
                 &trial.root,
                 "Tide Line",
@@ -918,8 +920,7 @@ mod tests {
                 None
             )
             .unwrap_err()
-            .kind(),
-            io::ErrorKind::NotFound
+            .is_missing()
         );
         assert_eq!(trial.names(""), ["Salt Line"]);
         trial.assert_salt_line_untouched();
@@ -940,7 +941,7 @@ mod tests {
             None,
         )
         .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(matches!(error, Error::Refused(_)), "{error}");
         assert!(copy.is_symlink());
         fs::remove_file(&copy).unwrap();
         fs::create_dir(&copy).unwrap();
@@ -953,7 +954,7 @@ mod tests {
             None,
         )
         .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(matches!(error, Error::Refused(_)), "{error}");
         assert!(copy.is_dir());
         assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), FIRST);
         trial.assert_outside_untouched();
@@ -993,12 +994,12 @@ mod tests {
         let error = library
             .save(&trial.root, "Salt Line", &long, FIRST, "")
             .unwrap_err();
-        assert!(!changed(&error), "{error}");
+        assert!(!matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(trial.read(&format!("Salt Line/drafts/{long}")), FIRST);
         library.saw("Salt Line", "First Draft.tir", FIRST);
         fs::write(trial.root.join("Salt Line/drafts/First Draft.tir"), PULLED).unwrap();
         let save = |text| library.save(&trial.root, "Salt Line", "First Draft.tir", text, "");
-        assert!(changed(&save(REWRITE).unwrap_err()));
+        assert!(matches!(save(REWRITE), Err(Error::Changed(_))));
         assert!(save(REWRITE).is_err());
         assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), PULLED);
         library.saw("Salt Line", "First Draft.tir", PULLED);
@@ -1065,7 +1066,7 @@ mod tests {
         let error = library
             .reconcile_copy(&trial.root, folder, draft, FIRST_COPY)
             .unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         assert!(!copy.exists());
         assert_eq!(files::read_text(&file).unwrap(), REWRITE);
     }
@@ -1087,10 +1088,10 @@ mod tests {
         for draft in ["Polish.tir", "Notes.tir"] {
             let error =
                 create_draft(&trial.root, "Salt Line", draft, REWRITE, "", TIDE, LOW).unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{draft}");
+            assert!(matches!(error, Error::Taken(_)), "{draft}: {error}");
             let error =
                 rename_in_salt_line(&trial.root, "First Draft.tir", draft, TIDE, LOW).unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{draft}");
+            assert!(matches!(error, Error::Taken(_)), "{draft}: {error}");
         }
         assert_eq!(
             trial.names("Salt Line/drafts"),

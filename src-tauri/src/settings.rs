@@ -1,3 +1,4 @@
+use crate::error::Error;
 use crate::files;
 use serde_json::{Value, json};
 use std::fs;
@@ -44,6 +45,16 @@ pub fn library(text: &str) -> Option<String> {
         .get("library")?
         .as_str()
         .map(str::to_owned)
+}
+
+pub(crate) fn keeps_library(text: &str, configured: Option<&str>) -> Result<(), Error> {
+    if library(text).as_deref() == configured {
+        Ok(())
+    } else {
+        Err(Error::Refused(
+            "The settings may not move the library.".into(),
+        ))
+    }
 }
 
 pub fn library_in(dir: &Path) -> Option<String> {
@@ -113,6 +124,24 @@ mod tests {
             "",
         ] {
             assert_eq!(library(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn settings_from_the_page_may_not_move_the_library() {
+        assert!(keeps_library(NAMED, Some("~/Scripts")).is_ok());
+        assert!(keeps_library(TEXT, None).is_ok());
+        for (text, configured) in [
+            (NAMED, None),
+            (TEXT, Some("~/Scripts")),
+            (NAMED, Some("/srv/scripts")),
+        ] {
+            let refused = keeps_library(text, configured).unwrap_err();
+            assert!(matches!(refused, Error::Refused(_)), "{text}");
+            assert_eq!(
+                refused.to_string(),
+                "The settings may not move the library."
+            );
         }
     }
 

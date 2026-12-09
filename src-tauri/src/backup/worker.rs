@@ -7,6 +7,7 @@ use crate::git::transfer::Pushed;
 use crate::git::tree::{MissingDraft, Standing};
 use crate::git::{self, Git, Repository};
 use crate::github::{self, Anonymous, Seen};
+use crate::sync::Halt;
 use crate::{library, sync};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -610,7 +611,11 @@ fn known_refusal(git: &Git, root: &Path, branch: &str) -> Result<Option<String>,
         },
         None => None,
     };
-    Ok(sync::validate::incoming_changes(git, root, base.as_deref(), &theirs)?.err())
+    match sync::validate::incoming_changes(git, root, base.as_deref(), &theirs) {
+        Ok(_) => Ok(None),
+        Err(Halt::Refused(reason)) => Ok(Some(reason)),
+        Err(Halt::Failed(error)) => Err(error),
+    }
 }
 
 fn remaining(deadline: Instant) -> Result<Duration, git::Error> {

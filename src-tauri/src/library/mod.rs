@@ -8,6 +8,7 @@ pub(crate) mod listing;
 pub(crate) mod names;
 mod project;
 
+use crate::error::Error;
 use crate::files;
 use crate::git::tree::DraftDates;
 use std::collections::HashMap;
@@ -133,48 +134,29 @@ impl Folder {
     }
 }
 
-pub(crate) fn still_held(root: &Path, held: Folder) -> io::Result<()> {
+pub(crate) fn still_held(root: &Path, held: Folder) -> Result<(), Error> {
     if fs::metadata(root).is_ok_and(|now| Folder::of(&now) == held) {
         return Ok(());
     }
-    Err(io::Error::other(Changed(format!(
+    Err(Error::Changed(format!(
         "The library folder {} is not the one Tir opened: it was moved, replaced or deleted \
          while Tir was open. Tir will not read or write it until you close Tir and open it again.",
         root.display()
-    ))))
+    )))
 }
 
-#[derive(Debug)]
-struct Changed(String);
-
-impl std::fmt::Display for Changed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for Changed {}
-
-fn changed(error: &io::Error) -> bool {
-    error.get_ref().is_some_and(|inner| inner.is::<Changed>())
-}
-
-fn refused(message: String) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, message)
-}
-
-fn taken(path: &Path, error: io::Error) -> io::Error {
+fn taken(path: &Path, error: io::Error) -> Error {
     if error.kind() != io::ErrorKind::AlreadyExists {
-        return error;
+        return error.into();
     }
     already_in_library(path)
 }
 
-fn already_in_library(path: &Path) -> io::Error {
-    io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        format!("“{}” is already in the library.", files::shown_name(path)),
-    )
+fn already_in_library(path: &Path) -> Error {
+    Error::Taken(format!(
+        "“{}” is already in the library.",
+        files::shown_name(path)
+    ))
 }
 
 enum Checked<E> {
@@ -233,9 +215,12 @@ mod tests {
         fs::rename(&trial.root, &aside).unwrap();
         fs::create_dir(&trial.root).unwrap();
         let error = still_held(&trial.root, held).unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         fs::remove_dir(&trial.root).unwrap();
-        assert!(changed(&still_held(&trial.root, held).unwrap_err()));
+        assert!(matches!(
+            still_held(&trial.root, held),
+            Err(Error::Changed(_))
+        ));
     }
 
     #[test]

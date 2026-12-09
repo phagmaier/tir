@@ -1,8 +1,7 @@
 use super::listing::project_version;
 use super::names::{copy_of, draft_entry, entry, project_dir, regular_file, spelling_alias};
-use super::{
-    COPY, Checked, DRAFT, DRAFTS, PROJECT, make_library, refused, set_aside_and_check, taken,
-};
+use super::{COPY, Checked, DRAFT, DRAFTS, PROJECT, make_library, set_aside_and_check, taken};
+use crate::error::Error;
 use crate::files;
 use serde::Serialize;
 use std::fs;
@@ -16,7 +15,7 @@ pub(super) fn create_project(
     draft: &str,
     text: &str,
     copy: &str,
-) -> io::Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     create_project_with(root, folder, project, draft, text, copy, files::sync_dir)
 }
 
@@ -28,21 +27,21 @@ fn create_project_with(
     text: &str,
     copy: &str,
     sync: impl Fn(&Path) -> io::Result<()>,
-) -> io::Result<Option<String>> {
+) -> Result<Option<String>, Error> {
     let dir = root.join(entry(folder)?);
     let draft = draft_entry(draft)?;
     make_library(root)?;
     let staged = claim_hidden_dir(root, "creating")?;
     let drafts = staged.join(DRAFTS);
     let file = drafts.join(draft);
-    let made = (|| {
+    let made = (|| -> Result<(), Error> {
         fs::create_dir(&drafts)?;
         files::publish(&file, text.as_bytes())?;
         files::publish(&copy_of(&file), copy.as_bytes())?;
         sync(&drafts)?;
         files::publish(&staged.join(PROJECT), project.as_bytes())?;
         sync(&staged)?;
-        move_project_dir(&staged, &dir)
+        files::move_new(&staged, &dir).map_err(|error| taken(&dir, error))
     })();
     if let Err(error) = made {
         let _ = fs::remove_dir_all(&staged);
@@ -56,7 +55,12 @@ fn create_project_with(
     }))
 }
 
-pub(super) fn write_project(root: &Path, folder: &str, was: &str, project: &str) -> io::Result<()> {
+pub(super) fn write_project(
+    root: &Path,
+    folder: &str,
+    was: &str,
+    project: &str,
+) -> Result<(), Error> {
     let dir = project_dir(root, folder)?;
     unchanged(&dir, was)?;
     publish_project(&dir, was, project)
@@ -75,14 +79,14 @@ pub(super) fn rename_project(
     to: &str,
     was: &str,
     project: &str,
-) -> io::Result<ProjectRename> {
+) -> Result<ProjectRename, Error> {
     rename_project_with(
         root,
         folder,
         to,
         was,
         project,
-        move_project_dir,
+        files::move_new,
         spelling_alias,
         files::sync_dir,
     )
@@ -98,7 +102,7 @@ fn rename_project_with(
     move_dir: impl Fn(&Path, &Path) -> io::Result<()>,
     alias: impl Fn(&Path, &Path) -> io::Result<bool>,
     sync: impl Fn(&Path) -> io::Result<()>,
-) -> io::Result<ProjectRename> {
+) -> Result<ProjectRename, Error> {
     let dir = project_dir(root, folder)?;
     let moved = root.join(entry(to)?);
     unchanged(&dir, was)?;
@@ -106,17 +110,18 @@ fn rename_project_with(
         && let Err(error) = move_dir(&dir, &moved)
     {
         if error.kind() != io::ErrorKind::AlreadyExists || !alias(&dir, &moved)? {
-            return Err(error);
+            return Err(taken(&moved, error));
         }
         let staged = stage_project(root, &dir, &move_dir)?;
-        if let Err(error) = sync(root).and_then(|()| move_dir(&staged, &moved)) {
+        let second_hop = sync(root)
+            .map_err(Error::from)
+            .and_then(|()| move_dir(&staged, &moved).map_err(|error| taken(&moved, error)));
+        if let Err(error) = second_hop {
             return Ok(incomplete_project_rename(files::shown_name(&staged), error));
         }
     }
     let named = sync(root)
-        .map_err(|error| {
-            io::Error::other(format!("Tir could not sync the library folder: {error}"))
-        })
+        .map_err(|error| Error::Other(format!("Tir could not sync the library folder: {error}")))
         .and_then(|()| publish_manifest(&moved, was, project));
     if let Err(error) = named {
         if folder == to {
@@ -136,7 +141,7 @@ fn rename_project_with(
     })
 }
 
-fn incomplete_project_rename(folder: String, error: io::Error) -> ProjectRename {
+fn incomplete_project_rename(folder: String, error: Error) -> ProjectRename {
     ProjectRename {
         warning: Some(format!(
             "The project moved to folder “{folder}”, but its project name is unchanged. \
@@ -159,14 +164,10 @@ fn stage_project(
     .map(|(path, ())| path)
 }
 
-fn move_project_dir(from: &Path, to: &Path) -> io::Result<()> {
-    files::move_new(from, to).map_err(|error| taken(to, error))
-}
-
-pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> io::Result<()> {
+pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> Result<(), Error> {
     let dir = project_dir(root, folder)?;
     let changed = || {
-        io::Error::other(format!(
+        Error::Changed(format!(
             "“{folder}” changed after the list was shown, so Tir deleted nothing. Look at it \
              again in the list, then delete it if you still want to."
         ))
@@ -178,14 +179,15 @@ pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> io::Re
         Err(error) => Err(io::Error::new(
             error.kind(),
             format!("Tir could not read “{folder}”, so it deleted nothing: {error}"),
-        )),
+        )
+        .into()),
     };
     as_listed(&dir)?;
     let manifest = dir.join(PROJECT);
     match fs::symlink_metadata(&manifest) {
         Ok(metadata) if metadata.is_file() => {}
         _ => {
-            return Err(refused(format!(
+            return Err(Error::Refused(format!(
                 "“{folder}” is not a Tir project: it has no project file."
             )));
         }
@@ -204,7 +206,7 @@ pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> io::Re
     let damaged = match declared.as_deref() {
         Some("tir-project") => false,
         Some(_) => {
-            return Err(refused(format!(
+            return Err(Error::Refused(format!(
                 "“{folder}” is not a Tir project: its project file uses a different format."
             )));
         }
@@ -217,7 +219,7 @@ pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> io::Re
     if !strays.is_empty() {
         let what = naming(&strays);
         let them = if strays.len() == 1 { "that" } else { "those" };
-        return Err(refused(if damaged {
+        return Err(Error::Refused(if damaged {
             format!(
                 "“{folder}” may not be a Tir project: its project file does not say so, and \
                  the folder holds {what}, which Tir does not make. If it is a damaged Tir \
@@ -232,7 +234,7 @@ pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> io::Re
         }));
     }
     if damaged && !holds_draft {
-        return Err(refused(format!(
+        return Err(Error::Refused(format!(
             "“{folder}” may not be a Tir project: its project file does not say so, and the \
              folder holds no draft. If it is a damaged Tir project, it has no script to keep: \
              remove its folder outside Tir."
@@ -256,7 +258,7 @@ pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> io::Re
             let _ = files::sync_dir(root);
             Err(why)
         }
-        Checked::NotPutBack { aside, error } => Err(io::Error::other(format!(
+        Checked::NotPutBack { aside, error } => Err(Error::Other(format!(
             "“{folder}” changed as Tir deleted it, and Tir could not put it back: it is in \
              the library's hidden folder “{}” ({}).",
             files::shown_name(&aside),
@@ -328,11 +330,11 @@ fn naming(strays: &[String]) -> String {
     }
 }
 
-pub(super) fn read_project(dir: &Path) -> io::Result<String> {
-    files::read_text(regular_file(&dir.join(PROJECT))?)
+pub(super) fn read_project(dir: &Path) -> Result<String, Error> {
+    Ok(files::read_text(regular_file(&dir.join(PROJECT))?)?)
 }
 
-pub(super) fn unchanged(dir: &Path, was: &str) -> io::Result<()> {
+pub(super) fn unchanged(dir: &Path, was: &str) -> Result<(), Error> {
     if fs::read(regular_file(&dir.join(PROJECT))?)? == was.as_bytes() {
         Ok(())
     } else {
@@ -340,14 +342,14 @@ pub(super) fn unchanged(dir: &Path, was: &str) -> io::Result<()> {
     }
 }
 
-fn project_changed(dir: &Path) -> io::Error {
-    io::Error::other(format!(
+fn project_changed(dir: &Path) -> Error {
+    Error::Changed(format!(
         "“{}” changed since Tir last read it.",
         files::shown_name(dir)
     ))
 }
 
-pub(super) fn publish_manifest(dir: &Path, was: &str, project: &str) -> io::Result<()> {
+pub(super) fn publish_manifest(dir: &Path, was: &str, project: &str) -> Result<(), Error> {
     files::publish_if(
         &dir.join(PROJECT),
         project.as_bytes(),
@@ -356,7 +358,7 @@ pub(super) fn publish_manifest(dir: &Path, was: &str, project: &str) -> io::Resu
     )
 }
 
-pub(super) fn publish_project(dir: &Path, was: &str, project: &str) -> io::Result<()> {
+pub(super) fn publish_project(dir: &Path, was: &str, project: &str) -> Result<(), Error> {
     publish_manifest(dir, was, project)?;
     let _ = files::sync_dir(dir);
     Ok(())
@@ -496,7 +498,7 @@ mod tests {
         for folder in ["Salt Line", "README.md"] {
             let error =
                 create_project(&trial.root, folder, TIDE, "Other.tir", REWRITE, "").unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{folder}");
+            assert!(matches!(error, Error::Taken(_)), "{folder}: {error}");
         }
         assert_eq!(trial.names(""), ["README.md", "Salt Line"]);
         assert_eq!(trial.read("README.md"), "notes");
@@ -523,7 +525,7 @@ mod tests {
         fs::create_dir(trial.root.join("Other project")).unwrap();
         let error =
             rename_project(&trial.root, "Salt Line", "Other project", CASE_OLD, TIDE).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(error, Error::Taken(_)), "{error}");
         assert!(trial.names("Other project").is_empty());
         fs::remove_dir(trial.root.join("Other project")).unwrap();
 
@@ -567,7 +569,7 @@ mod tests {
             case_checkpoint(),
         )
         .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(error, Error::Taken(_)), "{error}");
         assert_eq!(files::read_text(&occupied).unwrap(), "Keep these notes.");
         assert_eq!(trial.read("salt line/project.json"), CASE_PROJECT);
         fs::remove_file(occupied).unwrap();
@@ -618,7 +620,7 @@ mod tests {
         {
             (true, true) => Err(io::ErrorKind::AlreadyExists.into()),
             (false, true) => Err(io::Error::other("injected second hop failure")),
-            _ => move_project_dir(from, to),
+            _ => files::move_new(from, to),
         };
         let folding_case = |from: &Path, to: &Path| Ok(from == old && to == new);
         let moved = rename_project_with(
@@ -675,7 +677,7 @@ mod tests {
                 if from != trial.root.join("Salt Line") && to == trial.root.join("salt line") {
                     return Err(io::Error::other("injected second hop failure"));
                 }
-                move_project_dir(from, to)
+                files::move_new(from, to)
             },
             spelling_alias,
             files::sync_dir,
@@ -814,7 +816,7 @@ mod tests {
             "Tide Line",
             SALT,
             TIDE,
-            move_project_dir,
+            files::move_new,
             spelling_alias,
             |_| Err(io::Error::other("injected library sync failure")),
         )
@@ -849,7 +851,7 @@ mod tests {
             "Tide Line",
             SALT,
             TIDE,
-            move_project_dir,
+            files::move_new,
             spelling_alias,
             |dir| {
                 if dir == trial.root {
@@ -880,14 +882,14 @@ mod tests {
         let trial = Trial::new();
         create_tide_line(&trial.root);
         let error = rename_project(&trial.root, "Salt Line", "Tide Line", SALT, LOW).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(error, Error::Taken(_)), "{error}");
         assert_eq!(trial.names(""), ["Salt Line", "Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), TIDE);
         assert_eq!(trial.read("Tide Line/drafts/First Draft.tir"), REWRITE);
         trial.assert_salt_line_untouched();
         fs::create_dir(trial.root.join("Empty")).unwrap();
         let error = rename_project(&trial.root, "Salt Line", "Empty", SALT, LOW).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(error, Error::Taken(_)), "{error}");
         assert!(trial.names("Empty").is_empty());
         trial.assert_salt_line_untouched();
     }
@@ -904,11 +906,10 @@ mod tests {
         delete_as_listed(&trial.root, "Tide Line").unwrap();
         assert_eq!(trial.names(""), ["Salt Line"]);
         trial.assert_salt_line_untouched();
-        assert_eq!(
+        assert!(
             delete_as_listed(&trial.root, "Tide Line")
                 .unwrap_err()
-                .kind(),
-            io::ErrorKind::NotFound
+                .is_missing()
         );
         fs::write(trial.root.join("Salt Line/project.json"), "{\"form").unwrap();
         delete_as_listed(&trial.root, "Salt Line").unwrap();
@@ -948,7 +949,10 @@ mod tests {
         let deleted = delete_project(&trial.root, "Salt Line", &listed);
         fs::set_permissions(&drafts, fs::Permissions::from_mode(0o755)).unwrap();
         let error = deleted.unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(
+            matches!(&error, Error::Io(error) if error.kind() == io::ErrorKind::PermissionDenied),
+            "{error}"
+        );
         assert!(
             error
                 .to_string()
@@ -971,7 +975,7 @@ mod tests {
         .unwrap();
         for folder in ["References", "Linked file"] {
             let error = delete_as_listed(&trial.root, folder).unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{folder}");
+            assert!(matches!(error, Error::Refused(_)), "{folder}: {error}");
         }
         assert_eq!(trial.names(""), ["Linked file", "References", "Salt Line"]);
         assert_eq!(trial.read("References/drafts/notes.tir"), "notes");
@@ -989,7 +993,7 @@ mod tests {
         fs::write(foreign.join("drafts/Harbour.tir"), "Keep this.").unwrap();
 
         let error = delete_as_listed(&trial.root, "Other app").unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(matches!(error, Error::Refused(_)), "{error}");
         assert_eq!(trial.names(""), ["Other app", "Salt Line"]);
         assert_eq!(trial.read("Other app/project.json"), manifest);
         assert_eq!(trial.read("Other app/drafts/Harbour.tir"), "Keep this.");
@@ -1050,7 +1054,7 @@ mod tests {
                 let before = snapshot(&dir);
 
                 let error = delete_as_listed(&trial.root, "Unrelated").unwrap_err();
-                assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{shown}");
+                assert!(matches!(error, Error::Refused(_)), "{shown}: {error}");
                 assert!(error.to_string().contains(&format!("“{shown}”")), "{error}");
                 assert_eq!(snapshot(&dir), before, "{shown}");
                 assert_eq!(trial.names(""), ["Salt Line", "Unrelated"]);
@@ -1077,7 +1081,7 @@ mod tests {
                 let before = snapshot(&dir);
 
                 let error = delete_as_listed(&trial.root, "Unrelated").unwrap_err();
-                assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+                assert!(matches!(error, Error::Refused(_)), "{error}");
                 assert_eq!(snapshot(&dir), before);
                 fs::remove_dir_all(&dir).unwrap();
             }
@@ -1104,7 +1108,7 @@ mod tests {
         fs::write(trial.root.join("Salt Line/project.json"), "{\"form").unwrap();
         fs::write(trial.root.join("Salt Line/notes.txt"), "Keep these notes.").unwrap();
         let error = delete_as_listed(&trial.root, "Salt Line").unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(matches!(error, Error::Refused(_)), "{error}");
         assert_eq!(trial.read("Salt Line/notes.txt"), "Keep these notes.");
         fs::remove_file(trial.root.join("Salt Line/notes.txt")).unwrap();
         delete_as_listed(&trial.root, "Salt Line").unwrap();
@@ -1119,7 +1123,7 @@ mod tests {
         fs::write(dir.join("Submission.pdf"), "Keep this.").unwrap();
         let before = snapshot(&dir);
         let error = delete_as_listed(&trial.root, "Salt Line").unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(matches!(error, Error::Refused(_)), "{error}");
         assert_eq!(
             error.to_string(),
             "“Salt Line” also holds “Submission.pdf”, which Tir does not make, so Tir \
@@ -1161,7 +1165,7 @@ mod tests {
         use std::io::Write;
         let trial = Trial::new();
         let draft = trial.root.join("Salt Line/drafts/First Draft.tir");
-        let kept = |error: io::Error, text: &str| {
+        let kept = |error: Error, text: &str| {
             assert!(
                 error.to_string().starts_with(
                     "“Salt Line” changed after the list was shown, so Tir deleted nothing."
@@ -1254,7 +1258,7 @@ mod tests {
             delete_draft(&trial.root, "Salt Line", "Rewrite.tir", None, SALT, LOW).map(drop),
         ];
         for result in stale {
-            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::Other);
+            assert!(matches!(result, Err(Error::Changed(_))), "{result:?}");
         }
         assert_eq!(trial.names(""), ["Salt Line"]);
         assert_eq!(
@@ -1295,7 +1299,7 @@ mod tests {
         fs::create_dir(&project).unwrap();
         let taken = format!("Tir rename {pid}-0");
         fs::create_dir(dir.0.join(&taken)).unwrap();
-        let staged = stage_project(&dir.0, &project, move_project_dir).unwrap();
+        let staged = stage_project(&dir.0, &project, files::move_new).unwrap();
         let name = format!("Tir rename {pid}-1");
         assert_eq!(staged, dir.0.join(&name));
         assert_eq!(dir.names(), [taken, name]);

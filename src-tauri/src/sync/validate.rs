@@ -1,4 +1,5 @@
 use super::format::{Manifest, Unreadable, check_draft, object};
+use super::{Halt, refusing};
 use crate::git::tree::Change;
 use crate::git::{self, Git};
 use crate::library::apply::Write;
@@ -39,36 +40,26 @@ pub(crate) fn incoming_changes(
     root: &Path,
     base: Option<&str>,
     tip: &str,
-) -> Result<Result<Vec<Change>, String>, git::Error> {
-    let changes = match git.changes_since(root, base, tip) {
-        Ok(changes) => changes,
-        Err(git::Error::Refused(reason)) => return Ok(Err(reason)),
-        Err(error) => return Err(error),
-    };
+) -> Result<Vec<Change>, Halt<git::Error>> {
+    let changes = git.changes_since(root, base, tip).map_err(refusing)?;
     if let Some(reason) = foreign_path(&changes) {
-        return Ok(Err(reason));
+        return Err(Halt::Refused(reason));
     }
-    Ok(match tree_refusal(git, root, tip)? {
-        Some(reason) => Err(reason),
-        None => Ok(changes),
-    })
+    check_tree(git, root, tip)?;
+    Ok(changes)
 }
 
-pub fn tree_refusal(git: &Git, root: &Path, tip: &str) -> Result<Option<String>, git::Error> {
-    let entries = match git.tree_changes(root, tip) {
-        Ok(entries) => entries,
-        Err(git::Error::Refused(reason)) => return Ok(Some(reason)),
-        Err(error) => return Err(error),
-    };
-    snapshot_refusal(git, root, &snapshot(&entries), unreadable)
+pub(crate) fn check_tree(git: &Git, root: &Path, tip: &str) -> Result<(), Halt<git::Error>> {
+    let entries = git.tree_changes(root, tip).map_err(refusing)?;
+    check_snapshot(git, root, &snapshot(&entries), unreadable)
 }
 
-pub(super) fn combination_refusal(
+pub(super) fn check_combination(
     git: &Git,
     root: &Path,
     ours: &str,
     writes: &[Write],
-) -> Result<Option<String>, git::Error> {
+) -> Result<(), Halt<git::Error>> {
     let entries = git.tree_changes(root, ours)?;
     let mut combined = snapshot(&entries);
     for write in writes {
@@ -81,7 +72,7 @@ pub(super) fn combination_refusal(
             }
         }
     }
-    snapshot_refusal(git, root, &combined, |path| {
+    check_snapshot(git, root, &combined, |path| {
         format!("“{path}” in Tir’s plan is damaged, so it combined nothing.")
     })
 }
@@ -118,15 +109,15 @@ impl<'a> Checked<'a> {
     }
 }
 
-fn snapshot_refusal(
+fn check_snapshot(
     git: &Git,
     root: &Path,
     files: &BTreeMap<&str, Contents<'_>>,
     damaged: impl Fn(&str) -> String,
-) -> Result<Option<String>, git::Error> {
+) -> Result<(), Halt<git::Error>> {
     for (&path, contents) in files {
         if !backup_path(path) {
-            return Ok(Some(not_tirs(path)));
+            return Err(Halt::Refused(not_tirs(path)));
         }
         let Some(checked) = Checked::of(path) else {
             continue;
@@ -144,11 +135,11 @@ fn snapshot_refusal(
             Checked::Manifest { folder } => missing_draft(path, folder, &bytes, files)
                 .unwrap_or_else(|unreadable| Some(unreadable.reason(|| damaged(path)))),
         };
-        if refusal.is_some() {
-            return Ok(refusal);
+        if let Some(reason) = refusal {
+            return Err(Halt::Refused(reason));
         }
     }
-    Ok(None)
+    Ok(())
 }
 
 fn missing_draft(
@@ -206,7 +197,11 @@ mod tests {
         }
         let unused = Path::new("unused");
         let git = Git::sandboxed(unused.into());
-        snapshot_refusal(&git, unused, &files, |path| format!("{path} is damaged")).unwrap()
+        match check_snapshot(&git, unused, &files, |path| format!("{path} is damaged")) {
+            Ok(()) => None,
+            Err(Halt::Refused(reason)) => Some(reason),
+            Err(Halt::Failed(error)) => panic!("{error}"),
+        }
     }
 
     fn draft(n: usize, key: &'static str, value: Value) -> impl FnOnce(&mut Map<String, Value>) {

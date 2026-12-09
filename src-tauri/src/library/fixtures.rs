@@ -2,9 +2,9 @@ use super::draft::{DraftCheckpoint, read_draft};
 use super::listing::{Listed, entry_names, project_version};
 use super::project::{create_project, delete_project};
 use super::{DRAFT, PROJECT};
+use crate::error::Error;
 use crate::test_support::{TempDir, pull};
 use std::fs;
-use std::io;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
@@ -92,7 +92,7 @@ pub(super) fn create_tide_line(root: &Path) {
     .unwrap();
 }
 
-pub(super) fn delete_as_listed(root: &Path, folder: &str) -> io::Result<()> {
+pub(super) fn delete_as_listed(root: &Path, folder: &str) -> Result<(), Error> {
     let version = project_version(&root.join(folder)).unwrap_or_default();
     delete_project(root, folder, &version)
 }

@@ -1,4 +1,5 @@
 use super::{FDX, FOUNTAIN, has_extension};
+use crate::error::Error;
 use crate::files;
 use serde::Serialize;
 use std::fs::File;
@@ -31,7 +32,7 @@ pub struct Opened {
 pub fn open_script(
     window: WebviewWindow,
     import_folder: State<'_, ImportFolder>,
-) -> Result<Option<Opened>, String> {
+) -> Result<Option<Opened>, Error> {
     let mut dialog = window
         .dialog()
         .file()
@@ -44,11 +45,13 @@ pub fn open_script(
     let Some(picked) = dialog.blocking_pick_file() else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|error| error.to_string())?;
+    let path = picked
+        .into_path()
+        .map_err(|error| Error::Other(error.to_string()))?;
     if let Some(folder) = path.parent() {
         *import_folder.last() = Some(folder.to_path_buf());
     }
-    read_script(&path).map(Some)
+    read_script(&path).map(Some).map_err(Error::Other)
 }
 
 fn read_script(path: &Path) -> Result<Opened, String> {

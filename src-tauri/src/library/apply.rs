@@ -1,7 +1,6 @@
 use super::names::{entry, is_backup_path, is_manifest, real_dir, regular_file};
-use super::{
-    Changed, Checked, DRAFTS, PROJECT, already_in_library, refused, set_aside_and_check, taken,
-};
+use super::{Checked, DRAFTS, PROJECT, already_in_library, set_aside_and_check, taken};
+use crate::error::Error;
 use crate::files;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -106,7 +105,7 @@ impl<'a> DiskNames<'a> {
         }
     }
 
-    fn locate(&mut self, path: &str) -> io::Result<DiskSpelling> {
+    fn locate(&mut self, path: &str) -> Result<DiskSpelling, Error> {
         let root = self.root;
         let mut parent = root.to_owned();
         let mut parts = path.split('/').peekable();
@@ -117,7 +116,7 @@ impl<'a> DiskNames<'a> {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
                     return Ok(DiskSpelling::Missing);
                 }
-                Err(error) => return Err(error),
+                Err(error) => return Err(error.into()),
             };
             let names = self.names_in(&parent)?;
             if !names.contains(OsStr::new(part)) {
@@ -141,7 +140,7 @@ impl<'a> DiskNames<'a> {
         Ok(&self.names[dir])
     }
 
-    fn exact(&mut self, path: &str, application: &Application) -> io::Result<Option<PathBuf>> {
+    fn exact(&mut self, path: &str, application: &Application) -> Result<Option<PathBuf>, Error> {
         match self.locate(path)? {
             DiskSpelling::Exact(file) => Ok(Some(file)),
             DiskSpelling::Missing => Ok(None),
@@ -163,7 +162,7 @@ fn stored_spelling(
     parent: &Path,
     wanted: &Path,
     metadata: &fs::Metadata,
-) -> io::Result<DiskSpelling> {
+) -> Result<DiskSpelling, Error> {
     let identity = (metadata.dev(), metadata.ino());
     let mut found = None;
     for name in names {
@@ -186,14 +185,17 @@ fn stored_spelling(
     })
 }
 
-fn incoming_paths(writes: &[Write]) -> io::Result<BTreeMap<&str, &Write>> {
+fn incoming_paths(writes: &[Write]) -> Result<BTreeMap<&str, &Write>, Error> {
     let mut paths = BTreeMap::new();
     for write in writes {
         if write.path != ".gitignore" && !is_backup_path(&write.path) {
-            return Err(refused(format!("“{}” is not a Tir file.", write.path)));
+            return Err(Error::Refused(format!(
+                "“{}” is not a Tir file.",
+                write.path
+            )));
         }
         if paths.insert(write.path.as_str(), write).is_some() {
-            return Err(refused(format!(
+            return Err(Error::Refused(format!(
                 "“{}” is written more than once.",
                 write.path
             )));
@@ -202,7 +204,7 @@ fn incoming_paths(writes: &[Write]) -> io::Result<BTreeMap<&str, &Write>> {
     Ok(paths)
 }
 
-pub(crate) fn prepare_application(root: &Path, writes: &[Write]) -> io::Result<Application> {
+pub(crate) fn prepare_application(root: &Path, writes: &[Write]) -> Result<Application, Error> {
     let paths = incoming_paths(writes)?;
     let mut disk = DiskNames::new(root);
     let mut application = Application::default();
@@ -259,7 +261,7 @@ struct Preflight<'a> {
 }
 
 impl Preflight<'_> {
-    fn check(&mut self) -> io::Result<Vec<bool>> {
+    fn check(&mut self) -> Result<Vec<bool>, Error> {
         let application = self.application;
         for (from, to) in &application.aliases {
             self.check_alias(from, to)?;
@@ -280,7 +282,7 @@ impl Preflight<'_> {
         self.paths.get(path).is_some_and(|write| write.creates())
     }
 
-    fn check_alias(&mut self, from: &str, to: &str) -> io::Result<()> {
+    fn check_alias(&mut self, from: &str, to: &str) -> Result<(), Error> {
         let project = !from.contains('/') && !to.contains('/');
         let draft = from
             .rsplit_once('/')
@@ -301,7 +303,7 @@ impl Preflight<'_> {
         Ok(())
     }
 
-    fn check_old_project_folder(&self, from: &str, folder: PathBuf) -> io::Result<()> {
+    fn check_old_project_folder(&self, from: &str, folder: PathBuf) -> Result<(), Error> {
         let root = self.disk.root;
         let drafts = root.join(from).join(DRAFTS);
         let mut dirs = vec![folder];
@@ -332,7 +334,7 @@ impl Preflight<'_> {
             .is_some_and(|(n, write)| write.removes() && relative == retiring_path(&write.path, n))
     }
 
-    fn write_pending(&mut self, n: usize, write: &Write) -> io::Result<bool> {
+    fn write_pending(&mut self, n: usize, write: &Write) -> Result<bool, Error> {
         let current = read_regular(self.disk.exact(&write.path, self.application)?)?;
         let mut needed = current.as_deref() != write.bytes();
         if (self.expect == Expect::Before || needed) && current.as_deref() != write.was() {
@@ -358,8 +360,9 @@ impl Preflight<'_> {
     }
 }
 
-fn read_regular(file: Option<PathBuf>) -> io::Result<Option<Vec<u8>>> {
-    file.map(|file| fs::read(regular_file(&file)?)).transpose()
+fn read_regular(file: Option<PathBuf>) -> Result<Option<Vec<u8>>, Error> {
+    file.map(|file| Ok(fs::read(regular_file(&file)?)?))
+        .transpose()
 }
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -405,7 +408,7 @@ struct Step<'a> {
 }
 
 impl Step<'_> {
-    fn write(&self, root: &Path) -> io::Result<()> {
+    fn write(&self, root: &Path) -> Result<(), Error> {
         match self.edit {
             Edit::Create(bytes) => {
                 let file = place(root, self.path)?;
@@ -430,7 +433,7 @@ pub(crate) fn apply_application(
     writes: &[Write],
     application: &Application,
     mut after: impl FnMut(usize) -> io::Result<()>,
-) -> io::Result<()> {
+) -> Result<(), Error> {
     let mut preflight = Preflight {
         paths: incoming_paths(writes)?,
         disk: DiskNames::new(root),
@@ -464,7 +467,7 @@ pub(crate) fn apply_application(
     steps.sort_by_key(|step| step.phase);
     let alias_removals = steps.partition_point(|step| step.phase.removes_alias());
     let mut done = 0;
-    let mut write_in_order = |steps: &[Step]| -> io::Result<()> {
+    let mut write_in_order = |steps: &[Step]| -> Result<(), Error> {
         for step in steps {
             step.write(root)?;
             done += 1;
@@ -475,10 +478,10 @@ pub(crate) fn apply_application(
     write_in_order(&steps[..alias_removals])?;
     remove_old_project_folders(root, application)?;
     write_in_order(&steps[alias_removals..])?;
-    remove_emptied_folders(root, emptied)
+    Ok(remove_emptied_folders(root, emptied)?)
 }
 
-fn remove_old_project_folders(root: &Path, application: &Application) -> io::Result<()> {
+fn remove_old_project_folders(root: &Path, application: &Application) -> Result<(), Error> {
     let mut disk = DiskNames::new(root);
     for from in application.old_project_spellings() {
         if let Some(folder) = disk.exact(from, application)? {
@@ -528,7 +531,7 @@ fn remove_while_empty(root: &Path, mut dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> io::Result<()> {
+fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> Result<(), Error> {
     let parent = folder_of(root, path);
     let set_aside_or_resume = |file: &Path| {
         let aside = root.join(retiring_path(path, n));
@@ -552,13 +555,13 @@ fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> io::Result<()> {
     match set_aside_and_check(&root.join(path), set_aside_or_resume, changed)? {
         Checked::Unchanged(aside) => {
             fs::remove_file(&aside)?;
-            files::sync_dir(&parent)
+            Ok(files::sync_dir(&parent)?)
         }
         Checked::PutBack(why) => {
             files::sync_dir(&parent)?;
             Err(why)
         }
-        Checked::NotPutBack { error, .. } => Err(error),
+        Checked::NotPutBack { error, .. } => Err(error.into()),
     }
 }
 
@@ -569,7 +572,7 @@ fn folder_of(root: &Path, path: &str) -> PathBuf {
     }
 }
 
-fn place(root: &Path, path: &str) -> io::Result<PathBuf> {
+fn place(root: &Path, path: &str) -> Result<PathBuf, Error> {
     let Some((folders, name)) = path.rsplit_once('/') else {
         return Ok(root.join(path));
     };
@@ -581,23 +584,22 @@ fn place(root: &Path, path: &str) -> io::Result<PathBuf> {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 real_dir(inner.clone())?;
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         }
         dir = inner;
     }
     Ok(dir.join(name))
 }
 
-fn changed_on_disk(path: &str) -> io::Error {
-    io::Error::other(Changed(format!(
+fn changed_on_disk(path: &str) -> Error {
+    Error::Changed(format!(
         "“{path}” changed on disk while Tir was bringing in changes, so Tir stopped there."
-    )))
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::changed;
     use crate::library::fixtures::*;
     use crate::library::project::create_project;
 
@@ -779,12 +781,10 @@ mod tests {
         let application = alias_application(root, &writes, &[("Salt Line", "salt line")]);
         let unrelated = root.join("Salt Line/drafts/notes.txt");
         fs::write(&unrelated, "The writer's notes").unwrap();
-        assert_eq!(
-            apply_application(root, &writes, &application, |_| Ok(()))
-                .unwrap_err()
-                .kind(),
-            io::ErrorKind::AlreadyExists
-        );
+        assert!(matches!(
+            apply_application(root, &writes, &application, |_| Ok(())),
+            Err(Error::Taken(_))
+        ));
         assert_eq!(
             fs::read_to_string(&unrelated).unwrap(),
             "The writer's notes"
@@ -823,7 +823,7 @@ mod tests {
             Ok(())
         })
         .unwrap_err();
-        assert!(changed(&error), "{error}");
+        assert!(matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(
             error.to_string(),
             "“Salt Line/drafts/First Draft.fountain” changed on disk while Tir was bringing in \

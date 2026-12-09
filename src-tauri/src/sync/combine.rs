@@ -1,5 +1,6 @@
-use super::validate::{backup_path, combination_refusal, incoming_changes};
-use super::{absent, committed_file, journal_kept};
+use super::validate::{backup_path, check_combination, incoming_changes};
+use super::{Halt, absent, committed_file, journal_kept};
+use crate::error::Error;
 use crate::files;
 use crate::git::tree::Change;
 use crate::git::{self, Git};
@@ -8,7 +9,6 @@ use crate::library::dictionary::DICTIONARY;
 use crate::library::names;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
-use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -79,6 +79,17 @@ pub enum Combination {
     Failed { reason: String },
 }
 
+impl From<Halt> for Combination {
+    fn from(halt: Halt) -> Self {
+        match halt {
+            Halt::Refused(reason) => Self::Refused { reason },
+            Halt::Failed(error) => Self::Failed {
+                reason: error.to_string(),
+            },
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 pub(super) struct StoppedCombination {
     pub(super) plan: Plan,
@@ -86,10 +97,11 @@ pub(super) struct StoppedCombination {
     commit: Option<String>,
 }
 
-pub(super) fn cannot_finish_combination() -> io::Error {
-    io::Error::other(
+pub(super) fn cannot_finish_combination() -> Error {
+    Error::Other(
         "Tir cannot safely finish the interrupted combination. It kept the recovery file and \
-         left backup paused.",
+         left backup paused."
+            .into(),
     )
 }
 
@@ -102,7 +114,7 @@ impl StoppedCombination {
         }
     }
 
-    pub(super) fn read(git: &Git, root: &Path) -> Result<Option<Self>, Box<dyn Error>> {
+    pub(super) fn read(git: &Git, root: &Path) -> Result<Option<Self>, Error> {
         let path = journal(root);
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -121,15 +133,10 @@ impl StoppedCombination {
         Ok(Some(stopped))
     }
 
-    fn begin(
-        git: &Git,
-        root: &Path,
-        plan: &Plan,
-        writes: &[Write],
-    ) -> Result<Result<Self, String>, Box<dyn Error>> {
+    fn begin(git: &Git, root: &Path, plan: &Plan, writes: &[Write]) -> Result<Self, Halt> {
         let application = prepare_application(root, writes)?;
         if let Some(path) = git.ignored_write(root, writes)? {
-            return Ok(Err(format!(
+            return Err(Halt::Refused(format!(
                 "Git ignores “{path}”, so Tir cannot record all the combined files. Change the \
                  ignore rules to keep syncing."
             )));
@@ -140,7 +147,7 @@ impl StoppedCombination {
             commit: None,
         };
         files::replace(&journal(root), &serde_json::to_vec(&stopped)?)?;
-        Ok(Ok(stopped))
+        Ok(stopped)
     }
 }
 
@@ -155,9 +162,7 @@ pub(crate) fn combine_with(
     plan: &Plan,
     after: impl FnMut(usize) -> io::Result<()>,
 ) -> Combination {
-    combine_here(git, root, branch, plan, after).unwrap_or_else(|error| Combination::Failed {
-        reason: error.to_string(),
-    })
+    combine_here(git, root, branch, plan, after).unwrap_or_else(Combination::from)
 }
 
 fn combine_here(
@@ -166,7 +171,7 @@ fn combine_here(
     branch: &str,
     plan: &Plan,
     after: impl FnMut(usize) -> io::Result<()>,
-) -> Result<Combination, Box<dyn Error>> {
+) -> Result<Combination, Halt> {
     if let Some(reason) = &plan.refused {
         return Ok(Combination::Refused {
             reason: reason.clone(),
@@ -187,22 +192,12 @@ fn combine_here(
     if stopped.is_none() && git.changed(root)? {
         return Ok(Combination::Stale);
     }
-    if let Err(reason) = incoming_changes(git, root, Some(&base), &plan.theirs)? {
-        return Ok(Combination::Refused { reason });
-    }
-    let writes = match planned_writes(git, root, plan)? {
-        Ok(writes) => writes,
-        Err(outcome) => return Ok(outcome),
-    };
-    if let Some(reason) = combination_refusal(git, root, &plan.ours, &writes)? {
-        return Ok(Combination::Refused { reason });
-    }
+    incoming_changes(git, root, Some(&base), &plan.theirs)?;
+    let writes = planned_writes(git, root, plan)?;
+    check_combination(git, root, &plan.ours, &writes)?;
     let mut stopped = match stopped {
         Some(stopped) => stopped,
-        None => match StoppedCombination::begin(git, root, plan, &writes)? {
-            Ok(stopped) => stopped,
-            Err(reason) => return Ok(Combination::Refused { reason }),
-        },
+        None => StoppedCombination::begin(git, root, plan, &writes)?,
     };
     let application = stopped.application.get_or_insert_with(Application::default);
     apply_application(root, &writes, application, after)?;
@@ -233,30 +228,24 @@ fn parted_as_heard(
     Ok((heard_theirs && base != plan.ours && base != plan.theirs).then_some(base))
 }
 
-fn planned_writes(
-    git: &Git,
-    root: &Path,
-    plan: &Plan,
-) -> Result<Result<Vec<Write>, Combination>, git::Error> {
+fn planned_writes(git: &Git, root: &Path, plan: &Plan) -> Result<Vec<Write>, Halt> {
     let mut writes = Vec::new();
     let mut destinations = BTreeSet::new();
     for write in &plan.writes {
         let path = write.path.as_str();
         if !backup_path(path) {
-            return Ok(Err(refused_path(path)));
+            return Err(refused_path(path));
         }
         if !destinations.insert(path) {
-            return Ok(Err(Combination::Refused {
-                reason: format!(
-                    "Tir’s plan writes “{path}” more than once, so it combined nothing."
-                ),
-            }));
+            return Err(Halt::Refused(format!(
+                "Tir’s plan writes “{path}” more than once, so it combined nothing."
+            )));
         }
         let bytes = match &write.source {
             None => None,
             Some(Source::Text { text }) => {
                 if !names::is_manifest(path) && path != DICTIONARY {
-                    return Ok(Err(refused_path(path)));
+                    return Err(refused_path(path));
                 }
                 Some(text.clone().into_bytes())
             }
@@ -266,15 +255,15 @@ fn planned_writes(
                 optional,
             }) => {
                 if !backup_path(from) {
-                    return Ok(Err(refused_path(from)));
+                    return Err(refused_path(from));
                 }
                 match committed_file(git, root, plan.commit(*side), from)? {
                     Some(bytes) => Some(bytes),
                     None if *optional => continue,
                     None => {
-                        return Ok(Err(Combination::Failed {
-                            reason: format!("“{from}” is not in the history Tir planned from."),
-                        }));
+                        return Err(Halt::Failed(Error::Other(format!(
+                            "“{from}” is not in the history Tir planned from."
+                        ))));
                     }
                 }
             }
@@ -282,11 +271,11 @@ fn planned_writes(
         let ours = committed_file(git, root, &plan.ours, path)?;
         writes.extend(Write::changing(path.to_owned(), ours, bytes));
     }
-    Ok(Ok(writes))
+    Ok(writes)
 }
 
-fn refused_path(path: &str) -> Combination {
-    Combination::Refused {
-        reason: format!("“{path}” is not a Tir file, so Tir combined nothing."),
-    }
+fn refused_path(path: &str) -> Halt {
+    Halt::Refused(format!(
+        "“{path}” is not a Tir file, so Tir combined nothing."
+    ))
 }

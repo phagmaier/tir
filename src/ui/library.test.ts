@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CommandError } from "./ipc.ts";
 import { reconcileDraftCopy, saveDraft } from "./library.ts";
 import { DraftChanged } from "./saving.ts";
 
@@ -15,7 +16,7 @@ const CHANGED = "“First Draft.tir” has changed on disk since Tir read it.";
 
 describe("a save the library refuses", () => {
   it("rejects with DraftChanged, carrying the command's message, when the draft changed on disk", async () => {
-    invoke.mockRejectedValue({ message: CHANGED, changed: true });
+    invoke.mockRejectedValue({ kind: "changed", message: CHANGED });
     const saving = saveDraft(salt, "First Draft.tir", texts);
     await expect(saving).rejects.toBeInstanceOf(DraftChanged);
     await expect(saving).rejects.toThrow(CHANGED);
@@ -24,13 +25,17 @@ describe("a save the library refuses", () => {
     await expect(reconciling).rejects.toThrow(CHANGED);
   });
 
-  it("rejects with a plain Error for the command's other failures and passes Tauri's own string on", async () => {
+  it("rejects with the command's error for its other failures and passes Tauri's own string on", async () => {
     invoke.mockRejectedValueOnce({
+      kind: "other",
       message: "No space left on device (os error 28)",
-      changed: false,
     });
     const failed = await saveDraft(salt, "First Draft.tir", texts).catch((error: unknown) => error);
-    expect(failed).toEqual(new Error("No space left on device (os error 28)"));
+    expect(failed).toBeInstanceOf(CommandError);
+    expect(failed).toMatchObject({
+      kind: "other",
+      message: "No space left on device (os error 28)",
+    });
     expect(failed).not.toBeInstanceOf(DraftChanged);
 
     invoke.mockRejectedValueOnce("Command write_draft not found");

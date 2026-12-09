@@ -2,6 +2,7 @@ use super::dictionary::DICTIONARY;
 use super::names::drafts_dir;
 use super::project::read_project;
 use super::{DRAFT, DRAFTS, Library, PROJECT};
+use crate::error::Error;
 use crate::git::Git;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -72,19 +73,7 @@ fn listed(dir: &Path, folder: String) -> Listed {
     let version = project_version(dir).unwrap_or_default();
     let (text, problem) = match read_project(dir) {
         Ok(text) => (Some(text), None),
-        Err(error) => (
-            None,
-            Some(match error.kind() {
-                io::ErrorKind::NotFound => "The project file is missing.".to_string(),
-                io::ErrorKind::InvalidData => {
-                    "The project file is damaged: it is not UTF-8 text.".to_string()
-                }
-                io::ErrorKind::InvalidInput => {
-                    "The project file is a link or a folder, not a file.".to_string()
-                }
-                _ => format!("The project file could not be read ({error})."),
-            }),
-        ),
+        Err(error) => (None, Some(project_file_problem(&error))),
     };
     let drafts = drafts_dir(dir).ok();
     let files = drafts
@@ -101,6 +90,19 @@ fn listed(dir: &Path, folder: String) -> Listed {
         files,
         edited,
         version,
+    }
+}
+
+fn project_file_problem(error: &Error) -> String {
+    match error {
+        Error::Refused(_) => "The project file is a link or a folder, not a file.".to_string(),
+        Error::Io(cause) if cause.kind() == io::ErrorKind::NotFound => {
+            "The project file is missing.".to_string()
+        }
+        Error::Io(cause) if cause.kind() == io::ErrorKind::InvalidData => {
+            "The project file is damaged: it is not UTF-8 text.".to_string()
+        }
+        _ => format!("The project file could not be read ({error})."),
     }
 }
 

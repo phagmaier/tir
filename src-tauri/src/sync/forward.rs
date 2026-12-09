@@ -1,13 +1,13 @@
 use super::combine::combining;
 use super::moves::{self, Move};
 use super::validate::incoming_changes;
-use super::{absent, journal_kept};
+use super::{Halt, absent, journal_kept};
+use crate::error::Error;
 use crate::files;
 use crate::git::tree::Change;
 use crate::git::{self, Git};
 use crate::library::apply::{Application, Write, apply_application, prepare_application};
 use serde::{Deserialize, Serialize};
-use std::error::Error;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -31,9 +31,18 @@ pub enum BroughtIn {
 }
 
 impl BroughtIn {
-    fn failed(error: Box<dyn Error>) -> Self {
+    fn failed(error: Error) -> Self {
         Self::Failed {
             reason: error.to_string(),
+        }
+    }
+}
+
+impl From<Halt> for BroughtIn {
+    fn from(halt: Halt) -> Self {
+        match halt {
+            Halt::Refused(reason) => Self::Refused { reason },
+            Halt::Failed(error) => Self::failed(error),
         }
     }
 }
@@ -77,7 +86,7 @@ pub(crate) fn fast_forward_with(
     if let Some(brought) = recover_forward(git, root) {
         return brought;
     }
-    forward(git, root, branch, keep, after).unwrap_or_else(BroughtIn::failed)
+    forward(git, root, branch, keep, after).unwrap_or_else(BroughtIn::from)
 }
 
 fn forward(
@@ -86,7 +95,7 @@ fn forward(
     branch: &str,
     keep: Keep<'_>,
     after: impl FnMut(usize) -> io::Result<()>,
-) -> Result<BroughtIn, Box<dyn Error>> {
+) -> Result<BroughtIn, Halt> {
     let Some(theirs) = git.heard(root, branch)? else {
         return Ok(BroughtIn::UpToDate);
     };
@@ -104,10 +113,7 @@ fn forward(
     if git.changed(root)? {
         return Ok(BroughtIn::Diverged);
     }
-    let incoming = match Incoming::read(git, root, head.as_deref(), &theirs)? {
-        Ok(incoming) => incoming,
-        Err(reason) => return Ok(BroughtIn::Refused { reason }),
-    };
+    let incoming = Incoming::read(git, root, head.as_deref(), &theirs)?;
     if keep.holds_back(&incoming) {
         return Ok(BroughtIn::Held);
     }
@@ -121,7 +127,7 @@ fn forward(
         application,
     };
     files::create_new(&forward_journal(root), &serde_json::to_vec(&plan)?)?;
-    plan.apply(git, root, incoming, &writes, after)
+    Ok(plan.apply(git, root, incoming, &writes, after)?)
 }
 
 struct Incoming {
@@ -135,13 +141,10 @@ impl Incoming {
         root: &Path,
         from: Option<&str>,
         to: &str,
-    ) -> Result<Result<Self, String>, git::Error> {
-        let changes = match incoming_changes(git, root, from, to)? {
-            Ok(changes) => changes,
-            Err(reason) => return Ok(Err(reason)),
-        };
+    ) -> Result<Self, Halt<git::Error>> {
+        let changes = incoming_changes(git, root, from, to)?;
         let moves = moves::of_fast_forward(git, root, from, to, &changes)?;
-        Ok(Ok(Self { changes, moves }))
+        Ok(Self { changes, moves })
     }
 
     fn writes(&self, git: &Git, root: &Path) -> Result<Vec<Write>, git::Error> {
@@ -179,7 +182,7 @@ impl ForwardPlan {
         incoming: Incoming,
         writes: &[Write],
         after: impl FnMut(usize) -> io::Result<()>,
-    ) -> Result<BroughtIn, Box<dyn Error>> {
+    ) -> Result<BroughtIn, Error> {
         apply_application(root, writes, &self.application, after)?;
         git.move_branch(root, &self.branch, self.from.as_deref(), &self.to)?;
         fs::remove_file(forward_journal(root))?;
@@ -199,19 +202,20 @@ pub(crate) fn recover_forward(git: &Git, root: &Path) -> Option<BroughtIn> {
     recover_forward_here(git, root).unwrap_or_else(|error| Some(BroughtIn::failed(error)))
 }
 
-fn unreadable_forward_journal() -> io::Error {
-    io::Error::other(
+fn unreadable_forward_journal() -> Error {
+    Error::Other(
         "Tir cannot read the unfinished incoming changes. \
-        It has kept the plan and will not record a partly changed library.",
+        It has kept the plan and will not record a partly changed library."
+            .into(),
     )
 }
 
-fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Box<dyn Error>> {
+fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Error> {
     let path = forward_journal(root);
     match fs::symlink_metadata(&path) {
         Err(error) if absent(&error) => return Ok(None),
         Err(error) => return Err(error.into()),
-        Ok(metadata) if !metadata.is_file() => return Err(unreadable_forward_journal().into()),
+        Ok(metadata) if !metadata.is_file() => return Err(unreadable_forward_journal()),
         Ok(_) => {}
     }
     let plan: ForwardPlan =
@@ -222,21 +226,22 @@ fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Box
             .as_deref()
             .is_some_and(|from| !git::object_id(from))
     {
-        return Err(unreadable_forward_journal().into());
+        return Err(unreadable_forward_journal());
     }
     if combining(root) || git.repository(root)? != git::Repository::Branch(plan.branch.clone()) {
-        return Err(io::Error::other(
-            "Tir cannot finish bringing in changes while another git operation or branch is active.",
-        ).into());
+        return Err(Error::Other(
+            "Tir cannot finish bringing in changes while another git operation or branch is active."
+                .into(),
+        ));
     }
     git.forward_position(root, &plan.branch, plan.from.as_deref(), &plan.to)?;
     if let Some(from) = &plan.from
         && (from == &plan.to || !git.is_ancestor(root, from, &plan.to)?)
     {
-        return Err(unreadable_forward_journal().into());
+        return Err(unreadable_forward_journal());
     }
     let incoming =
-        Incoming::read(git, root, plan.from.as_deref(), &plan.to)?.map_err(io::Error::other)?;
+        Incoming::read(git, root, plan.from.as_deref(), &plan.to).map_err(Halt::failure)?;
     let writes = incoming.writes(git, root)?;
     plan.apply(git, root, incoming, &writes, |_| Ok(()))
         .map(Some)

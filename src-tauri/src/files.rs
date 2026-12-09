@@ -14,42 +14,43 @@ fn replace_with(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) ->
     sync_parent(path)
 }
 
-pub(crate) fn replace_checked(
+pub(crate) fn replace_checked<E: From<io::Error>>(
     path: &Path,
     bytes: &[u8],
-    check: impl FnOnce() -> io::Result<()>,
-) -> io::Result<()> {
+    check: impl FnOnce() -> Result<(), E>,
+) -> Result<(), E> {
     write_temporary(
         path,
         |file| file.write_all(bytes),
-        |temporary, _| {
+        |temporary, _| -> Result<(), E> {
             check()?;
-            fs::rename(temporary, path)
+            Ok(fs::rename(temporary, path)?)
         },
     )?;
-    sync_parent(path)
+    Ok(sync_parent(path)?)
 }
 
-pub(crate) fn replace_if(
+pub(crate) fn replace_if<E: From<io::Error>>(
     path: &Path,
     bytes: &[u8],
     holds: impl Fn(&[u8]) -> bool,
-    changed: impl Fn() -> io::Error,
-) -> io::Result<()> {
+    changed: impl Fn() -> E,
+) -> Result<(), E> {
     publish_if(path, bytes, holds, changed)?;
-    sync_parent(path)
+    Ok(sync_parent(path)?)
 }
 
-pub(crate) fn publish_if(
+pub(crate) fn publish_if<E: From<io::Error>>(
     path: &Path,
     bytes: &[u8],
     holds: impl Fn(&[u8]) -> bool,
-    changed: impl Fn() -> io::Error,
-) -> io::Result<()> {
+    changed: impl Fn() -> E,
+) -> Result<(), E> {
     let (temporary, mut file) = create_temporary(path)?;
     let checked = file
         .write_all(bytes)
         .and_then(|()| file.sync_all())
+        .map_err(E::from)
         .and_then(|()| match held(path, &holds)? {
             true => Ok(()),
             false => Err(changed()),
@@ -62,15 +63,15 @@ pub(crate) fn publish_if(
     match rename_exchange(&temporary, path) {
         Ok(()) => {}
         Err(error) if rename_flag_unsupported(&error) => {
-            return fs::rename(&temporary, path).inspect_err(|_| {
+            return Ok(fs::rename(&temporary, path).inspect_err(|_| {
                 let _ = fs::remove_file(&temporary);
-            });
+            })?);
         }
         Err(error) => {
             let _ = fs::remove_file(&temporary);
             return Err(match error.kind() {
                 io::ErrorKind::NotFound => changed(),
-                _ => error,
+                _ => error.into(),
             });
         }
     }
@@ -88,7 +89,8 @@ pub(crate) fn publish_if(
                 shown_name(path),
                 shown_name(&displaced)
             ),
-        ));
+        )
+        .into());
     }
     remove_own_temporary(&displaced, &file);
     Err(changed())
@@ -287,14 +289,15 @@ pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
-fn write_temporary(
+fn write_temporary<E: From<io::Error>>(
     path: &Path,
     write: impl FnOnce(&mut File) -> io::Result<()>,
-    publish: impl FnOnce(&Path, &File) -> io::Result<()>,
-) -> io::Result<()> {
+    publish: impl FnOnce(&Path, &File) -> Result<(), E>,
+) -> Result<(), E> {
     let (temporary, mut file) = create_temporary(path)?;
     let written = write(&mut file)
         .and_then(|()| file.sync_all())
+        .map_err(E::from)
         .and_then(|()| publish(&temporary, &file));
     if let Err(error) = written {
         remove_own_temporary(&temporary, &file);

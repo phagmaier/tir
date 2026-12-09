@@ -7,8 +7,8 @@ use crate::backup_open::{Destination, Phase, Staged};
 use crate::git::tree::Coverage;
 use crate::git::{self, Git, Operation, Repository};
 use crate::github::{self, Anonymous, Seen};
-use crate::sync;
 use crate::sync::forward::{BroughtIn, Keep};
+use crate::sync::{self, Halt};
 use crate::{instance, library, settings};
 use report::{Publish, Refusal, Report, Tips};
 use serde::Serialize;
@@ -488,11 +488,10 @@ impl Backup {
         stage.checkpoint(Phase::Downloaded {
             branch: &default.name,
         });
-        if let Some(reason) =
-            sync::validate::tree_refusal(&git, root, &default.tip).map_err(could_not_open)?
-        {
-            return Err(reason);
-        }
+        sync::validate::check_tree(&git, root, &default.tip).map_err(|halt| match halt {
+            Halt::Refused(reason) => reason,
+            Halt::Failed(error) => could_not_open(error),
+        })?;
         let expected_files = git.run(root, &["ls-tree", "-r", "--name-only", "-z", &default.tip]);
         git.checkout_backup(root, &default)
             .map_err(could_not_open)?;

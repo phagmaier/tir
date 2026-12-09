@@ -85,16 +85,42 @@ interface Commands {
 type Command = keyof Commands;
 type ArgList<C extends Command> = Commands[C]["args"] extends NoArgs ? [] : [Commands[C]["args"]];
 
+type ErrorKind = "changed" | "refused" | "taken" | "other";
+
+export class CommandError extends Error {
+  readonly kind: ErrorKind;
+
+  constructor(kind: ErrorKind, message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+interface Failure {
+  readonly kind: ErrorKind;
+  readonly message: string;
+}
+
+function isFailure(error: unknown): error is Failure {
+  return typeof error === "object" && error !== null && "kind" in error && "message" in error;
+}
+
+function typed(error: unknown): never {
+  throw isFailure(error) ? new CommandError(error.kind, error.message) : error;
+}
+
 export function call<C extends Command>(
   command: C,
   ...args: ArgList<C>
 ): Promise<Commands[C]["result"]>;
 export function call(command: Command, args?: Record<string, unknown>): Promise<unknown> {
-  return invoke(command, args);
+  return invoke(command, args).catch(typed);
 }
 
 export function exportPdf(name: string, bytes: Uint8Array): Promise<void> {
-  return invoke("export_pdf", bytes, { headers: { "tir-name": encodeURIComponent(name) } });
+  return invoke<void>("export_pdf", bytes, {
+    headers: { "tir-name": encodeURIComponent(name) },
+  }).catch(typed);
 }
 
 interface Events {

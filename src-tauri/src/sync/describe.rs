@@ -1,14 +1,14 @@
 use super::combine::{Plan, StoppedCombination, cannot_finish_combination};
-use super::committed_file;
 use super::moves::{self, Move};
 use super::validate::{backup_path, incoming_changes, unreadable};
+use super::{Halt, committed_file, refusing};
+use crate::error::Error;
 use crate::git::tree::Change;
 use crate::git::{self, Git};
 use crate::library::dictionary::DICTIONARY;
 use crate::library::names;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::error::Error;
 use std::fs;
 use std::path::Path;
 
@@ -58,6 +58,17 @@ pub enum Described {
     },
 }
 
+impl From<Halt> for Described {
+    fn from(halt: Halt) -> Self {
+        match halt {
+            Halt::Refused(reason) => Self::Refused { reason },
+            Halt::Failed(error) => Self::Failed {
+                reason: error.to_string(),
+            },
+        }
+    }
+}
+
 const NO_SHARED_BEGINNING: &str = "GitHub’s history and this library’s don’t share a beginning, \
      so Tir brings nothing in. Connect an empty repository, or clone this one as the library.";
 
@@ -70,12 +81,10 @@ fn host() -> String {
 }
 
 pub fn describe(git: &Git, root: &Path, branch: &str) -> Described {
-    describe_here(git, root, branch).unwrap_or_else(|error| Described::Failed {
-        reason: error.to_string(),
-    })
+    describe_here(git, root, branch).unwrap_or_else(Described::from)
 }
 
-fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Box<dyn Error>> {
+fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Halt> {
     if let Some(stopped) = StoppedCombination::read(git, root)? {
         if git.head(root)?.as_deref() != Some(stopped.plan.ours.as_str()) {
             return Err(cannot_finish_combination().into());
@@ -112,12 +121,10 @@ struct Parted {
 }
 
 impl Parted {
-    fn describe(self, git: &Git, root: &Path) -> Result<Described, Box<dyn Error>> {
-        let mine = match git.diff_changes(root, &self.base, &self.ours) {
-            Ok(changes) => changes,
-            Err(git::Error::Refused(reason)) => return Ok(Described::Refused { reason }),
-            Err(error) => return Err(error.into()),
-        };
+    fn describe(self, git: &Git, root: &Path) -> Result<Described, Halt> {
+        let mine = git
+            .diff_changes(root, &self.base, &self.ours)
+            .map_err(refusing)?;
         if let Some(change) = mine.iter().find(|change| !backup_path(&change.path)) {
             return Ok(Described::Refused {
                 reason: format!(
@@ -127,10 +134,7 @@ impl Parted {
                 ),
             });
         }
-        let theirs = match incoming_changes(git, root, Some(&self.base), &self.theirs)? {
-            Ok(changes) => changes,
-            Err(reason) => return Ok(Described::Refused { reason }),
-        };
+        let theirs = incoming_changes(git, root, Some(&self.base), &self.theirs)?;
         let sides = sides(mine, theirs);
         let mut texts = BTreeMap::new();
         let mut files = BTreeMap::new();
@@ -159,7 +163,7 @@ impl Parted {
         })
     }
 
-    fn texts(&self, git: &Git, root: &Path, path: &str) -> Result<Texts, Box<dyn Error>> {
+    fn texts(&self, git: &Git, root: &Path, path: &str) -> Result<Texts, Error> {
         Ok(Texts {
             base: committed_text(git, root, &self.base, path)?,
             ours: committed_text(git, root, &self.ours, path)?,
@@ -229,9 +233,9 @@ fn committed_text(
     root: &Path,
     commit: &str,
     path: &str,
-) -> Result<Option<String>, Box<dyn Error>> {
+) -> Result<Option<String>, Error> {
     committed_file(git, root, commit, path)?
-        .map(|bytes| String::from_utf8(bytes).map_err(|_| unreadable(path).into()))
+        .map(|bytes| String::from_utf8(bytes).map_err(|_| Error::Other(unreadable(path))))
         .transpose()
 }
 

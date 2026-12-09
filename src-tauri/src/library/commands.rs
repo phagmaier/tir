@@ -1,12 +1,15 @@
 use super::Library;
 use crate::backup::Backup;
+use crate::error::Error;
 use crate::git::Git;
 use crate::paths::Paths;
-use std::io;
 use std::path::Path;
 use tauri::State;
 
-fn attempt<T>(library: &Library, command: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
+fn attempt<T>(
+    library: &Library,
+    command: impl FnOnce(&Path) -> Result<T, Error>,
+) -> Result<T, Error> {
     let _one_at_a_time = library
         .busy
         .lock()
@@ -14,28 +17,24 @@ fn attempt<T>(library: &Library, command: impl FnOnce(&Path) -> io::Result<T>) -
     let root = library
         .root
         .as_deref()
-        .map_err(|problem| io::Error::other(problem.clone()))?;
+        .map_err(|problem| Error::Other(problem.clone()))?;
     if let Some(&held) = library.held.get() {
         super::still_held(root, held)?;
     }
     if crate::sync::unfinished(root) {
-        return Err(io::Error::other(
-            "Tir must finish bringing in changes before opening or editing this library.",
+        return Err(Error::Other(
+            "Tir must finish bringing in changes before opening or editing this library.".into(),
         ));
     }
     command(root)
 }
 
-fn run<T>(library: &Library, command: impl FnOnce(&Path) -> io::Result<T>) -> Result<T, String> {
-    attempt(library, command).map_err(|error| error.to_string())
-}
-
 fn change<T>(
     library: &Library,
     backup: &Backup,
-    command: impl FnOnce(&Path) -> io::Result<T>,
-) -> Result<T, String> {
-    let result = run(library, command);
+    command: impl FnOnce(&Path) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let result = attempt(library, command);
     backup.changed();
     result
 }
@@ -44,8 +43,8 @@ fn change<T>(
 pub(crate) fn list_library(
     library: State<'_, Library>,
     git: State<'_, Git>,
-) -> Result<super::listing::Listing, String> {
-    let (root, mut listing) = run(&library, |root| {
+) -> Result<super::listing::Listing, Error> {
+    let (root, mut listing) = attempt(&library, |root| {
         Ok((root.to_owned(), super::listing::list(root)?))
     })?;
     library.date(&root, &git, &mut listing);
@@ -56,8 +55,11 @@ pub(crate) fn list_library(
 pub(crate) fn library_place(
     paths: State<'_, Paths>,
     library: State<'_, Library>,
-) -> Result<String, String> {
-    let root = library.root.as_deref().map_err(Clone::clone)?;
+) -> Result<String, Error> {
+    let root = library
+        .root
+        .as_deref()
+        .map_err(|problem| Error::Other(problem.clone()))?;
     Ok(paths.shown(root))
 }
 
@@ -70,7 +72,7 @@ pub(crate) fn create_project(
     draft: String,
     text: String,
     copy: String,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Error> {
     change(&library, &backup, |root| {
         let warning =
             super::project::create_project(root, &folder, &project, &draft, &text, &copy)?;
@@ -86,7 +88,7 @@ pub(crate) fn write_project(
     folder: String,
     was: String,
     project: String,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     change(&library, &backup, |root| {
         super::project::write_project(root, &folder, &was, &project)
     })
@@ -100,7 +102,7 @@ pub(crate) fn rename_project(
     to: String,
     was: String,
     project: String,
-) -> Result<super::project::ProjectRename, String> {
+) -> Result<super::project::ProjectRename, Error> {
     change(&library, &backup, |root| {
         let renamed = super::project::rename_project(root, &folder, &to, &was, &project)?;
         if folder != renamed.folder {
@@ -116,7 +118,7 @@ pub(crate) fn delete_project(
     backup: State<'_, Backup>,
     folder: String,
     version: String,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     change(&library, &backup, |root| {
         super::project::delete_project(root, &folder, &version)?;
         library.moved_project(&folder, None);
@@ -135,7 +137,7 @@ pub(crate) fn create_draft(
     copy: String,
     was: String,
     project: String,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     change(&library, &backup, |root| {
         super::draft::create_draft(root, &folder, &draft, &text, &copy, &was, &project)?;
         library.saw(&folder, &draft, &text);
@@ -148,8 +150,8 @@ pub(crate) fn read_draft(
     library: State<'_, Library>,
     folder: String,
     draft: String,
-) -> Result<String, String> {
-    run(&library, |root| {
+) -> Result<String, Error> {
+    attempt(&library, |root| {
         super::draft::read_draft(root, &folder, &draft)
     })
 }
@@ -159,35 +161,24 @@ pub(crate) fn open_draft(
     library: State<'_, Library>,
     folder: String,
     draft: String,
-) -> Result<String, String> {
-    run(&library, |root| {
+) -> Result<String, Error> {
+    attempt(&library, |root| {
         let text = super::draft::read_draft(root, &folder, &draft)?;
         library.saw(&folder, &draft, &text);
         Ok(text)
     })
 }
 
-#[derive(serde::Serialize)]
-pub(crate) struct SaveFailed {
-    message: String,
-    changed: bool,
-}
-
 fn attempt_save(
     library: &Library,
     backup: &Backup,
-    command: impl FnOnce(&Path) -> io::Result<bool>,
-) -> Result<(), SaveFailed> {
+    command: impl FnOnce(&Path) -> Result<bool, Error>,
+) -> Result<(), Error> {
     let result = attempt(library, command);
-    let wrote_or_may_have =
-        !matches!(result, Ok(false)) && !result.as_ref().is_err_and(super::changed);
-    if wrote_or_may_have {
+    if !matches!(result, Ok(false) | Err(Error::Changed(_))) {
         backup.changed();
     }
-    result.map(drop).map_err(|error| SaveFailed {
-        message: error.to_string(),
-        changed: super::changed(&error),
-    })
+    result.map(drop)
 }
 
 #[tauri::command(async)]
@@ -198,7 +189,7 @@ pub(crate) fn write_draft(
     draft: String,
     text: String,
     copy: String,
-) -> Result<(), SaveFailed> {
+) -> Result<(), Error> {
     attempt_save(&library, &backup, |root| {
         library
             .save(root, &folder, &draft, &text, &copy)
@@ -213,7 +204,7 @@ pub(crate) fn reconcile_copy(
     folder: String,
     draft: String,
     copy: String,
-) -> Result<(), SaveFailed> {
+) -> Result<(), Error> {
     attempt_save(&library, &backup, |root| {
         library.reconcile_copy(root, &folder, &draft, &copy)
     })
@@ -230,7 +221,7 @@ pub(crate) fn rename_draft(
     was: String,
     project: String,
     checkpoint: super::draft::DraftCheckpoint,
-) -> Result<super::draft::DraftRename, String> {
+) -> Result<super::draft::DraftRename, Error> {
     change(&library, &backup, |root| {
         let renamed =
             super::draft::rename_draft(root, &folder, &draft, &to, &was, &project, checkpoint)?;
@@ -247,7 +238,7 @@ pub(crate) fn delete_draft(
     draft: String,
     was: String,
     project: String,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Error> {
     change(&library, &backup, |root| {
         let seen = library.holds(&folder, &draft);
         let warning = super::draft::delete_draft(root, &folder, &draft, seen, &was, &project)?;
@@ -257,8 +248,8 @@ pub(crate) fn delete_draft(
 }
 
 #[tauri::command(async)]
-pub(crate) fn read_dictionary(library: State<'_, Library>) -> Result<String, String> {
-    run(&library, super::dictionary::read_dictionary)
+pub(crate) fn read_dictionary(library: State<'_, Library>) -> Result<String, Error> {
+    attempt(&library, super::dictionary::read_dictionary)
 }
 
 #[tauri::command(async)]
@@ -266,7 +257,7 @@ pub(crate) fn add_to_dictionary(
     library: State<'_, Library>,
     backup: State<'_, Backup>,
     word: String,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     change(&library, &backup, |root| {
         super::dictionary::add_word(root, &word)
     })

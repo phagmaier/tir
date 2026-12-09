@@ -1,5 +1,6 @@
 use super::dictionary::DICTIONARY;
-use super::{COPY, DRAFT, DRAFTS, PROJECT, refused};
+use super::{COPY, DRAFT, DRAFTS, PROJECT};
+use crate::error::Error;
 use crate::files;
 use std::ffi::OsStr;
 use std::fs;
@@ -15,11 +16,11 @@ fn is_entry(name: &str) -> bool {
         && name.len() <= 255
 }
 
-pub(super) fn entry(name: &str) -> io::Result<&str> {
+pub(super) fn entry(name: &str) -> Result<&str, Error> {
     if is_entry(name) {
         Ok(name)
     } else {
-        Err(refused(format!(
+        Err(Error::Refused(format!(
             "“{name}” is not a name Tir gives anything in the library."
         )))
     }
@@ -29,11 +30,11 @@ pub(crate) fn is_draft_file(name: &str) -> bool {
     is_entry(name) && name.ends_with(DRAFT)
 }
 
-pub(super) fn draft_entry(name: &str) -> io::Result<&str> {
+pub(super) fn draft_entry(name: &str) -> Result<&str, Error> {
     if entry(name)?.ends_with(DRAFT) {
         Ok(name)
     } else {
-        Err(refused(format!("“{name}” is not a draft's file.")))
+        Err(Error::Refused(format!("“{name}” is not a draft's file.")))
     }
 }
 
@@ -77,30 +78,30 @@ pub(crate) fn is_backup_path(path: &str) -> bool {
     })
 }
 
-pub(super) fn project_dir(root: &Path, folder: &str) -> io::Result<PathBuf> {
+pub(super) fn project_dir(root: &Path, folder: &str) -> Result<PathBuf, Error> {
     real_dir(root.join(entry(folder)?))
 }
 
-pub(super) fn drafts_dir(dir: &Path) -> io::Result<PathBuf> {
+pub(super) fn drafts_dir(dir: &Path) -> Result<PathBuf, Error> {
     real_dir(dir.join(DRAFTS))
 }
 
-pub(super) fn real_dir(dir: PathBuf) -> io::Result<PathBuf> {
+pub(super) fn real_dir(dir: PathBuf) -> Result<PathBuf, Error> {
     if fs::symlink_metadata(&dir)?.is_dir() {
         Ok(dir)
     } else {
-        Err(refused(format!(
+        Err(Error::Refused(format!(
             "“{}” is not a folder in the library.",
             files::shown_name(&dir)
         )))
     }
 }
 
-pub(super) fn regular_file(file: &Path) -> io::Result<&Path> {
+pub(super) fn regular_file(file: &Path) -> Result<&Path, Error> {
     if fs::symlink_metadata(file)?.is_file() {
         Ok(file)
     } else {
-        Err(refused(format!(
+        Err(Error::Refused(format!(
             "“{}” is not a file in the library.",
             files::shown_name(file)
         )))
@@ -171,11 +172,10 @@ mod tests {
             &long,
         ];
         for folder in folders {
-            let refused = |result: io::Result<()>| {
-                assert_eq!(
-                    result.unwrap_err().kind(),
-                    io::ErrorKind::InvalidInput,
-                    "{folder:?}"
+            let refused = |result: Result<(), Error>| {
+                assert!(
+                    matches!(result, Err(Error::Refused(_))),
+                    "{folder:?}: {result:?}"
                 );
             };
             refused(
@@ -221,11 +221,10 @@ mod tests {
             "x",
         ];
         for draft in drafts {
-            let refused = |result: io::Result<()>| {
-                assert_eq!(
-                    result.unwrap_err().kind(),
-                    io::ErrorKind::InvalidInput,
-                    "{draft:?}"
+            let refused = |result: Result<(), Error>| {
+                assert!(
+                    matches!(result, Err(Error::Refused(_))),
+                    "{draft:?}: {result:?}"
                 );
             };
             refused(
@@ -293,8 +292,8 @@ mod tests {
         )
         .unwrap();
 
-        let refused = |result: io::Result<()>| {
-            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        let refused = |result: Result<(), Error>| {
+            assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
         };
         refused(write_project(&trial.root, "Linked", SALT, TIDE));
         refused(rename_project(&trial.root, "Linked", "Moved", SALT, TIDE).map(drop));
@@ -389,7 +388,7 @@ mod tests {
             case_checkpoint(),
         )
         .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(error, Error::Taken(_)), "{error}");
         assert_eq!(
             trial.names("Salt Line/drafts"),
             ["First Draft.fountain", "First Draft.tir", "Polish.tir"]

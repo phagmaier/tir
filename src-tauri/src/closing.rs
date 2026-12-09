@@ -1,3 +1,4 @@
+use crate::error::Error;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Runtime, State, WebviewWindow, Window};
@@ -52,8 +53,10 @@ pub fn hold_close(closing: State<'_, Closing>) {
 }
 
 #[tauri::command]
-pub fn close_window(window: WebviewWindow) -> Result<(), String> {
-    window.destroy().map_err(|error| error.to_string())
+pub fn close_window(window: WebviewWindow) -> Result<(), Error> {
+    window
+        .destroy()
+        .map_err(|error| Error::Other(error.to_string()))
 }
 
 #[cfg(test)]

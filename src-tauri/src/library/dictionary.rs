@@ -1,5 +1,6 @@
+use super::make_library;
 use super::names::regular_file;
-use super::{make_library, refused};
+use crate::error::Error;
 use crate::files;
 use std::fs;
 use std::io;
@@ -8,20 +9,20 @@ use std::path::Path;
 pub(crate) const DICTIONARY: &str = "dictionary.txt";
 const LONGEST_WORD_BYTES: usize = 100;
 
-pub(super) fn read_dictionary(root: &Path) -> io::Result<String> {
+pub(super) fn read_dictionary(root: &Path) -> Result<String, Error> {
     let file = root.join(DICTIONARY);
     match fs::symlink_metadata(&file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-        _ => files::read_text(regular_file(&file)?),
+        _ => Ok(files::read_text(regular_file(&file)?)?),
     }
 }
 
-pub(super) fn add_word(root: &Path, word: &str) -> io::Result<()> {
+pub(super) fn add_word(root: &Path, word: &str) -> Result<(), Error> {
     let one = !word.is_empty()
         && word.len() <= LONGEST_WORD_BYTES
         && !word.chars().any(|c| c.is_whitespace() || c.is_control());
     if !one {
-        return Err(refused(format!(
+        return Err(Error::Refused(format!(
             "“{word}” is not a word Tir adds to the dictionary."
         )));
     }
@@ -39,14 +40,14 @@ pub(super) fn add_word(root: &Path, word: &str) -> io::Result<()> {
     text.push('\n');
     make_library(root)?;
     if !there {
-        return files::replace(&file, text.as_bytes());
+        return Ok(files::replace(&file, text.as_bytes())?);
     }
     files::replace_if(
         &file,
         text.as_bytes(),
         |held| held == was.as_bytes(),
         || {
-            io::Error::other(format!(
+            Error::Changed(format!(
                 "{DICTIONARY} changed on disk while Tir was adding “{word}”, so Tir left it as \
                  it is. Add the word again."
             ))
@@ -84,9 +85,8 @@ mod tests {
     fn refuses_what_is_no_word_and_a_dictionary_that_is_a_link() {
         let trial = Trial::new();
         for word in ["", "two words", "line\nbreak", "tab\t", &"long".repeat(26)] {
-            assert_eq!(
-                add_word(&trial.root, word).unwrap_err().kind(),
-                io::ErrorKind::InvalidInput,
+            assert!(
+                matches!(add_word(&trial.root, word), Err(Error::Refused(_))),
                 "{word:?}"
             );
         }

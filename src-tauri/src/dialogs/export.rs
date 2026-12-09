@@ -1,4 +1,5 @@
 use super::{FDX, FOUNTAIN, has_extension};
+use crate::error::Error;
 use crate::files;
 use percent_encoding::percent_decode_str;
 use std::borrow::Cow;
@@ -14,23 +15,23 @@ const PDF: &str = "pdf";
 const PDF_NAME_HEADER: &str = "tir-name";
 
 #[tauri::command(async)]
-pub fn export_fountain(window: WebviewWindow, name: String, text: String) -> Result<(), String> {
-    export(&window, Export::FOUNTAIN, name, text.as_bytes())
+pub fn export_fountain(window: WebviewWindow, name: String, text: String) -> Result<(), Error> {
+    export(&window, Export::FOUNTAIN, name, text.as_bytes()).map_err(Error::Other)
 }
 
 #[tauri::command(async)]
-pub fn export_fdx(window: WebviewWindow, name: String, text: String) -> Result<(), String> {
-    export(&window, Export::FDX, name, text.as_bytes())
+pub fn export_fdx(window: WebviewWindow, name: String, text: String) -> Result<(), Error> {
+    export(&window, Export::FDX, name, text.as_bytes()).map_err(Error::Other)
 }
 
 #[tauri::command]
-pub async fn export_pdf(window: WebviewWindow, request: Request<'_>) -> Result<(), String> {
+pub async fn export_pdf(window: WebviewWindow, request: Request<'_>) -> Result<(), Error> {
     let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("The PDF did not arrive as a file.".into());
+        return Err(Error::Other("The PDF did not arrive as a file.".into()));
     };
-    let name =
-        suggested_pdf_name(request.headers()).ok_or("The PDF arrived without a file name.")?;
-    export(&window, Export::PDF, name, bytes)
+    let name = suggested_pdf_name(request.headers())
+        .ok_or_else(|| Error::Other("The PDF arrived without a file name.".into()))?;
+    export(&window, Export::PDF, name, bytes).map_err(Error::Other)
 }
 
 fn suggested_pdf_name(headers: &HeaderMap) -> Option<String> {

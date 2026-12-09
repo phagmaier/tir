@@ -3,6 +3,7 @@ mod backup;
 mod backup_open;
 mod closing;
 mod dialogs;
+mod error;
 mod files;
 mod git;
 mod github;
@@ -15,10 +16,10 @@ mod sync;
 mod test_support;
 
 use backup::Backup;
+use error::Error;
 use instance::Instance;
 use library::Library;
 use paths::Paths;
-use std::error::Error;
 use std::path::Path;
 use std::time::Duration;
 use tauri::{
@@ -28,8 +29,8 @@ use tauri::{
 const LONGEST_LAUNCH_WAIT: Duration = Duration::from_secs(10);
 
 #[tauri::command(async)]
-fn read_settings(instance: State<'_, Instance>) -> Result<Option<String>, String> {
-    settings::read(instance.settings()).map_err(|error| error.to_string())
+fn read_settings(instance: State<'_, Instance>) -> Result<Option<String>, Error> {
+    Ok(settings::read(instance.settings())?)
 }
 
 #[tauri::command(async)]
@@ -38,11 +39,9 @@ fn write_settings(
     library: State<'_, Library>,
     backup: State<'_, Backup>,
     text: String,
-) -> Result<(), String> {
-    if settings::library(&text).as_deref() != library.configured() {
-        return Err("The settings may not move the library.".into());
-    }
-    backup.write_settings(instance.settings(), &text)
+) -> Result<(), Error> {
+    settings::keeps_library(&text, library.configured())?;
+    Ok(backup.write_settings(instance.settings(), &text)?)
 }
 
 #[tauri::command]
@@ -53,24 +52,24 @@ fn backup_status(backup: State<'_, Backup>) -> backup::Status {
 async fn on_backup_thread<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Backup) -> T + Send + 'static,
-) -> Result<T, String> {
+) -> Result<T, Error> {
     tauri::async_runtime::spawn_blocking(move || work(&app.state::<Backup>()))
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|error| Error::Other(error.to_string()))
 }
 
 #[tauri::command]
-async fn back_up_now(app: AppHandle) -> Result<Option<backup::Status>, String> {
+async fn back_up_now(app: AppHandle) -> Result<Option<backup::Status>, Error> {
     on_backup_thread(app, Backup::now).await
 }
 
 #[tauri::command]
-async fn resume_backup(app: AppHandle) -> Result<Option<backup::Status>, String> {
+async fn resume_backup(app: AppHandle) -> Result<Option<backup::Status>, Error> {
     on_backup_thread(app, Backup::now).await
 }
 
 #[tauri::command]
-async fn backup_at_launch(app: AppHandle, within: u64) -> Result<backup::Status, String> {
+async fn backup_at_launch(app: AppHandle, within: u64) -> Result<backup::Status, Error> {
     let within = Duration::from_millis(within).min(LONGEST_LAUNCH_WAIT);
     on_backup_thread(app, move |backup| backup.launched(within)).await
 }
@@ -85,7 +84,7 @@ async fn bring_in(
     app: AppHandle,
     keep: Option<String>,
     may_delete: bool,
-) -> Result<sync::forward::BroughtIn, String> {
+) -> Result<sync::forward::BroughtIn, Error> {
     on_backup_thread(app, move |backup| {
         let keep = match keep.as_deref() {
             None => sync::forward::Keep::Nothing,
@@ -98,12 +97,12 @@ async fn bring_in(
 }
 
 #[tauri::command]
-async fn recover_inbound(app: AppHandle) -> Result<Option<sync::forward::BroughtIn>, String> {
+async fn recover_inbound(app: AppHandle) -> Result<Option<sync::forward::BroughtIn>, Error> {
     on_backup_thread(app, Backup::recover_inbound).await
 }
 
 #[tauri::command]
-async fn describe_divergence(app: AppHandle) -> Result<sync::describe::Described, String> {
+async fn describe_divergence(app: AppHandle) -> Result<sync::describe::Described, Error> {
     on_backup_thread(app, Backup::describe).await
 }
 
@@ -111,12 +110,12 @@ async fn describe_divergence(app: AppHandle) -> Result<sync::describe::Described
 async fn combine(
     app: AppHandle,
     plan: sync::combine::Plan,
-) -> Result<sync::combine::Combination, String> {
+) -> Result<sync::combine::Combination, Error> {
     on_backup_thread(app, move |backup| backup.combine(plan)).await
 }
 
 #[tauri::command]
-async fn connect_repository(app: AppHandle, address: String) -> Result<backup::Checked, String> {
+async fn connect_repository(app: AppHandle, address: String) -> Result<backup::Checked, Error> {
     on_backup_thread(app, move |backup| backup.connect(&address)).await
 }
 
@@ -126,7 +125,7 @@ async fn open_existing_backup(
     window: WebviewWindow,
     instance: State<'_, Instance>,
     address: String,
-) -> Result<bool, String> {
+) -> Result<bool, Error> {
     let settings = instance.settings().to_path_buf();
     let installed = on_backup_thread(app.clone(), move |backup| {
         backup.open_existing(
@@ -160,7 +159,7 @@ async fn backup_of(
     app: AppHandle,
     folder: String,
     draft: Option<String>,
-) -> Result<git::tree::Coverage, String> {
+) -> Result<git::tree::Coverage, Error> {
     on_backup_thread(app, move |backup| {
         backup.coverage(&folder, draft.as_deref())
     })
@@ -229,7 +228,7 @@ pub fn run() {
     });
 }
 
-fn launch(app: &AppHandle) -> Result<(), Box<dyn Error>> {
+fn launch(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let paths = Paths::find(app);
     let library = paths.library();
     let instance = match paths.claim(&library) {
@@ -269,7 +268,7 @@ fn backup_status_events(app: &AppHandle) -> impl Fn(&backup::Status) + Send + Sy
     }
 }
 
-fn open_window(app: &AppHandle) -> Result<(), Box<dyn Error>> {
+fn open_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let window = app
         .config()
         .app

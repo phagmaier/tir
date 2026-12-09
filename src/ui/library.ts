@@ -24,7 +24,7 @@ import {
   writeProject,
 } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
-import { call } from "./ipc.ts";
+import { CommandError, call } from "./ipc.ts";
 import { DraftChanged } from "./saving.ts";
 
 /** A project in the library. */
@@ -246,14 +246,12 @@ export function reconcileDraftCopy(
   return withSaveFailures(call("reconcile_copy", { folder: project.folder, draft: file, copy }));
 }
 
-async function withSaveFailures(saving: Promise<void>): Promise<void> {
-  try {
-    await saving;
-  } catch (error) {
-    if (typeof error !== "object" || error === null || !("message" in error)) throw error;
-    const message = String(error.message);
-    throw "changed" in error && error.changed ? new DraftChanged(message) : new Error(message);
-  }
+function withSaveFailures(saving: Promise<void>): Promise<void> {
+  return saving.catch((error: unknown) => {
+    throw error instanceof CommandError && error.kind === "changed"
+      ? new DraftChanged(error.message)
+      : error;
+  });
 }
 
 /**
