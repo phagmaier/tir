@@ -58,7 +58,7 @@ Low-risk consolidation that later chunks build on.
   - Seeded:
     - `delete_project` and `delete_draft` each hand-roll "move aside, check, put back";
     - `write_draft`, `check_draft` and `reconcile_copy` repeat `checked_copy_path`, `existing_draft` and `taken_away`;
-    - tests assert hop-by-hop internal names such as `"Tir rename.tir"` from `CASE_STAGE`;
+    - tests assert hop-by-hop internal names such as `"Tir rename.tir"` from `CASE_STAGE`, and since T035 every `rename_draft` test passes `case_checkpoint()`, even where no case-only alias arises and it goes unused;
     - `std::mem::take` blanks volatile fields before comparing a whole `Listing`.
   - Done when: there is one move-aside primitive. Tests assert observable end states and keep the crash-interruption cases. `cargo-test library::`, `clippy`.
 
