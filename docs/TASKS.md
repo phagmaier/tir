@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T038
-- Last done: T037 (`e8188480ee`)
+- Next: T039
+- Last done: T038 (`f10a1e3363`)
 - Last review: `20cc5101d5`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `cargo-test library::` runs them all. Tauri commands compile as `pub(crate)`.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `cargo-test library::` runs them all. A library removal that must keep a changed entry goes through `library::set_aside_and_check`. Tauri commands compile as `pub(crate)`.
 
 ## Checked, don't redo
 
@@ -34,16 +34,6 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
 ## M7 — Rust backend structure
-
-- [ ] T038 — Library write paths and their tests
-  - Files: `library/project.rs`, `library/draft.rs`, tests
-  - Seeded:
-    - `delete_project` and `delete_draft` each hand-roll "move aside, check, put back";
-    - `write_draft`, `check_draft` and `reconcile_copy` repeat `checked_copy_path`, `existing_draft` and `taken_away`;
-    - tests assert hop-by-hop internal names such as `"Tir rename.tir"` from `CASE_STAGE`, and since T035 every `rename_draft` test passes `case_checkpoint()`, even where no case-only alias arises and it goes unused;
-    - `std::mem::take` blanks volatile fields before comparing a whole `Listing`;
-    - `delete_draft` and `publish_draft_rename`'s cleanup remove the Fountain copy unchecked, unlike the draft (T036 review); decide whether copies go through the move-aside primitive, which architecture's "Writing files" now claims only for drafts, project folders and incoming removals.
-  - Done when: there is one move-aside primitive. Tests assert observable end states and keep the crash-interruption cases. `cargo-test library::`, `clippy`.
 
 - [ ] T039 — Split `git.rs` into modules
   - Files: `src-tauri/src/git.rs` → `git/{mod,runner,config,tree,transfer,ignore,commit}.rs`
@@ -122,8 +112,17 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Seeded (M6 review):
     - `files::publish_new`'s refusal on a volume with neither `RENAME_NOREPLACE` nor hard links ("this folder does not allow atomic export without replacing existing files; …") has no test: the `Volume` seam simulates only `renameat2`, so `hard_link` needs to go through it, with a `without_hard_links` switch;
     - `publish_if`'s "could not put that version back: it is kept as …" path, stated in architecture, has no test; a `SimulatedVolume` that fails the second exchange would reach it;
-    - nothing pins that a save or copy repair refused because the draft changed does not tell backup (`commands::attempt_save`); that needs `Backup::start` beside the library.
+    - nothing pins that a save or copy repair refused because the draft changed does not tell backup (`commands::attempt_save`); that needs `Backup::start` beside the library;
+    - `library::set_aside_and_check`'s `NotPutBack` outcome has no test: a changed draft "kept as …", a changed project left in "the library's hidden folder …", or an incoming removal that cannot be put back. A `SimulatedVolume` that refuses the move back would reach all three.
   - Done when: each guarantee has a test that fails when it breaks, and no production path gains a `cfg(test)` branch. `cargo-test files:: library::`, `clippy`.
+
+- [ ] T075 — Library write functions' shape
+  - Files: `library/project.rs`, `library/draft.rs`, `library/commands.rs`
+  - Seeded (T038 review):
+    - `delete_project` runs about 100 lines: version check, manifest check, a format check with a struct declared inside it, two stray refusals, the damaged-project refusal and the set-aside. Split out the declared-format read and the "is this a Tir project" refusals;
+    - its `File::open(..).ok()` and `serde_json::from_reader(..).ok()` treat an unreadable `project.json` as damaged; make that read as intended or, if it lets a project Tir cannot read be deleted, add an M5 task with a failing test;
+    - `rename_draft_with`, `rename_project_with` and `create_project_with` exist so tests can inject `sync`, `move_dir` and `alias`, and the first two carry `#[allow(clippy::too_many_arguments)]`; `publish_draft_rename` takes seven positional parameters, calls two closures at once and tracks a `claimed_copy` flag. Consider a request struct for the rename arguments shared with `commands.rs`, and one injected volume seam instead of per-function closures.
+  - Done when: refusals, messages and write order are unchanged, the crash-interruption tests still pass, and no function needs `too_many_arguments`. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
 
 - [ ] M7-review — Review M7
   - Range: M6-review commit..HEAD

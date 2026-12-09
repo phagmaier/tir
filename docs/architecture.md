@@ -42,7 +42,7 @@ Settings and library locks exclude another Tir, not other programs. Rust checks 
 
 ## Writing files
 
-Create an exclusive temporary file beside the destination, sync it, publish, then sync the directory. Do not reuse another process's temporary paths. Export uses no-replace rename or hard link and refuses without either. A directory sync error after publication can leave a complete file; retry must not overwrite it, and a retry that finds the write already done still syncs the directory. Where the volume supports `RENAME_EXCHANGE`, a checked replace never discards another program's file: one put in its place after the check is swapped back or, failing that, kept under the temporary name its error gives. Elsewhere, one put there between the check and the rename is replaced unseen. Tir removes a draft, a project folder or a file an incoming change removes only by moving it aside and checking it there; one that changed is put back, never deleted.
+Create an exclusive temporary file beside the destination, sync it, publish, then sync the directory. Do not reuse another process's temporary paths. Export uses no-replace rename or hard link and refuses without either. A directory sync error after publication can leave a complete file; retry must not overwrite it, and a retry that finds the write already done still syncs the directory. Where the volume supports `RENAME_EXCHANGE`, a checked replace never discards another program's file: one put in its place after the check is swapped back or, failing that, kept under the temporary name its error gives. Elsewhere, one put there between the check and the rename is replaced unseen. Tir removes a draft, a project folder or a file an incoming change removes only by moving it aside and checking it there; one that changed is put back, never deleted. A deleted or renamed draft's Fountain copy is generated, so Tir removes it unchecked, as a save replaces it unchecked.
 
 ## File access
 
@@ -157,7 +157,7 @@ mise run install
 
 TypeScript tests run in Node unless they opt into Happy DOM. Its focus behaviour when a control disables differs from WebKit; see [`backup-panel.test.ts`](../src/ui/backup-panel.test.ts).
 
-The `library::` tests of case-only renames and incoming case aliases also run with `TMPDIR` on an isolated VFAT volume, where they find aliases on disk instead of injecting them; add `--include-ignored` there for the test that needs a case-folding volume. `mkfs.vfat` on a small image file, then `udisksctl loop-setup` and `udisksctl mount`, make one without root; `udisksctl unmount` and `loop-delete` remove it.
+The `library::` tests of case-only renames and incoming case aliases also run with `TMPDIR` on an isolated VFAT volume, where they find aliases on disk instead of injecting them; add `--include-ignored` there for the test that needs a case-folding volume. The rest of `library::` needs links and non-UTF-8 names that VFAT lacks, so filter to `library::apply::` and the case-only tests there. `mkfs.vfat` on a small image file, then `udisksctl loop-setup` and `udisksctl mount`, make one without root; `udisksctl unmount` and `loop-delete` remove it.
 
 Nix's Git flake cannot see untracked files. Install dependencies separately in a trial worktree; sharing `node_modules` lets pnpm rewrite its links.
 
