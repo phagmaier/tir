@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T075
-- Last done: T074 (`15faf64367`)
+- Next: T076
+- Last done: T075 (`cb495c68b7`)
 - Last review: `20cc5101d5`
 - Notes for the next session: none.
 
@@ -15,7 +15,7 @@ Each entry is intended behaviour or a verified non-bug.
 
 - `fdx/write.ts` `elementRuns` handles surrogate pairs correctly.
 - `fountain/read.ts` `splitLines` carries a note-only line's omissions onto the next line on purpose; its shadowed `text` is a readability issue, not a bug.
-- `library/draft.rs` `delete_draft`'s `publish_project(&dir, project, was)` argument order is correct.
+- `library/draft.rs` `delete_draft`'s `publish_project(&folders.dir, project, was)` argument order is correct.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
 - `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push; `heard` publishes nothing and the skipped commits stay in `waiting`, so **Backed up** never shows. Pinned by `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up`.
@@ -33,6 +33,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
 - `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
 - `backup/` and `backup_open/` keep `String` reasons: they are status text the page shows, so `open_existing_backup`'s refusals reach the page as kind `other`, which nothing reads. `launch` and `open_window` keep `Box<dyn Error>` because Tauri's setup hook takes it.
+- `library/project.rs` `readable_format` counts a `project.json` Tir cannot open or parse as declaring no format, so Delete treats the folder as a damaged project, as `library.ts` `deleteProject` says. Pinned by `a_project_file_tir_cannot_open_counts_as_declaring_no_format`.
 
 ## M5 — Confirm suspected bugs
 
@@ -40,16 +41,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M7 — Rust backend structure
 
-- [ ] T075 — Library write functions' shape
-  - Files: `library/project.rs`, `library/draft.rs`, `library/commands.rs`
-  - Seeded (T038 review):
-    - `delete_project` runs about 100 lines: version check, manifest check, a format check with a struct declared inside it, two stray refusals, the damaged-project refusal and the set-aside. Split out the declared-format read and the "is this a Tir project" refusals;
-    - its `File::open(..).ok()` and `serde_json::from_reader(..).ok()` treat an unreadable `project.json` as damaged; make that read as intended or, if it lets a project Tir cannot read be deleted, add an M5 task with a failing test;
-    - `rename_draft_with`, `rename_project_with` and `create_project_with` exist so tests can inject `sync`, `move_dir` and `alias`, and the first two carry `#[allow(clippy::too_many_arguments)]`; `publish_draft_rename` takes seven positional parameters, calls two closures at once and tracks a `claimed_copy` flag. Consider a request struct for the rename arguments shared with `commands.rs`, and one injected volume seam instead of per-function closures.
-  - Done when: refusals, messages and write order are unchanged, the crash-interruption tests still pass, and no function needs `too_many_arguments`. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
-
 - [ ] T076 — Git module interfaces
-  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup/mod.rs`, `sync/`, `library/listing.rs`
+  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup/mod.rs`, `sync/`, `library/listing.rs`; `library/project.rs` for the format name
   - Seeded (T040 review):
     - `coverage(path)` tells a project from a draft by a trailing `/` that `backup/mod.rs` `coverage` appends; take the folder and an optional draft, or two methods;
     - `DraftDates::prefer_committed` takes an iterator of unnamed `(&str, &str, &mut f64)`;
@@ -58,6 +51,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Seeded (T042 review):
     - `missing_drafts` parses `project.json` with its own lenient `Record`, apart from `sync/format.rs` `Manifest`. It must stay lenient, since it names the drafts of any version, so make that read as intended or share only the parts that fit;
     - `missing_drafts` and `backup/mod.rs` `coverage` format `{folder}/drafts/{file}` by hand, where `library::names::draft_path` exists.
+    - (T075) `"tir-project"` is spelled separately in `sync/format.rs` `PROJECT_FORMAT`, `missing_drafts` and `library/project.rs` `declared_format`; share one constant.
   - Done when: each item is fixed or dropped with a reason, and callers see the same results. `cargo-test git:: backup:: library::`, `clippy`.
 
 - [ ] M7-review — Review M7
