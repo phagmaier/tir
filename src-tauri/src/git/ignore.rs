@@ -124,7 +124,7 @@ impl Git {
         command.stdin(probe.paths_input(&additions).map_err(io_failure)?);
         if let Some(ignore) = writes.iter().find(|write| write.path == ".gitignore") {
             let work = probe
-                .work_tree(root, ignore.bytes.as_deref(), &additions)
+                .work_tree(root, ignore.bytes(), &additions)
                 .map_err(io_failure)?;
             command.current_dir(&work).env("GIT_WORK_TREE", work);
         }
@@ -232,16 +232,13 @@ mod tests {
         let root = library(&dir);
         git.init(&root).unwrap();
         let writes = [
-            Write {
-                path: ".gitignore".into(),
-                was: Some(IGNORE.into()),
-                bytes: Some(b"*.json\n".to_vec()),
-            },
-            Write {
-                path: ":Salt/project.json".into(),
-                was: None,
-                bytes: Some(b"{}\n".to_vec()),
-            },
+            Write::changing(
+                ".gitignore".into(),
+                Some(IGNORE.into()),
+                Some(b"*.json\n".to_vec()),
+            )
+            .unwrap(),
+            Write::changing(":Salt/project.json".into(), None, Some(b"{}\n".to_vec())).unwrap(),
         ];
         assert_eq!(
             git.ignored_write(&root, &writes),
@@ -257,16 +254,18 @@ mod tests {
         git.init(&root).unwrap();
         fs::write(root.join("Salt Line/.gitignore"), "/drafts/Kept.tir\n").unwrap();
         let writes = [
-            Write {
-                path: ".gitignore".into(),
-                was: Some(IGNORE.into()),
-                bytes: Some(format!("{IGNORE}# planned\n").into_bytes()),
-            },
-            Write {
-                path: "Salt Line/drafts/Kept.tir".into(),
-                was: None,
-                bytes: Some(b"{}\n".to_vec()),
-            },
+            Write::changing(
+                ".gitignore".into(),
+                Some(IGNORE.into()),
+                Some(format!("{IGNORE}# planned\n").into_bytes()),
+            )
+            .unwrap(),
+            Write::changing(
+                "Salt Line/drafts/Kept.tir".into(),
+                None,
+                Some(b"{}\n".to_vec()),
+            )
+            .unwrap(),
         ];
         assert_eq!(
             git.ignored_write(&root, &writes),

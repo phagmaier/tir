@@ -120,7 +120,7 @@ impl Git {
         };
         let mut planned: HashMap<_, _> = writes
             .iter()
-            .map(|write| (write.path.as_str(), write.bytes.as_deref()))
+            .map(|write| (write.path.as_str(), write.bytes()))
             .collect();
         for change in &changes {
             let Some(bytes) = planned.remove(change.path.as_str()) else {
@@ -527,10 +527,9 @@ mod tests {
             ],
         );
         edit(&root, "{\"combined\":1}\n");
-        let draft = |path: &str, bytes: &[u8]| Write {
-            path: path.into(),
-            was: Some(draft_fixture("INT.", 1).into_bytes()),
-            bytes: Some(bytes.to_vec()),
+        let draft = |path: &str, bytes: &[u8]| {
+            let was = draft_fixture("INT.", 1).into_bytes();
+            Write::changing(path.into(), Some(was), Some(bytes.to_vec())).unwrap()
         };
         let combined = || draft("Salt Line/drafts/First Draft.tir", b"{\"combined\":1}\n");
         let other_bytes = draft("Salt Line/drafts/First Draft.tir", b"{\"other\":1}\n");

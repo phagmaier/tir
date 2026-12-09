@@ -1,6 +1,6 @@
 pub(crate) mod apply;
 pub(crate) mod commands;
-mod dictionary;
+pub(crate) mod dictionary;
 mod draft;
 #[cfg(test)]
 mod fixtures;

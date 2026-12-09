@@ -7,7 +7,8 @@ use crate::backup_open::{Destination, Staged};
 use crate::git::tree::Coverage;
 use crate::git::{self, Git, Operation, Repository};
 use crate::github::{self, Anonymous, Seen};
-use crate::sync::{self, BroughtIn};
+use crate::sync;
+use crate::sync::forward::{BroughtIn, Keep};
 use crate::{instance, library, settings};
 use report::{Publish, Refusal, Report, Tips};
 use serde::Serialize;
@@ -169,9 +170,9 @@ impl Backup {
         self.status()
     }
 
-    pub fn bring_in(&self, keep: Option<&str>, may_delete: bool) -> BroughtIn {
+    pub fn bring_in(&self, keep: Keep<'_>) -> BroughtIn {
         self.with_library(|root| {
-            let brought = self.bring_in_here(root, keep, may_delete);
+            let brought = self.bring_in_here(root, keep);
             self.report_brought_in(root, &brought);
             brought
         })
@@ -181,11 +182,11 @@ impl Backup {
     pub fn recover_inbound(&self) -> Option<BroughtIn> {
         let root = self.root.as_ref().ok()?;
         let _library = lock(&self.busy);
-        if !sync::forwarding(root) {
+        if !sync::forward::forwarding(root) {
             return None;
         }
         let brought = match held_root(&self.root, self.held) {
-            Ok(root) => sync::recover_forward(&self.git, &root)?,
+            Ok(root) => sync::forward::recover_forward(&self.git, &root)?,
             Err(reason) => BroughtIn::Failed { reason },
         };
         self.report_brought_in(root, &brought);
@@ -199,7 +200,7 @@ impl Backup {
     }
 
     fn report_brought_in(&self, root: &Path, brought: &BroughtIn) {
-        let inbound_unfinished = sync::forwarding(root);
+        let inbound_unfinished = sync::forward::forwarding(root);
         let up_to_date = matches!(brought, BroughtIn::Updated { .. } | BroughtIn::UpToDate);
         let standing = if up_to_date && let Ok(Repository::Branch(branch)) = usable(&self.git, root)
         {
@@ -241,8 +242,8 @@ impl Backup {
         }
     }
 
-    fn bring_in_here(&self, root: &Path, keep: Option<&str>, may_delete: bool) -> BroughtIn {
-        if let Some(brought) = sync::recover_forward(&self.git, root) {
+    fn bring_in_here(&self, root: &Path, keep: Keep<'_>) -> BroughtIn {
+        if let Some(brought) = sync::forward::recover_forward(&self.git, root) {
             return brought;
         }
         let branch = match self.recorded_branch(root) {
@@ -250,18 +251,18 @@ impl Backup {
             Ok(None) => return BroughtIn::UpToDate,
             Err(reason) => return BroughtIn::Failed { reason },
         };
-        if sync::combining(root) {
+        if sync::combine::combining(root) {
             return BroughtIn::Diverged;
         }
-        sync::fast_forward(&self.git, root, &branch, keep, may_delete)
+        sync::forward::fast_forward(&self.git, root, &branch, keep)
     }
 
-    pub fn describe(&self) -> sync::Described {
+    pub fn describe(&self) -> sync::describe::Described {
         let (described, tips) = match self.with_library(|root| self.describe_here(root)) {
             Ok(described) => described,
-            Err(reason) => return sync::Described::Failed { reason },
+            Err(reason) => return sync::describe::Described::Failed { reason },
         };
-        if let sync::Described::Refused { reason } = &described
+        if let sync::describe::Described::Refused { reason } = &described
             && let Some(Tips {
                 ours: Some(ours),
                 theirs: Some(theirs),
@@ -278,55 +279,59 @@ impl Backup {
         described
     }
 
-    fn describe_here(&self, root: &Path) -> (sync::Described, Option<Tips>) {
-        if sync::forwarding(root) {
+    fn describe_here(&self, root: &Path) -> (sync::describe::Described, Option<Tips>) {
+        if sync::forward::forwarding(root) {
             let reason = INBOUND_UNFINISHED.into();
-            return (sync::Described::Failed { reason }, None);
+            return (sync::describe::Described::Failed { reason }, None);
         }
         let branch = match self.recorded_branch(root) {
             Ok(Some(branch)) => branch,
-            Ok(None) => return (sync::Described::UpToDate, None),
-            Err(reason) => return (sync::Described::Failed { reason }, None),
+            Ok(None) => return (sync::describe::Described::UpToDate, None),
+            Err(reason) => return (sync::describe::Described::Failed { reason }, None),
         };
-        let described = sync::describe(&self.git, root, &branch);
+        let described = sync::describe::describe(&self.git, root, &branch);
         (
             described,
             Some(Tips::as_far_as_known(&self.git, root, &branch)),
         )
     }
 
-    pub fn combine(&self, plan: sync::Plan) -> sync::Combination {
+    pub fn combine(&self, plan: sync::combine::Plan) -> sync::combine::Combination {
         let combined = match self.with_library(|root| self.combine_here(root, &plan)) {
             Ok(combined) => combined,
-            Err(reason) => return sync::Combination::Failed { reason },
+            Err(reason) => return sync::combine::Combination::Failed { reason },
         };
         self.update_report(|report| match &combined {
-            sync::Combination::Refused { reason } => report.pause(Refusal {
+            sync::combine::Combination::Refused { reason } => report.pause(Refusal {
                 ours: plan.ours,
                 theirs: plan.theirs,
                 reason: reason.clone(),
             }),
-            sync::Combination::Combined { .. } if report.status.state == State::Diverged => {
+            sync::combine::Combination::Combined { .. }
+                if report.status.state == State::Diverged =>
+            {
                 report.status.state = State::BackedUp;
                 report.status.incoming.clear();
             }
             _ => {}
         });
-        if matches!(combined, sync::Combination::Combined { .. }) {
+        if matches!(combined, sync::combine::Combination::Combined { .. }) {
             let _ = self.events.send(Event::BranchMoved);
         }
         combined
     }
 
-    fn combine_here(&self, root: &Path, plan: &sync::Plan) -> sync::Combination {
-        if sync::forwarding(root) {
+    fn combine_here(&self, root: &Path, plan: &sync::combine::Plan) -> sync::combine::Combination {
+        if sync::forward::forwarding(root) {
             let reason = INBOUND_UNFINISHED.into();
-            return sync::Combination::Failed { reason };
+            return sync::combine::Combination::Failed { reason };
         }
         match usable(&self.git, root) {
-            Ok(Repository::Branch(branch)) => sync::combine(&self.git, root, &branch, plan),
-            Ok(_) => sync::Combination::Stale,
-            Err(reason) => sync::Combination::Failed { reason },
+            Ok(Repository::Branch(branch)) => {
+                sync::combine::combine(&self.git, root, &branch, plan)
+            }
+            Ok(_) => sync::combine::Combination::Stale,
+            Err(reason) => sync::combine::Combination::Failed { reason },
         }
     }
 
@@ -345,7 +350,7 @@ impl Backup {
             Ok(_) => return Ok(None),
             Err(error) => return Err(failure(COULD_NOT_READ, &error)),
         }
-        if sync_unfinished(root) || untouched(root) {
+        if sync::unfinished(root) || untouched(root) {
             return Ok(Some(branch));
         }
         let heard = lock(&self.report).changes_heard;
@@ -482,7 +487,7 @@ impl Backup {
         let default = git.download_backup(root).map_err(could_not_open)?;
         stage.checkpoint(Some(&default.name), None);
         if let Some(reason) =
-            sync::validate_tree(&git, root, &default.tip).map_err(could_not_open)?
+            sync::validate::tree_refusal(&git, root, &default.tip).map_err(could_not_open)?
         {
             return Err(reason);
         }
@@ -605,10 +610,6 @@ fn usable(git: &Git, root: &Path) -> Result<Repository, String> {
         Ok(repository) => Ok(repository),
         Err(error) => Err(failure(COULD_NOT_READ, &error)),
     }
-}
-
-fn sync_unfinished(root: &Path) -> bool {
-    sync::forwarding(root) || sync::combining(root)
 }
 
 fn operation_name(operation: Operation) -> &'static str {

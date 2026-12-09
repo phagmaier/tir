@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-pub(super) const DICTIONARY: &str = "dictionary.txt";
+pub(crate) const DICTIONARY: &str = "dictionary.txt";
 const LONGEST_WORD_BYTES: usize = 100;
 
 pub(super) fn read_dictionary(root: &Path) -> io::Result<String> {

@@ -14,7 +14,6 @@ mod instance;
 mod library;
 mod settings;
 mod sync;
-mod sync_moves;
 #[cfg(test)]
 mod test_support;
 
@@ -155,16 +154,21 @@ async fn bring_in(
     app: AppHandle,
     keep: Option<String>,
     may_delete: bool,
-) -> Result<sync::BroughtIn, String> {
+) -> Result<sync::forward::BroughtIn, String> {
     blocking(app, move |backup| {
-        backup.bring_in(keep.as_deref(), may_delete)
+        let keep = match keep.as_deref() {
+            None => sync::forward::Keep::Nothing,
+            Some(draft) if may_delete => sync::forward::Keep::DraftUnlessDeleted(draft),
+            Some(draft) => sync::forward::Keep::Draft(draft),
+        };
+        backup.bring_in(keep)
     })
     .await
 }
 
 /// Finishes a previously journaled fast-forward before opening a draft.
 #[tauri::command]
-async fn recover_inbound(app: AppHandle) -> Result<Option<sync::BroughtIn>, String> {
+async fn recover_inbound(app: AppHandle) -> Result<Option<sync::forward::BroughtIn>, String> {
     blocking(app, backup::Backup::recover_inbound).await
 }
 
@@ -172,14 +176,17 @@ async fn recover_inbound(app: AppHandle) -> Result<Option<sync::BroughtIn>, Stri
 /// changes are recorded, for the page to plan their combination; or the
 /// plan of one that stopped part way.
 #[tauri::command]
-async fn describe_divergence(app: AppHandle) -> Result<sync::Described, String> {
+async fn describe_divergence(app: AppHandle) -> Result<sync::describe::Described, String> {
     blocking(app, backup::Backup::describe).await
 }
 
 /// Applies the page's plan for combining both machines' changes, and
 /// records the result with both histories as parents.
 #[tauri::command]
-async fn combine(app: AppHandle, plan: sync::Plan) -> Result<sync::Combination, String> {
+async fn combine(
+    app: AppHandle,
+    plan: sync::combine::Plan,
+) -> Result<sync::combine::Combination, String> {
     blocking(app, move |backup| backup.combine(plan)).await
 }
 

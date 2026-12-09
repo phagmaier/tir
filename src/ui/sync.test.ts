@@ -674,7 +674,10 @@ describe("combining both machines' changes", () => {
 
 describe("the Rust side's format check", () => {
   it("reads the same newest versions as the readers", () => {
-    const rust = readFileSync(new URL("../../src-tauri/src/sync.rs", import.meta.url), "utf8");
+    const rust = readFileSync(
+      new URL("../../src-tauri/src/sync/format.rs", import.meta.url),
+      "utf8",
+    );
     expect(rust).toContain(`pub const DRAFT_VERSION: u64 = ${DRAFT_VERSION};`);
     expect(rust).toContain(`pub const PROJECT_VERSION: u64 = ${PROJECT_VERSION};`);
   });

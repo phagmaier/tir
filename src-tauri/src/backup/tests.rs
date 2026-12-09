@@ -3,9 +3,10 @@ use crate::git::ignore::IGNORE;
 use crate::git::transfer::NETWORK;
 use crate::git::transfer::Pushed;
 use crate::git::{BRANCH, REMOTE};
+use crate::sync::moves::Move;
 use crate::test_support::{
-    TempDir, committed, draft_fixture as draft_text, elsewhere, library_in, missing,
-    project_fixture as project_text, sandboxed, subjects, wrapped,
+    TempDir, committed, draft_fixture as draft_text, elsewhere, library_in, manifest_by_id,
+    missing, project_fixture as project_text, sandboxed, subjects, wrapped,
 };
 use std::fs;
 
@@ -1598,7 +1599,7 @@ fn pauses_at_launch_when_github_has_moved_on() {
     let laptop = dir.0.join("laptop");
     fs::write(
         laptop.join("Salt Line/drafts/First Draft.tir"),
-        draft_text("Newer draft on the laptop", sync::DRAFT_VERSION + 1),
+        draft_text("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1),
     )
     .unwrap();
     elsewhere(&dir, &laptop, &["commit", "-qam", "Draft on the laptop"]);
@@ -1696,7 +1697,7 @@ fn brings_in_what_github_has_when_it_is_simply_ahead() {
     let (git, root, bare, backup) = backed_up(&dir);
     let laptop = laptop(&dir, &bare);
     let edited = draft_text("from the laptop", 1);
-    let tide = project_text("Tide Line", sync::PROJECT_VERSION);
+    let tide = project_text("Tide Line", sync::format::PROJECT_VERSION);
     push_files(
         &dir,
         &laptop,
@@ -1715,7 +1716,7 @@ fn brings_in_what_github_has_when_it_is_simply_ahead() {
     assert_eq!(status.state, State::Behind, "{status:?}");
     assert_eq!(status.incoming, [FIRST, "Tide Line/drafts/First Draft.tir"]);
     assert_eq!(status.refused, None);
-    let BroughtIn::Updated { changes, .. } = backup.bring_in(None, false) else {
+    let BroughtIn::Updated { changes, .. } = backup.bring_in(Keep::Nothing) else {
         panic!("nothing brought in");
     };
     let paths: Vec<_> = changes.iter().map(|change| change.path.as_str()).collect();
@@ -1754,7 +1755,7 @@ fn brings_in_what_github_has_when_it_is_simply_ahead() {
         let status = backup.status();
         status.state == State::BackedUp && status.waiting == 0 && status.incoming.is_empty()
     });
-    assert_eq!(backup.bring_in(None, false), BroughtIn::UpToDate);
+    assert_eq!(backup.bring_in(Keep::Nothing), BroughtIn::UpToDate);
     backup.finish(|| {});
 }
 
@@ -1780,7 +1781,7 @@ fn deletes_what_github_deleted_with_the_folders_it_leaves_empty() {
     );
     backup.now();
     assert!(matches!(
-        backup.bring_in(None, false),
+        backup.bring_in(Keep::Nothing),
         BroughtIn::Updated { .. }
     ));
     assert!(!root.join("Salt Line").exists());
@@ -1803,7 +1804,7 @@ fn holds_everything_back_when_github_changed_the_draft_kept_on_screen() {
         ],
     );
     backup.now();
-    assert_eq!(backup.bring_in(Some(FIRST), false), BroughtIn::Held);
+    assert_eq!(backup.bring_in(Keep::Draft(FIRST)), BroughtIn::Held);
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
         draft_text("INT.", 1)
@@ -1812,7 +1813,7 @@ fn holds_everything_back_when_github_changed_the_draft_kept_on_screen() {
     assert_eq!(head(&git, &root), was);
     assert_eq!(backup.status().state, State::Behind);
     assert!(matches!(
-        backup.bring_in(Some("Salt Line/drafts/Rewrite.tir"), false),
+        backup.bring_in(Keep::Draft("Salt Line/drafts/Rewrite.tir")),
         BroughtIn::Updated { .. }
     ));
     backup.finish(|| {});
@@ -1835,10 +1836,10 @@ fn lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_all
     let status = backup.now().unwrap();
     assert_eq!(status.incoming, [FIRST]);
     assert_eq!(status.deleted, [FIRST]);
-    assert_eq!(backup.bring_in(Some(FIRST), false), BroughtIn::Held);
+    assert_eq!(backup.bring_in(Keep::Draft(FIRST)), BroughtIn::Held);
     assert!(root.join(FIRST).exists());
     assert!(matches!(
-        backup.bring_in(Some(FIRST), true),
+        backup.bring_in(Keep::DraftUnlessDeleted(FIRST)),
         BroughtIn::Updated { .. }
     ));
     assert!(!root.join(FIRST).exists());
@@ -1850,11 +1851,74 @@ fn lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_all
     push_files(&dir, &laptop, &[(FIRST, Some(&draft_text("laptop", 1)))]);
     let status = backup.now().unwrap();
     assert_eq!(status.deleted, Vec::<String>::new());
-    assert_eq!(backup.bring_in(Some(FIRST), true), BroughtIn::Held);
+    assert_eq!(
+        backup.bring_in(Keep::DraftUnlessDeleted(FIRST)),
+        BroughtIn::Held
+    );
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
         draft_text("INT.", 1)
     );
+    backup.finish(|| {});
+}
+
+const POLISH: &str = "Salt Line/drafts/Polish.tir";
+
+fn rename_first_on_the_laptop(dir: &TempDir, bare: &Path, text: &str) {
+    let manifest = manifest_by_id(
+        "legacy:Salt Line",
+        &[("Polish.tir", &format!("legacy:{FIRST}"))],
+    );
+    push_files(
+        dir,
+        &laptop(dir, bare),
+        &[
+            ("Salt Line/drafts", None),
+            (POLISH, Some(text)),
+            (SALT_JSON, Some(&manifest.to_string())),
+        ],
+    );
+}
+
+fn first_renamed(changed: bool) -> [Move; 1] {
+    [Move {
+        from: FIRST.into(),
+        to: POLISH.into(),
+        changed,
+    }]
+}
+
+#[test]
+fn follows_a_draft_github_renamed_while_it_is_kept_on_screen() {
+    let dir = TempDir::new();
+    let (_, root, bare, backup) = backed_up(&dir);
+    rename_first_on_the_laptop(&dir, &bare, &draft_text("INT.", 1));
+    backup.now();
+    let brought = backup.bring_in(Keep::DraftUnlessDeleted(FIRST));
+    let BroughtIn::Updated { moves, .. } = brought else {
+        panic!("the renamed draft was held back: {brought:?}");
+    };
+    assert_eq!(moves, first_renamed(false));
+    assert!(!root.join(FIRST).exists());
+    assert!(root.join(POLISH).is_file());
+    backup.finish(|| {});
+}
+
+#[test]
+fn holds_back_a_draft_github_renamed_and_changed_while_it_is_kept_on_screen() {
+    let dir = TempDir::new();
+    let (_, root, bare, backup) = backed_up(&dir);
+    rename_first_on_the_laptop(&dir, &bare, &draft_text("laptop", 1));
+    backup.now();
+    assert_eq!(
+        backup.bring_in(Keep::DraftUnlessDeleted(FIRST)),
+        BroughtIn::Held
+    );
+    assert!(root.join(FIRST).exists());
+    let BroughtIn::Updated { moves, .. } = backup.bring_in(Keep::Nothing) else {
+        panic!("nothing brought in");
+    };
+    assert_eq!(moves, first_renamed(true));
     backup.finish(|| {});
 }
 
@@ -1867,7 +1931,7 @@ fn records_first_and_brings_nothing_in_over_this_machines_own_changes() {
     backup.now();
     assert_eq!(backup.status().state, State::Behind);
     edit(&root, &draft_text("desktop", 1));
-    assert_eq!(backup.bring_in(None, false), BroughtIn::Diverged);
+    assert_eq!(backup.bring_in(Keep::Nothing), BroughtIn::Diverged);
     assert_eq!(backup.status().state, State::Diverged);
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
@@ -1896,7 +1960,7 @@ fn refuses_files_that_are_not_tirs() {
         "{refused}"
     );
     assert!(
-        matches!(backup.bring_in(None, false), BroughtIn::Refused { reason } if reason == refused)
+        matches!(backup.bring_in(Keep::Nothing), BroughtIn::Refused { reason } if reason == refused)
     );
     assert!(!root.join("Salt Line/research.pdf").exists());
     assert_eq!(head(&git, &root), was);
@@ -1947,7 +2011,7 @@ fn refuses_a_link_or_an_executable_where_github_should_have_a_file() {
         assert_eq!(status.state, State::Paused);
         assert!(status.refused.unwrap().contains("is not a plain file"));
         assert!(matches!(
-            backup.bring_in(None, false),
+            backup.bring_in(Keep::Nothing),
             BroughtIn::Refused { .. }
         ));
         assert!(fs::symlink_metadata(root.join("Salt Line/drafts/Rewrite.tir")).is_err());
@@ -1958,10 +2022,10 @@ fn refuses_a_link_or_an_executable_where_github_should_have_a_file() {
 #[test]
 fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
     for (path, text) in [
-        (FIRST, draft_text("newer", sync::DRAFT_VERSION + 1)),
+        (FIRST, draft_text("newer", sync::format::DRAFT_VERSION + 1)),
         (
             SALT_JSON,
-            project_text("Salt Line", sync::PROJECT_VERSION + 1),
+            project_text("Salt Line", sync::format::PROJECT_VERSION + 1),
         ),
     ] {
         let dir = TempDir::new();
@@ -1974,11 +2038,11 @@ fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
         );
         let status = backup.now().unwrap();
         assert_eq!(status.state, State::Paused);
-        assert_eq!(status.refused.as_deref(), Some(sync::NEWER));
+        assert_eq!(status.refused.as_deref(), Some(sync::format::NEWER));
         assert_eq!(
-            backup.bring_in(None, false),
+            backup.bring_in(Keep::Nothing),
             BroughtIn::Refused {
-                reason: sync::NEWER.into()
+                reason: sync::format::NEWER.into()
             }
         );
         assert!(!root.join("dictionary.txt").exists());
@@ -1989,9 +2053,9 @@ fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
 
 #[test]
 fn refuses_malformed_current_format_drafts_and_projects() {
-    let draft = draft_text("Rip", sync::DRAFT_VERSION)
+    let draft = draft_text("Rip", sync::format::DRAFT_VERSION)
         .replace("\"text\": \"Rip\"", "\"text\": \"Rip\", \"bold\": [[0, 4]]");
-    let project = project_text("Salt Line", sync::PROJECT_VERSION)
+    let project = project_text("Salt Line", sync::format::PROJECT_VERSION)
         .replace("\"id\": \"first\"", "\"id\": \"\"");
     for (path, text) in [(FIRST, draft), (SALT_JSON, project)] {
         let dir = TempDir::new();
@@ -2011,7 +2075,10 @@ fn refuses_malformed_current_format_drafts_and_projects() {
             reason.contains(path) && reason.contains("damaged"),
             "{reason}"
         );
-        assert_eq!(backup.bring_in(None, false), BroughtIn::Refused { reason });
+        assert_eq!(
+            backup.bring_in(Keep::Nothing),
+            BroughtIn::Refused { reason }
+        );
         assert_eq!(head(&git, &root), before);
         assert_eq!(fs::read(root.join(path)).unwrap(), original);
         assert!(!root.join("dictionary.txt").exists());
@@ -2037,7 +2104,10 @@ fn refuses_an_incoming_snapshot_with_a_draft_missing_from_an_unchanged_project()
         reason.contains(FIRST) && reason.contains("missing draft"),
         "{reason}"
     );
-    assert_eq!(backup.bring_in(None, true), BroughtIn::Refused { reason });
+    assert_eq!(
+        backup.bring_in(Keep::Nothing),
+        BroughtIn::Refused { reason }
+    );
     assert_eq!(head(&git, &root), before);
     assert!(root.join(FIRST).is_file());
     assert!(!root.join("dictionary.txt").exists());
@@ -2063,7 +2133,7 @@ fn never_writes_over_a_file_git_was_told_to_leave_out() {
         )],
     );
     assert_eq!(backup.now().unwrap().state, State::Behind);
-    let brought = backup.bring_in(None, false);
+    let brought = backup.bring_in(Keep::Nothing);
     let BroughtIn::Failed { reason } = brought else {
         panic!("a file was written over: {brought:?}");
     };
@@ -2304,7 +2374,7 @@ fn a_check_that_fails_while_paused_keeps_the_pause_and_says_why() {
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     wait_until("the status", || fully_backed_up(&backup.status()));
     let laptop = laptop(&dir, &bare);
-    let newer = draft_text("Newer draft on the laptop", sync::DRAFT_VERSION + 1);
+    let newer = draft_text("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
     push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
     assert_eq!(backup.now().unwrap().state, State::Paused);
     let paused = lock(&heard).len();
@@ -2446,7 +2516,7 @@ fn a_read_git_cannot_make_fails_the_check_that_hears_github_moved_on() {
         wait_until("the first push", || on_github(&dir, &bare) == 1);
         wait_until("the status", || fully_backed_up(&backup.status()));
         let laptop = laptop(&dir, &bare);
-        let newer = draft_text("Newer draft on the laptop", sync::DRAFT_VERSION + 1);
+        let newer = draft_text("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
         push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
         fs::write(&unreadable, "").unwrap();
         let status = backup.now().unwrap();
@@ -2497,15 +2567,15 @@ fn diverged(dir: &TempDir) -> (Git, PathBuf, PathBuf, Backup) {
     (git, root, bare, backup)
 }
 
-fn clash_plan(ours: &str, theirs: &str) -> sync::Plan {
+fn clash_plan(ours: &str, theirs: &str) -> sync::combine::Plan {
     let side = |side, path: &str, optional| {
-        Some(sync::Source::Side {
+        Some(sync::combine::Source::Side {
             side,
             path: path.into(),
             optional,
         })
     };
-    let write = |path: &str, source| sync::PlannedWrite {
+    let write = |path: &str, source| sync::combine::PlannedWrite {
         path: path.into(),
         source,
     };
@@ -2514,26 +2584,29 @@ fn clash_plan(ours: &str, theirs: &str) -> sync::Plan {
          {\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}, \
          {\"name\": \"First Draft (from desk, Nov 29)\", \
          \"file\": \"First Draft (from desk, Nov 29).tir\"}]}\n";
-    sync::Plan {
+    sync::combine::Plan {
         ours: ours.into(),
         theirs: theirs.into(),
         writes: vec![
-            write(FIRST, side(sync::Side::Theirs, FIRST, false)),
+            write(FIRST, side(sync::combine::Side::Theirs, FIRST, false)),
             write(
                 FIRST_FOUNTAIN,
-                side(sync::Side::Theirs, FIRST_FOUNTAIN, true),
+                side(sync::combine::Side::Theirs, FIRST_FOUNTAIN, true),
             ),
-            write(COPY, side(sync::Side::Ours, FIRST, false)),
-            write(COPY_FOUNTAIN, side(sync::Side::Ours, FIRST_FOUNTAIN, true)),
+            write(COPY, side(sync::combine::Side::Ours, FIRST, false)),
+            write(
+                COPY_FOUNTAIN,
+                side(sync::combine::Side::Ours, FIRST_FOUNTAIN, true),
+            ),
             write(
                 "dictionary.txt",
-                Some(sync::Source::Text {
+                Some(sync::combine::Source::Text {
                     text: "Brann\nAoife\n".into(),
                 }),
             ),
             write(
                 SALT_JSON,
-                Some(sync::Source::Text {
+                Some(sync::combine::Source::Text {
                     text: project.into(),
                 }),
             ),
@@ -2543,9 +2616,9 @@ fn clash_plan(ours: &str, theirs: &str) -> sync::Plan {
     }
 }
 
-fn described(backup: &Backup) -> (String, String, sync::Divergence) {
+fn described(backup: &Backup) -> (String, String, sync::describe::Divergence) {
     match backup.describe() {
-        sync::Described::Diverged {
+        sync::describe::Described::Diverged {
             ours,
             theirs,
             host,
@@ -2662,7 +2735,7 @@ fn describes_what_each_side_changed_since_they_parted() {
     assert!(untitled.base.is_none() && untitled.ours.is_some() && untitled.ours == untitled.theirs);
     assert_eq!(
         divergence.texts["Salt Line/project.json"],
-        sync::Texts {
+        sync::describe::Texts {
             base: Some(project_text("Salt Line", 1)),
             ours: Some(project_text("Salt Line", 1)),
             theirs: Some(project_text("Salt Line", 1)),
@@ -2704,7 +2777,10 @@ fn refuses_to_combine_what_is_not_tirs() {
     let status = backup.now().unwrap();
     assert_eq!(status.state, State::Paused);
     assert!(status.refused.is_some());
-    assert!(matches!(backup.describe(), sync::Described::Refused { .. }));
+    assert!(matches!(
+        backup.describe(),
+        sync::describe::Described::Refused { .. }
+    ));
     backup.finish(|| {});
 }
 
@@ -2721,15 +2797,15 @@ fn refuses_to_apply_a_plan_for_a_damaged_remote_tip() {
     let theirs = git.heard(&root, BRANCH).unwrap().unwrap();
     assert!(matches!(
         backup.describe(),
-        sync::Described::Refused { reason } if reason.contains(FIRST)
+        sync::describe::Described::Refused { reason } if reason.contains(FIRST)
     ));
     assert!(matches!(
         backup.combine(clash_plan(&ours, &theirs)),
-        sync::Combination::Refused { reason } if reason.contains(FIRST)
+        sync::combine::Combination::Refused { reason } if reason.contains(FIRST)
     ));
     assert_eq!(library_files(&root), original);
     assert_eq!(head(&git, &root), ours);
-    assert!(!sync::combining(&root));
+    assert!(!sync::combine::combining(&root));
     backup.finish(|| {});
 }
 
@@ -2743,12 +2819,12 @@ fn refuses_a_combination_plan_whose_project_names_an_omitted_draft() {
     plan.writes.retain(|write| write.path != COPY);
     let result = backup.combine(plan);
     assert!(
-        matches!(&result, sync::Combination::Refused { reason } if reason.contains(COPY)),
+        matches!(&result, sync::combine::Combination::Refused { reason } if reason.contains(COPY)),
         "{result:?}"
     );
     assert_eq!(head(&git, &root), ours);
     assert_eq!(library_files(&root), original);
-    assert!(!sync::combining(&root));
+    assert!(!sync::combine::combining(&root));
     backup.finish(|| {});
 }
 
@@ -2770,10 +2846,10 @@ fn refuses_an_ignored_conflict_copy_before_writing_or_publishing() {
         let original = library_files(&root);
         let mut plan = clash_plan(&ours, &theirs);
         if remote_rules {
-            plan.writes.push(sync::PlannedWrite {
+            plan.writes.push(sync::combine::PlannedWrite {
                 path: ".gitignore".into(),
-                source: Some(sync::Source::Side {
-                    side: sync::Side::Theirs,
+                source: Some(sync::combine::Source::Side {
+                    side: sync::combine::Side::Theirs,
                     path: ".gitignore".into(),
                     optional: false,
                 }),
@@ -2781,14 +2857,14 @@ fn refuses_an_ignored_conflict_copy_before_writing_or_publishing() {
         }
         let result = backup.combine(plan);
         assert!(
-            matches!(&result, sync::Combination::Refused { reason }
+            matches!(&result, sync::combine::Combination::Refused { reason }
                 if reason.contains("ignores") && reason.contains(COPY_FOUNTAIN)),
             "{result:?}"
         );
         assert_eq!(library_files(&root), original);
         assert_eq!(head(&git, &root), ours);
         assert!(!git.changed(&root).unwrap());
-        assert!(!sync::combining(&root));
+        assert!(!sync::combine::combining(&root));
         assert_eq!(elsewhere(&dir, &bare, &["rev-parse", BRANCH]), theirs);
         backup.finish(|| {});
     }
@@ -2800,7 +2876,7 @@ fn combines_by_file_and_pushes_both_histories_as_a_fast_forward() {
     let (git, root, bare, backup) = diverged(&dir);
     let (ours, theirs, _) = described(&backup);
     let plan = clash_plan(&ours, &theirs);
-    let sync::Combination::Combined { changes } = backup.combine(plan) else {
+    let sync::combine::Combination::Combined { changes } = backup.combine(plan) else {
         panic!("not combined");
     };
     let paths: Vec<_> = changes.iter().map(|change| change.path.as_str()).collect();
@@ -2869,7 +2945,7 @@ fn finishes_a_combination_that_stopped_part_way_with_no_second_copy() {
     let plan = clash_plan(&ours, &theirs);
     let stopped = {
         let _library = lock(&backup.busy);
-        sync::combine_with(&git, &root, BRANCH, &plan, |written| {
+        sync::combine::combine_with(&git, &root, BRANCH, &plan, |written| {
             if written == 2 {
                 Err(std::io::Error::other("Tir stopped"))
             } else {
@@ -2878,30 +2954,30 @@ fn finishes_a_combination_that_stopped_part_way_with_no_second_copy() {
         })
     };
     assert!(
-        matches!(stopped, sync::Combination::Failed { .. }),
+        matches!(stopped, sync::combine::Combination::Failed { .. }),
         "{stopped:?}"
     );
-    assert!(sync::combining(&root));
+    assert!(sync::combine::combining(&root));
     assert!(git.changed(&root).unwrap());
     backup.changed();
     backup.now();
     assert_eq!(head(&git, &root), ours);
-    let sync::Described::Unfinished { plan: again } = backup.describe() else {
+    let sync::describe::Described::Unfinished { plan: again } = backup.describe() else {
         panic!("the stopped plan was lost");
     };
     assert_eq!(again, plan);
     assert!(matches!(
         backup.combine(again),
-        sync::Combination::Combined { .. }
+        sync::combine::Combination::Combined { .. }
     ));
-    assert!(!sync::combining(&root));
+    assert!(!sync::combine::combining(&root));
     assert_eq!(library_files(&root), whole);
     let copies = whole
         .iter()
         .filter(|(path, _)| path.contains("(from desk"))
         .count();
     assert_eq!(copies, 2, "the copy and its Fountain copy, once");
-    assert_eq!(backup.combine(plan), sync::Combination::Stale);
+    assert_eq!(backup.combine(plan), sync::combine::Combination::Stale);
     assert_eq!(library_files(&root), whole);
     backup.finish(|| {});
 }
@@ -2918,20 +2994,20 @@ fn resumes_a_legacy_combination_journal_without_a_second_copy() {
         serde_json::to_vec(&plan).unwrap(),
     )
     .unwrap();
-    let sync::Described::Unfinished { plan: again } = backup.describe() else {
+    let sync::describe::Described::Unfinished { plan: again } = backup.describe() else {
         panic!("the legacy journal was lost");
     };
     assert_eq!(again, plan);
     let result = backup.combine(again);
     assert!(
-        matches!(result, sync::Combination::Combined { .. }),
+        matches!(result, sync::combine::Combination::Combined { .. }),
         "{result:?}"
     );
     assert_eq!(
         fs::read_to_string(root.join(COPY)).unwrap(),
         draft_text("desktop", 1)
     );
-    assert!(!sync::combining(&root));
+    assert!(!sync::combine::combining(&root));
     assert!(!git.changed(&root).unwrap());
     backup.finish(|| {});
 }
@@ -2945,12 +3021,12 @@ fn a_plan_naming_githubs_commit_other_than_by_its_id_is_stale() {
     for theirs in [tracking.as_str(), "--all"] {
         assert_eq!(
             backup.combine(clash_plan(&ours, theirs)),
-            sync::Combination::Stale,
+            sync::combine::Combination::Stale,
             "{theirs}"
         );
     }
     assert!(!root.join(COPY).exists());
-    assert!(!sync::combining(&root));
+    assert!(!sync::combine::combining(&root));
     assert_eq!(head(&git, &root), ours);
     backup.finish(|| {});
 }
@@ -2963,14 +3039,14 @@ fn plans_afresh_from_a_library_changed_since_it_was_described() {
     edit(&root, &draft_text("later", 1));
     assert_eq!(
         backup.combine(clash_plan(&ours, &theirs)),
-        sync::Combination::Stale
+        sync::combine::Combination::Stale
     );
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
         draft_text("later", 1)
     );
     assert!(!root.join(COPY).exists());
-    assert!(!sync::combining(&root));
+    assert!(!sync::combine::combining(&root));
     assert_eq!(head(&git, &root), ours);
     backup.finish(|| {});
 }
@@ -2982,25 +3058,31 @@ fn refuses_a_plan_that_writes_what_is_not_tirs() {
     let (ours, theirs, _) = described(&backup);
     let manifest = fs::read(root.join(SALT_JSON)).unwrap();
     for (path, source) in [
-        ("notes.txt", Some(sync::Source::Text { text: "x".into() })),
-        (FIRST, Some(sync::Source::Text { text: "{}".into() })),
+        (
+            "notes.txt",
+            Some(sync::combine::Source::Text { text: "x".into() }),
+        ),
+        (
+            FIRST,
+            Some(sync::combine::Source::Text { text: "{}".into() }),
+        ),
         (
             SALT_JSON,
-            Some(sync::Source::Text {
-                text: project_text("Salt Line", sync::PROJECT_VERSION + 1),
+            Some(sync::combine::Source::Text {
+                text: project_text("Salt Line", sync::format::PROJECT_VERSION + 1),
             }),
         ),
         (
             FIRST,
-            Some(sync::Source::Side {
-                side: sync::Side::Theirs,
+            Some(sync::combine::Source::Side {
+                side: sync::combine::Side::Theirs,
                 path: ".git/config".into(),
                 optional: false,
             }),
         ),
     ] {
-        let plan = sync::Plan {
-            writes: vec![sync::PlannedWrite {
+        let plan = sync::combine::Plan {
+            writes: vec![sync::combine::PlannedWrite {
                 path: path.into(),
                 source,
             }],
@@ -3010,13 +3092,13 @@ fn refuses_a_plan_that_writes_what_is_not_tirs() {
         if path == SALT_JSON {
             assert_eq!(
                 result,
-                sync::Combination::Refused {
-                    reason: sync::NEWER.into()
+                sync::combine::Combination::Refused {
+                    reason: sync::format::NEWER.into()
                 }
             );
         } else {
             assert!(
-                matches!(result, sync::Combination::Refused { .. }),
+                matches!(result, sync::combine::Combination::Refused { .. }),
                 "{path}"
             );
         }
@@ -3024,7 +3106,7 @@ fn refuses_a_plan_that_writes_what_is_not_tirs() {
     assert!(!root.join("notes.txt").exists());
     assert_eq!(fs::read(root.join(SALT_JSON)).unwrap(), manifest);
     assert_eq!(head(&git, &root), ours);
-    assert!(!sync::combining(&root));
+    assert!(!sync::combine::combining(&root));
     backup.finish(|| {});
 }
 
@@ -3079,17 +3161,17 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
         .unwrap();
     assert!(rewrite.ours == rewrite.base && rewrite.theirs.is_none());
     let source = |side, path: &str| {
-        Some(sync::Source::Side {
+        Some(sync::combine::Source::Side {
             side,
             path: path.into(),
             optional: false,
         })
     };
-    let write = |path: &str, source| sync::PlannedWrite {
+    let write = |path: &str, source| sync::combine::PlannedWrite {
         path: path.into(),
         source,
     };
-    let plan = sync::Plan {
+    let plan = sync::combine::Plan {
         ours,
         theirs,
         writes: vec![
@@ -3097,27 +3179,27 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
             write("Salt Line/drafts/Rewrite.fountain", None),
             write(
                 SALT_JSON,
-                Some(sync::Source::Text {
+                Some(sync::combine::Source::Text {
                     text: project_text("Salt Line", 1),
                 }),
             ),
             write(
                 "Untitled Screenplay 2/drafts/First Draft.tir",
                 source(
-                    sync::Side::Ours,
+                    sync::combine::Side::Ours,
                     "Untitled Screenplay/drafts/First Draft.tir",
                 ),
             ),
             write(
                 "Untitled Screenplay 2/project.json",
-                Some(sync::Source::Text {
+                Some(sync::combine::Source::Text {
                     text: project_text("Untitled Screenplay 2", 1),
                 }),
             ),
             write(
                 "Untitled Screenplay/drafts/First Draft.tir",
                 source(
-                    sync::Side::Theirs,
+                    sync::combine::Side::Theirs,
                     "Untitled Screenplay/drafts/First Draft.tir",
                 ),
             ),
@@ -3127,7 +3209,7 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
     };
     assert!(matches!(
         backup.combine(plan),
-        sync::Combination::Combined { .. }
+        sync::combine::Combination::Combined { .. }
     ));
     assert!(!root.join("Salt Line/drafts/Rewrite.tir").exists());
     assert!(!root.join("Salt Line/drafts/Rewrite.fountain").exists());
@@ -3149,9 +3231,9 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
 
 #[test]
 fn leaves_an_interrupted_combination_private_when_it_cannot_be_replayed() {
-    let stop = |backup: &Backup, git: &Git, root: &Path, plan: &sync::Plan| {
+    let stop = |backup: &Backup, git: &Git, root: &Path, plan: &sync::combine::Plan| {
         let _library = lock(&backup.busy);
-        sync::combine_with(git, root, BRANCH, plan, |written| {
+        sync::combine::combine_with(git, root, BRANCH, plan, |written| {
             if written == 2 {
                 Err(std::io::Error::other("Tir stopped"))
             } else {
@@ -3165,14 +3247,14 @@ fn leaves_an_interrupted_combination_private_when_it_cannot_be_replayed() {
     let plan = clash_plan(&ours, &theirs);
     stop(&backup, &git, &root, &plan);
     fs::write(root.join("dictionary.txt"), "Brann\nCiarán\n").unwrap();
-    let sync::Described::Unfinished { plan: again } = backup.describe() else {
+    let sync::describe::Described::Unfinished { plan: again } = backup.describe() else {
         panic!("the stopped plan was lost");
     };
     assert!(matches!(
         backup.combine(again),
-        sync::Combination::Failed { .. }
+        sync::combine::Combination::Failed { .. }
     ));
-    assert!(sync::combining(&root));
+    assert!(sync::combine::combining(&root));
     backup.now();
     assert_eq!(head(&git, &root), plan.ours);
     assert_eq!(
@@ -3192,8 +3274,8 @@ fn leaves_an_interrupted_combination_private_when_it_cannot_be_replayed() {
         &root,
         &["update-ref", "refs/remotes/origin/main", &base],
     );
-    assert_eq!(backup.combine(plan), sync::Combination::Stale);
-    assert!(sync::combining(&root));
+    assert_eq!(backup.combine(plan), sync::combine::Combination::Stale);
+    assert!(sync::combine::combining(&root));
     assert_eq!(head(&git, &root), ours);
     backup.finish(|| {});
 }
@@ -3219,7 +3301,10 @@ fn pauses_when_githubs_history_and_this_librarys_share_no_beginning() {
     edit(&root, &draft_text("desktop", 1));
     backup.changed();
     assert_eq!(backup.now().unwrap().state, State::Diverged);
-    assert!(matches!(backup.describe(), sync::Described::Refused { .. }));
+    assert!(matches!(
+        backup.describe(),
+        sync::describe::Described::Refused { .. }
+    ));
     let status = backup.status();
     assert_eq!(status.state, State::Paused);
     assert!(status.refused.unwrap().contains("don’t share a beginning"));
@@ -3233,14 +3318,14 @@ fn pauses_with_the_reason_the_page_will_not_combine() {
     let (_, root, _, backup) = diverged(&dir);
     let (ours, theirs, _) = described(&backup);
     let reason = "Both computers changed “.gitignore”.".to_owned();
-    let plan = sync::Plan {
+    let plan = sync::combine::Plan {
         writes: Vec::new(),
         refused: Some(reason.clone()),
         ..clash_plan(&ours, &theirs)
     };
     assert_eq!(
         backup.combine(plan),
-        sync::Combination::Refused {
+        sync::combine::Combination::Refused {
             reason: reason.clone()
         }
     );
@@ -3264,7 +3349,7 @@ fn a_push_that_fails_once_a_pause_is_mended_is_tried_again_like_any_other() {
     edit(&root, &draft_text("On the desktop", 1));
     assert_eq!(backup.now().unwrap().state, State::Diverged);
     let (ours, theirs, _) = described(&backup);
-    let plan = sync::Plan {
+    let plan = sync::combine::Plan {
         writes: Vec::new(),
         refused: Some("Both computers changed “.gitignore”.".into()),
         ..clash_plan(&ours, &theirs)
@@ -3438,9 +3523,9 @@ fn brings_in_the_original_changes_after_one_file_was_written() {
     let changes = git.diff_changes(&root, &before, &target).unwrap();
     let stopped = {
         let _library = lock(&backup.busy);
-        sync::fast_forward_with(&git, &root, BRANCH, None, false, |done| {
+        sync::forward::fast_forward_with(&git, &root, BRANCH, Keep::Nothing, |done| {
             assert_eq!(done, 1);
-            assert!(sync::forwarding(&root));
+            assert!(sync::forward::forwarding(&root));
             Err(std::io::Error::other("Stopped after the first write"))
         })
     };
@@ -3464,7 +3549,7 @@ fn brings_in_the_original_changes_after_one_file_was_written() {
     assert_eq!(head(&git, &root), target);
     assert_eq!(fs::read_to_string(root.join(".gitignore")).unwrap(), ignore);
     assert!(!git.changed(&root).unwrap());
-    assert!(!sync::forwarding(&root));
+    assert!(!sync::forward::forwarding(&root));
     backup.finish(|| {});
 }
 
@@ -3481,7 +3566,7 @@ fn reconciles_a_published_branch_with_its_old_index() {
     let stopped = {
         let _library = lock(&backup.busy);
         fs::write(&index_lock, "").unwrap();
-        sync::fast_forward(&git, &root, BRANCH, None, false)
+        sync::forward::fast_forward(&git, &root, BRANCH, Keep::Nothing)
     };
     assert!(matches!(stopped, BroughtIn::Failed { .. }), "{stopped:?}");
     assert_eq!(head(&git, &root), target);
@@ -3507,7 +3592,7 @@ fn reconciles_a_published_branch_with_its_old_index() {
     );
     assert_eq!(head(&git, &root), target);
     assert!(!git.changed(&root).unwrap());
-    assert!(!sync::forwarding(&root));
+    assert!(!sync::forward::forwarding(&root));
     backup.finish(|| {});
 }
 
@@ -3527,7 +3612,7 @@ fn an_ignored_incoming_path_obstructs_before_any_write() {
     assert_eq!(backup.now().unwrap().state, State::Behind);
     let before = head(&git, &root);
     fs::write(root.join("dictionary.txt"), "Tomás\n").unwrap();
-    let result = backup.bring_in(None, false);
+    let result = backup.bring_in(Keep::Nothing);
     assert!(matches!(result, BroughtIn::Failed { .. }), "{result:?}");
     assert_eq!(head(&git, &root), before);
     assert_eq!(fs::read(root.join(".gitignore")).unwrap(), old_ignore);
@@ -3536,7 +3621,7 @@ fn an_ignored_incoming_path_obstructs_before_any_write() {
         "Tomás\n"
     );
     assert!(!git.changed(&root).unwrap());
-    assert!(!sync::forwarding(&root));
+    assert!(!sync::forward::forwarding(&root));
     backup.finish(|| {});
 }
 
@@ -3569,7 +3654,10 @@ fn either_journal_counts_as_unfinished_when_tir_cannot_look_for_it() {
     let (_, root) = recorded(&dir);
     let repository = root.join(".git");
     fs::set_permissions(&repository, fs::Permissions::from_mode(0o600)).unwrap();
-    let unfinished = (sync::forwarding(&root), sync::combining(&root));
+    let unfinished = (
+        sync::forward::forwarding(&root),
+        sync::combine::combining(&root),
+    );
     fs::set_permissions(&repository, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(unfinished, (true, true));
 }

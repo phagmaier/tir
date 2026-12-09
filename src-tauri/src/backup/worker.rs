@@ -1,7 +1,7 @@
 use super::report::{Publish, Report, Tips};
 use super::{
     Backup, COULD_NOT_CONNECT, COULD_NOT_READ, INBOUND_UNFINISHED, Setup, State, Status, commit,
-    failed, held_root, lock, owned, prepare, sentence, sync_unfinished, untouched, usable,
+    failed, held_root, lock, owned, prepare, sentence, untouched, usable,
 };
 use crate::git::transfer::Pushed;
 use crate::git::tree::{MissingDraft, Standing};
@@ -206,7 +206,7 @@ impl Worker {
             Err(problem) => return self.update(|status| status.problem = Some(problem)),
         };
         let _library = lock(&self.setup.busy);
-        if sync_unfinished(&root) {
+        if sync::unfinished(&root) {
             self.refresh_here(&root);
             return;
         }
@@ -251,7 +251,7 @@ impl Worker {
             let _library = lock(&self.setup.busy);
             match self.setup.held.map(|held| library::still_held(&root, held)) {
                 Some(Err(error)) => Err(error.to_string()),
-                _ if untouched(&root) || sync_unfinished(&root) => {
+                _ if untouched(&root) || sync::unfinished(&root) => {
                     return Recorded::Nothing;
                 }
                 _ => commit(&self.setup.git, &root),
@@ -288,7 +288,7 @@ impl Worker {
         }
         {
             let _library = lock(&self.setup.busy);
-            if sync_unfinished(&root) {
+            if sync::unfinished(&root) {
                 return Err(INBOUND_UNFINISHED.into());
             }
             prepare(&self.setup.git, &root)?;
@@ -319,7 +319,7 @@ impl Worker {
             Ok(_) => return,
             Err(problem) => return self.update(|status| status.problem = Some(problem)),
         };
-        if sync_unfinished(&root) {
+        if sync::unfinished(&root) {
             self.refresh(&root);
             return;
         }
@@ -384,7 +384,7 @@ impl Worker {
         self.confirm_private(root, &address, deadline)?;
         let standing = {
             let _library = lock(&self.setup.busy);
-            if sync_unfinished(root) {
+            if sync::unfinished(root) {
                 return Ok(Synced::Behind);
             }
             git.standing(root, branch)?
@@ -399,7 +399,7 @@ impl Worker {
                 if matches!(self.shutdown.get(), Some(Shutdown::Switching)) {
                     return Ok(Synced::LeftForTheOpenedBackup);
                 }
-                if sync_unfinished(root) {
+                if sync::unfinished(root) {
                     return Ok(Synced::Behind);
                 }
                 self.update(|status| status.state = State::Pushing);
@@ -439,7 +439,7 @@ impl Worker {
 
     fn heard(&mut self, root: &Path, answer: Result<Synced, git::Error>) {
         let remote = self.refresh(root);
-        if sync_unfinished(root) {
+        if sync::unfinished(root) {
             return;
         }
         let now = Instant::now();
@@ -507,7 +507,7 @@ impl Worker {
         self.ask_at = Some(now + self.setup.timing.check_every);
         let _library = lock(&self.setup.busy);
         let moved_while_checking = tips != Tips::as_far_as_known(git, root, &branch);
-        if sync_unfinished(root) || moved_while_checking {
+        if sync::unfinished(root) || moved_while_checking {
             self.ask_at = Some(now + self.setup.timing.first_retry);
             return Ok(());
         }
@@ -540,8 +540,8 @@ impl Worker {
             Ok(None) => Remote::Unconnected,
             Err(error) => Remote::Unread(error),
         };
-        let forwarding = sync::forwarding(root);
-        let combining = sync::combining(root);
+        let forwarding = sync::forward::forwarding(root);
+        let combining = sync::combine::combining(root);
         let (remote, standing) = match remote {
             Remote::Connected(address) if !forwarding && !combining => {
                 match branch_standing(git, root) {
@@ -582,7 +582,7 @@ impl Worker {
 
     fn update_if_settled(&self, root: &Path, change: impl FnOnce(&mut Status)) {
         let _library = lock(&self.setup.busy);
-        if !sync_unfinished(root) {
+        if !sync::unfinished(root) {
             self.update(change);
         }
     }
@@ -610,14 +610,7 @@ fn known_refusal(git: &Git, root: &Path, branch: &str) -> Result<Option<String>,
         },
         None => None,
     };
-    match git.changes_since(root, base.as_deref(), &theirs) {
-        Ok(changes) => match sync::refusal(&changes) {
-            Some(reason) => Ok(Some(reason)),
-            None => sync::validate_tree(git, root, &theirs),
-        },
-        Err(git::Error::Refused(reason)) => Ok(Some(reason)),
-        Err(error) => Err(error),
-    }
+    Ok(sync::validate::incoming_changes(git, root, base.as_deref(), &theirs)?.err())
 }
 
 fn remaining(deadline: Instant) -> Result<Duration, git::Error> {

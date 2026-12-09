@@ -1,5 +1,6 @@
 use crate::files::{Disk, Volume};
 use crate::git::{BRANCH, Error, Git, INHERITED_OVERRIDES};
+use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io;
@@ -151,6 +152,38 @@ pub(crate) fn project_fixture(name: &str, version: u64) -> String {
          {{\"name\": \"First Draft\", \"file\": \"First Draft.tir\"{draft_id}}}]}}\n",
         serde_json::Value::String(name.into())
     )
+}
+
+pub(crate) fn manifest_by_path(files: &[&str]) -> Value {
+    let drafts = files
+        .iter()
+        .map(|file| json!({"name": draft_name(file), "file": file}))
+        .collect();
+    manifest(1, drafts)
+}
+
+pub(crate) fn manifest_by_id(id: &str, drafts: &[(&str, &str)]) -> Value {
+    let drafts = drafts
+        .iter()
+        .map(|(file, draft)| json!({"name": draft_name(file), "file": file, "id": draft}))
+        .collect();
+    let mut manifest = manifest(2, drafts);
+    manifest["id"] = json!(id);
+    manifest
+}
+
+fn manifest(version: u64, drafts: Vec<Value>) -> Value {
+    json!({
+        "format": "tir-project",
+        "version": version,
+        "name": "Salt Line",
+        "activeDraft": drafts[0]["file"].clone(),
+        "drafts": drafts,
+    })
+}
+
+fn draft_name(file: &str) -> &str {
+    file.strip_suffix(".tir").unwrap_or(file)
 }
 
 pub(crate) fn library_in(parent: &Path) -> PathBuf {

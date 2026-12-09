@@ -1,4 +1,4 @@
-use super::names::{entry, is_backup_path, real_dir, regular_file};
+use super::names::{entry, is_backup_path, is_manifest, real_dir, regular_file};
 use super::{
     Changed, Checked, DRAFTS, PROJECT, already_in_library, refused, set_aside_and_check, taken,
 };
@@ -16,34 +16,51 @@ const RETIRING_SUFFIX: &str = ".tmp";
 
 pub(crate) struct Write {
     pub(crate) path: String,
-    pub(crate) was: Option<Vec<u8>>,
-    pub(crate) bytes: Option<Vec<u8>>,
+    edit: Edit,
+}
+
+enum Edit {
+    Create(Vec<u8>),
+    Replace { was: Vec<u8>, bytes: Vec<u8> },
+    Remove(Vec<u8>),
 }
 
 impl Write {
+    pub(crate) fn changing(
+        path: String,
+        was: Option<Vec<u8>>,
+        bytes: Option<Vec<u8>>,
+    ) -> Option<Self> {
+        let edit = match (was, bytes) {
+            (None, Some(bytes)) => Edit::Create(bytes),
+            (Some(was), Some(bytes)) if was != bytes => Edit::Replace { was, bytes },
+            (Some(was), None) => Edit::Remove(was),
+            _ => return None,
+        };
+        Some(Self { path, edit })
+    }
+
+    fn was(&self) -> Option<&[u8]> {
+        match &self.edit {
+            Edit::Create(_) => None,
+            Edit::Replace { was, .. } | Edit::Remove(was) => Some(was),
+        }
+    }
+
+    pub(crate) fn bytes(&self) -> Option<&[u8]> {
+        match &self.edit {
+            Edit::Create(bytes) | Edit::Replace { bytes, .. } => Some(bytes),
+            Edit::Remove(_) => None,
+        }
+    }
+
     pub(crate) fn creates(&self) -> bool {
-        self.was.is_none() && self.bytes.is_some()
+        matches!(self.edit, Edit::Create(_))
     }
 
     fn removes(&self) -> bool {
-        self.was.is_some() && self.bytes.is_none()
+        matches!(self.edit, Edit::Remove(_))
     }
-
-    fn change(&self) -> Option<Change<'_>> {
-        match (&self.was, &self.bytes) {
-            (None, Some(bytes)) => Some(Change::Create(bytes)),
-            (Some(was), Some(bytes)) => Some(Change::Replace { was, bytes }),
-            (Some(was), None) => Some(Change::Remove(was)),
-            (None, None) => None,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Change<'a> {
-    Create(&'a [u8]),
-    Replace { was: &'a [u8], bytes: &'a [u8] },
-    Remove(&'a [u8]),
 }
 
 #[derive(Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -227,11 +244,6 @@ fn retiring_path(path: &str, n: usize) -> String {
     }
 }
 
-fn is_manifest(path: &str) -> bool {
-    path.rsplit_once('/')
-        .is_some_and(|(_, name)| name == PROJECT)
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum Expect {
     Before,
@@ -322,9 +334,9 @@ impl Preflight<'_> {
 
     fn write_pending(&mut self, n: usize, write: &Write) -> io::Result<bool> {
         let current = read_regular(self.disk.exact(&write.path, self.application)?)?;
-        let mut needed = current != write.bytes;
-        if (self.expect == Expect::Before || needed) && current != write.was {
-            if write.was.is_none() {
+        let mut needed = current.as_deref() != write.bytes();
+        if (self.expect == Expect::Before || needed) && current.as_deref() != write.was() {
+            if write.was().is_none() {
                 return Err(already_in_library(&self.disk.root.join(&write.path)));
             }
             return Err(changed_on_disk(&write.path));
@@ -336,7 +348,7 @@ impl Preflight<'_> {
         {
             if self.expect == Expect::Before
                 || current.is_some()
-                || read_regular(Some(file.clone()))? != write.was
+                || read_regular(Some(file.clone()))?.as_deref() != write.was()
             {
                 return Err(already_in_library(&file));
             }
@@ -362,21 +374,21 @@ enum Phase {
 }
 
 impl Phase {
-    fn of(path: &str, change: Change, application: &Application) -> Self {
+    fn of(path: &str, edit: &Edit, application: &Application) -> Self {
         let manifest = is_manifest(path);
-        match change {
-            Change::Remove(_) if application.under_old_spelling(path) => {
+        match edit {
+            Edit::Remove(_) if application.under_old_spelling(path) => {
                 if manifest {
                     Self::RemoveAliasManifest
                 } else {
                     Self::RemoveAliasFile
                 }
             }
-            Change::Create(_) | Change::Replace { .. } if manifest => Self::WriteManifest,
-            Change::Create(_) => Self::Create,
-            Change::Replace { .. } => Self::Replace,
-            Change::Remove(_) if manifest => Self::RemoveManifest,
-            Change::Remove(_) => Self::Remove,
+            Edit::Create(_) | Edit::Replace { .. } if manifest => Self::WriteManifest,
+            Edit::Create(_) => Self::Create,
+            Edit::Replace { .. } => Self::Replace,
+            Edit::Remove(_) if manifest => Self::RemoveManifest,
+            Edit::Remove(_) => Self::Remove,
         }
     }
 
@@ -389,17 +401,17 @@ struct Step<'a> {
     phase: Phase,
     n: usize,
     path: &'a str,
-    change: Change<'a>,
+    edit: &'a Edit,
 }
 
 impl Step<'_> {
     fn write(&self, root: &Path) -> io::Result<()> {
-        match self.change {
-            Change::Create(bytes) => {
+        match self.edit {
+            Edit::Create(bytes) => {
                 let file = place(root, self.path)?;
                 files::create_new(&file, bytes).map_err(|error| taken(&file, error))
             }
-            Change::Replace { was, bytes } => {
+            Edit::Replace { was, bytes } => {
                 let file = place(root, self.path)?;
                 files::replace_if(
                     regular_file(&file)?,
@@ -408,7 +420,7 @@ impl Step<'_> {
                     || changed_on_disk(self.path),
                 )
             }
-            Change::Remove(was) => retire(root, self.path, self.n, was),
+            Edit::Remove(was) => retire(root, self.path, self.n, was),
         }
     }
 }
@@ -436,16 +448,16 @@ pub(crate) fn apply_application(
             if !pending && disk.exact(&write.path, application)?.is_some() {
                 files::sync_dir(&parent)?;
             }
-            if write.bytes.is_none() {
+            if write.bytes().is_none() {
                 emptied.push(parent);
             }
         }
-        if pending && let Some(change) = write.change() {
+        if pending {
             steps.push(Step {
-                phase: Phase::of(&write.path, change, application),
+                phase: Phase::of(&write.path, &write.edit, application),
                 n,
                 path: &write.path,
-                change,
+                edit: &write.edit,
             });
         }
     }
@@ -590,11 +602,8 @@ mod tests {
     use crate::library::project::create_project;
 
     fn sync_write(path: &str, was: Option<&str>, bytes: Option<&str>) -> Write {
-        Write {
-            path: path.into(),
-            was: was.map(|text| text.as_bytes().to_vec()),
-            bytes: bytes.map(|text| text.as_bytes().to_vec()),
-        }
+        let bytes_of = |text: &str| text.as_bytes().to_vec();
+        Write::changing(path.into(), was.map(bytes_of), bytes.map(bytes_of)).unwrap()
     }
 
     fn alias_application(root: &Path, writes: &[Write], pairs: &[(&str, &str)]) -> Application {

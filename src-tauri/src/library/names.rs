@@ -8,12 +8,15 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-pub(super) fn entry(name: &str) -> io::Result<&str> {
-    let one = !name.is_empty()
+fn is_entry(name: &str) -> bool {
+    !name.is_empty()
         && !name.starts_with('.')
         && !name.contains(['/', '\\', '\0'])
-        && name.len() <= 255;
-    if one {
+        && name.len() <= 255
+}
+
+pub(super) fn entry(name: &str) -> io::Result<&str> {
+    if is_entry(name) {
         Ok(name)
     } else {
         Err(refused(format!(
@@ -22,12 +25,38 @@ pub(super) fn entry(name: &str) -> io::Result<&str> {
     }
 }
 
+pub(crate) fn is_draft_file(name: &str) -> bool {
+    is_entry(name) && name.ends_with(DRAFT)
+}
+
 pub(super) fn draft_entry(name: &str) -> io::Result<&str> {
     if entry(name)?.ends_with(DRAFT) {
         Ok(name)
     } else {
         Err(refused(format!("“{name}” is not a draft's file.")))
     }
+}
+
+pub(crate) fn manifest_path(folder: &str) -> String {
+    format!("{folder}/{PROJECT}")
+}
+
+pub(crate) fn drafts_path(folder: &str) -> String {
+    format!("{folder}/{DRAFTS}")
+}
+
+pub(crate) fn draft_path(folder: &str, file: &str) -> String {
+    format!("{folder}/{DRAFTS}/{file}")
+}
+
+pub(crate) fn manifest_folder(path: &str) -> Option<&str> {
+    path.rsplit_once('/')
+        .filter(|(_, name)| *name == PROJECT)
+        .map(|(folder, _)| folder)
+}
+
+pub(crate) fn is_manifest(path: &str) -> bool {
+    manifest_folder(path).is_some()
 }
 
 pub(crate) fn is_backup_path(path: &str) -> bool {

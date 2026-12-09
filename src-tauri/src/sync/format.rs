@@ -1,0 +1,242 @@
+use crate::library::names;
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const DRAFT_VERSION: u64 = 1;
+pub const PROJECT_VERSION: u64 = 2;
+const PROJECT_WITH_IDS: u64 = 2;
+
+pub const NEWER: &str = "Your other computer saved this library with a newer Tir. Update Tir on \
+     this computer to keep syncing.";
+
+pub(super) enum Unreadable {
+    Damaged,
+    Newer,
+}
+
+impl Unreadable {
+    pub(super) fn reason(self, damaged: impl FnOnce() -> String) -> String {
+        match self {
+            Self::Damaged => damaged(),
+            Self::Newer => NEWER.into(),
+        }
+    }
+}
+
+struct Format {
+    name: &'static str,
+    newest: u64,
+}
+
+const DRAFT_FORMAT: Format = Format {
+    name: "tir-draft",
+    newest: DRAFT_VERSION,
+};
+
+const PROJECT_FORMAT: Format = Format {
+    name: "tir-project",
+    newest: PROJECT_VERSION,
+};
+
+impl Format {
+    fn version(&self, data: &Map<String, Value>) -> Result<u64, Unreadable> {
+        let Some(version) = data.get("version").and_then(Value::as_f64) else {
+            return Err(Unreadable::Damaged);
+        };
+        if data.get("format").and_then(Value::as_str) != Some(self.name)
+            || version < 1.0
+            || version.fract() != 0.0
+        {
+            return Err(Unreadable::Damaged);
+        }
+        if version > self.newest as f64 {
+            return Err(Unreadable::Newer);
+        }
+        Ok(version as u64)
+    }
+}
+
+pub(super) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unreadable> {
+    match serde_json::from_slice(bytes) {
+        Ok(Value::Object(data)) => Ok(data),
+        _ => Err(Unreadable::Damaged),
+    }
+}
+
+pub(super) fn check_draft(data: &Map<String, Value>) -> Result<(), Unreadable> {
+    DRAFT_FORMAT.version(data)?;
+    if valid_draft(data) {
+        Ok(())
+    } else {
+        Err(Unreadable::Damaged)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Identity<'a> {
+    Path,
+    Id(&'a str),
+}
+
+pub(super) struct Manifest<'a> {
+    pub(super) project: Identity<'a>,
+    pub(super) drafts: BTreeMap<&'a str, Identity<'a>>,
+}
+
+#[derive(Clone, Copy)]
+enum Identities {
+    ByPath,
+    ById,
+}
+
+impl Identities {
+    fn project_keys(self) -> &'static [&'static str] {
+        match self {
+            Self::ByPath => &["format", "version", "name", "activeDraft", "drafts"],
+            Self::ById => &["format", "version", "name", "activeDraft", "drafts", "id"],
+        }
+    }
+
+    fn draft_keys(self) -> &'static [&'static str] {
+        match self {
+            Self::ByPath => &["name", "file"],
+            Self::ById => &["name", "file", "id"],
+        }
+    }
+
+    fn of(self, data: &Map<String, Value>) -> Option<Identity<'_>> {
+        match self {
+            Self::ByPath => Some(Identity::Path),
+            Self::ById => data
+                .get("id")?
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .map(Identity::Id),
+        }
+    }
+}
+
+impl<'a> Manifest<'a> {
+    pub(super) fn read(data: &'a Map<String, Value>) -> Result<Self, Unreadable> {
+        let identities = if PROJECT_FORMAT.version(data)? < PROJECT_WITH_IDS {
+            Identities::ByPath
+        } else {
+            Identities::ById
+        };
+        Self::shaped(data, identities).ok_or(Unreadable::Damaged)
+    }
+
+    fn shaped(data: &'a Map<String, Value>, identities: Identities) -> Option<Self> {
+        if !keys(data, identities.project_keys()) {
+            return None;
+        }
+        let project = identities.of(data)?;
+        data.get("name")?.as_str()?;
+        let mut drafts = BTreeMap::new();
+        let mut ids = BTreeSet::new();
+        for draft in data.get("drafts")?.as_array()? {
+            let draft = draft.as_object()?;
+            if !keys(draft, identities.draft_keys()) {
+                return None;
+            }
+            draft.get("name")?.as_str()?;
+            let file = draft.get("file")?.as_str()?;
+            let identity = identities.of(draft)?;
+            if !names::is_draft_file(file) || drafts.insert(file, identity).is_some() {
+                return None;
+            }
+            if let Identity::Id(id) = identity
+                && !ids.insert(id)
+            {
+                return None;
+            }
+        }
+        drafts
+            .contains_key(data.get("activeDraft")?.as_str()?)
+            .then_some(Self { project, drafts })
+    }
+
+    pub(super) fn files(&self) -> impl Iterator<Item = &'a str> + '_ {
+        self.drafts.keys().copied()
+    }
+}
+
+fn keys(data: &Map<String, Value>, allowed: &[&str]) -> bool {
+    data.keys().all(|key| allowed.contains(&key.as_str()))
+}
+
+fn valid_draft(data: &Map<String, Value>) -> bool {
+    const TITLE_TEXT: &[&str] = &[
+        "title",
+        "credit",
+        "authors",
+        "source",
+        "contact",
+        "draftDate",
+    ];
+    keys(data, &["format", "version", "titlePage", "elements"])
+        && data
+            .get("titlePage")
+            .and_then(Value::as_object)
+            .is_some_and(|page| {
+                page.len() == TITLE_TEXT.len() + 1
+                    && TITLE_TEXT
+                        .iter()
+                        .all(|key| page.get(*key).is_some_and(Value::is_string))
+                    && page.get("showDraftDate").is_some_and(Value::is_boolean)
+            })
+        && data
+            .get("elements")
+            .and_then(Value::as_array)
+            .is_some_and(|elements| elements.iter().all(valid_element))
+}
+
+fn valid_element(value: &Value) -> bool {
+    let Some(element) = value.as_object() else {
+        return false;
+    };
+    let (Some(kind), Some(text)) = (
+        element.get("type").and_then(Value::as_str),
+        element.get("text").and_then(Value::as_str),
+    ) else {
+        return false;
+    };
+    if !matches!(
+        kind,
+        "sceneHeading"
+            | "action"
+            | "character"
+            | "parenthetical"
+            | "dialogue"
+            | "transition"
+            | "shot"
+            | "general"
+    ) {
+        return false;
+    }
+    let mut length = None;
+    element.iter().all(|(key, value)| match key.as_str() {
+        "type" | "text" => true,
+        "centred" | "pageBreakBefore" => value.as_bool() == Some(true),
+        "dual" => kind == "character" && value.as_bool() == Some(true),
+        "bold" | "italic" | "underline" => {
+            let length = *length.get_or_insert_with(|| text.encode_utf16().count() as f64);
+            value.as_array().is_some_and(|spans| {
+                spans.iter().all(|span| {
+                    let Some([start, end]) = span.as_array().map(Vec::as_slice) else {
+                        return false;
+                    };
+                    let (Some(start), Some(end)) = (start.as_f64(), end.as_f64()) else {
+                        return false;
+                    };
+                    start.fract() == 0.0
+                        && end.fract() == 0.0
+                        && start >= 0.0
+                        && start < end
+                        && end <= length
+                })
+            })
+        }
+        _ => false,
+    })
+}

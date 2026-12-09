@@ -17,7 +17,7 @@ fn attempt<T>(library: &Library, command: impl FnOnce(&Path) -> io::Result<T>) -
     if let Some(&held) = library.held.get() {
         super::still_held(root, held)?;
     }
-    if crate::sync::forwarding(root) || crate::sync::combining(root) {
+    if crate::sync::unfinished(root) {
         return Err(io::Error::other(
             "Tir must finish bringing in changes before opening or editing this library.",
         ));
