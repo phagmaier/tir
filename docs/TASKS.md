@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T066
-- Last done: T029 (`72c25a9b7a`)
+- Next: T068
+- Last done: T066 (`bb8596802b`)
 - Last review: `c4725d3` (survey baseline)
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. The writer left T066's decision to the agent; it is recorded in the task. T068 needs a WebKitGTK window that reports touch points: check `navigator.maxTouchPoints` there before changing any code.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. T068 needs a WebKitGTK window that reports touch points: check `navigator.maxTouchPoints` there before changing any code.
 
 ## Checked, don't redo
 
@@ -31,12 +31,11 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
-- [ ] T066 — Shift+Enter and Shift+Tab over a suggestion menu
-  - Decided (the writer left it to the agent): with either menu open, Shift+Enter and Shift+Tab do exactly what Enter and Tab do. Character cues are typed in capitals, so Shift is often still down when the writer accepts a name. Today, with the spelling menu open, `spelling.ts` `handleKeyDown` takes only unshifted Enter and Tab, as `autocomplete.ts` does for its popup. Shift+Tab is bound to a no-op in `commands.ts`, and Shift+Enter is bound nowhere and cancelled by prosemirror-view 1.44 (`captureKeyDown`), so both do nothing and leave the menu open. That is read from the code, not checked in WebKitGTK. Shift with the arrows still extends the selection (`editor.ts` `crossPageGap`), and nothing changes while no menu is open.
-  - Done when: tests in `commands.test.ts` ("autocomplete") and `spelling.test.ts` show Shift+Enter and Shift+Tab accepting the highlighted suggestion as the unshifted keys do. The brief's Autocomplete and Spell check sections and the shortcut sheet (`shortcuts.ts`) say so. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial shows both keys accepting in both menus.
-
 - [ ] T068 — ProseMirror may take WebKitGTK on a touchscreen for iOS
   - prosemirror-view 1.44 sets `ios` when `navigator.vendor` contains "Apple Computer" and `navigator.maxTouchPoints > 2`, and `mac` whenever `ios` is set. WebKitGTK reports that vendor. If it also reports more than two touch points, Enter waits for a DOM change or a 200 ms fallback instead of being handled on keydown, and unbound Ctrl keys take ProseMirror's Mac meanings, such as Ctrl+H as Backspace. Check `navigator.maxTouchPoints` in WebKitGTK with a real or simulated touchscreen first.
+
+- [ ] T069 — Shift+Tab may leave a toolbar fold menu open
+  - WebKitGTK reports Shift+Tab with `key` "Unidentified" ([findings](findings.md#editor)). `toolbar.ts` `FoldMenu.navigate` closes the menu on `event.key === "Tab"`, so Shift+Tab from a menu row skips that close. The `focusin` listener `away` closes it only when focus leaves both the menu and its trigger, so if Shift+Tab moves focus to the trigger, the menu may stay open with `aria-expanded="true"`. Read from the code and the key value seen in T066's trial; not checked in WebKitGTK. Open the Element or Format fold menu by key in a narrow window and press Shift+Tab first.
 
 - [ ] M5-review — Review M5
   - Range: `c4725d3`..HEAD
