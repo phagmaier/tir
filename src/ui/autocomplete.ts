@@ -23,6 +23,7 @@
  * reader announces while focus stays in the script.
  */
 import { isHistoryTransaction } from "prosemirror-history";
+import { keydownHandler } from "prosemirror-keymap";
 import type { Node } from "prosemirror-model";
 import {
   type Command,
@@ -221,13 +222,15 @@ const tab: Command = (state, dispatch, view) => {
 };
 
 /** The popup's keys, each recorded in brief, "Elements and keys". */
-const KEYS: Readonly<Record<string, Command>> = {
+const popupKeys = keydownHandler({
   Enter: acceptChosen,
+  "Shift-Enter": acceptChosen,
   Tab: tab,
+  "Shift-Tab": tab,
   ArrowDown: choose(1),
   ArrowUp: choose(-1),
   Escape: close,
-};
+});
 
 /** What the popup shows, in capitals where the element shows them, as the script does. */
 export interface Popup {
@@ -293,12 +296,7 @@ export const autocomplete: Plugin<State> = new Plugin<State>({
     },
   },
   props: {
-    handleKeyDown(view, event) {
-      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || view.composing) {
-        return false;
-      }
-      return KEYS[event.key]?.(view.state, view.dispatch, view) ?? false;
-    },
+    handleKeyDown: (view, event) => !view.composing && popupKeys(view, event),
     handleDOMEvents: {
       blur(view) {
         close(view.state, view.dispatch);

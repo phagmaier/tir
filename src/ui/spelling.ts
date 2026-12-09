@@ -17,6 +17,7 @@
  * The squiggles are decorations and the menu sits in the script's frame, so
  * neither reaches the document, the clipboard or an export.
  */
+import { keydownHandler } from "prosemirror-keymap";
 import type { Node } from "prosemirror-model";
 import {
   type Command,
@@ -110,28 +111,7 @@ export const spelling = new Plugin<State>({
   },
   props: {
     decorations: (state) => key.getState(state)?.squiggles ?? null,
-    handleKeyDown(view, event) {
-      const menu = spellingMenu(view.state);
-      if (!menu || event.ctrlKey || event.altKey || event.metaKey || view.composing) return false;
-      const rows = menu.options.length + 1;
-      const choose = (chosen: number) => {
-        view.dispatch(view.state.tr.setMeta(key, { choose: chosen } satisfies Meta));
-        return true;
-      };
-      switch (event.shiftKey ? "" : event.key) {
-        case "ArrowDown":
-          return choose((menu.chosen + 1) % rows);
-        case "ArrowUp":
-          return choose((menu.chosen + rows - 1) % rows);
-        case "Enter":
-        case "Tab":
-          return applySpelling(menu.chosen, adders.get(view))(view.state, view.dispatch);
-        case "Escape":
-          return closeSpellingMenu(view.state, view.dispatch);
-        default:
-          return false;
-      }
-    },
+    handleKeyDown: (view, event) => !view.composing && menuKeys(view, event),
     handleDOMEvents: {
       blur(view) {
         closeSpellingMenu(view.state, view.dispatch);
@@ -196,6 +176,31 @@ export function applySpelling(index: number, add?: (word: string) => void): Comm
     return true;
   };
 }
+
+const chooseRow =
+  (by: number): Command =>
+  (state, dispatch) => {
+    const menu = spellingMenu(state);
+    if (!menu) return false;
+    const rows = menu.options.length + 1;
+    dispatch?.(state.tr.setMeta(key, { choose: (menu.chosen + by + rows) % rows } satisfies Meta));
+    return true;
+  };
+
+const applyChosen: Command = (state, dispatch, view) => {
+  const menu = spellingMenu(state);
+  return !!menu && applySpelling(menu.chosen, view && adders.get(view))(state, dispatch);
+};
+
+const menuKeys = keydownHandler({
+  ArrowDown: chooseRow(1),
+  ArrowUp: chooseRow(-1),
+  Enter: applyChosen,
+  "Shift-Enter": applyChosen,
+  Tab: applyChosen,
+  "Shift-Tab": applyChosen,
+  Escape: closeSpellingMenu,
+});
 
 const learnedByTally = new WeakMap<Tally, Set<string>>();
 

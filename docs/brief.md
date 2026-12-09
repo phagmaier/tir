@@ -22,7 +22,7 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 
 ### Autocomplete
 
-Learn names and locations from the draft; suggest cue extensions, scene prefixes, times of day and transitions, ranked by use. Moving the caret alone does not open suggestions. Enter or Tab accepts in one undoable step; Tab in an empty Transition changes the element instead.
+Learn names and locations from the draft; suggest cue extensions, scene prefixes, times of day and transitions, ranked by use. Moving the caret alone does not open suggestions. Enter or Tab accepts in one undoable step; Tab in an empty Transition changes the element instead. While suggestions show, Shift+Enter and Shift+Tab act as Enter and Tab, since Shift is often still down from typing a cue in capitals.
 
 ## Formatting check
 
@@ -30,7 +30,7 @@ Findings are advisory and never print. Check for missing cues or dialogue, unsup
 
 ## Spell check
 
-Use US English and the library's custom dictionary. Learn words in character names and locations from the script, including possessives; a typo there is not itself a spelling finding. Near-duplicate names are the formatting check's job. F7 offers spellings for the next finding, and applying a spelling is one undo step. Squiggles never print. Announce a finding at the caret and the highlighted correction without taking focus from the script.
+Use US English and the library's custom dictionary. Learn words in character names and locations from the script, including possessives; a typo there is not itself a spelling finding. Near-duplicate names are the formatting check's job. F7 offers spellings for the next finding; Enter or Tab, with or without Shift, takes the highlighted one, and applying a spelling is one undo step. Squiggles never print. Announce a finding at the caret and the highlighted correction without taking focus from the script.
 
 ## Title page
 

@@ -217,6 +217,22 @@ describe("the spelling menu", () => {
     expect(press(closed.state, "ArrowDown").handled).toBe(false);
   });
 
+  it.each(["Shift-Enter", "Shift-Tab"])(
+    "takes the highlighted spelling on %s too, as Shift may still be down",
+    (key) => {
+      const replaced = press(opened(), key);
+      expect(replaced.handled).toBe(true);
+      expect(show(replaced.state)).toEqual([action("Mara receives| it.", { bold: [[5, 13]] })]);
+      expect(spellingMenu(replaced.state)).toBeNull();
+    },
+  );
+
+  it("leaves Shift+Down and Shift+Up to the selection", () => {
+    const state = opened();
+    expect(press(state, "Shift-ArrowDown").handled).toBe(false);
+    expect(press(state, "Shift-ArrowUp").handled).toBe(false);
+  });
+
   it("hands the word to the writer's dictionary from its last row", () => {
     const state = opened();
     const add = vi.fn();

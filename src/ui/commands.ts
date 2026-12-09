@@ -12,6 +12,7 @@ import type { MarkType, Node } from "prosemirror-model";
 import { type Command, type EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import { NEXT_ON_RETURN, NEXT_ON_TAB, NEXT_ON_TAB_AFTER_TEXT } from "../core/format.ts";
 import type { ElementType } from "../core/model.ts";
+import { popupOf } from "./autocomplete.ts";
 import { deleteAcross } from "./clipboard.ts";
 import { schema } from "./editor-model.ts";
 import { sceneRange } from "./scene-focus.ts";
@@ -176,6 +177,9 @@ const tab: Command = (state, dispatch) => {
   }
   return true;
 };
+
+const tabWhileSuggesting: Command = (state, dispatch, view) =>
+  popupOf(state) ? tab(state, dispatch, view) : true;
 
 /** The caret's element, when the selection is a caret in a parenthetical. */
 function caretInParenthetical(state: EditorState) {
@@ -448,7 +452,7 @@ export function keyLabel(key: string): string {
 export const screenplayKeys: Readonly<Record<string, Command>> = {
   Enter: enter,
   Tab: tab,
-  "Shift-Tab": () => true,
+  "Shift-Tab": tabWhileSuggesting,
   // Over a selection across elements, Backspace and Delete remove what Cut does.
   Backspace: chainCommands(deleteAcross, removeBlankParenthetical),
   "Shift-Backspace": deleteAcross,

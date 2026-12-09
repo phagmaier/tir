@@ -585,6 +585,20 @@ describe("autocomplete", () => {
     ],
     ["Tab accepts it too", [...speeches, cue("|")], "ma", ["Tab"], [...speeches, cue("MARA|")]],
     [
+      "Shift+Enter accepts it, as Shift is often still down from the capitals",
+      [...speeches, cue("|")],
+      "MA",
+      ["Shift-Enter"],
+      [...speeches, cue("MARA|")],
+    ],
+    [
+      "Shift+Tab accepts it too",
+      [...speeches, cue("|")],
+      "MA",
+      ["Shift-Tab"],
+      [...speeches, cue("MARA|")],
+    ],
+    [
       "Down chooses the next",
       [...speeches, cue("|")],
       "ma",
@@ -735,6 +749,12 @@ describe("autocomplete", () => {
     },
   );
 
+  test("with the popup open, Shift+Down and Shift+Up are left to the selection", () => {
+    const open = type(stateOf([...speeches, cue("|")]), "ma");
+    expect(press(open, "Shift-ArrowDown").handled).toBe(false);
+    expect(press(open, "Shift-ArrowUp").handled).toBe(false);
+  });
+
   describe("an empty transition lists the transitions before typing", () => {
     /** Final Draft's nine, then the writer's SMASH CUT TO:, in that order. */
     const transitions = [
@@ -779,13 +799,16 @@ describe("autocomplete", () => {
       expect(show(state)).toEqual([transition("FADE IN:|")]);
     });
 
-    test("Tab there changes the element as on any empty one: an empty Scene Heading, no popup", () => {
-      const open = press(stateOf([cue("|")]), "Tab").state;
-      const result = press(open, "Tab");
-      expect(result.handled).toBe(true);
-      expect(show(result.state)).toEqual([heading("|")]);
-      expect(popupOf(result.state)).toBeNull();
-    });
+    test.each(["Tab", "Shift-Tab"])(
+      "%s there changes the element as on any empty one: an empty Scene Heading, no popup",
+      (key) => {
+        const open = press(stateOf([cue("|")]), "Tab").state;
+        const result = press(open, key);
+        expect(result.handled).toBe(true);
+        expect(show(result.state)).toEqual([heading("|")]);
+        expect(popupOf(result.state)).toBeNull();
+      },
+    );
 
     test("typing a letter narrows it, and Tab then accepts", () => {
       const typed = type(press(stateOf([cue("|")]), "Tab").state, "s");

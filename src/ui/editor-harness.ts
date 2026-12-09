@@ -131,12 +131,13 @@ function keyEvent(combo: string): KeyboardEvent {
   const parts = combo.split("-");
   const key = parts.pop() as string;
   const keyCode = KEY_CODES[key] ?? key.toUpperCase().charCodeAt(0);
+  const shiftKey = parts.includes("Shift") || key === "(" || key === ")";
   return {
-    key,
+    key: shiftKey && key === "Tab" ? "Unidentified" : key,
     keyCode,
     ctrlKey: parts.includes("Ctrl"),
     altKey: parts.includes("Alt"),
-    shiftKey: parts.includes("Shift") || key === "(" || key === ")",
+    shiftKey,
     metaKey: false,
   } as KeyboardEvent;
 }

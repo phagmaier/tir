@@ -38,6 +38,7 @@ export const SHORTCUTS: readonly (readonly Group[])[] = [
         ["Cut, copy, paste", ["Ctrl+X", "Ctrl+C", "Ctrl+V"]],
         ["Select the whole script", ["Ctrl+A"]],
         ["Accept a suggestion", ["Enter", "Tab"]],
+        ["Accept with Shift", ["Shift+Enter", "Shift+Tab"]],
         ["Close suggestions", ["Esc"]],
       ],
     ],
