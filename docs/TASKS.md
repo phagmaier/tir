@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T039
-- Last done: T038 (`f10a1e3363`)
+- Next: T040
+- Last done: T039 (`87c8084f64`)
 - Last review: `20cc5101d5`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `cargo-test library::` runs them all. A library removal that must keep a changed entry goes through `library::set_aside_and_check`. Tauri commands compile as `pub(crate)`.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `cargo-test library::` runs them all. Git tests sit beside each `src-tauri/src/git/` module and build on `git/fixtures.rs` (`library`, `connected`, `edit`, `within_a_minute_of_now`) and `test_support` (`sandboxed`, `wrapped` for a Git that misbehaves on cue, `github`, `elsewhere`); `cargo-test git::` runs them all. A library removal that must keep a changed entry goes through `library::set_aside_and_check`. Tauri commands compile as `pub(crate)`.
 
 ## Checked, don't redo
 
@@ -35,11 +35,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M7 — Rust backend structure
 
-- [ ] T039 — Split `git.rs` into modules
-  - Files: `src-tauri/src/git.rs` → `git/{mod,runner,config,tree,transfer,ignore,commit}.rs`
-  - Change: a pure move, with tests beside their code.
-  - Done when: no behaviour change. `cargo-test git:: backup::`, `clippy`.
-
 - [ ] T040 — Git runner and tree parsing
   - Files: `git/*`
   - Seeded:
@@ -49,7 +44,9 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `incoming` and `gone` duplicate their diff, filter and sort;
     - the `command_in` + `apply_settings` pairing and the `Tir`/`tir@localhost` identity are repeated;
     - `ignored_write` is a 70-line closure;
-    - `IgnoreProbe::new` names its probe `.git/tir-ignore-<pid>-<n>` from a process-wide counter, like `backup_open.rs` `private_folder` (T043), where `files::claim_first_free` takes the first free number.
+    - `IgnoreProbe::new` names its probe `.git/tir-ignore-<pid>-<n>` from a process-wide counter, like `backup_open.rs` `private_folder` (T043), where `files::claim_first_free` takes the first free number;
+    - (T039 review) `forward_position` returns an unnamed `(bool, bool)`, `commit_both` `(String, Vec<Change>)`, `ls_remote` `Vec<(String, String)>` and `download_backup` `(String, String)`;
+    - (T039 review) `Repository::Busy(&'static str)` carries the copy `backup.rs` shows for an operation under way; `INHERITED_OVERRIDES` is `pub(crate)` only for `test_support::elsewhere`.
   - Change: a shared `TreeRecord` parser, split `diff_changes` from `tree_changes`, one exit-1 helper, one drafts-diff helper, `command_with_identity`, and a decomposed `IgnoreProbe` that still never touches the real work tree.
   - Done when: parsing is byte-for-byte identical, with tests for a non-UTF-8 path and a path containing a tab. `cargo-test git:: backup::`, `clippy`.
 
