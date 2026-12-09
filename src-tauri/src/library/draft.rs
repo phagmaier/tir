@@ -513,7 +513,7 @@ mod tests {
     use crate::library::fixtures::*;
     use crate::library::listing::list;
     use crate::library::project::create_project;
-    use crate::test_support::{pull, racing};
+    use crate::test_support::{pull, racing, refusing_renames};
     use std::fs::OpenOptions;
     use std::os::unix::fs::symlink;
     use std::time::UNIX_EPOCH;
@@ -859,6 +859,53 @@ mod tests {
         pull(&draft, REWRITE);
         delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT).unwrap();
         trial.assert_salt_line_untouched();
+    }
+
+    #[test]
+    fn deleting_a_draft_that_changed_and_cannot_be_put_back_keeps_it_under_the_name_it_gives() {
+        let trial = Trial::new();
+        create_draft(
+            &trial.root,
+            "Salt Line",
+            "Rewrite.tir",
+            REWRITE,
+            REWRITE_COPY,
+            SALT,
+            TIDE,
+        )
+        .unwrap();
+        let draft = trial.root.join("Salt Line/drafts/Rewrite.tir");
+        let seen = Some(fingerprint(REWRITE.as_bytes()));
+        let put_back = draft.clone();
+        let warning = refusing_renames(
+            move |_, to| to == put_back,
+            || {
+                racing(pull_when_tir_commits(draft.clone(), draft, PULLED), || {
+                    delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT)
+                })
+            },
+        )
+        .unwrap();
+        let kept = format!("Rewrite.tir.{}-0.tmp", std::process::id());
+        assert_eq!(
+            warning.unwrap(),
+            format!(
+                "The draft is no longer in the project, but Tir could not remove its file: \
+                 “Rewrite.tir” changed on disk as Tir removed it, and Tir could not put it back: \
+                 it is kept as “{kept}” (Permission denied (os error 13))"
+            )
+        );
+        assert_eq!(trial.read(&format!("Salt Line/drafts/{kept}")), PULLED);
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            [
+                "First Draft.fountain",
+                "First Draft.tir",
+                "Rewrite.fountain",
+                &kept
+            ]
+        );
+        assert_eq!(trial.read("Salt Line/project.json"), SALT);
     }
 
     #[test]

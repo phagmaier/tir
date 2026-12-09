@@ -26,6 +26,7 @@ Nix's Git flake cannot see untracked files. Install dependencies separately in a
 
 ### Rust
 
+- **Files:** in tests, `files.rs`'s no-replace moves, exchanges and hard links go through `test_support` `SimulatedVolume`; a plain `fs::rename` does not. `racing` makes another program's change just before a checked write publishes or a removal sets its file aside, `without_exchange`, `without_noreplace` and `without_hard_links` take away what a volume may lack, and `refusing_renames` fails the moves and exchanges it picks, such as a move back.
 - **Library:** tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `library::` runs them all.
 - **Git:** tests sit beside each `src-tauri/src/git/` module and build on `git/fixtures.rs` (`library`, `connected`, `edit`, `within_a_minute_of_now`) and `test_support` (`sandboxed`, `wrapped` for a Git that misbehaves on cue, `github`, `elsewhere`); `git::` runs them all.
 - **Sync:** tests sit beside each `src-tauri/src/sync/` module and build `project.json` values with `test_support` `manifest_by_path` (version 1) and `manifest_by_id` (version 2); `sync::` runs them.

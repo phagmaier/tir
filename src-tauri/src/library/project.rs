@@ -381,7 +381,7 @@ mod tests {
     use crate::library::fingerprint;
     use crate::library::fixtures::*;
     use crate::library::listing::{Listing, entry_names, list};
-    use crate::test_support::{TempDir, pull, racing, without_noreplace};
+    use crate::test_support::{TempDir, pull, racing, refusing_renames, without_noreplace};
     use std::fs::OpenOptions;
     use std::os::unix::fs::symlink;
 
@@ -1202,6 +1202,37 @@ mod tests {
         let listed = list(&trial.root).unwrap().projects.remove(0).version;
         delete_project(&trial.root, "Salt Line", &listed).unwrap();
         assert!(trial.names("").is_empty());
+    }
+
+    #[test]
+    fn deleting_a_project_that_changed_and_cannot_be_put_back_leaves_it_in_the_hidden_folder() {
+        let trial = Trial::new();
+        let folder = trial.root.join("Salt Line");
+        let draft = folder.join("drafts/First Draft.tir");
+        let put_back = folder.clone();
+        let error = refusing_renames(
+            move |_, to| to == put_back,
+            || {
+                racing(pull_when_tir_commits(folder, draft, PULLED), || {
+                    delete_as_listed(&trial.root, "Salt Line")
+                })
+            },
+        )
+        .unwrap_err();
+        let hidden = format!(".deleting.{}-0.tmp", std::process::id());
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "“Salt Line” changed as Tir deleted it, and Tir could not put it back: it is in \
+                 the library's hidden folder “{hidden}” (Permission denied (os error 13))."
+            )
+        );
+        assert_eq!(trial.names(""), [hidden.as_str()]);
+        assert_eq!(trial.read(&format!("{hidden}/project.json")), SALT);
+        assert_eq!(
+            trial.read(&format!("{hidden}/drafts/First Draft.tir")),
+            PULLED
+        );
     }
 
     #[test]

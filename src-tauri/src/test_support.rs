@@ -38,10 +38,13 @@ impl Drop for TempDir {
 }
 
 type OtherProgramsChange = Box<dyn FnMut(&Path)>;
+type RenameRefusal = Box<dyn FnMut(&Path, &Path) -> bool>;
 
 thread_local! {
     static RACER: RefCell<Option<OtherProgramsChange>> = const { RefCell::new(None) };
     static UNSUPPORTED_RENAME_FLAGS: Cell<libc::c_uint> = const { Cell::new(0) };
+    static REFUSES_RENAME: RefCell<Option<RenameRefusal>> = const { RefCell::new(None) };
+    static LACKS_HARD_LINKS: Cell<bool> = const { Cell::new(false) };
 }
 
 pub(crate) struct SimulatedVolume;
@@ -51,7 +54,19 @@ impl Volume for SimulatedVolume {
         if flags & UNSUPPORTED_RENAME_FLAGS.get() != 0 {
             return Err(io::Error::from_raw_os_error(libc::EINVAL));
         }
+        let refused = REFUSES_RENAME
+            .with_borrow_mut(|refuses| refuses.as_mut().is_some_and(|refuses| refuses(from, to)));
+        if refused {
+            return Err(io::Error::from_raw_os_error(libc::EACCES));
+        }
         Disk::renameat2(from, to, flags)
+    }
+
+    fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+        if LACKS_HARD_LINKS.get() {
+            return Err(io::Error::from_raw_os_error(libc::EPERM));
+        }
+        Disk::hard_link(from, to)
     }
 
     fn race(path: &Path) {
@@ -82,6 +97,23 @@ fn without_rename_flag<T>(flag: libc::c_uint, run: impl FnOnce() -> T) -> T {
     let before = UNSUPPORTED_RENAME_FLAGS.replace(UNSUPPORTED_RENAME_FLAGS.get() | flag);
     let result = run();
     UNSUPPORTED_RENAME_FLAGS.set(before);
+    result
+}
+
+pub(crate) fn without_hard_links<T>(run: impl FnOnce() -> T) -> T {
+    let before = LACKS_HARD_LINKS.replace(true);
+    let result = run();
+    LACKS_HARD_LINKS.set(before);
+    result
+}
+
+pub(crate) fn refusing_renames<T>(
+    refuses: impl FnMut(&Path, &Path) -> bool + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    REFUSES_RENAME.set(Some(Box::new(refuses)));
+    let result = run();
+    REFUSES_RENAME.set(None);
     result
 }
 

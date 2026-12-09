@@ -170,7 +170,7 @@ fn create_new_with(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>)
 
 fn publish_new(temporary: &Path, path: &Path) -> io::Result<()> {
     rename_noreplace_or(temporary, path, || {
-        fs::hard_link(temporary, path).map_err(|error| match error.raw_os_error() {
+        hard_link(temporary, path).map_err(|error| match error.raw_os_error() {
             Some(libc::ENOSYS | libc::EOPNOTSUPP | libc::EPERM) => io::Error::new(
                 io::ErrorKind::Unsupported,
                 format!(
@@ -227,6 +227,8 @@ fn rename_if_free(from: &Path, to: &Path) -> io::Result<()> {
 pub(crate) trait Volume {
     fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()>;
 
+    fn hard_link(from: &Path, to: &Path) -> io::Result<()>;
+
     fn race(_path: &Path) {}
 }
 
@@ -252,6 +254,10 @@ impl Volume for Disk {
             Err(io::Error::last_os_error())
         }
     }
+
+    fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+        fs::hard_link(from, to)
+    }
 }
 
 #[cfg(not(test))]
@@ -269,6 +275,10 @@ pub(crate) fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
 
 pub(crate) fn rename_exchange(a: &Path, b: &Path) -> io::Result<()> {
     ActiveVolume::renameat2(a, b, libc::RENAME_EXCHANGE)
+}
+
+fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+    ActiveVolume::hard_link(from, to)
 }
 
 fn rename_flag_unsupported(error: &io::Error) -> bool {
@@ -374,7 +384,10 @@ pub(crate) fn read_text(path: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TempDir, pull, racing, without_exchange, without_noreplace};
+    use crate::test_support::{
+        TempDir, pull, racing, refusing_renames, without_exchange, without_hard_links,
+        without_noreplace,
+    };
 
     fn refused() -> io::Error {
         io::Error::other("changed")
@@ -424,6 +437,35 @@ mod tests {
         accepted_in_its_place.unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"saved\n");
         assert_eq!(dir.names(), ["draft.tir"]);
+    }
+
+    #[test]
+    fn keeps_a_file_it_cannot_swap_back_under_the_name_its_error_gives() {
+        let dir = TempDir::new();
+        let path = dir.0.join("draft.tir");
+        fs::write(&path, b"seen\n").unwrap();
+        let mut renames = 0;
+        let refuses_the_swap_back = move |_: &Path, _: &Path| {
+            renames += 1;
+            renames == 2
+        };
+        let error = refusing_renames(refuses_the_swap_back, || {
+            racing(pull_theirs, || {
+                replace_if(&path, b"saved\n", |held| held == b"seen\n", refused)
+            })
+        })
+        .unwrap_err();
+        let kept = format!("draft.tir.{}-0.tmp", std::process::id());
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "“draft.tir” changed on disk while Tir was writing it, and Tir could not put \
+                 that version back: it is kept as “{kept}” (Permission denied (os error 13))"
+            )
+        );
+        assert_eq!(fs::read(dir.0.join(&kept)).unwrap(), b"theirs\n");
+        assert_eq!(fs::read(&path).unwrap(), b"saved\n");
+        assert_eq!(dir.names(), ["draft.tir", &kept]);
     }
 
     #[test]
@@ -708,6 +750,23 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), export);
         assert_eq!(fs::metadata(&path).unwrap().nlink(), 1);
         assert_eq!(dir.names(), ["Harbour.fountain"]);
+    }
+
+    #[test]
+    fn export_refuses_a_folder_with_neither_rename_noreplace_nor_hard_links() {
+        let dir = TempDir::new();
+        let path = dir.0.join("Harbour.fountain");
+        let error = without_noreplace(|| {
+            without_hard_links(|| create_new(&path, b"INT. HARBOUR OFFICE - NIGHT\n"))
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+        assert_eq!(
+            error.to_string(),
+            "this folder does not allow atomic export without replacing existing files; choose \
+             a different folder (Operation not permitted (os error 1))"
+        );
+        assert!(dir.names().is_empty());
     }
 
     #[test]

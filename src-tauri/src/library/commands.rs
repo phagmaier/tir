@@ -262,3 +262,59 @@ pub(crate) fn add_to_dictionary(
         super::dictionary::add_word(root, &word)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backup::{Setup, TIMING};
+    use crate::github::Anonymous;
+    use crate::library::fixtures::*;
+    use crate::test_support::{github, pull, sandboxed};
+    use std::time::Duration;
+
+    #[test]
+    fn a_save_or_copy_repair_refused_because_the_draft_changed_does_not_tell_backup() {
+        let trial = Trial::new();
+        let git = sandboxed(&trial.dir);
+        git.init(&trial.root).unwrap();
+        git.commit(&trial.root).unwrap();
+        git.connect(&trial.root, github(&trial.dir).to_str().unwrap())
+            .unwrap();
+        let library = Library::new(Some(trial.root.clone()), None);
+        let backup = Backup::start(
+            Setup {
+                git,
+                root: Ok(trial.root.clone()),
+                held: None,
+                busy: library.busy(),
+                timing: TIMING,
+            },
+            Anonymous::Sandboxed(sandboxed(&trial.dir)),
+            |_| {},
+        );
+        backup.launched(Duration::from_secs(10));
+        let (folder, draft) = ("Salt Line", "First Draft.tir");
+        library.saw(folder, draft, FIRST);
+        let save = || {
+            attempt_save(&library, &backup, |root| {
+                library
+                    .save(root, folder, draft, REWRITE, REWRITE_COPY)
+                    .map(|()| true)
+            })
+        };
+        let repair = || {
+            attempt_save(&library, &backup, |root| {
+                library.reconcile_copy(root, folder, draft, FIRST_COPY)
+            })
+        };
+        repair().unwrap();
+        let file = trial.root.join("Salt Line/drafts/First Draft.tir");
+        pull(&file, PULLED);
+        assert!(matches!(save(), Err(Error::Changed(_))));
+        assert!(matches!(repair(), Err(Error::Changed(_))));
+        assert!(!backup.status().pending);
+        pull(&file, FIRST);
+        save().unwrap();
+        assert!(backup.status().pending);
+    }
+}

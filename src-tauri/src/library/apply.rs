@@ -602,6 +602,7 @@ mod tests {
     use super::*;
     use crate::library::fixtures::*;
     use crate::library::project::create_project;
+    use crate::test_support::refusing_renames;
 
     fn sync_write(path: &str, was: Option<&str>, bytes: Option<&str>) -> Write {
         let bytes_of = |text: &str| text.as_bytes().to_vec();
@@ -833,6 +834,37 @@ mod tests {
         assert_eq!(
             trial.names("Salt Line/drafts"),
             ["First Draft.fountain", "First Draft.tir", "Second.tir"]
+        );
+    }
+
+    #[test]
+    fn an_incoming_removal_that_cannot_put_back_a_changed_file_leaves_it_set_aside() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let copy = "Salt Line/drafts/First Draft.fountain";
+        let writes = [
+            sync_write("Salt Line/drafts/Second.tir", None, Some(REWRITE)),
+            sync_write(copy, Some(FIRST_COPY), None),
+        ];
+        let application = prepare_application(root, &writes).unwrap();
+        let put_back = root.join(copy);
+        let error = refusing_renames(
+            move |_, to| to == put_back,
+            || {
+                apply_application(root, &writes, &application, |done| {
+                    if done == 1 {
+                        fs::write(root.join(copy), "edited").unwrap();
+                    }
+                    Ok(())
+                })
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "Permission denied (os error 13)");
+        assert_eq!(trial.read(&retiring_path(copy, 1)), "edited");
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            [".tir-inbound-1.tmp", "First Draft.tir", "Second.tir"]
         );
     }
 
