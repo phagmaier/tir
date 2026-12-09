@@ -56,3 +56,7 @@ run = "node tools/editor-placement.ts"
 [tasks.editor-checking]
 description = "Check Find, formatting and spelling in a prepared isolated desktop trial"
 run = "node tools/editor-checking.ts"
+
+[tasks.mutate]
+description = "Break code once per mutation and check that the named test fails, restoring each file"
+run = "node tools/mutate.ts"

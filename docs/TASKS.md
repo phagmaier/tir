@@ -127,6 +127,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `capture` writes named panels' markup with sorted attributes, `document.activeElement`, and the messages of command failures into a run folder. Native message boxes are out of the inspector's reach, so the failures are probed in the dev page through `/src/ui/ipc.ts` `call` and `messages.ts` `errorMessage`;
     - `diff` compares two runs;
     - the stand-in other machine adds a non-Tir file with `git add -f`, since Tir's `.gitignore` ignores everything but its own files. Settings text needs `"format": "tir-settings"`, or `write_settings` takes it as naming no library.
+    - (T075) `capture` also records a scripted run of library commands through `ipc.ts` `call`, the probe [Before and after a refactor](development.md#before-and-after-a-refactor) describes for command-side changes.
   - Done when: two runs of an unchanged tree differ in nothing, and [Before and after a refactor](development.md#before-and-after-a-refactor) points to the kit instead of listing the steps. `tsc`, `biome tools`.
 
 - [ ] T053 — Sync policy and backup view model

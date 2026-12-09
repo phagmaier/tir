@@ -60,7 +60,7 @@ The webview never supplies arbitrary paths. Rust validates library names and kee
 ## Saving and opening
 
 - Serialize saves and keep them bounded under continuous typing. Settle the current snapshot before switching or closing. Publish `.tir` before its Fountain copy; opening repairs the derived copy without rewriting the draft. Use a worker for serialization where available.
-- A stale-file refusal is a conflict, not a retry. A library command that may have changed files tells backup, even when it fails part way. A save or copy repair refused because the draft changed wrote nothing, so it does not tell backup of a change; otherwise each retry would put the backup off again.
+- A stale-file refusal is a conflict, not a retry. A library command that may have changed files tells backup through `library::commands::Writes`, even when it fails part way. A save or copy repair refused because the draft changed wrote nothing, so it does not tell backup of a change; otherwise each retry would put the backup off again.
 - **Closing:** Once the page can save, Rust holds each request to close the window and sends it to the page again as `tir://close`, for a page that missed one while loading; a request 5 s or more after the first held one closes the window, so a hung or gone page cannot keep it open, though the page's own message box may outlast that wait. Close settles draft and settings work, in-flight library commands, then backup before releasing locks, so the next Tir cannot race this one's last push.
 
 ## Backup
