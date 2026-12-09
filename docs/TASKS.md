@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T044
-- Last done: T043 (`7ea3e83c50`)
+- Next: T045
+- Last done: T044 (`d420408d39`)
 - Last review: `20cc5101d5`
 - Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking).
 
@@ -20,7 +20,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push, and `heard` publishes nothing for it; the skipped commits stay counted in `waiting`, so the page never shows **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
 - `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow while the view lives: only checks still in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Under `node --expose-gc`, the first link was collected and the heap was the same after 1,000 and 100,000 settled checks.
-- `dialogs.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
+- `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
 - `files.rs` `publish_if`'s `known_held(&displaced, ..)` is intended: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried.
 - `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record` on purpose: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
 - `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue first (`read.ts` `classify`), never as a title page, so `cueRead` always holds the cue and `elementLines(..)[0]` always exists. The random-script tests check that every element's shape survives.
@@ -39,20 +39,10 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M7 — Rust backend structure
 
-- [ ] T044 — App setup and dialogs
-  - Files: `src-tauri/src/lib.rs`, `dialogs.rs`, `settings.rs`, `instance.rs`, `closing.rs`, `main.rs`, new `paths.rs` and `accessibility.rs`, `Cargo.toml`
-  - Seeded:
-    - the sandbox, settings-folder and home branching is recomputed in `write_settings`, `open_existing_backup`, `find_library`, `find_git`, `find_anonymous` and `library_place`;
-    - `setup` is about 70 lines;
-    - `announce_spelling` (GTK/ATK) sits in `lib.rs`;
-    - `dialogs.rs` mixes export, import and GTK workarounds for rfd;
-    - `Cargo.toml` comments cite task IDs;
-    - (T042) the `bring_in` doc comment still names `sync.rs`, now split into `src-tauri/src/sync/`.
-  - Done when: the instance claim still precedes window creation. A WebKitGTK trial covers launch, the second-instance refusal, export, open and the spelling announcement. `cargo-test dialogs:: settings:: instance::`, `clippy`.
-
 - [ ] T045 — Typed errors across Rust and the page
   - Files: Rust commands and the slice-wide error types (`git::Error`, `io::Error`, `Box<dyn Error>`, `String`, `Option<String>` refusals, and `sync/`'s `Result<Result<_, String>, git::Error>` in `validate::incoming_changes`, `forward::Incoming::read`, `combine::planned_writes` and `StoppedCombination::begin`); `src/ui/ipc.ts` and the callers that branch on message text
   - Change: an error enum that serialises as `{ kind, message }` (for example `Changed`, `Refused`, `Taken`, `ProjectChanged` and `Other`). The page branches on `kind`, never on message text. `library::Changed` stops being found by downcasting.
+  - Seeded (T044): `lib.rs` `write_settings`'s refusal "The settings may not move the library." has no test; give it one when its error type changes.
   - Done when: no UI code matches Rust message text. Visible messages are unchanged. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`. A WebKitGTK trial covers a stale-file conflict and a backup refusal.
 
 - [ ] T074 — Untested write fallbacks
