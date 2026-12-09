@@ -278,7 +278,7 @@ Low-risk consolidation that later chunks build on.
 
 - [ ] T056 — Popovers, dialogs and Escape
   - Files: new popover/dialog helper; `projects-screen.ts`, `draft-menu.ts`, `backup-panel.ts`, `title-page.ts`, `desk.ts`, `shortcuts.ts`, `toolbar.ts`, `find-bar.ts`
-  - Seeded: outside-click close, Escape and positioning are rewritten in four or more components. There are five or more form-dialog builders. Escape listeners attach to `window`, `document` or the element, in capture or bubble phase, inconsistently. Up/Down menu navigation is written three times (`toolbar.ts` `FoldMenu`, `draft-menu.ts`, `projects-screen.ts`), and only the Projects row menu moves focus in when no item has it; keep that case passing in `projects-screen.test.ts`.
+  - Seeded: outside-click close, Escape and positioning are rewritten in four or more components. There are five or more form-dialog builders. Escape listeners attach to `window`, `document` or the element, in capture or bubble phase, inconsistently. Up/Down menu navigation is written three times (`toolbar.ts` `FoldMenu`, `draft-menu.ts`, `projects-screen.ts`). Only the Projects row menu moves focus in when no item has it (after a click in its padding, or `screen.focus()`). It also closes on Tab and Shift+Tab itself, with focus going on from its More button, because it sits at the end of the screen rather than after its button (T070). Keep those `projects-screen.test.ts` cases passing.
   - First add behaviour tests for the `draft-menu` and `title-page` Escape and focus return, which have none.
   - Done when: one popover helper and one form-dialog builder. Escape order and focus return are identical in WebKitGTK on every affected panel, along with F6 cycling. `vitest src/ui`, `tsc`, `biome src/ui`.
 

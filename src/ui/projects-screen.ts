@@ -302,7 +302,8 @@ export class ProjectsScreen {
    * While the screen shows, the writing window's keys do nothing, and Esc
    * closes the menu, or goes back once nothing is open; an open dialog or
    * the backup panel closes itself on Esc. Up and Down move through an
-   * open menu.
+   * open menu. Tab and Shift+Tab close it, and focus goes on from its More
+   * button: the menu sits at the end of the screen, not after its button.
    */
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.isComposing) return;
@@ -313,6 +314,11 @@ export class ProjectsScreen {
       const step = event.key === "ArrowDown" ? 1 : -1;
       const from = at < 0 && step < 0 ? items.length : at;
       items[(from + step + items.length) % items.length]?.focus();
+      return;
+    }
+    if (!this.menu.hidden && event.code === "Tab") {
+      if (event.shiftKey) event.preventDefault();
+      this.closeMenu(true);
       return;
     }
     const action = deskKey(event, { focus: true, escTaken: false, inBar: false });
