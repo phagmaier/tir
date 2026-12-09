@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { everyFormat, seededRandom } from "../fixtures/scripts.ts";
+import { everyFormat, pick, seededRandom } from "../fixtures/scripts.ts";
 import { displayedText } from "../format.ts";
 import {
   type Element,
@@ -487,13 +487,12 @@ describe("random scripts", () => {
 
   it("come back with the same elements and visible styles wherever Fountain can hold them", () => {
     const next = seededRandom(7);
-    const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)] as T;
     const phrase = () =>
-      Array.from({ length: 1 + Math.floor(next() * 5) }, () => pick(words)).join(" ");
+      Array.from({ length: 1 + Math.floor(next() * 5) }, () => pick(next, words)).join(" ");
 
     for (let round = 0; round < 300; round++) {
       const elements: Element[] = Array.from({ length: 1 + Math.floor(next() * 10) }, () => {
-        const type = pick(types);
+        const type = pick(next, types);
         let text = "";
         if (type === "parenthetical") {
           // Each line opens with "(", so it can run on; a lone line need not.
@@ -517,8 +516,8 @@ describe("random scripts", () => {
           const spans: Span[] = [];
           const runs = bounds.length > 0 && next() < 0.25 ? 1 + Math.floor(next() * 2) : 0;
           for (let k = runs; k > 0; k--) {
-            const a = pick(bounds) as number[];
-            const b = pick(bounds) as number[];
+            const a = pick(next, bounds) as number[];
+            const b = pick(next, bounds) as number[];
             const span: [number, number] = [
               Math.min(a[0] as number, b[0] as number),
               Math.max(a[1] as number, b[1] as number),
@@ -556,12 +555,11 @@ describe("random scripts", () => {
 
   it("hold what the writer says they keep, and never lose a word or an element", () => {
     const next = seededRandom(11);
-    const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)] as T;
     const phrase = () =>
-      Array.from({ length: 1 + Math.floor(next() * 4) }, () => pick(words)).join(" ");
+      Array.from({ length: 1 + Math.floor(next() * 4) }, () => pick(next, words)).join(" ");
     // Lines Fountain cannot always hold: indented, empty, with tabs or trailing spaces.
     const line = () =>
-      pick([
+      pick(next, [
         phrase,
         () => "",
         () => `  ${phrase()}`,
@@ -573,7 +571,7 @@ describe("random scripts", () => {
 
     for (let round = 0; round < 300; round++) {
       const elements: Element[] = Array.from({ length: 1 + Math.floor(next() * 8) }, () => {
-        const type = pick(types);
+        const type = pick(next, types);
         const text = Array.from({ length: 1 + Math.floor(next() * 3) }, line).join("\n");
         const element: { -readonly [K in keyof Element]: Element[K] } = { type, text };
         // Styles anywhere, even within words and across lines.

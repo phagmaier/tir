@@ -11,7 +11,7 @@ export interface Settings {
   readonly library: string | null;
 }
 
-export const ZOOM_STEPS: readonly number[] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const ZOOM_STEPS: readonly number[] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 export const DEFAULT_SETTINGS: Settings = {
   zoom: 1,
@@ -22,8 +22,8 @@ export const DEFAULT_SETTINGS: Settings = {
   library: null,
 };
 
-export const SETTINGS_FORMAT = "tir-settings";
-export const SETTINGS_VERSION = 1;
+const SETTINGS_FORMAT = "tir-settings";
+const SETTINGS_VERSION = 1;
 
 export function zoomIn(zoom: number): number {
   return ZOOM_STEPS.find((step) => step > zoom) ?? (ZOOM_STEPS.at(-1) as number);

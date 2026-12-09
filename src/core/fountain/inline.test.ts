@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seededRandom } from "../fixtures/scripts.ts";
+import { pick, seededRandom } from "../fixtures/scripts.ts";
 import { type Span, STYLES } from "../model.ts";
 import { parseInline, type StyledText, writeInline } from "./inline.ts";
 
@@ -86,9 +86,6 @@ function visibleStyles(styled: StyledText): string[] {
         ],
   );
 }
-
-const pick = <T>(next: () => number, items: readonly T[]): T =>
-  items[Math.floor(next() * items.length)] as T;
 
 describe("writeInline then parseInline", () => {
   it("keeps the text and every visible character's styles when styles cover whole words", () => {

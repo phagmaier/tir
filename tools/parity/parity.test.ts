@@ -2,7 +2,7 @@
 // rebuild each script exactly, find every page the same, and report each
 // page break moved on purpose.
 import { describe, expect, it } from "vitest";
-import { el, seededRandom } from "../../src/core/fixtures/scripts.ts";
+import { el, pick, seededRandom } from "../../src/core/fixtures/scripts.ts";
 import type { Element, TitlePage } from "../../src/core/model.ts";
 import { pageLabel, paginate } from "../../src/core/paginate.ts";
 import { compare, compareLocally, report } from "./compare.ts";
@@ -13,14 +13,15 @@ import { type PdfOptions, writeScriptPdf } from "./write-pdf.ts";
 /** An original script of some ten pages using every element the tool reads. */
 function harbourScript(): Element[] {
   const next = seededRandom(2026);
-  const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)] as T;
   const words =
     "the lamp harbour keeper glass night wall boat tide stair window rope salt bell light cold dark water old long slow gull".split(
       " ",
     );
   const sentence = () => {
-    const text = Array.from({ length: 4 + Math.floor(next() * 12) }, () => pick(words)).join(" ");
-    return `${text[0]?.toUpperCase()}${text.slice(1)}${pick([".", ".", "?", "!"])}`;
+    const text = Array.from({ length: 4 + Math.floor(next() * 12) }, () => pick(next, words)).join(
+      " ",
+    );
+    return `${text[0]?.toUpperCase()}${text.slice(1)}${pick(next, [".", ".", "?", "!"])}`;
   };
   const sentences = (most: number) =>
     Array.from({ length: 1 + Math.floor(next() * most) }, sentence).join(" ");
@@ -28,7 +29,10 @@ function harbourScript(): Element[] {
   const places = ["LIGHTHOUSE", "HARBOUR WALL", "LAMP ROOM", "FERRY", "BOATHOUSE"];
   for (let scene = 0; scene < 14; scene++) {
     script.push(
-      el("sceneHeading", `${pick(["INT.", "EXT."])} ${pick(places)} - ${pick(["DAY", "NIGHT"])}`),
+      el(
+        "sceneHeading",
+        `${pick(next, ["INT.", "EXT."])} ${pick(next, places)} - ${pick(next, ["DAY", "NIGHT"])}`,
+      ),
     );
     script.push(el("action", sentences(6)));
     for (let beat = 0; beat < 3 + Math.floor(next() * 5); beat++) {
@@ -36,8 +40,9 @@ function harbourScript(): Element[] {
         script.push(el("action", sentences(4)));
         continue;
       }
-      script.push(el("character", pick(["MAYA", "TOMÁS (V.O.)", "THE KEEPER", "ISLA"])));
-      if (next() < 0.25) script.push(el("parenthetical", `(${pick(words)} ${pick(words)})`));
+      script.push(el("character", pick(next, ["MAYA", "TOMÁS (V.O.)", "THE KEEPER", "ISLA"])));
+      if (next() < 0.25)
+        script.push(el("parenthetical", `(${pick(next, words)} ${pick(next, words)})`));
       script.push(el("dialogue", sentences(next() < 0.2 ? 9 : 3)));
     }
     if (scene === 3) {
@@ -61,7 +66,7 @@ function harbourScript(): Element[] {
       script.push(el("action", "They part."), el("general", ""), el("action", "The lamp turns."));
     }
     if (scene === 8) script.push(el("shot", "CLOSE ON THE LAMP"), el("action", "It flickers."));
-    script.push(el("transition", pick(["CUT TO:", "DISSOLVE TO:"])));
+    script.push(el("transition", pick(next, ["CUT TO:", "DISSOLVE TO:"])));
   }
   script.push(el("action", "THE END", { centred: true }));
   return script;

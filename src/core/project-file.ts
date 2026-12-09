@@ -2,7 +2,7 @@ import { isSafeName, uniqueName } from "./file-names.ts";
 import { isRecord, JsonFile, oneLineJson } from "./json.ts";
 import type { DraftInfo, ProjectInfo } from "./model.ts";
 
-export const PROJECT_FORMAT = "tir-project";
+const PROJECT_FORMAT = "tir-project";
 export const PROJECT_VERSION = 2;
 
 export const DRAFT_EXTENSION = ".tir";
@@ -101,7 +101,7 @@ function readDraftInfo(data: unknown, number: number, identified: boolean): Draf
   return { name: data.name, file: data.file, ...id };
 }
 
-export function isDraftFile(file: unknown): file is string {
+function isDraftFile(file: unknown): file is string {
   return typeof file === "string" && file.endsWith(DRAFT_EXTENSION) && isSafeName(file);
 }
 

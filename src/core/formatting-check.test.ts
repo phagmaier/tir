@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { el } from "./fixtures/scripts.ts";
+import { action, cue, dialogue, el, heading, paren } from "./fixtures/scripts.ts";
 import { checkFormatting, type Finding, type Writing, whileWriting } from "./formatting-check.ts";
 import type { Element } from "./model.ts";
 
-const action = (text: string) => el("action", text);
-const cue = (text: string) => el("character", text);
-const dialogue = (text: string) => el("dialogue", text);
-const heading = (text: string) => el("sceneHeading", text);
-const paren = (text: string) => el("parenthetical", text);
 const labels = (list: readonly Finding[]) => list.map(({ kind, index }) => `${kind}:${index}`);
 const findings = (...elements: Element[]) => labels(checkFormatting(elements));
 const shown = (writing: Writing, ...elements: Element[]) =>

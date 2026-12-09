@@ -415,8 +415,10 @@ describe("Final Draft import", () => {
     expect(() => readFdx(script('<Paragraph Type="Action"/>'.repeat(50_001)))).toThrow(
       /too many screenplay records/,
     );
-    const notes = `<UnanchoredScriptNotes>${"<ScriptNote/>".repeat(5_001)}</UnanchoredScriptNotes>`;
-    expect(() => readFdx(script("", notes))).toThrow(
+    const notes = (count: number) =>
+      `<UnanchoredScriptNotes>${"<ScriptNote/>".repeat(count)}</UnanchoredScriptNotes>`;
+    expect(readFdx(script("", notes(5_000))).leftOut).toHaveLength(5_000);
+    expect(() => readFdx(script("", notes(5_001)))).toThrow(
       "The Final Draft file contains too many omissions for the import report.",
     );
   });

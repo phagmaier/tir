@@ -10,7 +10,7 @@ import {
   type TitlePage,
 } from "./model.ts";
 
-export const DRAFT_FORMAT = "tir-draft";
+const DRAFT_FORMAT = "tir-draft";
 export const DRAFT_VERSION = 1;
 
 export type ReadResult =

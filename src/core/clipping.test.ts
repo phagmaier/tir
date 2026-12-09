@@ -6,18 +6,8 @@ import {
   readClipping,
   writeClipping,
 } from "./clipping.ts";
-import type { Element, ElementType } from "./model.ts";
-
-const element =
-  (type: ElementType) =>
-  (text: string, extra: Omit<Element, "type" | "text"> = {}): Element => ({ type, text, ...extra });
-const heading = element("sceneHeading");
-const action = element("action");
-const cue = element("character");
-const paren = element("parenthetical");
-const dialogue = element("dialogue");
-const transition = element("transition");
-const shot = element("shot");
+import { action, cue, dialogue, heading, paren, shot, transition } from "./fixtures/scripts.ts";
+import type { Element } from "./model.ts";
 
 const elements = (...list: Element[]): Clipping => ({
   elements: list,

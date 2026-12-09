@@ -7,17 +7,9 @@
  * count is worked by hand from its script.
  */
 import { describe, expect, test } from "vitest";
-import type { Element, ElementType } from "./model.ts";
+import { action, cue, dialogue, heading, transition } from "./fixtures/scripts.ts";
+import type { Element } from "./model.ts";
 import { type Source, suggest, Tally, usesOf } from "./suggestions.ts";
-
-const element =
-  (type: ElementType) =>
-  (text: string): Element => ({ type, text });
-const heading = element("sceneHeading");
-const action = element("action");
-const cue = element("character");
-const dialogue = element("dialogue");
-const transition = element("transition");
 
 /** The suggestions, as [text, uses], while `typed` is being typed after `script`. */
 function typing(script: readonly Element[], typed: Element) {
