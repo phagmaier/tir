@@ -135,6 +135,15 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
+- [ ] T079 — Shared before/after trial kit
+  - Files: new `tools/trial/`, `mise.toml`; `tools/editor-checking.ts` `prepare`; [Before and after a refactor](architecture.md#isolated-native-trial)
+  - Seeded (T045 retro): T034, T035, T044 and T045 each wrote a fixture preparer, a driver and a markup capture in `/tmp`, then deleted them. T045 rebuilt T035's from the archive and still restarted twice. Build them once:
+    - `prepare` makes a pristine trial: two projects with drafts, settings, a local bare backup remote with both gitconfig files, and fixed file times. `reset` copies it back to one fixed path;
+    - `capture` writes named panels' markup with sorted attributes, `document.activeElement`, and the messages of command failures into a run folder. Native message boxes are out of the inspector's reach, so the failures are probed in the dev page through `/src/ui/ipc.ts` `call` and `messages.ts` `errorMessage`;
+    - `diff` compares two runs;
+    - the stand-in other machine adds a non-Tir file with `git add -f`, since Tir's `.gitignore` ignores everything but its own files. Settings text needs `"format": "tir-settings"`, or `write_settings` takes it as naming no library.
+  - Done when: two runs of an unchanged tree differ in nothing, and the architecture paragraph points to the kit instead of listing the steps. `tsc`, `biome tools`.
+
 - [ ] T053 — Sync policy and backup view model
   - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`, `status-indicator.ts`
   - Seeded:
@@ -262,4 +271,4 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 ## M11 — Diagnostic tools (outline)
 
-Goal: apply the same rules to `tools/`: `parity/` (`rebuild.ts` is 799 lines), `editor-timing/`, `editor-placement.ts`, `editor-checking.ts` and `inspector.ts`. They are diagnostic, so lowest priority. Rough tasks: survey and split `tools/parity/rebuild.ts`; share the inspector and trial setup across the editor tools. Detail this milestone when work reaches it.
+Goal: apply the same rules to `tools/`: `parity/` (`rebuild.ts` is 799 lines), `editor-timing/`, `editor-placement.ts`, `editor-checking.ts` and `inspector.ts`. They are diagnostic, so lowest priority. Rough tasks: survey and split `tools/parity/rebuild.ts`; move the editor tools' trial setup onto T079's kit. Detail this milestone when work reaches it.
