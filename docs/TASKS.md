@@ -4,7 +4,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T027
+- Next: T028
 - Last done: T026 (`3373d11b51`)
 - Last review: `c4725d3` (survey baseline)
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
@@ -19,15 +19,11 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
 - `backup.rs` `Worker::sync` returns `Pushed::Done` when a library switch skips the push, and `heard` then sets `State::BackedUp`, but the skipped commits stay counted in `waiting`, so the page shows **Backup pending**, never **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
+- `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow while the view lives: only checks still in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Under `node --expose-gc`, the first link was collected and the heap was the same after 1,000 and 100,000 settled checks.
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T027 — Small interface bugs
-  - Files: `src/ui/spelling.ts` (`spellCheck` → `refresh`), `src/ui/projects-screen.ts` (`onKey`)
-  - Problem: `answered = Promise.all([answered, check])` lengthens the chain on every check while the view lives. In the projects list, ArrowUp with nothing selected reportedly lands on the second-to-last row instead of the last.
-  - Done when: in-flight checks are tracked without an ever-growing chain, and `spelling.test.ts` still passes. ArrowUp from no selection reaches the row the brief or prototype implies, with a test. `vitest src/ui/spelling.test.ts` plus the new test, `tsc`, `biome src/ui`.
 
 - [ ] T028 — Verify low-confidence suspects
   - Check each one. Turn a confirmed one into a fix (test first) if it is small; otherwise make it a new M5 task. Record each disproved one under "Checked, don't redo".

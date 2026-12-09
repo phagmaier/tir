@@ -311,7 +311,8 @@ export class ProjectsScreen {
       const items = [...this.menu.querySelectorAll<HTMLElement>("button")];
       const at = items.indexOf(document.activeElement as HTMLElement);
       const step = event.key === "ArrowDown" ? 1 : -1;
-      items[(at + step + items.length) % items.length]?.focus();
+      const from = at < 0 && step < 0 ? items.length : at;
+      items[(from + step + items.length) % items.length]?.focus();
       return;
     }
     const action = deskKey(event, { focus: true, escTaken: false, inBar: false });
