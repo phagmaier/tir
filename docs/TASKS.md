@@ -5,7 +5,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 ## Status
 
 - Next: T028
-- Last done: T026 (`3373d11b51`)
+- Last done: T027 (`6dc9d753e2`)
 - Last review: `c4725d3` (survey baseline)
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
@@ -283,7 +283,7 @@ Low-risk consolidation that later chunks build on.
 
 - [ ] T056 — Popovers, dialogs and Escape
   - Files: new popover/dialog helper; `projects-screen.ts`, `draft-menu.ts`, `backup-panel.ts`, `title-page.ts`, `desk.ts`, `shortcuts.ts`, `toolbar.ts`, `find-bar.ts`
-  - Seeded: outside-click close, Escape and positioning are rewritten in four or more components. There are five or more form-dialog builders. Escape listeners attach to `window`, `document` or the element, in capture or bubble phase, inconsistently.
+  - Seeded: outside-click close, Escape and positioning are rewritten in four or more components. There are five or more form-dialog builders. Escape listeners attach to `window`, `document` or the element, in capture or bubble phase, inconsistently. Up/Down menu navigation is written three times (`toolbar.ts` `FoldMenu`, `draft-menu.ts`, `projects-screen.ts`), and only the Projects row menu moves focus in when no item has it; keep that case passing in `projects-screen.test.ts`.
   - First add behaviour tests for the `draft-menu` and `title-page` Escape and focus return, which have none.
   - Done when: one popover helper and one form-dialog builder. Escape order and focus return are identical in WebKitGTK on every affected panel, along with F6 cycling. `vitest src/ui`, `tsc`, `biome src/ui`.
 
