@@ -4,9 +4,7 @@ use crate::error::Error;
 use crate::files;
 use std::ffi::OsStr;
 use std::fs;
-use std::io;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 fn is_entry(name: &str) -> bool {
@@ -117,32 +115,6 @@ pub(super) fn copy_of(file: &Path) -> PathBuf {
     let mut copy = stem.to_os_string();
     copy.push(COPY);
     file.with_file_name(copy)
-}
-
-pub(super) fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool> {
-    let source = match fs::symlink_metadata(from) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        result => result?,
-    };
-    let target = match fs::symlink_metadata(to) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        result => result?,
-    };
-    if !(source.is_file() || source.is_dir())
-        || (source.dev(), source.ino()) != (target.dev(), target.ino())
-    {
-        return Ok(false);
-    }
-    let parent = from.parent().expect("rename within a directory");
-    let mut found_source = false;
-    for entry in fs::read_dir(parent)? {
-        let name = entry?.file_name();
-        if Some(name.as_os_str()) == to.file_name() {
-            return Ok(false);
-        }
-        found_source |= Some(name.as_os_str()) == from.file_name();
-    }
-    Ok(found_source)
 }
 
 #[cfg(test)]

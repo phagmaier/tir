@@ -4,7 +4,8 @@ use crate::error::Error;
 use crate::git::Git;
 use crate::paths::Paths;
 use std::path::Path;
-use tauri::State;
+use tauri::ipc::{CommandArg, CommandItem, InvokeError};
+use tauri::{Runtime, State};
 
 fn attempt<T>(
     library: &Library,
@@ -29,14 +30,36 @@ fn attempt<T>(
     command(root)
 }
 
-fn change<T>(
-    library: &Library,
-    backup: &Backup,
-    command: impl FnOnce(&Path) -> Result<T, Error>,
-) -> Result<T, Error> {
-    let result = attempt(library, command);
-    backup.changed();
-    result
+pub(crate) struct Writes<'r> {
+    library: &'r Library,
+    backup: &'r Backup,
+}
+
+impl<'r, 'de: 'r, R: Runtime> CommandArg<'de, R> for Writes<'r> {
+    fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
+        let library = State::<Library>::from_command(CommandItem { ..command })?;
+        let backup = State::<Backup>::from_command(command)?;
+        Ok(Writes {
+            library: library.inner(),
+            backup: backup.inner(),
+        })
+    }
+}
+
+impl Writes<'_> {
+    fn change<T>(&self, command: impl FnOnce(&Path) -> Result<T, Error>) -> Result<T, Error> {
+        let result = attempt(self.library, command);
+        self.backup.changed();
+        result
+    }
+
+    fn save(&self, command: impl FnOnce(&Path) -> Result<bool, Error>) -> Result<(), Error> {
+        let result = attempt(self.library, command);
+        if !matches!(result, Ok(false) | Err(Error::Changed(_))) {
+            self.backup.changed();
+        }
+        result.map(drop)
+    }
 }
 
 #[tauri::command(async)]
@@ -65,48 +88,43 @@ pub(crate) fn library_place(
 
 #[tauri::command(async)]
 pub(crate) fn create_project(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     project: String,
     draft: String,
     text: String,
     copy: String,
 ) -> Result<Option<String>, Error> {
-    change(&library, &backup, |root| {
+    writes.change(|root| {
         let warning =
             super::project::create_project(root, &folder, &project, &draft, &text, &copy)?;
-        library.saw(&folder, &draft, &text);
+        writes.library.saw(&folder, &draft, &text);
         Ok(warning)
     })
 }
 
 #[tauri::command(async)]
 pub(crate) fn write_project(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     was: String,
     project: String,
 ) -> Result<(), Error> {
-    change(&library, &backup, |root| {
-        super::project::write_project(root, &folder, &was, &project)
-    })
+    writes.change(|root| super::project::write_project(root, &folder, &was, &project))
 }
 
 #[tauri::command(async)]
 pub(crate) fn rename_project(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     to: String,
     was: String,
     project: String,
 ) -> Result<super::project::ProjectRename, Error> {
-    change(&library, &backup, |root| {
+    writes.change(|root| {
         let renamed = super::project::rename_project(root, &folder, &to, &was, &project)?;
         if folder != renamed.folder {
-            library.moved_project(&folder, Some(&renamed.folder));
+            writes.library.moved_project(&folder, Some(&renamed.folder));
         }
         Ok(renamed)
     })
@@ -114,23 +132,20 @@ pub(crate) fn rename_project(
 
 #[tauri::command(async)]
 pub(crate) fn delete_project(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     version: String,
 ) -> Result<(), Error> {
-    change(&library, &backup, |root| {
+    writes.change(|root| {
         super::project::delete_project(root, &folder, &version)?;
-        library.moved_project(&folder, None);
+        writes.library.moved_project(&folder, None);
         Ok(())
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 #[tauri::command(async)]
 pub(crate) fn create_draft(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     draft: String,
     text: String,
@@ -138,9 +153,9 @@ pub(crate) fn create_draft(
     was: String,
     project: String,
 ) -> Result<(), Error> {
-    change(&library, &backup, |root| {
+    writes.change(|root| {
         super::draft::create_draft(root, &folder, &draft, &text, &copy, &was, &project)?;
-        library.saw(&folder, &draft, &text);
+        writes.library.saw(&folder, &draft, &text);
         Ok(())
     })
 }
@@ -169,29 +184,17 @@ pub(crate) fn open_draft(
     })
 }
 
-fn attempt_save(
-    library: &Library,
-    backup: &Backup,
-    command: impl FnOnce(&Path) -> Result<bool, Error>,
-) -> Result<(), Error> {
-    let result = attempt(library, command);
-    if !matches!(result, Ok(false) | Err(Error::Changed(_))) {
-        backup.changed();
-    }
-    result.map(drop)
-}
-
 #[tauri::command(async)]
 pub(crate) fn write_draft(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     draft: String,
     text: String,
     copy: String,
 ) -> Result<(), Error> {
-    attempt_save(&library, &backup, |root| {
-        library
+    writes.save(|root| {
+        writes
+            .library
             .save(root, &folder, &draft, &text, &copy)
             .map(|()| true)
     })
@@ -199,22 +202,17 @@ pub(crate) fn write_draft(
 
 #[tauri::command(async)]
 pub(crate) fn reconcile_copy(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     draft: String,
     copy: String,
 ) -> Result<(), Error> {
-    attempt_save(&library, &backup, |root| {
-        library.reconcile_copy(root, &folder, &draft, &copy)
-    })
+    writes.save(|root| writes.library.reconcile_copy(root, &folder, &draft, &copy))
 }
 
-#[allow(clippy::too_many_arguments)]
 #[tauri::command(async)]
 pub(crate) fn rename_draft(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     draft: String,
     to: String,
@@ -222,27 +220,26 @@ pub(crate) fn rename_draft(
     project: String,
     checkpoint: super::draft::DraftCheckpoint,
 ) -> Result<super::draft::DraftRename, Error> {
-    change(&library, &backup, |root| {
+    writes.change(|root| {
         let renamed =
             super::draft::rename_draft(root, &folder, &draft, &to, &was, &project, checkpoint)?;
-        library.moved(&folder, &draft, &renamed.file);
+        writes.library.moved(&folder, &draft, &renamed.file);
         Ok(renamed)
     })
 }
 
 #[tauri::command(async)]
 pub(crate) fn delete_draft(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
+    writes: Writes<'_>,
     folder: String,
     draft: String,
     was: String,
     project: String,
 ) -> Result<Option<String>, Error> {
-    change(&library, &backup, |root| {
-        let seen = library.holds(&folder, &draft);
+    writes.change(|root| {
+        let seen = writes.library.holds(&folder, &draft);
         let warning = super::draft::delete_draft(root, &folder, &draft, seen, &was, &project)?;
-        library.forget(&folder, &draft);
+        writes.library.forget(&folder, &draft);
         Ok(warning)
     })
 }
@@ -253,14 +250,8 @@ pub(crate) fn read_dictionary(library: State<'_, Library>) -> Result<String, Err
 }
 
 #[tauri::command(async)]
-pub(crate) fn add_to_dictionary(
-    library: State<'_, Library>,
-    backup: State<'_, Backup>,
-    word: String,
-) -> Result<(), Error> {
-    change(&library, &backup, |root| {
-        super::dictionary::add_word(root, &word)
-    })
+pub(crate) fn add_to_dictionary(writes: Writes<'_>, word: String) -> Result<(), Error> {
+    writes.change(|root| super::dictionary::add_word(root, &word))
 }
 
 #[cfg(test)]
@@ -295,18 +286,18 @@ mod tests {
         backup.launched(Duration::from_secs(10));
         let (folder, draft) = ("Salt Line", "First Draft.tir");
         library.saw(folder, draft, FIRST);
+        let writes = Writes {
+            library: &library,
+            backup: &backup,
+        };
         let save = || {
-            attempt_save(&library, &backup, |root| {
+            writes.save(|root| {
                 library
                     .save(root, folder, draft, REWRITE, REWRITE_COPY)
                     .map(|()| true)
             })
         };
-        let repair = || {
-            attempt_save(&library, &backup, |root| {
-                library.reconcile_copy(root, folder, draft, FIRST_COPY)
-            })
-        };
+        let repair = || writes.save(|root| library.reconcile_copy(root, folder, draft, FIRST_COPY));
         repair().unwrap();
         let file = trial.root.join("Salt Line/drafts/First Draft.tir");
         pull(&file, PULLED);

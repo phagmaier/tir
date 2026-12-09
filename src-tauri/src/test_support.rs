@@ -39,15 +39,25 @@ impl Drop for TempDir {
 
 type OtherProgramsChange = Box<dyn FnMut(&Path)>;
 type RenameRefusal = Box<dyn FnMut(&Path, &Path) -> bool>;
+type SyncFailure = Box<dyn FnMut(&Path) -> bool>;
+type CaseFolding = Box<dyn FnMut(&Path, &Path) -> bool>;
 
 thread_local! {
     static RACER: RefCell<Option<OtherProgramsChange>> = const { RefCell::new(None) };
     static UNSUPPORTED_RENAME_FLAGS: Cell<libc::c_uint> = const { Cell::new(0) };
     static REFUSES_RENAME: RefCell<Option<RenameRefusal>> = const { RefCell::new(None) };
     static LACKS_HARD_LINKS: Cell<bool> = const { Cell::new(false) };
+    static FAILS_SYNC: RefCell<Option<SyncFailure>> = const { RefCell::new(None) };
+    static FOLDS_CASE: RefCell<Option<CaseFolding>> = const { RefCell::new(None) };
 }
 
 pub(crate) struct SimulatedVolume;
+
+impl SimulatedVolume {
+    fn folds(from: &Path, to: &Path) -> bool {
+        FOLDS_CASE.with_borrow_mut(|folds| folds.as_mut().is_some_and(|folds| folds(from, to)))
+    }
+}
 
 impl Volume for SimulatedVolume {
     fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()> {
@@ -59,6 +69,9 @@ impl Volume for SimulatedVolume {
         if refused {
             return Err(io::Error::from_raw_os_error(libc::EACCES));
         }
+        if flags & libc::RENAME_NOREPLACE != 0 && Self::folds(from, to) {
+            return Err(io::Error::from_raw_os_error(libc::EEXIST));
+        }
         Disk::renameat2(from, to, flags)
     }
 
@@ -67,6 +80,25 @@ impl Volume for SimulatedVolume {
             return Err(io::Error::from_raw_os_error(libc::EPERM));
         }
         Disk::hard_link(from, to)
+    }
+
+    fn sync_dir(dir: &Path) -> io::Result<()> {
+        let Some(mut fails) = FAILS_SYNC.take() else {
+            return Disk::sync_dir(dir);
+        };
+        let failed = fails(dir);
+        FAILS_SYNC.set(Some(fails));
+        if failed {
+            return Err(io::Error::from_raw_os_error(libc::EIO));
+        }
+        Disk::sync_dir(dir)
+    }
+
+    fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool> {
+        if Self::folds(from, to) {
+            return Ok(true);
+        }
+        Disk::spelling_alias(from, to)
     }
 
     fn race(path: &Path) {
@@ -114,6 +146,26 @@ pub(crate) fn refusing_renames<T>(
     REFUSES_RENAME.set(Some(Box::new(refuses)));
     let result = run();
     REFUSES_RENAME.set(None);
+    result
+}
+
+pub(crate) fn failing_syncs<T>(
+    fails: impl FnMut(&Path) -> bool + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    FAILS_SYNC.set(Some(Box::new(fails)));
+    let result = run();
+    FAILS_SYNC.set(None);
+    result
+}
+
+pub(crate) fn folding_case<T>(
+    aliases: impl FnMut(&Path, &Path) -> bool + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    FOLDS_CASE.set(Some(Box::new(aliases)));
+    let result = run();
+    FOLDS_CASE.set(None);
     result
 }
 

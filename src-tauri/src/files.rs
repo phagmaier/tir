@@ -229,6 +229,10 @@ pub(crate) trait Volume {
 
     fn hard_link(from: &Path, to: &Path) -> io::Result<()>;
 
+    fn sync_dir(dir: &Path) -> io::Result<()>;
+
+    fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool>;
+
     fn race(_path: &Path) {}
 }
 
@@ -257,6 +261,36 @@ impl Volume for Disk {
 
     fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
         fs::hard_link(from, to)
+    }
+
+    fn sync_dir(dir: &Path) -> io::Result<()> {
+        File::open(dir)?.sync_all()
+    }
+
+    fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool> {
+        let source = match fs::symlink_metadata(from) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            result => result?,
+        };
+        let target = match fs::symlink_metadata(to) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            result => result?,
+        };
+        if !(source.is_file() || source.is_dir())
+            || (source.dev(), source.ino()) != (target.dev(), target.ino())
+        {
+            return Ok(false);
+        }
+        let parent = from.parent().expect("rename within a directory");
+        let mut found_source = false;
+        for entry in fs::read_dir(parent)? {
+            let name = entry?.file_name();
+            if Some(name.as_os_str()) == to.file_name() {
+                return Ok(false);
+            }
+            found_source |= Some(name.as_os_str()) == from.file_name();
+        }
+        Ok(found_source)
     }
 }
 
@@ -296,7 +330,11 @@ fn sync_parent(path: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
-    File::open(dir)?.sync_all()
+    ActiveVolume::sync_dir(dir)
+}
+
+pub(crate) fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool> {
+    ActiveVolume::spelling_alias(from, to)
 }
 
 fn write_temporary<E: From<io::Error>>(

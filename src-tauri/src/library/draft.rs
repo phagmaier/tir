@@ -1,4 +1,4 @@
-use super::names::{copy_of, draft_entry, drafts_dir, project_dir, regular_file, spelling_alias};
+use super::names::{copy_of, draft_entry, drafts_dir, project_dir, regular_file};
 use super::project::{publish_manifest, publish_project, unchanged};
 use super::{
     Checked, DRAFT, Library, PROJECT, already_in_library, fingerprint, set_aside_and_check, taken,
@@ -37,15 +37,33 @@ impl Library {
             .holds(folder, draft)
             .ok_or_else(|| Error::Refused("Tir has not opened this draft.".into()))?;
         let gone = |error| taken_away(error, draft);
-        let DraftFiles { drafts, file } = opened_draft(root, folder, draft).map_err(gone)?;
+        let folders = Folders::of(root, folder).map_err(gone)?;
+        let file = folders.draft(draft).map_err(gone)?;
         let copy_file = checked_copy_path(&file)?;
         if copy_matches(&copy_file, copy.as_bytes())? {
             check_draft(&file, was)?;
-            files::sync_dir(&drafts)?;
+            files::sync_dir(&folders.drafts)?;
             return Ok(false);
         }
         files::replace_checked(&copy_file, copy.as_bytes(), || check_draft(&file, was))?;
         Ok(true)
+    }
+}
+
+struct Folders {
+    dir: PathBuf,
+    drafts: PathBuf,
+}
+
+impl Folders {
+    fn of(root: &Path, folder: &str) -> Result<Self, Error> {
+        let dir = project_dir(root, folder)?;
+        let drafts = drafts_dir(&dir)?;
+        Ok(Folders { dir, drafts })
+    }
+
+    fn draft(&self, name: &str) -> Result<PathBuf, Error> {
+        Ok(self.drafts.join(draft_entry(name)?))
     }
 }
 
@@ -58,9 +76,9 @@ pub(super) fn create_draft(
     was: &str,
     project: &str,
 ) -> Result<(), Error> {
-    let dir = project_dir(root, folder)?;
-    let file = drafts_dir(&dir)?.join(draft_entry(draft)?);
-    unchanged(&dir, was)?;
+    let folders = Folders::of(root, folder)?;
+    let file = folders.draft(draft)?;
+    unchanged(&folders.dir, was)?;
     let copy_file = claim_draft(&file)?;
     if let Err(error) = claim_file(&copy_file) {
         let _ = fs::remove_file(&file);
@@ -73,12 +91,11 @@ pub(super) fn create_draft(
         let _ = fs::remove_file(&file);
         return Err(error.into());
     }
-    publish_project(&dir, was, project)
+    publish_project(&folders.dir, was, project)
 }
 
 pub(super) fn read_draft(root: &Path, folder: &str, draft: &str) -> Result<String, Error> {
-    let dir = project_dir(root, folder)?;
-    let file = drafts_dir(&dir)?.join(draft_entry(draft)?);
+    let file = Folders::of(root, folder)?.draft(draft)?;
     Ok(files::read_text(existing_draft(&file)?)?)
 }
 
@@ -104,18 +121,6 @@ fn as_seen(seen: Option<u64>, held: &[u8]) -> bool {
     seen.is_none_or(|seen| fingerprint(held) == seen)
 }
 
-struct DraftFiles {
-    drafts: PathBuf,
-    file: PathBuf,
-}
-
-fn opened_draft(root: &Path, folder: &str, draft: &str) -> Result<DraftFiles, Error> {
-    let dir = project_dir(root, folder)?;
-    let drafts = drafts_dir(&dir)?;
-    let file = drafts.join(draft_entry(draft)?);
-    Ok(DraftFiles { drafts, file })
-}
-
 pub(super) fn write_draft(
     root: &Path,
     folder: &str,
@@ -128,7 +133,9 @@ pub(super) fn write_draft(
         Some(_) => taken_away(error, draft),
         None => error,
     };
-    let DraftFiles { file, .. } = opened_draft(root, folder, draft).map_err(gone)?;
+    let file = Folders::of(root, folder)
+        .and_then(|folders| folders.draft(draft))
+        .map_err(gone)?;
     existing_draft(&file).map_err(gone)?;
     let copy_file = checked_copy_path(&file)?;
     files::replace_if(
@@ -218,36 +225,12 @@ pub(super) fn rename_draft(
     project: &str,
     checkpoint: DraftCheckpoint,
 ) -> Result<DraftRename, Error> {
-    rename_draft_with(
-        root,
-        folder,
-        draft,
-        to,
-        was,
-        project,
-        checkpoint,
-        files::sync_dir,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn rename_draft_with(
-    root: &Path,
-    folder: &str,
-    draft: &str,
-    to: &str,
-    was: &str,
-    project: &str,
-    checkpoint: DraftCheckpoint,
-    sync: impl Fn(&Path) -> io::Result<()>,
-) -> Result<DraftRename, Error> {
-    let dir = project_dir(root, folder)?;
-    let drafts = drafts_dir(&dir)?;
-    let from = drafts.join(draft_entry(draft)?);
-    let moved = drafts.join(draft_entry(to)?);
-    unchanged(&dir, was)?;
+    let folders = Folders::of(root, folder)?;
+    let from = folders.draft(draft)?;
+    let moved = folders.draft(to)?;
+    unchanged(&folders.dir, was)?;
     if draft == to {
-        publish_project(&dir, was, project)?;
+        publish_project(&folders.dir, was, project)?;
         return Ok(draft_rename_result(to, &from, None));
     }
     regular_file(&from)?;
@@ -255,7 +238,7 @@ pub(super) fn rename_draft_with(
     let draft_alias = rename_destination(&from, &moved)?;
     let copy_alias = rename_destination(&from_copy, &copy_of(&moved))?;
     if !draft_alias && !copy_alias {
-        let cleanup = publish_draft_rename(&dir, &drafts, &from, &moved, was, project, &sync)?;
+        let cleanup = publish_draft_rename(&folders, &from, &moved, was, project)?;
         return Ok(draft_rename_result(
             to,
             &from,
@@ -263,26 +246,10 @@ pub(super) fn rename_draft_with(
         ));
     }
 
-    let staged = drafts.join(draft_entry(&checkpoint.file)?);
-    let cleanup = publish_draft_rename(
-        &dir,
-        &drafts,
-        &from,
-        &staged,
-        was,
-        &checkpoint.project,
-        &sync,
-    )?;
+    let staged = folders.draft(&checkpoint.file)?;
+    let cleanup = publish_draft_rename(&folders, &from, &staged, was, &checkpoint.project)?;
     let finish = match cleanup {
-        None => publish_draft_rename(
-            &dir,
-            &drafts,
-            &staged,
-            &moved,
-            &checkpoint.project,
-            project,
-            &sync,
-        ),
+        None => publish_draft_rename(&folders, &staged, &moved, &checkpoint.project, project),
         Some(error) => Err(error),
     };
     match finish {
@@ -306,7 +273,7 @@ fn rename_destination(from: &Path, to: &Path) -> Result<bool, Error> {
     match fs::symlink_metadata(to) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error.into()),
-        Ok(_) if spelling_alias(from, to)? => Ok(true),
+        Ok(_) if files::spelling_alias(from, to)? => Ok(true),
         Ok(_) => Err(already_in_library(to)),
     }
 }
@@ -333,13 +300,11 @@ fn draft_rename_result(file: &str, previous: &Path, warning: Option<String>) -> 
 }
 
 fn publish_draft_rename(
-    dir: &Path,
-    drafts: &Path,
+    folders: &Folders,
     from: &Path,
     to: &Path,
     was: &str,
     project: &str,
-    sync: impl Fn(&Path) -> io::Result<()>,
 ) -> Result<Option<Error>, Error> {
     let from_copy = copy_of(from);
     let mut source = fs::File::open(regular_file(from)?)?;
@@ -349,47 +314,80 @@ fn publish_draft_rename(
         Err(error) => return Err(error),
     };
     let moved_copy = claim_draft(to)?;
-    let mut claimed_copy = false;
-    let published = (|| -> Result<(), Error> {
-        if source_copy.is_some() {
-            claim_file(&moved_copy)?;
-            claimed_copy = true;
-        }
-        publish_copy(&mut source, to)?;
-        if let Some(copy) = &mut source_copy {
-            publish_copy(copy, &moved_copy)?;
-        }
-        sync(drafts)?;
-        publish_manifest(dir, was, project)
-    })();
+    let claimed_copy = match source_copy {
+        None => None,
+        Some(_) => match claim_file(&moved_copy) {
+            Ok(()) => Some(moved_copy),
+            Err(error) => return withdraw_unpublished(folders, to, None, project, error),
+        },
+    };
+    let published = copy_draft_files(
+        &mut source,
+        to,
+        source_copy.as_mut().zip(claimed_copy.as_deref()),
+    )
+    .and_then(|()| files::sync_dir(&folders.drafts))
+    .map_err(Error::from)
+    .and_then(|()| publish_manifest(&folders.dir, was, project));
     if let Err(error) = published {
-        match files::held(&dir.join(PROJECT), |held| held == project.as_bytes()) {
-            Ok(true) => return Ok(Some(error)),
-            Ok(false) => {}
-            Err(_) => return Err(error),
-        }
-        let _ = fs::remove_file(to);
-        if claimed_copy {
-            let _ = fs::remove_file(&moved_copy);
-        }
-        let _ = sync(drafts);
-        return Err(error);
+        return withdraw_unpublished(folders, to, claimed_copy.as_deref(), project, error);
     }
-    let cleanup = (|| -> Result<(), Error> {
-        sync(dir)?;
-        let copied = fs::read(to)?;
-        if !remove_unchanged(from, |held| held == copied)? {
-            return Err(Error::Other(format!(
-                "“{}” changed on disk during the rename, so Tir kept it",
-                files::shown_name(from)
-            )));
-        }
-        if claimed_copy {
-            fs::remove_file(&from_copy)?;
-        }
-        Ok(sync(drafts)?)
-    })();
-    Ok(cleanup.err())
+    let old_copy = source_copy.is_some().then_some(from_copy.as_path());
+    Ok(remove_renamed(folders, from, old_copy, to).err())
+}
+
+fn copy_draft_files(
+    source: &mut fs::File,
+    to: &Path,
+    copy: Option<(&mut fs::File, &Path)>,
+) -> io::Result<()> {
+    publish_copy(source, to)?;
+    match copy {
+        Some((copy, copy_to)) => publish_copy(copy, copy_to),
+        None => Ok(()),
+    }
+}
+
+fn withdraw_unpublished(
+    folders: &Folders,
+    to: &Path,
+    claimed_copy: Option<&Path>,
+    project: &str,
+    error: Error,
+) -> Result<Option<Error>, Error> {
+    match files::held(&folders.dir.join(PROJECT), |held| {
+        held == project.as_bytes()
+    }) {
+        Ok(true) => return Ok(Some(error)),
+        Ok(false) => {}
+        Err(_) => return Err(error),
+    }
+    let _ = fs::remove_file(to);
+    if let Some(copy) = claimed_copy {
+        let _ = fs::remove_file(copy);
+    }
+    let _ = files::sync_dir(&folders.drafts);
+    Err(error)
+}
+
+fn remove_renamed(
+    folders: &Folders,
+    from: &Path,
+    from_copy: Option<&Path>,
+    to: &Path,
+) -> Result<(), Error> {
+    files::sync_dir(&folders.dir)?;
+    let copied = fs::read(to)?;
+    if !remove_unchanged(from, |held| held == copied)? {
+        return Err(Error::Other(format!(
+            "“{}” changed on disk during the rename, so Tir kept it",
+            files::shown_name(from)
+        )));
+    }
+    if let Some(copy) = from_copy {
+        fs::remove_file(copy)?;
+    }
+    Ok(files::sync_dir(&folders.drafts)?)
 }
 
 pub(super) fn delete_draft(
@@ -400,10 +398,9 @@ pub(super) fn delete_draft(
     was: &str,
     project: &str,
 ) -> Result<Option<String>, Error> {
-    let dir = project_dir(root, folder)?;
-    let drafts = drafts_dir(&dir)?;
-    let file = drafts.join(draft_entry(draft)?);
-    unchanged(&dir, was)?;
+    let folders = Folders::of(root, folder)?;
+    let file = folders.draft(draft)?;
+    unchanged(&folders.dir, was)?;
     let there = match fs::symlink_metadata(&file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => false,
         _ => {
@@ -414,8 +411,8 @@ pub(super) fn delete_draft(
     if there && !files::held(&file, |held| as_seen(seen, held))? {
         return Err(draft_changed(&file, "deleted nothing"));
     }
-    publish_manifest(&dir, was, project)?;
-    if let Err(error) = files::sync_dir(&dir) {
+    publish_manifest(&folders.dir, was, project)?;
+    if let Err(error) = files::sync_dir(&folders.dir) {
         return Ok(there.then(|| {
             format!(
                 "The draft is no longer in the project, but Tir kept its file, as it could not \
@@ -426,10 +423,10 @@ pub(super) fn delete_draft(
     match remove_unchanged(&file, |held| as_seen(seen, held)) {
         Ok(true) => {
             let _ = fs::remove_file(copy_of(&file));
-            let _ = files::sync_dir(&drafts);
+            let _ = files::sync_dir(&folders.drafts);
         }
         Ok(false) => {
-            publish_project(&dir, project, was).map_err(|error| {
+            publish_project(&folders.dir, project, was).map_err(|error| {
                 Error::Other(format!(
                     "“{draft}” changed on disk as Tir deleted it, so Tir kept the file, but \
                      could not name it in the project again: {error}"
