@@ -2159,6 +2159,18 @@ fn failing_while(dir: &TempDir, armed: &Path, argument: &str) -> Git {
     failing_when(dir, argument, &format!("[ -e '{}' ]", armed.display()))
 }
 
+fn failing_at(dir: &TempDir, armed: &Path, argument: &str, read: usize) -> Git {
+    let armed = armed.display();
+    failing_when(
+        dir,
+        argument,
+        &format!(
+            "[ -e '{armed}' ] && echo >> '{armed}' && [ \"$(wc -l < '{armed}')\" -eq {read} ] \
+             && rm '{armed}'"
+        ),
+    )
+}
+
 fn failing_when(dir: &TempDir, argument: &str, condition: &str) -> Git {
     wrapped(
         dir,
@@ -2323,6 +2335,136 @@ fn shows_an_unfinished_combination_at_launch_though_git_could_not_read_the_repos
     );
     assert!(!unreadable.exists());
     backup.finish(|| {});
+}
+
+#[test]
+fn pushes_on_closing_though_git_could_not_read_what_waits() {
+    for (argument, read) in [("-g", 1), ("--unmerged", 2)] {
+        let dir = TempDir::new();
+        let (_, root, bare) = connected(&dir);
+        let unreadable = dir.0.join("unreadable");
+        let git = failing_at(&dir, &unreadable, argument, read);
+        let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        wait_until("the status", || fully_backed_up(&backup.status()));
+        edit(&root, &draft_text("Saved at close", 1));
+        backup.changed();
+        fs::write(&unreadable, "").unwrap();
+        backup.finish(|| {});
+        assert!(!unreadable.exists(), "{argument}");
+        assert_eq!(on_github(&dir, &bare), 2, "{argument}");
+    }
+}
+
+#[test]
+fn pushes_what_it_records_once_quiet_though_git_could_not_read_what_waits() {
+    let dir = TempDir::new();
+    let (_, root, bare) = connected(&dir);
+    let unreadable = dir.0.join("unreadable");
+    let git = failing_once(&dir, &unreadable, "-g");
+    let (_, backup, _) = start(&dir, git, timing(Duration::from_millis(200)));
+    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    fs::write(&unreadable, "").unwrap();
+    edit(&root, &draft_text("Saved while quiet", 1));
+    backup.changed();
+    wait_until("the push", || on_github(&dir, &bare) == 2);
+    assert!(!unreadable.exists());
+    backup.finish(|| {});
+}
+
+#[test]
+fn shows_what_waits_and_when_it_last_backed_up_though_git_could_not_read_them_again() {
+    let dir = TempDir::new();
+    let (_, root, bare) = connected(&dir);
+    let unreadable = dir.0.join("unreadable");
+    let git = failing_once(&dir, &unreadable, "-g");
+    let timing = Timing {
+        first_retry: Duration::from_secs(3600),
+        longest_retry: Duration::from_secs(3600),
+        ..timing(Duration::from_secs(3600))
+    };
+    let (_, backup, heard) = start(&dir, git, timing);
+    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    receive_pack(&dir, Some(OFFLINE));
+    edit(&root, &draft_text("Offline", 1));
+    assert_eq!(backup.now().unwrap().waiting, 1);
+    let shown = lock(&heard).len();
+    fs::write(&unreadable, "").unwrap();
+    edit(&root, &draft_text("Still offline", 1));
+    assert_eq!(backup.now().unwrap().waiting, 2);
+    assert!(!unreadable.exists());
+    assert!(
+        lock(&heard)[shown..]
+            .iter()
+            .all(|status| status.waiting > 0 && status.backed_up.is_some())
+    );
+    backup.finish(|| {});
+}
+
+#[test]
+fn says_why_rather_than_backed_up_when_git_could_not_read_what_a_push_left() {
+    let dir = TempDir::new();
+    let (_, root, bare) = connected(&dir);
+    let unreadable = dir.0.join("unreadable");
+    let git = failing_at(&dir, &unreadable, "-g", 4);
+    let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    edit(&root, &draft_text("Pushed", 1));
+    fs::write(&unreadable, "").unwrap();
+    let status = backup.now().unwrap();
+    assert!(!unreadable.exists());
+    assert_eq!(on_github(&dir, &bare), 2);
+    assert_eq!(
+        (status.state, status.reason.as_deref()),
+        (State::Failing, Some("Could not read."))
+    );
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    assert!(backup.status().backed_up.is_some());
+    backup.finish(|| {});
+}
+
+#[test]
+fn a_read_git_cannot_make_fails_the_check_that_hears_github_moved_on() {
+    let tracking = format!("refs/remotes/{REMOTE}/{BRANCH}^{{commit}}");
+    for (argument, read) in [
+        ("-g", 4),
+        ("--unmerged", 6),
+        (tracking.as_str(), 7),
+        ("HEAD^{commit}", 7),
+        ("merge-base", 1),
+        ("diff-tree", 1),
+        ("--full-tree", 1),
+    ] {
+        let dir = TempDir::new();
+        let (_, _, bare) = connected(&dir);
+        let unreadable = dir.0.join("unreadable");
+        let git = failing_at(&dir, &unreadable, argument, read);
+        let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        wait_until("the status", || fully_backed_up(&backup.status()));
+        let laptop = laptop(&dir, &bare);
+        let newer = draft_text("Newer draft on the laptop", sync::DRAFT_VERSION + 1);
+        push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
+        fs::write(&unreadable, "").unwrap();
+        let status = backup.now().unwrap();
+        assert!(!unreadable.exists(), "{argument}");
+        assert_eq!(
+            (status.state, status.reason.as_deref()),
+            (State::Failing, Some("Could not read.")),
+            "{argument}"
+        );
+        wait_until("the pause", || backup.status().state == State::Paused);
+        assert!(
+            lock(&heard)
+                .iter()
+                .all(|status| !matches!(status.state, State::Behind | State::Diverged)),
+            "{argument}"
+        );
+        backup.finish(|| {});
+    }
 }
 
 const COPY: &str = "Salt Line/drafts/First Draft (from desk, Nov 29).tir";

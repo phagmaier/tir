@@ -4,7 +4,7 @@ use super::{
     failed, held_root, lock, owned, prepare, sentence, sync_unfinished, untouched, usable,
 };
 use crate::git::transfer::Pushed;
-use crate::git::tree::MissingDraft;
+use crate::git::tree::{MissingDraft, Standing};
 use crate::git::{self, Git, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::{library, sync};
@@ -67,6 +67,13 @@ enum Remote {
     Connected(String),
     Unconnected,
     Unread(git::Error),
+}
+
+#[derive(PartialEq)]
+enum Recorded {
+    Nothing,
+    Commit,
+    WaitingUnread,
 }
 
 pub(super) struct Worker {
@@ -162,7 +169,7 @@ impl Worker {
 
     fn when_due(&mut self) {
         let now = Instant::now();
-        if self.record_at.is_some_and(|at| at <= now) && self.record() {
+        if self.record_at.is_some_and(|at| at <= now) && self.record() != Recorded::Nothing {
             self.check(Budget::Network);
         }
         if self.ask_at.is_some_and(|at| at <= now) {
@@ -176,9 +183,10 @@ impl Worker {
             return;
         };
         let deadline = requested + self.setup.timing.closing_limit;
-        self.record();
+        let recorded = self.record();
         let failed_while_closing = self.last_failed.is_some_and(|failed| failed >= requested);
-        if !failed_while_closing && Instant::now() < deadline && self.status().waiting > 0 {
+        let may_wait = recorded == Recorded::WaitingUnread || self.status().waiting > 0;
+        if !failed_while_closing && Instant::now() < deadline && may_wait {
             self.check(Budget::Closing(deadline));
         }
     }
@@ -228,14 +236,14 @@ impl Worker {
         }
     }
 
-    fn record(&mut self) -> bool {
+    fn record(&mut self) -> Recorded {
         self.record_at = None;
         let root = match &self.setup.root {
             Ok(root) => root.clone(),
             Err(problem) => {
                 let problem = problem.clone();
                 self.update(|status| status.problem = Some(problem));
-                return false;
+                return Recorded::Nothing;
             }
         };
         let heard_before_staging = lock(&self.report).changes_heard;
@@ -244,7 +252,7 @@ impl Worker {
             match self.setup.held.map(|held| library::still_held(&root, held)) {
                 Some(Err(error)) => Err(error.to_string()),
                 _ if untouched(&root) || sync_unfinished(&root) => {
-                    return false;
+                    return Recorded::Nothing;
                 }
                 _ => commit(&self.setup.git, &root),
             }
@@ -256,7 +264,7 @@ impl Worker {
         let had_problem = self.status().problem.is_some();
         let problem = recorded.err();
         let mended = had_problem && problem.is_none();
-        self.refresh(&root);
+        let remote = self.refresh(&root);
         lock(&self.report).update(&*self.publish, |report| {
             report.status.problem = problem;
             if report.status.problem.is_none() {
@@ -266,7 +274,11 @@ impl Worker {
         if mended && self.status().state != State::Paused {
             self.ask_at = Some(Instant::now());
         }
-        made
+        match remote {
+            Remote::Unread(_) => Recorded::WaitingUnread,
+            _ if made => Recorded::Commit,
+            _ => Recorded::Nothing,
+        }
     }
 
     fn connect(&mut self, url: &str) -> Result<(), String> {
@@ -426,11 +438,15 @@ impl Worker {
     }
 
     fn heard(&mut self, root: &Path, answer: Result<Synced, git::Error>) {
-        self.refresh(root);
+        let remote = self.refresh(root);
         if sync_unfinished(root) {
             return;
         }
         let now = Instant::now();
+        let answer = match (answer, remote) {
+            (Ok(Synced::BackedUp | Synced::Behind), Remote::Unread(error)) => Err(error),
+            (answer, _) => answer,
+        };
         match answer {
             Ok(Synced::BackedUp) => {
                 self.failures_in_a_row = 0;
@@ -467,7 +483,7 @@ impl Worker {
 
     fn heard_behind(&mut self, root: &Path, now: Instant) -> Result<(), git::Error> {
         let git = &self.setup.git;
-        let Ok(Repository::Branch(branch)) = usable(git, root) else {
+        let Repository::Branch(branch) = git.repository(root)? else {
             self.ask_at = Some(now + self.setup.timing.check_every);
             return Ok(());
         };
@@ -479,7 +495,7 @@ impl Worker {
             return Ok(());
         }
         let only_behind = standing.waiting == 0;
-        let refused = known_refusal(git, root, &branch).or_else(|| {
+        let refused = known_refusal(git, root, &branch)?.or_else(|| {
             let report = lock(&self.report);
             report
                 .refused
@@ -526,14 +542,14 @@ impl Worker {
         };
         let forwarding = sync::forwarding(root);
         let combining = sync::combining(root);
-        let standing = if let Remote::Connected(_) = remote
-            && !forwarding
-            && !combining
-            && let Ok(Repository::Branch(branch)) = usable(git, root)
-        {
-            git.standing(root, &branch).ok()
-        } else {
-            None
+        let (remote, standing) = match remote {
+            Remote::Connected(address) if !forwarding && !combining => {
+                match branch_standing(git, root) {
+                    Ok(standing) => (Remote::Connected(address), standing),
+                    Err(error) => (Remote::Unread(error), None),
+                }
+            }
+            remote => (remote, None),
         };
         let waiting = standing.as_ref().map_or(0, |standing| standing.waiting);
         self.update(|status| {
@@ -576,23 +592,31 @@ impl Worker {
     }
 }
 
-fn known_refusal(git: &Git, root: &Path, branch: &str) -> Option<String> {
-    let theirs = git.heard(root, branch).ok()??;
-    let base = match git.head(root).ok()? {
-        Some(head) => {
-            let base = git.merge_base(root, &head, &theirs).ok()??;
-            if base == theirs {
-                return None;
-            }
-            Some(base)
-        }
+fn branch_standing(git: &Git, root: &Path) -> Result<Option<Standing>, git::Error> {
+    match git.repository(root)? {
+        Repository::Branch(branch) => git.standing(root, &branch).map(Some),
+        _ => Ok(None),
+    }
+}
+
+fn known_refusal(git: &Git, root: &Path, branch: &str) -> Result<Option<String>, git::Error> {
+    let Some(theirs) = git.heard(root, branch)? else {
+        return Ok(None);
+    };
+    let base = match git.head(root)? {
+        Some(head) => match git.merge_base(root, &head, &theirs)? {
+            Some(base) if base != theirs => Some(base),
+            _ => return Ok(None),
+        },
         None => None,
     };
     match git.changes_since(root, base.as_deref(), &theirs) {
-        Ok(changes) => sync::refusal(&changes)
-            .or_else(|| sync::validate_tree(git, root, &theirs).ok().flatten()),
-        Err(git::Error::Refused(reason)) => Some(reason),
-        Err(_) => None,
+        Ok(changes) => match sync::refusal(&changes) {
+            Some(reason) => Ok(Some(reason)),
+            None => sync::validate_tree(git, root, &theirs),
+        },
+        Err(git::Error::Refused(reason)) => Ok(Some(reason)),
+        Err(error) => Err(error),
     }
 }
 
