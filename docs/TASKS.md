@@ -7,7 +7,7 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - Next: T043
 - Last done: T042 (`434d381555`)
 - Last review: `20cc5101d5`
-- Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking). `sync/validate.rs` `incoming_changes` is the one path from a base to a tip's changes or refusal; `backup/worker.rs` `known_refusal` uses it and still fails the check on a Git error rather than taking it for a refusal. If T076 changes the Git reads a backup check makes, rerun `backup::`: the `failing_at` cases count reads. `backup::tests::drafts_git_could_not_list_are_not_taken_for_none_coming_in` timed out once on a 10 s `wait_until` while vitest ran alongside; alone it takes about 7 s, so run `backup::` on an otherwise idle machine before suspecting a change.
+- Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking).
 
 ## Checked, don't redo
 
@@ -56,7 +56,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `setup` is about 70 lines;
     - `announce_spelling` (GTK/ATK) sits in `lib.rs`;
     - `dialogs.rs` mixes export, import and GTK workarounds for rfd;
-    - `Cargo.toml` comments cite task IDs.
+    - `Cargo.toml` comments cite task IDs;
+    - (T042) the `bring_in` doc comment still names `sync.rs`, now split into `src-tauri/src/sync/`.
   - Done when: the instance claim still precedes window creation. A WebKitGTK trial covers launch, the second-instance refusal, export, open and the spelling announcement. `cargo-test dialogs:: settings:: instance::`, `clippy`.
 
 - [ ] T045 — Typed errors across Rust and the page
@@ -121,7 +122,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `combine` (about 165 lines) holds three branches: project clash, draft clash and root files;
     - `combineProject` re-keys identities inline;
     - `copyName` and `unionWords` are exported only for tests;
-    - `topFile`'s doc misdescribes it (see "Checked, don't redo").
+    - `topFile`'s doc misdescribes it (see "Checked, don't redo");
+    - (T042) the module comment still names `src-tauri/src/sync.rs`; the plan is now applied by `src-tauri/src/sync/combine.rs`.
   - Done when: one handler per branch, and the write order in the plan is unchanged. `vitest src/core/combine.test.ts src/ui/combining.test.ts src/ui/sync.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T049 — Spelling suggestions, normalising and formatting rules
@@ -168,6 +170,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - the "The library changed during Load…" literal is inline;
     - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
     - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator;
+    - (T042) the module comments of `combining.ts` and `sync.ts` still name `src-tauri/src/sync.rs`, now split into `src-tauri/src/sync/`;
     - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead.
   - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts`, `tsc`, `biome src/ui`.
 
