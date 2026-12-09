@@ -65,7 +65,7 @@ pub fn refusal(changes: &[Change]) -> Option<String> {
 }
 
 fn backup_path(path: &str) -> bool {
-    path == ".gitignore" || library::is_backup_path(path)
+    path == ".gitignore" || library::names::is_backup_path(path)
 }
 
 fn unexpected(path: &str) -> String {
@@ -711,7 +711,7 @@ fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Box<
     };
     if let Some(change) = mine
         .iter()
-        .find(|change| change.path != ".gitignore" && !library::is_backup_path(&change.path))
+        .find(|change| change.path != ".gitignore" && !library::names::is_backup_path(&change.path))
     {
         return Ok(Described::Refused {
             reason: format!(

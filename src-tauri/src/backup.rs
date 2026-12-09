@@ -1471,7 +1471,7 @@ fn untouched(root: &Path) -> bool {
 /// Tir will not record it: never a folder such as the home folder, even
 /// one already a repository of the writer's.
 fn owned(root: &Path) -> Result<(), String> {
-    match library::foreign_entry(root) {
+    match library::listing::foreign_entry(root) {
         Ok(None) => Ok(()),
         Ok(Some(name)) => Err(format!(
             "Tir backs up only a library of its own, and “{name}” in {} is none of Tir's \

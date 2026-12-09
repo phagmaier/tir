@@ -10,7 +10,7 @@ The webview owns editor state and spelling decisions; Rust owns trusted paths, s
 | --- | --- |
 | `src/core/` | `model.ts`, `format.ts`, `layout.ts`, `paginate.ts`, `script-map.ts`; versioned readers, interchange codecs, PDF and checks |
 | `src/ui/` | `main.ts` composition; `editor.ts`, `projection.ts`, `sheets.ts` for script rendering; `saving.ts`, `opening.ts`, `library.ts` for persistence; `ipc.ts`, the one typed table of Rust commands and events |
-| `src-tauri/src/` | `library.rs`, `files.rs`, `settings.rs`, `instance.rs`, `dialogs.rs`; `backup.rs`, `git.rs`, `github.rs` and `closing.rs` |
+| `src-tauri/src/` | `library/`, `files.rs`, `settings.rs`, `instance.rs`, `dialogs.rs`; `backup.rs`, `git.rs`, `github.rs` and `closing.rs` |
 | `tools/` | Parity diagnostics and native editor checks; task entry points in `mise.toml` |
 | `flake.nix`, `mise.toml` | Release, development shell and pinned tools |
 
@@ -32,9 +32,9 @@ Screenplays/
 
 `src/core/file-names.ts` and Rust enforce portable names. Refuse unreadable data rather than rewriting it. Bump the format version if old readers would misinterpret a change. Preserve field order and one element per line for useful Git diffs.
 
-Publish the manifest after its named files and remove superseded paths only once it is durable. After publication, the UI and saver follow the new location even if sync or cleanup fails. Use a recoverable intermediate location for case-only renames on folding filesystems; see [filesystem findings](findings.md#library-on-disk).
+Publish the manifest after its named files and remove superseded paths only once it is durable; a file no manifest names harms nothing. A new project appears in the library only once its files and folders are durable. After publication, the UI and saver follow the new location even if sync or cleanup fails. A draft rename whose manifest write fails but leaves Tir's manifest in place, as when another program's version could not be put back, counts as published; when Tir cannot tell which manifest is in place, it keeps the renamed files. Use a recoverable intermediate location for case-only renames on folding filesystems; see [filesystem findings](findings.md#library-on-disk).
 
-Settings and library locks exclude another Tir, not other programs. Rust checks library identity and expected file or project state before mutations; even the swap-based check cannot exclude every concurrent change. Close Tir before external edits, moves or pulls.
+Settings and library locks exclude another Tir, not other programs. Rust checks library identity and expected file or project state before mutations; even the swap-based check cannot exclude every concurrent change. Close Tir before external edits, moves or pulls. Library commands run one at a time; listing reads Git's draft dates after releasing that lock, so no save waits for Git. Delete removes a project only as listed: the listing takes each folder's version before reading it, and Delete compares that version before and after moving the folder aside.
 
 ## The draft file
 
@@ -42,7 +42,7 @@ Settings and library locks exclude another Tir, not other programs. Rust checks 
 
 ## Writing files
 
-Create an exclusive temporary file beside the destination, sync it, publish, then sync the directory. Do not reuse another process's temporary paths. Export uses no-replace rename or hard link and refuses without either. A directory sync error after publication can leave a complete file; retry must not overwrite it. Where the volume supports `RENAME_EXCHANGE`, a checked replace never discards another program's file: one put in its place after the check is swapped back or, failing that, kept under the temporary name its error gives. Elsewhere, one put there between the check and the rename is replaced unseen.
+Create an exclusive temporary file beside the destination, sync it, publish, then sync the directory. Do not reuse another process's temporary paths. Export uses no-replace rename or hard link and refuses without either. A directory sync error after publication can leave a complete file; retry must not overwrite it, and a retry that finds the write already done still syncs the directory. Where the volume supports `RENAME_EXCHANGE`, a checked replace never discards another program's file: one put in its place after the check is swapped back or, failing that, kept under the temporary name its error gives. Elsewhere, one put there between the check and the rename is replaced unseen. Tir removes a draft, a project folder or a file an incoming change removes only by moving it aside and checking it there; one that changed is put back, never deleted.
 
 ## File access
 
@@ -50,13 +50,13 @@ The webview never supplies arbitrary paths. Rust validates library names and kee
 
 ## Saving and opening
 
-Serialize saves and keep them bounded under continuous typing. Settle the current snapshot before switching or closing. Publish `.tir` before its Fountain copy; opening repairs the derived copy without rewriting the draft. Use a worker for serialization where available. A stale-file refusal is a conflict, not a retry. A save or copy repair refused because the draft changed wrote nothing, so it does not tell backup of a change; otherwise each retry would put the backup off again. Close settles draft and settings work, in-flight library commands, then backup before releasing locks.
+Serialize saves and keep them bounded under continuous typing. Settle the current snapshot before switching or closing. Publish `.tir` before its Fountain copy; opening repairs the derived copy without rewriting the draft. Use a worker for serialization where available. A stale-file refusal is a conflict, not a retry. A library command that may have changed files tells backup, even when it fails part way. A save or copy repair refused because the draft changed wrote nothing, so it does not tell backup of a change; otherwise each retry would put the backup off again. Close settles draft and settings work, in-flight library commands, then backup before releasing locks.
 
 ## Backup
 
 `backup.rs` schedules; `git.rs` runs Git; `github.rs` validates the remote. Serialize recording with library writes, not network calls; saves during sync stay pending. Only Tir-owned paths enter outgoing history, regardless of `.gitignore`; preserve the writer's ignore file. Report **Backed up** only when the remote contains the drafts named by manifests. Refuse unrelated repos or in-progress operations. Object ids reach Git only once checked as hexadecimal, so none can be read as an option.
 
-`sync.rs` applies incoming work; `src/ui/sync.ts` uses saver state and versioned notifications to reconcile the open draft. Fetch does not touch the work tree. `bring_in` records local changes unless recovering; validate incoming trees and drafts, journal before applying, then reconcile work tree, branch and index before recording again. A pending journal is not a local edit. A journal, not the branch, marks unfinished work, and one Tir cannot look for counts as pending. Follow renames only with proven manifest identity.
+`sync.rs` applies incoming work; `src/ui/sync.ts` uses saver state and versioned notifications to reconcile the open draft. Fetch does not touch the work tree. `bring_in` records local changes unless recovering; validate incoming trees and drafts, journal before applying, then reconcile work tree, branch and index before recording again. A pending journal is not a local edit. A journal, not the branch, marks unfinished work, and one Tir cannot look for counts as pending. Follow renames only with proven manifest identity. An incoming name counts as another spelling of an old entry only when found before the first write and journaled, and only when that entry is among the planned removals. Applying removes those aliases first, then creates and replaces files, writes manifests, removes files and removes manifests last; a replay accepts each path only in its before or after state.
 
 For divergence, `describe_divergence` feeds `src/core/combine.ts`; Rust validates its plan, journals to `.git/tir-combine.json`, writes conflict copies before replacing originals, and validates staged manifest coverage before committing. Keep obstructed journals; never record a half-applied combination as local work. The saver waits for reconciliation, including case-only moves.
 
@@ -152,10 +152,12 @@ mise run install
 | TypeScript behaviour and callers | `mise exec -- pnpm exec vitest run <test-files>` |
 | TypeScript types | `mise exec -- pnpm exec tsc -p tsconfig.json`; also `-p src/core/tsconfig.json` for core boundaries |
 | Style | `mise exec -- pnpm exec biome check <paths>` |
-| Rust module | `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked library::tests` (substitute the affected module) |
+| Rust module | `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked library::` (substitute the affected module) |
 | Cross-stack change not covered by focused checks | `mise run check` |
 
 TypeScript tests run in Node unless they opt into Happy DOM. Its focus behaviour when a control disables differs from WebKit; see [`backup-panel.test.ts`](../src/ui/backup-panel.test.ts).
+
+The `library::` tests of case-only renames and incoming case aliases also run with `TMPDIR` on an isolated VFAT volume, where they find aliases on disk instead of injecting them; add `--include-ignored` there for the test that needs a case-folding volume.
 
 Nix's Git flake cannot see untracked files. Install dependencies separately in a trial worktree; sharing `node_modules` lets pnpm rewrite its links.
 

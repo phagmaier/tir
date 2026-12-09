@@ -1020,7 +1020,7 @@ impl Git {
     }
 
     fn draft_coverage(&self, root: &Path, tip: &str, path: &str) -> Result<Coverage, Error> {
-        if !path.ends_with(".tir") || !crate::library::is_backup_path(path) {
+        if !path.ends_with(".tir") || !crate::library::names::is_backup_path(path) {
             return Err(not_a_library_file(path));
         }
         let file = Path::new(path);
@@ -1070,7 +1070,7 @@ impl Git {
             let Ok(name) = std::str::from_utf8(name) else {
                 continue;
             };
-            if !name.ends_with(".tir") || !crate::library::is_backup_path(name) {
+            if !name.ends_with(".tir") || !crate::library::names::is_backup_path(name) {
                 continue;
             }
             let mut fields = header.trim_ascii_start().split(|&byte| byte == b' ');
@@ -1120,7 +1120,7 @@ impl Git {
         };
         let mut drafts: Vec<String> = paths(&changed)
             .filter_map(|path| std::str::from_utf8(path).ok())
-            .filter(|path| crate::library::is_backup_path(path) && path.ends_with(".tir"))
+            .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
             .map(str::to_owned)
             .collect();
         drafts.sort();
@@ -1148,7 +1148,7 @@ impl Git {
         )?;
         let mut drafts: Vec<String> = paths(&deleted)
             .filter_map(|path| std::str::from_utf8(path).ok())
-            .filter(|path| crate::library::is_backup_path(path) && path.ends_with(".tir"))
+            .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
             .map(str::to_owned)
             .collect();
         drafts.sort();
@@ -1645,7 +1645,7 @@ impl Git {
                 continue;
             }
             match path.strip_suffix("/project.json") {
-                Some(folder) if crate::library::is_backup_path(path) => {
+                Some(folder) if crate::library::names::is_backup_path(path) => {
                     records.push((folder, object));
                 }
                 _ => {
@@ -1665,7 +1665,7 @@ impl Git {
             for draft in record.drafts {
                 let path = format!("{folder}/drafts/{}", draft.file);
                 if path.ends_with(".tir")
-                    && crate::library::is_backup_path(&path)
+                    && crate::library::names::is_backup_path(&path)
                     && !files.contains(path.as_str())
                 {
                     missing.push(MissingDraft {
@@ -1890,7 +1890,7 @@ fn library_path(path: &[u8]) -> Result<&str, Error> {
     let Ok(path) = std::str::from_utf8(path) else {
         return Err(not_a_library_file(&String::from_utf8_lossy(path)));
     };
-    if path == ".gitignore" || crate::library::is_backup_path(path) {
+    if path == ".gitignore" || crate::library::names::is_backup_path(path) {
         Ok(path)
     } else {
         Err(not_a_library_file(path))
