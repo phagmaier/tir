@@ -98,7 +98,7 @@ Pause with a reason for foreign files, newer formats or unreadable data. No in-a
 
 ## Storage
 
-The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. Opening an older draft refreshes an out-of-date Fountain copy without rewriting the draft, so the next backup can include the refreshed copy without edits. Settings are per machine, outside the backup.
+The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. Opening an older draft refreshes an out-of-date Fountain copy without rewriting the draft, so the next backup can include the refreshed copy without edits. Settings are per machine, outside the backup. If a settings save fails, tell the writer, and again only when a save fails after one has succeeded. Closing and opening a backup still go ahead, though opening into a separate folder stops if Tir cannot save the new library setting.
 
 ## Open an existing backup
 

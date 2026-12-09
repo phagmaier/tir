@@ -326,7 +326,7 @@ async function backupOf(folder: string, file?: string): Promise<Coverage> {
   // The writer can return to the script while Git checks its history.
   return saved === lastSaved ? coverage : "unknown";
 }
-const settingsFile = settingsSaver();
+const settingsFile = settingsSaver((text) => desk?.toast(text));
 // Over the script, below the top bar: the other computer changed the draft
 // on screen while the writer is working in it here.
 const banner = new SyncBanner(() => void sync?.load());

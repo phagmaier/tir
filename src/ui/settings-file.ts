@@ -23,17 +23,24 @@ export interface SettingsSaver {
   written(): Promise<void>;
 }
 
-export function settingsSaver(): SettingsSaver {
+const NOT_SAVED =
+  "Tir could not save its settings, so it may reopen with an older look or project.";
+
+export function settingsSaver(tell: (text: string) => void): SettingsSaver {
   let next: string | null = null;
   let writing: Promise<void> | null = null;
+  let toldOfFailure = false;
   const flush = async () => {
     while (next !== null) {
       const text = next;
       next = null;
       try {
         await invoke("write_settings", { text });
+        toldOfFailure = false;
       } catch (error) {
         console.error("Tir could not save its settings file:", error);
+        if (!toldOfFailure) tell(NOT_SAVED);
+        toldOfFailure = true;
       }
     }
     writing = null;
