@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T042
-- Last done: T078 (`c65782c3cb`)
+- Next: T043
+- Last done: T042 (`434d381555`)
 - Last review: `20cc5101d5`
-- Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking). `backup/worker.rs` `known_refusal` fails the check on an `Err` from `sync::validate_tree`, which keeps a refusal (`Ok(Some)`) apart from a failed Git read; T042 must keep that split. If T042 or T076 changes the Git reads a backup check makes, rerun `backup::`: the `failing_at` cases count reads.
+- Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking). `sync/validate.rs` `incoming_changes` is the one path from a base to a tip's changes or refusal; `backup/worker.rs` `known_refusal` uses it and still fails the check on a Git error rather than taking it for a refusal. If T076 changes the Git reads a backup check makes, rerun `backup::`: the `failing_at` cases count reads. `backup::tests::drafts_git_could_not_list_are_not_taken_for_none_coming_in` timed out once on a 10 s `wait_until` while vitest ran alongside; alone it takes about 7 s, so run `backup::` on an otherwise idle machine before suspecting a change.
 
 ## Checked, don't redo
 
@@ -30,25 +30,13 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 - `main.ts`'s dictionary refresh could not show "Error: …": `spellCheck`'s `refreshDictionary` rejects with an `Error` only if `DictionaryWords`'s `changed` callback, `live.redraw()`, throws, and its `view.dispatch` throws only on a programming fault. A test could force one only with a made-up throwing plugin. T072 switched it, `backup-panel.ts` `check` and `sync.ts`'s `bringIn`, `describe` and `combine` to `errorMessage` anyway, for one convention; their rejections are Tauri's strings, so no text changed.
 - `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name. In `heard_behind`, a failed read makes the two readings of the tips differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known. T078 left it.
 - `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
+- `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` writes them into v2 manifests, so they are persisted.
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
 ## M7 — Rust backend structure
-
-- [ ] T042 — Sync and move detection
-  - Files: `src-tauri/src/sync.rs` (no test module of its own; covered through `backup::`), `sync_moves.rs`
-  - Seeded:
-    - `forward` and `recover_forward_here` repeat the tail `changes_since` → `forward_refusal` → `between` → `forward_writes` → `apply_forward`;
-    - `sync_moves::manifest` parses `project.json` apart from `sync::project_drafts`, including the v1/v2 `has_ids` difference;
-    - `manifests` and `between` both build `Blobs`;
-    - `"legacy:…"` identity strings should become an enum, unless those strings are persisted;
-    - `fast_forward(…, may_delete: bool)` takes a flag;
-    - `combine_here` tests `path.ends_with("/project.json")`, which `library/apply.rs` `is_manifest` owns;
-    - `library::apply::Write` keeps `was` and `bytes` as two options, so a write that changes nothing is representable though neither builder makes one; consider building `Write`s from a change enum.
-  - Consider splitting `sync.rs` into `sync/{validate,forward,combine}.rs` if the seams hold. `backup/mod.rs` `sync_unfinished` (`forwarding || combining`) may belong in `sync.rs`.
-  - Done when: there is one manifest reader, recovery still skips the `after` hook, and `sync_moves` has tests for v1 and v2 manifests. `cargo-test backup:: sync_moves:: library::`, `clippy`.
 
 - [ ] T043 — Opening a backup: staging and cleanup
   - Files: `src-tauri/src/backup_open.rs` (split into `backup_open/` if it helps)
@@ -72,7 +60,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Done when: the instance claim still precedes window creation. A WebKitGTK trial covers launch, the second-instance refusal, export, open and the spelling announcement. `cargo-test dialogs:: settings:: instance::`, `clippy`.
 
 - [ ] T045 — Typed errors across Rust and the page
-  - Files: Rust commands and the slice-wide error types (`git::Error`, `io::Error`, `Box<dyn Error>`, `String`, `Option<String>` refusals); `src/ui/ipc.ts` and the callers that branch on message text
+  - Files: Rust commands and the slice-wide error types (`git::Error`, `io::Error`, `Box<dyn Error>`, `String`, `Option<String>` refusals, and `sync/`'s `Result<Result<_, String>, git::Error>` in `validate::incoming_changes`, `forward::Incoming::read`, `combine::planned_writes` and `StoppedCombination::begin`); `src/ui/ipc.ts` and the callers that branch on message text
   - Change: an error enum that serialises as `{ kind, message }` (for example `Changed`, `Refused`, `Taken`, `ProjectChanged` and `Other`). The page branches on `kind`, never on message text. `library::Changed` stops being found by downcasting.
   - Done when: no UI code matches Rust message text. Visible messages are unchanged. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`. A WebKitGTK trial covers a stale-file conflict and a backup refusal.
 
@@ -94,12 +82,15 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Done when: refusals, messages and write order are unchanged, the crash-interruption tests still pass, and no function needs `too_many_arguments`. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
 
 - [ ] T076 — Git module interfaces
-  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup/mod.rs`, `sync.rs`, `library/listing.rs`
+  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup/mod.rs`, `sync/`, `library/listing.rs`
   - Seeded (T040 review):
     - `coverage(path)` tells a project from a draft by a trailing `/` that `backup/mod.rs` `coverage` appends; take the folder and an optional draft, or two methods;
     - `DraftDates::prefer_committed` takes an iterator of unnamed `(&str, &str, &mut f64)`;
     - `names(dir: Option<&str>)` lists a folder or the top of a commit behind an option;
     - `library_file_identity` returns an unnamed `(u64, u64)`.
+  - Seeded (T042 review):
+    - `missing_drafts` parses `project.json` with its own lenient `Record`, apart from `sync/format.rs` `Manifest`. It must stay lenient, since it names the drafts of any version, so make that read as intended or share only the parts that fit;
+    - `missing_drafts` and `backup/mod.rs` `coverage` format `{folder}/drafts/{file}` by hand, where `library::names::draft_path` exists.
   - Done when: each item is fixed or dropped with a reason, and callers see the same results. `cargo-test git:: backup:: library::`, `clippy`.
 
 - [ ] M7-review — Review M7
