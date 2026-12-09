@@ -3,7 +3,7 @@ mod report;
 mod tests;
 mod worker;
 
-use crate::backup_open::{Destination, Staged};
+use crate::backup_open::{Destination, Phase, Staged};
 use crate::git::tree::Coverage;
 use crate::git::{self, Git, Operation, Repository};
 use crate::github::{self, Anonymous, Seen};
@@ -483,9 +483,11 @@ impl Backup {
         let git = stage.git(&self.git)?;
         let could_not_open = failed(COULD_NOT_OPEN);
         git.prepare_backup(root, url).map_err(could_not_open)?;
-        stage.checkpoint(None, None);
+        stage.checkpoint(Phase::Prepared);
         let default = git.download_backup(root).map_err(could_not_open)?;
-        stage.checkpoint(Some(&default.name), None);
+        stage.checkpoint(Phase::Downloaded {
+            branch: &default.name,
+        });
         if let Some(reason) =
             sync::validate::tree_refusal(&git, root, &default.tip).map_err(could_not_open)?
         {
@@ -494,8 +496,11 @@ impl Backup {
         let expected_files = git.run(root, &["ls-tree", "-r", "--name-only", "-z", &default.tip]);
         git.checkout_backup(root, &default)
             .map_err(could_not_open)?;
-        if let Ok(expected_files) = expected_files {
-            stage.checkpoint(Some(&default.name), Some(&expected_files));
+        if let Ok(tracked) = expected_files {
+            stage.checkpoint(Phase::CheckedOut {
+                branch: &default.name,
+                tracked: &tracked,
+            });
         }
         owned(root)?;
         crate::backup_open::check_project_folders(root)?;

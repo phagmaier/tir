@@ -62,7 +62,7 @@ For divergence, `describe_divergence` feeds `src/core/combine.ts`; Rust validate
 
 Private GitHub over SSH or HTTPS uses unattended authentication with only the machine's or the user's credential settings; only a trial's settings may rewrite GitHub's address, to a local repository. Check the actual fetch/push destination and privacy before upload. Anonymous REST `404` is not proof a repo exists or is private; keep the authenticated Git check. See [GitHub findings](findings.md#github).
 
-Opening a backup stages the validated default branch beside the destination. Rust owns picker paths, settles draft and settings, locks the clone and publishes by atomic directory exchange. A new library setting does not inherit the last-open project.
+Opening a backup stages the validated default branch beside the destination. Rust owns picker paths, settles draft and settings, locks the clone and publishes by atomic directory exchange. A new library setting does not inherit the last-open project. `backup_open/` does this: `mod.rs` chooses the destination, stages and installs; `record.rs` defines what a checkout's record holds and which files each Git phase may leave; `sweep.rs` names staging folders and removes abandoned ones.
 
 Record a checkout only after a completed Git write phase, against its expected outputs and backup tree. A Git child or helper can hold the staging lock after Tir exits. Cleanup skips locked checkouts and requires recorded names, identities and metadata to match. Move entries to private removal storage and verify them there before deletion. Never delete a replacement or sweep a prior removal directory. See [retained downloads](brief.md#known-limits-and-verification-gaps).
 

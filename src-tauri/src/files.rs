@@ -338,9 +338,13 @@ fn claim_temporary<T>(
 
 pub(crate) fn temporary_target(name: &str) -> Option<&str> {
     let (target, tag) = name.strip_suffix(".tmp")?.rsplit_once('.')?;
-    let (pid, n) = tag.split_once('-')?;
+    is_claim_tag(tag).then_some(target)
+}
+
+pub(crate) fn is_claim_tag(tag: &str) -> bool {
     let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-    (number(pid) && number(n)).then_some(target)
+    tag.split_once('-')
+        .is_some_and(|(pid, n)| number(pid) && number(n))
 }
 
 pub(crate) fn claim_first_free<T>(
