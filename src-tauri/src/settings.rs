@@ -63,7 +63,7 @@ pub fn library(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::tests::TempDir;
+    use crate::test_support::TempDir;
 
     const TEXT: &str = "{\n  \"format\": \"tir-settings\",\n  \"zoom\": 1.25\n}\n";
 

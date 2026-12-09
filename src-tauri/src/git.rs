@@ -53,7 +53,7 @@ const HIDDEN: [&str; 2] = [":(exclude,glob).*/**", ":(exclude,glob)*/drafts/.*"]
 
 /// Inherited overrides that can change the repository, config or client
 /// selected by Tir, or the meaning of its pathspecs.
-const ELSEWHERE: &[&str] = &[
+pub(crate) const ELSEWHERE: &[&str] = &[
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -350,6 +350,14 @@ impl Git {
     pub(crate) fn holding(&self, folder_lock: File) -> Self {
         Git {
             folder_lock: Some(Arc::new(folder_lock)),
+            ..self.clone()
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_program(&self, program: PathBuf) -> Self {
+        Git {
+            program,
             ..self.clone()
         }
     }
@@ -2250,78 +2258,13 @@ fn redact(text: &str) -> String {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
-    use crate::files::tests::TempDir;
+    use crate::test_support::{
+        TempDir, committed, draft_fixture, elsewhere, elsewhere_with, github, library_in, missing,
+        sandboxed, subjects,
+    };
     use std::os::unix::fs::PermissionsExt;
-
-    /// Git in a sandbox of `dir`'s, reading `dir/gitconfig`.
-    pub fn sandboxed(dir: &TempDir) -> Git {
-        Git::sandboxed(dir.0.join("gitconfig"))
-    }
-
-    /// The subjects of `root`'s commits, newest first.
-    pub fn subjects(git: &Git, root: &Path) -> Vec<String> {
-        match git.text(root, &["log", "--format=%s"]) {
-            Ok(log) => log.lines().map(str::to_owned).collect(),
-            // No commit yet.
-            Err(Error::Failed { .. }) => Vec::new(),
-            Err(error) => panic!("git log: {error}"),
-        }
-    }
-
-    /// The paths `root`'s last commit holds.
-    pub fn committed(git: &Git, root: &Path) -> Vec<String> {
-        let tree = git
-            .text(root, &["ls-tree", "-r", "--name-only", "HEAD"])
-            .unwrap();
-        tree.lines().map(str::to_owned).collect()
-    }
-
-    pub fn draft_fixture(words: &str, version: u64) -> String {
-        format!(
-            "{{\"format\": \"tir-draft\", \"version\": {version}, \
-             \"titlePage\": {{\"title\": \"\", \"credit\": \"\", \"authors\": \"\", \
-             \"source\": \"\", \"contact\": \"\", \"draftDate\": \"\", \"showDraftDate\": false}}, \
-             \"elements\": [{{\"type\": \"action\", \"text\": {}}}]}}\n",
-            serde_json::Value::String(words.into())
-        )
-    }
-
-    pub fn project_fixture(name: &str, version: u64) -> String {
-        let (project_id, draft_id) = if version >= 2 {
-            (
-                format!(", \"id\": {}", serde_json::Value::String(name.into())),
-                ", \"id\": \"first\"",
-            )
-        } else {
-            (String::new(), "")
-        };
-        format!(
-            "{{\"format\": \"tir-project\", \"version\": {version}, \"name\": {}{project_id}, \
-             \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
-             {{\"name\": \"First Draft\", \"file\": \"First Draft.tir\"{draft_id}}}]}}\n",
-            serde_json::Value::String(name.into())
-        )
-    }
-
-    /// A library in `parent`, holding "Salt Line".
-    pub fn library_in(parent: &Path) -> PathBuf {
-        let root = parent.join("Screenplays");
-        fs::create_dir_all(root.join("Salt Line/drafts")).unwrap();
-        fs::write(
-            root.join("Salt Line/project.json"),
-            project_fixture("Salt Line", 1),
-        )
-        .unwrap();
-        fs::write(
-            root.join("Salt Line/drafts/First Draft.tir"),
-            draft_fixture("INT.", 1),
-        )
-        .unwrap();
-        fs::write(root.join("Salt Line/drafts/First Draft.fountain"), "INT.\n").unwrap();
-        root
-    }
 
     fn library(dir: &TempDir) -> PathBuf {
         library_in(&dir.0)
@@ -2623,15 +2566,6 @@ pub mod tests {
         }
     }
 
-    /// Git that is not there, as on a machine without git.
-    pub fn missing(dir: &TempDir) -> Git {
-        Git {
-            program: dir.0.join("no-git-here"),
-            sandbox: Some(dir.0.join("gitconfig")),
-            folder_lock: None,
-        }
-    }
-
     #[test]
     fn reports_a_missing_git() {
         let dir = TempDir::new();
@@ -2819,68 +2753,6 @@ pub mod tests {
             ),
             "ssh: Could not resolve hostname github.com: Temporary failure in name resolution. Could not read from remote repository."
         );
-    }
-
-    /// Runs git as on another machine, or to make a bare repository: in
-    /// `cwd`, reading only `dir/gitconfig`, outside any library.
-    pub fn elsewhere(dir: &TempDir, cwd: &Path, args: &[&str]) -> String {
-        elsewhere_with(dir, cwd, &[], args)
-    }
-
-    /// `elsewhere`, with the environment `env` added.
-    pub fn elsewhere_with(
-        dir: &TempDir,
-        cwd: &Path,
-        env: &[(&str, &str)],
-        args: &[&str],
-    ) -> String {
-        let mut command = Command::new("git");
-        for name in ELSEWHERE {
-            command.env_remove(name);
-        }
-        let output = command
-            .current_dir(cwd)
-            .env("GIT_CONFIG_GLOBAL", dir.0.join("gitconfig"))
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_ALLOW_PROTOCOL", "file")
-            .env("LC_ALL", "C")
-            .envs(env.iter().copied())
-            .args([
-                "-c",
-                "user.name=Other",
-                "-c",
-                "user.email=other@example.com",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout)
-            .unwrap()
-            .trim_end()
-            .to_owned()
-    }
-
-    /// A bare repository standing for GitHub's, `dir/github.git`, empty.
-    pub fn github(dir: &TempDir) -> PathBuf {
-        let bare = dir.0.join("github.git");
-        elsewhere(
-            dir,
-            &dir.0,
-            &[
-                "init",
-                "-q",
-                "--bare",
-                "--initial-branch",
-                BRANCH,
-                "github.git",
-            ],
-        );
-        bare
     }
 
     /// The library with one commit, connected to `remote`.
@@ -3330,18 +3202,5 @@ pub mod tests {
             std::iter::once(("Salt Line", "First Draft.tir", &mut edited)),
         );
         assert_eq!(edited, 1_577_836_800_000.0);
-    }
-
-    /// Git run through `script`, a shell script that ends by running git
-    /// with the arguments it was given.
-    pub fn wrapped(dir: &TempDir, script: &str) -> Git {
-        let program = dir.0.join("wrapped-git");
-        fs::write(&program, format!("#!/bin/sh\n{script}\nexec git \"$@\"\n")).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-        Git {
-            program,
-            sandbox: Some(dir.0.join("gitconfig")),
-            folder_lock: None,
-        }
     }
 }

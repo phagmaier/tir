@@ -1,0 +1,207 @@
+use crate::git::{BRANCH, ELSEWHERE, Error, Git};
+use std::cell::{Cell, RefCell};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub(crate) struct TempDir(pub(crate) PathBuf);
+
+impl TempDir {
+    pub(crate) fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("tir-test-{}-{n}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        TempDir(dir)
+    }
+
+    pub(crate) fn names(&self) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(&self.0)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+type OtherProgramsChange = Box<dyn FnMut(&Path)>;
+
+thread_local! {
+    static RACER: RefCell<Option<OtherProgramsChange>> = const { RefCell::new(None) };
+    static VOLUME_CANNOT_EXCHANGE: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(crate) fn racing<T>(racer: impl FnMut(&Path) + 'static, run: impl FnOnce() -> T) -> T {
+    RACER.set(Some(Box::new(racer)));
+    let result = run();
+    RACER.set(None);
+    result
+}
+
+pub(crate) fn race(path: &Path) {
+    let Some(mut racer) = RACER.take() else {
+        return;
+    };
+    racer(path);
+    RACER.set(Some(racer));
+}
+
+pub(crate) fn without_exchange<T>(run: impl FnOnce() -> T) -> T {
+    VOLUME_CANNOT_EXCHANGE.set(true);
+    let result = run();
+    VOLUME_CANNOT_EXCHANGE.set(false);
+    result
+}
+
+pub(crate) fn no_exchange() -> bool {
+    VOLUME_CANNOT_EXCHANGE.get()
+}
+
+pub(crate) fn sandboxed(dir: &TempDir) -> Git {
+    Git::sandboxed(dir.0.join("gitconfig"))
+}
+
+pub(crate) fn missing(dir: &TempDir) -> Git {
+    sandboxed(dir).with_program(dir.0.join("no-git-here"))
+}
+
+pub(crate) fn wrapped(dir: &TempDir, script: &str) -> Git {
+    let program = dir.0.join("wrapped-git");
+    fs::write(&program, format!("#!/bin/sh\n{script}\nexec git \"$@\"\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    sandboxed(dir).with_program(program)
+}
+
+pub(crate) fn subjects(git: &Git, root: &Path) -> Vec<String> {
+    let no_commit_yet = Vec::new;
+    match git.run(root, &["log", "--format=%s"]) {
+        Ok(log) => lines(&log),
+        Err(Error::Failed { .. }) => no_commit_yet(),
+        Err(error) => panic!("git log: {error}"),
+    }
+}
+
+pub(crate) fn committed(git: &Git, root: &Path) -> Vec<String> {
+    let tree = git.run(root, &["ls-tree", "-r", "--name-only", "HEAD"]);
+    lines(&tree.unwrap())
+}
+
+fn lines(output: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(output)
+        .trim_end()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+pub(crate) fn draft_fixture(words: &str, version: u64) -> String {
+    format!(
+        "{{\"format\": \"tir-draft\", \"version\": {version}, \
+         \"titlePage\": {{\"title\": \"\", \"credit\": \"\", \"authors\": \"\", \
+         \"source\": \"\", \"contact\": \"\", \"draftDate\": \"\", \"showDraftDate\": false}}, \
+         \"elements\": [{{\"type\": \"action\", \"text\": {}}}]}}\n",
+        serde_json::Value::String(words.into())
+    )
+}
+
+pub(crate) fn project_fixture(name: &str, version: u64) -> String {
+    let (project_id, draft_id) = if version >= 2 {
+        (
+            format!(", \"id\": {}", serde_json::Value::String(name.into())),
+            ", \"id\": \"first\"",
+        )
+    } else {
+        (String::new(), "")
+    };
+    format!(
+        "{{\"format\": \"tir-project\", \"version\": {version}, \"name\": {}{project_id}, \
+         \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
+         {{\"name\": \"First Draft\", \"file\": \"First Draft.tir\"{draft_id}}}]}}\n",
+        serde_json::Value::String(name.into())
+    )
+}
+
+pub(crate) fn library_in(parent: &Path) -> PathBuf {
+    let root = parent.join("Screenplays");
+    fs::create_dir_all(root.join("Salt Line/drafts")).unwrap();
+    fs::write(
+        root.join("Salt Line/project.json"),
+        project_fixture("Salt Line", 1),
+    )
+    .unwrap();
+    fs::write(
+        root.join("Salt Line/drafts/First Draft.tir"),
+        draft_fixture("INT.", 1),
+    )
+    .unwrap();
+    fs::write(root.join("Salt Line/drafts/First Draft.fountain"), "INT.\n").unwrap();
+    root
+}
+
+pub(crate) fn elsewhere(dir: &TempDir, cwd: &Path, args: &[&str]) -> String {
+    elsewhere_with(dir, cwd, &[], args)
+}
+
+pub(crate) fn elsewhere_with(
+    dir: &TempDir,
+    cwd: &Path,
+    env: &[(&str, &str)],
+    args: &[&str],
+) -> String {
+    let mut command = Command::new("git");
+    for name in ELSEWHERE {
+        command.env_remove(name);
+    }
+    let output = command
+        .current_dir(cwd)
+        .env("GIT_CONFIG_GLOBAL", dir.0.join("gitconfig"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_ALLOW_PROTOCOL", "file")
+        .env("LC_ALL", "C")
+        .envs(env.iter().copied())
+        .args([
+            "-c",
+            "user.name=Other",
+            "-c",
+            "user.email=other@example.com",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim_end()
+        .to_owned()
+}
+
+pub(crate) fn github(dir: &TempDir) -> PathBuf {
+    let bare = dir.0.join("github.git");
+    elsewhere(
+        dir,
+        &dir.0,
+        &[
+            "init",
+            "-q",
+            "--bare",
+            "--initial-branch",
+            BRANCH,
+            "github.git",
+        ],
+    );
+    bare
+}

@@ -1528,12 +1528,11 @@ fn sentence(error: &crate::git::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::tests::TempDir;
-    use crate::git::tests::{
-        committed, draft_fixture as draft_text, elsewhere, library_in, missing,
+    use crate::git::{BRANCH, IGNORE, NETWORK, REMOTE};
+    use crate::test_support::{
+        TempDir, committed, draft_fixture as draft_text, elsewhere, library_in, missing,
         project_fixture as project_text, sandboxed, subjects, wrapped,
     };
-    use crate::git::{BRANCH, IGNORE, NETWORK, REMOTE};
     use std::fs;
 
     const BACKUP_URL: &str = "https://github.com/mara/screenplays.git";
@@ -1682,7 +1681,7 @@ mod tests {
         assert_eq!(on_github(&dir, &bare), 0);
         fs::remove_file(public).unwrap();
 
-        let other = crate::git::tests::github(&dir);
+        let other = crate::test_support::github(&dir);
         git.run(
             &root,
             &["config", "remote.origin.pushurl", other.to_str().unwrap()],

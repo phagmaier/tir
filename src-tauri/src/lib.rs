@@ -15,6 +15,8 @@ mod library;
 mod settings;
 mod sync;
 mod sync_moves;
+#[cfg(test)]
+mod test_support;
 
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindowBuilder, WindowEvent};

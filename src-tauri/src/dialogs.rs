@@ -338,7 +338,7 @@ fn file_name(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::tests::TempDir;
+    use crate::test_support::TempDir;
     use std::fs::{self, File, FileTimes};
     use std::time::{Duration, UNIX_EPOCH};
 

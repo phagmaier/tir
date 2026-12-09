@@ -139,7 +139,7 @@ fn same(a: &File, b: &File) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::tests::TempDir;
+    use crate::test_support::TempDir;
     use std::os::unix::fs::symlink;
 
     // Two opens of one folder in one process exclude each other, as two

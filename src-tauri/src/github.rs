@@ -186,6 +186,7 @@ fn get(url: &str, limit: Duration) -> Result<(u32, Vec<u8>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{TempDir, sandboxed};
 
     /// What `pasted` names: owner, name, and whether over ssh.
     fn named(pasted: &str) -> Option<(String, String, bool)> {
@@ -256,10 +257,10 @@ mod tests {
 
     #[test]
     fn asks_nothing_with_no_time_left() {
-        let dir = crate::files::tests::TempDir::new();
+        let dir = TempDir::new();
         let address = parse("git@github.com:mara/screenplays.git").unwrap();
-        let sandboxed = Anonymous::Sandboxed(Git::sandboxed(dir.0.join("gitconfig")));
-        for anonymous in [Anonymous::Api, sandboxed] {
+        let sandboxed_git = Anonymous::Sandboxed(sandboxed(&dir));
+        for anonymous in [Anonymous::Api, sandboxed_git] {
             assert_eq!(
                 anonymous.sees(&dir.0, &address, Duration::ZERO),
                 Seen::Unknown("GitHub took too long to answer".into())

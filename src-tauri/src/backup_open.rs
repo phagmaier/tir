@@ -666,7 +666,7 @@ fn folder_error(error: io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::tests::TempDir;
+    use crate::test_support::{TempDir, racing};
     use std::time::{Duration, SystemTime};
 
     #[test]
@@ -679,7 +679,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
 
-            files::tests::racing(
+            racing(
                 move |path| {
                     fs::create_dir(path.join(foreign)).unwrap();
                 },
@@ -734,7 +734,7 @@ mod tests {
                 stage.clone()
             };
             let moved = temp.0.join("moved");
-            files::tests::racing(
+            racing(
                 {
                     let (stage, replaced, moved) = (stage.clone(), replaced.clone(), moved.clone());
                     move |path| {
@@ -778,7 +778,7 @@ mod tests {
                 drop(Staged::new(&destination).unwrap());
                 fs::read(moved).unwrap()
             } else {
-                files::tests::racing(
+                racing(
                     move |path| {
                         if path == stage {
                             fs::write(path.join(RECORD), "keep the edit").unwrap();

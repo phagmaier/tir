@@ -195,7 +195,7 @@ pub(crate) fn rename_noreplace(temporary: &Path, path: &Path) -> io::Result<()> 
 /// other held. Both must be there.
 pub(crate) fn rename_exchange(a: &Path, b: &Path) -> io::Result<()> {
     #[cfg(test)]
-    if tests::no_exchange() {
+    if crate::test_support::no_exchange() {
         return Err(io::Error::from_raw_os_error(libc::EINVAL));
     }
     renameat2(a, b, libc::RENAME_EXCHANGE)
@@ -285,12 +285,9 @@ fn remove_temporary(path: &Path, file: &File) {
     }
 }
 
-/// Where a test lets another program change `path`: in the moment after
-/// Tir last checked it and before the step that commits Tir's change to
-/// it (`tests::racing`). Nothing happens outside tests.
 pub(crate) fn race(path: &Path) {
     #[cfg(test)]
-    tests::race(path);
+    crate::test_support::race(path);
     #[cfg(not(test))]
     let _ = path;
 }
@@ -340,78 +337,9 @@ pub fn read_text(path: &Path) -> io::Result<String> {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    /// A new directory under the system's temporary directory, removed on drop.
-    pub struct TempDir(pub PathBuf);
-
-    impl TempDir {
-        pub fn new() -> Self {
-            static NEXT: AtomicUsize = AtomicUsize::new(0);
-            let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!("tir-test-{}-{n}", std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).unwrap();
-            TempDir(dir)
-        }
-
-        pub fn names(&self) -> Vec<String> {
-            let mut names: Vec<_> = fs::read_dir(&self.0)
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                .collect();
-            names.sort();
-            names
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    /// Another program's change to a path, made at `race`.
-    type Racer = Box<dyn FnMut(&Path)>;
-
-    thread_local! {
-        /// What another program does in this test's thread at `race`.
-        static RACER: std::cell::RefCell<Option<Racer>> = const { std::cell::RefCell::new(None) };
-        /// Whether this test's thread acts as on a volume that cannot swap names.
-        static NO_EXCHANGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-
-    /// Runs `run` with `racer` called at each `race`, with the path Tir is
-    /// about to commit a change to, as another program would act then.
-    pub fn racing<T>(racer: impl FnMut(&Path) + 'static, run: impl FnOnce() -> T) -> T {
-        RACER.set(Some(Box::new(racer)));
-        let result = run();
-        RACER.set(None);
-        result
-    }
-
-    pub(super) fn race(path: &Path) {
-        // Taken out while it runs, so that its own writes do not race.
-        if let Some(mut racer) = RACER.take() {
-            racer(path);
-            RACER.set(Some(racer));
-        }
-    }
-
-    /// Runs `run` as on a volume without `RENAME_EXCHANGE`, which refuses
-    /// the flag with `EINVAL`.
-    pub fn without_exchange<T>(run: impl FnOnce() -> T) -> T {
-        NO_EXCHANGE.set(true);
-        let result = run();
-        NO_EXCHANGE.set(false);
-        result
-    }
-
-    pub(super) fn no_exchange() -> bool {
-        NO_EXCHANGE.get()
-    }
+    use crate::test_support::{TempDir, racing, without_exchange};
 
     fn refused() -> io::Error {
         io::Error::other("changed")

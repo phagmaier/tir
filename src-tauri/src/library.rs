@@ -2418,7 +2418,7 @@ pub mod commands {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::tests::TempDir;
+    use crate::test_support::{TempDir, racing};
     use std::os::unix::fs::symlink;
 
     // The texts are the interface's to make and this side's only to write,
@@ -2492,6 +2492,18 @@ mod tests {
                 SALT
             );
         }
+    }
+
+    fn create_tide_line(root: &Path) {
+        create_project(
+            root,
+            "Tide Line",
+            TIDE,
+            "First Draft.tir",
+            REWRITE,
+            REWRITE_COPY,
+        )
+        .unwrap();
     }
 
     /// Deletes the project `folder` as it is now listed, as the Projects
@@ -2642,15 +2654,7 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(trial.names(""), ["Salt Line"]);
-        create_project(
-            &trial.root,
-            "Tide Line",
-            TIDE,
-            "First Draft.tir",
-            REWRITE,
-            REWRITE_COPY,
-        )
-        .unwrap();
+        create_tide_line(&trial.root);
         assert_eq!(trial.names(""), ["Salt Line", "Tide Line"]);
         assert_eq!(trial.read("Tide Line/drafts/First Draft.tir"), REWRITE);
     }
@@ -2765,7 +2769,7 @@ mod tests {
 
     #[test]
     fn clone_and_pull_show_each_drafts_own_date_without_hiding_local_edits() {
-        use crate::git::tests::{elsewhere, github, sandboxed};
+        use crate::test_support::{elsewhere, github, sandboxed};
         use std::time::Duration;
 
         const FIRST_PATH: &str = "Salt Line/drafts/First Draft.tir";
@@ -2839,7 +2843,7 @@ mod tests {
 
     #[test]
     fn a_merge_pull_shows_each_pulled_drafts_own_date() {
-        use crate::git::tests::{elsewhere, github, sandboxed};
+        use crate::test_support::{elsewhere, github, sandboxed};
 
         const FIRST_PATH: &str = "Salt Line/drafts/First Draft.tir";
         const OTHER_PATH: &str = "Salt Line/drafts/Révision 2.tir";
@@ -3119,7 +3123,7 @@ mod tests {
     fn case_only_renames_store_both_spellings_and_refuse_unrelated_names() {
         let trial = Trial::new();
         write_project(&trial.root, "Salt Line", SALT, CASE_OLD).unwrap();
-        let git = crate::git::tests::sandboxed(&trial.dir);
+        let git = crate::test_support::sandboxed(&trial.dir);
         git.init(&trial.root).unwrap();
         git.commit(&trial.root).unwrap().unwrap();
         fs::create_dir(trial.root.join("Other project")).unwrap();
@@ -3148,7 +3152,7 @@ mod tests {
         );
         git.commit(&trial.root).unwrap().unwrap();
         assert_eq!(
-            crate::git::tests::committed(&git, &trial.root),
+            crate::test_support::committed(&git, &trial.root),
             [
                 ".gitignore",
                 "salt line/drafts/First Draft.fountain",
@@ -3193,7 +3197,7 @@ mod tests {
         let listing = list(&trial.root).unwrap();
         git.commit(&trial.root).unwrap().unwrap();
         assert_eq!(
-            crate::git::tests::committed(&git, &trial.root),
+            crate::test_support::committed(&git, &trial.root),
             [
                 ".gitignore",
                 "salt line/drafts/first draft.fountain",
@@ -3481,15 +3485,7 @@ mod tests {
     #[test]
     fn never_renames_a_project_over_another() {
         let trial = Trial::new();
-        create_project(
-            &trial.root,
-            "Tide Line",
-            TIDE,
-            "First Draft.tir",
-            REWRITE,
-            REWRITE_COPY,
-        )
-        .unwrap();
+        create_tide_line(&trial.root);
         let error = rename_project(&trial.root, "Salt Line", "Tide Line", SALT, LOW).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(trial.names(""), ["Salt Line", "Tide Line"]);
@@ -3506,15 +3502,7 @@ mod tests {
     #[test]
     fn deletes_only_the_project_named() {
         let trial = Trial::new();
-        create_project(
-            &trial.root,
-            "Tide Line",
-            TIDE,
-            "First Draft.tir",
-            REWRITE,
-            REWRITE_COPY,
-        )
-        .unwrap();
+        create_tide_line(&trial.root);
         // A project with no format marker may be damaged, not foreign.
         fs::write(
             trial.root.join("Tide Line/project.json"),
@@ -3736,15 +3724,7 @@ mod tests {
         let trial = Trial::new();
         let dir = trial.root.join("Tide Line");
         for manifest in NO_FORMAT {
-            create_project(
-                &trial.root,
-                "Tide Line",
-                TIDE,
-                "First Draft.tir",
-                REWRITE,
-                REWRITE_COPY,
-            )
-            .unwrap();
+            create_tide_line(&trial.root);
             // What interrupted writes and renames leave.
             fs::write(dir.join("project.json.42-0.tmp"), TIDE).unwrap();
             fs::write(dir.join("drafts/First Draft.tir.42-1.tmp"), "").unwrap();
@@ -4046,7 +4026,7 @@ mod tests {
         let trial = Trial::new();
         let draft = trial.root.join("Salt Line/drafts/First Draft.tir");
         let saw = Some(fingerprint(FIRST.as_bytes()));
-        let error = files::tests::racing(pull_at(draft.clone(), draft, PULLED), || {
+        let error = racing(pull_at(draft.clone(), draft, PULLED), || {
             write_draft(
                 &trial.root,
                 "Salt Line",
@@ -4096,7 +4076,7 @@ mod tests {
                 fs::rename(&from, &to).unwrap();
             }
         };
-        let error = files::tests::racing(pulled, save).unwrap_err();
+        let error = racing(pulled, save).unwrap_err();
         assert!(changed(&error), "{error}");
         let error = save().unwrap_err();
         assert!(changed(&error), "{error}");
@@ -4158,7 +4138,7 @@ mod tests {
             );
         };
         // Pulled as it goes, after Tir checked it: put back, named again.
-        let error = files::tests::racing(pull_at(draft.clone(), draft.clone(), PULLED), || {
+        let error = racing(pull_at(draft.clone(), draft.clone(), PULLED), || {
             delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT)
         })
         .unwrap_err();
@@ -4198,7 +4178,7 @@ mod tests {
             assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), text);
         };
         // Pulled as it goes, after Tir checked it: put back.
-        let error = files::tests::racing(
+        let error = racing(
             pull_at(trial.root.join("Salt Line"), draft.clone(), PULLED),
             || delete(&trial.root, "Salt Line"),
         )
@@ -4233,7 +4213,7 @@ mod tests {
     fn renaming_a_draft_keeps_the_old_file_if_it_changes_as_it_goes() {
         let trial = Trial::new();
         let draft = trial.root.join("Salt Line/drafts/First Draft.tir");
-        let renamed = files::tests::racing(pull_at(draft.clone(), draft, PULLED), || {
+        let renamed = racing(pull_at(draft.clone(), draft, PULLED), || {
             rename_draft(
                 &trial.root,
                 "Salt Line",
@@ -4275,7 +4255,7 @@ mod tests {
     fn a_project_file_or_dictionary_changed_as_tir_writes_it_is_kept() {
         let trial = Trial::new();
         let manifest = trial.root.join("Salt Line/project.json");
-        let error = files::tests::racing(pull_at(manifest.clone(), manifest, LOW), || {
+        let error = racing(pull_at(manifest.clone(), manifest, LOW), || {
             write_project(&trial.root, "Salt Line", SALT, TIDE)
         })
         .unwrap_err();
@@ -4287,11 +4267,10 @@ mod tests {
 
         add_word(&trial.root, "Okafor").unwrap();
         let words = trial.root.join(DICTIONARY);
-        let error =
-            files::tests::racing(pull_at(words.clone(), words, "Okafor\nHalcyon\n"), || {
-                add_word(&trial.root, "Tomás")
-            })
-            .unwrap_err();
+        let error = racing(pull_at(words.clone(), words, "Okafor\nHalcyon\n"), || {
+            add_word(&trial.root, "Tomás")
+        })
+        .unwrap_err();
         assert!(
             error
                 .to_string()
@@ -4816,15 +4795,7 @@ mod tests {
     fn refuses_links_out_of_the_library() {
         let trial = Trial::new();
         symlink(&trial.outside, trial.root.join("Linked")).unwrap();
-        create_project(
-            &trial.root,
-            "Tide Line",
-            TIDE,
-            "First Draft.tir",
-            FIRST,
-            FIRST_COPY,
-        )
-        .unwrap();
+        create_tide_line(&trial.root);
         fs::remove_dir_all(trial.root.join("Tide Line/drafts")).unwrap();
         symlink(&trial.outside, trial.root.join("Tide Line/drafts")).unwrap();
         // A draft that is a link to a file outside is never copied in.

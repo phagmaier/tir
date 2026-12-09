@@ -133,7 +133,7 @@ Low-risk consolidation that later chunks build on.
   - Done when: parsing is byte-for-byte identical, with tests for a non-UTF-8 path and a path containing a tab. `cargo-test git:: backup::`, `clippy`.
 
 - [ ] T041 — Backup scheduler
-  - Files: `src-tauri/src/backup.rs` → `backup/{mod,worker,report,tests}.rs`
+  - Files: `src-tauri/src/backup.rs` → `backup/{mod,worker,report,tests}.rs`; `github.rs`
   - Seeded:
     - `Shutdown { requested, switching: bool }` should be an enum;
     - `Report.refused` is an unnamed `(String, String, String)` and should become a `Refusal` struct;
@@ -145,7 +145,7 @@ Low-risk consolidation that later chunks build on.
     - `(git.head(..).ok().flatten(), git.heard(..).ok().flatten())` repeats; decide on purpose whether to swallow or propagate;
     - `sync` reports a push skipped for a library switch as `Pushed::Done`; give it a named outcome that does not claim a push. Keep `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` passing;
     - `ask_github(resuming: bool, …)` takes a flag.
-  - Done when: each item is fixed or dropped with a reason. The page sees identical status and messages. `cargo-test backup::`, `clippy`.
+  - Done when: each item is fixed or dropped with a reason. The page sees identical status and messages. `cargo-test backup:: github::`, `clippy`.
 
 - [ ] T042 — Sync and move detection
   - Files: `src-tauri/src/sync.rs` (no test module of its own; covered through `backup::`), `sync_moves.rs`
@@ -169,7 +169,7 @@ Low-risk consolidation that later chunks build on.
   - Done when: the names that `staging_name` and `sweep` recognise are unchanged and pinned by tests, and the Drop paths behave the same. `cargo-test backup_open:: backup::`, `clippy`.
 
 - [ ] T044 — App setup and dialogs
-  - Files: `src-tauri/src/lib.rs`, `dialogs.rs`, new `paths.rs` and `accessibility.rs`, `Cargo.toml`
+  - Files: `src-tauri/src/lib.rs`, `dialogs.rs`, `settings.rs`, `instance.rs`, new `paths.rs` and `accessibility.rs`, `Cargo.toml`
   - Seeded:
     - the sandbox, settings-folder and home branching is recomputed in `write_settings`, `open_existing_backup`, `find_library`, `find_git`, `find_anonymous` and `library_place`;
     - `setup` is about 70 lines;

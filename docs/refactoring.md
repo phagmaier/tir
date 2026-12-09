@@ -18,7 +18,7 @@ The commands, arguments, results and error types between the webview and Rust ma
 1. Read the task, this file and the architecture section for its files. The seeded findings come from a read-only survey at `c4725d3`. Line numbers drift, so find code by symbol. Verify each finding before acting on it. Drop one that is wrong or not worth the churn, and say so in the commit.
 2. Read every file in the task's scope for the smells below, and fix those within scope. Findings are a starting point, not the limit.
 3. Before moving behaviour that no test covers, add a behaviour test against the current code, using the tdd skill. It must pass before the refactor and after it.
-4. Change in small steps, with a clean cutover. Leave every touched file fully converted, comments included.
+4. Change in small steps, with a clean cutover. Leave every file the task is about fully converted, comments included (see [Comments](#comments)).
 5. Run the task's checks, plus the performance and native checks below when they apply.
 6. Record what you leave behind. Improvements outside the task become new tasks in the matching milestone, using the next unused ID. Suspected bugs become tasks in the bug milestone, with evidence; never fix them in a refactor commit.
 
@@ -36,11 +36,13 @@ Out of scope: features, copy or visual changes, reformatting untouched code, and
 
 ## Comments
 
-The code should carry no comments. Each task converts the files it touches:
+The code should carry no comments. Each task fully converts the files it is about, and every line it writes or moves anywhere else:
 
 - A comment that restates the code: delete it.
 - A comment that explains what a block does: extract a named function, constant or type instead.
 - A comment that records a durable fact, such as a WebKit or GTK quirk, filesystem behaviour, crash-safety ordering or the reason a check exists: turn it into a test whose name states the guarantee. If it cannot be tested, add one line to the matching section of [findings](findings.md) (platform facts) or [architecture](architecture.md) (contracts and ordering), unless it is already there.
+
+A task is about a file when that file is its subject, such as a split or a cleanup of it. A task that only moves code out of a file, adds a shared helper there, or edits its imports and call sites is not about it. Every file has a task about it that converts the rest; when a task leaves a file to others, record which task in [TASKS.md](TASKS.md).
 
 Rust `// SAFETY:` notes on `unsafe` blocks stay. Config files (`Cargo.toml`, `mise.toml`, `flake.nix`) keep comments that justify a dependency or a non-obvious setting. Remove stale task references such as `task 6.3`.
 
