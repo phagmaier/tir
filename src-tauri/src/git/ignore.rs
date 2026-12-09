@@ -1,10 +1,9 @@
-use super::runner::{LOCAL, exec, failed};
-use super::{Error, Git, paths};
+use super::runner::{LOCAL, none_on_exit_one, output};
+use super::{Error, Git, io_failure, paths};
 use std::collections::HashSet;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(super) const EXCLUDE_HIDDEN: [&str; 2] = [":(exclude,glob).*/**", ":(exclude,glob)*/drafts/.*"];
 
@@ -31,16 +30,43 @@ struct IgnoreProbe(PathBuf);
 
 impl IgnoreProbe {
     fn new(root: &Path) -> io::Result<Self> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        loop {
-            let next = NEXT.fetch_add(1, Ordering::Relaxed);
-            let path = root.join(format!(".git/tir-ignore-{}-{next}", std::process::id()));
-            match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
+        let (folder, ()) = crate::files::claim_first_free(
+            |tag| root.join(format!(".git/tir-ignore-{tag}")),
+            |folder| fs::create_dir(folder),
+        )?;
+        Ok(Self(folder))
+    }
+
+    fn paths_input(&self, additions: &[&str]) -> io::Result<File> {
+        let input = self.0.join("paths");
+        let mut file = File::create_new(&input)?;
+        for path in additions {
+            write!(file, "{NO_PATHSPEC_MAGIC}{path}\0")?;
+        }
+        drop(file);
+        File::open(input)
+    }
+
+    fn work_tree(
+        &self,
+        root: &Path,
+        planned_ignore: Option<&[u8]>,
+        additions: &[&str],
+    ) -> io::Result<PathBuf> {
+        let work = self.0.join("work");
+        fs::create_dir(&work)?;
+        if let Some(bytes) = planned_ignore {
+            fs::write(work.join(".gitignore"), bytes)?;
+        }
+        let mut dirs = HashSet::new();
+        for path in additions {
+            for dir in Path::new(path).ancestors().skip(1) {
+                if !dir.as_os_str().is_empty() && dirs.insert(dir) {
+                    copy_nested_ignore(root, dir, &work)?;
+                }
             }
         }
+        Ok(work)
     }
 }
 
@@ -50,12 +76,32 @@ impl Drop for IgnoreProbe {
     }
 }
 
+fn copy_nested_ignore(root: &Path, dir: &Path, work: &Path) -> io::Result<()> {
+    let source = root.join(dir).join(".gitignore");
+    let dest = work.join(dir);
+    fs::create_dir_all(&dest)?;
+    match fs::symlink_metadata(&source) {
+        Ok(metadata) if metadata.is_file() => fs::copy(&source, dest.join(".gitignore")).map(drop),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+fn first_ignored(listed: &[u8]) -> Result<String, Error> {
+    paths(listed)
+        .next()
+        .and_then(|path| path.strip_prefix(NO_PATHSPEC_MAGIC.as_bytes()))
+        .and_then(|path| std::str::from_utf8(path).ok())
+        .map(str::to_owned)
+        .ok_or_else(|| Error::Io("Git did not identify the ignored file.".into()))
+}
+
 impl Git {
     pub fn ignore(&self, root: &Path) -> Result<(), Error> {
         let ignore = root.join(".gitignore");
         if fs::symlink_metadata(&ignore).is_err() {
-            crate::files::replace(&ignore, IGNORE.as_bytes())
-                .map_err(|error| Error::Io(error.to_string()))?;
+            crate::files::replace(&ignore, IGNORE.as_bytes()).map_err(io_failure)?;
         }
         Ok(())
     }
@@ -74,45 +120,14 @@ impl Git {
             return Ok(None);
         }
         let mut command = self.command_in(root)?;
-        let check = || -> io::Result<_> {
-            let probe = IgnoreProbe::new(root)?;
-            let input = probe.0.join("paths");
-            let mut file = fs::File::create_new(&input)?;
-            for &path in &additions {
-                write!(file, "{NO_PATHSPEC_MAGIC}{path}\0")?;
-            }
-            drop(file);
-            command.stdin(fs::File::open(input)?);
-            if let Some(ignore) = writes.iter().find(|write| write.path == ".gitignore") {
-                let work = probe.0.join("work");
-                fs::create_dir(&work)?;
-                if let Some(bytes) = &ignore.bytes {
-                    fs::write(work.join(".gitignore"), bytes)?;
-                }
-                let mut dirs = HashSet::new();
-                for path in additions {
-                    for dir in Path::new(path).ancestors().skip(1) {
-                        if dir.as_os_str().is_empty() || !dirs.insert(dir) {
-                            continue;
-                        }
-                        let source = root.join(dir).join(".gitignore");
-                        let dest = work.join(dir);
-                        fs::create_dir_all(&dest)?;
-                        match fs::symlink_metadata(&source) {
-                            Ok(metadata) if metadata.is_file() => {
-                                fs::copy(&source, dest.join(".gitignore"))?;
-                            }
-                            Ok(_) => {}
-                            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                            Err(error) => return Err(error),
-                        }
-                    }
-                }
-                command.current_dir(&work).env("GIT_WORK_TREE", work);
-            }
-            Ok(probe)
-        };
-        let _probe = check().map_err(|error| Error::Io(error.to_string()))?;
+        let probe = IgnoreProbe::new(root).map_err(io_failure)?;
+        command.stdin(probe.paths_input(&additions).map_err(io_failure)?);
+        if let Some(ignore) = writes.iter().find(|write| write.path == ".gitignore") {
+            let work = probe
+                .work_tree(root, ignore.bytes.as_deref(), &additions)
+                .map_err(io_failure)?;
+            command.current_dir(&work).env("GIT_WORK_TREE", work);
+        }
         command.args([
             "-c",
             "core.ignorecase=false",
@@ -121,17 +136,9 @@ impl Git {
             "--stdin",
             "-z",
         ]);
-        let result = exec(command, LOCAL)?;
-        match result.status.code() {
-            Some(0) => paths(&result.stdout)
-                .next()
-                .and_then(|path| path.strip_prefix(NO_PATHSPEC_MAGIC.as_bytes()))
-                .and_then(|path| std::str::from_utf8(path).ok())
-                .map(|path| Some(path.to_owned()))
-                .ok_or_else(|| Error::Io("Git did not identify the ignored file.".into())),
-            Some(1) => Ok(None),
-            _ => Err(failed(&result)),
-        }
+        none_on_exit_one(output(command, LOCAL))?
+            .map(|ignored| first_ignored(&ignored))
+            .transpose()
     }
 }
 
@@ -240,5 +247,38 @@ mod tests {
             git.ignored_write(&root, &writes),
             Ok(Some(":Salt/project.json".into()))
         );
+    }
+
+    #[test]
+    fn checks_a_planned_gitignore_with_nested_rules_and_leaves_the_library_alone() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        fs::write(root.join("Salt Line/.gitignore"), "/drafts/Kept.tir\n").unwrap();
+        let writes = [
+            Write {
+                path: ".gitignore".into(),
+                was: Some(IGNORE.into()),
+                bytes: Some(format!("{IGNORE}# planned\n").into_bytes()),
+            },
+            Write {
+                path: "Salt Line/drafts/Kept.tir".into(),
+                was: None,
+                bytes: Some(b"{}\n".to_vec()),
+            },
+        ];
+        assert_eq!(
+            git.ignored_write(&root, &writes),
+            Ok(Some("Salt Line/drafts/Kept.tir".into()))
+        );
+        assert_eq!(fs::read_to_string(root.join(".gitignore")).unwrap(), IGNORE);
+        assert!(!root.join("Salt Line/drafts/Kept.tir").exists());
+        let probes: Vec<_> = fs::read_dir(root.join(".git"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .filter(|name| name.to_string_lossy().starts_with("tir-ignore-"))
+            .collect();
+        assert!(probes.is_empty(), "{probes:?}");
     }
 }

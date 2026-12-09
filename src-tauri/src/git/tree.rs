@@ -1,5 +1,5 @@
-use super::runner::{QUICK, output};
-use super::{Error, Git, git_dir, not_a_library_file, object_id, paths, tracking};
+use super::runner::{QUICK, none_on_exit_one, output};
+use super::{Error, Git, git_dir, io_failure, not_a_library_file, object_id, paths, tracking};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -144,6 +144,39 @@ pub struct Standing {
     pub backed_up: Option<f64>,
 }
 
+struct TreeRecord<'a> {
+    mode: &'a [u8],
+    kind: &'a [u8],
+    id: &'a [u8],
+    path: &'a [u8],
+}
+
+impl<'a> TreeRecord<'a> {
+    fn parse(record: &'a [u8]) -> Option<Self> {
+        let tab = record.iter().position(|&byte| byte == b'\t')?;
+        let mut fields = record[..tab].split(|&byte| byte == b' ');
+        match (fields.next(), fields.next(), fields.next(), fields.next()) {
+            (Some(mode), Some(kind), Some(id), None) => Some(TreeRecord {
+                mode,
+                kind,
+                id,
+                path: &record[tab + 1..],
+            }),
+            _ => None,
+        }
+    }
+
+    fn plain_blob(&self) -> Option<String> {
+        (self.mode == b"100644" && self.kind == b"blob")
+            .then(|| String::from_utf8_lossy(self.id).into_owned())
+    }
+}
+
+enum DraftChanges {
+    All,
+    Deleted,
+}
+
 impl Git {
     pub fn holds(&self, root: &Path, id: &str) -> Result<bool, Error> {
         if !object_id(id)
@@ -159,20 +192,13 @@ impl Git {
     pub(super) fn commit_id(&self, root: &Path, name: &str) -> Result<Option<String>, Error> {
         let commit = self.verified(root, &format!("{name}^{{commit}}"))?;
         if commit.is_none() && self.verified(root, name)?.is_some() {
-            return Err(Error::Failed {
-                code: None,
-                message: format!("bad object {name}"),
-            });
+            return Err(Error::Damaged(format!("bad object {name}")));
         }
         Ok(commit)
     }
 
     fn verified(&self, root: &Path, name: &str) -> Result<Option<String>, Error> {
-        match self.text(root, &["rev-parse", "-q", "--verify", name]) {
-            Ok(id) => Ok(Some(id)),
-            Err(Error::Failed { code: Some(1), .. }) => Ok(None),
-            Err(error) => Err(error),
-        }
+        none_on_exit_one(self.text(root, &["rev-parse", "-q", "--verify", name]))
     }
 
     pub fn coverage(&self, root: &Path, branch: &str, path: &str) -> Result<Coverage, Error> {
@@ -187,11 +213,8 @@ impl Git {
         if held.is_empty() {
             return Ok(Coverage::None);
         }
-        let same = match self.run(root, &["diff", "--quiet", &tip, "--", &path]) {
-            Ok(_) => true,
-            Err(Error::Failed { code: Some(1), .. }) => false,
-            Err(error) => return Err(error),
-        };
+        let same =
+            none_on_exit_one(self.run(root, &["diff", "--quiet", &tip, "--", &path]))?.is_some();
         let new = self.text(
             root,
             &["ls-files", "--others", "--exclude-standard", "--", &path],
@@ -223,14 +246,14 @@ impl Git {
         let file = Path::new(path);
         for directory in file.ancestors().skip(1).take(2) {
             if !fs::symlink_metadata(root.join(directory))
-                .map_err(|error| Error::Io(error.to_string()))?
+                .map_err(io_failure)?
                 .is_dir()
             {
                 return Err(not_a_library_file(path));
             }
         }
         if !fs::symlink_metadata(root.join(file))
-            .map_err(|error| Error::Io(error.to_string()))?
+            .map_err(io_failure)?
             .is_file()
         {
             return Err(not_a_library_file(path));
@@ -294,28 +317,12 @@ impl Git {
         if self.commit_id(root, &tracking)?.is_none() {
             return Ok(Vec::new());
         }
-        let changed = match self.commit_id(root, "HEAD")? {
-            Some(_) => self.run(
-                root,
-                &[
-                    "diff",
-                    "--name-only",
-                    "--no-renames",
-                    "--no-ext-diff",
-                    "-z",
-                    &format!("HEAD...{tracking}"),
-                    "--",
-                ],
-            )?,
-            None => self.run(root, &["ls-tree", "-r", "--name-only", "-z", &tracking])?,
-        };
-        let mut drafts: Vec<String> = paths(&changed)
-            .filter_map(|path| std::str::from_utf8(path).ok())
-            .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
-            .map(str::to_owned)
-            .collect();
-        drafts.sort();
-        Ok(drafts)
+        match self.commit_id(root, "HEAD")? {
+            Some(_) => self.drafts_changed_since_parting(root, &tracking, DraftChanges::All),
+            None => self
+                .run(root, &["ls-tree", "-r", "--name-only", "-z", &tracking])
+                .map(|listed| drafts_among(&listed)),
+        }
     }
 
     pub fn gone(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
@@ -323,26 +330,22 @@ impl Git {
         if self.commit_id(root, &tracking)?.is_none() || self.commit_id(root, "HEAD")?.is_none() {
             return Ok(Vec::new());
         }
-        let deleted = self.run(
-            root,
-            &[
-                "diff",
-                "--name-only",
-                "--no-renames",
-                "--no-ext-diff",
-                "--diff-filter=D",
-                "-z",
-                &format!("HEAD...{tracking}"),
-                "--",
-            ],
-        )?;
-        let mut drafts: Vec<String> = paths(&deleted)
-            .filter_map(|path| std::str::from_utf8(path).ok())
-            .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
-            .map(str::to_owned)
-            .collect();
-        drafts.sort();
-        Ok(drafts)
+        self.drafts_changed_since_parting(root, &tracking, DraftChanges::Deleted)
+    }
+
+    fn drafts_changed_since_parting(
+        &self,
+        root: &Path,
+        tracking: &str,
+        which: DraftChanges,
+    ) -> Result<Vec<String>, Error> {
+        let parting = format!("HEAD...{tracking}");
+        let mut args = vec!["diff", "--name-only", "--no-renames", "--no-ext-diff"];
+        if let DraftChanges::Deleted = which {
+            args.push("--diff-filter=D");
+        }
+        args.extend(["-z", &parting, "--"]);
+        self.run(root, &args).map(|listed| drafts_among(&listed))
     }
 
     pub fn heard(&self, root: &Path, branch: &str) -> Result<Option<String>, Error> {
@@ -354,11 +357,7 @@ impl Git {
     }
 
     pub fn merge_base(&self, root: &Path, a: &str, b: &str) -> Result<Option<String>, Error> {
-        match self.text(root, &["merge-base", "--", a, b]) {
-            Ok(id) => Ok(Some(id)),
-            Err(Error::Failed { code: Some(1), .. }) => Ok(None),
-            Err(error) => Err(error),
-        }
+        none_on_exit_one(self.text(root, &["merge-base", "--", a, b]))
     }
 
     fn count(&self, root: &Path, range: &str) -> Result<u32, Error> {
@@ -409,79 +408,76 @@ impl Git {
             .map(|seconds| seconds * 1000.0))
     }
 
-    pub fn changes(&self, root: &Path, from: Option<&str>, to: &str) -> Result<Vec<Change>, Error> {
-        let listed = match from {
-            Some(from) => self.run(
-                root,
-                &[
-                    "diff-tree",
-                    "-r",
-                    "-z",
-                    "--raw",
-                    "--no-renames",
-                    "--no-abbrev",
-                    from,
-                    to,
-                    "--",
-                ],
-            )?,
-            None => self.run(root, &["ls-tree", "-r", "-z", "--full-tree", to])?,
-        };
-        let incomplete = || Error::Io("Git returned an incomplete list of changes.".into());
+    pub fn changes_since(
+        &self,
+        root: &Path,
+        base: Option<&str>,
+        to: &str,
+    ) -> Result<Vec<Change>, Error> {
+        match base {
+            Some(base) => self.diff_changes(root, base, to),
+            None => self.tree_changes(root, to),
+        }
+    }
+
+    pub fn diff_changes(&self, root: &Path, from: &str, to: &str) -> Result<Vec<Change>, Error> {
+        let listed = self.run(
+            root,
+            &[
+                "diff-tree",
+                "-r",
+                "-z",
+                "--raw",
+                "--no-renames",
+                "--no-abbrev",
+                from,
+                to,
+                "--",
+            ],
+        )?;
         let mut records = paths(&listed);
         let mut changes = Vec::new();
-        while let Some(record) = records.next() {
-            let (fields, path) = match from {
-                Some(_) => (record, records.next().ok_or_else(incomplete)?),
-                None => {
-                    let tab = record
-                        .iter()
-                        .position(|&byte| byte == b'\t')
-                        .ok_or_else(incomplete)?;
-                    (&record[..tab], &record[tab + 1..])
-                }
-            };
-            let path = std::str::from_utf8(path)
-                .map_err(|_| not_a_library_file(&String::from_utf8_lossy(path)))?;
-            let fields: Vec<&[u8]> = fields
+        while let Some(header) = records.next() {
+            let path = changed_path(records.next().ok_or_else(incomplete_changes)?)?;
+            let fields: Vec<&[u8]> = header
                 .strip_prefix(b":")
-                .unwrap_or(fields)
+                .unwrap_or(header)
                 .split(|&byte| byte == b' ')
                 .collect();
-            let (before, after) = match (from, fields.as_slice()) {
-                (Some(_), [old_mode, new_mode, old_id, new_id, _status]) => (
-                    held_blob(old_mode, old_id),
-                    incoming_file_blob(path, new_mode, new_id)?,
-                ),
-                (None, [mode, _kind, id]) => (None, incoming_file_blob(path, mode, id)?),
-                _ => return Err(incomplete()),
+            let [old_mode, new_mode, old_id, new_id, _status] = fields.as_slice() else {
+                return Err(incomplete_changes());
             };
             changes.push(Change {
                 path: path.to_owned(),
-                before,
-                after,
+                before: held_blob(old_mode, old_id),
+                after: incoming_file_blob(path, new_mode, new_id)?,
             });
         }
         Ok(changes)
     }
 
+    pub fn tree_changes(&self, root: &Path, to: &str) -> Result<Vec<Change>, Error> {
+        let listed = self.run(root, &["ls-tree", "-r", "-z", "--full-tree", to])?;
+        paths(&listed)
+            .map(|record| {
+                let record = TreeRecord::parse(record).ok_or_else(incomplete_changes)?;
+                let path = changed_path(record.path)?;
+                Ok(Change {
+                    path: path.to_owned(),
+                    before: None,
+                    after: incoming_file_blob(path, record.mode, record.id)?,
+                })
+            })
+            .collect()
+    }
+
     pub fn entry(&self, root: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
         let literal = format!(":(literal){path}");
         let listed = self.run(root, &["ls-tree", "-z", commit, "--", &literal])?;
-        for record in paths(&listed) {
-            let Some(tab) = record.iter().position(|&byte| byte == b'\t') else {
-                continue;
-            };
-            if &record[tab + 1..] != path.as_bytes() {
-                continue;
-            }
-            let fields: Vec<&[u8]> = record[..tab].split(|&byte| byte == b' ').collect();
-            return Ok(match fields.as_slice() {
-                [b"100644", b"blob", id] => Some(String::from_utf8_lossy(id).into_owned()),
-                _ => None,
-            });
-        }
-        Ok(None)
+        Ok(paths(&listed)
+            .filter_map(TreeRecord::parse)
+            .find(|record| record.path == path.as_bytes())
+            .and_then(|record| record.plain_blob()))
     }
 
     pub fn names(
@@ -503,11 +499,8 @@ impl Git {
     }
 
     pub fn is_ancestor(&self, root: &Path, a: &str, b: &str) -> Result<bool, Error> {
-        match self.run(root, &["merge-base", "--is-ancestor", a, b]) {
-            Ok(_) => Ok(true),
-            Err(Error::Failed { code: Some(1), .. }) => Ok(false),
-            Err(error) => Err(error),
-        }
+        none_on_exit_one(self.run(root, &["merge-base", "--is-ancestor", a, b]))
+            .map(|ancestor| ancestor.is_some())
     }
 
     pub fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
@@ -537,21 +530,16 @@ impl Git {
         let tree = self.run(root, &["ls-tree", "-r", "-z", "--full-tree", &tip])?;
         let mut files = HashSet::new();
         let mut records = Vec::new();
-        for entry in paths(&tree) {
-            let Some(tab) = entry.iter().position(|&byte| byte == b'\t') else {
-                return Err(Error::Io("Git returned an incomplete file list.".into()));
-            };
-            let (Ok(info), Ok(path)) = (
-                std::str::from_utf8(&entry[..tab]),
-                std::str::from_utf8(&entry[tab + 1..]),
+        for record in paths(&tree) {
+            let record = TreeRecord::parse(record)
+                .ok_or_else(|| Error::Io("Git returned an incomplete file list.".into()))?;
+            let (Ok(path), Ok(object)) = (
+                std::str::from_utf8(record.path),
+                std::str::from_utf8(record.id),
             ) else {
                 continue;
             };
-            let mut fields = info.split(' ');
-            let (Some(mode), Some(object)) = (fields.next(), fields.nth(1)) else {
-                return Err(Error::Io("Git returned an incomplete file list.".into()));
-            };
-            if !matches!(mode, "100644" | "100755") {
+            if !matches!(record.mode, b"100644" | b"100755") {
                 continue;
             }
             match path.strip_suffix("/project.json") {
@@ -622,6 +610,24 @@ fn draft_commit_dates(log: &[u8]) -> Option<HashMap<String, Option<f64>>> {
     Some(commits)
 }
 
+fn drafts_among(listed: &[u8]) -> Vec<String> {
+    let mut drafts: Vec<String> = paths(listed)
+        .filter_map(|path| std::str::from_utf8(path).ok())
+        .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
+        .map(str::to_owned)
+        .collect();
+    drafts.sort();
+    drafts
+}
+
+fn incomplete_changes() -> Error {
+    Error::Io("Git returned an incomplete list of changes.".into())
+}
+
+fn changed_path(path: &[u8]) -> Result<&str, Error> {
+    std::str::from_utf8(path).map_err(|_| not_a_library_file(&String::from_utf8_lossy(path)))
+}
+
 fn held_blob(mode: &[u8], id: &[u8]) -> Option<String> {
     if mode.iter().all(|&byte| byte == b'0') {
         None
@@ -647,12 +653,14 @@ fn is_write_leftover(path: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::BRANCH;
     use crate::git::fixtures::{connected, edit, library, within_a_minute_of_now};
     use crate::git::transfer::{NETWORK, Pushed};
+    use crate::git::{BRANCH, REMOTE};
     use crate::test_support::{
-        TempDir, draft_fixture, elsewhere, elsewhere_with, github, sandboxed, wrapped,
+        TempDir, draft_fixture, elsewhere, elsewhere_with, github, library_in, sandboxed, wrapped,
     };
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
     use std::path::PathBuf;
 
     #[test]
@@ -906,8 +914,14 @@ mod tests {
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
         fs::remove_file(root.join(".git/objects").join(&head[..2]).join(&head[2..])).unwrap();
-        assert!(git.head(&root).is_err());
-        assert!(git.heard(&root, BRANCH).is_err());
+        assert_eq!(
+            git.head(&root),
+            Err(Error::Damaged("bad object HEAD".into()))
+        );
+        assert_eq!(
+            git.heard(&root, BRANCH),
+            Err(Error::Damaged(format!("bad object {}", tracking(BRANCH))))
+        );
         assert!(git.standing(&root, BRANCH).is_err());
         assert!(git.push(&root, BRANCH, NETWORK).is_err());
         assert!(git.coverage(&root, BRANCH, "Salt Line/").is_err());
@@ -1103,5 +1117,93 @@ mod tests {
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
             [LATER_THAN_ANY_COMMIT]
         );
+    }
+
+    #[test]
+    fn reads_a_path_containing_a_tab_whole() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        let before = git.head(&root).unwrap().unwrap();
+        let project = "Tab\tLine/project.json";
+        fs::create_dir_all(root.join("Tab\tLine/drafts")).unwrap();
+        fs::write(
+            root.join(project),
+            "{\"format\": \"tir-project\", \"drafts\": [{\"file\": \"Gone.tir\"}]}",
+        )
+        .unwrap();
+        git.commit(&root).unwrap();
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let after = git.head(&root).unwrap().unwrap();
+        let blob = git.entry(&root, &after, project).unwrap();
+        assert!(blob.is_some());
+        let added = Change {
+            path: project.into(),
+            before: None,
+            after: blob,
+        };
+        assert_eq!(
+            git.diff_changes(&root, &before, &after),
+            Ok(vec![added.clone()])
+        );
+        assert!(git.tree_changes(&root, &after).unwrap().contains(&added));
+        assert_eq!(
+            git.missing_drafts(&root, BRANCH),
+            Ok(vec![MissingDraft {
+                project: "Tab\tLine".into(),
+                draft: "Gone.tir".into(),
+                path: "Tab\tLine/drafts/Gone.tir".into(),
+            }])
+        );
+    }
+
+    #[test]
+    fn refuses_a_change_to_a_path_that_is_not_utf8_and_names_no_draft_missing_from_it() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        let before = git.head(&root).unwrap().unwrap();
+        let folder = root.join(OsStr::from_bytes(b"Caf\xe9"));
+        fs::create_dir(&folder).unwrap();
+        fs::write(
+            folder.join("project.json"),
+            "{\"format\": \"tir-project\", \"drafts\": [{\"file\": \"Gone.tir\"}]}",
+        )
+        .unwrap();
+        elsewhere(&dir, &root, &["add", "--all"]);
+        elsewhere(&dir, &root, &["commit", "-qm", "Not UTF-8"]);
+        elsewhere(&dir, &root, &["push", "-q", "origin", BRANCH]);
+        git.fetch(&root, BRANCH, NETWORK).unwrap();
+        let after = git.head(&root).unwrap().unwrap();
+        let refused = Err(not_a_library_file("Caf\u{FFFD}/project.json"));
+        assert_eq!(git.diff_changes(&root, &before, &after), refused);
+        assert_eq!(git.tree_changes(&root, &after), refused);
+        assert_eq!(git.missing_drafts(&root, BRANCH), Ok(vec![]));
+    }
+
+    #[test]
+    fn with_no_commit_of_its_own_everything_github_holds_is_incoming() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        fs::write(root.join("Salt Line/drafts/Another.tir"), "{}\n").unwrap();
+        git.commit(&root).unwrap();
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let fresh = library_in(&dir.0.join("fresh"));
+        git.init(&fresh).unwrap();
+        git.run(&fresh, &["remote", "add", REMOTE, bare.to_str().unwrap()])
+            .unwrap();
+        git.fetch(&fresh, BRANCH, NETWORK).unwrap();
+        assert_eq!(
+            git.incoming(&fresh, BRANCH),
+            Ok(vec![
+                "Salt Line/drafts/Another.tir".into(),
+                "Salt Line/drafts/First Draft.tir".into(),
+            ])
+        );
+        assert_eq!(git.gone(&fresh, BRANCH), Ok(vec![]));
     }
 }

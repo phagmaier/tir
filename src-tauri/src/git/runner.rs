@@ -1,4 +1,4 @@
-use super::{Error, Git, INHERITED_OVERRIDES, git_dir};
+use super::{Error, Git, INHERITED_OVERRIDES, git_dir, io_failure};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
@@ -127,6 +127,14 @@ pub(super) fn output(command: Command, limit: Duration) -> Result<Vec<u8>, Error
     }
 }
 
+pub(super) fn none_on_exit_one<T>(result: Result<T, Error>) -> Result<Option<T>, Error> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(Error::Failed { code: Some(1), .. }) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 pub(super) fn exec(mut command: Command, limit: Duration) -> Result<Ran, Error> {
     let deadline = Instant::now() + limit;
     let mut child = command
@@ -134,7 +142,7 @@ pub(super) fn exec(mut command: Command, limit: Duration) -> Result<Ran, Error> 
         .spawn()
         .map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => Error::Missing,
-            _ => Error::Io(error.to_string()),
+            _ => io_failure(error),
         })?;
     let stdout = read_in_thread(child.stdout.take());
     let stderr = read_in_thread(child.stderr.take());
@@ -178,16 +186,13 @@ fn read_before(pipe: Receiver<io::Result<Vec<u8>>>, deadline: Instant) -> Result
                 Error::Io("Git's output could not be read.".into())
             }
         })?
-        .map_err(|error| Error::Io(error.to_string()))
+        .map_err(io_failure)
 }
 
 fn wait(child: &mut Child, deadline: Instant) -> Result<std::process::ExitStatus, Error> {
     let mut pause = Duration::from_millis(1);
     loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|error| Error::Io(error.to_string()))?
-        {
+        if let Some(status) = child.try_wait().map_err(io_failure)? {
             return Ok(status);
         }
         let now = Instant::now();

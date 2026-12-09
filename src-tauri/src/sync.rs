@@ -92,7 +92,7 @@ fn snapshot(entries: &[Change]) -> BTreeMap<&str, Contents<'_>> {
 /// Checks the complete snapshot, including unchanged files, and every
 /// draft named by each project. Git failures aren't content refusals.
 pub fn validate_tree(git: &Git, root: &Path, tip: &str) -> Result<Option<String>, git::Error> {
-    let entries = match git.changes(root, None, tip) {
+    let entries = match git.tree_changes(root, tip) {
         Ok(entries) => entries,
         Err(git::Error::Refused(reason)) => return Ok(Some(reason)),
         Err(error) => return Err(error),
@@ -360,7 +360,7 @@ fn forward(
     if git.changed(root)? {
         return Ok(BroughtIn::Diverged);
     }
-    let changes = match git.changes(root, head.as_deref(), &theirs) {
+    let changes = match git.changes_since(root, head.as_deref(), &theirs) {
         Ok(changes) => changes,
         Err(git::Error::Refused(reason)) => return Ok(BroughtIn::Refused { reason }),
         Err(error) => return Err(error.into()),
@@ -468,7 +468,7 @@ fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Box
     {
         return Err(malformed().into());
     }
-    let changes = git.changes(root, plan.from.as_deref(), &plan.to)?;
+    let changes = git.changes_since(root, plan.from.as_deref(), &plan.to)?;
     if let Some(reason) = forward_refusal(git, root, &changes, &plan.to)? {
         return Err(io::Error::other(reason).into());
     }
@@ -702,7 +702,7 @@ fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Box<
     if base == ours {
         return Ok(Described::Behind);
     }
-    let mine = match git.changes(root, Some(&base), &ours) {
+    let mine = match git.diff_changes(root, &base, &ours) {
         Ok(changes) => changes,
         Err(git::Error::Refused(reason)) => return Ok(Described::Refused { reason }),
         Err(error) => return Err(error.into()),
@@ -719,7 +719,7 @@ fn describe_here(git: &Git, root: &Path, branch: &str) -> Result<Described, Box<
             ),
         });
     }
-    let theirs_changes = match git.changes(root, Some(&base), &theirs) {
+    let theirs_changes = match git.diff_changes(root, &base, &theirs) {
         Ok(changes) => changes,
         Err(git::Error::Refused(reason)) => return Ok(Described::Refused { reason }),
         Err(error) => return Err(error.into()),
@@ -926,7 +926,7 @@ fn combine_here(
     if stopped.is_none() && git.changed(root)? {
         return Ok(Combination::Stale);
     }
-    let incoming = match git.changes(root, Some(&base), &plan.theirs) {
+    let incoming = match git.diff_changes(root, &base, &plan.theirs) {
         Ok(changes) => changes,
         Err(git::Error::Refused(reason)) => return Ok(Combination::Refused { reason }),
         Err(error) => return Err(error.into()),
@@ -998,7 +998,7 @@ fn combine_here(
             bytes,
         });
     }
-    let entries = git.changes(root, None, &plan.ours)?;
+    let entries = git.tree_changes(root, &plan.ours)?;
     let mut selected = snapshot(&entries);
     for write in &writes {
         if let Some(bytes) = &write.bytes {
@@ -1038,12 +1038,14 @@ fn combine_here(
     // only if the shared preflight accepts each original or written path.
     let application = stopped.application.get_or_insert_with(Default::default);
     apply_application(root, &writes, application, after)?;
-    let (commit, changes) = git.commit_both(root, &plan.ours, &plan.theirs, &writes)?;
-    stopped.commit = Some(commit.clone());
+    let combined = git.commit_both(root, &plan.ours, &plan.theirs, &writes)?;
+    stopped.commit = Some(combined.commit.clone());
     files::replace(&journal(root), &serde_json::to_vec(&stopped)?)?;
-    git.publish_combination(root, branch, &plan.ours, &commit)?;
+    git.publish_combination(root, branch, &plan.ours, &combined.commit)?;
     let _ = fs::remove_file(journal(root));
-    Ok(Combination::Combined { changes })
+    Ok(Combination::Combined {
+        changes: combined.changes,
+    })
 }
 
 fn refused_path(path: &str) -> Combination {

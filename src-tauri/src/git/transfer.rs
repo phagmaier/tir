@@ -15,6 +15,11 @@ pub enum Pushed {
     Behind,
 }
 
+pub struct DefaultBranch {
+    pub name: String,
+    pub tip: String,
+}
+
 impl Git {
     fn network(&self, root: &Path) -> Result<Command, Error> {
         self.network_with(self.command_in(root)?, self.command(root))
@@ -45,12 +50,12 @@ impl Git {
         Ok(command)
     }
 
-    pub fn ls_remote(
+    pub fn branch_tips(
         &self,
         root: &Path,
         url: &str,
         limit: Duration,
-    ) -> Result<Vec<(String, String)>, Error> {
+    ) -> Result<Vec<String>, Error> {
         let probe = || {
             let mut command = self.command(root);
             command
@@ -70,7 +75,7 @@ impl Git {
             .lines()
             .filter_map(|line| line.split_once('\t'))
             .filter(|(_, name)| name.starts_with("refs/heads/"))
-            .map(|(id, name)| (name.to_owned(), id.to_owned()))
+            .map(|(tip, _)| tip.to_owned())
             .collect())
     }
 
@@ -79,7 +84,7 @@ impl Git {
         self.connect(root, url)
     }
 
-    pub fn download_backup(&self, root: &Path) -> Result<(String, String), Error> {
+    pub fn download_backup(&self, root: &Path) -> Result<DefaultBranch, Error> {
         let deadline = Instant::now() + NETWORK;
         let mut command = self.network(root)?;
         command.args(["ls-remote", "--symref", REMOTE, "HEAD"]);
@@ -103,15 +108,22 @@ impl Git {
         let tip = self.heard(root, branch)?.ok_or_else(|| {
             Error::Refused("GitHub’s default backup branch no longer exists.".into())
         })?;
-        Ok((branch.to_owned(), tip))
+        Ok(DefaultBranch {
+            name: branch.to_owned(),
+            tip,
+        })
     }
 
-    pub fn checkout_backup(&self, root: &Path, branch: &str, tip: &str) -> Result<(), Error> {
+    pub fn checkout_backup(&self, root: &Path, branch: &DefaultBranch) -> Result<(), Error> {
         self.run(
             root,
-            &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+            &[
+                "symbolic-ref",
+                "HEAD",
+                &format!("refs/heads/{}", branch.name),
+            ],
         )?;
-        self.run(root, &["reset", "--hard", tip]).map(drop)
+        self.run(root, &["reset", "--hard", &branch.tip]).map(drop)
     }
 
     pub fn fetch(&self, root: &Path, branch: &str, limit: Duration) -> Result<(), Error> {

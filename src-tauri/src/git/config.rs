@@ -1,5 +1,5 @@
-use super::runner::{LOCAL, QUICK, output};
-use super::{Error, Git, REMOTE, paths};
+use super::runner::{LOCAL, QUICK, none_on_exit_one, output};
+use super::{Error, Git, REMOTE, io_failure, paths};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
@@ -12,7 +12,7 @@ impl Git {
         match fs::symlink_metadata(&file) {
             Ok(metadata) if metadata.is_file() => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(Error::Io(error.to_string())),
+            Err(error) => return Err(io_failure(error)),
             Ok(_) => {
                 return Err(Error::Refused(
                     "The library's .git/config must be a regular file.".into(),
@@ -90,13 +90,25 @@ impl Git {
         Ok(())
     }
 
-    fn destination(&self, root: &Path, args: &[&str]) -> Result<String, Error> {
+    pub(super) fn command_with_settings(
+        &self,
+        root: &Path,
+        defaults: &[(&str, &str)],
+        use_key: impl Fn(&[u8], &str) -> bool,
+    ) -> Result<Command, Error> {
         let mut command = self.command_in(root)?;
-        if self.sandbox.is_some() {
-            self.apply_settings(self.command(root), &mut command, &[], |scope, key| {
+        self.apply_settings(self.command(root), &mut command, defaults, use_key)?;
+        Ok(command)
+    }
+
+    fn destination(&self, root: &Path, args: &[&str]) -> Result<String, Error> {
+        let mut command = if self.sandbox.is_some() {
+            self.command_with_settings(root, &[], |scope, key| {
                 scope == b"global" && sandbox_rewrite(key)
-            })?;
-        }
+            })?
+        } else {
+            self.command_in(root)?
+        };
         command.args(args);
         output(command, LOCAL).map(|bytes| {
             let text = String::from_utf8_lossy(&bytes);
@@ -105,11 +117,7 @@ impl Git {
     }
 
     fn config(&self, root: &Path, key: &str) -> Result<Option<String>, Error> {
-        match self.text(root, &["config", "--get", key]) {
-            Ok(value) => Ok(Some(value)),
-            Err(Error::Failed { code: Some(1), .. }) => Ok(None),
-            Err(error) => Err(error),
-        }
+        none_on_exit_one(self.text(root, &["config", "--get", key]))
     }
 
     pub fn remote(&self, root: &Path) -> Result<Option<String>, Error> {

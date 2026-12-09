@@ -112,7 +112,7 @@ impl Anonymous {
                     Err(error) => Seen::Unknown(error),
                 }
             }
-            Anonymous::Sandboxed(git) => match git.ls_remote(root, &address.https(), limit) {
+            Anonymous::Sandboxed(git) => match git.branch_tips(root, &address.https(), limit) {
                 Ok(_) => Seen::Public,
                 Err(Error::Failed { .. }) => Seen::Nothing,
                 Err(error) => Seen::Unknown(error.to_string()),

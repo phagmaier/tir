@@ -7,6 +7,7 @@ mod runner;
 pub(crate) mod transfer;
 pub(crate) mod tree;
 
+use runner::none_on_exit_one;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -59,6 +60,7 @@ pub enum Error {
     Refused(String),
     TimedOut,
     Failed { code: Option<i32>, message: String },
+    Damaged(String),
 }
 
 impl fmt::Display for Error {
@@ -70,6 +72,7 @@ impl fmt::Display for Error {
             Error::TimedOut => write!(f, "Git took too long to answer, so Tir stopped it."),
             Error::Failed { message, .. } if message.is_empty() => write!(f, "Git failed."),
             Error::Failed { message, .. } => write!(f, "{message}"),
+            Error::Damaged(message) => write!(f, "{message}"),
         }
     }
 }
@@ -81,8 +84,17 @@ pub enum Repository {
     None,
     Branch(String),
     Detached,
-    Busy(&'static str),
+    Busy(Operation),
     Conflicted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Operation {
+    Merge,
+    SquashMerge,
+    Rebase,
+    CherryPick,
+    Revert,
 }
 
 impl Git {
@@ -121,18 +133,18 @@ impl Git {
         if !git_dir(root)? {
             return Ok(Repository::None);
         }
-        let branch = match self.text(root, &["symbolic-ref", "-q", "--short", "HEAD"]) {
-            Ok(branch) => branch,
-            Err(Error::Failed { code: Some(1), .. }) => return Ok(Repository::Detached),
-            Err(error) => return Err(error),
+        let Some(branch) =
+            none_on_exit_one(self.text(root, &["symbolic-ref", "-q", "--short", "HEAD"]))?
+        else {
+            return Ok(Repository::Detached);
         };
-        const UNDER_WAY: [(&str, &str); 6] = [
-            ("MERGE_HEAD", "merge"),
-            ("SQUASH_MSG", "squash merge"),
-            ("rebase-merge", "rebase"),
-            ("rebase-apply", "rebase"),
-            ("CHERRY_PICK_HEAD", "cherry-pick"),
-            ("REVERT_HEAD", "revert"),
+        const UNDER_WAY: [(&str, Operation); 6] = [
+            ("MERGE_HEAD", Operation::Merge),
+            ("SQUASH_MSG", Operation::SquashMerge),
+            ("rebase-merge", Operation::Rebase),
+            ("rebase-apply", Operation::Rebase),
+            ("CHERRY_PICK_HEAD", Operation::CherryPick),
+            ("REVERT_HEAD", Operation::Revert),
         ];
         let mut args = vec!["rev-parse"];
         for (path, _) in UNDER_WAY {
@@ -168,6 +180,10 @@ pub(crate) fn object_id(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
+fn io_failure(error: io::Error) -> Error {
+    Error::Io(error.to_string())
+}
+
 fn git_dir(root: &Path) -> Result<bool, Error> {
     let dir = root.join(".git");
     match fs::symlink_metadata(&dir) {
@@ -178,11 +194,11 @@ fn git_dir(root: &Path) -> Result<bool, Error> {
             ));
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(Error::Io(error.to_string())),
+        Err(error) => return Err(io_failure(error)),
     }
     match fs::symlink_metadata(dir.join("commondir")) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
-        Err(error) => Err(Error::Io(error.to_string())),
+        Err(error) => Err(io_failure(error)),
         Ok(_) => Err(Error::Refused(
             "The library's .git must not share another repository's storage.".into(),
         )),
@@ -278,13 +294,22 @@ mod tests {
         git.run(&root, &["checkout", "-q", BRANCH]).unwrap();
         let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
         fs::write(root.join(".git/MERGE_HEAD"), format!("{head}\n")).unwrap();
-        assert_eq!(git.repository(&root), Ok(Repository::Busy("merge")));
+        assert_eq!(
+            git.repository(&root),
+            Ok(Repository::Busy(Operation::Merge))
+        );
         fs::remove_file(root.join(".git/MERGE_HEAD")).unwrap();
         fs::create_dir(root.join(".git/rebase-merge")).unwrap();
-        assert_eq!(git.repository(&root), Ok(Repository::Busy("rebase")));
+        assert_eq!(
+            git.repository(&root),
+            Ok(Repository::Busy(Operation::Rebase))
+        );
         fs::remove_dir(root.join(".git/rebase-merge")).unwrap();
         fs::write(root.join(".git/SQUASH_MSG"), "Squashed\n").unwrap();
-        assert_eq!(git.repository(&root), Ok(Repository::Busy("squash merge")));
+        assert_eq!(
+            git.repository(&root),
+            Ok(Repository::Busy(Operation::SquashMerge))
+        );
         fs::remove_file(root.join(".git/SQUASH_MSG")).unwrap();
     }
 

@@ -17,7 +17,7 @@
 use crate::backup_open::{Destination, Staged};
 use crate::git::transfer::Pushed;
 use crate::git::tree::{Coverage, MissingDraft};
-use crate::git::{self, Git, Repository};
+use crate::git::{self, Git, Operation, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::sync::{self, BroughtIn};
 use crate::{instance, library, settings};
@@ -596,8 +596,8 @@ impl Backup {
             Err(problem) => return Checked::Problem { reason: problem },
         };
         let url = address.url();
-        let branches = match self.git.ls_remote(&root, &url, git::transfer::NETWORK) {
-            Ok(branches) => branches,
+        let tips = match self.git.branch_tips(&root, &url, git::transfer::NETWORK) {
+            Ok(tips) => tips,
             Err(error) if git::transfer::unreachable(&error) => {
                 return Checked::Offline {
                     reason: sentence(&error),
@@ -619,10 +619,10 @@ impl Backup {
             Seen::Unknown(reason) => return Checked::Unknown { reason },
             Seen::Nothing => {}
         }
-        if !branches.is_empty() {
+        if !tips.is_empty() {
             let _library = lock(&self.busy);
-            for (_, id) in &branches {
-                match self.git.holds(&root, id) {
+            for tip in &tips {
+                match self.git.holds(&root, tip) {
                     Ok(true) => {}
                     Ok(false) => return Checked::Holds,
                     Err(error) => {
@@ -672,16 +672,18 @@ impl Backup {
         let could_not_open = |error| failure("Tir could not open the backup.", &error);
         git.prepare_backup(&root, &url).map_err(could_not_open)?;
         stage.checkpoint(None, None);
-        let (branch, tip) = git.download_backup(&root).map_err(could_not_open)?;
-        stage.checkpoint(Some(&branch), None);
-        if let Some(reason) = sync::validate_tree(&git, &root, &tip).map_err(could_not_open)? {
+        let default = git.download_backup(&root).map_err(could_not_open)?;
+        stage.checkpoint(Some(&default.name), None);
+        if let Some(reason) =
+            sync::validate_tree(&git, &root, &default.tip).map_err(could_not_open)?
+        {
             return Err(reason);
         }
-        let tracked = git.run(&root, &["ls-tree", "-r", "--name-only", "-z", &tip]);
-        git.checkout_backup(&root, &branch, &tip)
+        let tracked = git.run(&root, &["ls-tree", "-r", "--name-only", "-z", &default.tip]);
+        git.checkout_backup(&root, &default)
             .map_err(could_not_open)?;
         if let Ok(tracked) = tracked {
-            stage.checkpoint(Some(&branch), Some(&tracked));
+            stage.checkpoint(Some(&default.name), Some(&tracked));
         }
         owned(&root)?;
         crate::backup_open::check_project_folders(&root)?;
@@ -1374,7 +1376,7 @@ fn refusal(git: &Git, root: &Path, branch: &str) -> Option<String> {
         }
         None => None,
     };
-    match git.changes(root, base.as_deref(), &theirs) {
+    match git.changes_since(root, base.as_deref(), &theirs) {
         Ok(changes) => sync::refusal(&changes)
             .or_else(|| sync::validate_tree(git, root, &theirs).ok().flatten()),
         Err(git::Error::Refused(reason)) => Some(reason),
@@ -1439,8 +1441,9 @@ fn usable(git: &Git, root: &Path) -> Result<Repository, String> {
                 .into(),
         ),
         Ok(Repository::Busy(operation)) => Err(format!(
-            "A git {operation} is under way in the library, so Tir records nothing until it \
-             is finished in a terminal."
+            "A git {} is under way in the library, so Tir records nothing until it \
+             is finished in a terminal.",
+            operation_name(operation)
         )),
         Ok(Repository::Conflicted) => Err(
             "The library's git repository holds unresolved conflicts, so Tir records nothing \
@@ -1449,6 +1452,16 @@ fn usable(git: &Git, root: &Path) -> Result<Repository, String> {
         ),
         Ok(repository) => Ok(repository),
         Err(error) => Err(unreadable(&error)),
+    }
+}
+
+fn operation_name(operation: Operation) -> &'static str {
+    match operation {
+        Operation::Merge => "merge",
+        Operation::SquashMerge => "squash merge",
+        Operation::Rebase => "rebase",
+        Operation::CherryPick => "cherry-pick",
+        Operation::Revert => "revert",
     }
 }
 
@@ -2506,6 +2519,24 @@ mod tests {
         git.init(&root).unwrap();
         git.commit(&root).unwrap();
         (git, root)
+    }
+
+    #[test]
+    fn names_the_git_operation_under_way() {
+        let dir = TempDir::new();
+        let (git, root) = recorded(&dir);
+        for (marker, sentence) in [
+            ("SQUASH_MSG", "A git squash merge is under way"),
+            ("rebase-apply", "A git rebase is under way"),
+            ("CHERRY_PICK_HEAD", "A git cherry-pick is under way"),
+            ("REVERT_HEAD", "A git revert is under way"),
+        ] {
+            let marker = root.join(".git").join(marker);
+            fs::write(&marker, "").unwrap();
+            let problem = usable(&git, &root).unwrap_err();
+            assert!(problem.starts_with(sentence), "{problem}");
+            fs::remove_file(&marker).unwrap();
+        }
     }
 
     /// `recorded`, with an empty bare repository standing for GitHub.
@@ -4653,7 +4684,7 @@ mod tests {
         let ignore = advance_inbound(&dir, &root, &bare);
         assert_eq!(backup.now().unwrap().state, State::Behind);
         let target = git.heard(&root, BRANCH).unwrap().unwrap();
-        let changes = git.changes(&root, Some(&before), &target).unwrap();
+        let changes = git.diff_changes(&root, &before, &target).unwrap();
         let stopped = {
             let _library = lock(&backup.busy);
             sync::fast_forward_with(&git, &root, BRANCH, None, false, |done| {
@@ -4694,7 +4725,7 @@ mod tests {
         assert_eq!(backup.now().unwrap().state, State::Behind);
         let before = head(&git, &root);
         let target = git.heard(&root, BRANCH).unwrap().unwrap();
-        let changes = git.changes(&root, Some(&before), &target).unwrap();
+        let changes = git.diff_changes(&root, &before, &target).unwrap();
         let index_lock = root.join(".git/index.lock");
         let stopped = {
             let _library = lock(&backup.busy);

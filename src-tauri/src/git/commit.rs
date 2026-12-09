@@ -1,11 +1,25 @@
 use super::ignore::EXCLUDE_HIDDEN;
-use super::runner::{LOCAL, output};
+use super::runner::{LOCAL, none_on_exit_one, output};
 use super::tree::Change;
-use super::{Error, Git, library_path, not_a_library_file, paths};
+use super::{Error, Git, io_failure, library_path, not_a_library_file, paths};
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use std::process::Command;
 use std::{fs, io};
+
+const TIR_IDENTITY: [(&str, &str); 2] = [("user.name", "Tir"), ("user.email", "tir@localhost")];
+
+#[derive(Debug)]
+pub(crate) struct CombinedCommit {
+    pub(crate) commit: String,
+    pub(crate) changes: Vec<Change>,
+}
+
+pub(crate) struct ForwardPosition {
+    branch_at_target: bool,
+    index_at_target: bool,
+}
 
 impl Git {
     pub fn changed(&self, root: &Path) -> Result<bool, Error> {
@@ -45,8 +59,7 @@ impl Git {
             let path = library_path(path)?;
             if let Some(identity) = library_file_identity(root, path)?
                 && added.contains(&identity)
-                && !has_stored_spelling(root, path, &mut spellings)
-                    .map_err(|error| Error::Io(error.to_string()))?
+                && !has_stored_spelling(root, path, &mut spellings).map_err(io_failure)?
             {
                 stale.push(path);
             }
@@ -75,16 +88,7 @@ impl Git {
             return Ok(None);
         }
         let message = commit_message(paths.into_iter());
-        let mut command = self.command_in(root)?;
-        self.apply_settings(
-            self.command(root),
-            &mut command,
-            &[("user.name", "Tir"), ("user.email", "tir@localhost")],
-            |scope, key| {
-                matches!(scope, b"system" | b"global" | b"local")
-                    && matches!(key, "user.name" | "user.email")
-            },
-        )?;
+        let mut command = self.command_with_identity(root)?;
         command.args([
             "-c",
             "commit.gpgSign=false",
@@ -104,10 +108,10 @@ impl Git {
         ours: &str,
         theirs: &str,
         writes: &[crate::library::apply::Write],
-    ) -> Result<(String, Vec<Change>), Error> {
+    ) -> Result<CombinedCommit, Error> {
         self.stage(root)?;
         let tree = self.text(root, &["write-tree"])?;
-        let changes = self.changes(root, Some(ours), &tree)?;
+        let changes = self.diff_changes(root, ours, &tree)?;
         let mismatch = |path: &str| {
             Error::Refused(format!(
                 "Git’s staged copy of “{path}” differs from Tir’s combination plan. \
@@ -135,16 +139,7 @@ impl Git {
             "{}, combined with the other computer's",
             commit_message(changes.iter().map(|change| change.path.as_str()))
         );
-        let mut command = self.command_in(root)?;
-        self.apply_settings(
-            self.command(root),
-            &mut command,
-            &[("user.name", "Tir"), ("user.email", "tir@localhost")],
-            |scope, key| {
-                matches!(scope, b"system" | b"global" | b"local")
-                    && matches!(key, "user.name" | "user.email")
-            },
-        )?;
+        let mut command = self.command_with_identity(root)?;
         command.args([
             "commit-tree",
             "--no-gpg-sign",
@@ -157,7 +152,10 @@ impl Git {
             &message,
         ]);
         let made = output(command, LOCAL)?;
-        Ok((String::from_utf8_lossy(&made).trim().to_owned(), changes))
+        Ok(CombinedCommit {
+            commit: String::from_utf8_lossy(&made).trim().to_owned(),
+            changes,
+        })
     }
 
     pub(crate) fn publish_combination(
@@ -188,12 +186,12 @@ impl Git {
         branch: &str,
         from: Option<&str>,
         to: &str,
-    ) -> Result<(bool, bool), Error> {
+    ) -> Result<ForwardPosition, Error> {
         let reference = format!("refs/heads/{branch}");
         let head = self.head(root)?;
-        let at_target = head.as_deref() == Some(to);
+        let branch_at_target = head.as_deref() == Some(to);
         if self.text(root, &["symbolic-ref", "-q", "HEAD"])? != reference
-            || (!at_target && head.as_deref() != from)
+            || (!branch_at_target && head.as_deref() != from)
         {
             return Err(Error::Refused(
                 "The library’s branch moved while Tir was bringing in changes. \
@@ -202,26 +200,31 @@ impl Git {
             ));
         }
         if index_missing(root) {
-            return Ok((at_target, false));
+            return Ok(ForwardPosition {
+                branch_at_target,
+                index_at_target: false,
+            });
         }
-        let index_at_target = self.index_matches(root, Some(to))?;
-        if !index_at_target && !self.index_matches(root, from)? {
+        let index_at_target = self.index_matches(root, to)?;
+        let index_at_start = || match from {
+            Some(from) => self.index_matches(root, from),
+            None => self.index_empty(root),
+        };
+        if !index_at_target && !index_at_start()? {
             return Err(Error::Refused(
                 "The library’s index changed while Tir was bringing in changes. \
                  Tir has kept the unfinished work and will not record it."
                     .into(),
             ));
         }
-        Ok((at_target, index_at_target))
+        Ok(ForwardPosition {
+            branch_at_target,
+            index_at_target,
+        })
     }
 
-    fn index_matches(&self, root: &Path, commit: Option<&str>) -> Result<bool, Error> {
-        let Some(commit) = commit else {
-            return self
-                .run(root, &["ls-files", "-z"])
-                .map(|files| files.is_empty());
-        };
-        match self.run(
+    fn index_matches(&self, root: &Path, commit: &str) -> Result<bool, Error> {
+        none_on_exit_one(self.run(
             root,
             &[
                 "diff-index",
@@ -231,11 +234,13 @@ impl Git {
                 commit,
                 "--",
             ],
-        ) {
-            Ok(_) => Ok(true),
-            Err(Error::Failed { code: Some(1), .. }) => Ok(false),
-            Err(error) => Err(error),
-        }
+        ))
+        .map(|same| same.is_some())
+    }
+
+    fn index_empty(&self, root: &Path) -> Result<bool, Error> {
+        self.run(root, &["ls-files", "-z"])
+            .map(|files| files.is_empty())
     }
 
     pub fn move_branch(
@@ -245,9 +250,9 @@ impl Git {
         from: Option<&str>,
         to: &str,
     ) -> Result<(), Error> {
-        let (at_target, index_at_target) = self.forward_position(root, branch, from, to)?;
+        let position = self.forward_position(root, branch, from, to)?;
         let reference = format!("refs/heads/{branch}");
-        if !at_target {
+        if !position.branch_at_target {
             self.run(
                 root,
                 &[
@@ -265,7 +270,7 @@ impl Git {
                 ],
             )?;
         }
-        if !index_at_target {
+        if !position.index_at_target {
             self.run(
                 root,
                 &[
@@ -284,11 +289,18 @@ impl Git {
         let mut parent = reference.parent().unwrap_or(&git_dir);
         while parent != git_dir {
             if parent.is_dir() {
-                crate::files::sync_dir(parent).map_err(|error| Error::Io(error.to_string()))?;
+                crate::files::sync_dir(parent).map_err(io_failure)?;
             }
             parent = parent.parent().unwrap_or(&git_dir);
         }
-        crate::files::sync_dir(&git_dir).map_err(|error| Error::Io(error.to_string()))
+        crate::files::sync_dir(&git_dir).map_err(io_failure)
+    }
+
+    fn command_with_identity(&self, root: &Path) -> Result<Command, Error> {
+        self.command_with_settings(root, &TIR_IDENTITY, |scope, key| {
+            matches!(scope, b"system" | b"global" | b"local")
+                && matches!(key, "user.name" | "user.email")
+        })
     }
 }
 
@@ -304,7 +316,7 @@ fn library_file_identity(root: &Path, path: &str) -> Result<Option<(u64, u64)>, 
         Ok(metadata) if metadata.is_file() => Ok(Some((metadata.dev(), metadata.ino()))),
         Ok(_) => Err(not_a_library_file(path)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(Error::Io(error.to_string())),
+        Err(error) => Err(io_failure(error)),
     }
 }
 
@@ -374,6 +386,7 @@ fn commit_message<'a>(paths: impl Iterator<Item = &'a str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::BRANCH;
     use crate::git::fixtures::{edit, library};
     use crate::git::ignore::IGNORE;
     use crate::library::apply::Write;
@@ -535,5 +548,24 @@ mod tests {
             git.commit_both(&root, &ours, &theirs, &[combined()])
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn an_unborn_branch_moves_forward_only_from_an_empty_index() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        elsewhere(&dir, &root, &["add", "--all"]);
+        let tree = elsewhere(&dir, &root, &["write-tree"]);
+        let theirs = elsewhere(&dir, &root, &["commit-tree", &tree, "-m", "Theirs"]);
+        elsewhere(&dir, &root, &["read-tree", "--empty"]);
+        assert!(git.forward_position(&root, BRANCH, None, &theirs).is_ok());
+        fs::write(root.join("dictionary.txt"), "Harbour\n").unwrap();
+        elsewhere(&dir, &root, &["add", "dictionary.txt"]);
+        assert!(matches!(
+            git.forward_position(&root, BRANCH, None, &theirs).err(),
+            Some(Error::Refused(reason)) if reason.starts_with("The library’s index changed")
+        ));
     }
 }
