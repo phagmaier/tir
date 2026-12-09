@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T029
-- Last done: T067 (`e9b80a00e0`)
+- Next: T066
+- Last done: T029 (`72c25a9b7a`)
 - Last review: `c4725d3` (survey baseline)
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. The writer left T029's and T066's decisions to the agent; they are recorded in each task. T068 needs a WebKitGTK window that reports touch points: check `navigator.maxTouchPoints` there before changing any code.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. The writer left T066's decision to the agent; it is recorded in the task. T068 needs a WebKitGTK window that reports touch points: check `navigator.maxTouchPoints` there before changing any code.
 
 ## Checked, don't redo
 
@@ -30,10 +30,6 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T029 — Settings write failures
-  - Decided (the writer left it to the agent): report a failed settings write, and keep opening a backup. `settings-file.ts` `settingsSaver` logs a failed write and drops it, so the writer never learns that zoom, theme, focus mode, the sidebar or the project to reopen were not kept. Show a toast through `desk.toast` on the first failure, and again only after a later write has succeeded, so repeated preference changes don't repeat it. Keep the console log with the reason. Proposed copy: "Tir could not save its settings, so it may reopen with an older look or project." `backupOpener` keeps going after `settingsWritten()`: the draft is settled first, and when a backup opens into a separate folder `backup_open.rs` `Staged::install` already refuses if its own settings write fails.
-  - Done when: a new `src/ui/settings-file.test.ts` shows one report for consecutive failures and another after a success in between, and `saving.test.ts` still shows the opener going on. The brief's Storage section states the behaviour. `vitest src/ui/settings-file.test.ts src/ui/saving.test.ts`, `tsc`, `biome src/ui`. A WebKitGTK trial with a read-only settings folder shows the toast once.
 
 - [ ] T066 — Shift+Enter and Shift+Tab over a suggestion menu
   - Decided (the writer left it to the agent): with either menu open, Shift+Enter and Shift+Tab do exactly what Enter and Tab do. Character cues are typed in capitals, so Shift is often still down when the writer accepts a name. Today, with the spelling menu open, `spelling.ts` `handleKeyDown` takes only unshifted Enter and Tab, as `autocomplete.ts` does for its popup. Shift+Tab is bound to a no-op in `commands.ts`, and Shift+Enter is bound nowhere and cancelled by prosemirror-view 1.44 (`captureKeyDown`), so both do nothing and leave the menu open. That is read from the code, not checked in WebKitGTK. Shift with the arrows still extends the selection (`editor.ts` `crossPageGap`), and nothing changes while no menu is open.
