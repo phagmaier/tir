@@ -58,7 +58,7 @@ Commands run from the repository root. The task lists the files or modules to ch
 | `cargo-test <filter>` | `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked <filter>` |
 | `clippy` | `nix develop --command cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings`, then `cargo fmt --check` with the same manifest |
 
-- Every task runs `tsc` and `biome` on its paths for TypeScript changes, and `clippy` for Rust changes. Moving Rust code changes visibility and dead-code lints.
+- Every task runs `tsc` and `biome` on its paths for TypeScript changes, and `clippy` for Rust changes. Moving Rust code changes visibility and dead-code lints. When a Rust move must keep test names, save `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- --list 2>/dev/null | grep ': test$' | sort` before the change and `diff` it with the same list after.
 - For changes to the hot paths (`src/core/layout.ts`, `src/core/paginate.ts`, `src/ui/projection.ts`, `src/ui/editor.ts`), run `mise run pagination-timing` before and after for core code. For editor code, use paired [typing probes](architecture.md#measuring-the-editor). A regression beyond noise blocks the change.
 - For changes to DOM, focus, popups, dialogs or the IPC surface, compare an [isolated WebKitGTK trial](architecture.md#isolated-native-trial) before and after on the affected panels, using the [desktop UI checks](architecture.md#desktop-ui-checks). Browser preview shows composition only.
 - Milestone reviews run `mise run check`.
