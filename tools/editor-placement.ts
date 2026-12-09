@@ -12,7 +12,7 @@
  * With `--fixture` it loads that script first (`?fixture=NAME`); otherwise
  * it checks the one open. `--zoom` (such as 1.25), `--focus` and `--paper`
  * set the window's settings for the check and put back the ones it found.
- * Use the isolated launch in docs/architecture.md#measuring-the-editor.
+ * Use the isolated launch in docs/development.md#measuring-the-editor.
  */
 import { load, Page } from "./inspector.ts";
 

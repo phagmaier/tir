@@ -1,42 +1,42 @@
 # Tasks: Tir code quality
 
-Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [architecture](architecture.md) and the [repository invariants](../AGENTS.md#invariants) still apply. Each task names its files and checks. Read only those, plus the architecture section for them.
+Rules: [refactoring](refactoring.md). Each task names its files and checks ([shorthands](../AGENTS.md#checks)); read those, plus the architecture section for them.
 
 ## Status
 
 - Next: T074
 - Last done: T045 (`84bbaf8a77`)
 - Last review: `20cc5101d5`
-- Notes for the next session: M5 is empty; a suspected bug found later goes there and comes first, because its regression test protects later moves. Shared test helpers and code conventions are in [Running and checking](architecture.md#running-and-checking).
+- Notes for the next session: none.
 
 ## Checked, don't redo
 
+Each entry is intended behaviour or a verified non-bug.
+
 - `fdx/write.ts` `elementRuns` handles surrogate pairs correctly.
-- `fountain/read.ts` `splitLines` carries omissions from a note-only line onto the next line on purpose. Its shadowed `text` is a readability issue, not a bug.
+- `fountain/read.ts` `splitLines` carries a note-only line's omissions onto the next line on purpose; its shadowed `text` is a readability issue, not a bug.
 - `library/draft.rs` `delete_draft`'s `publish_project(&dir, project, was)` argument order is correct.
-- `backup-panel.ts` `openBackup` leaves the editor locked after success on purpose: `open_existing_backup` restarts the app.
-- `combine.ts` `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged. The brief asks only that the dictionary keep all words, so the code is right. Drop the claim when T048 removes the comments.
+- `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
-- `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push, and `heard` publishes nothing for it; the skipped commits stay counted in `waiting`, so the page never shows **Backed up**. `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` pins it.
-- `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing` on purpose: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
-- `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow while the view lives: only checks still in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Under `node --expose-gc`, the first link was collected and the heap was the same after 1,000 and 100,000 settled checks.
+- `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push; `heard` publishes nothing and the skipped commits stay in `waiting`, so **Backed up** never shows. Pinned by `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up`.
+- `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing`: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
+- `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
 - `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
-- `files.rs` `publish_if`'s `known_held(&displaced, ..)` is intended: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried.
-- `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record` on purpose: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
-- `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue first (`read.ts` `classify`), never as a title page, so `cueRead` always holds the cue and `elementLines(..)[0]` always exists. The random-script tests check that every element's shape survives.
-- `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders, on purpose: no contiguous range of stored text could be replaced. Two `find.test.ts` cases under "canonical equivalents" pin it.
-- `combine.ts` `numbered` names the combined copy's project, and project names need not be unique (`projects.ts` `repeated`). Its folder comes from `projectFolder` → `uniqueName`, which compares by `nameKey`, so no on-disk name collides by case.
-- `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` flaked because it swapped the folder while `git push` was still writing the remote-tracking ref and its reflog by path; `git init` was not involved. Git commands check the folder before they start, not while they write ([Library on disk](architecture.md#library-on-disk)), so the test swaps once the first backup has finished.
-- prosemirror-view 1.44 never takes WebKitGTK for iOS: it needs an "Apple Computer" vendor plus `Mobile/` in the user agent or `navigator.maxTouchPoints > 2`. WebKitGTK 2.54.2 on GTK always reports 0 touch points, and a tablet or handset chassis only gets an Android user agent, which ProseMirror reads as Android.
-- `main.ts`'s dictionary refresh could not show "Error: …": `spellCheck`'s `refreshDictionary` rejects with an `Error` only if `DictionaryWords`'s `changed` callback, `live.redraw()`, throws, and its `view.dispatch` throws only on a programming fault. A test could force one only with a made-up throwing plugin. T072 switched it, `backup-panel.ts` `check` and `sync.ts`'s `bringIn`, `describe` and `combine` to `errorMessage` anyway, for one convention; their rejections are Tauri's strings, so no text changed.
-- `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name. In `heard_behind`, a failed read makes the two readings of the tips differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known. T078 left it.
+- `files.rs` `publish_if`'s `known_held(&displaced, ..)`: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried.
+- `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record`: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
+- `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue (`read.ts` `classify`), so `cueRead` holds the cue and `elementLines(..)[0]` exists. The random-script tests cover it.
+- `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders: no contiguous range of stored text could be replaced. Pinned under "canonical equivalents" in `find.test.ts`.
+- `combine.ts` `numbered` may repeat a project name (names need not be unique, `projects.ts` `repeated`); its folder comes from `projectFolder` → `uniqueName` by `nameKey`, so no on-disk name collides by case.
+- `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` swaps the folder only after the first backup finishes: Git checks the folder when a command starts, and `git push` still writes the remote-tracking ref and its reflog by path, which flaked.
+- prosemirror-view 1.44 never takes WebKitGTK for iOS: that needs an "Apple Computer" vendor plus `Mobile/` in the user agent, or `navigator.maxTouchPoints > 2`. WebKitGTK 2.54.2 on GTK reports 0 touch points; a tablet chassis gets an Android user agent.
+- `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name: in `heard_behind` the two tip readings then differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known.
 - `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
-- `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` writes them into v2 manifests, so they are persisted.
-- `backup/` and `backup_open/` keep `String` reasons: they are status text the page shows, so `open_existing_backup`'s refusals reach the page as kind `other`, which nothing reads. `launch` and `open_window` keep `Box<dyn Error>` because Tauri's setup hook takes it (T045).
+- `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
+- `backup/` and `backup_open/` keep `String` reasons: they are status text the page shows, so `open_existing_backup`'s refusals reach the page as kind `other`, which nothing reads. `launch` and `open_window` keep `Box<dyn Error>` because Tauri's setup hook takes it.
 
 ## M5 — Confirm suspected bugs
 
-Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
+Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug goes here and comes before other open work, because its regression test protects later moves.
 
 ## M7 — Rust backend structure
 
@@ -97,7 +97,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `combine` (about 165 lines) holds three branches: project clash, draft clash and root files;
     - `combineProject` re-keys identities inline;
     - `copyName` and `unionWords` are exported only for tests;
-    - `topFile`'s doc misdescribes it (see "Checked, don't redo");
+    - `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged, which is all the brief asks: fix the doc, not the code;
     - (T042) the module comment still names `src-tauri/src/sync.rs`; the plan is now applied by `src-tauri/src/sync/combine.rs`.
   - Done when: one handler per branch, and the write order in the plan is unchanged. `vitest src/core/combine.test.ts src/ui/combining.test.ts src/ui/sync.test.ts`, `tsc`, `biome src/core`.
 
@@ -136,13 +136,13 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M9 — UI shell and persistence
 
 - [ ] T079 — Shared before/after trial kit
-  - Files: new `tools/trial/`, `mise.toml`; `tools/editor-checking.ts` `prepare`; [Before and after a refactor](architecture.md#isolated-native-trial)
+  - Files: new `tools/trial/`, `mise.toml`; `tools/editor-checking.ts` `prepare`; [Before and after a refactor](development.md#before-and-after-a-refactor)
   - Seeded (T045 retro): T034, T035, T044 and T045 each wrote a fixture preparer, a driver and a markup capture in `/tmp`, then deleted them. T045 rebuilt T035's from the archive and still restarted twice. Build them once:
     - `prepare` makes a pristine trial: two projects with drafts, settings, a local bare backup remote with both gitconfig files, and fixed file times. `reset` copies it back to one fixed path;
     - `capture` writes named panels' markup with sorted attributes, `document.activeElement`, and the messages of command failures into a run folder. Native message boxes are out of the inspector's reach, so the failures are probed in the dev page through `/src/ui/ipc.ts` `call` and `messages.ts` `errorMessage`;
     - `diff` compares two runs;
     - the stand-in other machine adds a non-Tir file with `git add -f`, since Tir's `.gitignore` ignores everything but its own files. Settings text needs `"format": "tir-settings"`, or `write_settings` takes it as naming no library.
-  - Done when: two runs of an unchanged tree differ in nothing, and the architecture paragraph points to the kit instead of listing the steps. `tsc`, `biome tools`.
+  - Done when: two runs of an unchanged tree differ in nothing, and [Before and after a refactor](development.md#before-and-after-a-refactor) points to the kit instead of listing the steps. `tsc`, `biome tools`.
 
 - [ ] T053 — Sync policy and backup view model
   - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`, `status-indicator.ts`
@@ -253,7 +253,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 - [ ] T064 — Editor mount decomposition
   - Files: `src/ui/editor.ts`, new drag-selection and viewport modules
   - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`.
-  - Done when: the cross-page selection and focused-scene reflow [desktop UI checks](architecture.md#desktop-ui-checks) pass, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
+  - Done when: the cross-page selection and focused-scene reflow [desktop UI checks](development.md#desktop-ui-checks) pass, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T065 — Projection records and scene focus
   - Files: `src/ui/projection.ts`, `scene-focus.ts`, `sheets.ts`

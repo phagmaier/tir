@@ -1,0 +1,120 @@
+# Tir: development
+
+Setup, test helpers, isolated native trials and editor measurement. Check commands are in [AGENTS.md](../AGENTS.md#checks); production-code conventions are in [architecture](architecture.md#conventions).
+
+## Setting up a machine
+
+Use x86-64 NixOS with `nix-command` and `flakes` enabled, `mise` and `git` on `PATH`, and `programs.nix-ld.enable = true` for mise's prebuilt tools. A graphical session is needed for native checks. In a trusted checkout:
+
+```sh
+mise trust
+mise install
+mise run install
+```
+
+`mise.toml` pins Node, pnpm and Rust; `flake.lock` pins GTK/WebKitGTK. `mise run dev` and `mise run check` enter `nix develop`; run direct native builds in that shell. For blank windows or EGL/DRI errors, compare the workstation's NixOS revision with `flake.lock`. See [README](../README.md#install) for the release install.
+
+Nix's Git flake cannot see untracked files. Install dependencies separately in a trial worktree; sharing `node_modules` lets pnpm rewrite its links.
+
+## Test helpers
+
+### TypeScript
+
+- TypeScript tests run in Node unless they opt into Happy DOM. Its focus behaviour when a control disables differs from WebKit; see [`backup-panel.test.ts`](../src/ui/backup-panel.test.ts).
+- Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`.
+- Interface tests press Tab with `src/ui/fixtures/keys.ts`.
+
+### Rust
+
+- **Library:** tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `library::` runs them all.
+- **Git:** tests sit beside each `src-tauri/src/git/` module and build on `git/fixtures.rs` (`library`, `connected`, `edit`, `within_a_minute_of_now`) and `test_support` (`sandboxed`, `wrapped` for a Git that misbehaves on cue, `github`, `elsewhere`); `git::` runs them all.
+- **Sync:** tests sit beside each `src-tauri/src/sync/` module and build `project.json` values with `test_support` `manifest_by_path` (version 1) and `manifest_by_id` (version 2); `sync::` runs them.
+- **Backup:** a `backup/tests.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `last_asked` is set before it fetches and pushes, so never time a window from the test's side. Its `failing_once`, `failing_at` and `failing_while` make Git fail on one argument: once, on its nth use, or while a file exists. A `failing_at` count runs from when the test arms it, so a change to the reads a check makes can move the read it fails; recount from a wrapped Git that logs its arguments.
+
+### Case-folding volume
+
+The `library::` tests of case-only renames and incoming case aliases also run with `TMPDIR` on an isolated VFAT volume, where they find aliases on disk instead of injecting them; add `--include-ignored` there for the test that needs a case-folding volume. The rest of `library::` needs links and non-UTF-8 names that VFAT lacks, so filter to `library::apply::` and the case-only tests there. `mkfs.vfat` on a small image file, then `udisksctl loop-setup` and `udisksctl mount`, make one without root; `udisksctl unmount` and `loop-delete` remove it.
+
+## Diagnostics
+
+`mise run parity` compares page breaks with ignored `calibration/` inputs; it is diagnostic, not an acceptance check. See [calibration](findings.md#calibration). Neither it nor `mise run pagination-timing` needs the Nix shell.
+
+## Isolated native trial
+
+Start with fresh settings and storage. Never copy in the writer's settings: a `library` field would override isolation.
+
+```sh
+trial=$(mktemp -d) &&
+  (
+    export MISE_DATA_DIR="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}" \
+      TIR_CONFIG_DIR="$trial" XDG_DATA_HOME="$trial/data" XDG_CACHE_HOME="$trial/cache"
+    mise run dev
+  )
+```
+
+`MISE_DATA_DIR` preserves the pinned runtimes despite the new XDG data directory. Keep fixtures and output inside `"$trial"`; the library is `"$trial/Screenplays"`. If port 1420 is occupied, do not stop someone else's server. For a release trial, replace `mise run dev` with `nix profile add --profile "$trial/profile" .#tir && "$trial/profile/bin/tir"`.
+
+### Backup trial
+
+Make a local bare repository at `"$trial/remotes/OWNER/NAME.git"`. In `"$trial/gitconfig"`, configure `[url "<absolute trial path>/remotes/"]` with separate `insteadOf = git@github.com:` and `insteadOf = https://github.com/` entries. Map HTTPS to a separate `public/` tree in `"$trial/gitconfig-anonymous"`; only repositories reachable there count as public. Trial Git is file-only. Use a second clone to stand in for the other machine.
+
+### Xvfb placement trial
+
+Create `trial` before starting Xvfb; reuse it instead of allocating a new directory in the dev launch. Pick an unused display (here `:77`); use 96 DPI and unhinted text:
+
+```sh
+xvfb=$(nix build --no-link --print-out-paths nixpkgs#xvfb)
+"$xvfb/bin/Xvfb" :77 -screen 0 1440x900x24 -dpi 96 -nolisten tcp &
+xvfb_pid=$!
+```
+
+After the X server is ready:
+
+```sh
+xsettings=$(nix build --no-link --print-out-paths nixpkgs#xsettingsd)
+cat > "$trial/xsettings" <<'EOF'
+Xft/Antialias 1
+Xft/HintStyle "hintnone"
+Xft/Hinting 0
+Xft/RGBA "none"
+EOF
+DISPLAY=:77 "$xsettings/bin/xsettingsd" -c "$trial/xsettings" &
+xsettings_pid=$!
+```
+
+Wait until `DISPLAY=:77 "$xsettings/bin/dump_xsettings"` lists those settings. In the launch subshell, unset `WAYLAND_DISPLAY` and export `DISPLAY=:77 GDK_BACKEND=x11`. This setup gives WebKit a device pixel ratio of 1; defaults can cause false [placement failures](findings.md#editor).
+
+### Driving and closing a trial
+
+Close the trial window normally before stopping its dev and display processes. On Hyprland, use address-targeted helpers in `tools/inspector.ts`; on Xvfb, use Openbox and `wmctrl -i -c` with the trial window ID. `Page.open` uses the inspector on either display; `sendKey` and `closeWindow` require Hyprland.
+
+Use an isolated display for pointer input and captures. Scale CSS coordinates for `xdotool` if the device pixel ratio differs from 1. On bare Xvfb, keep the pointer inside the window for key input. If the GTK folder picker starts on Recent, choose Home before entering the folder with Ctrl+L.
+
+### Scripted Hyprland check
+
+Prepare a fresh `trial=$(mise run editor-checking --prepare | tail -1)` for each run, because a run changes its draft. Launch with the [inspector](#measuring-the-editor) and wait for port 9339. Drive it from a throwaway Node script inside `"$trial"` that imports `Page`, `dispatch`, `sendKey`, `closeWindow` and `sleep` from `tools/inspector.ts`; dev builds expose the editor view as `globalThis.tirView`. `sendKey` takes XKB key names and modifiers (`sendKey(window, "Tab", "SHIFT")`); Hyprland cannot send keysyms such as `ISO_Left_Tab`. For a narrow window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })`, then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`; at 600 px every top-bar fold applies. For a picture, send `Page.snapshotRect` (`{ x, y, width, height, coordinateSystem: "Viewport" }`) through `Page`'s private `call`, which returns a PNG data URL. Close the window with `closeWindow`, then stop the launch and delete `"$trial"`.
+
+### Before and after a refactor
+
+- Capture the "before" run before editing, because the dev server serves the working tree live. For a Rust-only change, keep a copy of the debug binary built before editing (`cargo build --bin tir` in the Nix shell) and run each copy directly, with one `pnpm exec vite` serving the page to both.
+- Prepare one trial folder with fixed project names and file times, keep a pristine copy, and restore it to the same path for each run, so paths and dates on screen match.
+- Record each panel's `outerHTML` with sorted attributes, a `Page.snapshotRect` picture and `document.activeElement` after each Escape and F6, then diff the runs. A resize can fail to apply, so check the size in `trialWindows` and retry. A focused field's blinking caret leaves a 1-pixel-wide difference, and a popover or toast caught mid-fade a larger one.
+- To keep an export inside the trial, send Ctrl+A to the native Save dialog and type an absolute path under `"$trial"`; onto an existing file, GTK asks before replacing it, and only Replace (Alt+R) reaches Tir's refusal. After the dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
+- An exported PDF carries its creation and modification dates inside a compressed stream, so two runs' PDFs can differ in bytes and by a byte in size; compare them with both dates zeroed.
+
+## Desktop UI checks
+
+Use an [isolated native trial](#isolated-native-trial) for dialogs, clipboard, caret, accessibility and sizing. On affected panels check visible focus, F6 cycling and Escape/focus return.
+
+- **Cross-page selection:** Open `?fixture=spike`. Drag from script text toward each edge and scroll with the button held. Check the anchor, release/Escape and Copy of offscreen text. Record the input device.
+- **Focused-scene reflow:** At about 390 px window height, focus a scene with a forced break before a 25-line Action, a one-line Action and a 27-line General. Select forward into General; remove the break with Ctrl+Enter. The active end must stay above the status bar on the page it reports.
+- **Find, F8, F7 and F6:** Use `trial=$(mise run editor-checking --prepare)` instead of `mktemp -d`; [launch with inspector](#measuring-the-editor), then run `mise run editor-checking "$trial"` on Hyprland after the draft opens.
+- **Orca without a session bus:** Set `AT=$(nix build --no-link --print-out-paths nixpkgs#at-spi2-core)`. Start `dbus-daemon --config-file="$AT/share/defaults/at-spi2/accessibility.conf" --address="unix:path=$trial/a11y-bus" --nofork` and `"$AT/libexec/at-spi2-registryd"` separately. Set `AT_SPI_BUS_ADDRESS=unix:path=$trial/a11y-bus` for the registry, Tir and Orca; give Orca trial-local `HOME` and XDG directories. Move focus away and back. Orca's `SPEECH OUTPUT:` log alone does not prove playback.
+- **Spelling announcement without Orca:** On the same bus, an AT-SPI listener (`gi` `Atspi.EventListener` registered for `object:announcement`) receives the status text, with `detail1` 1 (polite), from the frame named Tir. Tir announces only while its window is active.
+
+## Measuring the editor
+
+Add `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339` to the isolated dev launch; use only the trial listener and pass the absolute `"$trial"` path.
+
+- **Layout and hit-testing:** `mise run editor-placement "$trial" --fixture spike` at 100% zoom. A short script can miss long-script drift.
+- **Typing:** `mise run editor-timing "$trial"` on a long fixture such as `spike`; `--page-boundary` isolates the disappearing-page transition. Use paired probes on the same machine and compare with the [recorded baseline](findings.md#typing-baseline). Core pagination timing does not measure editor responsiveness.

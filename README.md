@@ -30,13 +30,47 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 
 Tir autosaves in `~/Screenplays` by default. Each draft has a `.tir` file (the working draft) and a generated `.fountain` copy you can read without Tir. No account or connection is needed to write.
 
-To enable optional backup, open the backup indicator in the status bar and connect a **private GitHub repository** using your existing Git credentials. **Saved** means the draft is on this machine; **Backed up** means it has reached GitHub. If both machines change the same draft offline, Tir keeps both versions instead of trying to merge the text. See [how to recover an older draft into a separate library](docs/architecture.md#recover-a-draft-from-backup-history).
+To enable optional backup, open the backup indicator in the status bar and connect a **private GitHub repository** using your existing Git credentials. **Saved** means the draft is on this machine; **Backed up** means it has reached GitHub. If both machines change the same draft offline, Tir keeps both versions instead of trying to merge the text. See [how to recover an older draft into a separate library](#recover-an-older-draft).
 
 On another machine, paste the address of the same private backup, choose **Check and connect**, then **Review backup…**. Tir shows the repository and library folder before it restarts. If your current library already holds work, choose a separate empty folder; Tir leaves the original library where it is. To return to it, set `library` in the [settings file](docs/architecture.md#settings) while Tir is closed.
 
+### Recover an older draft
+
+Tir has no history browser. Recover into a separate library, not the working one, using the private backup's clone URL. A version that never reached backup cannot be recovered this way.
+
+```sh
+backup_url='git@github.com:OWNER/REPOSITORY.git'
+recovery=$(mktemp -d "$HOME/tir-recovery.XXXXXXXX") &&
+  git clone --no-checkout -- "$backup_url" "$recovery/history" &&
+  git -C "$recovery/history" -c core.quotePath=false log --all --name-status -- '*.tir'
+```
+
+Pick a commit **containing** the draft, not the commit that removed it. Use the project folder at that commit; verify its draft path before extracting.
+
+```sh
+commit='COMMIT_ID'
+project='Salt Line'
+git -C "$recovery/history" -c core.quotePath=false --literal-pathspecs \
+  ls-tree -r --name-only "$commit" -- "$project"
+```
+
+Copy the whole project so its manifest, drafts and copies agree. If a step fails, start in a fresh directory. The recovery library has no backup remote.
+
+```sh
+mkdir -- "$recovery/Screenplays" &&
+  git -C "$recovery/history" --literal-pathspecs archive --format=tar \
+    --output="$recovery/project.tar" "$commit" -- "$project" &&
+  tar --extract --keep-old-files --file="$recovery/project.tar" \
+    --directory="$recovery/Screenplays" &&
+  TIR_CONFIG_DIR="$recovery" XDG_DATA_HOME="$recovery/data" \
+    XDG_CACHE_HOME="$recovery/cache" tir
+```
+
+Open the recovered project and select the draft in Tir; the `.tir` keeps details the Fountain copy may lose. To bring it back into the working library without overwriting anything, export FDX from the recovery window and import it as a new draft or project in the normal window. Keep the recovery directory while needed.
+
 ## Known limits
 
-- **Platform:** x86-64 NixOS. Other systems are unverified; see [development setup](docs/architecture.md#working-here).
+- **Platform:** x86-64 NixOS. Other systems are unverified; see [development setup](docs/development.md#setting-up-a-machine).
 - **Exchange:** Desktop Final Draft editing and exact pagination are unverified. Fountain can lose formatting or structure. PDF follows Tir's layout but refuses unsupported characters and text that requires shaping.
 - **Backup and accessibility:** Sync was tested with local bare Git repositories, not authenticated GitHub. Native screen-reader checks covered specific editor cues only.
 
@@ -44,4 +78,4 @@ See [known limits and verification gaps](docs/brief.md#known-limits-and-verifica
 
 ## Development
 
-Start with the [repository conventions](AGENTS.md) and [development setup](docs/architecture.md#working-here). Bundled [font](src/ui/fonts/) and [dictionary](src/ui/dictionary/) notices are in the source tree. There is no repository-wide license for Tir itself; check with the author before redistributing a port.
+Start with the [repository conventions](AGENTS.md) and [development setup](docs/development.md#setting-up-a-machine). Bundled [font](src/ui/fonts/) and [dictionary](src/ui/dictionary/) notices are in the source tree. There is no repository-wide license for Tir itself; check with the author before redistributing a port.

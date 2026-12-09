@@ -46,7 +46,7 @@ description = "Measure median pagination time for a feature-length draft"
 run = "node tools/pagination-timing.ts"
 
 [tasks.editor-timing]
-description = "Time typing in an isolated dev app (see Measuring the editor in docs/architecture.md)"
+description = "Time typing in an isolated dev app (see Measuring the editor in docs/development.md)"
 run = "node tools/editor-timing/main.ts"
 
 [tasks.editor-placement]

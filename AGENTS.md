@@ -1,27 +1,44 @@
 # Tir
 
-Tir is a local desktop editor for one writer's feature-film spec screenplays on NixOS. For refactors, isolate one seam and preserve writing behaviour, document compatibility and recovery guarantees. Ask before changing any of those beyond the request; show consequential visual changes before replacing an approved design.
+Tir is a local desktop editor for one writer's feature-film spec screenplays on NixOS: a TypeScript and ProseMirror webview over a Rust Tauri 2 backend. Its features are finished; current work is behaviour-preserving refactoring, one seam per task, under the [refactoring rules](docs/refactoring.md). Ask before changing writing behaviour or documented compatibility and recovery guarantees beyond the request; show consequential visual changes before replacing an approved design.
 
 ## Read by task
 
 | Need | Read only what's relevant |
 | --- | --- |
-| Next planned task | [Task list](docs/TASKS.md), starting at Status; every task follows the [refactoring rules](docs/refactoring.md) |
+| Next planned task | [Task list](docs/TASKS.md): Status, then the task |
 | Writing behaviour, terminology, compatibility | [Product decisions](docs/brief.md) |
-| Subsystem boundaries | Relevant section of [architecture](docs/architecture.md) |
-| Setup, focused checks, safe native launch | [Working here](docs/architecture.md#working-here) |
-| Layout, interchange, filesystem or WebKit gotchas | [Technical findings](docs/findings.md) |
+| Subsystem contracts, write ordering, code conventions | The section of [architecture](docs/architecture.md) for the files in hand |
+| Setup, test helpers, native trials, editor measurement | [Development](docs/development.md) |
+| Layout, interchange, filesystem, Git or WebKit evidence | [Technical findings](docs/findings.md) |
 | Visual changes | Running app for behaviour; [approved references](docs/prototype/index.html) for composition |
+
+## Checks
+
+Run from the repository root. Tasks name these shorthands.
+
+| Shorthand | Command |
+| --- | --- |
+| `vitest <files>` | `mise exec -- pnpm exec vitest run <files>` |
+| `tsc` | `mise exec -- pnpm exec tsc -p tsconfig.json && mise exec -- pnpm exec tsc -p src/core/tsconfig.json` |
+| `biome <paths>` | `mise exec -- pnpm exec biome check <paths>` |
+| `cargo-test <filters>` | `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- <filters>` |
+| `clippy` | `nix develop --command cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings && nix develop --command cargo fmt --manifest-path src-tauri/Cargo.toml --check` |
+| `check` | `mise run check`: all of the above on the whole tree, for milestone reviews and cross-stack changes |
+
+`mise run fmt` applies Biome's safe fixes and `cargo fmt`.
 
 ## Invariants
 
-- **Never test against the writer's library, settings, install profile or GitHub remote.** Use [isolated trials](docs/architecture.md#isolated-native-trial), original fixtures and local bare repositories. Keep third-party scripts and calibration inputs out of Git.
+- **Never test against the writer's library, settings, install profile or GitHub remote.** Use [isolated trials](docs/development.md#isolated-native-trial), original fixtures and local bare repositories. Keep third-party scripts and calibration inputs out of Git.
 - Tir writes only to the library and its settings file, except for a new file chosen in the native Save dialog and, when opening a backup, its temporary download folders beside the destination or the current library. Imports are read-only; exports never overwrite.
 - The layout engine owns script line and page breaks for both editor and PDF. No browser wrapping or separate print layout. Production `src/core/` has no DOM, ProseMirror, Tauri or Node dependencies.
 - Preserve lockfiles and pnpm's supply-chain settings; justify any new dependency.
 
+## Gotchas
+
+- `backup::` tests allow 10 s per `wait_until` and some take 7 s on an idle machine: run them with no other checks alongside.
+
 ## Finish
 
-Check the affected seam and its callers. Use [isolated WebKitGTK checks](docs/architecture.md#desktop-ui-checks) for native effects; Chromium covers composition only.
-
-Update the one doc whose contract, procedure or known limit changed. Commit verified work; never force-push.
+Check the affected seam and its callers. Native effects need [isolated WebKitGTK checks](docs/development.md#desktop-ui-checks); Chromium covers composition only. Update the one doc whose contract, procedure or known limit changed.

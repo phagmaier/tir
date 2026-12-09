@@ -4,7 +4,7 @@
  * ("Editor") defines them, for each edit in its table, at the zoom given
  * (100% by default) and in focus mode with `--focus`; then the window's
  * keys that change no text, a zoom step and focus mode on and off, from that
- * zoom. Use the isolated launch in docs/architecture.md#measuring-the-editor.
+ * zoom. Use the isolated launch in docs/development.md#measuring-the-editor.
  * The tool puts back the window's settings; keys go to the trial's
  * window through Hyprland's dispatcher.
  * `--page-boundary` measures only the disappearing-page edit and checks

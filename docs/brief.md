@@ -94,7 +94,7 @@ Pull incoming work at launch before opening the last draft, for drafts not on sc
 
 Combine divergent changes at whole-file granularity. An edit beats deletion and the dictionary keeps all words. For two edits to one draft, the remote keeps its name; the local copy becomes `<Draft> (from <hostname>, <Mon D>)` and stays on screen with its editing state if it was already open. Keep independently created projects at the same path and report duplicates once. Join history with an ordinary two-parent commit, never conflict markers, rebase or force-push.
 
-Pause with a reason for foreign files, newer formats or unreadable data. No in-app history browser: [recover into a separate library](architecture.md#recover-a-draft-from-backup-history).
+Pause with a reason for foreign files, newer formats or unreadable data. No in-app history browser: [recover into a separate library](../README.md#recover-an-older-draft).
 
 ## Storage
 

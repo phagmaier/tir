@@ -2,7 +2,7 @@
  * Drives the running dev app through WebKitGTK's remote inspector and sends
  * it keys through Hyprland's dispatcher. The window helpers find and close
  * a trial's windows, native dialogs included.
- * Follow the isolated launch in docs/architecture.md#measuring-the-editor.
+ * Follow the isolated launch in docs/development.md#measuring-the-editor.
  */
 import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
