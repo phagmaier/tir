@@ -12,7 +12,8 @@
 //! cannot read, is refused whole.
 
 use crate::files;
-use crate::git::{self, Change, Git};
+use crate::git::tree::Change;
+use crate::git::{self, Git};
 use crate::library;
 use crate::library::apply::{Application, Write, apply_application, prepare_application};
 use serde::{Deserialize, Serialize};

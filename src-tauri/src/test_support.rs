@@ -1,5 +1,5 @@
 use crate::files::{Disk, Volume};
-use crate::git::{BRANCH, ELSEWHERE, Error, Git};
+use crate::git::{BRANCH, Error, Git, INHERITED_OVERRIDES};
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io;
@@ -181,7 +181,7 @@ pub(crate) fn elsewhere_with(
     args: &[&str],
 ) -> String {
     let mut command = Command::new("git");
-    for name in ELSEWHERE {
+    for name in INHERITED_OVERRIDES {
         command.env_remove(name);
     }
     let output = command

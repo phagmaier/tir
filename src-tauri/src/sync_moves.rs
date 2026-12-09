@@ -1,6 +1,7 @@
 //! Draft identity comes from project manifests, never from equal draft blobs.
 
-use crate::git::{self, Change, Git};
+use crate::git::tree::Change;
+use crate::git::{self, Git};
 use crate::sync::{Sides, Texts};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};

@@ -9,7 +9,7 @@ pub(crate) mod names;
 mod project;
 
 use crate::files;
-use crate::git::DraftDates;
+use crate::git::tree::DraftDates;
 use std::collections::HashMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hasher};

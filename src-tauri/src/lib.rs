@@ -228,7 +228,7 @@ async fn backup_of(
     app: AppHandle,
     folder: String,
     draft: Option<String>,
-) -> Result<git::Coverage, String> {
+) -> Result<git::tree::Coverage, String> {
     blocking(app, move |backup| {
         backup.coverage(&folder, draft.as_deref())
     })

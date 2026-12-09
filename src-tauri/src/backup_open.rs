@@ -82,7 +82,9 @@ fn unused(path: &Path, allow_ignore: bool) -> io::Result<bool> {
         let entry = entry?;
         if !allow_ignore
             || entry.file_name() != ".gitignore"
-            || !files::held(&entry.path(), |bytes| bytes == git::IGNORE.as_bytes())?
+            || !files::held(&entry.path(), |bytes| {
+                bytes == git::ignore::IGNORE.as_bytes()
+            })?
         {
             return Ok(false);
         }
@@ -246,7 +248,7 @@ impl Staged {
         if same_folder(&self.directory, self.folder) && same_folder(&clone, destination.folder) {
             if destination.reuse
                 && files::held(&clone.join(".gitignore"), |bytes| {
-                    bytes == git::IGNORE.as_bytes()
+                    bytes == git::ignore::IGNORE.as_bytes()
                 })
                 .unwrap_or(false)
             {

@@ -15,7 +15,9 @@
 //! cannot use is reported there, never crashed on.
 
 use crate::backup_open::{Destination, Staged};
-use crate::git::{self, Coverage, Git, MissingDraft, Pushed, Repository};
+use crate::git::transfer::Pushed;
+use crate::git::tree::{Coverage, MissingDraft};
+use crate::git::{self, Git, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::sync::{self, BroughtIn};
 use crate::{instance, library, settings};
@@ -53,7 +55,7 @@ pub const TIMING: Timing = Timing {
     check: Duration::from_secs(5 * 60),
     retry: Duration::from_secs(30),
     most: Duration::from_secs(5 * 60),
-    network: git::NETWORK,
+    network: git::transfer::NETWORK,
     glance: Duration::from_secs(30),
     closing: Duration::from_secs(60),
 };
@@ -594,9 +596,9 @@ impl Backup {
             Err(problem) => return Checked::Problem { reason: problem },
         };
         let url = address.url();
-        let branches = match self.git.ls_remote(&root, &url, git::NETWORK) {
+        let branches = match self.git.ls_remote(&root, &url, git::transfer::NETWORK) {
             Ok(branches) => branches,
-            Err(error) if git::unreachable(&error) => {
+            Err(error) if git::transfer::unreachable(&error) => {
                 return Checked::Offline {
                     reason: sentence(&error),
                 };
@@ -612,7 +614,7 @@ impl Backup {
                 };
             }
         };
-        match self.anonymous.sees(&root, &address, git::NETWORK) {
+        match self.anonymous.sees(&root, &address, git::transfer::NETWORK) {
             Seen::Public => return Checked::Public,
             Seen::Unknown(reason) => return Checked::Unknown { reason },
             Seen::Nothing => {}
@@ -705,7 +707,7 @@ impl Backup {
     }
 
     fn require_private(&self, root: &Path, address: &github::Address) -> Result<(), String> {
-        match self.anonymous.sees(root, address, git::NETWORK) {
+        match self.anonymous.sees(root, address, git::transfer::NETWORK) {
             Seen::Nothing => Ok(()),
             Seen::Public => {
                 Err("This repository is public. Only private backups can be opened.".into())
@@ -1284,7 +1286,7 @@ impl Worker {
                 let pause = retry_pause(&self.setup.timing, self.failures);
                 self.failures = self.failures.saturating_add(1);
                 self.next = Some(now + pause);
-                let offline = git::unreachable(&error);
+                let offline = git::transfer::unreachable(&error);
                 let reason = sentence(&error);
                 self.update_if_settled(root, |status| {
                     status.state = if offline {
@@ -1528,7 +1530,9 @@ fn sentence(error: &crate::git::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::{BRANCH, IGNORE, NETWORK, REMOTE};
+    use crate::git::ignore::IGNORE;
+    use crate::git::transfer::NETWORK;
+    use crate::git::{BRANCH, REMOTE};
     use crate::test_support::{
         TempDir, committed, draft_fixture as draft_text, elsewhere, library_in, missing,
         project_fixture as project_text, sandboxed, subjects, wrapped,
@@ -1651,7 +1655,7 @@ mod tests {
         );
         assert_eq!(
             fs::read_to_string(root.join(".gitignore")).unwrap(),
-            git::IGNORE
+            git::ignore::IGNORE
         );
         let bare = dir.0.join("remotes/mara/screenplays.git");
         wait_until("the first backup", || on_github(&dir, &bare) == 1);
@@ -2666,7 +2670,10 @@ mod tests {
     fn reports_a_damaged_repository() {
         let dir = TempDir::new();
         let (git, root, _) = connected(&dir);
-        assert_eq!(git.push(&root, BRANCH, git::NETWORK), Ok(Pushed::Done));
+        assert_eq!(
+            git.push(&root, BRANCH, git::transfer::NETWORK),
+            Ok(Pushed::Done)
+        );
         fs::remove_file(root.join(".git/HEAD")).unwrap();
         let (_, backup, heard) = start(&dir, git, TIMING);
         backup.finish(|| {});

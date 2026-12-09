@@ -1,0 +1,1107 @@
+use super::runner::{QUICK, output};
+use super::{Error, Git, git_dir, not_a_library_file, object_id, paths, tracking};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+const DRAFT_PATHS: &str = ":(glob)*/drafts/*.tir";
+
+#[derive(Default)]
+pub(crate) struct DraftDates {
+    head: String,
+    commits: HashMap<String, Option<f64>>,
+    whole_history: bool,
+}
+
+impl DraftDates {
+    pub(crate) fn prefer_committed<'a>(
+        &mut self,
+        git: &Git,
+        root: &Path,
+        drafts: impl Iterator<Item = (&'a str, &'a str, &'a mut f64)>,
+    ) {
+        let mut drafts = drafts.peekable();
+        if drafts.peek().is_none() || !matches!(git_dir(root), Ok(true)) {
+            return;
+        }
+        let Some(head) = git.date_query(root, &["rev-parse", "--verify", "HEAD"]) else {
+            return;
+        };
+        let Ok(head) = std::str::from_utf8(head.trim_ascii_end()) else {
+            return;
+        };
+        if self.head != head {
+            self.walk(git, root, head);
+        }
+        if self.commits.is_empty() {
+            return;
+        }
+        let Some(changed) = git.date_query(
+            root,
+            &[
+                "diff-index",
+                "--name-only",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--ignore-submodules=all",
+                "-z",
+                head,
+                "--",
+                DRAFT_PATHS,
+            ],
+        ) else {
+            return;
+        };
+        let changed: HashSet<_> = paths(&changed).collect();
+        let mut path = String::new();
+        for (folder, file, edited) in drafts {
+            path.clear();
+            path.push_str(folder);
+            path.push_str("/drafts/");
+            path.push_str(file);
+            if let Some(Some(time)) = self.commits.get(&path)
+                && !changed.contains(path.as_bytes())
+            {
+                *edited = edited.min(*time);
+            }
+        }
+    }
+
+    fn walk(&mut self, git: &Git, root: &Path, head: &str) {
+        let since = format!("{}..{head}", self.head);
+        let grows = self.whole_history
+            && git
+                .date_query(root, &["merge-base", "--is-ancestor", &self.head, head])
+                .is_some();
+        let walked = git
+            .date_query(
+                root,
+                &[
+                    "log",
+                    "--root",
+                    "--no-renames",
+                    "--no-ext-diff",
+                    "--no-textconv",
+                    "--no-notes",
+                    "--no-show-signature",
+                    "--no-color",
+                    "--format=tformat:%x00%at",
+                    "--name-status",
+                    "-z",
+                    if grows { &since } else { head },
+                    "--",
+                    DRAFT_PATHS,
+                ],
+            )
+            .as_deref()
+            .and_then(draft_commit_dates);
+        self.whole_history = match walked {
+            Some(walked) if grows => {
+                self.commits.extend(walked);
+                true
+            }
+            Some(walked) => {
+                self.commits = walked;
+                true
+            }
+            None => {
+                self.commits.clear();
+                false
+            }
+        };
+        self.head = head.to_owned();
+    }
+}
+
+#[derive(serde::Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Coverage {
+    None,
+    All,
+    Older,
+    Unknown,
+}
+
+#[derive(serde::Serialize, Debug, PartialEq, Clone)]
+pub struct Change {
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct MissingDraft {
+    pub project: String,
+    pub draft: String,
+    pub path: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Standing {
+    pub waiting: u32,
+    pub behind: u32,
+    pub backed_up: Option<f64>,
+}
+
+impl Git {
+    pub fn holds(&self, root: &Path, id: &str) -> Result<bool, Error> {
+        if !object_id(id)
+            || !git_dir(root)?
+            || self.head(root)?.is_none()
+            || self.verified(root, &format!("{id}^{{commit}}"))?.is_none()
+        {
+            return Ok(false);
+        }
+        self.is_ancestor(root, id, "HEAD")
+    }
+
+    pub(super) fn commit_id(&self, root: &Path, name: &str) -> Result<Option<String>, Error> {
+        let commit = self.verified(root, &format!("{name}^{{commit}}"))?;
+        if commit.is_none() && self.verified(root, name)?.is_some() {
+            return Err(Error::Failed {
+                code: None,
+                message: format!("bad object {name}"),
+            });
+        }
+        Ok(commit)
+    }
+
+    fn verified(&self, root: &Path, name: &str) -> Result<Option<String>, Error> {
+        match self.text(root, &["rev-parse", "-q", "--verify", name]) {
+            Ok(id) => Ok(Some(id)),
+            Err(Error::Failed { code: Some(1), .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn coverage(&self, root: &Path, branch: &str, path: &str) -> Result<Coverage, Error> {
+        let Some(tip) = self.commit_id(root, &tracking(branch))? else {
+            return Ok(Coverage::None);
+        };
+        if !path.ends_with('/') {
+            return self.draft_coverage(root, &tip, path);
+        }
+        let path = format!(":(literal){path}");
+        let held = self.text(root, &["ls-tree", "--name-only", &tip, "--", &path])?;
+        if held.is_empty() {
+            return Ok(Coverage::None);
+        }
+        let same = match self.run(root, &["diff", "--quiet", &tip, "--", &path]) {
+            Ok(_) => true,
+            Err(Error::Failed { code: Some(1), .. }) => false,
+            Err(error) => return Err(error),
+        };
+        let new = self.text(
+            root,
+            &["ls-files", "--others", "--exclude-standard", "--", &path],
+        )?;
+        let ignored = self.run(
+            root,
+            &[
+                "ls-files",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "-z",
+                "--",
+                &path,
+            ],
+        )?;
+        let stray = paths(&ignored).any(|file| !is_write_leftover(file));
+        Ok(if same && new.is_empty() && !stray {
+            Coverage::All
+        } else {
+            Coverage::Older
+        })
+    }
+
+    fn draft_coverage(&self, root: &Path, tip: &str, path: &str) -> Result<Coverage, Error> {
+        if !path.ends_with(".tir") || !crate::library::names::is_backup_path(path) {
+            return Err(not_a_library_file(path));
+        }
+        let file = Path::new(path);
+        for directory in file.ancestors().skip(1).take(2) {
+            if !fs::symlink_metadata(root.join(directory))
+                .map_err(|error| Error::Io(error.to_string()))?
+                .is_dir()
+            {
+                return Err(not_a_library_file(path));
+            }
+        }
+        if !fs::symlink_metadata(root.join(file))
+            .map_err(|error| Error::Io(error.to_string()))?
+            .is_file()
+        {
+            return Err(not_a_library_file(path));
+        }
+        let id = self.text(root, &["hash-object", "--no-filters", "--", path])?;
+        let (directory, _) = path
+            .rsplit_once('/')
+            .expect("a library draft has a directory");
+        let directory = format!(":(literal){directory}/");
+        let mut command = self.command_in(root)?;
+        command.args([
+            "log",
+            "--format=",
+            "--raw",
+            "--full-history",
+            "--diff-merges=separate",
+            "--root",
+            "--no-renames",
+            "--no-abbrev",
+            "-z",
+            tip,
+            "--",
+            &directory,
+        ]);
+        let history = output(command, QUICK)?;
+        let mut records = paths(&history);
+        let mut coverage = Coverage::None;
+        while let Some(header) = records.next() {
+            let name = records
+                .next()
+                .ok_or_else(|| Error::Io("Git returned incomplete draft history.".into()))?;
+            let Ok(name) = std::str::from_utf8(name) else {
+                continue;
+            };
+            if !name.ends_with(".tir") || !crate::library::names::is_backup_path(name) {
+                continue;
+            }
+            let mut fields = header.trim_ascii_start().split(|&byte| byte == b' ');
+            let old_mode = fields.next().and_then(|mode| mode.strip_prefix(b":"));
+            let new_mode = fields.next();
+            let old_id = fields.next();
+            let new_id = fields.next();
+            let regular = |mode: Option<&[u8]>| matches!(mode, Some(b"100644" | b"100755"));
+            for (mode, object) in [(old_mode, old_id), (new_mode, new_id)] {
+                if regular(mode) {
+                    if object == Some(id.as_bytes()) {
+                        self.run(root, &["cat-file", "-e", &format!("{id}^{{blob}}")])?;
+                        return Ok(Coverage::All);
+                    }
+                    if name == path {
+                        coverage = Coverage::Older;
+                    }
+                }
+            }
+        }
+        Ok(coverage)
+    }
+
+    pub fn incoming(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
+        let tracking = tracking(branch);
+        if self.commit_id(root, &tracking)?.is_none() {
+            return Ok(Vec::new());
+        }
+        let changed = match self.commit_id(root, "HEAD")? {
+            Some(_) => self.run(
+                root,
+                &[
+                    "diff",
+                    "--name-only",
+                    "--no-renames",
+                    "--no-ext-diff",
+                    "-z",
+                    &format!("HEAD...{tracking}"),
+                    "--",
+                ],
+            )?,
+            None => self.run(root, &["ls-tree", "-r", "--name-only", "-z", &tracking])?,
+        };
+        let mut drafts: Vec<String> = paths(&changed)
+            .filter_map(|path| std::str::from_utf8(path).ok())
+            .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
+            .map(str::to_owned)
+            .collect();
+        drafts.sort();
+        Ok(drafts)
+    }
+
+    pub fn gone(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
+        let tracking = tracking(branch);
+        if self.commit_id(root, &tracking)?.is_none() || self.commit_id(root, "HEAD")?.is_none() {
+            return Ok(Vec::new());
+        }
+        let deleted = self.run(
+            root,
+            &[
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "--no-ext-diff",
+                "--diff-filter=D",
+                "-z",
+                &format!("HEAD...{tracking}"),
+                "--",
+            ],
+        )?;
+        let mut drafts: Vec<String> = paths(&deleted)
+            .filter_map(|path| std::str::from_utf8(path).ok())
+            .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
+            .map(str::to_owned)
+            .collect();
+        drafts.sort();
+        Ok(drafts)
+    }
+
+    pub fn heard(&self, root: &Path, branch: &str) -> Result<Option<String>, Error> {
+        self.commit_id(root, &tracking(branch))
+    }
+
+    pub fn head(&self, root: &Path) -> Result<Option<String>, Error> {
+        self.commit_id(root, "HEAD")
+    }
+
+    pub fn merge_base(&self, root: &Path, a: &str, b: &str) -> Result<Option<String>, Error> {
+        match self.text(root, &["merge-base", "--", a, b]) {
+            Ok(id) => Ok(Some(id)),
+            Err(Error::Failed { code: Some(1), .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn count(&self, root: &Path, range: &str) -> Result<u32, Error> {
+        let count = self.text(root, &["rev-list", "--count", range])?;
+        count
+            .parse()
+            .map_err(|_| Error::Io(format!("git counted “{count}”")))
+    }
+
+    pub fn standing(&self, root: &Path, branch: &str) -> Result<Standing, Error> {
+        let tracking = tracking(branch);
+        let head = self.commit_id(root, "HEAD")?;
+        let heard = self.commit_id(root, &tracking)?;
+        let (waiting, behind) = match (&head, &heard) {
+            (None, None) => (0, 0),
+            (None, Some(_)) => (0, self.count(root, &tracking)?),
+            (Some(_), None) => (self.count(root, "HEAD")?, 0),
+            (Some(_), Some(_)) => (
+                self.count(root, &format!("{tracking}..HEAD"))?,
+                self.count(root, &format!("HEAD..{tracking}"))?,
+            ),
+        };
+        let backed_up = match heard {
+            Some(_) => match self.moved(root, &tracking)? {
+                Some(moved) => Some(moved),
+                None => {
+                    let seconds = self.text(root, &["log", "-1", "--format=%ct", &tracking])?;
+                    seconds.parse::<f64>().ok().map(|seconds| seconds * 1000.0)
+                }
+            },
+            None => None,
+        };
+        Ok(Standing {
+            waiting,
+            behind,
+            backed_up,
+        })
+    }
+
+    fn moved(&self, root: &Path, tracking: &str) -> Result<Option<f64>, Error> {
+        let entry = self.text(
+            root,
+            &["log", "-g", "-1", "--date=unix", "--format=%gd", tracking],
+        )?;
+        Ok(entry
+            .rsplit_once("@{")
+            .and_then(|(_, seconds)| seconds.strip_suffix('}')?.parse::<f64>().ok())
+            .map(|seconds| seconds * 1000.0))
+    }
+
+    pub fn changes(&self, root: &Path, from: Option<&str>, to: &str) -> Result<Vec<Change>, Error> {
+        let listed = match from {
+            Some(from) => self.run(
+                root,
+                &[
+                    "diff-tree",
+                    "-r",
+                    "-z",
+                    "--raw",
+                    "--no-renames",
+                    "--no-abbrev",
+                    from,
+                    to,
+                    "--",
+                ],
+            )?,
+            None => self.run(root, &["ls-tree", "-r", "-z", "--full-tree", to])?,
+        };
+        let incomplete = || Error::Io("Git returned an incomplete list of changes.".into());
+        let mut records = paths(&listed);
+        let mut changes = Vec::new();
+        while let Some(record) = records.next() {
+            let (fields, path) = match from {
+                Some(_) => (record, records.next().ok_or_else(incomplete)?),
+                None => {
+                    let tab = record
+                        .iter()
+                        .position(|&byte| byte == b'\t')
+                        .ok_or_else(incomplete)?;
+                    (&record[..tab], &record[tab + 1..])
+                }
+            };
+            let path = std::str::from_utf8(path)
+                .map_err(|_| not_a_library_file(&String::from_utf8_lossy(path)))?;
+            let fields: Vec<&[u8]> = fields
+                .strip_prefix(b":")
+                .unwrap_or(fields)
+                .split(|&byte| byte == b' ')
+                .collect();
+            let (before, after) = match (from, fields.as_slice()) {
+                (Some(_), [old_mode, new_mode, old_id, new_id, _status]) => (
+                    held_blob(old_mode, old_id),
+                    incoming_file_blob(path, new_mode, new_id)?,
+                ),
+                (None, [mode, _kind, id]) => (None, incoming_file_blob(path, mode, id)?),
+                _ => return Err(incomplete()),
+            };
+            changes.push(Change {
+                path: path.to_owned(),
+                before,
+                after,
+            });
+        }
+        Ok(changes)
+    }
+
+    pub fn entry(&self, root: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
+        let literal = format!(":(literal){path}");
+        let listed = self.run(root, &["ls-tree", "-z", commit, "--", &literal])?;
+        for record in paths(&listed) {
+            let Some(tab) = record.iter().position(|&byte| byte == b'\t') else {
+                continue;
+            };
+            if &record[tab + 1..] != path.as_bytes() {
+                continue;
+            }
+            let fields: Vec<&[u8]> = record[..tab].split(|&byte| byte == b' ').collect();
+            return Ok(match fields.as_slice() {
+                [b"100644", b"blob", id] => Some(String::from_utf8_lossy(id).into_owned()),
+                _ => None,
+            });
+        }
+        Ok(None)
+    }
+
+    pub fn names(
+        &self,
+        root: &Path,
+        commit: &str,
+        dir: Option<&str>,
+    ) -> Result<Vec<String>, Error> {
+        let mut args = vec!["ls-tree", "-z", "--name-only", commit];
+        let literal = dir.map(|dir| format!(":(literal){dir}/"));
+        if let Some(literal) = &literal {
+            args.extend(["--", literal]);
+        }
+        let listed = self.run(root, &args)?;
+        Ok(paths(&listed)
+            .filter_map(|path| std::str::from_utf8(path).ok())
+            .map(|path| path.rsplit('/').next().unwrap_or(path).to_owned())
+            .collect())
+    }
+
+    pub fn is_ancestor(&self, root: &Path, a: &str, b: &str) -> Result<bool, Error> {
+        match self.run(root, &["merge-base", "--is-ancestor", a, b]) {
+            Ok(_) => Ok(true),
+            Err(Error::Failed { code: Some(1), .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
+        if !object_id(id) {
+            return Err(Error::Io(format!("“{id}” is not a blob")));
+        }
+        self.run(root, &["cat-file", "blob", id])
+    }
+
+    pub fn missing_drafts(&self, root: &Path, branch: &str) -> Result<Vec<MissingDraft>, Error> {
+        #[derive(serde::Deserialize)]
+        struct Record {
+            format: String,
+            #[serde(default)]
+            name: String,
+            drafts: Vec<Draft>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Draft {
+            #[serde(default)]
+            name: String,
+            file: String,
+        }
+        let Some(tip) = self.commit_id(root, &tracking(branch))? else {
+            return Ok(Vec::new());
+        };
+        let tree = self.run(root, &["ls-tree", "-r", "-z", "--full-tree", &tip])?;
+        let mut files = HashSet::new();
+        let mut records = Vec::new();
+        for entry in paths(&tree) {
+            let Some(tab) = entry.iter().position(|&byte| byte == b'\t') else {
+                return Err(Error::Io("Git returned an incomplete file list.".into()));
+            };
+            let (Ok(info), Ok(path)) = (
+                std::str::from_utf8(&entry[..tab]),
+                std::str::from_utf8(&entry[tab + 1..]),
+            ) else {
+                continue;
+            };
+            let mut fields = info.split(' ');
+            let (Some(mode), Some(object)) = (fields.next(), fields.nth(1)) else {
+                return Err(Error::Io("Git returned an incomplete file list.".into()));
+            };
+            if !matches!(mode, "100644" | "100755") {
+                continue;
+            }
+            match path.strip_suffix("/project.json") {
+                Some(folder) if crate::library::names::is_backup_path(path) => {
+                    records.push((folder, object));
+                }
+                _ => {
+                    files.insert(path);
+                }
+            }
+        }
+        let mut missing = Vec::new();
+        for (folder, object) in records {
+            let text = self.run(root, &["cat-file", "blob", object])?;
+            let Ok(record) = serde_json::from_slice::<Record>(&text) else {
+                continue;
+            };
+            if record.format != "tir-project" {
+                continue;
+            }
+            for draft in record.drafts {
+                let path = format!("{folder}/drafts/{}", draft.file);
+                if path.ends_with(".tir")
+                    && crate::library::names::is_backup_path(&path)
+                    && !files.contains(path.as_str())
+                {
+                    missing.push(MissingDraft {
+                        project: if record.name.is_empty() {
+                            folder.to_owned()
+                        } else {
+                            record.name.clone()
+                        },
+                        draft: if draft.name.is_empty() {
+                            draft.file
+                        } else {
+                            draft.name
+                        },
+                        path,
+                    });
+                }
+            }
+        }
+        Ok(missing)
+    }
+}
+
+fn draft_commit_dates(log: &[u8]) -> Option<HashMap<String, Option<f64>>> {
+    let mut fields = log.split(|&byte| byte == 0).peekable();
+    let mut commits = HashMap::new();
+    let mut time = None;
+    while let Some(field) = fields.next() {
+        if field.is_empty() {
+            if fields.peek().is_none() {
+                break;
+            }
+            let seconds: u64 = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+            time = Some(seconds as f64 * 1_000.0);
+        } else {
+            let status = field.strip_prefix(b"\n").unwrap_or(field);
+            let path = fields.next()?;
+            if let Ok(path) = std::str::from_utf8(path)
+                && !commits.contains_key(path)
+            {
+                commits.insert(path.to_owned(), if status == b"D" { None } else { time });
+            }
+        }
+    }
+    Some(commits)
+}
+
+fn held_blob(mode: &[u8], id: &[u8]) -> Option<String> {
+    if mode.iter().all(|&byte| byte == b'0') {
+        None
+    } else {
+        Some(String::from_utf8_lossy(id).into_owned())
+    }
+}
+
+fn incoming_file_blob(path: &str, mode: &[u8], id: &[u8]) -> Result<Option<String>, Error> {
+    match held_blob(mode, id) {
+        Some(_) if mode != b"100644" => Err(Error::Refused(format!(
+            "“{path}” on GitHub is not a plain file, so Tir brought nothing in."
+        ))),
+        blob => Ok(blob),
+    }
+}
+
+fn is_write_leftover(path: &[u8]) -> bool {
+    path.split(|&byte| byte == b'/')
+        .any(|part| part.ends_with(b".tmp"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::BRANCH;
+    use crate::git::fixtures::{connected, edit, library, within_a_minute_of_now};
+    use crate::git::transfer::{NETWORK, Pushed};
+    use crate::test_support::{
+        TempDir, draft_fixture, elsewhere, elsewhere_with, github, sandboxed, wrapped,
+    };
+    use std::path::PathBuf;
+
+    #[test]
+    fn tells_how_much_of_a_project_or_draft_github_holds() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        let draft = "Salt Line/drafts/First Draft.tir";
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::None
+        );
+        git.push(&root, BRANCH, NETWORK).unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::All
+        );
+        assert_eq!(git.coverage(&root, BRANCH, draft).unwrap(), Coverage::All);
+        edit(&root, "{\"later\":1}\n");
+        assert_eq!(git.coverage(&root, BRANCH, draft).unwrap(), Coverage::Older);
+        git.commit(&root).unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::Older
+        );
+        git.push(&root, BRANCH, NETWORK).unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::All
+        );
+        fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{\"new\":1}\n").unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::Older
+        );
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/drafts/Rewrite.tir")
+                .unwrap(),
+            Coverage::None
+        );
+    }
+
+    #[test]
+    fn counts_a_projects_unrecorded_files_but_not_a_writes_leftovers() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        git.push(&root, BRANCH, NETWORK).unwrap();
+        fs::write(root.join("Salt Line/research.pdf"), "%PDF").unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::Older
+        );
+        fs::remove_file(root.join("Salt Line/research.pdf")).unwrap();
+        fs::write(root.join("Salt Line/drafts/First Draft.123-1.tmp"), "{").unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            Coverage::All
+        );
+    }
+
+    #[test]
+    fn matches_a_project_name_with_pattern_characters_only_as_itself() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        git.push(&root, BRANCH, NETWORK).unwrap();
+        fs::create_dir_all(root.join("[Salt] Line/drafts")).unwrap();
+        fs::write(root.join("[Salt] Line/project.json"), "{}\n").unwrap();
+        assert_eq!(
+            git.coverage(&root, BRANCH, "[Salt] Line/").unwrap(),
+            Coverage::None
+        );
+        assert_eq!(git.coverage(&root, BRANCH, "S*/").unwrap(), Coverage::None);
+    }
+
+    #[test]
+    fn finds_renamed_draft_bytes_only_in_known_remote_history() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        let original = "Salt Line/drafts/First Draft.tir";
+        let renamed = "Salt Line/drafts/[Final] Rêwrite.tir";
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+
+        fs::rename(root.join(original), root.join(renamed)).unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::All));
+
+        fs::write(root.join(renamed), "{\"local\":1}\n").unwrap();
+        git.commit(&root).unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::None));
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+
+        fs::write(root.join(renamed), draft_fixture("INT.", 1)).unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::All));
+        fs::write(root.join(renamed), "{\"new\":1}\n").unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::Older));
+    }
+
+    #[test]
+    fn identical_bytes_in_another_project_are_no_backup_of_a_draft() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let other = "Tide Line/drafts/First Draft.tir";
+        fs::create_dir_all(root.join("Tide Line/drafts")).unwrap();
+        fs::write(root.join(other), draft_fixture("INT.", 1)).unwrap();
+        assert_eq!(git.coverage(&root, BRANCH, other), Ok(Coverage::None));
+    }
+
+    fn merged_on_the_laptop(dir: &TempDir, bare: &Path) -> PathBuf {
+        elsewhere(
+            dir,
+            &dir.0,
+            &["clone", "-q", bare.to_str().unwrap(), "laptop"],
+        );
+        let laptop = dir.0.join("laptop");
+        elsewhere(dir, &laptop, &["checkout", "-q", "-b", "side"]);
+        edit(&laptop, "{\"side\":1}\n");
+        elsewhere(dir, &laptop, &["commit", "-q", "-am", "Side"]);
+        elsewhere(dir, &laptop, &["checkout", "-q", BRANCH]);
+        edit(&laptop, "{\"main\":1}\n");
+        elsewhere(dir, &laptop, &["commit", "-q", "-am", "Main"]);
+        elsewhere(
+            dir,
+            &laptop,
+            &["merge", "-q", "-s", "ours", "-m", "Merge", "side"],
+        );
+        laptop
+    }
+
+    #[test]
+    fn finds_draft_bytes_from_the_side_a_merge_left_out() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let laptop = merged_on_the_laptop(&dir, &bare);
+        elsewhere(&dir, &laptop, &["push", "-q", "origin", BRANCH]);
+        git.fetch(&root, BRANCH, NETWORK).unwrap();
+        edit(&root, "{\"side\":1}\n");
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/drafts/First Draft.tir"),
+            Ok(Coverage::All)
+        );
+    }
+
+    #[test]
+    fn finds_draft_bytes_a_merge_made_itself() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let laptop = merged_on_the_laptop(&dir, &bare);
+        edit(&laptop, "{\"merged\":1}\n");
+        elsewhere(&dir, &laptop, &["commit", "-q", "--amend", "-am", "Merge"]);
+        elsewhere(&dir, &laptop, &["push", "-q", "origin", BRANCH]);
+        git.fetch(&root, BRANCH, NETWORK).unwrap();
+        edit(&root, "{\"merged\":1}\n");
+        assert_eq!(
+            git.coverage(&root, BRANCH, "Salt Line/drafts/First Draft.tir"),
+            Ok(Coverage::All)
+        );
+    }
+
+    #[test]
+    fn names_no_missing_draft_from_a_project_record_tir_cannot_read() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        fs::write(root.join("Salt Line/project.json"), "{").unwrap();
+        for (folder, format) in [("Low Tide", "other"), ("Tide Line", "tir-project")] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+            fs::write(
+                root.join(folder).join("project.json"),
+                format!("{{\"format\": \"{format}\", \"drafts\": [{{\"file\": \"Gone.tir\"}}]}}"),
+            )
+            .unwrap();
+        }
+        git.commit(&root).unwrap();
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        assert_eq!(
+            git.missing_drafts(&root, BRANCH),
+            Ok(vec![MissingDraft {
+                project: "Tide Line".into(),
+                draft: "Gone.tir".into(),
+                path: "Tide Line/drafts/Gone.tir".into(),
+            }])
+        );
+    }
+
+    fn pushed_long_ago(dir: &TempDir) -> (Git, PathBuf) {
+        let git = sandboxed(dir);
+        let bare = github(dir);
+        let root = connected(dir, &git, &bare);
+        edit(&root, "{\"old\":1}\n");
+        let old = [
+            ("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z"),
+            ("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z"),
+        ];
+        elsewhere_with(dir, &root, &old, &["commit", "-qam", "Long ago"]);
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        (git, root)
+    }
+
+    #[test]
+    fn says_when_github_last_moved_not_when_its_newest_commit_was_made() {
+        let dir = TempDir::new();
+        let (git, root) = pushed_long_ago(&dir);
+        let standing = git.standing(&root, BRANCH).unwrap();
+        assert!(within_a_minute_of_now(standing.backed_up), "{standing:?}");
+    }
+
+    #[test]
+    fn says_the_newest_commits_time_with_no_record_of_githubs_branch_moving() {
+        let dir = TempDir::new();
+        let (git, root) = pushed_long_ago(&dir);
+        fs::remove_dir_all(root.join(".git/logs")).unwrap();
+        assert_eq!(
+            git.standing(&root, BRANCH).unwrap().backed_up,
+            Some(1_577_836_800_000.0)
+        );
+    }
+
+    #[test]
+    fn holds_no_commit_before_its_first_even_one_git_has() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        let tree = elsewhere(&dir, &root, &["write-tree"]);
+        let made = elsewhere(&dir, &root, &["commit-tree", &tree, "-m", "Elsewhere"]);
+        assert_eq!(git.holds(&root, &made), Ok(false));
+    }
+
+    #[test]
+    fn a_ref_naming_a_missing_commit_is_damaged_not_absent() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        fs::remove_file(root.join(".git/objects").join(&head[..2]).join(&head[2..])).unwrap();
+        assert!(git.head(&root).is_err());
+        assert!(git.heard(&root, BRANCH).is_err());
+        assert!(git.standing(&root, BRANCH).is_err());
+        assert!(git.push(&root, BRANCH, NETWORK).is_err());
+        assert!(git.coverage(&root, BRANCH, "Salt Line/").is_err());
+        assert!(git.holds(&root, &head).is_err());
+    }
+
+    const LATER_THAN_ANY_COMMIT: f64 = 2e12;
+
+    const JANUARY: f64 = 1_577_836_800_000.0;
+
+    const FEBRUARY: f64 = 1_580_515_200_000.0;
+
+    fn commit_dated(dir: &TempDir, root: &Path, date: &str) {
+        elsewhere(dir, root, &["add", "--all"]);
+        elsewhere(dir, root, &["commit", "-qm", "Drafts", "--date", date]);
+    }
+
+    fn dated_library(dir: &TempDir) -> (Git, PathBuf) {
+        let git = sandboxed(dir);
+        let root = library(dir);
+        git.init(&root).unwrap();
+        commit_dated(dir, &root, "2020-01-01T00:00:00Z");
+        (git, root)
+    }
+
+    fn listed(git: &Git, root: &Path, dates: &mut DraftDates, files: &[&str]) -> Vec<f64> {
+        let mut edited = vec![LATER_THAN_ANY_COMMIT; files.len()];
+        dates.prefer_committed(
+            git,
+            root,
+            files
+                .iter()
+                .zip(edited.iter_mut())
+                .map(|(file, edited)| ("Salt Line", *file, edited)),
+        );
+        edited
+    }
+
+    fn after_a_walk_that_failed_at(head: String) -> DraftDates {
+        DraftDates {
+            head,
+            ..DraftDates::default()
+        }
+    }
+
+    #[test]
+    fn walks_only_the_commits_a_descendant_head_adds() {
+        let dir = TempDir::new();
+        let (git, root) = dated_library(&dir);
+        let mut dates = DraftDates::default();
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [JANUARY]
+        );
+        dates
+            .commits
+            .insert("Salt Line/drafts/Kept.tir".into(), Some(42.0));
+        edit(&root, "{\"two\":2}\n");
+        fs::write(root.join("Salt Line/drafts/Second.tir"), "{}\n").unwrap();
+        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        assert_eq!(
+            listed(
+                &git,
+                &root,
+                &mut dates,
+                &["First Draft.tir", "Second.tir", "Kept.tir"]
+            ),
+            [FEBRUARY, FEBRUARY, 42.0]
+        );
+    }
+
+    #[test]
+    fn walks_the_whole_history_again_when_head_moves_to_no_descendant() {
+        let dir = TempDir::new();
+        let (git, root) = dated_library(&dir);
+        let mut dates = DraftDates::default();
+        listed(&git, &root, &mut dates, &["First Draft.tir"]);
+        dates
+            .commits
+            .insert("Salt Line/drafts/Kept.tir".into(), Some(42.0));
+        edit(&root, "{\"two\":2}\n");
+        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir", "Kept.tir"]),
+            [FEBRUARY, 42.0]
+        );
+        elsewhere(&dir, &root, &["reset", "-q", "--hard", "HEAD~1"]);
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir", "Kept.tir"]),
+            [JANUARY, LATER_THAN_ANY_COMMIT]
+        );
+    }
+
+    #[test]
+    fn a_draft_deleted_and_made_again_keeps_its_own_date() {
+        let dir = TempDir::new();
+        let (git, root) = dated_library(&dir);
+        let draft = root.join("Salt Line/drafts/First Draft.tir");
+        fs::remove_file(&draft).unwrap();
+        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        fs::write(&draft, "{}\n").unwrap();
+        assert_eq!(
+            listed(
+                &git,
+                &root,
+                &mut DraftDates::default(),
+                &["First Draft.tir"]
+            ),
+            [LATER_THAN_ANY_COMMIT]
+        );
+    }
+
+    #[test]
+    fn keeps_a_modification_time_earlier_than_the_drafts_commit() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library(&dir);
+        git.init(&root).unwrap();
+        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        let mut edited = JANUARY;
+        DraftDates::default().prefer_committed(
+            &git,
+            &root,
+            std::iter::once(("Salt Line", "First Draft.tir", &mut edited)),
+        );
+        assert_eq!(edited, JANUARY);
+    }
+
+    #[test]
+    fn a_draft_a_merge_brought_in_keeps_the_date_of_the_commit_that_changed_it() {
+        let dir = TempDir::new();
+        let (git, root) = dated_library(&dir);
+        elsewhere(&dir, &root, &["checkout", "-q", "-b", "side"]);
+        edit(&root, "{\"side\":1}\n");
+        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        elsewhere(&dir, &root, &["checkout", "-q", BRANCH]);
+        elsewhere(
+            &dir,
+            &root,
+            &["merge", "-q", "--no-ff", "-m", "Merge", "side"],
+        );
+        assert_eq!(
+            listed(
+                &git,
+                &root,
+                &mut DraftDates::default(),
+                &["First Draft.tir"]
+            ),
+            [FEBRUARY]
+        );
+    }
+
+    #[test]
+    fn walks_the_whole_history_after_a_walk_that_failed() {
+        let dir = TempDir::new();
+        let (git, root) = dated_library(&dir);
+        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        let mut dates = after_a_walk_that_failed_at(head);
+        fs::write(root.join("dictionary.txt"), "Harbour\n").unwrap();
+        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [JANUARY]
+        );
+    }
+
+    #[test]
+    fn a_failed_walk_drops_every_cached_date_until_head_moves() {
+        let dir = TempDir::new();
+        let (_, root) = dated_library(&dir);
+        let failing = dir.0.join("failing");
+        let git = wrapped(
+            &dir,
+            &format!(
+                "if [ -e '{}' ]; then case \" $* \" in *' log '*) exit 1;; esac; fi",
+                failing.display()
+            ),
+        );
+        let mut dates = DraftDates::default();
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [JANUARY]
+        );
+        edit(&root, "{\"two\":2}\n");
+        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        fs::write(&failing, "").unwrap();
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [LATER_THAN_ANY_COMMIT]
+        );
+        fs::remove_file(&failing).unwrap();
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [LATER_THAN_ANY_COMMIT]
+        );
+    }
+}
