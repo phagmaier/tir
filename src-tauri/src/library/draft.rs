@@ -1,6 +1,6 @@
 use super::names::{copy_of, draft_entry, drafts_dir, project_dir, regular_file, spelling_alias};
 use super::project::{publish_manifest, publish_project, unchanged};
-use super::{Changed, DRAFT, Library, PROJECT, fingerprint, refused, taken};
+use super::{Changed, DRAFT, Library, PROJECT, already_in_library, fingerprint, refused, taken};
 use crate::files;
 use serde::Serialize;
 use std::fs;
@@ -301,7 +301,7 @@ fn rename_destination(from: &Path, to: &Path) -> io::Result<bool> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
         Ok(_) if spelling_alias(from, to)? => Ok(true),
-        Ok(_) => Err(taken(to, io::ErrorKind::AlreadyExists.into())),
+        Ok(_) => Err(already_in_library(to)),
     }
 }
 
@@ -474,7 +474,7 @@ fn existing_draft(file: &Path) -> io::Result<&Path> {
 fn claim_draft(file: &Path) -> io::Result<PathBuf> {
     let copy = copy_of(file);
     if fs::symlink_metadata(&copy).is_ok() {
-        return Err(taken(&copy, io::ErrorKind::AlreadyExists.into()));
+        return Err(already_in_library(&copy));
     }
     claim_file(file)?;
     Ok(copy)

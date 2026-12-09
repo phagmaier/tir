@@ -1309,11 +1309,11 @@ impl Git {
     pub(crate) fn ignored_write(
         &self,
         root: &Path,
-        writes: &[crate::library::Write],
+        writes: &[crate::library::apply::Write],
     ) -> Result<Option<String>, Error> {
         let additions: Vec<_> = writes
             .iter()
-            .filter(|write| write.was.is_none() && write.bytes.is_some())
+            .filter(|write| write.creates())
             .map(|write| write.path.as_str())
             .collect();
         if additions.is_empty() {
@@ -1394,7 +1394,7 @@ impl Git {
         root: &Path,
         ours: &str,
         theirs: &str,
-        writes: &[crate::library::Write],
+        writes: &[crate::library::apply::Write],
     ) -> Result<(String, Vec<Change>), Error> {
         self.stage(root)?;
         let tree = self.text(root, &["write-tree"])?;

@@ -14,6 +14,7 @@
 use crate::files;
 use crate::git::{self, Change, Git};
 use crate::library;
+use crate::library::apply::{Application, Write, apply_application, prepare_application};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -378,7 +379,7 @@ fn forward(
         return Ok(BroughtIn::Held);
     }
     let writes = forward_writes(git, root, &changes)?;
-    let application = library::prepare_application(root, &writes)?;
+    let application = prepare_application(root, &writes)?;
     git.forward_position(root, branch, head.as_deref(), &theirs)?;
     let plan = ForwardPlan {
         branch: branch.to_owned(),
@@ -403,7 +404,7 @@ struct ForwardPlan {
     branch: String,
     from: Option<String>,
     to: String,
-    application: library::Application,
+    application: Application,
 }
 
 pub(crate) fn forwarding(root: &Path) -> bool {
@@ -492,10 +493,10 @@ fn apply_forward(
     git: &Git,
     root: &Path,
     plan: &ForwardPlan,
-    writes: &[library::Write],
+    writes: &[Write],
     after: impl FnMut(usize) -> io::Result<()>,
 ) -> Result<(), Box<dyn Error>> {
-    library::apply_application(root, writes, &plan.application, after)?;
+    apply_application(root, writes, &plan.application, after)?;
     git.move_branch(root, &plan.branch, plan.from.as_deref(), &plan.to)?;
     fs::remove_file(forward_journal(root))?;
     // The result is already durable. If a crash resurrects this journal
@@ -504,18 +505,14 @@ fn apply_forward(
     Ok(())
 }
 
-fn forward_writes(
-    git: &Git,
-    root: &Path,
-    changes: &[Change],
-) -> Result<Vec<library::Write>, git::Error> {
+fn forward_writes(git: &Git, root: &Path, changes: &[Change]) -> Result<Vec<Write>, git::Error> {
     let blob = |id: &Option<String>| -> Result<Option<Vec<u8>>, git::Error> {
         id.as_deref().map(|id| git.blob(root, id)).transpose()
     };
     changes
         .iter()
         .map(|change| {
-            Ok(library::Write {
+            Ok(Write {
                 path: change.path.clone(),
                 was: blob(&change.before)?,
                 bytes: blob(&change.after)?,
@@ -826,7 +823,7 @@ fn on_disk(dir: &Path) -> impl Iterator<Item = String> {
 #[derive(Deserialize, Serialize)]
 struct StoppedCombination {
     plan: Plan,
-    application: Option<library::Application>,
+    application: Option<Application>,
     commit: Option<String>,
 }
 
@@ -994,7 +991,7 @@ fn combine_here(
         if bytes == ours {
             continue;
         }
-        writes.push(library::Write {
+        writes.push(Write {
             path: path.to_owned(),
             was: ours,
             bytes,
@@ -1018,7 +1015,7 @@ fn combine_here(
     let mut stopped = match stopped {
         Some(stopped) => stopped,
         None => {
-            let application = library::prepare_application(root, &writes)?;
+            let application = prepare_application(root, &writes)?;
             if let Some(path) = git.ignored_write(root, &writes)? {
                 return Ok(Combination::Refused {
                     reason: format!(
@@ -1039,7 +1036,7 @@ fn combine_here(
     // Old journals held only the plan. Replay those without aliases, and
     // only if the shared preflight accepts each original or written path.
     let application = stopped.application.get_or_insert_with(Default::default);
-    library::apply_application(root, &writes, application, after)?;
+    apply_application(root, &writes, application, after)?;
     let (commit, changes) = git.commit_both(root, &plan.ours, &plan.theirs, &writes)?;
     stopped.commit = Some(commit.clone());
     files::replace(&journal(root), &serde_json::to_vec(&stopped)?)?;

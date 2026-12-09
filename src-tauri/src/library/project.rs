@@ -1004,29 +1004,6 @@ mod tests {
         b"\xff\xfe{}",
     ];
 
-    fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-        use std::os::unix::ffi::OsStringExt;
-        let mut found = Vec::new();
-        let mut pending = vec![dir.to_path_buf()];
-        while let Some(next) = pending.pop() {
-            for entry in fs::read_dir(&next).unwrap() {
-                let path = entry.unwrap().path();
-                let kind = fs::symlink_metadata(&path).unwrap().file_type();
-                let held = if kind.is_symlink() {
-                    fs::read_link(&path).unwrap().into_os_string().into_vec()
-                } else if kind.is_dir() {
-                    pending.push(path.clone());
-                    Vec::new()
-                } else {
-                    fs::read(&path).unwrap()
-                };
-                found.push((path, held));
-            }
-        }
-        found.sort();
-        found
-    }
-
     #[test]
     fn never_deletes_an_unrelated_folder_whose_project_file_declares_no_format() {
         use std::os::unix::ffi::OsStrExt;

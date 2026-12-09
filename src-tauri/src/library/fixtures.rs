@@ -5,6 +5,7 @@ use super::{DRAFT, PROJECT};
 use crate::test_support::{TempDir, pull};
 use std::fs;
 use std::io;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 pub(super) const SALT: &str = "{\"format\": \"tir-project\", \"name\": \"Salt Line\"}\n";
@@ -123,6 +124,28 @@ pub(super) fn reopen_listed_draft(root: &Path, project: &Listed) -> String {
     let file = manifest["activeDraft"].as_str().unwrap();
     assert!(project.files.iter().any(|entry| entry == file));
     read_draft(root, &project.folder, file).unwrap()
+}
+
+pub(super) fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in fs::read_dir(&next).unwrap() {
+            let path = entry.unwrap().path();
+            let kind = fs::symlink_metadata(&path).unwrap().file_type();
+            let held = if kind.is_symlink() {
+                fs::read_link(&path).unwrap().into_os_string().into_vec()
+            } else if kind.is_dir() {
+                pending.push(path.clone());
+                Vec::new()
+            } else {
+                fs::read(&path).unwrap()
+            };
+            found.push((path, held));
+        }
+    }
+    found.sort();
+    found
 }
 
 pub(super) fn name_whose_temporary_file_is_too_long() -> String {
