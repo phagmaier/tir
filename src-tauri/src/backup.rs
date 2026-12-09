@@ -4147,6 +4147,25 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_naming_githubs_commit_other_than_by_its_id_is_stale() {
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, _, _) = described(&backup);
+        let tracking = format!("{REMOTE}/{BRANCH}");
+        for theirs in [tracking.as_str(), "--all"] {
+            assert_eq!(
+                backup.combine(clash_plan(&ours, theirs)),
+                sync::Combination::Stale,
+                "{theirs}"
+            );
+        }
+        assert!(!root.join(COPY).exists());
+        assert!(!sync::combining(&root));
+        assert_eq!(head(&git, &root), ours);
+        backup.finish(|| {});
+    }
+
+    #[test]
     fn plans_afresh_from_a_library_changed_since_it_was_described() {
         let dir = TempDir::new();
         let (git, root, _, backup) = diverged(&dir);

@@ -26,7 +26,7 @@ export interface SettingsSaver {
 const NOT_SAVED =
   "Tir could not save its settings, so it may reopen with an older look or project.";
 
-export function settingsSaver(tell: (text: string) => void): SettingsSaver {
+export function settingsSaver(toast: (text: string) => void): SettingsSaver {
   let next: string | null = null;
   let writing: Promise<void> | null = null;
   let toldOfFailure = false;
@@ -39,7 +39,7 @@ export function settingsSaver(tell: (text: string) => void): SettingsSaver {
         toldOfFailure = false;
       } catch (error) {
         console.error("Tir could not save its settings file:", error);
-        if (!toldOfFailure) tell(NOT_SAVED);
+        if (!toldOfFailure) toast(NOT_SAVED);
         toldOfFailure = true;
       }
     }

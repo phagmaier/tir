@@ -447,9 +447,12 @@ fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Box
         Ok(_) => {}
     }
     let plan: ForwardPlan = serde_json::from_slice(&fs::read(&path)?).map_err(|_| malformed())?;
-    let object =
-        |id: &str| matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit());
-    if !object(&plan.to) || plan.from.as_deref().is_some_and(|from| !object(from)) {
+    if !git::object_id(&plan.to)
+        || plan
+            .from
+            .as_deref()
+            .is_some_and(|from| !git::object_id(from))
+    {
         return Err(malformed().into());
     }
     if combining(root) || git.repository(root)? != git::Repository::Branch(plan.branch.clone()) {
@@ -901,9 +904,10 @@ fn combine_here(
         });
     }
     let stopped = unfinished(git, root)?;
-    if stopped
-        .as_ref()
-        .is_some_and(|stopped| stopped.plan != *plan)
+    if !git::object_id(&plan.theirs)
+        || stopped
+            .as_ref()
+            .is_some_and(|stopped| stopped.plan != *plan)
         || git.head(root)?.as_deref() != Some(plan.ours.as_str())
     {
         return Ok(Combination::Stale);

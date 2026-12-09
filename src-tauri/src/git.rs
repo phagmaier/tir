@@ -883,7 +883,7 @@ impl Git {
     }
 
     pub fn holds(&self, root: &Path, id: &str) -> Result<bool, Error> {
-        if !object_name(id)
+        if !object_id(id)
             || !git_dir(root)?
             || self.head(root)?.is_none()
             || self.verified(root, &format!("{id}^{{commit}}"))?.is_none()
@@ -1468,7 +1468,7 @@ impl Git {
 
     /// The bytes of the blob `id`, as stored: no filter or conversion.
     pub fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
-        if !object_name(id) {
+        if !object_id(id) {
             return Err(Error::Io(format!("“{id}” is not a blob")));
         }
         self.run(root, &["cat-file", "blob", id])
@@ -1839,8 +1839,8 @@ fn wrong_destination() -> Error {
     )
 }
 
-fn object_name(id: &str) -> bool {
-    !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+pub(crate) fn object_id(id: &str) -> bool {
+    matches!(id.len(), 40 | 64) && id.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// A gitfile, link, or worktree's common directory can route operations out
