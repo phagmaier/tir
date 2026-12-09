@@ -12,9 +12,11 @@ use crate::files;
 use crate::git::{DraftDates, Git};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, Read};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -2039,11 +2041,14 @@ fn claim_hidden_dir(root: &Path, operation: &str) -> io::Result<PathBuf> {
 
 /// The Fountain copy beside the draft `file`.
 fn copy_of(file: &Path) -> PathBuf {
-    let name = files::shown_name(file);
-    file.with_file_name(format!(
-        "{}{COPY}",
-        name.strip_suffix(DRAFT).unwrap_or(&name)
-    ))
+    let name = file.file_name().unwrap_or(file.as_os_str());
+    let stem = name
+        .as_bytes()
+        .strip_suffix(DRAFT.as_bytes())
+        .map_or(name, OsStr::from_bytes);
+    let mut copy = stem.to_os_string();
+    copy.push(COPY);
+    file.with_file_name(copy)
 }
 
 fn refused(message: String) -> io::Error {
@@ -2352,7 +2357,7 @@ pub mod commands {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TempDir, racing, without_noreplace};
+    use crate::test_support::{TempDir, pull, racing, without_noreplace};
     use std::fs::OpenOptions;
     use std::os::unix::fs::symlink;
 
@@ -3936,12 +3941,6 @@ mod tests {
             trial.read("Salt Line/drafts/First Draft.fountain"),
             REWRITE_COPY
         );
-    }
-
-    /// Puts `text` at `path` as `git pull` does: a new file in place of the old.
-    fn pull(path: &Path, text: &str) {
-        fs::remove_file(path).unwrap();
-        fs::write(path, text).unwrap();
     }
 
     /// Pulls `text` over `file` the first time Tir is about to commit a

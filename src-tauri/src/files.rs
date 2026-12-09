@@ -5,14 +5,11 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     replace_with(path, |file| file.write_all(bytes))
 }
 
-pub(crate) fn replace_with(
-    path: &Path,
-    write: impl FnOnce(&mut File) -> io::Result<()>,
-) -> io::Result<()> {
+fn replace_with(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     publish_with(path, write)?;
     sync_parent(path)
 }
@@ -153,7 +150,7 @@ pub(crate) fn publish_with(
     write_temporary(path, write, |temporary, _| fs::rename(temporary, path))
 }
 
-pub fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn create_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     create_new_with(path, |file| file.write_all(bytes))
 }
 
@@ -286,7 +283,7 @@ fn sync_parent(path: &Path) -> io::Result<()> {
     }
 }
 
-pub fn sync_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
@@ -362,7 +359,7 @@ pub(crate) fn claim_first_free<T>(
     Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))
 }
 
-pub fn read_text(path: &Path) -> io::Result<String> {
+pub(crate) fn read_text(path: &Path) -> io::Result<String> {
     String::from_utf8(fs::read(path)?)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "not UTF-8 text"))
 }
@@ -370,15 +367,14 @@ pub fn read_text(path: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TempDir, racing, without_exchange, without_noreplace};
+    use crate::test_support::{TempDir, pull, racing, without_exchange, without_noreplace};
 
     fn refused() -> io::Error {
         io::Error::other("changed")
     }
 
     fn pull_theirs(path: &Path) {
-        fs::remove_file(path).unwrap();
-        fs::write(path, b"theirs\n").unwrap();
+        pull(path, "theirs\n");
     }
 
     #[test]

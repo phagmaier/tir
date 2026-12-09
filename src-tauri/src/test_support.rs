@@ -84,6 +84,11 @@ fn without_rename_flag<T>(flag: libc::c_uint, run: impl FnOnce() -> T) -> T {
     result
 }
 
+pub(crate) fn pull(path: &Path, text: &str) {
+    fs::remove_file(path).unwrap();
+    fs::write(path, text).unwrap();
+}
+
 pub(crate) fn sandboxed(dir: &TempDir) -> Git {
     Git::sandboxed(dir.0.join("gitconfig"))
 }
