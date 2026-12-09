@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T031
-- Last done: T030 (`3310c737c1`)
+- Next: T032
+- Last done: T031 (`4c551b8b4f`)
 - Last review: `6ef254f67e`
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
@@ -35,17 +35,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M6 — Shared foundations
 
 Low-risk consolidation that later chunks build on.
-
-- [ ] T031 — Filesystem primitives in `files.rs`
-  - Files: `src-tauri/src/files.rs`, `library.rs`, `dialogs.rs`, `backup_open.rs`, `test_support.rs`
-  - Seeded:
-    - the "first free numbered name" loop is copied in `files::create_temporary`, `library::claim_hidden_dir`, `library::set_aside` and `library::stage_project`;
-    - no-replace moves are written three ways: `files::publish_new`, `library::move_project_dir` and `library::move_noreplace`;
-    - the lossy name helper exists three times: `files::name`, `library::name_of` and `dialogs::file_name`;
-    - `O_NOFOLLOW|O_NONBLOCK` opens and `create_new` + `0o600` creates are duplicated;
-    - the `#[cfg(test)]` hooks in `files::race` and `files::rename_exchange` sit on production paths; they read per-thread state in `test_support`, which `racing` and `without_exchange` set.
-  - Change: one helper each in `files.rs`. Move the test hooks behind one injected seam. Every on-disk name format stays byte-identical.
-  - Done when: each primitive has one implementation. The name formats are unchanged, and a test pins each format. `cargo-test files:: library:: dialogs:: backup_open:: instance:: settings::`, `clippy`.
 
 - [ ] T032 — Core file-format plumbing and one empty title page
   - Files: new `src/core/json-file.ts`; `draft-file.ts`, `project-file.ts`, `settings.ts`, `clipping.ts`, `model.ts`, `fountain/read.ts`
