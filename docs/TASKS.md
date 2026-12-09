@@ -4,8 +4,8 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T040
-- Last done: T039 (`87c8084f64`)
+- Next: T041
+- Last done: T040 (`75eb708bd0`)
 - Last review: `20cc5101d5`
 - Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface tests press Tab with `src/ui/fixtures/keys.ts`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase. A `backup.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `asked` is set before it fetches and pushes, so never time a window from the test's side. Library tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `cargo-test library::` runs them all. Git tests sit beside each `src-tauri/src/git/` module and build on `git/fixtures.rs` (`library`, `connected`, `edit`, `within_a_minute_of_now`) and `test_support` (`sandboxed`, `wrapped` for a Git that misbehaves on cue, `github`, `elsewhere`); `cargo-test git::` runs them all. A library removal that must keep a changed entry goes through `library::set_aside_and_check`. Tauri commands compile as `pub(crate)`.
 
@@ -35,21 +35,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M7 — Rust backend structure
 
-- [ ] T040 — Git runner and tree parsing
-  - Files: `git/*`
-  - Seeded:
-    - three `ls-tree -z` record parsers live in `changes`, `entry` and `missing_drafts`, and `changes` mixes two formats behind `from: Option<&str>`;
-    - "exit code 1 means absent" is matched by hand four or more times;
-    - `commit_id` reports a ref naming a missing object as `Error::Failed { code: None, … }`, though Git exited 0; decide its variant together with T041's incomplete-drafts refusal, which is built the same way;
-    - `incoming` and `gone` duplicate their diff, filter and sort;
-    - the `command_in` + `apply_settings` pairing and the `Tir`/`tir@localhost` identity are repeated;
-    - `ignored_write` is a 70-line closure;
-    - `IgnoreProbe::new` names its probe `.git/tir-ignore-<pid>-<n>` from a process-wide counter, like `backup_open.rs` `private_folder` (T043), where `files::claim_first_free` takes the first free number;
-    - (T039 review) `forward_position` returns an unnamed `(bool, bool)`, `commit_both` `(String, Vec<Change>)`, `ls_remote` `Vec<(String, String)>` and `download_backup` `(String, String)`;
-    - (T039 review) `Repository::Busy(&'static str)` carries the copy `backup.rs` shows for an operation under way; `INHERITED_OVERRIDES` is `pub(crate)` only for `test_support::elsewhere`.
-  - Change: a shared `TreeRecord` parser, split `diff_changes` from `tree_changes`, one exit-1 helper, one drafts-diff helper, `command_with_identity`, and a decomposed `IgnoreProbe` that still never touches the real work tree.
-  - Done when: parsing is byte-for-byte identical, with tests for a non-UTF-8 path and a path containing a tab. `cargo-test git:: backup::`, `clippy`.
-
 - [ ] T041 — Backup scheduler
   - Files: `src-tauri/src/backup.rs` → `backup/{mod,worker,report,tests}.rs`; `github.rs`
   - Seeded:
@@ -58,7 +43,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - the `here` + `lock(&busy)` preamble repeats about eight times and should become `with_library`;
     - `.map_err(|e| failure("…", &e))` repeats;
     - `failure("", &git::Error::Missing)` passes a misleading empty argument;
-    - an incomplete-drafts refusal is built as `git::Error::Failed { code: None, … }` instead of `Refused`;
+    - an incomplete-drafts refusal is built as `git::Error::Failed { code: None, … }` instead of `Refused`. T040 decided: make it `Refused`, since Tir declines to call that snapshot a whole backup, and `heard` shows the same sentence either way; a ref naming a missing object is now `git::Error::Damaged`;
     - `#[cfg(test)]` fields and blocks sit in `Backup` and `finish`;
     - `(git.head(..).ok().flatten(), git.heard(..).ok().flatten())` repeats; decide on purpose whether to swallow or propagate;
     - `sync` reports a push skipped for a library switch as `Pushed::Done`; give it a named outcome that does not claim a push. Keep `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up` passing;
@@ -68,7 +53,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 - [ ] T042 — Sync and move detection
   - Files: `src-tauri/src/sync.rs` (no test module of its own; covered through `backup::`), `sync_moves.rs`
   - Seeded:
-    - `forward` and `recover_forward_here` repeat the tail `changes` → `forward_refusal` → `between` → `forward_writes` → `apply_forward`;
+    - `forward` and `recover_forward_here` repeat the tail `changes_since` → `forward_refusal` → `between` → `forward_writes` → `apply_forward`;
     - `sync_moves::manifest` parses `project.json` apart from `sync::project_drafts`, including the v1/v2 `has_ids` difference;
     - `manifests` and `between` both build `Blobs`;
     - `"legacy:…"` identity strings should become an enum, unless those strings are persisted;
@@ -120,6 +105,15 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - its `File::open(..).ok()` and `serde_json::from_reader(..).ok()` treat an unreadable `project.json` as damaged; make that read as intended or, if it lets a project Tir cannot read be deleted, add an M5 task with a failing test;
     - `rename_draft_with`, `rename_project_with` and `create_project_with` exist so tests can inject `sync`, `move_dir` and `alias`, and the first two carry `#[allow(clippy::too_many_arguments)]`; `publish_draft_rename` takes seven positional parameters, calls two closures at once and tracks a `claimed_copy` flag. Consider a request struct for the rename arguments shared with `commands.rs`, and one injected volume seam instead of per-function closures.
   - Done when: refusals, messages and write order are unchanged, the crash-interruption tests still pass, and no function needs `too_many_arguments`. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
+
+- [ ] T076 — Git module interfaces
+  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup.rs`, `sync.rs`, `library/listing.rs`
+  - Seeded (T040 review):
+    - `coverage(path)` tells a project from a draft by a trailing `/` that `backup.rs` `coverage` appends; take the folder and an optional draft, or two methods;
+    - `DraftDates::prefer_committed` takes an iterator of unnamed `(&str, &str, &mut f64)`;
+    - `names(dir: Option<&str>)` lists a folder or the top of a commit behind an option;
+    - `library_file_identity` returns an unnamed `(u64, u64)`.
+  - Done when: each item is fixed or dropped with a reason, and callers see the same results. `cargo-test git:: backup:: library::`, `clippy`.
 
 - [ ] M7-review — Review M7
   - Range: M6-review commit..HEAD
