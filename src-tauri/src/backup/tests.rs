@@ -2147,6 +2147,184 @@ fn waits_at_launch_for_the_first_check_but_not_for_a_slow_github() {
     backup.finish(|| {});
 }
 
+fn failing_once(dir: &TempDir, armed: &Path, argument: &str) -> Git {
+    failing_when(
+        dir,
+        argument,
+        &format!("rm '{}' 2>/dev/null", armed.display()),
+    )
+}
+
+fn failing_while(dir: &TempDir, armed: &Path, argument: &str) -> Git {
+    failing_when(dir, argument, &format!("[ -e '{}' ]", armed.display()))
+}
+
+fn failing_when(dir: &TempDir, argument: &str, condition: &str) -> Git {
+    wrapped(
+        dir,
+        &format!(
+            "for arg; do\n\
+             \tcase \"$arg\" in {argument})\n\
+             \t\tif {condition}; then echo 'fatal: could not read' >&2; exit 128; fi;;\n\
+             \tesac\n\
+             done"
+        ),
+    )
+}
+
+#[test]
+fn keeps_checking_and_says_why_while_git_cannot_read_the_repository_address() {
+    let dir = TempDir::new();
+    let (_, _, bare) = connected(&dir);
+    let unreadable = dir.0.join("unreadable");
+    let git = failing_while(&dir, &unreadable, &format!("remote.{REMOTE}.url"));
+    fs::write(&unreadable, "").unwrap();
+    let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
+    wait_until("the failure", || backup.status().state == State::Failing);
+    assert_eq!(backup.status().reason.as_deref(), Some("Could not read."));
+    fs::remove_file(&unreadable).unwrap();
+    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    assert!(lock(&heard).iter().all(|status| status.state != State::Off));
+    backup.finish(|| {});
+}
+
+#[test]
+fn a_repository_address_git_could_not_read_is_not_taken_for_none() {
+    let dir = TempDir::new();
+    let (_, _, bare) = connected(&dir);
+    let unreadable = dir.0.join("unreadable");
+    let git = failing_once(&dir, &unreadable, &format!("remote.{REMOTE}.url"));
+    let timing = timing(Duration::from_secs(3600));
+    let (_, backup, heard) = start(&dir, git, timing);
+    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    let laptop = laptop(&dir, &bare);
+    push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+    fs::write(&unreadable, "").unwrap();
+    thread::sleep(timing.glance_after);
+    backup.glance();
+    wait_until("the check", || backup.status().state == State::Behind);
+    assert!(!unreadable.exists());
+    assert!(lock(&heard).iter().all(|status| status.remote.is_some()));
+    backup.finish(|| {});
+}
+
+#[test]
+fn a_standing_git_could_not_read_is_not_taken_for_both_having_changes() {
+    let dir = TempDir::new();
+    let (_, _, bare) = connected(&dir);
+    let armed = dir.0.join("armed");
+    let reads = dir.0.join("standing-reads-since-fetching");
+    let git = wrapped(
+        &dir,
+        &format!(
+            "for arg; do\n\
+             \tcase \"$arg\" in\n\
+             \t\tfetch) if [ -e '{armed}' ]; then : > '{reads}'; fi;;\n\
+             \t\t-g) if [ -e '{reads}' ]; then\n\
+             \t\t\techo >> '{reads}'\n\
+             \t\t\tif [ \"$(wc -l < '{reads}')\" -eq 3 ] && rm '{armed}' '{reads}'; then\n\
+             \t\t\t\techo 'fatal: could not read' >&2; exit 128\n\
+             \t\t\tfi\n\
+             \t\tfi;;\n\
+             \tesac\n\
+             done",
+            armed = armed.display(),
+            reads = reads.display()
+        ),
+    );
+    let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
+    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    let laptop = laptop(&dir, &bare);
+    push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+    fs::write(&armed, "").unwrap();
+    assert_eq!(backup.now().unwrap().state, State::Failing);
+    wait_until("the check", || backup.status().state == State::Behind);
+    assert!(!armed.exists());
+    assert!(
+        lock(&heard)
+            .iter()
+            .all(|status| status.state != State::Diverged)
+    );
+    backup.finish(|| {});
+}
+
+#[test]
+fn drafts_git_could_not_list_are_not_taken_for_none_coming_in() {
+    for listing in ["HEAD...*", "--diff-filter=D"] {
+        let dir = TempDir::new();
+        let (_, _, bare) = connected(&dir);
+        let unreadable = dir.0.join("unreadable");
+        let git = failing_once(&dir, &unreadable, listing);
+        let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
+        wait_until("the first push", || on_github(&dir, &bare) == 1);
+        wait_until("the status", || fully_backed_up(&backup.status()));
+        let laptop = laptop(&dir, &bare);
+        push_files(
+            &dir,
+            &laptop,
+            &[("Salt Line/drafts", None), (SALT_JSON, None)],
+        );
+        fs::write(&unreadable, "").unwrap();
+        backup.now();
+        wait_until("the check", || backup.status().state == State::Behind);
+        assert!(!unreadable.exists(), "{listing}");
+        assert!(
+            lock(&heard)
+                .iter()
+                .filter(|status| status.state == State::Behind)
+                .all(|status| status.incoming == [FIRST] && status.deleted == [FIRST]),
+            "{listing}"
+        );
+        backup.finish(|| {});
+    }
+}
+
+#[test]
+fn a_check_that_fails_while_paused_keeps_the_pause_and_says_why() {
+    let dir = TempDir::new();
+    let (_, _, bare) = connected(&dir);
+    let unreadable = dir.0.join("unreadable");
+    let git = failing_once(&dir, &unreadable, "--diff-filter=D");
+    let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
+    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    let laptop = laptop(&dir, &bare);
+    let newer = draft_text("Newer draft on the laptop", sync::DRAFT_VERSION + 1);
+    push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
+    assert_eq!(backup.now().unwrap().state, State::Paused);
+    let paused = lock(&heard).len();
+    fs::write(&unreadable, "").unwrap();
+    let status = backup.now().unwrap();
+    assert!(!unreadable.exists());
+    assert_eq!(status.reason.as_deref(), Some("Could not read."));
+    assert!(
+        lock(&heard)[paused..]
+            .iter()
+            .all(|status| status.state == State::Paused && status.refused.is_some())
+    );
+    backup.finish(|| {});
+}
+
+#[test]
+fn shows_an_unfinished_combination_at_launch_though_git_could_not_read_the_repository_address() {
+    let dir = TempDir::new();
+    let (_, root, _) = connected(&dir);
+    fs::write(root.join(".git/tir-combine.json"), "{}").unwrap();
+    let unreadable = dir.0.join("unreadable");
+    let git = failing_once(&dir, &unreadable, &format!("remote.{REMOTE}.url"));
+    fs::write(&unreadable, "").unwrap();
+    let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+    assert_eq!(
+        backup.launched(Duration::from_secs(10)).state,
+        State::Diverged
+    );
+    assert!(!unreadable.exists());
+    backup.finish(|| {});
+}
+
 const COPY: &str = "Salt Line/drafts/First Draft (from desk, Nov 29).tir";
 const COPY_FOUNTAIN: &str = "Salt Line/drafts/First Draft (from desk, Nov 29).fountain";
 const FIRST_FOUNTAIN: &str = "Salt Line/drafts/First Draft.fountain";

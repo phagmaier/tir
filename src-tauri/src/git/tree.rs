@@ -345,7 +345,11 @@ impl Git {
             args.push("--diff-filter=D");
         }
         args.extend(["-z", &parting, "--"]);
-        self.run(root, &args).map(|listed| drafts_among(&listed))
+        match self.run(root, &args) {
+            Ok(listed) => Ok(drafts_among(&listed)),
+            Err(_) if self.merge_base(root, "HEAD", tracking)?.is_none() => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn heard(&self, root: &Path, branch: &str) -> Result<Option<String>, Error> {

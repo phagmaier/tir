@@ -63,6 +63,12 @@ enum Synced {
     LeftForTheOpenedBackup,
 }
 
+enum Remote {
+    Connected(String),
+    Unconnected,
+    Unread(git::Error),
+}
+
 pub(super) struct Worker {
     setup: Setup,
     first_check: Arc<FirstCheck>,
@@ -217,8 +223,7 @@ impl Worker {
                 report.changes_heard += 1;
             }
         });
-        self.refresh_here(&root);
-        if self.status().remote.is_some() {
+        if !matches!(self.refresh_here(&root), Remote::Unconnected) {
             self.ask_at = Some(Instant::now());
         }
     }
@@ -297,7 +302,6 @@ impl Worker {
 
     fn ask_github(&mut self, budget: Budget) {
         self.ask_at = None;
-        let paused = self.status().state == State::Paused;
         let root = match self.library() {
             Ok(root) if root.is_dir() => root,
             Ok(_) => return,
@@ -317,10 +321,14 @@ impl Worker {
                 return;
             }
         };
-        self.refresh(&root);
-        let status = self.status();
-        if status.remote.is_none() || status.problem.is_some() {
+        let remote = self.refresh(&root);
+        if self.status().problem.is_some() {
             return;
+        }
+        match remote {
+            Remote::Connected(_) => {}
+            Remote::Unconnected => return,
+            Remote::Unread(error) => return self.check_failed(&root, Instant::now(), &error),
         }
         let Some(deadline) = self.deadline(budget) else {
             return;
@@ -328,14 +336,6 @@ impl Worker {
         self.last_asked = Some(Instant::now());
         let answer = self.sync(&root, &branch, deadline);
         self.last_failed = answer.is_err().then(Instant::now);
-        let pause_holds = paused && self.status().state == State::Paused;
-        if let Err(error) = &answer
-            && pause_holds
-        {
-            self.back_off(Instant::now());
-            self.update(|status| status.reason = Some(sentence(error)));
-            return;
-        }
         self.heard(&root, answer);
     }
 
@@ -440,43 +440,45 @@ impl Worker {
                     status.reason = None;
                 });
             }
-            Ok(Synced::Behind) => {
-                self.failures_in_a_row = 0;
-                self.heard_behind(root, now);
-            }
+            Ok(Synced::Behind) => match self.heard_behind(root, now) {
+                Ok(()) => self.failures_in_a_row = 0,
+                Err(error) => self.check_failed(root, now, &error),
+            },
             Ok(Synced::LeftForTheOpenedBackup) => {}
-            Err(error) => {
-                self.back_off(now);
-                let offline = git::transfer::unreachable(&error);
-                let reason = sentence(&error);
-                self.update_if_settled(root, |status| {
-                    status.state = if offline {
-                        State::Offline
-                    } else {
-                        State::Failing
-                    };
-                    status.reason = Some(reason);
-                });
-            }
+            Err(error) => self.check_failed(root, now, &error),
         }
     }
 
-    fn heard_behind(&mut self, root: &Path, now: Instant) {
+    fn check_failed(&mut self, root: &Path, now: Instant, error: &git::Error) {
+        self.back_off(now);
+        let offline = git::transfer::unreachable(error);
+        let reason = sentence(error);
+        self.update_if_settled(root, |status| {
+            if status.state != State::Paused {
+                status.state = if offline {
+                    State::Offline
+                } else {
+                    State::Failing
+                };
+            }
+            status.reason = Some(reason);
+        });
+    }
+
+    fn heard_behind(&mut self, root: &Path, now: Instant) -> Result<(), git::Error> {
         let git = &self.setup.git;
         let Ok(Repository::Branch(branch)) = usable(git, root) else {
             self.ask_at = Some(now + self.setup.timing.check_every);
-            return;
+            return Ok(());
         };
-        let standing = git.standing(root, &branch).ok();
+        let standing = git.standing(root, &branch)?;
         let tips = Tips::as_far_as_known(git, root, &branch);
-        let github_moved_since_fetch = standing
-            .as_ref()
-            .is_some_and(|standing| standing.behind == 0);
+        let github_moved_since_fetch = standing.behind == 0;
         if github_moved_since_fetch {
             self.ask_at = Some(now + self.setup.timing.first_retry);
-            return;
+            return Ok(());
         }
-        let only_behind = standing.is_some_and(|standing| standing.waiting == 0);
+        let only_behind = standing.waiting == 0;
         let refused = known_refusal(git, root, &branch).or_else(|| {
             let report = lock(&self.report);
             report
@@ -484,14 +486,14 @@ impl Worker {
                 .as_ref()
                 .and_then(|refusal| refusal.reason_at(&tips))
         });
-        let incoming = git.incoming(root, &branch).unwrap_or_default();
-        let deleted = git.gone(root, &branch).unwrap_or_default();
+        let incoming = git.incoming(root, &branch)?;
+        let deleted = git.gone(root, &branch)?;
         self.ask_at = Some(now + self.setup.timing.check_every);
         let _library = lock(&self.setup.busy);
         let moved_while_checking = tips != Tips::as_far_as_known(git, root, &branch);
         if sync_unfinished(root) || moved_while_checking {
             self.ask_at = Some(now + self.setup.timing.first_retry);
-            return;
+            return Ok(());
         }
         self.update(|status| {
             status.state = match (&refused, only_behind) {
@@ -504,22 +506,27 @@ impl Worker {
             status.deleted = deleted;
             status.refused = refused;
         });
+        Ok(())
     }
 
-    fn refresh(&self, root: &Path) {
+    fn refresh(&self, root: &Path) -> Remote {
         let _library = lock(&self.setup.busy);
-        self.refresh_here(root);
+        self.refresh_here(root)
     }
 
-    fn refresh_here(&self, root: &Path) {
+    fn refresh_here(&self, root: &Path) -> Remote {
         let git = &self.setup.git;
-        let remote = git.remote(root).ok().flatten().map(|url| {
-            github::parse(&url)
-                .map_or_else(|| "Unverified repository".into(), |address| address.url())
-        });
+        let remote = match git.remote(root) {
+            Ok(Some(url)) => Remote::Connected(
+                github::parse(&url)
+                    .map_or_else(|| "Unverified repository".into(), |address| address.url()),
+            ),
+            Ok(None) => Remote::Unconnected,
+            Err(error) => Remote::Unread(error),
+        };
         let forwarding = sync::forwarding(root);
         let combining = sync::combining(root);
-        let standing = if remote.is_some()
+        let standing = if let Remote::Connected(_) = remote
             && !forwarding
             && !combining
             && let Ok(Repository::Branch(branch)) = usable(git, root)
@@ -534,19 +541,27 @@ impl Worker {
                 status.state = State::Behind;
             } else if combining {
                 status.state = State::Diverged;
-            } else if remote.is_none() {
+            } else if let Remote::Unconnected = remote {
                 status.state = State::Off;
                 status.reason = None;
-            } else if status.state == State::Off {
+            } else if let Remote::Connected(_) = remote
+                && status.state == State::Off
+            {
                 status.state = State::BackedUp;
             }
-            if status.remote != remote {
+            let shown = match &remote {
+                Remote::Connected(address) => Some(address.clone()),
+                Remote::Unconnected => None,
+                Remote::Unread(_) => return,
+            };
+            if status.remote != shown {
                 status.private = false;
             }
-            status.remote = remote;
+            status.remote = shown;
             status.waiting = waiting;
             status.backed_up = standing.and_then(|standing| standing.backed_up);
         });
+        remote
     }
 
     fn update_if_settled(&self, root: &Path, change: impl FnOnce(&mut Status)) {
