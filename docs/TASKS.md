@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T028
-- Last done: T027 (`6dc9d753e2`)
+- Next: T067
+- Last done: T028 (`2fc7879136`)
 - Last review: `c4725d3` (survey baseline)
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. T029 and T066 wait on the writer; ask before M5-review. T067's test fails only about once in 15 runs, so loop it inside one `nix develop --command bash -c '…'` shell to measure.
 
 ## Checked, don't redo
 
@@ -29,17 +29,6 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T028 — Verify low-confidence suspects
-  - Check each one. Turn a confirmed one into a fix (test first) if it is small; otherwise make it a new M5 task. Record each disproved one under "Checked, don't redo".
-    - `dialogs.rs` `decode_fdx`: is a UTF-8 BOM stripped?
-    - `files.rs` `publish_if` and `backup_open.rs` `Staged::install`: does `files::held(..).unwrap_or(false)` hide an error that matters?
-    - `spelling.ts` `MenuView` `handleKeyDown`: Shift+Enter and Shift+Tab fall through to the screenplay keymap. Is that intended? If the brief doesn't say, mark this item `Blocked:` for the writer.
-    - `fountain/write.ts` `writeSpeech`: is the read-back `[0]` always present?
-    - `core/find.ts` `finder`: does it drop matches whose ends are missing from `typedOffsets`?
-    - `combine.ts` `numbered` checks collisions by exact NFC string, while `file-names.ts` `uniqueName` uses `nameKey`. Can a combined copy collide with a name that differs only in case?
-    - `git.rs` `commit_id`: `rev-parse -q --verify` exits 1 when a ref names a missing object, so a damaged `HEAD` reads as no commit yet. Does a caller then report a state it cannot know, such as `push` returning `Pushed::Done`?
-  - Done when: every item is fixed, tasked or recorded. Run the checks for any code that changed.
 
 - [ ] T029 — Settings write failures
   - Blocked: needs the writer's decision. `settings-file.ts` `settingsSaver` logs a failed settings write and drops it, and `backupOpener` then proceeds after `settingsWritten()`. Should a failed write be reported, and should it stop opening a backup? This changes data handling, so the writer must decide.
