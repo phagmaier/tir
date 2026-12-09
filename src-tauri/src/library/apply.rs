@@ -1,5 +1,7 @@
 use super::names::{entry, is_backup_path, real_dir, regular_file};
-use super::{Changed, DRAFTS, PROJECT, already_in_library, refused, taken};
+use super::{
+    Changed, Checked, DRAFTS, PROJECT, already_in_library, refused, set_aside_and_check, taken,
+};
 use crate::files;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -515,24 +517,37 @@ fn remove_while_empty(root: &Path, mut dir: &Path) -> io::Result<()> {
 }
 
 fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> io::Result<()> {
-    let file = root.join(path);
-    let aside = root.join(retiring_path(path, n));
     let parent = folder_of(root, path);
-    match fs::symlink_metadata(&aside) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            files::move_new(&file, &aside)?;
-            files::sync_dir(&parent)?;
+    let set_aside_or_resume = |file: &Path| {
+        let aside = root.join(retiring_path(path, n));
+        match fs::symlink_metadata(&aside) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                files::move_new(file, &aside)?;
+                files::sync_dir(&parent)?;
+            }
+            Err(error) => return Err(error),
+            Ok(_) => {}
         }
-        Err(error) => return Err(error),
-        Ok(_) => {}
+        Ok(aside)
+    };
+    let changed = |aside: &Path| {
+        Ok(if files::held(aside, |bytes| bytes == was)? {
+            None
+        } else {
+            Some(changed_on_disk(path))
+        })
+    };
+    match set_aside_and_check(&root.join(path), set_aside_or_resume, changed)? {
+        Checked::Unchanged(aside) => {
+            fs::remove_file(&aside)?;
+            files::sync_dir(&parent)
+        }
+        Checked::PutBack(why) => {
+            files::sync_dir(&parent)?;
+            Err(why)
+        }
+        Checked::NotPutBack { error, .. } => Err(error),
     }
-    if !files::held(&aside, |bytes| bytes == was)? {
-        files::move_new(&aside, &file)?;
-        files::sync_dir(&parent)?;
-        return Err(changed_on_disk(path));
-    }
-    fs::remove_file(&aside)?;
-    files::sync_dir(&parent)
 }
 
 fn folder_of(root: &Path, path: &str) -> PathBuf {
@@ -570,6 +585,7 @@ fn changed_on_disk(path: &str) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::changed;
     use crate::library::fixtures::*;
     use crate::library::project::create_project;
 
@@ -778,6 +794,36 @@ mod tests {
         assert_eq!(
             fs::read_to_string(root.join("salt line/drafts/first draft.tir")).unwrap(),
             REWRITE
+        );
+    }
+
+    #[test]
+    fn an_incoming_removal_puts_back_a_file_changed_after_the_check() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let copy = "Salt Line/drafts/First Draft.fountain";
+        let writes = [
+            sync_write("Salt Line/drafts/Second.tir", None, Some(REWRITE)),
+            sync_write(copy, Some(FIRST_COPY), None),
+        ];
+        let application = prepare_application(root, &writes).unwrap();
+        let error = apply_application(root, &writes, &application, |done| {
+            if done == 1 {
+                fs::write(root.join(copy), "edited").unwrap();
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(changed(&error), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "“Salt Line/drafts/First Draft.fountain” changed on disk while Tir was bringing in \
+             changes, so Tir stopped there."
+        );
+        assert_eq!(trial.read(copy), "edited");
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            ["First Draft.fountain", "First Draft.tir", "Second.tir"]
         );
     }
 

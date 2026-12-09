@@ -201,6 +201,28 @@ fn already_in_library(path: &Path) -> io::Error {
     )
 }
 
+enum Checked<E> {
+    Unchanged(PathBuf),
+    PutBack(E),
+    NotPutBack { aside: PathBuf, error: io::Error },
+}
+
+fn set_aside_and_check<E>(
+    path: &Path,
+    set_aside: impl FnOnce(&Path) -> io::Result<PathBuf>,
+    changed: impl FnOnce(&Path) -> io::Result<Option<E>>,
+) -> io::Result<Checked<E>> {
+    files::race(path);
+    let aside = set_aside(path)?;
+    let Some(why) = changed(&aside)? else {
+        return Ok(Checked::Unchanged(aside));
+    };
+    Ok(match files::move_new(&aside, path) {
+        Ok(()) => Checked::PutBack(why),
+        Err(error) => Checked::NotPutBack { aside, error },
+    })
+}
+
 pub(crate) fn make_library(root: &Path) -> io::Result<()> {
     let mut missing = Vec::new();
     let mut dir = root;

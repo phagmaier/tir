@@ -1,6 +1,8 @@
 use super::listing::project_version;
 use super::names::{copy_of, draft_entry, entry, project_dir, regular_file, spelling_alias};
-use super::{COPY, DRAFT, DRAFTS, PROJECT, make_library, refused, taken};
+use super::{
+    COPY, Checked, DRAFT, DRAFTS, PROJECT, make_library, refused, set_aside_and_check, taken,
+};
 use crate::files;
 use serde::Serialize;
 use std::fs;
@@ -236,28 +238,31 @@ pub(super) fn delete_project(root: &Path, folder: &str, version: &str) -> io::Re
              remove its folder outside Tir."
         )));
     }
-    let trash = claim_hidden_dir(root, "deleting")?;
-    files::race(&dir);
-    if let Err(error) = fs::rename(&dir, &trash) {
-        let _ = fs::remove_dir(&trash);
-        return Err(error);
+    let move_to_trash = |dir: &Path| {
+        let trash = claim_hidden_dir(root, "deleting")?;
+        if let Err(error) = fs::rename(dir, &trash) {
+            let _ = fs::remove_dir(&trash);
+            return Err(error);
+        }
+        Ok(trash)
+    };
+    match set_aside_and_check(&dir, move_to_trash, |trash| Ok(as_listed(trash).err()))? {
+        Checked::Unchanged(trash) => {
+            let _ = files::sync_dir(root);
+            let _ = fs::remove_dir_all(&trash);
+            Ok(())
+        }
+        Checked::PutBack(why) => {
+            let _ = files::sync_dir(root);
+            Err(why)
+        }
+        Checked::NotPutBack { aside, error } => Err(io::Error::other(format!(
+            "“{folder}” changed as Tir deleted it, and Tir could not put it back: it is in \
+             the library's hidden folder “{}” ({}).",
+            files::shown_name(&aside),
+            taken(&dir, error)
+        ))),
     }
-    if let Err(why) = as_listed(&trash) {
-        return match move_project_dir(&trash, &dir) {
-            Ok(()) => {
-                let _ = files::sync_dir(root);
-                Err(why)
-            }
-            Err(error) => Err(io::Error::other(format!(
-                "“{folder}” changed as Tir deleted it, and Tir could not put it back: it is in \
-                 the library's hidden folder “{}” ({error}).",
-                files::shown_name(&trash)
-            ))),
-        };
-    }
-    let _ = files::sync_dir(root);
-    let _ = fs::remove_dir_all(&trash);
-    Ok(())
 }
 
 struct Holdings {
@@ -373,9 +378,8 @@ mod tests {
     };
     use crate::library::fingerprint;
     use crate::library::fixtures::*;
-    use crate::library::listing::{Listed, Listing, entry_names, list};
+    use crate::library::listing::{Listing, entry_names, list};
     use crate::test_support::{TempDir, pull, racing, without_noreplace};
-    use std::collections::BTreeMap;
     use std::fs::OpenOptions;
     use std::os::unix::fs::symlink;
 
@@ -410,25 +414,20 @@ mod tests {
             fs::read_to_string(root.join("Salt Line/drafts/First Draft.fountain")).unwrap(),
             FIRST_COPY
         );
-        let mut listing = list(&root).unwrap();
-        let edited = std::mem::take(&mut listing.projects[0].edited);
-        assert_eq!(edited.keys().collect::<Vec<_>>(), ["First Draft.tir"]);
-        let version = std::mem::take(&mut listing.projects[0].version);
-        assert!(!version.is_empty());
+        let listing = list(&root).unwrap();
+        assert_eq!(listing.names, ["Salt Line"]);
+        let [project] = listing.projects.as_slice() else {
+            panic!("one project: {:?}", listing.projects);
+        };
+        assert_eq!(project.folder, "Salt Line");
+        assert_eq!(project.text.as_deref(), Some(SALT));
+        assert_eq!(project.problem, None);
+        assert_eq!(project.files, ["First Draft.fountain", "First Draft.tir"]);
         assert_eq!(
-            listing,
-            Listing {
-                names: vec!["Salt Line".into()],
-                projects: vec![Listed {
-                    folder: "Salt Line".into(),
-                    text: Some(SALT.into()),
-                    problem: None,
-                    files: vec!["First Draft.fountain".into(), "First Draft.tir".into()],
-                    edited: BTreeMap::new(),
-                    version: String::new(),
-                }],
-            }
+            project.edited.keys().collect::<Vec<_>>(),
+            ["First Draft.tir"]
         );
+        assert!(!project.version.is_empty());
     }
 
     #[test]
@@ -727,11 +726,13 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(moved.file, "Tir rename.tir");
+        let staged = case_checkpoint().file;
+        assert_eq!(moved.file, staged);
         assert!(moved.warning.unwrap().contains("final draft sync failure"));
+        let stem = staged.strip_suffix(DRAFT).unwrap();
         assert_eq!(
             trial.names("salt line/drafts"),
-            ["Tir rename.fountain", "Tir rename.tir"]
+            [format!("{stem}{COPY}"), staged.clone()]
         );
         let listing = list(&trial.root).unwrap();
         assert_eq!(
