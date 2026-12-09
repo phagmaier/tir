@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T070, then T030
-- Last done: M5-review (`6ef254f67e`)
+- Next: T030
+- Last done: T070 (`31476878d2`)
 - Last review: `6ef254f67e`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. T070 came out of the M5 review; the writer chose to close the menu.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline.
 
 ## Checked, don't redo
 
@@ -31,10 +31,6 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
-
-- [ ] T070 — Tab and Shift+Tab leave a project's menu open
-  - Decided (the writer): close the Projects row menu when Tab or Shift+Tab leaves it, as the toolbar's fold menus do (T069). `projects-screen.ts`'s row menu (`role="menu"`; `openMenu`, `closeMenu`, `clickAway`, `onKey`) closes only on a click outside, a scroll, Esc or `hide`. It sits at the end of the screen, not after its More button, so Tab from Delete… leaves the screen and Shift+Tab from the first item reaches the last row's More button. Either way the menu stays shown with `aria-expanded="true"`, and Up/Down, caught on the window, pull focus back in. As in the fold menus, focus should go on from the row's More button: Shift+Tab to that button, Tab to the control after it. Match Tab by `code` ([findings](findings.md#editor)). T027's "with no item focused" cases in `projects-screen.test.ts` depend on the menu staying open. Keep them for any way that state remains reachable, otherwise replace them, and update T056's note about them.
-  - Done when: `projects-screen.test.ts` shows Tab, and Shift+Tab as WebKitGTK reports it (`key` "Unidentified", `code` "Tab"), closing the menu with `aria-expanded="false"`, with focus on the row's More button for Shift+Tab. `vitest src/ui/projects-screen.test.ts`, `tsc`, `biome src/ui`. A scripted Hyprland check shows both keys closing the menu from its first and last items, with focus where it should be, and Esc still closing it to the More button.
 
 ## M6 — Shared foundations
 
