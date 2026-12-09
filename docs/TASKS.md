@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T034
-- Last done: T033 (`fccb22f8f9`)
+- Next: T072, the new M5 bug task, then T035
+- Last done: T034 (`d3db666cdd`)
 - Last review: `6ef254f67e`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` and random scripts with `seededRandom` from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`; T034's DOM `el` is a different helper in `src/ui/`.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` and random scripts with `seededRandom` from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`.
 
 ## Checked, don't redo
 
@@ -32,19 +32,13 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it.
 
+- [ ] T072 — The dictionary refresh's message would read "Error: …" for a thrown error
+  - Files: `src/ui/main.ts` (`refreshDictionary().catch`), `spelling.ts` (`Writers.update`); also `backup-panel.ts` `check` and the `sync.ts` reasons
+  - Suspected: the message is `String(error)`, not `messages.ts` `errorMessage`. A command's rejection, Tauri's string, reads the same either way, but `Writers.update` also runs `changed()` in the page, and an `Error` thrown there would reach the writer as "Error: …". Make it throw in a test first. `backup-panel.ts` `check` (connect) and `sync.ts` (`bringIn`, `describe`, `combine`) use `String(error)` too, but each wraps only `invoke`, whose rejections are strings, so they show nothing wrong today; switch them to `errorMessage` with the fix so the interface has one convention.
+
 ## M6 — Shared foundations
 
 Low-risk consolidation that later chunks build on.
-
-- [ ] T034 — UI DOM primitives
-  - Files: new `src/ui/dom.ts`; `toolbar.ts`, `find-bar.ts`, `autocomplete.ts`, `shortcuts.ts`, `formatting-check.ts`, `projects-screen.ts`, `draft-menu.ts`, `backup-panel.ts`, `desk.ts`, `status-indicator.ts`, `opening.ts`, `projects.ts`, `drafts.ts`
-  - Seeded:
-    - `el` and `button` are copied in at least six files;
-    - six `svg` or `icon` builders have different signatures and become one icon registry;
-    - `message(error)` or `error instanceof Error ? …` appears in four or more places;
-    - the "Tir could not save “…”" text appears in `main.ts`, `saving.ts` and `projects.ts`;
-    - `sentence` duplicates the `/[.!?]$/` check in `saving.ts`.
-  - Done when: one helper each. Markup, `title` and `aria-*` are unchanged. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial shows toolbars, the find bar, Projects, the draft menu and the backup panel unchanged.
 
 - [ ] T035 — Typed command boundary between the page and Rust
   - Files: new `src/ui/ipc.ts`; `library.ts`, `main.ts`, `settings-file.ts`, `drafts.ts`, `projects.ts`, `saving.ts`; `src-tauri/src/library.rs` (`commands`), `lib.rs` (`generate_handler!`)
@@ -214,14 +208,15 @@ Low-risk consolidation that later chunks build on.
 ## M9 — UI shell and persistence
 
 - [ ] T053 — Sync policy and backup view model
-  - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`
+  - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`, `status-indicator.ts`
   - Seeded:
     - `combining.ts` `atLaunch` and `Sync.combine` both run describe → `planFor` → combine → retry on stale;
     - `after()` and `combine()` repeat the arrival tail;
     - `Fate`/`fateOf` overlaps `PlannedFate`/`fateUnder`;
     - two different `waiting` functions share a name;
     - the "The library changed during Load…" literal is inline;
-    - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table.
+    - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
+    - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator.
   - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] T054 — Saver, title-page fields and worker fallback
@@ -233,14 +228,16 @@ Low-risk consolidation that later chunks build on.
   - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts`, `tsc`, `biome src/ui src/core`.
 
 - [ ] T055 — The composition root
-  - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`
+  - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`
   - Seeded:
     - `main.ts` mixes launch, development hooks, saver, sync and backup wiring, opening, focus and closing;
     - `?.` guards exist only because objects are built after the wiring that uses them;
     - the development globals `tirView`, `tirDesk`, `tirSaver` and `tirScreen` should live in one development-only module;
     - `SyncBanner.onHidden` is assigned after construction;
     - `sceneFocusControl` sits in `desk.ts`;
-    - the toast is re-declared in several sides.
+    - the toast is re-declared in several sides;
+    - `sync-banner.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`;
+    - T034 left the comments in `opening.ts`, which holds `openAtLaunch`.
   - Done when: `main.ts` only composes, and callbacks fire in the same order. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial covers launch, opening the last draft, save, close with unsaved work, and an incoming sync.
 
 - [ ] T056 — Popovers, dialogs and Escape
@@ -257,7 +254,7 @@ Low-risk consolidation that later chunks build on.
     - `exclusive` and `queue` in `projects.ts` duplicate sequencing with different error policies;
     - `changeDraft` mixes state changes with exports and discriminates on `"opening" in result`;
     - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
-    - `sceneSidebar` mixes list rendering with its plugin.
+    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`.
   - Done when: the view renders only. There is one queue with an explicit error policy. `vitest src/ui/projects.test.ts src/ui/drafts.test.ts src/core/import-report.test.ts`, `tsc`, `biome src/ui src/core`. A WebKitGTK trial covers Projects, import with a report, rename and delete.
 
 - [ ] T058 — Stylesheet
@@ -290,7 +287,8 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - the "element holds nothing" rule repeats in `commands.ts` and `clipboard.ts`;
     - `fromNode` and `toNode` duplicate the span logic;
     - `formattingCheck` takes seven positional parameters;
-    - `status-bar.ts` holds only `scriptFloor`.
+    - `status-bar.ts` holds only `scriptFloor`;
+    - `page-position.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`.
   - Done when: one implementation of each. `vitest src/ui`, `tsc`, `biome src/ui`. `mise run editor-placement` passes.
 
 - [ ] T061 — One list popup and the fold menu
