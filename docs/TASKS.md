@@ -4,10 +4,10 @@ Spec: [Refactoring rules](refactoring.md). [Product decisions](brief.md), [archi
 
 ## Status
 
-- Next: T035
-- Last done: T072 (`607a064ba6`)
+- Next: M6-review, in a fresh session
+- Last done: T035 (`0e05617012`)
 - Last review: `6ef254f67e`
-- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` and random scripts with `seededRandom` from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`.
+- Notes for the next session: the seeded findings come from read-only surveys at `c4725d3`, so verify each before acting on it. Bug tasks (M5) come first because their regression tests protect later moves. When a refactor turns up a bug, add a task under M5 rather than fixing it inline. Core tests build elements with `el` and random scripts with `seededRandom` from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry; failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`. The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`; a new command needs a table entry whose argument names are the Rust parameters in camelCase.
 
 ## Checked, don't redo
 
@@ -36,16 +36,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M6 — Shared foundations
 
 Low-risk consolidation that later chunks build on.
-
-- [ ] T035 — Typed command boundary between the page and Rust
-  - Files: new `src/ui/ipc.ts`; `library.ts`, `main.ts`, `settings-file.ts`, `drafts.ts`, `projects.ts`, `saving.ts`; `src-tauri/src/library.rs` (`commands`), `lib.rs` (`generate_handler!`)
-  - Seeded:
-    - `invoke` is called directly from `library.ts`, `main.ts` and `settings-file.ts`, with command strings and result types declared inline at each call site;
-    - `write_draft` takes `text: Option<String>`, where `None` means reconcile the copy only, so it should become two commands;
-    - `read_draft(shown: bool)` is called through `readDraftText` and `readDraftToCount`;
-    - `Option` parameters are always `Some` from their commands.
-  - Change: one typed table of command, arguments and result. All `invoke` and `listen` calls go through `ipc.ts`. Split the flag-selected commands on both sides.
-  - Done when: `invoke` is imported only by `ipc.ts`. The argument names match the Rust signatures. `vitest src/ui`, `tsc`, `biome src/ui`, `cargo-test library::`, `clippy`. A WebKitGTK trial covers open, edit, save, rename, delete, export and the backup panel.
 
 - [ ] M6-review — Review M6
   - Range: M5-review commit..HEAD
@@ -221,11 +211,12 @@ Low-risk consolidation that later chunks build on.
   - Seeded:
     - `saving.ts` holds `Saver`, `closer`, `backupOpener`, `textsInWorker`, the save plugin and `sameTitlePage`;
     - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core;
-    - `textsInWorker` and `makePdf` share one worker-with-fallback pattern and one error conversion.
+    - `textsInWorker` and `makePdf` share one worker-with-fallback pattern and one error conversion;
+    - `DraftChanged`'s doc says `SaveSide.write` rejects with it; since T035, `reconcileCopy` does too.
   - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts`, `tsc`, `biome src/ui src/core`.
 
 - [ ] T055 — The composition root
-  - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`
+  - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`, `settings-file.ts`
   - Seeded:
     - `main.ts` mixes launch, development hooks, saver, sync and backup wiring, opening, focus and closing;
     - `?.` guards exist only because objects are built after the wiring that uses them;
@@ -234,7 +225,7 @@ Low-risk consolidation that later chunks build on.
     - `sceneFocusControl` sits in `desk.ts`;
     - the toast is re-declared in several sides;
     - `sync-banner.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`;
-    - T034 left the comments in `opening.ts`, which holds `openAtLaunch`.
+    - T034 left the comments in `opening.ts`, which holds `openAtLaunch`, and T035 those in `settings-file.ts`, which loads the settings at launch and saves them.
   - Done when: `main.ts` only composes, and callbacks fire in the same order. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial covers launch, opening the last draft, save, close with unsaved work, and an incoming sync.
 
 - [ ] T056 — Popovers, dialogs and Escape
