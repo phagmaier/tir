@@ -1,0 +1,609 @@
+use super::report::{Publish, Report, Tips};
+use super::{
+    Backup, COULD_NOT_CONNECT, COULD_NOT_READ, INBOUND_UNFINISHED, Setup, State, Status, commit,
+    failed, held_root, lock, owned, prepare, sentence, sync_unfinished, untouched, usable,
+};
+use crate::git::transfer::Pushed;
+use crate::git::tree::MissingDraft;
+use crate::git::{self, Git, Repository};
+use crate::github::{self, Anonymous, Seen};
+use crate::{library, sync};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+pub(super) enum Event {
+    Changed,
+    Now(Sender<Status>),
+    Connect {
+        url: String,
+        reply: Sender<Result<(), String>>,
+    },
+    Glance,
+    BranchMoved,
+    Close(Sender<()>),
+}
+
+#[derive(Default)]
+pub(super) struct FirstCheck {
+    finished: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl FirstCheck {
+    fn finish(&self) {
+        *lock(&self.finished) = true;
+        self.changed.notify_all();
+    }
+
+    pub(super) fn wait(&self, within: Duration) {
+        let finished = lock(&self.finished);
+        let _ = self
+            .changed
+            .wait_timeout_while(finished, within, |finished| !*finished)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
+}
+
+pub(super) enum Shutdown {
+    Closing { requested: Instant },
+    Switching,
+}
+
+#[derive(Clone, Copy)]
+enum Budget {
+    Network,
+    Closing(Instant),
+}
+
+enum Synced {
+    BackedUp,
+    Behind,
+    LeftForTheOpenedBackup,
+}
+
+pub(super) struct Worker {
+    setup: Setup,
+    first_check: Arc<FirstCheck>,
+    last_asked: Option<Instant>,
+    anonymous: Arc<Anonymous>,
+    report: Arc<Mutex<Report>>,
+    publish: Arc<Publish>,
+    shutdown: Arc<OnceLock<Shutdown>>,
+    record_at: Option<Instant>,
+    ask_at: Option<Instant>,
+    failures_in_a_row: u32,
+    last_failed: Option<Instant>,
+}
+
+impl Worker {
+    pub(super) fn new(setup: Setup, publish: Arc<Publish>, backup: &Backup) -> Self {
+        Worker {
+            setup,
+            first_check: backup.first_check.clone(),
+            last_asked: None,
+            anonymous: backup.anonymous.clone(),
+            report: backup.report.clone(),
+            publish,
+            shutdown: backup.shutdown.clone(),
+            record_at: None,
+            ask_at: None,
+            failures_in_a_row: 0,
+            last_failed: None,
+        }
+    }
+
+    pub(super) fn run(mut self, events: Receiver<Event>) {
+        self.look_at_launch();
+        if self.ask_at.is_none() {
+            self.first_check.finish();
+        }
+        loop {
+            let event = match self.wake_at() {
+                Some(at) => events.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => events.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match event {
+                Ok(Event::Close(stopped)) => {
+                    self.close();
+                    self.first_check.finish();
+                    let _ = stopped.send(());
+                    return;
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+                _ if self.shutdown.get().is_some() => {}
+                Ok(Event::Changed) => {
+                    self.record_at = Some(Instant::now() + self.setup.timing.quiet);
+                }
+                Ok(Event::Now(reply)) => {
+                    self.record();
+                    self.check(Budget::Network);
+                    let _ = reply.send(self.status());
+                }
+                Ok(Event::Glance) => {
+                    let recent = self
+                        .last_asked
+                        .is_some_and(|asked| asked.elapsed() < self.setup.timing.glance_after);
+                    if !recent {
+                        self.check(Budget::Network);
+                    }
+                }
+                Ok(Event::BranchMoved) => {
+                    self.record();
+                    self.check(Budget::Network);
+                }
+                Ok(Event::Connect { url, reply }) => {
+                    let connected = self.connect(&url);
+                    let done = connected.is_ok();
+                    let _ = reply.send(connected);
+                    if done {
+                        self.record();
+                        self.check(Budget::Network);
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => self.when_due(),
+            }
+        }
+    }
+
+    fn wake_at(&self) -> Option<Instant> {
+        if self.shutdown.get().is_some() {
+            return None;
+        }
+        [self.record_at, self.ask_at].into_iter().flatten().min()
+    }
+
+    fn when_due(&mut self) {
+        let now = Instant::now();
+        if self.record_at.is_some_and(|at| at <= now) && self.record() {
+            self.check(Budget::Network);
+        }
+        if self.ask_at.is_some_and(|at| at <= now) {
+            self.check(Budget::Network);
+        }
+    }
+
+    fn close(&mut self) {
+        let &Shutdown::Closing { requested } = self.shutdown.get().expect("backup close requested")
+        else {
+            return;
+        };
+        let deadline = requested + self.setup.timing.closing_limit;
+        self.record();
+        let failed_while_closing = self.last_failed.is_some_and(|failed| failed >= requested);
+        if !failed_while_closing && Instant::now() < deadline && self.status().waiting > 0 {
+            self.check(Budget::Closing(deadline));
+        }
+    }
+
+    fn status(&self) -> Status {
+        lock(&self.report).status.clone()
+    }
+
+    fn library(&self) -> Result<PathBuf, String> {
+        held_root(&self.setup.root, self.setup.held)
+    }
+
+    fn look_at_launch(&mut self) {
+        let root = match self.library() {
+            Ok(root) if !untouched(&root) => root,
+            Ok(_) => return,
+            Err(problem) => return self.update(|status| status.problem = Some(problem)),
+        };
+        let _library = lock(&self.setup.busy);
+        if sync_unfinished(&root) {
+            self.refresh_here(&root);
+            return;
+        }
+        let looked = match usable(&self.setup.git, &root) {
+            Ok(Repository::None) => Ok(true),
+            Ok(_) => owned(&root).and_then(|()| {
+                self.setup
+                    .git
+                    .changed(&root)
+                    .map_err(failed(COULD_NOT_READ))
+            }),
+            Err(problem) => Err(problem),
+        };
+        let may_have_changed = !matches!(looked, Ok(false));
+        if may_have_changed {
+            self.record_at = Some(Instant::now() + self.setup.timing.quiet);
+        }
+        let problem = looked.err();
+        lock(&self.report).update(&*self.publish, |report| {
+            report.status.problem = problem;
+            if may_have_changed {
+                report.changes_heard += 1;
+            }
+        });
+        self.refresh_here(&root);
+        if self.status().remote.is_some() {
+            self.ask_at = Some(Instant::now());
+        }
+    }
+
+    fn record(&mut self) -> bool {
+        self.record_at = None;
+        let root = match &self.setup.root {
+            Ok(root) => root.clone(),
+            Err(problem) => {
+                let problem = problem.clone();
+                self.update(|status| status.problem = Some(problem));
+                return false;
+            }
+        };
+        let heard_before_staging = lock(&self.report).changes_heard;
+        let recorded = {
+            let _library = lock(&self.setup.busy);
+            match self.setup.held.map(|held| library::still_held(&root, held)) {
+                Some(Err(error)) => Err(error.to_string()),
+                _ if untouched(&root) || sync_unfinished(&root) => {
+                    return false;
+                }
+                _ => commit(&self.setup.git, &root),
+            }
+        };
+        if recorded.is_err() {
+            self.record_at = Some(Instant::now() + self.setup.timing.quiet);
+        }
+        let made = recorded == Ok(true);
+        let had_problem = self.status().problem.is_some();
+        let problem = recorded.err();
+        let mended = had_problem && problem.is_none();
+        self.refresh(&root);
+        lock(&self.report).update(&*self.publish, |report| {
+            report.status.problem = problem;
+            if report.status.problem.is_none() {
+                report.changes_recorded = heard_before_staging;
+            }
+        });
+        if mended && self.status().state != State::Paused {
+            self.ask_at = Some(Instant::now());
+        }
+        made
+    }
+
+    fn connect(&mut self, url: &str) -> Result<(), String> {
+        let root = self.library()?;
+        if !root.is_dir() {
+            return Err("The library is not there.".into());
+        }
+        {
+            let _library = lock(&self.setup.busy);
+            if sync_unfinished(&root) {
+                return Err(INBOUND_UNFINISHED.into());
+            }
+            prepare(&self.setup.git, &root)?;
+            self.setup
+                .git
+                .connect(&root, url)
+                .map_err(failed(COULD_NOT_CONNECT))?;
+        }
+        self.failures_in_a_row = 0;
+        self.update(|status| {
+            status.state = State::BackedUp;
+            status.reason = None;
+            status.private = false;
+        });
+        self.refresh(&root);
+        Ok(())
+    }
+
+    fn check(&mut self, budget: Budget) {
+        self.ask_github(budget);
+        self.first_check.finish();
+    }
+
+    fn ask_github(&mut self, budget: Budget) {
+        self.ask_at = None;
+        let paused = self.status().state == State::Paused;
+        let root = match self.library() {
+            Ok(root) if root.is_dir() => root,
+            Ok(_) => return,
+            Err(problem) => return self.update(|status| status.problem = Some(problem)),
+        };
+        if sync_unfinished(&root) {
+            self.refresh(&root);
+            return;
+        }
+        let branch = match usable(&self.setup.git, &root) {
+            Ok(Repository::Branch(branch)) => branch,
+            Ok(_) => return,
+            Err(problem) => {
+                self.update(|status| status.problem = Some(problem));
+                self.record_at
+                    .get_or_insert(Instant::now() + self.setup.timing.first_retry);
+                return;
+            }
+        };
+        self.refresh(&root);
+        let status = self.status();
+        if status.remote.is_none() || status.problem.is_some() {
+            return;
+        }
+        let Some(deadline) = self.deadline(budget) else {
+            return;
+        };
+        self.last_asked = Some(Instant::now());
+        let answer = self.sync(&root, &branch, deadline);
+        self.last_failed = answer.is_err().then(Instant::now);
+        let pause_holds = paused && self.status().state == State::Paused;
+        if let Err(error) = &answer
+            && pause_holds
+        {
+            self.back_off(Instant::now());
+            self.update(|status| status.reason = Some(sentence(error)));
+            return;
+        }
+        self.heard(&root, answer);
+    }
+
+    fn deadline(&self, budget: Budget) -> Option<Instant> {
+        match budget {
+            Budget::Closing(deadline) => (Instant::now() < deadline).then_some(deadline),
+            Budget::Network => self
+                .shutdown
+                .get()
+                .is_none()
+                .then(|| Instant::now() + self.setup.timing.network_limit),
+        }
+    }
+
+    fn back_off(&mut self, now: Instant) {
+        let pause = self.setup.timing.retry_after(self.failures_in_a_row);
+        self.failures_in_a_row = self.failures_in_a_row.saturating_add(1);
+        self.ask_at = Some(now + pause);
+    }
+
+    fn sync(&mut self, root: &Path, branch: &str, deadline: Instant) -> Result<Synced, git::Error> {
+        let git = &self.setup.git;
+        let url = git
+            .remote(root)?
+            .ok_or_else(|| git::Error::Refused("No repository is connected.".into()))?;
+        let address = github::parse(&url).ok_or_else(|| {
+            git::Error::Refused(
+                "This address is not a GitHub repository. Use Change repository… to connect a private one."
+                    .into(),
+            )
+        })?;
+        git.verify_destination(root, &url)?;
+        git.fetch(root, branch, remaining(deadline)?)?;
+        self.confirm_private(root, &address, deadline)?;
+        let standing = {
+            let _library = lock(&self.setup.busy);
+            if sync_unfinished(root) {
+                return Ok(Synced::Behind);
+            }
+            git.standing(root, branch)?
+        };
+        if standing.behind > 0 {
+            return Ok(Synced::Behind);
+        }
+        if standing.waiting > 0 {
+            git.verify_destination(root, &url)?;
+            {
+                let _library = lock(&self.setup.busy);
+                if matches!(self.shutdown.get(), Some(Shutdown::Switching)) {
+                    return Ok(Synced::LeftForTheOpenedBackup);
+                }
+                if sync_unfinished(root) {
+                    return Ok(Synced::Behind);
+                }
+                self.update(|status| status.state = State::Pushing);
+            }
+            if git.push(root, branch, remaining(deadline)?)? == Pushed::Behind {
+                return Ok(Synced::Behind);
+            }
+        }
+        let missing = git.missing_drafts(root, branch)?;
+        if let Some(reason) = incomplete(&missing) {
+            self.record_at
+                .get_or_insert(Instant::now() + self.setup.timing.quiet);
+            return Err(git::Error::Refused(reason));
+        }
+        Ok(Synced::BackedUp)
+    }
+
+    fn confirm_private(
+        &self,
+        root: &Path,
+        address: &github::Address,
+        deadline: Instant,
+    ) -> Result<(), git::Error> {
+        let reason = match self.anonymous.sees(root, address, remaining(deadline)?) {
+            Seen::Nothing => None,
+            Seen::Public => Some(
+                "This repository is public. Make it private or connect a different repository."
+                    .to_owned(),
+            ),
+            Seen::Unknown(reason) => Some(format!(
+                "Tir could not verify that the repository is private: {reason}"
+            )),
+        };
+        self.update(|status| status.private = reason.is_none());
+        reason.map_or(Ok(()), |reason| Err(git::Error::Refused(reason)))
+    }
+
+    fn heard(&mut self, root: &Path, answer: Result<Synced, git::Error>) {
+        self.refresh(root);
+        if sync_unfinished(root) {
+            return;
+        }
+        let now = Instant::now();
+        match answer {
+            Ok(Synced::BackedUp) => {
+                self.failures_in_a_row = 0;
+                self.ask_at = Some(now + self.setup.timing.check_every);
+                self.update_if_settled(root, |status| {
+                    status.state = State::BackedUp;
+                    status.reason = None;
+                });
+            }
+            Ok(Synced::Behind) => {
+                self.failures_in_a_row = 0;
+                self.heard_behind(root, now);
+            }
+            Ok(Synced::LeftForTheOpenedBackup) => {}
+            Err(error) => {
+                self.back_off(now);
+                let offline = git::transfer::unreachable(&error);
+                let reason = sentence(&error);
+                self.update_if_settled(root, |status| {
+                    status.state = if offline {
+                        State::Offline
+                    } else {
+                        State::Failing
+                    };
+                    status.reason = Some(reason);
+                });
+            }
+        }
+    }
+
+    fn heard_behind(&mut self, root: &Path, now: Instant) {
+        let git = &self.setup.git;
+        let Ok(Repository::Branch(branch)) = usable(git, root) else {
+            self.ask_at = Some(now + self.setup.timing.check_every);
+            return;
+        };
+        let standing = git.standing(root, &branch).ok();
+        let tips = Tips::as_far_as_known(git, root, &branch);
+        let github_moved_since_fetch = standing
+            .as_ref()
+            .is_some_and(|standing| standing.behind == 0);
+        if github_moved_since_fetch {
+            self.ask_at = Some(now + self.setup.timing.first_retry);
+            return;
+        }
+        let only_behind = standing.is_some_and(|standing| standing.waiting == 0);
+        let refused = known_refusal(git, root, &branch).or_else(|| {
+            let report = lock(&self.report);
+            report
+                .refused
+                .as_ref()
+                .and_then(|refusal| refusal.reason_at(&tips))
+        });
+        let incoming = git.incoming(root, &branch).unwrap_or_default();
+        let deleted = git.gone(root, &branch).unwrap_or_default();
+        self.ask_at = Some(now + self.setup.timing.check_every);
+        let _library = lock(&self.setup.busy);
+        let moved_while_checking = tips != Tips::as_far_as_known(git, root, &branch);
+        if sync_unfinished(root) || moved_while_checking {
+            self.ask_at = Some(now + self.setup.timing.first_retry);
+            return;
+        }
+        self.update(|status| {
+            status.state = match (&refused, only_behind) {
+                (Some(_), _) => State::Paused,
+                (None, true) => State::Behind,
+                (None, false) => State::Diverged,
+            };
+            status.reason = None;
+            status.incoming = incoming;
+            status.deleted = deleted;
+            status.refused = refused;
+        });
+    }
+
+    fn refresh(&self, root: &Path) {
+        let _library = lock(&self.setup.busy);
+        self.refresh_here(root);
+    }
+
+    fn refresh_here(&self, root: &Path) {
+        let git = &self.setup.git;
+        let remote = git.remote(root).ok().flatten().map(|url| {
+            github::parse(&url)
+                .map_or_else(|| "Unverified repository".into(), |address| address.url())
+        });
+        let forwarding = sync::forwarding(root);
+        let combining = sync::combining(root);
+        let standing = if remote.is_some()
+            && !forwarding
+            && !combining
+            && let Ok(Repository::Branch(branch)) = usable(git, root)
+        {
+            git.standing(root, &branch).ok()
+        } else {
+            None
+        };
+        let waiting = standing.as_ref().map_or(0, |standing| standing.waiting);
+        self.update(|status| {
+            if forwarding {
+                status.state = State::Behind;
+            } else if combining {
+                status.state = State::Diverged;
+            } else if remote.is_none() {
+                status.state = State::Off;
+                status.reason = None;
+            } else if status.state == State::Off {
+                status.state = State::BackedUp;
+            }
+            if status.remote != remote {
+                status.private = false;
+            }
+            status.remote = remote;
+            status.waiting = waiting;
+            status.backed_up = standing.and_then(|standing| standing.backed_up);
+        });
+    }
+
+    fn update_if_settled(&self, root: &Path, change: impl FnOnce(&mut Status)) {
+        let _library = lock(&self.setup.busy);
+        if !sync_unfinished(root) {
+            self.update(change);
+        }
+    }
+
+    fn update(&self, change: impl FnOnce(&mut Status)) {
+        lock(&self.report).update(&*self.publish, |report| change(&mut report.status));
+    }
+}
+
+fn known_refusal(git: &Git, root: &Path, branch: &str) -> Option<String> {
+    let theirs = git.heard(root, branch).ok()??;
+    let base = match git.head(root).ok()? {
+        Some(head) => {
+            let base = git.merge_base(root, &head, &theirs).ok()??;
+            if base == theirs {
+                return None;
+            }
+            Some(base)
+        }
+        None => None,
+    };
+    match git.changes_since(root, base.as_deref(), &theirs) {
+        Ok(changes) => sync::refusal(&changes)
+            .or_else(|| sync::validate_tree(git, root, &theirs).ok().flatten()),
+        Err(git::Error::Refused(reason)) => Some(reason),
+        Err(_) => None,
+    }
+}
+
+fn remaining(deadline: Instant) -> Result<Duration, git::Error> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .ok_or(git::Error::TimedOut)
+}
+
+fn incomplete(missing: &[MissingDraft]) -> Option<String> {
+    let (first, rest) = missing.split_first()?;
+    let path = &first.path;
+    Some(if rest.is_empty() {
+        format!(
+            "GitHub's copy of “{}” lacks its draft “{}” ({path}), so that draft could not be \
+             restored from GitHub. Make sure the library's .gitignore does not leave it out.",
+            first.project, first.draft
+        )
+    } else {
+        format!(
+            "GitHub's copy lacks {} drafts their projects name, among them “{}” of “{}” \
+             ({path}), so they could not be restored from GitHub. Make sure the library's \
+             .gitignore does not leave them out.",
+            missing.len(),
+            first.draft,
+            first.project
+        )
+    })
+}

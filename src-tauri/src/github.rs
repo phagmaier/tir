@@ -1,102 +1,93 @@
-//! The repository the library backs up to (architecture, "Backup"): its
-//! address on GitHub, and whether anyone without a login can read it.
-//! Whether a repository is public is asked of GitHub with no login at all,
-//! so it needs no token: GitHub's REST API answers a request with none with
-//! the repository when it is public, and "404 Not Found" when it is private
-//! or missing (findings, "GitHub").
-
 use crate::git::{Error, Git};
+use soup::gio::Cancellable;
+use soup::prelude::*;
 use std::path::Path;
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
-/// A repository on GitHub, and how this machine's git reaches it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Transport {
+    Ssh,
+    Https,
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Address {
     pub owner: String,
     pub name: String,
-    /// Over ssh, rather than HTTPS.
-    pub ssh: bool,
+    pub transport: Transport,
 }
 
 impl Address {
-    /// The address GitHub gives a repository for reading over HTTPS.
     pub fn https(&self) -> String {
         format!("https://github.com/{}/{}.git", self.owner, self.name)
     }
 
-    /// The address Tir gives git: the one pasted, in GitHub's own form, so
-    /// nothing but the repository's names comes from what was pasted.
     pub fn url(&self) -> String {
-        if self.ssh {
-            format!("git@github.com:{}/{}.git", self.owner, self.name)
-        } else {
-            self.https()
+        match self.transport {
+            Transport::Ssh => format!("git@github.com:{}/{}.git", self.owner, self.name),
+            Transport::Https => self.https(),
         }
     }
 }
 
-/// The repository an address the writer pasted names, if it is one of
-/// GitHub's: `git@github.com:OWNER/NAME.git`, `ssh://git@github.com/…` or
-/// `https://github.com/…`, with or without `.git`.
+const LONGEST_OWNER: usize = 39;
+const LONGEST_NAME: usize = 100;
+
 pub fn parse(address: &str) -> Option<Address> {
     let address = address.trim();
-    let (path, ssh) = if let Some(path) = address.strip_prefix("git@github.com:") {
-        (path, true)
+    let (path, transport) = if let Some(path) = address.strip_prefix("git@github.com:") {
+        (path, Transport::Ssh)
     } else if let Some(path) = address.strip_prefix("ssh://git@github.com/") {
-        (path, true)
+        (path, Transport::Ssh)
     } else {
-        (address.strip_prefix("https://github.com/")?, false)
+        (
+            address.strip_prefix("https://github.com/")?,
+            Transport::Https,
+        )
     };
     let path = path.strip_suffix('/').unwrap_or(path);
     let path = path.strip_suffix(".git").unwrap_or(path);
     let (owner, name) = path.split_once('/')?;
-    // GitHub's own rules: an owner of letters, digits and hyphens, a name
-    // of letters, digits, `.`, `-` and `_`.
-    let owner_ok = !owner.is_empty()
-        && owner.len() <= 39
-        && owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-    let name_ok = !name.is_empty()
-        && name.len() <= 100
+    (github_owner(owner) && github_repository(name)).then(|| Address {
+        owner: owner.to_owned(),
+        name: name.to_owned(),
+        transport,
+    })
+}
+
+fn github_owner(owner: &str) -> bool {
+    !owner.is_empty()
+        && owner.len() <= LONGEST_OWNER
+        && owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn github_repository(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= LONGEST_NAME
         && name != "."
         && name != ".."
         && name
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
-    (owner_ok && name_ok).then(|| Address {
-        owner: owner.to_owned(),
-        name: name.to_owned(),
-        ssh,
-    })
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
-/// What anyone without a login sees of a repository.
 #[derive(Debug, PartialEq)]
 pub enum Seen {
-    /// The repository: it is public.
     Public,
-    /// Nothing: it is private, or missing.
     Nothing,
-    /// No answer to go by, and why.
     Unknown(String),
 }
 
-/// How Tir asks what anyone sees.
 pub enum Anonymous {
-    /// GitHub's REST API, with no login.
     Api,
-    /// In a sandbox, git reading only the configuration given: a repository
-    /// is public when git can read its HTTPS address there.
     Sandboxed(Git),
 }
 
-/// How long GitHub's API may take to answer, in seconds.
-const API_SECONDS: u32 = 20;
+const LONGEST_API_STEP_SECONDS: u32 = 20;
 
 impl Anonymous {
-    /// What anyone sees of the repository at `address`, asked for at most
-    /// `limit`.
     pub fn sees(&self, root: &Path, address: &Address, limit: Duration) -> Seen {
         if limit.is_zero() {
             return Seen::Unknown(TOO_LONG.into());
@@ -121,12 +112,9 @@ impl Anonymous {
     }
 }
 
-/// Why there is no answer when GitHub's took longer than allowed.
 const TOO_LONG: &str = "GitHub took too long to answer";
 
-/// What GitHub's API answering `status` with `body` says about the
-/// repository asked for with no login.
-pub fn answer(status: u32, body: &[u8]) -> Seen {
+fn answer(status: u32, body: &[u8]) -> Seen {
     match status {
         200 => {
             let private = serde_json::from_slice::<serde_json::Value>(body)
@@ -144,18 +132,12 @@ pub fn answer(status: u32, body: &[u8]) -> Seen {
     }
 }
 
-/// GETs `url` with no login, taking at most `limit` in all: the status and
-/// the body.
 fn get(url: &str, limit: Duration) -> Result<(u32, Vec<u8>), String> {
-    use soup::gio::Cancellable;
-    use soup::prelude::*;
     let session = soup::Session::new();
-    // Soup's timeout counts each step on its own, and none of resolving
-    // the name: the timer below stops the whole request.
     let seconds = limit
         .as_secs_f64()
         .ceil()
-        .clamp(1.0, f64::from(API_SECONDS));
+        .clamp(1.0, f64::from(LONGEST_API_STEP_SECONDS));
     session.set_timeout(seconds as u32);
     session.set_user_agent("Tir");
     let message = soup::Message::new("GET", url).map_err(|error| error.to_string())?;
@@ -163,16 +145,9 @@ fn get(url: &str, limit: Duration) -> Result<(u32, Vec<u8>), String> {
         headers.append("Accept", "application/vnd.github+json");
     }
     let cancellable = Cancellable::new();
-    let (finished, finish) = mpsc::channel::<()>();
-    let timer = cancellable.clone();
-    thread::spawn(move || {
-        // The request ending drops `finished`, which wakes this early.
-        if finish.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
-            timer.cancel();
-        }
-    });
+    let running = cancel_after(limit, &cancellable);
     let sent = session.send_and_read(&message, Some(&cancellable));
-    drop(finished);
+    drop(running);
     let body = sent.map_err(|error| {
         if error.matches(soup::gio::IOErrorEnum::Cancelled) {
             TOO_LONG.into()
@@ -183,20 +158,38 @@ fn get(url: &str, limit: Duration) -> Result<(u32, Vec<u8>), String> {
     Ok((message.status_code(), body.to_vec()))
 }
 
+fn cancel_after(limit: Duration, cancellable: &Cancellable) -> Sender<()> {
+    let (running, finished) = mpsc::channel::<()>();
+    let timer = cancellable.clone();
+    thread::spawn(move || {
+        if finished.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+            timer.cancel();
+        }
+    });
+    running
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::{TempDir, sandboxed};
 
-    /// What `pasted` names: owner, name, and whether over ssh.
-    fn named(pasted: &str) -> Option<(String, String, bool)> {
-        parse(pasted).map(|address| (address.owner, address.name, address.ssh))
+    fn named(pasted: &str) -> Option<(String, String, Transport)> {
+        parse(pasted).map(|address| (address.owner, address.name, address.transport))
     }
 
     #[test]
     fn reads_the_addresses_github_gives() {
-        let ssh = Some(("mara".to_string(), "screenplays".to_string(), true));
-        let https = Some(("mara".to_string(), "screenplays".to_string(), false));
+        let ssh = Some((
+            "mara".to_string(),
+            "screenplays".to_string(),
+            Transport::Ssh,
+        ));
+        let https = Some((
+            "mara".to_string(),
+            "screenplays".to_string(),
+            Transport::Https,
+        ));
         for (pasted, expected) in [
             ("git@github.com:mara/screenplays.git", &ssh),
             ("git@github.com:mara/screenplays", &ssh),
@@ -209,7 +202,7 @@ mod tests {
         }
         assert_eq!(
             named("git@github.com:Mara-E/salt_line.v2.git"),
-            Some(("Mara-E".into(), "salt_line.v2".into(), true))
+            Some(("Mara-E".into(), "salt_line.v2".into(), Transport::Ssh))
         );
         let ssh = parse("ssh://git@github.com/mara/screenplays").unwrap();
         assert_eq!(ssh.url(), "git@github.com:mara/screenplays.git");
@@ -241,9 +234,16 @@ mod tests {
     }
 
     #[test]
+    fn takes_owner_and_repository_names_only_as_long_as_github_allows() {
+        let owner = "o".repeat(39);
+        let name = "n".repeat(100);
+        assert!(parse(&format!("git@github.com:{owner}/{name}.git")).is_some());
+        assert!(parse(&format!("git@github.com:{owner}o/{name}.git")).is_none());
+        assert!(parse(&format!("git@github.com:{owner}/{name}n.git")).is_none());
+    }
+
+    #[test]
     fn reads_what_githubs_api_says_with_no_login() {
-        // As GitHub's API answers: the repository for a public one, "Not
-        // Found" for a private or missing one.
         let public = br#"{"id":1,"name":"screenplays","private":false,"visibility":"public"}"#;
         assert_eq!(answer(200, public), Seen::Public);
         let missing = br#"{"message":"Not Found","documentation_url":"https://docs.github.com/rest/repos/repos#get-a-repository","status":"404"}"#;
@@ -270,20 +270,19 @@ mod tests {
 
     #[test]
     fn stops_a_request_that_outlasts_its_time() {
-        // A server that takes the request and never answers, on this machine.
-        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let silent_server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!(
             "http://{}/repos/mara/screenplays",
-            server.local_addr().unwrap()
+            silent_server.local_addr().unwrap()
         );
         let started = std::time::Instant::now();
         assert_eq!(
             get(&url, Duration::from_millis(300)),
             Err(TOO_LONG.to_string())
         );
-        // Before soup's own timeout, a second at the least, could end it.
+        let shortest_soup_timeout = Duration::from_secs(1);
         assert!(
-            started.elapsed() < Duration::from_millis(900),
+            started.elapsed() < shortest_soup_timeout - Duration::from_millis(100),
             "{:?}",
             started.elapsed()
         );

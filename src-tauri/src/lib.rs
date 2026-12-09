@@ -128,7 +128,7 @@ async fn back_up_now(app: AppHandle) -> Result<Option<backup::Status>, String> {
 /// machine lacks; how backup stands once it has.
 #[tauri::command]
 async fn resume_backup(app: AppHandle) -> Result<Option<backup::Status>, String> {
-    blocking(app, backup::Backup::resume).await
+    blocking(app, backup::Backup::now).await
 }
 
 /// How backup stands once its first check with GitHub since launch has

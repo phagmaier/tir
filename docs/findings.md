@@ -125,6 +125,8 @@ Git 2.56 does not signal absence consistently. `merge-base --is-ancestor` exits 
 
 GitHub's anonymous REST endpoint returns `200` and `private: false` for a public repo (observed with `/repos/git/git`, 2026-11-29). A private or missing repo can return `404`; rate limits and unexpected responses do not establish privacy. Anonymous Git transport is not equivalent: public HTTPS can demand credentials during unusual traffic. The app's refusal and backup flows were tested separately against local bare repositories. See [Backup](architecture.md#backup).
 
+libsoup's session timeout counts each I/O step on its own and does not cover resolving the name, so `github.rs` cancels the anonymous API request with a timer of its own over the whole request.
+
 ## Desktop stack
 
 Use the Rust-side close handshake. Tauri's JS close listener can outlive a page reload, and JS `destroy` requires a capability Tir does not grant. Invoke blocking GTK picker calls off the main thread; plugin permissions govern JS commands, not native calls. A test reporting `Gtk-CRITICAL` during path entry still completed the picker; observe the result. Release WebKit's environment inspector is independent of the Tauri devtools flag, so keep the wrapper unsetting both inspector variables. While a native message dialog is open, GTK ignores a window manager's close request for the main window (Xvfb with Openbox, 2026-12-07): during the backup-open confirmation, only ending the session or killing Tir quits it.
