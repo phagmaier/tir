@@ -40,7 +40,7 @@ pub(crate) fn open_library(dir: &Path, path: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub fn library(text: &str) -> Option<String> {
+fn library(text: &str) -> Option<String> {
     tir_settings(text)?
         .get("library")?
         .as_str()

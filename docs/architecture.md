@@ -10,7 +10,7 @@ The webview owns editor state and spelling decisions; Rust owns trusted paths, s
 | --- | --- |
 | `src/core/` | `model.ts`, `format.ts`, `layout.ts`, `paginate.ts`, `script-map.ts`; versioned readers, interchange codecs, PDF and checks |
 | `src/ui/` | `main.ts` composition; `editor.ts`, `projection.ts`, `sheets.ts` for script rendering; `saving.ts`, `opening.ts`, `library.ts` for persistence; `ipc.ts`, the one typed table of Rust commands and events |
-| `src-tauri/src/` | `lib.rs` launch and commands; `paths.rs`, `library/`, `files.rs`, `settings.rs`, `instance.rs`, `dialogs/`, `accessibility.rs`; `backup/`, `git/`, `github.rs` and `closing.rs` |
+| `src-tauri/src/` | `lib.rs` launch and commands; `error.rs`, `paths.rs`, `library/`, `files.rs`, `settings.rs`, `instance.rs`, `dialogs/`, `accessibility.rs`; `backup/`, `sync/`, `backup_open/`, `git/`, `github.rs` and `closing.rs` |
 | `tools/` | Parity diagnostics and native editor checks; task entry points in `mise.toml` |
 | `flake.nix`, `mise.toml` | Release, development shell and pinned tools |
 
@@ -21,6 +21,7 @@ Tests live beside TypeScript code and in the Rust modules.
 - Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry. Failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`.
 - The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`. A new command needs a table entry whose argument names are the Rust parameters in camelCase. Tauri commands compile as `pub(crate)`.
 - Commands and library functions fail with `src-tauri/src/error.rs` `Error`, which reaches the page as `{ kind, message }`; `ipc.ts` rejects with it as a `CommandError`, and the page branches on `kind` (`changed` means the file changed on disk since Tir read it), never on message text. Sync's checks stop with `sync::Halt`: a refusal, which pauses backup, or a failure.
+- Below the commands, `files.rs` and the settings file's reads and writes fail with `io::Error`, `git/` with `git::Error`, and the instance claim with `instance::Refused`, which `dialogs/message.rs` shows before exiting. `backup/` and `backup_open/` keep `String` reasons, because those are status text the page shows. `launch` and `open_window` return `Box<dyn Error>`, which Tauri's setup hook takes.
 - A library removal that must keep a changed entry goes through `library::set_aside_and_check`.
 
 ## Library on disk

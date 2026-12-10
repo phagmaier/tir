@@ -65,15 +65,19 @@ pub(crate) fn is_backup_path(path: &str) -> bool {
     let Some((folder, file)) = path.split_once('/') else {
         return false;
     };
-    if entry(folder).is_err() || folder.ends_with(".tmp") {
+    if !is_entry(folder) || folder.ends_with(".tmp") {
         return false;
     }
     if file == PROJECT {
         return true;
     }
     file.split_once('/').is_some_and(|(dir, name)| {
-        dir == DRAFTS && entry(name).is_ok() && (name.ends_with(DRAFT) || name.ends_with(COPY))
+        dir == DRAFTS && is_entry(name) && (name.ends_with(DRAFT) || name.ends_with(COPY))
     })
+}
+
+pub(crate) fn is_recorded_path(path: &str) -> bool {
+    path == ".gitignore" || is_backup_path(path)
 }
 
 pub(crate) fn is_draft_path(path: &str) -> bool {
@@ -347,29 +351,5 @@ mod tests {
         delete_as_listed(&trial.root, "Salt Line").unwrap();
         assert_eq!(trial.names(""), ["Linked"]);
         trial.assert_outside_untouched();
-    }
-
-    #[test]
-    fn a_hard_link_is_no_other_spelling_of_a_draft() {
-        let trial = Trial::new();
-        let drafts = trial.root.join("Salt Line/drafts");
-        fs::hard_link(drafts.join("First Draft.tir"), drafts.join("Polish.tir")).unwrap();
-        let error = rename_draft(
-            &trial.root,
-            "Salt Line",
-            "First Draft.tir",
-            "Polish.tir",
-            SALT,
-            TIDE,
-            case_checkpoint(),
-        )
-        .unwrap_err();
-        assert!(matches!(error, Error::Taken(_)), "{error}");
-        assert_eq!(
-            trial.names("Salt Line/drafts"),
-            ["First Draft.fountain", "First Draft.tir", "Polish.tir"]
-        );
-        assert_eq!(trial.read("Salt Line/drafts/Polish.tir"), FIRST);
-        assert_eq!(trial.read("Salt Line/project.json"), SALT);
     }
 }

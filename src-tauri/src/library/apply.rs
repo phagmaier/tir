@@ -1,5 +1,5 @@
-use super::names::{entry, is_backup_path, is_manifest, real_dir, regular_file};
-use super::{Checked, DRAFTS, PROJECT, already_in_library, set_aside_and_check, taken};
+use super::names::{entry, is_manifest, is_recorded_path, manifest_path, real_dir, regular_file};
+use super::{Checked, DRAFTS, already_in_library, set_aside_and_check, taken};
 use crate::error::Error;
 use crate::files;
 use serde::{Deserialize, Serialize};
@@ -188,7 +188,7 @@ fn stored_spelling(
 fn incoming_paths(writes: &[Write]) -> Result<BTreeMap<&str, &Write>, Error> {
     let mut paths = BTreeMap::new();
     for write in writes {
-        if write.path != ".gitignore" && !is_backup_path(&write.path) {
+        if !is_recorded_path(&write.path) {
             return Err(Error::Refused(format!(
                 "“{}” is not a Tir file.",
                 write.path
@@ -284,12 +284,14 @@ impl Preflight<'_> {
 
     fn check_alias(&mut self, from: &str, to: &str) -> Result<(), Error> {
         let project = !from.contains('/') && !to.contains('/');
-        let draft = from
-            .rsplit_once('/')
-            .zip(to.rsplit_once('/'))
-            .is_some_and(|((a, _), (b, _))| a == b && a.ends_with("/drafts"));
+        let draft =
+            from.rsplit_once('/')
+                .zip(to.rsplit_once('/'))
+                .is_some_and(|((a, _), (b, _))| {
+                    a == b && a.rsplit_once('/').is_some_and(|(_, dir)| dir == DRAFTS)
+                });
         let (from_file, to_file) = if project {
-            (format!("{from}/{PROJECT}"), format!("{to}/{PROJECT}"))
+            (manifest_path(from), manifest_path(to))
         } else {
             (from.to_owned(), to.to_owned())
         };

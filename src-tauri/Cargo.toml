@@ -18,8 +18,8 @@ tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2.8"
 # Commands' results as JSON objects; already in the build through Tauri.
 serde = { version = "1", features = ["derive"] }
-# Reads the library's folder from the settings file; already in the build
-# through Tauri.
+# Reads and writes the settings file, project manifests and the journals of
+# incoming work; already in the build through Tauri.
 serde_json = "1"
 # Decodes an exported PDF's suggested name from its request header; already
 # in the build through Tauri.
@@ -27,7 +27,8 @@ percent-encoding = "2"
 # Asks GitHub's API, with no login, whether a repository is public (findings,
 # "GitHub"); already in the build through WebKitGTK, whose HTTP library it is.
 soup3 = "0.5"
-# Stops a timed-out Git command and its helpers as a Unix process group.
+# Linux calls the standard library lacks: renames that never replace or that
+# exchange two files, and holding and stopping Git's child processes.
 libc = "0.2"
 # Emits the native accessibility announcement; already in the build through Tauri.
 gtk = "0.18"

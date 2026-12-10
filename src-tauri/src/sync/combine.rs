@@ -1,4 +1,4 @@
-use super::validate::{backup_path, check_combination, incoming_changes};
+use super::validate::{check_combination, incoming_changes};
 use super::{Halt, absent, committed_file, journal_kept};
 use crate::error::Error;
 use crate::files;
@@ -233,7 +233,7 @@ fn planned_writes(git: &Git, root: &Path, plan: &Plan) -> Result<Vec<Write>, Hal
     let mut destinations = BTreeSet::new();
     for write in &plan.writes {
         let path = write.path.as_str();
-        if !backup_path(path) {
+        if !names::is_recorded_path(path) {
             return Err(refused_path(path));
         }
         if !destinations.insert(path) {
@@ -254,7 +254,7 @@ fn planned_writes(git: &Git, root: &Path, plan: &Plan) -> Result<Vec<Write>, Hal
                 path: from,
                 optional,
             }) => {
-                if !backup_path(from) {
+                if !names::is_recorded_path(from) {
                     return Err(refused_path(from));
                 }
                 match committed_file(git, root, plan.commit(*side), from)? {

@@ -5,8 +5,8 @@ use crate::git::transfer::Pushed;
 use crate::git::{BRANCH, REMOTE};
 use crate::sync::moves::Move;
 use crate::test_support::{
-    TempDir, committed, draft_fixture as draft_text, elsewhere, library_in, manifest_by_id,
-    missing, project_fixture as project_text, sandboxed, subjects, wrapped,
+    TempDir, committed, draft_fixture, elsewhere, library_in, manifest_by_id, missing,
+    project_fixture, sandboxed, subjects, wrapped,
 };
 use std::fs;
 
@@ -379,7 +379,7 @@ fn a_push_skipped_for_the_opened_backup_is_never_reported_backed_up() {
     let current = dir.0.join("source/Screenplays");
     git.run(&current, &["remote", "add", REMOTE, BACKUP_URL])
         .unwrap();
-    edit(&current, &draft_text("Not on GitHub yet", 1));
+    edit(&current, &draft_fixture("Not on GitHub yet", 1));
     git.commit(&current).unwrap();
     let settings = dir.0.join("settings");
     fs::create_dir(&settings).unwrap();
@@ -560,11 +560,11 @@ fn opening_backup_preserves_local_work_and_refuses_unsafe_folders() {
         git.remote(&destination).unwrap().as_deref(),
         Some(BACKUP_URL)
     );
-    let text = crate::settings::read(&dir.0).unwrap().unwrap();
     assert_eq!(
-        crate::settings::library(&text).as_deref(),
+        crate::settings::library_in(&dir.0).as_deref(),
         destination.to_str()
     );
+    let text = crate::settings::read(&dir.0).unwrap().unwrap();
     let settings: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(settings["zoom"], 2);
     assert_eq!(settings.get("project"), None);
@@ -618,7 +618,7 @@ fn opening_backup_rejects_public_unreadable_and_failed_downloads() {
     assert!(attempt().unwrap_err().contains("damaged"));
     fs::write(
         other.join("Salt Line/drafts/First Draft.tir"),
-        draft_text("INT.", 1),
+        draft_fixture("INT.", 1),
     )
     .unwrap();
     fs::remove_file(other.join("Salt Line/project.json")).unwrap();
@@ -1410,7 +1410,7 @@ fn pushes_what_waits_at_launch_and_each_commit_after() {
     assert_eq!(status.remote.as_deref(), Some(BACKUP_URL));
     assert_eq!(status.waiting, 0);
     assert!(status.backed_up.is_some());
-    edit(&root, &draft_text("Another version", 1));
+    edit(&root, &draft_fixture("Another version", 1));
     backup.changed();
     wait_until("the second push", || on_github(&dir, &bare) == 2);
     wait_until("the status", || {
@@ -1464,7 +1464,7 @@ fn leave_a_draft_out_of_backup(root: &Path) {
     .unwrap();
     fs::write(
         root.join("Salt Line/drafts/Rewrite.tir"),
-        draft_text("Rewrite", 1),
+        draft_fixture("Rewrite", 1),
     )
     .unwrap();
     fs::write(root.join("Salt Line/drafts/Rewrite.fountain"), "INT.\n").unwrap();
@@ -1493,7 +1493,7 @@ fn backs_up_now_without_waiting_for_quiet() {
     let (git, root, bare) = connected(&dir);
     let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
     wait_until("the first push", || on_github(&dir, &bare) == 1);
-    edit(&root, &draft_text("Saved now", 1));
+    edit(&root, &draft_fixture("Saved now", 1));
     backup.changed();
     backup.now();
     wait_until("the push", || on_github(&dir, &bare) == 2);
@@ -1512,7 +1512,7 @@ fn keeps_commits_while_github_cannot_be_reached_and_pushes_them_once_it_can() {
     let (_, backup, _) = start(&dir, git.clone(), timing);
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     receive_pack(&dir, Some("sleep 5; git-receive-pack"));
-    edit(&root, &draft_text("Saved offline", 1));
+    edit(&root, &draft_fixture("Saved offline", 1));
     backup.now();
     wait_until("offline", || backup.status().state == State::Offline);
     let status = backup.status();
@@ -1576,13 +1576,13 @@ fn says_both_have_commits_and_merges_nothing_by_itself() {
     let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_millis(200)));
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     push_from_the_laptop(&dir, &bare);
-    edit(&root, &draft_text("First desktop edit", 1));
+    edit(&root, &draft_fixture("First desktop edit", 1));
     backup.now();
     wait_until("the divergence", || {
         backup.status().state == State::Diverged
     });
     let paused_at = head(&git, &root);
-    edit(&root, &draft_text("Second desktop edit", 1));
+    edit(&root, &draft_fixture("Second desktop edit", 1));
     backup.changed();
     wait_until("the commit", || subjects(&git, &root).len() == 3);
     thread::sleep(Duration::from_millis(400));
@@ -1591,7 +1591,7 @@ fn says_both_have_commits_and_merges_nothing_by_itself() {
     assert!(!root.join("dictionary.txt").exists());
     assert_eq!(
         fs::read_to_string(root.join("Salt Line/drafts/First Draft.tir")).unwrap(),
-        draft_text("Second desktop edit", 1)
+        draft_fixture("Second desktop edit", 1)
     );
     assert_eq!(elsewhere(&dir, &root, &["rev-parse", "HEAD~1"]), paused_at);
     assert_eq!(subjects(&git, &root).len(), 3);
@@ -1615,7 +1615,7 @@ fn pauses_at_launch_when_github_has_moved_on() {
     let laptop = dir.0.join("laptop");
     fs::write(
         laptop.join("Salt Line/drafts/First Draft.tir"),
-        draft_text("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1),
+        draft_fixture("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1),
     )
     .unwrap();
     elsewhere(&dir, &laptop, &["commit", "-qam", "Draft on the laptop"]);
@@ -1647,7 +1647,7 @@ fn a_resume_whose_push_fails_tries_again_by_itself() {
     let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     push_from_the_laptop(&dir, &bare);
-    edit(&root, &draft_text("On the desktop", 1));
+    edit(&root, &draft_fixture("On the desktop", 1));
     backup.now();
     wait_until("the divergence", || {
         backup.status().state == State::Diverged
@@ -1712,8 +1712,8 @@ fn brings_in_what_github_has_when_it_is_simply_ahead() {
     let dir = TempDir::new();
     let (git, root, bare, backup) = backed_up(&dir);
     let laptop = laptop(&dir, &bare);
-    let edited = draft_text("from the laptop", 1);
-    let tide = project_text("Tide Line", sync::format::PROJECT_VERSION);
+    let edited = draft_fixture("from the laptop", 1);
+    let tide = project_fixture("Tide Line", sync::format::PROJECT_VERSION);
     push_files(
         &dir,
         &laptop,
@@ -1722,7 +1722,7 @@ fn brings_in_what_github_has_when_it_is_simply_ahead() {
             ("Tide Line/project.json", Some(&tide)),
             (
                 "Tide Line/drafts/First Draft.tir",
-                Some(&draft_text("tide", 1)),
+                Some(&draft_fixture("tide", 1)),
             ),
             ("Tide Line/drafts/First Draft.fountain", Some("EXT. TIDE\n")),
             ("dictionary.txt", Some("Tomás\n")),
@@ -1787,11 +1787,11 @@ fn deletes_what_github_deleted_with_the_folders_it_leaves_empty() {
             ("Salt Line", None),
             (
                 "Tide Line/project.json",
-                Some(&project_text("Tide Line", 1)),
+                Some(&project_fixture("Tide Line", 1)),
             ),
             (
                 "Tide Line/drafts/First Draft.tir",
-                Some(&draft_text("tide", 1)),
+                Some(&draft_fixture("tide", 1)),
             ),
         ],
     );
@@ -1815,7 +1815,7 @@ fn holds_everything_back_when_github_changed_the_draft_kept_on_screen() {
         &dir,
         &laptop,
         &[
-            (FIRST, Some(&draft_text("laptop", 1))),
+            (FIRST, Some(&draft_fixture("laptop", 1))),
             ("dictionary.txt", Some("Tomás\n")),
         ],
     );
@@ -1823,7 +1823,7 @@ fn holds_everything_back_when_github_changed_the_draft_kept_on_screen() {
     assert_eq!(backup.bring_in(Keep::Draft(FIRST)), BroughtIn::Held);
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
-        draft_text("INT.", 1)
+        draft_fixture("INT.", 1)
     );
     assert!(!root.join("dictionary.txt").exists());
     assert_eq!(head(&git, &root), was);
@@ -1864,7 +1864,7 @@ fn lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_all
     let dir = TempDir::new();
     let (_, root, bare, backup) = backed_up(&dir);
     let laptop = self::laptop(&dir, &bare);
-    push_files(&dir, &laptop, &[(FIRST, Some(&draft_text("laptop", 1)))]);
+    push_files(&dir, &laptop, &[(FIRST, Some(&draft_fixture("laptop", 1)))]);
     let status = backup.now().unwrap();
     assert_eq!(status.deleted, Vec::<String>::new());
     assert_eq!(
@@ -1873,7 +1873,7 @@ fn lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_all
     );
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
-        draft_text("INT.", 1)
+        draft_fixture("INT.", 1)
     );
     backup.finish(|| {});
 }
@@ -1908,7 +1908,7 @@ fn first_renamed(changed: bool) -> [Move; 1] {
 fn follows_a_draft_github_renamed_while_it_is_kept_on_screen() {
     let dir = TempDir::new();
     let (_, root, bare, backup) = backed_up(&dir);
-    rename_first_on_the_laptop(&dir, &bare, &draft_text("INT.", 1));
+    rename_first_on_the_laptop(&dir, &bare, &draft_fixture("INT.", 1));
     backup.now();
     let brought = backup.bring_in(Keep::DraftUnlessDeleted(FIRST));
     let BroughtIn::Updated { moves, .. } = brought else {
@@ -1924,7 +1924,7 @@ fn follows_a_draft_github_renamed_while_it_is_kept_on_screen() {
 fn holds_back_a_draft_github_renamed_and_changed_while_it_is_kept_on_screen() {
     let dir = TempDir::new();
     let (_, root, bare, backup) = backed_up(&dir);
-    rename_first_on_the_laptop(&dir, &bare, &draft_text("laptop", 1));
+    rename_first_on_the_laptop(&dir, &bare, &draft_fixture("laptop", 1));
     backup.now();
     assert_eq!(
         backup.bring_in(Keep::DraftUnlessDeleted(FIRST)),
@@ -1946,12 +1946,12 @@ fn records_first_and_brings_nothing_in_over_this_machines_own_changes() {
     push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
     backup.now();
     assert_eq!(backup.status().state, State::Behind);
-    edit(&root, &draft_text("desktop", 1));
+    edit(&root, &draft_fixture("desktop", 1));
     assert_eq!(backup.bring_in(Keep::Nothing), BroughtIn::Diverged);
     assert_eq!(backup.status().state, State::Diverged);
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
-        draft_text("desktop", 1)
+        draft_fixture("desktop", 1)
     );
     assert!(!root.join("dictionary.txt").exists());
     assert_eq!(subjects(&git, &root).len(), 2);
@@ -2013,7 +2013,7 @@ fn refuses_a_link_or_an_executable_where_github_should_have_a_file() {
         let laptop = laptop(&dir, &bare);
         let rewrite = laptop.join("Salt Line/drafts/Rewrite.tir");
         if executable {
-            fs::write(&rewrite, draft_text("laptop", 1)).unwrap();
+            fs::write(&rewrite, draft_fixture("laptop", 1)).unwrap();
             fs::set_permissions(
                 &rewrite,
                 std::os::unix::fs::PermissionsExt::from_mode(0o755),
@@ -2038,10 +2038,13 @@ fn refuses_a_link_or_an_executable_where_github_should_have_a_file() {
 #[test]
 fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
     for (path, text) in [
-        (FIRST, draft_text("newer", sync::format::DRAFT_VERSION + 1)),
+        (
+            FIRST,
+            draft_fixture("newer", sync::format::DRAFT_VERSION + 1),
+        ),
         (
             SALT_JSON,
-            project_text("Salt Line", sync::format::PROJECT_VERSION + 1),
+            project_fixture("Salt Line", sync::format::PROJECT_VERSION + 1),
         ),
     ] {
         let dir = TempDir::new();
@@ -2069,9 +2072,9 @@ fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
 
 #[test]
 fn refuses_malformed_current_format_drafts_and_projects() {
-    let draft = draft_text("Rip", sync::format::DRAFT_VERSION)
+    let draft = draft_fixture("Rip", sync::format::DRAFT_VERSION)
         .replace("\"text\": \"Rip\"", "\"text\": \"Rip\", \"bold\": [[0, 4]]");
-    let project = project_text("Salt Line", sync::format::PROJECT_VERSION)
+    let project = project_fixture("Salt Line", sync::format::PROJECT_VERSION)
         .replace("\"id\": \"first\"", "\"id\": \"\"");
     for (path, text) in [(FIRST, draft), (SALT_JSON, project)] {
         let dir = TempDir::new();
@@ -2145,7 +2148,7 @@ fn never_writes_over_a_file_git_was_told_to_leave_out() {
         &laptop,
         &[(
             "Salt Line/drafts/Rewrite.tir",
-            Some(&draft_text("laptop", 1)),
+            Some(&draft_fixture("laptop", 1)),
         )],
     );
     assert_eq!(backup.now().unwrap().state, State::Behind);
@@ -2390,7 +2393,7 @@ fn a_check_that_fails_while_paused_keeps_the_pause_and_says_why() {
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     wait_until("the status", || fully_backed_up(&backup.status()));
     let laptop = laptop(&dir, &bare);
-    let newer = draft_text("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
+    let newer = draft_fixture("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
     push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
     assert_eq!(backup.now().unwrap().state, State::Paused);
     let paused = lock(&heard).len();
@@ -2433,7 +2436,7 @@ fn pushes_on_closing_though_git_could_not_read_what_waits() {
         let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
         wait_until("the first push", || on_github(&dir, &bare) == 1);
         wait_until("the status", || fully_backed_up(&backup.status()));
-        edit(&root, &draft_text("Saved at close", 1));
+        edit(&root, &draft_fixture("Saved at close", 1));
         backup.changed();
         fs::write(&unreadable, "").unwrap();
         backup.finish(|| {});
@@ -2452,7 +2455,7 @@ fn pushes_what_it_records_once_quiet_though_git_could_not_read_what_waits() {
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     wait_until("the status", || fully_backed_up(&backup.status()));
     fs::write(&unreadable, "").unwrap();
-    edit(&root, &draft_text("Saved while quiet", 1));
+    edit(&root, &draft_fixture("Saved while quiet", 1));
     backup.changed();
     wait_until("the push", || on_github(&dir, &bare) == 2);
     assert!(!unreadable.exists());
@@ -2474,11 +2477,11 @@ fn shows_what_waits_and_when_it_last_backed_up_though_git_could_not_read_them_ag
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     wait_until("the status", || fully_backed_up(&backup.status()));
     receive_pack(&dir, Some(OFFLINE));
-    edit(&root, &draft_text("Offline", 1));
+    edit(&root, &draft_fixture("Offline", 1));
     assert_eq!(backup.now().unwrap().waiting, 1);
     let shown = lock(&heard).len();
     fs::write(&unreadable, "").unwrap();
-    edit(&root, &draft_text("Still offline", 1));
+    edit(&root, &draft_fixture("Still offline", 1));
     assert_eq!(backup.now().unwrap().waiting, 2);
     assert!(!unreadable.exists());
     assert!(
@@ -2498,7 +2501,7 @@ fn says_why_rather_than_backed_up_when_git_could_not_read_what_a_push_left() {
     let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
     wait_until("the first push", || on_github(&dir, &bare) == 1);
     wait_until("the status", || fully_backed_up(&backup.status()));
-    edit(&root, &draft_text("Pushed", 1));
+    edit(&root, &draft_fixture("Pushed", 1));
     fs::write(&unreadable, "").unwrap();
     let status = backup.now().unwrap();
     assert!(!unreadable.exists());
@@ -2532,7 +2535,7 @@ fn a_read_git_cannot_make_fails_the_check_that_hears_github_moved_on() {
         wait_until("the first push", || on_github(&dir, &bare) == 1);
         wait_until("the status", || fully_backed_up(&backup.status()));
         let laptop = laptop(&dir, &bare);
-        let newer = draft_text("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
+        let newer = draft_fixture("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
         push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
         fs::write(&unreadable, "").unwrap();
         let status = backup.now().unwrap();
@@ -2560,8 +2563,8 @@ const SALT_JSON: &str = "Salt Line/project.json";
 
 fn diverged(dir: &TempDir) -> (Git, PathBuf, PathBuf, Backup) {
     let (git, root, bare, backup) = backed_up(dir);
-    fs::write(root.join(SALT_JSON), project_text("Salt Line", 1)).unwrap();
-    edit(&root, &draft_text("base", 1));
+    fs::write(root.join(SALT_JSON), project_fixture("Salt Line", 1)).unwrap();
+    edit(&root, &draft_fixture("base", 1));
     backup.changed();
     backup.now();
     let laptop = laptop(dir, &bare);
@@ -2569,12 +2572,12 @@ fn diverged(dir: &TempDir) -> (Git, PathBuf, PathBuf, Backup) {
         dir,
         &laptop,
         &[
-            (FIRST, Some(&draft_text("laptop", 1))),
+            (FIRST, Some(&draft_fixture("laptop", 1))),
             (FIRST_FOUNTAIN, Some("LAPTOP\n")),
             ("dictionary.txt", Some("Aoife\n")),
         ],
     );
-    edit(&root, &draft_text("desktop", 1));
+    edit(&root, &draft_fixture("desktop", 1));
     fs::write(root.join(FIRST_FOUNTAIN), "DESKTOP\n").unwrap();
     fs::write(root.join("dictionary.txt"), "Brann\n").unwrap();
     backup.changed();
@@ -2679,16 +2682,16 @@ fn library_files(root: &Path) -> Vec<(String, String)> {
 fn describes_what_each_side_changed_since_they_parted() {
     let dir = TempDir::new();
     let (git, root, bare, backup) = backed_up(&dir);
-    fs::write(root.join(SALT_JSON), project_text("Salt Line", 1)).unwrap();
+    fs::write(root.join(SALT_JSON), project_fixture("Salt Line", 1)).unwrap();
     fs::create_dir_all(root.join("Low Tide/drafts")).unwrap();
     fs::write(
         root.join("Low Tide/project.json"),
-        project_text("Low Tide", 1),
+        project_fixture("Low Tide", 1),
     )
     .unwrap();
     fs::write(
         root.join("Low Tide/drafts/First Draft.tir"),
-        draft_text("low", 1),
+        draft_fixture("low", 1),
     )
     .unwrap();
     backup.changed();
@@ -2700,31 +2703,31 @@ fn describes_what_each_side_changed_since_they_parted() {
         &[
             (
                 "Low Tide/drafts/First Draft.tir",
-                Some(&draft_text("laptop", 1)),
+                Some(&draft_fixture("laptop", 1)),
             ),
-            (FIRST, Some(&draft_text("laptop", 1))),
+            (FIRST, Some(&draft_fixture("laptop", 1))),
             ("dictionary.txt", Some("Aoife\n")),
             (
                 "Untitled Screenplay/project.json",
-                Some(&project_text("Untitled Screenplay", 1)),
+                Some(&project_fixture("Untitled Screenplay", 1)),
             ),
             (
                 "Untitled Screenplay/drafts/First Draft.tir",
-                Some(&draft_text("A new draft", 1)),
+                Some(&draft_fixture("A new draft", 1)),
             ),
         ],
     );
-    edit(&root, &draft_text("desktop", 1));
+    edit(&root, &draft_fixture("desktop", 1));
     fs::write(root.join("dictionary.txt"), "Aoife\n").unwrap();
     fs::create_dir_all(root.join("Untitled Screenplay/drafts")).unwrap();
     fs::write(
         root.join("Untitled Screenplay/project.json"),
-        project_text("Untitled Screenplay", 1),
+        project_fixture("Untitled Screenplay", 1),
     )
     .unwrap();
     fs::write(
         root.join("Untitled Screenplay/drafts/First Draft.tir"),
-        draft_text("A new draft", 1),
+        draft_fixture("A new draft", 1),
     )
     .unwrap();
     fs::write(root.join("Salt Line/drafts/Rewrite.tir.7-0.tmp"), "").unwrap();
@@ -2752,9 +2755,9 @@ fn describes_what_each_side_changed_since_they_parted() {
     assert_eq!(
         divergence.texts["Salt Line/project.json"],
         sync::describe::Texts {
-            base: Some(project_text("Salt Line", 1)),
-            ours: Some(project_text("Salt Line", 1)),
-            theirs: Some(project_text("Salt Line", 1)),
+            base: Some(project_fixture("Salt Line", 1)),
+            ours: Some(project_fixture("Salt Line", 1)),
+            theirs: Some(project_fixture("Salt Line", 1)),
         }
     );
     assert_eq!(
@@ -2788,7 +2791,7 @@ fn refuses_to_combine_what_is_not_tirs() {
     let (_, root, bare, backup) = backed_up(&dir);
     let laptop = laptop(&dir, &bare);
     push_files(&dir, &laptop, &[("Salt Line/research.pdf", Some("%PDF"))]);
-    edit(&root, &draft_text("desktop", 1));
+    edit(&root, &draft_fixture("desktop", 1));
     backup.changed();
     let status = backup.now().unwrap();
     assert_eq!(status.state, State::Paused);
@@ -2807,7 +2810,7 @@ fn refuses_to_apply_a_plan_for_a_damaged_remote_tip() {
     let (ours, _, _) = described(&backup);
     let original = library_files(&root);
     let laptop = laptop(&dir, &bare);
-    let damaged = draft_text("Tide", 1).replace("\"action\"", "\"unknown\"");
+    let damaged = draft_fixture("Tide", 1).replace("\"action\"", "\"unknown\"");
     push_files(&dir, &laptop, &[(FIRST, Some(&damaged))]);
     assert_eq!(backup.now().unwrap().state, State::Paused);
     let theirs = git.heard(&root, BRANCH).unwrap().unwrap();
@@ -2909,11 +2912,11 @@ fn combines_by_file_and_pushes_both_histories_as_a_fast_forward() {
     );
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
-        draft_text("laptop", 1)
+        draft_fixture("laptop", 1)
     );
     assert_eq!(
         fs::read_to_string(root.join(COPY)).unwrap(),
-        draft_text("desktop", 1)
+        draft_fixture("desktop", 1)
     );
     assert_eq!(
         fs::read_to_string(root.join(COPY_FOUNTAIN)).unwrap(),
@@ -2940,7 +2943,7 @@ fn combines_by_file_and_pushes_both_histories_as_a_fast_forward() {
     elsewhere(&dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
     assert_eq!(
         fs::read_to_string(laptop.join(COPY)).unwrap(),
-        draft_text("desktop", 1)
+        draft_fixture("desktop", 1)
     );
     assert_eq!(library_files(&laptop), library_files(&root));
     backup.finish(|| {});
@@ -3021,7 +3024,7 @@ fn resumes_a_legacy_combination_journal_without_a_second_copy() {
     );
     assert_eq!(
         fs::read_to_string(root.join(COPY)).unwrap(),
-        draft_text("desktop", 1)
+        draft_fixture("desktop", 1)
     );
     assert!(!sync::combine::combining(&root));
     assert!(!git.changed(&root).unwrap());
@@ -3052,14 +3055,14 @@ fn plans_afresh_from_a_library_changed_since_it_was_described() {
     let dir = TempDir::new();
     let (git, root, _, backup) = diverged(&dir);
     let (ours, theirs, _) = described(&backup);
-    edit(&root, &draft_text("later", 1));
+    edit(&root, &draft_fixture("later", 1));
     assert_eq!(
         backup.combine(clash_plan(&ours, &theirs)),
         sync::combine::Combination::Stale
     );
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
-        draft_text("later", 1)
+        draft_fixture("later", 1)
     );
     assert!(!root.join(COPY).exists());
     assert!(!sync::combine::combining(&root));
@@ -3085,7 +3088,7 @@ fn refuses_a_plan_that_writes_what_is_not_tirs() {
         (
             SALT_JSON,
             Some(sync::combine::Source::Text {
-                text: project_text("Salt Line", sync::format::PROJECT_VERSION + 1),
+                text: project_fixture("Salt Line", sync::format::PROJECT_VERSION + 1),
             }),
         ),
         (
@@ -3135,28 +3138,28 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
          {\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}, \
          {\"name\": \"Rewrite\", \"file\": \"Rewrite.tir\"}]}\n";
     fs::write(root.join(SALT_JSON), two).unwrap();
-    edit(&root, &draft_text("base", 1));
+    edit(&root, &draft_fixture("base", 1));
     fs::write(
         root.join("Salt Line/drafts/Rewrite.tir"),
-        draft_text("rewrite", 1),
+        draft_fixture("rewrite", 1),
     )
     .unwrap();
     fs::write(root.join("Salt Line/drafts/Rewrite.fountain"), "REWRITE\n").unwrap();
     backup.changed();
     backup.now();
     let laptop = laptop(&dir, &bare);
-    let untitled = project_text("Untitled Screenplay", 1);
+    let untitled = project_fixture("Untitled Screenplay", 1);
     push_files(
         &dir,
         &laptop,
         &[
             ("Salt Line/drafts/Rewrite.tir", None),
             ("Salt Line/drafts/Rewrite.fountain", None),
-            (SALT_JSON, Some(&project_text("Salt Line", 1))),
+            (SALT_JSON, Some(&project_fixture("Salt Line", 1))),
             ("Untitled Screenplay/project.json", Some(&untitled)),
             (
                 "Untitled Screenplay/drafts/First Draft.tir",
-                Some(&draft_text("laptop", 1)),
+                Some(&draft_fixture("laptop", 1)),
             ),
         ],
     );
@@ -3164,7 +3167,7 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
     fs::write(root.join("Untitled Screenplay/project.json"), &untitled).unwrap();
     fs::write(
         root.join("Untitled Screenplay/drafts/First Draft.tir"),
-        draft_text("desktop", 1),
+        draft_fixture("desktop", 1),
     )
     .unwrap();
     backup.changed();
@@ -3196,7 +3199,7 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
             write(
                 SALT_JSON,
                 Some(sync::combine::Source::Text {
-                    text: project_text("Salt Line", 1),
+                    text: project_fixture("Salt Line", 1),
                 }),
             ),
             write(
@@ -3209,7 +3212,7 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
             write(
                 "Untitled Screenplay 2/project.json",
                 Some(sync::combine::Source::Text {
-                    text: project_text("Untitled Screenplay 2", 1),
+                    text: project_fixture("Untitled Screenplay 2", 1),
                 }),
             ),
             write(
@@ -3231,11 +3234,11 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
     assert!(!root.join("Salt Line/drafts/Rewrite.fountain").exists());
     assert_eq!(
         fs::read_to_string(root.join("Untitled Screenplay/drafts/First Draft.tir")).unwrap(),
-        draft_text("laptop", 1)
+        draft_fixture("laptop", 1)
     );
     assert_eq!(
         fs::read_to_string(root.join("Untitled Screenplay 2/drafts/First Draft.tir")).unwrap(),
-        draft_text("desktop", 1)
+        draft_fixture("desktop", 1)
     );
     assert!(!git.changed(&root).unwrap());
     assert_eq!(backup.now().unwrap().state, State::BackedUp);
@@ -3314,7 +3317,7 @@ fn pauses_when_githubs_history_and_this_librarys_share_no_beginning() {
         &other,
         &["push", "-q", "-f", bare.to_str().unwrap(), BRANCH],
     );
-    edit(&root, &draft_text("desktop", 1));
+    edit(&root, &draft_fixture("desktop", 1));
     backup.changed();
     assert_eq!(backup.now().unwrap().state, State::Diverged);
     assert!(matches!(
@@ -3349,7 +3352,7 @@ fn pauses_with_the_reason_the_page_will_not_combine() {
     assert_eq!(status.state, State::Paused);
     assert_eq!(status.refused, Some(reason.clone()));
     assert_eq!(backup.now().unwrap().refused, Some(reason));
-    edit(&root, &draft_text("desktop again", 1));
+    edit(&root, &draft_fixture("desktop again", 1));
     backup.changed();
     let status = backup.now().unwrap();
     assert_eq!(status.state, State::Diverged);
@@ -3362,7 +3365,7 @@ fn a_push_that_fails_once_a_pause_is_mended_is_tried_again_like_any_other() {
     let dir = TempDir::new();
     let (git, root, bare, backup) = backed_up(&dir);
     push_from_the_laptop(&dir, &bare);
-    edit(&root, &draft_text("On the desktop", 1));
+    edit(&root, &draft_fixture("On the desktop", 1));
     assert_eq!(backup.now().unwrap().state, State::Diverged);
     let (ours, theirs, _) = described(&backup);
     let plan = sync::combine::Plan {
@@ -3416,7 +3419,7 @@ fn a_save_while_recording_stays_pending() {
     thread::scope(|threads| {
         let now = threads.spawn(|| backup.now().unwrap());
         wait_until("the commit", || started.exists());
-        edit(&root, &draft_text("Saved during a commit", 1));
+        edit(&root, &draft_fixture("Saved during a commit", 1));
         backup.changed();
         fs::write(&release, "").unwrap();
         let status = now.join().unwrap();
@@ -3432,7 +3435,7 @@ fn pushes_on_closing_after_recording() {
     let (git, root, bare) = connected(&dir);
     let (_, backup, _) = start(&dir, git.clone(), TIMING);
     wait_until("the first push", || on_github(&dir, &bare) == 1);
-    edit(&root, &draft_text("Saved at close", 1));
+    edit(&root, &draft_fixture("Saved at close", 1));
     backup.changed();
     backup.finish(|| {
         assert_eq!(subjects(&git, &root).len(), 2);
@@ -3468,7 +3471,7 @@ fn closes_behind_an_active_push_and_relaunches_with_the_latest_draft() {
         };
         let (_, backup, heard) = start(&dir, git.clone(), timing);
         wait_until("the in-flight push", || attempts.exists());
-        let draft = draft_text("The last save at close", 1);
+        let draft = draft_fixture("The last save at close", 1);
         edit(&root, &draft);
         backup.changed();
         assert!(backup.status().pending, "the push predates the save");

@@ -5,7 +5,7 @@ use tauri::{AppHandle, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[tauri::command(async)]
-pub fn ask(window: WebviewWindow, title: String, question: String, yes: String) -> bool {
+pub(crate) fn ask(window: WebviewWindow, title: String, question: String, yes: String) -> bool {
     window
         .dialog()
         .message(dialog_description(question))
@@ -20,7 +20,7 @@ pub fn ask(window: WebviewWindow, title: String, question: String, yes: String) 
 }
 
 #[tauri::command(async)]
-pub fn tell(window: WebviewWindow, title: String, message: String) {
+pub(crate) fn tell(window: WebviewWindow, title: String, message: String) {
     window
         .dialog()
         .message(dialog_description(message))

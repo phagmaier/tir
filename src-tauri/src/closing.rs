@@ -48,12 +48,12 @@ impl Closing {
 }
 
 #[tauri::command]
-pub fn hold_close(closing: State<'_, Closing>) {
+pub(crate) fn hold_close(closing: State<'_, Closing>) {
     *closing.held() = Held::taken_over_by_page();
 }
 
 #[tauri::command]
-pub fn close_window(window: WebviewWindow) -> Result<(), Error> {
+pub(crate) fn close_window(window: WebviewWindow) -> Result<(), Error> {
     window
         .destroy()
         .map_err(|error| Error::Other(error.to_string()))

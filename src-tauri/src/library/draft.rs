@@ -161,15 +161,17 @@ fn check_draft(file: &Path, was: u64) -> Result<(), Error> {
     Ok(())
 }
 
+fn not_a_copy(path: &Path) -> Error {
+    Error::Refused(format!(
+        "“{}” is not a Fountain copy Tir wrote.",
+        files::shown_name(path)
+    ))
+}
+
 fn checked_copy_path(file: &Path) -> Result<PathBuf, Error> {
     let copy_file = copy_of(file);
     match fs::symlink_metadata(&copy_file) {
-        Ok(metadata) if !metadata.is_file() => {
-            return Err(Error::Refused(format!(
-                "“{}” is not a Fountain copy Tir wrote.",
-                files::shown_name(&copy_file)
-            )));
-        }
+        Ok(metadata) if !metadata.is_file() => return Err(not_a_copy(&copy_file)),
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
         _ => {}
     }
@@ -184,10 +186,7 @@ fn copy_matches(path: &Path, bytes: &[u8]) -> Result<bool, Error> {
     };
     let metadata = file.metadata()?;
     if !metadata.is_file() {
-        return Err(Error::Refused(format!(
-            "“{}” is not a Fountain copy Tir wrote.",
-            files::shown_name(path)
-        )));
+        return Err(not_a_copy(path));
     }
     if metadata.len() != bytes.len() as u64 {
         return Ok(false);
@@ -1169,5 +1168,21 @@ mod tests {
         assert!(rename_in_salt_line(&trial.root, "First Draft.tir", &to, SALT, TIDE).is_err());
         trial.assert_salt_line_untouched();
         trial.assert_outside_untouched();
+    }
+
+    #[test]
+    fn a_hard_link_is_no_other_spelling_of_a_draft() {
+        let trial = Trial::new();
+        let drafts = trial.root.join("Salt Line/drafts");
+        fs::hard_link(drafts.join("First Draft.tir"), drafts.join("Polish.tir")).unwrap();
+        let error = rename_in_salt_line(&trial.root, "First Draft.tir", "Polish.tir", SALT, TIDE)
+            .unwrap_err();
+        assert!(matches!(error, Error::Taken(_)), "{error}");
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            ["First Draft.fountain", "First Draft.tir", "Polish.tir"]
+        );
+        assert_eq!(trial.read("Salt Line/drafts/Polish.tir"), FIRST);
+        assert_eq!(trial.read("Salt Line/project.json"), SALT);
     }
 }

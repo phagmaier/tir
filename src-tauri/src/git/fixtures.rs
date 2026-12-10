@@ -3,6 +3,15 @@ use crate::test_support::{TempDir, library_in};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+impl Git {
+    pub(crate) fn with_program(&self, program: PathBuf) -> Self {
+        Git {
+            program,
+            ..self.clone()
+        }
+    }
+}
+
 pub(super) fn library(dir: &TempDir) -> PathBuf {
     library_in(&dir.0)
 }

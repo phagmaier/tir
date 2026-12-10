@@ -6,7 +6,7 @@ use tauri::WebviewWindow;
 const ATK_LIVE_POLITE: i32 = 1;
 
 #[tauri::command]
-pub fn announce_spelling(window: WebviewWindow, message: String) -> Result<(), Error> {
+pub(crate) fn announce_spelling(window: WebviewWindow, message: String) -> Result<(), Error> {
     let window = window
         .gtk_window()
         .map_err(|error| Error::Other(error.to_string()))?;

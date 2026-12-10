@@ -16,9 +16,8 @@ fn attempt<T>(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let root = library
-        .root
-        .as_deref()
-        .map_err(|problem| Error::Other(problem.clone()))?;
+        .root()
+        .map_err(|problem| Error::Other(problem.to_owned()))?;
     if let Some(&held) = library.held.get() {
         super::still_held(root, held)?;
     }
@@ -30,6 +29,7 @@ fn attempt<T>(
     command(root)
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Writes<'r> {
     library: &'r Library,
     backup: &'r Backup,
@@ -80,9 +80,8 @@ pub(crate) fn library_place(
     library: State<'_, Library>,
 ) -> Result<String, Error> {
     let root = library
-        .root
-        .as_deref()
-        .map_err(|problem| Error::Other(problem.clone()))?;
+        .root()
+        .map_err(|problem| Error::Other(problem.to_owned()))?;
     Ok(paths.shown(root))
 }
 
@@ -291,13 +290,15 @@ mod tests {
             backup: &backup,
         };
         let save = || {
-            writes.save(|root| {
-                library
-                    .save(root, folder, draft, REWRITE, REWRITE_COPY)
-                    .map(|()| true)
-            })
+            write_draft(
+                writes,
+                folder.into(),
+                draft.into(),
+                REWRITE.into(),
+                REWRITE_COPY.into(),
+            )
         };
-        let repair = || writes.save(|root| library.reconcile_copy(root, folder, draft, FIRST_COPY));
+        let repair = || reconcile_copy(writes, folder.into(), draft.into(), FIRST_COPY.into());
         repair().unwrap();
         let file = trial.root.join("Salt Line/drafts/First Draft.tir");
         pull(&file, PULLED);

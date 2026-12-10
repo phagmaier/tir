@@ -132,7 +132,7 @@ async fn open_existing_backup(
             &settings,
             &address,
             || dialogs::backup_folder(&window),
-            |library, url| confirm_opening_backup(&window, library, url),
+            |library, url| dialogs::confirm_opening_backup(&window, library, url),
         )
     })
     .await??;
@@ -140,18 +140,6 @@ async fn open_existing_backup(
         app.request_restart();
     }
     Ok(installed)
-}
-
-fn confirm_opening_backup(window: &WebviewWindow, library: &Path, url: &str) -> bool {
-    dialogs::message::ask(
-        window.clone(),
-        "Open GitHub backup".into(),
-        format!(
-            "Repository:\n{url}\n\nLibrary folder:\n{}\n\nTir will restart and open this backup.",
-            library.display()
-        ),
-        "Open and restart".into(),
-    )
 }
 
 #[tauri::command]

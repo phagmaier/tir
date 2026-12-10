@@ -121,14 +121,6 @@ impl Git {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_program(&self, program: PathBuf) -> Self {
-        Git {
-            program,
-            ..self.clone()
-        }
-    }
-
     pub fn repository(&self, root: &Path) -> Result<Repository, Error> {
         if !git_dir(root)? {
             return Ok(Repository::None);
@@ -221,7 +213,7 @@ fn library_path(path: &[u8]) -> Result<&str, Error> {
     let Ok(path) = std::str::from_utf8(path) else {
         return Err(not_a_library_file(&String::from_utf8_lossy(path)));
     };
-    if path == ".gitignore" || crate::library::names::is_backup_path(path) {
+    if crate::library::names::is_recorded_path(path) {
         Ok(path)
     } else {
         Err(not_a_library_file(path))

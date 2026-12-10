@@ -20,6 +20,18 @@ pub(crate) fn backup_folder(window: &WebviewWindow) -> Result<Option<PathBuf>, S
         .transpose()
 }
 
+pub(crate) fn confirm_opening_backup(window: &WebviewWindow, library: &Path, url: &str) -> bool {
+    message::ask(
+        window.clone(),
+        "Open GitHub backup".into(),
+        format!(
+            "Repository:\n{url}\n\nLibrary folder:\n{}\n\nTir will restart and open this backup.",
+            library.display()
+        ),
+        "Open and restart".into(),
+    )
+}
+
 fn has_extension(path: &Path, extension: &str) -> bool {
     path.extension()
         .is_some_and(|found| found.eq_ignore_ascii_case(extension))

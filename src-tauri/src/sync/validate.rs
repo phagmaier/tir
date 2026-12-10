@@ -9,10 +9,6 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub(super) fn backup_path(path: &str) -> bool {
-    path == ".gitignore" || names::is_backup_path(path)
-}
-
 fn not_tirs(path: &str) -> String {
     format!(
         "GitHub’s copy of the library holds “{path}”, which isn’t a Tir file, so Tir \
@@ -31,7 +27,7 @@ fn foreign_path(changes: &[Change]) -> Option<String> {
     changes
         .iter()
         .map(|change| change.path.as_str())
-        .find(|path| !backup_path(path))
+        .find(|path| !names::is_recorded_path(path))
         .map(not_tirs)
 }
 
@@ -116,7 +112,7 @@ fn check_snapshot(
     damaged: impl Fn(&str) -> String,
 ) -> Result<(), Halt<git::Error>> {
     for (&path, contents) in files {
-        if !backup_path(path) {
+        if !names::is_recorded_path(path) {
             return Err(Halt::Refused(not_tirs(path)));
         }
         let Some(checked) = Checked::of(path) else {

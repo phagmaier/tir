@@ -26,15 +26,20 @@ Nix's Git flake cannot see untracked files. Install dependencies separately in a
 
 ### Rust
 
-- **Files:** in tests, `files.rs`'s no-replace moves, exchanges, hard links, directory syncs and spelling-alias checks go through `test_support` `SimulatedVolume`; a plain `fs::rename` does not. `racing` makes another program's change just before a checked write publishes or a removal sets its file aside, `without_exchange`, `without_noreplace` and `without_hard_links` take away what a volume may lack, `refusing_renames` fails the moves and exchanges it picks, such as a move back, `failing_syncs` fails the directory syncs it picks, and `folding_case` makes a name another spelling of another, as a case-folding volume does.
+- **Shared:** `test_support` holds what tests across modules build on: `TempDir`, `library_in` for a library with one project, the `draft_fixture` and `project_fixture` texts, `pull` for another program's rewrite of a file, and for Git `sandboxed`, `missing`, `elsewhere`, `subjects` and `committed`.
+- **Files:** in tests, `files.rs`'s no-replace moves, exchanges, hard links, directory syncs and spelling-alias checks go through `test_support` `SimulatedVolume`; a plain `fs::rename` does not. `racing` makes another program's change just before a checked write publishes, a removal sets its file aside, or opening a backup stages a folder or sweeps one, `without_exchange`, `without_noreplace` and `without_hard_links` take away what a volume may lack, `refusing_renames` fails the moves and exchanges it picks, such as a move back, `failing_syncs` fails the directory syncs it picks, and `folding_case` makes a name another spelling of another, as a case-folding volume does.
 - **Library:** tests sit beside each `src-tauri/src/library/` module and build on `library/fixtures.rs`: `Trial`, the project and draft texts, `delete_as_listed`, `pull_when_tir_commits`, the folder-tree `snapshot` and the long-name builders; `library::` runs them all.
 - **Git:** tests sit beside each `src-tauri/src/git/` module and build on `git/fixtures.rs` (`library`, `connected`, `edit`, `within_a_minute_of_now`) and `test_support` (`sandboxed`, `wrapped` for a Git that misbehaves on cue, `github`, `elsewhere`); `git::` runs them all.
-- **Sync:** tests sit beside each `src-tauri/src/sync/` module and build `project.json` values with `test_support` `manifest_by_path` (version 1) and `manifest_by_id` (version 2); `sync::` runs them.
+- **Sync:** `sync/validate.rs` and `sync/moves.rs` have tests of their own, which `sync::` runs; `forward.rs`, `describe.rs` and `combine.rs` are covered by `backup::`. Tests build `project.json` values with `test_support` `manifest_by_path` (version 1) and `manifest_by_id` (version 2).
 - **Backup:** a `backup/tests.rs` test that must show GitHub was not asked counts fetches with `github_asks` behind a `now()` barrier; a status read after a short sleep can pass before a check publishes, and the worker's `last_asked` is set before it fetches and pushes, so never time a window from the test's side. Its `failing_once`, `failing_at` and `failing_while` make Git fail on one argument: once, on its nth use, or while a file exists. A `failing_at` count runs from when the test arms it, so a change to the reads a check makes can move the read it fails; recount from a wrapped Git that logs its arguments.
 
 ### Case-folding volume
 
 The `library::` tests of case-only renames and incoming case aliases also run with `TMPDIR` on an isolated VFAT volume, where they find aliases on disk instead of injecting them; add `--include-ignored` there for the test that needs a case-folding volume. The rest of `library::` needs links and non-UTF-8 names that VFAT lacks, so filter to `library::apply::` and the case-only tests there. `mkfs.vfat` on a small image file, then `udisksctl loop-setup` and `udisksctl mount`, make one without root; `udisksctl unmount` and `loop-delete` remove it.
+
+### Mutation check
+
+`mise run mutate <mutations.json>` takes a JSON list of `{ name, file, find, replace, test }`, where `find` occurs exactly once in `file` and `test` is a shell command run from the repository root. It runs each `test` once unmutated, then breaks the file, runs `test` again and restores the file, also when stopped by a signal. Each mutation is reported as killed, survived, did not build, did not finish, fails unmutated, or a missing or repeated pattern; anything but killed exits 1. A cargo filter that matches no test passes, so read a survivor's output.
 
 ## Diagnostics
 

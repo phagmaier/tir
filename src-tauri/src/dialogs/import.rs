@@ -29,7 +29,7 @@ pub struct Opened {
 }
 
 #[tauri::command(async)]
-pub fn open_script(
+pub(crate) fn open_script(
     window: WebviewWindow,
     import_folder: State<'_, ImportFolder>,
 ) -> Result<Option<Opened>, Error> {

@@ -1,6 +1,6 @@
 use super::combine::{Plan, StoppedCombination, cannot_finish_combination};
 use super::moves::{self, Move};
-use super::validate::{backup_path, incoming_changes, unreadable};
+use super::validate::{incoming_changes, unreadable};
 use super::{Halt, committed_file, refusing};
 use crate::error::Error;
 use crate::git::tree::Change;
@@ -125,7 +125,10 @@ impl Parted {
         let mine = git
             .diff_changes(root, &self.base, &self.ours)
             .map_err(refusing)?;
-        if let Some(change) = mine.iter().find(|change| !backup_path(&change.path)) {
+        if let Some(change) = mine
+            .iter()
+            .find(|change| !names::is_recorded_path(&change.path))
+        {
             return Ok(Described::Refused {
                 reason: format!(
                     "This library’s history holds “{}”, which isn’t a Tir file, so Tir brings \

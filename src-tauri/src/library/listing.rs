@@ -408,7 +408,7 @@ mod tests {
                 (
                     p.folder.as_str(),
                     p.text.as_deref(),
-                    p.problem.is_some(),
+                    p.problem.as_deref(),
                     p.files.len(),
                 )
             })
@@ -416,11 +416,21 @@ mod tests {
         assert_eq!(
             shown,
             [
-                ("Damaged", Some("{\"format\": \"tir-pro"), false, 2),
-                ("Empty", None, true, 0),
-                ("Latin-1", None, true, 0),
-                ("Linked file", None, true, 0),
-                ("Salt Line", Some(SALT), false, 2),
+                ("Damaged", Some("{\"format\": \"tir-pro"), None, 2),
+                ("Empty", None, Some("The project file is missing."), 0),
+                (
+                    "Latin-1",
+                    None,
+                    Some("The project file is damaged: it is not UTF-8 text."),
+                    0
+                ),
+                (
+                    "Linked file",
+                    None,
+                    Some("The project file is a link or a folder, not a file."),
+                    0
+                ),
+                ("Salt Line", Some(SALT), None, 2),
             ]
         );
     }

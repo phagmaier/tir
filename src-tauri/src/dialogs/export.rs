@@ -15,17 +15,21 @@ const PDF: &str = "pdf";
 const PDF_NAME_HEADER: &str = "tir-name";
 
 #[tauri::command(async)]
-pub fn export_fountain(window: WebviewWindow, name: String, text: String) -> Result<(), Error> {
+pub(crate) fn export_fountain(
+    window: WebviewWindow,
+    name: String,
+    text: String,
+) -> Result<(), Error> {
     export(&window, Export::FOUNTAIN, name, text.as_bytes()).map_err(Error::Other)
 }
 
 #[tauri::command(async)]
-pub fn export_fdx(window: WebviewWindow, name: String, text: String) -> Result<(), Error> {
+pub(crate) fn export_fdx(window: WebviewWindow, name: String, text: String) -> Result<(), Error> {
     export(&window, Export::FDX, name, text.as_bytes()).map_err(Error::Other)
 }
 
 #[tauri::command]
-pub async fn export_pdf(window: WebviewWindow, request: Request<'_>) -> Result<(), Error> {
+pub(crate) async fn export_pdf(window: WebviewWindow, request: Request<'_>) -> Result<(), Error> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err(Error::Other("The PDF did not arrive as a file.".into()));
     };

@@ -1158,10 +1158,19 @@ mod tests {
     fn a_draft_deleted_and_made_again_keeps_its_own_date() {
         let dir = TempDir::new();
         let (git, root) = dated_library(&dir);
+        let mut dates = DraftDates::default();
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [JANUARY]
+        );
         let draft = root.join("Salt Line/drafts/First Draft.tir");
         fs::remove_file(&draft).unwrap();
         commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
         fs::write(&draft, "{}\n").unwrap();
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [LATER_THAN_ANY_COMMIT]
+        );
         assert_eq!(
             listed(
                 &git,
