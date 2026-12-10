@@ -38,6 +38,7 @@ Run from the repository root. Tasks name these shorthands.
 ## Gotchas
 
 - `backup::` tests allow 10 s per `wait_until` and some take 7 s on an idle machine: run them with no other checks alongside.
+- A reviewer subagent cleaning up its own `/tmp` scripts may delete yours: keep before/after baselines rebuildable from `git archive HEAD`, or tell the reviewer which folder to leave.
 
 ## Finish
 

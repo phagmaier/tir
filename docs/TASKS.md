@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T047
-- Last done: T046 (`b31b4a3665`)
+- Next: T048
+- Last done: T047 (`a8a2c84`)
 - Last review: `715df30536`
-- Notes for the next session: T046 showed breaks unchanged with a throwaway script that hashed `paginate`'s output before and after the change. It covered the calibration scripts (read through `tools/parity/pdf-text.ts` and `rebuild.ts`), `featureScript(150)` and 400 `seededRandom` scripts at page lengths from 1 to 54. T047's "layout is identical" can be checked the same way.
+- Notes for the next session: T046 and T047 showed layout and breaks unchanged with a throwaway script that hashed `layoutElement`, `LayoutCache`, `paginate` and `ScriptMap` output for HEAD and the change. It ran HEAD from `git archive HEAD src tools` in a temporary folder, with `node_modules` and `calibration` linked in, so the baseline can be rebuilt at any time.
 
 ## Checked, don't redo
 
@@ -37,24 +37,13 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/worker.rs` `ask_github` sends a failed `usable` read to `problem` and `record_at`, not to `check_failed`, and `mended` asks again.
 - `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
+- `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
 
 ## M5 — Confirm suspected bugs
 
 None open.
 
 ## M8 — TypeScript core
-
-- [ ] T047 — Layout and the script map
-  - Files: `src/core/layout.ts`, `script-map.ts`, `format.ts`, `fixtures/scripts.ts`
-  - Seeded:
-    - `wrap` runs about 70 lines;
-    - `place` takes six parameters, and `element` is used only for `centred`;
-    - the `LayoutCache` key uses `ELEMENT_TYPES.indexOf` on every call;
-    - `graphemeCount` and `graphemeStarts` repeat the complex-script check;
-    - `pageAt` reads pairs by index with `as number` casts;
-    - the constructor mixes page scanning with scene collection;
-    - no other task owns `format.ts`, which holds the capitals rule since T033, or the shared test fixtures; their comments are this task's.
-  - Done when: layout is identical and `pagination-timing` doesn't regress. `vitest src/core/layout.test.ts src/core/script-map.test.ts src/core/paginate.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T048 — Combining divergent libraries
   - Files: `src/core/combine.ts`, `combine.test.ts`
