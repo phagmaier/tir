@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T080
-- Last done: T088 (`dfbc727a61`)
+- Next: T081
+- Last done: T080 (`cdf9e18b68`)
 - Last review: `715df30536`
-- Notes for the next session: T080–T087 are the M7 review's follow-ups, kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. Do T080 first: T081 and T082 build their tests on its shared builders.
+- Notes for the next session: T081–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. T081 and T082 build their tests on the shared builders [Test helpers](development.md#rust) lists: `recorded`, `setup`, `backed_up_with`, `laptop` and `push_files`.
 
 ## Checked, don't redo
 
@@ -45,20 +45,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M7 — Rust backend structure
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T080 — Shared Rust test builders
-  - Files: `src-tauri/src/test_support.rs`, `git/fixtures.rs`, `library/fixtures.rs`, and the tests in `backup/`, `backup_open/`, `git/`, `paths.rs` and `library/commands.rs`; [Test helpers](development.md#rust)
-  - Seeded (M7 review):
-    - `edit` is in both `git/fixtures.rs` and `backup/tests.rs`. "Library, init, commit" is written out in `git/mod.rs` (three times), `git/commit.rs` (three), `git/config.rs` and `library/commands.rs`, where `backup/tests.rs` has `recorded`. The laptop clone repeats in `git/transfer.rs`, `git/tree.rs` `merged_on_the_laptop` and `backup/tests.rs` `laptop`; `push_from_the_laptop` is `push_files(dir, &laptop(dir, bare), &[("dictionary.txt", Some("Tomás\n"))])`;
-    - nine T077/T078 tests repeat `backed_up`'s body with another Git, and six tests, one in `library/commands.rs`, build `Backup::start(Setup { … })` by hand, each differing in one field: add `backed_up_with(dir, git, timing)` and `setup(dir, git) -> Setup`;
-    - `paths.rs` `a_trial_reaches_github_only_through_its_own_git_settings` rebuilds `backup/tests.rs` `github_with`, and `backup/tests.rs` `anonymous` repeats `Paths::anonymous`;
-    - `backup_open/tests.rs` `entries` copies `TempDir::names`; `removal_storage`, `backup/tests.rs` `staged_folders` and an inline `starts_with(".tir-open-backup-")` list a folder's entries by prefix three ways; 11 `backup_open/tests.rs` tests repeat `TempDir`, `Screenplays` and `Destination::choose(…, || panic!("picker"))`;
-    - `library/fixtures.rs` `snapshot` and `backup/tests.rs` `library_files` both walk a folder tree, and `git/fixtures.rs` `within_a_minute_of_now` and a `library/listing.rs` test both compute now in milliseconds;
-    - `project_fixture(name, 2)` and `manifest_by_id` build the same `project.json` shape apart;
-    - `a_standing_git_could_not_read_is_not_taken_for_both_having_changes` hand-rolls a counting wrapper; `failing_at(&dir, &armed, "-g", 5)` should replace it (counted by reading, so confirm with a mutation);
-    - `git/tree.rs` `after_a_walk_that_failed_at` builds `DraftDates`' private state by hand; fail a walk through `wrapped`, as the neighbouring test does;
-    - `settings::library_in` and `test_support::library_in` share a name for different things.
-  - Done when: each builder exists once, in `test_support` or a fixtures module, and development.md lists the shared ones; a `cargo test -- --list` diff shows no test lost; each rewritten test fails under `mise run mutate`. `cargo-test` (whole crate), `clippy`.
 
 - [ ] T081 — Pin the incoming-work journals and sync's untested refusals
   - Files: `src-tauri/src/sync/forward.rs`, `sync/combine.rs`, `library/apply.rs`, `backup/tests.rs`
@@ -116,6 +102,11 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
     - `publish_draft_rename` and `withdraw_unpublished` return `Result<Option<Error>, Error>`, where `Ok(Some(e))` means published but not cleaned up; `remove_unchanged` returns a bare `bool`; `Writes::save` takes `Result<bool, Error>`, so `write_draft` adapts with `.map(|()| true)`; and about eight functions take adjacent `was` and `project` strings. Name the outcomes, and pair the manifests as one `ManifestChange { was, now }`;
     - `project.rs` `move_to_trash` re-implements `files::rename_over_claimed_folder` with a plain `fs::rename`, outside the `Volume` seam. Building it like `stage_project` lets `refusing_renames` test a failed set-aside, but on a volume with `RENAME_NOREPLACE` its transient empty folder no longer appears; check that nothing recognises that folder.
   - Done when: messages and write order are unchanged, `.deleting.<pid>-<n>.tmp` names are unchanged, and the crash-interruption tests pass. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
+
+- [ ] T089 — Backup tests that start before their first push
+  - Files: `src-tauri/src/backup/tests.rs`
+  - Seeded (T080 review): eight tests repeat `connected`, `start` and the wait for the first push that `backed_up_with` holds: `a_resume_whose_push_fails_tries_again_by_itself`, `asks_github_when_the_window_regains_focus_a_while_after_it_last_did`, `backs_up_now_without_waiting_for_quiet`, `is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names`, `pushes_on_closing_after_recording`, `pushes_what_waits_at_launch_and_each_commit_after`, `records_again_by_itself_once_githubs_snapshot_lacked_a_draft` and `says_both_have_commits_and_merges_nothing_by_itself`. `backed_up_with` also waits for `fully_backed_up`, so check each test's timing (several use a 200 ms quiet period) before moving it, and leave one whose first push is what it tests.
+  - Done when: no test writes out `backed_up_with`'s body; each moved test still fails under `mise run mutate` on the behaviour it pins. `cargo-test backup::`, `clippy`.
 
 ## M8 — TypeScript core
 

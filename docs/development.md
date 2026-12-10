@@ -39,7 +39,7 @@ The `library::` tests of case-only renames and incoming case aliases also run wi
 
 ### Mutation check
 
-`mise run mutate <mutations.json>` takes a JSON list of `{ name, file, find, replace, test }`, where `find` occurs exactly once in `file` and `test` is a shell command run from the repository root. It runs each `test` once unmutated, then breaks the file, runs `test` again and restores the file, also when stopped by a signal. Each mutation is reported as killed, survived, did not build, did not finish, fails unmutated, or a missing or repeated pattern; anything but killed exits 1. A cargo filter that matches no test passes, so read a survivor's output.
+`mise run mutate <mutations.json>` takes a JSON list of `{ name, file, find, replace, test }`, where `find` occurs exactly once in `file` and `test` is a shell command run from the repository root. It runs each `test` once unmutated, then breaks the file, runs `test` again and restores the file, also when stopped by a signal. Each mutation is reported as killed, survived, did not build, did not finish, fails unmutated, or a missing or repeated pattern; anything but killed exits 1. A cargo filter that matches no test passes, so read a survivor's output. A survivor can also mean another code path covers what the mutation broke, such as a second lock taken earlier; break what the test alone depends on before blaming the test.
 
 ## Diagnostics
 
