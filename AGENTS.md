@@ -39,6 +39,7 @@ Run from the repository root. Tasks name these shorthands.
 
 - `backup::` tests allow 10 s per `wait_until` and some take 7 s on an idle machine: run them with no other checks alongside.
 - A reviewer subagent cleaning up its own `/tmp` scripts may delete yours: keep before/after baselines rebuildable from `git archive HEAD`, or tell the reviewer which folder to leave.
+- A guard that looks unreachable may protect values an earlier run of Tir wrote, such as a conflict copy's identity: a differential check before removing it must generate those values too.
 
 ## Finish
 

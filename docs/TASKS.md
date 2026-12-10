@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T048
-- Last done: T047 (`a8a2c84`)
+- Next: T092
+- Last done: T048 (`f149410`)
 - Last review: `715df30536`
-- Notes for the next session: T046 and T047 showed layout and breaks unchanged with a throwaway script that hashed `layoutElement`, `LayoutCache`, `paginate` and `ScriptMap` output for HEAD and the change. It ran HEAD from `git archive HEAD src tools` in a temporary folder, with `node_modules` and `calibration` linked in, so the baseline can be rebuilt at any time.
+- Notes for the next session: T046–T048 showed output unchanged with throwaway differential scripts that ran HEAD from `git archive HEAD src tools` in a temporary folder, with `node_modules` (and `calibration` for layout) linked in. T046 and T047 hashed `layoutElement`, `LayoutCache`, `paginate` and `ScriptMap` output. T048 built random three-way libraries the way `describe.rs` builds a divergence and compared `combine`'s plans byte for byte. T092's inputs are in the task.
 
 ## Checked, don't redo
 
@@ -41,18 +41,17 @@ Each entry is intended behaviour or a verified non-bug.
 
 ## M5 — Confirm suspected bugs
 
-None open.
+- [ ] T092 — A project moved into a folder both machines deleted loses its project file
+  - Files: `src/core/combine.ts`, `combine.test.ts`
+  - Evidence (T048): both machines made a project in folder `Untitled`, this machine's named `Zed`, and both deleted the project in folder `Zed`. `names` holds only entries on either side or on disk, so `keepBothProjects` moves this machine's project to `Zed`. `combineFolder` for `Zed` then finds no project on either side and none here, and deletes the planned `Zed/project.json` write: the plan writes `Zed/drafts/First Draft.tir` with no project file. It happens only when the deleted folder's changes sort after the clashing folder's (`Zed/` after `Untitled/`; a numbered `Untitled 2/` sorts first). Whether Rust's staged manifest check then refuses the plan is unverified.
+  - Done when: a failing test reproduces it first, then the moved project keeps its project file. `vitest src/core/combine.test.ts`, `tsc`, `biome src/core`.
+
+- [ ] T093 — The format check expects `format.rs`'s old visibility
+  - Files: `src/ui/sync.test.ts`
+  - Evidence (T048): "reads the same newest versions as the readers" expects `pub const DRAFT_VERSION: u64 = …`, but T085 (`a80574c`) made `format.rs`'s constants `pub(crate)`, so the test has failed since.
+  - Done when: the test reads the constants as `format.rs` declares them and passes. `vitest src/ui/sync.test.ts`.
 
 ## M8 — TypeScript core
-
-- [ ] T048 — Combining divergent libraries
-  - Files: `src/core/combine.ts`, `combine.test.ts`
-  - Seeded:
-    - `combine` (about 165 lines) holds three branches: project clash, draft clash and root files;
-    - `combineProject` re-keys identities inline;
-    - `copyName` and `unionWords` are exported only for tests;
-    - `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged, which is all the brief asks: fix the doc, not the code.
-  - Done when: one handler per branch, and the write order in the plan is unchanged. `vitest src/core/combine.test.ts src/ui/combining.test.ts src/ui/sync.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T049 — Spelling suggestions, normalising and formatting rules
   - Files: `src/core/spelling.ts`, `suggestions.ts`, `find.ts`, `formatting-check.ts`; `paginate.ts` `hasContinued`
