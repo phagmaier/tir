@@ -24,7 +24,7 @@
                       "**/ui/**",
                       "node:*"
                     ],
-                    "message": "src/core/ is pure TypeScript: no ProseMirror, Tauri, interface or Node imports (architecture, design rule 3)."
+                    "message": "src/core/ is pure TypeScript: no ProseMirror, Tauri, interface or Node imports (AGENTS.md, Invariants)."
                   }
                 ]
               }

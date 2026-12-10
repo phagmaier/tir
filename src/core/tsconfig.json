@@ -1,5 +1,5 @@
 {
-  // The core's purity guard (architecture, design rule 3): no DOM library
+  // The core's purity guard (AGENTS.md, Invariants): no DOM library
   // and no ambient types, so `document`, `window` or a Node import in the
   // core fails to type-check. Biome's noRestrictedImports covers packages.
   "extends": "../../tsconfig.json",

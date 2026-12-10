@@ -6,6 +6,6 @@ src-tauri/gen/
 result
 .direnv/
 
-# Other people's scripts: Final Draft PDFs for the parity check (task 0.8).
+# Other people's scripts: Final Draft PDFs for the parity check.
 # They are test data on this machine only and never enter version control.
 /calibration/
