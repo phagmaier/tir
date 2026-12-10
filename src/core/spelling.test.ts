@@ -115,6 +115,7 @@ describe("a Hunspell dictionary", () => {
     expect(dictionary.has("damn")).toBe(true);
     expect(dictionary.suggest("dam")).not.toContain("damn");
     expect(dictionary.suggest("dafn")).not.toContain("damn");
+    expect(dictionary.suggest("dAMN")).not.toContain("damn");
   });
 
   it("suggests from the replacement table, the dictionary's capitals and missing spaces", () => {
@@ -178,6 +179,11 @@ describe("SCOWL's US English dictionary", () => {
     expect(dictionary.suggest("alot")).toContain("a lot");
     expect(dictionary.suggest("harbour")).toContain("harbor");
     expect(dictionary.suggest("recieve").length).toBeLessThanOrEqual(6);
+  });
+
+  it("offers a word typed in mixed capitals as the dictionary spells it, small letters first", () => {
+    expect(dictionary.suggest("wATER")[0]).toBe("water");
+    expect(dictionary.suggest("hOUSE").slice(0, 2)).toEqual(["house", "House"]);
   });
 
   it("ranks a missing space after every word one edit away", () => {

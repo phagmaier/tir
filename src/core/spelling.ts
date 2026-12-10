@@ -153,10 +153,7 @@ export class Dictionary {
     const typed = this.convert(word);
     const lower = typed.toLowerCase();
     const offers = new Offers(lower);
-    for (const form of this.capitalisedForms.get(lower) ?? []) {
-      if (form !== typed) this.offer(offers, form, 0, "sameWord");
-    }
-    offers.exclude(lower);
+    offers.addTypedWordAs(this.otherSpellingsOf(typed, lower));
     const plain = withoutAccents(lower);
     if (plain !== lower) this.offerSpelling(offers, plain, 0, "sameWord");
     for (const candidate of this.replacementsIn(lower)) {
@@ -208,6 +205,13 @@ export class Dictionary {
         this.offer(offers, `${spelled}'s`, ownerEdits, "known");
       }
     }
+  }
+
+  private otherSpellingsOf(typed: string, lower: string): string[] {
+    const suggestible = (form: string) => form !== typed && !this.neverSuggested.has(form);
+    const small = this.forms.has(lower) && suggestible(lower) ? [lower] : [];
+    const capitalised = this.capitalisedForms.get(lower)?.find(suggestible);
+    return capitalised ? [...small, capitalised] : small;
   }
 
   private offer(offers: Offers, text: string, edits: number, kind: OfferKind): void {
@@ -409,11 +413,11 @@ function prefixed(root: string, { strip, add, condition }: Affix): string | null
 class Offers {
   private readonly offered: Offer[] = [];
   private readonly seen = new Set<string>();
-  private readonly firstLetter: string | undefined;
+  private readonly lower: string;
   private readonly unquoted: string;
 
   constructor(lower: string) {
-    this.firstLetter = lower[0];
+    this.lower = lower;
     this.unquoted = lower.replaceAll("'", "");
   }
 
@@ -421,17 +425,24 @@ class Offers {
     return this.offered.length;
   }
 
-  exclude(key: string): void {
-    this.seen.add(key);
+  addTypedWordAs(spellings: readonly string[]): void {
+    const closeness = this.closenessOf(this.lower);
+    for (const text of spellings) {
+      this.offered.push({ text, edits: 0, kind: "sameWord", closeness });
+    }
+    this.seen.add(this.lower);
   }
 
   add(text: string, edits: number, kind: OfferKind): void {
     const key = text.toLowerCase();
     if (this.seen.has(key)) return;
     this.seen.add(key);
-    const sameStart = key[0] === this.firstLetter ? 1 : 0;
-    const closeness = letterPairLikeness(this.unquoted, key.replaceAll("'", "")) + sameStart;
-    this.offered.push({ text, edits, kind, closeness });
+    this.offered.push({ text, edits, kind, closeness: this.closenessOf(key) });
+  }
+
+  private closenessOf(key: string): number {
+    const sameStart = key[0] === this.lower[0] ? 1 : 0;
+    return letterPairLikeness(this.unquoted, key.replaceAll("'", "")) + sameStart;
   }
 
   closestFirst(): Offer[] {
