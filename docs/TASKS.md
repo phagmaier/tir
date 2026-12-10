@@ -4,17 +4,17 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T051
-- Last done: T095 (`aa5e653`)
+- Next: T096
+- Last done: T051 (`70f3f8e`)
 - Last review: `715df30536`
-- Notes for the next session: no bugs are open, so M8 resumes. `losses.ts` is in T051's files and still carries doc comments; its `opening` quotes through `layout.ts` `shortened` since T095, as does `pdf-preflight.ts`.
+- Notes for the next session: T096 is a bug fix: reproduce it with a failing `read.test.ts` test before changing `read.ts` `LineScanner.next`; M8 resumes with T052 after it. `fountain/inline.ts` `characterStyles` is the span walk T052 shares with `fdx/write.ts` `elementRuns`. T051 compared HEAD and its change with throwaway scripts that hashed reader, writer, loss-list and clipping output over seeded random scripts and Fountain sources; T052 can check FDX imports the same way.
 
 ## Checked, don't redo
 
 Each entry is intended behaviour or a verified non-bug.
 
 - `fdx/write.ts` `elementRuns` handles surrogate pairs correctly.
-- `fountain/read.ts` `splitLines` carries a note-only line's omissions onto the next line on purpose; its shadowed `text` is a readability issue, not a bug.
+- `fountain/read.ts` `tokenise` carries a note-only line's omissions onto the next line, without a column, on purpose.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing`: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
@@ -22,7 +22,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
 - `files.rs` `publish_if`'s `known_held(&displaced, ..)`: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried.
 - `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record`: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
-- `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue (`read.ts` `classify`), so `cueRead` holds the cue and `elementLines(..)[0]` exists. The random-script tests cover it.
+- `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue (`read.ts` `elementsByFirstLine`), so `cueRead` holds the cue and `elementLines(..)[0]` exists. The random-script tests cover it.
 - `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders: no contiguous range of stored text could be replaced. Pinned under "canonical equivalents" in `find.test.ts`.
 - `combine.ts` `numbered` may repeat a project name (names need not be unique, `projects.ts` `repeated`); its folder comes from `projectFolder` → `uniqueName` by `nameKey`, so no on-disk name collides by case.
 - `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` swaps the folder only after the first backup finishes: Git checks the folder when a command starts, and `git push` still writes the remote-tracking ref and its reflog by path, which flaked.
@@ -39,17 +39,20 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
 - `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
+- Fountain mutations that survive change no output (T051): `read.ts` `LineScanner`'s `closable` check (it keeps unclosed openers linear, which a timed test pins), the early returns in `expandTabs` and `inline.ts` `plainOffsets`, `write.ts` `styledLine`'s span filter and `alike`'s unstyled shortcut. `comparableText` keeping an action's indentation survives too: no candidate paragraph reads back with other indentation.
+
+## M5 — Bugs
+
+- [ ] T096 — A note glued to the next word joins it to the word before
+  - Files: `src/core/fountain/read.ts` `LineScanner.next`, `read.test.ts`
+  - Evidence (T051's review): a later note removes the space before it even when no space follows. `The lamp [[note]]turns.` reads as `The lampturns.`, and `  [[n]]Rain.` as ` Rain.`, losing one space of an action's indentation. `The lamp[[note]] turns.` and `The lamp [[note]] turns.` both read as `The lamp turns.`. HEAD before T051 does the same.
+  - Done when: a test that failed first shows `The lamp [[note]]turns.` read as `The lamp turns.` and `  [[n]]Rain.` keeping both spaces, with each note still placed between the words around it, and the existing spacing tests unchanged. `vitest src/core/fountain src/core/import-report.test.ts`, `tsc`, `biome src/core`.
 
 ## M8 — TypeScript core
 
-- [ ] T051 — Fountain reader and inline styles
-  - Files: `src/core/fountain/read.ts`, `inline.ts`, `write.ts`, `losses.ts`, `syntax.ts`
-  - Seeded: `splitLines` and `classify` mix tokenising, notes and boneyard, and classification. `parseInline` mutates a `positions` out-parameter. `Styled` and `StyledText` are two shapes for one idea. A test-local `visibleStyles` shadows the export.
-  - Done when: a separate tokenise step returns lines plus omissions. A test pins an omission column after a note-only line. `vitest src/core/fountain src/core/import-report.test.ts src/core/clipping.test.ts`, `tsc`, `biome src/core`.
-
 - [ ] T052 — FDX reader and the shared span walk
   - Files: `src/core/fdx/read.ts`, `fdx/write.ts`, `fdx/format.ts`, `fountain/inline.ts`
-  - Seeded: `lostFormatting` mutates `settings.seenFontAttributes`. `readTitlePage` packs about 110 lines of heuristics. `elementRuns` repeats the span walk from `fountain/inline.ts` `styleSets`.
+  - Seeded: `lostFormatting` mutates `settings.seenFontAttributes`. `readTitlePage` packs about 110 lines of heuristics. `elementRuns` repeats the span walk from `fountain/inline.ts` `characterStyles`.
   - Done when: imports and reports are unchanged, and there is one span-walk helper. `vitest src/core/fdx src/core/fountain src/core/import-report.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T071 — Project file versions and identities
