@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T100
-- Last done: T099 (`fa50c06`)
+- Next: T101
+- Last done: T100 (`d39d733`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -46,25 +46,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T100 — A replay does not sync the folder above one the stopped run made
-  - Files: `src-tauri/src/library/apply.rs` `place`, its tests; architecture's [Incoming work](architecture.md#incoming-work)
-  - Evidence (M8 review): `place` syncs a folder's parent only when `create_dir` makes the folder. If the stopped run made it and then failed to sync the parent, the replay finds the folder there and never syncs the parent, so after a power loss a new incoming project's folder can be lost once the journal is gone. In `apply.rs`'s tests, this fails on the replay with `Ok(())`:
-    ```rust
-    let trial = Trial::new();
-    let root = &trial.root;
-    let writes = [sync_write("Tide Line/project.json", None, Some(TIDE))];
-    let application = prepare_application(root, &writes).unwrap();
-    for run in ["stopped", "replay"] {
-        let library = root.clone();
-        let result = failing_syncs(
-            move |dir| dir == library,
-            || apply_application(root, &writes, &application),
-        );
-        assert!(matches!(result, Err(Error::Io(_))), "{run}: {result:?}");
-    }
-    ```
-  - Done when: that test passes beside `a_replay_syncs_the_folder_of_a_file_the_stopped_run_wrote`, and architecture's Apply order names folders the replay finds made. `cargo-test library::apply::`, `clippy`.
 
 ## M8 — TypeScript core
 
