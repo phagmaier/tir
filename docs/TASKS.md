@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T054
-- Last done: T053 (`649ee1a`)
+- Next: T055
+- Last done: T054 (`9f75037`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,17 +49,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T054 — Saver, title-page fields and worker fallback
-  - Files: `src/ui/saving.ts`, `title-page.ts`, `status-indicator.ts`, `backup.ts`, `src/core/model.ts`, `draft-file.ts`, `fdx/format.ts`, `fountain/read.ts`, `pdf.ts`, `pdf-export.ts`, `pdf-fonts.ts`, `draft-texts*.ts`, `pdf.worker.ts`
-  - Seeded:
-    - `saving.ts` holds `Saver`, `closer`, `backupOpener`, `textsInWorker`, the save plugin and `sameTitlePage`;
-    - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core; `fdx/format.ts` `TITLE_FIELDS` lists them too (T052), and so do `draft-file.ts` `TITLE_PAGE_TEXT_KEYS`, `model.ts` `emptyTitlePage` and `TITLE_FIELD_NAMES` (M8 review);
-    - (M8 review) `pdf.ts` `CENTRED_BELOW_TITLE` and `fdx/format.ts` `CENTRED_FIELDS` both say which fields are centred; `fountain/read.ts` `TITLE_FIELDS` is a map from Fountain keys typed `keyof TitlePage`, not an array of `TitleField` like fdx's: rename it;
-    - `textsInWorker` and `makePdf` share one worker-with-fallback pattern and one error conversion;
-    - `DraftChanged`'s doc says `SaveSide.write` rejects with it; since T035, `reconcileCopy` does too;
-    - (T053) `SaveSide.state` passes the saved state, its problem and an optional `immediate` apart. `immediate`, which draws a newly opened script's state before its first frame, reaches `status-indicator.ts` `saved` as an optional boolean, and `backup.ts` `panel` and `savedSentence` guard a failed state without a problem, which the saver never sends: pass one saved-state value and name the immediate draw.
-  - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts src/core`, `tsc`, `biome src/ui src/core`.
-
 - [ ] T055 — The composition root
   - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`, `settings-file.ts`, `dev-fixtures.ts`
   - Seeded:
@@ -71,7 +60,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - the toast is re-declared in several sides;
     - `sync-banner.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`;
     - T034 left the comments in `opening.ts`, which holds `openAtLaunch`, and T035 those in `settings-file.ts`, which loads the settings at launch and saves them;
-    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial.
+    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial;
+    - (T054) `heardSaved` reaches the indicator and backup panel through `showSaved` and `showSavedAtOnce`, assigned once both exist; `backupOf` compares `lastSaved` by identity to tell whether a save state came while Git looked, which holds only because each `Saver` notification is a new object: say so explicitly, such as with a counter.
   - Done when: `main.ts` only composes, and callbacks fire in the same order. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial covers launch, opening the last draft, save, close with unsaved work, and an incoming sync.
 
 - [ ] T056 — Popovers, dialogs and Escape
@@ -146,7 +136,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T062 — Spelling interface split
   - Files: `src/ui/spelling.ts`, `spell-checker.ts`, `spelling.worker.ts`, `dictionary.ts`
-  - Seeded: `spelling.ts` (729 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`.
+  - Seeded: `spelling.ts` (729 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`. (T054) `worker-calls.ts` `WorkerCalls` and `answerCalls` are the request and answer protocol, with its fallback to the interface thread, that saves and the PDF use; `workerChecker` and `spelling.worker.ts` write their own.
   - Done when: modules split along those seams, and one `answer(dictionary, request)` is used by both the worker and its fallback. `vitest src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/ui`. `mise run editor-checking` passes on a prepared trial.
 
 - [ ] T063 — Clipboard split
