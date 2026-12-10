@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T097
-- Last done: T071 (`2121535`)
+- Next: T098
+- Last done: T097 (`dd6ab5f`)
 - Last review: `0c6d6205e0`
-- Notes for the next session: T097–T100 are bugs the M8 review reproduced; each task's evidence is a test that failed on HEAD. T101–T104 are the review's follow-ups, kept in M8; M9-review's range starts at the review commit and covers them. T102 builds on T097's quoting, so do T097 first.
+- Notes for the next session: T098–T100 are bugs the M8 review reproduced; each task's evidence is a test that failed on HEAD. T101–T104 are the review's follow-ups, kept in M8; M9-review's range starts at the review commit and covers them. T097 made `pdf-preflight.ts` `whatRunsPastFoot` pick its quoted line as `losses.ts` `opening` does, so T102 can share that rule.
 
 ## Checked, don't redo
 
@@ -46,11 +46,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T097 — The PDF refusal quotes a blank first line
-  - Files: `src/core/pdf-preflight.ts` `whatRunsPastFoot`, `pdf.test.ts`
-  - Evidence (M8 review): an element that runs past the page foot is quoted by its first line even when that line is blank. `refusalOf(pastTheFoot(""), noTitlePage)` in `pdf.test.ts` gives `Page 1: the text from “” runs past the foot of the page. Shorten it.` The import report's `fountain/losses.ts` `opening` quotes the first line that holds text.
-  - Done when: a test that failed first shows that refusal quoting `beat 1.`, the first line with text, as `opening` would. `vitest src/core/pdf.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T098 — A word in mixed capitals is never offered its small-letter spelling
   - Files: `src/core/spelling.ts` `Dictionary.suggest`, `spelling.test.ts`
