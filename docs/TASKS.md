@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T081
-- Last done: T080 (`cdf9e18b68`)
+- Next: T090
+- Last done: T081 (`0a300de984`)
 - Last review: `715df30536`
-- Notes for the next session: T081–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. T081 and T082 build their tests on the shared builders [Test helpers](development.md#rust) lists: `recorded`, `setup`, `backed_up_with`, `laptop` and `push_files`.
+- Notes for the next session: T090 is a suspected bug found in T081, so M5's rule puts it first. T082–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. T082 builds its tests on the shared builders [Test helpers](development.md#rust) lists: `recorded`, `setup`, `backed_up_with`, `laptop` and `push_files`. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background.
 
 ## Checked, don't redo
 
@@ -42,18 +42,14 @@ Each entry is intended behaviour or a verified non-bug.
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug goes here and comes before other open work, because its regression test protects later moves.
 
+- [ ] T090 — A replay leaves an incoming removal's folder unsynced
+  - Files: `src-tauri/src/library/apply.rs`
+  - Evidence (T081): `apply_application` syncs the folder of a write it finds already done only when the file exists (`disk.exact(..).is_some()`). When `retire` removes the set-aside file and its last `sync_dir(&parent)` fails, the replay finds the removal done and syncs nothing, and `remove_while_empty` stops at a folder that still holds files. After a power loss the `.tir-inbound-<n>.tmp` can come back, and `prepare_application` then refuses the next incoming removal planned at index n in that folder as already in the library (`write_pending` under `Expect::Before`).
+  - Done when: a test that fails that sync with `failing_syncs` (the folder's second sync in `retire`) shows the replay syncing the folder, failing first against the current code. `cargo-test library:: backup::`, `clippy`.
+
 ## M7 — Rust backend structure
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T081 — Pin the incoming-work journals and sync's untested refusals
-  - Files: `src-tauri/src/sync/forward.rs`, `sync/combine.rs`, `library/apply.rs`, `backup/tests.rs`
-  - Seeded (M7 review):
-    - no test reads a literal `tir-forward.json` or `tir-combine.json`. Journals are an on-disk format, so a renamed field would leave the previous build's journal unreadable ("Tir cannot read the unfinished incoming changes") with no test failing;
-    - `apply_application`'s directory sync for a write a previous run already finished has no test; `failing_syncs` can fail `files::create_new`'s sync after it publishes. Architecture states the rule only under Export; state it under Incoming work too;
-    - `recover_forward_here`'s "another git operation or branch is active" refusal, and its rejection of a journal whose `from` equals `to` or is not an ancestor of `to`, have no test;
-    - `planned_writes`' "writes … more than once" refusal and its "is not in the history Tir planned from" failure have no test.
-  - Done when: one test per journal recovers from literal bytes and fails when a field is renamed, and each path above has a test that fails under `mise run mutate`. `cargo-test backup:: sync:: library::`, `clippy`.
 
 - [ ] T082 — Untested fallbacks in drafts, backup opening, ignore checks and start-up
   - Files: `library/draft.rs`, `backup_open/mod.rs`, `git/ignore.rs`, `dialogs/message.rs` and their tests
@@ -69,7 +65,8 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
   - Seeded (M7 review):
     - `after: impl FnMut(usize) -> io::Result<()>` runs through `fast_forward_with`, `forward`, `ForwardPlan::apply`, `combine_with`, `combine_here` and `apply_application`. Production always passes `|_| Ok(())`, and `fast_forward_with` and `combine_with` are `pub(crate)` only for `backup/tests.rs`. T075 moved library's per-function closures onto the `SimulatedVolume` seam; stopping after the nth publish could go the same way;
     - `fast_forward_with` runs `recover_forward` again, though its one production caller, `backup/mod.rs` `bring_in_here`, has just run it under the same lock;
-    - incoming case-alias discovery (`apply.rs` `DiskNames::locate` and `stored_spelling`, and the `Alias` arms of `exact`) runs only on the manual VFAT pass, because `alias_application` injects aliases elsewhere. It restates the rule `files::spelling_alias` holds, which `folding_case` drives.
+    - incoming case-alias discovery (`apply.rs` `DiskNames::locate` and `stored_spelling`, and the `Alias` arms of `exact`) runs only on the manual VFAT pass, because `alias_application` injects aliases elsewhere. It restates the rule `files::spelling_alias` holds, which `folding_case` drives;
+    - (T081) `brings_in_the_original_changes_after_one_file_was_written` and `finishes_a_combination_that_stopped_part_way_with_no_second_copy` also pin the journal bytes Tir keeps when stopped; keep those assertions.
   - Done when: no production signature carries `after`; the interruption tests and `incoming_changes_remove_aliases_first_and_manifests_last` still stop at the same writes; a normal-suite test shows `prepare_application` recording an alias it finds on disk and refusing one that is not among the planned removals. `cargo-test backup:: sync:: library::`, `clippy`; the case-alias tests also on VFAT.
 
 - [ ] T084 — Error kinds the page reads
