@@ -1,6 +1,6 @@
 use super::draft::{DraftCheckpoint, create_draft, read_draft};
 use super::listing::{Listed, entry_names, project_version};
-use super::project::{create_project, delete_project};
+use super::project::{ManifestChange, create_project, delete_project};
 use super::{DRAFT, PROJECT};
 use crate::error::Error;
 use crate::test_support::{TempDir, pull};
@@ -21,6 +21,47 @@ pub(super) const CASE_OLD: &str = r#"{"format":"tir-project","version":1,"name":
 pub(super) const CASE_PROJECT: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"First Draft.tir","drafts":[{"name":"First Draft","file":"First Draft.tir"}]}"#;
 pub(super) const CASE_STAGE: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"Tir rename.tir","drafts":[{"name":"First Draft","file":"Tir rename.tir"}]}"#;
 pub(super) const CASE_FINAL: &str = r#"{"format":"tir-project","version":1,"name":"salt line","activeDraft":"first draft.tir","drafts":[{"name":"first draft","file":"first draft.tir"}]}"#;
+
+pub(super) const SALT_TO_TIDE: ManifestChange<'static> = ManifestChange {
+    was: SALT,
+    now: TIDE,
+};
+pub(super) const TIDE_TO_SALT: ManifestChange<'static> = ManifestChange {
+    was: TIDE,
+    now: SALT,
+};
+pub(super) const SALT_TO_LOW: ManifestChange<'static> = ManifestChange {
+    was: SALT,
+    now: LOW,
+};
+pub(super) const TIDE_TO_LOW: ManifestChange<'static> = ManifestChange {
+    was: TIDE,
+    now: LOW,
+};
+pub(super) const LOW_TO_TIDE: ManifestChange<'static> = ManifestChange {
+    was: LOW,
+    now: TIDE,
+};
+pub(super) const SALT_TO_CASE_OLD: ManifestChange<'static> = ManifestChange {
+    was: SALT,
+    now: CASE_OLD,
+};
+pub(super) const CASE_OLD_TO_TIDE: ManifestChange<'static> = ManifestChange {
+    was: CASE_OLD,
+    now: TIDE,
+};
+pub(super) const CASE_OLD_TO_CASE_PROJECT: ManifestChange<'static> = ManifestChange {
+    was: CASE_OLD,
+    now: CASE_PROJECT,
+};
+pub(super) const CASE_PROJECT_TO_CASE_FINAL: ManifestChange<'static> = ManifestChange {
+    was: CASE_PROJECT,
+    now: CASE_FINAL,
+};
+pub(super) const CASE_STAGE_TO_CASE_FINAL: ManifestChange<'static> = ManifestChange {
+    was: CASE_STAGE,
+    now: CASE_FINAL,
+};
 
 pub(super) struct Trial {
     pub(super) dir: TempDir,
@@ -55,8 +96,7 @@ impl Trial {
             "Rewrite.tir",
             REWRITE,
             REWRITE_COPY,
-            SALT,
-            TIDE,
+            SALT_TO_TIDE,
         )
         .unwrap();
         trial

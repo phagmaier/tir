@@ -1,4 +1,6 @@
 use super::Library;
+use super::draft::Wrote;
+use super::project::ManifestChange;
 use crate::backup::Backup;
 use crate::error::Error;
 use crate::git::Git;
@@ -45,9 +47,9 @@ impl Writes<'_> {
         result
     }
 
-    fn save(&self, command: impl FnOnce(&Path) -> Result<bool, Error>) -> Result<(), Error> {
+    fn save(&self, command: impl FnOnce(&Path) -> Result<Wrote, Error>) -> Result<(), Error> {
         let result = attempt(self.library, command);
-        if !matches!(result, Ok(false) | Err(Error::Changed(_))) {
+        if !matches!(result, Ok(Wrote::Nothing) | Err(Error::Changed(_))) {
             self.backup.changed();
         }
         result.map(drop)
@@ -99,7 +101,11 @@ pub(crate) fn write_project(
     was: String,
     project: String,
 ) -> Result<(), Error> {
-    writes.change(|root| super::project::write_project(root, &folder, &was, &project))
+    let change = ManifestChange {
+        was: &was,
+        now: &project,
+    };
+    writes.change(|root| super::project::write_project(root, &folder, change))
 }
 
 #[tauri::command(async)]
@@ -110,8 +116,12 @@ pub(crate) fn rename_project(
     was: String,
     project: String,
 ) -> Result<super::project::ProjectRename, Error> {
+    let change = ManifestChange {
+        was: &was,
+        now: &project,
+    };
     writes.change(|root| {
-        let renamed = super::project::rename_project(root, &folder, &to, &was, &project)?;
+        let renamed = super::project::rename_project(root, &folder, &to, change)?;
         if folder != renamed.folder {
             writes.library.moved_project(&folder, Some(&renamed.folder));
         }
@@ -142,8 +152,12 @@ pub(crate) fn create_draft(
     was: String,
     project: String,
 ) -> Result<(), Error> {
+    let change = ManifestChange {
+        was: &was,
+        now: &project,
+    };
     writes.change(|root| {
-        super::draft::create_draft(root, &folder, &draft, &text, &copy, &was, &project)?;
+        super::draft::create_draft(root, &folder, &draft, &text, &copy, change)?;
         writes.library.saw(&folder, &draft, &text);
         Ok(())
     })
@@ -185,7 +199,7 @@ pub(crate) fn write_draft(
         writes
             .library
             .save(root, &folder, &draft, &text, &copy)
-            .map(|()| true)
+            .map(|()| Wrote::Files)
     })
 }
 
@@ -209,9 +223,12 @@ pub(crate) fn rename_draft(
     project: String,
     checkpoint: super::draft::DraftCheckpoint,
 ) -> Result<super::draft::DraftRename, Error> {
+    let change = ManifestChange {
+        was: &was,
+        now: &project,
+    };
     writes.change(|root| {
-        let renamed =
-            super::draft::rename_draft(root, &folder, &draft, &to, &was, &project, checkpoint)?;
+        let renamed = super::draft::rename_draft(root, &folder, &draft, &to, change, checkpoint)?;
         writes.library.moved(&folder, &draft, &renamed.file);
         Ok(renamed)
     })
@@ -225,9 +242,13 @@ pub(crate) fn delete_draft(
     was: String,
     project: String,
 ) -> Result<Option<String>, Error> {
+    let change = ManifestChange {
+        was: &was,
+        now: &project,
+    };
     writes.change(|root| {
         let seen = writes.library.holds(&folder, &draft);
-        let warning = super::draft::delete_draft(root, &folder, &draft, seen, &was, &project)?;
+        let warning = super::draft::delete_draft(root, &folder, &draft, seen, change)?;
         writes.library.forget(&folder, &draft);
         Ok(warning)
     })

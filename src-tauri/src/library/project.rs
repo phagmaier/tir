@@ -22,7 +22,7 @@ pub(super) fn create_project(
     let dir = root.join(entry(folder)?);
     let draft = draft_entry(draft)?;
     make_library(root)?;
-    let staged = claim_hidden_dir(root, "creating")?;
+    let staged = claim_new_project_dir(root)?;
     let made = write_staged_project(&staged, project, draft, text, copy)
         .and_then(|()| files::move_new(&staged, &dir).map_err(|error| taken(&dir, error)));
     if let Err(error) = made {
@@ -57,12 +57,11 @@ fn write_staged_project(
 pub(super) fn write_project(
     root: &Path,
     folder: &str,
-    was: &str,
-    project: &str,
+    change: ManifestChange<'_>,
 ) -> Result<(), Error> {
     let dir = project_dir(root, folder)?;
-    unchanged(&dir, was)?;
-    publish_project(&dir, was, project)
+    unchanged(&dir, change.was)?;
+    publish_project(&dir, change)
 }
 
 #[derive(Debug, Serialize)]
@@ -76,12 +75,11 @@ pub(super) fn rename_project(
     root: &Path,
     folder: &str,
     to: &str,
-    was: &str,
-    project: &str,
+    change: ManifestChange<'_>,
 ) -> Result<ProjectRename, Error> {
     let dir = project_dir(root, folder)?;
     let moved = root.join(entry(to)?);
-    unchanged(&dir, was)?;
+    unchanged(&dir, change.was)?;
     if folder != to
         && let Err(error) = files::move_new(&dir, &moved)
     {
@@ -98,7 +96,7 @@ pub(super) fn rename_project(
     }
     let named = files::sync_dir(root)
         .map_err(|error| Error::Other(format!("Tir could not sync the library folder: {error}")))
-        .and_then(|()| publish_manifest(&moved, was, project));
+        .and_then(|()| publish_manifest(&moved, change));
     if let Err(error) = named {
         if folder == to {
             return Err(error);
@@ -185,12 +183,7 @@ fn still_as_listed(dir: &Path, folder: &str, version: &str) -> Result<(), Error>
 }
 
 fn move_to_trash(root: &Path, dir: &Path) -> io::Result<PathBuf> {
-    let trash = claim_hidden_dir(root, "deleting")?;
-    if let Err(error) = fs::rename(dir, &trash) {
-        let _ = fs::remove_dir(&trash);
-        return Err(error);
-    }
-    Ok(trash)
+    claim_hidden(root, "deleting", |trash| files::move_new(dir, trash))
 }
 
 #[derive(Clone, Copy)]
@@ -329,6 +322,21 @@ pub(super) fn read_project(dir: &Path) -> Result<String, Error> {
     Ok(files::read_text(regular_file(&dir.join(PROJECT))?)?)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct ManifestChange<'a> {
+    pub(super) was: &'a str,
+    pub(super) now: &'a str,
+}
+
+impl ManifestChange<'_> {
+    pub(super) fn undone(self) -> Self {
+        ManifestChange {
+            was: self.now,
+            now: self.was,
+        }
+    }
+}
+
 pub(super) fn unchanged(dir: &Path, was: &str) -> Result<(), Error> {
     if fs::read(regular_file(&dir.join(PROJECT))?)? == was.as_bytes() {
         Ok(())
@@ -344,27 +352,32 @@ fn project_changed(dir: &Path) -> Error {
     ))
 }
 
-pub(super) fn publish_manifest(dir: &Path, was: &str, project: &str) -> Result<(), Error> {
+pub(super) fn publish_manifest(dir: &Path, change: ManifestChange<'_>) -> Result<(), Error> {
     files::publish_if(
         &dir.join(PROJECT),
-        project.as_bytes(),
-        |held| held == was.as_bytes(),
+        change.now.as_bytes(),
+        |held| held == change.was.as_bytes(),
         || project_changed(dir),
     )
 }
 
-pub(super) fn publish_project(dir: &Path, was: &str, project: &str) -> Result<(), Error> {
-    publish_manifest(dir, was, project)?;
+pub(super) fn publish_project(dir: &Path, change: ManifestChange<'_>) -> Result<(), Error> {
+    publish_manifest(dir, change)?;
     let _ = files::sync_dir(dir);
     Ok(())
 }
 
-fn claim_hidden_dir(root: &Path, operation: &str) -> io::Result<PathBuf> {
-    files::claim_first_free(
-        |tag| root.join(format!(".{operation}.{tag}.tmp")),
-        |dir| fs::create_dir(dir),
-    )
-    .map(|(dir, ())| dir)
+fn claim_new_project_dir(root: &Path) -> io::Result<PathBuf> {
+    claim_hidden(root, "creating", |staged| fs::create_dir(staged))
+}
+
+fn claim_hidden(
+    root: &Path,
+    operation: &str,
+    claim: impl FnMut(&Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    files::claim_first_free(|tag| root.join(format!(".{operation}.{tag}.tmp")), claim)
+        .map(|(path, ())| path)
 }
 
 #[cfg(test)]
@@ -514,13 +527,13 @@ mod tests {
     #[test]
     fn case_only_renames_store_both_spellings_and_refuse_unrelated_names() {
         let trial = Trial::new();
-        write_project(&trial.root, "Salt Line", SALT, CASE_OLD).unwrap();
+        write_project(&trial.root, "Salt Line", SALT_TO_CASE_OLD).unwrap();
         let git = crate::test_support::sandboxed(&trial.dir);
         git.init(&trial.root).unwrap();
         git.commit(&trial.root).unwrap().unwrap();
         fs::create_dir(trial.root.join("Other project")).unwrap();
-        let error =
-            rename_project(&trial.root, "Salt Line", "Other project", CASE_OLD, TIDE).unwrap_err();
+        let error = rename_project(&trial.root, "Salt Line", "Other project", CASE_OLD_TO_TIDE)
+            .unwrap_err();
         assert!(matches!(error, Error::Taken(_)), "{error}");
         assert!(trial.names("Other project").is_empty());
         fs::remove_dir(trial.root.join("Other project")).unwrap();
@@ -529,8 +542,7 @@ mod tests {
             &trial.root,
             "Salt Line",
             "salt line",
-            CASE_OLD,
-            CASE_PROJECT,
+            CASE_OLD_TO_CASE_PROJECT,
         )
         .unwrap();
         assert!(renamed.renamed);
@@ -560,8 +572,7 @@ mod tests {
             "salt line",
             "First Draft.tir",
             "Notes.tir",
-            CASE_PROJECT,
-            CASE_FINAL,
+            CASE_PROJECT_TO_CASE_FINAL,
             case_checkpoint(),
         )
         .unwrap_err();
@@ -575,8 +586,7 @@ mod tests {
             "salt line",
             "First Draft.tir",
             "first draft.tir",
-            CASE_PROJECT,
-            CASE_FINAL,
+            CASE_PROJECT_TO_CASE_FINAL,
             case_checkpoint(),
         )
         .unwrap();
@@ -610,7 +620,7 @@ mod tests {
     #[test]
     fn a_case_only_project_rename_interrupted_between_hops_stays_openable_and_finishes() {
         let trial = Trial::new();
-        write_project(&trial.root, "Salt Line", SALT, CASE_OLD).unwrap();
+        write_project(&trial.root, "Salt Line", SALT_TO_CASE_OLD).unwrap();
         let (old, new) = (trial.root.join("Salt Line"), trial.root.join("salt line"));
         let folds = {
             let (old, new) = (old.clone(), new.clone());
@@ -623,8 +633,7 @@ mod tests {
                     &trial.root,
                     "Salt Line",
                     "salt line",
-                    CASE_OLD,
-                    CASE_PROJECT,
+                    CASE_OLD_TO_CASE_PROJECT,
                 )
             })
         })
@@ -643,8 +652,7 @@ mod tests {
             &trial.root,
             &moved.folder,
             "salt line",
-            CASE_OLD,
-            CASE_PROJECT,
+            CASE_OLD_TO_CASE_PROJECT,
         )
         .unwrap();
         assert!(finished.renamed);
@@ -661,7 +669,7 @@ mod tests {
             trial.root.join("salt line").is_dir(),
             "TMPDIR must fold case"
         );
-        write_project(&trial.root, "Salt Line", SALT, CASE_OLD).unwrap();
+        write_project(&trial.root, "Salt Line", SALT_TO_CASE_OLD).unwrap();
         let (old, new) = (trial.root.join("Salt Line"), trial.root.join("salt line"));
         let moved = refusing_renames(
             move |from, to| from != old && to == new,
@@ -670,8 +678,7 @@ mod tests {
                     &trial.root,
                     "Salt Line",
                     "salt line",
-                    CASE_OLD,
-                    CASE_PROJECT,
+                    CASE_OLD_TO_CASE_PROJECT,
                 )
             },
         )
@@ -688,8 +695,7 @@ mod tests {
             &trial.root,
             &moved.folder,
             "salt line",
-            CASE_OLD,
-            CASE_PROJECT,
+            CASE_OLD_TO_CASE_PROJECT,
         )
         .unwrap();
 
@@ -715,8 +721,7 @@ mod tests {
                     "salt line",
                     "First Draft.tir",
                     "first draft.tir",
-                    CASE_PROJECT,
-                    CASE_FINAL,
+                    CASE_PROJECT_TO_CASE_FINAL,
                     case_checkpoint(),
                 )
             },
@@ -749,8 +754,7 @@ mod tests {
             "salt line",
             &moved.file,
             "first draft.tir",
-            CASE_STAGE,
-            CASE_FINAL,
+            CASE_STAGE_TO_CASE_FINAL,
             case_checkpoint(),
         )
         .unwrap();
@@ -768,11 +772,11 @@ mod tests {
     #[test]
     fn renames_a_project_and_its_folder() {
         let trial = Trial::new();
-        rename_project(&trial.root, "Salt Line", "Tide Line", SALT, TIDE).unwrap();
+        rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_TIDE).unwrap();
         assert_eq!(trial.names(""), ["Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), TIDE);
         assert_eq!(trial.read("Tide Line/drafts/First Draft.tir"), FIRST);
-        rename_project(&trial.root, "Tide Line", "Tide Line", TIDE, LOW).unwrap();
+        rename_project(&trial.root, "Tide Line", "Tide Line", TIDE_TO_LOW).unwrap();
         assert_eq!(trial.names(""), ["Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), LOW);
         trial.assert_outside_untouched();
@@ -784,13 +788,13 @@ mod tests {
         let tide_line = trial.root.join("Tide Line");
         let error = refusing_renames(
             move |_, to| to == tide_line,
-            || rename_project(&trial.root, "Salt Line", "Tide Line", SALT, TIDE),
+            || rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_TIDE),
         )
         .unwrap_err();
         assert_eq!(error.to_string(), "Permission denied (os error 13)");
         assert_eq!(trial.names(""), ["Salt Line"]);
         trial.assert_salt_line_untouched();
-        let result = rename_project(&trial.root, "Salt Line", "Tide Line", SALT, TIDE).unwrap();
+        let result = rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_TIDE).unwrap();
         assert!(result.renamed);
         assert_eq!(trial.names(""), ["Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), TIDE);
@@ -801,7 +805,7 @@ mod tests {
         let trial = Trial::new();
         let result = failing_syncs(
             |_| true,
-            || rename_project(&trial.root, "Salt Line", "Tide Line", SALT, TIDE),
+            || rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_TIDE),
         )
         .unwrap();
         assert!(!result.renamed);
@@ -814,7 +818,7 @@ mod tests {
             FIRST
         );
 
-        let retry = rename_project(&trial.root, "Tide Line", "Tide Line", SALT, TIDE).unwrap();
+        let retry = rename_project(&trial.root, "Tide Line", "Tide Line", SALT_TO_TIDE).unwrap();
         assert!(retry.renamed);
         assert_eq!(trial.names(""), ["Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), TIDE);
@@ -826,7 +830,7 @@ mod tests {
         let root = trial.root.clone();
         let result = failing_syncs(
             move |dir| dir != root,
-            || rename_project(&trial.root, "Salt Line", "Tide Line", SALT, TIDE),
+            || rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_TIDE),
         )
         .unwrap();
         assert!(result.renamed);
@@ -834,7 +838,7 @@ mod tests {
         let listing = list(&trial.root).unwrap();
         assert_eq!(listing.names, ["Tide Line"]);
         assert_eq!(listing.projects[0].text.as_deref(), Some(TIDE));
-        rename_project(&trial.root, "Tide Line", "Low Tide", TIDE, LOW).unwrap();
+        rename_project(&trial.root, "Tide Line", "Low Tide", TIDE_TO_LOW).unwrap();
         assert_eq!(trial.names(""), ["Low Tide"]);
         assert_eq!(trial.read("Low Tide/drafts/First Draft.tir"), FIRST);
     }
@@ -843,14 +847,14 @@ mod tests {
     fn never_renames_a_project_over_another() {
         let trial = Trial::new();
         create_tide_line(&trial.root);
-        let error = rename_project(&trial.root, "Salt Line", "Tide Line", SALT, LOW).unwrap_err();
+        let error = rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_LOW).unwrap_err();
         assert!(matches!(error, Error::Taken(_)), "{error}");
         assert_eq!(trial.names(""), ["Salt Line", "Tide Line"]);
         assert_eq!(trial.read("Tide Line/project.json"), TIDE);
         assert_eq!(trial.read("Tide Line/drafts/First Draft.tir"), REWRITE);
         trial.assert_salt_line_untouched();
         fs::create_dir(trial.root.join("Empty")).unwrap();
-        let error = rename_project(&trial.root, "Salt Line", "Empty", SALT, LOW).unwrap_err();
+        let error = rename_project(&trial.root, "Salt Line", "Empty", SALT_TO_LOW).unwrap_err();
         assert!(matches!(error, Error::Taken(_)), "{error}");
         assert!(trial.names("Empty").is_empty());
         trial.assert_salt_line_untouched();
@@ -1219,12 +1223,27 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_project_that_cannot_be_moved_aside_deletes_nothing() {
+        let trial = Trial::new();
+        let folder = trial.root.join("Salt Line");
+        let error = refusing_renames(
+            move |from, _| from == folder,
+            || delete_as_listed(&trial.root, "Salt Line"),
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "Permission denied (os error 13)");
+        assert_eq!(trial.names(""), ["Salt Line"]);
+        trial.assert_salt_line_untouched();
+        trial.assert_outside_untouched();
+    }
+
+    #[test]
     fn a_project_file_changed_as_tir_writes_it_is_kept() {
         let trial = Trial::new();
         let manifest = trial.root.join("Salt Line/project.json");
         let error = racing(
             pull_when_tir_commits(manifest.clone(), manifest, LOW),
-            || write_project(&trial.root, "Salt Line", SALT, TIDE),
+            || write_project(&trial.root, "Salt Line", SALT_TO_TIDE),
         )
         .unwrap_err();
         assert_eq!(
@@ -1238,28 +1257,26 @@ mod tests {
     fn refuses_a_change_made_from_an_older_reading() {
         let trial = Trial::with_rewrite();
         let stale = [
-            write_project(&trial.root, "Salt Line", SALT, LOW),
-            rename_project(&trial.root, "Salt Line", "Low Tide", SALT, LOW).map(drop),
+            write_project(&trial.root, "Salt Line", SALT_TO_LOW),
+            rename_project(&trial.root, "Salt Line", "Low Tide", SALT_TO_LOW).map(drop),
             create_draft(
                 &trial.root,
                 "Salt Line",
                 "Polish.tir",
                 REWRITE,
                 "",
-                SALT,
-                LOW,
+                SALT_TO_LOW,
             ),
             rename_draft(
                 &trial.root,
                 "Salt Line",
                 "Rewrite.tir",
                 "Polish.tir",
-                SALT,
-                LOW,
+                SALT_TO_LOW,
                 case_checkpoint(),
             )
             .map(drop),
-            delete_draft(&trial.root, "Salt Line", "Rewrite.tir", None, SALT, LOW).map(drop),
+            delete_draft(&trial.root, "Salt Line", "Rewrite.tir", None, SALT_TO_LOW).map(drop),
         ];
         for result in stale {
             assert!(matches!(result, Err(Error::Changed(_))), "{result:?}");
@@ -1281,18 +1298,28 @@ mod tests {
     fn a_hidden_folder_is_named_for_its_operation_this_process_and_the_first_free_number() {
         let dir = TempDir::new();
         let pid = std::process::id();
+        let project = dir.0.join("Salt Line");
+        fs::create_dir(&project).unwrap();
+        let taken = format!(".deleting.{pid}-0.tmp");
+        let leftover = dir.0.join(&taken);
+        fs::create_dir(&leftover).unwrap();
+        fs::write(leftover.join(PROJECT), SALT).unwrap();
         let claimed = [
-            claim_hidden_dir(&dir.0, "creating").unwrap(),
-            claim_hidden_dir(&dir.0, "creating").unwrap(),
-            claim_hidden_dir(&dir.0, "deleting").unwrap(),
+            claim_new_project_dir(&dir.0).unwrap(),
+            claim_new_project_dir(&dir.0).unwrap(),
+            move_to_trash(&dir.0, &project).unwrap(),
         ];
         let names = [
             format!(".creating.{pid}-0.tmp"),
             format!(".creating.{pid}-1.tmp"),
-            format!(".deleting.{pid}-0.tmp"),
+            format!(".deleting.{pid}-1.tmp"),
         ];
         assert_eq!(claimed, names.clone().map(|name| dir.0.join(name)));
-        assert_eq!(dir.names(), names);
+        assert_eq!(
+            dir.names(),
+            [&names[0], &names[1], &taken, &names[2]].map(String::as_str)
+        );
+        assert_eq!(fs::read_to_string(leftover.join(PROJECT)).unwrap(), SALT);
     }
 
     #[test]
@@ -1315,10 +1342,10 @@ mod tests {
         without_noreplace(|| {
             create_tide_line(&trial.root);
             let error =
-                rename_project(&trial.root, "Salt Line", "Tide Line", SALT, LOW).unwrap_err();
+                rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_LOW).unwrap_err();
             assert_eq!(error.to_string(), "“Tide Line” is already in the library.");
             assert!(
-                rename_project(&trial.root, "Salt Line", "Low Tide", SALT, LOW)
+                rename_project(&trial.root, "Salt Line", "Low Tide", SALT_TO_LOW)
                     .unwrap()
                     .renamed
             );

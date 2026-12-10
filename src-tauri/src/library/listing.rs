@@ -218,7 +218,7 @@ mod tests {
 
         let slept = std::time::Duration::from_millis(50);
         std::thread::sleep(slept);
-        rename_project(&trial.root, "Salt Line", "Tide Line", SALT, TIDE).unwrap();
+        rename_project(&trial.root, "Salt Line", "Tide Line", SALT_TO_TIDE).unwrap();
         assert_eq!(edited(&trial.root)["First Draft.tir"], first);
         write_draft(
             &trial.root,

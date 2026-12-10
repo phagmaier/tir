@@ -170,9 +170,9 @@ mod tests {
                 )
                 .map(drop),
             );
-            refused(write_project(&trial.root, folder, SALT, TIDE));
-            refused(rename_project(&trial.root, folder, "Tide Line", SALT, TIDE).map(drop));
-            refused(rename_project(&trial.root, "Salt Line", folder, SALT, TIDE).map(drop));
+            refused(write_project(&trial.root, folder, SALT_TO_TIDE));
+            refused(rename_project(&trial.root, folder, "Tide Line", SALT_TO_TIDE).map(drop));
+            refused(rename_project(&trial.root, "Salt Line", folder, SALT_TO_TIDE).map(drop));
             refused(delete_as_listed(&trial.root, folder));
             refused(create_draft(
                 &trial.root,
@@ -180,8 +180,7 @@ mod tests {
                 "Rewrite.tir",
                 REWRITE,
                 REWRITE_COPY,
-                SALT,
-                TIDE,
+                SALT_TO_TIDE,
             ));
             refused(read_draft(&trial.root, folder, "First Draft.tir").map(drop));
             refused(write_draft(
@@ -217,8 +216,7 @@ mod tests {
                 draft,
                 REWRITE,
                 REWRITE_COPY,
-                SALT,
-                TIDE,
+                SALT_TO_TIDE,
             ));
             refused(read_draft(&trial.root, "Salt Line", draft).map(drop));
             refused(write_draft(
@@ -235,8 +233,7 @@ mod tests {
                     "Salt Line",
                     "First Draft.tir",
                     draft,
-                    SALT,
-                    TIDE,
+                    SALT_TO_TIDE,
                     case_checkpoint(),
                 )
                 .map(drop),
@@ -247,13 +244,12 @@ mod tests {
                     "Salt Line",
                     draft,
                     "Polish.tir",
-                    SALT,
-                    TIDE,
+                    SALT_TO_TIDE,
                     case_checkpoint(),
                 )
                 .map(drop),
             );
-            refused(delete_draft(&trial.root, "Salt Line", draft, None, SALT, TIDE).map(drop));
+            refused(delete_draft(&trial.root, "Salt Line", draft, None, SALT_TO_TIDE).map(drop));
         }
         assert_eq!(trial.names(""), ["Salt Line"]);
         trial.assert_salt_line_untouched();
@@ -276,8 +272,8 @@ mod tests {
         let refused = |result: Result<(), Error>| {
             assert!(matches!(result, Err(Error::Refused(_))), "{result:?}");
         };
-        refused(write_project(&trial.root, "Linked", SALT, TIDE));
-        refused(rename_project(&trial.root, "Linked", "Moved", SALT, TIDE).map(drop));
+        refused(write_project(&trial.root, "Linked", SALT_TO_TIDE));
+        refused(rename_project(&trial.root, "Linked", "Moved", SALT_TO_TIDE).map(drop));
         refused(delete_as_listed(&trial.root, "Linked"));
         refused(create_draft(
             &trial.root,
@@ -285,8 +281,7 @@ mod tests {
             "Rewrite.tir",
             REWRITE,
             REWRITE_COPY,
-            SALT,
-            TIDE,
+            SALT_TO_TIDE,
         ));
         refused(create_draft(
             &trial.root,
@@ -294,8 +289,7 @@ mod tests {
             "Rewrite.tir",
             REWRITE,
             REWRITE_COPY,
-            TIDE,
-            SALT,
+            TIDE_TO_SALT,
         ));
         for (folder, draft) in [
             ("Linked", "First Draft.tir"),
@@ -318,8 +312,7 @@ mod tests {
                 "Tide Line",
                 "First Draft.tir",
                 None,
-                TIDE,
-                SALT,
+                TIDE_TO_SALT,
             )
             .map(drop),
         );
@@ -329,8 +322,7 @@ mod tests {
                 "Salt Line",
                 "Linked.tir",
                 "Polish.tir",
-                SALT,
-                TIDE,
+                SALT_TO_TIDE,
                 case_checkpoint(),
             )
             .map(drop),
