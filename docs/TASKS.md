@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T090
-- Last done: T081 (`0a300de984`)
+- Next: T082
+- Last done: T090 (`5442bd7234`)
 - Last review: `715df30536`
-- Notes for the next session: T090 is a suspected bug found in T081, so M5's rule puts it first. T082–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. T082 builds its tests on the shared builders [Test helpers](development.md#rust) lists: `recorded`, `setup`, `backed_up_with`, `laptop` and `push_files`. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background.
+- Notes for the next session: T082–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. T082 builds its tests on the shared builders [Test helpers](development.md#rust) lists: `recorded`, `setup`, `backed_up_with`, `laptop` and `push_files`. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background.
 
 ## Checked, don't redo
 
@@ -41,11 +41,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug goes here and comes before other open work, because its regression test protects later moves.
-
-- [ ] T090 — A replay leaves an incoming removal's folder unsynced
-  - Files: `src-tauri/src/library/apply.rs`
-  - Evidence (T081): `apply_application` syncs the folder of a write it finds already done only when the file exists (`disk.exact(..).is_some()`). When `retire` removes the set-aside file and its last `sync_dir(&parent)` fails, the replay finds the removal done and syncs nothing, and `remove_while_empty` stops at a folder that still holds files. After a power loss the `.tir-inbound-<n>.tmp` can come back, and `prepare_application` then refuses the next incoming removal planned at index n in that folder as already in the library (`write_pending` under `Expect::Before`).
-  - Done when: a test that fails that sync with `failing_syncs` (the folder's second sync in `retire`) shows the replay syncing the folder, failing first against the current code. `cargo-test library:: backup::`, `clippy`.
 
 ## M7 — Rust backend structure
 
