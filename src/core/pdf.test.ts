@@ -237,6 +237,16 @@ function numberedLines(count: number, word = "Line"): string {
   return Array.from({ length: count }, (_, i) => `${word} ${i + 1}.`).join("\n");
 }
 
+function pastTheFoot(firstLine: string): Script {
+  return {
+    titlePage: newTitlePage(),
+    elements: [
+      el("character", "MAYA"),
+      el("parenthetical", `${firstLine}\n${numberedLines(70, "beat")}`),
+    ],
+  };
+}
+
 const salt: Script = everyFormat;
 const noTitlePage = { titlePage: false };
 const withTitlePage = { titlePage: true };
@@ -739,19 +749,23 @@ describe("writePdf", () => {
   });
 
   it("makes no PDF when a line runs past the foot, and quotes the start of its element's first line", async () => {
-    const overlong = (first: string) => ({
-      titlePage: newTitlePage(),
-      elements: [
-        el("character", "MAYA"),
-        el("parenthetical", `${first}\n${numberedLines(70, "beat")}`),
-      ],
-    });
-    expect(await refusalOf(overlong("(quietly)"), noTitlePage)).toMatch(
+    expect(await refusalOf(pastTheFoot("(quietly)"), noTitlePage)).toMatch(
       /Page 1: the text from “\(quietly\)” runs past the foot of the page\. Shorten it\./,
     );
     expect(
-      await refusalOf(overlong("  (quietly, to the harbour crew and all of them)"), noTitlePage),
+      await refusalOf(pastTheFoot("  (quietly, to the harbour crew and all of them)"), noTitlePage),
     ).toMatch(/the text from “\(quietly, to the harbour crew…” runs past/);
+  });
+
+  it("quotes the first 30 characters of an overlong line, however many code units each takes", async () => {
+    const jose = `Jose${ACUTE}`;
+    expect(await refusalOf(pastTheFoot(`${jose} `.repeat(7)), noTitlePage)).toContain(
+      `the text from “${Array(6).fill(jose).join(" ")}…” runs past`,
+    );
+    const thumbsUp = "\u{1F44D}";
+    expect(await refusalOf(pastTheFoot(`${"a".repeat(29)}${thumbsUp} up`), noTitlePage)).toContain(
+      `the text from “${"a".repeat(29)}${thumbsUp}…” runs past`,
+    );
   });
 
   it("makes no PDF when dual dialogue is longer than a page, and names its page and speakers", async () => {

@@ -1,5 +1,5 @@
 import { CHARS_PER_INCH, capitals, LINES_PER_INCH, PAGE, PAGINATION } from "./format.ts";
-import { graphemeCount } from "./layout.ts";
+import { graphemeCount, graphemeStarts } from "./layout.ts";
 import { type Element, TITLE_FIELD_NAMES, type TitleField } from "./model.ts";
 import type { Page, PageLine } from "./paginate.ts";
 
@@ -113,8 +113,8 @@ function whatRunsPastFoot(line: PageLine, elements: readonly Element[]): string 
     );
   }
   const text = elements[line.element]?.text.split("\n")[0]?.trim() ?? "";
-  const start =
-    graphemeCount(text) > QUOTED_LENGTH ? `${text.slice(0, QUOTED_LENGTH).trimEnd()}…` : text;
+  const end = graphemeStarts(text)?.[QUOTED_LENGTH] ?? QUOTED_LENGTH;
+  const start = graphemeCount(text) > QUOTED_LENGTH ? `${text.slice(0, end).trimEnd()}…` : text;
   return `the text from “${start}” runs past the foot of the page. Shorten it.`;
 }
 
