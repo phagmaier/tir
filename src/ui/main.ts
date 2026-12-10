@@ -15,6 +15,7 @@ import { changeDraft, type DraftAction } from "./drafts.ts";
 import { mountEditor } from "./editor.ts";
 import { findBar } from "./find-bar.ts";
 import { formattingCheck } from "./formatting-check.ts";
+import { backupOpener, closer } from "./handover.ts";
 import { call, exportPdf, onEvent } from "./ipc.ts";
 import {
   addToDictionary,
@@ -49,12 +50,10 @@ import { makePdf } from "./pdf-export.ts";
 import { PageCounter, Projects } from "./projects.ts";
 import { ProjectsScreen } from "./projects-screen.ts";
 import {
-  backupOpener,
-  closer,
   DraftChanged,
   type Place,
   Saver,
-  type SaveState,
+  type SaveStatus,
   savingPlugin,
   textsInWorker,
 } from "./saving.ts";
@@ -131,10 +130,9 @@ const { opening, problem } = fixture
 const title = byId("title");
 const projectShown = () => title.textContent ?? "";
 const texts = textsInWorker();
-let showSaved: (state: SaveState, problem: string | null, immediate?: boolean) => void = () => {};
-// The saved state as last heard, for the Projects screen's top bar and the
-// backup panel.
-let lastSaved: { state: SaveState; problem: string | null } = { state: "saved", problem: null };
+let showSaved: (status: SaveStatus) => void = () => {};
+let showSavedAtOnce: (status: SaveStatus) => void = () => {};
+let lastSaved: SaveStatus = { state: "saved" };
 let screen: ProjectsScreen | undefined;
 let draftMenu: DraftMenu | undefined;
 let desk: Desk | undefined;
@@ -144,6 +142,11 @@ function refuseUnavailable(place: Place): void {
   if (place === unavailablePlace) {
     throw new DraftChanged("Tir could not verify the draft on disk after bringing in changes");
   }
+}
+function heardSaved(status: SaveStatus, show: (status: SaveStatus) => void): void {
+  lastSaved = status;
+  show(status);
+  if (screen?.shown) screen.saved(status);
 }
 const saver = new Saver(
   {
@@ -163,11 +166,8 @@ const saver = new Saver(
     },
   },
   {
-    state: (state, why, immediate) => {
-      lastSaved = { state, problem: why };
-      showSaved(state, why, immediate);
-      if (screen?.shown) screen.saved(state, why);
-    },
+    state: (status) => heardSaved(status, showSaved),
+    shown: (status) => heardSaved(status, showSavedAtOnce),
     failed: (message) => void tell(couldNotSave(projectShown()), message),
     placed: (place) => {
       const { project } = place;
@@ -288,8 +288,12 @@ const backupPanel = new BackupPanel(byId("statusbar"), {
 const indicator = statusIndicator(byId("status-right"), (anchor) => {
   if (!closing) backupPanel.toggle(anchor);
 });
-showSaved = (state, problem, immediate) => {
-  indicator.saved(state, problem, immediate);
+showSaved = (status) => {
+  indicator.saved(status);
+  backupPanel.update();
+};
+showSavedAtOnce = (status) => {
+  indicator.savedAtOnce(status);
   backupPanel.update();
 };
 /** Shows backup's status, or Tir bringing changes in, wherever it shows. */
@@ -326,7 +330,7 @@ async function backupOf(folder: string, file?: string): Promise<Coverage> {
   const ask = () =>
     call("backup_of", { folder, draft: file ?? null }).catch(() => "unknown" as const);
   if (saver.where?.project.folder !== folder) return ask();
-  if (!(await saver.settle(true))) return "unknown";
+  if (!(await saver.settleReportingFailure())) return "unknown";
   const saved = lastSaved;
   const coverage = await ask();
   // The writer can return to the script while Git checks its history.
@@ -477,7 +481,9 @@ function replaceOpening(next: Opening): void {
 }
 
 const shown = ({ script, place, name }: Opening) => {
-  saver.show(place, script.titlePage, editor.view.state.doc, script);
+  const doc = editor.view.state.doc;
+  if (place) saver.showOpened(place, script, doc);
+  else saver.show(null, script.titlePage, doc);
   unavailablePlace = null;
   titlePage.load(script.titlePage);
   title.textContent = name;
@@ -553,8 +559,7 @@ screen = new ProjectsScreen({
   pages: new PageCounter(readDraftToCount),
   list: listLibrary,
   place: libraryPlace,
-  // A failure here is told once, as a save after a pause is.
-  settle: () => saver.settle(true),
+  settle: () => saver.settleReportingFailure(),
   openFolder: () => saver.where?.project.folder ?? null,
   visibilityChanged: wakeSync,
   back() {
@@ -572,7 +577,7 @@ function openProjects(): void {
   draftMenu?.dismiss();
   backupPanel.close(false);
   titlePage.close();
-  void screen?.show(lastSaved.state, lastSaved.problem);
+  void screen?.show(lastSaved);
 }
 const showProjects = () => {
   if (!draftAction && !closing && !dialogOpen()) openProjects();
@@ -598,7 +603,7 @@ sync = new Sync({
   busy: () => !!draftAction || closing || dialogOpen(),
   focused: () => document.hasFocus(),
   now: () => performance.now(),
-  settle: () => saver.settle(true),
+  settle: () => saver.settleReportingFailure(),
   async bringIn(keeping) {
     const brought = await call("bring_in", keeping);
     // How backup stands now, which its event may bring only after a status

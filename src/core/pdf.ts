@@ -9,6 +9,7 @@ import {
   rgb,
 } from "@cantoo/pdf-lib";
 import {
+  CENTRED_TITLE_FIELDS,
   CHARS_PER_INCH,
   FONT_SIZE_PT,
   LINE_PT,
@@ -41,7 +42,7 @@ const BLACK = rgb(0, 0, 0);
 const SPACE = 0x20;
 const PLAIN = /^[\x20-\x7e]*$/;
 const PRINTS_UNLIKE_SCREEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\p{M}]/u;
-const CENTRED_BELOW_TITLE = ["credit", "authors", "source"] as const;
+const CENTRED_BELOW_TITLE = CENTRED_TITLE_FIELDS.filter((field) => field !== "title");
 
 const SUBSET_TAGS: Readonly<Record<FontFamily, Readonly<Record<FontFace, string>>>> = {
   courierPrime: { regular: "TIRAAA", bold: "TIRAAB", italic: "TIRAAC", boldItalic: "TIRAAD" },

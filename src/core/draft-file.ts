@@ -7,7 +7,10 @@ import {
   type Script,
   type Span,
   STYLES,
+  TITLE_FIELDS,
+  type TitleField,
   type TitlePage,
+  titlePageWith,
 } from "./model.ts";
 
 const DRAFT_FORMAT = "tir-draft";
@@ -20,15 +23,7 @@ export type ReadResult =
 const DRAFT_FILE = new JsonFile("draft", DRAFT_FORMAT, DRAFT_VERSION);
 
 const TOP_KEYS = ["format", "version", "titlePage", "elements"] as const;
-const TITLE_PAGE_TEXT_KEYS = [
-  "title",
-  "credit",
-  "authors",
-  "source",
-  "contact",
-  "draftDate",
-] as const satisfies readonly (keyof TitlePage)[];
-const TITLE_PAGE_KEYS = [...TITLE_PAGE_TEXT_KEYS, "showDraftDate"] as const;
+const TITLE_PAGE_KEYS = [...TITLE_FIELDS, "showDraftDate"] as const;
 const FLAGS = ["centred", "dual", "pageBreakBefore"] as const;
 const ELEMENT_KEYS = ["type", "text", ...STYLES, ...FLAGS] as const;
 
@@ -76,7 +71,7 @@ function readScript(data: Record<string, unknown>): Script {
 function readTitlePage(data: unknown): TitlePage {
   if (!isRecord(data)) throw DRAFT_FILE.damaged("the title page is missing");
   DRAFT_FILE.rejectUnknownKeys(data, TITLE_PAGE_KEYS, "the title page");
-  const text = (key: (typeof TITLE_PAGE_TEXT_KEYS)[number]): string => {
+  const text = (key: TitleField): string => {
     const value = data[key];
     if (typeof value !== "string")
       throw DRAFT_FILE.damaged(`the title page's "${key}" is missing or not text`);
@@ -85,15 +80,7 @@ function readTitlePage(data: unknown): TitlePage {
   if (typeof data.showDraftDate !== "boolean") {
     throw DRAFT_FILE.damaged(`the title page's "showDraftDate" is missing or not true or false`);
   }
-  return {
-    title: text("title"),
-    credit: text("credit"),
-    authors: text("authors"),
-    source: text("source"),
-    contact: text("contact"),
-    draftDate: text("draftDate"),
-    showDraftDate: data.showDraftDate,
-  };
+  return titlePageWith(text, data.showDraftDate);
 }
 
 export function readElementList(data: unknown): Element[] | null {

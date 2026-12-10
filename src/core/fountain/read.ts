@@ -12,7 +12,9 @@ import {
   type Span,
   STYLES,
   type Style,
+  type TitleField,
   type TitlePage,
+  titlePageWith,
 } from "../model.ts";
 import { parseInline, plainOffsets } from "./inline.ts";
 import {
@@ -301,7 +303,7 @@ function holdsOnlyOmissions(line: Line): boolean {
 
 const unlocated = ({ kind, text }: Omission): LeftOut => ({ kind, text, at: null });
 
-const TITLE_FIELDS = new Map<string, keyof TitlePage>([
+const FIELDS_BY_TITLE_KEY = new Map<string, TitleField>([
   ["title", "title"],
   ["credit", "credit"],
   ["author", "authors"],
@@ -354,14 +356,14 @@ function isTitlePage(block: readonly Line[]): boolean {
   );
   const known = block.some((line) => {
     const key = titleKey(line)?.key;
-    return key !== undefined && TITLE_FIELDS.has(normaliseKey(key));
+    return key !== undefined && FIELDS_BY_TITLE_KEY.has(normaliseKey(key));
   });
   return keyed && known;
 }
 
 function readTitlePage(block: readonly Line[], budget: Budget): TitlePageRead {
   const leftOut: LeftOut[] = [];
-  const values = new Map<keyof TitlePage, string[]>();
+  const values = new Map<TitleField, string[]>();
   const emphasis = new Set<Style>();
   const plain = (value: string) => {
     const parsed = parseInline(value);
@@ -378,7 +380,7 @@ function readTitlePage(block: readonly Line[], budget: Budget): TitlePageRead {
       continue;
     }
     const key = normaliseKey(keyed.key);
-    const field = TITLE_FIELDS.get(key);
+    const field = FIELDS_BY_TITLE_KEY.get(key);
     if (!field) {
       const text = keyed.key.trim();
       budget.omission(text);
@@ -399,16 +401,8 @@ function readTitlePage(block: readonly Line[], budget: Budget): TitlePageRead {
       leftOut.push({ kind: "formatting", text, at: null });
     }
   }
-  const text = (field: keyof TitlePage) => (values.get(field) ?? []).join("\n");
-  const titlePage: TitlePage = {
-    title: text("title"),
-    credit: text("credit"),
-    authors: text("authors"),
-    source: text("source"),
-    contact: text("contact"),
-    draftDate: text("draftDate"),
-    showDraftDate: shown,
-  };
+  const text = (field: TitleField) => (values.get(field) ?? []).join("\n");
+  const titlePage = titlePageWith(text, shown);
   return { titlePage, leftOut };
 }
 

@@ -1,4 +1,5 @@
 import {
+  CENTRED_TITLE_FIELDS,
   ELEMENT_FORMATS,
   LINES_PER_INCH,
   NEXT_ON_RETURN,
@@ -13,7 +14,6 @@ import { type Element, type Script, STYLES, type TitleField, type TitlePage } fr
 import { characterStyles, isUnstyled, STYLE_BIT } from "../styled-text.ts";
 import {
   ALL_CAPS,
-  CENTRED_FIELDS,
   DIALOGUE_BREAKS,
   FONT,
   MARGINS,
@@ -194,7 +194,7 @@ function writeTitlePage(page: TitlePage): string {
     "    <Content>",
   ];
   const rows: string[] = Array(TITLE_TOP_ROWS).fill(BLANK_ROW);
-  for (const field of CENTRED_FIELDS) {
+  for (const field of CENTRED_TITLE_FIELDS) {
     if (field !== "title") {
       if (!page[field]) continue;
       rows.push(BLANK_ROW);

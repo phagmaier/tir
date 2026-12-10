@@ -1,6 +1,6 @@
 import { type BackupStatus, type Icon, indicator, NOT_CONNECTED } from "./backup.ts";
 import { afterNextPaint, button, el, icon } from "./dom.ts";
-import type { SaveState } from "./saving.ts";
+import type { SaveState, SaveStatus } from "./saving.ts";
 
 const LABELS: Readonly<Record<SaveState, string>> = {
   saved: "Saved",
@@ -14,7 +14,8 @@ const SPINNER_SIZE = 15;
 
 export interface StatusIndicator {
   readonly element: HTMLElement;
-  saved(state: SaveState, problem: string | null, immediate?: boolean): void;
+  saved(status: SaveStatus): void;
+  savedAtOnce(status: SaveStatus): void;
   backup(status: BackupStatus): void;
 }
 
@@ -40,18 +41,17 @@ export function statusIndicator(
   dom.append(saved, dot, mark, label);
   bar.append(rule, dom);
 
-  let state: { saved: SaveState; problem: string | null; backup: BackupStatus } = {
-    saved: "saved",
-    problem: null,
+  let state: { saved: SaveStatus; backup: BackupStatus } = {
+    saved: { state: "saved" },
     backup: NOT_CONNECTED,
   };
   let shownIcon: Icon | null = null;
   let waiting = false;
   const show = () => {
     waiting = false;
-    saved.dataset.state = state.saved;
-    const shown = indicator(state.backup, state.saved, state.problem, Date.now());
-    dom.classList.toggle("warn", shown.warn || state.saved === "failed");
+    saved.dataset.state = state.saved.state;
+    const shown = indicator(state.backup, state.saved, Date.now());
+    dom.classList.toggle("warn", shown.warn || state.saved.state === "failed");
     if (shown.icon !== shownIcon) {
       mark.innerHTML = icon(shown.icon, shown.icon === "spin" ? SPINNER_SIZE : ICON_SIZE);
       shownIcon = shown.icon;
@@ -70,10 +70,13 @@ export function statusIndicator(
   };
   return {
     element: dom,
-    saved(next, problem, immediate) {
-      state = { ...state, saved: next, problem };
-      if (immediate) show();
-      else later();
+    saved(status) {
+      state = { ...state, saved: status };
+      later();
+    },
+    savedAtOnce(status) {
+      state = { ...state, saved: status };
+      show();
     },
     backup(status) {
       state = { ...state, backup: status };

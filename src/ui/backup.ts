@@ -1,5 +1,5 @@
 import type { DraftMove } from "../core/combine.ts";
-import type { SaveState } from "./saving.ts";
+import type { SaveState, SaveStatus } from "./saving.ts";
 
 export type BackupState =
   | "off"
@@ -326,37 +326,27 @@ function notYetBackedUp(backup: BackupStatus): boolean {
   return backup.pending || backup.waiting > 0 || backup.backedUp === null || !backup.private;
 }
 
-function savedSentence(saved: SaveState, problem: string | null, backup: BackupStatus): string {
-  if (saved === "saving") return "Saving to this machine.";
-  if (saved === "failed") return `Not saved: ${problem ?? ""}`;
+function savedSentence(saved: SaveStatus, backup: BackupStatus): string {
+  if (saved.state === "saving") return "Saving to this machine.";
+  if (saved.state === "failed") return `Not saved: ${saved.problem}`;
   return backup.state === "off" && !backup.problem
     ? "Saved on this machine only."
     : "Saved on this machine.";
 }
 
-export function indicator(
-  backup: BackupStatus,
-  saved: SaveState,
-  problem: string | null,
-  now: number,
-): IndicatorView {
-  const { tone, icon, label, sentence } = stateCopy(backup, saved, now);
+export function indicator(backup: BackupStatus, saved: SaveStatus, now: number): IndicatorView {
+  const { tone, icon, label, sentence } = stateCopy(backup, saved.state, now);
   const warn = tone === "warn";
   return {
-    icon: saved === "saving" && !warn ? "spin" : icon,
+    icon: saved.state === "saving" && !warn ? "spin" : icon,
     label,
     warn,
-    title: `${savedSentence(saved, problem, backup)} ${sentence}`,
+    title: `${savedSentence(saved, backup)} ${sentence}`,
   };
 }
 
-export function panel(
-  backup: BackupStatus,
-  saved: SaveState,
-  problem: string | null,
-  now: number,
-): PanelView {
-  const copy = stateCopy(backup, saved, now);
+export function panel(backup: BackupStatus, saved: SaveStatus, now: number): PanelView {
+  const copy = stateCopy(backup, saved.state, now);
   const view: PanelView = {
     tone: copy.tone,
     icon: copy.icon,
@@ -366,13 +356,13 @@ export function panel(
     actions: copy.actions,
     busy: copy.busy ?? false,
   };
-  if (saved !== "failed") return view;
+  if (saved.state !== "failed") return view;
   return {
     ...view,
     tone: "warn",
     icon: "alert",
     heading: "Latest edits are not saved",
-    text: problem ? `${problem} ${copy.sentence}` : copy.sentence,
+    text: `${saved.problem} ${copy.sentence}`,
   };
 }
 

@@ -1,8 +1,3 @@
-/**
- * The script's font files, which the PDF embeds (`src/core/pdf.ts`): Courier
- * Prime's four faces and its Cyrillic's, the files the editor's
- * `@font-face` rules load, fetched from the page's own origin.
- */
 import type { FontFace, FontFamily, PdfFonts } from "../core/pdf.ts";
 import bold from "./fonts/CourierPrime-Bold.ttf?url";
 import boldItalic from "./fonts/CourierPrime-BoldItalic.ttf?url";

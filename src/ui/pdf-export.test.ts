@@ -2,43 +2,50 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { getDocumentProxy } from "unpdf";
 import { afterEach, expect, it, vi } from "vitest";
-import { everyFormat } from "../core/fixtures/scripts.ts";
+import { el, everyFormat } from "../core/fixtures/scripts.ts";
+import { newTitlePage } from "../core/model.ts";
+import { FailingWorker, inProcessWorker } from "./fixtures/workers.ts";
 import { makePdf } from "./pdf-export.ts";
-
-/** A worker that fails, as one whose module cannot load does. */
-class FailingWorker extends EventTarget {
-  readonly posted: unknown[] = [];
-  terminated = false;
-  postMessage(message: unknown): void {
-    this.posted.push(message);
-  }
-  terminate(): void {
-    this.terminated = true;
-  }
-  fail(): void {
-    this.dispatchEvent(Object.assign(new Event("error"), { message: "failed to load" }));
-  }
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-it("makes the PDF on the interface thread when its worker fails", async () => {
-  // The font files, as the page's own origin serves them.
+const servingFonts = () =>
   vi.stubGlobal(
     "fetch",
     async (url: string) =>
       new Response(readFileSync(new URL(`./fonts/${basename(url)}`, import.meta.url))),
   );
+
+it("makes the PDF in its worker, and ends the worker once it answers", async () => {
+  servingFonts();
+  const worker = await inProcessWorker(() => import("./pdf.worker.ts"));
+  const made = await makePdf(everyFormat, { titlePage: true }, () => worker as unknown as Worker);
+  expect((await getDocumentProxy(new Uint8Array(made))).numPages).toBe(3);
+  expect(worker.posted).toHaveLength(1);
+  expect(worker.terminated).toBe(true);
+});
+
+it("rejects with the reason its worker could not make the PDF, and ends the worker", async () => {
+  servingFonts();
+  const worker = await inProcessWorker(() => import("./pdf.worker.ts"));
+  const script = { titlePage: newTitlePage(), elements: [el("action", "A sign reads Ζωή.")] };
+  await expect(
+    makePdf(script, { titlePage: false }, () => worker as unknown as Worker),
+  ).rejects.toThrow("has no “Ζ” (U+0396)");
+  expect(worker.terminated).toBe(true);
+});
+
+it("makes the PDF on the interface thread when its worker fails", async () => {
+  servingFonts();
   vi.spyOn(console, "error").mockImplementation(() => {});
   const worker = new FailingWorker();
   const made = makePdf(everyFormat, { titlePage: true }, () => worker as unknown as Worker);
-  expect(worker.posted).toEqual([{ script: everyFormat, options: { titlePage: true } }]);
+  expect(worker.posted).toHaveLength(1);
   worker.fail();
   const pdf = await getDocumentProxy(new Uint8Array(await made));
   expect(worker.terminated).toBe(true);
-  // The title page and the script's two pages.
   expect(pdf.numPages).toBe(3);
 });

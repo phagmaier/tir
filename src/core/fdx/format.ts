@@ -8,7 +8,7 @@ import {
   POINTS_PER_INCH,
   straightApostrophes,
 } from "../format.ts";
-import type { ElementType, Style, TitleField } from "../model.ts";
+import type { ElementType, Style } from "../model.ts";
 
 export const TYPE_NAMES: Readonly<Record<ElementType, string>> = {
   sceneHeading: "Scene Heading",
@@ -28,23 +28,6 @@ export const STYLE_NAMES: Readonly<Record<Style, string>> = {
 };
 
 export const ALL_CAPS = "AllCaps";
-
-export const TITLE_FIELDS = [
-  "title",
-  "credit",
-  "authors",
-  "source",
-  "contact",
-  "draftDate",
-] as const satisfies readonly TitleField[];
-
-export const CENTRED_FIELDS = [
-  "title",
-  "credit",
-  "authors",
-  "source",
-] as const satisfies readonly TitleField[];
-export type CentredField = (typeof CENTRED_FIELDS)[number];
 
 const FINAL_DRAFT_FOOTER_MARGIN_PT = 36;
 

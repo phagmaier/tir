@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { PAGE } from "../../src/core/format.ts";
 import { ROW_PX } from "../../src/ui/projection.ts";
-import { SAVE_DELAY_MS } from "../../src/ui/saving.ts";
+import { TYPING_PAUSE_MS } from "../../src/ui/saving.ts";
 import { SPELL_CHECK_DELAY_MS } from "../../src/ui/spelling.ts";
 import { load as loadApp, Page, sendKey, sleep } from "../inspector.ts";
 
@@ -214,7 +214,7 @@ const SCENARIOS: readonly Scenario[] = [
     edit: "Typing as a save starts or runs",
     query: "?fixture=spike",
     setup: `(${caret(1, 2)}, ${countSaves})`,
-    gap: () => SAVE_DELAY_MS + Math.random() * 1200,
+    gap: () => TYPING_PAUSE_MS + Math.random() * 1200,
     note: `__saves + " saves finished during it"`,
   },
   {

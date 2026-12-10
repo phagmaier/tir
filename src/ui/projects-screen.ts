@@ -37,7 +37,7 @@ import {
   type ScriptImport,
   whenEdited,
 } from "./projects.ts";
-import type { Place, SaveState } from "./saving.ts";
+import type { Place, SaveStatus } from "./saving.ts";
 import { type StatusIndicator, statusIndicator } from "./status-indicator.ts";
 
 /** What the screen needs from the window. */
@@ -188,12 +188,11 @@ export class ProjectsScreen {
     return this.dialog.open;
   }
 
-  /** Shows the screen over the writing window, with the saved state as it is. */
-  async show(state: SaveState, problem: string | null): Promise<void> {
+  async show(saved: SaveStatus): Promise<void> {
     if (this.shownNow) return;
     this.shownNow = true;
     this.scroll = { x: scrollX, y: scrollY };
-    this.indicator.saved(state, problem);
+    this.indicator.saved(saved);
     // No rows until the library is listed afresh: the last showing's would
     // open, or go back to, the wrong project.
     this.count.textContent = "";
@@ -234,9 +233,8 @@ export class ProjectsScreen {
     this.root.focus({ preventScroll: true });
   }
 
-  /** The saved state changed while the screen shows. */
-  saved(state: SaveState, problem: string | null): void {
-    this.indicator.saved(state, problem);
+  saved(status: SaveStatus): void {
+    this.indicator.saved(status);
   }
 
   /** Backup's status changed. */

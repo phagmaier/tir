@@ -61,7 +61,7 @@ function desk(projectName = "Salt Line") {
         throw new Error("Expected to save to an existing draft");
       },
     },
-    { state: () => {}, failed: () => {}, placed: () => {} },
+    { state: () => {}, shown: () => {}, failed: () => {}, placed: () => {} },
   );
   saver.show({ project, file: FIRST }, titlePage, doc(original));
   const messages: string[] = [];

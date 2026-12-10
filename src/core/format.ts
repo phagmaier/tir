@@ -1,4 +1,4 @@
-import type { Element, ElementType } from "./model.ts";
+import type { Element, ElementType, TitleField } from "./model.ts";
 
 export const PAGE = {
   widthIn: 8.5,
@@ -13,6 +13,14 @@ export const PAGE = {
 export const TITLE_PAGE = {
   centreTopIn: 3.5,
 } as const;
+
+export const CENTRED_TITLE_FIELDS = [
+  "title",
+  "credit",
+  "authors",
+  "source",
+] as const satisfies readonly TitleField[];
+export type CentredTitleField = (typeof CENTRED_TITLE_FIELDS)[number];
 
 export const FONT_SIZE_PT = 12;
 export const CHARS_PER_INCH = 10;

@@ -3,7 +3,7 @@ import {
   type Script,
   STYLES,
   TITLE_FIELD_NAMES,
-  type TitleField,
+  TITLE_FIELDS,
   type TitlePage,
 } from "../model.ts";
 import { NoteList, quotedOpening } from "../note-list.ts";
@@ -62,10 +62,10 @@ function elementLosses(element: Element, held: Element | undefined): string[] {
 }
 
 function titlePageLosses(page: TitlePage, losses: Losses): void {
-  for (const [field, name] of Object.entries(TITLE_FIELD_NAMES) as [TitleField, string][]) {
+  for (const field of TITLE_FIELDS) {
     if (!page[field].trim() || (field === "draftDate" && !page.showDraftDate)) continue;
     const lines = page[field].replace(/\n$/, "").split("\n");
-    const where = `Title page, ${name}`;
+    const where = `Title page, ${TITLE_FIELD_NAMES[field]}`;
     if (lines.some((line) => !line.trim())) losses.add(TITLE_EMPTY_LINE, where);
     if (lines.some((line) => line.trim() && line !== line.trimStart())) {
       losses.add(TITLE_INDENTATION, where);

@@ -28,7 +28,7 @@ function connectDialog() {
   const opens: { address: string; answer: PromiseWithResolvers<boolean> }[] = [];
   const side: BackupSide = {
     status: () => NOT_CONNECTED,
-    saved: () => ({ state: "saved", problem: null }),
+    saved: () => ({ state: "saved" }),
     place: async () => "~/Screenplays",
     backUpNow: async () => null,
     resume: async () => null,

@@ -1,8 +1,6 @@
 import { FONT_SIZE_PT, LINES_PER_INCH, PAGE, TITLE_PAGE } from "../core/format.ts";
 import { expandTitleTabs } from "../core/layout.ts";
-import { newTitlePage, type TitlePage } from "../core/model.ts";
-
-const TEXT_FIELDS = ["title", "credit", "authors", "source", "contact", "draftDate"] as const;
+import { newTitlePage, TITLE_FIELDS, type TitlePage } from "../core/model.ts";
 
 function required<T extends Element>(root: ParentNode, selector: string): T {
   const node = root.querySelector<T>(selector);
@@ -10,7 +8,6 @@ function required<T extends Element>(root: ParentNode, selector: string): T {
   return node;
 }
 
-/** The title page sits over the mounted script, leaving its selection and history alone. */
 export class TitlePageView {
   private readonly root: HTMLElement;
   private readonly pages: HTMLElement;
@@ -45,7 +42,7 @@ export class TitlePageView {
       `--margin-right: ${PAGE.rightMarginIn}in`,
       `--margin-bottom: ${PAGE.bottomMarginIn}in`,
     ].join("; ");
-    const print = TEXT_FIELDS.map(
+    const print = TITLE_FIELDS.map(
       (key) => [key, required<HTMLElement>(preview, `[data-print="${key}"]`)] as const,
     );
     const draw = () => {
@@ -62,7 +59,7 @@ export class TitlePageView {
       }
     };
 
-    const fields = TEXT_FIELDS.map(
+    const fields = TITLE_FIELDS.map(
       (key) => [key, required<HTMLTextAreaElement>(this.form, `[name="${key}"]`)] as const,
     );
     this.render = () => {
@@ -90,18 +87,17 @@ export class TitlePageView {
       if (root.hidden) this.open();
       else back();
     });
-    // A bar's Escape returns to the title page through Desk. Only Escape
-    // from the title page itself (or blank window space) closes it.
+    const fromTitlePageOrBlankSpace = (target: EventTarget | null) =>
+      target === document.body || (target instanceof Node && root.contains(target));
     document.addEventListener(
       "keydown",
       (event) => {
-        const { target } = event;
         if (
           root.hidden ||
           this.form.closest("[inert]") ||
           event.isComposing ||
           event.key !== "Escape" ||
-          (target !== document.body && (!(target instanceof Node) || !root.contains(target)))
+          !fromTitlePageOrBlankSpace(event.target)
         ) {
           return;
         }

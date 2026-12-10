@@ -9,7 +9,7 @@ The webview owns editor state and spelling decisions; Rust owns trusted paths, s
 | Path | Start here for |
 | --- | --- |
 | `src/core/` | `model.ts`, `format.ts`, `layout.ts`, `paginate.ts`, `script-map.ts`; versioned readers, interchange codecs, PDF and checks |
-| `src/ui/` | `main.ts` composition; `editor.ts`, `projection.ts`, `sheets.ts` for script rendering; `saving.ts`, `opening.ts`, `library.ts` for persistence; `ipc.ts`, the one typed table of Rust commands and events |
+| `src/ui/` | `main.ts` composition; `editor.ts`, `projection.ts`, `sheets.ts` for script rendering; `saving.ts`, `handover.ts`, `opening.ts`, `library.ts` for persistence; `ipc.ts`, the one typed table of Rust commands and events |
 | `src-tauri/src/` | `lib.rs` launch and commands; `error.rs`, `paths.rs`, `library/`, `files.rs`, `settings.rs`, `instance.rs`, `dialogs/`, `accessibility.rs`; `backup/`, `sync/`, `backup_open/`, `git/`, `github.rs` and `closing.rs` |
 | `tools/` | Parity diagnostics and native editor checks; task entry points in `mise.toml` |
 | `flake.nix`, `mise.toml` | Release, development shell and pinned tools |
@@ -48,7 +48,7 @@ Screenplays/
 
 ## The draft file
 
-`src/core/draft-file.ts` serializes the logical model. Format ranges are UTF-16 offsets into stored text, not displayed cells. The draft name belongs to `project.json`.
+`src/core/draft-file.ts` serializes the logical model. Format ranges are end-exclusive UTF-16 offsets into stored text, not displayed cells. A line break inside an element or a title page field is `\n`. The draft name belongs to `project.json`.
 
 ## Writing files
 
@@ -63,7 +63,7 @@ The webview never supplies arbitrary paths. Rust validates library names and kee
 
 ## Saving and opening
 
-- Serialize saves and keep them bounded under continuous typing. Settle the current snapshot before switching or closing. Publish `.tir` before its Fountain copy; opening repairs the derived copy without rewriting the draft. Use a worker for serialization where available.
+- The editor is made with the saver's plugin before there is a script, so `Saver.show` or `showOpened` runs before any change reaches the saver. Serialize saves and keep them bounded under continuous typing. Settle the current snapshot before switching or closing. Publish `.tir` before its Fountain copy; opening repairs the derived copy without rewriting the draft. A save's texts and a PDF are made in a worker through `worker-calls.ts`, which makes them on the interface thread when no worker runs.
 - A stale-file refusal is a conflict, not a retry. A library command that may have changed files tells backup through `library::commands::Writes`, even when it fails part way. A save or copy repair refused because the draft changed wrote nothing, so it does not tell backup of a change; otherwise each retry would put the backup off again.
 - **Closing:** Once the page can save, Rust holds each request to close the window and sends it to the page again as `tir://close`, for a page that missed one while loading; a request 5 s or more after the first held one closes the window, so a hung or gone page cannot keep it open, though the page's own message box may outlast that wait. Close settles draft and settings work, in-flight library commands, then backup before releasing locks, so the next Tir cannot race this one's last push.
 
@@ -93,7 +93,7 @@ The webview never supplies arbitrary paths. Rust validates library names and kee
 - The divergence carries each changed path's blobs, the project file of every folder with a change and the dictionary when both sides changed it, and the entries of those drafts folders and of the library on either side or on disk, which copies and moved projects are named apart from.
 - New paths are checked against the ignore rules the plan leaves, nested ignore files and `.git/info/exclude` included, without writing to the work tree: a planned `.gitignore` is checked in a probe folder under `.git`.
 - The staged tree must differ from ours in exactly the planned paths and bytes, and its commit is journaled before it is published; a journal whose commit is published is cleared when next read, so removing it after publishing may fail harmlessly.
-- Keep obstructed journals; never record a half-applied combination as local work. The saver waits for reconciliation, including case-only moves.
+- Keep obstructed journals; never record a half-applied combination as local work. Saves wait (`Saver.holdSaves`) while combining reads and then writes the library, case-only moves included, since a save between would be refused or written over; the next save takes what was typed meanwhile to wherever the draft then is.
 
 ### Opening a backup
 
@@ -123,4 +123,4 @@ Keep bounded, resolver-free XML parsing and DOCTYPE refusal. Do not truncate inp
 
 `projection.ts` applies engine breaks; `sheets.ts` draws generated cues and page numbers outside the editable root. Measure native selection endpoints after positioning paragraphs; model offsets can have two visual positions at breaks. `status-bar.ts`'s `scriptFloor` bounds popups and match scrolling. Use `clientHeight` and `clientWidth` for viewport edges, excluding scrollbar gutters.
 
-Keep the editor mounted over Projects and title-page transitions. Use shared command records for bindings, pressed states, tooltips and shortcut help; plugin order gives suggestions first use of keys. Avoid whole-draft work per keystroke: the scene list and the status indicator redraw after the keystroke's frame (`dom.ts` `afterNextPaint`), and the indicator's three saved labels share one place, so a change of saved state moves nothing in the bar. Check [editor findings](findings.md#editor) before changing the document scroller, block flow or top-left transform.
+Keep the editor mounted over Projects and title-page transitions. Use shared command records for bindings, pressed states, tooltips and shortcut help; plugin order gives suggestions first use of keys. Avoid whole-draft work per keystroke: the scene list and the status indicator redraw after the keystroke's frame (`dom.ts` `afterNextPaint`), though a newly shown script's saved state draws before its first frame (`savedAtOnce`), and the indicator's three saved labels share one place, so a change of saved state moves nothing in the bar. Check [editor findings](findings.md#editor) before changing the document scroller, block flow or top-left transform.

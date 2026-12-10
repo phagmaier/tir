@@ -1,5 +1,10 @@
 import { SaxesParser } from "saxes";
-import { ELEMENT_FORMATS, straightApostrophes } from "../format.ts";
+import {
+  CENTRED_TITLE_FIELDS,
+  type CentredTitleField,
+  ELEMENT_FORMATS,
+  straightApostrophes,
+} from "../format.ts";
 import { type LeftOut, OmissionBudget, type ScriptRead } from "../import-report.ts";
 import {
   ELEMENT_TYPES,
@@ -8,13 +13,12 @@ import {
   type Span,
   STYLES,
   type Style,
+  TITLE_FIELDS,
   type TitleField,
   type TitlePage,
 } from "../model.ts";
 import {
   ALL_CAPS,
-  CENTRED_FIELDS,
-  type CentredField,
   DIALOGUE_BREAKS,
   FONT,
   MARGINS,
@@ -23,7 +27,6 @@ import {
   paragraphSpec,
   SCENE_BREAKS,
   STYLE_NAMES,
-  TITLE_FIELDS,
   TYPE_NAMES,
 } from "./format.ts";
 
@@ -370,7 +373,7 @@ interface TitleRow {
 }
 
 type CentredRow =
-  | { readonly label: CentredField }
+  | { readonly label: CentredTitleField }
   | { readonly text: string; readonly capitals: boolean };
 
 interface BottomColumns {
@@ -436,7 +439,7 @@ function placeCentredRows(
   rows: readonly CentredRow[],
   firstGroupEnd: number,
   reader: Reader,
-): Record<CentredField, string[]> {
+): Record<CentredTitleField, string[]> {
   const creditAt = rows.findIndex((row, i) =>
     "label" in row ? row.label === "credit" : i > 0 && CREDIT_LINE.test(row.text),
   );
@@ -451,12 +454,17 @@ function placeCentredRows(
     (row, i) =>
       i >= titleEnd && ("label" in row ? row.label === "source" : SOURCE_LINE.test(row.text)),
   );
-  const fieldAt = (i: number): CentredField => {
+  const fieldAt = (i: number): CentredTitleField => {
     if (i < titleEnd) return "title";
     if (i === creditAt) return "credit";
     return sourceAt >= 0 && i >= sourceAt ? "source" : "authors";
   };
-  const placed: Record<CentredField, string[]> = { title: [], credit: [], authors: [], source: [] };
+  const placed: Record<CentredTitleField, string[]> = {
+    title: [],
+    credit: [],
+    authors: [],
+    source: [],
+  };
   rows.forEach((row, i) => {
     if ("label" in row) return;
     const field = fieldAt(i);
@@ -479,7 +487,7 @@ function readTitlePage(page: Node | undefined, reader: Reader): TitlePage {
     addLabelledLines(labelled, row);
     const { Alignment } = paragraph.attrs;
     const text = row.unlabelled.trim();
-    const label = CENTRED_FIELDS.find((field) => row.labelled[field] !== undefined);
+    const label = CENTRED_TITLE_FIELDS.find((field) => row.labelled[field] !== undefined);
     if ((text || label) && (Alignment === "Center" || Alignment === undefined)) {
       centred.push(label ? { label } : { text, capitals: row.unlabelledCapitals });
       if (!passedFirstGroup) firstGroupEnd++;

@@ -19,13 +19,12 @@ import {
 } from "./backup.ts";
 import { button, el, icon } from "./dom.ts";
 import { errorMessage } from "./messages.ts";
-import type { SaveState } from "./saving.ts";
+import type { SaveStatus } from "./saving.ts";
 
 export interface BackupSide {
   /** Backup's status as last heard. */
   status(): BackupStatus;
-  /** The saved state as last heard, with why a save failed. */
-  saved(): { readonly state: SaveState; readonly problem: string | null };
+  saved(): SaveStatus;
   /** Where the library is, as the writer would type it. */
   place(): Promise<string>;
   backUpNow(): Promise<BackupStatus | null>;
@@ -217,8 +216,7 @@ export class BackupPanel {
 
   private render(): void {
     const status = this.side.status();
-    const saved = this.side.saved();
-    const view = panel(status, saved.state, saved.problem, Date.now());
+    const view = panel(status, this.side.saved(), Date.now());
     const head = el("div", "bp-h");
     const mark = el("span", `bp-ic${view.tone ? ` ${view.tone}` : ""}`);
     mark.innerHTML = icon(view.icon, view.icon === "spin" ? 17 : 18);

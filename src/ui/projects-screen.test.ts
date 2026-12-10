@@ -55,7 +55,7 @@ describe("a project's menu", () => {
 
   async function openMenu(): Promise<{ more: HTMLButtonElement; menu: HTMLElement }> {
     screen = new ProjectsScreen(side);
-    await screen.show("saved", null);
+    await screen.show({ state: "saved" });
     const more = document.querySelector<HTMLButtonElement>(".prow .more") as HTMLButtonElement;
     more.click();
     return { more, menu: document.querySelector('[role="menu"]') as HTMLElement };
@@ -94,7 +94,7 @@ describe("a project's menu", () => {
 
   it("leaves Shift+Tab alone while no menu is open", async () => {
     screen = new ProjectsScreen(side);
-    await screen.show("saved", null);
+    await screen.show({ state: "saved" });
     document.querySelector<HTMLButtonElement>(".prow .more")?.focus();
     expect(press(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT).defaultPrevented).toBe(false);
   });

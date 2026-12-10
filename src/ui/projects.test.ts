@@ -17,7 +17,7 @@ import {
   rows,
   whenEdited,
 } from "./projects.ts";
-import { type Place, SAVE_DELAY_MS, Saver } from "./saving.ts";
+import { type Place, Saver, TYPING_PAUSE_MS } from "./saving.ts";
 
 const project = (
   folder: string,
@@ -230,7 +230,7 @@ describe("the screen's actions", () => {
           throw new Error("The script on screen is in the library.");
         },
       },
-      { state: () => {}, failed: () => {}, placed: () => {} },
+      { state: () => {}, shown: () => {}, failed: () => {}, placed: () => {} },
     );
     let state = scriptState(harbour.elements);
     saver.show({ project: salt, file: "First Draft.tir" }, harbour.titlePage, state.doc);
@@ -436,7 +436,7 @@ describe("the screen's actions", () => {
     it("renames the project on screen only once its save under way has finished", async () => {
       const { did, projects, salt, holdNextSave } = screen();
       const release = holdNextSave();
-      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+      await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
       const renaming = projects.rename(salt, "Salt Line Redux");
       await vi.advanceTimersByTimeAsync(0);
       expect(did).toEqual([]);
@@ -467,7 +467,7 @@ describe("the screen's actions", () => {
       const { did, closed, projects, holdNextSave, salt } = screen();
       const release = holdNextSave();
       // The save a moment after typing starts, and is held.
-      await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS);
+      await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
       const deleting = projects.remove(salt, "Salt Line");
       await vi.advanceTimersByTimeAsync(0);
       expect(did).toEqual([]);
