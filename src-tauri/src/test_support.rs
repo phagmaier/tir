@@ -305,20 +305,49 @@ pub(crate) fn wrapped(dir: &TempDir, script: &str) -> Git {
     sandboxed(dir).with_program(program)
 }
 
+pub(crate) fn failing_once(dir: &TempDir, armed: &Path, argument: &str) -> Git {
+    failing_when(
+        dir,
+        argument,
+        &format!("rm '{}' 2>/dev/null", armed.display()),
+    )
+}
+
+pub(crate) fn failing_while(dir: &TempDir, armed: &Path, argument: &str) -> Git {
+    failing_when(dir, argument, &format!("[ -e '{}' ]", armed.display()))
+}
+
+pub(crate) fn failing_at(dir: &TempDir, armed: &Path, argument: &str, read: usize) -> Git {
+    let armed = armed.display();
+    failing_when(
+        dir,
+        argument,
+        &format!(
+            "[ -e '{armed}' ] && echo >> '{armed}' && [ \"$(wc -l < '{armed}')\" -eq {read} ] \
+             && rm '{armed}'"
+        ),
+    )
+}
+
+fn failing_when(dir: &TempDir, argument: &str, condition: &str) -> Git {
+    wrapped(
+        dir,
+        &format!(
+            "for arg; do\n\
+             \tcase \"$arg\" in {argument})\n\
+             \t\tif {condition}; then echo 'fatal: could not read' >&2; exit 128; fi;;\n\
+             \tesac\n\
+             done"
+        ),
+    )
+}
+
 pub(crate) fn setup(dir: &TempDir, git: Git) -> Setup {
     Setup {
         git,
         library: Handle::new(Some(dir.0.join(LIBRARY)), None),
         timing: TIMING,
     }
-}
-
-pub(crate) fn committed(git: &Git, root: &Path) -> Vec<String> {
-    let tracked = git.tracked_paths(root, "HEAD").unwrap();
-    tracked
-        .iter()
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect()
 }
 
 pub(crate) fn draft_fixture(words: &str, version: u64) -> String {
@@ -409,6 +438,19 @@ pub(crate) fn recorded_in(dir: &TempDir, parent: &Path) -> (Git, PathBuf) {
     git.init(&root).unwrap();
     git.commit(&root).unwrap();
     (git, root)
+}
+
+pub(crate) const JANUARY: f64 = 1_577_836_800_000.0;
+
+pub(crate) const JANUARY_DATE: &str = "2020-01-01T00:00:00Z";
+
+pub(crate) const FEBRUARY: f64 = 1_580_515_200_000.0;
+
+pub(crate) const FEBRUARY_DATE: &str = "2020-02-01T00:00:00Z";
+
+pub(crate) fn commit_dated(dir: &TempDir, root: &Path, date: &str) {
+    elsewhere(dir, root, &["add", "--all"]);
+    elsewhere(dir, root, &["commit", "-qm", "Drafts", "--date", date]);
 }
 
 pub(crate) fn elsewhere(dir: &TempDir, cwd: &Path, args: &[&str]) -> String {

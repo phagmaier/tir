@@ -493,10 +493,11 @@ fn entry_names(listed: &[u8]) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::git::BRANCH;
-    use crate::git::fixtures::{JANUARY, JANUARY_DATE, connected_to_bare, within_a_minute_of_now};
+    use crate::git::fixtures::{connected_to_bare, within_a_minute_of_now};
     use crate::git::transfer::{NETWORK, Pushed};
     use crate::test_support::{
-        TempDir, edit, elsewhere, elsewhere_with, library_in, recorded, sandboxed,
+        JANUARY, JANUARY_DATE, TempDir, edit, elsewhere, elsewhere_with, library_in, recorded,
+        sandboxed,
     };
     use std::fs;
 

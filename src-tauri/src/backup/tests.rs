@@ -6,10 +6,10 @@ use crate::git::transfer::Pushed;
 use crate::git::{BRANCH, REMOTE};
 use crate::sync::moves::Move;
 use crate::test_support::{
-    TempDir, after_each_write, anonymous, committed, draft_fixture, edit, elsewhere,
-    entries_starting_with, github_with, laptop, library_in, manifest_by_id, manifest_by_path,
-    missing, names_in, project_fixture, push_files, recorded, recorded_in, sandboxed, setup,
-    snapshot_where, stopping_after_write, wrapped,
+    TempDir, after_each_write, anonymous, draft_fixture, edit, elsewhere, entries_starting_with,
+    failing_at, failing_once, failing_while, github_with, laptop, library_in, manifest_by_id,
+    manifest_by_path, missing, names_in, project_fixture, push_files, recorded, recorded_in,
+    sandboxed, setup, snapshot_where, stopping_after_write, wrapped,
 };
 use std::ffi::OsStr;
 use std::fs;
@@ -169,13 +169,11 @@ fn refuses_a_repository_holding_work_the_library_lacks() {
 }
 
 fn add_a_readme(dir: &TempDir, bare: &Path) {
-    let web = dir.0.join("web");
-    elsewhere(dir, &dir.0, &["clone", "-q", bare.to_str().unwrap(), "web"]);
-    fs::write(web.join("README.md"), "# screenplays\n").unwrap();
-    elsewhere(dir, &web, &["add", "README.md"]);
-    elsewhere(dir, &web, &["commit", "-q", "-m", "Initial commit"]);
-    elsewhere(dir, &web, &["push", "-q", REMOTE, BRANCH]);
-    fs::remove_dir_all(web).unwrap();
+    push_files(
+        dir,
+        &laptop(dir, bare),
+        &[("README.md", Some("# screenplays\n"))],
+    );
 }
 
 #[test]
@@ -558,28 +556,14 @@ fn opening_backup_rejects_public_unreadable_and_failed_downloads() {
     .unwrap();
     assert!(attempt().is_err());
     fs::write(config, original).unwrap();
-    let other = dir.0.join("other");
-    elsewhere(
-        &dir,
-        &dir.0,
-        &["clone", "-q", bare.to_str().unwrap(), "other"],
-    );
-    fs::write(
-        other.join("Salt Line/drafts/First Draft.tir"),
-        "not a draft",
-    )
-    .unwrap();
-    elsewhere(&dir, &other, &["commit", "-qam", "Damaged draft"]);
-    elsewhere(&dir, &other, &["push", "-q", REMOTE, BRANCH]);
+    let other = laptop(&dir, &bare);
+    push_files(&dir, &other, &[(FIRST, Some("not a draft"))]);
     assert!(attempt().unwrap_err().contains("damaged"));
-    fs::write(
-        other.join("Salt Line/drafts/First Draft.tir"),
-        draft_fixture("INT.", 1),
-    )
-    .unwrap();
-    fs::remove_file(other.join("Salt Line/project.json")).unwrap();
-    elsewhere(&dir, &other, &["commit", "-qam", "Missing project record"]);
-    elsewhere(&dir, &other, &["push", "-q", REMOTE, BRANCH]);
+    push_files(
+        &dir,
+        &other,
+        &[(FIRST, Some(&draft_fixture("INT.", 1))), (SALT_JSON, None)],
+    );
     assert!(
         attempt()
             .unwrap_err()
@@ -999,7 +983,7 @@ fn makes_the_library_a_repository() {
     assert!(!root.join(".git").exists());
     backup.finish(|| {});
     assert_eq!(git.subjects(&root), ["Back up Salt Line"]);
-    assert!(committed(&git, &root).contains(&".gitignore".to_string()));
+    assert!(git.committed(&root).contains(&".gitignore".to_string()));
 }
 
 #[test]
@@ -1243,7 +1227,7 @@ fn gives_a_repository_without_one_tirs_gitignore() {
     let (_, backup, _) = start(&dir, git.clone(), TIMING);
     backup.finish(|| {});
     assert_eq!(
-        committed(&git, &root),
+        git.committed(&root),
         [
             ".gitignore",
             "Salt Line/drafts/First Draft.fountain",
@@ -1370,8 +1354,7 @@ fn is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names() {
              GitHub. Make sure the library's .gitignore does not leave it out."
         )
     );
-    thread::sleep(Duration::from_millis(300));
-    assert_eq!(backup.status().state, State::Failing);
+    assert_eq!(backup.now().unwrap().state, State::Failing);
     fs::write(root.join(".gitignore"), IGNORE).unwrap();
     let status = backup.now().unwrap();
     assert_eq!(status.state, State::BackedUp);
@@ -1495,7 +1478,7 @@ fn says_both_have_commits_and_merges_nothing_by_itself() {
     edit(&root, &draft_fixture("Second desktop edit", 1));
     backup.changed();
     wait_until("the commit", || git.subjects(&root).len() == 3);
-    thread::sleep(Duration::from_millis(400));
+    backup.now();
     assert_eq!(on_github(&dir, &bare), 2);
     assert_eq!(backup.status().state, State::Diverged);
     assert!(!root.join("dictionary.txt").exists());
@@ -2112,43 +2095,6 @@ fn waits_at_launch_for_the_first_check_but_not_for_a_slow_github() {
     wait_until("the slow check", || backup.status().state == State::Behind);
     assert_eq!(backup.status().reason, None);
     backup.finish(|| {});
-}
-
-fn failing_once(dir: &TempDir, armed: &Path, argument: &str) -> Git {
-    failing_when(
-        dir,
-        argument,
-        &format!("rm '{}' 2>/dev/null", armed.display()),
-    )
-}
-
-fn failing_while(dir: &TempDir, armed: &Path, argument: &str) -> Git {
-    failing_when(dir, argument, &format!("[ -e '{}' ]", armed.display()))
-}
-
-fn failing_at(dir: &TempDir, armed: &Path, argument: &str, read: usize) -> Git {
-    let armed = armed.display();
-    failing_when(
-        dir,
-        argument,
-        &format!(
-            "[ -e '{armed}' ] && echo >> '{armed}' && [ \"$(wc -l < '{armed}')\" -eq {read} ] \
-             && rm '{armed}'"
-        ),
-    )
-}
-
-fn failing_when(dir: &TempDir, argument: &str, condition: &str) -> Git {
-    wrapped(
-        dir,
-        &format!(
-            "for arg; do\n\
-             \tcase \"$arg\" in {argument})\n\
-             \t\tif {condition}; then echo 'fatal: could not read' >&2; exit 128; fi;;\n\
-             \tesac\n\
-             done"
-        ),
-    )
 }
 
 #[test]

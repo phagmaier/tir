@@ -196,11 +196,22 @@ pub(crate) fn foreign_entry(root: &Path) -> io::Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::BRANCH;
     use crate::library::draft::write_draft;
     use crate::library::fixtures::*;
     use crate::library::project::{create_project, rename_project};
-    use crate::test_support::milliseconds_now;
+    use crate::test_support::{
+        FEBRUARY, FEBRUARY_DATE, JANUARY, JANUARY_DATE, TempDir, commit_dated, elsewhere, github,
+        laptop, milliseconds_now, sandboxed,
+    };
     use std::os::unix::fs::symlink;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    const MARCH: f64 = 1_583_020_800_000.0;
+    const MARCH_DATE: &str = "2020-03-01T00:00:00Z";
+    const FIRST_PATH: &str = "Salt Line/drafts/First Draft.tir";
+    const OTHER_PATH: &str = "Salt Line/drafts/Révision 2.tir";
 
     #[test]
     fn lists_when_each_draft_was_last_written() {
@@ -237,60 +248,44 @@ mod tests {
         );
     }
 
-    #[test]
-    fn clone_and_pull_show_each_drafts_own_date_without_hiding_local_edits() {
-        use crate::test_support::{elsewhere, github, sandboxed};
-        use std::time::Duration;
-
-        const FIRST_PATH: &str = "Salt Line/drafts/First Draft.tir";
-        const OTHER_PATH: &str = "Salt Line/drafts/Révision 2.tir";
-        let trial = Trial::new();
+    fn pushed_on_github(trial: &Trial) -> (Git, PathBuf) {
         let git = sandboxed(&trial.dir);
         let bare = github(&trial.dir);
         git.init(&trial.root).unwrap();
         fs::write(trial.root.join(OTHER_PATH), FIRST).unwrap();
-        elsewhere(&trial.dir, &trial.root, &["add", "--all"]);
-        elsewhere(
-            &trial.dir,
-            &trial.root,
-            &[
-                "commit",
-                "-qm",
-                "First drafts",
-                "--date=2020-01-01T00:00:00Z",
-            ],
-        );
-        let remote = bare.to_str().unwrap();
-        elsewhere(&trial.dir, &trial.root, &["push", "-q", remote, "main"]);
-        elsewhere(&trial.dir, &trial.dir.0, &["clone", "-q", remote, "other"]);
-        let other = trial.dir.0.join("other");
+        commit_dated(&trial.dir, &trial.root, JANUARY_DATE);
+        push(&trial.dir, &trial.root, &bare);
+        (git, bare)
+    }
+
+    fn push(dir: &TempDir, root: &Path, bare: &Path) {
+        elsewhere(dir, root, &["push", "-q", bare.to_str().unwrap(), BRANCH]);
+    }
+
+    fn dates(library: &Library, git: &Git, root: &Path) -> BTreeMap<String, f64> {
+        let mut listing = list(root).unwrap();
+        library.date(root, git, &mut listing);
+        listing.projects.remove(0).edited
+    }
+
+    #[test]
+    fn clone_and_pull_show_each_drafts_own_date_without_hiding_local_edits() {
+        let trial = Trial::new();
+        let (git, bare) = pushed_on_github(&trial);
+        let other = laptop(&trial.dir, &bare);
         let library = Library::new(Some(other.clone()), None);
-        let dates = || {
-            let mut listing = list(&other).unwrap();
-            library.date(&other, &git, &mut listing);
-            listing.projects.remove(0).edited
-        };
-        assert_eq!(dates()["First Draft.tir"], 1_577_836_800_000.0);
-        assert_eq!(dates()["Révision 2.tir"], 1_577_836_800_000.0);
+        let dated = || dates(&library, &git, &other);
+        assert_eq!(dated()["First Draft.tir"], JANUARY);
+        assert_eq!(dated()["Révision 2.tir"], JANUARY);
 
         fs::write(trial.root.join(FIRST_PATH), REWRITE).unwrap();
         fs::remove_file(trial.root.join(OTHER_PATH)).unwrap();
-        elsewhere(&trial.dir, &trial.root, &["add", "--all"]);
-        elsewhere(
-            &trial.dir,
-            &trial.root,
-            &["commit", "-qm", "Rewrite", "--date=2020-02-01T00:00:00Z"],
-        );
+        commit_dated(&trial.dir, &trial.root, FEBRUARY_DATE);
         fs::write(trial.root.join(DICTIONARY), "Harbour\n").unwrap();
-        elsewhere(&trial.dir, &trial.root, &["add", "--all"]);
-        elsewhere(
-            &trial.dir,
-            &trial.root,
-            &["commit", "-qm", "Dictionary", "--date=2020-03-01T00:00:00Z"],
-        );
-        elsewhere(&trial.dir, &trial.root, &["push", "-q", remote, "main"]);
-        elsewhere(&trial.dir, &other, &["pull", "-q", "--ff-only"]);
-        assert_eq!(dates()["First Draft.tir"], 1_580_515_200_000.0);
+        commit_dated(&trial.dir, &trial.root, MARCH_DATE);
+        push(&trial.dir, &trial.root, &bare);
+        laptop(&trial.dir, &bare);
+        assert_eq!(dated()["First Draft.tir"], FEBRUARY);
 
         for (path, text) in [(FIRST_PATH, FIRST), (OTHER_PATH, REWRITE)] {
             fs::write(other.join(path), text).unwrap();
@@ -300,7 +295,7 @@ mod tests {
                 .unwrap();
         }
         let check_local_dates = || {
-            let edited = dates();
+            let edited = dated();
             assert_eq!(edited["First Draft.tir"], 1_700_000_000_000.0);
             assert_eq!(edited["Révision 2.tir"], 1_700_000_000_000.0);
         };
@@ -311,44 +306,23 @@ mod tests {
 
     #[test]
     fn a_merge_pull_shows_each_pulled_drafts_own_date() {
-        use crate::test_support::{elsewhere, github, sandboxed};
-
-        const FIRST_PATH: &str = "Salt Line/drafts/First Draft.tir";
-        const OTHER_PATH: &str = "Salt Line/drafts/Révision 2.tir";
         let trial = Trial::new();
-        let git = sandboxed(&trial.dir);
-        let bare = github(&trial.dir);
-        git.init(&trial.root).unwrap();
-        fs::write(trial.root.join(OTHER_PATH), FIRST).unwrap();
-        let commit = |root: &Path, subject: &str, date: &str| {
-            elsewhere(&trial.dir, root, &["add", "--all"]);
-            elsewhere(
-                &trial.dir,
-                root,
-                &["commit", "-qm", subject, "--date", date],
-            );
-        };
-        commit(&trial.root, "First drafts", "2020-01-01T00:00:00Z");
-        let remote = bare.to_str().unwrap();
-        elsewhere(&trial.dir, &trial.root, &["push", "-q", remote, "main"]);
-        elsewhere(&trial.dir, &trial.dir.0, &["clone", "-q", remote, "other"]);
-        let other = trial.dir.0.join("other");
+        let (git, bare) = pushed_on_github(&trial);
+        let other = laptop(&trial.dir, &bare);
         fs::write(trial.root.join(OTHER_PATH), REWRITE).unwrap();
-        commit(&trial.root, "Rewrite", "2020-02-01T00:00:00Z");
-        elsewhere(&trial.dir, &trial.root, &["push", "-q", remote, "main"]);
+        commit_dated(&trial.dir, &trial.root, FEBRUARY_DATE);
+        push(&trial.dir, &trial.root, &bare);
         fs::write(other.join(FIRST_PATH), REWRITE).unwrap();
-        commit(&other, "Rewrite here", "2020-03-01T00:00:00Z");
+        commit_dated(&trial.dir, &other, MARCH_DATE);
         elsewhere(
             &trial.dir,
             &other,
             &["pull", "-q", "--no-rebase", "--no-edit"],
         );
         let library = Library::new(Some(other.clone()), None);
-        let mut listing = list(&other).unwrap();
-        library.date(&other, &git, &mut listing);
-        let edited = listing.projects.remove(0).edited;
-        assert_eq!(edited["Révision 2.tir"], 1_580_515_200_000.0);
-        assert_eq!(edited["First Draft.tir"], 1_583_020_800_000.0);
+        let edited = dates(&library, &git, &other);
+        assert_eq!(edited["Révision 2.tir"], FEBRUARY);
+        assert_eq!(edited["First Draft.tir"], MARCH);
     }
 
     #[test]

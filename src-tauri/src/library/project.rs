@@ -556,7 +556,7 @@ mod tests {
         );
         git.commit(&trial.root).unwrap().unwrap();
         assert_eq!(
-            crate::test_support::committed(&git, &trial.root),
+            git.committed(&trial.root),
             [
                 ".gitignore",
                 "salt line/drafts/First Draft.fountain",
@@ -599,7 +599,7 @@ mod tests {
         let listing = list(&trial.root).unwrap();
         git.commit(&trial.root).unwrap().unwrap();
         assert_eq!(
-            crate::test_support::committed(&git, &trial.root),
+            git.committed(&trial.root),
             [
                 ".gitignore",
                 "salt line/drafts/first draft.fountain",

@@ -147,7 +147,7 @@ mod tests {
     use super::*;
     use crate::git::{BRANCH, Repository};
     use crate::library::apply::Write;
-    use crate::test_support::{TempDir, committed, library_in, sandboxed};
+    use crate::test_support::{TempDir, library_in, sandboxed};
 
     #[test]
     fn makes_a_repository_that_records_only_tirs_files() {
@@ -170,7 +170,7 @@ mod tests {
             Some("Back up Salt Line and the dictionary")
         );
         assert_eq!(
-            committed(&git, &root),
+            git.committed(&root),
             [
                 ".gitignore",
                 "Salt Line/drafts/First Draft.fountain",
@@ -200,7 +200,7 @@ mod tests {
             Some("Back up Salt Line")
         );
         assert_eq!(
-            committed(&git, &root),
+            git.committed(&root),
             [
                 ".gitignore",
                 "Salt Line/drafts/First Draft.fountain",

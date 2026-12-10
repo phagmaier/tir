@@ -148,21 +148,14 @@ fn draft_commit_dates(log: &[u8]) -> Option<HashMap<String, Option<f64>>> {
 mod tests {
     use super::*;
     use crate::git::BRANCH;
-    use crate::git::fixtures::{JANUARY, JANUARY_DATE};
-    use crate::test_support::{TempDir, edit, elsewhere, library_in, sandboxed, wrapped};
+    use crate::test_support::{
+        FEBRUARY, FEBRUARY_DATE, JANUARY, JANUARY_DATE, TempDir, commit_dated, edit, elsewhere,
+        failing_while, library_in, sandboxed,
+    };
     use std::fs;
     use std::path::PathBuf;
 
     const LATER_THAN_ANY_COMMIT: f64 = 2e12;
-
-    const FEBRUARY: f64 = 1_580_515_200_000.0;
-
-    const FEBRUARY_DATE: &str = "2020-02-01T00:00:00Z";
-
-    fn commit_dated(dir: &TempDir, root: &Path, date: &str) {
-        elsewhere(dir, root, &["add", "--all"]);
-        elsewhere(dir, root, &["commit", "-qm", "Drafts", "--date", date]);
-    }
 
     fn dated_library(dir: &TempDir, date: &str) -> (Git, PathBuf) {
         let git = sandboxed(dir);
@@ -170,16 +163,6 @@ mod tests {
         git.init(&root).unwrap();
         commit_dated(dir, &root, date);
         (git, root)
-    }
-
-    fn failing_log(dir: &TempDir, failing: &Path) -> Git {
-        wrapped(
-            dir,
-            &format!(
-                "if [ -e '{}' ]; then case \" $* \" in *' log '*) exit 1;; esac; fi",
-                failing.display()
-            ),
-        )
     }
 
     fn listed(git: &Git, root: &Path, dates: &mut DraftDates, files: &[&str]) -> Vec<f64> {
@@ -321,7 +304,7 @@ mod tests {
         let dir = TempDir::new();
         let (_, root) = dated_library(&dir, JANUARY_DATE);
         let failing = dir.0.join("failing");
-        let git = failing_log(&dir, &failing);
+        let git = failing_while(&dir, &failing, "log");
         fs::write(&failing, "").unwrap();
         let mut dates = DraftDates::default();
         assert_eq!(
@@ -342,7 +325,7 @@ mod tests {
         let dir = TempDir::new();
         let (_, root) = dated_library(&dir, JANUARY_DATE);
         let failing = dir.0.join("failing");
-        let git = failing_log(&dir, &failing);
+        let git = failing_while(&dir, &failing, "log");
         let mut dates = DraftDates::default();
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
