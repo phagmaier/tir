@@ -77,7 +77,7 @@ function desk(projectName = "Salt Line") {
       return text;
     },
     create: async (from, name, made, active) => {
-      const added = withNewDraft(from.info, name, [...files.keys()]);
+      const added = withNewDraft(from.info, { name }, [...files.keys()]);
       files.set(added.file, made.draft);
       return publish(active ? withActiveDraft(added.project, added.file) : added.project);
     },

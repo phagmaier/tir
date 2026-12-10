@@ -3,7 +3,6 @@ import { isRecord, JsonFile, oneLineJson } from "./json.ts";
 import type { DraftInfo, ProjectInfo } from "./model.ts";
 
 const PROJECT_FORMAT = "tir-project";
-export const PROJECT_VERSION = 2;
 
 export const DRAFT_EXTENSION = ".tir";
 export const COPY_EXTENSION = ".fountain";
@@ -13,27 +12,46 @@ export type ProjectRead =
   | { readonly ok: true; readonly project: ProjectInfo }
   | { readonly ok: false; readonly error: string };
 
-const PROJECT_FILE = new JsonFile("project", PROJECT_FORMAT, PROJECT_VERSION);
-
 const TOP_KEYS = ["format", "version", "name", "activeDraft", "drafts"] as const;
 const DRAFT_KEYS = ["name", "file"] as const;
-const IDENTIFIED_TOP_KEYS = [...TOP_KEYS, "id"];
-const IDENTIFIED_DRAFT_KEYS = [...DRAFT_KEYS, "id"];
+
+interface ProjectVersion {
+  readonly number: number;
+  readonly topKeys: readonly string[];
+  readonly draftKeys: readonly (keyof DraftInfo)[];
+  readonly identity: (id: unknown, where: string) => { readonly id?: string };
+}
+
+const WITHOUT_IDENTITIES: ProjectVersion = {
+  number: 1,
+  topKeys: TOP_KEYS,
+  draftKeys: DRAFT_KEYS,
+  identity: () => ({}),
+};
+
+const WITH_IDENTITIES: ProjectVersion = {
+  number: 2,
+  topKeys: [...TOP_KEYS, "id"],
+  draftKeys: [...DRAFT_KEYS, "id"],
+  identity: (id, where) => ({ id: readId(id, where) }),
+};
+
+export const PROJECT_VERSION = WITH_IDENTITIES.number;
+
+const PROJECT_FILE = new JsonFile("project", PROJECT_FORMAT, PROJECT_VERSION);
 
 export function writeProject(project: ProjectInfo): string {
-  const { id: projectId } = project;
-  const identified = projectId !== undefined;
+  const { id } = project;
+  const version = id === undefined ? WITHOUT_IDENTITIES : WITH_IDENTITIES;
   const drafts = project.drafts
-    .map(
-      ({ name, file, id }) =>
-        `    ${oneLineJson(identified ? { name, file, id } : { name, file })}`,
-    )
+    .map((draft) => Object.fromEntries(version.draftKeys.map((key) => [key, draft[key]])))
+    .map((record) => `    ${oneLineJson(record)}`)
     .join(",\n");
   const text = [
     "{",
     `  "format": ${JSON.stringify(PROJECT_FORMAT)},`,
-    `  "version": ${identified ? PROJECT_VERSION : 1},`,
-    ...(projectId === undefined ? [] : [`  "id": ${oneLineJson(projectId)},`]),
+    `  "version": ${version.number},`,
+    ...(id === undefined ? [] : [`  "id": ${oneLineJson(id)},`]),
     `  "name": ${oneLineJson(project.name)},`,
     `  "activeDraft": ${oneLineJson(project.activeDraft)},`,
     `  "drafts": [\n${drafts}\n  ]`,
@@ -48,17 +66,17 @@ export function readProject(text: string): ProjectRead {
   return read.ok ? { ok: true, project: read.value } : read;
 }
 
-function readData(data: Record<string, unknown>, version: number): ProjectInfo {
-  const identified = version === 2;
-  PROJECT_FILE.rejectUnknownKeys(data, identified ? IDENTIFIED_TOP_KEYS : TOP_KEYS, "the file");
+function readData(data: Record<string, unknown>, versionNumber: number): ProjectInfo {
+  const version = versionNumber === WITH_IDENTITIES.number ? WITH_IDENTITIES : WITHOUT_IDENTITIES;
+  PROJECT_FILE.rejectUnknownKeys(data, version.topKeys, "the file");
   if (typeof data.name !== "string") {
     throw PROJECT_FILE.damaged(`the project's "name" is missing or not text`);
   }
   if (!Array.isArray(data.drafts) || data.drafts.length === 0) {
     throw PROJECT_FILE.damaged("the draft list is missing or empty");
   }
-  const id = identified ? readId(data.id, "the project") : undefined;
-  const drafts = data.drafts.map((draft, index) => readDraftInfo(draft, index + 1, identified));
+  const identity = version.identity(data.id, "the project");
+  const drafts = data.drafts.map((draft, index) => readDraftInfo(draft, index + 1, version));
   const files = new Set<string>();
   const draftIds = new Set<string>();
   for (const { file, id } of drafts) {
@@ -72,12 +90,7 @@ function readData(data: Record<string, unknown>, version: number): ProjectInfo {
   if (typeof data.activeDraft !== "string" || !files.has(data.activeDraft)) {
     throw PROJECT_FILE.damaged("its active draft is not one of its drafts");
   }
-  return {
-    name: data.name,
-    drafts,
-    activeDraft: data.activeDraft,
-    ...(id === undefined ? {} : { id }),
-  };
+  return { name: data.name, drafts, activeDraft: data.activeDraft, ...identity };
 }
 
 function readId(id: unknown, where: string): string {
@@ -87,18 +100,18 @@ function readId(id: unknown, where: string): string {
   return id;
 }
 
-function readDraftInfo(data: unknown, number: number, identified: boolean): DraftInfo {
+function readDraftInfo(data: unknown, number: number, version: ProjectVersion): DraftInfo {
   const where = `draft ${number}`;
   if (!isRecord(data)) throw PROJECT_FILE.damaged(`${where} is not a draft`);
-  PROJECT_FILE.rejectUnknownKeys(data, identified ? IDENTIFIED_DRAFT_KEYS : DRAFT_KEYS, where);
+  PROJECT_FILE.rejectUnknownKeys(data, version.draftKeys, where);
   if (typeof data.name !== "string") throw PROJECT_FILE.damaged(`${where} has no name`);
   if (!isDraftFile(data.file)) {
     throw PROJECT_FILE.damaged(
       `${where}'s file ${JSON.stringify(data.file)} is not a draft file in the project`,
     );
   }
-  const id = identified ? { id: readId(data.id, where) } : {};
-  return { name: data.name, file: data.file, ...id };
+  const identity = version.identity(data.id, where);
+  return { name: data.name, file: data.file, ...identity };
 }
 
 function isDraftFile(file: unknown): file is string {
@@ -127,15 +140,25 @@ export function withProjectIdentities(project: ProjectInfo, folder: string): Pro
   };
 }
 
-export function withNewDraft(
+export function newDraftFile(
   project: ProjectInfo,
   name: string,
   inFolder: readonly string[],
-  id?: string,
+): string {
+  return draftFile(name, [...inFolder, ...project.drafts.map((draft) => draft.file)]);
+}
+
+export function withNewDraft(
+  project: ProjectInfo,
+  draft: Omit<DraftInfo, "file">,
+  inFolder: readonly string[],
 ): ProjectChange {
-  const file = draftFile(name, [...inFolder, ...project.drafts.map((draft) => draft.file)]);
-  const draft = id === undefined ? { name, file } : { name, file, id };
-  return { project: { ...project, drafts: [...project.drafts, draft] }, file };
+  const { name, ...identity } = draft;
+  const file = newDraftFile(project, name, inFolder);
+  return {
+    project: { ...project, drafts: [...project.drafts, { name, file, ...identity }] },
+    file,
+  };
 }
 
 export function withDraftRenamed(

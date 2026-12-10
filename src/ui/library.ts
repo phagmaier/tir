@@ -13,6 +13,7 @@
 import type { ProjectInfo } from "../core/model.ts";
 import {
   copyOf,
+  newDraftFile,
   newProject,
   projectFolder,
   readProject,
@@ -184,9 +185,8 @@ export async function createDraft(
 ): Promise<Project> {
   const added = withNewDraft(
     withProjectIdentities(project.info, project.folder),
-    name,
+    { name, id: newId() },
     project.files,
-    newId(),
   );
   const info = active ? withActiveDraft(added.project, added.file) : added.project;
   const text = writeProject(info);
@@ -269,7 +269,7 @@ export async function renameDraft(
   const text = writeProject(renamed.project);
   // The native command only uses this manifest if the volume aliases the
   // old and new spellings. Its file must be different from both.
-  const staged = withNewDraft(identified, "Tir rename", [...project.files, to, copyOf(to)]).file;
+  const staged = newDraftFile(identified, "Tir rename", [...project.files, to, copyOf(to)]);
   const stagedInfo: ProjectInfo = {
     ...identified,
     drafts: identified.drafts.map((draft) =>

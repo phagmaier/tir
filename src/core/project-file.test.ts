@@ -151,6 +151,22 @@ describe("the project file", () => {
       writeProject({ ...project, drafts: [draft, { ...draft, file: "Other.tir" }] }),
     ).toThrow(/same identity/);
   });
+
+  it("holds identities only in a version 2 file, naming what has none", () => {
+    const identified = writeProject(withProjectIdentities(saltLine, "Salt Line"));
+    expect(refusal(identified.replace('  "id": "legacy:Salt Line",\n', ""))).toBe(
+      "The project file is damaged: the project has no valid identity.",
+    );
+    expect(refusal(identified.replace(',"id":"legacy:Salt Line/drafts/First Draft.tir"', ""))).toBe(
+      "The project file is damaged: draft 1 has no valid identity.",
+    );
+    expect(refusal(file.replace('"name": "Salt Line"', '"id": "p1",\n  "name": "Salt Line"'))).toBe(
+      'The project file is damaged: the file has an unexpected field "id".',
+    );
+    expect(
+      refusal(file.replace('"file":"First Draft.tir"', '"file":"First Draft.tir","id":"d1"')),
+    ).toBe('The project file is damaged: draft 1 has an unexpected field "id".');
+  });
 });
 
 describe("a project's changes", () => {
@@ -175,17 +191,43 @@ describe("a project's changes", () => {
       "Rewrite.fountain",
       "Rewrite, Nov 2026.tir",
     ];
-    const added = withNewDraft(saltLine, "Rewrite", inFolder);
+    const added = withNewDraft(saltLine, { name: "Rewrite" }, inFolder);
     expect(added.file).toBe("Rewrite 2.tir");
     expect(added.project).toEqual({
       ...saltLine,
       drafts: [...saltLine.drafts, { name: "Rewrite", file: "Rewrite 2.tir" }],
     });
-    expect(withNewDraft(saltLine, "Polish", inFolder).file).toBe("Polish.tir");
+    expect(withNewDraft(saltLine, { name: "Polish" }, inFolder).file).toBe("Polish.tir");
   });
 
   it("count a listed draft's file as taken even when the folder's list missed it", () => {
-    expect(withNewDraft(saltLine, "first draft", []).file).toBe("first draft 2.tir");
+    expect(withNewDraft(saltLine, { name: "first draft" }, []).file).toBe("first draft 2.tir");
+  });
+
+  it("add a draft with its own identity, which the project file keeps", () => {
+    const identified = withProjectIdentities(saltLine, "Salt Line");
+    const added = withNewDraft(identified, { name: "Polish", id: "d3" }, []);
+    const text = writeProject(added.project);
+    expect(text).toBe(`{
+  "format": "tir-project",
+  "version": 2,
+  "id": "legacy:Salt Line",
+  "name": "Salt Line",
+  "activeDraft": "Rewrite, Nov 2026.tir",
+  "drafts": [
+    {"name":"First Draft","file":"First Draft.tir","id":"legacy:Salt Line/drafts/First Draft.tir"},
+    {"name":"Rewrite, Nov 2026","file":"Rewrite, Nov 2026.tir","id":"legacy:Salt Line/drafts/Rewrite, Nov 2026.tir"},
+    {"name":"Polish","file":"Polish.tir","id":"d3"}
+  ]
+}
+`);
+    expect(readProject(text)).toEqual({
+      ok: true,
+      project: {
+        ...identified,
+        drafts: [...identified.drafts, { name: "Polish", file: "Polish.tir", id: "d3" }],
+      },
+    });
   });
 
   it("anchor a version 1 project's identities to its folder and draft paths, as the other computer derives them", () => {
