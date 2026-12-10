@@ -114,6 +114,7 @@ fn shown(root: &Path, home: Option<&Path>) -> String {
 mod fixtures {
     use super::Paths;
     use crate::test_support::TempDir;
+    use std::path::Path;
 
     impl Paths {
         pub(crate) fn trial(dir: &TempDir) -> Self {
@@ -121,6 +122,14 @@ mod fixtures {
                 trial: Some(dir.0.clone()),
                 settings: Ok(dir.0.clone()),
                 home: None,
+            }
+        }
+
+        pub(crate) fn at_home(home: &Path) -> Self {
+            Paths {
+                trial: None,
+                settings: Ok(home.join(".config/tir")),
+                home: Some(home.to_path_buf()),
             }
         }
     }

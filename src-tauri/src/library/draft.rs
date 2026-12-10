@@ -509,9 +509,11 @@ mod tests {
     use crate::library::fixtures::*;
     use crate::library::listing::list;
     use crate::library::project::create_project;
-    use crate::test_support::{pull, racing, refusing_renames};
+    use crate::test_support::{
+        failing_syncs, pull, racing, refusing_renames, the_second_rename_to,
+    };
     use std::fs::OpenOptions;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt, symlink};
     use std::time::UNIX_EPOCH;
 
     fn rename_in_salt_line(
@@ -612,17 +614,7 @@ mod tests {
 
     #[test]
     fn a_draft_is_deleted_even_if_its_copy_cannot_be_removed() {
-        let trial = Trial::new();
-        create_draft(
-            &trial.root,
-            "Salt Line",
-            "Rewrite.tir",
-            REWRITE,
-            REWRITE_COPY,
-            SALT,
-            TIDE,
-        )
-        .unwrap();
+        let trial = Trial::with_rewrite();
         let copy = trial.root.join("Salt Line/drafts/Rewrite.fountain");
         fs::remove_file(&copy).unwrap();
         fs::create_dir(&copy).unwrap();
@@ -635,17 +627,7 @@ mod tests {
 
     #[test]
     fn a_draft_whose_file_is_gone_is_still_deleted_from_the_project() {
-        let trial = Trial::new();
-        create_draft(
-            &trial.root,
-            "Salt Line",
-            "Rewrite.tir",
-            REWRITE,
-            REWRITE_COPY,
-            SALT,
-            TIDE,
-        )
-        .unwrap();
+        let trial = Trial::with_rewrite();
         fs::remove_file(trial.root.join("Salt Line/drafts/Rewrite.tir")).unwrap();
         let seen = Some(fingerprint(REWRITE.as_bytes()));
         let warning =
@@ -806,17 +788,7 @@ mod tests {
 
     #[test]
     fn deleting_a_draft_keeps_one_changed_since_tir_saw_it() {
-        let trial = Trial::new();
-        create_draft(
-            &trial.root,
-            "Salt Line",
-            "Rewrite.tir",
-            REWRITE,
-            REWRITE_COPY,
-            SALT,
-            TIDE,
-        )
-        .unwrap();
+        let trial = Trial::with_rewrite();
         let draft = trial.root.join("Salt Line/drafts/Rewrite.tir");
         let seen = Some(fingerprint(REWRITE.as_bytes()));
         let kept = |trial: &Trial, text: &str| {
@@ -859,17 +831,7 @@ mod tests {
 
     #[test]
     fn deleting_a_draft_that_changed_and_cannot_be_put_back_keeps_it_under_the_name_it_gives() {
-        let trial = Trial::new();
-        create_draft(
-            &trial.root,
-            "Salt Line",
-            "Rewrite.tir",
-            REWRITE,
-            REWRITE_COPY,
-            SALT,
-            TIDE,
-        )
-        .unwrap();
+        let trial = Trial::with_rewrite();
         let draft = trial.root.join("Salt Line/drafts/Rewrite.tir");
         let seen = Some(fingerprint(REWRITE.as_bytes()));
         let put_back = draft.clone();
@@ -905,6 +867,65 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_draft_keeps_its_file_until_the_project_without_it_is_durable() {
+        let trial = Trial::with_rewrite();
+        let project = trial.root.join("Salt Line");
+        let warning = failing_syncs(
+            move |path| path == project,
+            || delete_draft(&trial.root, "Salt Line", "Rewrite.tir", None, TIDE, SALT),
+        )
+        .unwrap();
+        assert_eq!(
+            warning.as_deref(),
+            Some(
+                "The draft is no longer in the project, but Tir kept its file, as it could not \
+                 sync the project's folder: Input/output error (os error 5)"
+            )
+        );
+        assert_eq!(trial.read("Salt Line/project.json"), SALT);
+        assert_eq!(trial.read("Salt Line/drafts/Rewrite.tir"), REWRITE);
+        assert_eq!(
+            trial.read("Salt Line/drafts/Rewrite.fountain"),
+            REWRITE_COPY
+        );
+    }
+
+    #[test]
+    fn deleting_a_draft_that_changed_says_so_when_its_project_changed_too() {
+        let trial = Trial::with_rewrite();
+        let draft = trial.root.join("Salt Line/drafts/Rewrite.tir");
+        let manifest = trial.root.join("Salt Line/project.json");
+        let mut pull_draft = pull_when_tir_commits(draft.clone(), draft.clone(), PULLED);
+        let mut pull_manifest = pull_when_tir_commits(draft, manifest, LOW);
+        let seen = Some(fingerprint(REWRITE.as_bytes()));
+        let error = racing(
+            move |path| {
+                pull_draft(path);
+                pull_manifest(path);
+            },
+            || delete_draft(&trial.root, "Salt Line", "Rewrite.tir", seen, TIDE, SALT),
+        )
+        .unwrap_err();
+        assert!(matches!(error, Error::Other(_)), "{error}");
+        assert_eq!(
+            error.to_string(),
+            "“Rewrite.tir” changed on disk as Tir deleted it, so Tir kept the file, but could \
+             not name it in the project again: “Salt Line” changed since Tir last read it."
+        );
+        assert_eq!(trial.read("Salt Line/project.json"), LOW);
+        assert_eq!(trial.read("Salt Line/drafts/Rewrite.tir"), PULLED);
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            [
+                "First Draft.fountain",
+                "First Draft.tir",
+                "Rewrite.fountain",
+                "Rewrite.tir"
+            ]
+        );
+    }
+
+    #[test]
     fn renaming_a_draft_keeps_the_old_file_if_it_changes_as_it_goes() {
         let trial = Trial::new();
         let draft = trial.root.join("Salt Line/drafts/First Draft.tir");
@@ -935,6 +956,82 @@ mod tests {
                 "Polish.tir"
             ]
         );
+    }
+
+    #[test]
+    fn a_draft_rename_publishes_its_manifest_only_once_the_renamed_files_are_durable() {
+        let trial = Trial::new();
+        let drafts = trial.root.join("Salt Line/drafts");
+        let error = failing_syncs(
+            move |path| path == drafts,
+            || rename_in_salt_line(&trial.root, "First Draft.tir", "Polish.tir", SALT, TIDE),
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "Input/output error (os error 5)");
+        trial.assert_salt_line_untouched();
+    }
+
+    #[test]
+    fn a_rename_whose_manifest_write_failed_but_left_tirs_in_place_counts_as_published() {
+        let trial = Trial::new();
+        let manifest = trial.root.join("Salt Line/project.json");
+        let renamed = refusing_renames(the_second_rename_to(manifest.clone()), || {
+            racing(
+                pull_when_tir_commits(manifest.clone(), manifest, LOW),
+                || rename_in_salt_line(&trial.root, "First Draft.tir", "Polish.tir", SALT, TIDE),
+            )
+        })
+        .unwrap();
+        let kept = format!("project.json.{}-0.tmp", std::process::id());
+        assert_eq!(renamed.file, "Polish.tir");
+        assert_eq!(
+            renamed.warning.unwrap(),
+            format!(
+                "The renamed draft is in place, but Tir could not finish writing the rename: \
+                 “project.json” changed on disk while Tir was writing it, and Tir could not put \
+                 that version back: it is kept as “{kept}” (Permission denied (os error 13))"
+            )
+        );
+        assert_eq!(
+            renamed.retained,
+            ["First Draft.tir", "First Draft.fountain"]
+        );
+        assert_eq!(trial.read("Salt Line/project.json"), TIDE);
+        assert_eq!(trial.read(&format!("Salt Line/{kept}")), LOW);
+        assert_eq!(trial.read("Salt Line/drafts/Polish.tir"), FIRST);
+        assert_eq!(trial.read("Salt Line/drafts/Polish.fountain"), FIRST_COPY);
+        assert_eq!(trial.read("Salt Line/drafts/First Draft.tir"), FIRST);
+    }
+
+    #[test]
+    fn a_rename_keeps_the_renamed_files_when_tir_cannot_tell_which_manifest_is_in_place() {
+        let trial = Trial::new();
+        let manifest = trial.root.join("Salt Line/project.json");
+        let unreadable = {
+            let manifest = manifest.clone();
+            move |path: &Path| {
+                if path == manifest {
+                    fs::set_permissions(&manifest, fs::Permissions::from_mode(0o000)).unwrap();
+                }
+            }
+        };
+        let error = racing(unreadable, || {
+            rename_in_salt_line(&trial.root, "First Draft.tir", "Polish.tir", SALT, TIDE)
+        })
+        .unwrap_err();
+        fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(matches!(error, Error::Changed(_)), "{error}");
+        assert_eq!(trial.read("Salt Line/project.json"), SALT);
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            [
+                "First Draft.fountain",
+                "First Draft.tir",
+                "Polish.fountain",
+                "Polish.tir"
+            ]
+        );
+        assert_eq!(trial.read("Salt Line/drafts/Polish.tir"), FIRST);
     }
 
     #[test]

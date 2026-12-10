@@ -216,6 +216,16 @@ pub(crate) fn refusing_renames<T>(
     result
 }
 
+pub(crate) fn the_second_rename_to(target: PathBuf) -> impl FnMut(&Path, &Path) -> bool {
+    let mut renames = 0;
+    move |_, to| {
+        to == target && {
+            renames += 1;
+            renames == 2
+        }
+    }
+}
+
 pub(crate) fn failing_syncs<T>(
     fails: impl FnMut(&Path) -> bool + 'static,
     run: impl FnOnce() -> T,

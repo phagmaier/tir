@@ -1,6 +1,8 @@
 use super::sweep::private_folder;
 use super::*;
-use crate::test_support::{TempDir, entries_starting_with, names_in, racing};
+use crate::test_support::{
+    TempDir, entries_starting_with, names_in, racing, refusing_renames, the_second_rename_to,
+};
 use std::cell::RefCell;
 use std::os::unix::fs::MetadataExt;
 use std::rc::Rc;
@@ -259,23 +261,7 @@ fn the_next_open_removes_only_downloads_named_as_tir_names_them() {
 
 #[test]
 fn a_download_put_back_after_a_failed_install_is_removed() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    fs::write(root.join("notes.txt"), "in use").unwrap();
-    let chosen = temp.0.join("From GitHub");
-    fs::create_dir(&chosen).unwrap();
-    fs::create_dir(temp.0.join("settings.json")).unwrap();
-    let destination = Destination::choose(&root, &temp.0, || Ok(Some(chosen.clone())))
-        .unwrap()
-        .unwrap();
-    let mut staged = Staged::new(&destination).unwrap();
-    let draft = staged.library().unwrap().join("First Draft.tir");
-    fs::write(draft, "draft").unwrap();
-    staged.checkpoint(Phase::CheckedOut {
-        branch: "main",
-        tracked: b"First Draft.tir\0",
-    });
+    let (temp, chosen, destination, staged) = checked_out_where_the_setting_cannot_be_saved();
 
     let Err(error) = staged.install(&destination, &temp.0) else {
         panic!("installed despite a settings folder in the way");
@@ -287,6 +273,35 @@ fn a_download_put_back_after_a_failed_install_is_removed() {
         temp.names(),
         ["From GitHub", "Screenplays", "settings.json"]
     );
+}
+
+#[test]
+fn an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says() {
+    let (temp, chosen, destination, staged) = checked_out_where_the_setting_cannot_be_saved();
+    let original = fs::metadata(&chosen).unwrap().ino();
+    let checkout = staged.library().unwrap();
+    let put_back = the_second_rename_to(destination.path.clone());
+
+    let Err(error) = refusing_renames(put_back, || staged.install(&destination, &temp.0)) else {
+        panic!("installed despite a settings folder in the way");
+    };
+
+    assert!(
+        error.starts_with("Tir could not save the new library setting ("),
+        "{error}"
+    );
+    assert!(
+        error.ends_with(&format!(
+            "). Tir could not put the original folder back. It is kept at {} \
+             (Permission denied (os error 13)).",
+            checkout.display()
+        )),
+        "{error}"
+    );
+    assert_eq!(fs::metadata(&checkout).unwrap().ino(), original);
+    assert!(names_in(&checkout).is_empty());
+    assert_eq!(names_in(checkout.parent().unwrap()), [RECORD, CHECKOUT]);
+    assert_eq!(names_in(&chosen), ["First Draft.tir"]);
 }
 
 #[test]
@@ -393,6 +408,27 @@ fn beside_an_empty_library() -> (TempDir, PathBuf, Destination) {
         .unwrap()
         .unwrap();
     (temp, root, destination)
+}
+
+fn checked_out_where_the_setting_cannot_be_saved() -> (TempDir, PathBuf, Destination, Staged) {
+    let temp = TempDir::new();
+    let root = temp.0.join("Screenplays");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("notes.txt"), "in use").unwrap();
+    let chosen = temp.0.join("From GitHub");
+    fs::create_dir(&chosen).unwrap();
+    fs::create_dir(temp.0.join("settings.json")).unwrap();
+    let destination = Destination::choose(&root, &temp.0, || Ok(Some(chosen.clone())))
+        .unwrap()
+        .unwrap();
+    let mut staged = Staged::new(&destination).unwrap();
+    let draft = staged.library().unwrap().join("First Draft.tir");
+    fs::write(draft, "draft").unwrap();
+    staged.checkpoint(Phase::CheckedOut {
+        branch: "main",
+        tracked: b"First Draft.tir\0",
+    });
+    (temp, chosen, destination, staged)
 }
 
 fn left_when_tir_exited(destination: &Destination) -> PathBuf {

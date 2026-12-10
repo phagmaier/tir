@@ -1236,17 +1236,7 @@ mod tests {
 
     #[test]
     fn refuses_a_change_made_from_an_older_reading() {
-        let trial = Trial::new();
-        create_draft(
-            &trial.root,
-            "Salt Line",
-            "Rewrite.tir",
-            REWRITE,
-            REWRITE_COPY,
-            SALT,
-            TIDE,
-        )
-        .unwrap();
+        let trial = Trial::with_rewrite();
         let stale = [
             write_project(&trial.root, "Salt Line", SALT, LOW),
             rename_project(&trial.root, "Salt Line", "Low Tide", SALT, LOW).map(drop),

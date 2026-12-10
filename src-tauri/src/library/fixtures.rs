@@ -1,4 +1,4 @@
-use super::draft::{DraftCheckpoint, read_draft};
+use super::draft::{DraftCheckpoint, create_draft, read_draft};
 use super::listing::{Listed, entry_names, project_version};
 use super::project::{create_project, delete_project};
 use super::{DRAFT, PROJECT};
@@ -45,6 +45,21 @@ impl Trial {
         )
         .unwrap();
         Trial { dir, root, outside }
+    }
+
+    pub(super) fn with_rewrite() -> Self {
+        let trial = Self::new();
+        create_draft(
+            &trial.root,
+            "Salt Line",
+            "Rewrite.tir",
+            REWRITE,
+            REWRITE_COPY,
+            SALT,
+            TIDE,
+        )
+        .unwrap();
+        trial
     }
 
     pub(super) fn read(&self, path: &str) -> String {

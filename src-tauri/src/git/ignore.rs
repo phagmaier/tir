@@ -279,4 +279,37 @@ mod tests {
             .collect();
         assert!(probes.is_empty(), "{probes:?}");
     }
+
+    #[test]
+    fn checks_new_paths_against_info_exclude_with_or_without_a_planned_gitignore() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let root = library_in(&dir.0);
+        fs::write(root.join(".gitignore"), "*.pdf\n").unwrap();
+        git.init(&root).unwrap();
+        fs::create_dir_all(root.join(".git/info")).unwrap();
+        fs::write(root.join(".git/info/exclude"), "Kept.tir\n").unwrap();
+        let kept = || {
+            Write::changing(
+                "Salt Line/drafts/Kept.tir".into(),
+                None,
+                Some(b"{}\n".to_vec()),
+            )
+            .unwrap()
+        };
+        let planned = Write::changing(
+            ".gitignore".into(),
+            Some(b"*.pdf\n".to_vec()),
+            Some(b"*.pdf\n*.txt\n".to_vec()),
+        )
+        .unwrap();
+        assert_eq!(
+            git.ignored_write(&root, &[kept()]),
+            Ok(Some("Salt Line/drafts/Kept.tir".into()))
+        );
+        assert_eq!(
+            git.ignored_write(&root, &[planned, kept()]),
+            Ok(Some("Salt Line/drafts/Kept.tir".into()))
+        );
+    }
 }
