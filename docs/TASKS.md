@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T083
-- Last done: T082 (`b126980062`)
+- Next: T084
+- Last done: T083 (`26c2fbab20`)
 - Last review: `715df30536`
-- Notes for the next session: T083–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
+- Notes for the next session: T084–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
 
 ## Checked, don't redo
 
@@ -47,15 +47,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
 
-- [ ] T083 — Test-only hooks in sync's and apply's signatures
-  - Files: `sync/forward.rs`, `sync/combine.rs`, `library/apply.rs`, `backup/mod.rs`, `backup/tests.rs`, `files.rs`, `test_support.rs`
-  - Seeded (M7 review):
-    - `after: impl FnMut(usize) -> io::Result<()>` runs through `fast_forward_with`, `forward`, `ForwardPlan::apply`, `combine_with`, `combine_here` and `apply_application`. Production always passes `|_| Ok(())`, and `fast_forward_with` and `combine_with` are `pub(crate)` only for `backup/tests.rs`. T075 moved library's per-function closures onto the `SimulatedVolume` seam; stopping after the nth publish could go the same way;
-    - `fast_forward_with` runs `recover_forward` again, though its one production caller, `backup/mod.rs` `bring_in_here`, has just run it under the same lock;
-    - incoming case-alias discovery (`apply.rs` `DiskNames::locate` and `stored_spelling`, and the `Alias` arms of `exact`) runs only on the manual VFAT pass, because `alias_application` injects aliases elsewhere. It restates the rule `files::spelling_alias` holds, which `folding_case` drives;
-    - (T081) `brings_in_the_original_changes_after_one_file_was_written` and `finishes_a_combination_that_stopped_part_way_with_no_second_copy` also pin the journal bytes Tir keeps when stopped; keep those assertions.
-  - Done when: no production signature carries `after`; the interruption tests and `incoming_changes_remove_aliases_first_and_manifests_last` still stop at the same writes; a normal-suite test shows `prepare_application` recording an alias it finds on disk and refusing one that is not among the planned removals. `cargo-test backup:: sync:: library::`, `clippy`; the case-alias tests also on VFAT.
-
 - [ ] T084 — Error kinds the page reads
   - Files: `src-tauri/src/error.rs`, `dialogs/`, `library/`, `settings.rs`, `accessibility.rs`, `git/mod.rs`; `src/ui/ipc.ts`; architecture's Conventions
   - Seeded (M7 review): Rust sends `changed`, `refused`, `taken` and `other`, but the page reads only `changed` (`library.ts` `withSaveFailures`), and like refusals land in different kinds: export's "already exists … Tir won't replace it" and the import refusals are `other`, library's "already in the library" is `taken`, the NUL announcement and `keeps_library` are `refused`, and `git::Error::Refused` becomes `other`. In Rust, only `listing.rs` `project_file_problem` matches `Refused`, and only tests match `Taken`.
@@ -63,9 +54,9 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
   - Done when: each wire kind has a page reader or is gone, `error.rs`'s serialisation test pins every remaining kind, visible messages are unchanged, and Conventions names the kinds. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`.
 
 - [ ] T085 — Crate-wide shared types and conventions
-  - Files: `files.rs`, `library/mod.rs`, `library/commands.rs`, `library/apply.rs`, `git/commit.rs`, `instance.rs`, `backup/mod.rs`, `lib.rs`, and the modules that mix visibilities
+  - Files: `files.rs`, `library/mod.rs`, `library/commands.rs`, `git/commit.rs`, `instance.rs`, `backup/mod.rs`, `lib.rs`, and the modules that mix visibilities
   - Seeded (M7 review):
-    - `library::Folder` and `git/commit.rs` `FileIdentity` are the same `{device, inode}`, and `instance.rs` `same_folder`, `files.rs` `is_open_file` and `Disk::spelling_alias`, and `apply.rs` `stored_spelling` compare `(dev, ino)` by hand. `backup_open/record.rs` `Stamp.identity` stays `(u64, u64)`: it is part of the pinned `checkout.v1` bytes;
+    - `library::Folder` and `git/commit.rs` `FileIdentity` are the same `{device, inode}`, and `instance.rs` `same_folder`, `files.rs` `is_open_file` and `Disk::spelling_alias` compare `(dev, ino)` by hand. `backup_open/record.rs` `Stamp.identity` stays `(u64, u64)`: it is part of the pinned `checkout.v1` bytes;
     - `Library` and `backup::Setup` both carry `root`, `held` and `busy`, copied in `lib.rs` `launch`, and "the root or why there is none, then `still_held`" is written in `backup::held_root` and `library::commands::attempt`;
     - `.lock().unwrap_or_else(|poisoned| poisoned.into_inner())` is in `backup::lock` and six other modules;
     - `pub` and `pub(crate)` mix within `git/`, `sync/`, `settings.rs`, `instance.rs` and `backup_open/mod.rs`. Every module is private, so use `pub(crate)` throughout and let the `unreachable_pub` lint keep it.
