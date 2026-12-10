@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T094
-- Last done: T050 (`06afd9c`)
+- Next: T095
+- Last done: T094 (`04ed1bf`)
 - Last review: `715df30536`
-- Notes for the next session: T094 is a bug fix: reproduce it with a failing `pdf.test.ts` test before changing `pdf-preflight.ts`.
+- Notes for the next session: T095 is a bug fix: reproduce it with a failing `losses.test.ts` test before changing `losses.ts`. T094 cut `whatRunsPastFoot`'s quote with `graphemeStarts(text)?.[QUOTED_LENGTH]` behind a `graphemeCount` guard; the guard is what `opening` lacks.
 
 ## Checked, don't redo
 
@@ -42,10 +42,10 @@ Each entry is intended behaviour or a verified non-bug.
 
 ## M5 — Bugs
 
-- [ ] T094 — The overflow refusal quotes 30 code units, not 30 characters
-  - Files: `src/core/pdf-preflight.ts` `whatRunsPastFoot`, `pdf.test.ts`
-  - Evidence (T050): the quote is cut when the line holds more than `QUOTED_LENGTH` characters (`graphemeCount`), but `text.slice(0, QUOTED_LENGTH)` cuts 30 UTF-16 code units. A cue whose first line is 29 `a` and an emoji, over 70 lines, is refused with `the text from “aaa…a\ud83d…”`: a lone surrogate before the ellipsis. Six decomposed `Jose\u0301` words quote five where six precomposed `Café` words quote six, and a cut between a letter and its accent drops the accent. HEAD before T050 does the same.
-  - Done when: a test that failed first shows the quote ending on a whole character, its first 30 characters. `vitest src/core/pdf.test.ts`, `tsc`, `biome src/core`.
+- [ ] T095 — The import report quotes a short line cut at a code unit
+  - Files: `src/core/fountain/losses.ts` `opening`, `losses.test.ts`; `src/core/pdf-preflight.ts` `whatRunsPastFoot`
+  - Evidence (T094's review): `opening` cuts whenever `graphemeStarts(line)?.[30] ?? 30` falls before the line's end. For a line that needs segmenting and holds 30 characters or fewer, `[30]` is missing and the fallback 30 is a code-unit offset: six `Jose\u0301` words (29 characters) quote five and an ellipsis, twenty 👍 quote fifteen, and twenty `e\u0301` quote fifteen.
+  - Done when: a test that failed first shows a line of 30 characters or fewer quoted whole, and `opening` and `whatRunsPastFoot` quote through one core helper. `vitest src/core/fountain/losses.test.ts src/core/pdf.test.ts`, `tsc`, `biome src/core`.
 
 ## M8 — TypeScript core
 
