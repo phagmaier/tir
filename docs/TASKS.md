@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T084
-- Last done: T083 (`26c2fbab20`)
+- Next: T085
+- Last done: T084 (`4ad01da6a4`)
 - Last review: `715df30536`
-- Notes for the next session: T084–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
+- Notes for the next session: T085–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
 
 ## Checked, don't redo
 
@@ -46,12 +46,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M7 — Rust backend structure
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T084 — Error kinds the page reads
-  - Files: `src-tauri/src/error.rs`, `dialogs/`, `library/`, `settings.rs`, `accessibility.rs`, `git/mod.rs`; `src/ui/ipc.ts`; architecture's Conventions
-  - Seeded (M7 review): Rust sends `changed`, `refused`, `taken` and `other`, but the page reads only `changed` (`library.ts` `withSaveFailures`), and like refusals land in different kinds: export's "already exists … Tir won't replace it" and the import refusals are `other`, library's "already in the library" is `taken`, the NUL announcement and `keeps_library` are `refused`, and `git::Error::Refused` becomes `other`. In Rust, only `listing.rs` `project_file_problem` matches `Refused`, and only tests match `Taken`.
-  - Change: send only the kinds the page reads, keeping Rust's variants for its own matching, or classify every refusal the same way.
-  - Done when: each wire kind has a page reader or is gone, `error.rs`'s serialisation test pins every remaining kind, visible messages are unchanged, and Conventions names the kinds. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`.
 
 - [ ] T085 — Crate-wide shared types and conventions
   - Files: `files.rs`, `library/mod.rs`, `library/commands.rs`, `git/commit.rs`, `instance.rs`, `backup/mod.rs`, `lib.rs`, and the modules that mix visibilities
