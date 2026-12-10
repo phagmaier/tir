@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { Divergence } from "../core/combine.ts";
+import type { Clash, Divergence, DraftMove } from "../core/combine.ts";
 import { writeProject } from "../core/project-file.ts";
-import { type Described, fateUnder, type Plan, planFor, replaces } from "./combining.ts";
+import type { BroughtIn, Change } from "./backup.ts";
+import {
+  atLaunch,
+  type Combined,
+  type Described,
+  type LaunchSide,
+  lastProjectAfterSync,
+  type Plan,
+  planFor,
+} from "./combining.ts";
+import { fateUnder, replaces } from "./fate.ts";
 
 const SALT = writeProject({
   name: "Salt Line",
@@ -147,5 +157,304 @@ describe("what a plan makes of the draft on screen", () => {
       folder: "Untitled Screenplay 2",
       file: "First Draft.tir",
     });
+  });
+
+  it("follows only its own project's clashes, and only its own draft's copy", () => {
+    const clashes = (kind: Clash["kind"], folder: string, file: string | null): Plan => ({
+      ours: "o1",
+      theirs: "t1",
+      writes: [],
+      notes: {
+        clashes: [
+          {
+            kind,
+            folder,
+            file,
+            name: "Other",
+            copyFolder: `${folder} 2`,
+            copyFile: file && "Other (from nix-desktop, Nov 29).tir",
+            copyName: "Other 2",
+          },
+        ],
+        renames: [],
+      },
+    });
+    for (const plan of [
+      clashes("project", "Tide Line", null),
+      clashes("draft", "Tide Line", "First Draft.tir"),
+      clashes("draft", "Salt Line", "Second Draft.tir"),
+    ]) {
+      expect(fateUnder(plan, "Salt Line", "First Draft.tir")).toEqual({ kind: "same" });
+    }
+  });
+
+  it("closes it alone when its project file is rewritten rather than removed", () => {
+    const plan: Plan = {
+      ours: "o1",
+      theirs: "t1",
+      writes: [
+        { path: FIRST, source: null },
+        { path: "Salt Line/project.json", source: { text: SALT } },
+      ],
+      notes: { clashes: [], renames: [] },
+    };
+    expect(fateUnder(plan, "Salt Line", "First Draft.tir")).toEqual({
+      kind: "deleted",
+      project: false,
+    });
+  });
+});
+
+describe("bringing changes in at launch", () => {
+  const change = (path: string, before: string | null, after: string | null): Change => ({
+    path,
+    before,
+    after,
+  });
+  const both: Divergence["changes"] = [{ path: FIRST, base: "a", ours: "o", theirs: "t" }];
+  const moves: DraftMove[] = [{ from: FIRST, to: "Salt Line/drafts/Rewrite.tir", changed: false }];
+
+  function launching(answers: {
+    described: Described[];
+    brought?: BroughtIn[];
+    combined?: Combined[];
+  }) {
+    const log: string[] = [];
+    const plans: Plan[] = [];
+    const next = <T>(answer: T | undefined): T => {
+      if (answer === undefined) throw new Error("Asked once more than the test answers.");
+      return answer;
+    };
+    const side: LaunchSide = {
+      describe: async () => {
+        log.push("describe");
+        return next(answers.described.shift());
+      },
+      bringIn: async () => {
+        log.push("bring in");
+        return next(answers.brought?.shift());
+      },
+      combine: async (plan) => {
+        log.push("combine");
+        plans.push(plan);
+        return next(answers.combined?.shift());
+      },
+    };
+    return { log, plans, update: atLaunch(side, DAY) };
+  }
+
+  it("brings in what GitHub has when it is simply ahead", async () => {
+    const changes = [change(FIRST, "a", "b")];
+    const launch = launching({
+      described: [{ result: "behind" }],
+      brought: [{ result: "updated", changes, moves }],
+    });
+    expect(await launch.update).toEqual({ changes, moves, notes: null });
+    expect(launch.log).toEqual(["describe", "bring in"]);
+  });
+
+  it("combines both machines' changes, keeping the plan's notes and moves to tell and follow", async () => {
+    const changes = [change(FIRST, "o", "t")];
+    const launch = launching({
+      described: [diverged({ changes: both, moves })],
+      combined: [{ result: "combined", changes }],
+    });
+    const update = await launch.update;
+    expect(launch.plans[0]).toMatchObject({ ours: "o1", theirs: "t1" });
+    expect(update).toEqual({ changes, moves, notes: launch.plans[0]?.notes });
+    expect(update?.notes?.clashes.map((clash) => clash.copyName)).toEqual([
+      "First Draft (from nix-desktop, Nov 29)",
+    ]);
+    const unmoved = launching({
+      described: [diverged({ changes: both })],
+      combined: [{ result: "combined", changes }],
+    });
+    expect((await unmoved.update)?.moves).toEqual([]);
+  });
+
+  it("finishes a combination that stopped part way as it was planned", async () => {
+    const plan: Plan = {
+      ours: "o1",
+      theirs: "t1",
+      writes: [],
+      notes: { clashes: [], renames: [] },
+    };
+    const launch = launching({
+      described: [{ result: "unfinished", plan }],
+      combined: [{ result: "combined", changes: [] }],
+    });
+    expect(await launch.update).toEqual({ changes: [], moves: [], notes: plan.notes });
+    expect(launch.plans).toEqual([plan]);
+  });
+
+  it("follows no move that an unfinished combination from before moves were proven guessed", async () => {
+    const plan: Plan = {
+      ours: "o1",
+      theirs: "t1",
+      writes: [
+        { path: FIRST, source: null },
+        { path: "Salt Line/project.json", source: null },
+      ],
+      notes: {
+        clashes: [],
+        renames: [],
+        moves: [{ from: FIRST, to: "Tide Line/drafts/First Draft.tir" }],
+      },
+    };
+    expect(fateUnder(plan, "Salt Line", "First Draft.tir")).toEqual({
+      kind: "deleted",
+      project: true,
+    });
+    const launch = launching({
+      described: [{ result: "unfinished", plan }],
+      combined: [
+        {
+          result: "combined",
+          changes: [
+            change(FIRST, "a", null),
+            change("Salt Line/project.json", "p", null),
+            change("Tide Line/drafts/First Draft.tir", null, "a"),
+          ],
+        },
+      ],
+    });
+    expect(lastProjectAfterSync("Salt Line", await launch.update)).toBe("Salt Line");
+  });
+
+  it("describes again when bringing in finds commits of this machine's own, or the library moved on", async () => {
+    const launch = launching({
+      described: [{ result: "behind" }, diverged({ changes: both }), diverged({ changes: both })],
+      brought: [{ result: "diverged" }],
+      combined: [{ result: "stale" }, { result: "combined", changes: [] }],
+    });
+    expect(await launch.update).not.toBeNull();
+    expect(launch.log).toEqual([
+      "describe",
+      "bring in",
+      "describe",
+      "combine",
+      "describe",
+      "combine",
+    ]);
+  });
+
+  it("brings nothing in once the library has moved on three times", async () => {
+    const launch = launching({
+      described: [{ result: "behind" }, diverged({ changes: both }), diverged({ changes: both })],
+      brought: [{ result: "diverged" }],
+      combined: [{ result: "stale" }, { result: "stale" }],
+    });
+    expect(await launch.update).toBeNull();
+    expect(launch.log.filter((step) => step === "describe")).toHaveLength(3);
+  });
+
+  it("brings nothing in when up to date, or when Tir would not or could not", async () => {
+    const reason = "GitHub could not be reached.";
+    for (const described of [
+      { result: "upToDate" },
+      { result: "refused", reason },
+      { result: "failed", reason },
+    ] satisfies Described[]) {
+      const launch = launching({ described: [described] });
+      expect(await launch.update).toBeNull();
+      expect(launch.log).toEqual(["describe"]);
+    }
+    for (const brought of [
+      { result: "upToDate" },
+      { result: "held" },
+      { result: "refused", reason },
+      { result: "failed", reason },
+    ] satisfies BroughtIn[]) {
+      const launch = launching({ described: [{ result: "behind" }], brought: [brought] });
+      expect(await launch.update).toBeNull();
+      expect(launch.log).toEqual(["describe", "bring in"]);
+    }
+    for (const combined of [
+      { result: "refused", reason },
+      { result: "failed", reason },
+    ] satisfies Combined[]) {
+      const launch = launching({
+        described: [diverged({ changes: both })],
+        combined: [combined],
+      });
+      expect(await launch.update).toBeNull();
+      expect(launch.log).toEqual(["describe", "combine"]);
+    }
+  });
+});
+
+describe("the project to open after launch's changes", () => {
+  const gone: Change = { path: "Salt Line/project.json", before: "p", after: null };
+  const moved = (to: string): DraftMove => ({
+    from: FIRST,
+    to: `${to}/drafts/First Draft.tir`,
+    changed: false,
+  });
+  const clash = (kind: Clash["kind"], folder: string, copyFolder: string): Clash => ({
+    kind,
+    folder,
+    file: kind === "draft" ? "First Draft.tir" : null,
+    name: "Salt Line",
+    copyFolder,
+    copyFile: kind === "draft" ? "First Draft (from nix-desktop, Nov 29).tir" : null,
+    copyName: "Salt Line 2",
+  });
+  const notes = (...clashes: Clash[]) => ({ clashes, renames: [] });
+
+  it("is the last one when nothing came in, or its project file is still there", () => {
+    expect(lastProjectAfterSync("Salt Line", null)).toBe("Salt Line");
+    expect(
+      lastProjectAfterSync(null, { changes: [gone], moves: [moved("Tide Line")], notes: null }),
+    ).toBeNull();
+    expect(
+      lastProjectAfterSync("Salt Line", {
+        changes: [{ ...gone, after: "q" }],
+        moves: [moved("Tide Line")],
+        notes: null,
+      }),
+    ).toBe("Salt Line");
+  });
+
+  it("is this machine's copy when both machines made a project in its folder", () => {
+    expect(
+      lastProjectAfterSync("Salt Line", {
+        changes: [],
+        moves: [],
+        notes: notes(
+          clash("project", "Tide Line", "Tide Line 2"),
+          clash("project", "Salt Line", "Salt Line 2"),
+        ),
+      }),
+    ).toBe("Salt Line 2");
+    expect(
+      lastProjectAfterSync("Salt Line", {
+        changes: [gone],
+        moves: [moved("Tide Line")],
+        notes: notes(clash("draft", "Salt Line", "Salt Line")),
+      }),
+    ).toBe("Tide Line");
+  });
+
+  it("follows its drafts when the project went from its folder to one other", () => {
+    expect(
+      lastProjectAfterSync("Salt Line", {
+        changes: [gone],
+        moves: [moved("Tide Line"), { ...moved("Tide Line"), from: "Salt Line/drafts/Polish.tir" }],
+        notes: null,
+      }),
+    ).toBe("Tide Line");
+  });
+
+  it("stays when the project went but its drafts went nowhere, or to two folders", () => {
+    const opened = (moves: DraftMove[]) =>
+      lastProjectAfterSync("Salt Line", { changes: [gone], moves, notes: null });
+    expect(opened([])).toBe("Salt Line");
+    expect(opened([moved("Tide Line"), moved("Salt Line 2")])).toBe("Salt Line");
+    expect(opened([{ ...moved("Tide Line"), from: "Tide Line/drafts/First Draft.tir" }])).toBe(
+      "Salt Line",
+    );
+    expect(opened([{ ...moved("Tide Line"), to: "Tide Line/drafts/First Draft.fountain" }])).toBe(
+      "Salt Line",
+    );
   });
 });

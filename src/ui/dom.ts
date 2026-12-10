@@ -62,3 +62,7 @@ export function button(
   dom.type = type;
   return dom;
 }
+
+export function afterNextPaint(draw: () => void): void {
+  requestAnimationFrame(() => setTimeout(draw));
+}

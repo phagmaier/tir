@@ -8,6 +8,26 @@ export const DRAFT_EXTENSION = ".tir";
 export const COPY_EXTENSION = ".fountain";
 export const DICTIONARY = "dictionary.txt";
 
+const DRAFT_PATH = /^([^/]+)\/drafts\/([^/]+)$/;
+
+export interface DraftLocation {
+  readonly folder: string;
+  readonly file: string;
+}
+
+export function manifestPath(folder: string): string {
+  return `${folder}/project.json`;
+}
+
+export function draftPath(folder: string, file: string): string {
+  return `${folder}/drafts/${file}`;
+}
+
+export function draftAt(path: string): DraftLocation | null {
+  const [, folder, file] = DRAFT_PATH.exec(path) ?? [];
+  return folder !== undefined && file?.endsWith(DRAFT_EXTENSION) ? { folder, file } : null;
+}
+
 type ProjectRead =
   | { readonly ok: true; readonly project: ProjectInfo }
   | { readonly ok: false; readonly error: string };
@@ -135,7 +155,7 @@ export function withProjectIdentities(project: ProjectInfo, folder: string): Pro
     id: `legacy:${folder}`,
     drafts: project.drafts.map((draft) => ({
       ...draft,
-      id: `legacy:${folder}/drafts/${draft.file}`,
+      id: `legacy:${draftPath(folder, draft.file)}`,
     })),
   };
 }

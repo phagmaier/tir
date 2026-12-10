@@ -9,25 +9,15 @@ import {
   NOT_CONNECTED,
   UPDATED,
 } from "./backup.ts";
-import type { Combined, Described, Plan, PlannedFate } from "./combining.ts";
-import { FRESH_MS, fateOf, mayReplace, type OnScreen, Sync } from "./sync.ts";
+import type { Combined, Described, Plan } from "./combining.ts";
+import { type Fate, fateOf } from "./fate.ts";
+import { FRESH_MS, type OnScreen, Sync } from "./sync.ts";
 
 const FIRST = "Salt Line/drafts/First Draft.tir";
 const change = (path: string, before: string | null, after: string | null): Change => ({
   path,
   before,
   after,
-});
-
-describe("when the draft on screen may be replaced", () => {
-  it("is at launch or on the window's return without unsaved edits, or on Load", () => {
-    expect(mayReplace("launch", false)).toBe(true);
-    expect(mayReplace("focus", false)).toBe(true);
-    expect(mayReplace("focus", true)).toBe(false);
-    expect(mayReplace("load", true)).toBe(true);
-    // A change arriving while the writer is in the window waits for them.
-    expect(mayReplace("arrival", false)).toBe(false);
-  });
 });
 
 describe("what became of the draft on screen", () => {
@@ -61,12 +51,14 @@ describe("what became of the draft on screen", () => {
     ).toEqual({ kind: "changed", at: { folder: "Salt Line", file: "Rewrite.tir" } });
   });
 
-  it("is deleted when it went, with its project when the project file went too", () => {
+  it("is deleted when it went", () => {
     expect(fateOf([change(FIRST, "a", null)], "Salt Line", "First Draft.tir")).toEqual({
       kind: "deleted",
       project: false,
     });
-    // A byte-identical blank draft is not evidence that the deleted one moved.
+  });
+
+  it("is deleted with its project, not moved, when a draft with the same bytes appears elsewhere", () => {
     const gone = [
       change(FIRST, "a", null),
       change("Salt Line/project.json", "p", null),
@@ -77,16 +69,24 @@ describe("what became of the draft on screen", () => {
       project: true,
     });
   });
+
+  it("keeps its project when only its project file changed", () => {
+    const rewritten = [change(FIRST, "a", null), change("Salt Line/project.json", "p", "q")];
+    expect(fateOf(rewritten, "Salt Line", "First Draft.tir")).toEqual({
+      kind: "deleted",
+      project: false,
+    });
+  });
 });
 
-const behind = (incoming: readonly string[] = [FIRST]): BackupStatus => ({
-  ...NOT_CONNECTED,
-  state: "behind",
-  remote: "git@github.com:you/screenplays.git",
-  incoming,
-});
+const behind = (incoming: readonly string[] = [FIRST]) =>
+  ({
+    ...NOT_CONNECTED,
+    state: "behind",
+    remote: "git@github.com:you/screenplays.git",
+    incoming,
+  }) satisfies BackupStatus;
 
-/** A window for sync to work in, recording what it was asked to do. */
 class Window {
   status: BackupStatus = behind();
   screen: OnScreen | null = {
@@ -103,104 +103,111 @@ class Window {
   saves = true;
   brought: BroughtIn = { result: "updated", changes: [change(FIRST, "a", "b")], moves: [] };
   time = 0;
-  /** Each bring-in's draft to keep, and whether it may go. */
   readonly kept: [string | null, boolean][] = [];
-  /** What happened, in order. */
   readonly log: string[] = [];
-  readonly arrived: (PlannedFate | null)[] = [];
-  /** What describing the divergence answers, in turn; the last again once they run out. */
+  readonly arrived: (Fate | null)[] = [];
   described: Described[] = [{ result: "upToDate" }];
   combined: Combined[] = [{ result: "combined", changes: [change(FIRST, "a", "t")] }];
   readonly plans: Plan[] = [];
   readonly told: string[] = [];
+  readonly messages: string[] = [];
   readonly toasts: string[] = [];
   banner: string | null = null;
   settled = 0;
-  /** Events while an IPC reply waits. */
   saving: () => void | Promise<void> = () => {};
   holdingSaves: () => void | Promise<void> = () => {};
   describing: () => void | Promise<void> = () => {};
   arriving: () => void | Promise<void> = () => {};
+  bringing: () => void | Promise<void> = () => {};
+  combining: () => void | Promise<void> = () => {};
+  exclusiving: () => void | Promise<void> = () => {};
 
-  readonly sync = new Sync(
-    {
-      status: () => this.status,
-      onScreen: () => this.screen,
-      unsaved: () => this.unsaved,
-      edits: () => this.edits,
-      busy: () => this.busy,
-      focused: () => this.focused,
-      settle: async () => {
-        this.settled++;
-        await this.saving();
-        return this.saves;
-      },
-      bringIn: async (keep, mayDelete) => {
-        this.kept.push([keep, mayDelete]);
-        this.log.push("bring in");
-        // As the Rust side does: once in, GitHub is no longer ahead.
-        if (this.brought.result === "updated") {
-          this.status = {
-            ...this.status,
-            state: "backedUp",
-            incoming: [],
-            deleted: [],
-            version: this.status.version + 1,
-          };
-        }
-        // As the page does, how backup stands now, newer or not.
-        void this.sync.heard(this.status);
-        return this.brought;
-      },
-      exclusive: (task) => task(),
-      describe: async () => {
-        this.log.push("describe");
-        await this.describing();
-        return (
-          this.described.length > 1 ? this.described.shift() : this.described[0]
-        ) as Described;
-      },
-      combine: async (plan) => {
-        this.log.push("combine");
-        this.plans.push(plan);
-        const combined = (
-          this.combined.length > 1 ? this.combined.shift() : this.combined[0]
-        ) as Combined;
-        if (combined.result === "combined") {
-          this.status = { ...this.status, state: "backedUp", version: this.status.version + 1 };
-        }
-        return combined;
-      },
-      holdSaves: async () => {
-        this.log.push("saves held");
-        await this.holdingSaves();
-        return () => this.log.push("saves go on");
-      },
-      today: () => new Date(2026, 10, 29, 12),
-      tell: async (title) => {
-        this.log.push("tell");
-        this.told.push(title);
-      },
-      syncing: (on) => this.log.push(on ? "syncing" : "done"),
-      hold: (on) => this.log.push(on ? "hold" : "release"),
-      arrived: async (_, fate) => {
-        this.log.push("arrived");
-        this.arrived.push(fate);
-        await this.arriving();
-      },
-      banner: (text) => {
-        this.banner = text;
-      },
-      toast: (text) => this.toasts.push(text),
+  readonly sync = new Sync({
+    status: () => this.status,
+    onScreen: () => this.screen,
+    unsaved: () => this.unsaved,
+    edits: () => this.edits,
+    busy: () => this.busy,
+    focused: () => this.focused,
+    now: () => this.time,
+    settle: async () => {
+      this.settled++;
+      await this.saving();
+      return this.saves;
     },
-    () => this.time,
-  );
+    bringIn: async ({ keep, mayDelete }) => {
+      this.kept.push([keep, mayDelete]);
+      this.log.push("bring in");
+      await this.bringing();
+      if (this.brought.result === "updated") {
+        this.status = {
+          ...this.status,
+          state: "backedUp",
+          refused: null,
+          incoming: [],
+          deleted: [],
+          version: this.status.version + 1,
+        };
+      }
+      void this.sync.heard(this.status);
+      return this.brought;
+    },
+    exclusive: async (task) => {
+      await this.exclusiving();
+      return task();
+    },
+    describe: async () => {
+      this.log.push("describe");
+      await this.describing();
+      return inTurn(this.described);
+    },
+    combine: async (plan) => {
+      this.log.push("combine");
+      this.plans.push(plan);
+      await this.combining();
+      const combined = inTurn(this.combined);
+      if (combined.result === "combined") {
+        this.status = {
+          ...this.status,
+          state: "backedUp",
+          refused: null,
+          version: this.status.version + 1,
+        };
+      }
+      return combined;
+    },
+    holdSaves: async () => {
+      this.log.push("saves held");
+      await this.holdingSaves();
+      return () => this.log.push("saves go on");
+    },
+    today: () => new Date(2026, 10, 29, 12),
+    tell: async (title, message) => {
+      this.log.push("tell");
+      this.told.push(title);
+      this.messages.push(message);
+    },
+    syncing: (on) => this.log.push(on ? "syncing" : "done"),
+    hold: (on) => this.log.push(on ? "hold" : "release"),
+    arrived: async (_, fate) => {
+      this.log.push("arrived");
+      this.arrived.push(fate);
+      await this.arriving();
+    },
+    banner: (text) => {
+      this.banner = text;
+    },
+    toast: (text) => this.toasts.push(text),
+  });
 
-  /** Backup publishes a newer status. */
   publish(status: BackupStatus): Promise<void> {
     this.status = { ...status, version: this.status.version + 1 };
     return this.sync.heard(this.status);
   }
+}
+
+function inTurn<T>(answers: T[]): T {
+  return (answers.length > 1 ? answers.shift() : answers[0]) as T;
 }
 
 describe("bringing in the other computer's changes", () => {
@@ -247,7 +254,6 @@ describe("bringing in the other computer's changes", () => {
     window.sync.focused();
     await window.sync.changed();
     expect(window.kept).toEqual([[null, true]]);
-    // No edits from before the draft is replaced until it has been.
     expect(window.log).toEqual([
       "syncing",
       "saves held",
@@ -383,7 +389,6 @@ describe("bringing in the other computer's changes", () => {
     const window = new Window();
     window.brought = { result: "updated", changes: [change(FIRST, "a", null)], moves: [] };
     await window.publish({ ...behind(), deleted: [FIRST] });
-    // Kept as it is if GitHub changed it after all, let go if it deleted it.
     expect(window.kept).toEqual([[FIRST, true]]);
     expect(window.toasts).toEqual(["“First Draft” was deleted on your other computer."]);
     const project = new Window();
@@ -411,7 +416,6 @@ describe("bringing in the other computer's changes", () => {
       window.brought = brought;
       await window.publish(behind([]));
       await window.sync.changed();
-      // Once for the status, once for the change asked for after.
       expect(window.kept.length).toBeLessThanOrEqual(2);
     }
   });
@@ -446,6 +450,217 @@ describe("bringing in the other computer's changes", () => {
     expect(window.kept).toEqual([]);
     expect(window.log).toEqual(["syncing", "done"]);
   });
+
+  it("brings in with nothing to keep and holds nothing when no draft is open", async () => {
+    const window = new Window();
+    window.screen = null;
+    await window.publish(behind());
+    expect(window.kept).toEqual([[null, false]]);
+    expect(window.log).not.toContain("hold");
+  });
+
+  it("runs Load next when it is asked during a run, over a change heard meanwhile", async () => {
+    const window = new Window();
+    window.brought = { result: "held" };
+    let asked = false;
+    window.saving = () => {
+      if (asked) return;
+      asked = true;
+      void window.sync.changed();
+      void window.sync.load();
+    };
+    await window.publish(behind([]));
+    expect(window.kept).toEqual([
+      [FIRST, false],
+      [null, true],
+    ]);
+  });
+
+  it("no longer counts the window's return once it has lost focus, even with focus back", async () => {
+    const window = new Window();
+    window.saving = () => window.sync.blurred();
+    window.sync.focused();
+    await window.sync.changed();
+    expect(window.kept).toEqual([]);
+    expect(window.banner).not.toBeNull();
+  });
+
+  it("counts a launch while the window is elsewhere, but not a return to it", async () => {
+    for (const moment of ["launch", "focus"] as const) {
+      const window = new Window();
+      window.status = NOT_CONNECTED;
+      if (moment === "launch") window.sync.launched();
+      else window.sync.focused();
+      window.focused = false;
+      await window.publish(behind());
+      expect(window.kept).toEqual(moment === "launch" ? [[null, true]] : []);
+    }
+  });
+
+  it("counts a launch or return only for the draft then on screen", async () => {
+    for (const other of [
+      { folder: "Salt Line", file: "Second Draft.tir" },
+      { folder: "Tide Line", file: "First Draft.tir" },
+    ]) {
+      const window = new Window();
+      window.status = NOT_CONNECTED;
+      window.sync.focused();
+      window.screen = { ...(window.screen as OnScreen), ...other };
+      await window.publish(behind([`${other.folder}/drafts/${other.file}`]));
+      expect(window.kept).toEqual([]);
+      expect(window.banner).not.toBeNull();
+    }
+  });
+
+  it("counts GitHub's answer FRESH_MS after the window's return as that moment", async () => {
+    const window = new Window();
+    window.status = NOT_CONNECTED;
+    window.sync.focused();
+    window.time = FRESH_MS;
+    await window.publish(behind());
+    expect(window.kept).toEqual([[null, true]]);
+  });
+
+  it("brings in a covered draft the writer typed in while Tir saved it only when GitHub left it alone", async () => {
+    for (const incoming of [[], [FIRST]]) {
+      const window = new Window();
+      window.screen = { ...(window.screen as OnScreen), inView: false };
+      window.saving = () => {
+        window.edits++;
+      };
+      await window.publish(behind(incoming));
+      expect(window.kept).toEqual(incoming.length ? [] : [[FIRST, false]]);
+    }
+  });
+
+  it("keeps the draft on Load, or one deleted elsewhere, when the writer types while Tir saves it", async () => {
+    const load = new Window();
+    load.status = behind();
+    load.saving = () => {
+      load.edits++;
+    };
+    await load.sync.load();
+    expect(load.kept).toEqual([]);
+    expect(load.banner).not.toBeNull();
+    const deleted = new Window();
+    deleted.saving = () => {
+      deleted.edits++;
+    };
+    await deleted.publish({ ...behind(), deleted: [FIRST] });
+    expect(deleted.kept).toEqual([]);
+    expect(deleted.banner).not.toBeNull();
+  });
+
+  it("holds a draft deleted elsewhere while it may close", async () => {
+    const window = new Window();
+    window.brought = { result: "updated", changes: [change(FIRST, "a", null)], moves: [] };
+    await window.publish({ ...behind(), deleted: [FIRST] });
+    expect(window.log.slice(0, window.log.indexOf("bring in"))).toContain("hold");
+  });
+
+  it("shows nothing while the window is busy", async () => {
+    const window = new Window();
+    window.busy = true;
+    await window.publish(behind());
+    expect(window.banner).toBeNull();
+    expect(window.log).toEqual([]);
+  });
+
+  it("brings nothing in once the window turns busy or GitHub's changes are in", async () => {
+    const turn = async (when: "exclusiving" | "saving" | "holdingSaves", busy: boolean) => {
+      const window = new Window();
+      window.screen = { ...(window.screen as OnScreen), inView: false };
+      window[when] = () => {
+        if (busy) window.busy = true;
+        else window.status = { ...window.status, state: "backedUp", refused: null };
+      };
+      await window.sync.changed();
+      return window;
+    };
+    for (const busy of [true, false]) {
+      expect((await turn("exclusiving", busy)).log).toEqual([]);
+      expect((await turn("holdingSaves", busy)).log).toEqual([
+        "syncing",
+        "saves held",
+        "saves go on",
+        "done",
+      ]);
+    }
+    expect((await turn("saving", true)).log).toEqual(["syncing", "done"]);
+  });
+
+  it("starts again for another draft opened while Tir saves", async () => {
+    for (const other of [
+      { folder: "Salt Line", file: "Second Draft.tir" },
+      { folder: "Tide Line", file: "First Draft.tir" },
+    ]) {
+      const window = new Window();
+      window.saving = () => {
+        window.screen = { ...(window.screen as OnScreen), ...other };
+      };
+      await window.publish(behind([]));
+      expect(window.settled).toBe(2);
+      expect(window.kept).toEqual([[`${other.folder}/drafts/${other.file}`, false]]);
+    }
+  });
+
+  it("says on Load why bringing in failed or was refused, clearing the banner only for a refusal", async () => {
+    for (const brought of [
+      { result: "failed", reason: "Disk is full." },
+      { result: "refused", reason: "Not Tir’s." },
+    ] satisfies BroughtIn[]) {
+      const window = new Window();
+      window.brought = brought;
+      window.banner = "left over";
+      await window.publish(behind([]));
+      expect(window.toasts).toEqual([]);
+      expect(window.banner).toBe(brought.result === "refused" ? null : "left over");
+      await window.sync.load();
+      expect(window.toasts).toEqual([brought.reason]);
+    }
+    const thrown = new Window();
+    thrown.bringing = () => {
+      throw new Error("Disk is full.");
+    };
+    await thrown.sync.load();
+    expect(thrown.toasts).toEqual(["Disk is full."]);
+  });
+
+  it("clears the banner when GitHub had nothing after all", async () => {
+    const window = new Window();
+    window.brought = { result: "upToDate" };
+    window.banner = "left over";
+    await window.publish(behind([]));
+    expect(window.banner).toBeNull();
+  });
+
+  it("clears the banner before showing what came in, and tells only the writer at the window it was updated", async () => {
+    const window = new Window();
+    window.banner = "left over";
+    const shown: (string | null)[] = [];
+    window.arriving = () => {
+      shown.push(window.banner);
+    };
+    window.focused = false;
+    await window.publish(behind([]));
+    expect(shown).toEqual([null]);
+    expect(window.toasts).toEqual([]);
+    const nothing = new Window();
+    nothing.brought = { result: "updated", changes: [], moves: [] };
+    await nothing.publish(behind([]));
+    expect(nothing.toasts).toEqual([]);
+  });
+
+  it("tells why the window could not be updated with what came in, instead of saying it was", async () => {
+    const window = new Window();
+    window.arriving = () => {
+      throw new Error("The new draft could not be read.");
+    };
+    await window.publish(behind([]));
+    expect(window.toasts).toEqual([]);
+    expect(window.told).toEqual(["Tir brought in changes, but could not update the window"]);
+    expect(window.messages).toEqual(["The new draft could not be read."]);
+  });
 });
 
 const SALT = writeProject({
@@ -454,7 +669,6 @@ const SALT = writeProject({
   activeDraft: "First Draft.tir",
 });
 
-/** Both machines changed the library: First Draft is `ours` on this machine, `theirs` on GitHub. */
 function bothChanged(
   ours: string,
   theirs: string,
@@ -478,13 +692,12 @@ function bothChanged(
 }
 
 describe("combining both machines' changes", () => {
-  const diverged = (): BackupStatus => ({ ...behind(), state: "diverged" });
+  const diverged = () => ({ ...behind(), state: "diverged" }) satisfies BackupStatus;
 
-  it("keeps the draft on screen as this machine's copy, at any moment, holding saves meanwhile", async () => {
+  it("keeps the draft on screen as this machine's copy, at any moment, holding saves meanwhile and telling once they go on", async () => {
     const window = new Window();
     window.described = [bothChanged("o", "t")];
     await window.publish(diverged());
-    // Told once saves go on and the indicator is done.
     expect(window.log).toEqual([
       "syncing",
       "saves held",
@@ -622,7 +835,6 @@ describe("combining both machines' changes", () => {
     const window = new Window();
     window.status = diverged();
     window.described = [bothChanged("a", "t")];
-    // The writer types as the Rust side answers.
     window.describing = () => {
       window.edits++;
     };
@@ -669,6 +881,165 @@ describe("combining both machines' changes", () => {
     expect(window.plans[0]?.refused).toContain("Both computers changed “.gitignore”");
     expect(window.plans[0]?.writes).toEqual([]);
     expect(window.banner).toBeNull();
+  });
+
+  it("tells what was kept twice only once", async () => {
+    const window = new Window();
+    window.described = [bothChanged("o", "t")];
+    await window.publish(diverged());
+    window.exclusiving = () => {
+      window.busy = true;
+    };
+    await window.publish(diverged());
+    expect(window.told).toEqual(["Both versions kept"]);
+    expect(window.toasts).toEqual([]);
+  });
+
+  it("keeps the draft GitHub changed when it had unsaved edits on the window's return, or gains some meanwhile", async () => {
+    for (const when of ["saving", "describing"] as const) {
+      const window = new Window();
+      window.status = NOT_CONNECTED;
+      window.described = [bothChanged("a", "t")];
+      window.unsaved = when === "saving";
+      window[when] = () => {
+        window.unsaved = when === "describing";
+      };
+      window.sync.focused();
+      await window.publish(diverged());
+      expect(window.plans).toEqual([]);
+      expect(window.banner).not.toBeNull();
+    }
+  });
+
+  it("keeps the draft on Load when the writer types while Tir describes the library", async () => {
+    const window = new Window();
+    window.status = diverged();
+    window.described = [bothChanged("a", "t")];
+    window.describing = () => {
+      window.edits++;
+    };
+    await window.sync.load();
+    expect(window.plans).toEqual([]);
+    expect(window.banner).not.toBeNull();
+  });
+
+  it("combines nothing once the window turns busy while Tir describes the library", async () => {
+    const window = new Window();
+    window.described = [bothChanged("o", "t")];
+    window.describing = () => {
+      window.busy = true;
+    };
+    await window.publish(diverged());
+    expect(window.plans).toEqual([]);
+  });
+
+  it("swaps a covered draft for GitHub's as changes arrive", async () => {
+    const window = new Window();
+    window.screen = { ...(window.screen as OnScreen), inView: false };
+    window.described = [bothChanged("a", "t")];
+    await window.publish(diverged());
+    expect(window.arrived).toEqual([{ kind: "changed" }]);
+  });
+
+  it("closes a draft GitHub deleted as changes arrive, unless it has unsaved edits", async () => {
+    for (const unsaved of [false, true]) {
+      const window = new Window();
+      window.unsaved = unsaved;
+      window.described = [
+        {
+          ...(bothChanged("a", "t") as Extract<Described, { result: "diverged" }>),
+          divergence: {
+            changes: [
+              { path: FIRST, base: "a", ours: "a", theirs: null },
+              { path: "Salt Line/project.json", base: "p", ours: "p", theirs: null },
+            ],
+            texts: { "Salt Line/project.json": { base: SALT, ours: SALT, theirs: null } },
+            files: { "Salt Line": ["First Draft.fountain", "First Draft.tir"] },
+            names: ["Salt Line"],
+          },
+        },
+      ];
+      await window.publish(diverged());
+      expect(window.arrived).toEqual(unsaved ? [] : [{ kind: "deleted", project: true }]);
+      expect(window.toasts).toEqual(
+        unsaved ? [] : ["“Salt Line” was deleted on your other computer."],
+      );
+    }
+  });
+
+  it("says the library was updated after combining only when there is nothing to tell, the writer is at the window, and something came in", async () => {
+    const toasted = async (focused: boolean, changes: Change[]) => {
+      const window = new Window();
+      window.focused = focused;
+      window.described = [bothChanged("o", "o")];
+      window.combined = [{ result: "combined", changes }];
+      await window.publish(diverged());
+      return window.toasts;
+    };
+    const dictionary = [change("dictionary.txt", "d", "e")];
+    expect(await toasted(true, dictionary)).toEqual([UPDATED]);
+    expect(await toasted(false, dictionary)).toEqual([]);
+    expect(await toasted(true, [])).toEqual([]);
+  });
+
+  it("clears the banner when Tir refuses to combine, saying why only on Load", async () => {
+    for (const asked of ["changed", "load"] as const) {
+      const window = new Window();
+      window.status = diverged();
+      window.banner = "left over";
+      window.described = [bothChanged("o", "t")];
+      window.combined = [{ result: "refused", reason: "Not Tir’s." }];
+      await window.sync[asked]();
+      expect(window.banner).toBeNull();
+      expect(window.toasts).toEqual(asked === "load" ? ["Not Tir’s."] : []);
+    }
+  });
+
+  it("says on Load why describing or combining failed", async () => {
+    for (const when of ["describing", "combining"] as const) {
+      const window = new Window();
+      window.status = diverged();
+      window.described = [bothChanged("o", "t")];
+      window[when] = () => {
+        throw new Error("Disk is full.");
+      };
+      await window.sync.load();
+      expect(window.toasts).toEqual(["Disk is full."]);
+    }
+  });
+
+  it("answers a library that needs no combining by what it is", async () => {
+    const reason = "Not Tir’s.";
+    for (const [described, cleared, toast] of [
+      [{ result: "upToDate" }, true, null],
+      [{ result: "behind" }, false, null],
+      [{ result: "refused", reason }, true, reason],
+      [{ result: "failed", reason }, false, reason],
+    ] satisfies [Described, boolean, string | null][]) {
+      for (const asked of ["changed", "load"] as const) {
+        const window = new Window();
+        window.status = diverged();
+        window.banner = "left over";
+        window.described = [described];
+        await window.sync[asked]();
+        expect(window.banner).toBe(cleared ? null : "left over");
+        expect(window.toasts).toEqual(asked === "load" && toast ? [toast] : []);
+      }
+    }
+  });
+
+  it("gives up after the library moved on three times, saying so only on Load", async () => {
+    for (const asked of ["changed", "load"] as const) {
+      const window = new Window();
+      window.status = diverged();
+      window.described = [bothChanged("o", "t")];
+      window.combined = [{ result: "stale" }];
+      await window.sync[asked]();
+      expect(window.log.filter((step) => step === "describe")).toHaveLength(3);
+      expect(window.toasts).toEqual(
+        asked === "load" ? ["The library changed during Load. Try again."] : [],
+      );
+    }
   });
 });
 

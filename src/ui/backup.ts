@@ -1,9 +1,3 @@
-/**
- * Backup as the page shows it (brief, "Saving and backup"; architecture,
- * "Backup"): how the Rust side reports it (`backup.rs`), and the words and
- * icons the top bar's indicator, the backup panel and the connect dialog
- * give each state (prototype piece 5). No DOM here, so tests read the words.
- */
 import type { DraftMove } from "../core/combine.ts";
 import type { SaveState } from "./saving.ts";
 
@@ -16,37 +10,34 @@ export type BackupState =
   | "behind"
   | "diverged"
   | "paused"
-  /** The page's own, never the Rust side's: it is bringing GitHub's changes in. */
   | "updating";
 
-/** How backup stands (`backup::Status`). */
-export interface BackupStatus {
-  readonly state: BackupState;
-  /** The connected repository's address. */
+interface StatusFields {
   readonly remote: string | null;
-  /** Commits GitHub does not have yet. */
   readonly waiting: number;
-  /** Saved changes awaiting their local commit. */
   readonly pending: boolean;
-  /** When the newest commit GitHub has was made, in milliseconds since 1970. */
   readonly backedUp: number | null;
-  /** Why the last push or check failed, while Tir tries again. */
   readonly reason: string | null;
-  /** Why Tir cannot record the library's changes, if it cannot. */
   readonly problem: string | null;
-  /** This destination last passed a privacy check. */
   readonly private: boolean;
-  /** While behind or paused, the drafts GitHub changed that this machine lacks, as `folder/drafts/file`. */
   readonly incoming: readonly string[];
-  /** Of `incoming`, the drafts GitHub deleted. */
   readonly deleted: readonly string[];
-  /** While paused, why Tir won’t bring GitHub’s changes in; null when this machine has commits of its own too. */
-  readonly refused: string | null;
-  /** Counts the statuses published: a lower one reached the page late. */
   readonly version: number;
 }
 
-export const NOT_CONNECTED: BackupStatus = {
+interface Paused extends StatusFields {
+  readonly state: "paused";
+  readonly refused: string;
+}
+
+interface Unpaused extends StatusFields {
+  readonly state: Exclude<BackupState, "paused">;
+  readonly refused: null;
+}
+
+export type BackupStatus = Paused | Unpaused;
+
+export const NOT_CONNECTED: Unpaused = {
   state: "off",
   remote: null,
   waiting: 0,
@@ -61,14 +52,22 @@ export const NOT_CONNECTED: BackupStatus = {
   version: 0,
 };
 
-/** What a path holds in two commits (`git::Change`): its blob in each, null where absent. */
 export interface Change {
   readonly path: string;
   readonly before: string | null;
   readonly after: string | null;
 }
 
-/** What came of bringing GitHub’s changes in (`sync::BroughtIn`). */
+export interface Refused {
+  readonly result: "refused";
+  readonly reason: string;
+}
+
+export interface Failed {
+  readonly result: "failed";
+  readonly reason: string;
+}
+
 export type BroughtIn =
   | { readonly result: "upToDate" }
   | {
@@ -78,10 +77,9 @@ export type BroughtIn =
     }
   | { readonly result: "held" }
   | { readonly result: "diverged" }
-  | { readonly result: "refused"; readonly reason: string }
-  | { readonly result: "failed"; readonly reason: string };
+  | Refused
+  | Failed;
 
-/** What came of connecting a repository (`backup::Checked`). */
 export type Checked =
   | { readonly result: "connected" }
   | { readonly result: "notGitHub" }
@@ -92,16 +90,13 @@ export type Checked =
   | { readonly result: "holds" }
   | { readonly result: "problem"; readonly reason: string };
 
-/** How much of a project or draft GitHub holds (`git::Coverage`). */
 export type Coverage = "none" | "all" | "older" | "unknown";
 
 export type Icon = "cloudok" | "cloudoff" | "alert" | "spin" | "check";
 
-/** Text in which `code` parts show as code, such as a command to type. */
 export type Words = readonly (string | { readonly code: string })[];
 
-/** The indicator's backup half, and its tooltip, which says both halves. */
-export interface Shown {
+export interface IndicatorView {
   readonly icon: Icon;
   readonly label: string;
   readonly warn: boolean;
@@ -110,23 +105,39 @@ export interface Shown {
 
 export type Action = "connect" | "backUpNow" | "resume" | "change";
 
-/** The backup panel's head, note and actions. */
+type Tone = "" | "ok" | "warn";
+
 export interface PanelView {
-  readonly tone: "" | "ok" | "warn";
+  readonly tone: Tone;
   readonly icon: Icon;
   readonly heading: string;
   readonly text: string;
   readonly note: Words | null;
   readonly actions: readonly Action[];
-  /** Back up now waits: a save or a push is under way. */
   readonly busy: boolean;
 }
 
-/** A note in the connect dialog. */
 export interface Note {
-  readonly tone: "" | "ok" | "warn";
+  readonly tone: Tone;
   readonly icon: Icon;
   readonly words: Words;
+}
+
+export interface Notice {
+  readonly title: string;
+  readonly message: string;
+}
+
+interface StateCopy {
+  readonly tone: Tone;
+  readonly icon: Icon;
+  readonly label: string;
+  readonly sentence: string;
+  readonly heading: string;
+  readonly text: string;
+  readonly note?: Words | null;
+  readonly actions: readonly Action[];
+  readonly busy?: boolean;
 }
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
@@ -139,7 +150,6 @@ const DAY_AND_YEAR = new Intl.DateTimeFormat("en-US", {
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
-/** When `then` was, from `now`: "just now", "3 minutes ago", "on Nov 26". */
 export function ago(then: number, now: number): string {
   const minutes = Math.floor((now - then) / 60_000);
   if (minutes < 1) return "just now";
@@ -151,7 +161,6 @@ export function ago(then: number, now: number): string {
   return `on ${format.format(date)}`;
 }
 
-/** The repository as the panel names it: "github.com/you/screenplays". */
 export function repository(remote: string): string {
   const github =
     /^(?:git@github\.com:|ssh:\/\/git@github\.com\/|https:\/\/github\.com\/)(.+?)(?:\.git)?\/?$/;
@@ -159,237 +168,214 @@ export function repository(remote: string): string {
   return match ? `github.com/${match[1]}` : remote;
 }
 
+const BACK_UP: readonly Action[] = ["backUpNow", "change"];
 const BOTH_HAVE_CHANGES =
   "Both computers have changes. Tir combines them by itself, keeping both versions of a draft both changed.";
-const NOT_BROUGHT_IN = "GitHub has changes Tir couldn’t bring in yet. It tries again by itself.";
+const BRINGING_IN = "Bringing in changes from your other computer.";
 
-function savedSentence(saved: SaveState, problem: string | null, off: boolean): string {
-  if (saved === "saving") return "Saving to this machine.";
-  if (saved === "failed") return `Not saved: ${problem ?? ""}`;
-  return off ? "Saved on this machine only." : "Saved on this machine.";
-}
-
-function waiting(backup: BackupStatus): boolean {
-  return backup.pending || backup.waiting > 0 || backup.backedUp === null || !backup.private;
-}
-
-/** The indicator's backup half, said apart from saving, given the saved state beside it. */
-function backupHalf(
-  backup: BackupStatus,
-  saved: SaveState,
-  now: number,
-): Omit<Shown, "title"> & { readonly sentence: string } {
-  const shown = (icon: Icon, label: string, warn: boolean, sentence: string) => ({
-    icon,
-    label,
-    warn,
-    sentence,
-  });
-  if (backup.problem)
-    return shown("alert", "Not backed up", true, `Not backed up: ${backup.problem}`);
+function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCopy {
+  const lastTry = backup.reason ? [`Last try: ${backup.reason}`] : null;
+  if (backup.problem) {
+    return {
+      tone: "warn",
+      icon: "alert",
+      label: "Not backed up",
+      sentence: `Not backed up: ${backup.problem}`,
+      heading: "Not backed up",
+      text: backup.problem,
+      actions: backup.remote === null ? ["connect"] : BACK_UP,
+    };
+  }
   switch (backup.state) {
     case "off":
-      return shown("cloudoff", "Not backed up", false, "No GitHub repository is connected yet.");
+      return {
+        tone: "",
+        icon: "cloudoff",
+        label: "Not backed up",
+        sentence: "No GitHub repository is connected yet.",
+        heading: "Not backed up to GitHub",
+        text: "Your work is saved on this machine only.",
+        actions: ["connect"],
+      };
     case "pushing":
-      return shown("spin", "Backing up…", false, "Backing up to GitHub.");
+      return {
+        tone: "",
+        icon: "spin",
+        label: "Backing up…",
+        sentence: "Backing up to GitHub.",
+        heading: "Backing up…",
+        text: "Sending your changes to GitHub.",
+        actions: BACK_UP,
+        busy: true,
+      };
     case "updating":
-      return shown(
-        "spin",
-        "Updating from GitHub…",
-        false,
-        "Bringing in changes from your other computer.",
-      );
+      return {
+        tone: "",
+        icon: "spin",
+        label: "Updating from GitHub…",
+        sentence: BRINGING_IN,
+        heading: "Updating from GitHub…",
+        text: BRINGING_IN,
+        actions: BACK_UP,
+        busy: true,
+      };
     case "behind":
-      return shown(
-        "cloudoff",
-        "Update waiting",
-        false,
-        "GitHub has changes from your other computer. Tir brings them in when nothing here is at risk.",
-      );
-    case "offline":
-      if (backup.waiting === 0)
-        return shown("cloudoff", "Offline", false, "Tir can’t reach GitHub and will try again.");
-      return shown(
-        "cloudoff",
-        `Offline, ${backup.waiting} waiting`,
-        false,
-        `Offline: ${plural(backup.waiting, "change")} will back up when GitHub is reachable.`,
-      );
-    case "failing":
-      return shown(
-        "alert",
-        "Backup failing",
-        true,
-        `Backup failing: ${backup.reason ?? ""} Tir keeps trying.`,
-      );
-    case "diverged":
-      return shown("cloudoff", "Update waiting", false, BOTH_HAVE_CHANGES);
-    case "paused":
-      return shown(
-        "alert",
-        "Backup paused",
-        true,
-        `Backup paused: ${backup.refused ?? NOT_BROUGHT_IN}`,
-      );
-    case "backedUp": {
-      const when = backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`;
-      if (saved !== "saved" || waiting(backup)) {
-        const last = when ? ` Last backed up to GitHub${when}.` : "";
-        return shown("cloudoff", "Backup pending", false, `Changes not yet backed up.${last}`);
-      }
-      return shown("cloudok", "Backed up", false, `Backed up to GitHub${when}.`);
+      return {
+        tone: "",
+        icon: "cloudoff",
+        label: "Update waiting",
+        sentence:
+          "GitHub has changes from your other computer. Tir brings them in when nothing here is at risk.",
+        heading: "Update waiting",
+        text: "GitHub has changes from your other computer. Tir brings them in by itself as soon as nothing on screen is at risk.",
+        note: lastTry,
+        actions: BACK_UP,
+      };
+    case "offline": {
+      const { waiting } = backup;
+      return {
+        tone: "",
+        icon: "cloudoff",
+        label: waiting === 0 ? "Offline" : `Offline, ${waiting} waiting`,
+        sentence:
+          waiting === 0
+            ? "Tir can’t reach GitHub and will try again."
+            : `Offline: ${plural(waiting, "change")} will back up when GitHub is reachable.`,
+        heading: "Offline",
+        text:
+          waiting === 0
+            ? "Tir can’t reach GitHub. It keeps retrying on its own."
+            : `Your work is saved here. ${plural(waiting, "change")} will back up when GitHub is reachable again; Tir keeps retrying on its own.`,
+        actions: BACK_UP,
+      };
     }
+    case "failing":
+      return {
+        tone: "warn",
+        icon: "alert",
+        label: "Backup failing",
+        sentence: `Backup failing: ${backup.reason ?? ""} Tir keeps trying.`,
+        heading: "Backup failing",
+        text: `The last backup did not finish: ${backup.reason ?? ""} Tir keeps trying on its own.`,
+        actions: BACK_UP,
+      };
+    case "diverged":
+      return {
+        tone: "",
+        icon: "cloudoff",
+        label: "Update waiting",
+        sentence: BOTH_HAVE_CHANGES,
+        heading: "Update waiting",
+        text: BOTH_HAVE_CHANGES,
+        note: lastTry,
+        actions: BACK_UP,
+      };
+    case "paused":
+      return {
+        tone: "warn",
+        icon: "alert",
+        label: "Backup paused",
+        sentence: `Backup paused: ${backup.refused}`,
+        heading: "Backup paused",
+        text: backup.refused,
+        note: backup.reason ? [`Last check: ${backup.reason}`] : null,
+        actions: ["resume", "change"],
+      };
+    case "backedUp":
+      return backedUpCopy(backup, saved, now);
   }
 }
 
-/** The indicator's backup half, given the saved state beside it. */
+function backedUpCopy(backup: BackupStatus, saved: SaveState, now: number): StateCopy {
+  const when = backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`;
+  const pending = {
+    label: "Backup pending",
+    sentence: `Changes not yet backed up.${when ? ` Last backed up to GitHub${when}.` : ""}`,
+    actions: BACK_UP,
+  };
+  if (saved === "saving") {
+    return {
+      ...pending,
+      tone: "",
+      icon: "spin",
+      heading: "Saving…",
+      text: "Writing your changes to this machine. A backup follows after a few quiet minutes.",
+    };
+  }
+  if (saved === "failed" || notYetBackedUp(backup)) {
+    return {
+      ...pending,
+      tone: "",
+      icon: "cloudoff",
+      heading: "Backup pending",
+      text: "The latest changes are not yet backed up to GitHub.",
+    };
+  }
+  return {
+    tone: "ok",
+    icon: "cloudok",
+    label: "Backed up",
+    sentence: `Backed up to GitHub${when}.`,
+    heading: "Backed up",
+    text: `Pushed to GitHub${when}. This machine has everything your other computer has backed up. Tir backs up again after a few quiet minutes, and when you close it.`,
+    actions: BACK_UP,
+  };
+}
+
+function notYetBackedUp(backup: BackupStatus): boolean {
+  return backup.pending || backup.waiting > 0 || backup.backedUp === null || !backup.private;
+}
+
+function savedSentence(saved: SaveState, problem: string | null, backup: BackupStatus): string {
+  if (saved === "saving") return "Saving to this machine.";
+  if (saved === "failed") return `Not saved: ${problem ?? ""}`;
+  return backup.state === "off" && !backup.problem
+    ? "Saved on this machine only."
+    : "Saved on this machine.";
+}
+
 export function indicator(
   backup: BackupStatus,
   saved: SaveState,
   problem: string | null,
   now: number,
-): Shown {
-  const { icon, label, warn, sentence } = backupHalf(backup, saved, now);
-  const off = backup.state === "off" && !backup.problem;
+): IndicatorView {
+  const { tone, icon, label, sentence } = stateCopy(backup, saved, now);
+  const warn = tone === "warn";
   return {
-    // A save under way turns the cloud, as in prototype piece 5.
     icon: saved === "saving" && !warn ? "spin" : icon,
     label,
     warn,
-    title: `${savedSentence(saved, problem, off)} ${sentence}`,
+    title: `${savedSentence(saved, problem, backup)} ${sentence}`,
   };
 }
 
-/**
- * The backup panel for `backup`, given the saved state and why a save
- * failed. A failed save comes first: the backup's own words
- * would tell the writer their work is saved.
- */
 export function panel(
   backup: BackupStatus,
   saved: SaveState,
   problem: string | null,
   now: number,
 ): PanelView {
-  const view = backupPanel(backup, saved, now);
+  const copy = stateCopy(backup, saved, now);
+  const view: PanelView = {
+    tone: copy.tone,
+    icon: copy.icon,
+    heading: copy.heading,
+    text: copy.text,
+    note: copy.note ?? null,
+    actions: copy.actions,
+    busy: copy.busy ?? false,
+  };
   if (saved !== "failed") return view;
-  const { sentence } = backupHalf(backup, saved, now);
   return {
     ...view,
     tone: "warn",
     icon: "alert",
     heading: "Latest edits are not saved",
-    text: problem ? `${problem} ${sentence}` : sentence,
+    text: problem ? `${problem} ${copy.sentence}` : copy.sentence,
   };
 }
 
-function backupPanel(backup: BackupStatus, saved: SaveState, now: number): PanelView {
-  const connected = backup.remote !== null;
-  const view = (
-    tone: PanelView["tone"],
-    icon: Icon,
-    heading: string,
-    text: string,
-    actions: readonly Action[],
-    { note = null, busy = false }: { note?: Words | null; busy?: boolean } = {},
-  ): PanelView => ({ tone, icon, heading, text, note, actions, busy });
-  const backUp: readonly Action[] = ["backUpNow", "change"];
-  if (backup.problem) {
-    return view("warn", "alert", "Not backed up", backup.problem, connected ? backUp : ["connect"]);
-  }
-  switch (backup.state) {
-    case "off":
-      return view(
-        "",
-        "cloudoff",
-        "Not backed up to GitHub",
-        "Your work is saved on this machine only.",
-        ["connect"],
-      );
-    case "paused":
-      // A pull by hand would bring in what Tir refuses: no command for it.
-      return view(
-        "warn",
-        "alert",
-        "Backup paused",
-        backup.refused ?? NOT_BROUGHT_IN,
-        ["resume", "change"],
-        { note: backup.reason ? [`Last check: ${backup.reason}`] : null },
-      );
-    case "diverged":
-      return view("", "cloudoff", "Update waiting", BOTH_HAVE_CHANGES, backUp, {
-        note: backup.reason ? [`Last try: ${backup.reason}`] : null,
-      });
-    case "offline":
-      return view(
-        "",
-        "cloudoff",
-        "Offline",
-        backup.waiting > 0
-          ? `Your work is saved here. ${plural(backup.waiting, "change")} will back up when GitHub is reachable again; Tir keeps retrying on its own.`
-          : "Tir can’t reach GitHub. It keeps retrying on its own.",
-        backUp,
-      );
-    case "failing":
-      return view(
-        "warn",
-        "alert",
-        "Backup failing",
-        `The last backup did not finish: ${backup.reason ?? ""} Tir keeps trying on its own.`,
-        backUp,
-      );
-    case "pushing":
-      return view("", "spin", "Backing up…", "Sending your changes to GitHub.", backUp, {
-        busy: true,
-      });
-    case "updating":
-      return view(
-        "",
-        "spin",
-        "Updating from GitHub…",
-        "Bringing in changes from your other computer.",
-        backUp,
-        { busy: true },
-      );
-    case "behind":
-      return view(
-        "",
-        "cloudoff",
-        "Update waiting",
-        "GitHub has changes from your other computer. Tir brings them in by itself as soon as nothing on screen is at risk.",
-        backUp,
-        { note: backup.reason ? [`Last try: ${backup.reason}`] : null },
-      );
-    case "backedUp":
-      if (saved === "saving") {
-        return view(
-          "",
-          "spin",
-          "Saving…",
-          "Writing your changes to this machine. A backup follows after a few quiet minutes.",
-          backUp,
-        );
-      }
-      if (waiting(backup)) {
-        return view(
-          "",
-          "cloudoff",
-          "Backup pending",
-          "The latest changes are not yet backed up to GitHub.",
-          backUp,
-        );
-      }
-      return view(
-        "ok",
-        "cloudok",
-        "Backed up",
-        `Pushed to GitHub${backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`}. This machine has everything your other computer has backed up. Tir backs up again after a few quiet minutes, and when you close it.`,
-        backUp,
-      );
-  }
-}
-
-/** What the connect dialog says of `checked`; `library` counts what the first backup holds. */
 export function checkedNote(
   checked: Checked,
   library: { readonly projects: number; readonly drafts: number },
@@ -441,7 +427,6 @@ export function checkedNote(
   }
 }
 
-/** The backup evidence and undo warning in a Delete confirmation. */
 export function deletionNote(coverage: Coverage): string {
   const undo = "This can’t be undone in Tir.";
   switch (coverage) {
@@ -456,27 +441,20 @@ export function deletionNote(coverage: Coverage): string {
   }
 }
 
-/** The toast once changes from the other computer are in. */
 export const UPDATED = "Updated with changes from your other computer.";
 
-/**
- * The banner over the draft on screen, `name`, when the other computer
- * changed it while the writer is working in it here. Its button is Load.
- */
+export const LOAD_RACED = "The library changed during Load. Try again.";
+
+export const WINDOW_NOT_UPDATED = "Tir brought in changes, but could not update the window";
+
 export function changedElsewhere(name: string): string {
   return `“${name}” was changed on your other computer. Load it to continue from there.`;
 }
 
-/** The toast when the draft on screen, or its whole project, went on the other computer. */
 export function deletedElsewhere(name: string): string {
   return `“${name}” was deleted on your other computer.`;
 }
 
-/**
- * What Tir tells the writer, once, after combining both machines' changes:
- * each draft or project kept twice, and each name of the other computer's
- * that this machine's beat; null when there is nothing to tell.
- */
 export function combinedMessage(notes: {
   readonly clashes: readonly {
     readonly kind: "draft" | "project";
@@ -488,7 +466,7 @@ export function combinedMessage(notes: {
     readonly kept: string;
     readonly lost: string;
   }[];
-}): { readonly title: string; readonly message: string } | null {
+}): Notice | null {
   const parts: string[] = [];
   for (const { kind, name, copyName } of notes.clashes) {
     parts.push(

@@ -34,7 +34,7 @@ describe("when backups were", () => {
 });
 
 describe("the repository's name", () => {
-  it("drops GitHub's address forms to the panel's", () => {
+  it("drops GitHub's address forms to the panel's, and shows any other address as it is", () => {
     for (const remote of [
       "git@github.com:you/screenplays.git",
       "ssh://git@github.com/you/screenplays.git",
@@ -43,7 +43,6 @@ describe("the repository's name", () => {
     ]) {
       expect(repository(remote)).toBe("github.com/you/screenplays");
     }
-    // A clone from anywhere else shows as it is.
     expect(repository("/srv/git/screenplays.git")).toBe("/srv/git/screenplays.git");
   });
 });
@@ -69,12 +68,13 @@ describe("the indicator", () => {
       warn: false,
       title: "Saved on this machine. Offline: 6 changes will back up when GitHub is reachable.",
     });
-    expect(indicator({ ...backedUp, state: "paused" }, "saved", null, NOW)).toEqual({
+    expect(
+      indicator({ ...backedUp, state: "paused", refused: "Not Tir’s." }, "saved", null, NOW),
+    ).toEqual({
       icon: "alert",
       label: "Backup paused",
       warn: true,
-      title:
-        "Saved on this machine. Backup paused: GitHub has changes Tir couldn’t bring in yet. It tries again by itself.",
+      title: "Saved on this machine. Backup paused: Not Tir’s.",
     });
     expect(indicator(NOT_CONNECTED, "saved", null, NOW)).toEqual({
       icon: "cloudoff",
@@ -84,7 +84,7 @@ describe("the indicator", () => {
     });
   });
 
-  it("warns of a failing backup and of one Tir cannot make, with why", () => {
+  it("warns of a failing backup and of one Tir cannot make, with why, keeping the warning's icon while saving", () => {
     const failing = indicator(
       { ...backedUp, state: "failing", reason: "Repository not found." },
       "saved",
@@ -102,7 +102,6 @@ describe("the indicator", () => {
       null,
       NOW,
     );
-    // A save under way never hides the warning's icon.
     expect(broken).toMatchObject({ icon: "alert", label: "Not backed up", warn: true });
     expect(broken.title).toBe(
       "Saving to this machine. Not backed up: Tir could not find git on this machine.",
@@ -145,18 +144,16 @@ describe("the backup panel", () => {
     );
   });
 
-  it("does not report saved changes, a queued commit or an unchecked backup as backed up", () => {
+  it("does not report saved changes, a queued commit, an unchecked backup or a failed save as backed up", () => {
     for (const backup of [
       { ...backedUp, pending: true },
       { ...backedUp, waiting: 1 },
-      // Not yet checked private since connecting, or GitHub's time unknown.
       { ...backedUp, private: false },
       { ...backedUp, backedUp: null },
     ]) {
       expect(indicator(backup, "saved", null, NOW).label).toBe("Backup pending");
       expect(panel(backup, "saved", null, NOW).heading).toBe("Backup pending");
     }
-    // The script on screen could not be saved, so it cannot be backed up.
     expect(indicator(backedUp, "failed", "No space left.", NOW).label).toBe("Backup pending");
   });
 
@@ -178,12 +175,11 @@ describe("the backup panel", () => {
     expect(failed(backedUp).text).toBe(
       "No space left. Tir tries again in a moment. Changes not yet backed up. Last backed up to GitHub 3 minutes ago.",
     );
-    // No command to pull by hand while paused: Tir pauses only for what a pull would bring in too.
     expect(failed({ ...backedUp, state: "paused", refused: "Not Tir’s." }).note).toBeNull();
     for (const panelView of [
       failed(NOT_CONNECTED),
       failed({ ...backedUp, state: "offline", waiting: 1 }),
-      failed({ ...backedUp, state: "paused" }),
+      failed({ ...backedUp, state: "paused", refused: "Not Tir’s." }),
       failed(backedUp),
     ])
       expect(panelView.text).not.toMatch(/saved here|saved on this machine|safe/i);
@@ -339,5 +335,89 @@ describe("combining both computers' changes", () => {
     expect(
       combinedMessage({ clashes: [], renames: [{ kind: "project", kept: "A", lost: "B" }] })?.title,
     ).toBe("Renamed on both computers");
+  });
+});
+
+describe("every state's words", () => {
+  const words = (backup: BackupStatus) => ({
+    indicator: indicator(backup, "saved", null, NOW),
+    panel: panel(backup, "saved", null, NOW),
+  });
+  const trying: BackupStatus = { ...backedUp, waiting: 2, reason: "Network is unreachable." };
+  const BACK_UP = ["backUpNow", "change"];
+
+  it("are the same in the indicator and the panel while backing up, failing or waiting", () => {
+    expect(words({ ...trying, state: "pushing" })).toEqual({
+      indicator: {
+        icon: "spin",
+        label: "Backing up…",
+        warn: false,
+        title: "Saved on this machine. Backing up to GitHub.",
+      },
+      panel: {
+        tone: "",
+        icon: "spin",
+        heading: "Backing up…",
+        text: "Sending your changes to GitHub.",
+        note: null,
+        actions: BACK_UP,
+        busy: true,
+      },
+    });
+    expect(words({ ...trying, state: "failing" })).toEqual({
+      indicator: {
+        icon: "alert",
+        label: "Backup failing",
+        warn: true,
+        title: "Saved on this machine. Backup failing: Network is unreachable. Tir keeps trying.",
+      },
+      panel: {
+        tone: "warn",
+        icon: "alert",
+        heading: "Backup failing",
+        text: "The last backup did not finish: Network is unreachable. Tir keeps trying on its own.",
+        note: null,
+        actions: BACK_UP,
+        busy: false,
+      },
+    });
+    expect(words({ ...trying, state: "behind" }).panel.note).toEqual([
+      "Last try: Network is unreachable.",
+    ]);
+    expect(words({ ...trying, state: "diverged" }).panel.note).toEqual([
+      "Last try: Network is unreachable.",
+    ]);
+  });
+
+  it("say offline with nothing waiting that Tir keeps trying", () => {
+    expect(words({ ...backedUp, state: "offline" })).toEqual({
+      indicator: {
+        icon: "cloudoff",
+        label: "Offline",
+        warn: false,
+        title: "Saved on this machine. Tir can’t reach GitHub and will try again.",
+      },
+      panel: {
+        tone: "",
+        icon: "cloudoff",
+        heading: "Offline",
+        text: "Tir can’t reach GitHub. It keeps retrying on its own.",
+        note: null,
+        actions: BACK_UP,
+        busy: false,
+      },
+    });
+  });
+
+  it("say no last backup when GitHub's time is unknown", () => {
+    expect(indicator({ ...backedUp, backedUp: null }, "saved", null, NOW).title).toBe(
+      "Saved on this machine. Changes not yet backed up.",
+    );
+  });
+
+  it("do not say work is saved here only when a problem stops backup before connecting", () => {
+    expect(
+      indicator({ ...NOT_CONNECTED, problem: "Tir could not find git." }, "saved", null, NOW).title,
+    ).toBe("Saved on this machine. Not backed up: Tir could not find git.");
   });
 });

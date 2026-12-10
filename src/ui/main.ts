@@ -1,5 +1,5 @@
 import { readDraft } from "../core/draft-file.ts";
-import { DICTIONARY } from "../core/project-file.ts";
+import { DICTIONARY, manifestPath } from "../core/project-file.ts";
 import {
   type BackupStatus,
   type Coverage,
@@ -8,7 +8,7 @@ import {
   UPDATED,
 } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
-import { atLaunch, lastProjectAfterSync } from "./combining.ts";
+import { type Arrival, atLaunch, broughtArrival, lastProjectAfterSync } from "./combining.ts";
 import { Desk, sceneFocusControl } from "./desk.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import { changeDraft, type DraftAction } from "./drafts.ts";
@@ -91,12 +91,10 @@ const LAUNCH_WAIT_MS = 3000;
  * (`combining.ts`), once GitHub has answered; a slow or offline GitHub
  * holds nothing up, and sync brings it in later (`sync.ts`).
  */
-async function bringInAtLaunch(): ReturnType<typeof atLaunch> {
+async function bringInAtLaunch(): Promise<Arrival | null> {
   try {
     const recovered = await call("recover_inbound");
-    if (recovered?.result === "updated") {
-      return { changes: recovered.changes, moves: recovered.moves, notes: null };
-    }
+    if (recovered?.result === "updated") return broughtArrival(recovered);
     if (recovered?.result === "failed") return null;
     await call("backup_at_launch", { within: LAUNCH_WAIT_MS });
     return await atLaunch(
@@ -251,7 +249,8 @@ let backup: BackupStatus = NOT_CONNECTED;
 /** Whether Tir is bringing in changes from the other computer, which the indicator says. */
 let updating = false;
 /** Backup's status as the window shows it, while Tir brings changes in too. */
-const shownBackup = (): BackupStatus => (updating ? { ...backup, state: "updating" } : backup);
+const shownBackup = (): BackupStatus =>
+  updating ? { ...backup, state: "updating", refused: null } : backup;
 const backupPanel = new BackupPanel(byId("statusbar"), {
   status: shownBackup,
   saved: () => lastSaved,
@@ -598,9 +597,10 @@ sync = new Sync({
   edits: () => saver.edits,
   busy: () => !!draftAction || closing || dialogOpen(),
   focused: () => document.hasFocus(),
+  now: () => performance.now(),
   settle: () => saver.settle(true),
-  async bringIn(keep, mayDelete) {
-    const brought = await call("bring_in", { keep, mayDelete });
+  async bringIn(keeping) {
+    const brought = await call("bring_in", keeping);
     // How backup stands now, which its event may bring only after a status
     // from before: sync must not take GitHub for ahead still.
     await call("backup_status").then(heardBackup).catch(console.error);
@@ -640,7 +640,7 @@ sync = new Sync({
       };
       switch (fate.kind) {
         case "same": {
-          if (changes.some(({ path }) => path === `${folder}/project.json`)) {
+          if (changes.some(({ path }) => path === manifestPath(folder))) {
             follow({ project: await listed(folder, place.file), file: place.file });
           }
           return;

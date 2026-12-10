@@ -1,6 +1,7 @@
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { Scene } from "../core/script-map.ts";
+import { afterNextPaint } from "./dom.ts";
 import { jumpTo } from "./jump.ts";
 import type { Projection } from "./projection.ts";
 
@@ -153,9 +154,8 @@ export function sceneSidebar(
           if (projection.map.scenes === shown) {
             showCurrent(projection.sceneAt(view.state.selection.head));
           } else {
-            // After the next frame, before the one after it.
             waiting = true;
-            requestAnimationFrame(() => setTimeout(show));
+            afterNextPaint(show);
           }
         },
       };

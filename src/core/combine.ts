@@ -15,6 +15,9 @@ import {
   copyOf,
   DICTIONARY,
   DRAFT_EXTENSION,
+  draftAt,
+  draftPath,
+  manifestPath,
   projectFolder,
   readProject,
   withProjectIdentities,
@@ -86,7 +89,6 @@ interface Folder {
 }
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const DRAFT = /^[^/]+\/drafts\/([^/]+)$/;
 const NO_TEXTS: Texts = { base: null, ours: null, theirs: null };
 const SIDES = ["base", "ours", "theirs"] as const;
 
@@ -142,7 +144,7 @@ class Combining {
   }
 
   folder(name: string, changes: readonly PathSides[]): Refused | null {
-    const texts = this.divergence.texts[manifestOf(name)] ?? NO_TEXTS;
+    const texts = this.divergence.texts[manifestPath(name)] ?? NO_TEXTS;
     const read = readProjects(name, texts);
     if (!read.ok) return read;
     const { base, ours, theirs } = read.projects;
@@ -164,13 +166,13 @@ class Combining {
     const to = projectFolder(name, this.taken);
     this.taken.push(to);
     for (const change of folder.changes) {
-      if (change.ours !== null && change.path !== manifestOf(folder.name)) {
+      if (change.ours !== null && change.path !== manifestPath(folder.name)) {
         const path = `${to}${change.path.slice(folder.name.length)}`;
         this.writes.set(path, { side: "ours", path: change.path });
       }
       this.take(change);
     }
-    this.writes.set(manifestOf(to), { text: writeProject({ ...ours, name }) });
+    this.writes.set(manifestPath(to), { text: writeProject({ ...ours, name }) });
     this.clashes.push({
       kind: "project",
       folder: folder.name,
@@ -185,8 +187,8 @@ class Combining {
   private combineFolder(folder: Folder, oursText: string | null): void {
     const copies: Copy[] = [];
     for (const change of folder.changes) {
-      const file = draftFileOf(change.path);
-      if (file === null) continue;
+      const file = draftAt(change.path)?.file;
+      if (file === undefined) continue;
       const side = keptVersion(change);
       if (side === "theirs") this.takeDraft(change);
       if (side === "both") copies.push(this.keepBothDrafts(folder, file, change));
@@ -196,7 +198,7 @@ class Combining {
     this.renames.push(...combined.renames);
     const text = combined.project && writeProject(combined.project);
     if (text !== oursText) {
-      this.writes.set(manifestOf(folder.name), text === null ? null : { text });
+      this.writes.set(manifestPath(folder.name), text === null ? null : { text });
     }
   }
 
@@ -205,9 +207,9 @@ class Combining {
     const listed = listings(folder.projects, file);
     const ourName = listed.ours?.name ?? file.slice(0, -DRAFT_EXTENSION.length);
     const copy = this.nameCopy(folder, ourName);
-    const drafts = `${folder.name}/drafts`;
-    this.writes.set(`${drafts}/${copy.file}`, { side: "ours", path: change.path });
-    this.writes.set(`${drafts}/${copyOf(copy.file)}`, {
+    const copied = draftPath(folder.name, copy.file);
+    this.writes.set(copied, { side: "ours", path: change.path });
+    this.writes.set(copyOf(copied), {
       side: "ours",
       path: copyOf(change.path),
       optional: true,
@@ -223,7 +225,7 @@ class Combining {
       copyName: copy.name,
     });
     if (!identified) return { of: file, ...copy };
-    return { of: file, ...copy, id: `combined-draft:${drafts}/${copy.file}:${change.ours}` };
+    return { of: file, ...copy, id: `combined-draft:${copied}:${change.ours}` };
   }
 
   private nameCopy(folder: Folder, name: string): { file: string; name: string } {
@@ -291,8 +293,8 @@ function readProjects(
 function draftEdits(changes: readonly PathSides[]): DraftEdits {
   const edits = { ours: new Set<string>(), theirs: new Set<string>() };
   for (const change of changes) {
-    const file = draftFileOf(change.path);
-    if (file === null) continue;
+    const file = draftAt(change.path)?.file;
+    if (file === undefined) continue;
     if (change.ours !== change.base && change.ours !== null) edits.ours.add(file);
     if (change.theirs !== change.base && change.theirs !== null) edits.theirs.add(file);
   }
@@ -302,15 +304,6 @@ function draftEdits(changes: readonly PathSides[]): DraftEdits {
 function folderOf(path: string): string | null {
   const slash = path.indexOf("/");
   return slash < 0 ? null : path.slice(0, slash);
-}
-
-function draftFileOf(path: string): string | null {
-  const file = DRAFT.exec(path)?.[1];
-  return file?.endsWith(DRAFT_EXTENSION) ? file : null;
-}
-
-function manifestOf(folder: string): string {
-  return `${folder}/project.json`;
 }
 
 function numbered(name: string, taken: readonly string[]): string {
