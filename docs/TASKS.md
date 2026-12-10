@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: M7-review
+- Next: T080
 - Last done: T076 (`bbf9993902`)
-- Last review: `20cc5101d5`
-- Notes for the next session: none.
+- Last review: `715df30536`
+- Notes for the next session: T080–T087 are the M7 review's follow-ups, kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. Do T080 first: T081 and T082 build their tests on its shared builders.
 
 ## Checked, don't redo
 
@@ -32,9 +32,12 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name: in `heard_behind` the two tip readings then differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known.
 - `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
 - `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
-- `backup/` and `backup_open/` keep `String` reasons: they are status text the page shows, so `open_existing_backup`'s refusals reach the page as kind `other`, which nothing reads. `launch` and `open_window` keep `Box<dyn Error>` because Tauri's setup hook takes it.
 - `library/project.rs` `readable_format` counts a `project.json` Tir cannot open or parse as declaring no format, so Delete treats the folder as a damaged project, as `library.ts` `deleteProject` says. Pinned by `a_project_file_tir_cannot_open_counts_as_declaring_no_format`.
 - `git/commit.rs` `stage` stays one function: its stale-spelling branch needs a case-folding filesystem, which no test has, so T076 moved none of it.
+- `backup/mod.rs` `check_out_backup`'s `if let Ok(tracked)` and `backup_open/` `Staged::record`'s `let _ = self.write_record(..)`: a failure only skips the checkout's record, so the abandoned download is kept rather than swept (brief, "Retained downloads"). T086 keeps the first, named as intended.
+- `backup/mod.rs` `Backup::coverage` answers `Coverage::Unknown` for any failed read: it labels a draft's backup state and claims nothing it could not read.
+- `backup/worker.rs` `ask_github` sends a failed `usable` read to `problem` and `record_at`, not to `check_failed`, and `mended` asks again.
+- `library/apply.rs` `retire`'s `NotPutBack` gives the bare I/O error without naming where the changed file is: the aside is the journaled `retiring_path(path, n)`, and the next bring-in resumes from it, checks it again and puts a changed file back. Naming it would be a copy change.
 
 ## M5 — Confirm suspected bugs
 
@@ -42,8 +45,78 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M7 — Rust backend structure
 
-- [ ] M7-review — Review M7
-  - Range: M6-review commit..HEAD
+Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
+
+- [ ] T080 — Shared Rust test builders
+  - Files: `src-tauri/src/test_support.rs`, `git/fixtures.rs`, `library/fixtures.rs`, and the tests in `backup/`, `backup_open/`, `git/`, `paths.rs` and `library/commands.rs`; [Test helpers](development.md#rust)
+  - Seeded (M7 review):
+    - `edit` is in both `git/fixtures.rs` and `backup/tests.rs`. "Library, init, commit" is written out in `git/mod.rs` (three times), `git/commit.rs` (three), `git/config.rs` and `library/commands.rs`, where `backup/tests.rs` has `recorded`. The laptop clone repeats in `git/transfer.rs`, `git/tree.rs` `merged_on_the_laptop` and `backup/tests.rs` `laptop`; `push_from_the_laptop` is `push_files(dir, &laptop(dir, bare), &[("dictionary.txt", Some("Tomás\n"))])`;
+    - nine T077/T078 tests repeat `backed_up`'s body with another Git, and six tests, one in `library/commands.rs`, build `Backup::start(Setup { … })` by hand, each differing in one field: add `backed_up_with(dir, git, timing)` and `setup(dir, git) -> Setup`;
+    - `paths.rs` `a_trial_reaches_github_only_through_its_own_git_settings` rebuilds `backup/tests.rs` `github_with`, and `backup/tests.rs` `anonymous` repeats `Paths::anonymous`;
+    - `backup_open/tests.rs` `entries` copies `TempDir::names`; `removal_storage`, `backup/tests.rs` `staged_folders` and an inline `starts_with(".tir-open-backup-")` list a folder's entries by prefix three ways; 11 `backup_open/tests.rs` tests repeat `TempDir`, `Screenplays` and `Destination::choose(…, || panic!("picker"))`;
+    - `library/fixtures.rs` `snapshot` and `backup/tests.rs` `library_files` both walk a folder tree, and `git/fixtures.rs` `within_a_minute_of_now` and a `library/listing.rs` test both compute now in milliseconds;
+    - `project_fixture(name, 2)` and `manifest_by_id` build the same `project.json` shape apart;
+    - `a_standing_git_could_not_read_is_not_taken_for_both_having_changes` hand-rolls a counting wrapper; `failing_at(&dir, &armed, "-g", 5)` should replace it (counted by reading, so confirm with a mutation);
+    - `git/tree.rs` `after_a_walk_that_failed_at` builds `DraftDates`' private state by hand; fail a walk through `wrapped`, as the neighbouring test does;
+    - `settings::library_in` and `test_support::library_in` share a name for different things.
+  - Done when: each builder exists once, in `test_support` or a fixtures module, and development.md lists the shared ones; a `cargo test -- --list` diff shows no test lost; each rewritten test fails under `mise run mutate`. `cargo-test` (whole crate), `clippy`.
+
+- [ ] T081 — Pin the incoming-work journals and sync's untested refusals
+  - Files: `src-tauri/src/sync/forward.rs`, `sync/combine.rs`, `library/apply.rs`, `backup/tests.rs`
+  - Seeded (M7 review):
+    - no test reads a literal `tir-forward.json` or `tir-combine.json`. Journals are an on-disk format, so a renamed field would leave the previous build's journal unreadable ("Tir cannot read the unfinished incoming changes") with no test failing;
+    - `apply_application`'s directory sync for a write a previous run already finished has no test; `failing_syncs` can fail `files::create_new`'s sync after it publishes. Architecture states the rule only under Export; state it under Incoming work too;
+    - `recover_forward_here`'s "another git operation or branch is active" refusal, and its rejection of a journal whose `from` equals `to` or is not an ancestor of `to`, have no test;
+    - `planned_writes`' "writes … more than once" refusal and its "is not in the history Tir planned from" failure have no test.
+  - Done when: one test per journal recovers from literal bytes and fails when a field is renamed, and each path above has a test that fails under `mise run mutate`. `cargo-test backup:: sync:: library::`, `clippy`.
+
+- [ ] T082 — Untested fallbacks in drafts, backup opening, ignore checks and start-up
+  - Files: `library/draft.rs`, `backup_open/mod.rs`, `git/ignore.rs`, `dialogs/message.rs` and their tests
+  - Seeded (M7 review):
+    - `draft.rs`: `withdraw_unpublished`'s `Ok(true)` (counts as published), keeping the renamed files when the manifest cannot be read, syncing `drafts` before publishing the manifest on a plain rename (only the ignored VFAT test covers it), and `delete_draft`'s sync-failure and re-name-failure branches;
+    - `backup_open/mod.rs` `Staged::install`: a failed put-back ("…could not put the original folder back. It is kept at …") and the Drop path where the download was handed over and is not swept; `refusing_renames` can refuse the second exchange;
+    - `git/ignore.rs`: architecture says new paths are checked against `.git/info/exclude`, with or without a planned `.gitignore`, but no test writes that file;
+    - `dialogs/message.rs` `refuse_start` builds four visible messages that only a WebKitGTK trial has checked; extract a pure `refusal(&Refused, &Paths)` giving title, body and exit code, and pin each.
+  - Done when: each guarantee has a test that fails under `mise run mutate`, and no production path gains a `cfg(test)` branch. `cargo-test library:: backup_open:: git:: dialogs::`, `clippy`.
+
+- [ ] T083 — Test-only hooks in sync's and apply's signatures
+  - Files: `sync/forward.rs`, `sync/combine.rs`, `library/apply.rs`, `backup/mod.rs`, `backup/tests.rs`, `files.rs`, `test_support.rs`
+  - Seeded (M7 review):
+    - `after: impl FnMut(usize) -> io::Result<()>` runs through `fast_forward_with`, `forward`, `ForwardPlan::apply`, `combine_with`, `combine_here` and `apply_application`. Production always passes `|_| Ok(())`, and `fast_forward_with` and `combine_with` are `pub(crate)` only for `backup/tests.rs`. T075 moved library's per-function closures onto the `SimulatedVolume` seam; stopping after the nth publish could go the same way;
+    - `fast_forward_with` runs `recover_forward` again, though its one production caller, `backup/mod.rs` `bring_in_here`, has just run it under the same lock;
+    - incoming case-alias discovery (`apply.rs` `DiskNames::locate` and `stored_spelling`, and the `Alias` arms of `exact`) runs only on the manual VFAT pass, because `alias_application` injects aliases elsewhere. It restates the rule `files::spelling_alias` holds, which `folding_case` drives.
+  - Done when: no production signature carries `after`; the interruption tests and `incoming_changes_remove_aliases_first_and_manifests_last` still stop at the same writes; a normal-suite test shows `prepare_application` recording an alias it finds on disk and refusing one that is not among the planned removals. `cargo-test backup:: sync:: library::`, `clippy`; the case-alias tests also on VFAT.
+
+- [ ] T084 — Error kinds the page reads
+  - Files: `src-tauri/src/error.rs`, `dialogs/`, `library/`, `settings.rs`, `accessibility.rs`, `git/mod.rs`; `src/ui/ipc.ts`; architecture's Conventions
+  - Seeded (M7 review): Rust sends `changed`, `refused`, `taken` and `other`, but the page reads only `changed` (`library.ts` `withSaveFailures`), and like refusals land in different kinds: export's "already exists … Tir won't replace it" and the import refusals are `other`, library's "already in the library" is `taken`, the NUL announcement and `keeps_library` are `refused`, and `git::Error::Refused` becomes `other`. In Rust, only `listing.rs` `project_file_problem` matches `Refused`, and only tests match `Taken`.
+  - Change: send only the kinds the page reads, keeping Rust's variants for its own matching, or classify every refusal the same way.
+  - Done when: each wire kind has a page reader or is gone, `error.rs`'s serialisation test pins every remaining kind, visible messages are unchanged, and Conventions names the kinds. `cargo-test`, `clippy`, `vitest src/ui`, `tsc`.
+
+- [ ] T085 — Crate-wide shared types and conventions
+  - Files: `files.rs`, `library/mod.rs`, `library/commands.rs`, `library/apply.rs`, `git/commit.rs`, `instance.rs`, `backup/mod.rs`, `lib.rs`, and the modules that mix visibilities
+  - Seeded (M7 review):
+    - `library::Folder` and `git/commit.rs` `FileIdentity` are the same `{device, inode}`, and `instance.rs` `same_folder`, `files.rs` `is_open_file` and `Disk::spelling_alias`, and `apply.rs` `stored_spelling` compare `(dev, ino)` by hand. `backup_open/record.rs` `Stamp.identity` stays `(u64, u64)`: it is part of the pinned `checkout.v1` bytes;
+    - `Library` and `backup::Setup` both carry `root`, `held` and `busy`, copied in `lib.rs` `launch`, and "the root or why there is none, then `still_held`" is written in `backup::held_root` and `library::commands::attempt`;
+    - `.lock().unwrap_or_else(|poisoned| poisoned.into_inner())` is in `backup::lock` and six other modules;
+    - `pub` and `pub(crate)` mix within `git/`, `sync/`, `settings.rs`, `instance.rs` and `backup_open/mod.rs`. Every module is private, so use `pub(crate)` throughout and let the `unreachable_pub` lint keep it.
+  - Done when: one identity type, one library handle that commands and backup share, one poison policy, and one visibility convention a lint enforces. `cargo-test`, `clippy`.
+
+- [ ] T086 — Git's boundary and `git/tree.rs`
+  - Files: `git/tree.rs` → `git/{tree,dates,coverage}.rs`; `backup/mod.rs` (`check_out_backup`, `plain_name`); `backup_open/record.rs` `Footprint::add_checkout`; `library/names.rs`; `sync/validate.rs`
+  - Seeded (M7 review):
+    - `check_out_backup` makes the only `git.run` call outside `git/` (`ls-tree -r --name-only -z`), and `add_checkout` splits its output on NUL, copying `git/mod.rs` `paths`. Add a `Git` method that returns the tracked names as bytes, and keep the swallowed failure at the call site, named as intended;
+    - `git/tree.rs` (1,350 lines) holds `DraftDates` and `draft_commit_dates`, used only by `library/listing.rs`, and the coverage reads, used only by `Backup::coverage`: move them out;
+    - `backup/mod.rs` `plain_name` is a looser copy of `names.rs` `is_entry` that also accepts `\`, NUL and names over 255 bytes. Sharing `is_entry` changes `Backup::coverage` only for names Tir never makes (Unknown instead of a Git read); decide whether that is behaviour;
+    - `sync/validate.rs` `Checked::of` spells the `.tir` suffix that `names::is_draft_path` holds, and is a third type named `Checked`, beside `library::Checked` and `backup::Checked`.
+  - Done when: no `git.run` outside `git/`; `a_checkout_record_keeps_the_v1_format_the_next_open_reads` passes unchanged; a test covers a tracked name that is not UTF-8; `cargo test -- --list` shows no test lost in the split. `cargo-test git:: backup:: backup_open:: library::`, `clippy`.
+
+- [ ] T087 — Library write outcomes
+  - Files: `library/draft.rs`, `library/project.rs`, `library/commands.rs`, `files.rs`
+  - Seeded (M7 review):
+    - `publish_draft_rename` and `withdraw_unpublished` return `Result<Option<Error>, Error>`, where `Ok(Some(e))` means published but not cleaned up; `remove_unchanged` returns a bare `bool`; `Writes::save` takes `Result<bool, Error>`, so `write_draft` adapts with `.map(|()| true)`; and about eight functions take adjacent `was` and `project` strings. Name the outcomes, and pair the manifests as one `ManifestChange { was, now }`;
+    - `project.rs` `move_to_trash` re-implements `files::rename_over_claimed_folder` with a plain `fs::rename`, outside the `Volume` seam. Building it like `stage_project` lets `refusing_renames` test a failed set-aside, but on a volume with `RENAME_NOREPLACE` its transient empty folder no longer appears; check that nothing recognises that folder.
+  - Done when: messages and write order are unchanged, `.deleting.<pid>-<n>.tmp` names are unchanged, and the crash-interruption tests pass. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
 
 ## M8 — TypeScript core
 
@@ -71,7 +144,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `combineProject` re-keys identities inline;
     - `copyName` and `unionWords` are exported only for tests;
     - `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged, which is all the brief asks: fix the doc, not the code;
-    - (T042) the module comment still names `src-tauri/src/sync.rs`; the plan is now applied by `src-tauri/src/sync/combine.rs`.
+    - (T042) the module comment still names `src-tauri/src/sync.rs`; the plan is now applied by `src-tauri/src/sync/combine.rs`;
+    - (M7 review) `unionWords`' doc names `library.rs`, now `src-tauri/src/library/`.
   - Done when: one handler per branch, and the write order in the plan is unchanged. `vitest src/core/combine.test.ts src/ui/combining.test.ts src/ui/sync.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T049 — Spelling suggestions, normalising and formatting rules
@@ -129,7 +203,9 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
     - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator;
     - (T042) the module comments of `combining.ts` and `sync.ts` still name `src-tauri/src/sync.rs`, now split into `src-tauri/src/sync/`;
-    - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead.
+    - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead;
+    - (M7 review) `backup.ts`'s module comment names `backup.rs`, now `src-tauri/src/backup/`;
+    - (M7 review) `ipc.ts` `bring_in` still sends `{ keep, mayDelete }`, so `lib.rs` `bring_in` turns a flag back into `sync::forward::Keep`: send the `Keep` shape from the page.
   - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] T054 — Saver, title-page fields and worker fallback
@@ -152,7 +228,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - the toast is re-declared in several sides;
     - `sync-banner.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`;
     - T034 left the comments in `opening.ts`, which holds `openAtLaunch`, and T035 those in `settings-file.ts`, which loads the settings at launch and saves them;
-    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial.
+    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial;
+    - (M7 review) `dev-fixtures.ts`'s module comment points to architecture's "Measuring the editor", now in development.md.
   - Done when: `main.ts` only composes, and callbacks fire in the same order. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial covers launch, opening the last draft, save, close with unsaved work, and an incoming sync.
 
 - [ ] T056 — Popovers, dialogs and Escape
@@ -169,7 +246,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `exclusive` and `queue` in `projects.ts` duplicate sequencing with different error policies;
     - `changeDraft` mixes state changes with exports and discriminates on `"opening" in result`;
     - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
-    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`.
+    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`;
+    - (M7 review) comments in `file-names.ts` name `git.rs` and `library.rs`, and `library.ts`'s module comment names `src-tauri/src/library.rs`; both are now folders.
   - Done when: the view renders only. There is one queue with an explicit error policy. `vitest src/ui/projects.test.ts src/ui/drafts.test.ts src/core/import-report.test.ts`, `tsc`, `biome src/ui src/core`. A WebKitGTK trial covers Projects, import with a report, rename and delete.
 
 - [ ] T058 — Stylesheet
