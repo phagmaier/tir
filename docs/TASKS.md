@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T096
-- Last done: T051 (`70f3f8e`)
+- Next: T052
+- Last done: T096 (`0f55f8d`)
 - Last review: `715df30536`
-- Notes for the next session: T096 is a bug fix: reproduce it with a failing `read.test.ts` test before changing `read.ts` `LineScanner.next`; M8 resumes with T052 after it.
+- Notes for the next session: no bugs are open, so M8 resumes with T052. T051 converted `fountain/inline.ts`, which T052's shared span walk should live beside or replace.
 
 ## Checked, don't redo
 
@@ -39,13 +39,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
 - `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
-
-## M5 — Bugs
-
-- [ ] T096 — A note glued to the next word joins it to the word before
-  - Files: `src/core/fountain/read.ts` `LineScanner.next`, `read.test.ts`
-  - Evidence (T051's review): a later note removes the space before it even when no space follows. `The lamp [[note]]turns.` reads as `The lampturns.`, and `  [[n]]Rain.` as ` Rain.`, losing one space of an action's indentation. `The lamp[[note]] turns.` and `The lamp [[note]] turns.` both read as `The lamp turns.`. HEAD before T051 does the same.
-  - Done when: a test that failed first shows `The lamp [[note]]turns.` read as `The lamp turns.` and `  [[n]]Rain.` keeping both spaces, with each note still placed between the words around it, and the existing spacing tests unchanged. `vitest src/core/fountain src/core/import-report.test.ts`, `tsc`, `biome src/core`.
+- `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
 
 ## M8 — TypeScript core
 
