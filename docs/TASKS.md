@@ -7,7 +7,7 @@ Rules: [refactoring](refactoring.md).
 - Next: T099
 - Last done: T098 (`1444723`)
 - Last review: `0c6d6205e0`
-- Notes for the next session: T099 and T100 are bugs the M8 review reproduced; each task's evidence is a test that failed on HEAD. T101–T104 are the review's follow-ups, kept in M8; M9-review's range starts at the review commit and covers them. T097 made `pdf-preflight.ts` `whatRunsPastFoot` pick its quoted line as `losses.ts` `opening` does, so T102 can share that rule.
+- Notes for the next session: none beyond the task entries.
 
 ## Checked, don't redo
 
@@ -42,7 +42,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
 - `project-file.ts` `writeProject` writes a project without an identity as version 1, which drops any draft identities: nothing makes a project whose drafts have identities while it has none (T071).
 - `spelling.ts` `Dictionary.suggest`'s `names` and `words` default to empty only for tests, which call it 31 times with a word alone (M8 review).
-- `spelling.ts` `Dictionary.suggest` offers every capitalisation the dictionary holds for the typed letters, in dictionary order: `sam` gets `SAM` and `Sam`, `ms` gets `Ms` and `MS`. Chemical symbols such as `Cd` come along; names and abbreviations a script uses outweigh them (decided after T098).
 
 ## M5 — Bugs
 

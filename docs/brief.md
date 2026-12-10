@@ -30,7 +30,7 @@ Findings are advisory and never print. Check for missing cues or dialogue, unsup
 
 ## Spell check
 
-Use US English and the library's custom dictionary. Learn words in character names and locations from the script, including possessives; a typo there is not itself a spelling finding. Near-duplicate names are the formatting check's job. F7 offers spellings for the next finding; Enter or Tab, with or without Shift, takes the highlighted one, and applying a spelling is one undo step. Squiggles never print. Announce a finding at the caret and the highlighted correction without taking focus from the script.
+Use US English and the library's custom dictionary. Learn words in character names and locations from the script, including possessives; a typo there is not itself a spelling finding. Near-duplicate names are the formatting check's job. F7 offers spellings for the next finding; Enter or Tab, with or without Shift, takes the highlighted one, and applying a spelling is one undo step. Offer every capitalisation the dictionary holds for the typed letters, the small-letter spelling first for a word typed in mixed capitals. Squiggles never print. Announce a finding at the caret and the highlighted correction without taking focus from the script.
 
 ## Title page
 
