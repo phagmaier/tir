@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T053
-- Last done: T079 (`041bd6a`)
+- Next: T054
+- Last done: T053 (`649ee1a`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,29 +49,15 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T053 — Sync policy and backup view model
-  - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`, `status-indicator.ts`; `src/core/project-file.ts`, `combine.ts`
-  - Seeded:
-    - `combining.ts` `atLaunch` and `Sync.combine` both run describe → `planFor` → combine → retry on stale;
-    - `after()` and `combine()` repeat the arrival tail;
-    - `Fate`/`fateOf` overlaps `PlannedFate`/`fateUnder`;
-    - two different `waiting` functions share a name;
-    - the "The library changed during Load…" literal is inline;
-    - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
-    - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator;
-    - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead;
-    - (M8 review) `combining.ts` `DRAFT_PATH` repeats `combine.ts`'s `DRAFT` rule, and `combining.ts`, `sync.ts` and `main.ts` write `${folder}/project.json` inline where `combine.ts` has `manifestOf`: export both path helpers from `project-file.ts`;
-    - (T079) the trial kit's `commands` probes library commands only: before `bring_in`'s arguments change, add `bring_in`, `describe_divergence` and `combine` to `tools/trial/commands.ts`, or drive them from a page that `other` has put behind.
-  - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts src/core/combine.test.ts`, `tsc`, `biome src/ui src/core`.
-
 - [ ] T054 — Saver, title-page fields and worker fallback
-  - Files: `src/ui/saving.ts`, `title-page.ts`, `src/core/model.ts`, `draft-file.ts`, `fdx/format.ts`, `fountain/read.ts`, `pdf.ts`, `pdf-export.ts`, `pdf-fonts.ts`, `draft-texts*.ts`, `pdf.worker.ts`
+  - Files: `src/ui/saving.ts`, `title-page.ts`, `status-indicator.ts`, `backup.ts`, `src/core/model.ts`, `draft-file.ts`, `fdx/format.ts`, `fountain/read.ts`, `pdf.ts`, `pdf-export.ts`, `pdf-fonts.ts`, `draft-texts*.ts`, `pdf.worker.ts`
   - Seeded:
     - `saving.ts` holds `Saver`, `closer`, `backupOpener`, `textsInWorker`, the save plugin and `sameTitlePage`;
     - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core; `fdx/format.ts` `TITLE_FIELDS` lists them too (T052), and so do `draft-file.ts` `TITLE_PAGE_TEXT_KEYS`, `model.ts` `emptyTitlePage` and `TITLE_FIELD_NAMES` (M8 review);
     - (M8 review) `pdf.ts` `CENTRED_BELOW_TITLE` and `fdx/format.ts` `CENTRED_FIELDS` both say which fields are centred; `fountain/read.ts` `TITLE_FIELDS` is a map from Fountain keys typed `keyof TitlePage`, not an array of `TitleField` like fdx's: rename it;
     - `textsInWorker` and `makePdf` share one worker-with-fallback pattern and one error conversion;
-    - `DraftChanged`'s doc says `SaveSide.write` rejects with it; since T035, `reconcileCopy` does too.
+    - `DraftChanged`'s doc says `SaveSide.write` rejects with it; since T035, `reconcileCopy` does too;
+    - (T053) `SaveSide.state` passes the saved state, its problem and an optional `immediate` apart. `immediate`, which draws a newly opened script's state before its first frame, reaches `status-indicator.ts` `saved` as an optional boolean, and `backup.ts` `panel` and `savedSentence` guard a failed state without a problem, which the saver never sends: pass one saved-state value and name the immediate draw.
   - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts src/core`, `tsc`, `biome src/ui src/core`.
 
 - [ ] T055 — The composition root
@@ -115,6 +101,11 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Files: `src-tauri/src/test_support.rs`, `git/commit.rs`, `git/ignore.rs`, `git/mod.rs`, `git/transfer.rs`, `git/tree.rs`, `git/dates.rs`; [Test helpers](development.md#rust)
   - Seeded (T104): eight tests write out `sandboxed(&dir)`, `library_in(&dir.0)` and `git.init(&root)` in turn (`commit.rs` twice, `ignore.rs` three times, `mod.rs`, `transfer.rs`, `tree.rs`), `git/dates.rs` `dated_library` starts the same way, and `test_support` `recorded_in` does it before its first commit.
   - Done when: one `test_support` builder makes a library repository with no commit, `recorded_in` builds on it, and development.md lists it; a `cargo test -- --list` diff shows no test lost. `cargo-test git:: backup::`, `clippy`.
+
+- [ ] T107 — `bring_in` takes what to keep as one value
+  - Files: `src-tauri/src/lib.rs`, `sync/forward.rs`; `src/ui/ipc.ts`, `sync.ts`, `main.ts`; `tools/trial/commands.ts`
+  - Seeded (T053): `bring_in(keep: Option<String>, may_delete: bool)` takes a flag that matters only with a draft to keep, which `lib.rs` maps onto `sync::forward::Keep`; `sync.ts` `Keeping` mirrors the pair, and its `mayDelete` also says whether the editor holds. (T079) The trial kit's `commands` probes library commands only: first add `bring_in`, `describe_divergence` and `combine` to `tools/trial/commands.ts`, or drive them from a page that `other` has put behind.
+  - Done when: one tagged value says what to keep on both sides, and a WebKitGTK trial shows the same incoming change, Load and remote deletion before and after. `vitest src/ui/sync.test.ts`, `tsc`, `biome src/ui tools`, `cargo-test sync:: backup::`, `clippy`.
 
 - [ ] M9-review — Review M9
   - Range: M8-review commit..HEAD
