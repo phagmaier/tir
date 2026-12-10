@@ -173,6 +173,8 @@ const [NEWLINE, BACKSLASH, BONEYARD_START, NOTE_START] = [
   ENCLOSURES.note.open,
 ].map((syntax) => syntax.charCodeAt(0));
 
+const WORD_START = /^[*_"\p{Ps}\p{Pi}]*[\p{L}\p{N}]/u;
+
 function tokenise(source: string, budget: Budget): Tokens {
   const scanner = new LineScanner(source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"), budget);
   const lines: Line[] = [];
@@ -209,6 +211,16 @@ class LineScanner {
     let kept = "";
     let copiedTo = this.from;
     let leading = true;
+    let spaceHeld = false;
+    let placed = 0;
+    const keepUpTo = (to: number) => {
+      if (spaceHeld && WORD_START.test(text.slice(copiedTo, to))) kept += " ";
+      spaceHeld = false;
+      for (; placed < omissions.length; placed++) {
+        (omissions[placed] as Omission).column = kept.length;
+      }
+      kept += text.slice(copiedTo, to);
+    };
     let i = this.nextSyntax(this.from);
     while (i < text.length && text[i] !== "\n") {
       if (text[i] === "\\") {
@@ -228,8 +240,10 @@ class LineScanner {
         continue;
       }
       leading &&= i === copiedTo;
-      if (!leading) {
-        kept += text.slice(copiedTo, text[i - 1] === " " ? i - 1 : i);
+      if (i > copiedTo) {
+        const spaced = text[i - 1] === " ";
+        keepUpTo(spaced ? i - 1 : i);
+        spaceHeld = spaced;
       }
       const inside = text.slice(i + open.length, end);
       const type = enclosed === "note" ? typeFromNote(inside) : null;
@@ -238,7 +252,7 @@ class LineScanner {
       } else {
         const omitted = inside.trim();
         this.budget.omission(omitted);
-        omissions.push({ kind: enclosed, text: omitted, column: kept.length });
+        omissions.push({ kind: enclosed, text: omitted });
       }
       i = end + close.length;
       if (leading && text[i] === " ") {
@@ -248,7 +262,7 @@ class LineScanner {
       copiedTo = i;
       i = this.nextSyntax(i);
     }
-    kept += text.slice(copiedTo, i);
+    keepUpTo(i);
     this.from = i + 1;
     return { text: kept, notedType, omissions };
   }

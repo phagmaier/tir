@@ -521,6 +521,31 @@ describe("left out: notes, boneyard, sections and synopses", () => {
     ]);
   });
 
+  it("keeps the space before a note glued to the word after it", () => {
+    const read = readFountain('The lamp [[note]]turns.\n\n  [[n]]Rain.\n\nShe says [[m]]"Go."');
+    expect(read.script.elements.map(({ text }) => text)).toEqual([
+      "The lamp turns.",
+      "  Rain.",
+      'She says "Go."',
+    ]);
+    expect(read.leftOut).toEqual([
+      { kind: "note", text: "note", at: 0, offset: 9 },
+      { kind: "note", text: "n", at: 1, offset: 2 },
+      { kind: "note", text: "m", at: 2, offset: 9 },
+    ]);
+  });
+
+  it("takes the space before a note with it before punctuation or a closing marker", () => {
+    expect(elements("The lamp [[note]].\n\n*Rain [[n]]* falls.")).toEqual([
+      { type: "action", text: "The lamp." },
+      { type: "action", text: "Rain falls.", italic: [[0, 4]] },
+    ]);
+  });
+
+  it("spaces the words around adjacent notes as around one", () => {
+    expect(elements("Rain [[a]][[b]] falls [[c]]/*d*/now.")[0]?.text).toBe("Rain falls now.");
+  });
+
   it("removes a note across lines", () => {
     const read = readFountain("Rain.\n\n[[First line\nsecond line]]\n\nWind.");
     expect(types("Rain.\n\n[[First line\nsecond line]]\n\nWind.")).toEqual(["action", "action"]);
