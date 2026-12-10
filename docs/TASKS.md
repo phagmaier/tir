@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T093
-- Last done: T092 (`b720481`)
+- Next: T049
+- Last done: T093 (`f5396ad`)
 - Last review: `715df30536`
-- Notes for the next session: T093's inputs are in the task; its test is the one failure in `vitest src/ui/sync.test.ts`. For refactors, T046–T048 showed output unchanged with throwaway differential scripts that ran HEAD from `git archive HEAD src tools` in a temporary folder, with `node_modules` (and `calibration` for layout) linked in. T046 and T047 hashed `layoutElement`, `LayoutCache`, `paginate` and `ScriptMap` output. T048 and T092's review built random three-way libraries the way `describe.rs` builds a divergence and compared `combine`'s plans byte for byte.
+- Notes for the next session: T049 is a refactor, so show suggestion order and formatting findings unchanged against HEAD. T046–T048 did that with throwaway differential scripts that ran HEAD from `git archive HEAD src tools` in a temporary folder, with `node_modules` (and `calibration` for layout) linked in. T046 and T047 hashed `layoutElement`, `LayoutCache`, `paginate` and `ScriptMap` output. T048 and T092's review built random three-way libraries the way `describe.rs` builds a divergence and compared `combine`'s plans byte for byte.
 
 ## Checked, don't redo
 
@@ -38,13 +38,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
-
-## M5 — Confirm suspected bugs
-
-- [ ] T093 — The format check expects `format.rs`'s old visibility
-  - Files: `src/ui/sync.test.ts`
-  - Evidence (T048): "reads the same newest versions as the readers" expects `pub const DRAFT_VERSION: u64 = …`, but T085 (`a80574c`) made `format.rs`'s constants `pub(crate)`, so the test has failed since.
-  - Done when: the test reads the constants as `format.rs` declares them and passes. `vitest src/ui/sync.test.ts`.
 
 ## M8 — TypeScript core
 
