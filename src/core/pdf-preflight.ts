@@ -112,7 +112,11 @@ function whatRunsPastFoot(line: PageLine, elements: readonly Element[]): string 
       "Shorten a speech, or put the two in one column with Ctrl+Alt+D."
     );
   }
-  const text = elements[line.element]?.text.split("\n")[0]?.trim() ?? "";
+  const text =
+    elements[line.element]?.text
+      .split("\n")
+      .map((each) => each.trim())
+      .find(Boolean) ?? "";
   return `the text from “${shortened(text, QUOTED_LENGTH)}” runs past the foot of the page. Shorten it.`;
 }
 

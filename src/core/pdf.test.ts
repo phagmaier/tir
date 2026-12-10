@@ -748,13 +748,16 @@ describe("writePdf", () => {
     );
   });
 
-  it("makes no PDF when a line runs past the foot, and quotes the start of its element's first line", async () => {
+  it("makes no PDF when a line runs past the foot, and quotes the start of its element's first line with text", async () => {
     expect(await refusalOf(pastTheFoot("(quietly)"), noTitlePage)).toMatch(
       /Page 1: the text from “\(quietly\)” runs past the foot of the page\. Shorten it\./,
     );
     expect(
       await refusalOf(pastTheFoot("  (quietly, to the harbour crew and all of them)"), noTitlePage),
     ).toMatch(/the text from “\(quietly, to the harbour crew…” runs past/);
+    expect(await refusalOf(pastTheFoot(""), noTitlePage)).toMatch(
+      /Page 1: the text from “beat 1\.” runs past the foot of the page\. Shorten it\./,
+    );
   });
 
   it("quotes the first 30 characters of an overlong line, however many code units each takes", async () => {
