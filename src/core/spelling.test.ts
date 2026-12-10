@@ -186,6 +186,10 @@ describe("SCOWL's US English dictionary", () => {
     expect(dictionary.suggest("hOUSE").slice(0, 2)).toEqual(["house", "House"]);
   });
 
+  it("offers every capitalisation the dictionary holds for the typed word", () => {
+    expect(dictionary.suggest("sam").slice(0, 2)).toEqual(expect.arrayContaining(["SAM", "Sam"]));
+  });
+
   it("ranks a missing space after every word one edit away", () => {
     expect(dictionary.suggest("occured")[0]).toBe("occurred");
   });

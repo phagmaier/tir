@@ -208,10 +208,9 @@ export class Dictionary {
   }
 
   private otherSpellingsOf(typed: string, lower: string): string[] {
-    const suggestible = (form: string) => form !== typed && !this.neverSuggested.has(form);
-    const small = this.forms.has(lower) && suggestible(lower) ? [lower] : [];
-    const capitalised = this.capitalisedForms.get(lower)?.find(suggestible);
-    return capitalised ? [...small, capitalised] : small;
+    const capitalised = this.capitalisedForms.get(lower) ?? [];
+    const spellings = this.forms.has(lower) ? [lower, ...capitalised] : capitalised;
+    return spellings.filter((form) => form !== typed && !this.neverSuggested.has(form));
   }
 
   private offer(offers: Offers, text: string, edits: number, kind: OfferKind): void {

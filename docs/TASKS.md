@@ -42,6 +42,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
 - `project-file.ts` `writeProject` writes a project without an identity as version 1, which drops any draft identities: nothing makes a project whose drafts have identities while it has none (T071).
 - `spelling.ts` `Dictionary.suggest`'s `names` and `words` default to empty only for tests, which call it 31 times with a word alone (M8 review).
+- `spelling.ts` `Dictionary.suggest` offers every capitalisation the dictionary holds for the typed letters, in dictionary order: `sam` gets `SAM` and `Sam`, `ms` gets `Ms` and `MS`. Chemical symbols such as `Cd` come along; names and abbreviations a script uses outweigh them (decided after T098).
 
 ## M5 — Bugs
 
