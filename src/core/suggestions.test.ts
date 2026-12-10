@@ -1,17 +1,8 @@
-/**
- * Each source's suggestions while an element is typed at the end of a
- * script. The sources, ranking by use and the five prefixes come from the
- * brief; the built-in lists and their order are Final Draft's SmartType
- * defaults (findings, "Final Draft's SmartType"), with the writer's SMASH
- * CUT TO: after Final Draft's transitions (brief, "Autocomplete"). Each
- * count is worked by hand from its script.
- */
 import { describe, expect, test } from "vitest";
 import { action, cue, dialogue, heading, transition } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
 import { type Source, suggest, Tally, usesOf } from "./suggestions.ts";
 
-/** The suggestions, as [text, uses], while `typed` is being typed after `script`. */
 function typing(script: readonly Element[], typed: Element) {
   const tally = Tally.of([...script, typed]);
   const found = suggest(tally, typed.type, typed.text, usesOf(typed.type, typed.text));
@@ -263,6 +254,38 @@ test("a suggestion reads as the script writes it most often", () => {
   expect(typing([cue("Mara"), cue("Mara"), cue("MARA")], cue("m"))).toEqual([["Mara", 3]]);
 });
 
+test("a suggestion written equally often both ways reads in capitals", () => {
+  expect(typing([cue("Mara"), cue("MARA")], cue("m"))).toEqual([["MARA", 2]]);
+});
+
+test("a letter whose small form is longer is matched only as typed", () => {
+  expect(typing([cue("İPEK")], cue("i"))).toBeNull();
+  expect(typing([cue("İPEK")], cue("İ"))).toEqual([["İPEK", 1]]);
+});
+
+describe("accepting replaces the part being typed and adds what follows it", () => {
+  const script = [cue("MARA"), heading("INT. HALCYON - NIGHT")];
+
+  test.each([
+    [cue("  ma"), { source: "character", start: 2, suffix: "" }],
+    [cue("MAYA (v"), { source: "extension", start: 5, suffix: "" }],
+    [heading("i"), { source: "prefix", start: 0, suffix: " " }],
+    [heading("INT.  hal"), { source: "location", start: 6, suffix: " - " }],
+    [heading("INT. HOUSE - m"), { source: "time", start: 13, suffix: "" }],
+    [transition("  c"), { source: "transition", start: 2, suffix: "" }],
+  ])("typing %j", (typed, expected) => {
+    const found = suggest(
+      Tally.of([...script, typed]),
+      typed.type,
+      typed.text,
+      usesOf(typed.type, typed.text),
+    );
+    expect(found && { source: found.source, start: found.start, suffix: found.suffix }).toEqual(
+      expected,
+    );
+  });
+});
+
 test("other elements offer nothing", () => {
   const script = [cue("MARA"), heading("INT. HOUSE - DAY")];
   expect(typing(script, action("M"))).toBeNull();
@@ -278,8 +301,7 @@ describe("the tally follows edits element by element", () => {
     "time",
     "transition",
   ];
-  /** Each source's entries, ignoring the order they were counted in. */
-  const counts = (tally: Tally) =>
+  const countsInAnyOrder = (tally: Tally) =>
     SOURCES.map((source) =>
       [...tally.entries(source)]
         .map(([key, { uses, forms }]) => [key, uses, [...forms].sort()] as const)
@@ -296,11 +318,13 @@ describe("the tally follows edits element by element", () => {
     ];
     const after = [cue("MARA (V.O.)"), heading("EXT. BARN - NIGHT"), heading("INT. HOUSE - DAY")];
     const followed = Tally.of(before).with(uses(before.slice(0, 3)), uses(after.slice(0, 2)));
-    expect(counts(followed)).toEqual(counts(Tally.of(after)));
+    expect(countsInAnyOrder(followed)).toEqual(countsInAnyOrder(Tally.of(after)));
   });
 
   test("removing every use leaves nothing behind", () => {
     const script = [cue("MARA (V.O.)"), heading("INT. HOUSE - DAY"), transition("CUT TO:")];
-    expect(counts(Tally.of(script).with(uses(script), []))).toEqual(counts(Tally.of([])));
+    expect(countsInAnyOrder(Tally.of(script).with(uses(script), []))).toEqual(
+      countsInAnyOrder(Tally.of([])),
+    );
   });
 });

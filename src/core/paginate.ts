@@ -6,6 +6,7 @@ import {
   MORE,
   PAGE,
   PAGINATION,
+  straightApostrophes,
 } from "./format.ts";
 import { type Layout, LayoutCache, type Line } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
@@ -66,9 +67,10 @@ interface Run {
   readonly perPage: number;
 }
 
+const STRAIGHT_CONTINUED = straightApostrophes(CONTINUED);
+
 function hasContinued(cue: string): boolean {
-  const straight = (text: string) => text.toUpperCase().replaceAll("’", "'");
-  return straight(cue).includes(straight(CONTINUED));
+  return straightApostrophes(cue.toUpperCase()).includes(STRAIGHT_CONTINUED);
 }
 
 class Keeps {

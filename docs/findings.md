@@ -94,6 +94,8 @@ PDF placement and text extraction are independent checks; use `unpdf` (pdf.js) f
 
 The bundled dictionary is SCOWL US English Hunspell release `2026.02.25`, size 60, accents stripped. Keep its [notice](../src/ui/dictionary/README_en_US.txt) with the data. The small checker supports this dictionary's directives, not arbitrary Hunspell dictionaries. A same-file comparison with Hunspell 1.7.5 accepted all 109,922 enumerated words; 54 of 4.42 million candidate forms differed in case handling. Keep dictionary and suggestion work in the worker. Vite must not inline the small `.aff` file as a `data:` URL: the release CSP disallows that fetch. Keep `?url&no-inline` on both files.
 
+SCOWL's compound rules build only ordinals such as `21st`, so the checker leaves words holding a digit unchecked and skips `COMPOUNDMIN` and `COMPOUNDRULE`; it finds words itself, so it skips `WORDCHARS`. Suggestions try every word two edits away only for words of up to ten letters, and only when fewer than three suggestions have been found by then: that work grows with the square of the word's length, to about a tenth of a second at ten letters. Repeated candidates cost a lookup each, less than remembering every string tried.
+
 ## Editor
 
 Native WebKitGTK 2.54 observations; Chromium alone misses these cases:

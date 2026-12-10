@@ -1,5 +1,5 @@
 import { SaxesParser } from "saxes";
-import { ELEMENT_FORMATS } from "../format.ts";
+import { ELEMENT_FORMATS, straightApostrophes } from "../format.ts";
 import { type LeftOut, OmissionBudget, type ScriptRead } from "../import-report.ts";
 import {
   ELEMENT_TYPES,
@@ -197,7 +197,7 @@ function differs(value: string | undefined, tir: string): boolean {
   if (value.trim() && Number.isFinite(number) && Number.isFinite(Number(tir))) {
     return Math.abs(number - Number(tir)) > 0.005;
   }
-  return value.replaceAll("’", "'") !== tir;
+  return straightApostrophes(value) !== tir;
 }
 
 const differsFrom = (values: Attrs | undefined, tir: Readonly<Record<string, string>>) =>

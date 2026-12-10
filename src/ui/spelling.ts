@@ -30,7 +30,7 @@ import {
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { displayedText } from "../core/format.ts";
 import type { ElementType } from "../core/model.ts";
-import { accepts, fold, type Word, wordSet, wordToAdd } from "../core/spelling.ts";
+import { accepts, type Word, wordKey, wordSet, wordToAdd } from "../core/spelling.ts";
 import type { Tally } from "../core/suggestions.ts";
 import { tallyOf } from "./autocomplete.ts";
 import { schema } from "./editor-model.ts";
@@ -204,7 +204,6 @@ const menuKeys = keydownHandler({
 
 const learnedByTally = new WeakMap<Tally, Set<string>>();
 
-/** Every word of the script's character names and locations, folded (`fold`). */
 export function learnedWords(state: EditorState): ReadonlySet<string> {
   const tally = tallyOf(state);
   if (!tally) return new Set();
@@ -369,7 +368,7 @@ export function spellCheck(
     const words = writers.words;
     if (known?.learned !== learned || known.words !== words) {
       const all = new Set(learned);
-      for (const word of words) all.add(fold(word));
+      for (const word of words) all.add(wordKey(word));
       known = { learned, words, all };
     }
     return known.all;

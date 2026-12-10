@@ -1,6 +1,3 @@
-// Expected matches are worked by hand from the brief ("Find and replace")
-// and the rules `find.ts` records: text as the page shows it, an apostrophe
-// ending a word, and letters, accents and digits in any script making one.
 import { describe, expect, it } from "vitest";
 import { type FindQuery, finder } from "./find.ts";
 import type { ElementType } from "./model.ts";
@@ -13,7 +10,6 @@ const query = (text: string, more: Partial<FindQuery> = {}): FindQuery => ({
 });
 const whole = { wholeWord: true };
 
-/** Where `q` matches `text` in an element of `type`, as offsets into the text as typed. */
 function spans(q: FindQuery, text: string, type: ElementType = "action") {
   const find = finder(q);
   if (!find) throw new Error(`No finder for “${q.text}”`);
@@ -34,11 +30,13 @@ describe("characters special in a regular expression match themselves", () => {
     ["^|.", "a^|.", [[1, 4]]],
     ["{2}", "a{2}", [[1, 4]]],
     ["and/or", "this and/or that", [[5, 11]]],
-    // Escaping "-" would be an error in a Unicode expression.
-    ["-", "INT. HOUSE - DAY", [[11, 12]]],
     [".", "a.b", [[1, 2]]],
   ])("%s", (text, script, expected) => {
     expect(spans(query(text), script)).toEqual(expected);
+  });
+
+  it("a hyphen, which a Unicode expression may not escape, matches itself", () => {
+    expect(spans(query("-"), "INT. HOUSE - DAY")).toEqual([[11, 12]]);
   });
 });
 
@@ -142,12 +140,12 @@ describe("whole word next to letters beyond ASCII", () => {
   });
 
   it("a letter outside the Basic Multilingual Plane continues a word", () => {
-    // "𝒜" is two UTF-16 code units.
     expect(spans(query("bc", whole), "𝒜bc bc")).toEqual([[5, 7]]);
   });
 
   it("a word refused does not hide one starting inside it", () => {
     expect(spans(query("aa", whole), "aaa aa")).toEqual([[4, 6]]);
+    expect(spans(query("a a", whole), "ba a a")).toEqual([[3, 6]]);
   });
 
   it("a query starting with punctuation needs no space before it", () => {

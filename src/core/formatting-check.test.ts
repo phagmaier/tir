@@ -87,7 +87,9 @@ describe("formatting check", () => {
   it("does not flag the empty element being written, but flags one elsewhere", () => {
     const draft = [cue("AVA"), dialogue("Come in."), action(""), action("She waits."), action("")];
     expect(shown({ element: 4, sceneHeading: -1 }, ...draft)).toEqual(["emptyElement:2"]);
-    // Automatic parentheses the writer has just typed are being written too.
+  });
+
+  it("does not flag automatic parentheses just typed, which are being written", () => {
     expect(
       shown({ element: 1, sceneHeading: -1 }, cue("AVA"), paren("()"), dialogue("Come in.")),
     ).toEqual([]);

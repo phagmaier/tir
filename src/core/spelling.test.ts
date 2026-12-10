@@ -13,7 +13,6 @@ import {
 const read = (name: string) =>
   readFileSync(new URL(`../ui/dictionary/${name}`, import.meta.url), "utf8");
 
-/** A small affix file in Hunspell's format, each rule worked by hand below. */
 const AFF = `SET UTF-8
 TRY esiantrolhd'
 ICONV 1
@@ -75,14 +74,26 @@ describe("wordsOf", () => {
 describe("a Hunspell dictionary", () => {
   const dictionary = Dictionary.parse(AFF, DIC);
 
-  it("holds each word its affix rules make, and no other", () => {
+  it("holds each word its affix rules make", () => {
     for (const word of ["fly", "flies", "lock", "locks", "locked", "unlock", "unlocks", "graphs"]) {
       expect(dictionary.has(word), word).toBe(true);
     }
-    // "flys" fails the [^y] condition; D does not cross with U; 1th is only for compounds.
-    for (const word of ["flys", "flyies", "unlocked", "unfly", "1th", "lockeds"]) {
-      expect(dictionary.has(word), word).toBe(false);
-    }
+  });
+
+  it("applies a suffix only where its condition holds, stripping what it names", () => {
+    for (const word of ["flys", "flyies"]) expect(dictionary.has(word), word).toBe(false);
+  });
+
+  it("adds a prefix to a suffixed word only when both allow it", () => {
+    expect(dictionary.has("unlocked")).toBe(false);
+  });
+
+  it("applies only the affixes a word's flags name, never to an affixed word", () => {
+    for (const word of ["unfly", "lockeds"]) expect(dictionary.has(word), word).toBe(false);
+  });
+
+  it("leaves out words only compounds may use", () => {
+    expect(dictionary.has("1th")).toBe(false);
   });
 
   it("follows Hunspell's rules for capitals", () => {
@@ -135,18 +146,26 @@ describe("SCOWL's US English dictionary", () => {
     }
   });
 
-  it("finds the misspelled words of an element as the page shows it", () => {
+  it("finds the misspelled words of an element", () => {
     expect(misspelled(dictionary, "action", "Mara recieves the parcel in paris.")).toEqual([
       { start: 5, end: 13, text: "recieves" },
       { start: 28, end: 33, text: "paris" },
     ]);
-    // A heading shows capitals, so "paris" is PARIS; the prefix and CONT'D are words.
+  });
+
+  it("checks a heading's words in the capitals it shows, its prefix among them", () => {
     expect(misspelled(dictionary, "sceneHeading", "int. paris offise - night")).toEqual([
       { start: 11, end: 17, text: "offise" },
     ]);
+  });
+
+  it("knows the screenplay's own words", () => {
     expect(misspelled(dictionary, "character", "Mara (CONT’D)")).toEqual([]);
     expect(misspelled(dictionary, "transition", "PRE-LAP:")).toEqual([]);
     expect(misspelled(dictionary, "action", "SFX: a walkie-talkie squawks offscreen.")).toEqual([]);
+  });
+
+  it("leaves words holding a digit unchecked", () => {
     expect(misspelled(dictionary, "action", "The 21st and 3th floors")).toEqual([]);
   });
 
@@ -159,9 +178,13 @@ describe("SCOWL's US English dictionary", () => {
     expect(dictionary.suggest("alot")).toContain("a lot");
     expect(dictionary.suggest("harbour")).toContain("harbor");
     expect(dictionary.suggest("recieve").length).toBeLessThanOrEqual(6);
-    // A missing space comes after every word one edit away.
+  });
+
+  it("ranks a missing space after every word one edit away", () => {
     expect(dictionary.suggest("occured")[0]).toBe("occurred");
-    // An apostrophe left out of a contraction is one edit, ranked as one.
+  });
+
+  it("ranks a contraction missing its apostrophe as one edit away", () => {
     expect(dictionary.suggest("dont")[0]).toBe("don't");
     expect(dictionary.suggest("youre")[0]).toBe("you're");
   });
@@ -179,29 +202,36 @@ describe("SCOWL's US English dictionary", () => {
     expect(dictionary.suggest("does'nt")).toContain("doesn't");
   });
 
-  it("offers the script's names among the suggestions, after swapped letters", () => {
+  it("offers the script's names before other words one edit away, and no name further", () => {
     expect(dictionary.suggest("Okafro", ["okafor"])[0]).toBe("Okafor");
-    // Many words are one edit from "tep"; the script's name comes first.
     expect(dictionary.suggest("Tep", ["teo"])[0]).toBe("Teo");
-    // Two letters swapped is the commonest slip, so "the" comes before TEO.
+    expect(dictionary.suggest("Halcyn", ["mara"])).not.toContain("Mara");
+  });
+
+  it("ranks two swapped letters before the script's names", () => {
     const teh = dictionary.suggest("teh", ["teo"]);
     expect(teh[0]).toBe("the");
     expect(teh).toContain("Teo");
-    // An accent the writer left out costs nothing: "Tomas" is in the dictionary too.
+  });
+
+  it("counts no edit for an accent the writer left out of a name", () => {
     expect(dictionary.suggest("TOMAZ", ["tomás"]).slice(0, 2)).toEqual(["TOMÁS", "TOMAS"]);
-    expect(dictionary.suggest("Halcyn", ["mara"])).not.toContain("Mara");
-    // A misspelled possessive of a name gets the name's possessive.
+  });
+
+  it("offers a name's possessive for a misspelled possessive", () => {
     expect(dictionary.suggest("Okafro’s", ["okafor"])[0]).toBe("Okafor’s");
-    // The script's names come in small letters: a name takes the dictionary's
-    // capitals, else a capital to start and any others of the word typed.
+  });
+
+  it("writes a name in the dictionary's capitals, else with a capital to start and the typed word's others", () => {
     expect(dictionary.suggest("McDonnel", ["mcdonnell"])[0]).toBe("McDonnell");
     expect(dictionary.suggest("McOkafro", ["mcokafor"])[0]).toBe("McOkafor");
     expect(dictionary.suggest("okafro", ["okafor"])[0]).toBe("Okafor");
-    // The writer's own words come as written, in the typed word's capitals:
-    // "glimmerjack" added in small letters is no name.
+    expect(dictionary.suggest("glimerjack", ["glimmerjack"])[0]).toBe("Glimmerjack");
+  });
+
+  it("offers the writer's own words as written, in the typed word's capitals", () => {
     expect(dictionary.suggest("glimerjack", [], ["glimmerjack"])[0]).toBe("glimmerjack");
     expect(dictionary.suggest("Glimerjack", [], ["glimmerjack"])[0]).toBe("Glimmerjack");
-    expect(dictionary.suggest("glimerjack", ["glimmerjack"])[0]).toBe("Glimmerjack");
   });
 });
 
@@ -209,22 +239,16 @@ describe("words the script and the writer teach", () => {
   const known = wordSet(["Mara Okafor", "TOMÁS", "Harbour Office", "Kowalski", "TEO'S BOAT"]);
 
   it("accepts each word of a name or location in any capitals, and its possessive", () => {
-    for (const word of [
-      "Okafor",
-      "OKAFOR",
-      "okafor",
-      "Okafor's",
-      "OKAFOR’S",
-      "Tomás",
-      "harbour",
-      // A possessive in a location teaches its word.
-      "Teo",
-    ]) {
+    for (const word of ["Okafor", "OKAFOR", "okafor", "Okafor's", "OKAFOR’S", "Tomás", "harbour"]) {
       expect(accepts(known, word), word).toBe(true);
     }
     for (const word of ["Okafors", "Tomas", "harbours", "Office's's"]) {
       expect(accepts(known, word), word).toBe(false);
     }
+  });
+
+  it("learns a word from its possessive in a location", () => {
+    expect(accepts(known, "Teo")).toBe(true);
   });
 
   it("adds a possessive to the dictionary as the word it belongs to", () => {

@@ -1,4 +1,12 @@
-import { CONTINUED, ELEMENT_FORMATS, FONT_SIZE_PT, LINES_PER_INCH, MORE, PAGE } from "../format.ts";
+import {
+  CONTINUED,
+  ELEMENT_FORMATS,
+  FONT_SIZE_PT,
+  LINES_PER_INCH,
+  MORE,
+  PAGE,
+  straightApostrophes,
+} from "../format.ts";
 import type { ElementType, Style, TitlePage } from "../model.ts";
 
 export const TYPE_NAMES: Readonly<Record<ElementType, string>> = {
@@ -77,7 +85,7 @@ export const DIALOGUE_BREAKS = {
   TopOfNext: "Yes",
   DialogueBottom: MORE,
   // Final Draft stores a straight apostrophe and prints a curly one.
-  DialogueTop: CONTINUED.replace("’", "'"),
+  DialogueTop: straightApostrophes(CONTINUED),
 } as const;
 
 export const SCENE_BREAKS = {

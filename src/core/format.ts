@@ -87,6 +87,10 @@ export function keepsCase(char: string): boolean {
   return char.toUpperCase().length !== char.length;
 }
 
+export function straightApostrophes(text: string): string {
+  return text.replaceAll("’", "'");
+}
+
 export const NEXT_ON_RETURN: Readonly<Record<ElementType, ElementType>> = {
   sceneHeading: "action",
   action: "action",
