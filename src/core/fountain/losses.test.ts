@@ -100,4 +100,16 @@ describe("fountainExport", () => {
       pageBreakBefore: true,
     });
   });
+
+  it("quotes a line of 30 characters or fewer whole, however many code units it takes", () => {
+    const words = Array(6).fill("Jose\u0301").join(" ");
+    const { losses } = fountainExport({
+      titlePage: newTitlePage(),
+      elements: [
+        { type: "character", text: "MAYA" },
+        { type: "dialogue", text: words, centred: true },
+      ],
+    });
+    expect(losses).toContain(`• Page 1, “${words}”: centring`);
+  });
 });

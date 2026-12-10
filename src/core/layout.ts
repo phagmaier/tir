@@ -196,6 +196,11 @@ export function graphemeCount(text: string): number {
   return new Cells(text).count;
 }
 
+export function shortened(text: string, characters: number): string {
+  const cells = new Cells(text);
+  return cells.count > characters ? `${text.slice(0, cells.offset(characters)).trimEnd()}…` : text;
+}
+
 const TITLE_TAB_STOP = 8;
 
 export function expandTitleTabs(text: string): string {

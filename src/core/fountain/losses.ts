@@ -7,7 +7,7 @@
  * on a space, where an underline may break or run on under it.
  */
 import { displayedText } from "../format.ts";
-import { graphemeStarts } from "../layout.ts";
+import { shortened } from "../layout.ts";
 import {
   type Element,
   type Script,
@@ -103,15 +103,15 @@ function firstPages(elements: readonly Element[]): Map<number, number> {
   return pages;
 }
 
+const OPENING_LENGTH = 30;
+
 /** The first words of an element, to find it by. */
 function opening(element: Element): string {
   const line = element.text
     .split("\n")
     .map((text) => text.trim())
     .find(Boolean);
-  if (!line) return "";
-  const end = graphemeStarts(line)?.[30] ?? 30;
-  return end < line.length ? `${line.slice(0, end).trimEnd()}…` : line;
+  return line ? shortened(line, OPENING_LENGTH) : "";
 }
 
 /** How many kinds of loss the message lists; it counts the rest. */
