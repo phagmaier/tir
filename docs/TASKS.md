@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T098
-- Last done: T097 (`dd6ab5f`)
+- Next: T099
+- Last done: T098 (`1444723`)
 - Last review: `0c6d6205e0`
-- Notes for the next session: T098–T100 are bugs the M8 review reproduced; each task's evidence is a test that failed on HEAD. T101–T104 are the review's follow-ups, kept in M8; M9-review's range starts at the review commit and covers them. T097 made `pdf-preflight.ts` `whatRunsPastFoot` pick its quoted line as `losses.ts` `opening` does, so T102 can share that rule.
+- Notes for the next session: T099 and T100 are bugs the M8 review reproduced; each task's evidence is a test that failed on HEAD. T101–T104 are the review's follow-ups, kept in M8; M9-review's range starts at the review commit and covers them. T097 made `pdf-preflight.ts` `whatRunsPastFoot` pick its quoted line as `losses.ts` `opening` does, so T102 can share that rule.
 
 ## Checked, don't redo
 
@@ -46,11 +46,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T098 — A word in mixed capitals is never offered its small-letter spelling
-  - Files: `src/core/spelling.ts` `Dictionary.suggest`, `spelling.test.ts`
-  - Evidence (M8 review): `suggest` excludes the typed word's small-letter form (`offers.exclude(lower)`) from every candidate source, so the obvious correction never comes. With SCOWL, `suggest("wATER")` gives `waters`, `watery`, `waster`… but not `water`, and `suggest("hOUSE")` gives `House` but not `house`.
-  - Done when: a test that failed first shows `water` offered first for `wATER`, and the existing suggestion tests pass unchanged. `vitest src/core/spelling.test.ts src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T099 — Autocomplete lists a name twice when its accent is stored two ways
   - Files: `src/core/suggestions.ts` `tallyKey`, `Tally`, `suggestions.test.ts`
