@@ -1,4 +1,12 @@
-import { CHARS_PER_INCH, capitals, LINES_PER_INCH, PAGE, PAGINATION } from "./format.ts";
+import {
+  CHARS_PER_INCH,
+  type Column,
+  capitals,
+  LINES_PER_INCH,
+  PAGE,
+  PAGINATION,
+  speechAt,
+} from "./format.ts";
 import { graphemeCount, shortened } from "./layout.ts";
 import { type Element, TITLE_FIELD_NAMES, type TitleField } from "./model.ts";
 import type { Page, PageLine } from "./paginate.ts";
@@ -108,7 +116,7 @@ function isPastFoot(line: PageLine): boolean {
 function whatRunsPastFoot(line: PageLine, elements: readonly Element[]): string {
   if (line.column) {
     return (
-      `the dual dialogue of ${dualSpeakers(line.element, elements)} is longer than a page. ` +
+      `the dual dialogue of ${dualSpeakers(line.element, line.column, elements)} is longer than a page. ` +
       "Shorten a speech, or put the two in one column with Ctrl+Alt+D."
     );
   }
@@ -120,24 +128,18 @@ function whatRunsPastFoot(line: PageLine, elements: readonly Element[]): string 
   return `the text from “${shortened(text, QUOTED_LENGTH)}” runs past the foot of the page. Shorten it.`;
 }
 
-function dualSpeakers(element: number, elements: readonly Element[]): string {
+function dualSpeakers(element: number, column: Column, elements: readonly Element[]): string {
   const cue = cueAtOrBefore(element, elements);
-  const other = elements[cue]?.dual ? cueAtOrBefore(cue - 1, elements) : cueAfter(cue, elements);
-  return [cue, other]
-    .sort((a, b) => a - b)
-    .map((i) => capitals(elements[i]?.text ?? "").trim() || UNNAMED_SPEAKER)
-    .join(" and ");
+  const pair =
+    column === "left"
+      ? [cue, speechAt(elements, cue).end]
+      : [cueAtOrBefore(cue - 1, elements), cue];
+  return pair.map((i) => capitals(elements[i]?.text ?? "").trim() || UNNAMED_SPEAKER).join(" and ");
 }
 
 function cueAtOrBefore(index: number, elements: readonly Element[]): number {
   let i = index;
   while (i >= 0 && elements[i]?.type !== "character") i--;
-  return i;
-}
-
-function cueAfter(index: number, elements: readonly Element[]): number {
-  let i = index + 1;
-  while (i < elements.length && elements[i]?.type !== "character") i++;
   return i;
 }
 

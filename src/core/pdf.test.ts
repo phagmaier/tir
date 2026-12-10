@@ -13,7 +13,14 @@ import {
 import { getDocumentProxy } from "unpdf";
 import { describe, expect, it } from "vitest";
 import { el, everyFormat } from "./fixtures/scripts.ts";
-import { emptyTitlePage, newTitlePage, type Script, type Span, type TitlePage } from "./model.ts";
+import {
+  type Element,
+  emptyTitlePage,
+  newTitlePage,
+  type Script,
+  type Span,
+  type TitlePage,
+} from "./model.ts";
 import { type PageLineKind, paginate } from "./paginate.ts";
 import { type FontFace, type PdfFonts, type PdfOptions, writePdf } from "./pdf.ts";
 
@@ -804,6 +811,33 @@ describe("writePdf", () => {
       /the dual dialogue of MAYA and a speaker with no name is longer than a page\. Shorten a speech, or put the two in one column with Ctrl\+Alt\+D\./,
     );
   });
+
+  it.each<[string, Element[]]>([
+    [
+      "the speech before it already paired",
+      [el("character", "ben", { dual: true }), el("dialogue", "Hey.")],
+    ],
+    [
+      "an action comes between",
+      [el("character", "ben"), el("dialogue", "Hey."), el("action", "They turn.")],
+    ],
+  ])(
+    "names the pair the page sets for a dual cue in the left column when %s",
+    async (_, before) => {
+      const elements = [
+        el("character", "ana"),
+        el("dialogue", "Hi."),
+        ...before,
+        el("character", "cal", { dual: true }),
+        el("dialogue", numberedLines(60)),
+        el("character", "dee", { dual: true }),
+        el("dialogue", "Hello."),
+      ];
+      expect(await refusalOf({ titlePage: newTitlePage(), elements }, noTitlePage)).toMatch(
+        /Page 2: the dual dialogue of CAL and DEE is longer than a page/,
+      );
+    },
+  );
 
   describe("a title page line off the paper", () => {
     const LOWEST_ROW = (PAPER_HEIGHT_IN - TITLE_TOP_IN) * ROWS_PER_INCH - 1;
