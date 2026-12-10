@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T095
-- Last done: T094 (`04ed1bf`)
+- Next: T051
+- Last done: T095 (`aa5e653`)
 - Last review: `715df30536`
-- Notes for the next session: T095 is a bug fix: reproduce it with a failing `losses.test.ts` test before changing `losses.ts`. T094 cut `whatRunsPastFoot`'s quote with `graphemeStarts(text)?.[QUOTED_LENGTH]` behind a `graphemeCount` guard; the guard is what `opening` lacks.
+- Notes for the next session: no bugs are open, so M8 resumes. `losses.ts` is in T051's files and still carries doc comments; its `opening` quotes through `layout.ts` `shortened` since T095, as does `pdf-preflight.ts`.
 
 ## Checked, don't redo
 
@@ -39,13 +39,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
 - `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
-
-## M5 — Bugs
-
-- [ ] T095 — The import report quotes a short line cut at a code unit
-  - Files: `src/core/fountain/losses.ts` `opening`, `losses.test.ts`; `src/core/pdf-preflight.ts` `whatRunsPastFoot`
-  - Evidence (T094's review): `opening` cuts whenever `graphemeStarts(line)?.[30] ?? 30` falls before the line's end. For a line that needs segmenting and holds 30 characters or fewer, `[30]` is missing and the fallback 30 is a code-unit offset: six `Jose\u0301` words (29 characters) quote five and an ellipsis, twenty 👍 quote fifteen, and twenty `e\u0301` quote fifteen.
-  - Done when: a test that failed first shows a line of 30 characters or fewer quoted whole, and `opening` and `whatRunsPastFoot` quote through one core helper. `vitest src/core/fountain/losses.test.ts src/core/pdf.test.ts`, `tsc`, `biome src/core`.
 
 ## M8 — TypeScript core
 
