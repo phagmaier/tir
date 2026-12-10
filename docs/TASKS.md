@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T101
-- Last done: T100 (`d39d733`)
+- Next: T105
+- Last done: T101 (`5d25f85`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -47,14 +47,14 @@ Each entry is intended behaviour or a verified non-bug.
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
+- [ ] T105 — The PDF refusal names the wrong pair for a dual dialogue longer than a page
+  - Files: `src/core/pdf-preflight.ts` `dualSpeakers`, `pdf.test.ts`
+  - Evidence (T101 review): `dualSpeakers` takes a cue marked dual for the right-hand speech and names the cue before it, while `format.ts` `speechPairedWith` sets a dual cue in the left column when the speech before it already paired or an action comes between. Fountain `^` and FDX `TirDual` imports, and Tir's own FDX round trip, keep such cues. With `long` 400 words, `paginate` then `Misprints.checkFoot` over ANA/"Hi.", BEN (dual)/"Hey.", CAL (dual)/`long`, DEE (dual)/`long` says "Page 2: the dual dialogue of BEN and CAL is longer than a page." The page pairs CAL with DEE; an action between BEN's speech and CAL gives the same message.
+  - Done when: the refusal names the pair the page sets, found by the line's column (left: the cue at `speechAt(…).end`; right: the cue before), with a `pdf.test.ts` case for each shape above. `vitest src/core`, `tsc`, `biome src/core`.
+
 ## M8 — TypeScript core
 
 Follow-ups from the M8 review (`0c6d6205e0`); M9-review's range covers them.
-
-- [ ] T101 — One speech and dual-pair rule
-  - Files: `src/core/paginate-cuts.ts` `toBlocks`, `fdx/write.ts`, `fountain/write.ts`, `format.ts`
-  - Seeded (M8 review): which elements make a speech (a cue, then its parentheticals and dialogue up to a forced page break) and when a dual cue pairs with the speech before it are written three times: `toBlocks`' `speechAt` with its inline `next?.type === "character" && next.dual && !next.pageBreakBefore`, `fdx/write.ts` `speechEnd` with `pairsWithSpeechBefore`, and `fountain/write.ts` `speechEnd`, which T051 copied from the FDX writer. If one changes, an export can group a speech or a dual pair differently from the page. Check first that the three agree.
-  - Done when: one core helper used by all three; pages, FDX and Fountain output are unchanged over seeded random scripts, and `mise run pagination-timing` shows no regression. `vitest src/core`, `tsc`, `biome src/core`.
 
 - [ ] T102 — Notes lists, quotes and PDF cells
   - Files: `src/core/pdf-preflight.ts`, `fountain/losses.ts`, `pdf.ts`, `layout.ts`, `layout.test.ts`, `format.ts`, `fdx/format.ts`
@@ -168,7 +168,8 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `ELEMENT_NAMES` lives in `toolbar.ts`;
     - `commands.ts` mixes the commands, the `FORMATS`/`ELEMENT_KEYS` records, `keyLabel` and the dual-dialogue rules;
     - `retype` returns step indices that its caller maps;
-    - `editor-harness.ts` writes out per-type element builders that `src/core/fixtures/scripts.ts` exports.
+    - `editor-harness.ts` writes out per-type element builders that `src/core/fixtures/scripts.ts` exports;
+    - (T101 review) `cueOf`, `nextCue` and `sitsBeside` restate `format.ts` `speechAt` and `speechPairedWith` over nodes, and `sitsBeside`'s doc still points at `paginate.ts`'s `toBlocks`: share the rule or name it.
   - Done when: one ordered plugin list is used by both the editor and the tests, and every key label comes from a record. `vitest src/ui`, `tsc`, `biome src/ui`. The WebKitGTK shortcut sheet is unchanged.
 
 - [ ] T060 — Small editor duplications
