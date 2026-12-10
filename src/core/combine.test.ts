@@ -486,6 +486,26 @@ describe("combining the library, file by file", () => {
     expect(clash?.copyName).toBe("First Draft (from nix-laptop, Nov 29) 2");
   });
 
+  it("names each copy apart from the other when two drafts of one name both clashed", () => {
+    const twice = project("Salt Line", [
+      ["Rewrite", "Rewrite.tir"],
+      ["Rewrite", "Rewrite 2.tir"],
+    ]);
+    const d = divergence(
+      [
+        sides("Salt Line/drafts/Rewrite.tir", "a", "o", "t"),
+        sides("Salt Line/drafts/Rewrite 2.tir", "b", "p", "u"),
+      ],
+      { base: twice, ours: twice, theirs: twice },
+      {},
+      ["Rewrite.tir", "Rewrite 2.tir"],
+    );
+    expect(planOf(d).clashes.map((clash) => clash.copyFile)).toEqual([
+      "Rewrite (from nix-laptop, Nov 29).tir",
+      "Rewrite (from nix-laptop, Nov 29) 2.tir",
+    ]);
+  });
+
   it("keeps both versions of a draft both added under the same file name", () => {
     const both = project("Salt Line", [
       ["First Draft", "First Draft.tir"],

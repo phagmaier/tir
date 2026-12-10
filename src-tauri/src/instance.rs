@@ -25,7 +25,7 @@ impl Lock {
         if !folder.metadata()?.is_dir() {
             return Err(io::Error::other("Choose a folder."));
         }
-        if !lock(&folder)? {
+        if !try_lock_folder(&folder)? {
             return Err(io::Error::other("Another Tir has this folder open."));
         }
         Ok(Self(folder))
@@ -66,7 +66,7 @@ pub(crate) fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance,
     let settings_folder = fs::create_dir_all(settings)
         .and_then(|()| File::open(settings))
         .map_err(Refused::Settings)?;
-    if !lock(&settings_folder).map_err(Refused::Settings)? {
+    if !try_lock_folder(&settings_folder).map_err(Refused::Settings)? {
         return Err(Refused::SettingsOpen);
     }
     let mut locks = vec![Lock(settings_folder)];
@@ -79,7 +79,7 @@ pub(crate) fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance,
         let identity = Identity::of(&folder.metadata().map_err(refused)?);
         held = Some(identity);
         if identity != locks[0].identity().map_err(refused)? {
-            if !lock(&folder).map_err(refused)? {
+            if !try_lock_folder(&folder).map_err(refused)? {
                 return Err(Refused::LibraryOpen(root.to_path_buf()));
             }
             locks.push(Lock(folder));
@@ -92,7 +92,7 @@ pub(crate) fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance,
     })
 }
 
-fn lock(dir: &File) -> io::Result<bool> {
+fn try_lock_folder(dir: &File) -> io::Result<bool> {
     match dir.try_lock() {
         Ok(()) => Ok(true),
         Err(TryLockError::WouldBlock) => Ok(false),

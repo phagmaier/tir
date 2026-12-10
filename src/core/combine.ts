@@ -4,6 +4,7 @@ import {
   type DraftEdits,
   keptSide,
   type LostRename,
+  listings,
   type ProjectSides,
   type Sides,
 } from "./combine-project.ts";
@@ -200,10 +201,9 @@ class Combining {
   }
 
   private keepBothDrafts(folder: Folder, file: string, change: PathSides): Copy {
-    const { ours, theirs, identified } = folder.projects;
-    const ourName =
-      ours?.drafts.find((draft) => draft.file === file)?.name ??
-      file.slice(0, -DRAFT_EXTENSION.length);
+    const { identified } = folder.projects;
+    const listed = listings(folder.projects, file);
+    const ourName = listed.ours?.name ?? file.slice(0, -DRAFT_EXTENSION.length);
     const copy = this.nameCopy(folder, ourName);
     const drafts = `${folder.name}/drafts`;
     this.writes.set(`${drafts}/${copy.file}`, { side: "ours", path: change.path });
@@ -217,7 +217,7 @@ class Combining {
       kind: "draft",
       folder: folder.name,
       file,
-      name: theirs?.drafts.find((draft) => draft.file === file)?.name ?? ourName,
+      name: listed.theirs?.name ?? ourName,
       copyFolder: folder.name,
       copyFile: copy.file,
       copyName: copy.name,

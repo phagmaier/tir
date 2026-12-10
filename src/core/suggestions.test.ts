@@ -258,7 +258,7 @@ test("a suggestion written equally often both ways reads in capitals", () => {
   expect(typing([cue("Mara"), cue("MARA")], cue("m"))).toEqual([["MARA", 2]]);
 });
 
-test("a letter whose small form is longer is matched only as typed", () => {
+test("a letter whose small form is longer is matched only as typed, so the rest of the name follows what is typed", () => {
   expect(typing([cue("İPEK")], cue("i"))).toBeNull();
   expect(typing([cue("İPEK")], cue("İ"))).toEqual([["İPEK", 1]]);
 });

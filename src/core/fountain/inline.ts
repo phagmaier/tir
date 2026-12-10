@@ -25,7 +25,7 @@ interface Match {
 
 export function parseInline(line: string): Required<StyledText> {
   if (!MARKUP.test(line)) return { text: line, bold: [], italic: [], underline: [] };
-  const tokens = tokenise(line);
+  const tokens = inlineTokens(line);
   const matches = pairDelimiters(tokens.filter(isDelimiter));
   let text = "";
   for (const token of tokens) {
@@ -51,7 +51,7 @@ export function parseInline(line: string): Required<StyledText> {
 
 export function plainOffsets(line: string, columns: readonly number[]): number[] {
   if (!MARKUP.test(line)) return [...columns];
-  const tokens = tokenise(line);
+  const tokens = inlineTokens(line);
   pairDelimiters(tokens.filter(isDelimiter));
   const offsets: number[] = [];
   let source = 0;
@@ -79,7 +79,7 @@ function isDelimiter(token: Token): token is Delimiter {
   return typeof token !== "string";
 }
 
-function tokenise(line: string): Token[] {
+function inlineTokens(line: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   while (i < line.length) {

@@ -8,7 +8,7 @@ export const DRAFT_EXTENSION = ".tir";
 export const COPY_EXTENSION = ".fountain";
 export const DICTIONARY = "dictionary.txt";
 
-export type ProjectRead =
+type ProjectRead =
   | { readonly ok: true; readonly project: ProjectInfo }
   | { readonly ok: false; readonly error: string };
 
@@ -22,27 +22,27 @@ interface ProjectVersion {
   readonly identity: (id: unknown, where: string) => { readonly id?: string };
 }
 
-const WITHOUT_IDENTITIES: ProjectVersion = {
+const BY_PATH: ProjectVersion = {
   number: 1,
   topKeys: TOP_KEYS,
   draftKeys: DRAFT_KEYS,
   identity: () => ({}),
 };
 
-const WITH_IDENTITIES: ProjectVersion = {
+const BY_ID: ProjectVersion = {
   number: 2,
   topKeys: [...TOP_KEYS, "id"],
   draftKeys: [...DRAFT_KEYS, "id"],
   identity: (id, where) => ({ id: readId(id, where) }),
 };
 
-export const PROJECT_VERSION = WITH_IDENTITIES.number;
+export const PROJECT_VERSION = BY_ID.number;
 
 const PROJECT_FILE = new JsonFile("project", PROJECT_FORMAT, PROJECT_VERSION);
 
 export function writeProject(project: ProjectInfo): string {
   const { id } = project;
-  const version = id === undefined ? WITHOUT_IDENTITIES : WITH_IDENTITIES;
+  const version = id === undefined ? BY_PATH : BY_ID;
   const drafts = project.drafts
     .map((draft) => Object.fromEntries(version.draftKeys.map((key) => [key, draft[key]])))
     .map((record) => `    ${oneLineJson(record)}`)
@@ -67,7 +67,7 @@ export function readProject(text: string): ProjectRead {
 }
 
 function readData(data: Record<string, unknown>, versionNumber: number): ProjectInfo {
-  const version = versionNumber === WITH_IDENTITIES.number ? WITH_IDENTITIES : WITHOUT_IDENTITIES;
+  const version = versionNumber === BY_ID.number ? BY_ID : BY_PATH;
   PROJECT_FILE.rejectUnknownKeys(data, version.topKeys, "the file");
   if (typeof data.name !== "string") {
     throw PROJECT_FILE.damaged(`the project's "name" is missing or not text`);

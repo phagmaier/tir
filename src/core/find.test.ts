@@ -143,6 +143,10 @@ describe("whole word next to letters beyond ASCII", () => {
     expect(spans(query("bc", whole), "𝒜bc bc")).toEqual([[5, 7]]);
   });
 
+  it("a word refused at a letter outside the Basic Multilingual Plane does not hide the next", () => {
+    expect(spans(query("𝒜", whole), "𝒜b 𝒜")).toEqual([[4, 6]]);
+  });
+
   it("a word refused does not hide one starting inside it", () => {
     expect(spans(query("aa", whole), "aaa aa")).toEqual([[4, 6]]);
     expect(spans(query("a a", whole), "ba a a")).toEqual([[3, 6]]);

@@ -12,7 +12,7 @@ import { CHARS_PER_INCH, FONT_SIZE_PT, LINES_PER_INCH, PAGE, TITLE_PAGE } from "
 import { expandTitleTabs, graphemeCount, graphemeStarts } from "./layout.ts";
 import type { Element, Script, Span, TitleField, TitlePage } from "./model.ts";
 import { type Page, type PageLine, pageLabel, paginate } from "./paginate.ts";
-import { Misprints, type Refused, type TitleLine } from "./pdf-preflight.ts";
+import { Misprints, type TitleLine, type Unprintable } from "./pdf-preflight.ts";
 import { ScriptMap } from "./script-map.ts";
 
 export type FontFace = "regular" | "bold" | "italic" | "boldItalic";
@@ -206,15 +206,15 @@ function pageText(
   const placed = pageNumber(page, fontsOf("regular"));
   for (const line of page.lines) {
     const topPt = rowTopPt(line.row);
-    const refused: Refused[] = [];
+    const unprintable: Unprintable[] = [];
     for (const run of runsOf(line, elements[line.element])) {
       const xPt = line.x * POINTS_PER_INCH + graphemeCount(line.text.slice(0, run.start)) * CELL_PT;
       const set = setText(line.text.slice(run.start, run.end), fontsOf(run.face), (at, grapheme) =>
-        refused.push({ at: run.start + at, grapheme }),
+        unprintable.push({ at: run.start + at, grapheme }),
       );
       placed.push({ ...set, xPt, topPt, face: run.face, underline: run.underline });
     }
-    misprints.checkPageLine(page, line, refused);
+    misprints.checkPageLine(page, line, unprintable);
   }
   return placed;
 }
@@ -371,9 +371,9 @@ function covers(spans: readonly Span[] | undefined, at: number): boolean {
 
 function titlePageText(page: TitlePage, fonts: FallbackFonts, misprints: Misprints): Placed[] {
   return titlePageLines(page).map((line) => {
-    const refused: Refused[] = [];
-    const set = setText(line.text, fonts, (at, grapheme) => refused.push({ at, grapheme }));
-    misprints.checkTitleLine(line, refused);
+    const unprintable: Unprintable[] = [];
+    const set = setText(line.text, fonts, (at, grapheme) => unprintable.push({ at, grapheme }));
+    misprints.checkTitleLine(line, unprintable);
     return {
       ...set,
       xPt: line.xIn * POINTS_PER_INCH,

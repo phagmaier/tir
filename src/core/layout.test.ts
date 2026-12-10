@@ -273,12 +273,18 @@ describe("the layout cache", () => {
 
   it("reuses each layout while every run uses it, and lays out afresh one a run skipped", () => {
     const kept = el("action", "The lamp went out.");
+    const centred = el("action", "THE END", { centred: true });
     const skipped = el("action", "The boat came in.");
     const cache = new LayoutCache();
     cache.startRun();
-    const first = { kept: cache.layout(kept), skipped: cache.layout(skipped) };
+    const first = {
+      kept: cache.layout(kept),
+      centred: cache.layout(centred),
+      skipped: cache.layout(skipped),
+    };
     cache.startRun();
     expect(cache.layout(kept)).toBe(first.kept);
+    expect(cache.layout(centred)).toBe(first.centred);
     cache.startRun();
     expect(cache.layout(kept)).toBe(first.kept);
     const again = cache.layout(skipped);

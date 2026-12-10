@@ -3,7 +3,7 @@ import { graphemeCount, shortened } from "./layout.ts";
 import { type Element, TITLE_FIELD_NAMES, type TitleField } from "./model.ts";
 import type { Page, PageLine } from "./paginate.ts";
 
-export interface Refused {
+export interface Unprintable {
   readonly at: number;
   readonly grapheme: string;
 }
@@ -20,7 +20,7 @@ interface Note {
   more: number;
 }
 
-interface RefusedWord {
+interface UnprintableWord {
   readonly end: number;
   readonly graphemes: Set<string>;
 }
@@ -40,13 +40,13 @@ export class Misprints {
     return this.notes.length > 0;
   }
 
-  checkTitleLine(line: TitleLine, refused: readonly Refused[]): void {
+  checkTitleLine(line: TitleLine, unprintable: readonly Unprintable[]): void {
     const where = `Title page, ${TITLE_FIELD_NAMES[line.field]}`;
     if (runsOffPaper(line) && !this.fieldsOffPaper.has(line.field)) {
       this.fieldsOffPaper.add(line.field);
       this.add(`${where}: a line runs off the paper. Shorten it.`);
     }
-    this.characters(where, line.text, refused);
+    this.characters(where, line.text, unprintable);
   }
 
   checkFoot(page: Page, elements: readonly Element[]): void {
@@ -54,8 +54,8 @@ export class Misprints {
     if (past) this.add(`Page ${page.number}: ${whatRunsPastFoot(past, elements)}`);
   }
 
-  checkPageLine(page: Page, line: PageLine, refused: readonly Refused[]): void {
-    this.characters(`Page ${page.number}`, line.text, refused);
+  checkPageLine(page: Page, line: PageLine, unprintable: readonly Unprintable[]): void {
+    this.characters(`Page ${page.number}`, line.text, unprintable);
   }
 
   message(): string {
@@ -76,8 +76,8 @@ export class Misprints {
     this.notes.push({ text, more: 0 });
   }
 
-  private characters(where: string, text: string, refused: readonly Refused[]): void {
-    for (const [start, { end, graphemes }] of refusedWords(text, refused)) {
+  private characters(where: string, text: string, unprintable: readonly Unprintable[]): void {
+    for (const [start, { end, graphemes }] of unprintableWords(text, unprintable)) {
       const unique = [...graphemes];
       const key = unique.join("\u0000");
       const seen = this.noteByCharacters.get(key);
@@ -137,9 +137,12 @@ function cueAfter(index: number, elements: readonly Element[]): number {
   return i;
 }
 
-function refusedWords(text: string, refused: readonly Refused[]): Map<number, RefusedWord> {
-  const words = new Map<number, RefusedWord>();
-  for (const { at, grapheme } of refused) {
+function unprintableWords(
+  text: string,
+  unprintable: readonly Unprintable[],
+): Map<number, UnprintableWord> {
+  const words = new Map<number, UnprintableWord>();
+  for (const { at, grapheme } of unprintable) {
     const start = wordStart(text, at);
     const word = words.get(start) ?? { end: wordEnd(text, at), graphemes: new Set<string>() };
     word.graphemes.add(grapheme);

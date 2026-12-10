@@ -163,6 +163,13 @@ describe("the project file", () => {
     expect(refusal(file.replace('"name": "Salt Line"', '"id": "p1",\n  "name": "Salt Line"'))).toBe(
       'The project file is damaged: the file has an unexpected field "id".',
     );
+    const withoutIdentity = identified.replace('  "id": "legacy:Salt Line",\n', "");
+    expect(refusal(withoutIdentity.replace('"name": "Salt Line"', '"name": null'))).toBe(
+      `The project file is damaged: the project's "name" is missing or not text.`,
+    );
+    expect(refusal(withoutIdentity.replace(/"drafts": \[[^\]]*\]/, '"drafts": []'))).toBe(
+      "The project file is damaged: the draft list is missing or empty.",
+    );
     expect(
       refusal(file.replace('"file":"First Draft.tir"', '"file":"First Draft.tir","id":"d1"')),
     ).toBe('The project file is damaged: draft 1 has an unexpected field "id".');

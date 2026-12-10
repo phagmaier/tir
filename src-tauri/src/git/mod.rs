@@ -161,7 +161,7 @@ impl Git {
         self.init_repository(root)
     }
 
-    pub(crate) fn init_repository(&self, root: &Path) -> Result<(), Error> {
+    fn init_repository(&self, root: &Path) -> Result<(), Error> {
         self.run(
             root,
             &["init", "-q", "--template=", "--initial-branch", BRANCH],

@@ -6,7 +6,6 @@ import {
   misspelled,
   SCREENPLAY_WORDS,
   wordSet,
-  wordsOf,
   wordToAdd,
 } from "./spelling.ts";
 
@@ -45,29 +44,30 @@ the
 lot
 `;
 
-describe("wordsOf", () => {
+describe("the words of an element", () => {
+  const unknown = (text: string) => misspelled(Dictionary.parse(AFF, "0\n"), "action", text);
+
   it("keeps apostrophes inside words and parts words at anything else", () => {
-    const text = "Mara’s dog—can't stop. Re-enter 3rd café, ‘quoted’ I/E. it'";
-    expect(wordsOf(text).map((word) => word.text)).toEqual([
+    const text = "Mara’s dog—can't stop. Re-enter café, ‘quoted’ I/E. it'";
+    expect(unknown(text).map((word) => word.text)).toEqual([
       "Mara’s",
       "dog",
       "can't",
       "stop",
       "Re",
       "enter",
-      "3rd",
       "café",
       "quoted",
       "I",
       "E",
       "it",
     ]);
-    const cafe = wordsOf(text)[7];
+    const cafe = unknown(text)[6];
     expect(cafe && text.slice(cafe.start, cafe.end)).toBe("café");
   });
 
   it("keeps combining accents and other scripts' letters in the word", () => {
-    expect(wordsOf("Cafe\u0301 Москва").map((word) => word.text)).toEqual(["Cafe\u0301", "Москва"]);
+    expect(unknown("Cafe\u0301 Москва").map((word) => word.text)).toEqual(["Cafe\u0301", "Москва"]);
   });
 });
 
@@ -182,6 +182,10 @@ describe("SCOWL's US English dictionary", () => {
 
   it("ranks a missing space after every word one edit away", () => {
     expect(dictionary.suggest("occured")[0]).toBe("occurred");
+  });
+
+  it("offers a word two edits away when few are one edit away", () => {
+    expect(dictionary.suggest("definatly")).toContain("definitely");
   });
 
   it("ranks a contraction missing its apostrophe as one edit away", () => {

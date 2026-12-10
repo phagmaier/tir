@@ -11,6 +11,7 @@ import {
   STYLES,
   type TitlePage,
 } from "../model.ts";
+import { visibleStyles } from "./inline.ts";
 import { fountainExport } from "./losses.ts";
 import { readFountain } from "./read.ts";
 import { writeFountain, writeFountainKept } from "./write.ts";
@@ -438,12 +439,11 @@ describe("model → Fountain → model", () => {
 
 function asShown(element: Element) {
   const { bold: _b, italic: _i, underline: _u, ...rest } = element;
-  const styles = [...element.text].map((char, i) =>
-    /\s/.test(char)
-      ? ""
-      : STYLES.filter((style) => element[style]?.some(([s, e]) => s <= i && i < e)).join(),
-  );
-  return { ...rest, text: displayedText(element.type, element.text).replaceAll("\t", " "), styles };
+  return {
+    ...rest,
+    text: displayedText(element.type, element.text).replaceAll("\t", " "),
+    styles: visibleStyles(element),
+  };
 }
 
 describe("random scripts", () => {

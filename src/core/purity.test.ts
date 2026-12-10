@@ -1,7 +1,3 @@
-// Proves the core's purity guard (architecture, design rule 3) really fails
-// when src/core/ reaches for ProseMirror, Tauri, the interface, Node or the
-// DOM. Probes are written to a temporary copy of the project layout, never
-// into src/core/ itself.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +24,6 @@ it("rejects only forbidden core imports", () => {
     "tauri-core.ts": 'import "@tauri-apps/api/core";',
     "ui.ts": 'import "../ui/main.ts";',
     "node.ts": 'import "node:fs";',
-    // Exercise the guard on dynamic imports as well as static imports.
     "dynamic.ts": 'export const api = await import("@tauri-apps/api/core");',
   };
   const probes = {

@@ -11,7 +11,7 @@ const WORD = /[\p{L}\p{M}\p{Nd}]+(?:['’][\p{L}\p{M}\p{Nd}]+)*/gu;
 const DIGIT = /\p{Nd}/u;
 const POSSESSIVE = /['’]s$/i;
 
-export function wordsOf(text: string): Word[] {
+function wordsOf(text: string): Word[] {
   const words: Word[] = [];
   for (const match of text.matchAll(WORD)) {
     words.push({ start: match.index, end: match.index + match[0].length, text: match[0] });

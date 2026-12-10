@@ -85,7 +85,7 @@ export function combineProject(
   };
 }
 
-function listings(sides: ProjectSides, file: string): Sides<DraftInfo | undefined> {
+export function listings(sides: ProjectSides, file: string): Sides<DraftInfo | undefined> {
   const listing = (project: ProjectInfo | null) =>
     project?.drafts.find((draft) => draft.file === file);
   return { base: listing(sides.base), ours: listing(sides.ours), theirs: listing(sides.theirs) };

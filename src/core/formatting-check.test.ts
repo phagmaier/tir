@@ -145,6 +145,12 @@ describe("formatting check", () => {
     ).toEqual([{ kind: "nearDuplicateName", index: 4, name: typo, suggested: name }]);
   });
 
+  it("gives a cue's findings in one order: no dialogue, then a likely typo", () => {
+    expect(
+      findings(cue("JOHN"), dialogue("First."), cue("JOHN"), dialogue("Second."), cue("JHON")),
+    ).toEqual(["cueWithoutDialogue:4", "nearDuplicateName:4"]);
+  });
+
   it("does not guess between established names, numbered roles, or equally plausible matches", () => {
     const names = [
       "MARA",
