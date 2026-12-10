@@ -1,6 +1,3 @@
-// Worked examples for each pagination rule, using short pages so each rule
-// shows in a few lines. Rows count down from the top margin; dialogue wraps
-// at 35 characters and action at 60 (findings, the table).
 import { describe, expect, it } from "vitest";
 import { el, featureScript } from "./fixtures/scripts.ts";
 import { LayoutCache } from "./layout.ts";
@@ -14,10 +11,11 @@ const rows = (pages: Page[]) =>
     ),
   );
 
+const abcd = (words: number) => Array(words).fill("abcd").join(" ");
+
 describe("filling pages", () => {
   it("drops an element's space before at the top of a page", () => {
     const script = ["One.", "Two.", "Three.", "Four."].map((text) => el("action", text));
-    // Rows 0, 2, 4; "Four." would need rows 5 and 6 of a 6-row page.
     expect(rows(paginate(script, { linesPerPage: 6 }))).toEqual([
       ["0 One.", "2 Two.", "4 Three."],
       ["0 Four."],
@@ -53,7 +51,6 @@ describe("scene headings and shots stay with what follows", () => {
   const before = [el("action", "One."), el("action", "Two.")];
 
   it.each<ElementType>(["sceneHeading", "shot"])("a %s at a page's foot moves on", (type) => {
-    // The heading fits at row 5 of 6, but its action would not.
     const script = [...before, el(type, "INT. LAMP ROOM"), el("action", "Three.")];
     expect(rows(paginate(script, { linesPerPage: 6 }))).toEqual([
       ["0 One.", "2 Two."],
@@ -86,9 +83,6 @@ describe("scene headings and shots stay with what follows", () => {
       ["2 MAYA", "2 TEO", "3 Left.", "3 Right.", "5 CUT TO:"],
     ],
   ])("moves on with %s that keeps a transition", (_what, after, rest) => {
-    // On a 7-row page the heading fits at row 3 and the start of what
-    // follows at row 5, but "CUT TO:" would need row 7 or 8. What follows
-    // moves on to keep it, so the heading moves on with it.
     const script = [
       ...before.slice(0, 1),
       el("sceneHeading", "INT. LAMP ROOM"),
@@ -105,8 +99,6 @@ describe("scene headings and shots stay with what follows", () => {
     ["shot", "ON THE LAMP"],
     ["sceneHeading", "INT. LAMP ROOM - LATER"],
   ] as const)("moves on with a %s that moves on with its action", (type, text) => {
-    // On an 8-row page the heading (row 3) and what follows it (row 6)
-    // fit, but that element's action would need row 8.
     const script = [
       ...before.slice(0, 1),
       el("sceneHeading", "INT. LAMP ROOM"),
@@ -120,8 +112,6 @@ describe("scene headings and shots stay with what follows", () => {
   });
 
   it("keeps a shot with only the start of what follows", () => {
-    // The shot (row 3) keeps room for the heading's row 6 alone, so it stays
-    // when the heading moves on with its action (findings, "Pagination").
     const script = [
       ...before.slice(0, 1),
       el("shot", "CUT TO BLACK"),
@@ -135,14 +125,12 @@ describe("scene headings and shots stay with what follows", () => {
   });
 
   it.each(["action", "speech"] as const)("starts an overlong %s on the heading's page", (kind) => {
-    // Four rows: heading, gap, then either two action lines (12 words each)
-    // or a cue and one line of dialogue (seven words). Neither has punctuation.
-    const actionLine = Array(12).fill("abcd").join(" ");
-    const dialogueLine = Array(7).fill("abcd").join(" ");
+    const actionLine = abcd(12);
+    const dialogueLine = abcd(7);
     const after =
       kind === "action"
-        ? [el("action", `${`${actionLine} `.repeat(4)}abcd`)]
-        : [el("character", "MAYA"), el("dialogue", Array(4).fill(dialogueLine).join(" "))];
+        ? [el("action", abcd(49))]
+        : [el("character", "MAYA"), el("dialogue", abcd(28))];
     const script = [el("action", "Rain."), el("sceneHeading", "INT. LAMP ROOM"), ...after];
     const pages = rows(paginate(script, { linesPerPage: 4 }));
     expect(pages[0]).toEqual(["0 Rain."]);
@@ -154,9 +142,6 @@ describe("scene headings and shots stay with what follows", () => {
   });
 
   it("does not give each heading of a run longer than a page a page of its own", () => {
-    // Thirty headings, three rows apart, then "Two.". From heading 13 the
-    // rest takes rows 0 to 53, a page, so it moves on whole; the twelve
-    // before it, whose runs no page holds, stay at rows 3 to 36.
     const script = [
       el("action", "One."),
       ...Array.from({ length: 30 }, (_, i) => el("sceneHeading", `INT. ROOM ${i + 1}`)),
@@ -167,18 +152,74 @@ describe("scene headings and shots stay with what follows", () => {
     expect(pages[0]?.lines.at(-1)).toMatchObject({ text: "INT. ROOM 12", row: 36 });
     expect(pages[1]?.lines.at(-1)).toMatchObject({ text: "Two.", row: 53 });
   });
+
+  it("starts an overlong action on the shot's page", () => {
+    const script = [el("action", "Rain."), el("shot", "ON THE LAMP"), el("action", abcd(49))];
+    expect(rows(paginate(script, { linesPerPage: 4 }))[1]).toEqual([
+      "0 ON THE LAMP",
+      `2 ${abcd(12)}`,
+      `3 ${abcd(12)}`,
+    ]);
+  });
+
+  it("moves on with an element that cannot split", () => {
+    const sentences = Array<string>(4).fill(`${abcd(12)}.`);
+    const script = [
+      el("action", "Rain."),
+      el("sceneHeading", "INT. LAMP ROOM"),
+      el("general", sentences.join(" ")),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 6 }))).toEqual([
+      ["0 Rain."],
+      ["0 INT. LAMP ROOM", ...sentences.map((sentence, row) => `${row + 1} ${sentence}`)],
+    ]);
+  });
+
+  it.each([
+    [
+      "one line of an overlong action",
+      6,
+      [el("action", `${abcd(14)}. ${abcd(80)}`)],
+      [`5 ${abcd(12)}`],
+    ],
+    [
+      "the first part of a speech",
+      8,
+      [
+        el("character", "MAYA"),
+        el(
+          "dialogue",
+          "Go home. I waited all night by the harbour wall. You never came, and the lamp went out at dawn.",
+        ),
+      ],
+      ["5 MAYA", "6 Go home. I waited all night by the", "7 harbour wall.", "8 (MORE) <more>"],
+    ],
+  ])("keeps a heading at a page's foot with %s", (_what, linesPerPage, after, foot) => {
+    const script = [el("action", "Rain."), el("sceneHeading", "INT. LAMP ROOM"), ...after];
+    expect(rows(paginate(script, { linesPerPage }))[0]).toEqual([
+      "0 Rain.",
+      "3 INT. LAMP ROOM",
+      ...foot,
+    ]);
+  });
+
+  it("paginates an outline of ten thousand headings, seventeen to a page, without exhausting the stack", () => {
+    const script = [
+      el("action", "One."),
+      ...Array.from({ length: 10_000 }, (_, i) => el("sceneHeading", `INT. ROOM ${i + 1}`)),
+      el("action", "Two."),
+    ];
+    const pages = paginate(script);
+    expect(new Set(pages.slice(1, -1).map((page) => page.lines.length))).toEqual(new Set([17]));
+    expect(pages.at(-1)?.lines.at(-1)).toMatchObject({ text: "Two.", row: 53 });
+  });
 });
 
 describe("action splits only at a sentence end, leaving two lines a side", () => {
-  // At 61 characters a line this wraps as "The keeper climbs the spiral stair.
-  // At the top the lamp room" (60), "is dark and cold. The glass is cracked
-  // across and the wind" (58), "comes through it like a voice." (30).
   const long =
     "The keeper climbs the spiral stair. At the top the lamp room is dark and cold. The glass is cracked across and the wind comes through it like a voice.";
 
   it("puts what fits on this page and wraps the rest afresh on the next", () => {
-    // After "Rain." two rows remain: "stair." would leave one line (too few),
-    // "cold." leaves two on each page.
     const pages = paginate([el("action", "Rain."), el("action", long)], { linesPerPage: 4 });
     expect(rows(pages)).toEqual([
       [
@@ -192,7 +233,6 @@ describe("action splits only at a sentence end, leaving two lines a side", () =>
   });
 
   it("moves an action with no sentence end to fit whole", () => {
-    // "the glass is cracked across and the lamp room is dark and" (57), then "cold all night".
     const text = "the glass is cracked across and the lamp room is dark and cold all night";
     expect(
       rows(paginate([el("action", "Rain."), el("action", text)], { linesPerPage: 3 })),
@@ -203,21 +243,43 @@ describe("action splits only at a sentence end, leaving two lines a side", () =>
   });
 
   it("splits an action longer than a page at a line, even leaving one", () => {
-    // 25 four-letter words: 12, 12 and 1 to a line. It has to split somewhere.
-    const text = Array(25).fill("abcd").join(" ");
-    const twelve = Array(12).fill("abcd").join(" ");
+    const text = abcd(25);
+    const twelve = abcd(12);
     expect(rows(paginate([el("action", text)], { linesPerPage: 2 }))).toEqual([
       [`0 ${twelve}`, `1 ${twelve}`],
       ["0 abcd"],
+    ]);
+  });
+
+  it("splits at a line break inside it as at a sentence end", () => {
+    const script = [el("action", "Rain."), el("action", "The wind\nThe rain\nThe tide\nThe dark")];
+    expect(rows(paginate(script, { linesPerPage: 4 }))).toEqual([
+      ["0 Rain.", "2 The wind", "3 The rain"],
+      ["0 The tide", "1 The dark"],
+    ]);
+  });
+
+  it("splits an action longer than a page at a line only from a page's top", () => {
+    const script = [el("action", "Rain."), el("action", abcd(37))];
+    expect(rows(paginate(script, { linesPerPage: 3 }))).toEqual([
+      ["0 Rain."],
+      [`0 ${abcd(12)}`, `1 ${abcd(12)}`, `2 ${abcd(12)}`],
+      ["0 abcd"],
+    ]);
+  });
+
+  it("moves any other element on whole rather than split it", () => {
+    const sentences = Array<string>(4).fill(`${abcd(12)}.`);
+    const script = [el("action", "Rain."), el("general", sentences.join(" "))];
+    expect(rows(paginate(script, { linesPerPage: 4 }))).toEqual([
+      ["0 Rain."],
+      sentences.map((sentence, row) => `${row} ${sentence}`),
     ]);
   });
 });
 
 describe("a transition stays with what comes before it", () => {
   it("takes the element before it onto the next page rather than start a page", () => {
-    // "The shutters bang against the stone wall of the lighthouse" (58) and
-    // "all night long": it fits rows 2 and 3, but "CUT TO:" would then start
-    // the next page.
     const script = [
       el("action", "Rain."),
       el("action", "The shutters bang against the stone wall of the lighthouse all night long"),
@@ -234,7 +296,6 @@ describe("a transition stays with what comes before it", () => {
   });
 
   it("takes dual dialogue onto the next page rather than start a page", () => {
-    // The two speeches fit rows 2 and 3, but "CUT TO:" would need row 5.
     const script = [
       el("action", "Rain."),
       el("character", "MAYA"),
@@ -250,14 +311,8 @@ describe("a transition stays with what comes before it", () => {
   });
 
   it("does not split a speech that fits a page whole except at a sentence end", () => {
-    // 21 four-letter words wrap seven to a line. The cue and three lines
-    // fill a 4-row page, so "CUT TO:" must start the next.
-    const seven = Array(7).fill("abcd").join(" ");
-    const script = [
-      el("character", "MAYA"),
-      el("dialogue", Array(21).fill("abcd").join(" ")),
-      el("transition", "CUT TO:"),
-    ];
+    const seven = abcd(7);
+    const script = [el("character", "MAYA"), el("dialogue", abcd(21)), el("transition", "CUT TO:")];
     expect(rows(paginate(script, { linesPerPage: 4 }))).toEqual([
       ["0 MAYA", `1 ${seven}`, `2 ${seven}`, `3 ${seven}`],
       ["0 CUT TO:"],
@@ -265,7 +320,6 @@ describe("a transition stays with what comes before it", () => {
   });
 
   it("keeps room for a run of transitions", () => {
-    // "Wind." fits row 2 and "CUT TO:" row 4, but "FADE OUT." would need row 6.
     const script = [
       el("action", "Rain."),
       el("action", "Wind."),
@@ -279,10 +333,6 @@ describe("a transition stays with what comes before it", () => {
   });
 
   it("keeps only the first of a run of transitions too long for a page", () => {
-    // Six transitions take twelve rows of a 6-row page. While the rest of
-    // the run with what is before it would fill more than a page, that
-    // keeps room for the next transition alone; from the fourth, the rest
-    // fits a page and moves on whole.
     const script = [
       el("action", "One."),
       ...Array.from({ length: 6 }, () => el("transition", "CUT TO:")),
@@ -295,9 +345,6 @@ describe("a transition stays with what comes before it", () => {
   });
 
   it("keeps the rest of a split action with its transition", () => {
-    // Eight sentences of 60 characters, a line each. Four fill page 1; the
-    // other four would fill page 2 and leave "CUT TO:" to start page 3, so
-    // that action splits again and its last two lines go on with it.
     const text = Array.from(
       { length: 8 },
       (_, i) => `Line ${i + 1} of the keeper's long log runs on to the harbour wall.`,
@@ -316,17 +363,11 @@ describe("a transition stays with what comes before it", () => {
 });
 
 describe("a speech split across pages", () => {
-  // Wrapped at 35: "Go home. I waited all night by the" (34),
-  // "harbour wall. You never came, and" (33), "the lamp went out at dawn." (26).
   const dialogue =
     "Go home. I waited all night by the harbour wall. You never came, and the lamp went out at dawn.";
 
   it("ends with (MORE) below its last line and repeats the cue above the next page", () => {
     const script = [el("action", "Rain."), el("character", "MAYA"), el("dialogue", dialogue)];
-    // After "Rain." 4 rows remain: the space before, the cue and two lines,
-    // so the speech breaks after "wall."; (MORE) takes the row below and the
-    // repeated cue the row above the next page, neither counting. The rest
-    // wraps afresh: "You never came, and the lamp went" (33), "out at dawn.".
     const pages = paginate(script, { linesPerPage: 5 });
     expect(rows(pages)).toEqual([
       [
@@ -343,8 +384,6 @@ describe("a speech split across pages", () => {
   });
 
   it("leaves at least two lines of a dialogue on each page", () => {
-    // "Go home now, you hear me? The lamp" (34), "will hold.": splitting after
-    // "me?" would leave one line each side, so the speech moves on.
     const script = [
       el("action", "Rain."),
       el("character", "MAYA"),
@@ -357,18 +396,13 @@ describe("a speech split across pages", () => {
   });
 
   it("runs over pages at sentence ends", () => {
-    // A page holds the cue and two lines with (MORE) below; the next holds
-    // three, its cue above. "six." would leave one line; "seven." leaves two.
     const text =
       "The tide turns at six. The boat leaves at seven. The lamp goes out at eight. Then nobody will see us. Not even the old keeper. So we go tonight.";
     const script = [el("character", "MAYA"), el("dialogue", text)];
     expect(rows(paginate(script, { linesPerPage: 3 }))).toEqual([
-      // "The tide turns at six. The boat" (31) and "leaves at seven.".
       ["0 MAYA", "1 The tide turns at six. The boat", "2 leaves at seven.", "3 (MORE) <more>"],
       [
         "-1 MAYA (CONT’D) <continued>",
-        // "The lamp goes out at eight. Then" (32), "nobody will see us. Not even the"
-        // (32), "old keeper. So we go tonight." (29).
         "0 The lamp goes out at eight. Then",
         "1 nobody will see us. Not even the",
         "2 old keeper. So we go tonight.",
@@ -377,12 +411,9 @@ describe("a speech split across pages", () => {
   });
 
   it("splits at a line when longer than a page with no sentence end", () => {
-    // 33 four-letter words, seven to a 35-character line: 7, 7, 7, 7 and 5.
-    // The first page holds the cue and two lines; the rest, wrapped afresh to
-    // 7, 7 and 5, fits the next page under the cue repeated above it.
-    const seven = Array(7).fill("abcd").join(" ");
-    const five = Array(5).fill("abcd").join(" ");
-    const script = [el("character", "MAYA"), el("dialogue", Array(33).fill("abcd").join(" "))];
+    const seven = abcd(7);
+    const five = abcd(5);
+    const script = [el("character", "MAYA"), el("dialogue", abcd(33))];
     expect(rows(paginate(script, { linesPerPage: 3 }))).toEqual([
       ["0 MAYA", `1 ${seven}`, `2 ${seven}`, "3 (MORE) <more>"],
       ["-1 MAYA (CONT’D) <continued>", `0 ${seven}`, `1 ${seven}`, `2 ${five}`],
@@ -393,7 +424,7 @@ describe("a speech split across pages", () => {
     const first = "THE HARBOUR MASTER OF THE OLD TOWN";
     const second = "AND CAPTAIN OF THE COASTAL WATCH";
     const third = "WHO LIVES ABOVE THE WHARF";
-    const words = Array(7).fill("abcd").join(" ");
+    const words = abcd(7);
     const script = [
       el("character", `${first}\n${second}\n${third}`),
       el("dialogue", Array(7).fill(words).join(" ")),
@@ -413,8 +444,6 @@ describe("a speech split across pages", () => {
   });
 
   it("moves whole when its dialogue has no sentence end to split at", () => {
-    // "I waited all night by the harbour" (33), "wall and you never came and the"
-    // (31), "lamp went out at dawn" (21): no room for all three after "Rain.".
     const text =
       "I waited all night by the harbour wall and you never came and the lamp went out at dawn";
     const script = [el("action", "Rain."), el("character", "MAYA"), el("dialogue", text)];
@@ -430,8 +459,6 @@ describe("a speech split across pages", () => {
   });
 
   it("may end a page after a parenthetical, with two lines of dialogue above (MORE)", () => {
-    // "I have waited by this window every" (34), "night since the boat went out."
-    // (one sentence), then "(beat)": the page fills there, so (MORE) follows it.
     const script = [
       el("action", "Rain."),
       el("character", "MAYA"),
@@ -477,6 +504,17 @@ describe("a speech split across pages", () => {
       ["0 Rain.", "2 Wind."],
       ["0 MAYA", "1 Go."],
     ]);
+  });
+
+  it("repeats a cue that already says (CONT’D), in any case or apostrophe, as it is", () => {
+    const script = [
+      el("action", "Rain."),
+      el("character", "Maya (cont'd)"),
+      el("dialogue", dialogue),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 5 }))[1]?.[0]).toBe(
+      "-1 MAYA (CONT'D) <continued>",
+    );
   });
 });
 
@@ -528,7 +566,6 @@ describe("dual dialogue", () => {
       line.text,
       line.column,
     ]);
-    // Each cue centred in its column; dialogue at 1.5 and 4.625 in.
     expect(lines).toEqual([
       [0, 2.7375, "MAYA", "left"],
       [0, 5.8125, "TOMÁS", "right"],
@@ -564,7 +601,6 @@ describe("a layout cache kept between runs", () => {
     let script = featureScript(30);
     const layouts = new LayoutCache();
     paginate(script, { layouts });
-    // Lengthen, shorten and retype elements so lines and page breaks move.
     for (const [index, change] of [
       [3, (text: string) => `${text} And the tide comes in again over the wall.`],
       [10, (text: string) => text.slice(0, 5)],
