@@ -612,7 +612,7 @@ mod tests {
     use super::*;
     use crate::library::fixtures::*;
     use crate::library::project::create_project;
-    use crate::test_support::{refusing_renames, snapshot};
+    use crate::test_support::{failing_syncs, refusing_renames, snapshot};
 
     fn sync_write(path: &str, was: Option<&str>, bytes: Option<&str>) -> Write {
         let bytes_of = |text: &str| text.as_bytes().to_vec();
@@ -881,6 +881,24 @@ mod tests {
             trial.names("Salt Line/drafts"),
             [".tir-inbound-1.tmp", "First Draft.tir", "Second.tir"]
         );
+    }
+
+    #[test]
+    fn a_replay_syncs_the_folder_of_a_file_the_stopped_run_wrote() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let created = "Salt Line/drafts/Second.tir";
+        let writes = [sync_write(created, None, Some(REWRITE))];
+        let application = prepare_application(root, &writes).unwrap();
+        for run in ["stopped", "replay"] {
+            let unsynced = root.join("Salt Line/drafts");
+            let result = failing_syncs(
+                move |dir| dir == unsynced,
+                || apply_application(root, &writes, &application, |_| Ok(())),
+            );
+            assert!(matches!(result, Err(Error::Io(_))), "{run}: {result:?}");
+            assert_eq!(trial.read(created), REWRITE);
+        }
     }
 
     #[test]

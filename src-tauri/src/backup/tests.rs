@@ -2464,8 +2464,7 @@ fn clash_plan(ours: &str, theirs: &str) -> sync::combine::Plan {
         path: path.into(),
         source,
     };
-    let mut project = manifest_by_path(&["First Draft.tir", "First Draft (from desk, Nov 29).tir"]);
-    project["activeDraft"] = "First Draft (from desk, Nov 29).tir".into();
+    let manifest = clash_manifest();
     sync::combine::Plan {
         ours: ours.into(),
         theirs: theirs.into(),
@@ -2488,14 +2487,42 @@ fn clash_plan(ours: &str, theirs: &str) -> sync::combine::Plan {
             ),
             write(
                 SALT_JSON,
-                Some(sync::combine::Source::Text {
-                    text: format!("{project}\n"),
-                }),
+                Some(sync::combine::Source::Text { text: manifest }),
             ),
         ],
         notes: serde_json::json!({ "clashes": 1 }),
         refused: None,
     }
+}
+
+fn clash_manifest() -> String {
+    let mut project = manifest_by_path(&["First Draft.tir", "First Draft (from desk, Nov 29).tir"]);
+    project["activeDraft"] = "First Draft (from desk, Nov 29).tir".into();
+    format!("{project}\n")
+}
+
+fn clash_plan_text(ours: &str, theirs: &str) -> String {
+    let side = |path: &str, side: &str, from: &str, optional: bool| {
+        format!(
+            r#"{{"path":"{path}","source":{{"side":"{side}","path":"{from}","optional":{optional}}}}}"#
+        )
+    };
+    let text = |path: &str, text: &str| {
+        let quoted = serde_json::Value::from(text);
+        format!(r#"{{"path":"{path}","source":{{"text":{quoted}}}}}"#)
+    };
+    let writes = [
+        side(FIRST, "theirs", FIRST, false),
+        side(FIRST_FOUNTAIN, "theirs", FIRST_FOUNTAIN, true),
+        side(COPY, "ours", FIRST, false),
+        side(COPY_FOUNTAIN, "ours", FIRST_FOUNTAIN, true),
+        text("dictionary.txt", "Brann\nAoife\n"),
+        text(SALT_JSON, &clash_manifest()),
+    ]
+    .join(",");
+    format!(
+        r#"{{"ours":"{ours}","theirs":"{theirs}","writes":[{writes}],"notes":{{"clashes":1}}}}"#
+    )
 }
 
 fn described(backup: &Backup) -> (String, String, sync::describe::Divergence) {
@@ -2825,6 +2852,13 @@ fn finishes_a_combination_that_stopped_part_way_with_no_second_copy() {
         "{stopped:?}"
     );
     assert!(sync::combine::combining(&root));
+    assert_eq!(
+        fs::read_to_string(root.join(".git/tir-combine.json")).unwrap(),
+        format!(
+            r#"{{"plan":{},"application":{{"aliases":{{}}}},"commit":null}}"#,
+            clash_plan_text(&ours, &theirs)
+        )
+    );
     assert!(git.changed(&root).unwrap());
     backup.changed();
     backup.now();
@@ -2858,7 +2892,7 @@ fn resumes_a_legacy_combination_journal_without_a_second_copy() {
     fs::write(root.join(COPY), fs::read(root.join(FIRST)).unwrap()).unwrap();
     fs::write(
         root.join(".git/tir-combine.json"),
-        serde_json::to_vec(&plan).unwrap(),
+        clash_plan_text(&ours, &theirs),
     )
     .unwrap();
     let sync::describe::Described::Unfinished { plan: again } = backup.describe() else {
@@ -2972,6 +3006,59 @@ fn refuses_a_plan_that_writes_what_is_not_tirs() {
     }
     assert!(!root.join("notes.txt").exists());
     assert_eq!(fs::read(root.join(SALT_JSON)).unwrap(), manifest);
+    assert_eq!(head(&git, &root), ours);
+    assert!(!sync::combine::combining(&root));
+    backup.finish(|| {});
+}
+
+#[test]
+fn refuses_a_combination_plan_that_writes_one_path_twice() {
+    let dir = TempDir::new();
+    let (git, root, _, backup) = diverged(&dir);
+    let (ours, theirs, _) = described(&backup);
+    let original = library_files(&root);
+    let mut plan = clash_plan(&ours, &theirs);
+    plan.writes.push(sync::combine::PlannedWrite {
+        path: "dictionary.txt".into(),
+        source: Some(sync::combine::Source::Text {
+            text: "Aoife\n".into(),
+        }),
+    });
+    assert_eq!(
+        backup.combine(plan),
+        sync::combine::Combination::Refused {
+            reason: "Tir’s plan writes “dictionary.txt” more than once, so it combined nothing."
+                .into()
+        }
+    );
+    assert_eq!(library_files(&root), original);
+    assert_eq!(head(&git, &root), ours);
+    assert!(!sync::combine::combining(&root));
+    backup.finish(|| {});
+}
+
+#[test]
+fn fails_a_combination_plan_that_copies_a_file_its_side_lacks() {
+    let dir = TempDir::new();
+    let (git, root, _, backup) = diverged(&dir);
+    let (ours, theirs, _) = described(&backup);
+    let original = library_files(&root);
+    let lacking = "Salt Line/drafts/Rewrite.tir";
+    let mut plan = clash_plan(&ours, &theirs);
+    for write in plan.writes.iter_mut().filter(|write| write.path == COPY) {
+        write.source = Some(sync::combine::Source::Side {
+            side: sync::combine::Side::Ours,
+            path: lacking.into(),
+            optional: false,
+        });
+    }
+    assert_eq!(
+        backup.combine(plan),
+        sync::combine::Combination::Failed {
+            reason: format!("“{lacking}” is not in the history Tir planned from.")
+        }
+    );
+    assert_eq!(library_files(&root), original);
     assert_eq!(head(&git, &root), ours);
     assert!(!sync::combine::combining(&root));
     backup.finish(|| {});
@@ -3377,6 +3464,15 @@ fn advance_inbound(dir: &TempDir, root: &Path, bare: &Path) -> String {
     ignore
 }
 
+fn forward_journal(from: &str, to: &str) -> String {
+    format!(r#"{{"branch":"main","from":"{from}","to":"{to}","application":{{"aliases":{{}}}}}}"#)
+}
+
+fn leave_forward_journal(backup: &Backup, root: &Path, journal: &str) {
+    let _library = lock(&backup.busy);
+    fs::write(root.join(".git/tir-forward.json"), journal).unwrap();
+}
+
 #[test]
 fn brings_in_the_original_changes_after_one_file_was_written() {
     let dir = TempDir::new();
@@ -3395,6 +3491,10 @@ fn brings_in_the_original_changes_after_one_file_was_written() {
         })
     };
     assert!(matches!(stopped, BroughtIn::Failed { .. }), "{stopped:?}");
+    assert_eq!(
+        fs::read_to_string(root.join(".git/tir-forward.json")).unwrap(),
+        forward_journal(&before, &target)
+    );
     assert_eq!(
         fs::read_to_string(root.join("dictionary.txt")).unwrap(),
         "Tomás\n"
@@ -3509,6 +3609,82 @@ fn keeps_an_unreadable_incoming_journal_and_does_not_commit_the_partial_tree() {
     assert_eq!(head(&git, &root), old);
     assert_eq!(on_github(&dir, &bare), 1);
     assert_eq!(fs::read_to_string(journal).unwrap(), "{unreadable");
+    backup.finish(|| {});
+}
+
+#[test]
+fn keeps_a_forward_journal_whose_start_does_not_lead_to_its_end() {
+    let dir = TempDir::new();
+    let (git, root, bare, backup) = backed_up(&dir);
+    let before = head(&git, &root);
+    let ignore = fs::read(root.join(".gitignore")).unwrap();
+    advance_inbound(&dir, &root, &bare);
+    assert_eq!(backup.now().unwrap().state, State::Behind);
+    let target = git.heard(&root, BRANCH).unwrap().unwrap();
+    for (from, to) in [(&before, &before), (&target, &before)] {
+        let journal = forward_journal(from, to);
+        leave_forward_journal(&backup, &root, &journal);
+        assert_eq!(
+            backup.recover_inbound(),
+            Some(BroughtIn::Failed {
+                reason: "Tir cannot read the unfinished incoming changes. It has kept the plan \
+                         and will not record a partly changed library."
+                    .into()
+            }),
+            "{journal}"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(".git/tir-forward.json")).unwrap(),
+            journal
+        );
+    }
+    assert_eq!(head(&git, &root), before);
+    assert_eq!(fs::read(root.join(".gitignore")).unwrap(), ignore);
+    assert!(!root.join("dictionary.txt").exists());
+    backup.finish(|| {});
+}
+
+#[test]
+fn finishes_bringing_in_changes_only_on_their_branch_with_nothing_else_under_way() {
+    let dir = TempDir::new();
+    let (git, root, bare, backup) = backed_up(&dir);
+    let before = head(&git, &root);
+    let ignore = advance_inbound(&dir, &root, &bare);
+    assert_eq!(backup.now().unwrap().state, State::Behind);
+    let target = git.heard(&root, BRANCH).unwrap().unwrap();
+    let changes = git.diff_changes(&root, &before, &target).unwrap();
+    leave_forward_journal(&backup, &root, &forward_journal(&before, &target));
+    let refused = |under_way: &str| {
+        assert_eq!(
+            backup.recover_inbound(),
+            Some(BroughtIn::Failed {
+                reason: "Tir cannot finish bringing in changes while another git operation or \
+                         branch is active."
+                    .into()
+            }),
+            "{under_way}"
+        );
+    };
+    for marker in ["tir-combine.json", "MERGE_HEAD"] {
+        let marker = root.join(".git").join(marker);
+        fs::write(&marker, "").unwrap();
+        refused(&marker.display().to_string());
+        fs::remove_file(marker).unwrap();
+    }
+    elsewhere(&dir, &root, &["checkout", "-q", "-b", "elsewhere"]);
+    refused("another branch");
+    elsewhere(&dir, &root, &["checkout", "-q", BRANCH]);
+    assert_eq!(head(&git, &root), before);
+    assert!(!root.join("dictionary.txt").exists());
+    assert_eq!(
+        backup.recover_inbound(),
+        Some(BroughtIn::Updated {
+            changes,
+            moves: Vec::new()
+        })
+    );
+    assert_eq!(head(&git, &root), target);
+    assert_eq!(fs::read_to_string(root.join(".gitignore")).unwrap(), ignore);
     backup.finish(|| {});
 }
 
