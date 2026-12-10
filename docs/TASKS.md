@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T046
-- Last done: T091 (`4d41024ab5`)
+- Next: T047
+- Last done: T046 (`b31b4a3665`)
 - Last review: `715df30536`
-- Notes for the next session: none.
+- Notes for the next session: T046 showed breaks unchanged with a throwaway script that hashed `paginate`'s output before and after the change. It covered the calibration scripts (read through `tools/parity/pdf-text.ts` and `rebuild.ts`), `featureScript(150)` and 400 `seededRandom` scripts at page lengths from 1 to 54. T047's "layout is identical" can be checked the same way.
 
 ## Checked, don't redo
 
@@ -44,11 +44,6 @@ None open.
 
 ## M8 — TypeScript core
 
-- [ ] T046 — Pagination
-  - Files: `src/core/paginate.ts`, new `paginate-cuts.ts`
-  - Seeded: block grouping and cut finding (`toBlocks`, `hasContinued`, `splitPoints`, `speechCuts`, `head`, `tail`) share a file with the `Pager` placement. `placeSpeech` repeats the `if (!cut)` fallback. `cuts` and `speechCuts` repeat the `minSplitLines` filter.
-  - Done when: breaks are identical and `pagination-timing` doesn't regress. If `calibration/` is present, `mise run parity` shows no difference from before. `vitest src/core/paginate.test.ts src/core/script-map.test.ts src/core/pdf.test.ts src/core/layout.test.ts`, `tsc`, `biome src/core`.
-
 - [ ] T047 — Layout and the script map
   - Files: `src/core/layout.ts`, `script-map.ts`, `format.ts`, `fixtures/scripts.ts`
   - Seeded:
@@ -71,12 +66,13 @@ None open.
   - Done when: one handler per branch, and the write order in the plan is unchanged. `vitest src/core/combine.test.ts src/ui/combining.test.ts src/ui/sync.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T049 — Spelling suggestions, normalising and formatting rules
-  - Files: `src/core/spelling.ts`, `suggestions.ts`, `find.ts`, `formatting-check.ts`
+  - Files: `src/core/spelling.ts`, `suggestions.ts`, `find.ts`, `formatting-check.ts`; `paginate.ts` `hasContinued`
   - Seeded:
     - `Dictionary.suggest` mixes candidate generation with ranking through numeric `Offer.kind` values 0–6;
     - three different `fold` or `straight` normalisers exist; name each one for its use, or merge the ones that match;
     - `checkFormatting` runs six rules over shared mutable locals;
     - `oneNameEdit` overlaps `editDistance`.
+    - (T046) `paginate.ts` `hasContinued` has a fourth: capitals with straight apostrophes.
   - Done when: suggestion order and findings are unchanged. `vitest src/core/spelling.test.ts src/core/suggestions.test.ts src/core/find.test.ts src/core/formatting-check.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T050 — PDF writer and preflight
