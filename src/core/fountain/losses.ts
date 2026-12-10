@@ -1,4 +1,3 @@
-import { shortened } from "../layout.ts";
 import {
   type Element,
   type Script,
@@ -7,7 +6,9 @@ import {
   type TitleField,
   type TitlePage,
 } from "../model.ts";
+import { NoteList, quotedOpening } from "../note-list.ts";
 import { paginate } from "../paginate.ts";
+import { ScriptMap } from "../script-map.ts";
 import { visibleStyles } from "./inline.ts";
 import { shownLines, writeFountainKept } from "./write.ts";
 
@@ -21,13 +22,13 @@ export function fountainExport(script: Script): FountainExport {
   const losses = new Losses();
   titlePageLosses(script.titlePage, losses);
 
-  let pages: Map<number, number> | undefined;
+  let map: ScriptMap | undefined;
   script.elements.forEach((element, at) => {
     const found = elementLosses(element, kept.elements[at]);
     if (found.length === 0) return;
-    pages ??= startingPages(script.elements);
-    const start = opening(element);
-    const where = `Page ${pages.get(at) ?? 1}${start ? `, “${start}”` : ""}`;
+    map ??= new ScriptMap(script.elements, paginate(script.elements));
+    const start = quotedOpening(element.text);
+    const where = `Page ${map.firstSpot(at)?.page ?? 1}${start ? `, “${start}”` : ""}`;
     for (const loss of found) losses.add(loss, where);
   });
   return { fountain, losses: losses.message() };
@@ -72,46 +73,17 @@ function titlePageLosses(page: TitlePage, losses: Losses): void {
   }
 }
 
-function startingPages(elements: readonly Element[]): Map<number, number> {
-  const pages = new Map<number, number>();
-  for (const page of paginate(elements)) {
-    for (const line of page.lines) {
-      if (line.kind === "element" && !pages.has(line.element)) pages.set(line.element, page.number);
-    }
-  }
-  return pages;
-}
-
-const OPENING_LENGTH = 30;
-
-function opening(element: Element): string {
-  const line = element.text
-    .split("\n")
-    .map((text) => text.trim())
-    .find(Boolean);
-  return line ? shortened(line, OPENING_LENGTH) : "";
-}
-
-const LISTED_KINDS = 6;
-
 class Losses {
-  private readonly found = new Map<string, { readonly where: string; more: number }>();
+  private readonly notes = new NoteList();
 
   add(loss: string, where: string): void {
-    const seen = this.found.get(loss);
-    if (seen) seen.more++;
-    else this.found.set(loss, { where, more: 0 });
+    this.notes.addOnce(loss, () => `${where}: ${loss}.`);
   }
 
   message(): string | null {
-    if (this.found.size === 0) return null;
-    const lines = [...this.found].slice(0, LISTED_KINDS).map(([loss, { where, more }]) => {
-      const also = more ? ` It is in ${more} more ${more === 1 ? "place" : "places"}.` : "";
-      return `• ${where}: ${loss}.${also}`;
-    });
-    if (this.found.size > LISTED_KINDS) lines.push(`…and ${this.found.size - LISTED_KINDS} more.`);
+    if (this.notes.count === 0) return null;
     return (
-      `A Fountain file of this draft would leave out some of what Tir shows:\n\n${lines.join("\n")}\n\n` +
+      `A Fountain file of this draft would leave out some of what Tir shows:\n\n${this.notes.listed()}\n\n` +
       "The draft in Tir keeps all of it, and so does a file from Export Final Draft…"
     );
   }

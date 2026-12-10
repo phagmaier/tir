@@ -8,8 +8,16 @@ import {
   type PDFRef,
   rgb,
 } from "@cantoo/pdf-lib";
-import { CHARS_PER_INCH, FONT_SIZE_PT, LINES_PER_INCH, PAGE, TITLE_PAGE } from "./format.ts";
-import { expandTitleTabs, graphemeCount, graphemeStarts } from "./layout.ts";
+import {
+  CHARS_PER_INCH,
+  FONT_SIZE_PT,
+  LINE_PT,
+  LINES_PER_INCH,
+  PAGE,
+  POINTS_PER_INCH,
+  TITLE_PAGE,
+} from "./format.ts";
+import { cellStarts, expandTitleTabs, graphemeCount } from "./layout.ts";
 import type { Element, Script, Span, TitleField, TitlePage } from "./model.ts";
 import { type Page, type PageLine, pageLabel, paginate } from "./paginate.ts";
 import { Misprints, type TitleLine, type Unprintable } from "./pdf-preflight.ts";
@@ -24,8 +32,6 @@ export interface PdfOptions {
   readonly titlePage: boolean;
 }
 
-const POINTS_PER_INCH = 72;
-const LINE_PT = POINTS_PER_INCH / LINES_PER_INCH;
 const CELL_PT = POINTS_PER_INCH / CHARS_PER_INCH;
 const PAGE_HEIGHT_PT = PAGE.heightIn * POINTS_PER_INCH;
 const PAGE_SIZE: [number, number] = [PAGE.widthIn * POINTS_PER_INCH, PAGE_HEIGHT_PT];
@@ -239,7 +245,7 @@ function setText(text: string, fonts: FallbackFonts, refuse: Refuse): SetText {
     const pieces = spaced ? [{ text: spaced, family: "courierPrime" as const, cell: 0 }] : [];
     return { pieces, cells: spaced.length };
   }
-  const starts = graphemeStarts(spaced) ?? Array.from({ length: spaced.length + 1 }, (_, i) => i);
+  const starts = cellStarts(spaced);
   const pieces: Piece[] = [];
   let family: FontFamily = "courierPrime";
   let cell = 0;
@@ -341,14 +347,12 @@ function runsOf(line: PageLine, element: Element | undefined): Run[] {
 function styleEdges(line: PageLine, element: Element): number[] {
   const length = line.text.length;
   const edges = new Set([0, length]);
-  const characterStarts = graphemeStarts(line.text);
+  const starts = cellStarts(line.text);
   for (const spans of [element.bold, element.italic, element.underline]) {
     for (const span of spans ?? []) {
       for (const at of span) {
         const offset = at - line.start;
-        const edge = characterStarts
-          ? (characterStarts.find((start) => start >= offset) ?? length)
-          : offset;
+        const edge = starts.find((start) => start >= offset) ?? length;
         if (edge > 0 && edge < length) edges.add(edge);
       }
     }

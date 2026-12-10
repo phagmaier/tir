@@ -185,11 +185,16 @@ const NEEDS_SEGMENTING =
   /\p{M}|\p{Grapheme_Extend}|[\u200D\u0600-\u0605\u06DD\u070F\u0890\u0891\u08E2\u0D4E\u0E33\u0EB3\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF\uD800-\uDFFF\u{10000}-\u{10FFFF}]/u;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-export function graphemeStarts(text: string): number[] | null {
+function graphemeStarts(text: string): number[] | null {
   if (!NEEDS_SEGMENTING.test(text)) return null;
   const starts = Array.from(segmenter.segment(text), (segment) => segment.index);
   starts.push(text.length);
   return starts;
+}
+
+export function cellStarts(text: string): number[] {
+  const cells = new Cells(text);
+  return Array.from({ length: cells.count + 1 }, (_, cell) => cells.offset(cell));
 }
 
 export function graphemeCount(text: string): number {

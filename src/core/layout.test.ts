@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { el } from "./fixtures/scripts.ts";
-import {
-  graphemeCount,
-  graphemeStarts,
-  type Layout,
-  LayoutCache,
-  layoutElement,
-} from "./layout.ts";
+import { cellStarts, graphemeCount, type Layout, LayoutCache, layoutElement } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
 
 const shown = (layout: Layout) => layout.lines.map((line) => line.text);
@@ -212,9 +206,9 @@ describe("edge cases", () => {
     });
   });
 
-  it("gives each grapheme's start and then the text's end, or null for plain text, one character to each code unit", () => {
-    expect(graphemeStarts("e\u0301👍a")).toEqual([0, 2, 4, 5]);
-    expect(graphemeStarts("plain - text")).toBeNull();
+  it("starts a cell at each grapheme and then the text's end, one cell to each code unit of plain text", () => {
+    expect(cellStarts("e\u0301👍a")).toEqual([0, 2, 4, 5]);
+    expect(cellStarts("plain - text")).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 
   it("capitalises accented letters but keeps ß, whose capital is two letters", () => {

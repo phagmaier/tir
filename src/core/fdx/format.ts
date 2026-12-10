@@ -2,9 +2,10 @@ import {
   CONTINUED,
   ELEMENT_FORMATS,
   FONT_SIZE_PT,
-  LINES_PER_INCH,
+  LINE_PT,
   MORE,
   PAGE,
+  POINTS_PER_INCH,
   straightApostrophes,
 } from "../format.ts";
 import type { ElementType, Style, TitleField } from "../model.ts";
@@ -45,8 +46,6 @@ export const CENTRED_FIELDS = [
 ] as const satisfies readonly TitleField[];
 export type CentredField = (typeof CENTRED_FIELDS)[number];
 
-const POINTS_PER_INCH = 72;
-const LINE_PT = POINTS_PER_INCH / LINES_PER_INCH;
 const FINAL_DRAFT_FOOTER_MARGIN_PT = 36;
 
 export const FONT = { Font: "Courier Final Draft", Size: String(FONT_SIZE_PT) } as const;

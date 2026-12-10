@@ -17,6 +17,8 @@ export const TITLE_PAGE = {
 export const FONT_SIZE_PT = 12;
 export const CHARS_PER_INCH = 10;
 export const LINES_PER_INCH = 6;
+export const POINTS_PER_INCH = 72;
+export const LINE_PT = POINTS_PER_INCH / LINES_PER_INCH;
 
 export interface ElementFormat {
   readonly left: number;

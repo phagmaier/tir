@@ -7,8 +7,9 @@ import {
   PAGINATION,
   speechAt,
 } from "./format.ts";
-import { graphemeCount, shortened } from "./layout.ts";
+import { graphemeCount } from "./layout.ts";
 import { type Element, TITLE_FIELD_NAMES, type TitleField } from "./model.ts";
+import { NoteList, quotedOpening } from "./note-list.ts";
 import type { Page, PageLine } from "./paginate.ts";
 
 export interface Unprintable {
@@ -23,43 +24,35 @@ export interface TitleLine {
   readonly topIn: number;
 }
 
-interface Note {
-  readonly text: string;
-  more: number;
-}
-
 interface UnprintableWord {
   readonly end: number;
   readonly graphemes: Set<string>;
 }
 
-const NOTES_LISTED = 6;
 const CHARACTERS_NAMED = 3;
-const QUOTED_LENGTH = 30;
 const UNNAMED_SPEAKER = "a speaker with no name";
 const INVISIBLE = /[\p{C}\p{Z}]|^\p{M}/u;
 
 export class Misprints {
-  private readonly notes: Note[] = [];
-  private readonly noteByCharacters = new Map<string, Note>();
+  private readonly notes = new NoteList();
   private readonly fieldsOffPaper = new Set<TitleField>();
 
   get found(): boolean {
-    return this.notes.length > 0;
+    return this.notes.count > 0;
   }
 
   checkTitleLine(line: TitleLine, unprintable: readonly Unprintable[]): void {
     const where = `Title page, ${TITLE_FIELD_NAMES[line.field]}`;
     if (runsOffPaper(line) && !this.fieldsOffPaper.has(line.field)) {
       this.fieldsOffPaper.add(line.field);
-      this.add(`${where}: a line runs off the paper. Shorten it.`);
+      this.notes.add(`${where}: a line runs off the paper. Shorten it.`);
     }
     this.characters(where, line.text, unprintable);
   }
 
   checkFoot(page: Page, elements: readonly Element[]): void {
     const past = page.lines.find(isPastFoot);
-    if (past) this.add(`Page ${page.number}: ${whatRunsPastFoot(past, elements)}`);
+    if (past) this.notes.add(`Page ${page.number}: ${whatRunsPastFoot(past, elements)}`);
   }
 
   checkPageLine(page: Page, line: PageLine, unprintable: readonly Unprintable[]): void {
@@ -67,37 +60,20 @@ export class Misprints {
   }
 
   message(): string {
-    const listed = this.notes.slice(0, NOTES_LISTED).map(({ text, more }) => {
-      const also = more ? ` It is in ${more} more ${more === 1 ? "place" : "places"}.` : "";
-      return `• ${text}${also}`;
-    });
-    if (this.notes.length > NOTES_LISTED) {
-      listed.push(`…and ${this.notes.length - NOTES_LISTED} more.`);
-    }
     return (
       "The PDF would not print the script as Tir shows it. " +
-      `Change the following, then export again:\n\n${listed.join("\n")}`
+      `Change the following, then export again:\n\n${this.notes.listed()}`
     );
-  }
-
-  private add(text: string): void {
-    this.notes.push({ text, more: 0 });
   }
 
   private characters(where: string, text: string, unprintable: readonly Unprintable[]): void {
     for (const [start, { end, graphemes }] of unprintableWords(text, unprintable)) {
       const unique = [...graphemes];
-      const key = unique.join("\u0000");
-      const seen = this.noteByCharacters.get(key);
-      if (seen) {
-        seen.more++;
-        continue;
-      }
-      const word = text.slice(start, end).normalize("NFC");
-      const place = !word || word === unique[0] ? where : `${where}, in “${word}”`;
-      const note = { text: `${place}: ${describeCharacters(unique)}`, more: 0 };
-      this.noteByCharacters.set(key, note);
-      this.notes.push(note);
+      this.notes.addOnce(unique.join("\u0000"), () => {
+        const word = text.slice(start, end).normalize("NFC");
+        const place = !word || word === unique[0] ? where : `${where}, in “${word}”`;
+        return `${place}: ${describeCharacters(unique)}`;
+      });
     }
   }
 }
@@ -120,12 +96,8 @@ function whatRunsPastFoot(line: PageLine, elements: readonly Element[]): string 
       "Shorten a speech, or put the two in one column with Ctrl+Alt+D."
     );
   }
-  const text =
-    elements[line.element]?.text
-      .split("\n")
-      .map((each) => each.trim())
-      .find(Boolean) ?? "";
-  return `the text from “${shortened(text, QUOTED_LENGTH)}” runs past the foot of the page. Shorten it.`;
+  const text = quotedOpening(elements[line.element]?.text ?? "");
+  return `the text from “${text}” runs past the foot of the page. Shorten it.`;
 }
 
 function dualSpeakers(element: number, column: Column, elements: readonly Element[]): string {

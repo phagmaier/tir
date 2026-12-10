@@ -108,6 +108,17 @@ describe("fountainExport", () => {
     });
   });
 
+  it("gives the first page of an element that runs onto the next", () => {
+    const long: Element = {
+      type: "action",
+      text: `The lighthouse keeper unbelievably keeps the lamp lit.${" The rain falls.".repeat(300)}`,
+      bold: [[22, 28]],
+      italic: [[24, 34]],
+    };
+    const { losses } = fountainExport({ titlePage: newTitlePage(), elements: [long] });
+    expect(losses).toContain("• Page 1, “The lighthouse keeper unbeliev…”: bold, italic");
+  });
+
   it("quotes a line of 30 characters or fewer whole, however many code units it takes", () => {
     const words = Array(6).fill("Jose\u0301").join(" ");
     const { losses } = fountainExport({
