@@ -436,22 +436,21 @@ pub(crate) fn apply_application(
     application: &Application,
     mut after: impl FnMut(usize) -> io::Result<()>,
 ) -> Result<(), Error> {
-    let mut preflight = Preflight {
+    let pending = Preflight {
         paths: incoming_paths(writes)?,
         disk: DiskNames::new(root),
         writes,
         application,
         expect: Expect::BeforeOrAfter,
-    };
-    let pending = preflight.check()?;
-    let mut disk = preflight.disk;
+    }
+    .check()?;
     let mut steps = Vec::new();
     let mut emptied = Vec::new();
     for ((n, write), pending) in writes.iter().enumerate().zip(pending) {
         if !application.under_old_spelling(&write.path) {
             let parent = folder_of(root, &write.path);
-            if !pending && disk.exact(&write.path, application)?.is_some() {
-                files::sync_dir(&parent)?;
+            if !pending {
+                sync_again(&parent, write)?;
             }
             if write.bytes().is_none() {
                 emptied.push(parent);
@@ -481,6 +480,13 @@ pub(crate) fn apply_application(
     remove_old_project_folders(root, application)?;
     write_in_order(&steps[alias_removals..])?;
     Ok(remove_emptied_folders(root, emptied)?)
+}
+
+fn sync_again(folder: &Path, write: &Write) -> io::Result<()> {
+    match files::sync_dir(folder) {
+        Err(error) if write.removes() && error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }
 
 fn remove_old_project_folders(root: &Path, application: &Application) -> Result<(), Error> {
@@ -881,6 +887,55 @@ mod tests {
             trial.names("Salt Line/drafts"),
             [".tir-inbound-1.tmp", "First Draft.tir", "Second.tir"]
         );
+    }
+
+    #[test]
+    fn a_replay_syncs_the_folder_of_a_file_the_stopped_run_removed() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let writes = [sync_write(
+            "Salt Line/drafts/First Draft.fountain",
+            Some(FIRST_COPY),
+            None,
+        )];
+        let application = prepare_application(root, &writes).unwrap();
+        let folder = root.join("Salt Line/drafts");
+        let synced_after_removing = folder.clone();
+        let mut syncs = 0;
+        let stopped = failing_syncs(
+            move |dir| {
+                syncs += usize::from(dir == synced_after_removing);
+                dir == synced_after_removing && syncs == 2
+            },
+            || apply_application(root, &writes, &application, |_| Ok(())),
+        );
+        assert!(matches!(stopped, Err(Error::Io(_))), "{stopped:?}");
+        assert_eq!(trial.names("Salt Line/drafts"), ["First Draft.tir"]);
+        let replay = failing_syncs(
+            move |dir| dir == folder,
+            || apply_application(root, &writes, &application, |_| Ok(())),
+        );
+        assert!(matches!(replay, Err(Error::Io(_))), "{replay:?}");
+    }
+
+    #[test]
+    fn a_replay_finishes_when_the_removals_took_their_folders() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        create_tide_line(root);
+        let writes = [
+            sync_write("Tide Line/project.json", Some(TIDE), None),
+            sync_write("Tide Line/drafts/First Draft.tir", Some(REWRITE), None),
+            sync_write(
+                "Tide Line/drafts/First Draft.fountain",
+                Some(REWRITE_COPY),
+                None,
+            ),
+        ];
+        let application = prepare_application(root, &writes).unwrap();
+        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        assert_eq!(trial.names(""), ["Salt Line"]);
     }
 
     #[test]
