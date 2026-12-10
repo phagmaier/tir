@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T076
-- Last done: T075 (`cb495c68b7`)
+- Next: M7-review
+- Last done: T076 (`bbf9993902`)
 - Last review: `20cc5101d5`
 - Notes for the next session: none.
 
@@ -34,25 +34,13 @@ Each entry is intended behaviour or a verified non-bug.
 - `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
 - `backup/` and `backup_open/` keep `String` reasons: they are status text the page shows, so `open_existing_backup`'s refusals reach the page as kind `other`, which nothing reads. `launch` and `open_window` keep `Box<dyn Error>` because Tauri's setup hook takes it.
 - `library/project.rs` `readable_format` counts a `project.json` Tir cannot open or parse as declaring no format, so Delete treats the folder as a damaged project, as `library.ts` `deleteProject` says. Pinned by `a_project_file_tir_cannot_open_counts_as_declaring_no_format`.
+- `git/commit.rs` `stage` stays one function: its stale-spelling branch needs a case-folding filesystem, which no test has, so T076 moved none of it.
 
 ## M5 — Confirm suspected bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug goes here and comes before other open work, because its regression test protects later moves.
 
 ## M7 — Rust backend structure
-
-- [ ] T076 — Git module interfaces
-  - Files: `git/tree.rs`, `git/commit.rs`; callers in `backup/mod.rs`, `sync/`, `library/listing.rs`; `library/project.rs` for the format name
-  - Seeded (T040 review):
-    - `coverage(path)` tells a project from a draft by a trailing `/` that `backup/mod.rs` `coverage` appends; take the folder and an optional draft, or two methods;
-    - `DraftDates::prefer_committed` takes an iterator of unnamed `(&str, &str, &mut f64)`;
-    - `names(dir: Option<&str>)` lists a folder or the top of a commit behind an option;
-    - `library_file_identity` returns an unnamed `(u64, u64)`.
-  - Seeded (T042 review):
-    - `missing_drafts` parses `project.json` with its own lenient `Record`, apart from `sync/format.rs` `Manifest`. It must stay lenient, since it names the drafts of any version, so make that read as intended or share only the parts that fit;
-    - `missing_drafts` and `backup/mod.rs` `coverage` format `{folder}/drafts/{file}` by hand, where `library::names::draft_path` exists.
-    - (T075) `"tir-project"` is spelled separately in `sync/format.rs` `PROJECT_FORMAT`, `missing_drafts` and `library/project.rs` `declared_format`; share one constant.
-  - Done when: each item is fixed or dropped with a reason, and callers see the same results. `cargo-test git:: backup:: library::`, `clippy`.
 
 - [ ] M7-review — Review M7
   - Range: M6-review commit..HEAD
