@@ -678,7 +678,11 @@ describe("the Rust side's format check", () => {
       new URL("../../src-tauri/src/sync/format.rs", import.meta.url),
       "utf8",
     );
-    expect(rust).toContain(`pub const DRAFT_VERSION: u64 = ${DRAFT_VERSION};`);
-    expect(rust).toContain(`pub const PROJECT_VERSION: u64 = ${PROJECT_VERSION};`);
+    const declared = (name: string) =>
+      Number(
+        rust.match(new RegExp(`^(?:pub(?:\\(\\w+\\))? )?const ${name}: u64 = (\\d+);$`, "m"))?.[1],
+      );
+    expect(declared("DRAFT_VERSION")).toBe(DRAFT_VERSION);
+    expect(declared("PROJECT_VERSION")).toBe(PROJECT_VERSION);
   });
 });
