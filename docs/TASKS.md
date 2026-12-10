@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T087
-- Last done: T086 (`e2b381af96`)
+- Next: T089
+- Last done: T087 (`4d758c5ff8`)
 - Last review: `715df30536`
-- Notes for the next session: T087, T089 and T091 are M7 follow-ups (T089 from T080's review, T091 from T086's), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates. A Rust file's tests can repeat the production line a mutation targets; anchor `find` on a neighbouring line to keep it unique.
+- Notes for the next session: T089 and T091 are M7 follow-ups (T089 from T080's review, T091 from T086's), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates. A Rust file's tests can repeat the production line a mutation targets; anchor `find` on a neighbouring line to keep it unique. `ast-grep` rewrites skip calls inside macro arguments such as `assert!(…)`, so grep for the call sites it left.
 
 ## Checked, don't redo
 
@@ -15,7 +15,6 @@ Each entry is intended behaviour or a verified non-bug.
 
 - `fdx/write.ts` `elementRuns` handles surrogate pairs correctly.
 - `fountain/read.ts` `splitLines` carries a note-only line's omissions onto the next line on purpose; its shadowed `text` is a readability issue, not a bug.
-- `library/draft.rs` `delete_draft`'s `publish_project(&folders.dir, project, was)` argument order is correct.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
 - `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push; `heard` publishes nothing and the skipped commits stay in `waiting`, so **Backed up** never shows. Pinned by `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up`.
@@ -47,13 +46,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M7 — Rust backend structure
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T087 — Library write outcomes
-  - Files: `library/draft.rs`, `library/project.rs`, `library/commands.rs`, `files.rs`
-  - Seeded (M7 review):
-    - `publish_draft_rename` and `withdraw_unpublished` return `Result<Option<Error>, Error>`, where `Ok(Some(e))` means published but not cleaned up; `remove_unchanged` returns a bare `bool`; `Writes::save` takes `Result<bool, Error>`, so `write_draft` adapts with `.map(|()| true)`; and about eight functions take adjacent `was` and `project` strings. Name the outcomes, and pair the manifests as one `ManifestChange { was, now }`;
-    - `project.rs` `move_to_trash` re-implements `files::rename_over_claimed_folder` with a plain `fs::rename`, outside the `Volume` seam. Building it like `stage_project` lets `refusing_renames` test a failed set-aside, but on a volume with `RENAME_NOREPLACE` its transient empty folder no longer appears; check that nothing recognises that folder.
-  - Done when: messages and write order are unchanged, `.deleting.<pid>-<n>.tmp` names are unchanged, and the crash-interruption tests pass. `cargo-test library::`, `clippy`; the case-only tests also on VFAT.
 
 - [ ] T089 — Backup tests that start before their first push
   - Files: `src-tauri/src/backup/tests.rs`
