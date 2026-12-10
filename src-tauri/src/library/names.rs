@@ -76,6 +76,10 @@ pub(crate) fn is_backup_path(path: &str) -> bool {
     })
 }
 
+pub(crate) fn is_draft_path(path: &str) -> bool {
+    path.ends_with(DRAFT) && is_backup_path(path)
+}
+
 pub(super) fn project_dir(root: &Path, folder: &str) -> Result<PathBuf, Error> {
     real_dir(root.join(entry(folder)?))
 }

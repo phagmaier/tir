@@ -24,6 +24,8 @@ const DRAFTS: &str = "drafts";
 const DRAFT: &str = ".tir";
 const COPY: &str = ".fountain";
 
+pub(crate) const PROJECT_FORMAT_NAME: &str = "tir-project";
+
 pub(crate) struct Library {
     root: Result<PathBuf, String>,
     held: OnceLock<Folder>,

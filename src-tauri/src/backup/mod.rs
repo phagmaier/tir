@@ -381,13 +381,14 @@ impl Backup {
             Ok(None) => return Coverage::None,
             _ => return Coverage::Unknown,
         }
-        let path = match draft {
-            Some(draft) => format!("{folder}/drafts/{draft}"),
-            None => format!("{folder}/"),
-        };
-        self.git
-            .coverage(&root, &branch, &path)
-            .unwrap_or(Coverage::Unknown)
+        match draft {
+            Some(draft) => {
+                let path = library::names::draft_path(folder, draft);
+                self.git.draft_coverage(&root, &branch, &path)
+            }
+            None => self.git.project_coverage(&root, &branch, folder),
+        }
+        .unwrap_or(Coverage::Unknown)
     }
 
     pub fn connect(&self, pasted: &str) -> Checked {

@@ -1177,6 +1177,22 @@ fn reports_a_damaged_repository() {
 }
 
 #[test]
+fn tells_how_much_of_a_project_or_one_of_its_drafts_github_holds() {
+    let dir = TempDir::new();
+    let (_, root, _, backup) = backed_up(&dir);
+    fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{\"new\":1}\n").unwrap();
+    assert_eq!(
+        [
+            backup.coverage("Salt Line", None),
+            backup.coverage("Salt Line", Some("First Draft.tir")),
+            backup.coverage("Salt Line", Some("Rewrite.tir")),
+        ],
+        [Coverage::Older, Coverage::All, Coverage::None]
+    );
+    backup.finish(|| {});
+}
+
+#[test]
 fn records_nothing_on_a_detached_head_or_during_a_merge_until_it_is_over() {
     let dir = TempDir::new();
     let (git, root) = recorded(&dir);

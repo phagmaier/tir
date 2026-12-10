@@ -1,4 +1,4 @@
-use crate::library::names;
+use crate::library::{self, names};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,7 +34,7 @@ const DRAFT_FORMAT: Format = Format {
 };
 
 const PROJECT_FORMAT: Format = Format {
-    name: "tir-project",
+    name: library::PROJECT_FORMAT_NAME,
     newest: PROJECT_VERSION,
 };
 

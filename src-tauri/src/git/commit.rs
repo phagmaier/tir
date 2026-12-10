@@ -2,6 +2,7 @@ use super::ignore::EXCLUDE_HIDDEN;
 use super::runner::{LOCAL, none_on_exit_one, output};
 use super::tree::Change;
 use super::{Error, Git, io_failure, library_path, not_a_library_file, paths};
+use crate::library::dictionary::DICTIONARY;
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -19,6 +20,12 @@ pub(crate) struct CombinedCommit {
 pub(crate) struct ForwardPosition {
     branch_at_target: bool,
     index_at_target: bool,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct FileIdentity {
+    device: u64,
+    inode: u64,
 }
 
 impl Git {
@@ -311,9 +318,12 @@ fn index_missing(root: &Path) -> bool {
     )
 }
 
-fn library_file_identity(root: &Path, path: &str) -> Result<Option<(u64, u64)>, Error> {
+fn library_file_identity(root: &Path, path: &str) -> Result<Option<FileIdentity>, Error> {
     match fs::symlink_metadata(root.join(path)) {
-        Ok(metadata) if metadata.is_file() => Ok(Some((metadata.dev(), metadata.ino()))),
+        Ok(metadata) if metadata.is_file() => Ok(Some(FileIdentity {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+        })),
         Ok(_) => Err(not_a_library_file(path)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(io_failure(error)),
@@ -353,7 +363,7 @@ fn commit_message<'a>(paths: impl Iterator<Item = &'a str>) -> String {
                     projects.push(folder);
                 }
             }
-            None if path == "dictionary.txt" => dictionary = true,
+            None if path == DICTIONARY => dictionary = true,
             None => library = true,
         }
     }

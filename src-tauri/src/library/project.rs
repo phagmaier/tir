@@ -1,6 +1,9 @@
 use super::listing::project_version;
 use super::names::{copy_of, draft_entry, entry, project_dir, regular_file};
-use super::{COPY, Checked, DRAFT, DRAFTS, PROJECT, make_library, set_aside_and_check, taken};
+use super::{
+    COPY, Checked, DRAFT, DRAFTS, PROJECT, PROJECT_FORMAT_NAME, make_library, set_aside_and_check,
+    taken,
+};
 use crate::error::Error;
 use crate::files;
 use serde::{Deserialize, Serialize};
@@ -222,7 +225,7 @@ fn declared_format(dir: &Path, folder: &str) -> Result<Declared, Error> {
         )));
     }
     match readable_format(&manifest).as_deref() {
-        Some("tir-project") => Ok(Declared::TirProject),
+        Some(PROJECT_FORMAT_NAME) => Ok(Declared::TirProject),
         Some(_) => Err(Error::Refused(format!(
             "“{folder}” is not a Tir project: its project file uses a different format."
         ))),

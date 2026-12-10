@@ -1,10 +1,15 @@
 use super::runner::{QUICK, none_on_exit_one, output};
 use super::{Error, Git, git_dir, io_failure, not_a_library_file, object_id, paths, tracking};
+use crate::library::{self, names};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
 const DRAFT_PATHS: &str = ":(glob)*/drafts/*.tir";
+
+const PLAIN_FILE: &[u8] = b"100644";
+
+const EXECUTABLE_FILE: &[u8] = b"100755";
 
 #[derive(Default)]
 pub(crate) struct DraftDates {
@@ -13,12 +18,18 @@ pub(crate) struct DraftDates {
     whole_history: bool,
 }
 
+pub(crate) struct DatedDraft<'a> {
+    pub(crate) folder: &'a str,
+    pub(crate) file: &'a str,
+    pub(crate) edited: &'a mut f64,
+}
+
 impl DraftDates {
     pub(crate) fn prefer_committed<'a>(
         &mut self,
         git: &Git,
         root: &Path,
-        drafts: impl Iterator<Item = (&'a str, &'a str, &'a mut f64)>,
+        drafts: impl Iterator<Item = DatedDraft<'a>>,
     ) {
         let mut drafts = drafts.peekable();
         if drafts.peek().is_none() || !matches!(git_dir(root), Ok(true)) {
@@ -54,12 +65,13 @@ impl DraftDates {
             return;
         };
         let changed: HashSet<_> = paths(&changed).collect();
-        let mut path = String::new();
-        for (folder, file, edited) in drafts {
-            path.clear();
-            path.push_str(folder);
-            path.push_str("/drafts/");
-            path.push_str(file);
+        for DatedDraft {
+            folder,
+            file,
+            edited,
+        } in drafts
+        {
+            let path = names::draft_path(folder, file);
             if let Some(Some(time)) = self.commits.get(&path)
                 && !changed.contains(path.as_bytes())
             {
@@ -167,8 +179,43 @@ impl<'a> TreeRecord<'a> {
     }
 
     fn plain_blob(&self) -> Option<String> {
-        (self.mode == b"100644" && self.kind == b"blob")
+        (self.mode == PLAIN_FILE && self.kind == b"blob")
             .then(|| String::from_utf8_lossy(self.id).into_owned())
+    }
+}
+
+struct RawChange<'a> {
+    old_mode: &'a [u8],
+    new_mode: &'a [u8],
+    old_id: &'a [u8],
+    new_id: &'a [u8],
+}
+
+impl<'a> RawChange<'a> {
+    fn parse(header: &'a [u8]) -> Option<Self> {
+        let header = header.trim_ascii_start();
+        let mut fields = header
+            .strip_prefix(b":")
+            .unwrap_or(header)
+            .split(|&byte| byte == b' ');
+        match (
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+            fields.next(),
+        ) {
+            (Some(old_mode), Some(new_mode), Some(old_id), Some(new_id), Some(_status), None) => {
+                Some(RawChange {
+                    old_mode,
+                    new_mode,
+                    old_id,
+                    new_id,
+                })
+            }
+            _ => None,
+        }
     }
 }
 
@@ -201,23 +248,25 @@ impl Git {
         none_on_exit_one(self.text(root, &["rev-parse", "-q", "--verify", name]))
     }
 
-    pub fn coverage(&self, root: &Path, branch: &str, path: &str) -> Result<Coverage, Error> {
-        let Some(tip) = self.commit_id(root, &tracking(branch))? else {
+    pub fn project_coverage(
+        &self,
+        root: &Path,
+        branch: &str,
+        folder: &str,
+    ) -> Result<Coverage, Error> {
+        let Some(tip) = self.heard(root, branch)? else {
             return Ok(Coverage::None);
         };
-        if !path.ends_with('/') {
-            return self.draft_coverage(root, &tip, path);
-        }
-        let path = format!(":(literal){path}");
-        let held = self.text(root, &["ls-tree", "--name-only", &tip, "--", &path])?;
+        let folder = literal_folder(folder);
+        let held = self.text(root, &["ls-tree", "--name-only", &tip, "--", &folder])?;
         if held.is_empty() {
             return Ok(Coverage::None);
         }
         let same =
-            none_on_exit_one(self.run(root, &["diff", "--quiet", &tip, "--", &path]))?.is_some();
+            none_on_exit_one(self.run(root, &["diff", "--quiet", &tip, "--", &folder]))?.is_some();
         let new = self.text(
             root,
-            &["ls-files", "--others", "--exclude-standard", "--", &path],
+            &["ls-files", "--others", "--exclude-standard", "--", &folder],
         )?;
         let ignored = self.run(
             root,
@@ -228,7 +277,7 @@ impl Git {
                 "--exclude-standard",
                 "-z",
                 "--",
-                &path,
+                &folder,
             ],
         )?;
         let stray = paths(&ignored).any(|file| !is_write_leftover(file));
@@ -239,30 +288,48 @@ impl Git {
         })
     }
 
-    fn draft_coverage(&self, root: &Path, tip: &str, path: &str) -> Result<Coverage, Error> {
-        if !path.ends_with(".tir") || !crate::library::names::is_backup_path(path) {
-            return Err(not_a_library_file(path));
-        }
-        let file = Path::new(path);
-        for directory in file.ancestors().skip(1).take(2) {
-            if !fs::symlink_metadata(root.join(directory))
-                .map_err(io_failure)?
-                .is_dir()
-            {
-                return Err(not_a_library_file(path));
+    pub fn draft_coverage(&self, root: &Path, branch: &str, path: &str) -> Result<Coverage, Error> {
+        let Some(tip) = self.heard(root, branch)? else {
+            return Ok(Coverage::None);
+        };
+        refuse_unless_stored_draft(root, path)?;
+        let id = self.text(root, &["hash-object", "--no-filters", "--", path])?;
+        let history = self.draft_folder_history(root, &tip, path)?;
+        let mut records = paths(&history);
+        let mut coverage = Coverage::None;
+        while let Some(header) = records.next() {
+            let name = records.next().ok_or_else(incomplete_draft_history)?;
+            let Ok(name) = std::str::from_utf8(name) else {
+                continue;
+            };
+            if !names::is_draft_path(name) {
+                continue;
+            }
+            let change = RawChange::parse(header).ok_or_else(incomplete_draft_history)?;
+            for (mode, object) in [
+                (change.old_mode, change.old_id),
+                (change.new_mode, change.new_id),
+            ] {
+                if !is_file_mode(mode) {
+                    continue;
+                }
+                if object == id.as_bytes() {
+                    self.run(root, &["cat-file", "-e", &format!("{id}^{{blob}}")])?;
+                    return Ok(Coverage::All);
+                }
+                if name == path {
+                    coverage = Coverage::Older;
+                }
             }
         }
-        if !fs::symlink_metadata(root.join(file))
-            .map_err(io_failure)?
-            .is_file()
-        {
-            return Err(not_a_library_file(path));
-        }
-        let id = self.text(root, &["hash-object", "--no-filters", "--", path])?;
-        let (directory, _) = path
+        Ok(coverage)
+    }
+
+    fn draft_folder_history(&self, root: &Path, tip: &str, path: &str) -> Result<Vec<u8>, Error> {
+        let (folder, _) = path
             .rsplit_once('/')
             .expect("a library draft has a directory");
-        let directory = format!(":(literal){directory}/");
+        let folder = literal_folder(folder);
         let mut command = self.command_in(root)?;
         command.args([
             "log",
@@ -276,40 +343,9 @@ impl Git {
             "-z",
             tip,
             "--",
-            &directory,
+            &folder,
         ]);
-        let history = output(command, QUICK)?;
-        let mut records = paths(&history);
-        let mut coverage = Coverage::None;
-        while let Some(header) = records.next() {
-            let name = records
-                .next()
-                .ok_or_else(|| Error::Io("Git returned incomplete draft history.".into()))?;
-            let Ok(name) = std::str::from_utf8(name) else {
-                continue;
-            };
-            if !name.ends_with(".tir") || !crate::library::names::is_backup_path(name) {
-                continue;
-            }
-            let mut fields = header.trim_ascii_start().split(|&byte| byte == b' ');
-            let old_mode = fields.next().and_then(|mode| mode.strip_prefix(b":"));
-            let new_mode = fields.next();
-            let old_id = fields.next();
-            let new_id = fields.next();
-            let regular = |mode: Option<&[u8]>| matches!(mode, Some(b"100644" | b"100755"));
-            for (mode, object) in [(old_mode, old_id), (new_mode, new_id)] {
-                if regular(mode) {
-                    if object == Some(id.as_bytes()) {
-                        self.run(root, &["cat-file", "-e", &format!("{id}^{{blob}}")])?;
-                        return Ok(Coverage::All);
-                    }
-                    if name == path {
-                        coverage = Coverage::Older;
-                    }
-                }
-            }
-        }
-        Ok(coverage)
+        output(command, QUICK)
     }
 
     pub fn incoming(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
@@ -317,7 +353,7 @@ impl Git {
         if self.commit_id(root, &tracking)?.is_none() {
             return Ok(Vec::new());
         }
-        match self.commit_id(root, "HEAD")? {
+        match self.head(root)? {
             Some(_) => self.drafts_changed_since_parting(root, &tracking, DraftChanges::All),
             None => self
                 .run(root, &["ls-tree", "-r", "--name-only", "-z", &tracking])
@@ -327,7 +363,7 @@ impl Git {
 
     pub fn gone(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
         let tracking = tracking(branch);
-        if self.commit_id(root, &tracking)?.is_none() || self.commit_id(root, "HEAD")?.is_none() {
+        if self.commit_id(root, &tracking)?.is_none() || self.head(root)?.is_none() {
             return Ok(Vec::new());
         }
         self.drafts_changed_since_parting(root, &tracking, DraftChanges::Deleted)
@@ -373,7 +409,7 @@ impl Git {
 
     pub fn standing(&self, root: &Path, branch: &str) -> Result<Standing, Error> {
         let tracking = tracking(branch);
-        let head = self.commit_id(root, "HEAD")?;
+        let head = self.head(root)?;
         let heard = self.commit_id(root, &tracking)?;
         let (waiting, behind) = match (&head, &heard) {
             (None, None) => (0, 0),
@@ -443,18 +479,11 @@ impl Git {
         let mut changes = Vec::new();
         while let Some(header) = records.next() {
             let path = changed_path(records.next().ok_or_else(incomplete_changes)?)?;
-            let fields: Vec<&[u8]> = header
-                .strip_prefix(b":")
-                .unwrap_or(header)
-                .split(|&byte| byte == b' ')
-                .collect();
-            let [old_mode, new_mode, old_id, new_id, _status] = fields.as_slice() else {
-                return Err(incomplete_changes());
-            };
+            let change = RawChange::parse(header).ok_or_else(incomplete_changes)?;
             changes.push(Change {
                 path: path.to_owned(),
-                before: held_blob(old_mode, old_id),
-                after: incoming_file_blob(path, new_mode, new_id)?,
+                before: held_blob(change.old_mode, change.old_id),
+                after: incoming_file_blob(path, change.new_mode, change.new_id)?,
             });
         }
         Ok(changes)
@@ -476,7 +505,7 @@ impl Git {
     }
 
     pub fn entry(&self, root: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
-        let literal = format!(":(literal){path}");
+        let literal = literal_path(path);
         let listed = self.run(root, &["ls-tree", "-z", commit, "--", &literal])?;
         Ok(paths(&listed)
             .filter_map(TreeRecord::parse)
@@ -484,22 +513,18 @@ impl Git {
             .and_then(|record| record.plain_blob()))
     }
 
-    pub fn names(
-        &self,
-        root: &Path,
-        commit: &str,
-        dir: Option<&str>,
-    ) -> Result<Vec<String>, Error> {
-        let mut args = vec!["ls-tree", "-z", "--name-only", commit];
-        let literal = dir.map(|dir| format!(":(literal){dir}/"));
-        if let Some(literal) = &literal {
-            args.extend(["--", literal]);
-        }
-        let listed = self.run(root, &args)?;
-        Ok(paths(&listed)
-            .filter_map(|path| std::str::from_utf8(path).ok())
-            .map(|path| path.rsplit('/').next().unwrap_or(path).to_owned())
-            .collect())
+    pub fn top_names(&self, root: &Path, commit: &str) -> Result<Vec<String>, Error> {
+        let listed = self.run(root, &["ls-tree", "-z", "--name-only", commit])?;
+        Ok(entry_names(&listed))
+    }
+
+    pub fn names_in(&self, root: &Path, commit: &str, folder: &str) -> Result<Vec<String>, Error> {
+        let folder = literal_folder(folder);
+        let listed = self.run(
+            root,
+            &["ls-tree", "-z", "--name-only", commit, "--", &folder],
+        )?;
+        Ok(entry_names(&listed))
     }
 
     pub fn is_ancestor(&self, root: &Path, a: &str, b: &str) -> Result<bool, Error> {
@@ -515,78 +540,84 @@ impl Git {
     }
 
     pub fn missing_drafts(&self, root: &Path, branch: &str) -> Result<Vec<MissingDraft>, Error> {
-        #[derive(serde::Deserialize)]
-        struct Record {
-            format: String,
-            #[serde(default)]
-            name: String,
-            drafts: Vec<Draft>,
-        }
-        #[derive(serde::Deserialize)]
-        struct Draft {
-            #[serde(default)]
-            name: String,
-            file: String,
-        }
-        let Some(tip) = self.commit_id(root, &tracking(branch))? else {
+        let Some(tip) = self.heard(root, branch)? else {
             return Ok(Vec::new());
         };
         let tree = self.run(root, &["ls-tree", "-r", "-z", "--full-tree", &tip])?;
         let mut files = HashSet::new();
-        let mut records = Vec::new();
+        let mut manifests = Vec::new();
         for record in paths(&tree) {
-            let record = TreeRecord::parse(record)
-                .ok_or_else(|| Error::Io("Git returned an incomplete file list.".into()))?;
+            let record = TreeRecord::parse(record).ok_or_else(incomplete_file_list)?;
             let (Ok(path), Ok(object)) = (
                 std::str::from_utf8(record.path),
                 std::str::from_utf8(record.id),
             ) else {
                 continue;
             };
-            if !matches!(record.mode, b"100644" | b"100755") {
+            if !is_file_mode(record.mode) {
                 continue;
             }
-            match path.strip_suffix("/project.json") {
-                Some(folder) if crate::library::names::is_backup_path(path) => {
-                    records.push((folder, object));
-                }
+            match names::manifest_folder(path) {
+                Some(folder) if names::is_backup_path(path) => manifests.push((folder, object)),
                 _ => {
                     files.insert(path);
                 }
             }
         }
         let mut missing = Vec::new();
-        for (folder, object) in records {
-            let text = self.run(root, &["cat-file", "blob", object])?;
-            let Ok(record) = serde_json::from_slice::<Record>(&text) else {
-                continue;
-            };
-            if record.format != "tir-project" {
-                continue;
-            }
-            for draft in record.drafts {
-                let path = format!("{folder}/drafts/{}", draft.file);
-                if path.ends_with(".tir")
-                    && crate::library::names::is_backup_path(&path)
-                    && !files.contains(path.as_str())
-                {
-                    missing.push(MissingDraft {
-                        project: if record.name.is_empty() {
-                            folder.to_owned()
-                        } else {
-                            record.name.clone()
-                        },
-                        draft: if draft.name.is_empty() {
-                            draft.file
-                        } else {
-                            draft.name
-                        },
-                        path,
-                    });
-                }
+        for (folder, object) in manifests {
+            if let Some(manifest) = ManifestOfAnyVersion::read(&self.blob(root, object)?) {
+                missing.extend(manifest.drafts_missing_from(folder, &files));
             }
         }
         Ok(missing)
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ManifestOfAnyVersion {
+    format: String,
+    #[serde(default)]
+    name: String,
+    drafts: Vec<ManifestDraft>,
+}
+
+#[derive(serde::Deserialize)]
+struct ManifestDraft {
+    #[serde(default)]
+    name: String,
+    file: String,
+}
+
+impl ManifestOfAnyVersion {
+    fn read(text: &[u8]) -> Option<Self> {
+        serde_json::from_slice::<Self>(text)
+            .ok()
+            .filter(|manifest| manifest.format == library::PROJECT_FORMAT_NAME)
+    }
+
+    fn drafts_missing_from(
+        self,
+        folder: &str,
+        files: &HashSet<&str>,
+    ) -> impl Iterator<Item = MissingDraft> {
+        let project = if self.name.is_empty() {
+            folder.to_owned()
+        } else {
+            self.name
+        };
+        self.drafts.into_iter().filter_map(move |draft| {
+            let path = names::draft_path(folder, &draft.file);
+            (names::is_draft_path(&path) && !files.contains(path.as_str())).then(|| MissingDraft {
+                project: project.clone(),
+                draft: if draft.name.is_empty() {
+                    draft.file
+                } else {
+                    draft.name
+                },
+                path,
+            })
+        })
     }
 }
 
@@ -617,7 +648,7 @@ fn draft_commit_dates(log: &[u8]) -> Option<HashMap<String, Option<f64>>> {
 fn drafts_among(listed: &[u8]) -> Vec<String> {
     let mut drafts: Vec<String> = paths(listed)
         .filter_map(|path| std::str::from_utf8(path).ok())
-        .filter(|path| crate::library::names::is_backup_path(path) && path.ends_with(".tir"))
+        .filter(|path| names::is_draft_path(path))
         .map(str::to_owned)
         .collect();
     drafts.sort();
@@ -626,6 +657,10 @@ fn drafts_among(listed: &[u8]) -> Vec<String> {
 
 fn incomplete_changes() -> Error {
     Error::Io("Git returned an incomplete list of changes.".into())
+}
+
+fn incomplete_file_list() -> Error {
+    Error::Io("Git returned an incomplete file list.".into())
 }
 
 fn changed_path(path: &[u8]) -> Result<&str, Error> {
@@ -642,7 +677,7 @@ fn held_blob(mode: &[u8], id: &[u8]) -> Option<String> {
 
 fn incoming_file_blob(path: &str, mode: &[u8], id: &[u8]) -> Result<Option<String>, Error> {
     match held_blob(mode, id) {
-        Some(_) if mode != b"100644" => Err(Error::Refused(format!(
+        Some(_) if mode != PLAIN_FILE => Err(Error::Refused(format!(
             "“{path}” on GitHub is not a plain file, so Tir brought nothing in."
         ))),
         blob => Ok(blob),
@@ -652,6 +687,55 @@ fn incoming_file_blob(path: &str, mode: &[u8], id: &[u8]) -> Result<Option<Strin
 fn is_write_leftover(path: &[u8]) -> bool {
     path.split(|&byte| byte == b'/')
         .any(|part| part.ends_with(b".tmp"))
+}
+
+fn is_file_mode(mode: &[u8]) -> bool {
+    mode == PLAIN_FILE || mode == EXECUTABLE_FILE
+}
+
+fn literal_path(path: &str) -> String {
+    format!(":(literal){path}")
+}
+
+fn literal_folder(folder: &str) -> String {
+    format!(":(literal){folder}/")
+}
+
+fn entry_names(listed: &[u8]) -> Vec<String> {
+    paths(listed)
+        .filter_map(|path| std::str::from_utf8(path).ok())
+        .map(|path| {
+            path.rsplit_once('/')
+                .map_or(path, |(_, name)| name)
+                .to_owned()
+        })
+        .collect()
+}
+
+fn refuse_unless_stored_draft(root: &Path, path: &str) -> Result<(), Error> {
+    if !names::is_draft_path(path) {
+        return Err(not_a_library_file(path));
+    }
+    let file = Path::new(path);
+    for folder in file.ancestors().skip(1).take(2) {
+        if !fs::symlink_metadata(root.join(folder))
+            .map_err(io_failure)?
+            .is_dir()
+        {
+            return Err(not_a_library_file(path));
+        }
+    }
+    if !fs::symlink_metadata(root.join(file))
+        .map_err(io_failure)?
+        .is_file()
+    {
+        return Err(not_a_library_file(path));
+    }
+    Ok(())
+}
+
+fn incomplete_draft_history() -> Error {
+    Error::Io("Git returned incomplete draft history.".into())
 }
 
 #[cfg(test)]
@@ -675,34 +759,40 @@ mod tests {
         let root = connected(&dir, &git, &bare);
         let draft = "Salt Line/drafts/First Draft.tir";
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
             Coverage::None
         );
         git.push(&root, BRANCH, NETWORK).unwrap();
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
             Coverage::All
         );
-        assert_eq!(git.coverage(&root, BRANCH, draft).unwrap(), Coverage::All);
+        assert_eq!(
+            git.draft_coverage(&root, BRANCH, draft).unwrap(),
+            Coverage::All
+        );
         edit(&root, "{\"later\":1}\n");
-        assert_eq!(git.coverage(&root, BRANCH, draft).unwrap(), Coverage::Older);
+        assert_eq!(
+            git.draft_coverage(&root, BRANCH, draft).unwrap(),
+            Coverage::Older
+        );
         git.commit(&root).unwrap();
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
             Coverage::Older
         );
         git.push(&root, BRANCH, NETWORK).unwrap();
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
             Coverage::All
         );
         fs::write(root.join("Salt Line/drafts/Rewrite.tir"), "{\"new\":1}\n").unwrap();
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
             Coverage::Older
         );
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/drafts/Rewrite.tir")
+            git.draft_coverage(&root, BRANCH, "Salt Line/drafts/Rewrite.tir")
                 .unwrap(),
             Coverage::None
         );
@@ -717,13 +807,13 @@ mod tests {
         git.push(&root, BRANCH, NETWORK).unwrap();
         fs::write(root.join("Salt Line/research.pdf"), "%PDF").unwrap();
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
             Coverage::Older
         );
         fs::remove_file(root.join("Salt Line/research.pdf")).unwrap();
         fs::write(root.join("Salt Line/drafts/First Draft.123-1.tmp"), "{").unwrap();
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
             Coverage::All
         );
     }
@@ -738,10 +828,13 @@ mod tests {
         fs::create_dir_all(root.join("[Salt] Line/drafts")).unwrap();
         fs::write(root.join("[Salt] Line/project.json"), "{}\n").unwrap();
         assert_eq!(
-            git.coverage(&root, BRANCH, "[Salt] Line/").unwrap(),
+            git.project_coverage(&root, BRANCH, "[Salt] Line").unwrap(),
             Coverage::None
         );
-        assert_eq!(git.coverage(&root, BRANCH, "S*/").unwrap(), Coverage::None);
+        assert_eq!(
+            git.project_coverage(&root, BRANCH, "S*").unwrap(),
+            Coverage::None
+        );
     }
 
     #[test]
@@ -755,17 +848,29 @@ mod tests {
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
 
         fs::rename(root.join(original), root.join(renamed)).unwrap();
-        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::All));
+        assert_eq!(
+            git.draft_coverage(&root, BRANCH, renamed),
+            Ok(Coverage::All)
+        );
 
         fs::write(root.join(renamed), "{\"local\":1}\n").unwrap();
         git.commit(&root).unwrap();
-        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::None));
+        assert_eq!(
+            git.draft_coverage(&root, BRANCH, renamed),
+            Ok(Coverage::None)
+        );
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
 
         fs::write(root.join(renamed), draft_fixture("INT.", 1)).unwrap();
-        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::All));
+        assert_eq!(
+            git.draft_coverage(&root, BRANCH, renamed),
+            Ok(Coverage::All)
+        );
         fs::write(root.join(renamed), "{\"new\":1}\n").unwrap();
-        assert_eq!(git.coverage(&root, BRANCH, renamed), Ok(Coverage::Older));
+        assert_eq!(
+            git.draft_coverage(&root, BRANCH, renamed),
+            Ok(Coverage::Older)
+        );
     }
 
     #[test]
@@ -778,7 +883,7 @@ mod tests {
         let other = "Tide Line/drafts/First Draft.tir";
         fs::create_dir_all(root.join("Tide Line/drafts")).unwrap();
         fs::write(root.join(other), draft_fixture("INT.", 1)).unwrap();
-        assert_eq!(git.coverage(&root, BRANCH, other), Ok(Coverage::None));
+        assert_eq!(git.draft_coverage(&root, BRANCH, other), Ok(Coverage::None));
     }
 
     fn merged_on_the_laptop(dir: &TempDir, bare: &Path) -> PathBuf {
@@ -814,7 +919,7 @@ mod tests {
         git.fetch(&root, BRANCH, NETWORK).unwrap();
         edit(&root, "{\"side\":1}\n");
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/drafts/First Draft.tir"),
+            git.draft_coverage(&root, BRANCH, "Salt Line/drafts/First Draft.tir"),
             Ok(Coverage::All)
         );
     }
@@ -833,7 +938,7 @@ mod tests {
         git.fetch(&root, BRANCH, NETWORK).unwrap();
         edit(&root, "{\"merged\":1}\n");
         assert_eq!(
-            git.coverage(&root, BRANCH, "Salt Line/drafts/First Draft.tir"),
+            git.draft_coverage(&root, BRANCH, "Salt Line/drafts/First Draft.tir"),
             Ok(Coverage::All)
         );
     }
@@ -860,6 +965,32 @@ mod tests {
             Ok(vec![MissingDraft {
                 project: "Tide Line".into(),
                 draft: "Gone.tir".into(),
+                path: "Tide Line/drafts/Gone.tir".into(),
+            }])
+        );
+    }
+
+    #[test]
+    fn names_the_missing_drafts_of_a_project_record_of_any_version() {
+        let dir = TempDir::new();
+        let git = sandboxed(&dir);
+        let bare = github(&dir);
+        let root = connected(&dir, &git, &bare);
+        fs::create_dir_all(root.join("Tide Line")).unwrap();
+        fs::write(
+            root.join("Tide Line/project.json"),
+            "{\"format\": \"tir-project\", \"version\": 9, \"id\": \"p1\", \"name\": \"Tide\", \
+             \"later\": true, \"drafts\": [{\"id\": \"d1\", \"name\": \"Gone\", \
+             \"file\": \"Gone.tir\", \"colour\": \"blue\"}]}",
+        )
+        .unwrap();
+        git.commit(&root).unwrap();
+        assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
+        assert_eq!(
+            git.missing_drafts(&root, BRANCH),
+            Ok(vec![MissingDraft {
+                project: "Tide".into(),
+                draft: "Gone".into(),
                 path: "Tide Line/drafts/Gone.tir".into(),
             }])
         );
@@ -928,7 +1059,7 @@ mod tests {
         );
         assert!(git.standing(&root, BRANCH).is_err());
         assert!(git.push(&root, BRANCH, NETWORK).is_err());
-        assert!(git.coverage(&root, BRANCH, "Salt Line/").is_err());
+        assert!(git.project_coverage(&root, BRANCH, "Salt Line").is_err());
         assert!(git.holds(&root, &head).is_err());
     }
 
@@ -959,7 +1090,11 @@ mod tests {
             files
                 .iter()
                 .zip(edited.iter_mut())
-                .map(|(file, edited)| ("Salt Line", *file, edited)),
+                .map(|(file, edited)| DatedDraft {
+                    folder: "Salt Line",
+                    file,
+                    edited,
+                }),
         );
         edited
     }
@@ -1049,7 +1184,11 @@ mod tests {
         DraftDates::default().prefer_committed(
             &git,
             &root,
-            std::iter::once(("Salt Line", "First Draft.tir", &mut edited)),
+            std::iter::once(DatedDraft {
+                folder: "Salt Line",
+                file: "First Draft.tir",
+                edited: &mut edited,
+            }),
         );
         assert_eq!(edited, JANUARY);
     }

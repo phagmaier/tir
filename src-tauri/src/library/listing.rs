@@ -4,6 +4,7 @@ use super::project::read_project;
 use super::{DRAFT, DRAFTS, Library, PROJECT};
 use crate::error::Error;
 use crate::git::Git;
+use crate::git::tree::DatedDraft;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -36,7 +37,11 @@ impl Library {
             project
                 .edited
                 .iter_mut()
-                .map(move |(file, time)| (folder, file.as_str(), time))
+                .map(move |(file, edited)| DatedDraft {
+                    folder,
+                    file,
+                    edited,
+                })
         });
         self.draft_dates
             .lock()

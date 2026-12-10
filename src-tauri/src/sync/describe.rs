@@ -173,8 +173,8 @@ impl Parted {
 
     fn draft_names(&self, git: &Git, root: &Path, folder: &str) -> Result<Vec<String>, git::Error> {
         let drafts = names::drafts_path(folder);
-        let mut names = git.names(root, &self.ours, Some(&drafts))?;
-        names.extend(git.names(root, &self.theirs, Some(&drafts))?);
+        let mut names = git.names_in(root, &self.ours, &drafts)?;
+        names.extend(git.names_in(root, &self.theirs, &drafts)?);
         names.extend(names_on_disk(&root.join(&drafts)));
         names.sort();
         names.dedup();
@@ -182,8 +182,8 @@ impl Parted {
     }
 
     fn top_names(&self, git: &Git, root: &Path) -> Result<Vec<String>, git::Error> {
-        let mut names = git.names(root, &self.ours, None)?;
-        names.extend(git.names(root, &self.theirs, None)?);
+        let mut names = git.top_names(root, &self.ours)?;
+        names.extend(git.top_names(root, &self.theirs)?);
         names.extend(names_on_disk(root));
         names.retain(|name| !is_hidden(name));
         names.sort();
