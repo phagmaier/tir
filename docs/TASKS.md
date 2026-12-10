@@ -4,16 +4,16 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T052
-- Last done: T096 (`0f55f8d`)
+- Next: T071
+- Last done: T052 (`9cf3cc0`)
 - Last review: `715df30536`
-- Notes for the next session: no bugs are open, so M8 resumes with T052. T051 converted `fountain/inline.ts`, which T052's shared span walk should live beside or replace.
+- Notes for the next session: T071 is the last task before the M8 review. For that review: `fdx/read.ts` `headerAndFooterDiffer`, `lostPageLayout`'s scene breaks, `differs`, `noteText` and `revisionReporter` keep mutation survivors that T052 did not move (its commit lists them).
 
 ## Checked, don't redo
 
 Each entry is intended behaviour or a verified non-bug.
 
-- `fdx/write.ts` `elementRuns` handles surrogate pairs correctly.
+- `styled-text.ts` `characterStyles`, which both writers use, handles surrogate pairs correctly.
 - `fountain/read.ts` `tokenise` carries a note-only line's omissions onto the next line, without a column, on purpose.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
@@ -42,11 +42,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
 
 ## M8 — TypeScript core
-
-- [ ] T052 — FDX reader and the shared span walk
-  - Files: `src/core/fdx/read.ts`, `fdx/write.ts`, `fdx/format.ts`, `fountain/inline.ts`
-  - Seeded: `lostFormatting` mutates `settings.seenFontAttributes`. `readTitlePage` packs about 110 lines of heuristics. `elementRuns` repeats the span walk from `fountain/inline.ts` `characterStyles`.
-  - Done when: imports and reports are unchanged, and there is one span-walk helper. `vitest src/core/fdx src/core/fountain src/core/import-report.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T071 — Project file versions and identities
   - Files: `src/core/project-file.ts`, `project-file.test.ts`; UI callers of `withNewDraft` (`library.ts`)
@@ -86,7 +81,7 @@ Each entry is intended behaviour or a verified non-bug.
   - Files: `src/ui/saving.ts`, `title-page.ts`, `src/core/model.ts`, `pdf-export.ts`, `pdf-fonts.ts`, `draft-texts*.ts`, `pdf.worker.ts`
   - Seeded:
     - `saving.ts` holds `Saver`, `closer`, `backupOpener`, `textsInWorker`, the save plugin and `sameTitlePage`;
-    - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core;
+    - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core; `fdx/format.ts` `TITLE_FIELDS` lists them too (T052);
     - `textsInWorker` and `makePdf` share one worker-with-fallback pattern and one error conversion;
     - `DraftChanged`'s doc says `SaveSide.write` rejects with it; since T035, `reconcileCopy` does too.
   - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts`, `tsc`, `biome src/ui src/core`.
