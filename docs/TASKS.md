@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: M8-review
+- Next: T097
 - Last done: T071 (`2121535`)
-- Last review: `715df30536`
-- Notes for the next session: mutation survivors the M8 tasks left in code they did not move: `fdx/read.ts` `headerAndFooterDiffer`, `lostPageLayout`'s scene breaks, `differs`, `noteText` and `revisionReporter` (T052's commit). In `project-file.ts`, no test pins that `readData` reads the project's identity after the name and draft-list checks, and writing a project without an identity drops its drafts' identities, a state nothing makes (T071's commit).
+- Last review: `0c6d6205e0`
+- Notes for the next session: T097–T100 are bugs the M8 review reproduced; each task's evidence is a test that failed on HEAD. T101–T104 are the review's follow-ups, kept in M8; M9-review's range starts at the review commit and covers them. T102 builds on T097's quoting, so do T097 first.
 
 ## Checked, don't redo
 
@@ -40,11 +40,79 @@ Each entry is intended behaviour or a verified non-bug.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
 - `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
 - `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
+- `project-file.ts` `writeProject` writes a project without an identity as version 1, which drops any draft identities: nothing makes a project whose drafts have identities while it has none (T071).
+- `spelling.ts` `Dictionary.suggest`'s `names` and `words` default to empty only for tests, which call it 31 times with a word alone (M8 review).
+
+## M5 — Bugs
+
+Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
+
+- [ ] T097 — The PDF refusal quotes a blank first line
+  - Files: `src/core/pdf-preflight.ts` `whatRunsPastFoot`, `pdf.test.ts`
+  - Evidence (M8 review): an element that runs past the page foot is quoted by its first line even when that line is blank. `refusalOf(pastTheFoot(""), noTitlePage)` in `pdf.test.ts` gives `Page 1: the text from “” runs past the foot of the page. Shorten it.` The import report's `fountain/losses.ts` `opening` quotes the first line that holds text.
+  - Done when: a test that failed first shows that refusal quoting `beat 1.`, the first line with text, as `opening` would. `vitest src/core/pdf.test.ts`, `tsc`, `biome src/core`.
+
+- [ ] T098 — A word in mixed capitals is never offered its small-letter spelling
+  - Files: `src/core/spelling.ts` `Dictionary.suggest`, `spelling.test.ts`
+  - Evidence (M8 review): `suggest` excludes the typed word's small-letter form (`offers.exclude(lower)`) from every candidate source, so the obvious correction never comes. With SCOWL, `suggest("wATER")` gives `waters`, `watery`, `waster`… but not `water`, and `suggest("hOUSE")` gives `House` but not `house`.
+  - Done when: a test that failed first shows `water` offered first for `wATER`, and the existing suggestion tests pass unchanged. `vitest src/core/spelling.test.ts src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/core`.
+
+- [ ] T099 — Autocomplete lists a name twice when its accent is stored two ways
+  - Files: `src/core/suggestions.ts` `tallyKey`, `Tally`, `suggestions.test.ts`
+  - Evidence (M8 review): `tallyKey` does not normalise, so a cue `JOSÉ` stored precomposed and another `JOSE\u0301` decomposed are two entries. With a speech by each, typing `jo` on a cue offers `[["JOSÉ", 1], ["JOSÉ", 1]]`. The formatting check (`cueName`) and Find normalise to NFC and count them as one name. Normalising changes a key's length, and `tallyKey` keeps each key as long as its text so that the completion follows what is typed (`suggestions.test.ts`, the `İPEK` case).
+  - Done when: a test that failed first shows one option holding both uses, and the existing completion tests pass unchanged. `vitest src/core/suggestions.test.ts`, `tsc`, `biome src/core`.
+
+- [ ] T100 — A replay does not sync the folder above one the stopped run made
+  - Files: `src-tauri/src/library/apply.rs` `place`, its tests; architecture's [Incoming work](architecture.md#incoming-work)
+  - Evidence (M8 review): `place` syncs a folder's parent only when `create_dir` makes the folder. If the stopped run made it and then failed to sync the parent, the replay finds the folder there and never syncs the parent, so after a power loss a new incoming project's folder can be lost once the journal is gone. In `apply.rs`'s tests, this fails on the replay with `Ok(())`:
+    ```rust
+    let trial = Trial::new();
+    let root = &trial.root;
+    let writes = [sync_write("Tide Line/project.json", None, Some(TIDE))];
+    let application = prepare_application(root, &writes).unwrap();
+    for run in ["stopped", "replay"] {
+        let library = root.clone();
+        let result = failing_syncs(
+            move |dir| dir == library,
+            || apply_application(root, &writes, &application),
+        );
+        assert!(matches!(result, Err(Error::Io(_))), "{run}: {result:?}");
+    }
+    ```
+  - Done when: that test passes beside `a_replay_syncs_the_folder_of_a_file_the_stopped_run_wrote`, and architecture's Apply order names folders the replay finds made. `cargo-test library::apply::`, `clippy`.
 
 ## M8 — TypeScript core
 
-- [ ] M8-review — Review M8
-  - Range: M7-review commit..HEAD
+Follow-ups from the M8 review (`0c6d6205e0`); M9-review's range covers them.
+
+- [ ] T101 — One speech and dual-pair rule
+  - Files: `src/core/paginate-cuts.ts` `toBlocks`, `fdx/write.ts`, `fountain/write.ts`, `format.ts`
+  - Seeded (M8 review): which elements make a speech (a cue, then its parentheticals and dialogue up to a forced page break) and when a dual cue pairs with the speech before it are written three times: `toBlocks`' `speechAt` with its inline `next?.type === "character" && next.dual && !next.pageBreakBefore`, `fdx/write.ts` `speechEnd` with `pairsWithSpeechBefore`, and `fountain/write.ts` `speechEnd`, which T051 copied from the FDX writer. If one changes, an export can group a speech or a dual pair differently from the page. Check first that the three agree.
+  - Done when: one core helper used by all three; pages, FDX and Fountain output are unchanged over seeded random scripts, and `mise run pagination-timing` shows no regression. `vitest src/core`, `tsc`, `biome src/core`.
+
+- [ ] T102 — Notes lists, quotes and PDF cells
+  - Files: `src/core/pdf-preflight.ts`, `fountain/losses.ts`, `pdf.ts`, `layout.ts`, `layout.test.ts`, `format.ts`, `fdx/format.ts`
+  - Seeded (M8 review):
+    - `pdf-preflight.ts` `Misprints` and `fountain/losses.ts` `Losses` each note a thing once, count its other places, list six (`NOTES_LISTED`, `LISTED_KINDS`) in the same words and end "…and N more."; both quote 30 graphemes, as `QUOTED_LENGTH` and `OPENING_LENGTH`. After T097 they also pick the quoted line the same way;
+    - `pdf.ts` `setText` (`graphemeStarts(…) ?? Array.from(…)`) and `styleEdges` restate `layout.ts` `Cells`' one cell per code unit for plain text: share one cell-starts helper, make `graphemeStarts` private, and replace `layout.test.ts`'s assertion that it returns `null`, which pins a shortcut, with the cell starts;
+    - `losses.ts` `startingPages` rebuilds `ScriptMap`'s first page of each element;
+    - `POINTS_PER_INCH` and `LINE_PT` are defined in both `pdf.ts` and `fdx/format.ts`, while `format.ts` holds the other page units.
+  - Done when: one notes list, one cell-starts rule and one copy of each constant; PDF bytes (dates zeroed), refusals and import reports are unchanged over seeded random scripts, and `mise run pagination-timing` shows no regression if `layout.ts` changed. `vitest src/core`, `tsc`, `biome src/core`.
+
+- [ ] T103 — Pin the FDX import report's page-layout, note and revision entries
+  - Files: `src/core/fdx/read.ts`, `fdx/read.test.ts`
+  - Seeded (T052): mutation survivors in code T052 did not move: `headerAndFooterDiffer`, `lostPageLayout`'s scene breaks, `differs`, `noteText` and `revisionReporter`.
+  - Done when: after `mise run mutate` over those functions, each survivor is tested, dropped as unreachable, or named in the commit as a shortcut. `vitest src/core/fdx`, `tsc`, `biome src/core`.
+
+- [ ] T104 — Rust test builders T080 left
+  - Files: `src-tauri/src/test_support.rs`, `backup/tests.rs`, `git/dates.rs`, `git/fixtures.rs`, `git/ignore.rs`, `library/listing.rs`; [Test helpers](development.md#rust)
+  - Seeded (M8 review):
+    - `backup/tests.rs` `opening_backup_rejects_public_unreadable_and_failed_downloads` clones the bare repository and commits and pushes twice by hand, which `laptop` and `push_files` do;
+    - `library/listing.rs`'s two date tests clone by hand, write out `git/dates.rs` `commit_dated` and repeat the `JANUARY` and February values, which `library/` cannot reach from `git/fixtures.rs`: move the dated fixture into `test_support`;
+    - `git/dates.rs` `failing_log` is `backup/tests.rs` `failing_while(dir, armed, "log")`: move `failing_when`, `failing_while`, `failing_once` and `failing_at` into `test_support`;
+    - `test_support` `committed(&git, &root)` is a free function beside the `Git` methods `subjects`, `staged` and `head_id`;
+    - `is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names` (a 300 ms sleep) and `says_both_have_commits_and_merges_nothing_by_itself` (400 ms) time a window from the test's side, which development.md's Backup guidance rules out: wait on `backup.now()` instead.
+  - Done when: each builder exists once and development.md lists the shared ones; a `cargo test -- --list` diff shows no test lost; each rewritten test fails under `mise run mutate`. `cargo-test` (whole crate), `clippy`.
 
 ## M9 — UI shell and persistence
 
@@ -59,7 +127,7 @@ Each entry is intended behaviour or a verified non-bug.
   - Done when: two runs of an unchanged tree differ in nothing, and [Before and after a refactor](development.md#before-and-after-a-refactor) points to the kit instead of listing the steps. `tsc`, `biome tools`.
 
 - [ ] T053 — Sync policy and backup view model
-  - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`, `status-indicator.ts`
+  - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`, `status-indicator.ts`; `src/core/project-file.ts`, `combine.ts`
   - Seeded:
     - `combining.ts` `atLaunch` and `Sync.combine` both run describe → `planFor` → combine → retry on stale;
     - `after()` and `combine()` repeat the arrival tail;
@@ -69,17 +137,19 @@ Each entry is intended behaviour or a verified non-bug.
     - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
     - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator;
     - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead;
-    - (M7 review) `ipc.ts` `bring_in` still sends `{ keep, mayDelete }`, so `lib.rs` `bring_in` turns a flag back into `sync::forward::Keep`: send the `Keep` shape from the page.
-  - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts`, `tsc`, `biome src/ui`.
+    - (M7 review) `ipc.ts` `bring_in` still sends `{ keep, mayDelete }`, so `lib.rs` `bring_in` turns a flag back into `sync::forward::Keep`: send the `Keep` shape from the page;
+    - (M8 review) `combining.ts` `DRAFT_PATH` repeats `combine.ts`'s `DRAFT` rule, and `combining.ts`, `sync.ts` and `main.ts` write `${folder}/project.json` inline where `combine.ts` has `manifestOf`: export both path helpers from `project-file.ts`.
+  - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts src/core/combine.test.ts`, `tsc`, `biome src/ui src/core`.
 
 - [ ] T054 — Saver, title-page fields and worker fallback
-  - Files: `src/ui/saving.ts`, `title-page.ts`, `src/core/model.ts`, `pdf-export.ts`, `pdf-fonts.ts`, `draft-texts*.ts`, `pdf.worker.ts`
+  - Files: `src/ui/saving.ts`, `title-page.ts`, `src/core/model.ts`, `draft-file.ts`, `fdx/format.ts`, `fountain/read.ts`, `pdf.ts`, `pdf-export.ts`, `pdf-fonts.ts`, `draft-texts*.ts`, `pdf.worker.ts`
   - Seeded:
     - `saving.ts` holds `Saver`, `closer`, `backupOpener`, `textsInWorker`, the save plugin and `sameTitlePage`;
-    - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core; `fdx/format.ts` `TITLE_FIELDS` lists them too (T052);
+    - `sameTitlePage` lists the fields by hand and `title-page.ts` `TEXT_FIELDS` repeats them, so they belong in one `TITLE_PAGE_FIELDS` in core; `fdx/format.ts` `TITLE_FIELDS` lists them too (T052), and so do `draft-file.ts` `TITLE_PAGE_TEXT_KEYS`, `model.ts` `emptyTitlePage` and `TITLE_FIELD_NAMES` (M8 review);
+    - (M8 review) `pdf.ts` `CENTRED_BELOW_TITLE` and `fdx/format.ts` `CENTRED_FIELDS` both say which fields are centred; `fountain/read.ts` `TITLE_FIELDS` is a map from Fountain keys typed `keyof TitlePage`, not an array of `TitleField` like fdx's: rename it;
     - `textsInWorker` and `makePdf` share one worker-with-fallback pattern and one error conversion;
     - `DraftChanged`'s doc says `SaveSide.write` rejects with it; since T035, `reconcileCopy` does too.
-  - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts`, `tsc`, `biome src/ui src/core`.
+  - Done when: a test shows that a change to each title-page field marks the draft dirty, and there is one worker helper. `vitest src/ui/saving.test.ts src/ui/pdf-export.test.ts src/ui/drafts.test.ts src/core`, `tsc`, `biome src/ui src/core`.
 
 - [ ] T055 — The composition root
   - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`, `settings-file.ts`, `dev-fixtures.ts`
