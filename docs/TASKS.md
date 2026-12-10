@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T091
-- Last done: T089 (`959c051738`)
+- Next: T046
+- Last done: T091 (`4d41024ab5`)
 - Last review: `715df30536`
 - Notes for the next session: none.
 
@@ -41,15 +41,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Confirm suspected bugs
 
 None open.
-
-## M7 — Rust backend structure
-
-Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T091 — Git's boundary in tests
-  - Files: `git/runner.rs`, `backup/tests.rs`, `test_support.rs`, `git/fixtures.rs`
-  - Seeded (T086 review): no production code outside `git/` calls `Git::run` since T086, but it stays `pub(crate)` for about 14 `backup/tests.rs` uses and two in `test_support.rs`, so nothing stops a new caller. `test_support::committed` spells `ls-tree -r --name-only HEAD`, which `Git::tracked_paths` holds.
-  - Done when: `Git::run` is `pub(super)`, and each moved use runs the same Git command with the same configuration (`elsewhere` uses the trial's global config, not Tir's checks). `cargo-test git:: backup::`, `clippy`.
 
 ## M8 — TypeScript core
 
