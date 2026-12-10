@@ -45,6 +45,28 @@ describe("forced page breaks", () => {
   it("do not leave a blank first page", () => {
     expect(paginate([el("action", "One.", { pageBreakBefore: true })])).toHaveLength(1);
   });
+
+  it("end a speech, so the dialogue after one starts the next page", () => {
+    const script = [
+      el("character", "MAYA"),
+      el("dialogue", "Left."),
+      el("dialogue", "Right.", { pageBreakBefore: true }),
+    ];
+    expect(rows(paginate(script))).toEqual([["0 MAYA", "1 Left."], ["0 Right."]]);
+  });
+
+  it("keep a dual cue from pairing, setting its speech alone on the next page", () => {
+    const script = [
+      el("character", "MAYA"),
+      el("dialogue", "Left."),
+      el("character", "TEO", { dual: true, pageBreakBefore: true }),
+      el("dialogue", "Right."),
+    ];
+    expect(rows(paginate(script))).toEqual([
+      ["0 MAYA", "1 Left."],
+      ["0 TEO", "1 Right."],
+    ]);
+  });
 });
 
 describe("scene headings and shots stay with what follows", () => {
@@ -572,6 +594,16 @@ describe("dual dialogue", () => {
       [1, 1.5, "Left.", "left"],
       [1, 4.625, "Right.", "right"],
     ]);
+  });
+
+  it("stacks a speech that follows another without the dual mark", () => {
+    const script = [
+      el("character", "MAYA"),
+      el("dialogue", "Left."),
+      el("character", "TEO"),
+      el("dialogue", "Right."),
+    ];
+    expect(rows(paginate(script))).toEqual([["0 MAYA", "1 Left.", "3 TEO", "4 Right."]]);
   });
 
   it("fits a returning cue and its dialogue in the same rows as the other column", () => {

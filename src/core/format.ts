@@ -1,4 +1,4 @@
-import type { ElementType } from "./model.ts";
+import type { Element, ElementType } from "./model.ts";
 
 export const PAGE = {
   widthIn: 8.5,
@@ -118,6 +118,31 @@ type SpeechType = "character" | "parenthetical" | "dialogue";
 
 export function isSpeech(type: ElementType): type is SpeechType {
   return type === "character" || type === "parenthetical" || type === "dialogue";
+}
+
+export interface SpeechRange {
+  readonly cue: number;
+  readonly end: number;
+}
+
+export function speechAt(elements: readonly Element[], cue: number): SpeechRange {
+  let end = cue + 1;
+  while (end < elements.length) {
+    const { type, pageBreakBefore } = elements[end] as Element;
+    if (pageBreakBefore || (type !== "parenthetical" && type !== "dialogue")) break;
+    end++;
+  }
+  return { cue, end };
+}
+
+export function speechPairedWith(
+  elements: readonly Element[],
+  left: SpeechRange,
+): SpeechRange | undefined {
+  const next = elements[left.end];
+  return next?.type === "character" && next.dual && !next.pageBreakBefore
+    ? speechAt(elements, left.end)
+    : undefined;
 }
 
 export type Column = "left" | "right";

@@ -68,6 +68,18 @@ describe("Final Draft export", () => {
       },
     ],
     [
+      "two speeches one after the other",
+      {
+        titlePage: newTitlePage(),
+        elements: [
+          { type: "character", text: "JO" },
+          { type: "dialogue", text: "Ready." },
+          { type: "character", text: "REN" },
+          { type: "dialogue", text: "Now?" },
+        ],
+      },
+    ],
+    [
       "a dual cue that starts a new page",
       {
         titlePage: newTitlePage(),

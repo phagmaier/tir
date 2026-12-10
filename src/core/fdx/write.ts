@@ -5,6 +5,8 @@ import {
   NEXT_ON_TAB,
   PAGE,
   PAGINATION,
+  speechAt,
+  speechPairedWith,
   TITLE_PAGE,
 } from "../format.ts";
 import { type Element, type Script, STYLES, type TitleField, type TitlePage } from "../model.ts";
@@ -135,21 +137,6 @@ function paragraph(element: Element, { pageBreak, tirDual }: ParagraphMarks): st
   return `<Paragraph Type="${TYPE_NAMES[element.type]}"${alignment}${pageBreak ? NEW_PAGE : ""}${dual}>${elementRuns(element)}</Paragraph>`;
 }
 
-function speechEnd(elements: readonly Element[], cue: number): number {
-  let end = cue + 1;
-  while (end < elements.length) {
-    const next = elements[end];
-    if (next?.pageBreakBefore || (next?.type !== "parenthetical" && next?.type !== "dialogue"))
-      break;
-    end++;
-  }
-  return end;
-}
-
-function pairsWithSpeechBefore(cue: Element | undefined): boolean {
-  return cue?.type === "character" && !!cue.dual && !cue.pageBreakBefore;
-}
-
 function dualPair(left: readonly Element[], right: readonly Element[]): string[] {
   const lines = [
     `    <Paragraph${(left[0] as Element).pageBreakBefore ? NEW_PAGE : ""}><DualDialogue>`,
@@ -173,14 +160,16 @@ function writeContent(elements: readonly Element[]): string {
       i++;
       continue;
     }
-    const rightCue = speechEnd(elements, i);
-    if (pairsWithSpeechBefore(elements[rightCue])) {
-      const end = speechEnd(elements, rightCue);
-      lines.push(...dualPair(elements.slice(i, rightCue), elements.slice(rightCue, end)));
-      i = end;
+    const left = speechAt(elements, i);
+    const right = speechPairedWith(elements, left);
+    if (right) {
+      lines.push(
+        ...dualPair(elements.slice(left.cue, left.end), elements.slice(right.cue, right.end)),
+      );
+      i = right.end;
       continue;
     }
-    for (; i < rightCue; i++) {
+    for (; i < left.end; i++) {
       const speech = elements[i] as Element;
       lines.push(`    ${paragraph(speech, ownMarks(speech))}`);
     }

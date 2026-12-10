@@ -1,4 +1,4 @@
-import { type Column, PAGINATION } from "./format.ts";
+import { type Column, PAGINATION, type SpeechRange, speechAt, speechPairedWith } from "./format.ts";
 import type { Layout, LayoutCache } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
 
@@ -33,15 +33,9 @@ function wholePiece(elements: readonly Element[], index: number): Piece {
 
 export function toBlocks(elements: readonly Element[]): Block[] {
   const blocks: Block[] = [];
-  const speechAt = (cue: number): Speech => {
+  const speechOf = ({ cue, end }: SpeechRange): Speech => {
     const items: Piece[] = [];
-    let i = cue + 1;
-    for (; i < elements.length; i++) {
-      const element = elements[i] as Element;
-      if (element.pageBreakBefore) break;
-      if (element.type !== "parenthetical" && element.type !== "dialogue") break;
-      items.push(wholePiece(elements, i));
-    }
+    for (let i = cue + 1; i < end; i++) items.push(wholePiece(elements, i));
     return { cue, items };
   };
   let i = 0;
@@ -51,16 +45,14 @@ export function toBlocks(elements: readonly Element[]): Block[] {
       i++;
       continue;
     }
-    const left = speechAt(i);
-    i = left.cue + left.items.length + 1;
-    const next = elements[i];
-    if (next?.type === "character" && next.dual && !next.pageBreakBefore) {
-      const right = speechAt(i);
-      i = right.cue + right.items.length + 1;
-      blocks.push({ kind: "dual", left, right });
-    } else {
-      blocks.push({ kind: "speech", speech: left });
-    }
+    const left = speechAt(elements, i);
+    const right = speechPairedWith(elements, left);
+    blocks.push(
+      right
+        ? { kind: "dual", left: speechOf(left), right: speechOf(right) }
+        : { kind: "speech", speech: speechOf(left) },
+    );
+    i = (right ?? left).end;
   }
   return blocks;
 }

@@ -1,4 +1,4 @@
-import { displayedText } from "../format.ts";
+import { displayedText, speechAt } from "../format.ts";
 import {
   type Element,
   type ElementType,
@@ -26,7 +26,6 @@ import {
   typeNote,
 } from "./syntax.ts";
 
-const SPEECH: readonly ElementType[] = ["parenthetical", "dialogue"];
 const OPENING_TITLE_FIELD =
   /^\s*(?:TITLE|CREDIT|AUTHORS?|SOURCE|NOTES|DRAFT ?DATE|DATE|CONTACT|COPYRIGHT|REVISIONS?):\s*\S/;
 const TRANSITION_CUE = /^(?:FADE (?:TO BLACK|OUT)|CUT TO BLACK)\.$/;
@@ -79,7 +78,7 @@ function write(script: Script, output: Output): WrittenFountain {
     const element = elements[i] as Element;
     if (element.pageBreakBefore) blocks.push(PAGE_BREAK);
     const place: Place = { first: blocks.length === 0, output };
-    const end = element.type === "character" ? speechEnd(elements, i) : i + 1;
+    const end = element.type === "character" ? speechAt(elements, i).end : i + 1;
     const written =
       element.type === "character"
         ? writeSpeech(elements.slice(i, end), place)
@@ -94,16 +93,6 @@ function write(script: Script, output: Output): WrittenFountain {
     fountain: blocks.length > 0 ? `${blocks.join("\n\n")}\n` : "",
     kept: { titlePage: readFountain(titlePage).script.titlePage, elements: kept },
   };
-}
-
-function speechEnd(elements: readonly Element[], cue: number): number {
-  let end = cue + 1;
-  while (end < elements.length) {
-    const next = elements[end] as Element;
-    if (!SPEECH.includes(next.type) || next.pageBreakBefore) break;
-    end++;
-  }
-  return end;
 }
 
 interface KeyedValue {
