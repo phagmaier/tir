@@ -88,7 +88,8 @@ The webview never supplies arbitrary paths. Rust validates library names and kee
 
 ### Combining divergence
 
-- `describe_divergence` feeds `src/core/combine.ts`; Rust validates its plan, journals to `.git/tir-combine.json`, writes conflict copies before replacing originals, and validates staged manifest coverage before committing.
+- `describe_divergence` feeds `src/core/combine.ts`, which plans the library file by file and leaves project files to `combine-project.ts`, field by field; Rust validates its plan, journals to `.git/tir-combine.json`, writes conflict copies before replacing originals, and validates staged manifest coverage before committing.
+- The divergence carries each changed path's blobs, the project file of every folder with a change and the dictionary when both sides changed it, and the entries of those drafts folders and of the library on either side or on disk, which copies and moved projects are named apart from.
 - New paths are checked against the ignore rules the plan leaves, nested ignore files and `.git/info/exclude` included, without writing to the work tree: a planned `.gitignore` is checked in a probe folder under `.git`.
 - The staged tree must differ from ours in exactly the planned paths and bytes, and its commit is journaled before it is published; a journal whose commit is published is cleared when next read, so removing it after publishing may fail harmlessly.
 - Keep obstructed journals; never record a half-applied combination as local work. The saver waits for reconciliation, including case-only moves.

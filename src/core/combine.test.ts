@@ -1,21 +1,15 @@
 import { describe, expect, it } from "vitest";
-import {
-  type Clash,
-  combine,
-  combineProject,
-  copyName,
-  type Divergence,
-  type PathSides,
-  type Texts,
-  unionWords,
-} from "./combine.ts";
-import type { ProjectInfo } from "./model.ts";
+import { type Clash, combine, type Divergence } from "./combine.ts";
+import { combineProject } from "./combine-project.ts";
+import type { DraftInfo, ProjectInfo } from "./model.ts";
 import { readProject, writeProject } from "./project-file.ts";
 
 const DAY = new Date(2026, 10, 29, 12);
 const HOST = "nix-laptop";
 
-/** A project named `name` with `drafts`, each a name and file, the first active unless `active`. */
+type PathSides = Divergence["changes"][number];
+type Texts = Divergence["texts"][string];
+
 function project(name: string, drafts: [string, string][], active?: string): ProjectInfo {
   return {
     name,
@@ -30,7 +24,6 @@ const sides = (path: string, base: string | null, ours: string | null, theirs: s
 
 const SALT = project("Salt Line", [["First Draft", "First Draft.tir"]]);
 
-/** A divergence over "Salt Line" whose project file is `base`, `ours`, `theirs`. */
 function divergence(
   changes: PathSides[],
   projects: { base: ProjectInfo | null; ours: ProjectInfo | null; theirs: ProjectInfo | null } = {
@@ -62,7 +55,6 @@ function planOf(d: Divergence) {
   return combined.plan;
 }
 
-/** The plan's writes as `path ← source`, sorted, for reading at a glance. */
 function writes(d: Divergence): string[] {
   return planOf(d)
     .writes.map(({ path, source }) => {
@@ -73,7 +65,6 @@ function writes(d: Divergence): string[] {
     .sort();
 }
 
-/** The project file the plan writes for "Salt Line". */
 function combinedProject(d: Divergence): ProjectInfo | null {
   const write = planOf(d).writes.find(({ path }) => path === "Salt Line/project.json");
   if (!write) return null;
@@ -86,22 +77,21 @@ function combinedProject(d: Divergence): ProjectInfo | null {
 const FIRST = "Salt Line/drafts/First Draft.tir";
 const FIRST_COPY = "Salt Line/drafts/First Draft.fountain";
 
-describe("this machine's copy of a draft both changed", () => {
-  it("is named for this machine and the day", () => {
-    expect(copyName("First Draft", "nix-laptop", DAY)).toBe(
-      "First Draft (from nix-laptop, Nov 29)",
-    );
-  });
-});
-
 describe("the dictionary of both machines", () => {
-  it("keeps this machine's words as they are, then adds GitHub's it lacks, in GitHub's order", () => {
-    expect(unionWords("Tomás\nKestrel\n", "Kestrel\nAoife\nTomás\nBrann\n")).toBe(
-      "Tomás\nKestrel\nAoife\nBrann\n",
-    );
-    expect(unionWords("Tomás", "  Aoife  \n\n")).toBe("Tomás\nAoife\n");
-    expect(unionWords("", "Aoife\n")).toBe("Aoife\n");
-    expect(unionWords("", "")).toBe("");
+  const combinedWords = (ours: string, theirs: string) =>
+    planOf(
+      divergence([sides("dictionary.txt", "a", "o", "t")], undefined, {
+        "dictionary.txt": { base: "", ours, theirs },
+      }),
+    ).writes.find(({ path }) => path === "dictionary.txt")?.source;
+
+  it("keeps this machine's words as they are, then adds GitHub's it lacks in GitHub's order, a line each as Tir writes them", () => {
+    expect(combinedWords("Tomás\nKestrel\n", "Kestrel\nAoife\nTomás\nBrann\n")).toEqual({
+      text: "Tomás\nKestrel\nAoife\nBrann\n",
+    });
+    expect(combinedWords("Tomás", "  Aoife  \n\n")).toEqual({ text: "Tomás\nAoife\n" });
+    expect(combinedWords("", "Aoife\n")).toEqual({ text: "Aoife\n" });
+    expect(combinedWords("", "")).toEqual({ text: "" });
   });
 });
 
@@ -124,8 +114,7 @@ describe("combining a project file", () => {
       ["Polish", "Polish.tir"],
       ["Theirs", "Theirs.tir"],
     ]);
-    // GitHub removed Rewrite, which this machine did not edit; this machine removed Polish.
-    expect(combineProject(three, ours, theirs, none).project?.drafts).toEqual([
+    expect(combineProject({ base: three, ours, theirs }, none, []).project?.drafts).toEqual([
       { name: "First Draft", file: "First Draft.tir" },
       { name: "Mine", file: "Mine.tir" },
       { name: "Theirs", file: "Theirs.tir" },
@@ -142,16 +131,16 @@ describe("combining a project file", () => {
       ["Polish", "Polish.tir"],
     ]);
     const edits = { ours: new Set(["Rewrite.tir"]), theirs: new Set(["Polish.tir"]) };
-    expect(combineProject(three, ours, theirs, edits).project?.drafts.map((d) => d.file)).toEqual([
-      "First Draft.tir",
-      "Rewrite.tir",
-      "Polish.tir",
-    ]);
+    expect(
+      combineProject({ base: three, ours, theirs }, edits, []).project?.drafts.map((d) => d.file),
+    ).toEqual(["First Draft.tir", "Rewrite.tir", "Polish.tir"]);
   });
 
   it("adds each clash's copy after the draft it copies", () => {
     const copies = [{ of: "First Draft.tir", file: "Copy.tir", name: "First Draft (copy)" }];
-    expect(combineProject(three, three, three, none, copies).project?.drafts).toEqual([
+    expect(
+      combineProject({ base: three, ours: three, theirs: three }, none, copies).project?.drafts,
+    ).toEqual([
       { name: "First Draft", file: "First Draft.tir" },
       { name: "First Draft (copy)", file: "Copy.tir" },
       { name: "Rewrite", file: "Rewrite.tir" },
@@ -165,7 +154,7 @@ describe("combining a project file", () => {
       [SALT, renamed],
       [renamed, SALT],
     ] as const) {
-      const combined = combineProject(SALT, ours, theirs, none);
+      const combined = combineProject({ base: SALT, ours, theirs }, none, []);
       expect(combined.project).toMatchObject({
         name: "Salt Line Redux",
         drafts: [{ name: "Draft One", file: "First Draft.tir" }],
@@ -177,7 +166,7 @@ describe("combining a project file", () => {
   it("takes this machine's name when both renamed differently, and says which was lost", () => {
     const ours = project("Low Tide", [["Ours", "First Draft.tir"]]);
     const theirs = project("High Tide", [["Theirs", "First Draft.tir"]]);
-    const combined = combineProject(SALT, ours, theirs, none);
+    const combined = combineProject({ base: SALT, ours, theirs }, none, []);
     expect(combined.project).toMatchObject({
       name: "Low Tide",
       drafts: [{ name: "Ours", file: "First Draft.tir" }],
@@ -188,26 +177,33 @@ describe("combining a project file", () => {
     ]);
   });
 
+  const active = (ours: string, theirs: string, copies: { of: string; file: string }[] = []) =>
+    combineProject(
+      {
+        base: three,
+        ours: { ...three, activeDraft: ours },
+        theirs: { ...three, activeDraft: theirs },
+      },
+      none,
+      copies.map((copy) => ({ ...copy, name: "copy" })),
+    ).project?.activeDraft;
+
   it("takes the active draft from the side that changed it, or this machine's when both did", () => {
-    const active = (ours: string, theirs: string, copies: { of: string; file: string }[] = []) =>
-      combineProject(
-        three,
-        { ...three, activeDraft: ours },
-        { ...three, activeDraft: theirs },
-        none,
-        copies.map((copy) => ({ ...copy, name: "copy" })),
-      ).project?.activeDraft;
     expect(active("First Draft.tir", "Polish.tir")).toBe("Polish.tir");
     expect(active("Rewrite.tir", "First Draft.tir")).toBe("Rewrite.tir");
     expect(active("Rewrite.tir", "Polish.tir")).toBe("Rewrite.tir");
-    // This machine's active draft clashed: its copy stays on screen here.
+  });
+
+  it("keeps this machine's active draft on screen as its copy when it clashed", () => {
     expect(active("Rewrite.tir", "Polish.tir", [{ of: "Rewrite.tir", file: "Copy.tir" }])).toBe(
       "Copy.tir",
     );
     expect(
       active("First Draft.tir", "First Draft.tir", [{ of: "First Draft.tir", file: "C.tir" }]),
     ).toBe("C.tir");
-    // GitHub's choice clashed, which GitHub's version keeps.
+  });
+
+  it("keeps GitHub's active draft when GitHub's choice clashed, as GitHub's version keeps its file", () => {
     expect(active("First Draft.tir", "Polish.tir", [{ of: "Polish.tir", file: "Copy.tir" }])).toBe(
       "Polish.tir",
     );
@@ -216,23 +212,126 @@ describe("combining a project file", () => {
   it("falls back to an active draft that is still there", () => {
     const ours = project("Salt Line", [["Rewrite", "Rewrite.tir"]]);
     const theirs = { ...three, activeDraft: "Polish.tir" };
-    // This machine removed every draft but Rewrite and made it active; GitHub only switched.
-    const combined = combineProject(three, { ...ours, activeDraft: "Rewrite.tir" }, theirs, none);
+    const combined = combineProject(
+      { base: three, ours: { ...ours, activeDraft: "Rewrite.tir" }, theirs },
+      none,
+      [],
+    );
     expect(combined.project?.activeDraft).toBe("Rewrite.tir");
     const gone = combineProject(
-      three,
-      project("Salt Line", [["Polish", "Polish.tir"]]),
-      { ...three, activeDraft: "Rewrite.tir" },
+      {
+        base: three,
+        ours: project("Salt Line", [["Polish", "Polish.tir"]]),
+        theirs: { ...three, activeDraft: "Rewrite.tir" },
+      },
       none,
+      [],
     );
     expect(gone.project?.drafts.map((d) => d.file)).toEqual(["Polish.tir"]);
     expect(gone.project?.activeDraft).toBe("Polish.tir");
+    const switched = combineProject(
+      {
+        base: three,
+        ours: { ...three, activeDraft: "Rewrite.tir" },
+        theirs: project(
+          "Salt Line",
+          [
+            ["First Draft", "First Draft.tir"],
+            ["Polish", "Polish.tir"],
+          ],
+          "Polish.tir",
+        ),
+      },
+      none,
+      [],
+    );
+    expect(switched.project?.activeDraft).toBe("Polish.tir");
   });
 
   it("is no project once no draft is left, as when one side deleted it and the other edited nothing", () => {
-    expect(combineProject(SALT, SALT, null, none).project).toBeNull();
-    const kept = combineProject(SALT, SALT, null, { ...none, ours: new Set(["First Draft.tir"]) });
+    expect(combineProject({ base: SALT, ours: SALT, theirs: null }, none, []).project).toBeNull();
+    const kept = combineProject(
+      { base: SALT, ours: SALT, theirs: null },
+      { ...none, ours: new Set(["First Draft.tir"]) },
+      [],
+    );
     expect(kept.project).toEqual(SALT);
+  });
+
+  const identifiedAs = (project: string, draft: string): ProjectInfo => ({
+    ...SALT,
+    id: project,
+    drafts: [{ name: "First Draft", file: "First Draft.tir", id: draft }],
+  });
+
+  it("takes a draft's identity from the side that changed it", () => {
+    const idOf = (ours: string, theirs: string) =>
+      combineProject(
+        {
+          base: identifiedAs("salt", "first"),
+          ours: identifiedAs("salt", ours),
+          theirs: identifiedAs("salt", theirs),
+        },
+        none,
+        [],
+      ).project?.drafts[0]?.id;
+    expect(idOf("first", "new")).toBe("new");
+    expect(idOf("new", "first")).toBe("new");
+  });
+
+  it("keeps this machine's project identity", () => {
+    const combined = combineProject(
+      {
+        base: identifiedAs("salt", "first"),
+        ours: identifiedAs("ours", "first"),
+        theirs: identifiedAs("theirs", "first"),
+      },
+      none,
+      [],
+    );
+    expect(combined.project?.id).toBe("ours");
+  });
+
+  const movable = (file: string, ...others: DraftInfo[]): ProjectInfo => ({
+    name: "Salt Line",
+    id: "salt",
+    drafts: [{ name: "First Draft", file, id: "first" }, ...others],
+    activeDraft: file,
+  });
+  const editedHere = { ...none, ours: new Set(["First Draft.tir"]) };
+
+  it("keeps a draft's identity with GitHub's file when GitHub moved a draft this machine edited", () => {
+    const combined = combineProject(
+      {
+        base: movable("First Draft.tir"),
+        ours: movable("First Draft.tir"),
+        theirs: movable("Moved.tir"),
+      },
+      editedHere,
+      [],
+    );
+    expect(combined.project?.drafts).toEqual([
+      { name: "First Draft", file: "First Draft.tir", id: "combined-file:First Draft.tir" },
+      { name: "First Draft", file: "Moved.tir", id: "first" },
+    ]);
+  });
+
+  it("gives the draft left behind by a move an identity no other draft holds", () => {
+    const other = { name: "Other", file: "Other.tir", id: "combined-file:First Draft.tir" };
+    const combined = combineProject(
+      {
+        base: movable("First Draft.tir", other),
+        ours: movable("First Draft.tir", other),
+        theirs: movable("Moved.tir", other),
+      },
+      editedHere,
+      [],
+    );
+    expect(combined.project?.drafts.map((draft) => draft.id)).toEqual([
+      "combined-file:First Draft.tir:copy",
+      "combined-file:First Draft.tir",
+      "first",
+    ]);
   });
 });
 
@@ -269,7 +368,6 @@ describe("combining the library, file by file", () => {
         file: "First Draft (from nix-laptop, Nov 29).tir",
       },
     ]);
-    // It was active here, so its copy is.
     expect(combinedProject(d)?.activeDraft).toBe("First Draft (from nix-laptop, Nov 29).tir");
     expect(planOf(d).clashes).toEqual([
       {
@@ -306,6 +404,76 @@ describe("combining the library, file by file", () => {
       file: "First Draft (from nix-laptop, Nov 29).tir",
     });
     expect(combined?.drafts[1]?.id).not.toBe(draft.id);
+  });
+
+  it("keeps each identity on one draft when a new copy repeats an earlier copy's identity", () => {
+    const earlier = "combined-draft:Salt Line/drafts/First Draft (from nix-laptop, Nov 29).tir:o";
+    const first = { name: "First Draft", file: "First Draft.tir", id: "first" };
+    const base: ProjectInfo = { ...SALT, id: "salt", drafts: [first] };
+    const ours: ProjectInfo = {
+      ...base,
+      drafts: [first, { name: "Mine", file: "Mine.tir", id: earlier }],
+    };
+    const d = divergence(
+      [
+        sides(FIRST, "a", "o", "t"),
+        sides("Salt Line/drafts/Mine.tir", null, "m", null),
+        sides("Salt Line/project.json", "p", "q", "p"),
+      ],
+      { base, ours, theirs: base },
+      {},
+      ["First Draft.tir", "Mine.tir"],
+    );
+    expect(combinedProject(d)?.drafts.map((draft) => draft.id)).toEqual([
+      "first",
+      earlier,
+      "combined-file:Mine.tir",
+    ]);
+  });
+
+  it("copies this machine's Fountain copy beside its copy of the draft, where it has one", () => {
+    expect(planOf(divergence([sides(FIRST, "a", "o", "t")])).writes).toContainEqual({
+      path: "Salt Line/drafts/First Draft (from nix-laptop, Nov 29).fountain",
+      source: { side: "ours", path: FIRST_COPY, optional: true },
+    });
+  });
+
+  it("gives this machine's drafts their legacy identities when only GitHub's project file has identities", () => {
+    const ours = project("Salt Line", [
+      ["First Draft", "First Draft.tir"],
+      ["Rewrite", "Rewrite.tir"],
+    ]);
+    const theirs: ProjectInfo = {
+      ...SALT,
+      id: "legacy:Salt Line",
+      drafts: [
+        {
+          name: "First Draft",
+          file: "First Draft.tir",
+          id: "legacy:Salt Line/drafts/First Draft.tir",
+        },
+      ],
+    };
+    const d = divergence(
+      [
+        sides("Salt Line/drafts/Rewrite.tir", null, "r", null),
+        sides("Salt Line/project.json", "p", "o", "t"),
+      ],
+      { base: SALT, ours, theirs },
+    );
+    expect(combinedProject(d)).toEqual({
+      id: "legacy:Salt Line",
+      name: "Salt Line",
+      drafts: [
+        {
+          name: "First Draft",
+          file: "First Draft.tir",
+          id: "legacy:Salt Line/drafts/First Draft.tir",
+        },
+        { name: "Rewrite", file: "Rewrite.tir", id: "legacy:Salt Line/drafts/Rewrite.tir" },
+      ],
+      activeDraft: "First Draft.tir",
+    });
   });
 
   it("names the copy apart from what the drafts folder holds, the copy too", () => {
@@ -348,13 +516,11 @@ describe("combining the library, file by file", () => {
     ]);
     const rewrite = "Salt Line/drafts/Rewrite.tir";
     const rewriteCopy = "Salt Line/drafts/Rewrite.fountain";
-    // GitHub deleted Rewrite, which this machine edited.
     const theirsDeleted = divergence(
       [sides(rewrite, "a", "o", null), sides(rewriteCopy, "c", "p", null)],
       { base: two, ours: two, theirs: one },
     );
     expect(writes(theirsDeleted)).toEqual([]);
-    // This machine deleted Rewrite, which GitHub edited.
     const oursDeleted = divergence(
       [sides(rewrite, "a", null, "t"), sides(rewriteCopy, "c", null, "u")],
       { base: two, ours: one, theirs: two },
@@ -419,6 +585,19 @@ describe("combining the library, file by file", () => {
     expect(writes(d)).toEqual([]);
   });
 
+  it("takes GitHub's change to a Fountain copy whose draft neither side changed, unless this machine changed it too", () => {
+    expect(writes(divergence([sides(FIRST_COPY, "c", "c", "u")]))).toEqual([
+      `${FIRST_COPY} ← theirs:${FIRST_COPY}`,
+    ]);
+    expect(writes(divergence([sides(FIRST_COPY, "c", "p", "u")]))).toEqual([]);
+  });
+
+  it("leaves a Fountain copy to its draft, which only this machine changed", () => {
+    expect(
+      writes(divergence([sides(FIRST, "a", "o", "a"), sides(FIRST_COPY, "c", "c", "u")])),
+    ).toEqual([]);
+  });
+
   it("combines a project file both changed", () => {
     const base = project("Salt Line", [
       ["First Draft", "First Draft.tir"],
@@ -434,56 +613,17 @@ describe("combining the library, file by file", () => {
     });
   });
 
-  it("keeps two projects both added under the same folder, GitHub's in it and this machine's apart", () => {
-    const untitled = project("Untitled Screenplay", [["First Draft", "First Draft.tir"]]);
-    const folder = "Untitled Screenplay";
-    const d: Divergence = {
-      changes: [
-        sides(`${folder}/project.json`, null, "p", "p"),
-        sides(`${folder}/drafts/First Draft.tir`, null, "o", "t"),
-        sides(`${folder}/drafts/First Draft.fountain`, null, "c", "u"),
-      ],
-      texts: {
-        [`${folder}/project.json`]: { base: null, ours: text(untitled), theirs: text(untitled) },
-      },
-      files: { [folder]: ["First Draft.fountain", "First Draft.tir"] },
-      names: [folder, "Salt Line"],
-    };
-    const plan = planOf(d);
-    // Named apart from the library's other projects too.
-    expect(
-      planOf({ ...d, names: [...d.names, "Untitled Screenplay 2"] }).clashes[0]?.copyName,
-    ).toBe("Untitled Screenplay 3");
-    expect(writes(d)).toEqual([
-      "Untitled Screenplay 2/drafts/First Draft.fountain ← ours:Untitled Screenplay/drafts/First Draft.fountain",
-      "Untitled Screenplay 2/drafts/First Draft.tir ← ours:Untitled Screenplay/drafts/First Draft.tir",
-      "Untitled Screenplay 2/project.json ← text",
-      "Untitled Screenplay/drafts/First Draft.fountain ← theirs:Untitled Screenplay/drafts/First Draft.fountain",
-      "Untitled Screenplay/drafts/First Draft.tir ← theirs:Untitled Screenplay/drafts/First Draft.tir",
+  it("takes a dictionary or .gitignore changed on one side from that side, and an edit over a deletion", () => {
+    expect(writes(divergence([sides("dictionary.txt", "a", "a", "t")]))).toEqual([
+      "dictionary.txt ← theirs:dictionary.txt",
     ]);
-    const moved = plan.writes.find(({ path }) => path === "Untitled Screenplay 2/project.json");
-    const source = moved?.source;
-    expect(source && "text" in source && readProject(source.text)).toEqual({
-      ok: true,
-      project: { ...untitled, name: "Untitled Screenplay 2" },
-    });
-    expect(plan.clashes).toEqual([
-      {
-        kind: "project",
-        folder,
-        file: null,
-        name: "Untitled Screenplay",
-        copyFolder: "Untitled Screenplay 2",
-        copyFile: null,
-        copyName: "Untitled Screenplay 2",
-      },
+    expect(writes(divergence([sides(".gitignore", "a", "a", null)]))).toEqual([
+      ".gitignore ← deleted",
     ]);
-    // The same project made on both, byte for byte, is one project.
-    const same: Divergence = {
-      ...d,
-      changes: d.changes.map((change) => ({ ...change, theirs: change.ours })),
-    };
-    expect(planOf(same)).toEqual({ writes: [], clashes: [], renames: [] });
+    expect(writes(divergence([sides(".gitignore", "a", null, "t")]))).toEqual([
+      ".gitignore ← theirs:.gitignore",
+    ]);
+    expect(writes(divergence([sides("dictionary.txt", "a", "o", null)]))).toEqual([]);
   });
 
   it("takes every word of a dictionary both changed", () => {
@@ -492,10 +632,6 @@ describe("combining the library, file by file", () => {
     });
     const write = planOf(d).writes.find(({ path }) => path === "dictionary.txt");
     expect(write?.source).toEqual({ text: "Tomás\nAoife\nBrann\n" });
-    // One side's change is that side's.
-    expect(writes(divergence([sides("dictionary.txt", "a", "a", "t")]))).toEqual([
-      "dictionary.txt ← theirs:dictionary.txt",
-    ]);
   });
 
   it("refuses what it cannot combine: a .gitignore both changed, or a project file it cannot read", () => {
@@ -508,8 +644,12 @@ describe("combining the library, file by file", () => {
       ...divergence([sides(FIRST, "a", "a", "t")]),
       texts: { "Salt Line/project.json": { base: text(SALT), ours: "{", theirs: text(SALT) } },
     };
-    const combined = combine(damaged, HOST, DAY);
-    expect(combined.ok).toBe(false);
+    expect(combine(damaged, HOST, DAY)).toEqual({
+      ok: false,
+      reason: expect.stringMatching(
+        /^Tir couldn’t combine “Salt Line”: The project file is damaged: it is not complete JSON/,
+      ),
+    });
   });
 
   it("writes this machine's copy before GitHub's version replaces the draft", () => {
@@ -538,5 +678,94 @@ describe("combining the library, file by file", () => {
     ]);
     expect(planOf(d).renames).toEqual([]);
     expect(planOf(d).clashes[0]?.name).toBe("Rewrite!");
+  });
+});
+
+describe("two projects both added under the same folder", () => {
+  const untitled = project("Untitled Screenplay", [["First Draft", "First Draft.tir"]]);
+  const folder = "Untitled Screenplay";
+  const d: Divergence = {
+    changes: [
+      sides(`${folder}/project.json`, null, "p", "p"),
+      sides(`${folder}/drafts/First Draft.tir`, null, "o", "t"),
+      sides(`${folder}/drafts/First Draft.fountain`, null, "c", "u"),
+    ],
+    texts: {
+      [`${folder}/project.json`]: { base: null, ours: text(untitled), theirs: text(untitled) },
+    },
+    files: { [folder]: ["First Draft.fountain", "First Draft.tir"] },
+    names: [folder, "Salt Line"],
+  };
+
+  it("keeps GitHub's in the folder and this machine's apart", () => {
+    const plan = planOf(d);
+    expect(writes(d)).toEqual([
+      "Untitled Screenplay 2/drafts/First Draft.fountain ← ours:Untitled Screenplay/drafts/First Draft.fountain",
+      "Untitled Screenplay 2/drafts/First Draft.tir ← ours:Untitled Screenplay/drafts/First Draft.tir",
+      "Untitled Screenplay 2/project.json ← text",
+      "Untitled Screenplay/drafts/First Draft.fountain ← theirs:Untitled Screenplay/drafts/First Draft.fountain",
+      "Untitled Screenplay/drafts/First Draft.tir ← theirs:Untitled Screenplay/drafts/First Draft.tir",
+    ]);
+    const moved = plan.writes.find(({ path }) => path === "Untitled Screenplay 2/project.json");
+    const source = moved?.source;
+    expect(source && "text" in source && readProject(source.text)).toEqual({
+      ok: true,
+      project: { ...untitled, name: "Untitled Screenplay 2" },
+    });
+    expect(plan.clashes).toEqual([
+      {
+        kind: "project",
+        folder,
+        file: null,
+        name: "Untitled Screenplay",
+        copyFolder: "Untitled Screenplay 2",
+        copyFile: null,
+        copyName: "Untitled Screenplay 2",
+      },
+    ]);
+  });
+
+  it("names this machine's apart from the library's other projects", () => {
+    expect(
+      planOf({ ...d, names: [...d.names, "Untitled Screenplay 2"] }).clashes[0]?.copyName,
+    ).toBe("Untitled Screenplay 3");
+  });
+
+  it("names each project kept apart from the others kept apart", () => {
+    const folders = ["Act One", "Act Two"];
+    const twice: Divergence = {
+      changes: folders.flatMap((each) => [
+        sides(`${each}/drafts/First Draft.tir`, null, "o", "t"),
+        sides(`${each}/project.json`, null, "p", "p"),
+      ]),
+      texts: Object.fromEntries(
+        folders.map((each) => [
+          `${each}/project.json`,
+          { base: null, ours: text(untitled), theirs: text(untitled) },
+        ]),
+      ),
+      files: Object.fromEntries(folders.map((each) => [each, ["First Draft.tir"]])),
+      names: folders,
+    };
+    expect(planOf(twice).clashes.map((clash) => clash.copyFolder)).toEqual([
+      "Untitled Screenplay 2",
+      "Untitled Screenplay 3",
+    ]);
+  });
+
+  it("moves only the files this machine has to its project's new folder", () => {
+    const rewrite = `${folder}/drafts/Rewrite.tir`;
+    const theirsOnly = { ...d, changes: [...d.changes, sides(rewrite, null, null, "r")] };
+    expect(writes(theirsOnly).filter((write) => write.includes("Rewrite"))).toEqual([
+      `${rewrite} ← theirs:${rewrite}`,
+    ]);
+  });
+
+  it("is one project when both made it the same, byte for byte", () => {
+    const same: Divergence = {
+      ...d,
+      changes: d.changes.map((change) => ({ ...change, theirs: change.ours })),
+    };
+    expect(planOf(same)).toEqual({ writes: [], clashes: [], renames: [] });
   });
 });

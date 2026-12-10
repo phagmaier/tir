@@ -10,9 +10,9 @@ import {
   combine,
   type Divergence,
   type DraftMove,
-  type LostRename,
   type Source,
 } from "../core/combine.ts";
+import type { LostRename } from "../core/combine-project.ts";
 import type { BroughtIn, Change } from "./backup.ts";
 import type { Fate } from "./sync.ts";
 
