@@ -5,7 +5,7 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 ## Status
 
 - Next: T080
-- Last done: T076 (`bbf9993902`)
+- Last done: T088 (`dfbc727a61`)
 - Last review: `715df30536`
 - Notes for the next session: T080–T087 are the M7 review's follow-ups, kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. Do T080 first: T081 and T082 build their tests on its shared builders.
 
@@ -37,7 +37,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/mod.rs` `check_out_backup`'s `if let Ok(tracked)` and `backup_open/` `Staged::record`'s `let _ = self.write_record(..)`: a failure only skips the checkout's record, so the abandoned download is kept rather than swept (brief, "Retained downloads"). T086 keeps the first, named as intended.
 - `backup/mod.rs` `Backup::coverage` answers `Coverage::Unknown` for any failed read: it labels a draft's backup state and claims nothing it could not read.
 - `backup/worker.rs` `ask_github` sends a failed `usable` read to `problem` and `record_at`, not to `check_failed`, and `mended` asks again.
-- `library/apply.rs` `retire`'s `NotPutBack` gives the bare I/O error without naming where the changed file is: the aside is the journaled `retiring_path(path, n)`, and the next bring-in resumes from it, checks it again and puts a changed file back. Naming it would be a copy change.
 
 ## M5 — Confirm suspected bugs
 
