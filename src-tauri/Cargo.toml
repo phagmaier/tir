@@ -32,3 +32,6 @@ soup3 = "0.5"
 libc = "0.2"
 # Emits the native accessibility announcement; already in the build through Tauri.
 gtk = "0.18"
+
+[lints.rust]
+unreachable_pub = "warn"

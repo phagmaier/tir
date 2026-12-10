@@ -19,10 +19,13 @@ Tests live beside TypeScript code and in the Rust modules.
 ## Conventions
 
 - Interface code builds elements with `src/ui/dom.ts` `el` and `button`, which are not the core test builder, and draws icons from its one `icon` registry. Failure copy uses `src/ui/messages.ts` `errorMessage`, `sentence` and `couldNotSave`.
-- The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`. A new command needs a table entry whose argument names are the Rust parameters in camelCase. Tauri commands compile as `pub(crate)`.
+- The page reaches Rust only through `src/ui/ipc.ts`: `call` over its `Commands` table, `onEvent` and `exportPdf`. A new command needs a table entry whose argument names are the Rust parameters in camelCase.
+- Rust items are private, `pub(super)` or `pub(crate)`; only `lib.rs` `run` is `pub`, and the `unreachable_pub` lint in `Cargo.toml` refuses any other.
 - Commands and library functions fail with `src-tauri/src/error.rs` `Error`, which reaches the page as `{ kind, message }`; `ipc.ts` rejects with it as a `CommandError`. `kind` is `changed` when a file, or the library folder itself, changed on disk since Tir read it, and `other` for every other failure: `Refused` and `Taken` are for Rust's own matching. The page branches on `kind`, never on message text. Sync's checks stop with `sync::Halt`: a refusal, which pauses backup, or a failure.
 - Below the commands, `files.rs` and the settings file's reads and writes fail with `io::Error`, `git/` with `git::Error`, and the instance claim with `instance::Refused`, which `dialogs/message.rs` shows before exiting. `backup/` and `backup_open/` keep `String` reasons, because those are status text the page shows. `launch` and `open_window` return `Box<dyn Error>`, which Tauri's setup hook takes.
 - A library removal that must keep a changed entry goes through `library::set_aside_and_check`.
+- Library commands and backup share one `library::Handle`: `checked_root` gives the root only while it is still the folder Tir claimed, and `one_at_a_time` takes the lock that runs their library work one at a time. Rust tells files and folders apart by `files::Identity`, their device and inode, except in `backup_open/record.rs`, whose `(device, inode)` pairs are part of the pinned `checkout.v1` bytes.
+- Mutexes are taken through `lib.rs` `lock`, which carries on with a lock another thread poisoned by panicking.
 
 ## Library on disk
 

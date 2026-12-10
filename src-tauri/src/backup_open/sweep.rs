@@ -1,6 +1,7 @@
 use super::record::{ChangeTime, Stamp, Tree, checkout_tree, evidence};
 use super::{CHECKOUT, RECORD, STAGING, open_entry, pinned, same_folder};
-use crate::{files, instance, library};
+use crate::files::{self, Identity};
+use crate::instance;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, File, Metadata};
 use std::io::{self, Read};
@@ -29,10 +30,7 @@ fn staging_name(name: &OsStr) -> bool {
         .is_some_and(files::is_claim_tag)
 }
 
-pub(super) fn private_folder(
-    beside: &Path,
-    prefix: &str,
-) -> io::Result<(PathBuf, library::Folder)> {
+pub(super) fn private_folder(beside: &Path, prefix: &str) -> io::Result<(PathBuf, Identity)> {
     let (path, ()) = files::claim_first_free(
         |tag| beside.with_file_name(format!("{prefix}{tag}")),
         |path| DirBuilder::new().mode(0o700).create(path),
@@ -43,12 +41,12 @@ pub(super) fn private_folder(
             "This filesystem cannot keep the backup private. Choose a different folder.",
         ));
     }
-    Ok((path, library::Folder::of(&metadata)))
+    Ok((path, Identity::of(&metadata)))
 }
 
 pub(super) struct Stage {
     pub(super) path: PathBuf,
-    pub(super) folder: library::Folder,
+    pub(super) folder: Identity,
     pub(super) lock: instance::Lock,
 }
 
@@ -136,7 +134,7 @@ impl Cleanup {
     pub(super) fn new(beside: &Path) -> io::Result<Self> {
         let (path, created) = private_folder(beside, DISPOSAL)?;
         let folder = open_entry(&path)?;
-        if library::Folder::of(&folder.metadata()?) != created {
+        if Identity::of(&folder.metadata()?) != created {
             return Err(io::Error::other("the private removal directory changed"));
         }
         Ok(Self {
@@ -207,8 +205,7 @@ impl Cleanup {
                         return false;
                     }
                 }
-                same_folder(claimed, library::Folder::of(metadata))
-                    && fs::remove_dir(claimed).is_ok()
+                same_folder(claimed, Identity::of(metadata)) && fs::remove_dir(claimed).is_ok()
             } else {
                 fs::remove_file(claimed).is_ok()
             }
@@ -221,7 +218,7 @@ impl Drop for Cleanup {
         if self
             .folder
             .metadata()
-            .is_ok_and(|metadata| same_folder(&self.path, library::Folder::of(&metadata)))
+            .is_ok_and(|metadata| same_folder(&self.path, Identity::of(&metadata)))
         {
             let _ = fs::remove_dir(&self.path);
         }

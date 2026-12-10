@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fmt, io};
 
-pub const REMOTE: &str = "origin";
+pub(crate) const REMOTE: &str = "origin";
 
-pub const BRANCH: &str = "main";
+pub(crate) const BRANCH: &str = "main";
 
 pub(crate) const INHERITED_OVERRIDES: &[&str] = &[
     "GIT_DIR",
@@ -47,14 +47,14 @@ pub(crate) const INHERITED_OVERRIDES: &[&str] = &[
 ];
 
 #[derive(Clone, Debug)]
-pub struct Git {
+pub(crate) struct Git {
     program: PathBuf,
     sandbox: Option<PathBuf>,
     folder_lock: Option<Arc<File>>,
 }
 
 #[derive(Debug, PartialEq)]
-pub enum Error {
+pub(crate) enum Error {
     Missing,
     Io(String),
     Refused(String),
@@ -80,7 +80,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 #[derive(Debug, PartialEq)]
-pub enum Repository {
+pub(crate) enum Repository {
     None,
     Branch(String),
     Detached,
@@ -89,7 +89,7 @@ pub enum Repository {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Operation {
+pub(crate) enum Operation {
     Merge,
     SquashMerge,
     Rebase,
@@ -98,7 +98,7 @@ pub enum Operation {
 }
 
 impl Git {
-    pub fn system() -> Self {
+    pub(crate) fn system() -> Self {
         Git {
             program: "git".into(),
             sandbox: None,
@@ -106,7 +106,7 @@ impl Git {
         }
     }
 
-    pub fn sandboxed(config: PathBuf) -> Self {
+    pub(crate) fn sandboxed(config: PathBuf) -> Self {
         Git {
             program: "git".into(),
             sandbox: Some(config),
@@ -121,7 +121,7 @@ impl Git {
         }
     }
 
-    pub fn repository(&self, root: &Path) -> Result<Repository, Error> {
+    pub(crate) fn repository(&self, root: &Path) -> Result<Repository, Error> {
         if !git_dir(root)? {
             return Ok(Repository::None);
         }
@@ -154,12 +154,12 @@ impl Git {
         Ok(Repository::Branch(branch))
     }
 
-    pub fn init(&self, root: &Path) -> Result<(), Error> {
+    pub(crate) fn init(&self, root: &Path) -> Result<(), Error> {
         self.ignore(root)?;
         self.init_repository(root)
     }
 
-    pub(super) fn init_repository(&self, root: &Path) -> Result<(), Error> {
+    pub(crate) fn init_repository(&self, root: &Path) -> Result<(), Error> {
         self.run(
             root,
             &["init", "-q", "--template=", "--initial-branch", BRANCH],

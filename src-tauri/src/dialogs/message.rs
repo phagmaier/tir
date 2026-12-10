@@ -104,7 +104,7 @@ fn refusal(refused: &Refused, paths: &Paths) -> Refusal {
     }
 }
 
-pub fn refuse_start(app: &AppHandle, refused: Refused, paths: &Paths) {
+pub(crate) fn refuse_start(app: &AppHandle, refused: Refused, paths: &Paths) {
     let Refusal {
         title,
         body,

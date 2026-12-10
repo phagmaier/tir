@@ -1,4 +1,5 @@
 use super::*;
+use crate::files::Identity;
 use crate::git::ignore::IGNORE;
 use crate::git::transfer::NETWORK;
 use crate::git::transfer::Pushed;
@@ -386,7 +387,7 @@ fn stopped_in_first_check(
     dir: &TempDir,
     git: Git,
     root: PathBuf,
-    held: Option<library::Folder>,
+    held: Option<Identity>,
 ) -> Stopped {
     let (worker_stopped, stopped) = mpsc::channel();
     let (release, worker_release) = mpsc::channel::<()>();
@@ -395,8 +396,7 @@ fn stopped_in_first_check(
     let published = heard.clone();
     let backup = Backup::start(
         Setup {
-            root: Ok(root),
-            held,
+            library: library::Handle::new(Some(root), held),
             ..setup(dir, git)
         },
         anonymous(dir),
@@ -876,7 +876,7 @@ fn start(dir: &TempDir, git: Git, timing: Timing) -> (PathBuf, Backup, Heard) {
         timing,
         ..setup(dir, git)
     };
-    let root = setup.root.clone().unwrap();
+    let root = setup.library.root().unwrap().to_path_buf();
     if !root.exists() {
         library_in(&dir.0);
     }
@@ -1232,7 +1232,7 @@ fn reports_a_library_it_cannot_find() {
     let dir = TempDir::new();
     let backup = Backup::start(
         Setup {
-            root: Err("Tir could not find the home folder, where the library is.".into()),
+            library: library::Handle::new(None, None),
             ..setup(&dir, sandboxed(&dir))
         },
         anonymous(&dir),
@@ -1250,16 +1250,10 @@ fn reports_a_library_it_cannot_find() {
 fn waits_for_the_library_command_under_way() {
     let dir = TempDir::new();
     let (git, root) = recorded(&dir);
-    let busy: Arc<Mutex<()>> = Arc::default();
-    let backup = Backup::start(
-        Setup {
-            busy: busy.clone(),
-            ..setup(&dir, git.clone())
-        },
-        anonymous(&dir),
-        |_| {},
-    );
-    let command = lock(&busy);
+    let setup = setup(&dir, git.clone());
+    let library = setup.library.clone();
+    let backup = Backup::start(setup, anonymous(&dir), |_| {});
+    let command = library.one_at_a_time();
     edit(&root, "{\"saving\":1}\n");
     let closing = thread::spawn(move || backup.finish(|| {}));
     thread::sleep(Duration::from_millis(300));
@@ -1273,10 +1267,10 @@ fn waits_for_the_library_command_under_way() {
 fn records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library() {
     let dir = TempDir::new();
     let (git, root, bare) = connected(&dir);
-    let held = library::Folder::of(&fs::metadata(&root).unwrap());
+    let held = Identity::of(&fs::metadata(&root).unwrap());
     let backup = Backup::start(
         Setup {
-            held: Some(held),
+            library: library::Handle::new(Some(root.clone()), Some(held)),
             ..setup(&dir, git.clone())
         },
         anonymous(&dir),
@@ -2838,7 +2832,7 @@ fn finishes_a_combination_that_stopped_part_way_with_no_second_copy() {
     let (ours, theirs, _) = described(&backup);
     let plan = clash_plan(&ours, &theirs);
     let stopped = {
-        let _library = lock(&backup.busy);
+        let _library = backup.library.one_at_a_time();
         stopping_after_write(2, || sync::combine::combine(&git, &root, BRANCH, &plan))
     };
     assert!(
@@ -3178,7 +3172,7 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
 #[test]
 fn leaves_an_interrupted_combination_private_when_it_cannot_be_replayed() {
     let stop = |backup: &Backup, git: &Git, root: &Path, plan: &sync::combine::Plan| {
-        let _library = lock(&backup.busy);
+        let _library = backup.library.one_at_a_time();
         stopping_after_write(2, || sync::combine::combine(git, root, BRANCH, plan))
     };
     let dir = TempDir::new();
@@ -3457,7 +3451,7 @@ fn forward_journal(from: &str, to: &str) -> String {
 }
 
 fn leave_forward_journal(backup: &Backup, root: &Path, journal: &str) {
-    let _library = lock(&backup.busy);
+    let _library = backup.library.one_at_a_time();
     fs::write(root.join(".git/tir-forward.json"), journal).unwrap();
 }
 
@@ -3471,7 +3465,7 @@ fn brings_in_the_original_changes_after_one_file_was_written() {
     let target = git.heard(&root, BRANCH).unwrap().unwrap();
     let changes = git.diff_changes(&root, &before, &target).unwrap();
     let stopped = {
-        let _library = lock(&backup.busy);
+        let _library = backup.library.one_at_a_time();
         let journaled = root.clone();
         after_each_write(
             move || {
@@ -3520,7 +3514,7 @@ fn reconciles_a_published_branch_with_its_old_index() {
     let changes = git.diff_changes(&root, &before, &target).unwrap();
     let index_lock = root.join(".git/index.lock");
     let stopped = {
-        let _library = lock(&backup.busy);
+        let _library = backup.library.one_at_a_time();
         fs::write(&index_lock, "").unwrap();
         sync::forward::fast_forward(&git, &root, BRANCH, Keep::Nothing)
     };
@@ -3588,7 +3582,7 @@ fn keeps_an_unreadable_incoming_journal_and_does_not_commit_the_partial_tree() {
     let old = head(&git, &root);
     let journal = root.join(".git/tir-forward.json");
     {
-        let _library = lock(&backup.busy);
+        let _library = backup.library.one_at_a_time();
         fs::write(&journal, "{unreadable").unwrap();
         fs::write(root.join("dictionary.txt"), "Partial\n").unwrap();
     }

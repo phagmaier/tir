@@ -1,14 +1,14 @@
+use crate::files::Identity;
 use crate::library;
 use std::fs::{self, File, TryLockError};
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-pub struct Instance {
+pub(crate) struct Instance {
     settings: PathBuf,
     locks: Mutex<Vec<Lock>>,
-    library: Option<library::Folder>,
+    library: Option<Identity>,
 }
 
 pub(crate) struct Lock(File);
@@ -31,10 +31,8 @@ impl Lock {
         Ok(Self(folder))
     }
 
-    pub(crate) fn identity(&self) -> io::Result<library::Folder> {
-        self.0
-            .metadata()
-            .map(|metadata| library::Folder::of(&metadata))
+    pub(crate) fn identity(&self) -> io::Result<Identity> {
+        self.0.metadata().map(|metadata| Identity::of(&metadata))
     }
 
     pub(crate) fn share(&self) -> io::Result<File> {
@@ -43,31 +41,28 @@ impl Lock {
 }
 
 impl Instance {
-    pub fn settings(&self) -> &Path {
+    pub(crate) fn settings(&self) -> &Path {
         &self.settings
     }
 
-    pub fn library(&self) -> Option<library::Folder> {
+    pub(crate) fn library(&self) -> Option<Identity> {
         self.library
     }
 
-    pub fn release(&self) {
-        self.locks
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clear();
+    pub(crate) fn release(&self) {
+        crate::lock(&self.locks).clear();
     }
 }
 
 #[derive(Debug)]
-pub enum Refused {
+pub(crate) enum Refused {
     SettingsOpen,
     LibraryOpen(PathBuf),
     Settings(io::Error),
     Library(PathBuf, io::Error),
 }
 
-pub fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refused> {
+pub(crate) fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refused> {
     let settings_folder = fs::create_dir_all(settings)
         .and_then(|()| File::open(settings))
         .map_err(Refused::Settings)?;
@@ -81,8 +76,9 @@ pub fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refuse
         let folder = library::make_library(root)
             .and_then(|()| File::open(root))
             .map_err(refused)?;
-        held = Some(library::Folder::of(&folder.metadata().map_err(refused)?));
-        if !same_folder(&folder, &locks[0].0).map_err(refused)? {
+        let identity = Identity::of(&folder.metadata().map_err(refused)?);
+        held = Some(identity);
+        if identity != locks[0].identity().map_err(refused)? {
             if !lock(&folder).map_err(refused)? {
                 return Err(Refused::LibraryOpen(root.to_path_buf()));
             }
@@ -102,11 +98,6 @@ fn lock(dir: &File) -> io::Result<bool> {
         Err(TryLockError::WouldBlock) => Ok(false),
         Err(TryLockError::Error(error)) => Err(error),
     }
-}
-
-fn same_folder(a: &File, b: &File) -> io::Result<bool> {
-    let (a, b) = (a.metadata()?, b.metadata()?);
-    Ok(a.dev() == b.dev() && a.ino() == b.ino())
 }
 
 #[cfg(test)]

@@ -12,18 +12,16 @@ use tauri_plugin_dialog::DialogExt;
 const MAX_SCRIPT_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Default)]
-pub struct ImportFolder(Mutex<Option<PathBuf>>);
+pub(crate) struct ImportFolder(Mutex<Option<PathBuf>>);
 
 impl ImportFolder {
     fn last(&self) -> MutexGuard<'_, Option<PathBuf>> {
-        self.0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::lock(&self.0)
     }
 }
 
 #[derive(Serialize)]
-pub struct Opened {
+pub(crate) struct Opened {
     name: String,
     text: String,
 }

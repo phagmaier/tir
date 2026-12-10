@@ -9,7 +9,7 @@ const FILE: &str = "settings.json";
 const FORMAT: &str = "tir-settings";
 const VERSION: u32 = 1;
 
-pub fn read(dir: &Path) -> io::Result<Option<String>> {
+pub(crate) fn read(dir: &Path) -> io::Result<Option<String>> {
     match fs::read(dir.join(FILE)) {
         Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -17,7 +17,7 @@ pub fn read(dir: &Path) -> io::Result<Option<String>> {
     }
 }
 
-pub fn write(dir: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write(dir: &Path, text: &str) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     files::replace(&dir.join(FILE), text.as_bytes())
 }
@@ -57,7 +57,7 @@ pub(crate) fn keeps_library(text: &str, configured: Option<&str>) -> Result<(), 
     }
 }
 
-pub fn configured_library(dir: &Path) -> Option<String> {
+pub(crate) fn configured_library(dir: &Path) -> Option<String> {
     read(dir).ok().flatten().as_deref().and_then(library)
 }
 

@@ -13,32 +13,32 @@ use std::fs;
 use std::path::Path;
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
-pub struct Sides {
-    pub path: String,
-    pub base: Option<String>,
-    pub ours: Option<String>,
-    pub theirs: Option<String>,
+pub(crate) struct Sides {
+    pub(crate) path: String,
+    pub(crate) base: Option<String>,
+    pub(crate) ours: Option<String>,
+    pub(crate) theirs: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Default)]
-pub struct Texts {
-    pub base: Option<String>,
-    pub ours: Option<String>,
-    pub theirs: Option<String>,
+pub(crate) struct Texts {
+    pub(crate) base: Option<String>,
+    pub(crate) ours: Option<String>,
+    pub(crate) theirs: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
-pub struct Divergence {
-    pub changes: Vec<Sides>,
-    pub texts: BTreeMap<String, Texts>,
-    pub files: BTreeMap<String, Vec<String>>,
-    pub names: Vec<String>,
-    pub moves: Vec<Move>,
+pub(crate) struct Divergence {
+    pub(crate) changes: Vec<Sides>,
+    pub(crate) texts: BTreeMap<String, Texts>,
+    pub(crate) files: BTreeMap<String, Vec<String>>,
+    pub(crate) names: Vec<String>,
+    pub(crate) moves: Vec<Move>,
 }
 
 #[derive(Serialize, Debug)]
 #[serde(tag = "result", rename_all = "camelCase")]
-pub enum Described {
+pub(crate) enum Described {
     UpToDate,
     Behind,
     Diverged {
@@ -80,7 +80,7 @@ fn host() -> String {
         .unwrap_or_else(|| "this computer".into())
 }
 
-pub fn describe(git: &Git, root: &Path, branch: &str) -> Described {
+pub(crate) fn describe(git: &Git, root: &Path, branch: &str) -> Described {
     describe_here(git, root, branch).unwrap_or_else(Described::from)
 }
 

@@ -2,9 +2,9 @@ use super::ignore::EXCLUDE_HIDDEN;
 use super::runner::{LOCAL, none_on_exit_one, output};
 use super::tree::Change;
 use super::{Error, Git, io_failure, library_path, not_a_library_file, paths};
+use crate::files::Identity;
 use crate::library::dictionary::DICTIONARY;
 use std::collections::{HashMap, HashSet};
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::Command;
 use std::{fs, io};
@@ -22,14 +22,8 @@ pub(crate) struct ForwardPosition {
     index_at_target: bool,
 }
 
-#[derive(PartialEq, Eq, Hash)]
-struct FileIdentity {
-    device: u64,
-    inode: u64,
-}
-
 impl Git {
-    pub fn changed(&self, root: &Path) -> Result<bool, Error> {
+    pub(crate) fn changed(&self, root: &Path) -> Result<bool, Error> {
         let mut args = vec!["status", "--porcelain", "-z", "--"];
         args.extend(EXCLUDE_HIDDEN);
         self.run(root, &args).map(|status| !status.is_empty())
@@ -82,7 +76,7 @@ impl Git {
         Ok(())
     }
 
-    pub fn commit(&self, root: &Path) -> Result<Option<String>, Error> {
+    pub(crate) fn commit(&self, root: &Path) -> Result<Option<String>, Error> {
         self.stage(root)?;
         let staged = self.run(
             root,
@@ -250,7 +244,7 @@ impl Git {
             .map(|files| files.is_empty())
     }
 
-    pub fn move_branch(
+    pub(crate) fn move_branch(
         &self,
         root: &Path,
         branch: &str,
@@ -318,12 +312,9 @@ fn index_missing(root: &Path) -> bool {
     )
 }
 
-fn library_file_identity(root: &Path, path: &str) -> Result<Option<FileIdentity>, Error> {
+fn library_file_identity(root: &Path, path: &str) -> Result<Option<Identity>, Error> {
     match fs::symlink_metadata(root.join(path)) {
-        Ok(metadata) if metadata.is_file() => Ok(Some(FileIdentity {
-            device: metadata.dev(),
-            inode: metadata.ino(),
-        })),
+        Ok(metadata) if metadata.is_file() => Ok(Some(Identity::of(&metadata))),
         Ok(_) => Err(not_a_library_file(path)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(io_failure(error)),

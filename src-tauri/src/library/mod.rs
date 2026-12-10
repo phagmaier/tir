@@ -9,15 +9,14 @@ pub(crate) mod names;
 mod project;
 
 use crate::error::Error;
-use crate::files;
+use crate::files::{self, Identity};
 use crate::git::tree::DraftDates;
 use std::collections::HashMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hasher};
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 const PROJECT: &str = "project.json";
 const DRAFTS: &str = "drafts";
@@ -27,10 +26,8 @@ const COPY: &str = ".fountain";
 pub(crate) const PROJECT_FORMAT_NAME: &str = "tir-project";
 
 pub(crate) struct Library {
-    root: Result<PathBuf, String>,
-    held: OnceLock<Folder>,
+    handle: Handle,
     configured: Option<String>,
-    busy: Arc<Mutex<()>>,
     known: Mutex<HashMap<(String, String), u64>>,
     draft_dates: Mutex<DraftDates>,
 }
@@ -38,26 +35,19 @@ pub(crate) struct Library {
 impl Library {
     pub(crate) fn new(root: Option<PathBuf>, configured: Option<String>) -> Self {
         Library {
-            root: root
-                .ok_or_else(|| "Tir could not find the home folder, where the library is.".into()),
-            held: OnceLock::new(),
+            handle: Handle::new(root, None),
             configured,
-            busy: Arc::default(),
             known: Mutex::default(),
             draft_dates: Mutex::default(),
         }
     }
 
-    pub(crate) fn root(&self) -> Result<&Path, &str> {
-        self.root.as_deref().map_err(String::as_str)
+    pub(crate) fn hold(&mut self, folder: Identity) {
+        self.handle.held = Some(folder);
     }
 
-    pub(crate) fn hold(&self, folder: Folder) {
-        let _ = self.held.set(folder);
-    }
-
-    pub(crate) fn busy(&self) -> Arc<Mutex<()>> {
-        self.busy.clone()
+    pub(crate) fn handle(&self) -> &Handle {
+        &self.handle
     }
 
     pub(crate) fn configured(&self) -> Option<&str> {
@@ -65,13 +55,11 @@ impl Library {
     }
 
     pub(crate) fn finish_commands(&self) {
-        drop(self.busy.lock());
+        drop(self.handle.one_at_a_time());
     }
 
     fn known(&self) -> MutexGuard<'_, HashMap<(String, String), u64>> {
-        self.known
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::lock(&self.known)
     }
 
     fn holds(&self, folder: &str, draft: &str) -> Option<u64> {
@@ -121,23 +109,44 @@ fn fingerprint(text: &[u8]) -> u64 {
     hasher.finish()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Folder {
-    device: u64,
-    inode: u64,
+#[derive(Clone)]
+pub(crate) struct Handle {
+    root: Result<PathBuf, String>,
+    held: Option<Identity>,
+    busy: Arc<Mutex<()>>,
 }
 
-impl Folder {
-    pub(crate) fn of(metadata: &fs::Metadata) -> Self {
-        Folder {
-            device: metadata.dev(),
-            inode: metadata.ino(),
+impl Handle {
+    pub(crate) fn new(root: Option<PathBuf>, held: Option<Identity>) -> Self {
+        Handle {
+            root: root
+                .ok_or_else(|| "Tir could not find the home folder, where the library is.".into()),
+            held,
+            busy: Arc::default(),
         }
+    }
+
+    pub(crate) fn root(&self) -> Result<&Path, Error> {
+        self.root
+            .as_deref()
+            .map_err(|problem| Error::Other(problem.clone()))
+    }
+
+    pub(crate) fn checked_root(&self) -> Result<&Path, Error> {
+        let root = self.root()?;
+        if let Some(held) = self.held {
+            still_held(root, held)?;
+        }
+        Ok(root)
+    }
+
+    pub(crate) fn one_at_a_time(&self) -> MutexGuard<'_, ()> {
+        crate::lock(&self.busy)
     }
 }
 
-pub(crate) fn still_held(root: &Path, held: Folder) -> Result<(), Error> {
-    if fs::metadata(root).is_ok_and(|now| Folder::of(&now) == held) {
+fn still_held(root: &Path, held: Identity) -> Result<(), Error> {
+    if fs::metadata(root).is_ok_and(|now| Identity::of(&now) == held) {
         return Ok(());
     }
     Err(Error::Changed(format!(
@@ -211,7 +220,7 @@ mod tests {
     #[test]
     fn refuses_a_library_folder_put_in_place_of_the_one_tir_holds() {
         let trial = Trial::new();
-        let held = Folder::of(&fs::metadata(&trial.root).unwrap());
+        let held = Identity::of(&fs::metadata(&trial.root).unwrap());
         still_held(&trial.root, held).unwrap();
         let aside = trial.dir.0.join("Screenplays.old");
         fs::rename(&trial.root, &aside).unwrap();
@@ -228,7 +237,7 @@ mod tests {
     #[test]
     fn the_library_reached_through_a_link_is_the_folder_tir_holds() {
         let trial = Trial::new();
-        let held = Folder::of(&fs::metadata(&trial.root).unwrap());
+        let held = Identity::of(&fs::metadata(&trial.root).unwrap());
         let aside = trial.dir.0.join("Screenplays.old");
         fs::rename(&trial.root, &aside).unwrap();
         symlink(&aside, &trial.root).unwrap();

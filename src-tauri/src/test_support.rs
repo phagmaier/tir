@@ -2,6 +2,7 @@ use crate::backup::{Setup, TIMING};
 use crate::files::{Disk, Volume};
 use crate::git::{BRANCH, Error, Git, INHERITED_OVERRIDES, REMOTE};
 use crate::github::Anonymous;
+use crate::library::Handle;
 use crate::paths::Paths;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -12,7 +13,6 @@ use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -308,9 +308,7 @@ pub(crate) fn wrapped(dir: &TempDir, script: &str) -> Git {
 pub(crate) fn setup(dir: &TempDir, git: Git) -> Setup {
     Setup {
         git,
-        root: Ok(dir.0.join(LIBRARY)),
-        held: None,
-        busy: Arc::default(),
+        library: Handle::new(Some(dir.0.join(LIBRARY)), None),
         timing: TIMING,
     }
 }

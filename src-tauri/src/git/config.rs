@@ -120,11 +120,11 @@ impl Git {
         none_on_exit_one(self.text(root, &["config", "--get", key]))
     }
 
-    pub fn remote(&self, root: &Path) -> Result<Option<String>, Error> {
+    pub(crate) fn remote(&self, root: &Path) -> Result<Option<String>, Error> {
         self.config(root, &format!("remote.{REMOTE}.url"))
     }
 
-    pub fn verify_destination(&self, root: &Path, url: &str) -> Result<(), Error> {
+    pub(crate) fn verify_destination(&self, root: &Path, url: &str) -> Result<(), Error> {
         let expected = self.read_destination(root, url)?;
         if self.destination(root, &["remote", "get-url", "--all", REMOTE])? != expected
             || self.destination(root, &["remote", "get-url", "--push", "--all", REMOTE])?
@@ -143,7 +143,7 @@ impl Git {
         Ok(reached)
     }
 
-    pub fn connect(&self, root: &Path, url: &str) -> Result<(), Error> {
+    pub(crate) fn connect(&self, root: &Path, url: &str) -> Result<(), Error> {
         self.read_destination(root, url)?;
         if self.config(root, "remote.origin.pushurl")?.is_some() {
             return Err(wrong_destination());

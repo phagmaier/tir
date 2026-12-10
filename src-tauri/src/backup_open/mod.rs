@@ -3,7 +3,8 @@ mod sweep;
 #[cfg(test)]
 mod tests;
 
-use crate::{files, git, instance, library, settings};
+use crate::files::{self, Identity};
+use crate::{git, instance, settings};
 use record::{Footprint, checkout_tree, evidence};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Seek, Write};
@@ -17,10 +18,10 @@ const CHECKOUT: &str = "library";
 const RECORD: &str = "checkout.v1";
 const STAGE_CHANGED: &str = "The temporary backup folder changed. Nothing was opened.";
 
-pub(super) struct Destination {
-    pub path: PathBuf,
+pub(crate) struct Destination {
+    pub(crate) path: PathBuf,
     place: Place,
-    folder: library::Folder,
+    folder: Identity,
     beside_library: Option<PathBuf>,
 }
 
@@ -42,7 +43,7 @@ impl Place {
 }
 
 impl Destination {
-    pub fn choose(
+    pub(crate) fn choose(
         current: &Path,
         settings: &Path,
         pick: impl FnOnce() -> Result<Option<PathBuf>, String>,
@@ -53,7 +54,7 @@ impl Destination {
         let destination = if !settings.starts_with(&current)
             && unused(&current, &Place::UnusedLibrary).map_err(folder_error)?
         {
-            let folder = library::Folder::of(&fs::metadata(&current).map_err(folder_error)?);
+            let folder = Identity::of(&fs::metadata(&current).map_err(folder_error)?);
             Self {
                 path: current,
                 place: Place::UnusedLibrary,
@@ -103,12 +104,7 @@ impl Destination {
         Ok(())
     }
 
-    fn take_in(
-        &self,
-        download: library::Folder,
-        swapped_out: &Path,
-        config: &Path,
-    ) -> Result<(), String> {
+    fn take_in(&self, download: Identity, swapped_out: &Path, config: &Path) -> Result<(), String> {
         if !same_folder(&self.path, download) {
             return Err(STAGE_CHANGED.into());
         }
@@ -139,12 +135,12 @@ fn is_tirs_ignore_file(bytes: &[u8]) -> bool {
     bytes == git::ignore::IGNORE.as_bytes()
 }
 
-fn same_folder(path: &Path, folder: library::Folder) -> bool {
+fn same_folder(path: &Path, folder: Identity) -> bool {
     fs::symlink_metadata(path)
-        .is_ok_and(|metadata| metadata.is_dir() && library::Folder::of(&metadata) == folder)
+        .is_ok_and(|metadata| metadata.is_dir() && Identity::of(&metadata) == folder)
 }
 
-pub(super) fn check_project_folders(root: &Path) -> Result<(), String> {
+pub(crate) fn check_project_folders(root: &Path) -> Result<(), String> {
     for entry in fs::read_dir(root).map_err(folder_error)? {
         let entry = entry.map_err(folder_error)?;
         if entry.file_name() != ".git"
@@ -160,25 +156,25 @@ pub(super) fn check_project_folders(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) enum Phase<'a> {
+pub(crate) enum Phase<'a> {
     Prepared,
     Downloaded { branch: &'a str },
     CheckedOut { branch: &'a str, tracked: &'a [u8] },
 }
 
-pub(super) struct Staged {
+pub(crate) struct Staged {
     stage: Stage,
     download: Option<Download>,
 }
 
 struct Download {
     lock: instance::Lock,
-    folder: library::Folder,
+    folder: Identity,
     record: File,
 }
 
 impl Staged {
-    pub fn new(destination: &Destination) -> Result<Self, String> {
+    pub(crate) fn new(destination: &Destination) -> Result<Self, String> {
         let parent = destination
             .path
             .parent()
@@ -195,7 +191,7 @@ impl Staged {
         Self::prepare(directory, folder).map_err(folder_error)
     }
 
-    fn prepare(directory: PathBuf, folder: library::Folder) -> io::Result<Self> {
+    fn prepare(directory: PathBuf, folder: Identity) -> io::Result<Self> {
         let stage = Stage::lock(directory)?;
         if stage.folder != folder {
             return Err(io::Error::other("the temporary backup folder changed"));
@@ -222,7 +218,7 @@ impl Staged {
         Ok(staged)
     }
 
-    pub fn checkpoint(&mut self, after: Phase) {
+    pub(crate) fn checkpoint(&mut self, after: Phase) {
         self.record(&Footprint::after(after));
     }
 
@@ -246,7 +242,7 @@ impl Staged {
         stage.sync_all()
     }
 
-    pub fn git(&self, git: &git::Git) -> Result<git::Git, String> {
+    pub(crate) fn git(&self, git: &git::Git) -> Result<git::Git, String> {
         self.stage
             .lock
             .share()
@@ -254,7 +250,7 @@ impl Staged {
             .map_err(folder_error)
     }
 
-    pub fn library(&self) -> Result<PathBuf, String> {
+    pub(crate) fn library(&self) -> Result<PathBuf, String> {
         let checkout = self.stage.path.join(CHECKOUT);
         let in_place = self.stage.unmoved()
             && self
@@ -268,7 +264,7 @@ impl Staged {
         }
     }
 
-    pub fn install(
+    pub(crate) fn install(
         mut self,
         destination: &Destination,
         config: &Path,

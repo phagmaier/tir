@@ -82,7 +82,7 @@ impl Git {
         command
     }
 
-    pub fn run(&self, root: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
+    pub(crate) fn run(&self, root: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
         let mut command = self.command_in(root)?;
         command.args(args);
         output(command, LOCAL)

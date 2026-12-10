@@ -41,7 +41,7 @@ impl Paths {
             .settings
             .as_deref()
             .map_err(|error| Refused::Settings(io::Error::other(error.clone())))?;
-        instance::claim(settings, library.root().ok())
+        instance::claim(settings, library.handle().root().ok())
     }
 
     pub(crate) fn library(&self) -> Library {

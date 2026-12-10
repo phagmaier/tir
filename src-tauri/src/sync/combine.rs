@@ -18,13 +18,13 @@ fn journal(root: &Path) -> PathBuf {
     root.join(".git").join(JOURNAL)
 }
 
-pub fn combining(root: &Path) -> bool {
+pub(crate) fn combining(root: &Path) -> bool {
     journal_kept(&journal(root))
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 #[serde(untagged)]
-pub enum Source {
+pub(crate) enum Source {
     Side {
         side: Side,
         path: String,
@@ -38,26 +38,26 @@ pub enum Source {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
-pub enum Side {
+pub(crate) enum Side {
     Ours,
     Theirs,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct PlannedWrite {
-    pub path: String,
-    pub source: Option<Source>,
+pub(crate) struct PlannedWrite {
+    pub(crate) path: String,
+    pub(crate) source: Option<Source>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
-pub struct Plan {
-    pub ours: String,
-    pub theirs: String,
-    pub writes: Vec<PlannedWrite>,
+pub(crate) struct Plan {
+    pub(crate) ours: String,
+    pub(crate) theirs: String,
+    pub(crate) writes: Vec<PlannedWrite>,
     #[serde(default)]
-    pub notes: serde_json::Value,
+    pub(crate) notes: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refused: Option<String>,
+    pub(crate) refused: Option<String>,
 }
 
 impl Plan {
@@ -71,7 +71,7 @@ impl Plan {
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "camelCase")]
-pub enum Combination {
+pub(crate) enum Combination {
     Combined { changes: Vec<Change> },
     Stale,
     Refused { reason: String },
@@ -150,7 +150,7 @@ impl StoppedCombination {
     }
 }
 
-pub fn combine(git: &Git, root: &Path, branch: &str, plan: &Plan) -> Combination {
+pub(crate) fn combine(git: &Git, root: &Path, branch: &str, plan: &Plan) -> Combination {
     combine_here(git, root, branch, plan).unwrap_or_else(Combination::from)
 }
 

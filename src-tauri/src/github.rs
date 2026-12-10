@@ -7,24 +7,24 @@ use std::thread;
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Transport {
+pub(crate) enum Transport {
     Ssh,
     Https,
 }
 
 #[derive(Debug, PartialEq)]
-pub struct Address {
-    pub owner: String,
-    pub name: String,
-    pub transport: Transport,
+pub(crate) struct Address {
+    pub(crate) owner: String,
+    pub(crate) name: String,
+    pub(crate) transport: Transport,
 }
 
 impl Address {
-    pub fn https(&self) -> String {
+    pub(crate) fn https(&self) -> String {
         format!("https://github.com/{}/{}.git", self.owner, self.name)
     }
 
-    pub fn url(&self) -> String {
+    pub(crate) fn url(&self) -> String {
         match self.transport {
             Transport::Ssh => format!("git@github.com:{}/{}.git", self.owner, self.name),
             Transport::Https => self.https(),
@@ -35,7 +35,7 @@ impl Address {
 const LONGEST_OWNER: usize = 39;
 const LONGEST_NAME: usize = 100;
 
-pub fn parse(address: &str) -> Option<Address> {
+pub(crate) fn parse(address: &str) -> Option<Address> {
     let address = address.trim();
     let (path, transport) = if let Some(path) = address.strip_prefix("git@github.com:") {
         (path, Transport::Ssh)
@@ -74,13 +74,13 @@ fn github_repository(name: &str) -> bool {
 }
 
 #[derive(Debug, PartialEq)]
-pub enum Seen {
+pub(crate) enum Seen {
     Public,
     Nothing,
     Unknown(String),
 }
 
-pub enum Anonymous {
+pub(crate) enum Anonymous {
     Api,
     Sandboxed(Git),
 }
@@ -88,7 +88,7 @@ pub enum Anonymous {
 const LONGEST_API_STEP_SECONDS: u32 = 20;
 
 impl Anonymous {
-    pub fn sees(&self, root: &Path, address: &Address, limit: Duration) -> Seen {
+    pub(crate) fn sees(&self, root: &Path, address: &Address, limit: Duration) -> Seen {
         if limit.is_zero() {
             return Seen::Unknown(TOO_LONG.into());
         }

@@ -43,10 +43,7 @@ impl Library {
                     edited,
                 })
         });
-        self.draft_dates
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .prefer_committed(git, root, drafts);
+        crate::lock(&self.draft_dates).prefer_committed(git, root, drafts);
     }
 }
 

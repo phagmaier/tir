@@ -2,11 +2,11 @@ use crate::library::{self, names};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const DRAFT_VERSION: u64 = 1;
-pub const PROJECT_VERSION: u64 = 2;
+pub(crate) const DRAFT_VERSION: u64 = 1;
+pub(crate) const PROJECT_VERSION: u64 = 2;
 const PROJECT_WITH_IDS: u64 = 2;
 
-pub const NEWER: &str = "Your other computer saved this library with a newer Tir. Update Tir on \
+pub(crate) const NEWER: &str = "Your other computer saved this library with a newer Tir. Update Tir on \
      this computer to keep syncing.";
 
 pub(super) enum Unreadable {

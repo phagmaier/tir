@@ -5,19 +5,19 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-pub const NETWORK: Duration = Duration::from_secs(120);
+pub(crate) const NETWORK: Duration = Duration::from_secs(120);
 
 const UNATTENDED_SSH: &str = "ssh -o BatchMode=yes -o ConnectTimeout=20";
 
 #[derive(Debug, PartialEq)]
-pub enum Pushed {
+pub(crate) enum Pushed {
     Done,
     Behind,
 }
 
-pub struct DefaultBranch {
-    pub name: String,
-    pub tip: String,
+pub(crate) struct DefaultBranch {
+    pub(crate) name: String,
+    pub(crate) tip: String,
 }
 
 impl Git {
@@ -50,7 +50,7 @@ impl Git {
         Ok(command)
     }
 
-    pub fn branch_tips(
+    pub(crate) fn branch_tips(
         &self,
         root: &Path,
         url: &str,
@@ -79,12 +79,12 @@ impl Git {
             .collect())
     }
 
-    pub fn prepare_backup(&self, root: &Path, url: &str) -> Result<(), Error> {
+    pub(crate) fn prepare_backup(&self, root: &Path, url: &str) -> Result<(), Error> {
         self.init_repository(root)?;
         self.connect(root, url)
     }
 
-    pub fn download_backup(&self, root: &Path) -> Result<DefaultBranch, Error> {
+    pub(crate) fn download_backup(&self, root: &Path) -> Result<DefaultBranch, Error> {
         let deadline = Instant::now() + NETWORK;
         let mut command = self.network(root)?;
         command.args(["ls-remote", "--symref", REMOTE, "HEAD"]);
@@ -114,7 +114,7 @@ impl Git {
         })
     }
 
-    pub fn checkout_backup(&self, root: &Path, branch: &DefaultBranch) -> Result<(), Error> {
+    pub(crate) fn checkout_backup(&self, root: &Path, branch: &DefaultBranch) -> Result<(), Error> {
         self.run(
             root,
             &[
@@ -126,7 +126,7 @@ impl Git {
         self.run(root, &["reset", "--hard", &branch.tip]).map(drop)
     }
 
-    pub fn fetch(&self, root: &Path, branch: &str, limit: Duration) -> Result<(), Error> {
+    pub(crate) fn fetch(&self, root: &Path, branch: &str, limit: Duration) -> Result<(), Error> {
         let mut command = self.network(root)?;
         let refspec = format!("+refs/heads/{branch}:{}", tracking(branch));
         command.args([
@@ -148,7 +148,7 @@ impl Git {
         }
     }
 
-    pub fn push(&self, root: &Path, branch: &str, limit: Duration) -> Result<Pushed, Error> {
+    pub(crate) fn push(&self, root: &Path, branch: &str, limit: Duration) -> Result<Pushed, Error> {
         let source = format!("refs/heads/{branch}");
         let Some(head) = self.commit_id(root, &source)? else {
             return Ok(Pushed::Done);
@@ -212,7 +212,7 @@ fn refused_ref(porcelain: &str) -> Option<&str> {
     porcelain.lines().find(|line| line.starts_with('!'))
 }
 
-pub fn unreachable(error: &Error) -> bool {
+pub(crate) fn unreachable(error: &Error) -> bool {
     const SIGNS: &[&str] = &[
         "could not resolve",
         "temporary failure in name resolution",

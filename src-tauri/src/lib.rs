@@ -20,13 +20,17 @@ use error::Error;
 use instance::Instance;
 use library::Library;
 use paths::Paths;
-use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
 const LONGEST_LAUNCH_WAIT: Duration = Duration::from_secs(10);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[tauri::command(async)]
 fn read_settings(instance: State<'_, Instance>) -> Result<Option<String>, Error> {
@@ -218,7 +222,7 @@ pub fn run() {
 
 fn launch(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let paths = Paths::find(app);
-    let library = paths.library();
+    let mut library = paths.library();
     let instance = match paths.claim(&library) {
         Ok(instance) => instance,
         Err(refused) => {
@@ -233,9 +237,7 @@ fn launch(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let backup = Backup::start(
         backup::Setup {
             git: git.clone(),
-            root: library.root().map(Path::to_path_buf).map_err(str::to_owned),
-            held: instance.library(),
-            busy: library.busy(),
+            library: library.handle().clone(),
             timing: backup::TIMING,
         },
         paths.anonymous(),

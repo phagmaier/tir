@@ -9,29 +9,29 @@ use crate::git::{self, Git, Operation, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::sync::forward::{BroughtIn, Keep};
 use crate::sync::{self, Halt};
-use crate::{instance, library, settings};
+use crate::{instance, library, lock, settings};
 use report::{Publish, Refusal, Report, Tips};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 use worker::{Event, FirstCheck, Shutdown, Worker};
 
 #[derive(Clone, Copy, Debug)]
-pub struct Timing {
-    pub quiet: Duration,
-    pub check_every: Duration,
-    pub first_retry: Duration,
-    pub longest_retry: Duration,
-    pub network_limit: Duration,
-    pub glance_after: Duration,
-    pub closing_limit: Duration,
+pub(crate) struct Timing {
+    pub(crate) quiet: Duration,
+    pub(crate) check_every: Duration,
+    pub(crate) first_retry: Duration,
+    pub(crate) longest_retry: Duration,
+    pub(crate) network_limit: Duration,
+    pub(crate) glance_after: Duration,
+    pub(crate) closing_limit: Duration,
 }
 
-pub const TIMING: Timing = Timing {
+pub(crate) const TIMING: Timing = Timing {
     quiet: Duration::from_secs(3 * 60),
     check_every: Duration::from_secs(5 * 60),
     first_retry: Duration::from_secs(30),
@@ -51,7 +51,7 @@ impl Timing {
 
 #[derive(Serialize, Clone, Copy, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub enum State {
+pub(crate) enum State {
     #[default]
     Off,
     BackedUp,
@@ -65,24 +65,24 @@ pub enum State {
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Status {
-    pub state: State,
-    pub remote: Option<String>,
-    pub waiting: u32,
-    pub pending: bool,
-    pub backed_up: Option<f64>,
-    pub reason: Option<String>,
-    pub problem: Option<String>,
-    pub private: bool,
-    pub incoming: Vec<String>,
-    pub deleted: Vec<String>,
-    pub refused: Option<String>,
-    pub version: u64,
+pub(crate) struct Status {
+    pub(crate) state: State,
+    pub(crate) remote: Option<String>,
+    pub(crate) waiting: u32,
+    pub(crate) pending: bool,
+    pub(crate) backed_up: Option<f64>,
+    pub(crate) reason: Option<String>,
+    pub(crate) problem: Option<String>,
+    pub(crate) private: bool,
+    pub(crate) incoming: Vec<String>,
+    pub(crate) deleted: Vec<String>,
+    pub(crate) refused: Option<String>,
+    pub(crate) version: u64,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "camelCase")]
-pub enum Checked {
+pub(crate) enum Checked {
     Connected,
     NotGitHub,
     Offline { reason: String },
@@ -93,23 +93,19 @@ pub enum Checked {
     Problem { reason: String },
 }
 
-pub struct Setup {
-    pub git: Git,
-    pub root: Result<PathBuf, String>,
-    pub held: Option<library::Folder>,
-    pub busy: Arc<Mutex<()>>,
-    pub timing: Timing,
+pub(crate) struct Setup {
+    pub(crate) git: Git,
+    pub(crate) library: library::Handle,
+    pub(crate) timing: Timing,
 }
 
-pub struct Backup {
+pub(crate) struct Backup {
     events: Sender<Event>,
     report: Arc<Mutex<Report>>,
     publish: Weak<Publish>,
     shutdown: Arc<OnceLock<Shutdown>>,
     git: Git,
-    root: Result<PathBuf, String>,
-    held: Option<library::Folder>,
-    busy: Arc<Mutex<()>>,
+    library: library::Handle,
     anonymous: Arc<Anonymous>,
     connecting: Mutex<()>,
     switching: Mutex<Option<instance::Lock>>,
@@ -117,7 +113,7 @@ pub struct Backup {
 }
 
 impl Backup {
-    pub fn start(
+    pub(crate) fn start(
         setup: Setup,
         anonymous: Anonymous,
         publish: impl Fn(&Status) + Send + Sync + 'static,
@@ -130,9 +126,7 @@ impl Backup {
             publish: Arc::downgrade(&publish),
             shutdown: Arc::default(),
             git: setup.git.clone(),
-            root: setup.root.clone(),
-            held: setup.held,
-            busy: setup.busy.clone(),
+            library: setup.library.clone(),
             anonymous: Arc::new(anonymous),
             connecting: Mutex::default(),
             switching: Mutex::default(),
@@ -146,7 +140,7 @@ impl Backup {
         backup
     }
 
-    pub fn changed(&self) {
+    pub(crate) fn changed(&self) {
         let mut report = lock(&self.report);
         if let Some(publish) = self.publish.upgrade()
             && self.events.send(Event::Changed).is_ok()
@@ -155,22 +149,22 @@ impl Backup {
         }
     }
 
-    pub fn now(&self) -> Option<Status> {
+    pub(crate) fn now(&self) -> Option<Status> {
         let (reply, answer) = mpsc::channel();
         self.events.send(Event::Now(reply)).ok()?;
         answer.recv().ok()
     }
 
-    pub fn glance(&self) {
+    pub(crate) fn glance(&self) {
         let _ = self.events.send(Event::Glance);
     }
 
-    pub fn launched(&self, within: Duration) -> Status {
+    pub(crate) fn launched(&self, within: Duration) -> Status {
         self.first_check.wait(within);
         self.status()
     }
 
-    pub fn bring_in(&self, keep: Keep<'_>) -> BroughtIn {
+    pub(crate) fn bring_in(&self, keep: Keep<'_>) -> BroughtIn {
         self.with_library(|root| {
             let brought = self.bring_in_here(root, keep);
             self.report_brought_in(root, &brought);
@@ -179,14 +173,14 @@ impl Backup {
         .unwrap_or_else(|reason| BroughtIn::Failed { reason })
     }
 
-    pub fn recover_inbound(&self) -> Option<BroughtIn> {
-        let root = self.root.as_ref().ok()?;
-        let _library = lock(&self.busy);
+    pub(crate) fn recover_inbound(&self) -> Option<BroughtIn> {
+        let root = self.library.root().ok()?;
+        let _library = self.library.one_at_a_time();
         if !sync::forward::forwarding(root) {
             return None;
         }
-        let brought = match held_root(&self.root, self.held) {
-            Ok(root) => sync::forward::recover_forward(&self.git, &root)?,
+        let brought = match held_root(&self.library) {
+            Ok(root) => sync::forward::recover_forward(&self.git, root)?,
             Err(reason) => BroughtIn::Failed { reason },
         };
         self.report_brought_in(root, &brought);
@@ -194,9 +188,9 @@ impl Backup {
     }
 
     fn with_library<T>(&self, work: impl FnOnce(&Path) -> T) -> Result<T, String> {
-        let root = held_root(&self.root, self.held)?;
-        let _library = lock(&self.busy);
-        Ok(work(&root))
+        let root = held_root(&self.library)?;
+        let _library = self.library.one_at_a_time();
+        Ok(work(root))
     }
 
     fn report_brought_in(&self, root: &Path, brought: &BroughtIn) {
@@ -257,7 +251,7 @@ impl Backup {
         sync::forward::fast_forward(&self.git, root, &branch, keep)
     }
 
-    pub fn describe(&self) -> sync::describe::Described {
+    pub(crate) fn describe(&self) -> sync::describe::Described {
         let (described, tips) = match self.with_library(|root| self.describe_here(root)) {
             Ok(described) => described,
             Err(reason) => return sync::describe::Described::Failed { reason },
@@ -296,7 +290,7 @@ impl Backup {
         )
     }
 
-    pub fn combine(&self, plan: sync::combine::Plan) -> sync::combine::Combination {
+    pub(crate) fn combine(&self, plan: sync::combine::Plan) -> sync::combine::Combination {
         let combined = match self.with_library(|root| self.combine_here(root, &plan)) {
             Ok(combined) => combined,
             Err(reason) => return sync::combine::Combination::Failed { reason },
@@ -360,23 +354,23 @@ impl Backup {
         Ok(Some(branch))
     }
 
-    pub fn status(&self) -> Status {
+    pub(crate) fn status(&self) -> Status {
         lock(&self.report).status.clone()
     }
 
-    pub fn coverage(&self, folder: &str, draft: Option<&str>) -> Coverage {
+    pub(crate) fn coverage(&self, folder: &str, draft: Option<&str>) -> Coverage {
         if !plain_name(folder) || !draft.is_none_or(plain_name) {
             return Coverage::Unknown;
         }
-        let Ok(root) = held_root(&self.root, self.held) else {
+        let Ok(root) = held_root(&self.library) else {
             return Coverage::Unknown;
         };
-        let branch = match usable(&self.git, &root) {
+        let branch = match usable(&self.git, root) {
             Ok(Repository::Branch(branch)) => branch,
             Ok(Repository::None) => return Coverage::None,
             _ => return Coverage::Unknown,
         };
-        match self.git.remote(&root) {
+        match self.git.remote(root) {
             Ok(Some(url)) if github::parse(&url).is_some() => {}
             Ok(None) => return Coverage::None,
             _ => return Coverage::Unknown,
@@ -384,34 +378,34 @@ impl Backup {
         match draft {
             Some(draft) => {
                 let path = library::names::draft_path(folder, draft);
-                self.git.draft_coverage(&root, &branch, &path)
+                self.git.draft_coverage(root, &branch, &path)
             }
-            None => self.git.project_coverage(&root, &branch, folder),
+            None => self.git.project_coverage(root, &branch, folder),
         }
         .unwrap_or(Coverage::Unknown)
     }
 
-    pub fn connect(&self, pasted: &str) -> Checked {
+    pub(crate) fn connect(&self, pasted: &str) -> Checked {
         let _one_at_a_time = lock(&self.connecting);
         let Some(address) = github::parse(pasted) else {
             return Checked::NotGitHub;
         };
-        let root = match held_root(&self.root, self.held) {
+        let root = match held_root(&self.library) {
             Ok(root) => root,
             Err(reason) => return Checked::Problem { reason },
         };
         let url = address.url();
-        let tips = match self.git.branch_tips(&root, &url, git::transfer::NETWORK) {
+        let tips = match self.git.branch_tips(root, &url, git::transfer::NETWORK) {
             Ok(tips) => tips,
             Err(error) => return unreached(&error),
         };
-        match self.anonymous.sees(&root, &address, git::transfer::NETWORK) {
+        match self.anonymous.sees(root, &address, git::transfer::NETWORK) {
             Seen::Public => return Checked::Public,
             Seen::Unknown(reason) => return Checked::Unknown { reason },
             Seen::Nothing => {}
         }
         if !tips.is_empty()
-            && let Err(refused) = self.library_holds(&root, &tips)
+            && let Err(refused) = self.library_holds(root, &tips)
         {
             return refused;
         }
@@ -431,7 +425,7 @@ impl Backup {
     }
 
     fn library_holds(&self, root: &Path, tips: &[String]) -> Result<(), Checked> {
-        let _library = lock(&self.busy);
+        let _library = self.library.one_at_a_time();
         for tip in tips {
             match self.git.holds(root, tip) {
                 Ok(true) => {}
@@ -447,7 +441,7 @@ impl Backup {
             .map_err(|reason| Checked::Problem { reason })
     }
 
-    pub fn open_existing(
+    pub(crate) fn open_existing(
         &self,
         config: &Path,
         pasted: &str,
@@ -456,8 +450,8 @@ impl Backup {
     ) -> Result<bool, String> {
         let _one_at_a_time = lock(&self.connecting);
         let address = github::parse(pasted).ok_or("Paste the address of a GitHub repository.")?;
-        let current = held_root(&self.root, self.held)?;
-        let Some(destination) = Destination::choose(&current, config, pick)? else {
+        let current = held_root(&self.library)?;
+        let Some(destination) = Destination::choose(current, config, pick)? else {
             return Ok(false);
         };
         let mut stage = Staged::new(&destination)?;
@@ -473,8 +467,8 @@ impl Backup {
         if self.shutdown.get().is_some() {
             return Err(CLOSING.into());
         }
-        let _library = lock(&self.busy);
-        held_root(&self.root, self.held)?;
+        let _library = self.library.one_at_a_time();
+        held_root(&self.library)?;
         *switching = Some(stage.install(&destination, config)?);
         self.shutdown.get_or_init(|| Shutdown::Switching);
         Ok(true)
@@ -522,7 +516,7 @@ impl Backup {
         }
     }
 
-    pub fn write_settings(&self, dir: &Path, text: &str) -> Result<(), String> {
+    pub(crate) fn write_settings(&self, dir: &Path, text: &str) -> Result<(), String> {
         let _switching = lock(&self.switching);
         if self.shutdown.get().is_some() {
             return Err("Tir is opening another library.".into());
@@ -530,7 +524,7 @@ impl Backup {
         settings::write(dir, text).map_err(|error| error.to_string())
     }
 
-    pub fn finish(&self, done: impl FnOnce()) {
+    pub(crate) fn finish(&self, done: impl FnOnce()) {
         if let Some(stopping) = self.stop() {
             let _ = stopping.recv();
         }
@@ -563,12 +557,6 @@ const COULD_NOT_PREPARE: &str = "Tir could not make the library a git repository
 const COULD_NOT_CONNECT: &str = "Tir could not connect the repository.";
 const COULD_NOT_OPEN: &str = "Tir could not open the backup.";
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 fn plain_name(name: &str) -> bool {
     !name.is_empty() && !name.contains('/') && !name.starts_with('.')
 }
@@ -584,15 +572,8 @@ fn unreached(error: &git::Error) -> Checked {
     }
 }
 
-fn held_root(
-    root: &Result<PathBuf, String>,
-    held: Option<library::Folder>,
-) -> Result<PathBuf, String> {
-    let root = root.clone()?;
-    if let Some(held) = held {
-        library::still_held(&root, held).map_err(|error| error.to_string())?;
-    }
-    Ok(root)
+fn held_root(library: &library::Handle) -> Result<&Path, String> {
+    library.checked_root().map_err(|error| error.to_string())
 }
 
 fn usable(git: &Git, root: &Path) -> Result<Repository, String> {

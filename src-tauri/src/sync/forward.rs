@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "camelCase")]
-pub enum BroughtIn {
+pub(crate) enum BroughtIn {
     UpToDate,
     Updated {
         changes: Vec<Change>,
@@ -47,7 +47,7 @@ impl From<Halt> for BroughtIn {
 }
 
 #[derive(Clone, Copy)]
-pub enum Keep<'a> {
+pub(crate) enum Keep<'a> {
     Nothing,
     Draft(&'a str),
     DraftUnlessDeleted(&'a str),
@@ -71,7 +71,7 @@ impl Keep<'_> {
     }
 }
 
-pub fn fast_forward(git: &Git, root: &Path, branch: &str, keep: Keep<'_>) -> BroughtIn {
+pub(crate) fn fast_forward(git: &Git, root: &Path, branch: &str, keep: Keep<'_>) -> BroughtIn {
     forward(git, root, branch, keep).unwrap_or_else(BroughtIn::from)
 }
 

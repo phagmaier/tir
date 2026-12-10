@@ -10,10 +10,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Serialize)]
-pub struct Move {
-    pub from: String,
-    pub to: String,
-    pub changed: bool,
+pub(crate) struct Move {
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) changed: bool,
 }
 
 #[derive(Clone, Copy)]

@@ -5,6 +5,21 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Identity {
+    device: u64,
+    inode: u64,
+}
+
+impl Identity {
+    pub(crate) fn of(metadata: &fs::Metadata) -> Self {
+        Identity {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+        }
+    }
+}
+
 pub(crate) fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     replace_with(path, |file| file.write_all(bytes))
 }
@@ -280,8 +295,7 @@ impl Volume for Disk {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
             result => result?,
         };
-        if !(source.is_file() || source.is_dir())
-            || (source.dev(), source.ino()) != (target.dev(), target.ino())
+        if !(source.is_file() || source.is_dir()) || Identity::of(&source) != Identity::of(&target)
         {
             return Ok(false);
         }
@@ -363,9 +377,7 @@ fn write_temporary<E: From<io::Error>>(
 }
 
 fn is_open_file(path: &Path, file: &File) -> io::Result<bool> {
-    let entry = fs::symlink_metadata(path)?;
-    let open = file.metadata()?;
-    Ok((entry.dev(), entry.ino()) == (open.dev(), open.ino()))
+    Ok(Identity::of(&fs::symlink_metadata(path)?) == Identity::of(&file.metadata()?))
 }
 
 fn remove_own_temporary(path: &Path, file: &File) {

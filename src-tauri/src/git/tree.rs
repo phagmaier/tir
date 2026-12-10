@@ -128,7 +128,7 @@ impl DraftDates {
 
 #[derive(serde::Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub enum Coverage {
+pub(crate) enum Coverage {
     None,
     All,
     Older,
@@ -136,24 +136,24 @@ pub enum Coverage {
 }
 
 #[derive(serde::Serialize, Debug, PartialEq, Clone)]
-pub struct Change {
-    pub path: String,
-    pub before: Option<String>,
-    pub after: Option<String>,
+pub(crate) struct Change {
+    pub(crate) path: String,
+    pub(crate) before: Option<String>,
+    pub(crate) after: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
-pub struct MissingDraft {
-    pub project: String,
-    pub draft: String,
-    pub path: String,
+pub(crate) struct MissingDraft {
+    pub(crate) project: String,
+    pub(crate) draft: String,
+    pub(crate) path: String,
 }
 
 #[derive(Debug, PartialEq)]
-pub struct Standing {
-    pub waiting: u32,
-    pub behind: u32,
-    pub backed_up: Option<f64>,
+pub(crate) struct Standing {
+    pub(crate) waiting: u32,
+    pub(crate) behind: u32,
+    pub(crate) backed_up: Option<f64>,
 }
 
 struct TreeRecord<'a> {
@@ -225,7 +225,7 @@ enum DraftChanges {
 }
 
 impl Git {
-    pub fn holds(&self, root: &Path, id: &str) -> Result<bool, Error> {
+    pub(crate) fn holds(&self, root: &Path, id: &str) -> Result<bool, Error> {
         if !object_id(id)
             || !git_dir(root)?
             || self.head(root)?.is_none()
@@ -248,7 +248,7 @@ impl Git {
         none_on_exit_one(self.text(root, &["rev-parse", "-q", "--verify", name]))
     }
 
-    pub fn project_coverage(
+    pub(crate) fn project_coverage(
         &self,
         root: &Path,
         branch: &str,
@@ -288,7 +288,12 @@ impl Git {
         })
     }
 
-    pub fn draft_coverage(&self, root: &Path, branch: &str, path: &str) -> Result<Coverage, Error> {
+    pub(crate) fn draft_coverage(
+        &self,
+        root: &Path,
+        branch: &str,
+        path: &str,
+    ) -> Result<Coverage, Error> {
         let Some(tip) = self.heard(root, branch)? else {
             return Ok(Coverage::None);
         };
@@ -348,7 +353,7 @@ impl Git {
         output(command, QUICK)
     }
 
-    pub fn incoming(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
+    pub(crate) fn incoming(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
         let tracking = tracking(branch);
         if self.commit_id(root, &tracking)?.is_none() {
             return Ok(Vec::new());
@@ -361,7 +366,7 @@ impl Git {
         }
     }
 
-    pub fn gone(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
+    pub(crate) fn gone(&self, root: &Path, branch: &str) -> Result<Vec<String>, Error> {
         let tracking = tracking(branch);
         if self.commit_id(root, &tracking)?.is_none() || self.head(root)?.is_none() {
             return Ok(Vec::new());
@@ -388,15 +393,20 @@ impl Git {
         }
     }
 
-    pub fn heard(&self, root: &Path, branch: &str) -> Result<Option<String>, Error> {
+    pub(crate) fn heard(&self, root: &Path, branch: &str) -> Result<Option<String>, Error> {
         self.commit_id(root, &tracking(branch))
     }
 
-    pub fn head(&self, root: &Path) -> Result<Option<String>, Error> {
+    pub(crate) fn head(&self, root: &Path) -> Result<Option<String>, Error> {
         self.commit_id(root, "HEAD")
     }
 
-    pub fn merge_base(&self, root: &Path, a: &str, b: &str) -> Result<Option<String>, Error> {
+    pub(crate) fn merge_base(
+        &self,
+        root: &Path,
+        a: &str,
+        b: &str,
+    ) -> Result<Option<String>, Error> {
         none_on_exit_one(self.text(root, &["merge-base", "--", a, b]))
     }
 
@@ -407,7 +417,7 @@ impl Git {
             .map_err(|_| Error::Io(format!("git counted “{count}”")))
     }
 
-    pub fn standing(&self, root: &Path, branch: &str) -> Result<Standing, Error> {
+    pub(crate) fn standing(&self, root: &Path, branch: &str) -> Result<Standing, Error> {
         let tracking = tracking(branch);
         let head = self.head(root)?;
         let heard = self.commit_id(root, &tracking)?;
@@ -448,7 +458,7 @@ impl Git {
             .map(|seconds| seconds * 1000.0))
     }
 
-    pub fn changes_since(
+    pub(crate) fn changes_since(
         &self,
         root: &Path,
         base: Option<&str>,
@@ -460,7 +470,12 @@ impl Git {
         }
     }
 
-    pub fn diff_changes(&self, root: &Path, from: &str, to: &str) -> Result<Vec<Change>, Error> {
+    pub(crate) fn diff_changes(
+        &self,
+        root: &Path,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<Change>, Error> {
         let listed = self.run(
             root,
             &[
@@ -489,7 +504,7 @@ impl Git {
         Ok(changes)
     }
 
-    pub fn tree_changes(&self, root: &Path, to: &str) -> Result<Vec<Change>, Error> {
+    pub(crate) fn tree_changes(&self, root: &Path, to: &str) -> Result<Vec<Change>, Error> {
         let listed = self.run(root, &["ls-tree", "-r", "-z", "--full-tree", to])?;
         paths(&listed)
             .map(|record| {
@@ -504,7 +519,12 @@ impl Git {
             .collect()
     }
 
-    pub fn entry(&self, root: &Path, commit: &str, path: &str) -> Result<Option<String>, Error> {
+    pub(crate) fn entry(
+        &self,
+        root: &Path,
+        commit: &str,
+        path: &str,
+    ) -> Result<Option<String>, Error> {
         let literal = literal_path(path);
         let listed = self.run(root, &["ls-tree", "-z", commit, "--", &literal])?;
         Ok(paths(&listed)
@@ -513,12 +533,17 @@ impl Git {
             .and_then(|record| record.plain_blob()))
     }
 
-    pub fn top_names(&self, root: &Path, commit: &str) -> Result<Vec<String>, Error> {
+    pub(crate) fn top_names(&self, root: &Path, commit: &str) -> Result<Vec<String>, Error> {
         let listed = self.run(root, &["ls-tree", "-z", "--name-only", commit])?;
         Ok(entry_names(&listed))
     }
 
-    pub fn names_in(&self, root: &Path, commit: &str, folder: &str) -> Result<Vec<String>, Error> {
+    pub(crate) fn names_in(
+        &self,
+        root: &Path,
+        commit: &str,
+        folder: &str,
+    ) -> Result<Vec<String>, Error> {
         let folder = literal_folder(folder);
         let listed = self.run(
             root,
@@ -527,19 +552,23 @@ impl Git {
         Ok(entry_names(&listed))
     }
 
-    pub fn is_ancestor(&self, root: &Path, a: &str, b: &str) -> Result<bool, Error> {
+    pub(crate) fn is_ancestor(&self, root: &Path, a: &str, b: &str) -> Result<bool, Error> {
         none_on_exit_one(self.run(root, &["merge-base", "--is-ancestor", a, b]))
             .map(|ancestor| ancestor.is_some())
     }
 
-    pub fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
+    pub(crate) fn blob(&self, root: &Path, id: &str) -> Result<Vec<u8>, Error> {
         if !object_id(id) {
             return Err(Error::Io(format!("“{id}” is not a blob")));
         }
         self.run(root, &["cat-file", "blob", id])
     }
 
-    pub fn missing_drafts(&self, root: &Path, branch: &str) -> Result<Vec<MissingDraft>, Error> {
+    pub(crate) fn missing_drafts(
+        &self,
+        root: &Path,
+        branch: &str,
+    ) -> Result<Vec<MissingDraft>, Error> {
         let Some(tip) = self.heard(root, branch)? else {
             return Ok(Vec::new());
         };

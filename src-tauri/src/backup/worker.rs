@@ -1,14 +1,14 @@
 use super::report::{Publish, Report, Tips};
 use super::{
     Backup, COULD_NOT_CONNECT, COULD_NOT_READ, INBOUND_UNFINISHED, Setup, State, Status, commit,
-    failed, held_root, lock, owned, prepare, sentence, untouched, usable,
+    failed, held_root, owned, prepare, sentence, untouched, usable,
 };
 use crate::git::transfer::Pushed;
 use crate::git::tree::{MissingDraft, Standing};
 use crate::git::{self, Git, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::sync::Halt;
-use crate::{library, sync};
+use crate::{lock, sync};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -40,10 +40,10 @@ impl FirstCheck {
 
     pub(super) fn wait(&self, within: Duration) {
         let finished = lock(&self.finished);
-        let _ = self
-            .changed
-            .wait_timeout_while(finished, within, |finished| !*finished)
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        drop(
+            self.changed
+                .wait_timeout_while(finished, within, |finished| !*finished),
+        );
     }
 }
 
@@ -197,7 +197,7 @@ impl Worker {
     }
 
     fn library(&self) -> Result<PathBuf, String> {
-        held_root(&self.setup.root, self.setup.held)
+        held_root(&self.setup.library).map(Path::to_path_buf)
     }
 
     fn look_at_launch(&mut self) {
@@ -206,7 +206,7 @@ impl Worker {
             Ok(_) => return,
             Err(problem) => return self.update(|status| status.problem = Some(problem)),
         };
-        let _library = lock(&self.setup.busy);
+        let _library = self.setup.library.one_at_a_time();
         if sync::unfinished(&root) {
             self.refresh_here(&root);
             return;
@@ -239,23 +239,23 @@ impl Worker {
 
     fn record(&mut self) -> Recorded {
         self.record_at = None;
-        let root = match &self.setup.root {
-            Ok(root) => root.clone(),
+        let root = match self.setup.library.root() {
+            Ok(root) => root.to_path_buf(),
             Err(problem) => {
-                let problem = problem.clone();
+                let problem = problem.to_string();
                 self.update(|status| status.problem = Some(problem));
                 return Recorded::Nothing;
             }
         };
         let heard_before_staging = lock(&self.report).changes_heard;
         let recorded = {
-            let _library = lock(&self.setup.busy);
-            match self.setup.held.map(|held| library::still_held(&root, held)) {
-                Some(Err(error)) => Err(error.to_string()),
-                _ if untouched(&root) || sync::unfinished(&root) => {
+            let _library = self.setup.library.one_at_a_time();
+            match held_root(&self.setup.library) {
+                Err(problem) => Err(problem),
+                Ok(held) if untouched(held) || sync::unfinished(held) => {
                     return Recorded::Nothing;
                 }
-                _ => commit(&self.setup.git, &root),
+                Ok(held) => commit(&self.setup.git, held),
             }
         };
         if recorded.is_err() {
@@ -288,7 +288,7 @@ impl Worker {
             return Err("The library is not there.".into());
         }
         {
-            let _library = lock(&self.setup.busy);
+            let _library = self.setup.library.one_at_a_time();
             if sync::unfinished(&root) {
                 return Err(INBOUND_UNFINISHED.into());
             }
@@ -384,7 +384,7 @@ impl Worker {
         git.fetch(root, branch, remaining(deadline)?)?;
         self.confirm_private(root, &address, deadline)?;
         let standing = {
-            let _library = lock(&self.setup.busy);
+            let _library = self.setup.library.one_at_a_time();
             if sync::unfinished(root) {
                 return Ok(Synced::Behind);
             }
@@ -396,7 +396,7 @@ impl Worker {
         if standing.waiting > 0 {
             git.verify_destination(root, &url)?;
             {
-                let _library = lock(&self.setup.busy);
+                let _library = self.setup.library.one_at_a_time();
                 if matches!(self.shutdown.get(), Some(Shutdown::Switching)) {
                     return Ok(Synced::LeftForTheOpenedBackup);
                 }
@@ -506,7 +506,7 @@ impl Worker {
         let incoming = git.incoming(root, &branch)?;
         let deleted = git.gone(root, &branch)?;
         self.ask_at = Some(now + self.setup.timing.check_every);
-        let _library = lock(&self.setup.busy);
+        let _library = self.setup.library.one_at_a_time();
         let moved_while_checking = tips != Tips::as_far_as_known(git, root, &branch);
         if sync::unfinished(root) || moved_while_checking {
             self.ask_at = Some(now + self.setup.timing.first_retry);
@@ -527,7 +527,7 @@ impl Worker {
     }
 
     fn refresh(&self, root: &Path) -> Remote {
-        let _library = lock(&self.setup.busy);
+        let _library = self.setup.library.one_at_a_time();
         self.refresh_here(root)
     }
 
@@ -582,7 +582,7 @@ impl Worker {
     }
 
     fn update_if_settled(&self, root: &Path, change: impl FnOnce(&mut Status)) {
-        let _library = lock(&self.setup.busy);
+        let _library = self.setup.library.one_at_a_time();
         if !sync::unfinished(root) {
             self.update(change);
         }

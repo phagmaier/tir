@@ -11,16 +11,8 @@ fn attempt<T>(
     library: &Library,
     command: impl FnOnce(&Path) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let _one_at_a_time = library
-        .busy
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let root = library
-        .root()
-        .map_err(|problem| Error::Other(problem.to_owned()))?;
-    if let Some(&held) = library.held.get() {
-        super::still_held(root, held)?;
-    }
+    let _one_at_a_time = library.handle.one_at_a_time();
+    let root = library.handle.checked_root()?;
     if crate::sync::unfinished(root) {
         return Err(Error::Other(
             "Tir must finish bringing in changes before opening or editing this library.".into(),
@@ -79,9 +71,7 @@ pub(crate) fn library_place(
     paths: State<'_, Paths>,
     library: State<'_, Library>,
 ) -> Result<String, Error> {
-    let root = library
-        .root()
-        .map_err(|problem| Error::Other(problem.to_owned()))?;
+    let root = library.handle.root()?;
     Ok(paths.shown(root))
 }
 
@@ -257,8 +247,9 @@ pub(crate) fn add_to_dictionary(writes: Writes<'_>, word: String) -> Result<(), 
 mod tests {
     use super::*;
     use crate::backup::Setup;
+    use crate::files::Identity;
     use crate::library::fixtures::*;
-    use crate::test_support::{TempDir, anonymous, github, pull, recorded, setup};
+    use crate::test_support::{TempDir, anonymous, github, pull, recorded, sandboxed, setup};
     use std::fs;
     use std::time::Duration;
 
@@ -270,7 +261,7 @@ mod tests {
         let library = Library::new(Some(root.clone()), None);
         let backup = Backup::start(
             Setup {
-                busy: library.busy(),
+                library: library.handle().clone(),
                 ..setup(&dir, git)
             },
             anonymous(&dir),
@@ -304,5 +295,28 @@ mod tests {
         pull(&file, &opened);
         save().unwrap();
         assert!(backup.status().pending);
+    }
+
+    #[test]
+    fn touches_no_folder_put_in_place_of_the_library_tir_holds() {
+        let trial = Trial::new();
+        let mut library = Library::new(Some(trial.root.clone()), None);
+        library.hold(Identity::of(&fs::metadata(&trial.root).unwrap()));
+        let backup = Backup::start(
+            setup(&trial.dir, sandboxed(&trial.dir)),
+            anonymous(&trial.dir),
+            |_| {},
+        );
+        fs::rename(&trial.root, trial.dir.0.join("Screenplays.old")).unwrap();
+        fs::create_dir(&trial.root).unwrap();
+        let writes = Writes {
+            library: &library,
+            backup: &backup,
+        };
+        assert!(matches!(
+            add_to_dictionary(writes, "Mara".into()),
+            Err(Error::Changed(_))
+        ));
+        assert_eq!(fs::read_dir(&trial.root).unwrap().count(), 0);
     }
 }

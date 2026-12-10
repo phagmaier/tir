@@ -9,7 +9,7 @@ pub(super) const EXCLUDE_HIDDEN: [&str; 2] = [":(exclude,glob).*/**", ":(exclude
 
 const NO_PATHSPEC_MAGIC: &str = "./";
 
-pub const IGNORE: &str = "\
+pub(crate) const IGNORE: &str = "\
 # Tir backs up only its own files: each project's project.json and drafts,
 # with their Fountain copies, and the dictionary.
 /*
@@ -98,7 +98,7 @@ fn first_ignored(listed: &[u8]) -> Result<String, Error> {
 }
 
 impl Git {
-    pub fn ignore(&self, root: &Path) -> Result<(), Error> {
+    pub(crate) fn ignore(&self, root: &Path) -> Result<(), Error> {
         let ignore = root.join(".gitignore");
         if fs::symlink_metadata(&ignore).is_err() {
             crate::files::replace(&ignore, IGNORE.as_bytes()).map_err(io_failure)?;

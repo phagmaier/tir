@@ -6,7 +6,7 @@ use tauri::{Emitter, Runtime, State, WebviewWindow, Window};
 const PATIENCE: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
-pub struct Closing(Mutex<Held>);
+pub(crate) struct Closing(Mutex<Held>);
 
 #[derive(Default, Debug, PartialEq)]
 struct Held {
@@ -33,12 +33,10 @@ impl Held {
 
 impl Closing {
     fn held(&self) -> MutexGuard<'_, Held> {
-        self.0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::lock(&self.0)
     }
 
-    pub fn hold<R: Runtime>(&self, window: &Window<R>) -> bool {
+    pub(crate) fn hold<R: Runtime>(&self, window: &Window<R>) -> bool {
         let hold = self.held().hold(Instant::now());
         if hold {
             let _ = window.emit("tir://close", ());
