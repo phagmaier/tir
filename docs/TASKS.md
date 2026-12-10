@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T089
-- Last done: T087 (`4d758c5ff8`)
+- Next: T091
+- Last done: T089 (`959c051738`)
 - Last review: `715df30536`
-- Notes for the next session: T089 and T091 are M7 follow-ups (T089 from T080's review, T091 from T086's), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates. A Rust file's tests can repeat the production line a mutation targets; anchor `find` on a neighbouring line to keep it unique. `ast-grep` rewrites skip calls inside macro arguments such as `assert!(…)`, so grep for the call sites it left.
+- Notes for the next session: T091 is an M7 follow-up (from T086's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers it. `mise run mutate` builds twice per mutation, about 25 s each here (11 mutations took 7 minutes), so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates. Give each mutation its own `--exact backup::tests::<name>` command, since a killed result prints no output to say which test failed. A Rust file's tests can repeat the production line a mutation targets; anchor `find` on a neighbouring line to keep it unique. `ast-grep` rewrites skip calls inside macro arguments such as `assert!(…)`, so grep for the call sites it left.
 
 ## Checked, don't redo
 
@@ -38,6 +38,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/mod.rs` `Backup::coverage` answers `Coverage::Unknown` for any failed read: it labels a draft's backup state and claims nothing it could not read.
 - `backup/worker.rs` `ask_github` sends a failed `usable` read to `problem` and `record_at`, not to `check_failed`, and `mended` asks again.
 - `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
+- `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 
 ## M5 — Confirm suspected bugs
 
@@ -46,11 +47,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M7 — Rust backend structure
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T089 — Backup tests that start before their first push
-  - Files: `src-tauri/src/backup/tests.rs`
-  - Seeded (T080 review): eight tests repeat `connected`, `start` and the wait for the first push that `backed_up_with` holds: `a_resume_whose_push_fails_tries_again_by_itself`, `asks_github_when_the_window_regains_focus_a_while_after_it_last_did`, `backs_up_now_without_waiting_for_quiet`, `is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names`, `pushes_on_closing_after_recording`, `pushes_what_waits_at_launch_and_each_commit_after`, `records_again_by_itself_once_githubs_snapshot_lacked_a_draft` and `says_both_have_commits_and_merges_nothing_by_itself`. `backed_up_with` also waits for `fully_backed_up`, so check each test's timing (several use a 200 ms quiet period) before moving it, and leave one whose first push is what it tests.
-  - Done when: no test writes out `backed_up_with`'s body; each moved test still fails under `mise run mutate` on the behaviour it pins. `cargo-test backup::`, `clippy`.
 
 - [ ] T091 — Git's boundary in tests
   - Files: `git/runner.rs`, `backup/tests.rs`, `test_support.rs`, `git/fixtures.rs`
