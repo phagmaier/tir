@@ -563,7 +563,7 @@ fn retire(root: &Path, path: &str, n: usize, was: &[u8]) -> Result<(), Error> {
             files::sync_dir(&parent)?;
             Err(why)
         }
-        Checked::NotPutBack { error, .. } => Err(error.into()),
+        Checked::NotPutBack { error, .. } => Err(kept_aside(path, n, error)),
     }
 }
 
@@ -596,6 +596,14 @@ fn place(root: &Path, path: &str) -> Result<PathBuf, Error> {
 fn changed_on_disk(path: &str) -> Error {
     Error::Changed(format!(
         "“{path}” changed on disk while Tir was bringing in changes, so Tir stopped there."
+    ))
+}
+
+fn kept_aside(path: &str, n: usize, error: io::Error) -> Error {
+    Error::Other(format!(
+        "“{path}” changed on disk while Tir was bringing in changes, and Tir could not put it \
+         back: it is kept as the hidden file “{}” ({error}).",
+        retiring_path(path, n)
     ))
 }
 
@@ -862,7 +870,12 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert_eq!(error.to_string(), "Permission denied (os error 13)");
+        assert_eq!(
+            error.to_string(),
+            "“Salt Line/drafts/First Draft.fountain” changed on disk while Tir was bringing in \
+             changes, and Tir could not put it back: it is kept as the hidden file \
+             “Salt Line/drafts/.tir-inbound-1.tmp” (Permission denied (os error 13))."
+        );
         assert_eq!(trial.read(&retiring_path(copy, 1)), "edited");
         assert_eq!(
             trial.names("Salt Line/drafts"),

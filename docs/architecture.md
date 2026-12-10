@@ -52,7 +52,7 @@ Screenplays/
 - Create an exclusive temporary file beside the destination, sync it, publish, then sync the directory. Do not reuse another process's temporary paths.
 - Export uses no-replace rename or hard link and refuses without either. A directory sync error after publication can leave a complete file; retry must not overwrite it, and a retry that finds the write already done still syncs the directory.
 - Where the volume supports `RENAME_EXCHANGE`, a checked replace never discards another program's file: one put in its place after the check is swapped back or, failing that, kept under the temporary name its error gives. Elsewhere, one put there between the check and the rename is replaced unseen.
-- Tir removes a draft, a project folder or a file an incoming change removes only by moving it aside and checking it there; one that changed is put back, never deleted. A deleted or renamed draft's Fountain copy is generated, so Tir removes it unchecked, as a save replaces it unchecked.
+- Tir removes a draft, a project folder or a file an incoming change removes only by moving it aside and checking it there; one that changed is put back, never deleted, or, failing that, kept under the hidden name its error gives. A deleted or renamed draft's Fountain copy is generated, so Tir removes it unchecked, as a save replaces it unchecked.
 
 ## File access
 
