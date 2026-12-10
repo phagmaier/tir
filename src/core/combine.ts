@@ -193,10 +193,10 @@ class Combining {
     this.takeCopiesOfUnchangedDrafts(folder);
     const combined = combineProject(folder.projects, draftEdits(folder.changes), copies);
     this.renames.push(...combined.renames);
-    const manifest = manifestOf(folder.name);
     const text = combined.project && writeProject(combined.project);
-    if (text === oursText) this.writes.delete(manifest);
-    else this.writes.set(manifest, text === null ? null : { text });
+    if (text !== oursText) {
+      this.writes.set(manifestOf(folder.name), text === null ? null : { text });
+    }
   }
 
   private keepBothDrafts(folder: Folder, file: string, change: PathSides): Copy {

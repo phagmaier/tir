@@ -761,6 +761,31 @@ describe("two projects both added under the same folder", () => {
     ]);
   });
 
+  it("moves this machine's into a folder both machines deleted, project file and all", () => {
+    const zed = project("Zed", [["First Draft", "First Draft.tir"]]);
+    const deleted = project("Zed", [["Old Draft", "Old Draft.tir"]]);
+    const intoDeleted: Divergence = {
+      changes: [
+        sides(`${folder}/drafts/First Draft.tir`, null, "o", "t"),
+        sides(`${folder}/project.json`, null, "p", "q"),
+        sides("Zed/drafts/Old Draft.tir", "z", null, null),
+        sides("Zed/project.json", "y", null, null),
+      ],
+      texts: {
+        [`${folder}/project.json`]: { base: null, ours: text(zed), theirs: text(untitled) },
+        "Zed/project.json": { base: text(deleted), ours: null, theirs: null },
+      },
+      files: { [folder]: ["First Draft.tir"], Zed: [] },
+      names: [folder],
+    };
+    expect(writes(intoDeleted)).toEqual([
+      `${folder}/drafts/First Draft.tir ← theirs:${folder}/drafts/First Draft.tir`,
+      `${folder}/project.json ← theirs:${folder}/project.json`,
+      `Zed/drafts/First Draft.tir ← ours:${folder}/drafts/First Draft.tir`,
+      "Zed/project.json ← text",
+    ]);
+  });
+
   it("is one project when both made it the same, byte for byte", () => {
     const same: Divergence = {
       ...d,
