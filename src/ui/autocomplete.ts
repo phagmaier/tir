@@ -235,7 +235,7 @@ const popupKeys = keydownHandler({
 /** What the popup shows, in capitals where the element shows them, as the script does. */
 export interface Popup {
   readonly title: string;
-  readonly options: readonly Suggestion[];
+  readonly options: readonly Pick<Suggestion, "text" | "uses">[];
   readonly chosen: number;
   /** The rest of the highlighted suggestion, shown after the caret. */
   readonly ghost: string;
@@ -250,7 +250,7 @@ export function popupOf(state: EditorState): Popup | null {
     title: TITLES[open.source],
     options: open.options.map(({ text, uses }) => ({ text: displayedText(type, text), uses })),
     chosen: open.chosen,
-    ghost: displayedText(type, chosen.text.slice(open.to - open.from)),
+    ghost: displayedText(type, chosen.rest),
   };
 }
 

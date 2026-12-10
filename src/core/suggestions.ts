@@ -73,14 +73,23 @@ export function usesOf(type: ElementType, text: string): Use[] {
 }
 
 function tallyKey(text: string): string {
-  const lower = text.toLowerCase();
-  if (lower.length === text.length) return lower;
+  const composed = text.normalize("NFC");
+  const lower = composed.toLowerCase();
+  if (lower.length === composed.length) return lower;
   let out = "";
-  for (const char of text) {
+  for (const char of composed) {
     const small = char.toLowerCase();
     out += small.length === char.length ? small : char;
   }
   return out;
+}
+
+function restAfter(text: string, typedLength: number): string | null {
+  const typedPart = text.normalize("NFC").slice(0, typedLength);
+  for (let end = 0; end <= text.length; end++) {
+    if (text.slice(0, end).normalize("NFC") === typedPart) return text.slice(end);
+  }
+  return null;
 }
 
 interface Entry {
@@ -147,6 +156,7 @@ function mostUsed(forms: ReadonlyMap<string, number>): string {
 export interface Suggestion {
   readonly text: string;
   readonly uses: number;
+  readonly rest: string;
 }
 
 export interface Suggestions {
@@ -197,7 +207,10 @@ export function suggest(
   const typed = tallyKey(text.slice(slot.start));
   const counted = tally.with(own, []).entries(slot.source);
   const builtIn = BUILT_IN[slot.source];
-  const known = new Map<string, Suggestion & { readonly order: number }>();
+  const known = new Map<
+    string,
+    { readonly text: string; readonly uses: number; readonly order: number }
+  >();
   builtIn.forEach((form, order) => {
     known.set(tallyKey(form), { text: form, uses: 0, order });
   });
@@ -207,8 +220,11 @@ export function suggest(
   if (known.has(typed)) return null;
   const options = [...known]
     .filter(([key]) => key.startsWith(typed))
-    .map(([key, option]) => ({ key, ...option }))
+    .flatMap(([key, { text, uses, order }]) => {
+      const rest = restAfter(text, typed.length);
+      return rest === null ? [] : [{ key, text, uses, order, rest }];
+    })
     .sort((a, b) => b.uses - a.uses || a.order - b.order || (a.key < b.key ? -1 : 1))
-    .map(({ text, uses }) => ({ text, uses }));
+    .map(({ text, uses, rest }) => ({ text, uses, rest }));
   return options.length ? { ...slot, options } : null;
 }

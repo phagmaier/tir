@@ -64,6 +64,11 @@ describe("spell check's squiggles", () => {
     expect(squiggled(checked(stateOf(script), ["halcyon"]).state)).toEqual(["recieves", "Teh"]);
   });
 
+  it("learns a name as each cue writes its accents", () => {
+    const script = [cue("IN\u0303AKI"), dialogue("In\u0303aki waits.|"), cue("IÑAKI")];
+    expect(squiggled(checked(stateOf(script)).state)).toEqual([]);
+  });
+
   it("holds the word the caret ends until the caret leaves it", () => {
     const typing = checked(stateOf([action("The tide is wrnog|")]));
     expect(squiggled(typing.state)).toEqual([]);

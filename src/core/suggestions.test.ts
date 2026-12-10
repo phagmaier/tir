@@ -263,6 +263,43 @@ test("a letter whose small form is longer is matched only as typed, so the rest 
   expect(typing([cue("İPEK")], cue("İ"))).toEqual([["İPEK", 1]]);
 });
 
+test("a name stored with its accent composed in one cue and decomposed in another is one suggestion", () => {
+  const script = [cue("JOSÉ"), dialogue("Hi."), cue("JOSE\u0301"), dialogue("No."), cue("JOSÉ")];
+  expect(typing(script, cue("jo"))).toEqual([["JOSÉ", 3]]);
+  expect(typing(script, cue("jose\u0301"))).toBeNull();
+});
+
+describe("the rest of a suggestion follows what is typed, however its accents are stored", () => {
+  const rests = (name: string, typed: string) => {
+    const found = suggest(Tally.of([cue(name), cue(typed)]), "character", typed, [
+      { source: "character", text: typed },
+    ]);
+    return found ? found.options.map(({ rest }) => rest) : null;
+  };
+
+  test.each([
+    ["a composed name typed decomposed", "JOSÉ LUIS", "jose\u0301", [" LUIS"]],
+    ["a decomposed name typed composed", "JOSE\u0301 LUIS", "josé", [" LUIS"]],
+    [
+      "a decomposed name typed up to its accented letter",
+      "JOSE\u0301 LUIS",
+      "jos",
+      ["E\u0301 LUIS"],
+    ],
+    ["a decomposed name typed without its accent", "JOSE\u0301 LUIS", "jose", null],
+    ["a Greek name typed up to a sigma inside it", "ΚΩΣΤΑΣ", "κωσ", ["ΤΑΣ"]],
+    [
+      "a letter NFC decomposes, typed whole",
+      "\u0958\u0932\u092E",
+      "\u0915\u093C",
+      ["\u0932\u092E"],
+    ],
+    ["a letter NFC decomposes, typed in part", "\u0958\u0932\u092E", "\u0915", null],
+  ])("%s", (_case, name, typed, expected) => {
+    expect(rests(name, typed)).toEqual(expected);
+  });
+});
+
 describe("accepting replaces the part being typed and adds what follows it", () => {
   const script = [cue("MARA"), heading("INT. HALCYON - NIGHT")];
 

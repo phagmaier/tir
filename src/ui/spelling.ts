@@ -209,7 +209,11 @@ export function learnedWords(state: EditorState): ReadonlySet<string> {
   if (!tally) return new Set();
   let learned = learnedByTally.get(tally);
   if (!learned) {
-    learned = wordSet([...tally.entries("character").keys(), ...tally.entries("location").keys()]);
+    learned = wordSet(
+      [...tally.entries("character").values(), ...tally.entries("location").values()].flatMap(
+        ({ forms }) => [...forms.keys()],
+      ),
+    );
     learnedByTally.set(tally, learned);
   }
   return learned;

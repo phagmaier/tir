@@ -22,7 +22,7 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 
 ### Autocomplete
 
-Learn names and locations from the draft; suggest cue extensions, scene prefixes, times of day and transitions, ranked by use. Moving the caret alone does not open suggestions. Enter or Tab accepts in one undoable step; Tab in an empty Transition changes the element instead. While suggestions show, Shift+Enter and Shift+Tab act as Enter and Tab, since Shift is often still down from typing a cue in capitals.
+Learn names and locations from the draft; suggest cue extensions, scene prefixes, times of day and transitions, ranked by use. Canonically equivalent spellings, such as an accent stored composed or decomposed, count as one suggestion. Moving the caret alone does not open suggestions. Enter or Tab accepts in one undoable step; Tab in an empty Transition changes the element instead. While suggestions show, Shift+Enter and Shift+Tab act as Enter and Tab, since Shift is often still down from typing a cue in capitals.
 
 ## Formatting check
 
