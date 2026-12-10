@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T086
-- Last done: T085 (`a80574cffe`)
+- Next: T087
+- Last done: T086 (`e2b381af96`)
 - Last review: `715df30536`
-- Notes for the next session: T086–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
+- Notes for the next session: T087, T089 and T091 are M7 follow-ups (T089 from T080's review, T091 from T086's), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates. A Rust file's tests can repeat the production line a mutation targets; anchor `find` on a neighbouring line to keep it unique.
 
 ## Checked, don't redo
 
@@ -34,7 +34,8 @@ Each entry is intended behaviour or a verified non-bug.
 - `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
 - `library/project.rs` `readable_format` counts a `project.json` Tir cannot open or parse as declaring no format, so Delete treats the folder as a damaged project, as `library.ts` `deleteProject` says. Pinned by `a_project_file_tir_cannot_open_counts_as_declaring_no_format`.
 - `git/commit.rs` `stage` stays one function: its stale-spelling branch needs a case-folding filesystem, which no test has, so T076 moved none of it.
-- `backup/mod.rs` `check_out_backup`'s `if let Ok(tracked)` and `backup_open/` `Staged::record`'s `let _ = self.write_record(..)`: a failure only skips the checkout's record, so the abandoned download is kept rather than swept (brief, "Retained downloads"). T086 keeps the first, named as intended.
+- `backup/mod.rs` `check_out_backup`'s `if let Ok(tracked) = recordable` and `backup_open/` `Staged::record`'s `let _ = self.write_record(..)`: a failure only skips the checkout's record, so the abandoned download is kept rather than swept (brief, "Retained downloads").
+- `backup/mod.rs` `Backup::coverage` guards names with `names::is_visible_entry`, not the stricter `is_entry`: a listed project folder whose name holds `\` is still read from Git rather than answered **unknown**, so its Delete dialog keeps saying no backup was found. Pinned by `reads_git_for_any_one_visible_entry_and_answers_unknown_otherwise`.
 - `backup/mod.rs` `Backup::coverage` answers `Coverage::Unknown` for any failed read: it labels a draft's backup state and claims nothing it could not read.
 - `backup/worker.rs` `ask_github` sends a failed `usable` read to `problem` and `record_at`, not to `check_failed`, and `mended` asks again.
 - `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
@@ -47,15 +48,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
 
-- [ ] T086 — Git's boundary and `git/tree.rs`
-  - Files: `git/tree.rs` → `git/{tree,dates,coverage}.rs`; `backup/mod.rs` (`check_out_backup`, `plain_name`); `backup_open/record.rs` `Footprint::add_checkout`; `library/names.rs`; `sync/validate.rs`
-  - Seeded (M7 review):
-    - `check_out_backup` makes the only `git.run` call outside `git/` (`ls-tree -r --name-only -z`), and `add_checkout` splits its output on NUL, copying `git/mod.rs` `paths`. Add a `Git` method that returns the tracked names as bytes, and keep the swallowed failure at the call site, named as intended;
-    - `git/tree.rs` (1,350 lines) holds `DraftDates` and `draft_commit_dates`, used only by `library/listing.rs`, and the coverage reads, used only by `Backup::coverage`: move them out;
-    - `backup/mod.rs` `plain_name` is a looser copy of `names.rs` `is_entry` that also accepts `\`, NUL and names over 255 bytes. Sharing `is_entry` changes `Backup::coverage` only for names Tir never makes (Unknown instead of a Git read); decide whether that is behaviour;
-    - `sync/validate.rs` `Checked::of` spells the `.tir` suffix that `names::is_draft_path` holds, and is a third type named `Checked`, beside `library::Checked` and `backup::Checked`.
-  - Done when: no `git.run` outside `git/`; `a_checkout_record_keeps_the_v1_format_the_next_open_reads` passes unchanged; a test covers a tracked name that is not UTF-8; `cargo test -- --list` shows no test lost in the split. `cargo-test git:: backup:: backup_open:: library::`, `clippy`.
-
 - [ ] T087 — Library write outcomes
   - Files: `library/draft.rs`, `library/project.rs`, `library/commands.rs`, `files.rs`
   - Seeded (M7 review):
@@ -67,6 +59,11 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
   - Files: `src-tauri/src/backup/tests.rs`
   - Seeded (T080 review): eight tests repeat `connected`, `start` and the wait for the first push that `backed_up_with` holds: `a_resume_whose_push_fails_tries_again_by_itself`, `asks_github_when_the_window_regains_focus_a_while_after_it_last_did`, `backs_up_now_without_waiting_for_quiet`, `is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names`, `pushes_on_closing_after_recording`, `pushes_what_waits_at_launch_and_each_commit_after`, `records_again_by_itself_once_githubs_snapshot_lacked_a_draft` and `says_both_have_commits_and_merges_nothing_by_itself`. `backed_up_with` also waits for `fully_backed_up`, so check each test's timing (several use a 200 ms quiet period) before moving it, and leave one whose first push is what it tests.
   - Done when: no test writes out `backed_up_with`'s body; each moved test still fails under `mise run mutate` on the behaviour it pins. `cargo-test backup::`, `clippy`.
+
+- [ ] T091 — Git's boundary in tests
+  - Files: `git/runner.rs`, `backup/tests.rs`, `test_support.rs`, `git/fixtures.rs`
+  - Seeded (T086 review): no production code outside `git/` calls `Git::run` since T086, but it stays `pub(crate)` for about 14 `backup/tests.rs` uses and two in `test_support.rs`, so nothing stops a new caller. `test_support::committed` spells `ls-tree -r --name-only HEAD`, which `Git::tracked_paths` holds.
+  - Done when: `Git::run` is `pub(super)`, and each moved use runs the same Git command with the same configuration (`elsewhere` uses the trial's global config, not Tir's checks). `cargo-test git:: backup::`, `clippy`.
 
 ## M8 — TypeScript core
 
