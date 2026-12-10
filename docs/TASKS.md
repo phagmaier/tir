@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T049
-- Last done: T093 (`f5396ad`)
+- Next: T050
+- Last done: T049 (`bbafa8f`)
 - Last review: `715df30536`
-- Notes for the next session: T049 is a refactor, so show suggestion order and formatting findings unchanged against HEAD. T046–T048 did that with throwaway differential scripts that ran HEAD from `git archive HEAD src tools` in a temporary folder, with `node_modules` (and `calibration` for layout) linked in. T046 and T047 hashed `layoutElement`, `LayoutCache`, `paginate` and `ScriptMap` output. T048 and T092's review built random three-way libraries the way `describe.rs` builds a divergence and compared `combine`'s plans byte for byte.
+- Notes for the next session: T050 is a refactor, so show PDF output and refusals unchanged against HEAD. T046–T049 did that with one throwaway Node script that imported the modules from either root (`node script.ts <root>` strips types): HEAD from `git archive HEAD src tools` in a temporary folder with `node_modules` (and `calibration` for layout) linked in, and the working tree. Each hashed outputs over seeded random inputs, and T048 and T092's review compared `combine`'s plans byte for byte. For TypeScript, a `mise run mutate` test of `mise exec -- pnpm exec vitest run <file> -t '<test name>'` takes a second or two per mutation.
 
 ## Checked, don't redo
 
@@ -38,18 +38,9 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
+- `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
 
 ## M8 — TypeScript core
-
-- [ ] T049 — Spelling suggestions, normalising and formatting rules
-  - Files: `src/core/spelling.ts`, `suggestions.ts`, `find.ts`, `formatting-check.ts`; `paginate.ts` `hasContinued`
-  - Seeded:
-    - `Dictionary.suggest` mixes candidate generation with ranking through numeric `Offer.kind` values 0–6;
-    - three different `fold` or `straight` normalisers exist; name each one for its use, or merge the ones that match;
-    - `checkFormatting` runs six rules over shared mutable locals;
-    - `oneNameEdit` overlaps `editDistance`.
-    - (T046) `paginate.ts` `hasContinued` has a fourth: capitals with straight apostrophes.
-  - Done when: suggestion order and findings are unchanged. `vitest src/core/spelling.test.ts src/core/suggestions.test.ts src/core/find.test.ts src/core/formatting-check.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T050 — PDF writer and preflight
   - Files: `src/core/pdf.ts`, new `pdf-preflight.ts`
