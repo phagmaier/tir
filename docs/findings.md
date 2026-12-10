@@ -88,7 +88,7 @@ Copy from a Transition typed `cut to:` and paste within Tir kept the typed fragm
 
 ## PDF libraries
 
-PDF placement and text extraction are independent checks; use `unpdf` (pdf.js) for both text and coordinates. `pdf-lib`'s `drawText` expands or strips control characters and can silently emit a missing glyph; fontkit's accent handling at style boundaries can be wrong. Tir preflights and sets text itself. Setting `font` on every `drawText` call duplicates page resources; use face changes. Bookmark and page-label dictionaries follow PDF 1.7 §§12.3.3 and 12.4.2. Keep subset names and Unicode maps valid for PDF readers.
+PDF placement and text extraction are independent checks; use `unpdf` (pdf.js) for both text and coordinates. `pdf-lib`'s `drawText` expands or strips control characters and can silently emit a missing glyph; fontkit's accent handling at style boundaries can be wrong. Tir preflights and sets text itself. Setting `font` on every `drawText` call duplicates page resources; use face changes. `pdf-lib` has no outline or page-label API, so Tir writes those dictionaries itself, following PDF 1.7 §§12.3.3 and 12.4.2. Keep subset names (six capitals and `+`, different for each subset in a file, §9.6.4) and Unicode maps valid for PDF readers.
 
 ## Spell check
 

@@ -114,7 +114,7 @@ Keep bounded, resolver-free XML parsing and DOCTYPE refusal. Do not truncate inp
 
 ## PDF
 
-`pdf.ts` places and preflights the shared layout. Match editor fonts, title metrics and grid; do not split drawn glyphs across style boundaries. Refuse unsupported output before the native picker; keep export work in the worker where available. See [font findings](findings.md#courier-prime).
+`pdf.ts` sets the shared layout in the script's fonts, finding the characters they cannot set as shown, and draws it; `pdf-preflight.ts` checks the page foot and the paper's edges and words every refusal. Match editor fonts, title metrics and grid; do not split drawn glyphs across style boundaries. Refuse unsupported output before the native picker; keep export work in the worker where available. See [font findings](findings.md#courier-prime).
 
 ## The editor
 
