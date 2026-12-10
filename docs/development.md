@@ -41,6 +41,8 @@ The `library::` tests of case-only renames and incoming case aliases also run wi
 
 `mise run mutate <mutations.json>` takes a JSON list of `{ name, file, find, replace, test }`, where `find` occurs exactly once in `file` and `test` is a shell command run from the repository root. It runs each `test` once unmutated, then breaks the file, runs `test` again and restores the file, also when stopped by a signal. Each mutation is reported as killed, survived, did not build, did not finish, fails unmutated, or a missing or repeated pattern; anything but killed exits 1. A cargo filter that matches no test passes, so read a survivor's output. A survivor can also mean another code path covers what the mutation broke, such as a second lock taken earlier; break what the test alone depends on before blaming the test.
 
+Each mutation builds twice, about 25 s each, so run a batch in the background and nothing else on the tree meanwhile: it rewrites the files it mutates. Give each mutation a command that runs one test (`-- --exact backup::tests::<name>`), since a killed result doesn't say which test failed. When a Rust file's tests repeat the production line a mutation targets, anchor `find` on a neighbouring line.
+
 ## Diagnostics
 
 `mise run parity` compares page breaks with ignored `calibration/` inputs; it is diagnostic, not an acceptance check. See [calibration](findings.md#calibration). Neither it nor `mise run pagination-timing` needs the Nix shell.

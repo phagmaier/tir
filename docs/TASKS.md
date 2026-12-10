@@ -1,13 +1,13 @@
 # Tasks: Tir code quality
 
-Rules: [refactoring](refactoring.md). Each task names its files and checks ([shorthands](../AGENTS.md#checks)); read those, plus the architecture section for them.
+Rules: [refactoring](refactoring.md).
 
 ## Status
 
 - Next: T091
 - Last done: T089 (`959c051738`)
 - Last review: `715df30536`
-- Notes for the next session: T091 is an M7 follow-up (from T086's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers it. `mise run mutate` builds twice per mutation, about 25 s each here (11 mutations took 7 minutes), so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates. Give each mutation its own `--exact backup::tests::<name>` command, since a killed result prints no output to say which test failed. A Rust file's tests can repeat the production line a mutation targets; anchor `find` on a neighbouring line to keep it unique. `ast-grep` rewrites skip calls inside macro arguments such as `assert!(…)`, so grep for the call sites it left.
+- Notes for the next session: none.
 
 ## Checked, don't redo
 
@@ -17,7 +17,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `fountain/read.ts` `splitLines` carries a note-only line's omissions onto the next line on purpose; its shadowed `text` is a readability issue, not a bug.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
-- `backup/worker.rs` `Worker::sync` returns `Synced::LeftForTheOpenedBackup` when a library switch skips the push; `heard` publishes nothing and the skipped commits stay in `waiting`, so **Backed up** never shows. Pinned by `a_push_skipped_for_the_opened_backup_is_never_reported_backed_up`.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing`: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
 - `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
 - `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
@@ -31,7 +30,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name: in `heard_behind` the two tip readings then differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known.
 - `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
 - `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
-- `library/project.rs` `readable_format` counts a `project.json` Tir cannot open or parse as declaring no format, so Delete treats the folder as a damaged project, as `library.ts` `deleteProject` says. Pinned by `a_project_file_tir_cannot_open_counts_as_declaring_no_format`.
 - `git/commit.rs` `stage` stays one function: its stale-spelling branch needs a case-folding filesystem, which no test has, so T076 moved none of it.
 - `backup/mod.rs` `check_out_backup`'s `if let Ok(tracked) = recordable` and `backup_open/` `Staged::record`'s `let _ = self.write_record(..)`: a failure only skips the checkout's record, so the abandoned download is kept rather than swept (brief, "Retained downloads").
 - `backup/mod.rs` `Backup::coverage` guards names with `names::is_visible_entry`, not the stricter `is_entry`: a listed project folder whose name holds `\` is still read from Git rather than answered **unknown**, so its Delete dialog keeps saying no backup was found. Pinned by `reads_git_for_any_one_visible_entry_and_answers_unknown_otherwise`.
@@ -42,7 +40,7 @@ Each entry is intended behaviour or a verified non-bug.
 
 ## M5 — Confirm suspected bugs
 
-Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug goes here and comes before other open work, because its regression test protects later moves.
+None open.
 
 ## M7 — Rust backend structure
 
@@ -78,9 +76,7 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
     - `combine` (about 165 lines) holds three branches: project clash, draft clash and root files;
     - `combineProject` re-keys identities inline;
     - `copyName` and `unionWords` are exported only for tests;
-    - `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged, which is all the brief asks: fix the doc, not the code;
-    - (T042) the module comment still names `src-tauri/src/sync.rs`; the plan is now applied by `src-tauri/src/sync/combine.rs`;
-    - (M7 review) `unionWords`' doc names `library.rs`, now `src-tauri/src/library/`.
+    - `topFile`'s doc says `.gitignore` is combined, but only `dictionary.txt` is merged, which is all the brief asks: fix the doc, not the code.
   - Done when: one handler per branch, and the write order in the plan is unchanged. `vitest src/core/combine.test.ts src/ui/combining.test.ts src/ui/sync.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T049 — Spelling suggestions, normalising and formatting rules
@@ -137,9 +133,7 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
     - the "The library changed during Load…" literal is inline;
     - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
     - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator;
-    - (T042) the module comments of `combining.ts` and `sync.ts` still name `src-tauri/src/sync.rs`, now split into `src-tauri/src/sync/`;
     - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead;
-    - (M7 review) `backup.ts`'s module comment names `backup.rs`, now `src-tauri/src/backup/`;
     - (M7 review) `ipc.ts` `bring_in` still sends `{ keep, mayDelete }`, so `lib.rs` `bring_in` turns a flag back into `sync::forward::Keep`: send the `Keep` shape from the page.
   - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts`, `tsc`, `biome src/ui`.
 
@@ -163,8 +157,7 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
     - the toast is re-declared in several sides;
     - `sync-banner.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`;
     - T034 left the comments in `opening.ts`, which holds `openAtLaunch`, and T035 those in `settings-file.ts`, which loads the settings at launch and saves them;
-    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial;
-    - (M7 review) `dev-fixtures.ts`'s module comment points to architecture's "Measuring the editor", now in development.md.
+    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial.
   - Done when: `main.ts` only composes, and callbacks fire in the same order. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial covers launch, opening the last draft, save, close with unsaved work, and an incoming sync.
 
 - [ ] T056 — Popovers, dialogs and Escape
@@ -181,8 +174,7 @@ Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
     - `exclusive` and `queue` in `projects.ts` duplicate sequencing with different error policies;
     - `changeDraft` mixes state changes with exports and discriminates on `"opening" in result`;
     - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
-    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`;
-    - (M7 review) comments in `file-names.ts` name `git.rs` and `library.rs`, and `library.ts`'s module comment names `src-tauri/src/library.rs`; both are now folders.
+    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`.
   - Done when: the view renders only. There is one queue with an explicit error policy. `vitest src/ui/projects.test.ts src/ui/drafts.test.ts src/core/import-report.test.ts`, `tsc`, `biome src/ui src/core`. A WebKitGTK trial covers Projects, import with a report, rename and delete.
 
 - [ ] T058 — Stylesheet
@@ -254,7 +246,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Done when: `editor-placement` passes and typing probes don't regress. `vitest src/ui/projection.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] M10-review — Review M10
-  - Range: M9-review commit..HEAD. Also run `mise run check`, then retire this file if nothing is open.
+  - Range: M9-review commit..HEAD.
 
 ## M11 — Diagnostic tools (outline)
 

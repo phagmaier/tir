@@ -15,12 +15,12 @@ The commands, arguments, results and error types between the webview and Rust ma
 
 ## Session shape
 
-1. Read the task, this file and the architecture section for its files. Seeded findings come from a read-only survey at `c4725d3` and later reviews; line numbers drift, so find code by symbol. Verify each finding before acting on it. Drop one that is wrong or not worth the churn, and say so in the commit.
+1. Read the task, this file and the architecture section for its files. Seeded findings come from a read-only survey and later reviews; find code by symbol and verify each finding before acting on it. Drop one that is wrong or not worth the churn, and say so in the commit.
 2. Read every file in the task's scope for the smells below, and fix those within scope. Findings are a starting point, not the limit.
 3. Before moving behaviour that no test covers, add a behaviour test against the current code, using the tdd skill. It must pass before the refactor and after it. Because it passes from the start, break the behaviour once with `mise run mutate` and see the test fail; do the same for each test a comment becomes, and for each existing test you rewrite, such as one that loses a test hook. Building a test from a shared builder that runs the same steps is not a rewrite; a rewrite changes its steps, hooks, waits or assertions. A format Tir writes and later reads back is pinned only by a test that spells out its bytes; a round trip through one build proves nothing.
 4. Change in small steps, with a clean cutover. Leave every file the task is about fully converted, comments included (see [Comments](#comments)).
 5. Run the task's checks, plus the performance and native checks below when they apply.
-6. Record what you leave behind. Improvements outside the task become new tasks in the matching milestone, using the next unused ID. Suspected bugs become tasks in the bug milestone, with evidence; never fix them in a refactor commit.
+6. Record what you leave behind. Improvements outside the task become new tasks in the matching milestone, using the next unused ID. Suspected bugs become M5 tasks with evidence, never fixes in a refactor commit; an M5 task comes before other open work and starts by reproducing the bug with a failing test, and one that doesn't reproduce moves to "Checked, don't redo" in TASKS.md.
 
 ## What to look for
 
@@ -48,10 +48,7 @@ Rust `// SAFETY:` notes on `unsafe` blocks stay. Config files (`Cargo.toml`, `mi
 
 ## Checks
 
-Shorthands are in [AGENTS.md](../AGENTS.md#checks); the task lists the files or modules to check.
-
-- Every task runs `tsc` and `biome` on its paths for TypeScript changes, and `clippy` for Rust changes. Moving Rust code changes visibility and dead-code lints. When a Rust move must keep test names, save `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- --list 2>/dev/null | grep ': test$' | sort` before the change and `diff` it with the same list after.
+- Every task runs `tsc` and `biome` on its paths for TypeScript changes, and `clippy` for Rust changes. Moving Rust code changes visibility and dead-code lints. When a Rust move must keep test names, save `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- --list 2>/dev/null | grep ': test$' | sort` before the change and `diff` it with the same list after. `ast-grep` rewrites skip calls inside macro arguments such as `assert!(…)`; grep for the call sites it left.
 - Split a file in two steps. Convert its comments in the one file first, then move it mechanically: map each item to a line range, assert the ranges cover every non-blank line once, write the new files from those slices, and let `cargo fmt` and clippy find imports and visibility. Give the reviewer the conversion diff and a diff from each slice to its new file, with `-w` for a test module that moved into its own file and lost its indent.
 - For changes to the hot paths (`src/core/layout.ts`, `src/core/paginate.ts`, `src/ui/projection.ts`, `src/ui/editor.ts`), run `mise run pagination-timing` before and after for core code. For editor code, use paired [typing probes](development.md#measuring-the-editor). A regression beyond noise blocks the change.
 - For changes to DOM, focus, popups, dialogs or the IPC surface, compare an [isolated WebKitGTK trial](development.md#before-and-after-a-refactor) before and after on the affected panels, using the [desktop UI checks](development.md#desktop-ui-checks). Browser preview shows composition only.
-- Milestone reviews run `mise run check`.
