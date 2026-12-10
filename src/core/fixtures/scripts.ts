@@ -1,5 +1,3 @@
-// Original test scripts, written for Tir's tests. Other people's scripts
-// never enter version control (AGENTS.md).
 import type { Element, ElementType, Script } from "../model.ts";
 
 export const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
@@ -20,7 +18,6 @@ export const dialogue = ofType("dialogue");
 export const transition = ofType("transition");
 export const shot = ofType("shot");
 
-/** Every element type and every format the model holds. */
 export const everyFormat: Script = {
   titlePage: {
     title: "Salt Line",
@@ -76,10 +73,6 @@ export function seededRandom(seed: number): () => number {
 export const pick = <T>(next: () => number, items: readonly T[]): T =>
   items[Math.floor(next() * items.length)] as T;
 
-/**
- * An original feature script in the usual proportions of scenes, action and
- * speeches, without forced page breaks. 150 scenes come to about 122 pages.
- */
 export function featureScript(scenes: number): Element[] {
   const next = seededRandom(120);
   const words =

@@ -1,6 +1,3 @@
-// Worked examples of the scene list and page positions, and a check of both
-// against the engine's own pages on long scripts. Rows count down from the
-// top margin: a scene heading has two blank lines above it, an action one.
 import { describe, expect, it } from "vitest";
 import { el, everyFormat, featureScript } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
@@ -12,9 +9,6 @@ const mapOf = (elements: Element[], linesPerPage?: number) =>
 
 describe("the scene list", () => {
   it("numbers scenes in order, each with the page and row its heading starts on", () => {
-    // Rows: the first heading 0, "The lamp turns." 2, the second heading 5
-    // (two blank lines after the action's row 2), "Wind." 7; the third
-    // heading starts page 2 by a forced break.
     const map = mapOf([
       el("sceneHeading", "int. lamp room - night"),
       el("action", "The lamp turns."),
@@ -25,7 +19,6 @@ describe("the scene list", () => {
     ]);
     expect(map.scenes).toEqual([
       { element: 0, offset: 0, page: 1, row: 0, heading: "INT. LAMP ROOM - NIGHT" },
-      // Capitals as the engine sets them: "ß", whose capital is longer, stays.
       { element: 2, offset: 0, page: 1, row: 5, heading: "EXT. GROßE STRAßE - DAWN" },
       { element: 4, offset: 0, page: 2, row: 0, heading: "INT. STAIR - NIGHT" },
     ]);
@@ -33,8 +26,6 @@ describe("the scene list", () => {
   });
 
   it("gives a heading that would fall on a page's last line the next page, as the engine moves it", () => {
-    // Six rows a page: "One." row 0, "Two." row 2, the heading would sit on
-    // row 5 with no room for "Three." under it, so it starts page 2.
     const map = mapOf(
       [
         el("action", "One."),
@@ -51,7 +42,6 @@ describe("the scene list", () => {
   });
 
   it("keeps an empty heading as a scene", () => {
-    // "Fog." on row 0, then two blank lines: the heading starts row 3.
     const map = mapOf([el("action", "Fog."), el("sceneHeading", "")]);
     expect(map.scenes).toEqual([{ element: 1, offset: 0, page: 1, row: 3, heading: "" }]);
   });
@@ -79,9 +69,6 @@ describe("the scene list", () => {
 
 describe("page positions", () => {
   it("follows an action split across pages, and starts page 2 where it resumes", () => {
-    // Seventeen two-line actions fill page 1 to row 49. The long action takes
-    // rows 51 to 53, up to "the top." (offset 143), and resumes at offset 144
-    // on page 2's row 0 (as in projection.test.ts).
     const filler = Array.from({ length: 17 }, () =>
       el("action", "Rain on the glass. ".repeat(4).trim()),
     );
@@ -101,9 +88,6 @@ describe("page positions", () => {
   });
 
   it("starts a page after a split speech at its dialogue, not at the repeated cue above it", () => {
-    // 24 one-line actions take rows 0 to 46 and the cue row 48. "One." to
-    // "Five." fill rows 49 to 53, (MORE) follows, and page 2 repeats the cue
-    // above row 0, where "Six." resumes at offset 29.
     const map = mapOf([
       ...Array.from({ length: 24 }, () => el("action", "Rain.")),
       el("character", "MAYA"),

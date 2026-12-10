@@ -19,6 +19,8 @@ Default-format reference used by Tir, inferred from three Final Draft FDX files 
 
 The reference is US Letter with 1 in top and bottom margins, 0.5 in header/footer, 12 pt Courier, 10 characters and six rows per inch. Default sentence breaking and dialogue continuations are on; scene continuations are off. Page numbers generally end with a period; not all samples do.
 
+`src/core/format.ts` holds these values and the [line widths](#line-widths), [pagination](#pagination) and [dual dialogue](#dual-dialogue) settings below; change one only with new evidence recorded here.
+
 ### FDX import structure
 
 Root `Content` contains typed `Paragraph` elements with `Text` runs. Dual dialogue uses a `DualDialogue` inside a paragraph. `ScriptNote` can be anchored among runs or unanchored; `RevisionID="0"` is unrevised. `TitlePage/Content` is positioned text, not named fields; Story Architect also uses `General` for title paragraphs and emits margin values that are not points. Final Draft run `Style` appears to replace, not supplement, `FontSpec` style; not tested in the app. Sources: [example-file comparison](https://github.com/NoJuanNobody/scriptcraft/blob/fce1d3c57a1964742d989d6488df638fc97f089d/docs/fdx-format.md) and [Story Architect exporter](https://github.com/story-apps/starc/blob/1caa60f03b2f907ceaf3a9772b9f1596151eae10/src/corelib/business_layer/export/screenplay/screenplay_fdx_exporter.cpp).
@@ -29,7 +31,7 @@ Final Draft breaks as if cells were about 7.08 pt wide, but prints at 7.2 pt. Ac
 
 ## Pagination
 
-The corpus shows 54 body rows. `(MORE)` can use the row below and a repeated cue takes the row above the next page's first line. Sentence splits typically leave at least two lines on each side; a parenthetical can precede `(MORE)`. No page in the comparison started with a transition or ended with a heading. Shot keeps are less certain: Superman has probable shots just before page breaks ahead of headings. Long repeated cues, automatic `(CONT'D)` triggers and dual dialogue crossing a page boundary need matched Final Draft examples. No dual dialogue block in the corpus crosses a page.
+The corpus shows 54 body rows. `(MORE)` can use the row below and a repeated cue takes the row above the next page's first line. With smart quotes on, its default, Final Draft prints `(CONT’D)` with a curly apostrophe. Sentence splits typically leave at least two lines on each side; a parenthetical can precede `(MORE)`. No page in the comparison started with a transition or ended with a heading. Shot keeps are less certain: Superman has probable shots just before page breaks ahead of headings. Long repeated cues, automatic `(CONT'D)` triggers and dual dialogue crossing a page boundary need matched Final Draft examples. No dual dialogue block in the corpus crosses a page.
 
 ## Dual dialogue
 

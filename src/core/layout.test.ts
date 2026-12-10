@@ -1,8 +1,12 @@
-// Expected lines are worked by hand from docs/findings.md's table: 10
-// characters to the inch, so a line of n characters is n/10 inch wide.
 import { describe, expect, it } from "vitest";
 import { el } from "./fixtures/scripts.ts";
-import { graphemeCount, type Layout, LayoutCache, layoutElement } from "./layout.ts";
+import {
+  graphemeCount,
+  graphemeStarts,
+  type Layout,
+  LayoutCache,
+  layoutElement,
+} from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
 
 const shown = (layout: Layout) => layout.lines.map((line) => line.text);
@@ -10,14 +14,11 @@ const xs = (layout: Layout) => layout.lines.map((line) => Number(line.x.toFixed(
 
 describe("each element's indent, spacing and capitals", () => {
   it.each<[ElementType, string, string, number, number]>([
-    // type, text, shown, x (in), space before (lines)
     ["sceneHeading", "int. lighthouse - night", "INT. LIGHTHOUSE - NIGHT", 1.5, 2],
     ["action", "The lamp turns.", "The lamp turns.", 1.5, 1],
     ["character", "maya (v.o.)", "MAYA (V.O.)", 3.5, 1],
-    // The parenthetical's "(" hangs a tenth of an inch left of its text.
     ["parenthetical", "(quietly)", "(quietly)", 2.9, 0],
     ["dialogue", "Go on.", "Go on.", 2.5, 0],
-    // Right-aligned on 7.10 in: "cut to:" is 7 characters, 0.7 in.
     ["transition", "cut to:", "CUT TO:", 6.4, 1],
     ["shot", "close on the lamp", "CLOSE ON THE LAMP", 1.5, 2],
     ["general", "A note.", "A note.", 1.5, 0],
@@ -32,8 +33,6 @@ describe("each element's indent, spacing and capitals", () => {
 
 describe("wrapping at each element's width", () => {
   it("fits 61 characters of action on a line, and breaks at the last space that fits", () => {
-    // 12 words of 4 letters and 11 spaces make 59 characters; a 13th word
-    // would make 64.
     const text = Array(13).fill("abcd").join(" ");
     const layout = layoutElement(el("action", text));
     expect(shown(layout)).toEqual([Array(12).fill("abcd").join(" "), "abcd"]);
@@ -44,21 +43,18 @@ describe("wrapping at each element's width", () => {
   });
 
   it("keeps a line of exactly 61 characters whole, one more than the indents give", () => {
-    // "abcdefg" and nine "abcde" with nine spaces: 7 + 45 + 9 = 61.
     const full = ["abcdefg", ...Array(9).fill("abcde")].join(" ");
     expect(shown(layoutElement(el("action", full)))).toEqual([full]);
     expect(shown(layoutElement(el("action", `${full} x`)))).toEqual([full, "x"]);
   });
 
   it("wraps dialogue at 35 characters", () => {
-    // "You said the boat leaves at six, not" is 36 characters, one too many.
     const layout = layoutElement(el("dialogue", "You said the boat leaves at six, not seven."));
     expect(shown(layout)).toEqual(["You said the boat leaves at six,", "not seven."]);
     expect(xs(layout)).toEqual([2.5, 2.5]);
   });
 
   it("wraps a cue at 38 characters", () => {
-    // 38 fit (findings, "Line widths"); "ON" would make 39.
     expect(shown(layoutElement(el("character", "THE OLD WOMAN WHO KEEPS THE LIGHTHOUSE")))).toEqual(
       ["THE OLD WOMAN WHO KEEPS THE LIGHTHOUSE"],
     );
@@ -70,48 +66,46 @@ describe("wrapping at each element's width", () => {
   });
 
   it("gives a parenthetical's first line 26 characters from 2.9 in, then 25 from 3.0 in", () => {
-    // "(" and 24 letters, then a space: the next word would pass 26. The
-    // second line, 22 letters, a space and "c)", is exactly 25.
     const text = `(${"a".repeat(24)} ${"b".repeat(22)} c)`;
     const layout = layoutElement(el("parenthetical", text));
     expect(shown(layout)).toEqual([`(${"a".repeat(24)}`, `${"b".repeat(22)} c)`]);
     expect(xs(layout)).toEqual([2.9, 3.0]);
-    // 26 characters on the first line fit exactly; 25 then fit on the next.
     const exact = layoutElement(el("parenthetical", `(${"a".repeat(25)} ${"b".repeat(25)}`));
     expect(shown(exact)).toEqual([`(${"a".repeat(25)}`, "b".repeat(25)]);
   });
 
   it("right-aligns every line of a transition at 7.10 in, 16 characters wide", () => {
     const layout = layoutElement(el("transition", "slow fade to the harbour at dawn:"));
-    // "SLOW FADE TO THE" and "HARBOUR AT DAWN:" are 16 characters each.
     expect(shown(layout)).toEqual(["SLOW FADE TO THE", "HARBOUR AT DAWN:"]);
     expect(xs(layout)).toEqual([5.5, 5.5]);
     expect(xs(layoutElement(el("transition", "MATCH CUT TO:")))).toEqual([5.8]);
   });
 
   it("breaks after a hyphen inside a word, which may hang one past the width", () => {
-    // "Everybody in the harbour has a well-" is 36: the hyphen hangs.
     expect(
       shown(layoutElement(el("dialogue", "Everybody in the harbour has a well-known secret."))),
     ).toEqual(["Everybody in the harbour has a well-", "known secret."]);
-    // "wells-" would end at 37, two past, so the break is at the space.
     expect(
       shown(layoutElement(el("dialogue", "Everybody in the harbour has a wells-known secret."))),
     ).toEqual(["Everybody in the harbour has a", "wells-known secret."]);
-    // A hyphen ending the text, or standing alone, also hangs: both lines are 36.
     expect(shown(layoutElement(el("dialogue", "I never said you ought to go, Tomás-")))).toEqual([
       "I never said you ought to go, Tomás-",
     ]);
     expect(
       shown(layoutElement(el("dialogue", "The lamp was lit and the door shut - then the wind."))),
     ).toEqual(["The lamp was lit and the door shut -", "then the wind."]);
-    // After a double hyphen; not after a hyphen with a space beside it.
     expect(
       shown(layoutElement(el("dialogue", "I waited by the old harbour wall--then left."))),
     ).toEqual(["I waited by the old harbour wall--", "then left."]);
     expect(
       shown(layoutElement(el("dialogue", "I waited by the old harbour, sure - then left."))),
     ).toEqual(["I waited by the old harbour, sure -", "then left."]);
+  });
+
+  it("never breaks between the two hyphens of a double hyphen", () => {
+    expect(
+      shown(layoutElement(el("dialogue", "I waited by the old harbour seawall--then left."))),
+    ).toEqual(["I waited by the old harbour", "seawall--then left."]);
   });
 
   it("drops spaces at a break and keeps runs of spaces inside a line", () => {
@@ -122,7 +116,6 @@ describe("wrapping at each element's width", () => {
 
 describe("centred text", () => {
   it("centres each line between the element's indents", () => {
-    // Action runs 1.5 to 7.5 in; "THE END" is 0.7 in wide: 1.5 + (6 - 0.7) / 2.
     const layout = layoutElement(el("action", "THE END\nfor now", { centred: true }));
     expect(shown(layout)).toEqual(["THE END", "for now"]);
     expect(xs(layout)).toEqual([4.15, 4.15]);
@@ -186,7 +179,6 @@ describe("edge cases", () => {
     const decomposed = "e\u0301".repeat(60);
     expect(layoutElement(el("action", composed)).lines).toHaveLength(1);
     const layout = layoutElement(el("action", `${decomposed} é`));
-    // 60 decomposed letters are 120 UTF-16 units but one full line.
     expect(layout.lines.map((l) => [l.start, l.end])).toEqual([
       [0, 120],
       [121, 122],
@@ -196,15 +188,11 @@ describe("edge cases", () => {
   it("counts other non-ASCII characters as one each", () => {
     const text = `${"—".repeat(30)}${"ñ".repeat(29)}👍 next`;
     const layout = layoutElement(el("action", text));
-    // 30 + 29 + 1 = 60 characters on the first line; the emoji is 2 units.
     expect(shown(layout)).toEqual([`${"—".repeat(30)}${"ñ".repeat(29)}👍`, "next"]);
     expect(layout.lines[0]?.end).toBe(61);
   });
 
   it("counts characters as the platform's grapheme segmentation does", () => {
-    // Each character of the Basic Multilingual Plane between letters, and
-    // beside the Hangul letters that join into one syllable: a zero-width
-    // non-joiner, for one, belongs to the letter before it.
     const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
     const misses: string[] = [];
     for (let code = 0; code <= 0xffff; code++) {
@@ -218,11 +206,15 @@ describe("edge cases", () => {
       }
     }
     expect(misses).toEqual([]);
-    // Forty letters, each with a non-joiner: 35 to the dialogue's line.
     expect(layoutElement(el("dialogue", "a\u200c".repeat(40))).lines[0]).toMatchObject({
       start: 0,
       end: 70,
     });
+  });
+
+  it("gives each grapheme's start and then the text's end, or null for plain text, one character to each code unit", () => {
+    expect(graphemeStarts("e\u0301👍a")).toEqual([0, 2, 4, 5]);
+    expect(graphemeStarts("plain - text")).toBeNull();
   });
 
   it("capitalises accented letters but keeps ß, whose capital is two letters", () => {
@@ -236,7 +228,6 @@ describe("edge cases", () => {
 
 describe('dual dialogue columns (findings, "Dual dialogue")', () => {
   it.each<["left" | "right", ElementType, number]>([
-    // A cue is centred in its column: "(YES)" is 0.5 in wide in 2.875 in.
     ["left", "character", 2.6875],
     ["left", "parenthetical", 1.75],
     ["left", "dialogue", 1.5],
@@ -248,7 +239,6 @@ describe('dual dialogue columns (findings, "Dual dialogue")', () => {
   });
 
   it("wraps column dialogue at 29 characters", () => {
-    // "Six o'clock, I said, and not" is 28; with " a" it would be 30.
     const layout = layoutElement(
       el("dialogue", "Six o'clock, I said, and not a minute later."),
       "left",
@@ -273,12 +263,26 @@ describe("the layout cache", () => {
       [el("character", text)],
     ];
     const cache = new LayoutCache();
-    // The second run reads what the first kept.
     for (let run = 0; run < 2; run++) {
       cache.startRun();
       for (const [element, column] of cases) {
         expect(cache.layout(element, column)).toEqual(layoutElement(element, column));
       }
     }
+  });
+
+  it("reuses each layout while every run uses it, and lays out afresh one a run skipped", () => {
+    const kept = el("action", "The lamp went out.");
+    const skipped = el("action", "The boat came in.");
+    const cache = new LayoutCache();
+    cache.startRun();
+    const first = { kept: cache.layout(kept), skipped: cache.layout(skipped) };
+    cache.startRun();
+    expect(cache.layout(kept)).toBe(first.kept);
+    cache.startRun();
+    expect(cache.layout(kept)).toBe(first.kept);
+    const again = cache.layout(skipped);
+    expect(again).not.toBe(first.skipped);
+    expect(again).toEqual(first.skipped);
   });
 });
