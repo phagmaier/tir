@@ -590,12 +590,13 @@ fn place(root: &Path, path: &str) -> Result<PathBuf, Error> {
     for part in folders.split('/') {
         let inner = dir.join(entry(part)?);
         match fs::create_dir(&inner) {
-            Ok(()) => files::sync_dir(&dir)?,
+            Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 real_dir(inner.clone())?;
             }
             Err(error) => return Err(error.into()),
         }
+        files::sync_dir(&dir)?;
         dir = inner;
     }
     Ok(dir.join(name))
@@ -977,6 +978,22 @@ mod tests {
             );
             assert!(matches!(result, Err(Error::Io(_))), "{run}: {result:?}");
             assert_eq!(trial.read(created), REWRITE);
+        }
+    }
+
+    #[test]
+    fn a_replay_syncs_the_folder_above_one_the_stopped_run_made() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let writes = [sync_write("Tide Line/project.json", None, Some(TIDE))];
+        let application = prepare_application(root, &writes).unwrap();
+        for run in ["stopped", "replay"] {
+            let library = root.clone();
+            let result = failing_syncs(
+                move |dir| dir == library,
+                || apply_application(root, &writes, &application),
+            );
+            assert!(matches!(result, Err(Error::Io(_))), "{run}: {result:?}");
         }
     }
 
