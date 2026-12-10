@@ -63,6 +63,13 @@ function runsTrial(pid: number, trial: string): boolean {
   }
 }
 
+export function trialProcesses(trial: string): number[] {
+  return readdirSync("/proc")
+    .filter((name) => /^\d+$/.test(name))
+    .map(Number)
+    .filter((pid) => runsTrial(pid, trial));
+}
+
 function inspectorOwner(): number | undefined {
   // /proc/net/tcp lists the local address, state and inode in columns 2, 4 and 10.
   const loopback = `0100007F:${INSPECTOR_PORT.toString(16).toUpperCase()}`;
@@ -114,6 +121,7 @@ interface Message {
   params?: { message?: string; targetInfo?: { targetId: string } };
   result?: {
     result?: { value?: unknown; objectId?: string; className?: string };
+    dataURL?: string;
     wasThrown?: boolean;
   };
   error?: unknown;
@@ -185,12 +193,33 @@ export class Page {
     this.socket.close();
   }
 
+  async picture(): Promise<Buffer> {
+    const [width, height] = await this.evaluate<[number, number]>("[innerWidth, innerHeight]");
+    const reply = await this.call("Page.snapshotRect", {
+      x: 0,
+      y: 0,
+      width,
+      height,
+      coordinateSystem: "Viewport",
+    });
+    const url = reply.result?.dataURL;
+    if (!url) throw new Error(`Page.snapshotRect: ${JSON.stringify(reply.error ?? reply.result)}`);
+    return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+  }
+
   private call(method: string, params: object): Promise<Message> {
     const id = this.next++;
     const message = JSON.stringify({ id, method, params });
     const reply = Promise.withResolvers<Message>();
-    this.waiting.set(id, reply.resolve);
-    setTimeout(() => reply.reject(new Error(`${method} timed out`)), 15_000);
+    const timer = setTimeout(() => {
+      this.waiting.delete(id);
+      reply.reject(new Error(`${method} timed out`));
+    }, 15_000);
+    this.waiting.set(id, (answer) => {
+      clearTimeout(timer);
+      this.waiting.delete(id);
+      reply.resolve(answer);
+    });
     this.socket.send(
       JSON.stringify({
         id,
@@ -252,4 +281,18 @@ export async function load(trial: string, query: string): Promise<Page> {
     page?.close();
   }
   throw new Error(`The app did not load ${query} with tirView (is it the dev build?).`);
+}
+
+export async function until(
+  page: Page,
+  description: string,
+  condition: string,
+  ms = 5_000,
+): Promise<void> {
+  const deadline = Date.now() + ms;
+  do {
+    if (await page.evaluate<boolean>(condition)) return;
+    await sleep(50);
+  } while (Date.now() < deadline);
+  throw new Error(`Timed out waiting for ${description}.`);
 }

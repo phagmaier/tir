@@ -1,0 +1,49 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Page } from "../inspector.ts";
+import { Run } from "./capture.ts";
+import { prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
+
+const USAGE = `Usage: mise run trial <command>
+  prepare                                     build the pristine trial
+  reset                                       copy it to the trial folder and print that
+  capture <run> <step> [--picture] [<css>…]   record the page (default body) and files
+  commands <run>                              run and record the scripted library commands
+  other <path> [<file>]                       push a file from the stand-in other machine
+  diff <run> <run>                            compare two runs`;
+
+async function onPage(use: (page: Page) => Promise<string>): Promise<void> {
+  const page = await Page.open(TRIAL);
+  try {
+    console.log(await use(page));
+  } finally {
+    page.close();
+  }
+}
+
+const [command, ...rest] = process.argv.slice(2);
+const [first, second, ...others] = rest;
+if (command === "prepare" && !first) console.log(prepare());
+else if (command === "reset" && !first) console.log(reset());
+else if (command === "capture" && first && second) {
+  const picture = others.includes("--picture");
+  const selectors = others.filter((other) => other !== "--picture");
+  const panels = selectors.length > 0 ? selectors : ["body"];
+  await onPage((page) => Run.open(first).capture(page, second, { panels, picture }));
+} else if (command === "commands" && first && !second) {
+  await onPage((page) => Run.open(first).commands(page));
+} else if (command === "other" && first && others.length === 0) {
+  pushFromOtherMachine(first, second ? readFileSync(second, "utf8") : "Not a Tir file.\n");
+} else if (command === "diff" && first && second && others.length === 0) {
+  const { status } = spawnSync(
+    "git",
+    ["--no-pager", "diff", "--no-index", "--", join(RUNS, first), join(RUNS, second)],
+    { stdio: "inherit" },
+  );
+  if (status === 0) console.log("No differences.");
+  process.exitCode = status ?? 2;
+} else {
+  console.error(USAGE);
+  process.exitCode = 2;
+}

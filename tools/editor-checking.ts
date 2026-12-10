@@ -1,11 +1,10 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { writeDraft } from "../src/core/draft-file.ts";
 import { newTitlePage } from "../src/core/model.ts";
-import { newProject, writeProject } from "../src/core/project-file.ts";
-import { DEFAULT_SETTINGS, writeSettings } from "../src/core/settings.ts";
-import { Page, sendKey, sleep, type Window } from "./inspector.ts";
+import { newProject } from "../src/core/project-file.ts";
+import { Page, sendKey, sleep, until, type Window } from "./inspector.ts";
+import { LIBRARY, writeProjectFolder, writeTrialSettings } from "./trial/library.ts";
 
 const PREFIX = "tir-checking-";
 const SECOND_MATCH = "The bell falls silent.";
@@ -25,41 +24,27 @@ async function typeFixture(window: Window, text: string): Promise<void> {
 
 async function prepare(): Promise<string> {
   const trial = await mkdtemp(join(tmpdir(), PREFIX));
-  // The unique project name also proves that the inspector sees this trial.
   const name = basename(trial);
-  const folder = join(trial, "Screenplays", name);
-  const drafts = join(folder, "drafts");
-  const project = newProject(name, "First Draft");
-  await mkdir(drafts, { recursive: true });
-  await writeFile(join(folder, "project.json"), writeProject(project));
-  await writeFile(
-    join(drafts, project.activeDraft),
-    writeDraft({
-      titlePage: newTitlePage(),
-      elements: [
-        { type: "sceneHeading", text: FIRST_HEADING },
-        { type: "action", text: "The bell rings." },
-        { type: "sceneHeading", text: "EXT. PLATFORM - NIGHT", pageBreakBefore: true },
-        { type: "action", text: SECOND_MATCH },
-        { type: "character", text: "MARA" },
-        { type: "action", text: LAST_ACTION },
-      ],
-    }),
-  );
-  await writeFile(
-    join(trial, "settings.json"),
-    writeSettings({ ...DEFAULT_SETTINGS, project: name }),
-  );
+  const info = newProject(name, "First Draft");
+  writeProjectFolder(join(trial, LIBRARY), {
+    folder: name,
+    info,
+    scripts: {
+      [info.activeDraft]: {
+        titlePage: newTitlePage(),
+        elements: [
+          { type: "sceneHeading", text: FIRST_HEADING },
+          { type: "action", text: "The bell rings." },
+          { type: "sceneHeading", text: "EXT. PLATFORM - NIGHT", pageBreakBefore: true },
+          { type: "action", text: SECOND_MATCH },
+          { type: "character", text: "MARA" },
+          { type: "action", text: LAST_ACTION },
+        ],
+      },
+    },
+  });
+  writeTrialSettings(trial, name);
   return trial;
-}
-
-async function until(page: Page, description: string, condition: string): Promise<void> {
-  const deadline = Date.now() + 5_000;
-  do {
-    if (await page.evaluate<boolean>(condition)) return;
-    await sleep(50);
-  } while (Date.now() < deadline);
-  throw new Error(`Timed out waiting for ${description}.`);
 }
 
 async function holds(page: Page, description: string, condition: string): Promise<void> {

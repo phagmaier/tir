@@ -53,6 +53,10 @@ run = "node tools/editor-timing/main.ts"
 description = "Check that the running dev app shows every line where the layout engine puts it"
 run = "node tools/editor-placement.ts"
 
+[tasks.trial]
+description = "Prepare, reset, capture and compare isolated trials before and after a refactor"
+run = "node tools/trial/main.ts"
+
 [tasks.editor-checking]
 description = "Check Find, formatting and spelling in a prepared isolated desktop trial"
 run = "node tools/editor-checking.ts"

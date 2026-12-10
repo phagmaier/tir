@@ -1,0 +1,103 @@
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { trialProcesses } from "../inspector.ts";
+import {
+  LIBRARY,
+  SALT_LINE,
+  TIDE_LINE,
+  writeProjectFolder,
+  writeTrialSettings,
+} from "./library.ts";
+
+const KIT = join(tmpdir(), "tir-trial");
+const PRISTINE = join(KIT, "pristine");
+export const TRIAL = join(KIT, "trial");
+export const RUNS = join(KIT, "runs");
+export const EXPORTS = "out";
+export const FILE_TIME = new Date("2025-03-01T12:00:00Z");
+const REMOTES = "remotes";
+const PUBLIC = "public";
+const REPOSITORY = "you/screenplays.git";
+export const REMOTE_ADDRESS = `git@github.com:${REPOSITORY}`;
+export const REMOTE = join(TRIAL, REMOTES, REPOSITORY);
+const OTHER_MACHINE = join(TRIAL, "other");
+const OTHER_MACHINE_TIME = "2025-03-02T12:00:00Z";
+
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Other machine",
+  GIT_AUTHOR_EMAIL: "other@localhost",
+  GIT_AUTHOR_DATE: OTHER_MACHINE_TIME,
+  GIT_COMMITTER_NAME: "Other machine",
+  GIT_COMMITTER_EMAIL: "other@localhost",
+  GIT_COMMITTER_DATE: OTHER_MACHINE_TIME,
+};
+
+export function git(args: readonly string[]): string {
+  return execFileSync("git", args, { env: GIT_ENV, encoding: "utf8" });
+}
+
+function urls(folder: string, prefixes: readonly string[]): string {
+  const insteadOf = prefixes.map((prefix) => `\tinsteadOf = ${prefix}`);
+  return [`[url "${join(TRIAL, folder)}/"]`, ...insteadOf, ""].join("\n");
+}
+
+export function prepare(): string {
+  rmSync(PRISTINE, { recursive: true, force: true });
+  const library = join(PRISTINE, LIBRARY);
+  writeProjectFolder(library, SALT_LINE);
+  writeProjectFolder(library, TIDE_LINE);
+  writeTrialSettings(PRISTINE, SALT_LINE.folder);
+  mkdirSync(join(PRISTINE, EXPORTS));
+  mkdirSync(join(PRISTINE, PUBLIC));
+  git(["init", "--bare", "--quiet", "--initial-branch=main", join(PRISTINE, REMOTES, REPOSITORY)]);
+  writeFileSync(
+    join(PRISTINE, "gitconfig"),
+    urls(REMOTES, ["git@github.com:", "https://github.com/"]),
+  );
+  writeFileSync(join(PRISTINE, "gitconfig-anonymous"), urls(PUBLIC, ["https://github.com/"]));
+  return PRISTINE;
+}
+
+function setFileTimes(path: string): void {
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    if (entry.isDirectory()) setFileTimes(join(path, entry.name));
+    else utimesSync(join(path, entry.name), FILE_TIME, FILE_TIME);
+  }
+  utimesSync(path, FILE_TIME, FILE_TIME);
+}
+
+export function reset(): string {
+  const running = trialProcesses(TRIAL);
+  if (running.length > 0) {
+    throw new Error(`Close the Tir running in ${TRIAL} first (processes ${running.join(", ")}).`);
+  }
+  if (!existsSync(PRISTINE)) throw new Error("No pristine trial: run `mise run trial prepare`.");
+  rmSync(TRIAL, { recursive: true, force: true });
+  cpSync(PRISTINE, TRIAL, { recursive: true });
+  setFileTimes(join(TRIAL, LIBRARY));
+  return TRIAL;
+}
+
+export function pushFromOtherMachine(path: string, text: string): void {
+  if (existsSync(OTHER_MACHINE)) git(["-C", OTHER_MACHINE, "pull", "--quiet", "--ff-only"]);
+  else git(["clone", "--quiet", REMOTE, OTHER_MACHINE]);
+  const file = join(OTHER_MACHINE, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  git(["-C", OTHER_MACHINE, "add", "--force", "--", path]);
+  git(["-C", OTHER_MACHINE, "commit", "--quiet", "--message", `Change ${path} elsewhere`]);
+  git(["-C", OTHER_MACHINE, "push", "--quiet", "origin", "HEAD"]);
+}
