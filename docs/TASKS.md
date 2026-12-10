@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T102
-- Last done: T105 (`4404177`)
+- Next: T079
+- Last done: T104 (`461cf4e`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -46,34 +46,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-## M8 — TypeScript core
-
-Follow-ups from the M8 review (`0c6d6205e0`); M9-review's range covers them.
-
-- [ ] T102 — Notes lists, quotes and PDF cells
-  - Files: `src/core/pdf-preflight.ts`, `fountain/losses.ts`, `pdf.ts`, `layout.ts`, `layout.test.ts`, `format.ts`, `fdx/format.ts`
-  - Seeded (M8 review):
-    - `pdf-preflight.ts` `Misprints` and `fountain/losses.ts` `Losses` each note a thing once, count its other places, list six (`NOTES_LISTED`, `LISTED_KINDS`) in the same words and end "…and N more."; both quote 30 graphemes, as `QUOTED_LENGTH` and `OPENING_LENGTH`. After T097 they also pick the quoted line the same way;
-    - `pdf.ts` `setText` (`graphemeStarts(…) ?? Array.from(…)`) and `styleEdges` restate `layout.ts` `Cells`' one cell per code unit for plain text: share one cell-starts helper, make `graphemeStarts` private, and replace `layout.test.ts`'s assertion that it returns `null`, which pins a shortcut, with the cell starts;
-    - `losses.ts` `startingPages` rebuilds `ScriptMap`'s first page of each element;
-    - `POINTS_PER_INCH` and `LINE_PT` are defined in both `pdf.ts` and `fdx/format.ts`, while `format.ts` holds the other page units.
-  - Done when: one notes list, one cell-starts rule and one copy of each constant; PDF bytes (dates zeroed), refusals and import reports are unchanged over seeded random scripts, and `mise run pagination-timing` shows no regression if `layout.ts` changed. `vitest src/core`, `tsc`, `biome src/core`.
-
-- [ ] T103 — Pin the FDX import report's page-layout, note and revision entries
-  - Files: `src/core/fdx/read.ts`, `fdx/read.test.ts`
-  - Seeded (T052): mutation survivors in code T052 did not move: `headerAndFooterDiffer`, `lostPageLayout`'s scene breaks, `differs`, `noteText` and `revisionReporter`.
-  - Done when: after `mise run mutate` over those functions, each survivor is tested, dropped as unreachable, or named in the commit as a shortcut. `vitest src/core/fdx`, `tsc`, `biome src/core`.
-
-- [ ] T104 — Rust test builders T080 left
-  - Files: `src-tauri/src/test_support.rs`, `backup/tests.rs`, `git/dates.rs`, `git/fixtures.rs`, `git/ignore.rs`, `library/listing.rs`; [Test helpers](development.md#rust)
-  - Seeded (M8 review):
-    - `backup/tests.rs` `opening_backup_rejects_public_unreadable_and_failed_downloads` clones the bare repository and commits and pushes twice by hand, which `laptop` and `push_files` do;
-    - `library/listing.rs`'s two date tests clone by hand, write out `git/dates.rs` `commit_dated` and repeat the `JANUARY` and February values, which `library/` cannot reach from `git/fixtures.rs`: move the dated fixture into `test_support`;
-    - `git/dates.rs` `failing_log` is `backup/tests.rs` `failing_while(dir, armed, "log")`: move `failing_when`, `failing_while`, `failing_once` and `failing_at` into `test_support`;
-    - `test_support` `committed(&git, &root)` is a free function beside the `Git` methods `subjects`, `staged` and `head_id`;
-    - `is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names` (a 300 ms sleep) and `says_both_have_commits_and_merges_nothing_by_itself` (400 ms) time a window from the test's side, which development.md's Backup guidance rules out: wait on `backup.now()` instead.
-  - Done when: each builder exists once and development.md lists the shared ones; a `cargo test -- --list` diff shows no test lost; each rewritten test fails under `mise run mutate`. `cargo-test` (whole crate), `clippy`.
 
 ## M9 — UI shell and persistence
 
@@ -148,6 +120,11 @@ Follow-ups from the M8 review (`0c6d6205e0`); M9-review's range covers them.
   - Change: remove selectors that nothing uses (grep each one across `src/` and `index.html`), merge the repeated `body.focus` rules, and drop prototype-reference comments. Keep cascade order. Split by surface only if the result is clearly easier to navigate.
   - Done when: screenshots before and after in a WebKitGTK trial (Projects, writing window, focus mode, every dialog and popover, backup panel) show no difference. `biome src/ui`.
 
+- [ ] T106 — One builder for an initialised library
+  - Files: `src-tauri/src/test_support.rs`, `git/commit.rs`, `git/ignore.rs`, `git/mod.rs`, `git/transfer.rs`, `git/tree.rs`, `git/dates.rs`; [Test helpers](development.md#rust)
+  - Seeded (T104): eight tests write out `sandboxed(&dir)`, `library_in(&dir.0)` and `git.init(&root)` in turn (`commit.rs` twice, `ignore.rs` three times, `mod.rs`, `transfer.rs`, `tree.rs`), `git/dates.rs` `dated_library` starts the same way, and `test_support` `recorded_in` does it before its first commit.
+  - Done when: one `test_support` builder makes a library repository with no commit, `recorded_in` builds on it, and development.md lists it; a `cargo test -- --list` diff shows no test lost. `cargo-test git:: backup::`, `clippy`.
+
 - [ ] M9-review — Review M9
   - Range: M8-review commit..HEAD
 
@@ -217,4 +194,4 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 ## M11 — Diagnostic tools (outline)
 
-Goal: apply the same rules to `tools/`: `parity/` (`rebuild.ts` is 799 lines), `editor-timing/`, `editor-placement.ts`, `editor-checking.ts` and `inspector.ts`. They are diagnostic, so lowest priority. Rough tasks: survey and split `tools/parity/rebuild.ts`; move the editor tools' trial setup onto T079's kit. Detail this milestone when work reaches it.
+Goal: apply the same rules to `tools/`: `parity/` (`rebuild.ts` is 799 lines), `editor-timing/`, `editor-placement.ts`, `editor-checking.ts` and `inspector.ts`. They are diagnostic, so lowest priority. Rough tasks: survey and split `tools/parity/rebuild.ts`; move the editor tools' trial setup onto T079's kit; replace `parity/rebuild.ts` `POINTS` and `LINE` and `parity/write-pdf.ts` `POINTS` with `format.ts` `POINTS_PER_INCH` and `LINE_PT` (T102 review). Detail this milestone when work reaches it.
