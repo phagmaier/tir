@@ -85,7 +85,7 @@ interface Commands {
 type Command = keyof Commands;
 type ArgList<C extends Command> = Commands[C]["args"] extends NoArgs ? [] : [Commands[C]["args"]];
 
-type ErrorKind = "changed" | "refused" | "taken" | "other";
+type ErrorKind = "changed" | "other";
 
 export class CommandError extends Error {
   readonly kind: ErrorKind;

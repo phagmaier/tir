@@ -15,9 +15,7 @@ impl Error {
     fn kind(&self) -> &'static str {
         match self {
             Error::Changed(_) => "changed",
-            Error::Refused(_) => "refused",
-            Error::Taken(_) => "taken",
-            Error::Io(_) | Error::Other(_) => "other",
+            Error::Refused(_) | Error::Taken(_) | Error::Io(_) | Error::Other(_) => "other",
         }
     }
 
@@ -77,12 +75,19 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn reaches_the_page_as_its_kind_and_the_message_the_writer_reads() {
+    fn reaches_the_page_as_changed_or_other_with_the_message_the_writer_reads() {
         let page = |error: Error| serde_json::to_value(error).unwrap();
         assert_eq!(
             page(Error::Changed("“First Draft” has changed on disk.".into())),
             json!({ "kind": "changed", "message": "“First Draft” has changed on disk." })
         );
+        let refusal = "“Salt Line” is already in the library.";
+        for variant in [Error::Refused, Error::Taken, Error::Other] {
+            assert_eq!(
+                page(variant(refusal.into())),
+                json!({ "kind": "other", "message": refusal })
+            );
+        }
         assert_eq!(
             page(io::Error::new(io::ErrorKind::NotFound, "The draft file is missing.").into()),
             json!({ "kind": "other", "message": "The draft file is missing." })
