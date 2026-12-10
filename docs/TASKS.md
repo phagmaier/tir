@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T050
-- Last done: T049 (`bbafa8f`)
+- Next: T094
+- Last done: T050 (`06afd9c`)
 - Last review: `715df30536`
-- Notes for the next session: T050 is a refactor, so show PDF output and refusals unchanged against HEAD. T046–T049 did that with one throwaway Node script that imported the modules from either root (`node script.ts <root>` strips types): HEAD from `git archive HEAD src tools` in a temporary folder with `node_modules` (and `calibration` for layout) linked in, and the working tree. Each hashed outputs over seeded random inputs, and T048 and T092's review compared `combine`'s plans byte for byte. For TypeScript, a `mise run mutate` test of `mise exec -- pnpm exec vitest run <file> -t '<test name>'` takes a second or two per mutation.
+- Notes for the next session: T094 is a bug fix: reproduce it with a failing `pdf.test.ts` test before changing `pdf-preflight.ts`. T051 and T052 are refactors, so show their outputs unchanged against HEAD. T046–T050 did that with one throwaway Node script that imported the modules from either root (`node script.ts <root>` strips types): HEAD from `git archive HEAD src tools` in a temporary folder with `node_modules` (and `calibration` for layout) linked in, and the working tree. Each hashed outputs over seeded random inputs; for PDFs, replace `globalThis.Date` with a fixed one first, since the PDF carries its creation date. To run a new test file against HEAD's code, also extract `tsconfig.json`, `vite.config.ts` and `package.json` there and run `vitest run --root <folder> <file>`. For TypeScript, a `mise run mutate` test of `mise exec -- pnpm exec vitest run <file> -t '<test name>'` takes a second or two per mutation.
 
 ## Checked, don't redo
 
@@ -40,12 +40,14 @@ Each entry is intended behaviour or a verified non-bug.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
 - `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
 
-## M8 — TypeScript core
+## M5 — Bugs
 
-- [ ] T050 — PDF writer and preflight
-  - Files: `src/core/pdf.ts`, new `pdf-preflight.ts`
-  - Seeded: the preflight (`pageText`, `overflow`, `Misprints`, `describeCharacters`) lives inside the writer. `writePdf` mixes font setup, page drawing, outline and labels. `setText` builds an ad-hoc `Piece` shape. `FONT_FACES` is exported only for tests.
-  - Done when: PDF output and refusals are unchanged. `vitest src/core/pdf.test.ts src/ui/pdf-export.test.ts`, `tsc`, `biome src/core`.
+- [ ] T094 — The overflow refusal quotes 30 code units, not 30 characters
+  - Files: `src/core/pdf-preflight.ts` `whatRunsPastFoot`, `pdf.test.ts`
+  - Evidence (T050): the quote is cut when the line holds more than `QUOTED_LENGTH` characters (`graphemeCount`), but `text.slice(0, QUOTED_LENGTH)` cuts 30 UTF-16 code units. A cue whose first line is 29 `a` and an emoji, over 70 lines, is refused with `the text from “aaa…a\ud83d…”`: a lone surrogate before the ellipsis. Six decomposed `Jose\u0301` words quote five where six precomposed `Café` words quote six, and a cut between a letter and its accent drops the accent. HEAD before T050 does the same.
+  - Done when: a test that failed first shows the quote ending on a whole character, its first 30 characters. `vitest src/core/pdf.test.ts`, `tsc`, `biome src/core`.
+
+## M8 — TypeScript core
 
 - [ ] T051 — Fountain reader and inline styles
   - Files: `src/core/fountain/read.ts`, `inline.ts`, `write.ts`, `losses.ts`, `syntax.ts`
