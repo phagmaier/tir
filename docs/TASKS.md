@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T085
-- Last done: T084 (`4ad01da6a4`)
+- Next: T086
+- Last done: T085 (`a80574cffe`)
 - Last review: `715df30536`
-- Notes for the next session: T085–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
+- Notes for the next session: T086–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
 
 ## Checked, don't redo
 
@@ -46,15 +46,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M7 — Rust backend structure
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T085 — Crate-wide shared types and conventions
-  - Files: `files.rs`, `library/mod.rs`, `library/commands.rs`, `git/commit.rs`, `instance.rs`, `backup/mod.rs`, `lib.rs`, and the modules that mix visibilities
-  - Seeded (M7 review):
-    - `library::Folder` and `git/commit.rs` `FileIdentity` are the same `{device, inode}`, and `instance.rs` `same_folder`, `files.rs` `is_open_file` and `Disk::spelling_alias` compare `(dev, ino)` by hand. `backup_open/record.rs` `Stamp.identity` stays `(u64, u64)`: it is part of the pinned `checkout.v1` bytes;
-    - `Library` and `backup::Setup` both carry `root`, `held` and `busy`, copied in `lib.rs` `launch`, and "the root or why there is none, then `still_held`" is written in `backup::held_root` and `library::commands::attempt`;
-    - `.lock().unwrap_or_else(|poisoned| poisoned.into_inner())` is in `backup::lock` and six other modules;
-    - `pub` and `pub(crate)` mix within `git/`, `sync/`, `settings.rs`, `instance.rs` and `backup_open/mod.rs`. Every module is private, so use `pub(crate)` throughout and let the `unreachable_pub` lint keep it.
-  - Done when: one identity type, one library handle that commands and backup share, one poison policy, and one visibility convention a lint enforces. `cargo-test`, `clippy`.
 
 - [ ] T086 — Git's boundary and `git/tree.rs`
   - Files: `git/tree.rs` → `git/{tree,dates,coverage}.rs`; `backup/mod.rs` (`check_out_backup`, `plain_name`); `backup_open/record.rs` `Footprint::add_checkout`; `library/names.rs`; `sync/validate.rs`
