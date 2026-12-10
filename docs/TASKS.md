@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T105
-- Last done: T101 (`5d25f85`)
+- Next: T102
+- Last done: T105 (`4404177`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -46,11 +46,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T105 — The PDF refusal names the wrong pair for a dual dialogue longer than a page
-  - Files: `src/core/pdf-preflight.ts` `dualSpeakers`, `pdf.test.ts`
-  - Evidence (T101 review): `dualSpeakers` takes a cue marked dual for the right-hand speech and names the cue before it, while `format.ts` `speechPairedWith` sets a dual cue in the left column when the speech before it already paired or an action comes between. Fountain `^` and FDX `TirDual` imports, and Tir's own FDX round trip, keep such cues. With `long` 400 words, `paginate` then `Misprints.checkFoot` over ANA/"Hi.", BEN (dual)/"Hey.", CAL (dual)/`long`, DEE (dual)/`long` says "Page 2: the dual dialogue of BEN and CAL is longer than a page." The page pairs CAL with DEE; an action between BEN's speech and CAL gives the same message.
-  - Done when: the refusal names the pair the page sets, found by the line's column (left: the cue at `speechAt(…).end`; right: the cue before), with a `pdf.test.ts` case for each shape above. `vitest src/core`, `tsc`, `biome src/core`.
 
 ## M8 — TypeScript core
 
