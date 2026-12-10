@@ -7,7 +7,7 @@ Rules: [refactoring](refactoring.md).
 - Next: T096
 - Last done: T051 (`70f3f8e`)
 - Last review: `715df30536`
-- Notes for the next session: T096 is a bug fix: reproduce it with a failing `read.test.ts` test before changing `read.ts` `LineScanner.next`; M8 resumes with T052 after it. `fountain/inline.ts` `characterStyles` is the span walk T052 shares with `fdx/write.ts` `elementRuns`. T051 compared HEAD and its change with throwaway scripts that hashed reader, writer, loss-list and clipping output over seeded random scripts and Fountain sources; T052 can check FDX imports the same way.
+- Notes for the next session: T096 is a bug fix: reproduce it with a failing `read.test.ts` test before changing `read.ts` `LineScanner.next`; M8 resumes with T052 after it.
 
 ## Checked, don't redo
 
@@ -39,7 +39,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
 - `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
-- Fountain mutations that survive change no output (T051): `read.ts` `LineScanner`'s `closable` check (it keeps unclosed openers linear, which a timed test pins), the early returns in `expandTabs` and `inline.ts` `plainOffsets`, `write.ts` `styledLine`'s span filter and `alike`'s unstyled shortcut. `comparableText` keeping an action's indentation survives too: no candidate paragraph reads back with other indentation.
 
 ## M5 — Bugs
 
