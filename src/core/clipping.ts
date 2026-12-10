@@ -1,6 +1,6 @@
 import { readElementList } from "./draft-file.ts";
-import { readFountain } from "./fountain/read.ts";
-import { elementLines, writeFountain } from "./fountain/write.ts";
+import { readFountainFragment } from "./fountain/read.ts";
+import { elementLines, writeFountainFragment } from "./fountain/write.ts";
 import { parseRecord } from "./json.ts";
 import { type Element, emptyTitlePage } from "./model.ts";
 
@@ -33,15 +33,15 @@ export function readClipping(text: string): Clipping | null {
 export function clippingToFountain(clipping: Clipping): string {
   const [first] = clipping.elements;
   if (first && isText(clipping)) return elementLines(first, "action").join("\n");
-  const fountain = writeFountain(
-    { titlePage: emptyTitlePage(), elements: clipping.elements },
-    "fragment",
-  );
+  const fountain = writeFountainFragment({
+    titlePage: emptyTitlePage(),
+    elements: clipping.elements,
+  });
   return fountain.replace(/\n$/, "");
 }
 
 export function clippingFromFountain(text: string): Clipping {
-  const { elements } = readFountain(text, { titlePage: false }).script;
+  const { elements } = readFountainFragment(text).script;
   const [only] = elements;
   const prose =
     elements.length === 1 && only?.type === "action" && !only.centred && !only.pageBreakBefore;

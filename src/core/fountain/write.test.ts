@@ -21,7 +21,6 @@ const roundTrip = (script: Script) => readFountain(writeFountain(script)).script
 
 describe("writeFountain forces a type wherever inference would misread", () => {
   it.each<[string, Element[], string]>([
-    // Action
     ["plain action", [{ type: "action", text: "Rain." }], "Rain."],
     [
       "an all-caps action line over more action, which would read as a cue",
@@ -68,7 +67,6 @@ describe("writeFountain forces a type wherever inference would misread", () => {
       "One.\n  \n  \nTwo.\n  ",
     ],
     ["centred action", [{ type: "action", text: "THE END", centred: true }], ">THE END<"],
-    // Scene headings and shots
     ["a heading", [{ type: "sceneHeading", text: "INT. HOUSE - DAY" }], "INT. HOUSE - DAY"],
     ["a heading without a prefix", [{ type: "sceneHeading", text: "FLASHBACK" }], ".FLASHBACK"],
     [
@@ -86,10 +84,8 @@ describe("writeFountain forces a type wherever inference would misread", () => {
       [{ type: "general", text: "A sign." }],
       "!A sign. [[tir:general]]",
     ],
-    // Transitions
     ["a transition", [{ type: "transition", text: "CUT TO:" }], "CUT TO:"],
     ["a transition not ending in TO:", [{ type: "transition", text: "FADE OUT." }], ">FADE OUT."],
-    // Speeches
     [
       "a speech",
       [
@@ -156,6 +152,14 @@ describe("writeFountain forces a type wherever inference would misread", () => {
         { type: "dialogue", text: "Six." },
       ],
       "TOMÁS ^\nSix.",
+    ],
+    [
+      "a cue whose own text ends in a caret",
+      [
+        { type: "character", text: "WHAT^" },
+        { type: "dialogue", text: "Go." },
+      ],
+      "WHAT\\^\nGo.",
     ],
     [
       "dialogue like a parenthetical",
@@ -306,6 +310,19 @@ it("writes a tab as the one space Tir gives it, since a Fountain tab is four spa
   expect(body(tabbed)).toBe("Name: Maya\n Age: 41\n");
 });
 
+it("joins a parenthetical's lines that cannot run on, keeping its type with a note", () => {
+  const { fountain, losses } = fountainExport({
+    titlePage: noTitle,
+    elements: [
+      { type: "character", text: "MAYA" },
+      { type: "parenthetical", text: "quietly\nnow" },
+      { type: "dialogue", text: "Go." },
+    ],
+  });
+  expect(fountain).toBe("MAYA\nquietly now [[tir:parenthetical]]\nGo.\n");
+  expect(losses).toContain("“quietly”: an empty line or line break Fountain cannot place here");
+});
+
 it("writes a cue's lines on one line, keeping every word", () => {
   const cue: Element = { type: "character", text: "MAYA\n(V.O.)" };
   expect(body(cue, { type: "dialogue", text: "Go." })).toBe("MAYA (V.O.)\nGo.\n");
@@ -345,6 +362,12 @@ describe("writeFountain: the title page", () => {
     );
   });
 
+  it("keeps a shown draft date with no date", () => {
+    const titlePage = { ...noTitle, title: "Salt Line", showDraftDate: true };
+    expect(writeFountain({ titlePage, elements: [] })).toBe("Title: Salt Line\nDraft date:\n");
+    expect(roundTrip({ titlePage, elements: [] }).titlePage).toEqual(titlePage);
+  });
+
   it("keeps a draft date that is not shown under a key other apps ignore", () => {
     const titlePage = { ...noTitle, title: "Salt Line", draftDate: "First draft" };
     expect(writeFountain({ titlePage, elements: [] })).toBe(
@@ -381,7 +404,6 @@ describe("model → Fountain → model", () => {
       titlePage: { ...noTitle, title: "Salt Line", contact: "Mara Ellison\n12 Harbour Row" },
       elements: [
         { type: "sceneHeading", text: "EXT. HARBOUR WALL - NIGHT" },
-        // Empty lines first, in a run, and last.
         { type: "action", text: "\nWaves break.\n\n\nA lamp swings.\n" },
         { type: "action", text: "    Scott --\n    Palace Hotel" },
         { type: "character", text: "MAYA" },
@@ -414,12 +436,7 @@ describe("model → Fountain → model", () => {
   });
 });
 
-/**
- * An element as the page shows it: tabs as the spaces they print as, and
- * the styles of visible characters. Styles on spaces may change, as a
- * marker cannot sit beside one (inline.ts).
- */
-function visible(element: Element) {
+function asShown(element: Element) {
   const { bold: _b, italic: _i, underline: _u, ...rest } = element;
   const styles = [...element.text].map((char, i) =>
     /\s/.test(char)
@@ -430,9 +447,7 @@ function visible(element: Element) {
 }
 
 describe("random scripts", () => {
-  // Words chosen to trip inference: prefixes, cues, transitions, Fountain's
-  // special characters, and non-ASCII text.
-  const words = [
+  const inferenceTraps = [
     "INT.",
     "EXT.",
     "int",
@@ -488,36 +503,33 @@ describe("random scripts", () => {
   it("come back with the same elements and visible styles wherever Fountain can hold them", () => {
     const next = seededRandom(7);
     const phrase = () =>
-      Array.from({ length: 1 + Math.floor(next() * 5) }, () => pick(next, words)).join(" ");
+      Array.from({ length: 1 + Math.floor(next() * 5) }, () => pick(next, inferenceTraps)).join(
+        " ",
+      );
 
     for (let round = 0; round < 300; round++) {
       const elements: Element[] = Array.from({ length: 1 + Math.floor(next() * 10) }, () => {
         const type = pick(next, types);
         let text = "";
         if (type === "parenthetical") {
-          // Each line opens with "(", so it can run on; a lone line need not.
           const lines = Array.from({ length: 1 + Math.floor(next() * 2) }, () => `(${phrase()})`);
           if (next() < 0.2) lines.push("");
           text = next() < 0.3 ? phrase() : lines.join("\n");
         } else if (type !== "character") {
-          // Lines, empty ones included anywhere: first, in a run, last.
           const count = next() < 0.3 ? 2 + Math.floor(next() * 3) : 1;
           text = Array.from({ length: count }, () => (next() < 0.2 ? "" : phrase())).join("\n");
         } else if (next() > 0.08) {
           text = phrase();
         }
-        // A tab prints as one space.
         if (next() < 0.1) text = text.replace(" ", "\t");
         const element: { -readonly [K in keyof Element]: Element[K] } = { type, text };
-        // Styles over whole words, as an editor applies them, a style
-        // sometimes on two runs with a space between.
-        const bounds = [...text.matchAll(/\S+/g)].map((m) => [m.index, m.index + m[0].length]);
+        const words = [...text.matchAll(/\S+/g)].map((m) => [m.index, m.index + m[0].length]);
         for (const style of STYLES) {
           const spans: Span[] = [];
-          const runs = bounds.length > 0 && next() < 0.25 ? 1 + Math.floor(next() * 2) : 0;
+          const runs = words.length > 0 && next() < 0.25 ? 1 + Math.floor(next() * 2) : 0;
           for (let k = runs; k > 0; k--) {
-            const a = pick(next, bounds) as number[];
-            const b = pick(next, bounds) as number[];
+            const a = pick(next, words) as number[];
+            const b = pick(next, words) as number[];
             const span: [number, number] = [
               Math.min(a[0] as number, b[0] as number),
               Math.max(a[1] as number, b[1] as number),
@@ -546,9 +558,8 @@ describe("random scripts", () => {
       const script: Script = { titlePage, elements };
       const fountain = writeFountain(script);
       const back = roundTrip(script);
-      // The Fountain text heads any failure message.
       expect(back.titlePage, fountain).toEqual(titlePage);
-      expect(back.elements.map(visible), fountain).toEqual(elements.map(visible));
+      expect(back.elements.map(asShown), fountain).toEqual(elements.map(asShown));
       expect(fountainExport(script).losses, fountain).toBeNull();
     }
   });
@@ -556,9 +567,10 @@ describe("random scripts", () => {
   it("hold what the writer says they keep, and never lose a word or an element", () => {
     const next = seededRandom(11);
     const phrase = () =>
-      Array.from({ length: 1 + Math.floor(next() * 4) }, () => pick(next, words)).join(" ");
-    // Lines Fountain cannot always hold: indented, empty, with tabs or trailing spaces.
-    const line = () =>
+      Array.from({ length: 1 + Math.floor(next() * 4) }, () => pick(next, inferenceTraps)).join(
+        " ",
+      );
+    const awkwardLine = () =>
       pick(next, [
         phrase,
         () => "",
@@ -572,9 +584,8 @@ describe("random scripts", () => {
     for (let round = 0; round < 300; round++) {
       const elements: Element[] = Array.from({ length: 1 + Math.floor(next() * 8) }, () => {
         const type = pick(next, types);
-        const text = Array.from({ length: 1 + Math.floor(next() * 3) }, line).join("\n");
+        const text = Array.from({ length: 1 + Math.floor(next() * 3) }, awkwardLine).join("\n");
         const element: { -readonly [K in keyof Element]: Element[K] } = { type, text };
-        // Styles anywhere, even within words and across lines.
         for (const style of STYLES) {
           if (text && next() < 0.3) {
             const a = Math.floor(next() * text.length);
@@ -589,8 +600,8 @@ describe("random scripts", () => {
       });
       const titlePage: TitlePage = {
         ...noTitle,
-        title: `${line()}\n${line()}`,
-        contact: `${line()}\n\n${line()}`,
+        title: `${awkwardLine()}\n${awkwardLine()}`,
+        contact: `${awkwardLine()}\n\n${awkwardLine()}`,
       };
       const script: Script = { titlePage, elements };
       const { fountain, kept } = writeFountainKept(script);

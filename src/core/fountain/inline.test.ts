@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { pick, seededRandom } from "../fixtures/scripts.ts";
-import { type Span, STYLES } from "../model.ts";
-import { parseInline, type StyledText, writeInline } from "./inline.ts";
+import { type Span, STYLES, type Style } from "../model.ts";
+import { parseInline, plainOffsets, visibleStyles, writeInline } from "./inline.ts";
 
-function styled(text: string, spans: Partial<Omit<StyledText, "text">> = {}): StyledText {
+type StyledLine = { text: string } & Record<Style, Span[]>;
+
+function styled(text: string, spans: Partial<Record<Style, Span[]>> = {}): StyledLine {
   return { text, bold: [], italic: [], underline: [], ...spans };
 }
 
@@ -13,9 +15,14 @@ describe("parseInline: the spec's emphasis examples", () => {
     ["**bold**", styled("bold", { bold: [[0, 4]] })],
     ["***bold italics***", styled("bold italics", { bold: [[0, 12]], italic: [[0, 12]] })],
     ["_underline_", styled("underline", { underline: [[0, 9]] })],
-    // "Steel enters the code on the keypad: **\*9765\***"
     ["code: **\\*9765\\***", styled("code: *9765*", { bold: [[6, 12]] })],
-    // Spaces around the delimiters decide whether they pair.
+  ])("%s", (line, expected) => {
+    expect(parseInline(line)).toEqual(expected);
+  });
+});
+
+describe("parseInline: spaces around the delimiters decide whether they pair", () => {
+  it.each([
     [
       "He dialed *69 and then *23, and then hung up.",
       styled("He dialed *69 and then *23, and then hung up."),
@@ -49,43 +56,95 @@ describe("parseInline: combinations and escapes", () => {
   ])("%s", (line, expected) => {
     expect(parseInline(line)).toEqual(expected);
   });
+
+  it("leaves a marker inside a closed pair unable to open", () => {
+    expect(parseInline("*a _b* c_")).toEqual(styled("a _b c_", { italic: [[0, 4]] }));
+  });
+
+  it("keeps a run that can open and close from pairing with one making a multiple of three", () => {
+    expect(parseInline("*foo**bar**baz*")).toEqual(
+      styled("foobarbaz", { bold: [[3, 6]], italic: [[0, 9]] }),
+    );
+  });
+});
+
+describe("plainOffsets", () => {
+  it.each([
+    ["*a**", [0, 0, 1, 1, 2]],
+    ["**a*b***", [0, 0, 0, 1, 1, 2, 2, 2, 2]],
+    ["\\*a **b***", [0, 0, 1, 2, 3, 3, 3, 4, 4, 4, 5]],
+  ])("places each column of %s where it falls in the plain text", (line, offsets) => {
+    const columns = Array.from({ length: line.length + 1 }, (_, column) => column);
+    expect(plainOffsets(line, columns)).toEqual(offsets);
+  });
 });
 
 describe("writeInline", () => {
   it.each([
-    [styled("plain text"), "plain text"],
-    [styled("bold word", { bold: [[0, 4]] }), "**bold** word"],
-    [styled("both", { bold: [[0, 4]], italic: [[0, 4]] }), "***both***"],
-    [styled("under it", { underline: [[0, 8]], bold: [[6, 8]] }), "_under **it**_"],
-    [styled("a*b_c\\d [[x]]"), "a\\*b\\_c\\\\d \\[\\[x]]"],
-    // "/" then a bold marker would read as the start of boneyard.
-    [styled("and/or", { bold: [[4, 6]] }), "and\\/**or**"],
-    // Whitespace at a span's edge stays outside its markers.
-    [styled("say it now", { bold: [[3, 7]] }), "say **it** now"],
-    // Underline and bold crossing at a word boundary.
+    ["plain text", styled("plain text"), "plain text"],
+    ["a bold word", styled("bold word", { bold: [[0, 4]] }), "**bold** word"],
+    ["bold and italic", styled("both", { bold: [[0, 4]], italic: [[0, 4]] }), "***both***"],
     [
+      "every style opening together, underline outermost",
+      styled("all", { bold: [[0, 3]], italic: [[0, 3]], underline: [[0, 3]] }),
+      "_***all***_",
+    ],
+    [
+      "bold nested in underline",
+      styled("under it", { underline: [[0, 8]], bold: [[6, 8]] }),
+      "_under **it**_",
+    ],
+    ["escaped syntax", styled("a*b_c\\d [[x]]"), "a\\*b\\_c\\\\d \\[\\[x]]"],
+    ["each [ in a run of them", styled("[[[a [b"), "\\[\\[\\[a [b"],
+    [
+      "each [ in a run of them beside a style",
+      styled("[[[a [b", { bold: [[3, 4]] }),
+      "\\[\\[\\[**a** [b",
+    ],
+    [
+      "a / before a bold marker, which would open boneyard",
+      styled("and/or", { bold: [[4, 6]] }),
+      "and\\/**or**",
+    ],
+    [
+      "whitespace at a span's edge outside its markers",
+      styled("say it now", { bold: [[3, 7]] }),
+      "say **it** now",
+    ],
+    [
+      "underline and bold crossing at a word boundary",
       styled("under both bold", { underline: [[0, 10]], bold: [[6, 15]] }),
       "_under **both**_ **bold**",
     ],
-  ])("writes %j", (input, expected) => {
+    [
+      "an underline ending on a space, stopped at the word",
+      styled("a b", { underline: [[0, 2]] }),
+      "_a_ b",
+    ],
+    [
+      "an underline starting on a space, started at the word",
+      styled("a b", { underline: [[1, 3]] }),
+      "a _b_",
+    ],
+    [
+      "bold on both words around an unstyled space, across it",
+      styled("a b", {
+        bold: [
+          [0, 1],
+          [2, 3],
+        ],
+      }),
+      "**a b**",
+    ],
+    [
+      "bold and italic crossing inside a word, without the italic",
+      styled("abc", { bold: [[0, 2]], italic: [[1, 3]] }),
+      "**ab**c",
+    ],
+  ])("writes %s", (_name, input, expected) => {
     expect(writeInline(input)).toBe(expected);
   });
 });
-
-/** Each non-space character's styles, as "3d:bi" strings. */
-function visibleStyles(styled: StyledText): string[] {
-  return [...styled.text].flatMap((char, i) =>
-    /\s/.test(char)
-      ? []
-      : [
-          `${i}${char}:${STYLES.filter((style) =>
-            styled[style].some(([start, end]) => start <= i && i < end),
-          )
-            .map((style) => style[0])
-            .join("")}`,
-        ],
-  );
-}
 
 describe("writeInline then parseInline", () => {
   it("keeps the text and every visible character's styles when styles cover whole words", () => {

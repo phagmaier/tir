@@ -61,6 +61,14 @@ describe("fountainExport", () => {
     );
   });
 
+  it("lists nothing for a title field ending in a line break", () => {
+    const { losses } = fountainExport({
+      titlePage: { ...newTitlePage(), title: "Salt Line\n" },
+      elements: [],
+    });
+    expect(losses).toBeNull();
+  });
+
   it("reports both dropped indentation and an empty line in the same title field", () => {
     const { losses } = fountainExport({
       titlePage: { ...newTitlePage(), contact: "  Jo Vale\n\n555-0123" },
@@ -92,7 +100,6 @@ describe("fountainExport", () => {
         FOOT,
       ].join("\n"),
     );
-    // The bold stays; the italic crossing it goes.
     expect(readFountain(fountain).script.elements[1]).toEqual({
       type: "action",
       text: crossing.text,

@@ -1,12 +1,3 @@
-/**
- * What a Fountain file of a draft would not hold of what Tir shows, for
- * Export Fountain… to list before it writes one (brief, "Projects"). It
- * compares each element with what the file reads back as
- * (`writeFountainKept`). Changes too small to list are left out: a tab
- * written as the space it prints as, whitespace ending a line, and styles
- * on a space, where an underline may break or run on under it.
- */
-import { displayedText } from "../format.ts";
 import { shortened } from "../layout.ts";
 import {
   type Element,
@@ -18,11 +9,10 @@ import {
 } from "../model.ts";
 import { paginate } from "../paginate.ts";
 import { visibleStyles } from "./inline.ts";
-import { writeFountainKept } from "./write.ts";
+import { shownLines, writeFountainKept } from "./write.ts";
 
 export interface FountainExport {
   readonly fountain: string;
-  /** What the file would leave out, for the writer to read first; null when it holds all of it. */
   readonly losses: string | null;
 }
 
@@ -35,7 +25,7 @@ export function fountainExport(script: Script): FountainExport {
   script.elements.forEach((element, at) => {
     const found = elementLosses(element, kept.elements[at]);
     if (found.length === 0) return;
-    pages ??= firstPages(script.elements);
+    pages ??= startingPages(script.elements);
     const start = opening(element);
     const where = `Page ${pages.get(at) ?? 1}${start ? `, “${start}”` : ""}`;
     for (const loss of found) losses.add(loss, where);
@@ -50,8 +40,9 @@ const CENTRING = "centring, which Fountain cannot give a cue, parenthetical or d
 const EMPHASIS =
   "bold, italic or underline Fountain cannot mark, as where bold and italic cross inside a word";
 const MISREAD = "text Fountain would read back differently";
+const TITLE_EMPTY_LINE = "an empty line, which would end Fountain's title page";
+const TITLE_INDENTATION = "spaces at the start of a line, which Fountain's title page drops";
 
-/** What differs, as the page shows it, between an element and what Fountain holds of it. */
 function elementLosses(element: Element, held: Element | undefined): string[] {
   if (!held || held.type !== element.type || !!held.dual !== !!element.dual) return [MISREAD];
   const found: string[] = [];
@@ -69,31 +60,19 @@ function elementLosses(element: Element, held: Element | undefined): string[] {
   return found;
 }
 
-/** Lines as they print: a tab as a space, without the whitespace ending them. */
-function shownLines(element: Element): string[] {
-  return displayedText(element.type, element.text)
-    .split("\n")
-    .map((line) => line.replaceAll("\t", " ").trimEnd());
-}
-
-/** Fountain's title page trims each line of a field and drops its empty lines. */
 function titlePageLosses(page: TitlePage, losses: Losses): void {
   for (const [field, name] of Object.entries(TITLE_FIELD_NAMES) as [TitleField, string][]) {
     if (!page[field].trim() || (field === "draftDate" && !page.showDraftDate)) continue;
-    // A line break ending a field starts no line on the title page.
     const lines = page[field].replace(/\n$/, "").split("\n");
     const where = `Title page, ${name}`;
-    if (lines.some((line) => !line.trim())) {
-      losses.add("an empty line, which would end Fountain's title page", where);
-    }
+    if (lines.some((line) => !line.trim())) losses.add(TITLE_EMPTY_LINE, where);
     if (lines.some((line) => line.trim() && line !== line.trimStart())) {
-      losses.add("spaces at the start of a line, which Fountain's title page drops", where);
+      losses.add(TITLE_INDENTATION, where);
     }
   }
 }
 
-/** The page each element starts on. */
-function firstPages(elements: readonly Element[]): Map<number, number> {
+function startingPages(elements: readonly Element[]): Map<number, number> {
   const pages = new Map<number, number>();
   for (const page of paginate(elements)) {
     for (const line of page.lines) {
@@ -105,7 +84,6 @@ function firstPages(elements: readonly Element[]): Map<number, number> {
 
 const OPENING_LENGTH = 30;
 
-/** The first words of an element, to find it by. */
 function opening(element: Element): string {
   const line = element.text
     .split("\n")
@@ -114,10 +92,8 @@ function opening(element: Element): string {
   return line ? shortened(line, OPENING_LENGTH) : "";
 }
 
-/** How many kinds of loss the message lists; it counts the rest. */
-const LISTED = 6;
+const LISTED_KINDS = 6;
 
-/** Each kind of loss, where it is first found, and how many more places hold it. */
 class Losses {
   private readonly found = new Map<string, { readonly where: string; more: number }>();
 
@@ -129,11 +105,11 @@ class Losses {
 
   message(): string | null {
     if (this.found.size === 0) return null;
-    const lines = [...this.found].slice(0, LISTED).map(([loss, { where, more }]) => {
+    const lines = [...this.found].slice(0, LISTED_KINDS).map(([loss, { where, more }]) => {
       const also = more ? ` It is in ${more} more ${more === 1 ? "place" : "places"}.` : "";
       return `• ${where}: ${loss}.${also}`;
     });
-    if (this.found.size > LISTED) lines.push(`…and ${this.found.size - LISTED} more.`);
+    if (this.found.size > LISTED_KINDS) lines.push(`…and ${this.found.size - LISTED_KINDS} more.`);
     return (
       `A Fountain file of this draft would leave out some of what Tir shows:\n\n${lines.join("\n")}\n\n` +
       "The draft in Tir keeps all of it, and so does a file from Export Final Draft…"

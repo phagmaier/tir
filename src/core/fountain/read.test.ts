@@ -1,7 +1,5 @@
-// One group per rule of the Fountain 1.1 spec (fountain.io/syntax), each
-// with worked examples. The example text is original.
 import { describe, expect, it } from "vitest";
-import type { Element } from "../model.ts";
+import { type Element, emptyTitlePage } from "../model.ts";
 import { readFountain, readFountainImport } from "./read.ts";
 
 const elements = (source: string) => readFountain(source).script.elements;
@@ -169,11 +167,26 @@ describe("dialogue", () => {
     ]);
   });
 
+  it("keeps a longer run of spaces between two lines as an empty line", () => {
+    expect(elements("KEEPER\nOne flash.\n    \nThen two.")[1]).toEqual({
+      type: "dialogue",
+      text: "One flash.\n\nThen two.",
+    });
+  });
+
   it("is ended by a longer run of spaces with a blank line after it", () => {
     expect(elements("KEEPER\nOne flash.\n    \n\nThe lamp turns.")).toEqual([
       { type: "character", text: "KEEPER" },
       { type: "dialogue", text: "One flash." },
       { type: "action", text: "The lamp turns." },
+    ]);
+  });
+
+  it("is ended by a longer run of spaces before a page break", () => {
+    expect(elements("KEEPER\nOne flash.\n    \n===\nRain.")).toEqual([
+      { type: "character", text: "KEEPER" },
+      { type: "dialogue", text: "One flash." },
+      { type: "action", text: "Rain.", pageBreakBefore: true },
     ]);
   });
 });
@@ -259,6 +272,11 @@ describe("lyrics", () => {
       text: "Row, row the boat",
       italic: [[0, 17]],
     });
+  });
+
+  it("are never transitions or cues", () => {
+    expect(types("~SING TO:")).toEqual(["action"]);
+    expect(types("~LA LA\n~La.")).toEqual(["action"]);
   });
 });
 
@@ -391,6 +409,13 @@ describe("title page", () => {
       showDraftDate: false,
     });
   });
+
+  it("lists notes before it, then its own, without a place", () => {
+    expect(readFountain("[[draft]]\n\nTitle: Salt Line [[t]]\n\nRain.").leftOut).toEqual([
+      { kind: "note", text: "draft", at: null },
+      { kind: "note", text: "t", at: null },
+    ]);
+  });
 });
 
 describe("page breaks", () => {
@@ -408,6 +433,13 @@ describe("punctuation", () => {
       `He said "go" -- then... nothing.`,
     );
   });
+
+  it("keeps a backslash ending a line without joining the next", () => {
+    expect(elements("MAYA\\\nGo.")).toEqual([
+      { type: "character", text: "MAYA\\" },
+      { type: "dialogue", text: "Go." },
+    ]);
+  });
 });
 
 describe("left out: notes, boneyard, sections and synopses", () => {
@@ -418,7 +450,6 @@ describe("left out: notes, boneyard, sections and synopses", () => {
   });
 
   it("finds a note's place past emphasis, escapes and forcing syntax", () => {
-    // The forcing "!" and "@", the escape and the emphasis markers leave the text.
     const read = readFountain(
       "!THE \\**LAMP* turns, [[here]] slowly.\n\n@Kit\n_Now_, Ren. [[cue]]",
     );
@@ -463,14 +494,31 @@ describe("left out: notes, boneyard, sections and synopses", () => {
     ]);
   });
 
-  it("removes a note on its own line without splitting a speech", () => {
+  it("removes a note on its own line without splitting a speech, placing it before the next", () => {
     const read = readFountain("KEEPER\nOne flash.\n[[louder?]]\nThen two.");
     expect(read.script.elements).toEqual([
       { type: "character", text: "KEEPER" },
       { type: "dialogue", text: "One flash.\nThen two." },
     ]);
-    // It sat before the second line.
     expect(read.leftOut).toEqual([{ kind: "note", text: "louder?", at: 1, offset: 11 }]);
+  });
+
+  it("places a note at its own column on the line after a note-only line", () => {
+    const read = readFountain("KEEPER\nOne flash.\n  [[louder?]]\nThen [[softer]] two.");
+    expect(read.script.elements[1]).toEqual({ type: "dialogue", text: "One flash.\nThen two." });
+    expect(read.leftOut).toEqual([
+      { kind: "note", text: "louder?", at: 1, offset: 11 },
+      { kind: "note", text: "softer", at: 1, offset: 15 },
+    ]);
+  });
+
+  it("removes the space after notes that open a line", () => {
+    const read = readFountain("[[first]][[second]] Rain.");
+    expect(read.script.elements).toEqual([{ type: "action", text: "Rain." }]);
+    expect(read.leftOut).toEqual([
+      { kind: "note", text: "first", at: 0 },
+      { kind: "note", text: "second", at: 0 },
+    ]);
   });
 
   it("removes a note across lines", () => {
@@ -514,9 +562,69 @@ describe("left out: notes, boneyard, sections and synopses", () => {
     ]);
   });
 
+  it("locates a note on a discarded section right above an element before it", () => {
+    const read = readFountain("# Act Two [[for the cut]]\nThe light [[keep here]] goes out.");
+    expect(read.leftOut).toEqual([
+      { kind: "note", text: "for the cut", at: 0 },
+      { kind: "section", text: "Act Two", at: 0 },
+      { kind: "note", text: "keep here", at: 0, offset: 9 },
+    ]);
+  });
+
+  it("finds a note's place past the forcing syntax and indentation of each kind of line", () => {
+    const read = readFountain(
+      ">  Fade [[a]] out.\n\n@  Kit [[b]] (V.O.)\n  Go [[c]] now.\n~Row [[k]] row\n\n" +
+        ">THE END<\n  for [[d]] now\n\n  INT. HOUSE [[e]] - DAY\n\n~Row [[f]] row\n\n" +
+        ">  THE [[g]] END  <\n\n.TELESCOPE [[h]] POV\n\n  CUT [[i]] TO:\n\n  MAYA [[j]] (V.O.)\nGo.",
+    );
+    expect(read.leftOut).toEqual([
+      { kind: "note", text: "a", at: 0, offset: 4 },
+      { kind: "note", text: "b", at: 1, offset: 3 },
+      { kind: "note", text: "c", at: 2, offset: 2 },
+      { kind: "note", text: "k", at: 2, offset: 11 },
+      { kind: "note", text: "d", at: 3, offset: 11 },
+      { kind: "note", text: "e", at: 4, offset: 10 },
+      { kind: "note", text: "f", at: 5, offset: 3 },
+      { kind: "note", text: "g", at: 6, offset: 3 },
+      { kind: "note", text: "h", at: 7, offset: 9 },
+      { kind: "note", text: "i", at: 8, offset: 3 },
+      { kind: "note", text: "j", at: 9, offset: 4 },
+    ]);
+  });
+
+  it("keeps a note before the line's text or after its end within the line", () => {
+    expect(readFountain("KEEPER\nOne.\n[[n]] ~La la.").leftOut).toEqual([
+      { kind: "note", text: "n", at: 1, offset: 5 },
+    ]);
+    expect(readFountain("KEEPER\nGo.   [[n]]\nNow.").leftOut).toEqual([
+      { kind: "note", text: "n", at: 1, offset: 3 },
+    ]);
+  });
+
+  it("keeps a note before a tab or a forcing ! before the text after it", () => {
+    expect(readFountain("Rain[[n]]\tfalls.")).toEqual({
+      script: {
+        titlePage: emptyTitlePage(),
+        elements: [{ type: "action", text: "Rain    falls." }],
+      },
+      leftOut: [{ kind: "note", text: "n", at: 0, offset: 4 }],
+    });
+    expect(readFountain("\t[[here]]!Rain.")).toEqual({
+      script: { titlePage: emptyTitlePage(), elements: [{ type: "action", text: "    Rain." }] },
+      leftOut: [{ kind: "note", text: "here", at: 0, offset: 4 }],
+    });
+  });
+
   it("reports something after the last element at the end of the last element", () => {
     expect(readFountain("Rain.\n\nWind.\n\n[[end]]").leftOut).toEqual([
       { kind: "note", text: "end", at: 1, offset: 5 },
+    ]);
+  });
+
+  it("reports a section after the last element at its end, before a final note", () => {
+    expect(readFountain("Rain.\n\n# The end\n[[last]]").leftOut).toEqual([
+      { kind: "section", text: "The end", at: 0, offset: 5 },
+      { kind: "note", text: "last", at: 0, offset: 5 },
     ]);
   });
 });
@@ -562,6 +670,22 @@ describe("Tir's type notes", () => {
       text: "",
     });
   });
+
+  it("are not read from boneyard", () => {
+    const read = readFountain("Rain. /*tir:shot*/");
+    expect(read.script.elements).toEqual([{ type: "action", text: "Rain." }]);
+    expect(read.leftOut).toEqual([{ kind: "boneyard", text: "tir:shot", at: 0, offset: 5 }]);
+  });
+
+  it("set the type from the first of two on a line", () => {
+    expect(types("A sign. [[tir:shot]] [[tir:general]]")).toEqual(["shot"]);
+  });
+
+  it("keep a line starting with # in the script", () => {
+    expect(elements("# not a section [[tir:action]]")).toEqual([
+      { type: "action", text: "# not a section" },
+    ]);
+  });
 });
 
 describe("files", () => {
@@ -570,6 +694,17 @@ describe("files", () => {
       { type: "character", text: "KEEPER" },
       { type: "dialogue", text: "One flash." },
     ]);
+  });
+
+  it("reads a byte order mark before action and old Mac line endings", () => {
+    expect(elements("\uFEFFRain.\rWind.")).toEqual([{ type: "action", text: "Rain.\nWind." }]);
+  });
+
+  it("reads a file of unclosed note and boneyard openers in one pass", () => {
+    const source = "[[ /* \n".repeat(75_000);
+    const started = performance.now();
+    readFountain(source);
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 
   it("reads an empty file as an empty script", () => {
@@ -595,6 +730,14 @@ describe("Fountain file import limits", () => {
     expect(element?.italic).toHaveLength(49_500);
     expect(element?.italic?.at(-1)).toEqual([98_998, 98_999]);
     expect(() => readFountainImport(`${source}\nPlain`)).toThrow(
+      /limit of 50,000 lines and style ranges/,
+    );
+  });
+
+  it("charges a lyric's italics as a style range", () => {
+    const source = Array(25_000).fill("~a").join("\n");
+    expect(readFountainImport(source).script.elements).toHaveLength(1);
+    expect(() => readFountainImport(`${source}\n~a`)).toThrow(
       /limit of 50,000 lines and style ranges/,
     );
   });
