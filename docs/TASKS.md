@@ -7,7 +7,7 @@ Rules: [refactoring](refactoring.md).
 - Next: T094
 - Last done: T050 (`06afd9c`)
 - Last review: `715df30536`
-- Notes for the next session: T094 is a bug fix: reproduce it with a failing `pdf.test.ts` test before changing `pdf-preflight.ts`. T051 and T052 are refactors, so show their outputs unchanged against HEAD. T046–T050 did that with one throwaway Node script that imported the modules from either root (`node script.ts <root>` strips types): HEAD from `git archive HEAD src tools` in a temporary folder with `node_modules` (and `calibration` for layout) linked in, and the working tree. Each hashed outputs over seeded random inputs; for PDFs, replace `globalThis.Date` with a fixed one first, since the PDF carries its creation date. To run a new test file against HEAD's code, also extract `tsconfig.json`, `vite.config.ts` and `package.json` there and run `vitest run --root <folder> <file>`. For TypeScript, a `mise run mutate` test of `mise exec -- pnpm exec vitest run <file> -t '<test name>'` takes a second or two per mutation.
+- Notes for the next session: T094 is a bug fix: reproduce it with a failing `pdf.test.ts` test before changing `pdf-preflight.ts`.
 
 ## Checked, don't redo
 

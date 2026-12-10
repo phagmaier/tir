@@ -41,7 +41,7 @@ The `library::` tests of case-only renames and incoming case aliases also run wi
 
 `mise run mutate <mutations.json>` takes a JSON list of `{ name, file, find, replace, test }`, where `find` occurs exactly once in `file` and `test` is a shell command run from the repository root. It runs each `test` once unmutated, then breaks the file, runs `test` again and restores the file, also when stopped by a signal. Each mutation is reported as killed, survived, did not build, did not finish, fails unmutated, or a missing or repeated pattern; anything but killed exits 1. A cargo filter that matches no test passes, so read a survivor's output. A survivor can also mean another code path covers what the mutation broke, such as a second lock taken earlier; break what the test alone depends on before blaming the test.
 
-Each mutation builds twice, about 25 s each, so run a batch in the background and nothing else on the tree meanwhile: it rewrites the files it mutates. Give each mutation a command that runs one test (`-- --exact backup::tests::<name>`), since a killed result doesn't say which test failed. When a Rust file's tests repeat the production line a mutation targets, anchor `find` on a neighbouring line.
+It rewrites the files it mutates, so run nothing else on the tree meanwhile. A Rust mutation builds twice, about 25 s each, so run a batch in the background; a TypeScript one, tested with `mise exec -- pnpm exec vitest run <file> -t '<test name>'`, takes a second or two. Give each mutation a command that runs one test (`-- --exact backup::tests::<name>`, or `-t`), since a killed result doesn't say which test failed. When a Rust file's tests repeat the production line a mutation targets, anchor `find` on a neighbouring line.
 
 ## Diagnostics
 
@@ -110,6 +110,7 @@ Prepare a fresh `trial=$(mise run editor-checking --prepare | tail -1)` for each
 - Record each panel's `outerHTML` with sorted attributes, a `Page.snapshotRect` picture and `document.activeElement` after each Escape and F6, then diff the runs. A resize can fail to apply, so check the size in `trialWindows` and retry. A focused field's blinking caret leaves a 1-pixel-wide difference, and a popover or toast caught mid-fade a larger one.
 - To keep an export inside the trial, send Ctrl+A to the native Save dialog and type an absolute path under `"$trial"`; onto an existing file, GTK asks before replacing it, and only Replace (Alt+R) reaches Tir's refusal. After the dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
 - An exported PDF carries its creation and modification dates inside a compressed stream, so two runs' PDFs can differ in bytes and by a byte in size; compare them with both dates zeroed.
+- A `src/core/` change needs no trial. Extract `git archive HEAD src tools tsconfig.json vite.config.ts package.json` into a temporary folder and link `node_modules` (and `calibration` for layout) into it. One throwaway script, run as `node script.ts <root>` (Node strips the types), imports the modules from that folder or the working tree and hashes their output over seeded random inputs; for a PDF, replace `globalThis.Date` with a fixed one first. `pnpm exec vitest run --root <folder> <file>` runs a new test file against HEAD's code.
 
 ## Desktop UI checks
 
