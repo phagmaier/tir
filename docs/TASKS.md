@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T071
-- Last done: T052 (`9cf3cc0`)
+- Next: M8-review
+- Last done: T071 (`2121535`)
 - Last review: `715df30536`
-- Notes for the next session: T071 is the last task before the M8 review. For that review: `fdx/read.ts` `headerAndFooterDiffer`, `lostPageLayout`'s scene breaks, `differs`, `noteText` and `revisionReporter` keep mutation survivors that T052 did not move (its commit lists them).
+- Notes for the next session: mutation survivors the M8 tasks left in code they did not move: `fdx/read.ts` `headerAndFooterDiffer`, `lostPageLayout`'s scene breaks, `differs`, `noteText` and `revisionReporter` (T052's commit). In `project-file.ts`, no test pins that `readData` reads the project's identity after the name and draft-list checks, and writing a project without an identity drops its drafts' identities, a state nothing makes (T071's commit).
 
 ## Checked, don't redo
 
@@ -42,11 +42,6 @@ Each entry is intended behaviour or a verified non-bug.
 - `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
 
 ## M8 — TypeScript core
-
-- [ ] T071 — Project file versions and identities
-  - Files: `src/core/project-file.ts`, `project-file.test.ts`; UI callers of `withNewDraft` (`library.ts`)
-  - Seeded (T032's review): `readDraftInfo(…, identified: boolean)` and `withNewDraft(…, id?)` select behaviour through a flag or an optional parameter; `readData`'s `version === 2` and `writeProject`'s literal `1` are unnamed versions.
-  - Done when: the version 1 and version 2 paths are named, not flagged, and `project.json` output is unchanged. `vitest src/core/project-file.test.ts src/ui/drafts.test.ts src/ui/projects.test.ts`, `tsc`, `biome src/core src/ui`.
 
 - [ ] M8-review — Review M8
   - Range: M7-review commit..HEAD
