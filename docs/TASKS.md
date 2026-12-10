@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md). Each task names its files and checks ([sho
 
 ## Status
 
-- Next: T082
-- Last done: T090 (`5442bd7234`)
+- Next: T083
+- Last done: T082 (`b126980062`)
 - Last review: `715df30536`
-- Notes for the next session: T082–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. T082 builds its tests on the shared builders [Test helpers](development.md#rust) lists: `recorded`, `setup`, `backed_up_with`, `laptop` and `push_files`. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background.
+- Notes for the next session: T083–T089 are M7 follow-ups (T089 from T080's review), kept in M7 so the Rust work stays together; M8-review's range starts at the review commit and covers them. `mise run mutate` builds twice per mutation, about 25 s each here, so run a batch in the background, and run nothing else on the tree meanwhile: it rewrites the source files it mutates.
 
 ## Checked, don't redo
 
@@ -37,6 +37,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/mod.rs` `check_out_backup`'s `if let Ok(tracked)` and `backup_open/` `Staged::record`'s `let _ = self.write_record(..)`: a failure only skips the checkout's record, so the abandoned download is kept rather than swept (brief, "Retained downloads"). T086 keeps the first, named as intended.
 - `backup/mod.rs` `Backup::coverage` answers `Coverage::Unknown` for any failed read: it labels a draft's backup state and claims nothing it could not read.
 - `backup/worker.rs` `ask_github` sends a failed `usable` read to `problem` and `record_at`, not to `check_failed`, and `mended` asks again.
+- `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
 
 ## M5 — Confirm suspected bugs
 
@@ -45,15 +46,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M7 — Rust backend structure
 
 Follow-ups from the M7 review (`715df30536`); M8-review's range covers them.
-
-- [ ] T082 — Untested fallbacks in drafts, backup opening, ignore checks and start-up
-  - Files: `library/draft.rs`, `backup_open/mod.rs`, `git/ignore.rs`, `dialogs/message.rs` and their tests
-  - Seeded (M7 review):
-    - `draft.rs`: `withdraw_unpublished`'s `Ok(true)` (counts as published), keeping the renamed files when the manifest cannot be read, syncing `drafts` before publishing the manifest on a plain rename (only the ignored VFAT test covers it), and `delete_draft`'s sync-failure and re-name-failure branches;
-    - `backup_open/mod.rs` `Staged::install`: a failed put-back ("…could not put the original folder back. It is kept at …") and the Drop path where the download was handed over and is not swept; `refusing_renames` can refuse the second exchange;
-    - `git/ignore.rs`: architecture says new paths are checked against `.git/info/exclude`, with or without a planned `.gitignore`, but no test writes that file;
-    - `dialogs/message.rs` `refuse_start` builds four visible messages that only a WebKitGTK trial has checked; extract a pure `refusal(&Refused, &Paths)` giving title, body and exit code, and pin each.
-  - Done when: each guarantee has a test that fails under `mise run mutate`, and no production path gains a `cfg(test)` branch. `cargo-test library:: backup_open:: git:: dialogs::`, `clippy`.
 
 - [ ] T083 — Test-only hooks in sync's and apply's signatures
   - Files: `sync/forward.rs`, `sync/combine.rs`, `library/apply.rs`, `backup/mod.rs`, `backup/tests.rs`, `files.rs`, `test_support.rs`
