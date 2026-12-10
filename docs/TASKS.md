@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T099
-- Last done: T098 (`1444723`)
+- Next: T100
+- Last done: T099 (`fa50c06`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -46,11 +46,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T099 — Autocomplete lists a name twice when its accent is stored two ways
-  - Files: `src/core/suggestions.ts` `tallyKey`, `Tally`, `suggestions.test.ts`
-  - Evidence (M8 review): `tallyKey` does not normalise, so a cue `JOSÉ` stored precomposed and another `JOSE\u0301` decomposed are two entries. With a speech by each, typing `jo` on a cue offers `[["JOSÉ", 1], ["JOSÉ", 1]]`. The formatting check (`cueName`) and Find normalise to NFC and count them as one name. Normalising changes a key's length, and `tallyKey` keeps each key as long as its text so that the completion follows what is typed (`suggestions.test.ts`, the `İPEK` case).
-  - Done when: a test that failed first shows one option holding both uses, and the existing completion tests pass unchanged. `vitest src/core/suggestions.test.ts`, `tsc`, `biome src/core`.
 
 - [ ] T100 — A replay does not sync the folder above one the stopped run made
   - Files: `src-tauri/src/library/apply.rs` `place`, its tests; architecture's [Incoming work](architecture.md#incoming-work)
