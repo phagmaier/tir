@@ -8,7 +8,8 @@ import {
   type Style,
   type TitlePage,
 } from "../model.ts";
-import { escapeText, isUnstyled, type StyledText, visibleStyles, writeInline } from "./inline.ts";
+import { isUnstyled, type StyledText } from "../styled-text.ts";
+import { escapeText, visibleStyles, writeInline } from "./inline.ts";
 import { readFountain, readFountainFragment } from "./read.ts";
 import {
   EMPTY_LINE,

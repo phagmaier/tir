@@ -12,7 +12,6 @@ interface Tag {
   text: string;
 }
 
-// Inspect the XML a receiving app sees, independently of Tir's reader.
 function tagsOf(script: Script): Tag[] {
   const tags: Tag[] = [];
   const stack: Tag[] = [];
@@ -68,6 +67,18 @@ describe("Final Draft export", () => {
         ],
       },
     ],
+    [
+      "a dual cue that starts a new page",
+      {
+        titlePage: newTitlePage(),
+        elements: [
+          { type: "character", text: "JO" },
+          { type: "dialogue", text: "Ready." },
+          { type: "character", text: "REN", dual: true, pageBreakBefore: true },
+          { type: "dialogue", text: "Now?" },
+        ],
+      },
+    ],
   ] as const)("round-trips %s exactly", (_name, script) => {
     expect(readFdx(writeFdx(script))).toEqual({ script, leftOut: [] });
   });
@@ -92,6 +103,49 @@ describe("Final Draft export", () => {
       },
       leftOut: [],
     });
+  });
+
+  it("writes a run wherever the styles change, adding capitals to a styled run of an element set in capitals", () => {
+    const tags = tagsOf({
+      ...empty,
+      elements: [
+        { type: "action", text: "" },
+        { type: "sceneHeading", text: "INT. HUT", bold: [[0, 4]] },
+      ],
+    });
+    expect(
+      tags
+        .filter(({ path }) => path === "/FinalDraft/Content/Paragraph/Text")
+        .map(({ text, attrs }) => [text, attrs.Style]),
+    ).toEqual([
+      ["", undefined],
+      ["INT.", "Bold+AllCaps"],
+      [" HUT", undefined],
+    ]);
+  });
+
+  it("writes Tir's dual mark only where a native pair does not imply it", () => {
+    const tags = tagsOf({
+      ...empty,
+      elements: [
+        { type: "character", text: "JO", dual: true },
+        { type: "dialogue", text: "Ready." },
+        { type: "character", text: "REN", dual: true },
+        { type: "dialogue", text: "Go." },
+        { type: "character", text: "KIT", dual: true },
+      ],
+    });
+    expect(
+      tags
+        .filter(({ path, attrs }) => path.startsWith("/FinalDraft/Content/") && attrs.Type)
+        .map(({ attrs }) => [attrs.Type, attrs.TirDual]),
+    ).toEqual([
+      ["Character", "Yes"],
+      ["Dialogue", undefined],
+      ["Character", undefined],
+      ["Dialogue", undefined],
+      ["Character", "Yes"],
+    ]);
   });
 
   it("writes the eight native element specifications from the Final Draft defaults", () => {

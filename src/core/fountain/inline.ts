@@ -1,6 +1,5 @@
 import { normaliseSpans, type Span, STYLES, type Style } from "../model.ts";
-
-export type StyledText = { readonly text: string } & { readonly [S in Style]?: readonly Span[] };
+import { characterStyles, isUnstyled, STYLE_BIT, type StyledText } from "../styled-text.ts";
 
 const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/;
 const MARKUP = /[\\*_]/;
@@ -154,13 +153,8 @@ function ruleOfThreeForbids(opener: Delimiter, closer: Delimiter): boolean {
   );
 }
 
-export function isUnstyled(styled: StyledText): boolean {
-  return STYLES.every((style) => !styled[style]?.length);
-}
-
 const MARKERS: Readonly<Record<Style, string>> = { underline: "_", bold: "**", italic: "*" };
 const OUTERMOST_FIRST: readonly Style[] = ["underline", "bold", "italic"];
-const STYLE_BIT: Readonly<Record<Style, number>> = { bold: 1, italic: 2, underline: 4 };
 const STYLES_DROPPED_IN_TURN = [0, STYLE_BIT.italic, STYLE_BIT.italic | STYLE_BIT.bold];
 
 type SpaceStyling = "ownUnderline" | "sharedWithNeighbours" | "none";
@@ -192,26 +186,6 @@ export function writeInline(styled: StyledText): string {
     }
   }
   return escapeText(styled.text);
-}
-
-function characterStyles(styled: StyledText): Uint8Array {
-  const { text } = styled;
-  const sets = new Uint8Array(text.length);
-  for (const style of STYLES) {
-    for (const [start, end] of styled[style] ?? []) {
-      for (let i = Math.max(start, 0); i < Math.min(end, text.length); i++) {
-        sets[i] = (sets[i] ?? 0) | STYLE_BIT[style];
-      }
-    }
-  }
-  styleSurrogatePairsByFirstUnit(text, sets);
-  return sets;
-}
-
-function styleSurrogatePairsByFirstUnit(text: string, sets: Uint8Array): void {
-  for (const { index } of text.matchAll(/[\u{10000}-\u{10FFFF}]/gu)) {
-    sets[index + 1] = sets[index] ?? 0;
-  }
 }
 
 const isSpace = (char: string | undefined) => /\s/.test(char as string);

@@ -7,7 +7,7 @@ import {
   PAGE,
   straightApostrophes,
 } from "../format.ts";
-import type { ElementType, Style, TitlePage } from "../model.ts";
+import type { ElementType, Style, TitleField } from "../model.ts";
 
 export const TYPE_NAMES: Readonly<Record<ElementType, string>> = {
   sceneHeading: "Scene Heading",
@@ -26,6 +26,8 @@ export const STYLE_NAMES: Readonly<Record<Style, string>> = {
   underline: "Underline",
 };
 
+export const ALL_CAPS = "AllCaps";
+
 export const TITLE_FIELDS = [
   "title",
   "credit",
@@ -33,13 +35,19 @@ export const TITLE_FIELDS = [
   "source",
   "contact",
   "draftDate",
-] as const satisfies readonly (keyof TitlePage)[];
-export type TitleField = (typeof TITLE_FIELDS)[number];
+] as const satisfies readonly TitleField[];
 
-// Tir's layout in Final Draft's terms, from format.ts. The writer declares
-// these settings; the reader reports a file's settings that differ from them.
+export const CENTRED_FIELDS = [
+  "title",
+  "credit",
+  "authors",
+  "source",
+] as const satisfies readonly TitleField[];
+export type CentredField = (typeof CENTRED_FIELDS)[number];
+
 const POINTS_PER_INCH = 72;
 const LINE_PT = POINTS_PER_INCH / LINES_PER_INCH;
+const FINAL_DRAFT_FOOTER_MARGIN_PT = 36;
 
 export const FONT = { Font: "Courier Final Draft", Size: String(FONT_SIZE_PT) } as const;
 
@@ -52,7 +60,6 @@ export type ParagraphSetting =
   | "Spacing"
   | "Leading";
 
-/** How Tir sets an element, as a Final Draft ParagraphSpec. */
 export function paragraphSpec(type: ElementType): Readonly<Record<ParagraphSetting, string>> {
   const { align, firstIndent, left, right, spaceBefore } = ELEMENT_FORMATS[type];
   return {
@@ -75,8 +82,7 @@ export const MARGINS = {
   TopMargin: String(PAGE.topMarginIn * POINTS_PER_INCH),
   BottomMargin: String(PAGE.bottomMarginIn * POINTS_PER_INCH),
   HeaderMargin: String(PAGE.headerIn * POINTS_PER_INCH),
-  // Final Draft's default; Tir prints no footer.
-  FooterMargin: "36",
+  FooterMargin: String(FINAL_DRAFT_FOOTER_MARGIN_PT),
 } as const;
 
 export const DIALOGUE_BREAKS = {
@@ -84,7 +90,6 @@ export const DIALOGUE_BREAKS = {
   BottomOfPage: "Yes",
   TopOfNext: "Yes",
   DialogueBottom: MORE,
-  // Final Draft stores a straight apostrophe and prints a curly one.
   DialogueTop: straightApostrophes(CONTINUED),
 } as const;
 

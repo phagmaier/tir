@@ -158,13 +158,83 @@ describe("Final Draft import", () => {
   it("reports lost metadata without reporting unused revision sets or dropping revised text", () => {
     expect(readFdx(finalDraft).leftOut).toEqual([
       { kind: "sceneNumber", text: "7A", at: 0 },
-      // Both sit inside "A 🐟 slips & dives": the revised run, then the note after it.
       { kind: "revision", text: "Pink", at: 1, offset: 5 },
       { kind: "scriptNote", text: "Check the tide.\nAsk Jo.", at: 1, offset: 10 },
       { kind: "elementType", text: "Outline 1", at: 10 },
       { kind: "formatting", text: "title page underline", at: null },
       { kind: "revision", text: "Revision 3", at: null },
       { kind: "scriptNote", text: "Read aloud.", at: null },
+    ]);
+  });
+
+  it("reports a scene number only on a scene heading, trimmed", () => {
+    const source = script(
+      `<Paragraph Type="Scene Heading" Number=" 7A "><Text>EXT. QUAY - DAWN</Text></Paragraph>
+      <Paragraph Type="Action" Number="8"><Text>Gulls.</Text></Paragraph>`,
+    );
+    expect(readFdx(source).leftOut).toEqual([{ kind: "sceneNumber", text: "7A", at: 0 }]);
+  });
+
+  it("reads an unknown or unnamed element type as Action, without the Action template", () => {
+    const source = script(
+      `<Paragraph Type="Outline 1"><Text>High water</Text></Paragraph>
+      <Paragraph Type=""><Text Style="AllCaps">LOW WATER</Text></Paragraph>
+      <Paragraph><Text>Slack water</Text></Paragraph>`,
+      '<ElementSettings Type="Action"><FontSpec Style="Strikeout"/></ElementSettings>',
+    );
+    const read = readFdx(source);
+    expect(read.script.elements.map(({ type }) => type)).toEqual(["action", "action", "action"]);
+    expect(read.leftOut).toEqual([
+      { kind: "elementType", text: "Outline 1", at: 0 },
+      { kind: "elementType", text: "Unnamed", at: 1 },
+      { kind: "formatting", text: "all caps", at: 1 },
+      { kind: "elementType", text: "Unnamed", at: 2 },
+    ]);
+  });
+
+  it("marks a cue dual as the second cue of a native pair or by Tir's own mark, and nothing else", () => {
+    const source = script(
+      `<Paragraph Type="Character" TirDual="Yes"><Text>JO</Text></Paragraph>
+      <Paragraph Type="Dialogue" TirDual="Yes"><Text>Ready.</Text></Paragraph>
+      <Paragraph><DualDialogue>
+        <Paragraph Type="Character"><Text>REN</Text></Paragraph>
+        <Paragraph Type="Character"><Text>KIT</Text></Paragraph>
+        <Paragraph Type="Character"><Text>ASH</Text></Paragraph>
+      </DualDialogue></Paragraph>`,
+    );
+    expect(readFdx(source).script.elements).toEqual([
+      { type: "character", text: "JO", dual: true },
+      { type: "dialogue", text: "Ready." },
+      { type: "character", text: "REN" },
+      { type: "character", text: "KIT", dual: true },
+      { type: "character", text: "ASH" },
+    ]);
+  });
+
+  it("starts a new page at a dual pair, and at a speech inside one that asks for it", () => {
+    const source = script(
+      `<Paragraph StartsNewPage="Yes"><DualDialogue>
+        <Paragraph Type="Character"><Text>JO</Text></Paragraph>
+        <Paragraph Type="Dialogue"><Text>Now.</Text></Paragraph>
+        <Paragraph Type="Character"><Text>REN</Text></Paragraph>
+        <Paragraph Type="Dialogue" StartsNewPage="Yes"><Text>Later.</Text></Paragraph>
+      </DualDialogue></Paragraph>`,
+    );
+    expect(readFdx(source).script.elements).toEqual([
+      { type: "character", text: "JO", pageBreakBefore: true },
+      { type: "dialogue", text: "Now." },
+      { type: "character", text: "REN", dual: true },
+      { type: "dialogue", text: "Later.", pageBreakBefore: true },
+    ]);
+  });
+
+  it("reports a note on an empty dual pair's wrapper without a location", () => {
+    const source = script(
+      `<Paragraph Type="Action"><Text>Rain.</Text></Paragraph>
+      <Paragraph><DualDialogue/><ScriptNote><Paragraph><Text>Empty pair.</Text></Paragraph></ScriptNote></Paragraph>`,
+    );
+    expect(readFdx(source).leftOut).toEqual([
+      { kind: "scriptNote", text: "Empty pair.", at: null },
     ]);
   });
 
@@ -183,7 +253,7 @@ describe("Final Draft import", () => {
         ),
       ).script.titlePage;
 
-    it("keeps a title and names ending in “by” out of the credit", () => {
+    it("keeps a title and names ending in “by” out of the credit, and a second credit among the authors in printed order", () => {
       expect(
         page(
           "The Man Who",
@@ -203,13 +273,19 @@ describe("Final Draft import", () => {
       ).toMatchObject({
         title: "The Man Who\nStood By",
         credit: "Written by",
-        // A second credit stays in printed order among the authors.
         authors: "Jo Vale\nRen By\nStory by\nKit Moss",
         source: "Based on the song by\nAsh Lee",
       });
     });
 
     it.each([
+      [["Written By", "", "Jo Vale"], "Written By", "", "Jo Vale"],
+      [
+        ["Based on a True Story", "", "Written by", "Jo Vale"],
+        "Based on a True Story",
+        "Written by",
+        "Jo Vale",
+      ],
       [["Stand By", "Written by", "Jo Vale"], "Stand By", "Written by", "Jo Vale"],
       [["Passing By", "", "Jo By"], "Passing By", "", "Jo By"],
       [["Neap", "", "Co-written by", "Jo Vale"], "Neap", "Co-written by", "Jo Vale"],
@@ -221,6 +297,106 @@ describe("Final Draft import", () => {
       ],
     ])("reads %j as its title, credit and authors", (rows, title, credit, authors) => {
       expect(page(...rows)).toMatchObject({ title, credit, authors });
+    });
+  });
+
+  describe("title page rows", () => {
+    const read = (rows: string) =>
+      readFdx(script("", `<TitlePage><Content>${rows}</Content></TitlePage>`));
+
+    it("reads unaligned rows as centred and an unknown label as none, from the first row after blank ones", () => {
+      const { titlePage } = read(`
+        <Paragraph Alignment="Left"/>
+        <Paragraph><Text TirTitleField="subtitle">Neap</Text></Paragraph>
+        <Paragraph Alignment="Center"/>
+        <Paragraph><Text>Jo Vale</Text></Paragraph>`).script;
+      expect(titlePage).toMatchObject({ title: "Neap", authors: "Jo Vale" });
+    });
+
+    it.each(["authors", "source"])("ends the title at a row labelled %s", (field) => {
+      const { titlePage } = read(`
+        <Paragraph Alignment="Center"><Text>Neap</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text TirTitleField="${field}">Jo Vale</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text>Kit Moss</Text></Paragraph>`).script;
+      expect(titlePage).toMatchObject({ title: "Neap", [field]: "Jo Vale" });
+    });
+
+    it.each([
+      ["contact", "jo@example.test"],
+      ["draftDate", "Second draft"],
+    ])("ends the title at a centred %s label, as at any bottom row", (field, value) => {
+      const { titlePage } = read(`
+        <Paragraph Alignment="Center"><Text>Neap</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text TirTitleField="${field}">${value}</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text>Jo Vale</Text></Paragraph>`).script;
+      expect(titlePage).toMatchObject({ title: "Neap", authors: "Jo Vale", [field]: value });
+    });
+
+    it("places unlabelled rows by their position among labelled ones, which keep their own fields", () => {
+      const { titlePage } = read(`
+        <Paragraph Alignment="Center"><Text>Neap</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text>Written by</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text TirTitleField="title">The Neap</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text>Jo Vale</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text TirTitleField="source">Based on Neap</Text></Paragraph>
+        <Paragraph Alignment="Center"><Text>Kit Moss</Text></Paragraph>`).script;
+      expect(titlePage).toEqual({
+        title: "The Neap",
+        credit: "Written by",
+        authors: "Jo Vale",
+        source: "Based on Neap",
+        contact: "",
+        draftDate: "",
+        showDraftDate: false,
+      });
+    });
+
+    it("reads the date only after the first tab of a row with a contact label", () => {
+      const { titlePage } = read(`
+        <Paragraph Alignment="Left"><Text TirTitleField="contact">scripts@example.test</Text><Text>&#9;</Text><Text>May</Text><Text>&#9;</Text><Text>2026</Text></Paragraph>
+        <Paragraph Alignment="Left"><Text TirTitleField="contact">Jo Vale</Text><Text>&#9;</Text></Paragraph>
+        <Paragraph Alignment="Left"><Text TirTitleField="contact">Kit Moss</Text><Text> (agent)</Text></Paragraph>`).script;
+      expect(titlePage).toMatchObject({
+        contact: "scripts@example.test\nJo Vale\nKit Moss",
+        draftDate: "May\t2026",
+        showDraftDate: true,
+      });
+    });
+
+    it("reads the contact before the tab of a row with a date label, and splits no row without a label", () => {
+      const { titlePage } = read(`
+        <Paragraph Alignment="Left"><Text>Vale &amp; Moss</Text><Text>&#9;</Text><Text>Draft 2</Text></Paragraph>
+        <Paragraph Alignment="Left"><Text>Jo Vale</Text><Text>&#9;</Text><Text>2nd</Text><Text TirTitleField="draftDate">May</Text></Paragraph>
+        <Paragraph Alignment="Left"><Text>&#9;</Text><Text TirTitleField="draftDate">2026</Text></Paragraph>`).script;
+      expect(titlePage).toMatchObject({
+        contact: "Vale & Moss\tDraft 2\nJo Vale",
+        draftDate: "May\n2026",
+        showDraftDate: true,
+      });
+    });
+
+    it.each([
+      [
+        "capitals on a centred row after the title",
+        `<Paragraph Alignment="Center"><Text Style="AllCaps">Neap</Text></Paragraph>
+        <Paragraph Alignment="Center"/>
+        <Paragraph Alignment="Center"><Text Style="AllCaps">Jo Vale</Text></Paragraph>`,
+        ["title page all caps"],
+      ],
+      [
+        "capitals on a bottom row",
+        `<Paragraph Alignment="Center"><Text>Neap</Text></Paragraph>
+        <Paragraph Alignment="Left"><Text Style="AllCaps">Jo Vale</Text></Paragraph>`,
+        ["title page all caps"],
+      ],
+      [
+        "nothing for type styles on blank runs",
+        `<Paragraph Alignment="Center"><Text Font="Arial" Style="Bold">  </Text><Text>Neap</Text></Paragraph>
+        <Paragraph Alignment="Left"><Text Style="AllCaps">&#9;</Text><Text>Jo Vale</Text></Paragraph>`,
+        [],
+      ],
+    ])("reports %s", (_name, rows, reported) => {
+      expect(read(rows).leftOut.map(({ text }) => text)).toEqual(reported);
     });
   });
 
@@ -274,6 +450,32 @@ describe("Final Draft import", () => {
     expect(readFdx(source).leftOut).toEqual([
       { kind: "formatting", text: "bold", at: 1 },
       { kind: "formatting", text: "strikeout", at: 2 },
+    ]);
+  });
+
+  it("reads a paragraph's own layout over its template's, keeping only its own centring", () => {
+    const source = script(
+      `<Paragraph Type="Action" LeftIndent="1.50"><Text>Own indent.</Text></Paragraph>
+      <Paragraph Type="Action"><Text>Template indent.</Text></Paragraph>
+      <Paragraph Type="Shot" Alignment="Center"><Text>OWN CENTRING</Text></Paragraph>
+      <Paragraph Type="General"><Text>Template centring.</Text></Paragraph>`,
+      `<ElementSettings Type="Action"><ParagraphSpec LeftIndent="2.00"/></ElementSettings>
+      <ElementSettings Type="Shot"><ParagraphSpec Alignment="Right"/></ElementSettings>
+      <ElementSettings Type="General"><ParagraphSpec Alignment="Center"/></ElementSettings>`,
+    );
+    expect(readFdx(source).leftOut).toEqual([
+      { kind: "layout", text: "Action indents", at: 1 },
+      { kind: "layout", text: "General alignment", at: 3 },
+    ]);
+  });
+
+  it("reports type styles in Final Draft's words, keeping any Courier at Tir's size in black on white", () => {
+    const source = script(
+      `<Paragraph Type="Action"><Text Font="courier new" Size="12.0" Color="#000" Background="#ffffffffffff">Kept. </Text><Text Style="AllCaps+DoubleUnderline">LOUD</Text></Paragraph>`,
+    );
+    expect(readFdx(source).leftOut).toEqual([
+      { kind: "formatting", text: "all caps", at: 0, offset: 6 },
+      { kind: "formatting", text: "double underline", at: 0, offset: 6 },
     ]);
   });
 
@@ -385,8 +587,10 @@ describe("Final Draft import", () => {
     expect(readFdx(writeFdx(script))).toEqual({ script, leftOut: [] });
   });
 
-  it("refuses an XML fixture with an external entity declaration", () => {
-    const doctype = '<!DOCTYPE FinalDraft [<!ENTITY attachment SYSTEM "file:///not-a-script">]>';
+  it.each([
+    ["an external", '<!DOCTYPE FinalDraft [<!ENTITY attachment SYSTEM "file:///not-a-script">]>'],
+    ["an internal", '<!DOCTYPE FinalDraft [<!ENTITY attachment "inline text">]>'],
+  ])("refuses an XML fixture with %s entity declaration", (_kind, doctype) => {
     expect(() =>
       readFdx(doctype + script('<Paragraph Type="Action"><Text>&attachment;</Text></Paragraph>')),
     ).toThrow(/DOCTYPE/);
@@ -400,6 +604,8 @@ describe("Final Draft import", () => {
     ],
     ["truncated XML", '<FinalDraft DocumentType="Script"><Content>'],
     ["unbound entity", script('<Paragraph Type="Action"><Text>&missing;</Text></Paragraph>')],
+    ["invalid XML in a branch Tir does not read", script("", "<SmartType>&missing;</SmartType>")],
+    ["a root named like an object property", "<constructor><Content/></constructor>"],
   ])("refuses %s", (_reason, source) => {
     expect(() => readFdx(source)).toThrow(/Final Draft/);
   });

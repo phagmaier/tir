@@ -7,8 +7,11 @@ import {
   PAGINATION,
   TITLE_PAGE,
 } from "../format.ts";
-import { type Element, type Script, STYLES, type TitlePage } from "../model.ts";
+import { type Element, type Script, STYLES, type TitleField, type TitlePage } from "../model.ts";
+import { characterStyles, isUnstyled, STYLE_BIT } from "../styled-text.ts";
 import {
+  ALL_CAPS,
+  CENTRED_FIELDS,
   DIALOGUE_BREAKS,
   FONT,
   MARGINS,
@@ -16,7 +19,6 @@ import {
   paragraphSpec,
   SCENE_BREAKS,
   STYLE_NAMES,
-  type TitleField,
   TYPE_NAMES,
 } from "./format.ts";
 
@@ -35,8 +37,6 @@ function escapeXml(text: string): string {
   if (/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(text)) {
     throw new Error("The draft contains a character Final Draft XML cannot represent.");
   }
-  // Character references keep CR in text and keep all three kinds of
-  // whitespace from being normalised when the value is in an attribute.
   return text.replace(/[&<>"'\r\n\t]/g, (character) => XML_ENTITIES[character] as string);
 }
 
@@ -59,10 +59,11 @@ const TYPE_ORDER = [
 
 const FONT_ATTRIBUTES = attributes(FONT);
 const SINGLE_SPACED = 'Leading="Regular" Spacing="1" StartsNewPage="No"';
+const TAB_RUN = "<Text>&#9;</Text>";
 const elementSettings = TYPE_ORDER.map((type, shortcut) => {
   const tab = NEXT_ON_TAB[type];
   return `  <ElementSettings Type="${TYPE_NAMES[type]}">
-    <FontSpec ${FONT_ATTRIBUTES} Style="${ELEMENT_FORMATS[type].capitals ? "AllCaps" : ""}"/>
+    <FontSpec ${FONT_ATTRIBUTES} Style="${ELEMENT_FORMATS[type].capitals ? ALL_CAPS : ""}"/>
     <ParagraphSpec ${attributes(paragraphSpec(type))} StartsNewPage="No"/>
     <Behavior PaginateAs="${TYPE_NAMES[type === "shot" ? "sceneHeading" : type]}" ReturnKey="${TYPE_NAMES[NEXT_ON_RETURN[type]]}"${tab ? ` TabKey="${TYPE_NAMES[tab]}"` : ""} Shortcut="${shortcut}" WinShortcut="${shortcut}"/>
   </ElementSettings>`;
@@ -74,7 +75,7 @@ const pageLayout = `  <PageLayout ${attributes(MARGINS)} DocumentLeading="Normal
 
 const pageHeader = `  <HeaderAndFooter HeaderVisible="Yes" HeaderFirstPage="No" FooterVisible="No" FooterFirstPage="No" StartingPage="1">
     <Header>
-      <Paragraph Alignment="Left" FirstIndent="0.00" LeftIndent="1.25" RightIndent="-1.00" SpaceBefore="0" ${SINGLE_SPACED}><Text>&#9;</Text><Text>&#9;</Text><DynamicLabel Type="Page #" ${FONT_ATTRIBUTES}/><Text>${PAGINATION.numberSuffix}</Text><Tabstops><Tabstop Position="4.50" Type="Center"/><Tabstop Position="7.25" Type="Right"/></Tabstops></Paragraph>
+      <Paragraph Alignment="Left" FirstIndent="0.00" LeftIndent="1.25" RightIndent="-1.00" SpaceBefore="0" ${SINGLE_SPACED}>${TAB_RUN}${TAB_RUN}<DynamicLabel Type="Page #" ${FONT_ATTRIBUTES}/><Text>${PAGINATION.numberSuffix}</Text><Tabstops><Tabstop Position="4.50" Type="Center"/><Tabstop Position="7.25" Type="Right"/></Tabstops></Paragraph>
     </Header>
     <Footer/>
   </HeaderAndFooter>`;
@@ -84,45 +85,33 @@ const continueds = `  <MoresAndContinueds>
     <SceneBreaks ${attributes(SCENE_BREAKS)}/>
   </MoresAndContinueds>`;
 
-function textRun(text: string, style = "", field?: TitleField): string {
-  return `<Text${style ? ` Style="${style}"` : ""}${field ? ` TirTitleField="${field}"` : ""}>${escapeXml(text)}</Text>`;
+function textRun(text: string, style = ""): string {
+  return `<Text${style ? ` Style="${style}"` : ""}>${escapeXml(text)}</Text>`;
 }
+
+function fieldRun(field: TitleField, text: string): string {
+  const style = field === "title" ? ` Style="${ALL_CAPS}"` : "";
+  return `<Text${style} TirTitleField="${field}">${escapeXml(text)}</Text>`;
+}
+
+const RUN_STYLES = Array.from({ length: 1 << STYLES.length }, (_, set) =>
+  STYLES.filter((style) => set & STYLE_BIT[style])
+    .map((style) => STYLE_NAMES[style])
+    .join("+"),
+);
+const CAPITALS_RUN_STYLES = RUN_STYLES.map((style) => style && `${style}+${ALL_CAPS}`);
 
 function elementRuns(element: Element): string {
   const { text } = element;
-  if (!element.bold?.length && !element.italic?.length && !element.underline?.length) {
-    return textRun(text);
-  }
-
-  // The model gives each style as a sorted list of disjoint spans. Walk
-  // their endpoints together, cutting the text only where a style changes.
-  const indices = [0, 0, 0];
+  if (isUnstyled(element)) return textRun(text);
+  const sets = characterStyles(element);
+  const styles = ELEMENT_FORMATS[element.type].capitals ? CAPITALS_RUN_STYLES : RUN_STYLES;
   let runs = "";
   for (let start = 0; start < text.length; ) {
-    let end = text.length;
-    let style = "";
-    for (const [i, mark] of STYLES.entries()) {
-      const spans = element[mark];
-      if (!spans) continue;
-      let at = indices[i] as number;
-      let span = spans[at];
-      while (span && span[1] <= start) {
-        indices[i] = ++at;
-        span = spans[at];
-      }
-      if (!span) continue;
-      if (span[0] <= start) {
-        style += (style ? "+" : "") + STYLE_NAMES[mark];
-        end = Math.min(end, span[1]);
-      } else {
-        end = Math.min(end, span[0]);
-      }
-    }
-    // A draft's UTF-16 offsets can split a surrogate pair. Give the
-    // whole character the first unit's style, then resume after the pair.
-    if (end < text.length && (text.codePointAt(end - 1) ?? 0) > 0xffff) end++;
-    if (style && ELEMENT_FORMATS[element.type].capitals) style += "+AllCaps";
-    runs += textRun(text.slice(start, end), style);
+    const set = sets[start] as number;
+    let end = start + 1;
+    while (end < text.length && sets[end] === set) end++;
+    runs += textRun(text.slice(start, end), styles[set]);
     start = end;
   }
   return runs;
@@ -130,13 +119,19 @@ function elementRuns(element: Element): string {
 
 const NEW_PAGE = ' StartsNewPage="Yes"';
 
-function paragraph(
-  element: Element,
-  pageBreak = !!element.pageBreakBefore,
-  danglingDual = !!element.dual,
-): string {
+interface ParagraphMarks {
+  readonly pageBreak: boolean;
+  readonly tirDual: boolean;
+}
+
+const ownMarks = (element: Element): ParagraphMarks => ({
+  pageBreak: !!element.pageBreakBefore,
+  tirDual: !!element.dual,
+});
+
+function paragraph(element: Element, { pageBreak, tirDual }: ParagraphMarks): string {
   const alignment = element.centred ? ' Alignment="Center"' : "";
-  const dual = danglingDual ? ' TirDual="Yes"' : "";
+  const dual = tirDual ? ' TirDual="Yes"' : "";
   return `<Paragraph Type="${TYPE_NAMES[element.type]}"${alignment}${pageBreak ? NEW_PAGE : ""}${dual}>${elementRuns(element)}</Paragraph>`;
 }
 
@@ -151,28 +146,43 @@ function speechEnd(elements: readonly Element[], cue: number): number {
   return end;
 }
 
+function pairsWithSpeechBefore(cue: Element | undefined): boolean {
+  return cue?.type === "character" && !!cue.dual && !cue.pageBreakBefore;
+}
+
+function dualPair(left: readonly Element[], right: readonly Element[]): string[] {
+  const lines = [
+    `    <Paragraph${(left[0] as Element).pageBreakBefore ? NEW_PAGE : ""}><DualDialogue>`,
+  ];
+  for (const speech of left) {
+    lines.push(`      ${paragraph(speech, { pageBreak: false, tirDual: !!speech.dual })}`);
+  }
+  for (const speech of right) {
+    lines.push(`      ${paragraph(speech, { pageBreak: false, tirDual: false })}`);
+  }
+  lines.push("    </DualDialogue></Paragraph>");
+  return lines;
+}
+
 function writeContent(elements: readonly Element[]): string {
   const lines = ["  <Content>"];
   for (let i = 0; i < elements.length; ) {
     const element = elements[i] as Element;
-    if (element.type === "character") {
-      const right = speechEnd(elements, i);
-      const next = elements[right];
-      if (next?.type === "character" && next.dual && !next.pageBreakBefore) {
-        const end = speechEnd(elements, right);
-        lines.push(`    <Paragraph${element.pageBreakBefore ? NEW_PAGE : ""}><DualDialogue>`);
-        for (; i < end; i++) {
-          const speech = elements[i] as Element;
-          // A dangling mark on the left cue is not implied by the wrapper.
-          lines.push(`      ${paragraph(speech, false, i < right && !!speech.dual)}`);
-        }
-        lines.push("    </DualDialogue></Paragraph>");
-        continue;
-      }
-      for (; i < right; i++) lines.push(`    ${paragraph(elements[i] as Element)}`);
-    } else {
-      lines.push(`    ${paragraph(element)}`);
+    if (element.type !== "character") {
+      lines.push(`    ${paragraph(element, ownMarks(element))}`);
       i++;
+      continue;
+    }
+    const rightCue = speechEnd(elements, i);
+    if (pairsWithSpeechBefore(elements[rightCue])) {
+      const end = speechEnd(elements, rightCue);
+      lines.push(...dualPair(elements.slice(i, rightCue), elements.slice(rightCue, end)));
+      i = end;
+      continue;
+    }
+    for (; i < rightCue; i++) {
+      const speech = elements[i] as Element;
+      lines.push(`    ${paragraph(speech, ownMarks(speech))}`);
     }
   }
   lines.push("  </Content>");
@@ -180,11 +190,12 @@ function writeContent(elements: readonly Element[]): string {
 }
 
 const TITLE_RIGHT = (PAGE.widthIn - PAGE.rightMarginIn).toFixed(2);
-function titleRow(alignment: string, runs = ""): string {
-  return `      <Paragraph Alignment="${alignment}" FirstIndent="0.00" LeftIndent="${PAGE.leftMarginIn.toFixed(2)}" RightIndent="${TITLE_RIGHT}" SpaceBefore="0" ${SINGLE_SPACED}>${runs || textRun("")}</Paragraph>`;
+function titleRow(alignment: string, runs: string): string {
+  return `      <Paragraph Alignment="${alignment}" FirstIndent="0.00" LeftIndent="${PAGE.leftMarginIn.toFixed(2)}" RightIndent="${TITLE_RIGHT}" SpaceBefore="0" ${SINGLE_SPACED}>${runs}</Paragraph>`;
 }
-const BLANK_ROW = titleRow("Left");
+const BLANK_ROW = titleRow("Left", textRun(""));
 const TITLE_TOP_ROWS = (TITLE_PAGE.centreTopIn - PAGE.topMarginIn) * LINES_PER_INCH;
+const RIGHT_TAB_STOP = `<Tabstops><Tabstop Position="${TITLE_RIGHT}" Type="Right"/></Tabstops>`;
 
 function writeTitlePage(page: TitlePage): string {
   const hiddenDate = !page.showDraftDate && page.draftDate;
@@ -194,14 +205,13 @@ function writeTitlePage(page: TitlePage): string {
     "    <Content>",
   ];
   const rows: string[] = Array(TITLE_TOP_ROWS).fill(BLANK_ROW);
-  for (const field of ["title", "credit", "authors", "source"] as const) {
+  for (const field of CENTRED_FIELDS) {
     if (field !== "title") {
       if (!page[field]) continue;
       rows.push(BLANK_ROW);
     }
-    for (const line of page[field].split("\n")) {
-      rows.push(titleRow("Center", textRun(line, field === "title" ? "AllCaps" : "", field)));
-    }
+    for (const line of page[field].split("\n"))
+      rows.push(titleRow("Center", fieldRun(field, line)));
   }
 
   const contact = page.contact ? page.contact.split("\n") : [];
@@ -212,23 +222,17 @@ function writeTitlePage(page: TitlePage): string {
     for (let row = -bottomRows; row < 0; row++) {
       const left = contact.at(row);
       const right = date.at(row);
-      if (left === undefined) rows.push(titleRow("Right", textRun(right ?? "", "", "draftDate")));
-      else if (right === undefined) rows.push(titleRow("Left", textRun(left, "", "contact")));
+      if (left === undefined) rows.push(titleRow("Right", fieldRun("draftDate", right as string)));
+      else if (right === undefined) rows.push(titleRow("Left", fieldRun("contact", left)));
       else {
-        const tabStop = `<Tabstops><Tabstop Position="${TITLE_RIGHT}" Type="Right"/></Tabstops>`;
-        rows.push(
-          titleRow(
-            "Left",
-            `${textRun(left, "", "contact")}<Text>&#9;</Text>${textRun(right, "", "draftDate")}${tabStop}`,
-          ),
-        );
+        const columns = `${fieldRun("contact", left)}${TAB_RUN}${fieldRun("draftDate", right)}`;
+        rows.push(titleRow("Left", `${columns}${RIGHT_TAB_STOP}`));
       }
     }
   }
   return [...lines, ...rows, "    </Content>", "  </TitlePage>"].join("\n");
 }
 
-/** Writes UTF-8 Final Draft XML; the receiving app lays out the live elements. */
 export function writeFdx(script: Script): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

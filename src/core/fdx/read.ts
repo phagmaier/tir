@@ -8,9 +8,13 @@ import {
   type Span,
   STYLES,
   type Style,
+  type TitleField,
   type TitlePage,
 } from "../model.ts";
 import {
+  ALL_CAPS,
+  CENTRED_FIELDS,
+  type CentredField,
   DIALOGUE_BREAKS,
   FONT,
   MARGINS,
@@ -20,11 +24,10 @@ import {
   SCENE_BREAKS,
   STYLE_NAMES,
   TITLE_FIELDS,
-  type TitleField,
   TYPE_NAMES,
 } from "./format.ts";
 
-const MAX_LENGTH = 8 * 1024 * 1024; // Code units here; the native picker caps file bytes.
+const MAX_SOURCE_CODE_UNITS = 8 * 1024 * 1024;
 const MAX_DEPTH = 64;
 const MAX_RETAINED_NODES = 50_000;
 
@@ -39,9 +42,7 @@ interface Node {
   text?: string;
 }
 
-// Keep only the FDX branches we read. The parser still validates the entire
-// document, including settings and other data that cannot become script text.
-const CHILDREN: Readonly<Record<string, readonly string[]>> = {
+const RETAINED_CHILDREN: Readonly<Record<string, readonly string[]>> = {
   FinalDraft: [
     "Content",
     "TitlePage",
@@ -73,7 +74,9 @@ const first = (node: Node | undefined, name: string) =>
   node?.children.find((child) => child.name === name);
 
 function parse(source: string): Node {
-  if (source.length > MAX_LENGTH) throw new Error("The Final Draft file is too large to import.");
+  if (source.length > MAX_SOURCE_CODE_UNITS) {
+    throw new Error("The Final Draft file is too large to import.");
+  }
   const parser = new SaxesParser();
   const stack: (Node | undefined)[] = [];
   let root: Node | undefined;
@@ -81,8 +84,6 @@ function parse(source: string): Node {
   parser.on("error", (error) => {
     throw new Error(`The Final Draft file contains invalid XML (${error.message}).`);
   });
-  // No DTDs, even internal ones. Saxes only reads the built-in and numeric
-  // references; it has no file or network resolver.
   parser.on("doctype", () => {
     throw new Error("Tir cannot import a Final Draft file containing a DOCTYPE declaration.");
   });
@@ -91,7 +92,9 @@ function parse(source: string): Node {
     if (depth >= MAX_DEPTH) throw new Error("The Final Draft file is nested too deeply to import.");
     const parent = stack[depth - 1];
     const children =
-      parent && Object.hasOwn(CHILDREN, parent.name) ? CHILDREN[parent.name] : undefined;
+      parent && Object.hasOwn(RETAINED_CHILDREN, parent.name)
+        ? RETAINED_CHILDREN[parent.name]
+        : undefined;
     const keep = depth === 0 || children?.includes(name);
     if (keep && ++retainedNodes > MAX_RETAINED_NODES) {
       throw new Error("The Final Draft file contains too many screenplay records to import.");
@@ -132,27 +135,25 @@ type Report = (
   at: LeftOut["at"],
   offset?: LeftOut["offset"],
 ) => void;
-type Revision = (id: string | undefined, at: LeftOut["at"], offset?: LeftOut["offset"]) => void;
+type ReportRevision = (
+  id: string | undefined,
+  at: LeftOut["at"],
+  offset?: LeftOut["offset"],
+) => void;
 
-/** A file's own settings for one element type. */
-interface Settings {
+interface Template {
   readonly font: Attrs | undefined;
   readonly paragraph: Attrs | undefined;
-  readonly seenFontAttributes: Set<string>;
 }
 
 interface Reader {
   readonly report: Report;
-  /** Reports layout or formatting where it first appears, and not again. */
-  readonly once: Report;
-  readonly revision: Revision;
-  /** The file's element settings, by Final Draft's type name. */
-  readonly settings: ReadonlyMap<string, Settings>;
+  readonly reportFirst: Report;
+  readonly reportRevision: ReportRevision;
+  readonly templates: ReadonlyMap<ElementType, Template>;
 }
 
-function revisionReporter(root: Node, report: Report): Revision {
-  // A normal FDX carries the full list of its default sets. Report only those
-  // used on text, on deletions, or expressly applied to the entire draft.
+function revisionReporter(root: Node, report: Report): ReportRevision {
   const sets = new Map<string, string>();
   for (const set of first(root, "Revisions")?.children ?? []) {
     const { ID, Name } = set.attrs;
@@ -170,80 +171,70 @@ function reportInline(
   child: Node,
   at: LeftOut["at"],
   offset: number | undefined,
-  { report, revision }: Reader,
+  { report, reportRevision }: Reader,
 ): void {
   if (child.name === "ScriptNote") report("scriptNote", noteText(child), at, offset);
-  else if (child.name === "Text") revision(child.attrs.RevisionID, at, offset);
+  else if (child.name === "Text") reportRevision(child.attrs.RevisionID, at, offset);
 }
 
-function elementSettings(root: Node): Map<string, Settings> {
-  const settings = new Map<string, Settings>();
+function elementTemplates(root: Node): Map<ElementType, Template> {
+  const templates = new Map<ElementType, Template>();
   for (const node of root.children) {
-    const { Type } = node.attrs;
-    if (node.name !== "ElementSettings" || !Type || !TYPES.has(Type)) continue;
-    settings.set(Type, {
+    if (node.name !== "ElementSettings" || node.attrs.Type === undefined) continue;
+    const type = TYPES.get(node.attrs.Type);
+    if (!type) continue;
+    templates.set(type, {
       font: first(node, "FontSpec")?.attrs,
       paragraph: first(node, "ParagraphSpec")?.attrs,
-      seenFontAttributes: new Set(),
     });
   }
-  return settings;
+  return templates;
 }
 
-/** Whether a file's setting differs from Tir's. An absent setting is Tir's. */
-function differs(value: string | undefined, tir: string): boolean {
-  if (value === undefined) return false;
-  const number = Number(value);
-  if (value.trim() && Number.isFinite(number) && Number.isFinite(Number(tir))) {
-    return Math.abs(number - Number(tir)) > 0.005;
+const ROUNDING_TOLERANCE = 0.005;
+
+function differs(fileValue: string | undefined, tirValue: string): boolean {
+  if (fileValue === undefined) return false;
+  const number = Number(fileValue);
+  if (fileValue.trim() && Number.isFinite(number) && Number.isFinite(Number(tirValue))) {
+    return Math.abs(number - Number(tirValue)) > ROUNDING_TOLERANCE;
   }
-  return straightApostrophes(value) !== tir;
+  return straightApostrophes(fileValue) !== tirValue;
 }
 
 const differsFrom = (values: Attrs | undefined, tir: Readonly<Record<string, string>>) =>
   Object.entries(tir).some(([name, value]) => differs(values?.[name], value));
 
-const LAYOUT: readonly (readonly [string, readonly ParagraphSetting[]])[] = [
-  ["alignment", ["Alignment"]],
-  ["indents", ["FirstIndent", "LeftIndent", "RightIndent"]],
-  ["spacing", ["SpaceBefore", "Spacing", "Leading"]],
-];
+const LAYOUT_ASPECTS = Object.entries({
+  alignment: ["Alignment"],
+  indents: ["FirstIndent", "LeftIndent", "RightIndent"],
+  spacing: ["SpaceBefore", "Spacing", "Leading"],
+} satisfies Readonly<Record<string, readonly ParagraphSetting[]>>);
 
-/** The element layout a paragraph asks for that Tir sets its own way. */
-function lostLayout(type: ElementType, paragraph: Attrs, settings: Attrs | undefined): string[] {
+function lostLayout(type: ElementType, paragraph: Attrs, template: Attrs | undefined): string[] {
   const tir = paragraphSpec(type);
-  return LAYOUT.filter(([, names]) =>
+  const keepsOwnCentring = paragraph.Alignment === "Center";
+  return LAYOUT_ASPECTS.filter(([, names]) =>
     names.some(
       (name) =>
-        // Tir keeps a paragraph's own centring, but not a template's.
-        !(name === "Alignment" && paragraph.Alignment === "Center") &&
-        differs(paragraph[name] ?? settings?.[name], tir[name]),
+        !(keepsOwnCentring && name === "Alignment") &&
+        differs(paragraph[name] ?? template?.[name], tir[name]),
     ),
   ).map(([aspect]) => `${TYPE_NAMES[type]} ${aspect}`);
 }
 
-const EMPHASIS: readonly string[] = Object.values(STYLE_NAMES);
+interface Keeps {
+  readonly ownEmphasis: boolean;
+  readonly capitals: boolean;
+}
 
-/**
- * The type styles a text run shows that Tir does not keep. A run's own
- * attributes replace its element's. Tir keeps a run's own bold, italic and
- * underline where `emphasis` allows, and capitals where `capitals` does.
- */
-function lostFormatting(
-  run: Attrs,
-  settings: Settings | undefined,
-  keeps: { readonly emphasis: boolean; readonly capitals: boolean },
-): string[] {
-  const value = (name: string) => {
-    // Inherited formatting is the same on every run of this element type.
-    // Check it only on the first run that doesn't override this attribute.
-    const own = run[name];
-    if (own !== undefined) return own;
-    const inherited = settings?.font?.[name];
-    if (inherited === undefined || settings?.seenFontAttributes.has(name)) return undefined;
-    settings?.seenFontAttributes.add(name);
-    return inherited;
-  };
+const EMPHASIS: readonly string[] = Object.values(STYLE_NAMES);
+const PLAIN_TITLE_TYPE: Keeps = { ownEmphasis: false, capitals: true };
+
+const inWords = (styleName: string) => styleName.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+
+function lostFormatting(run: Attrs, inherited: Attrs | undefined, keeps: Keeps): string[] {
+  const value = (name: string) => run[name] ?? inherited?.[name];
   const lost: string[] = [];
   const font = value("Font");
   if (font && !/courier/i.test(font)) lost.push(`font ${font}`);
@@ -253,41 +244,34 @@ function lostFormatting(
   if (color && !/^#0+$/.test(color)) lost.push("coloured text");
   const background = value("Background");
   if (background && !/^#F+$/i.test(background)) lost.push("highlighting");
-  const own = run.Style;
+  const ownStyle = run.Style !== undefined;
   for (const style of (value("Style") ?? "").split("+")) {
     const kept =
-      style === "AllCaps"
+      style === ALL_CAPS
         ? keeps.capitals
-        : own !== undefined && keeps.emphasis && EMPHASIS.includes(style);
-    // Final Draft's names, such as "Strikeout" or "AllCaps", as words.
-    if (style && !kept) lost.push(style.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase());
+        : ownStyle && keeps.ownEmphasis && EMPHASIS.includes(style);
+    if (style && !kept) lost.push(inWords(style));
   }
   return lost;
 }
 
-function readElement(
-  paragraph: Node,
-  at: number,
-  reader: Reader,
-  dual: boolean,
-  breakBefore: boolean,
-): Element {
-  const { report, once, revision } = reader;
-  const { Type, Alignment, Number: sceneNumber, StartsNewPage } = paragraph.attrs;
-  const known = Type === undefined ? undefined : TYPES.get(Type);
-  if (!known) report("elementType", Type || "Unnamed", at);
-  if (known === "sceneHeading" && sceneNumber?.trim())
-    report("sceneNumber", sceneNumber.trim(), at);
-  revision(paragraph.attrs.RevisionID, at);
-  // An unknown type is already reported; its own settings no longer apply.
-  const settings = known ? reader.settings.get(TYPE_NAMES[known]) : undefined;
-  if (known) {
-    for (const lost of lostLayout(known, paragraph.attrs, settings?.paragraph)) {
-      once("layout", lost, at);
-    }
-  }
-  const keeps = { emphasis: true, capitals: ELEMENT_FORMATS[known ?? "action"].capitals };
+function addSpan(spans: Span[], start: number, end: number): void {
+  const last = spans.at(-1);
+  if (last?.[1] === start) spans[spans.length - 1] = [last[0], end];
+  else spans.push([start, end]);
+}
 
+interface Runs {
+  readonly text: string;
+  readonly marks: Partial<Record<Style, Span[]>>;
+}
+
+interface RunFormat {
+  readonly inherited: Attrs | undefined;
+  readonly keeps: Keeps;
+}
+
+function readRuns(paragraph: Node, at: number, format: RunFormat, reader: Reader): Runs {
   let text = "";
   const marks: Partial<Record<Style, Span[]>> = {};
   for (const child of paragraph.children) {
@@ -295,157 +279,234 @@ function readElement(
     if (child.name !== "Text" || !child.text) continue;
     const start = text.length;
     text += child.text;
-    for (const lost of lostFormatting(child.attrs, settings, keeps)) {
-      once("formatting", lost, at, start);
+    for (const lost of lostFormatting(child.attrs, format.inherited, format.keeps)) {
+      reader.reportFirst("formatting", lost, at, start);
     }
     if (!child.attrs.Style) continue;
     const styles = child.attrs.Style.split("+");
     for (const style of STYLES) {
       if (!styles.includes(STYLE_NAMES[style])) continue;
       marks[style] ??= [];
-      const spans = marks[style];
-      const last = spans.at(-1);
-      if (last?.[1] === start) spans[spans.length - 1] = [last[0], text.length];
-      else spans.push([start, text.length]);
+      addSpan(marks[style], start, text.length);
     }
   }
+  return { text, marks };
+}
+
+interface Placement {
+  readonly at: number;
+  readonly rightCue: boolean;
+  readonly pairBreak: boolean;
+}
+
+function readElement(
+  paragraph: Node,
+  { at, rightCue, pairBreak }: Placement,
+  reader: Reader,
+): Element {
+  const { Type, Alignment, Number: sceneNumber, StartsNewPage, TirDual } = paragraph.attrs;
+  const known = Type === undefined ? undefined : TYPES.get(Type);
+  if (!known) reader.report("elementType", Type || "Unnamed", at);
+  if (known === "sceneHeading" && sceneNumber?.trim()) {
+    reader.report("sceneNumber", sceneNumber.trim(), at);
+  }
+  reader.reportRevision(paragraph.attrs.RevisionID, at);
+  const template = known ? reader.templates.get(known) : undefined;
+  if (known) {
+    for (const lost of lostLayout(known, paragraph.attrs, template?.paragraph)) {
+      reader.reportFirst("layout", lost, at);
+    }
+  }
+  const type = known ?? "action";
+  const keeps = { ownEmphasis: true, capitals: ELEMENT_FORMATS[type].capitals };
+  const { text, marks } = readRuns(paragraph, at, { inherited: template?.font, keeps }, reader);
   return {
-    type: known ?? "action",
+    type,
     text,
     ...marks,
     ...(Alignment === "Center" && { centred: true }),
-    ...((dual || (known === "character" && paragraph.attrs.TirDual === "Yes")) && { dual: true }),
-    ...((breakBefore || StartsNewPage === "Yes") && { pageBreakBefore: true }),
+    ...((rightCue || (known === "character" && TirDual === "Yes")) && { dual: true }),
+    ...((pairBreak || StartsNewPage === "Yes") && { pageBreakBefore: true }),
   };
 }
 
+function readContent(content: Node, reader: Reader): Element[] {
+  const elements: Element[] = [];
+  for (const paragraph of content.children) {
+    const pair = paragraph.name === "DualDialogue" ? paragraph : first(paragraph, "DualDialogue");
+    if (!pair) {
+      const placement = { at: elements.length, rightCue: false, pairBreak: false };
+      elements.push(readElement(paragraph, placement, reader));
+      continue;
+    }
+    if (pair !== paragraph) {
+      const at = pair.children.length > 0 ? elements.length : null;
+      reader.reportRevision(paragraph.attrs.RevisionID, at);
+      for (const child of paragraph.children) reportInline(child, at, undefined, reader);
+    }
+    const startsNewPage = paragraph.attrs.StartsNewPage === "Yes";
+    let cues = 0;
+    pair.children.forEach((speech, i) => {
+      const cue = speech.attrs.Type === "Character";
+      if (cue) cues++;
+      const rightCue = cue && cues === 2;
+      const placement = { at: elements.length, rightCue, pairBreak: startsNewPage && i === 0 };
+      elements.push(readElement(speech, placement, reader));
+    });
+  }
+  return elements;
+}
+
 const SOURCE_LINE = /^(?:based\s+on|adapted\s+from|inspired\s+by)\b/i;
-// "by" after only words that credits use: "Written by", "Screenplay and
-// story by", "An original screenplay by". A title or a name can also end in
-// "by" ("Stand By"), so any other word keeps the line out of the credit.
-const CREDIT =
+const CREDIT_LINE =
   /^(?:(?:a|an|the|and|&|for|original|screen|screenplay|story|teleplay|script|film|(?:co-)?written|directed|created|adapted|developed|produced|additional|material|dialogue|revisions?|rewrites?)[\s,]+)*by[.:]?$/i;
 const TITLE_CAPITALS = "title page all caps";
 
-/** Read Final Draft's positioned paragraphs. A Tir label wins only for its
- * own field; other fields still come from the visible title-page layout. */
+interface TitleRow {
+  readonly labelled: Partial<Record<TitleField, string>>;
+  readonly unlabelled: string;
+  readonly columnTab: number | undefined;
+  readonly unlabelledCapitals: boolean;
+}
+
+type CentredRow =
+  | { readonly label: CentredField }
+  | { readonly text: string; readonly capitals: boolean };
+
+interface BottomColumns {
+  readonly contact: string[];
+  readonly date: string[];
+}
+
+function readTitleRow(paragraph: Node, reader: Reader): TitleRow {
+  const labelled: Partial<Record<TitleField, string>> = {};
+  let unlabelled = "";
+  let columnTab: number | undefined;
+  let unlabelledCapitals = false;
+  for (const child of paragraph.children) {
+    reportInline(child, null, undefined, reader);
+    if (child.name !== "Text") continue;
+    const text = child.text ?? "";
+    const label = TITLE_FIELDS.find((field) => field === child.attrs.TirTitleField);
+    if (text.trim()) {
+      for (const lost of lostFormatting(child.attrs, undefined, PLAIN_TITLE_TYPE)) {
+        reader.reportFirst("formatting", `title page ${lost}`, null);
+      }
+      if (child.attrs.Style?.split("+").includes(ALL_CAPS)) {
+        if (!label) unlabelledCapitals = true;
+        else if (label !== "title") reader.reportFirst("formatting", TITLE_CAPITALS, null);
+      }
+    }
+    if (label) {
+      labelled[label] = (labelled[label] ?? "") + text;
+    } else {
+      if (text === "\t") columnTab ??= unlabelled.length;
+      unlabelled += text;
+    }
+  }
+  return { labelled, unlabelled, columnTab, unlabelledCapitals };
+}
+
+function addLabelledLines(lines: Map<TitleField, string[]>, row: TitleRow): void {
+  for (const field of TITLE_FIELDS) {
+    const text = row.labelled[field];
+    if (text === undefined) continue;
+    const fieldLines = lines.get(field);
+    if (fieldLines) fieldLines.push(text);
+    else lines.set(field, [text]);
+  }
+}
+
+function placeBottomRow(row: TitleRow, alignment: string | undefined, bottom: BottomColumns): void {
+  const { labelled, unlabelled, columnTab } = row;
+  const sharedByBothColumns =
+    columnTab !== undefined && (labelled.contact !== undefined || labelled.draftDate !== undefined);
+  if (sharedByBothColumns) {
+    const left = unlabelled.slice(0, columnTab).trim();
+    const right = unlabelled.slice(columnTab + 1).trim();
+    if (left) bottom.contact.push(left);
+    if (right) bottom.date.push(right);
+    return;
+  }
+  const text = unlabelled.trim();
+  if (text) (alignment === "Right" ? bottom.date : bottom.contact).push(text);
+}
+
+function placeCentredRows(
+  rows: readonly CentredRow[],
+  firstGroupEnd: number,
+  reader: Reader,
+): Record<CentredField, string[]> {
+  const creditAt = rows.findIndex((row, i) =>
+    "label" in row ? row.label === "credit" : i > 0 && CREDIT_LINE.test(row.text),
+  );
+  const labelAfterTitle = rows.findIndex(
+    (row) => "label" in row && (row.label === "authors" || row.label === "source"),
+  );
+  const titleEnd = Math.min(
+    creditAt < 0 ? firstGroupEnd : creditAt,
+    labelAfterTitle < 0 ? rows.length : labelAfterTitle,
+  );
+  const sourceAt = rows.findIndex(
+    (row, i) =>
+      i >= titleEnd && ("label" in row ? row.label === "source" : SOURCE_LINE.test(row.text)),
+  );
+  const fieldAt = (i: number): CentredField => {
+    if (i < titleEnd) return "title";
+    if (i === creditAt) return "credit";
+    return sourceAt >= 0 && i >= sourceAt ? "source" : "authors";
+  };
+  const placed: Record<CentredField, string[]> = { title: [], credit: [], authors: [], source: [] };
+  rows.forEach((row, i) => {
+    if ("label" in row) return;
+    const field = fieldAt(i);
+    placed[field].push(row.text);
+    if (field !== "title" && row.capitals) reader.reportFirst("formatting", TITLE_CAPITALS, null);
+  });
+  return placed;
+}
+
 function readTitlePage(page: Node | undefined, reader: Reader): TitlePage {
-  const { once, revision } = reader;
-  const fields = new Map<TitleField, string[]>();
-  const centered: { text: string; field: TitleField | undefined; capitals: boolean }[] = [];
-  const contact: string[] = [];
-  const date: string[] = [];
+  const labelled = new Map<TitleField, string[]>();
+  const centred: CentredRow[] = [];
+  const bottom: BottomColumns = { contact: [], date: [] };
   let firstGroupEnd = 0;
   let passedFirstGroup = false;
   for (const paragraph of first(page, "Content")?.children ?? []) {
     if (paragraph.name !== "Paragraph") continue;
-    revision(paragraph.attrs.RevisionID, null);
-    const tagged: Partial<Record<TitleField, string>> = {};
-    let unlabelled = "";
-    let columnTab = -1;
-    // Unlabelled capitals stay only on lines that turn out to be the title.
-    let capitals = false;
-    for (const child of paragraph.children) {
-      reportInline(child, null, undefined, reader);
-      if (child.name !== "Text") continue;
-      const field = TITLE_FIELDS.find((field) => field === child.attrs.TirTitleField);
-      if (child.text?.trim()) {
-        // Tir sets the title page in its own plain type.
-        for (const lost of lostFormatting(child.attrs, undefined, {
-          emphasis: false,
-          capitals: true,
-        })) {
-          once("formatting", `title page ${lost}`, null);
-        }
-        if (child.attrs.Style?.split("+").includes("AllCaps")) {
-          if (!field) capitals = true;
-          else if (field !== "title") once("formatting", TITLE_CAPITALS, null);
-        }
-      }
-      if (field) tagged[field] = (tagged[field] ?? "") + (child.text ?? "");
-      else {
-        if (child.text === "\t" && columnTab < 0) columnTab = unlabelled.length;
-        unlabelled += child.text ?? "";
-      }
-    }
-    for (const field of TITLE_FIELDS) {
-      const text = tagged[field];
-      if (text === undefined) continue;
-      const lines = fields.get(field);
-      if (lines) lines.push(text);
-      else fields.set(field, [text]);
-    }
-
+    reader.reportRevision(paragraph.attrs.RevisionID, null);
+    const row = readTitleRow(paragraph, reader);
+    addLabelledLines(labelled, row);
     const { Alignment } = paragraph.attrs;
-    const text = unlabelled.trim();
-    const field = TITLE_FIELDS.find(
-      (field) => field !== "contact" && field !== "draftDate" && tagged[field] !== undefined,
-    );
-    if ((text || field) && (Alignment === "Center" || Alignment === undefined)) {
-      centered.push({ text, field, capitals });
+    const text = row.unlabelled.trim();
+    const label = CENTRED_FIELDS.find((field) => row.labelled[field] !== undefined);
+    if ((text || label) && (Alignment === "Center" || Alignment === undefined)) {
+      centred.push(label ? { label } : { text, capitals: row.unlabelledCapitals });
       if (!passedFirstGroup) firstGroupEnd++;
-    } else {
-      if (centered.length > 0) passedFirstGroup = true;
-      if (capitals) once("formatting", TITLE_CAPITALS, null);
-      const tab = columnTab;
-      if (tab >= 0 && (tagged.contact !== undefined || tagged.draftDate !== undefined)) {
-        // Tir writes the two bottom columns on shared rows, separated by a tab.
-        const left = unlabelled.slice(0, tab).trim();
-        const right = unlabelled.slice(tab + 1).trim();
-        if (left) contact.push(left);
-        if (right) date.push(right);
-      } else if (text) {
-        (Alignment === "Right" ? date : contact).push(text);
-      }
+      continue;
     }
+    if (centred.length > 0) passedFirstGroup = true;
+    if (row.unlabelledCapitals) reader.reportFirst("formatting", TITLE_CAPITALS, null);
+    placeBottomRow(row, Alignment, bottom);
   }
 
-  // The credit is one line. Any later credit, such as "Story by" under the
-  // writers, stays with the authors in printed order.
-  const creditAt = centered.findIndex(
-    ({ text, field }, i) => field === "credit" || (i > 0 && !field && CREDIT.test(text)),
-  );
-  const followingField = centered.findIndex(
-    ({ field }) => field === "authors" || field === "source",
-  );
-  const titleEnd = Math.min(
-    creditAt < 0 ? firstGroupEnd : creditAt,
-    followingField < 0 ? centered.length : followingField,
-  );
-  const sourceAt = centered.findIndex(
-    ({ text, field }, i) =>
-      i >= titleEnd && (field === "source" || (!field && SOURCE_LINE.test(text))),
-  );
-  const title: string[] = [];
-  const credit: string[] = [];
-  const authors: string[] = [];
-  const source: string[] = [];
-  centered.forEach(({ text, field, capitals }, i) => {
-    if (field) return;
-    if (i < titleEnd) {
-      title.push(text);
-      return;
-    }
-    if (i === creditAt) credit.push(text);
-    else if (sourceAt >= 0 && i >= sourceAt) source.push(text);
-    else authors.push(text);
-    if (capitals) once("formatting", TITLE_CAPITALS, null);
-  });
-  const value = (field: TitleField, fallback: string[]) =>
-    (fields.get(field) ?? fallback).join("\n");
-  const showDraftDate = fields.has("draftDate") || date.length > 0;
+  const placed = placeCentredRows(centred, firstGroupEnd, reader);
+  const value = (field: TitleField, unlabelled: readonly string[]) =>
+    (labelled.get(field) ?? unlabelled).join("\n");
+  const showDraftDate = labelled.has("draftDate") || bottom.date.length > 0;
   return {
-    title: value("title", title),
-    credit: value("credit", credit),
-    authors: value("authors", authors),
-    source: value("source", source),
-    contact: value("contact", contact),
-    draftDate: showDraftDate ? value("draftDate", date) : (page?.attrs.TirHiddenDraftDate ?? ""),
+    title: value("title", placed.title),
+    credit: value("credit", placed.credit),
+    authors: value("authors", placed.authors),
+    source: value("source", placed.source),
+    contact: value("contact", bottom.contact),
+    draftDate: showDraftDate
+      ? value("draftDate", bottom.date)
+      : (page?.attrs.TirHiddenDraftDate ?? ""),
     showDraftDate,
   };
 }
 
-// Revision labels print nothing on an unrevised draft; revisions are reported.
 const REVISION_LABELS: readonly (string | undefined)[] = ["Last Revised", "Collated Revisions"];
 
 function prints(part: Node | undefined): { pageNumber: boolean; other: boolean } {
@@ -464,8 +525,7 @@ function prints(part: Node | undefined): { pageNumber: boolean; other: boolean }
   return { pageNumber, other };
 }
 
-/** Whether the script's header and footer print anything but Tir's page numbers. */
-function headerDiffers(node: Node | undefined): boolean {
+function headerAndFooterDiffer(node: Node | undefined): boolean {
   if (!node) return false;
   const {
     HeaderVisible = "Yes",
@@ -486,7 +546,6 @@ function headerDiffers(node: Node | undefined): boolean {
   return pageNumber || other;
 }
 
-/** The page settings of the file that Tir's fixed page does not follow. */
 function lostPageLayout(root: Node): string[] {
   const lost: string[] = [];
   const layout = first(root, "PageLayout");
@@ -505,11 +564,23 @@ function lostPageLayout(root: Node): string[] {
   ) {
     lost.push("mores and continueds");
   }
-  if (headerDiffers(first(root, "HeaderAndFooter"))) lost.push("header and footer");
+  if (headerAndFooterDiffer(first(root, "HeaderAndFooter"))) lost.push("header and footer");
   return lost;
 }
 
-/** Reads a decoded Final Draft screenplay; throws before returning any data on invalid XML. */
+function reportUnanchored(root: Node, { report, reportRevision }: Reader): void {
+  for (const deleted of first(root, "DeletedText")?.children ?? []) {
+    reportRevision(deleted.attrs.RevisionID, null);
+  }
+  for (const set of first(root, "Revisions")?.children ?? []) {
+    if (set.attrs.FullRevision === "Yes") reportRevision(set.attrs.ID, null);
+  }
+  for (const note of first(root, "UnanchoredScriptNotes")?.children ?? []) {
+    report("scriptNote", noteText(note), null);
+  }
+  for (const lost of lostPageLayout(root)) report("layout", lost, null);
+}
+
 export function readFdx(source: string): ScriptRead {
   const root = parse(source);
   const content = first(root, "Content");
@@ -525,7 +596,7 @@ export function readFdx(source: string): ScriptRead {
     leftOut.push(offset ? { kind, text, at, offset } : { kind, text, at });
   };
   const reported = new Set<string>();
-  const once: Report = (kind, text, at, offset) => {
+  const reportFirst: Report = (kind, text, at, offset) => {
     const key = `${kind}\n${text}`;
     if (reported.has(key)) return;
     reported.add(key);
@@ -533,45 +604,12 @@ export function readFdx(source: string): ScriptRead {
   };
   const reader: Reader = {
     report,
-    once,
-    revision: revisionReporter(root, report),
-    settings: elementSettings(root),
+    reportFirst,
+    reportRevision: revisionReporter(root, report),
+    templates: elementTemplates(root),
   };
-  const { revision } = reader;
-  const elements: Element[] = [];
-  for (const paragraph of content.children) {
-    const dual = paragraph.name === "DualDialogue" ? paragraph : first(paragraph, "DualDialogue");
-    const breakBefore = paragraph.attrs.StartsNewPage === "Yes";
-    if (dual) {
-      if (dual !== paragraph) {
-        const at = dual.children.length > 0 ? elements.length : null;
-        revision(paragraph.attrs.RevisionID, at);
-        for (const child of paragraph.children) reportInline(child, at, undefined, reader);
-      }
-      let cues = 0;
-      for (const speech of dual.children) {
-        const cue = speech.attrs.Type === "Character";
-        if (cue) cues++;
-        const rightCue = cue && cues === 2;
-        const firstSpeech = speech === dual.children[0];
-        elements.push(
-          readElement(speech, elements.length, reader, rightCue, breakBefore && firstSpeech),
-        );
-      }
-    } else {
-      elements.push(readElement(paragraph, elements.length, reader, false, breakBefore));
-    }
-  }
+  const elements = readContent(content, reader);
   const titlePage = readTitlePage(first(root, "TitlePage"), reader);
-  for (const deleted of first(root, "DeletedText")?.children ?? []) {
-    revision(deleted.attrs.RevisionID, null);
-  }
-  for (const set of first(root, "Revisions")?.children ?? []) {
-    if (set.attrs.FullRevision === "Yes") revision(set.attrs.ID, null);
-  }
-  for (const note of first(root, "UnanchoredScriptNotes")?.children ?? []) {
-    report("scriptNote", noteText(note), null);
-  }
-  for (const lost of lostPageLayout(root)) report("layout", lost, null);
+  reportUnanchored(root, reader);
   return { script: { titlePage, elements }, leftOut };
 }
