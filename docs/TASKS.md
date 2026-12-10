@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T079
-- Last done: T104 (`461cf4e`)
+- Next: T053
+- Last done: T079 (`041bd6a`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,16 +49,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T079 — Shared before/after trial kit
-  - Files: new `tools/trial/`, `mise.toml`; `tools/editor-checking.ts` `prepare`; [Before and after a refactor](development.md#before-and-after-a-refactor)
-  - Seeded (T045 retro): T034, T035, T044 and T045 each wrote a fixture preparer, a driver and a markup capture in `/tmp`, then deleted them. T045 rebuilt T035's from the archive and still restarted twice. Build them once:
-    - `prepare` makes a pristine trial: two projects with drafts, settings, a local bare backup remote with both gitconfig files, and fixed file times. `reset` copies it back to one fixed path;
-    - `capture` writes named panels' markup with sorted attributes, `document.activeElement`, and the messages of command failures into a run folder. Native message boxes are out of the inspector's reach, so the failures are probed in the dev page through `/src/ui/ipc.ts` `call` and `messages.ts` `errorMessage`;
-    - `diff` compares two runs;
-    - the stand-in other machine adds a non-Tir file with `git add -f`, since Tir's `.gitignore` ignores everything but its own files. Settings text needs `"format": "tir-settings"`, or `write_settings` takes it as naming no library.
-    - (T075) `capture` also records a scripted run of library commands through `ipc.ts` `call`, the probe [Before and after a refactor](development.md#before-and-after-a-refactor) describes for command-side changes.
-  - Done when: two runs of an unchanged tree differ in nothing, and [Before and after a refactor](development.md#before-and-after-a-refactor) points to the kit instead of listing the steps. `tsc`, `biome tools`.
-
 - [ ] T053 — Sync policy and backup view model
   - Files: `src/ui/sync.ts`, `combining.ts`, `backup.ts`, `status-indicator.ts`; `src/core/project-file.ts`, `combine.ts`
   - Seeded:
@@ -70,8 +60,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `backupHalf` and `backupPanel` switch separately over the same states, which should become one `STATE_COPY` table;
     - T034 left the comments in `status-indicator.ts`, which draws `backup.ts`'s indicator;
     - (T041) Rust never publishes `paused` without `refused`, so `BackupStatus.refused`'s "null when this machine has commits of its own too" and `backup.ts`'s two `?? NOT_BROUGHT_IN` fallbacks are dead;
-    - (M7 review) `ipc.ts` `bring_in` still sends `{ keep, mayDelete }`, so `lib.rs` `bring_in` turns a flag back into `sync::forward::Keep`: send the `Keep` shape from the page;
-    - (M8 review) `combining.ts` `DRAFT_PATH` repeats `combine.ts`'s `DRAFT` rule, and `combining.ts`, `sync.ts` and `main.ts` write `${folder}/project.json` inline where `combine.ts` has `manifestOf`: export both path helpers from `project-file.ts`.
+    - (M8 review) `combining.ts` `DRAFT_PATH` repeats `combine.ts`'s `DRAFT` rule, and `combining.ts`, `sync.ts` and `main.ts` write `${folder}/project.json` inline where `combine.ts` has `manifestOf`: export both path helpers from `project-file.ts`;
+    - (T079) the trial kit's `commands` probes library commands only: before `bring_in`'s arguments change, add `bring_in`, `describe_divergence` and `combine` to `tools/trial/commands.ts`, or drive them from a page that `other` has put behind.
   - Done when: there is one retry loop and one arrival tail. `vitest src/ui/sync.test.ts src/ui/combining.test.ts src/ui/backup.test.ts src/core/combine.test.ts`, `tsc`, `biome src/ui src/core`.
 
 - [ ] T054 — Saver, title-page fields and worker fallback
@@ -112,7 +102,8 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - `exclusive` and `queue` in `projects.ts` duplicate sequencing with different error policies;
     - `changeDraft` mixes state changes with exports and discriminates on `"opening" in result`;
     - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
-    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`.
+    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`;
+    - (T079) `tools/trial/commands.ts` rebuilds `library.ts` `renameDraft`'s checkpoint: change both together. The pristine trial holds nothing to import, so the import trial needs a Fountain or Final Draft file, which `tools/trial/trial.ts` `prepare` could write.
   - Done when: the view renders only. There is one queue with an explicit error policy. `vitest src/ui/projects.test.ts src/ui/drafts.test.ts src/core/import-report.test.ts`, `tsc`, `biome src/ui src/core`. A WebKitGTK trial covers Projects, import with a report, rename and delete.
 
 - [ ] T058 — Stylesheet
@@ -194,4 +185,4 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 ## M11 — Diagnostic tools (outline)
 
-Goal: apply the same rules to `tools/`: `parity/` (`rebuild.ts` is 799 lines), `editor-timing/`, `editor-placement.ts`, `editor-checking.ts` and `inspector.ts`. They are diagnostic, so lowest priority. Rough tasks: survey and split `tools/parity/rebuild.ts`; move the editor tools' trial setup onto T079's kit; replace `parity/rebuild.ts` `POINTS` and `LINE` and `parity/write-pdf.ts` `POINTS` with `format.ts` `POINTS_PER_INCH` and `LINE_PT` (T102 review). Detail this milestone when work reaches it.
+Goal: apply the same rules to `tools/`: `parity/` (`rebuild.ts` is 799 lines), `editor-timing/`, `editor-placement.ts`, `editor-checking.ts` and `inspector.ts`. They are diagnostic, so lowest priority. Rough tasks: survey and split `tools/parity/rebuild.ts`; move the editor tools' trial setup onto `tools/trial/` (T079 moved `editor-checking.ts` `prepare` and `until`; `editor-timing` and `editor-placement` still launch on their own trials); replace `parity/rebuild.ts` `POINTS` and `LINE` and `parity/write-pdf.ts` `POINTS` with `format.ts` `POINTS_PER_INCH` and `LINE_PT` (T102 review). Detail this milestone when work reaches it.
