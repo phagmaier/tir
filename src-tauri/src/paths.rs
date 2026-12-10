@@ -45,7 +45,11 @@ impl Paths {
     }
 
     pub(crate) fn library(&self) -> Library {
-        let configured = self.settings.as_deref().ok().and_then(settings::library_in);
+        let configured = self
+            .settings
+            .as_deref()
+            .ok()
+            .and_then(settings::configured_library);
         let root = library_root(
             configured.as_deref(),
             self.home.as_deref(),
@@ -107,43 +111,33 @@ fn shown(root: &Path, home: Option<&Path>) -> String {
 }
 
 #[cfg(test)]
+mod fixtures {
+    use super::Paths;
+    use crate::test_support::TempDir;
+
+    impl Paths {
+        pub(crate) fn trial(dir: &TempDir) -> Self {
+            Paths {
+                trial: Some(dir.0.clone()),
+                settings: Ok(dir.0.clone()),
+                home: None,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::git::transfer::NETWORK;
     use crate::github::{Seen, parse};
-    use crate::test_support::{TempDir, elsewhere};
-    use std::fs;
+    use crate::test_support::{TempDir, github_with};
 
     #[test]
     fn a_trial_reaches_github_only_through_its_own_git_settings() {
         let dir = TempDir::new();
-        let trial = Paths {
-            trial: Some(dir.0.clone()),
-            settings: Ok(dir.0.clone()),
-            home: None,
-        };
-        let private = dir.0.join("remotes/mara");
-        let public = dir.0.join("public/mara");
-        fs::create_dir_all(&private).unwrap();
-        fs::create_dir_all(&public).unwrap();
-        elsewhere(&dir, &private, &["init", "-q", "--bare", "private.git"]);
-        elsewhere(&dir, &public, &["init", "-q", "--bare", "screenplays.git"]);
-        fs::write(
-            dir.0.join("gitconfig"),
-            format!(
-                "[url \"{}/\"]\n\tinsteadOf = git@github.com:\n",
-                dir.0.join("remotes").display()
-            ),
-        )
-        .unwrap();
-        fs::write(
-            dir.0.join("gitconfig-anonymous"),
-            format!(
-                "[url \"{}/\"]\n\tinsteadOf = https://github.com/\n",
-                dir.0.join("public").display()
-            ),
-        )
-        .unwrap();
+        github_with(&dir, &[("private", false), ("screenplays", true)]);
+        let trial = Paths::trial(&dir);
         let address = |pasted| parse(pasted).unwrap();
         assert!(
             trial

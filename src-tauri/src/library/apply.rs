@@ -612,7 +612,7 @@ mod tests {
     use super::*;
     use crate::library::fixtures::*;
     use crate::library::project::create_project;
-    use crate::test_support::refusing_renames;
+    use crate::test_support::{refusing_renames, snapshot};
 
     fn sync_write(path: &str, was: Option<&str>, bytes: Option<&str>) -> Write {
         let bytes_of = |text: &str| text.as_bytes().to_vec();

@@ -5,9 +5,12 @@ use crate::git::transfer::Pushed;
 use crate::git::{BRANCH, REMOTE};
 use crate::sync::moves::Move;
 use crate::test_support::{
-    TempDir, committed, draft_fixture, elsewhere, library_in, manifest_by_id, missing,
-    project_fixture, sandboxed, subjects, wrapped,
+    TempDir, anonymous, committed, draft_fixture, edit, elsewhere, entries_starting_with,
+    github_with, laptop, library_in, manifest_by_id, manifest_by_path, missing, names_in,
+    project_fixture, push_files, recorded, recorded_in, sandboxed, setup, snapshot_where, subjects,
+    wrapped,
 };
+use std::ffi::OsStr;
 use std::fs;
 
 const BACKUP_URL: &str = "https://github.com/mara/screenplays.git";
@@ -23,44 +26,6 @@ fn timing(quiet: Duration) -> Timing {
         glance_after: Duration::from_millis(300),
         closing_limit: Duration::from_secs(20),
     }
-}
-
-fn anonymous(dir: &TempDir) -> Anonymous {
-    Anonymous::Sandboxed(Git::sandboxed(dir.0.join("gitconfig-anonymous")))
-}
-
-fn github_with(dir: &TempDir, names: &[(&str, bool)]) {
-    let remotes = dir.0.join("remotes/mara");
-    let public = dir.0.join("public/mara");
-    fs::create_dir_all(&remotes).unwrap();
-    fs::create_dir_all(&public).unwrap();
-    for (name, open) in names {
-        let bare = format!("{name}.git");
-        elsewhere(
-            dir,
-            &remotes,
-            &["init", "-q", "--bare", "--initial-branch", BRANCH, &bare],
-        );
-        if *open {
-            std::os::unix::fs::symlink(remotes.join(&bare), public.join(&bare)).unwrap();
-        }
-    }
-    fs::write(
-        dir.0.join("gitconfig"),
-        format!(
-            "[url \"{}/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = https://github.com/\n",
-            dir.0.join("remotes").display()
-        ),
-    )
-    .unwrap();
-    fs::write(
-        dir.0.join("gitconfig-anonymous"),
-        format!(
-            "[url \"{}/\"]\n\tinsteadOf = https://github.com/\n",
-            dir.0.join("public").display()
-        ),
-    )
-    .unwrap();
 }
 
 fn receive_pack(dir: &TempDir, command: Option<&str>) {
@@ -413,7 +378,7 @@ fn a_push_skipped_for_the_opened_backup_is_never_reported_backed_up() {
 
 struct Stopped {
     backup: Backup,
-    heard: Arc<Mutex<Vec<Status>>>,
+    heard: Heard,
     release: Sender<()>,
 }
 
@@ -430,11 +395,9 @@ fn stopped_in_first_check(
     let published = heard.clone();
     let backup = Backup::start(
         Setup {
-            git,
             root: Ok(root),
             held,
-            busy: Arc::default(),
-            timing: TIMING,
+            ..setup(dir, git)
         },
         anonymous(dir),
         move |status| {
@@ -561,7 +524,7 @@ fn opening_backup_preserves_local_work_and_refuses_unsafe_folders() {
         Some(BACKUP_URL)
     );
     assert_eq!(
-        crate::settings::library_in(&dir.0).as_deref(),
+        crate::settings::configured_library(&dir.0).as_deref(),
         destination.to_str()
     );
     let text = crate::settings::read(&dir.0).unwrap().unwrap();
@@ -807,29 +770,12 @@ fn staging_left(dir: &TempDir) -> bool {
 }
 
 fn staged_folders(dir: &TempDir) -> Vec<PathBuf> {
-    let mut folders: Vec<_> = fs::read_dir(&dir.0)
-        .unwrap()
-        .map(|entry| entry.unwrap())
-        .filter(|entry| {
-            entry
-                .file_name()
-                .as_encoded_bytes()
-                .starts_with(b".tir-open-backup-")
-        })
-        .map(|entry| entry.path())
-        .collect();
-    folders.sort();
-    folders
+    entries_starting_with(&dir.0, ".tir-open-backup-")
 }
 
 fn populated_backup(dir: &TempDir, public: bool) -> (Git, PathBuf, String) {
     github_with(dir, &[("screenplays", public)]);
-    let git = sandboxed(dir);
-    let source = dir.0.join("source");
-    fs::create_dir(&source).unwrap();
-    let source = library_in(&source);
-    git.init(&source).unwrap();
-    git.commit(&source).unwrap();
+    let (git, source) = recorded_in(dir, &dir.0.join("source"));
     let bare = dir.0.join("remotes/mara/screenplays.git");
     elsewhere(
         dir,
@@ -923,33 +869,23 @@ fn connects_nothing_without_git() {
     backup.finish(|| {});
 }
 
-fn start(dir: &TempDir, git: Git, timing: Timing) -> (PathBuf, Backup, Arc<Mutex<Vec<Status>>>) {
-    let root = dir.0.join("Screenplays");
+type Heard = Arc<Mutex<Vec<Status>>>;
+
+fn start(dir: &TempDir, git: Git, timing: Timing) -> (PathBuf, Backup, Heard) {
+    let setup = Setup {
+        timing,
+        ..setup(dir, git)
+    };
+    let root = setup.root.clone().unwrap();
     if !root.exists() {
         library_in(&dir.0);
     }
     let heard = Arc::new(Mutex::new(Vec::new()));
     let published = heard.clone();
-    let backup = Backup::start(
-        Setup {
-            git,
-            root: Ok(root.clone()),
-            held: None,
-            busy: Arc::default(),
-            timing,
-        },
-        anonymous(dir),
-        move |status| lock(&published).push(status.clone()),
-    );
+    let backup = Backup::start(setup, anonymous(dir), move |status| {
+        lock(&published).push(status.clone())
+    });
     (root, backup, heard)
-}
-
-fn recorded(dir: &TempDir) -> (Git, PathBuf) {
-    let git = sandboxed(dir);
-    let root = library_in(&dir.0);
-    git.init(&root).unwrap();
-    git.commit(&root).unwrap();
-    (git, root)
 }
 
 #[test]
@@ -977,10 +913,6 @@ fn connected(dir: &TempDir) -> (Git, PathBuf, PathBuf) {
     git.run(&root, &["remote", "add", REMOTE, BACKUP_URL])
         .unwrap();
     (git, root, bare)
-}
-
-fn edit(root: &Path, text: &str) {
-    fs::write(root.join("Salt Line/drafts/First Draft.tir"), text).unwrap();
 }
 
 fn on_github(dir: &TempDir, bare: &Path) -> usize {
@@ -1046,22 +978,12 @@ fn records_what_is_left_on_closing() {
 #[test]
 fn a_stopped_backup_lets_go_of_its_publisher() {
     let dir = TempDir::new();
-    let (git, root) = recorded(&dir);
+    let (git, _) = recorded(&dir);
     let app = Arc::new(());
     let held_by_publisher = app.clone();
-    let backup = Backup::start(
-        Setup {
-            git,
-            root: Ok(root),
-            held: None,
-            busy: Arc::default(),
-            timing: TIMING,
-        },
-        anonymous(&dir),
-        move |_| {
-            let _ = &held_by_publisher;
-        },
-    );
+    let backup = Backup::start(setup(&dir, git), anonymous(&dir), move |_| {
+        let _ = &held_by_publisher;
+    });
     backup.finish(|| {});
     wait_until("the publisher's release", || Arc::strong_count(&app) == 1);
     drop(backup);
@@ -1113,11 +1035,7 @@ fn makes_no_repository_of_a_library_with_nothing_in_it_yet() {
     thread::sleep(Duration::from_millis(300));
     backup.now();
     backup.finish(|| {});
-    let names: Vec<_> = fs::read_dir(&root)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect();
-    assert_eq!(names, [".creating.7-0.tmp"]);
+    assert_eq!(names_in(&root), [".creating.7-0.tmp"]);
     assert_eq!(backup.status(), Status::default());
     assert!(lock(&heard).is_empty());
     library_in(&dir.0);
@@ -1314,11 +1232,8 @@ fn reports_a_library_it_cannot_find() {
     let dir = TempDir::new();
     let backup = Backup::start(
         Setup {
-            git: sandboxed(&dir),
             root: Err("Tir could not find the home folder, where the library is.".into()),
-            held: None,
-            busy: Arc::default(),
-            timing: TIMING,
+            ..setup(&dir, sandboxed(&dir))
         },
         anonymous(&dir),
         |_| {},
@@ -1338,11 +1253,8 @@ fn waits_for_the_library_command_under_way() {
     let busy: Arc<Mutex<()>> = Arc::default();
     let backup = Backup::start(
         Setup {
-            git: git.clone(),
-            root: Ok(root.clone()),
-            held: None,
             busy: busy.clone(),
-            timing: TIMING,
+            ..setup(&dir, git.clone())
         },
         anonymous(&dir),
         |_| {},
@@ -1364,11 +1276,8 @@ fn records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library() {
     let held = library::Folder::of(&fs::metadata(&root).unwrap());
     let backup = Backup::start(
         Setup {
-            git: git.clone(),
-            root: Ok(root.clone()),
             held: Some(held),
-            busy: Arc::default(),
-            timing: TIMING,
+            ..setup(&dir, git.clone())
         },
         anonymous(&dir),
         |_| {},
@@ -1454,14 +1363,9 @@ fn is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names() {
 }
 
 fn leave_a_draft_out_of_backup(root: &Path) {
-    fs::write(
-        root.join("Salt Line/project.json"),
-        "{\"format\":\"tir-project\",\"version\":1,\"name\":\"Salt Line\",\
-         \"activeDraft\":\"Rewrite.tir\",\"drafts\":[\
-         {\"name\":\"First Draft\",\"file\":\"First Draft.tir\"},\
-         {\"name\":\"Rewrite\",\"file\":\"Rewrite.tir\"}]}\n",
-    )
-    .unwrap();
+    let mut project = manifest_by_path(&["First Draft.tir", "Rewrite.tir"]);
+    project["activeDraft"] = "Rewrite.tir".into();
+    fs::write(root.join(SALT_JSON), format!("{project}\n")).unwrap();
     fs::write(
         root.join("Salt Line/drafts/Rewrite.tir"),
         draft_fixture("Rewrite", 1),
@@ -1542,16 +1446,11 @@ fn keeps_commits_while_github_cannot_be_reached_and_pushes_them_once_it_can() {
 }
 
 fn push_from_the_laptop(dir: &TempDir, bare: &Path) {
-    let laptop = dir.0.join("laptop");
-    elsewhere(
+    push_files(
         dir,
-        &dir.0,
-        &["clone", "-q", bare.to_str().unwrap(), "laptop"],
+        &laptop(dir, bare),
+        &[("dictionary.txt", Some("Tomás\n"))],
     );
-    fs::write(laptop.join("dictionary.txt"), "Tomás\n").unwrap();
-    elsewhere(dir, &laptop, &["add", "dictionary.txt"]);
-    elsewhere(dir, &laptop, &["commit", "-q", "-m", "On the laptop"]);
-    elsewhere(dir, &laptop, &["push", "-q", REMOTE, BRANCH]);
 }
 
 fn pull_in_a_terminal(dir: &TempDir, root: &Path) {
@@ -1612,14 +1511,8 @@ fn pauses_at_launch_when_github_has_moved_on() {
     let (git, root, bare) = connected(&dir);
     git.push(&root, BRANCH, NETWORK).unwrap();
     push_from_the_laptop(&dir, &bare);
-    let laptop = dir.0.join("laptop");
-    fs::write(
-        laptop.join("Salt Line/drafts/First Draft.tir"),
-        draft_fixture("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1),
-    )
-    .unwrap();
-    elsewhere(&dir, &laptop, &["commit", "-qam", "Draft on the laptop"]);
-    elsewhere(&dir, &laptop, &["push", "-q", REMOTE, BRANCH]);
+    let newer = draft_fixture("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
+    push_files(&dir, &laptop(&dir, &bare), &[(FIRST, Some(&newer))]);
     let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
     wait_until("the pause", || backup.status().state == State::Paused);
     assert_eq!(
@@ -1665,44 +1558,32 @@ fn a_resume_whose_push_fails_tries_again_by_itself() {
     backup.finish(|| {});
 }
 
-fn laptop(dir: &TempDir, bare: &Path) -> PathBuf {
-    let laptop = dir.0.join("laptop");
-    if laptop.exists() {
-        elsewhere(dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
-    } else {
-        elsewhere(
-            dir,
-            &dir.0,
-            &["clone", "-q", bare.to_str().unwrap(), "laptop"],
-        );
-    }
-    laptop
-}
-
-fn push_files(dir: &TempDir, laptop: &Path, files: &[(&str, Option<&str>)]) {
-    for (path, text) in files {
-        let file = laptop.join(path);
-        match text {
-            Some(text) => {
-                fs::create_dir_all(file.parent().unwrap()).unwrap();
-                fs::write(&file, text).unwrap();
-            }
-            None => {
-                elsewhere(dir, laptop, &["rm", "-q", "-r", "--", path]);
-            }
-        }
-    }
-    elsewhere(dir, laptop, &["add", "-A", "-f", "."]);
-    elsewhere(dir, laptop, &["commit", "-q", "-m", "On the laptop"]);
-    elsewhere(dir, laptop, &["push", "-q", REMOTE, BRANCH]);
-}
-
 fn backed_up(dir: &TempDir) -> (Git, PathBuf, PathBuf, Backup) {
-    let (git, root, bare) = connected(dir);
-    let (_, backup, _) = start(dir, git.clone(), timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(dir, &bare) == 1);
-    wait_until("the status", || backup.status().state == State::BackedUp);
+    let git = sandboxed(dir);
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(dir, git.clone(), timing(Duration::from_secs(3600)));
     (git, root, bare, backup)
+}
+
+struct BackedUp {
+    root: PathBuf,
+    bare: PathBuf,
+    backup: Backup,
+    heard: Heard,
+}
+
+fn backed_up_with(dir: &TempDir, git: Git, timing: Timing) -> BackedUp {
+    let (_, root, bare) = connected(dir);
+    let (_, backup, heard) = start(dir, git, timing);
+    wait_until("the first push", || on_github(dir, &bare) == 1);
+    wait_until("the status", || fully_backed_up(&backup.status()));
+    BackedUp {
+        root,
+        bare,
+        backup,
+        heard,
+    }
 }
 
 const FIRST: &str = "Salt Line/drafts/First Draft.tir";
@@ -1942,8 +1823,7 @@ fn holds_back_a_draft_github_renamed_and_changed_while_it_is_kept_on_screen() {
 fn records_first_and_brings_nothing_in_over_this_machines_own_changes() {
     let dir = TempDir::new();
     let (git, root, bare, backup) = backed_up(&dir);
-    let laptop = laptop(&dir, &bare);
-    push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+    push_from_the_laptop(&dir, &bare);
     backup.now();
     assert_eq!(backup.status().state, State::Behind);
     edit(&root, &draft_fixture("desktop", 1));
@@ -2074,8 +1954,10 @@ fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
 fn refuses_malformed_current_format_drafts_and_projects() {
     let draft = draft_fixture("Rip", sync::format::DRAFT_VERSION)
         .replace("\"text\": \"Rip\"", "\"text\": \"Rip\", \"bold\": [[0, 4]]");
-    let project = project_fixture("Salt Line", sync::format::PROJECT_VERSION)
-        .replace("\"id\": \"first\"", "\"id\": \"\"");
+    let mut project: serde_json::Value =
+        serde_json::from_str(&project_fixture("Salt Line", sync::format::PROJECT_VERSION)).unwrap();
+    project["drafts"][0]["id"] = "".into();
+    let project = format!("{project}\n");
     for (path, text) in [(FIRST, draft), (SALT_JSON, project)] {
         let dir = TempDir::new();
         let (git, root, bare, backup) = backed_up(&dir);
@@ -2202,8 +2084,7 @@ fn asks_github_when_the_window_regains_focus_a_while_after_it_last_did() {
     let timing = timing(Duration::from_secs(3600));
     let (_, backup, _) = start(&dir, git, timing);
     wait_until("the first push", || on_github(&dir, &bare) == 1);
-    let laptop = laptop(&dir, &bare);
-    push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+    push_from_the_laptop(&dir, &bare);
     thread::sleep(timing.glance_after);
     backup.glance();
     wait_until("the check", || backup.status().state == State::Behind);
@@ -2216,8 +2097,7 @@ fn waits_at_launch_for_the_first_check_but_not_for_a_slow_github() {
     let dir = TempDir::new();
     let (git, root, bare) = connected(&dir);
     git.push(&root, BRANCH, NETWORK).unwrap();
-    let laptop = laptop(&dir, &bare);
-    push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+    push_from_the_laptop(&dir, &bare);
     let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
     assert_eq!(
         backup.launched(Duration::from_secs(10)).state,
@@ -2293,15 +2173,16 @@ fn keeps_checking_and_says_why_while_git_cannot_read_the_repository_address() {
 #[test]
 fn a_repository_address_git_could_not_read_is_not_taken_for_none() {
     let dir = TempDir::new();
-    let (_, _, bare) = connected(&dir);
     let unreadable = dir.0.join("unreadable");
     let git = failing_once(&dir, &unreadable, &format!("remote.{REMOTE}.url"));
     let timing = timing(Duration::from_secs(3600));
-    let (_, backup, heard) = start(&dir, git, timing);
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
-    wait_until("the status", || fully_backed_up(&backup.status()));
-    let laptop = laptop(&dir, &bare);
-    push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+    let BackedUp {
+        bare,
+        backup,
+        heard,
+        ..
+    } = backed_up_with(&dir, git, timing);
+    push_from_the_laptop(&dir, &bare);
     fs::write(&unreadable, "").unwrap();
     thread::sleep(timing.glance_after);
     backup.glance();
@@ -2314,32 +2195,15 @@ fn a_repository_address_git_could_not_read_is_not_taken_for_none() {
 #[test]
 fn a_standing_git_could_not_read_is_not_taken_for_both_having_changes() {
     let dir = TempDir::new();
-    let (_, _, bare) = connected(&dir);
     let armed = dir.0.join("armed");
-    let reads = dir.0.join("standing-reads-since-fetching");
-    let git = wrapped(
-        &dir,
-        &format!(
-            "for arg; do\n\
-             \tcase \"$arg\" in\n\
-             \t\tfetch) if [ -e '{armed}' ]; then : > '{reads}'; fi;;\n\
-             \t\t-g) if [ -e '{reads}' ]; then\n\
-             \t\t\techo >> '{reads}'\n\
-             \t\t\tif [ \"$(wc -l < '{reads}')\" -eq 3 ] && rm '{armed}' '{reads}'; then\n\
-             \t\t\t\techo 'fatal: could not read' >&2; exit 128\n\
-             \t\t\tfi\n\
-             \t\tfi;;\n\
-             \tesac\n\
-             done",
-            armed = armed.display(),
-            reads = reads.display()
-        ),
-    );
-    let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
-    wait_until("the status", || fully_backed_up(&backup.status()));
-    let laptop = laptop(&dir, &bare);
-    push_files(&dir, &laptop, &[("dictionary.txt", Some("Tomás\n"))]);
+    let git = failing_at(&dir, &armed, "-g", 5);
+    let BackedUp {
+        bare,
+        backup,
+        heard,
+        ..
+    } = backed_up_with(&dir, git, timing(Duration::from_secs(3600)));
+    push_from_the_laptop(&dir, &bare);
     fs::write(&armed, "").unwrap();
     assert_eq!(backup.now().unwrap().state, State::Failing);
     wait_until("the check", || backup.status().state == State::Behind);
@@ -2356,16 +2220,17 @@ fn a_standing_git_could_not_read_is_not_taken_for_both_having_changes() {
 fn drafts_git_could_not_list_are_not_taken_for_none_coming_in() {
     for listing in ["HEAD...*", "--diff-filter=D"] {
         let dir = TempDir::new();
-        let (_, _, bare) = connected(&dir);
         let unreadable = dir.0.join("unreadable");
         let git = failing_once(&dir, &unreadable, listing);
-        let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
-        wait_until("the first push", || on_github(&dir, &bare) == 1);
-        wait_until("the status", || fully_backed_up(&backup.status()));
-        let laptop = laptop(&dir, &bare);
+        let BackedUp {
+            bare,
+            backup,
+            heard,
+            ..
+        } = backed_up_with(&dir, git, timing(Duration::from_secs(3600)));
         push_files(
             &dir,
-            &laptop,
+            &laptop(&dir, &bare),
             &[("Salt Line/drafts", None), (SALT_JSON, None)],
         );
         fs::write(&unreadable, "").unwrap();
@@ -2386,15 +2251,16 @@ fn drafts_git_could_not_list_are_not_taken_for_none_coming_in() {
 #[test]
 fn a_check_that_fails_while_paused_keeps_the_pause_and_says_why() {
     let dir = TempDir::new();
-    let (_, _, bare) = connected(&dir);
     let unreadable = dir.0.join("unreadable");
     let git = failing_once(&dir, &unreadable, "--diff-filter=D");
-    let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
-    wait_until("the status", || fully_backed_up(&backup.status()));
-    let laptop = laptop(&dir, &bare);
+    let BackedUp {
+        bare,
+        backup,
+        heard,
+        ..
+    } = backed_up_with(&dir, git, timing(Duration::from_secs(3600)));
     let newer = draft_fixture("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
-    push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
+    push_files(&dir, &laptop(&dir, &bare), &[(FIRST, Some(&newer))]);
     assert_eq!(backup.now().unwrap().state, State::Paused);
     let paused = lock(&heard).len();
     fs::write(&unreadable, "").unwrap();
@@ -2430,12 +2296,11 @@ fn shows_an_unfinished_combination_at_launch_though_git_could_not_read_the_repos
 fn pushes_on_closing_though_git_could_not_read_what_waits() {
     for (argument, read) in [("-g", 1), ("--unmerged", 2)] {
         let dir = TempDir::new();
-        let (_, root, bare) = connected(&dir);
         let unreadable = dir.0.join("unreadable");
         let git = failing_at(&dir, &unreadable, argument, read);
-        let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
-        wait_until("the first push", || on_github(&dir, &bare) == 1);
-        wait_until("the status", || fully_backed_up(&backup.status()));
+        let BackedUp {
+            root, bare, backup, ..
+        } = backed_up_with(&dir, git, timing(Duration::from_secs(3600)));
         edit(&root, &draft_fixture("Saved at close", 1));
         backup.changed();
         fs::write(&unreadable, "").unwrap();
@@ -2448,12 +2313,11 @@ fn pushes_on_closing_though_git_could_not_read_what_waits() {
 #[test]
 fn pushes_what_it_records_once_quiet_though_git_could_not_read_what_waits() {
     let dir = TempDir::new();
-    let (_, root, bare) = connected(&dir);
     let unreadable = dir.0.join("unreadable");
     let git = failing_once(&dir, &unreadable, "-g");
-    let (_, backup, _) = start(&dir, git, timing(Duration::from_millis(200)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
-    wait_until("the status", || fully_backed_up(&backup.status()));
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(&dir, git, timing(Duration::from_millis(200)));
     fs::write(&unreadable, "").unwrap();
     edit(&root, &draft_fixture("Saved while quiet", 1));
     backup.changed();
@@ -2465,7 +2329,6 @@ fn pushes_what_it_records_once_quiet_though_git_could_not_read_what_waits() {
 #[test]
 fn shows_what_waits_and_when_it_last_backed_up_though_git_could_not_read_them_again() {
     let dir = TempDir::new();
-    let (_, root, bare) = connected(&dir);
     let unreadable = dir.0.join("unreadable");
     let git = failing_once(&dir, &unreadable, "-g");
     let timing = Timing {
@@ -2473,9 +2336,12 @@ fn shows_what_waits_and_when_it_last_backed_up_though_git_could_not_read_them_ag
         longest_retry: Duration::from_secs(3600),
         ..timing(Duration::from_secs(3600))
     };
-    let (_, backup, heard) = start(&dir, git, timing);
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
-    wait_until("the status", || fully_backed_up(&backup.status()));
+    let BackedUp {
+        root,
+        backup,
+        heard,
+        ..
+    } = backed_up_with(&dir, git, timing);
     receive_pack(&dir, Some(OFFLINE));
     edit(&root, &draft_fixture("Offline", 1));
     assert_eq!(backup.now().unwrap().waiting, 1);
@@ -2495,12 +2361,11 @@ fn shows_what_waits_and_when_it_last_backed_up_though_git_could_not_read_them_ag
 #[test]
 fn says_why_rather_than_backed_up_when_git_could_not_read_what_a_push_left() {
     let dir = TempDir::new();
-    let (_, root, bare) = connected(&dir);
     let unreadable = dir.0.join("unreadable");
     let git = failing_at(&dir, &unreadable, "-g", 4);
-    let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
-    wait_until("the status", || fully_backed_up(&backup.status()));
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(&dir, git, timing(Duration::from_secs(3600)));
     edit(&root, &draft_fixture("Pushed", 1));
     fs::write(&unreadable, "").unwrap();
     let status = backup.now().unwrap();
@@ -2528,15 +2393,16 @@ fn a_read_git_cannot_make_fails_the_check_that_hears_github_moved_on() {
         ("--full-tree", 1),
     ] {
         let dir = TempDir::new();
-        let (_, _, bare) = connected(&dir);
         let unreadable = dir.0.join("unreadable");
         let git = failing_at(&dir, &unreadable, argument, read);
-        let (_, backup, heard) = start(&dir, git, timing(Duration::from_secs(3600)));
-        wait_until("the first push", || on_github(&dir, &bare) == 1);
-        wait_until("the status", || fully_backed_up(&backup.status()));
-        let laptop = laptop(&dir, &bare);
+        let BackedUp {
+            bare,
+            backup,
+            heard,
+            ..
+        } = backed_up_with(&dir, git, timing(Duration::from_secs(3600)));
         let newer = draft_fixture("Newer draft on the laptop", sync::format::DRAFT_VERSION + 1);
-        push_files(&dir, &laptop, &[(FIRST, Some(&newer))]);
+        push_files(&dir, &laptop(&dir, &bare), &[(FIRST, Some(&newer))]);
         fs::write(&unreadable, "").unwrap();
         let status = backup.now().unwrap();
         assert!(!unreadable.exists(), "{argument}");
@@ -2598,11 +2464,8 @@ fn clash_plan(ours: &str, theirs: &str) -> sync::combine::Plan {
         path: path.into(),
         source,
     };
-    let project = "{\"format\": \"tir-project\", \"version\": 1, \"name\": \"Salt Line\", \
-         \"activeDraft\": \"First Draft (from desk, Nov 29).tir\", \"drafts\": [\
-         {\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}, \
-         {\"name\": \"First Draft (from desk, Nov 29)\", \
-         \"file\": \"First Draft (from desk, Nov 29).tir\"}]}\n";
+    let mut project = manifest_by_path(&["First Draft.tir", "First Draft (from desk, Nov 29).tir"]);
+    project["activeDraft"] = "First Draft (from desk, Nov 29).tir".into();
     sync::combine::Plan {
         ours: ours.into(),
         theirs: theirs.into(),
@@ -2626,7 +2489,7 @@ fn clash_plan(ours: &str, theirs: &str) -> sync::combine::Plan {
             write(
                 SALT_JSON,
                 Some(sync::combine::Source::Text {
-                    text: project.into(),
+                    text: format!("{project}\n"),
                 }),
             ),
         ],
@@ -2651,29 +2514,15 @@ fn described(backup: &Backup) -> (String, String, sync::describe::Divergence) {
 }
 
 fn library_files(root: &Path) -> Vec<(String, String)> {
-    let mut files = Vec::new();
-    let mut dirs = vec![root.to_owned()];
-    while let Some(dir) = dirs.pop() {
-        for entry in fs::read_dir(&dir).unwrap() {
-            let entry = entry.unwrap();
-            let path = entry.path();
-            let name = entry.file_name().into_string().unwrap();
-            if name.starts_with('.') {
-                continue;
-            }
-            if path.is_dir() {
-                dirs.push(path);
-            } else {
-                let relative = path
-                    .strip_prefix(root)
-                    .unwrap()
-                    .to_str()
-                    .unwrap()
-                    .to_owned();
-                files.push((relative, fs::read_to_string(&path).unwrap()));
-            }
-        }
-    }
+    let visible = |name: &OsStr| !name.as_encoded_bytes().starts_with(b".");
+    let mut files: Vec<_> = snapshot_where(root, visible)
+        .into_iter()
+        .filter(|(path, _)| path.is_file())
+        .map(|(path, bytes)| {
+            let relative = path.strip_prefix(root).unwrap().to_str().unwrap();
+            (relative.to_owned(), String::from_utf8(bytes).unwrap())
+        })
+        .collect();
     files.sort();
     files
 }
@@ -2939,8 +2788,7 @@ fn combines_by_file_and_pushes_both_histories_as_a_fast_forward() {
         elsewhere(&dir, &bare, &["rev-parse", BRANCH]),
         head(&git, &root)
     );
-    let laptop = dir.0.join("laptop");
-    elsewhere(&dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
+    let laptop = laptop(&dir, &bare);
     assert_eq!(
         fs::read_to_string(laptop.join(COPY)).unwrap(),
         draft_fixture("desktop", 1)
@@ -3133,10 +2981,10 @@ fn refuses_a_plan_that_writes_what_is_not_tirs() {
 fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
     let dir = TempDir::new();
     let (git, root, bare, backup) = backed_up(&dir);
-    let two = "{\"format\": \"tir-project\", \"version\": 1, \"name\": \"Salt Line\", \
-         \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
-         {\"name\": \"First Draft\", \"file\": \"First Draft.tir\"}, \
-         {\"name\": \"Rewrite\", \"file\": \"Rewrite.tir\"}]}\n";
+    let two = format!(
+        "{}\n",
+        manifest_by_path(&["First Draft.tir", "Rewrite.tir"])
+    );
     fs::write(root.join(SALT_JSON), two).unwrap();
     edit(&root, &draft_fixture("base", 1));
     fs::write(
@@ -3147,11 +2995,10 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
     fs::write(root.join("Salt Line/drafts/Rewrite.fountain"), "REWRITE\n").unwrap();
     backup.changed();
     backup.now();
-    let laptop = laptop(&dir, &bare);
     let untitled = project_fixture("Untitled Screenplay", 1);
     push_files(
         &dir,
-        &laptop,
+        &laptop(&dir, &bare),
         &[
             ("Salt Line/drafts/Rewrite.tir", None),
             ("Salt Line/drafts/Rewrite.fountain", None),
@@ -3242,8 +3089,7 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
     );
     assert!(!git.changed(&root).unwrap());
     assert_eq!(backup.now().unwrap().state, State::BackedUp);
-    let laptop = dir.0.join("laptop");
-    elsewhere(&dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
+    let laptop = laptop(&dir, &bare);
     assert_eq!(library_files(&laptop), library_files(&root));
     backup.finish(|| {});
 }

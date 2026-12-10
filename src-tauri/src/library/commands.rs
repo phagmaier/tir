@@ -256,35 +256,32 @@ pub(crate) fn add_to_dictionary(writes: Writes<'_>, word: String) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::backup::{Setup, TIMING};
-    use crate::github::Anonymous;
+    use crate::backup::Setup;
     use crate::library::fixtures::*;
-    use crate::test_support::{github, pull, sandboxed};
+    use crate::test_support::{TempDir, anonymous, github, pull, recorded, setup};
+    use std::fs;
     use std::time::Duration;
 
     #[test]
     fn a_save_or_copy_repair_refused_because_the_draft_changed_does_not_tell_backup() {
-        let trial = Trial::new();
-        let git = sandboxed(&trial.dir);
-        git.init(&trial.root).unwrap();
-        git.commit(&trial.root).unwrap();
-        git.connect(&trial.root, github(&trial.dir).to_str().unwrap())
-            .unwrap();
-        let library = Library::new(Some(trial.root.clone()), None);
+        let dir = TempDir::new();
+        let (git, root) = recorded(&dir);
+        git.connect(&root, github(&dir).to_str().unwrap()).unwrap();
+        let library = Library::new(Some(root.clone()), None);
         let backup = Backup::start(
             Setup {
-                git,
-                root: Ok(trial.root.clone()),
-                held: None,
                 busy: library.busy(),
-                timing: TIMING,
+                ..setup(&dir, git)
             },
-            Anonymous::Sandboxed(sandboxed(&trial.dir)),
+            anonymous(&dir),
             |_| {},
         );
         backup.launched(Duration::from_secs(10));
         let (folder, draft) = ("Salt Line", "First Draft.tir");
-        library.saw(folder, draft, FIRST);
+        let file = root.join("Salt Line/drafts/First Draft.tir");
+        let opened = fs::read_to_string(&file).unwrap();
+        let copy = fs::read_to_string(file.with_extension("fountain")).unwrap();
+        library.saw(folder, draft, &opened);
         let writes = Writes {
             library: &library,
             backup: &backup,
@@ -298,14 +295,13 @@ mod tests {
                 REWRITE_COPY.into(),
             )
         };
-        let repair = || reconcile_copy(writes, folder.into(), draft.into(), FIRST_COPY.into());
+        let repair = || reconcile_copy(writes, folder.into(), draft.into(), copy.clone());
         repair().unwrap();
-        let file = trial.root.join("Salt Line/drafts/First Draft.tir");
         pull(&file, PULLED);
         assert!(matches!(save(), Err(Error::Changed(_))));
         assert!(matches!(repair(), Err(Error::Changed(_))));
         assert!(!backup.status().pending);
-        pull(&file, FIRST);
+        pull(&file, &opened);
         save().unwrap();
         assert!(backup.status().pending);
     }

@@ -741,11 +741,12 @@ fn incomplete_draft_history() -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::fixtures::{connected, edit, library, within_a_minute_of_now};
+    use crate::git::fixtures::{connected_to_bare, within_a_minute_of_now};
     use crate::git::transfer::{NETWORK, Pushed};
     use crate::git::{BRANCH, REMOTE};
     use crate::test_support::{
-        TempDir, draft_fixture, elsewhere, elsewhere_with, github, library_in, sandboxed, wrapped,
+        TempDir, draft_fixture, edit, elsewhere, elsewhere_with, laptop, library_in, sandboxed,
+        wrapped,
     };
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
@@ -754,9 +755,7 @@ mod tests {
     #[test]
     fn tells_how_much_of_a_project_or_draft_github_holds() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         let draft = "Salt Line/drafts/First Draft.tir";
         assert_eq!(
             git.project_coverage(&root, BRANCH, "Salt Line").unwrap(),
@@ -801,9 +800,7 @@ mod tests {
     #[test]
     fn counts_a_projects_unrecorded_files_but_not_a_writes_leftovers() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         git.push(&root, BRANCH, NETWORK).unwrap();
         fs::write(root.join("Salt Line/research.pdf"), "%PDF").unwrap();
         assert_eq!(
@@ -821,9 +818,7 @@ mod tests {
     #[test]
     fn matches_a_project_name_with_pattern_characters_only_as_itself() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         git.push(&root, BRANCH, NETWORK).unwrap();
         fs::create_dir_all(root.join("[Salt] Line/drafts")).unwrap();
         fs::write(root.join("[Salt] Line/project.json"), "{}\n").unwrap();
@@ -840,9 +835,7 @@ mod tests {
     #[test]
     fn finds_renamed_draft_bytes_only_in_known_remote_history() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         let original = "Salt Line/drafts/First Draft.tir";
         let renamed = "Salt Line/drafts/[Final] Rêwrite.tir";
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
@@ -876,9 +869,7 @@ mod tests {
     #[test]
     fn identical_bytes_in_another_project_are_no_backup_of_a_draft() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         let other = "Tide Line/drafts/First Draft.tir";
         fs::create_dir_all(root.join("Tide Line/drafts")).unwrap();
@@ -887,12 +878,7 @@ mod tests {
     }
 
     fn merged_on_the_laptop(dir: &TempDir, bare: &Path) -> PathBuf {
-        elsewhere(
-            dir,
-            &dir.0,
-            &["clone", "-q", bare.to_str().unwrap(), "laptop"],
-        );
-        let laptop = dir.0.join("laptop");
+        let laptop = laptop(dir, bare);
         elsewhere(dir, &laptop, &["checkout", "-q", "-b", "side"]);
         edit(&laptop, "{\"side\":1}\n");
         elsewhere(dir, &laptop, &["commit", "-q", "-am", "Side"]);
@@ -910,9 +896,7 @@ mod tests {
     #[test]
     fn finds_draft_bytes_from_the_side_a_merge_left_out() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         let laptop = merged_on_the_laptop(&dir, &bare);
         elsewhere(&dir, &laptop, &["push", "-q", "origin", BRANCH]);
@@ -927,9 +911,7 @@ mod tests {
     #[test]
     fn finds_draft_bytes_a_merge_made_itself() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         let laptop = merged_on_the_laptop(&dir, &bare);
         edit(&laptop, "{\"merged\":1}\n");
@@ -946,9 +928,7 @@ mod tests {
     #[test]
     fn names_no_missing_draft_from_a_project_record_tir_cannot_read() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         fs::write(root.join("Salt Line/project.json"), "{").unwrap();
         for (folder, format) in [("Low Tide", "other"), ("Tide Line", "tir-project")] {
             fs::create_dir_all(root.join(folder)).unwrap();
@@ -973,9 +953,7 @@ mod tests {
     #[test]
     fn names_the_missing_drafts_of_a_project_record_of_any_version() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         fs::create_dir_all(root.join("Tide Line")).unwrap();
         fs::write(
             root.join("Tide Line/project.json"),
@@ -997,13 +975,11 @@ mod tests {
     }
 
     fn pushed_long_ago(dir: &TempDir) -> (Git, PathBuf) {
-        let git = sandboxed(dir);
-        let bare = github(dir);
-        let root = connected(dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(dir);
         edit(&root, "{\"old\":1}\n");
         let old = [
-            ("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z"),
-            ("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z"),
+            ("GIT_AUTHOR_DATE", JANUARY_DATE),
+            ("GIT_COMMITTER_DATE", JANUARY_DATE),
         ];
         elsewhere_with(dir, &root, &old, &["commit", "-qam", "Long ago"]);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
@@ -1025,7 +1001,7 @@ mod tests {
         fs::remove_dir_all(root.join(".git/logs")).unwrap();
         assert_eq!(
             git.standing(&root, BRANCH).unwrap().backed_up,
-            Some(1_577_836_800_000.0)
+            Some(JANUARY)
         );
     }
 
@@ -1033,7 +1009,7 @@ mod tests {
     fn holds_no_commit_before_its_first_even_one_git_has() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         let tree = elsewhere(&dir, &root, &["write-tree"]);
         let made = elsewhere(&dir, &root, &["commit-tree", &tree, "-m", "Elsewhere"]);
@@ -1043,9 +1019,7 @@ mod tests {
     #[test]
     fn a_ref_naming_a_missing_commit_is_damaged_not_absent() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
         fs::remove_file(root.join(".git/objects").join(&head[..2]).join(&head[2..])).unwrap();
@@ -1067,19 +1041,33 @@ mod tests {
 
     const JANUARY: f64 = 1_577_836_800_000.0;
 
+    const JANUARY_DATE: &str = "2020-01-01T00:00:00Z";
+
     const FEBRUARY: f64 = 1_580_515_200_000.0;
+
+    const FEBRUARY_DATE: &str = "2020-02-01T00:00:00Z";
 
     fn commit_dated(dir: &TempDir, root: &Path, date: &str) {
         elsewhere(dir, root, &["add", "--all"]);
         elsewhere(dir, root, &["commit", "-qm", "Drafts", "--date", date]);
     }
 
-    fn dated_library(dir: &TempDir) -> (Git, PathBuf) {
+    fn dated_library(dir: &TempDir, date: &str) -> (Git, PathBuf) {
         let git = sandboxed(dir);
-        let root = library(dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
-        commit_dated(dir, &root, "2020-01-01T00:00:00Z");
+        commit_dated(dir, &root, date);
         (git, root)
+    }
+
+    fn failing_log(dir: &TempDir, failing: &Path) -> Git {
+        wrapped(
+            dir,
+            &format!(
+                "if [ -e '{}' ]; then case \" $* \" in *' log '*) exit 1;; esac; fi",
+                failing.display()
+            ),
+        )
     }
 
     fn listed(git: &Git, root: &Path, dates: &mut DraftDates, files: &[&str]) -> Vec<f64> {
@@ -1099,17 +1087,10 @@ mod tests {
         edited
     }
 
-    fn after_a_walk_that_failed_at(head: String) -> DraftDates {
-        DraftDates {
-            head,
-            ..DraftDates::default()
-        }
-    }
-
     #[test]
     fn walks_only_the_commits_a_descendant_head_adds() {
         let dir = TempDir::new();
-        let (git, root) = dated_library(&dir);
+        let (git, root) = dated_library(&dir, JANUARY_DATE);
         let mut dates = DraftDates::default();
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
@@ -1120,7 +1101,7 @@ mod tests {
             .insert("Salt Line/drafts/Kept.tir".into(), Some(42.0));
         edit(&root, "{\"two\":2}\n");
         fs::write(root.join("Salt Line/drafts/Second.tir"), "{}\n").unwrap();
-        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        commit_dated(&dir, &root, FEBRUARY_DATE);
         assert_eq!(
             listed(
                 &git,
@@ -1135,14 +1116,14 @@ mod tests {
     #[test]
     fn walks_the_whole_history_again_when_head_moves_to_no_descendant() {
         let dir = TempDir::new();
-        let (git, root) = dated_library(&dir);
+        let (git, root) = dated_library(&dir, JANUARY_DATE);
         let mut dates = DraftDates::default();
         listed(&git, &root, &mut dates, &["First Draft.tir"]);
         dates
             .commits
             .insert("Salt Line/drafts/Kept.tir".into(), Some(42.0));
         edit(&root, "{\"two\":2}\n");
-        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        commit_dated(&dir, &root, FEBRUARY_DATE);
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir", "Kept.tir"]),
             [FEBRUARY, 42.0]
@@ -1157,7 +1138,7 @@ mod tests {
     #[test]
     fn a_draft_deleted_and_made_again_keeps_its_own_date() {
         let dir = TempDir::new();
-        let (git, root) = dated_library(&dir);
+        let (git, root) = dated_library(&dir, JANUARY_DATE);
         let mut dates = DraftDates::default();
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
@@ -1165,7 +1146,7 @@ mod tests {
         );
         let draft = root.join("Salt Line/drafts/First Draft.tir");
         fs::remove_file(&draft).unwrap();
-        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        commit_dated(&dir, &root, FEBRUARY_DATE);
         fs::write(&draft, "{}\n").unwrap();
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
@@ -1185,10 +1166,7 @@ mod tests {
     #[test]
     fn keeps_a_modification_time_earlier_than_the_drafts_commit() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        let (git, root) = dated_library(&dir, FEBRUARY_DATE);
         let mut edited = JANUARY;
         DraftDates::default().prefer_committed(
             &git,
@@ -1205,10 +1183,10 @@ mod tests {
     #[test]
     fn a_draft_a_merge_brought_in_keeps_the_date_of_the_commit_that_changed_it() {
         let dir = TempDir::new();
-        let (git, root) = dated_library(&dir);
+        let (git, root) = dated_library(&dir, JANUARY_DATE);
         elsewhere(&dir, &root, &["checkout", "-q", "-b", "side"]);
         edit(&root, "{\"side\":1}\n");
-        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        commit_dated(&dir, &root, FEBRUARY_DATE);
         elsewhere(&dir, &root, &["checkout", "-q", BRANCH]);
         elsewhere(
             &dir,
@@ -1229,11 +1207,18 @@ mod tests {
     #[test]
     fn walks_the_whole_history_after_a_walk_that_failed() {
         let dir = TempDir::new();
-        let (git, root) = dated_library(&dir);
-        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
-        let mut dates = after_a_walk_that_failed_at(head);
+        let (_, root) = dated_library(&dir, JANUARY_DATE);
+        let failing = dir.0.join("failing");
+        let git = failing_log(&dir, &failing);
+        fs::write(&failing, "").unwrap();
+        let mut dates = DraftDates::default();
+        assert_eq!(
+            listed(&git, &root, &mut dates, &["First Draft.tir"]),
+            [LATER_THAN_ANY_COMMIT]
+        );
+        fs::remove_file(&failing).unwrap();
         fs::write(root.join("dictionary.txt"), "Harbour\n").unwrap();
-        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        commit_dated(&dir, &root, FEBRUARY_DATE);
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
             [JANUARY]
@@ -1243,22 +1228,16 @@ mod tests {
     #[test]
     fn a_failed_walk_drops_every_cached_date_until_head_moves() {
         let dir = TempDir::new();
-        let (_, root) = dated_library(&dir);
+        let (_, root) = dated_library(&dir, JANUARY_DATE);
         let failing = dir.0.join("failing");
-        let git = wrapped(
-            &dir,
-            &format!(
-                "if [ -e '{}' ]; then case \" $* \" in *' log '*) exit 1;; esac; fi",
-                failing.display()
-            ),
-        );
+        let git = failing_log(&dir, &failing);
         let mut dates = DraftDates::default();
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
             [JANUARY]
         );
         edit(&root, "{\"two\":2}\n");
-        commit_dated(&dir, &root, "2020-02-01T00:00:00Z");
+        commit_dated(&dir, &root, FEBRUARY_DATE);
         fs::write(&failing, "").unwrap();
         assert_eq!(
             listed(&git, &root, &mut dates, &["First Draft.tir"]),
@@ -1274,9 +1253,7 @@ mod tests {
     #[test]
     fn reads_a_path_containing_a_tab_whole() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         let before = git.head(&root).unwrap().unwrap();
         let project = "Tab\tLine/project.json";
         fs::create_dir_all(root.join("Tab\tLine/drafts")).unwrap();
@@ -1313,9 +1290,7 @@ mod tests {
     #[test]
     fn refuses_a_change_to_a_path_that_is_not_utf8_and_names_no_draft_missing_from_it() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         let before = git.head(&root).unwrap().unwrap();
         let folder = root.join(OsStr::from_bytes(b"Caf\xe9"));
         fs::create_dir(&folder).unwrap();
@@ -1338,9 +1313,7 @@ mod tests {
     #[test]
     fn with_no_commit_of_its_own_everything_github_holds_is_incoming() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         fs::write(root.join("Salt Line/drafts/Another.tir"), "{}\n").unwrap();
         git.commit(&root).unwrap();
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));

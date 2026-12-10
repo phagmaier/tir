@@ -1,6 +1,6 @@
 use super::sweep::private_folder;
 use super::*;
-use crate::test_support::{TempDir, racing};
+use crate::test_support::{TempDir, entries_starting_with, names_in, racing};
 use std::cell::RefCell;
 use std::os::unix::fs::MetadataExt;
 use std::rc::Rc;
@@ -9,12 +9,7 @@ use std::time::{Duration, SystemTime};
 #[test]
 fn failed_preparation_keeps_unrecorded_folders() {
     for foreign in [CHECKOUT, RECORD] {
-        let temp = TempDir::new();
-        let root = temp.0.join("Screenplays");
-        fs::create_dir(&root).unwrap();
-        let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-            .unwrap()
-            .unwrap();
+        let (temp, _, destination) = beside_an_empty_library();
 
         racing(
             move |path| {
@@ -23,11 +18,7 @@ fn failed_preparation_keeps_unrecorded_folders() {
             || assert!(Staged::new(&destination).is_err()),
         );
 
-        let stage = temp
-            .names()
-            .into_iter()
-            .find(|name| name.starts_with(".tir-open-backup-"));
-        let stage = temp.0.join(stage.unwrap());
+        let stage = entries_starting_with(&temp.0, ".tir-open-backup-").remove(0);
         assert!(stage.join(foreign).is_dir());
         assert!(stage.join(CHECKOUT).is_dir());
     }
@@ -35,12 +26,7 @@ fn failed_preparation_keeps_unrecorded_folders() {
 
 #[test]
 fn refuses_to_install_or_remove_a_replacement_checkout() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-        .unwrap()
-        .unwrap();
+    let (temp, root, destination) = beside_an_empty_library();
     let stage = Staged::new(&destination).unwrap();
     let checkout = stage.library().unwrap();
     fs::rename(&checkout, checkout.with_file_name("moved")).unwrap();
@@ -57,12 +43,7 @@ fn refuses_to_install_or_remove_a_replacement_checkout() {
 #[test]
 fn the_next_open_keeps_a_checkout_or_stage_replaced_after_verification() {
     for replace_checkout in [false, true] {
-        let temp = TempDir::new();
-        let root = temp.0.join("Screenplays");
-        fs::create_dir(&root).unwrap();
-        let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-            .unwrap()
-            .unwrap();
+        let (temp, _, destination) = beside_an_empty_library();
         let stage = left_when_tir_exited(&destination);
         let replaced = if replace_checkout {
             stage.join("library")
@@ -99,12 +80,7 @@ fn the_next_open_keeps_a_checkout_or_stage_replaced_after_verification() {
 #[test]
 fn the_next_open_keeps_a_copied_or_edited_checkpoint() {
     for copy_before_sweep in [false, true] {
-        let temp = TempDir::new();
-        let root = temp.0.join("Screenplays");
-        fs::create_dir(&root).unwrap();
-        let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-            .unwrap()
-            .unwrap();
+        let (temp, _, destination) = beside_an_empty_library();
         let stage = left_when_tir_exited(&destination);
         let record = stage.join(RECORD);
         let expected = if copy_before_sweep {
@@ -132,12 +108,7 @@ fn the_next_open_keeps_a_copied_or_edited_checkpoint() {
 #[test]
 fn the_next_open_keeps_a_checkout_with_an_edited_file() {
     for edit in [false, true] {
-        let temp = TempDir::new();
-        let root = temp.0.join("Screenplays");
-        fs::create_dir(&root).unwrap();
-        let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-            .unwrap()
-            .unwrap();
+        let (_temp, _, destination) = beside_an_empty_library();
         let mut staged = Staged::new(&destination).unwrap();
         let draft = staged.library().unwrap().join("First Draft.tir");
         fs::write(&draft, "draft").unwrap();
@@ -167,12 +138,7 @@ fn the_next_open_keeps_a_checkout_with_an_edited_file() {
 
 #[test]
 fn the_next_open_keeps_what_tir_did_not_make_or_still_uses() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-        .unwrap()
-        .unwrap();
+    let (temp, _, destination) = beside_an_empty_library();
     let kept = left_when_tir_exited(&destination).join("library");
     fs::rename(&kept, temp.0.join("installed")).unwrap();
     fs::create_dir(&kept).unwrap();
@@ -199,12 +165,7 @@ fn the_next_open_keeps_what_tir_did_not_make_or_still_uses() {
 
 #[test]
 fn the_next_open_keeps_lookalikes_without_a_matching_regular_record() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-        .unwrap()
-        .unwrap();
+    let (temp, root, destination) = beside_an_empty_library();
 
     let empty_checkout = temp.0.join(".tir-open-backup-1-1/library");
     fs::create_dir_all(&empty_checkout).unwrap();
@@ -239,12 +200,7 @@ fn the_next_open_keeps_lookalikes_without_a_matching_regular_record() {
 
 #[test]
 fn an_open_elsewhere_removes_a_download_left_beside_the_library() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    let beside = Destination::choose(&root, &temp.0, || panic!("picker"))
-        .unwrap()
-        .unwrap();
+    let (temp, root, beside) = beside_an_empty_library();
     let left = left_when_tir_exited(&beside);
     drop(beside);
     fs::write(root.join("notes.txt"), "written since").unwrap();
@@ -259,12 +215,7 @@ fn an_open_elsewhere_removes_a_download_left_beside_the_library() {
 
 #[test]
 fn the_next_open_removes_only_downloads_named_as_tir_names_them() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-        .unwrap()
-        .unwrap();
+    let (temp, _, destination) = beside_an_empty_library();
     let names = [
         ".tir-open-backup-4321-0",
         ".tir-open-backup-7-12",
@@ -281,7 +232,7 @@ fn the_next_open_removes_only_downloads_named_as_tir_names_them() {
     let waiting: Vec<_> = (0..names.len())
         .map(|n| {
             let left = left_when_tir_exited(&destination);
-            assert_eq!(entries(&left), ["checkout.v1", "library"]);
+            assert_eq!(names_in(&left), ["checkout.v1", "library"]);
             let waiting = temp.0.join(format!("waiting-{n}"));
             fs::rename(left, &waiting).unwrap();
             waiting
@@ -299,7 +250,7 @@ fn the_next_open_removes_only_downloads_named_as_tir_names_them() {
     }
     for name in lookalikes {
         assert_eq!(
-            entries(&temp.0.join(name)),
+            names_in(&temp.0.join(name)),
             ["checkout.v1", "library"],
             "{name} was swept"
         );
@@ -340,12 +291,7 @@ fn a_download_put_back_after_a_failed_install_is_removed() {
 
 #[test]
 fn a_checkout_record_keeps_the_v1_format_the_next_open_reads() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-        .unwrap()
-        .unwrap();
+    let (_temp, _, destination) = beside_an_empty_library();
     let mut staged = Staged::new(&destination).unwrap();
     let checkout = staged.library().unwrap();
     let draft = checkout.join("First Draft.tir");
@@ -404,12 +350,7 @@ fn a_checkout_record_keeps_the_v1_format_the_next_open_reads() {
 
 #[test]
 fn a_sweep_removes_a_download_through_private_storage_beside_it() {
-    let temp = TempDir::new();
-    let root = temp.0.join("Screenplays");
-    fs::create_dir(&root).unwrap();
-    let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
-        .unwrap()
-        .unwrap();
+    let (temp, _, destination) = beside_an_empty_library();
     let exited = left_when_tir_exited(&destination);
     let left = exited.with_file_name(".tir-open-backup-1-0");
     fs::rename(exited, &left).unwrap();
@@ -435,29 +376,23 @@ fn a_sweep_removes_a_download_through_private_storage_beside_it() {
 }
 
 fn removal_storage(folder: &Path) -> Vec<bool> {
-    fs::read_dir(folder)
-        .unwrap()
-        .map(|entry| entry.unwrap())
-        .filter(|entry| {
-            entry
-                .file_name()
-                .as_encoded_bytes()
-                .starts_with(b".tir-cleanup-backup-")
-        })
-        .map(|entry| {
-            let metadata = fs::symlink_metadata(entry.path()).unwrap();
+    entries_starting_with(folder, ".tir-cleanup-backup-")
+        .into_iter()
+        .map(|path| {
+            let metadata = fs::symlink_metadata(path).unwrap();
             metadata.is_dir() && metadata.mode() & 0o077 == 0
         })
         .collect()
 }
 
-fn entries(folder: &Path) -> Vec<String> {
-    let mut names: Vec<_> = fs::read_dir(folder)
+fn beside_an_empty_library() -> (TempDir, PathBuf, Destination) {
+    let temp = TempDir::new();
+    let root = temp.0.join("Screenplays");
+    fs::create_dir(&root).unwrap();
+    let destination = Destination::choose(&root, &temp.0, || panic!("picker"))
         .unwrap()
-        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.sort();
-    names
+        .unwrap();
+    (temp, root, destination)
 }
 
 fn left_when_tir_exited(destination: &Destination) -> PathBuf {

@@ -1,13 +1,22 @@
+use crate::backup::{Setup, TIMING};
 use crate::files::{Disk, Volume};
-use crate::git::{BRANCH, Error, Git, INHERITED_OVERRIDES};
+use crate::git::{BRANCH, Error, Git, INHERITED_OVERRIDES, REMOTE};
+use crate::github::Anonymous;
+use crate::paths::Paths;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const LIBRARY: &str = "Screenplays";
 
 pub(crate) struct TempDir(pub(crate) PathBuf);
 
@@ -22,12 +31,7 @@ impl TempDir {
     }
 
     pub(crate) fn names(&self) -> Vec<String> {
-        let mut names: Vec<_> = fs::read_dir(&self.0)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        names
+        names_in(&self.0)
     }
 }
 
@@ -35,6 +39,69 @@ impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+pub(crate) fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+pub(crate) fn entries_starting_with(folder: &Path, prefix: &str) -> Vec<PathBuf> {
+    let mut entries: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(prefix.as_bytes())
+        })
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    entries
+}
+
+pub(crate) fn snapshot(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    snapshot_where(dir, |_| true)
+}
+
+pub(crate) fn snapshot_where(dir: &Path, kept: impl Fn(&OsStr) -> bool) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        for entry in fs::read_dir(&next).unwrap() {
+            let entry = entry.unwrap();
+            if !kept(&entry.file_name()) {
+                continue;
+            }
+            let path = entry.path();
+            let kind = fs::symlink_metadata(&path).unwrap().file_type();
+            let held = if kind.is_symlink() {
+                fs::read_link(&path).unwrap().into_os_string().into_vec()
+            } else if kind.is_dir() {
+                pending.push(path.clone());
+                Vec::new()
+            } else {
+                fs::read(&path).unwrap()
+            };
+            found.push((path, held));
+        }
+    }
+    found.sort();
+    found
+}
+
+pub(crate) fn milliseconds_now() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64()
+        * 1000.0
 }
 
 type OtherProgramsChange = Box<dyn FnMut(&Path)>;
@@ -175,7 +242,11 @@ pub(crate) fn pull(path: &Path, text: &str) {
 }
 
 pub(crate) fn sandboxed(dir: &TempDir) -> Git {
-    Git::sandboxed(dir.0.join("gitconfig"))
+    Paths::trial(dir).git()
+}
+
+pub(crate) fn anonymous(dir: &TempDir) -> Anonymous {
+    Paths::trial(dir).anonymous()
 }
 
 pub(crate) fn missing(dir: &TempDir) -> Git {
@@ -187,6 +258,16 @@ pub(crate) fn wrapped(dir: &TempDir, script: &str) -> Git {
     fs::write(&program, format!("#!/bin/sh\n{script}\nexec git \"$@\"\n")).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     sandboxed(dir).with_program(program)
+}
+
+pub(crate) fn setup(dir: &TempDir, git: Git) -> Setup {
+    Setup {
+        git,
+        root: Ok(dir.0.join(LIBRARY)),
+        held: None,
+        busy: Arc::default(),
+        timing: TIMING,
+    }
 }
 
 pub(crate) fn subjects(git: &Git, root: &Path) -> Vec<String> {
@@ -222,45 +303,43 @@ pub(crate) fn draft_fixture(words: &str, version: u64) -> String {
 }
 
 pub(crate) fn project_fixture(name: &str, version: u64) -> String {
-    let (project_id, draft_id) = if version >= 2 {
-        (
-            format!(", \"id\": {}", serde_json::Value::String(name.into())),
-            ", \"id\": \"first\"",
-        )
+    const FIRST_DRAFT: &str = "First Draft.tir";
+    let project = if version >= 2 {
+        identified(name, version, name, &[(FIRST_DRAFT, "first")])
     } else {
-        (String::new(), "")
+        manifest(name, version, vec![by_path(FIRST_DRAFT)])
     };
-    format!(
-        "{{\"format\": \"tir-project\", \"version\": {version}, \"name\": {}{project_id}, \
-         \"activeDraft\": \"First Draft.tir\", \"drafts\": [\
-         {{\"name\": \"First Draft\", \"file\": \"First Draft.tir\"{draft_id}}}]}}\n",
-        serde_json::Value::String(name.into())
-    )
+    format!("{project}\n")
 }
 
 pub(crate) fn manifest_by_path(files: &[&str]) -> Value {
-    let drafts = files
-        .iter()
-        .map(|file| json!({"name": draft_name(file), "file": file}))
-        .collect();
-    manifest(1, drafts)
+    let drafts = files.iter().copied().map(by_path).collect();
+    manifest("Salt Line", 1, drafts)
 }
 
 pub(crate) fn manifest_by_id(id: &str, drafts: &[(&str, &str)]) -> Value {
+    identified("Salt Line", 2, id, drafts)
+}
+
+fn identified(name: &str, version: u64, id: &str, drafts: &[(&str, &str)]) -> Value {
     let drafts = drafts
         .iter()
         .map(|(file, draft)| json!({"name": draft_name(file), "file": file, "id": draft}))
         .collect();
-    let mut manifest = manifest(2, drafts);
+    let mut manifest = manifest(name, version, drafts);
     manifest["id"] = json!(id);
     manifest
 }
 
-fn manifest(version: u64, drafts: Vec<Value>) -> Value {
+fn by_path(file: &str) -> Value {
+    json!({"name": draft_name(file), "file": file})
+}
+
+fn manifest(name: &str, version: u64, drafts: Vec<Value>) -> Value {
     json!({
         "format": "tir-project",
         "version": version,
-        "name": "Salt Line",
+        "name": name,
         "activeDraft": drafts[0]["file"].clone(),
         "drafts": drafts,
     })
@@ -271,7 +350,7 @@ fn draft_name(file: &str) -> &str {
 }
 
 pub(crate) fn library_in(parent: &Path) -> PathBuf {
-    let root = parent.join("Screenplays");
+    let root = parent.join(LIBRARY);
     fs::create_dir_all(root.join("Salt Line/drafts")).unwrap();
     fs::write(
         root.join("Salt Line/project.json"),
@@ -285,6 +364,22 @@ pub(crate) fn library_in(parent: &Path) -> PathBuf {
     .unwrap();
     fs::write(root.join("Salt Line/drafts/First Draft.fountain"), "INT.\n").unwrap();
     root
+}
+
+pub(crate) fn edit(root: &Path, text: &str) {
+    fs::write(root.join("Salt Line/drafts/First Draft.tir"), text).unwrap();
+}
+
+pub(crate) fn recorded(dir: &TempDir) -> (Git, PathBuf) {
+    recorded_in(dir, &dir.0)
+}
+
+pub(crate) fn recorded_in(dir: &TempDir, parent: &Path) -> (Git, PathBuf) {
+    let git = sandboxed(dir);
+    let root = library_in(parent);
+    git.init(&root).unwrap();
+    git.commit(&root).unwrap();
+    (git, root)
 }
 
 pub(crate) fn elsewhere(dir: &TempDir, cwd: &Path, args: &[&str]) -> String {
@@ -343,4 +438,70 @@ pub(crate) fn github(dir: &TempDir) -> PathBuf {
         ],
     );
     bare
+}
+
+pub(crate) fn github_with(dir: &TempDir, names: &[(&str, bool)]) {
+    let remotes = dir.0.join("remotes/mara");
+    let public = dir.0.join("public/mara");
+    fs::create_dir_all(&remotes).unwrap();
+    fs::create_dir_all(&public).unwrap();
+    for (name, open) in names {
+        let bare = format!("{name}.git");
+        elsewhere(
+            dir,
+            &remotes,
+            &["init", "-q", "--bare", "--initial-branch", BRANCH, &bare],
+        );
+        if *open {
+            std::os::unix::fs::symlink(remotes.join(&bare), public.join(&bare)).unwrap();
+        }
+    }
+    fs::write(
+        dir.0.join("gitconfig"),
+        format!(
+            "[url \"{}/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = https://github.com/\n",
+            dir.0.join("remotes").display()
+        ),
+    )
+    .unwrap();
+    fs::write(
+        dir.0.join("gitconfig-anonymous"),
+        format!(
+            "[url \"{}/\"]\n\tinsteadOf = https://github.com/\n",
+            dir.0.join("public").display()
+        ),
+    )
+    .unwrap();
+}
+
+pub(crate) fn laptop(dir: &TempDir, bare: &Path) -> PathBuf {
+    let laptop = dir.0.join("laptop");
+    if laptop.exists() {
+        elsewhere(dir, &laptop, &["pull", "-q", "--ff-only", REMOTE, BRANCH]);
+    } else {
+        elsewhere(
+            dir,
+            &dir.0,
+            &["clone", "-q", bare.to_str().unwrap(), "laptop"],
+        );
+    }
+    laptop
+}
+
+pub(crate) fn push_files(dir: &TempDir, laptop: &Path, files: &[(&str, Option<&str>)]) {
+    for (path, text) in files {
+        let file = laptop.join(path);
+        match text {
+            Some(text) => {
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(&file, text).unwrap();
+            }
+            None => {
+                elsewhere(dir, laptop, &["rm", "-q", "-r", "--", path]);
+            }
+        }
+    }
+    elsewhere(dir, laptop, &["add", "-A", "-f", "."]);
+    elsewhere(dir, laptop, &["commit", "-q", "-m", "On the laptop"]);
+    elsewhere(dir, laptop, &["push", "-q", REMOTE, BRANCH]);
 }

@@ -244,17 +244,17 @@ pub fn unreachable(error: &Error) -> bool {
 mod tests {
     use super::*;
     use crate::git::BRANCH;
-    use crate::git::fixtures::{connected, edit, library, within_a_minute_of_now};
+    use crate::git::fixtures::{connected_to_bare, within_a_minute_of_now};
     use crate::git::runner::LOCAL;
-    use crate::test_support::{TempDir, elsewhere, github, sandboxed};
+    use crate::test_support::{
+        TempDir, edit, elsewhere, laptop, library_in, push_files, sandboxed,
+    };
     use std::fs;
 
     #[test]
     fn pushes_to_github_and_counts_what_waits() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         assert_eq!(git.remote(&root).unwrap(), Some(bare.display().to_string()));
         let standing = git.standing(&root, BRANCH).unwrap();
         assert_eq!(
@@ -283,9 +283,7 @@ mod tests {
     #[test]
     fn hears_no_branch_from_an_empty_github() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         elsewhere(&dir, &root, &["update-ref", &tracking(BRANCH), "HEAD"]);
         git.fetch(&root, BRANCH, NETWORK).unwrap();
         assert_eq!(git.heard(&root, BRANCH), Ok(None));
@@ -294,9 +292,7 @@ mod tests {
     #[test]
     fn a_push_records_githubs_branch_without_a_fetch_mapping() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, _) = connected_to_bare(&dir);
         elsewhere(&dir, &root, &["config", "--unset", "remote.origin.fetch"]);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         assert_eq!(git.heard(&root, BRANCH), git.head(&root));
@@ -305,9 +301,7 @@ mod tests {
     #[test]
     fn refuses_to_send_unrelated_files_deleted_from_the_current_tree() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         let foreign = "Salt Line/research.pdf";
         fs::write(root.join(foreign), "%PDF").unwrap();
         elsewhere(&dir, &root, &["add", "-f", foreign]);
@@ -330,19 +324,13 @@ mod tests {
     #[test]
     fn a_github_ahead_refuses_the_push_and_nothing_is_merged() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         git.push(&root, BRANCH, NETWORK).unwrap();
-        elsewhere(
+        push_files(
             &dir,
-            &dir.0,
-            &["clone", "-q", bare.to_str().unwrap(), "laptop"],
+            &laptop(&dir, &bare),
+            &[("Salt Line/drafts/First Draft.tir", Some("{\"laptop\":1}\n"))],
         );
-        let laptop = dir.0.join("laptop");
-        edit(&laptop, "{\"laptop\":1}\n");
-        elsewhere(&dir, &laptop, &["commit", "-q", "-am", "On the laptop"]);
-        elsewhere(&dir, &laptop, &["push", "-q", "origin", BRANCH]);
         edit(&root, "{\"desktop\":1}\n");
         git.commit(&root).unwrap();
         let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
@@ -366,9 +354,7 @@ mod tests {
     #[test]
     fn an_unreachable_github_fails_until_it_is_back() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         let away = dir.0.join("away.git");
         fs::rename(&bare, &away).unwrap();
         let error = git.push(&root, BRANCH, NETWORK).unwrap_err();
@@ -420,7 +406,7 @@ mod tests {
     fn uses_the_trusted_https_credential_helper_chain_including_resets() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         let general = dir.0.join("general");
         let github = dir.0.join("github");
@@ -464,9 +450,7 @@ mod tests {
     #[test]
     fn follows_githubs_branch_when_it_is_deleted_or_rewound() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         let first = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
         edit(&root, "{\"two\":2}\n");
         git.commit(&root).unwrap();

@@ -172,7 +172,7 @@ fn cancel_after(limit: Duration, cancellable: &Cancellable) -> Sender<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TempDir, sandboxed};
+    use crate::test_support::{TempDir, anonymous};
 
     fn named(pasted: &str) -> Option<(String, String, Transport)> {
         parse(pasted).map(|address| (address.owner, address.name, address.transport))
@@ -259,8 +259,8 @@ mod tests {
     fn asks_nothing_with_no_time_left() {
         let dir = TempDir::new();
         let address = parse("git@github.com:mara/screenplays.git").unwrap();
-        let sandboxed_git = Anonymous::Sandboxed(sandboxed(&dir));
-        for anonymous in [Anonymous::Api, sandboxed_git] {
+        let trial = anonymous(&dir);
+        for anonymous in [Anonymous::Api, trial] {
             assert_eq!(
                 anonymous.sees(&dir.0, &address, Duration::ZERO),
                 Seen::Unknown("GitHub took too long to answer".into())

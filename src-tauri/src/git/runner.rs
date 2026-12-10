@@ -273,7 +273,6 @@ fn redact(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::git::Repository;
-    use crate::git::fixtures::library;
     use crate::test_support::{TempDir, library_in, missing, sandboxed, subjects};
     use std::fs;
     use std::path::PathBuf;
@@ -301,7 +300,7 @@ mod tests {
     fn names_only_the_librarys_repository_whatever_the_environment_says() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         let command = git.command(&root);
         let envs: Vec<_> = command.get_envs().collect();
         for name in INHERITED_OVERRIDES {
@@ -326,7 +325,7 @@ mod tests {
     fn reports_a_missing_git() {
         let dir = TempDir::new();
         let git = missing(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         fs::create_dir(root.join(".git")).unwrap();
         assert_eq!(git.repository(&root), Err(Error::Missing));
         assert_eq!(git.commit(&root), Err(Error::Missing));

@@ -57,7 +57,7 @@ pub(crate) fn keeps_library(text: &str, configured: Option<&str>) -> Result<(), 
     }
 }
 
-pub fn library_in(dir: &Path) -> Option<String> {
+pub fn configured_library(dir: &Path) -> Option<String> {
     read(dir).ok().flatten().as_deref().and_then(library)
 }
 
@@ -149,11 +149,11 @@ mod tests {
     fn a_settings_file_tir_cannot_read_names_no_library() {
         let dir = TempDir::new();
         write(&dir.0, NAMED).unwrap();
-        assert_eq!(library_in(&dir.0).as_deref(), Some("~/Scripts"));
+        assert_eq!(configured_library(&dir.0).as_deref(), Some("~/Scripts"));
         let file_for_folder = dir.0.join("blocked");
         fs::write(&file_for_folder, "").unwrap();
-        assert_eq!(library_in(&file_for_folder), None);
-        assert_eq!(library_in(&dir.0.join("missing")), None);
+        assert_eq!(configured_library(&file_for_folder), None);
+        assert_eq!(configured_library(&dir.0.join("missing")), None);
     }
 
     #[test]

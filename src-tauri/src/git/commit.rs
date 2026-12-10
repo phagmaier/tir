@@ -397,19 +397,17 @@ fn commit_message<'a>(paths: impl Iterator<Item = &'a str>) -> String {
 mod tests {
     use super::*;
     use crate::git::BRANCH;
-    use crate::git::fixtures::{edit, library};
     use crate::git::ignore::IGNORE;
     use crate::library::apply::Write;
-    use crate::test_support::{TempDir, draft_fixture, elsewhere, sandboxed, subjects};
+    use crate::test_support::{
+        TempDir, draft_fixture, edit, elsewhere, library_in, recorded, sandboxed, subjects,
+    };
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn refuses_unrelated_files_without_rewriting_the_index() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        git.commit(&root).unwrap();
+        let (git, root) = recorded(&dir);
         let foreign = "Salt Line/research.pdf";
         fs::write(root.join(foreign), "%PDF").unwrap();
         fs::write(root.join(".gitignore"), "").unwrap();
@@ -433,10 +431,7 @@ mod tests {
     #[test]
     fn commits_with_the_writers_name_when_git_has_one() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        git.commit(&root).unwrap();
+        let (git, root) = recorded(&dir);
         assert_eq!(
             git.text(&root, &["log", "-1", "--format=%an <%ae>"])
                 .unwrap(),
@@ -463,7 +458,7 @@ mod tests {
     fn runs_no_hook_and_signs_nothing() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         let hooks = dir.0.join("hooks");
         fs::create_dir(&hooks).unwrap();
@@ -519,10 +514,7 @@ mod tests {
     #[test]
     fn refuses_a_combination_whose_staged_tree_is_not_the_plan() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        git.commit(&root).unwrap();
+        let (git, root) = recorded(&dir);
         let ours = git.head(&root).unwrap().unwrap();
         let theirs = elsewhere(
             &dir,
@@ -563,7 +555,7 @@ mod tests {
     fn an_unborn_branch_moves_forward_only_from_an_empty_index() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         elsewhere(&dir, &root, &["add", "--all"]);
         let tree = elsewhere(&dir, &root, &["write-tree"]);

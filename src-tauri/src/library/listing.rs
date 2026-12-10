@@ -202,6 +202,7 @@ mod tests {
     use crate::library::draft::write_draft;
     use crate::library::fixtures::*;
     use crate::library::project::{create_project, rename_project};
+    use crate::test_support::milliseconds_now;
     use std::os::unix::fs::symlink;
 
     #[test]
@@ -214,11 +215,7 @@ mod tests {
         let edited = |root: &Path| list(root).unwrap().projects.remove(0).edited;
         let made = edited(&trial.root);
         assert_eq!(made.keys().collect::<Vec<_>>(), ["First Draft.tir"]);
-        let now = std::time::SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs_f64()
-            * 1e3;
+        let now = milliseconds_now();
         let first = made["First Draft.tir"];
         assert!((now - first).abs() < 10_000.0, "{now} {first}");
 

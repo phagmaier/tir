@@ -145,16 +145,15 @@ impl Git {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::fixtures::library;
     use crate::git::{BRANCH, Repository};
     use crate::library::apply::Write;
-    use crate::test_support::{TempDir, committed, sandboxed, subjects};
+    use crate::test_support::{TempDir, committed, library_in, sandboxed, subjects};
 
     #[test]
     fn makes_a_repository_that_records_only_tirs_files() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         assert_eq!(git.repository(&root), Ok(Repository::None));
         git.init(&root).unwrap();
         assert_eq!(git.repository(&root), Ok(Repository::Branch(BRANCH.into())));
@@ -189,7 +188,7 @@ mod tests {
     fn leaves_hidden_entries_out_instead_of_refusing_to_back_up() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         fs::write(root.join("Salt Line/drafts/.#First Draft.tir"), "lock").unwrap();
         fs::write(root.join("Salt Line/drafts/._First Draft.tir"), "meta").unwrap();
@@ -216,7 +215,7 @@ mod tests {
     fn keeps_a_gitignore_already_there() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         fs::write(root.join(".gitignore"), "*.pdf\n").unwrap();
         git.init(&root).unwrap();
         assert_eq!(
@@ -229,7 +228,7 @@ mod tests {
     fn checks_a_path_starting_with_a_colon_as_itself() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         let writes = [
             Write::changing(
@@ -250,7 +249,7 @@ mod tests {
     fn checks_a_planned_gitignore_with_nested_rules_and_leaves_the_library_alone() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         fs::write(root.join("Salt Line/.gitignore"), "/drafts/Kept.tir\n").unwrap();
         let writes = [

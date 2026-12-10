@@ -227,16 +227,12 @@ fn tracking(branch: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::fixtures::library;
-    use crate::test_support::{TempDir, sandboxed};
+    use crate::test_support::{TempDir, library_in, recorded, sandboxed};
 
     #[test]
     fn reports_a_damaged_repository() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        git.commit(&root).unwrap();
+        let (git, root) = recorded(&dir);
         fs::remove_file(root.join(".git/HEAD")).unwrap();
         let Err(Error::Failed { message, .. }) = git.repository(&root) else {
             panic!("a repository without HEAD read as whole");
@@ -248,7 +244,7 @@ mod tests {
     fn refuses_a_git_that_leads_outside_the_library() {
         let dir = TempDir::new();
         let git = sandboxed(&dir);
-        let root = library(&dir);
+        let root = library_in(&dir.0);
         git.init(&root).unwrap();
         let other = dir.0.join("other");
         fs::create_dir(&other).unwrap();
@@ -277,10 +273,7 @@ mod tests {
     #[test]
     fn finds_a_detached_head_and_an_operation_under_way() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        git.commit(&root).unwrap();
+        let (git, root) = recorded(&dir);
         git.run(&root, &["checkout", "-q", "--detach"]).unwrap();
         assert_eq!(git.repository(&root), Ok(Repository::Detached));
         git.run(&root, &["checkout", "-q", BRANCH]).unwrap();
@@ -308,10 +301,7 @@ mod tests {
     #[test]
     fn finds_a_conflict_that_no_operation_marks() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        git.commit(&root).unwrap();
+        let (git, root) = recorded(&dir);
         let draft = root.join("Salt Line/drafts/First Draft.tir");
         fs::write(&draft, "{\"stashed\":1}\n").unwrap();
         git.run(&root, &["stash", "-q"]).unwrap();

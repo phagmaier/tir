@@ -253,16 +253,14 @@ fn wrong_destination() -> Error {
 mod tests {
     use super::*;
     use crate::git::BRANCH;
-    use crate::git::fixtures::{connected, edit, library};
+    use crate::git::fixtures::connected_to_bare;
     use crate::git::transfer::{NETWORK, Pushed};
-    use crate::test_support::{TempDir, elsewhere, github, sandboxed};
+    use crate::test_support::{TempDir, edit, elsewhere, github, recorded};
 
     #[test]
     fn backs_up_draft_bytes_without_ambient_filters_or_url_rewrites() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         let other = dir.0.join("other.git");
         elsewhere(&dir, &dir.0, &["init", "-q", "--bare", "other.git"]);
         let config = format!(
@@ -295,9 +293,7 @@ mod tests {
     #[test]
     fn refuses_repository_settings_that_widen_backups_authority() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let bare = github(&dir);
-        let root = connected(&dir, &git, &bare);
+        let (git, root, bare) = connected_to_bare(&dir);
         for (key, value, reported) in [
             (
                 "remote.origin.receivepack",
@@ -335,11 +331,8 @@ mod tests {
     #[test]
     fn connecting_another_address_forgets_what_was_heard_from_the_old_one() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
         let bare = github(&dir);
-        let root = library(&dir);
-        git.init(&root).unwrap();
-        git.commit(&root).unwrap();
+        let (git, root) = recorded(&dir);
         git.connect(&root, bare.to_str().unwrap()).unwrap();
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         assert!(git.heard(&root, BRANCH).unwrap().is_some());

@@ -377,7 +377,8 @@ mod tests {
     use crate::library::fixtures::*;
     use crate::library::listing::{Listing, entry_names, list};
     use crate::test_support::{
-        TempDir, failing_syncs, folding_case, pull, racing, refusing_renames, without_noreplace,
+        TempDir, failing_syncs, folding_case, pull, racing, refusing_renames, snapshot,
+        without_noreplace,
     };
     use std::fs::OpenOptions;
     use std::os::unix::fs::symlink;
