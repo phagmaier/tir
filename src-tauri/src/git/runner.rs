@@ -82,7 +82,7 @@ impl Git {
         command
     }
 
-    pub(crate) fn run(&self, root: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
+    pub(super) fn run(&self, root: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
         let mut command = self.command_in(root)?;
         command.args(args);
         output(command, LOCAL)
@@ -273,7 +273,7 @@ fn redact(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::git::Repository;
-    use crate::test_support::{TempDir, library_in, missing, sandboxed, subjects};
+    use crate::test_support::{TempDir, library_in, missing, sandboxed};
     use std::fs;
     use std::path::PathBuf;
 
@@ -288,8 +288,8 @@ mod tests {
         assert_eq!(git.repository(&root), Ok(Repository::None));
         git.init(&root).unwrap();
         git.commit(&root).unwrap();
-        assert_eq!(subjects(&git, &root), ["Back up Salt Line"]);
-        assert!(subjects(&git, &outer).is_empty());
+        assert_eq!(git.subjects(&root), ["Back up Salt Line"]);
+        assert!(git.subjects(&outer).is_empty());
         assert_eq!(
             git.text(&outer, &["status", "--porcelain"]).unwrap(),
             "?? Screenplays/"

@@ -147,7 +147,7 @@ mod tests {
     use super::*;
     use crate::git::{BRANCH, Repository};
     use crate::library::apply::Write;
-    use crate::test_support::{TempDir, committed, library_in, sandboxed, subjects};
+    use crate::test_support::{TempDir, committed, library_in, sandboxed};
 
     #[test]
     fn makes_a_repository_that_records_only_tirs_files() {
@@ -181,7 +181,7 @@ mod tests {
         );
         assert!(!git.changed(&root).unwrap());
         assert_eq!(git.commit(&root), Ok(None));
-        assert_eq!(subjects(&git, &root).len(), 1);
+        assert_eq!(git.subjects(&root).len(), 1);
     }
 
     #[test]

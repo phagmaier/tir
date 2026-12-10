@@ -276,10 +276,10 @@ mod tests {
     fn finds_a_detached_head_and_an_operation_under_way() {
         let dir = TempDir::new();
         let (git, root) = recorded(&dir);
-        git.run(&root, &["checkout", "-q", "--detach"]).unwrap();
+        git.detach_head(&root);
         assert_eq!(git.repository(&root), Ok(Repository::Detached));
-        git.run(&root, &["checkout", "-q", BRANCH]).unwrap();
-        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        git.check_out_branch(&root);
+        let head = git.head_id(&root);
         fs::write(root.join(".git/MERGE_HEAD"), format!("{head}\n")).unwrap();
         assert_eq!(
             git.repository(&root),

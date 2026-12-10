@@ -262,7 +262,7 @@ mod tests {
             (1, 0, None)
         );
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
-        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        let head = git.head_id(&root);
         assert_eq!(elsewhere(&dir, &bare, &["rev-parse", BRANCH]), head);
         let standing = git.standing(&root, BRANCH).unwrap();
         assert_eq!((standing.waiting, standing.behind), (0, 0));
@@ -333,13 +333,13 @@ mod tests {
         );
         edit(&root, "{\"desktop\":1}\n");
         git.commit(&root).unwrap();
-        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        let head = git.head_id(&root);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Behind));
         git.fetch(&root, BRANCH, NETWORK).unwrap();
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Behind));
         let standing = git.standing(&root, BRANCH).unwrap();
         assert_eq!((standing.waiting, standing.behind), (1, 1));
-        assert_eq!(git.text(&root, &["rev-parse", "HEAD"]).unwrap(), head);
+        assert_eq!(git.head_id(&root), head);
         assert_eq!(
             fs::read_to_string(root.join("Salt Line/drafts/First Draft.tir")).unwrap(),
             "{\"desktop\":1}\n"
@@ -451,11 +451,11 @@ mod tests {
     fn follows_githubs_branch_when_it_is_deleted_or_rewound() {
         let dir = TempDir::new();
         let (git, root, bare) = connected_to_bare(&dir);
-        let first = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        let first = git.head_id(&root);
         edit(&root, "{\"two\":2}\n");
         git.commit(&root).unwrap();
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
-        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        let head = git.head_id(&root);
         let main = format!("refs/heads/{BRANCH}");
         elsewhere(&dir, &bare, &["update-ref", "-d", &main]);
         git.fetch(&root, BRANCH, NETWORK).unwrap();

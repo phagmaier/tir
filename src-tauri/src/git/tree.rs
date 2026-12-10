@@ -492,9 +492,9 @@ fn entry_names(listed: &[u8]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::BRANCH;
     use crate::git::fixtures::{JANUARY, JANUARY_DATE, connected_to_bare, within_a_minute_of_now};
     use crate::git::transfer::{NETWORK, Pushed};
-    use crate::git::{BRANCH, REMOTE};
     use crate::test_support::{
         TempDir, edit, elsewhere, elsewhere_with, library_in, recorded, sandboxed,
     };
@@ -596,7 +596,7 @@ mod tests {
         let dir = TempDir::new();
         let (git, root, _) = connected_to_bare(&dir);
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
-        let head = git.text(&root, &["rev-parse", "HEAD"]).unwrap();
+        let head = git.head_id(&root);
         fs::remove_file(root.join(".git/objects").join(&head[..2]).join(&head[2..])).unwrap();
         assert_eq!(
             git.head(&root),
@@ -706,8 +706,7 @@ mod tests {
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
         let fresh = library_in(&dir.0.join("fresh"));
         git.init(&fresh).unwrap();
-        git.run(&fresh, &["remote", "add", REMOTE, bare.to_str().unwrap()])
-            .unwrap();
+        git.add_remote(&fresh, bare.to_str().unwrap());
         git.fetch(&fresh, BRANCH, NETWORK).unwrap();
         assert_eq!(
             git.incoming(&fresh, BRANCH),

@@ -1,6 +1,6 @@
 use crate::backup::{Setup, TIMING};
 use crate::files::{Disk, Volume};
-use crate::git::{BRANCH, Error, Git, INHERITED_OVERRIDES, REMOTE};
+use crate::git::{BRANCH, Git, INHERITED_OVERRIDES, REMOTE};
 use crate::github::Anonymous;
 use crate::library::Handle;
 use crate::paths::Paths;
@@ -313,25 +313,11 @@ pub(crate) fn setup(dir: &TempDir, git: Git) -> Setup {
     }
 }
 
-pub(crate) fn subjects(git: &Git, root: &Path) -> Vec<String> {
-    let no_commit_yet = Vec::new;
-    match git.run(root, &["log", "--format=%s"]) {
-        Ok(log) => lines(&log),
-        Err(Error::Failed { .. }) => no_commit_yet(),
-        Err(error) => panic!("git log: {error}"),
-    }
-}
-
 pub(crate) fn committed(git: &Git, root: &Path) -> Vec<String> {
-    let tree = git.run(root, &["ls-tree", "-r", "--name-only", "HEAD"]);
-    lines(&tree.unwrap())
-}
-
-fn lines(output: &[u8]) -> Vec<String> {
-    String::from_utf8_lossy(output)
-        .trim_end()
-        .lines()
-        .map(str::to_owned)
+    let tracked = git.tracked_paths(root, "HEAD").unwrap();
+    tracked
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
         .collect()
 }
 

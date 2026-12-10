@@ -391,7 +391,7 @@ mod tests {
     use crate::git::ignore::IGNORE;
     use crate::library::apply::Write;
     use crate::test_support::{
-        TempDir, draft_fixture, edit, elsewhere, library_in, recorded, sandboxed, subjects,
+        TempDir, draft_fixture, edit, elsewhere, library_in, recorded, sandboxed,
     };
     use std::os::unix::fs::PermissionsExt;
 
@@ -403,20 +403,12 @@ mod tests {
         fs::write(root.join(foreign), "%PDF").unwrap();
         fs::write(root.join(".gitignore"), "").unwrap();
         assert!(git.commit(&root).unwrap_err().to_string().contains(foreign));
-        assert!(
-            git.run(&root, &["diff", "--cached", "--name-only"])
-                .unwrap()
-                .is_empty()
-        );
+        assert!(git.staged(&root).is_empty());
         fs::write(root.join(".gitignore"), IGNORE).unwrap();
         git.run(&root, &["add", "-f", "--", foreign]).unwrap();
         assert!(git.commit(&root).unwrap_err().to_string().contains(foreign));
-        assert_eq!(
-            git.text(&root, &["diff", "--cached", "--name-only"])
-                .unwrap(),
-            foreign
-        );
-        assert_eq!(subjects(&git, &root).len(), 1);
+        assert_eq!(git.staged(&root), [foreign]);
+        assert_eq!(git.subjects(&root).len(), 1);
     }
 
     #[test]
