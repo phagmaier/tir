@@ -116,7 +116,7 @@ fn the_next_open_keeps_a_checkout_with_an_edited_file() {
         fs::write(&draft, "draft").unwrap();
         staged.checkpoint(Phase::CheckedOut {
             branch: "main",
-            tracked: b"First Draft.tir\0",
+            tracked: &[PathBuf::from("First Draft.tir")],
         });
         let stage = as_tir_exited(staged);
         if edit {
@@ -313,7 +313,7 @@ fn a_checkout_record_keeps_the_v1_format_the_next_open_reads() {
     fs::write(&draft, "draft").unwrap();
     staged.checkpoint(Phase::CheckedOut {
         branch: "main",
-        tracked: b"First Draft.tir\0",
+        tracked: &[PathBuf::from("First Draft.tir")],
     });
     let stage = as_tir_exited(staged);
     let record = stage.join("checkout.v1");
@@ -426,7 +426,7 @@ fn checked_out_where_the_setting_cannot_be_saved() -> (TempDir, PathBuf, Destina
     fs::write(draft, "draft").unwrap();
     staged.checkpoint(Phase::CheckedOut {
         branch: "main",
-        tracked: b"First Draft.tir\0",
+        tracked: &[PathBuf::from("First Draft.tir")],
     });
     (temp, chosen, destination, staged)
 }

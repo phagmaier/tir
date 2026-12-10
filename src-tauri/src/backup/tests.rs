@@ -1111,6 +1111,40 @@ fn tells_how_much_of_a_project_or_one_of_its_drafts_github_holds() {
 }
 
 #[test]
+fn reads_git_for_any_one_visible_entry_and_answers_unknown_otherwise() {
+    let dir = TempDir::new();
+    let (git, _) = recorded(&dir);
+    let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+    for (folder, draft) in [
+        ("", None),
+        (".git", None),
+        ("Salt Line/drafts", None),
+        ("Salt Line", Some("")),
+        ("Salt Line", Some(".First Draft.tir")),
+        ("Salt Line", Some("drafts/First Draft.tir")),
+    ] {
+        assert_eq!(
+            backup.coverage(folder, draft),
+            Coverage::Unknown,
+            "{folder:?} {draft:?}"
+        );
+    }
+    for (folder, draft) in [
+        ("Salt Line", None),
+        ("Salt Line", Some("First Draft.tir")),
+        ("Salt\\Line", None),
+        ("Salt Line", Some("First\\Draft.tir")),
+    ] {
+        assert_eq!(
+            backup.coverage(folder, draft),
+            Coverage::None,
+            "{folder:?} {draft:?}"
+        );
+    }
+    backup.finish(|| {});
+}
+
+#[test]
 fn records_nothing_on_a_detached_head_or_during_a_merge_until_it_is_over() {
     let dir = TempDir::new();
     let (git, root) = recorded(&dir);

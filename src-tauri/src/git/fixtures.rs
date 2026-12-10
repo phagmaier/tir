@@ -22,3 +22,7 @@ pub(super) fn connected_to_bare(dir: &TempDir) -> (Git, PathBuf, PathBuf) {
 pub(super) fn within_a_minute_of_now(time: Option<f64>) -> bool {
     time.is_some_and(|time| (milliseconds_now() - time).abs() < 60_000.0)
 }
+
+pub(super) const JANUARY: f64 = 1_577_836_800_000.0;
+
+pub(super) const JANUARY_DATE: &str = "2020-01-01T00:00:00Z";

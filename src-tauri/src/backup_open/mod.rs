@@ -158,8 +158,13 @@ pub(crate) fn check_project_folders(root: &Path) -> Result<(), String> {
 
 pub(crate) enum Phase<'a> {
     Prepared,
-    Downloaded { branch: &'a str },
-    CheckedOut { branch: &'a str, tracked: &'a [u8] },
+    Downloaded {
+        branch: &'a str,
+    },
+    CheckedOut {
+        branch: &'a str,
+        tracked: &'a [PathBuf],
+    },
 }
 
 pub(crate) struct Staged {

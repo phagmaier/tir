@@ -1,7 +1,7 @@
 use super::{Phase, open_entry, pinned};
 use serde::Serialize;
 use std::collections::BTreeSet;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs::{self, File, Metadata};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -92,18 +92,15 @@ impl Footprint {
         }
     }
 
-    fn add_checkout(&mut self, branch: &str, tracked: &[u8]) {
+    fn add_checkout(&mut self, branch: &str, tracked: &[PathBuf]) {
         for prefix in [".git/refs/heads", ".git/logs/refs/heads"] {
             self.add_file(&Path::new(prefix).join(branch));
         }
         for path in [".git/ORIG_HEAD", ".git/index", ".git/logs/HEAD"] {
             self.add_file(Path::new(path));
         }
-        for name in tracked
-            .split(|&byte| byte == 0)
-            .filter(|name| !name.is_empty())
-        {
-            self.add_file(Path::new(OsStr::from_bytes(name)));
+        for path in tracked {
+            self.add_file(path);
         }
     }
 

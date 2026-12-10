@@ -4,7 +4,7 @@ mod tests;
 mod worker;
 
 use crate::backup_open::{Destination, Phase, Staged};
-use crate::git::tree::Coverage;
+use crate::git::coverage::Coverage;
 use crate::git::{self, Git, Operation, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::sync::forward::{BroughtIn, Keep};
@@ -359,7 +359,9 @@ impl Backup {
     }
 
     pub(crate) fn coverage(&self, folder: &str, draft: Option<&str>) -> Coverage {
-        if !plain_name(folder) || !draft.is_none_or(plain_name) {
+        if !library::names::is_visible_entry(folder)
+            || !draft.is_none_or(library::names::is_visible_entry)
+        {
             return Coverage::Unknown;
         }
         let Ok(root) = held_root(&self.library) else {
@@ -487,10 +489,10 @@ impl Backup {
             Halt::Refused(reason) => reason,
             Halt::Failed(error) => could_not_open(error),
         })?;
-        let expected_files = git.run(root, &["ls-tree", "-r", "--name-only", "-z", &default.tip]);
+        let recordable = git.tracked_paths(root, &default.tip);
         git.checkout_backup(root, &default)
             .map_err(could_not_open)?;
-        if let Ok(tracked) = expected_files {
+        if let Ok(tracked) = recordable {
             stage.checkpoint(Phase::CheckedOut {
                 branch: &default.name,
                 tracked: &tracked,
@@ -556,10 +558,6 @@ const COULD_NOT_RECORD: &str = "Tir could not record the library's changes in gi
 const COULD_NOT_PREPARE: &str = "Tir could not make the library a git repository.";
 const COULD_NOT_CONNECT: &str = "Tir could not connect the repository.";
 const COULD_NOT_OPEN: &str = "Tir could not open the backup.";
-
-fn plain_name(name: &str) -> bool {
-    !name.is_empty() && !name.contains('/') && !name.starts_with('.')
-}
 
 fn unreached(error: &git::Error) -> Checked {
     let reason = sentence(error);

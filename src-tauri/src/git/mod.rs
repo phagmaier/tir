@@ -1,5 +1,7 @@
 mod commit;
 mod config;
+pub(crate) mod coverage;
+pub(crate) mod dates;
 #[cfg(test)]
 mod fixtures;
 pub(crate) mod ignore;

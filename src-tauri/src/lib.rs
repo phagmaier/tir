@@ -151,7 +151,7 @@ async fn backup_of(
     app: AppHandle,
     folder: String,
     draft: Option<String>,
-) -> Result<git::tree::Coverage, Error> {
+) -> Result<git::coverage::Coverage, Error> {
     on_backup_thread(app, move |backup| {
         backup.coverage(&folder, draft.as_deref())
     })

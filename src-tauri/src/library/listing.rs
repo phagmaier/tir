@@ -4,7 +4,7 @@ use super::project::read_project;
 use super::{DRAFT, DRAFTS, Library, PROJECT};
 use crate::error::Error;
 use crate::git::Git;
-use crate::git::tree::DatedDraft;
+use crate::git::dates::DatedDraft;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;

@@ -7,11 +7,12 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
+pub(crate) fn is_visible_entry(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && !name.contains('/')
+}
+
 fn is_entry(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with('.')
-        && !name.contains(['/', '\\', '\0'])
-        && name.len() <= 255
+    is_visible_entry(name) && !name.contains(['\\', '\0']) && name.len() <= 255
 }
 
 pub(super) fn entry(name: &str) -> Result<&str, Error> {

@@ -10,7 +10,7 @@ mod project;
 
 use crate::error::Error;
 use crate::files::{self, Identity};
-use crate::git::tree::DraftDates;
+use crate::git::dates::DraftDates;
 use std::collections::HashMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hasher};

@@ -85,19 +85,19 @@ fn snapshot(entries: &[Change]) -> BTreeMap<&str, Contents<'_>> {
         .collect()
 }
 
-enum Checked<'a> {
+enum ReadAs<'a> {
     Dictionary,
     Draft,
     Manifest { folder: &'a str },
 }
 
-impl<'a> Checked<'a> {
+impl<'a> ReadAs<'a> {
     fn of(path: &'a str) -> Option<Self> {
         if path == DICTIONARY {
             Some(Self::Dictionary)
         } else if let Some(folder) = names::manifest_folder(path) {
             Some(Self::Manifest { folder })
-        } else if path.ends_with(".tir") {
+        } else if names::is_draft_path(path) {
             Some(Self::Draft)
         } else {
             None
@@ -115,20 +115,20 @@ fn check_snapshot(
         if !names::is_recorded_path(path) {
             return Err(Halt::Refused(not_tirs(path)));
         }
-        let Some(checked) = Checked::of(path) else {
+        let Some(read_as) = ReadAs::of(path) else {
             continue;
         };
         let bytes = match contents {
             Contents::Blob(id) => Cow::Owned(git.blob(root, id)?),
             Contents::Planned(bytes) => Cow::Borrowed(*bytes),
         };
-        let refusal = match checked {
-            Checked::Dictionary => std::str::from_utf8(&bytes).is_err().then(|| damaged(path)),
-            Checked::Draft => object(&bytes)
+        let refusal = match read_as {
+            ReadAs::Dictionary => std::str::from_utf8(&bytes).is_err().then(|| damaged(path)),
+            ReadAs::Draft => object(&bytes)
                 .and_then(|data| check_draft(&data))
                 .err()
                 .map(|unreadable| unreadable.reason(|| damaged(path))),
-            Checked::Manifest { folder } => missing_draft(path, folder, &bytes, files)
+            ReadAs::Manifest { folder } => missing_draft(path, folder, &bytes, files)
                 .unwrap_or_else(|unreadable| Some(unreadable.reason(|| damaged(path)))),
         };
         if let Some(reason) = refusal {
