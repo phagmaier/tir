@@ -1364,9 +1364,7 @@ fn pushes_what_waits_at_launch_and_each_commit_after() {
 #[test]
 fn is_not_backed_up_while_githubs_snapshot_lacks_a_draft_its_project_names() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
-    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let (_, root, bare, backup) = backed_up(&dir);
     leave_a_draft_out_of_backup(&root);
     backup.changed();
     let status = backup.now().unwrap();
@@ -1406,9 +1404,9 @@ fn leave_a_draft_out_of_backup(root: &Path) {
 #[test]
 fn records_again_by_itself_once_githubs_snapshot_lacked_a_draft() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
-    let (_, backup, _) = start(&dir, git, timing(Duration::from_millis(200)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(&dir, sandboxed(&dir), timing(Duration::from_millis(200)));
     leave_a_draft_out_of_backup(&root);
     assert_eq!(backup.now().unwrap().state, State::Failing);
     fs::write(root.join(".gitignore"), IGNORE).unwrap();
@@ -1422,9 +1420,7 @@ fn records_again_by_itself_once_githubs_snapshot_lacked_a_draft() {
 #[test]
 fn backs_up_now_without_waiting_for_quiet() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
-    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let (git, root, bare, backup) = backed_up(&dir);
     edit(&root, &draft_fixture("Saved now", 1));
     backup.changed();
     backup.now();
@@ -1436,13 +1432,14 @@ fn backs_up_now_without_waiting_for_quiet() {
 #[test]
 fn keeps_commits_while_github_cannot_be_reached_and_pushes_them_once_it_can() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
+    let git = sandboxed(&dir);
     let timing = Timing {
         network_limit: Duration::from_secs(1),
         ..timing(Duration::from_secs(3600))
     };
-    let (_, backup, _) = start(&dir, git.clone(), timing);
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(&dir, git.clone(), timing);
     receive_pack(&dir, Some("sleep 5; git-receive-pack"));
     edit(&root, &draft_fixture("Saved offline", 1));
     backup.now();
@@ -1499,9 +1496,10 @@ fn head(git: &Git, root: &Path) -> String {
 #[test]
 fn says_both_have_commits_and_merges_nothing_by_itself() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
-    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_millis(200)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let git = sandboxed(&dir);
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(&dir, git.clone(), timing(Duration::from_millis(200)));
     push_from_the_laptop(&dir, &bare);
     edit(&root, &draft_fixture("First desktop edit", 1));
     backup.now();
@@ -1564,9 +1562,7 @@ fn pauses_at_launch_when_github_has_moved_on() {
 #[test]
 fn a_resume_whose_push_fails_tries_again_by_itself() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
-    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let (git, root, bare, backup) = backed_up(&dir);
     push_from_the_laptop(&dir, &bare);
     edit(&root, &draft_fixture("On the desktop", 1));
     backup.now();
@@ -1896,13 +1892,11 @@ fn refuses_files_that_are_not_tirs() {
 #[test]
 fn keeps_asking_github_while_paused_and_hears_the_refusal_mended() {
     let dir = TempDir::new();
-    let (git, _, bare) = connected(&dir);
     let timing = Timing {
         check_every: Duration::from_millis(200),
         ..timing(Duration::from_secs(3600))
     };
-    let (_, backup, _) = start(&dir, git, timing);
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let BackedUp { bare, backup, .. } = backed_up_with(&dir, sandboxed(&dir), timing);
     let laptop = laptop(&dir, &bare);
     push_files(&dir, &laptop, &[("Salt Line/research.pdf", Some("%PDF"))]);
     wait_until("the pause", || backup.status().state == State::Paused);
@@ -2087,17 +2081,12 @@ fn github_asks(dir: &TempDir) -> impl Fn() -> usize {
 #[test]
 fn does_not_ask_github_when_the_window_regains_focus_a_moment_after_it_did() {
     let dir = TempDir::new();
-    let (git, _, bare) = connected(&dir);
     let hour = Duration::from_secs(3600);
-    let (_, backup, _) = start(
-        &dir,
-        git,
-        Timing {
-            glance_after: hour,
-            ..timing(hour)
-        },
-    );
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let timing = Timing {
+        glance_after: hour,
+        ..timing(hour)
+    };
+    let BackedUp { backup, .. } = backed_up_with(&dir, sandboxed(&dir), timing);
     let asks = github_asks(&dir);
     backup.glance();
     backup.now();
@@ -2108,10 +2097,10 @@ fn does_not_ask_github_when_the_window_regains_focus_a_moment_after_it_did() {
 #[test]
 fn asks_github_when_the_window_regains_focus_a_while_after_it_last_did() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
     let timing = timing(Duration::from_secs(3600));
-    let (_, backup, _) = start(&dir, git, timing);
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(&dir, sandboxed(&dir), timing);
     push_from_the_laptop(&dir, &bare);
     thread::sleep(timing.glance_after);
     backup.glance();
@@ -3347,7 +3336,6 @@ fn waits_longer_after_each_failure_up_to_five_minutes() {
 #[test]
 fn a_save_while_recording_stays_pending() {
     let dir = TempDir::new();
-    let (_, root, bare) = connected(&dir);
     let started = dir.0.join("committing");
     let release = dir.0.join("release");
     let script = format!(
@@ -3361,8 +3349,8 @@ fn a_save_while_recording_stays_pending() {
         release.display()
     );
     let git = wrapped(&dir, &script);
-    let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let BackedUp { root, backup, .. } =
+        backed_up_with(&dir, git, timing(Duration::from_secs(3600)));
     edit(&root, "{\"one\":1}\n");
     backup.changed();
     thread::scope(|threads| {
@@ -3381,9 +3369,10 @@ fn a_save_while_recording_stays_pending() {
 #[test]
 fn pushes_on_closing_after_recording() {
     let dir = TempDir::new();
-    let (git, root, bare) = connected(&dir);
-    let (_, backup, _) = start(&dir, git.clone(), TIMING);
-    wait_until("the first push", || on_github(&dir, &bare) == 1);
+    let git = sandboxed(&dir);
+    let BackedUp {
+        root, bare, backup, ..
+    } = backed_up_with(&dir, git.clone(), TIMING);
     edit(&root, &draft_fixture("Saved at close", 1));
     backup.changed();
     backup.finish(|| {
