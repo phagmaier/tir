@@ -532,6 +532,120 @@ describe("Final Draft import", () => {
     });
   });
 
+  it.each([
+    ['LeftIndent="1.5" FirstIndent="0.005"', []],
+    ['FirstIndent="0.006"', ["Action indents"]],
+    ['LeftIndent="1.00"', ["Action indents"]],
+    ['FirstIndent=" "', ["Action indents"]],
+    ['LeftIndent="wide"', ["Action indents"]],
+    ['Alignment="0"', ["Action alignment"]],
+  ])("compares %s with Tir's layout as numbers within rounding, else as text", (attrs, lost) => {
+    const source = script(`<Paragraph Type="Action" ${attrs}><Text>Rain.</Text></Paragraph>`);
+    expect(readFdx(source).leftOut.map(({ text }) => text)).toEqual(lost);
+  });
+
+  it("matches Tir's continued mark written with a typographic apostrophe", () => {
+    const source = script(
+      "",
+      '<MoresAndContinueds><DialogueBreaks DialogueTop="(CONT’D)"/></MoresAndContinueds>',
+    );
+    expect(readFdx(source).leftOut).toEqual([]);
+  });
+
+  it.each(['SceneBottomOfPage="Yes"', 'SceneTopOfNext="Yes"'])(
+    "reports scene continueds Tir does not print, set by %s",
+    (attrs) => {
+      const source = script("", `<MoresAndContinueds><SceneBreaks ${attrs}/></MoresAndContinueds>`);
+      expect(readFdx(source).leftOut).toEqual([
+        { kind: "layout", text: "mores and continueds", at: null },
+      ]);
+    },
+  );
+
+  describe("header and footer", () => {
+    const pageNumber = '<Paragraph><DynamicLabel Type="Page #"/><Text>.</Text></Paragraph>';
+    const reported = (attrs: string, parts: string) =>
+      readFdx(script("", `<HeaderAndFooter ${attrs}>${parts}</HeaderAndFooter>`)).leftOut;
+
+    it.each([
+      [
+        "a header of the page number, revision labels and dots over a footer not shown",
+        "",
+        `<Header><Paragraph><Text> </Text><DynamicLabel Type="Last Revised"/><DynamicLabel Type="Page #"/><Text>.</Text></Paragraph></Header>
+        <Footer><Paragraph><Text>Draft</Text></Paragraph></Footer>`,
+      ],
+      [
+        "Tir's settings without a header",
+        'HeaderVisible="Yes" HeaderFirstPage="No" StartingPage="1.00"',
+        "",
+      ],
+      [
+        "a shown footer that prints nothing",
+        'FooterVisible="Yes"',
+        `<Header>${pageNumber}</Header>
+        <Footer><Paragraph><Text> . </Text><DynamicLabel Type="Collated Revisions"/></Paragraph></Footer>`,
+      ],
+      [
+        "an empty run beside the page number",
+        "",
+        '<Header><Paragraph><Text/><DynamicLabel Type="Page #"/></Paragraph></Header>',
+      ],
+      ["a shown footer that is absent", 'FooterVisible="Yes"', `<Header>${pageNumber}</Header>`],
+    ])("keeps %s", (_name, attrs, parts) => {
+      expect(reported(attrs, parts)).toEqual([]);
+    });
+
+    it.each([
+      ["a hidden header", 'HeaderVisible="No"', `<Header>${pageNumber}</Header>`],
+      ["a header on the first page", 'HeaderFirstPage="Yes"', `<Header>${pageNumber}</Header>`],
+      ["numbering from another page", 'StartingPage="2"', `<Header>${pageNumber}</Header>`],
+      [
+        "a header without the page number",
+        "",
+        "<Header><Paragraph><Text>.</Text></Paragraph></Header>",
+      ],
+      [
+        "a header with another label",
+        "",
+        '<Header><Paragraph><DynamicLabel Type="Page #"/><DynamicLabel Type="Scene #"/></Paragraph></Header>',
+      ],
+      ["a page number in a shown footer", 'FooterVisible="Yes"', `<Footer>${pageNumber}</Footer>`],
+      [
+        "text in a shown footer",
+        'FooterVisible="Yes"',
+        "<Footer><Paragraph><Text>Draft</Text></Paragraph></Footer>",
+      ],
+    ])("reports %s", (_name, attrs, parts) => {
+      expect(reported(attrs, parts)).toEqual([
+        { kind: "layout", text: "header and footer", at: null },
+      ]);
+    });
+  });
+
+  it("reports a note by its trimmed text, else by its name, else without text", () => {
+    const source = script(
+      "",
+      `<UnanchoredScriptNotes>
+        <ScriptNote Name="Tide"><Paragraph><Text>  Check the tide. </Text></Paragraph><Paragraph/></ScriptNote>
+        <ScriptNote Name="Gulls"><Paragraph><Text> </Text></Paragraph></ScriptNote>
+        <ScriptNote/>
+      </UnanchoredScriptNotes>`,
+    );
+    expect(readFdx(source).leftOut).toEqual([
+      { kind: "scriptNote", text: "Check the tide.", at: null },
+      { kind: "scriptNote", text: "Gulls", at: null },
+      { kind: "scriptNote", text: "", at: null },
+    ]);
+  });
+
+  it("names a revision set with an empty name by its number", () => {
+    const source = script(
+      '<Paragraph Type="Action"><Text RevisionID="1">Rain.</Text></Paragraph>',
+      '<Revisions><Revision ID="1" Name=""/></Revisions>',
+    );
+    expect(readFdx(source).leftOut).toEqual([{ kind: "revision", text: "Revision 1", at: 0 }]);
+  });
+
   it("reports notes and revisions on the paragraph wrapping a dual pair and on the title page", () => {
     const source = script(
       `<Paragraph Type="Action"><Text>Two radios crackle.</Text></Paragraph>
