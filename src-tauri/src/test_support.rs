@@ -108,6 +108,7 @@ type OtherProgramsChange = Box<dyn FnMut(&Path)>;
 type RenameRefusal = Box<dyn FnMut(&Path, &Path) -> bool>;
 type SyncFailure = Box<dyn FnMut(&Path) -> bool>;
 type CaseFolding = Box<dyn FnMut(&Path, &Path) -> bool>;
+type AfterWrite = Box<dyn FnMut() -> io::Result<()>>;
 
 thread_local! {
     static RACER: RefCell<Option<OtherProgramsChange>> = const { RefCell::new(None) };
@@ -116,6 +117,7 @@ thread_local! {
     static LACKS_HARD_LINKS: Cell<bool> = const { Cell::new(false) };
     static FAILS_SYNC: RefCell<Option<SyncFailure>> = const { RefCell::new(None) };
     static FOLDS_CASE: RefCell<Option<CaseFolding>> = const { RefCell::new(None) };
+    static AFTER_WRITE: RefCell<Option<AfterWrite>> = const { RefCell::new(None) };
 }
 
 pub(crate) struct SimulatedVolume;
@@ -174,6 +176,15 @@ impl Volume for SimulatedVolume {
         };
         racer(path);
         RACER.set(Some(racer));
+    }
+
+    fn between_writes() -> io::Result<()> {
+        let Some(mut after) = AFTER_WRITE.take() else {
+            return Ok(());
+        };
+        let result = after();
+        AFTER_WRITE.set(Some(after));
+        result
     }
 }
 
@@ -244,6 +255,30 @@ pub(crate) fn folding_case<T>(
     let result = run();
     FOLDS_CASE.set(None);
     result
+}
+
+pub(crate) fn after_each_write<T>(
+    after: impl FnMut() -> io::Result<()> + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    AFTER_WRITE.set(Some(Box::new(after)));
+    let result = run();
+    AFTER_WRITE.set(None);
+    result
+}
+
+pub(crate) fn stopping_after_write<T>(count: usize, run: impl FnOnce() -> T) -> T {
+    let mut written = 0;
+    after_each_write(
+        move || {
+            written += 1;
+            if written == count {
+                return Err(io::Error::other("Tir stopped"));
+            }
+            Ok(())
+        },
+        run,
+    )
 }
 
 pub(crate) fn pull(path: &Path, text: &str) {

@@ -5,10 +5,10 @@ use crate::git::transfer::Pushed;
 use crate::git::{BRANCH, REMOTE};
 use crate::sync::moves::Move;
 use crate::test_support::{
-    TempDir, anonymous, committed, draft_fixture, edit, elsewhere, entries_starting_with,
-    github_with, laptop, library_in, manifest_by_id, manifest_by_path, missing, names_in,
-    project_fixture, push_files, recorded, recorded_in, sandboxed, setup, snapshot_where, subjects,
-    wrapped,
+    TempDir, after_each_write, anonymous, committed, draft_fixture, edit, elsewhere,
+    entries_starting_with, github_with, laptop, library_in, manifest_by_id, manifest_by_path,
+    missing, names_in, project_fixture, push_files, recorded, recorded_in, sandboxed, setup,
+    snapshot_where, stopping_after_write, subjects, wrapped,
 };
 use std::ffi::OsStr;
 use std::fs;
@@ -2839,13 +2839,7 @@ fn finishes_a_combination_that_stopped_part_way_with_no_second_copy() {
     let plan = clash_plan(&ours, &theirs);
     let stopped = {
         let _library = lock(&backup.busy);
-        sync::combine::combine_with(&git, &root, BRANCH, &plan, |written| {
-            if written == 2 {
-                Err(std::io::Error::other("Tir stopped"))
-            } else {
-                Ok(())
-            }
-        })
+        stopping_after_write(2, || sync::combine::combine(&git, &root, BRANCH, &plan))
     };
     assert!(
         matches!(stopped, sync::combine::Combination::Failed { .. }),
@@ -3185,13 +3179,7 @@ fn deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder() {
 fn leaves_an_interrupted_combination_private_when_it_cannot_be_replayed() {
     let stop = |backup: &Backup, git: &Git, root: &Path, plan: &sync::combine::Plan| {
         let _library = lock(&backup.busy);
-        sync::combine::combine_with(git, root, BRANCH, plan, |written| {
-            if written == 2 {
-                Err(std::io::Error::other("Tir stopped"))
-            } else {
-                Ok(())
-            }
-        })
+        stopping_after_write(2, || sync::combine::combine(git, root, BRANCH, plan))
     };
     let dir = TempDir::new();
     let (git, root, _, backup) = diverged(&dir);
@@ -3484,11 +3472,14 @@ fn brings_in_the_original_changes_after_one_file_was_written() {
     let changes = git.diff_changes(&root, &before, &target).unwrap();
     let stopped = {
         let _library = lock(&backup.busy);
-        sync::forward::fast_forward_with(&git, &root, BRANCH, Keep::Nothing, |done| {
-            assert_eq!(done, 1);
-            assert!(sync::forward::forwarding(&root));
-            Err(std::io::Error::other("Stopped after the first write"))
-        })
+        let journaled = root.clone();
+        after_each_write(
+            move || {
+                assert!(sync::forward::forwarding(&journaled));
+                Err(std::io::Error::other("Stopped after the first write"))
+            },
+            || sync::forward::fast_forward(&git, &root, BRANCH, Keep::Nothing),
+        )
     };
     assert!(matches!(stopped, BroughtIn::Failed { .. }), "{stopped:?}");
     assert_eq!(

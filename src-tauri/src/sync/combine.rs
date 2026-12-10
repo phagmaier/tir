@@ -10,7 +10,6 @@ use crate::library::names;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 const JOURNAL: &str = "tir-combine.json";
@@ -152,26 +151,10 @@ impl StoppedCombination {
 }
 
 pub fn combine(git: &Git, root: &Path, branch: &str, plan: &Plan) -> Combination {
-    combine_with(git, root, branch, plan, |_| Ok(()))
+    combine_here(git, root, branch, plan).unwrap_or_else(Combination::from)
 }
 
-pub(crate) fn combine_with(
-    git: &Git,
-    root: &Path,
-    branch: &str,
-    plan: &Plan,
-    after: impl FnMut(usize) -> io::Result<()>,
-) -> Combination {
-    combine_here(git, root, branch, plan, after).unwrap_or_else(Combination::from)
-}
-
-fn combine_here(
-    git: &Git,
-    root: &Path,
-    branch: &str,
-    plan: &Plan,
-    after: impl FnMut(usize) -> io::Result<()>,
-) -> Result<Combination, Halt> {
+fn combine_here(git: &Git, root: &Path, branch: &str, plan: &Plan) -> Result<Combination, Halt> {
     if let Some(reason) = &plan.refused {
         return Ok(Combination::Refused {
             reason: reason.clone(),
@@ -200,7 +183,7 @@ fn combine_here(
         None => StoppedCombination::begin(git, root, plan, &writes)?,
     };
     let application = stopped.application.get_or_insert_with(Application::default);
-    apply_application(root, &writes, application, after)?;
+    apply_application(root, &writes, application)?;
     let combined = git.commit_both(root, &plan.ours, &plan.theirs, &writes)?;
     stopped.commit = Some(combined.commit.clone());
     files::replace(&journal(root), &serde_json::to_vec(&stopped)?)?;

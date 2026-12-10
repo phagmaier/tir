@@ -234,6 +234,10 @@ pub(crate) trait Volume {
     fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool>;
 
     fn race(_path: &Path) {}
+
+    fn between_writes() -> io::Result<()> {
+        Ok(())
+    }
 }
 
 pub(crate) struct Disk;
@@ -268,11 +272,11 @@ impl Volume for Disk {
     }
 
     fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool> {
-        let source = match fs::symlink_metadata(from) {
+        let target = match fs::symlink_metadata(to) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
             result => result?,
         };
-        let target = match fs::symlink_metadata(to) {
+        let source = match fs::symlink_metadata(from) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
             result => result?,
         };
@@ -301,6 +305,10 @@ type ActiveVolume = crate::test_support::SimulatedVolume;
 
 pub(crate) fn race(path: &Path) {
     ActiveVolume::race(path);
+}
+
+pub(crate) fn between_writes() -> io::Result<()> {
+    ActiveVolume::between_writes()
 }
 
 pub(crate) fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {

@@ -9,7 +9,6 @@ use crate::git::{self, Git};
 use crate::library::apply::{Application, Write, apply_application, prepare_application};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -73,29 +72,10 @@ impl Keep<'_> {
 }
 
 pub fn fast_forward(git: &Git, root: &Path, branch: &str, keep: Keep<'_>) -> BroughtIn {
-    fast_forward_with(git, root, branch, keep, |_| Ok(()))
+    forward(git, root, branch, keep).unwrap_or_else(BroughtIn::from)
 }
 
-pub(crate) fn fast_forward_with(
-    git: &Git,
-    root: &Path,
-    branch: &str,
-    keep: Keep<'_>,
-    after: impl FnMut(usize) -> io::Result<()>,
-) -> BroughtIn {
-    if let Some(brought) = recover_forward(git, root) {
-        return brought;
-    }
-    forward(git, root, branch, keep, after).unwrap_or_else(BroughtIn::from)
-}
-
-fn forward(
-    git: &Git,
-    root: &Path,
-    branch: &str,
-    keep: Keep<'_>,
-    after: impl FnMut(usize) -> io::Result<()>,
-) -> Result<BroughtIn, Halt> {
+fn forward(git: &Git, root: &Path, branch: &str, keep: Keep<'_>) -> Result<BroughtIn, Halt> {
     let Some(theirs) = git.heard(root, branch)? else {
         return Ok(BroughtIn::UpToDate);
     };
@@ -127,7 +107,7 @@ fn forward(
         application,
     };
     files::create_new(&forward_journal(root), &serde_json::to_vec(&plan)?)?;
-    Ok(plan.apply(git, root, incoming, &writes, after)?)
+    Ok(plan.apply(git, root, incoming, &writes)?)
 }
 
 struct Incoming {
@@ -181,9 +161,8 @@ impl ForwardPlan {
         root: &Path,
         incoming: Incoming,
         writes: &[Write],
-        after: impl FnMut(usize) -> io::Result<()>,
     ) -> Result<BroughtIn, Error> {
-        apply_application(root, writes, &self.application, after)?;
+        apply_application(root, writes, &self.application)?;
         git.move_branch(root, &self.branch, self.from.as_deref(), &self.to)?;
         fs::remove_file(forward_journal(root))?;
         let _ = files::sync_dir(&root.join(".git"));
@@ -243,6 +222,5 @@ fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Err
     let incoming =
         Incoming::read(git, root, plan.from.as_deref(), &plan.to).map_err(Halt::failure)?;
     let writes = incoming.writes(git, root)?;
-    plan.apply(git, root, incoming, &writes, |_| Ok(()))
-        .map(Some)
+    plan.apply(git, root, incoming, &writes).map(Some)
 }

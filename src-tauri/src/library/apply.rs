@@ -7,7 +7,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 const RETIRING_PREFIX: &str = ".tir-inbound-";
@@ -112,16 +111,21 @@ impl<'a> DiskNames<'a> {
         while let Some(part) = parts.next() {
             let wanted = parent.join(part);
             let metadata = match fs::symlink_metadata(&wanted) {
-                Ok(metadata) => metadata,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    return Ok(DiskSpelling::Missing);
-                }
+                Ok(metadata) => Some(metadata),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => None,
                 Err(error) => return Err(error.into()),
             };
             let names = self.names_in(&parent)?;
             if !names.contains(OsStr::new(part)) {
-                return stored_spelling(root, names, &parent, &wanted, &metadata);
+                return match stored_spelling(names, &parent, &wanted)? {
+                    Some(stored) => alias(root, &wanted, &stored),
+                    None if metadata.is_some() => Err(already_in_library(&wanted)),
+                    None => Ok(DiskSpelling::Missing),
+                };
             }
+            let Some(metadata) = metadata else {
+                return Ok(DiskSpelling::Missing);
+            };
             if parts.peek().is_some() && !metadata.is_dir() {
                 return Err(already_in_library(&wanted));
             }
@@ -157,31 +161,31 @@ impl<'a> DiskNames<'a> {
 }
 
 fn stored_spelling(
-    root: &Path,
     names: &HashSet<OsString>,
     parent: &Path,
     wanted: &Path,
-    metadata: &fs::Metadata,
-) -> Result<DiskSpelling, Error> {
-    let identity = (metadata.dev(), metadata.ino());
+) -> Result<Option<PathBuf>, Error> {
     let mut found = None;
     for name in names {
-        let other = parent.join(name);
-        let meta = fs::symlink_metadata(&other)?;
-        if (meta.dev(), meta.ino()) == identity && found.replace(other).is_some() {
+        let stored = parent.join(name);
+        if files::spelling_alias(&stored, wanted)? && found.replace(stored).is_some() {
             return Err(already_in_library(wanted));
         }
     }
+    Ok(found)
+}
+
+fn alias(root: &Path, requested: &Path, stored: &Path) -> Result<DiskSpelling, Error> {
     let relative = |file: &Path| {
         file.strip_prefix(root)
             .ok()
             .and_then(Path::to_str)
             .map(str::to_owned)
-            .ok_or_else(|| already_in_library(wanted))
+            .ok_or_else(|| already_in_library(requested))
     };
     Ok(DiskSpelling::Alias {
-        requested: relative(wanted)?,
-        stored: relative(&found.ok_or_else(|| already_in_library(wanted))?)?,
+        requested: relative(requested)?,
+        stored: relative(stored)?,
     })
 }
 
@@ -434,7 +438,6 @@ pub(crate) fn apply_application(
     root: &Path,
     writes: &[Write],
     application: &Application,
-    mut after: impl FnMut(usize) -> io::Result<()>,
 ) -> Result<(), Error> {
     let pending = Preflight {
         paths: incoming_paths(writes)?,
@@ -467,19 +470,18 @@ pub(crate) fn apply_application(
     }
     steps.sort_by_key(|step| step.phase);
     let alias_removals = steps.partition_point(|step| step.phase.removes_alias());
-    let mut done = 0;
-    let mut write_in_order = |steps: &[Step]| -> Result<(), Error> {
-        for step in steps {
-            step.write(root)?;
-            done += 1;
-            after(done)?;
-        }
-        Ok(())
-    };
-    write_in_order(&steps[..alias_removals])?;
+    write_in_order(root, &steps[..alias_removals])?;
     remove_old_project_folders(root, application)?;
-    write_in_order(&steps[alias_removals..])?;
+    write_in_order(root, &steps[alias_removals..])?;
     Ok(remove_emptied_folders(root, emptied)?)
+}
+
+fn write_in_order(root: &Path, steps: &[Step]) -> Result<(), Error> {
+    for step in steps {
+        step.write(root)?;
+        files::between_writes()?;
+    }
+    Ok(())
 }
 
 fn sync_again(folder: &Path, write: &Write) -> io::Result<()> {
@@ -618,22 +620,37 @@ mod tests {
     use super::*;
     use crate::library::fixtures::*;
     use crate::library::project::create_project;
-    use crate::test_support::{failing_syncs, refusing_renames, snapshot};
+    use crate::test_support::{
+        after_each_write, failing_syncs, folding_case, racing, refusing_renames, snapshot,
+        stopping_after_write,
+    };
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
     fn sync_write(path: &str, was: Option<&str>, bytes: Option<&str>) -> Write {
         let bytes_of = |text: &str| text.as_bytes().to_vec();
         Write::changing(path.into(), was.map(bytes_of), bytes.map(bytes_of)).unwrap()
     }
 
+    fn spellings(
+        root: &Path,
+        pairs: &[(&str, &str)],
+    ) -> impl FnMut(&Path, &Path) -> bool + 'static {
+        let pairs: Vec<(PathBuf, PathBuf)> = pairs
+            .iter()
+            .map(|(stored, spelling)| (root.join(stored), root.join(spelling)))
+            .collect();
+        move |stored, spelling| pairs.iter().any(|(a, b)| a == stored && b == spelling)
+    }
+
     fn alias_application(root: &Path, writes: &[Write], pairs: &[(&str, &str)]) -> Application {
-        let mut application = prepare_application(root, writes).unwrap();
-        for &(from, to) in pairs {
-            if root.join(to).exists() {
-                assert_eq!(application.aliases.get(from).map(String::as_str), Some(to));
-            } else {
-                assert!(application.aliases.insert(from.into(), to.into()).is_none());
-            }
-        }
+        let application =
+            folding_case(spellings(root, pairs), || prepare_application(root, writes)).unwrap();
+        let aliases: BTreeMap<String, String> = pairs
+            .iter()
+            .map(|&(stored, spelling)| (stored.to_owned(), spelling.to_owned()))
+            .collect();
+        assert_eq!(application.aliases, aliases);
         application
     }
 
@@ -697,18 +714,22 @@ mod tests {
             ),
         ];
         let application = alias_application(root, &writes, &[("Salt Line", "salt line")]);
-        let mut seen = snapshot(root);
-        let mut steps = Vec::new();
-        apply_application(root, &writes, &application, |done| {
-            let now = snapshot(root);
-            steps.push(changed_between(root, &seen, &now));
-            assert_eq!(done, steps.len());
-            seen = now;
-            Ok(())
-        })
-        .unwrap();
+        let steps = Rc::new(RefCell::new(Vec::new()));
+        let watch = {
+            let (library, steps) = (root.to_path_buf(), Rc::clone(&steps));
+            let mut seen = snapshot(root);
+            move || {
+                let now = snapshot(&library);
+                steps
+                    .borrow_mut()
+                    .push(changed_between(&library, &seen, &now));
+                seen = now;
+                Ok(())
+            }
+        };
+        after_each_write(watch, || apply_application(root, &writes, &application)).unwrap();
         assert_eq!(
-            steps,
+            steps.take(),
             [
                 vec!["Salt Line/project.json"],
                 vec!["Salt Line/drafts/First Draft.tir"],
@@ -749,15 +770,13 @@ mod tests {
             sync_write("Salt Line/project.json", Some(SALT), Some(CASE_FINAL)),
         ];
         let application = alias_application(root, &writes, &[(from, to), (from_copy, to_copy)]);
-        let interrupted = apply_application(root, &writes, &application, |done| {
-            assert_eq!(done, 1);
-            Err(io::Error::other("Stopped after retiring the old draft"))
-        });
+        let interrupted =
+            stopping_after_write(1, || apply_application(root, &writes, &application));
         assert!(interrupted.is_err());
         let journal = serde_json::to_vec(&application).unwrap();
         let application = serde_json::from_slice(&journal).unwrap();
-        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
-        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        apply_application(root, &writes, &application).unwrap();
+        apply_application(root, &writes, &application).unwrap();
         assert_eq!(
             trial.names("Salt Line/drafts"),
             ["first draft.fountain", "first draft.tir"]
@@ -799,7 +818,7 @@ mod tests {
         let unrelated = root.join("Salt Line/drafts/notes.txt");
         fs::write(&unrelated, "The writer's notes").unwrap();
         assert!(matches!(
-            apply_application(root, &writes, &application, |_| Ok(())),
+            apply_application(root, &writes, &application),
             Err(Error::Taken(_))
         ));
         assert_eq!(
@@ -809,8 +828,8 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join(from)).unwrap(), SALT);
         fs::remove_file(unrelated).unwrap();
         fs::rename(root.join(from), root.join(retiring_path(from, 0))).unwrap();
-        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
-        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        apply_application(root, &writes, &application).unwrap();
+        apply_application(root, &writes, &application).unwrap();
         assert_eq!(trial.names(""), ["salt line"]);
         assert_eq!(
             trial.names("salt line/drafts"),
@@ -833,12 +852,15 @@ mod tests {
             sync_write(copy, Some(FIRST_COPY), None),
         ];
         let application = prepare_application(root, &writes).unwrap();
-        let error = apply_application(root, &writes, &application, |done| {
-            if done == 1 {
-                fs::write(root.join(copy), "edited").unwrap();
-            }
-            Ok(())
-        })
+        let edited = root.join(copy);
+        let error = racing(
+            move |path| {
+                if path == edited {
+                    fs::write(path, "edited").unwrap();
+                }
+            },
+            || apply_application(root, &writes, &application),
+        )
         .unwrap_err();
         assert!(matches!(error, Error::Changed(_)), "{error}");
         assert_eq!(
@@ -863,16 +885,18 @@ mod tests {
             sync_write(copy, Some(FIRST_COPY), None),
         ];
         let application = prepare_application(root, &writes).unwrap();
-        let put_back = root.join(copy);
+        let (put_back, edited) = (root.join(copy), root.join(copy));
         let error = refusing_renames(
             move |_, to| to == put_back,
             || {
-                apply_application(root, &writes, &application, |done| {
-                    if done == 1 {
-                        fs::write(root.join(copy), "edited").unwrap();
-                    }
-                    Ok(())
-                })
+                racing(
+                    move |path| {
+                        if path == edited {
+                            fs::write(path, "edited").unwrap();
+                        }
+                    },
+                    || apply_application(root, &writes, &application),
+                )
             },
         )
         .unwrap_err();
@@ -907,13 +931,13 @@ mod tests {
                 syncs += usize::from(dir == synced_after_removing);
                 dir == synced_after_removing && syncs == 2
             },
-            || apply_application(root, &writes, &application, |_| Ok(())),
+            || apply_application(root, &writes, &application),
         );
         assert!(matches!(stopped, Err(Error::Io(_))), "{stopped:?}");
         assert_eq!(trial.names("Salt Line/drafts"), ["First Draft.tir"]);
         let replay = failing_syncs(
             move |dir| dir == folder,
-            || apply_application(root, &writes, &application, |_| Ok(())),
+            || apply_application(root, &writes, &application),
         );
         assert!(matches!(replay, Err(Error::Io(_))), "{replay:?}");
     }
@@ -933,8 +957,8 @@ mod tests {
             ),
         ];
         let application = prepare_application(root, &writes).unwrap();
-        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
-        apply_application(root, &writes, &application, |_| Ok(())).unwrap();
+        apply_application(root, &writes, &application).unwrap();
+        apply_application(root, &writes, &application).unwrap();
         assert_eq!(trial.names(""), ["Salt Line"]);
     }
 
@@ -949,11 +973,87 @@ mod tests {
             let unsynced = root.join("Salt Line/drafts");
             let result = failing_syncs(
                 move |dir| dir == unsynced,
-                || apply_application(root, &writes, &application, |_| Ok(())),
+                || apply_application(root, &writes, &application),
             );
             assert!(matches!(result, Err(Error::Io(_))), "{run}: {result:?}");
             assert_eq!(trial.read(created), REWRITE);
         }
+    }
+
+    #[test]
+    fn an_incoming_spelling_of_a_stored_draft_is_its_alias_only_when_the_stored_one_goes() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let stored = "Salt Line/drafts/First Draft.tir";
+        let spelling = "Salt Line/drafts/first draft.tir";
+        let renamed = [
+            sync_write(stored, Some(FIRST), None),
+            sync_write(spelling, None, Some(REWRITE)),
+        ];
+        let added = [sync_write(spelling, None, Some(REWRITE))];
+        let (application, refused) = folding_case(spellings(root, &[(stored, spelling)]), || {
+            (
+                prepare_application(root, &renamed),
+                prepare_application(root, &added),
+            )
+        });
+        assert_eq!(
+            application.unwrap().aliases,
+            BTreeMap::from([(stored.to_owned(), spelling.to_owned())])
+        );
+        let refused = refused.unwrap_err();
+        assert!(matches!(refused, Error::Taken(_)), "{refused}");
+        assert_eq!(
+            refused.to_string(),
+            "“first draft.tir” is already in the library."
+        );
+    }
+
+    #[test]
+    fn a_spelling_of_a_stored_name_not_found_before_writing_is_refused() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let stored = "Salt Line/drafts/First Draft.tir";
+        let spelling = "Salt Line/drafts/first draft.tir";
+        fs::remove_file(root.join(stored)).unwrap();
+        let writes = [sync_write(spelling, None, Some(REWRITE))];
+        let application = prepare_application(root, &writes).unwrap();
+        fs::write(root.join(stored), FIRST).unwrap();
+        let before = snapshot(root);
+        let refused = folding_case(spellings(root, &[(stored, spelling)]), || {
+            apply_application(root, &writes, &application)
+        })
+        .unwrap_err();
+        assert!(matches!(refused, Error::Taken(_)), "{refused}");
+        assert_eq!(
+            refused.to_string(),
+            "“first draft.tir” is already in the library."
+        );
+        assert_eq!(snapshot(root), before);
+    }
+
+    #[test]
+    fn an_incoming_name_that_spells_two_stored_ones_is_refused() {
+        let trial = Trial::new();
+        let root = &trial.root;
+        let draft = "Salt Line/drafts/First Draft.tir";
+        let copy = "Salt Line/drafts/First Draft.fountain";
+        let spelling = "Salt Line/drafts/first draft.tir";
+        let writes = [
+            sync_write(draft, Some(FIRST), None),
+            sync_write(copy, Some(FIRST_COPY), None),
+            sync_write(spelling, None, Some(REWRITE)),
+        ];
+        let refused = folding_case(
+            spellings(root, &[(draft, spelling), (copy, spelling)]),
+            || prepare_application(root, &writes),
+        )
+        .unwrap_err();
+        assert!(matches!(refused, Error::Taken(_)), "{refused}");
+        assert_eq!(
+            refused.to_string(),
+            "“first draft.tir” is already in the library."
+        );
     }
 
     #[test]
