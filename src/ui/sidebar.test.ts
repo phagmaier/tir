@@ -392,14 +392,19 @@ describe("the scene sidebar", () => {
     expect(sidebar.state().selection.head).toBe(head);
   });
 
-  it("keeps the caret and focus in the editor when a scene is pressed", () => {
+  it("keeps the caret and focus in the editor when a scene is pressed, even one outside a focused scene", () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    const onRow = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
-    sidebar.row(2).querySelector(".pg")?.dispatchEvent(onRow);
-    expect(onRow.defaultPrevented).toBe(true);
-    const onList = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
-    sidebar.list.dispatchEvent(onList);
-    expect(onList.defaultPrevented).toBe(false);
+    sidebar.caretAt(startOf(sidebar.state(), 4) + 1);
+    sidebar.toggleFocus();
+    const press = (target: EventTarget | null) => {
+      const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+      target?.dispatchEvent(down);
+      return down.defaultPrevented;
+    };
+    expect(press(sidebar.row(2).querySelector(".pg"))).toBe(true);
+    expect(sidebar.row(1).disabled).toBe(true);
+    expect(press(sidebar.row(1).querySelector(".hd"))).toBe(true);
+    expect(press(sidebar.list)).toBe(false);
   });
 
   it("goes to a scene once per click after a new script makes the plugin's view again", () => {

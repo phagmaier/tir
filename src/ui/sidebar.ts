@@ -43,7 +43,7 @@ class SceneList {
     const head = el("div", "scenes-head");
     head.append(el("span", "", "Scenes"), this.count);
     sidebar.append(head, this.list);
-    this.list.addEventListener("mousedown", (event) => {
+    this.list.addEventListener("pointerdown", (event) => {
       if (sceneButtonOf(event)) event.preventDefault();
     });
     this.list.addEventListener("click", (event) => {
