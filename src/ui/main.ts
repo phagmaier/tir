@@ -36,8 +36,8 @@ import { sceneFocusControl } from "./scene-focus.ts";
 import { settingsSaver } from "./settings-file.ts";
 import { ShortcutsSheet } from "./shortcuts.ts";
 import { sceneSidebar } from "./sidebar.ts";
+import { spellCheck } from "./spell-check.ts";
 import { workerChecker } from "./spell-checker.ts";
-import { spellCheck } from "./spelling.ts";
 import { SyncWiring } from "./sync-wiring.ts";
 import { TitlePageView } from "./title-page.ts";
 import { toaster } from "./toast.ts";
@@ -63,18 +63,18 @@ const saver = new Saver(
 );
 const shortcuts = new ShortcutsSheet(() => writing.focusWritingWindow());
 const find = findBar(topbar, toast);
-const { plugin: checkSpelling, refreshDictionary } = spellCheck(
-  workerChecker(),
-  { read: readDictionary, add: addToDictionary },
-  () => writing.canNavigate(),
-  () => titlePage.close(),
+const { plugin: checkSpelling, refreshDictionary } = spellCheck({
+  checker: workerChecker(),
+  dictionary: { read: readDictionary, add: addToDictionary },
+  canNavigate: () => writing.canNavigate(),
+  showScript: () => titlePage.close(),
   toast,
-  (heading, message) => void tell(heading, message),
-  (message) =>
+  report: (heading, message) => void tell(heading, message),
+  announce: (message) =>
     void call("announce_spelling", { message }).catch((error) =>
       console.error("Tir could not announce the spelling finding:", error),
     ),
-);
+});
 const scriptAtLaunch = launched.opening?.script ?? emptyScript();
 const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
   zoom: launched.settings.zoom,

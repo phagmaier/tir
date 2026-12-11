@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it, vi } from "vitest";
-import { action, cue } from "../core/fixtures/scripts.ts";
+import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { show, stateOf } from "./editor-harness.ts";
 import {
@@ -14,13 +14,9 @@ import {
 } from "./fixtures/popups.ts";
 import { flush } from "./fixtures/waits.ts";
 import { ROW_PX } from "./projection.ts";
-import {
-  closeSpellingMenu,
-  openSpellingMenu,
-  placeSpellingMenu,
-  spellCheck,
-  spellingMenu,
-} from "./spelling.ts";
+import { spellCheck } from "./spell-check.ts";
+import { closeSpellingMenu, openSpellingMenu, spellingMenu } from "./spelling.ts";
+import { placeSpellingMenu } from "./spelling-menu.ts";
 
 inLaidOutFrames();
 
@@ -30,15 +26,15 @@ function checking(
   editable = true,
 ) {
   const added: string[] = [];
-  const { plugin } = spellCheck(
-    { check: async (checked) => checked.map(() => []), suggest: async () => [] },
-    { read: async () => [], add: async (word) => void added.push(word) },
-    () => true,
-    () => {},
-    () => {},
-    () => {},
-    () => {},
-  );
+  const { plugin } = spellCheck({
+    checker: { check: async (checked) => checked.map(() => []), suggest: async () => [] },
+    dictionary: { read: async () => [], add: async (word) => void added.push(word) },
+    canNavigate: () => true,
+    showScript: () => {},
+    toast: () => {},
+    report: () => {},
+    announce: () => {},
+  });
   const initial = stateOf(elements);
   const laidOut = laidOutFrame(
     {
@@ -127,6 +123,14 @@ describe("the spelling menu", () => {
     expect(named()?.textContent).toBe("Add “recieves” to dictionary");
     press(view, "ArrowDown");
     expect(named()?.textContent).toBe("receives");
+  });
+
+  it("names its rows apart from the autocomplete popup's, which stay in the page while it is hidden", () => {
+    const { view, list, open } = checking([cue("MARA"), dialogue("Teh tide."), cue("|")]);
+    view.dispatch(view.state.tr.insertText("ma"));
+    open(7, 10, ["The"]);
+    const named = document.getElementById(view.dom.getAttribute("aria-activedescendant") ?? "");
+    expect(named).toBe(chosenOf(list));
   });
 
   it("names a row only once it is in the page, and each menu's rows anew", () => {

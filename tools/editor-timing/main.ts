@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { PAGE } from "../../src/core/format.ts";
 import { ROW_PX } from "../../src/ui/projection.ts";
 import { TYPING_PAUSE_MS } from "../../src/ui/saving.ts";
-import { SPELL_CHECK_DELAY_MS } from "../../src/ui/spelling.ts";
+import { SPELL_CHECK_DELAY_MS } from "../../src/ui/spell-check.ts";
 import { load as loadApp, Page, sendKey, sleep } from "../inspector.ts";
 
 /**

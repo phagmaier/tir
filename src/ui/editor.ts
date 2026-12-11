@@ -21,7 +21,8 @@ import {
 } from "./projection.ts";
 import { sceneFocus, sceneRange } from "./scene-focus.ts";
 import { SheetLayer } from "./sheets.ts";
-import { placeSpellingMenu, spelling, spellingMenu } from "./spelling.ts";
+import { spelling, spellingMenu } from "./spelling.ts";
+import { placeSpellingMenu } from "./spelling-menu.ts";
 import { undoHistory } from "./undo.ts";
 
 /**
