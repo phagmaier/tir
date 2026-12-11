@@ -3,8 +3,8 @@ import { undoDepth } from "prosemirror-history";
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { action, cue } from "../core/fixtures/scripts.ts";
-import { show, stateOf } from "./editor-harness.ts";
+import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
+import { belowTheLastElement, show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import { recordEscapesPassedOn, SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
@@ -627,6 +627,22 @@ describe("the top bar", () => {
     const bold = schema.marks.bold as NonNullable<typeof schema.marks.bold>;
     view.dispatch(view.state.tr.addStoredMark(bold.create()));
     expect(pressed()).toEqual(["true", "true", "false", "false"]);
+    view.destroy();
+  });
+
+  it("offers and presses no format below the last element, where a double-click there leaves the selection", () => {
+    const { view, buttons } = mountedOn(
+      (group) => formatToolbar(group, () => {}),
+      stateOf([cue("MAYA"), dialogue("Six."), cue("TOMÁS"), dialogue("Seven.|")]),
+    );
+    const shown = () =>
+      buttons.map((button) => [
+        button.getAttribute("aria-pressed"),
+        button.getAttribute("aria-disabled"),
+      ]);
+    expect(shown()).toEqual(Array(4).fill(["false", null]));
+    view.dispatch(view.state.tr.setSelection(belowTheLastElement(view.state.doc)));
+    expect(shown()).toEqual(Array(4).fill(["false", "true"]));
     view.destroy();
   });
 

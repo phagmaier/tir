@@ -1,3 +1,4 @@
+import type { Node } from "prosemirror-model";
 import { type Command, EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { Element } from "../core/model.ts";
@@ -33,6 +34,9 @@ export function stateOf(marked: readonly Element[]): EditorState {
   const head = markedAt[CARET] ?? (markedAt[SELECTION_END] as number);
   return EditorState.create({ doc, selection: TextSelection.create(doc, anchor, head), plugins });
 }
+
+export const belowTheLastElement = (doc: Node): TextSelection =>
+  TextSelection.create(doc, doc.content.size);
 
 export function show(state: EditorState): Element[] {
   const { from, to, empty } = state.selection;

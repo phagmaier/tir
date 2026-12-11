@@ -17,7 +17,17 @@ import { popupOf } from "./autocomplete.ts";
 import { FORMATS } from "./command-records.ts";
 import { setElementType } from "./commands.ts";
 import { devScript } from "./development.ts";
-import { apply, pause, press, run, show, stateOf, type, typeEach } from "./editor-harness.ts";
+import {
+  apply,
+  belowTheLastElement,
+  pause,
+  press,
+  run,
+  show,
+  stateOf,
+  type,
+  typeEach,
+} from "./editor-harness.ts";
 import { fromDocument } from "./editor-model.ts";
 
 function pressAll(elements: readonly Element[], keys: readonly string[]) {
@@ -519,6 +529,15 @@ describe("Ctrl+Alt+D puts two speeches side by side, as Final Draft's Dual Dialo
     expect(pressAll(before, ["Ctrl-Alt-d"])).toEqual({ elements: before, handled: false });
   });
 });
+
+test.each(FORMATS.map(({ name, key }) => [name, key.replace("Mod", "Ctrl")]))(
+  "%s changes nothing below the last element, where a double-click there leaves the selection",
+  (_name, key) => {
+    const state = stateOf([cue("MAYA"), dialogue("Six."), cue("TOMÁS"), dialogue("Seven.|")]);
+    const below = apply(state, state.tr.setSelection(belowTheLastElement(state.doc)));
+    expect(press(below, key).state.doc).toBe(below.doc);
+  },
+);
 
 describe("the top bar shows a format pressed where the selection has it", () => {
   const pressed = (state: EditorState) =>

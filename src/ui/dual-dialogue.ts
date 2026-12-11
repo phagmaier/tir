@@ -76,7 +76,9 @@ function cueToMarkOrClear(doc: Node, cue: number): number | undefined {
 }
 
 function cueToMarkOrClearAtSelection({ doc, selection }: EditorState): number | undefined {
-  const cue = cueOfSpeechHolding(doc, selection.$from.index(0));
+  const index = selection.$from.index(0);
+  const pastTheLastElement = index === doc.childCount;
+  const cue = pastTheLastElement ? undefined : cueOfSpeechHolding(doc, index);
   return cue === undefined ? undefined : cueToMarkOrClear(doc, cue);
 }
 

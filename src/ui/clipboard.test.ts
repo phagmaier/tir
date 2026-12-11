@@ -15,7 +15,16 @@ import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { cut, deleteAcross, paste } from "./clipping-edits.ts";
-import { apply, press, run, show, stateOf, type, typeEach } from "./editor-harness.ts";
+import {
+  apply,
+  belowTheLastElement,
+  press,
+  run,
+  show,
+  stateOf,
+  type,
+  typeEach,
+} from "./editor-harness.ts";
 import { toggleSceneFocus } from "./scene-focus.ts";
 import { clippingOf } from "./selection-reach.ts";
 
@@ -110,8 +119,7 @@ const pasted = (before: readonly Element[], clipping: Clipping) =>
 
 test("a double-click below the last paragraph leaves no target for a paste", () => {
   const state = stateOf([action("Rain.|")]);
-  const outside = TextSelection.create(state.doc, state.doc.content.size);
-  const atEnd = apply(state, state.tr.setSelection(outside));
+  const atEnd = apply(state, state.tr.setSelection(belowTheLastElement(state.doc)));
   for (const clipping of [text(action("Wind")), elements(cue("MARA"))]) {
     expect(paste(clipping)(atEnd)).toBe(false);
     expect(run(atEnd, paste(clipping))).toBe(atEnd);
