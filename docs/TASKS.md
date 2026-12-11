@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T119
-- Last done: T118 (`2a25276`)
+- Next: T120
+- Last done: T119 (`c5fb940`)
 - Last review: `80e87ffc19`
-- Notes for the next session: the [Release safety](#release-safety) tasks come before T115. T118's first runs on `main` passed (Checks `48764868097`, Nightly `48764901187` started by hand), so `stable` can start at `2a25276` (T119). The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: the [Release safety](#release-safety) tasks come before T115. `stable` started at `2a25276`; the first Stable run moved it to `c5fb940`. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -57,17 +57,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## Release safety
 
-`main` is the release channel: README installs `github:phagmaier/tir/main#tir`, and the writer's system flake builds that branch on every system update, so a commit that fails `nix build .#tir` reaches installs and stops the writer's NixOS updates (T117). These tasks come before T115 for that reason. They change no app code.
-
-- [ ] T119 — Installs follow a `stable` branch
-  - The writer chose this on 2026-12-11 over a failure email alone (a broken `main` still reaches installs) and over requiring checks on `main` (every session would push a branch and wait for CI before moving `main`). Pushes to `main` stay as they are.
-  - Files: a new workflow in `.github/workflows/`, README ("Install"), development.md's CI section; Hermes's `flake.nix` `tir.url` is the writer's, changed in a Hermes session under Hermes's own rules
-  - Seeded (verified 2026-12-11):
-    - README installs and upgrades from `main`. The writer installs Tir only through Hermes (`tir.url = "github:phagmaier/tir/main"`, on both hosts); `nix profile list` is empty on the desktop;
-    - the gh login on the desktop has admin rights on the repository, so a session can create the branch and its ruleset.
-    - T118's workflow is `Checks` (`checks.yml`), jobs `typescript` and `release`; a run's conclusion is `success` only when both pass. GitHub's events page says a `workflow_run` workflow runs only if its file exists on the default branch, so the stand-in trial needs the workflow on `main`, pointed at the stand-ins, unlike T118's trial, which put push triggers on a throwaway branch's own copy (development.md, "Continuous integration").
-  - Build: a workflow that runs when T118's workflow completes on `main` (`workflow_run`), and only when both fast jobs passed, fast-forwards `stable` to that run's commit. It refuses anything but a fast-forward, so an older run finishing late never moves `stable` back. It alone has `contents: write`. A ruleset on `stable` blocks force pushes and deletion. `stable` starts at the first commit after T117 whose fast jobs pass.
-  - Done when: on a throwaway pair of branches standing in for `main` and `stable`, a commit that fails a fast job leaves the stand-in for `stable` where it was and a passing one moves it, after which the workflow is pointed back at `main` and `stable` and both branches are deleted; README installs `github:phagmaier/tir/stable#tir` and says `main` is development; development.md says how `stable` moves; the session report gives the writer the exact Hermes line, `tir.url = "github:phagmaier/tir/stable";`. Workflow files pass `actionlint`.
+Installs follow `stable`, which moves only to commits on `main` whose checks and release build pass (T119). The writer's system flake builds Tir on every system update, so a commit that fails `nix build .#tir` there stops their NixOS updates (T117). These tasks come before T115 for that reason. They change no app code.
 
 - [ ] T120 — Monthly `flake.lock` bump
   - Files: `flake.lock`, `flake.nix` (the nixpkgs comment, and `pnpmDeps` `hash` if the bump changes it), development.md ("Setting up a machine")
