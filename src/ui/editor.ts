@@ -6,7 +6,8 @@ import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
 import { autocomplete, placePopup, popupOf } from "./autocomplete.ts";
-import { clipboard, deleteAcross } from "./clipboard.ts";
+import { clipboard } from "./clipboard.ts";
+import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
@@ -127,16 +128,6 @@ function editableRoot(): HTMLElement {
   return dom;
 }
 
-/**
- * Applies plain typing and deleting to the document directly, so WebKit
- * neither edits the DOM itself, laying the script out to do so, nor works out
- * its editing state for that edit (findings, "Editor"). The browser still
- * decides what a deletion removes. Over a selection across elements, typing
- * and deleting remove what Cut removes (`clipboard.ts`); ProseMirror's own
- * key handling usually takes typing there first. Composed input (dead
- * keys, the Compose key), other edits across elements and other kinds of
- * input stay native.
- */
 function directInput(view: EditorView, event: InputEvent): boolean {
   const typing = event.inputType === "insertText";
   const deleting = event.inputType.startsWith("delete") && event.inputType !== "deleteByCut";

@@ -1,9 +1,3 @@
-/**
- * Copy, cut and paste in the model (brief, "Copy and paste"), with expected
- * results worked from the brief's rules by hand. In element text, "|" is
- * the caret, and "{" and "}" the ends of a selection.
- */
-
 import { AllSelection, type EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { describe, expect, test, vi } from "vitest";
@@ -19,8 +13,11 @@ import {
 } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
-import { clipboard, clippingOf, cut, deleteAcross, paste } from "./clipboard.ts";
+import { clipboard } from "./clipboard.ts";
+import { cut, deleteAcross, paste } from "./clipping-edits.ts";
 import { apply, press, run, show, stateOf, type, typeEach } from "./editor-harness.ts";
+import { toggleSceneFocus } from "./scene-focus.ts";
+import { clippingOf } from "./selection-reach.ts";
 
 const elements = (...list: Element[]): Clipping => ({
   elements: list,
@@ -84,6 +81,21 @@ describe("copying takes", () => {
       elements(heading("INT. HOUSE - DAY"), action("Dark.")),
     ],
     [
+      "a trailing blank with Select All",
+      selectAll(stateOf([action("Rain.|"), dialogue("")])),
+      elements(action("Rain."), dialogue("")),
+    ],
+    [
+      "a blank at the start but not the end",
+      stateOf([action("{"), cue("}")]),
+      elements(action("")),
+    ],
+    [
+      "only the whole element between two untouched ends",
+      stateOf([action("Rain.{"), cue("MARA"), dialogue("}Wait.")]),
+      elements(cue("MARA")),
+    ],
+    [
       "nothing, from only the break between two elements",
       stateOf([action("Rain.{"), action("}Wind.")]),
       null,
@@ -93,9 +105,18 @@ describe("copying takes", () => {
   });
 });
 
-/** Pastes `clipping` into `before` and shows the result. */
 const pasted = (before: readonly Element[], clipping: Clipping) =>
   show(run(stateOf(before), paste(clipping)));
+
+test("a double-click below the last paragraph leaves no target for a paste", () => {
+  const state = stateOf([action("Rain.|")]);
+  const outside = TextSelection.create(state.doc, state.doc.content.size);
+  const atEnd = apply(state, state.tr.setSelection(outside));
+  for (const clipping of [text(action("Wind")), elements(cue("MARA"))]) {
+    expect(paste(clipping)(atEnd)).toBe(false);
+    expect(run(atEnd, paste(clipping))).toBe(atEnd);
+  }
+});
 
 describe("pasting text puts it in at the caret, as typing does", () => {
   test.each<[string, Element[], Clipping, Element[]]>([
@@ -200,6 +221,12 @@ describe("pasting elements puts them in whole, with their types", () => {
 
   test.each<[string, Element[], Clipping, Element[]]>([
     [
+      "an open start takes the receiving type even before the first letter",
+      [cue("|TEO")],
+      { elements: [action("alls."), dialogue("Go.")], openStart: true, openEnd: false },
+      [cue("alls."), dialogue("Go.|"), cue("TEO")],
+    ],
+    [
       "a part element's text joins the text before the caret, in the element there",
       [cue("TEO|")],
       { elements: [action("alls."), cue("MARA")], openStart: true, openEnd: false },
@@ -279,7 +306,6 @@ describe("cutting removes what copying takes", () => {
 });
 
 describe("Backspace, Delete and typing over a selection across elements remove what cutting does", () => {
-  // Each script, what Backspace and Delete leave (as cutting leaves it), and what typing "x" leaves.
   test.each<[string, Element[], Element[], Element[]]>([
     [
       "from an element's start, the rest of the last keeping its type but not dual",
@@ -306,6 +332,24 @@ describe("Backspace, Delete and typing over a selection across elements remove w
       [action("Rain fx|"), action("After.")],
     ],
     [
+      "only the middle element, leaving the caret on the left after deletion",
+      [action("Rain.{"), cue("MARA"), dialogue("}Go.")],
+      [action("Rain.|"), dialogue("Go.")],
+      [action("Rain."), cue("x|"), dialogue("Go.")],
+    ],
+    [
+      "a prefix up to the next element's start, without joining it",
+      [action("Ra{in."), cue("}MARA")],
+      [action("Ra|"), cue("MARA")],
+      [action("Rax|"), cue("MARA")],
+    ],
+    [
+      "the last element alone, keeping the preceding paragraph",
+      [action("Rain.{"), cue("MARA}")],
+      [action("Rain.|")],
+      [action("Rain."), cue("x|")],
+    ],
+    [
       "whole elements, typing taking the first one's place and type",
       [action("Before."), cue("{MARA", { dual: true }), dialogue("Hi.}"), action("Rain.")],
       [action("Before."), action("|Rain.")],
@@ -319,7 +363,6 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     ],
   ])("%s", (_name, script, removed, typed) => {
     const state = stateOf(script);
-    // Cutting leaves what these say, as its own tests above work out.
     expect(show(run(state, cut))).toEqual(removed);
     for (const key of ["Backspace", "Shift-Backspace", "Delete", "Ctrl-Backspace", "Ctrl-Delete"]) {
       expect(show(press(state, key).state), key).toEqual(removed);
@@ -378,10 +421,68 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     expect(show(undo(typed))).toEqual(script);
   });
 
+  test("cutting all the text within a cue keeps its paragraph and format", () => {
+    const state = stateOf([cue("{MARA}", { dual: true }), dialogue("Go.")]);
+    expect(show(run(state, cut))).toEqual([cue("|", { dual: true }), dialogue("Go.")]);
+  });
+
+  test("cutting the final speech does not leave a blank when an earlier element remains", () => {
+    const state = stateOf([action("Rain."), cue("{MARA"), dialogue("Go.}")]);
+    expect(show(run(state, cut))).toEqual([action("Rain.|")]);
+  });
+
+  test("Select All and Delete on an already empty script add no undo step", () => {
+    const emptied = run(stateOf([action("{Rain.}")]), cut);
+    const deleted = press(selectAll(emptied), "Delete").state;
+    expect(show(press(deleted, "Ctrl-z").state)).toEqual([action("{Rain.}")]);
+  });
+
+  test("typing into a selected empty scene heading keeps its page break", () => {
+    const state = run(
+      stateOf([heading("Before"), heading("|", { pageBreakBefore: true }), heading("After")]),
+      toggleSceneFocus,
+    );
+    const all = press(state, "Ctrl-a").state;
+    expect(show(type(all, "I"))).toEqual([
+      heading("Before"),
+      heading("I|", { pageBreakBefore: true }),
+      heading("After"),
+    ]);
+  });
+
+  test("deleting the whole focused scene does not reach into either hidden neighbor", () => {
+    const state = run(
+      stateOf([heading("Before"), heading("|Current"), action("Stay."), heading("After")]),
+      toggleSceneFocus,
+    );
+    const all = press(state, "Ctrl-a").state;
+    expect(show(press(all, "Delete").state)).toEqual([heading("Before"), heading("|After")]);
+  });
+
+  test("a composition starter clears across elements once, before native text arrives", () => {
+    const state = stateOf([cue("{MARA"), dialogue("Go.}"), action("Rain.")]);
+    const start = (keyCode: number, composing: boolean) => {
+      let next = state;
+      const view = {
+        state,
+        composing,
+        dispatch: (tr: Parameters<typeof apply>[1]) => {
+          next = apply(state, tr);
+        },
+      } as EditorView;
+      clipboard.props.handleKeyDown?.call(clipboard, view, { keyCode } as KeyboardEvent);
+      return show(next);
+    };
+    expect(start(229, false)).toEqual([cue("|"), action("Rain.")]);
+    expect(start(229, true)).toEqual(show(state));
+    expect(start(65, false)).toEqual(show(state));
+  });
+
   test.each([
     [cue("{MARA"), dialogue("Go.}"), action("Rain.")],
     [cue("{MARA"), dialogue("Go."), action("}Rain.")],
     [action("Rain."), cue("{MARA"), dialogue("Go.}")],
+    [action("Before.{"), cue("MARA"), action("}After.")],
   ])("groups a whole-element deletion with immediate typing", (...script) => {
     const deleted = press(stateOf(script), "Backspace").state;
     const edited = type(deleted, "x");
@@ -389,15 +490,20 @@ describe("Backspace, Delete and typing over a selection across elements remove w
   });
 });
 
+function transfer() {
+  const data = new Map<string, string>();
+  return {
+    data,
+    clearData: () => data.clear(),
+    getData: (type: string) => data.get(type) ?? "",
+    setData: (type: string, value: string) => data.set(type, value),
+  };
+}
+
 describe("the three paths", () => {
   function clipboardTrial(script: Element[]) {
     let state = stateOf(script);
-    const data = new Map<string, string>();
-    const clipboardData = {
-      clearData: () => data.clear(),
-      getData: (type: string) => data.get(type) ?? "",
-      setData: (type: string, value: string) => data.set(type, value),
-    };
+    const clipboardData = transfer();
     const view = {
       get state() {
         return state;
@@ -412,7 +518,12 @@ describe("the three paths", () => {
       }) as unknown as ClipboardEvent;
     const handlers = clipboard.props.handleDOMEvents;
     return {
-      data,
+      data: clipboardData.data,
+      cut() {
+        const cutting = event("cut");
+        handlers?.cut?.call(clipboard, view, cutting);
+        return { script: show(state), prevented: cutting.defaultPrevented };
+      },
       copy() {
         handlers?.copy?.call(clipboard, view, event("copy"));
       },
@@ -423,6 +534,26 @@ describe("the three paths", () => {
       },
     };
   }
+
+  test("cut publishes both forms and removes exactly the copied text", () => {
+    const trial = clipboardTrial([cue("{mar}a")]);
+    trial.data.set("text/html", "old");
+    expect(trial.cut()).toEqual({ script: [cue("|a")], prevented: true });
+    expect(Object.fromEntries(trial.data)).toEqual({
+      "text/plain": "MAR",
+      "application/x-tir-clipping":
+        '{"format":"tir-clipping","version":1,"openStart":true,"openEnd":true,"elements":[{"type":"character","text":"mar"}]}',
+    });
+  });
+
+  test("a caret leaves cut to WebKit; a bare break suppresses native deletion", () => {
+    for (const script of [[action("Rain.|")], [action("Rain.{"), cue("}MARA")]]) {
+      const trial = clipboardTrial(script);
+      trial.data.set("text/plain", "Previous");
+      expect(trial.cut()).toEqual({ script, prevented: script.length === 2 });
+      expect(trial.data.get("text/plain")).toBe("Previous");
+    }
+  });
 
   test("copy gives other apps printed Fountain and pastes the typed draft within Tir", () => {
     const trial = clipboardTrial([
@@ -537,7 +668,7 @@ test("a middle release pastes PRIMARY without stealing a later keyboard paste", 
     state = press(state, "Ctrl-z").state;
     expect(show(state)).toEqual(script);
 
-    // A release without a following native paste must not affect the next input.
+    vi.runOnlyPendingTimers();
     mouseup();
     vi.runOnlyPendingTimers();
     handlers?.paste?.call(clipboard, view, pasteEvent());
@@ -548,17 +679,10 @@ test("a middle release pastes PRIMARY without stealing a later keyboard paste", 
 });
 
 describe("dropping on a draft", () => {
-  // Stand in for the pointer hit test and browser transfer. The plugin
-  // handles the events and edits a real editor state with undo history.
   function dragTrial(initial: EditorState) {
     let state = initial;
     let target: number | null = null;
-    const data = new Map<string, string>();
-    const dataTransfer = {
-      clearData: () => data.clear(),
-      getData: (type: string) => data.get(type) ?? "",
-      setData: (type: string, value: string) => data.set(type, value),
-    };
+    const dataTransfer = transfer();
     const dom = new EventTarget();
     const view = {
       dom,
@@ -581,8 +705,12 @@ describe("dropping on a draft", () => {
     let pluginView = clipboard.spec.view?.(view);
     const handlers = clipboard.props.handleDOMEvents;
     return {
-      data,
-      start: (copy = false) => dom.dispatchEvent(event("dragstart", copy)),
+      data: dataTransfer.data,
+      start(copy = false) {
+        const drag = event("dragstart", copy);
+        dom.dispatchEvent(drag);
+        return drag;
+      },
       cancel: () => dom.dispatchEvent(event("dragend")),
       collapseToStart: () => {
         state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, 1)));
@@ -594,12 +722,73 @@ describe("dropping on a draft", () => {
       },
       drop(pos: number | null) {
         target = pos;
-        // WebKitGTK can send Ctrl on a copy-only drop even when it was not pressed.
         handlers?.drop?.call(clipboard, view, event("drop", true));
         return state;
       },
     };
   }
+
+  test("a native drag offers only a copy, and nothing at a caret", () => {
+    const trial = dragTrial(stateOf([cue("{maya}")]));
+    expect(trial.start().dataTransfer?.effectAllowed).toBe("copy");
+    expect(trial.data.get("text/plain")).toBe("MAYA");
+    expect(dragTrial(stateOf([cue("maya|")])).start().defaultPrevented).toBe(true);
+  });
+
+  test("moving text before its source keeps the offset and the original selection on undo", () => {
+    const script = [action("The {bell }rings.")];
+    const trial = dragTrial(stateOf(script));
+    trial.start();
+    const moved = trial.drop(1);
+    expect(show(moved)).toEqual([action("bell |The rings.")]);
+    expect(show(press(moved, "Ctrl-z").state)).toEqual(script);
+  });
+
+  test("moving between identical letters or dropping empty text leaves the selection alone", () => {
+    const script = [action("A{b}b")];
+    const trial = dragTrial(stateOf(script));
+    trial.start();
+    expect(show(trial.drop(4))).toEqual(script);
+    expect(show(dragTrial(stateOf(script)).drop(1))).toEqual(script);
+    const emptyAction = dragTrial(stateOf(script));
+    emptyAction.data.set("text/plain", "!");
+    expect(show(emptyAction.drop(1))).toEqual(script);
+  });
+
+  test("a drag covers both parentheses even when it starts and ends inside them", () => {
+    const script = [paren("({quietly)"), dialogue("Go."), paren("(louder})"), action("")];
+    const state = stateOf(script);
+    for (const pos of [state.selection.from - 1, state.selection.to + 1]) {
+      const trial = dragTrial(state);
+      trial.start();
+      expect(show(trial.drop(pos))).toEqual(script);
+    }
+  });
+
+  test.each([
+    [action("Rain.{"), cue("MA}RA")],
+    [action("Ra{in."), cue("}MARA")],
+  ])("a move onto either boundary of a partial selection leaves it selected", (...script) => {
+    const state = stateOf(script);
+    for (const pos of [state.selection.from, state.selection.to]) {
+      const trial = dragTrial(state);
+      trial.start();
+      expect(show(trial.drop(pos))).toEqual(script);
+    }
+  });
+
+  test("undo separates a drop from typing immediately before and after it", () => {
+    const trial = dragTrial(type(stateOf([action("Rain|")]), "."));
+    trial.data.set("text/plain", "Wind");
+    const dropped = trial.drop(6);
+    const typed = type(dropped, "!");
+    expect(show(typed)).toEqual([action("Rain.Wind!|")]);
+    const undoTyping = press(typed, "Ctrl-z").state;
+    expect(show(undoTyping)).toEqual([action("Rain.Wind|")]);
+    const undoDrop = press(undoTyping, "Ctrl-z").state;
+    expect(show(undoDrop)).toEqual([action("Rain.|")]);
+    expect(show(press(undoDrop, "Ctrl-z").state)).toEqual([action("Rain|")]);
+  });
 
   test("moves whole elements with their types and styles, and undoes the move with its selection", () => {
     const script = [
@@ -624,7 +813,6 @@ describe("dropping on a draft", () => {
     const state = stateOf([action("Rain f{alls."), cue("MARA"), dialogue("Hi} there.")]);
     const trial = dragTrial(state);
     trial.start();
-    // Drop after "the" in the existing suffix " there.".
     expect(show(trial.drop(state.selection.to + 4))).toEqual([
       action("Rain f thealls."),
       cue("MARA"),
@@ -703,7 +891,6 @@ describe("undo", () => {
     expect(show(state)).toEqual([action("Rain.|")]);
     state = undo(state);
     expect(show(state)).toEqual([action("Rain|")]);
-    // Redo puts the paste back, the caret after it.
     state = press(press(state, "Ctrl-y").state, "Ctrl-y").state;
     expect(show(state)).toEqual([action("Rain."), cue("MARA"), dialogue("Hi.|")]);
   });

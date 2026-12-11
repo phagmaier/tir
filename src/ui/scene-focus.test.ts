@@ -1,8 +1,8 @@
 import { TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
 import type { Clipping } from "../core/clipping.ts";
-import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
-import { clippingOf, cut, paste } from "./clipboard.ts";
+import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
+import { cut, paste } from "./clipping-edits.ts";
 import {
   apply,
   clickWithoutMovingTheCaret,
@@ -14,6 +14,7 @@ import {
 } from "./editor-harness.ts";
 import { findNext, findStatus, replaceAll, setFindQuery } from "./find.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
+import { clippingOf } from "./selection-reach.ts";
 
 describe("scene focus", () => {
   it("limits Find and Replace All, restoring full-draft results when leaving", () => {
@@ -344,6 +345,21 @@ describe("scene focus", () => {
       openEnd: true,
     });
   });
+
+  it.each([[], [heading("After")]])(
+    "keeps the parenthetical type when Replace All leaves just the closing parenthesis selected",
+    (...after) => {
+      const on = run(stateOf([heading("|HI)"), ...after]), toggleSceneFocus);
+      const found = run(
+        on,
+        setFindQuery({ text: "(HI", matchCase: true, wholeWord: false }, false),
+      );
+      const all = press(found, "Ctrl-a").state;
+      const changed = press(all, "Ctrl-4").state;
+      const replaced = run(changed, replaceAll("(BYE"));
+      expect(show(type(replaced, "x"))).toContainEqual(paren("(x|)"));
+    },
+  );
 
   it("keeps a focused heading and its break when its whole text is cut, deleted or typed over", () => {
     const current = heading("{INT. OFFICE - DAY}", { pageBreakBefore: true });

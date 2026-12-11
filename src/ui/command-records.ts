@@ -2,7 +2,7 @@ import { chainCommands, toggleMark } from "prosemirror-commands";
 import { redo, undo } from "prosemirror-history";
 import type { Command, EditorState } from "prosemirror-state";
 import type { ElementType } from "../core/model.ts";
-import { deleteAcross } from "./clipboard.ts";
+import { deleteAcross } from "./clipping-edits.ts";
 import {
   addNoSecondOpeningParenthesis,
   allCentred,

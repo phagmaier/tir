@@ -6,7 +6,7 @@ import { action, cue, dialogue, featureScript, heading, paren } from "../core/fi
 import { layoutElement } from "../core/layout.ts";
 import type { Element } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
-import { paste } from "./clipboard.ts";
+import { paste } from "./clipping-edits.ts";
 import { screenplayKeys } from "./command-records.ts";
 import { stateOf } from "./editor-harness.ts";
 import { fromDocument, schema, toDocument } from "./editor-model.ts";
