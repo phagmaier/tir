@@ -5,9 +5,9 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: T128
-- Last done: T060 (`aec4d74735`)
+- Last done: T061 (`f732ff5180`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T128 is a suspected bug T060 found, so it comes before the M10 tasks: reproduce it with a failing test first. After it, T061; T063 waits for T128. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T128 is a suspected bug T060 found, so it comes before the M10 tasks: reproduce it with a failing test first. After it, T062; T063 waits for T128. `spelling-menu.test.ts` covers the spelling menu, and `fixtures/popups.ts` lays out a script frame for popup tests (T061). The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -59,6 +59,8 @@ Each entry is intended behaviour or a verified non-bug.
 - `editor-model.ts` `fromNode` and `toNode` are inverse conversions, not a duplicate. `styled-text.ts` `characterStyles` styles a surrogate pair by its first unit, so building `toNode` on it would change the nodes for a span that ends inside a pair (T060).
 - `status-bar.ts` holds only `scriptFloor`, as `top-bar.ts` holds `topBarCover`, which the editor reads. The editor's second computation of the same floor is T129 (T060).
 - A dual mark the page ignores, such as a third marked speech in a row, is kept: a paste after a pair, deleting the speech between two pairs, and both readers all leave one, and the page sets that speech alone (`format.ts` `speechPairedWith`), as the PDF refusal does (T105). `dual-dialogue.ts` `inDual` shows **Dual dialogue** pressed on such a cue, and on the speech before it, because Ctrl+Alt+D there clears the mark, as it always has; a second press then pairs if a pair is free. Page break applies there (T126, T127).
+- `autocomplete.ts`'s popup keys need no `view.composing` guard: prosemirror-view 1.44 calls `handleKeyDown` only through `dispatchKey`, which returns false while composing (T061).
+- `toolbar.ts`'s three bars keep their own caches: they cache different things (availability per history step, one pressed element type, pressed and available per format) and run their checks at different times on purpose, the format bar only when the document, selection or stored marks change (T061).
 
 ## M5 — Bugs
 
@@ -74,17 +76,10 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
-- [ ] T061 — One list popup and the fold menu
-  - Files: `src/ui/autocomplete.ts` (`PopupView`), `spelling.ts` (`MenuView`), `toolbar.ts` (`FoldMenu`)
-  - Comments: `spelling.ts`'s are T062's.
-  - Seeded: `PopupView` and `MenuView` duplicate placement against `scriptFloor`, `aria-activedescendant` and the `completion-*` classes. `MenuView` builds its list and rows by hand, where `autocomplete.ts` uses `dom.ts` `el`. `FoldMenu` is about 150 lines inside `toolbar.ts`, whose `show` methods repeat their caching and gating.
-  - First add behaviour tests for the autocomplete popup, which has none.
-  - Done when: one `ListPopup` and a separate fold-menu module. In WebKitGTK, placement, focus and the Orca announcements behave the same. `vitest src/ui`, `tsc`, `biome src/ui`.
-
 - [ ] T062 — Spelling interface split
   - Files: `src/ui/spelling.ts`, `spell-checker.ts`, `spelling.worker.ts`, `dictionary.ts`
   - Comments: also `spelling.test.ts`'s and `spell-checker.test.ts`'s. `spelling.test.ts` casts `node.attrs.type as ElementType` three times, where `editor-model.ts` exports `elementTypeOf` (T060).
-  - Seeded: `spelling.ts` (740 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`. (T054) `worker-calls.ts` `WorkerCalls` and `answerCalls` are the request and answer protocol, with its fallback to the interface thread, that saves and the PDF use; `workerChecker` and `spelling.worker.ts` write their own. (M9 review) `spell-checker.test.ts` defines its own `FailingWorker` beside `fixtures/workers.ts`'s.
+  - Seeded: `spelling.ts` (740 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`. (T054) `worker-calls.ts` `WorkerCalls` and `answerCalls` are the request and answer protocol, with its fallback to the interface thread, that saves and the PDF use; `workerChecker` and `spelling.worker.ts` write their own. (M9 review) `spell-checker.test.ts` defines its own `FailingWorker` beside `fixtures/workers.ts`'s. (T061) `spellCheck`'s `handleKeyDown: (view, event) => !view.composing && menuKeys(view, event)` guard is unreachable, as autocomplete's was: prosemirror-view 1.44 calls `handleKeyDown` only through `dispatchKey`, which returns false while composing. It goes.
   - Done when: modules split along those seams, and one `answer(dictionary, request)` is used by both the worker and its fallback. `vitest src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/ui`. `mise run editor-checking` passes on a prepared trial.
 
 - [ ] T063 — Clipboard split
@@ -126,10 +121,10 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Done when: each window key's tooltip, `aria-keyshortcuts`, binding and sheet row come from one record, and `shortcuts.ts` holds no key literal. `vitest src/ui`, `tsc`, `biome src/ui`. The `surfaces` flow's captures are unchanged.
 
 - [ ] T129 — One floor for the script
-  - Files: `src/ui/status-bar.ts`, `editor.ts`, `desk.ts`, `autocomplete.ts`, `spelling.ts`, `find-bar.ts`
-  - Seeded (T060): where the script's visible area ends above the status bar is computed twice. `status-bar.ts` `scriptFloor` reads `#statusbar`'s `getBoundingClientRect().top`, or the window's `clientHeight` while the body has class `focus`; `autocomplete.ts` and `spelling.ts` place their popups against it, and `find-bar.ts` scrolls a match above it. `editor.ts` takes `clientHeight - covered.bottom` for the caret's reveal and the drag's edge scrolling, where `desk.ts` sets `covered.bottom` to `statusBar.offsetHeight`, or 0 in focus mode.
+  - Files: `src/ui/status-bar.ts`, `editor.ts`, `desk.ts`, `list-popup.ts`, `find-bar.ts`
+  - Seeded (T060): where the script's visible area ends above the status bar is computed twice. `status-bar.ts` `scriptFloor` reads `#statusbar`'s `getBoundingClientRect().top`, or the window's `clientHeight` while the body has class `focus`; `list-popup.ts` `ListPopup` places the autocomplete popup and the spelling menu against it (T061), and `find-bar.ts` scrolls a match above it. `editor.ts` takes `clientHeight - covered.bottom` for the caret's reveal and the drag's edge scrolling, where `desk.ts` sets `covered.bottom` to `statusBar.offsetHeight`, or 0 in focus mode.
   - First check that the two agree, at fractional zoom and display scales included: `offsetHeight` is rounded and the rectangle is not. Then give the popups and the find bar the editor's floor, or the editor `scriptFloor`.
-  - After T061, which moves the popups' placement, and T064, which splits `editor.ts`'s viewport code.
+  - After T064, which splits `editor.ts`'s viewport code.
   - Done when: one computation, and a WebKitGTK check shows the popups, the spelling menu, a match and the caret's reveal stop at the same line as before, in and out of focus mode. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T130 — One list of element flags
