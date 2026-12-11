@@ -78,4 +78,4 @@ See [known limits and verification gaps](docs/brief.md#known-limits-and-verifica
 
 ## Development
 
-Start with the [repository conventions](AGENTS.md) and [development setup](docs/development.md#setting-up-a-machine). Bundled [font](src/ui/fonts/) and [dictionary](src/ui/dictionary/) notices are in the source tree. There is no repository-wide license for Tir itself; check with the author before redistributing a port.
+Start with the [repository conventions](AGENTS.md) and [development setup](docs/development.md#setting-up-a-machine). Tir is released under the [MIT License](LICENSE). The bundled [fonts](src/ui/fonts/) and [dictionary](src/ui/dictionary/) keep their own licences, whose notices are beside them.
