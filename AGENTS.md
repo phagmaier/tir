@@ -40,6 +40,7 @@ Run from the repository root. Tasks name these shorthands.
 - `backup::` tests allow 10 s per `wait_until` and some take 7 s on an idle machine, `github::tests::stops_a_request_that_outlasts_its_time` allows 0.9 s, and `git::dates` date queries give up after 2 s (`runner.rs` `QUICK`): run them, and the whole crate, with no other checks or busy subagents alongside.
 - A reviewer subagent cleaning up its own `/tmp` scripts may delete yours: keep before/after baselines rebuildable from `git archive HEAD`, or tell the reviewer which folder to leave.
 - Run `pnpm exec` from the repository root: inside a `/tmp` copy of the tree whose `node_modules` links to the repository's, it reinstalls the repository's `node_modules` against `/tmp/.pnpm-store`.
+- The Fountain and Final Draft readers run in the draft-texts worker, so a value import added to a module they import (such as `src/core/import-report.ts`) ships in the worker too: compare `vite build`'s worker sizes before and after.
 - A guard that looks unreachable may protect values an earlier run of Tir wrote, such as a conflict copy's identity: a differential check before removing it must generate those values too.
 
 ## Finish
