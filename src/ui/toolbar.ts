@@ -10,6 +10,7 @@ import {
   setElementType,
 } from "./commands.ts";
 import { button, el, icon } from "./dom.ts";
+import { leftInWindow, moveFocusAmong, Popover, UP_DOWN_HOME_AND_END } from "./popover.ts";
 import { HISTORY } from "./undo.ts";
 
 /**
@@ -91,6 +92,16 @@ interface MenuItem {
 class FoldMenu {
   readonly trigger = button("fold");
   private readonly menu = el("div", "pop fold-menu");
+  private readonly popover = new Popover(this.menu, {
+    closesOn: ["pointerdown", "focusin"],
+    onResize: "close",
+    place: placeUnderFold,
+    escape: () => {
+      const inMenu = this.menu.contains(document.activeElement);
+      this.popover.close(inMenu);
+      if (!inMenu) this.toScript();
+    },
+  });
   private readonly role: "menuitemradio" | "menuitemcheckbox";
   private readonly items: () => readonly MenuItem[];
   private readonly shortcuts: () => void;
@@ -119,16 +130,19 @@ class FoldMenu {
       else this.open(event.detail === 0);
     });
     this.menu.id = id;
-    this.menu.hidden = true;
     this.menu.setAttribute("role", "menu");
     this.menu.setAttribute("aria-label", label);
     this.menu.addEventListener("mousedown", (event) => event.preventDefault());
-    this.menu.addEventListener("keydown", this.navigate);
+    this.menu.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.code === "Tab") this.close(false);
+      else moveFocusAmong([...this.menu.querySelectorAll("button")], event, UP_DOWN_HOME_AND_END);
+    });
     group.after(this.menu);
   }
 
   get isOpen(): boolean {
-    return !this.menu.hidden;
+    return this.popover.isOpen;
   }
 
   private open(byKey: boolean): void {
@@ -145,27 +159,13 @@ class FoldMenu {
     const rule = el("hr");
     rule.setAttribute("role", "separator");
     this.menu.replaceChildren(...rows, rule, shortcuts);
-    this.menu.hidden = false;
-    this.trigger.setAttribute("aria-expanded", "true");
-    this.place();
+    this.popover.open(this.trigger);
     if (byKey)
       (rows.find((row) => row.getAttribute("aria-checked") === "true") ?? rows[0])?.focus();
-    document.addEventListener("pointerdown", this.away, true);
-    document.addEventListener("focusin", this.away, true);
-    window.addEventListener("keydown", this.escape, true);
-    window.addEventListener("resize", this.dismiss);
   }
 
-  /** Closes the menu; with `refocus`, focus goes back to its button. */
   close(refocus: boolean): void {
-    if (!this.isOpen) return;
-    this.menu.hidden = true;
-    this.trigger.setAttribute("aria-expanded", "false");
-    document.removeEventListener("pointerdown", this.away, true);
-    document.removeEventListener("focusin", this.away, true);
-    window.removeEventListener("keydown", this.escape, true);
-    window.removeEventListener("resize", this.dismiss);
-    if (refocus) this.trigger.focus({ preventScroll: true });
+    this.popover.close(refocus);
   }
 
   private row(item: MenuItem): HTMLButtonElement {
@@ -191,47 +191,12 @@ class FoldMenu {
     });
     return row;
   }
+}
 
-  /** Under its button, inside the window. */
-  private place(): void {
-    const { left, bottom } = this.trigger.getBoundingClientRect();
-    const rightmost = document.documentElement.clientWidth - this.menu.offsetWidth - 8;
-    this.menu.style.left = `${Math.max(8, Math.min(left, rightmost))}px`;
-    this.menu.style.top = `${bottom + 6}px`;
-  }
-
-  private readonly dismiss = () => this.close(false);
-
-  private readonly away = (event: Event) => {
-    if (!(event.target instanceof Node)) return;
-    if (this.menu.contains(event.target) || this.trigger.contains(event.target)) return;
-    this.close(false);
-  };
-
-  // Desk listens on the document in capture; the open menu takes Esc first.
-  private readonly escape = (event: KeyboardEvent) => {
-    if (event.isComposing || event.key !== "Escape") return;
-    event.preventDefault();
-    event.stopPropagation();
-    const inMenu = this.menu.contains(document.activeElement);
-    this.close(inMenu);
-    if (!inMenu) this.toScript();
-  };
-
-  private readonly navigate = (event: KeyboardEvent) => {
-    if (event.isComposing || !(event.target instanceof HTMLButtonElement)) return;
-    const rows = [...this.menu.querySelectorAll<HTMLButtonElement>("button")];
-    const at = rows.indexOf(event.target);
-    let next: number | undefined;
-    if (event.key === "ArrowDown") next = at + 1;
-    else if (event.key === "ArrowUp") next = at - 1;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = rows.length - 1;
-    else if (event.code === "Tab") this.close(false);
-    if (next === undefined) return;
-    event.preventDefault();
-    rows[(next + rows.length) % rows.length]?.focus();
-  };
+function placeUnderFold(menu: HTMLElement, trigger: HTMLElement): void {
+  const { left, bottom } = trigger.getBoundingClientRect();
+  menu.style.left = `${leftInWindow(menu, left, 8)}px`;
+  menu.style.top = `${bottom + 6}px`;
 }
 
 /** The type of the element the selection starts in; none when it starts outside one (select all). */

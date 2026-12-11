@@ -1,11 +1,16 @@
 import { FONT_SIZE_PT, LINES_PER_INCH, PAGE, TITLE_PAGE } from "../core/format.ts";
 import { expandTitleTabs } from "../core/layout.ts";
 import { newTitlePage, TITLE_FIELDS, type TitlePage } from "../core/model.ts";
+import { releaseEscape, takeEscape } from "./escape.ts";
 
 function required<T extends Element>(root: ParentNode, selector: string): T {
   const node = root.querySelector<T>(selector);
   if (!node) throw new Error(`Missing title page element: ${selector}`);
   return node;
+}
+
+function inOrBlankSpace(root: HTMLElement, target: EventTarget | null): boolean {
+  return target === document.body || (target instanceof Node && root.contains(target));
 }
 
 export class TitlePageView {
@@ -15,6 +20,7 @@ export class TitlePageView {
   private readonly form: HTMLFormElement;
   private readonly title: HTMLTextAreaElement;
   private readonly render: () => void;
+  private readonly focusScript: () => void;
   private page = newTitlePage();
   private scriptScroll = { x: 0, y: 0 };
 
@@ -26,6 +32,7 @@ export class TitlePageView {
   ) {
     this.root = root;
     this.pages = pages;
+    this.focusScript = focusScript;
     this.trigger = required(document, "#title-page-row");
     this.form = required(root, "form");
     this.title = required(this.form, "#tp-title");
@@ -78,35 +85,10 @@ export class TitlePageView {
     toggle.addEventListener("input", () => update({ ...this.page, showDraftDate: toggle.checked }));
     this.form.addEventListener("submit", (event) => event.preventDefault());
 
-    const back = () => {
-      if (!this.close()) return;
-      focusScript();
-      scrollTo(this.scriptScroll.x, this.scriptScroll.y);
-    };
     this.trigger.addEventListener("click", () => {
       if (root.hidden) this.open();
-      else back();
+      else this.back();
     });
-    const fromTitlePageOrBlankSpace = (target: EventTarget | null) =>
-      target === document.body || (target instanceof Node && root.contains(target));
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        if (
-          root.hidden ||
-          this.form.closest("[inert]") ||
-          event.isComposing ||
-          event.key !== "Escape" ||
-          !fromTitlePageOrBlankSpace(event.target)
-        ) {
-          return;
-        }
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        back();
-      },
-      true,
-    );
   }
 
   load(page: TitlePage): void {
@@ -126,10 +108,12 @@ export class TitlePageView {
     this.trigger.setAttribute("aria-pressed", "true");
     this.root.scrollTo(0, 0);
     this.focus();
+    takeEscape(this.escaped);
   }
 
   close(): boolean {
     if (this.root.hidden) return false;
+    releaseEscape(this.escaped);
     this.pages.inert = false;
     this.root.hidden = true;
     document.documentElement.classList.remove("title-page-shown");
@@ -143,6 +127,18 @@ export class TitlePageView {
     this.title.focus({ preventScroll: true });
     return true;
   }
+
+  private back(): void {
+    this.close();
+    this.focusScript();
+    scrollTo(this.scriptScroll.x, this.scriptScroll.y);
+  }
+
+  private readonly escaped = (event: KeyboardEvent): boolean => {
+    if (this.form.closest("[inert]") || !inOrBlankSpace(this.root, event.target)) return false;
+    this.back();
+    return true;
+  };
 
   setEditable(on: boolean): void {
     this.form.inert = !on;

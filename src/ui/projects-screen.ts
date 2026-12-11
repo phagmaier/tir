@@ -22,10 +22,13 @@ import { paginate } from "../core/paginate.ts";
 import { usesOf } from "../core/suggestions.ts";
 import { type BackupStatus, type Coverage, deletionNote } from "./backup.ts";
 import { deskKey } from "./desk.ts";
+import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
+import { releaseEscape, takeEscape } from "./escape.ts";
 import type { Library, Project } from "./library.ts";
 import { errorMessage } from "./messages.ts";
 import { FIRST_DRAFT } from "./opening.ts";
+import { moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import {
   draftsText,
   type PageCounter,
@@ -61,8 +64,6 @@ export interface ScreenSide {
   readonly backupPanel: {
     toggle(anchor: HTMLElement, host: HTMLElement): void;
     close(refocus: boolean): void;
-    /** The panel or its connect dialog is open, and takes Escape. */
-    readonly open: boolean;
   };
 }
 
@@ -101,14 +102,20 @@ interface Field {
   readonly value: string;
 }
 
-interface DialogSpec {
+interface Question {
   readonly title: string;
   readonly text: string;
   readonly fields?: readonly Field[];
   readonly submit: string;
-  readonly danger?: boolean;
-  /** Runs once the writer confirms, with each field's value. */
-  readonly run: (values: string[]) => void;
+  readonly tone?: "primary" | "danger";
+  readonly confirmed: (values: string[]) => void;
+}
+
+function placeBesideMore(menu: HTMLElement, more: HTMLElement): void {
+  const { right, bottom } = more.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  menu.style.top = `${bottom + 6}px`;
+  menu.style.left = `${Math.min(innerWidth - width - 12, right - width)}px`;
 }
 
 export class ProjectsScreen {
@@ -119,7 +126,8 @@ export class ProjectsScreen {
   private readonly acts: HTMLElement;
   private readonly body: HTMLElement;
   private readonly menu: HTMLElement;
-  private readonly dialog: HTMLDialogElement;
+  private readonly rowMenu: Popover;
+  private readonly dialog: Dialog;
   private readonly indicator: StatusIndicator;
   private shownNow = false;
   /** An action is under way: the screen takes no other until it ends. */
@@ -132,7 +140,6 @@ export class ProjectsScreen {
   private scroll = { x: 0, y: 0 };
   /** Where the library is, once asked. */
   private place: string | null = null;
-  private menuButton: HTMLElement | null = null;
 
   constructor(side: ScreenSide) {
     this.side = side;
@@ -157,26 +164,23 @@ export class ProjectsScreen {
     wrap.append(head, this.body);
     this.scroller = el("div", "projects-scroll");
     this.scroller.append(wrap);
-    // A menu stays by its button.
-    this.scroller.addEventListener("scroll", () => this.closeMenu(false), { passive: true });
+    this.scroller.addEventListener("scroll", () => this.rowMenu.close(false), { passive: true });
 
     this.menu = el("div", "pop row-menu");
     this.menu.setAttribute("role", "menu");
-    this.menu.hidden = true;
-    this.dialog = el("dialog", "dialog");
-    this.dialog.setAttribute("aria-labelledby", "dialog-title");
-    // A click on the dimmed window around the dialog closes it, as Cancel does.
-    this.dialog.addEventListener("click", (event) => {
-      if (event.target !== this.dialog) return;
-      const { left, right, top, bottom } = this.dialog.getBoundingClientRect();
-      const { clientX: x, clientY: y } = event;
-      if (x < left || x > right || y < top || y > bottom) this.dialog.close();
+    this.rowMenu = new Popover(this.menu, {
+      closesOn: ["click"],
+      onResize: "stay",
+      place: placeBesideMore,
+      refocus: (more) => more.focus(),
     });
-    this.dialog.addEventListener("close", () => {
-      if (this.relistPending) this.relist();
+    this.dialog = new Dialog("dialog", "dialog-title", {
+      closed: () => {
+        if (this.relistPending) this.relist();
+      },
     });
 
-    this.root.append(bar, this.scroller, this.menu, this.dialog);
+    this.root.append(bar, this.scroller, this.menu, this.dialog.element);
     document.body.append(this.root);
   }
 
@@ -202,6 +206,7 @@ export class ProjectsScreen {
     // Out of the script at once, so no key reaches it.
     this.root.focus({ preventScroll: true });
     addEventListener("keydown", this.onKey, true);
+    takeEscape(this.escaped);
     this.side.visibilityChanged();
     await this.refresh(true);
   }
@@ -217,10 +222,11 @@ export class ProjectsScreen {
     this.shownNow = false;
     this.relistPending = false;
     this.generation++;
-    this.closeMenu(false);
+    this.rowMenu.close(false);
     this.side.backupPanel.close(false);
     if (this.dialog.open) this.dialog.close();
     removeEventListener("keydown", this.onKey, true);
+    releaseEscape(this.escaped);
     this.root.hidden = true;
     document.documentElement.classList.remove("projects-shown");
     focus?.();
@@ -261,40 +267,32 @@ export class ProjectsScreen {
     if (on && this.shownNow) this.root.focus({ preventScroll: true });
   }
 
-  /**
-   * While the screen shows, the writing window's keys do nothing, and Esc
-   * closes the menu, or goes back once nothing is open; an open dialog or
-   * the backup panel closes itself on Esc. Up and Down move through an
-   * open menu.
-   */
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.isComposing) return;
-    if (!this.menu.hidden && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-      event.preventDefault();
-      const items = [...this.menu.querySelectorAll<HTMLElement>("button")];
-      const at = items.indexOf(document.activeElement as HTMLElement);
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      const from = at < 0 && step < 0 ? items.length : at;
-      items[(from + step + items.length) % items.length]?.focus();
-      return;
-    }
-    if (!this.menu.hidden && event.code === "Tab") {
+    if (this.rowMenu.isOpen && event.code === "Tab") {
       if (event.shiftKey) event.preventDefault();
-      this.closeMenu(true);
+      this.rowMenu.close(true);
       return;
     }
-    const action = deskKey(event, { focus: true, escTaken: false, inBar: false });
-    if (!action) return;
+    if (this.rowMenu.isOpen) {
+      moveFocusAmong([...this.menu.querySelectorAll<HTMLElement>("button")], event, UP_AND_DOWN);
+      if (event.defaultPrevented) return;
+    }
+    const action = this.windowKey(event);
+    if (!action || action === "leaveFocus") return;
     event.stopPropagation();
-    if (action !== "leaveFocus") {
-      event.preventDefault();
-      return;
-    }
-    if (this.dialog.open || this.side.backupPanel.open) return;
     event.preventDefault();
-    if (!this.menu.hidden) this.closeMenu(true);
-    else if (!this.busy) this.side.back();
   };
+
+  private readonly escaped = (event: KeyboardEvent): boolean => {
+    if (this.windowKey(event) !== "leaveFocus") return false;
+    if (!this.busy) this.side.back();
+    return true;
+  };
+
+  private windowKey(event: KeyboardEvent) {
+    return deskKey(event, { focus: true, escTaken: false, inBar: false });
+  }
 
   /** Import… and New project, for the top of the list and the empty library. */
   private actions(): HTMLButtonElement[] {
@@ -371,7 +369,7 @@ export class ProjectsScreen {
     list: readonly Row[],
     error: string | null,
   ): [Project, HTMLElement][] {
-    this.closeMenu(false);
+    this.rowMenu.close(false);
     const n = library?.projects.length ?? 0;
     this.count.textContent = library ? `${n} ${n === 1 ? "screenplay" : "screenplays"}` : "";
     const empty = !error && list.length === 0;
@@ -460,50 +458,26 @@ export class ProjectsScreen {
     }
   }
 
-  private openMenu(row: Row, anchor: HTMLElement): void {
-    const again = this.menuButton === anchor;
-    this.closeMenu(false);
+  private openMenu(row: Row, more: HTMLElement): void {
+    const again = this.rowMenu.anchor === more;
+    this.rowMenu.close(false);
     if (again || this.busy) return;
-    const item = (label: string, run: () => void, danger = false) => {
-      const dom = button(danger ? "item danger" : "item", label);
+    const item = (label: string, chosen: () => void, className = "item") => {
+      const dom = button(className, label);
       dom.setAttribute("role", "menuitem");
       dom.addEventListener("click", () => {
-        this.closeMenu(true);
-        run();
+        this.rowMenu.close(true);
+        chosen();
       });
       return dom;
     };
     const { project } = row;
     const items = project ? [item("Rename…", () => this.renameProject(project))] : [];
-    items.push(item("Delete…", () => void this.deleteProject(row), true));
+    items.push(item("Delete…", () => void this.deleteProject(row), "item danger"));
     this.menu.replaceChildren(...items);
-    this.menu.hidden = false;
-    this.menuButton = anchor;
-    anchor.setAttribute("aria-expanded", "true");
-    const box = anchor.getBoundingClientRect();
-    this.menu.style.top = `${box.bottom + 6}px`;
-    this.menu.style.left = `${Math.min(innerWidth - this.menu.offsetWidth - 12, box.right - this.menu.offsetWidth)}px`;
+    this.rowMenu.open(more);
     items[0]?.focus();
-    document.addEventListener("click", this.clickAway, true);
   }
-
-  /** Closes the row menu; with `refocus`, focus goes back to its button. */
-  private closeMenu(refocus: boolean): void {
-    const anchor = this.menuButton;
-    if (!anchor) return;
-    this.menuButton = null;
-    this.menu.hidden = true;
-    anchor.setAttribute("aria-expanded", "false");
-    document.removeEventListener("click", this.clickAway, true);
-    if (refocus) anchor.focus();
-  }
-
-  /** A click outside the menu and its button closes the menu. */
-  private readonly clickAway = (event: MouseEvent) => {
-    const target = event.target as Node;
-    if (this.menu.contains(target) || this.menuButton?.contains(target)) return;
-    this.closeMenu(false);
-  };
 
   private newProject(): void {
     if (this.busy) return;
@@ -515,7 +489,7 @@ export class ProjectsScreen {
         { label: "First draft's name", value: FIRST_DRAFT },
       ],
       submit: "Create",
-      run: ([title = "", draft = ""]) => {
+      confirmed: ([title = "", draft = ""]) => {
         const name = title.trim() || NEW_TITLE;
         void this.act(() => this.side.projects.create(name, draft.trim() || FIRST_DRAFT));
       },
@@ -530,9 +504,6 @@ export class ProjectsScreen {
   }
 
   private askImport(source: ScriptImport): void {
-    const form = el("form", "import-dialog");
-    const heading = el("h2", "", "Import a script");
-    heading.id = "dialog-title";
     const file = el("div", "import-file");
     file.innerHTML = icon("file", 18);
     const fileName = el("div", "", source.fileName);
@@ -588,20 +559,17 @@ export class ProjectsScreen {
     note.append(
       "Tir makes its own copy in your library. The file you picked is never changed, moved or deleted.",
     );
-    const cancel = button("btn quiet", "Cancel");
-    cancel.addEventListener("click", () => this.dialog.close());
-    const confirm = button("btn primary", "Import", "submit");
-    const actions = el("div", "actions");
-    actions.append(cancel, confirm);
-    form.append(heading, file, choices, note, actions);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      this.dialog.close();
-      void this.finishImport(source, create.radio.checked ? null : target.value);
+    this.dialog.ask({
+      title: "Import a script",
+      content: [file, choices, note],
+      confirm: "Import",
+      className: "import-dialog",
+      focus: () => create.radio,
+      submitted: () => {
+        this.dialog.close();
+        void this.finishImport(source, create.radio.checked ? null : target.value);
+      },
     });
-    this.dialog.replaceChildren(form);
-    this.dialog.showModal();
-    create.radio.focus();
   }
 
   private async finishImport(source: ScriptImport, folder: string | null): Promise<void> {
@@ -610,14 +578,11 @@ export class ProjectsScreen {
   }
 
   private importReport(source: ScriptImport, { project, file }: Place, newProject: boolean): void {
-    const report = el("div", "import-dialog");
-    const heading = el("h2", "", "Imported");
-    heading.id = "dialog-title";
     const name = project.info.drafts.find((draft) => draft.file === file)?.name ?? file;
     const destination = newProject
       ? `a new project, “${project.info.name}”`
       : `a new draft, “${name}”, in “${project.info.name}”`;
-    report.append(heading, el("p", "", `${source.fileName} is now ${destination}.`));
+    const report: Node[] = [el("p", "", `${source.fileName} is now ${destination}.`)];
 
     const { elements, titlePage } = source.script;
     const pages = paginate(elements);
@@ -656,7 +621,7 @@ export class ProjectsScreen {
           .join(", ") || "None",
       ),
     );
-    report.append(summary);
+    report.push(summary);
 
     if (source.leftOut.length > 0) {
       const pageOf = leftOutPages(pages);
@@ -674,22 +639,21 @@ export class ProjectsScreen {
         el("div", "import-omission-heading", "Left out, because Tir doesn't keep them:"),
         list,
       );
-      report.append(omissions);
-    } else report.append(el("p", "", "Nothing was left out."));
+      report.push(omissions);
+    } else report.push(el("p", "", "Nothing was left out."));
 
-    const done = button("btn quiet", "Done");
-    done.addEventListener("click", () => this.dialog.close());
-    const open = button("btn primary", "Open it");
-    open.addEventListener("click", () => {
-      this.dialog.close();
-      void this.act(() => this.side.projects.open(project, file));
+    this.dialog.ask({
+      title: "Imported",
+      content: report,
+      confirm: "Open it",
+      dismiss: "Done",
+      className: "import-dialog",
+      focus: ({ confirm }) => confirm,
+      submitted: () => {
+        this.dialog.close();
+        void this.act(() => this.side.projects.open(project, file));
+      },
     });
-    const actions = el("div", "actions");
-    actions.append(done, open);
-    report.append(actions);
-    this.dialog.replaceChildren(report);
-    this.dialog.showModal();
-    open.focus();
   }
 
   private renameProject(project: Project): void {
@@ -698,7 +662,7 @@ export class ProjectsScreen {
       text: "This renames the project in your library. Each draft's title page keeps its own title; change that from the title page.",
       fields: [{ label: "Name", value: project.info.name }],
       submit: "Rename",
-      run: ([value = ""]) => {
+      confirmed: ([value = ""]) => {
         const name = value.trim();
         if (!name || name === project.info.name) return;
         void this.act(() => this.side.projects.rename(project, name));
@@ -732,53 +696,42 @@ export class ProjectsScreen {
       title: `Delete “${name}”?`,
       text: `${which}${what} will be deleted from this machine. ${deletionNote(coverage)}`,
       submit: "Delete project",
-      danger: true,
-      run: () => void this.act(() => this.side.projects.remove(row, name)),
+      tone: "danger",
+      confirmed: () => void this.act(() => this.side.projects.remove(row, name)),
     });
   }
 
-  /**
-   * Shows a dialog in the page (prototype piece 6): its fields, Cancel and
-   * the button `submit`. Enter in a field confirms it, Esc cancels. The
-   * first field opens selected; without fields, Cancel has focus.
-   */
-  private ask({ title, text, fields = [], submit, danger = false, run }: DialogSpec): void {
+  private ask({ title, text, fields = [], submit, tone = "primary", confirmed }: Question): void {
     this.confirmation++;
-    const form = el("form");
-    const heading = el("h2", "", title);
-    heading.id = "dialog-title";
-    form.append(heading, el("p", "", text));
-    const inputs = fields.map(({ label, value }, index) => {
-      const field = el("div", "field");
+    const inputs = fields.map(({ value }, index) => {
       const input = el("input");
       input.type = "text";
       input.id = `dialog-field-${index}`;
       input.value = value;
       input.spellcheck = false;
       input.autocomplete = "off";
+      return input;
+    });
+    const labelled = fields.map(({ label }, index) => {
+      const field = el("div", "field");
+      const input = inputs[index] as HTMLInputElement;
       const name = el("label", "", label);
       name.htmlFor = input.id;
       field.append(name, input);
-      form.append(field);
-      return input;
+      return field;
     });
-    const cancel = button("btn quiet", "Cancel");
-    cancel.addEventListener("click", () => this.dialog.close());
-    const confirm = button(`btn ${danger ? "danger" : "primary"}`, submit, "submit");
-    const actions = el("div", "actions");
-    actions.append(cancel, confirm);
-    form.append(actions);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      this.dialog.close();
-      run(inputs.map((input) => input.value));
-    });
-    this.dialog.replaceChildren(form);
-    this.dialog.showModal();
     const first = inputs[0];
-    if (first) {
-      first.focus();
-      first.select();
-    } else cancel.focus();
+    this.dialog.ask({
+      title,
+      content: [el("p", "", text), ...labelled],
+      confirm: submit,
+      tone,
+      focus: ({ dismiss }) => first ?? dismiss,
+      submitted: () => {
+        this.dialog.close();
+        confirmed(inputs.map((input) => input.value));
+      },
+    });
+    first?.select();
   }
 }

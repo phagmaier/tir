@@ -1,25 +1,9 @@
-/**
- * The find bar (brief, "Find and replace"; prototype piece 5), under the
- * top bar's right end. Ctrl+F in the script opens it with its query
- * selected, or with the script's selection as the query when that lies on
- * one line of one element. Typing finds as it goes, from the selection,
- * once the typing pauses; Enter and Shift+Enter in the query go to the
- * next and previous match, Enter in the replacement replaces, and Esc goes
- * back to the script with the current match selected. On the bar's
- * buttons, Ctrl+Z and the redo keys undo and redo the script, so one
- * Ctrl+Z after Replace all reverses it; in its fields they undo the
- * field's typing.
- *
- * The bar is in the top bar, so it shows and hides with it: in focus mode
- * while it holds focus or the pointer reveals the top bar, and not over the
- * Projects screen.
- */
-
 import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { popupOf } from "./autocomplete.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
+import { releaseEscape, takeEscape } from "./escape.ts";
 import {
   findNext,
   findPrevious,
@@ -53,7 +37,8 @@ function field(label: string): HTMLInputElement {
 
 const undoKey = keydownHandler(undoKeys);
 
-/** The count beside the query: the current match's place, or how many there are. */
+const SEARCH_ONCE_TYPING_PAUSES_MS = 150;
+
 function countText(status: { count: number; current: number } | null): string {
   if (!status) return "";
   if (status.current >= 0) return `${status.current + 1} of ${status.count}`;
@@ -61,11 +46,6 @@ function countText(status: { count: number; current: number } | null): string {
   return status.count === 1 ? "1 match" : `${status.count} matches`;
 }
 
-/**
- * Adds the find bar to `parent`, the top bar: the plugin gives it the
- * editor and Ctrl+F, and `open` opens it as Ctrl+F does, for the top bar's
- * Find button. `toast` reports Replace all.
- */
 export function findBar(
   parent: HTMLElement,
   toast: Toast,
@@ -116,13 +96,9 @@ export function findBar(
   parent.append(bar);
 
   let editor: EditorView | undefined;
-  // Where the current match started when last brought into view.
-  let revealed: number | null = null;
+  let revealedMatchStart: number | null = null;
 
   const run = (command: Command) => !!editor && command(editor.state, editor.dispatch, editor);
-  // Typing in the query searches once the typing pauses: a short query's
-  // thousands of highlights take a long script a noticeable time to draw
-  // (findings, "Editor"), which each keystroke would wait for.
   let pending = 0;
   const search = (select = true) => {
     clearTimeout(pending);
@@ -138,27 +114,21 @@ export function findBar(
   };
   const searchSoon = () => {
     clearTimeout(pending);
-    pending = window.setTimeout(search, 150);
+    pending = window.setTimeout(search, SEARCH_ONCE_TYPING_PAUSES_MS);
   };
-  /**
-   * Runs `command` for the query as it stands, finding it first if a search
-   * is waiting, and brings the current match into view after it, even when
-   * it was already current, as the only match is.
-   */
-  const act = (command: Command) => {
+  const actRevealingTheMatch = (command: Command) => {
     if (pending) search();
-    revealed = null;
+    revealedMatchStart = null;
     return run(command);
   };
-  // Replacing, and undoing on the bar's buttons, change the script: never
-  // while it is not editable, as while Tir closes.
-  const change = (command: Command) => !!editor?.editable && act(command);
+  const changeScriptIfEditable = (command: Command) =>
+    !!editor?.editable && actRevealingTheMatch(command);
   const hide = () => {
     bar.hidden = true;
-    revealed = null;
+    revealedMatchStart = null;
     clearTimeout(pending);
     pending = 0;
-    window.removeEventListener("keydown", onEscape, true);
+    releaseEscape(escaped);
   };
   const shut = () => {
     if (bar.hidden) return;
@@ -166,37 +136,26 @@ export function findBar(
     run(setFindQuery(null));
     editor?.focus();
   };
-  // Desk captures keys on the document. Close Find before leaving focus
-  // mode, but let suggestions in the script handle their own Escape first.
-  const onEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
-    if (parent.querySelector('[aria-expanded="true"]')) return;
-    const { target } = event;
-    if (!(target instanceof Node)) return;
-    if (
-      !bar.contains(target) &&
-      (!editor?.dom.contains(target) || popupOf(editor.state) || spellingMenu(editor.state))
-    ) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
+  const inScriptWithoutItsOwnEscape = (target: Node) =>
+    !!editor?.dom.contains(target) && !popupOf(editor.state) && !spellingMenu(editor.state);
+  const escaped = (event: KeyboardEvent) => {
+    const target = event.target as Node;
+    if (!bar.contains(target) && !inScriptWithoutItsOwnEscape(target)) return false;
     shut();
+    return true;
   };
   const open = (view: EditorView) => {
     const selected = selectedText(view.state);
     if (selected !== null) query.value = selected;
     if (bar.hidden) {
       bar.hidden = false;
-      window.addEventListener("keydown", onEscape, true);
+      takeEscape(escaped);
     }
     query.focus();
     query.select();
     search();
   };
-  // Scrolls the current match into view, to the window's middle, when the
-  // bars or the window's edges hide any of it.
-  const reveal = (view: EditorView) => {
+  const centreTheMatchIfHidden = (view: EditorView) => {
     const hit = view.dom.querySelector(".find-current");
     if (!hit) return;
     const { top, bottom, left, right } = hit.getBoundingClientRect();
@@ -214,20 +173,19 @@ export function findBar(
     const text = countText(status);
     if (count.textContent !== text) count.textContent = text;
     const at = status && status.current >= 0 ? view.state.selection.from : null;
-    if (at !== null && at !== revealed && !bar.hidden) reveal(view);
-    revealed = at;
+    if (at !== null && at !== revealedMatchStart && !bar.hidden) centreTheMatchIfHidden(view);
+    revealedMatchStart = at;
   };
 
-  query.addEventListener("input", searchSoon);
-  // A search still waiting runs from the selection before a click in the
-  // script moves it, so the click's caret stays.
-  query.addEventListener("blur", () => {
+  const searchBeforeAClickInTheScriptMovesItsCaret = () => {
     if (pending) search();
-  });
-  previous.addEventListener("click", () => act(findPrevious));
-  next.addEventListener("click", () => act(findNext));
+  };
+  query.addEventListener("input", searchSoon);
+  query.addEventListener("blur", searchBeforeAClickInTheScriptMovesItsCaret);
+  previous.addEventListener("click", () => actRevealingTheMatch(findPrevious));
+  next.addEventListener("click", () => actRevealingTheMatch(findNext));
   close.addEventListener("click", shut);
-  replace.addEventListener("click", () => change(replaceMatch(replacement.value)));
+  replace.addEventListener("click", () => changeScriptIfEditable(replaceMatch(replacement.value)));
   replaceEvery.addEventListener("click", () => {
     if (!editor?.editable) return;
     if (pending) search();
@@ -239,10 +197,10 @@ export function findBar(
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
     if (plain && event.key === "Enter" && event.target === query) {
       event.preventDefault();
-      act(event.shiftKey ? findPrevious : findNext);
+      actRevealingTheMatch(event.shiftKey ? findPrevious : findNext);
     } else if (plain && !event.shiftKey && event.key === "Enter" && event.target === replacement) {
       event.preventDefault();
-      change(replaceMatch(replacement.value));
+      changeScriptIfEditable(replaceMatch(replacement.value));
     } else if (
       event.ctrlKey &&
       !event.shiftKey &&
@@ -271,9 +229,6 @@ export function findBar(
       }),
     },
     view(view) {
-      // ProseMirror makes this view again for each new state, an opened
-      // script, which finds nothing: the bar closes with the script it
-      // searched. The DOM's listeners were added once, above.
       editor = view;
       hide();
       show(view);

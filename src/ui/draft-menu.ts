@@ -1,15 +1,15 @@
-/** The draft picker and its actions (brief, "Projects" and "Terms"). */
 import { type Coverage, deletionNote } from "./backup.ts";
+import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { DraftAction } from "./drafts.ts";
 import type { Library } from "./library.ts";
+import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
 
 interface DraftMenuSide {
   place(): Place | null;
   list(): Promise<Library>;
   run(action: DraftAction): void;
-  /** How much of the draft `file` of the project `folder` GitHub holds. */
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
 
@@ -21,6 +21,8 @@ const OLD_DATE = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   year: "numeric",
 });
+
+const DISCLOSURE_TAKING_TAB_AND_TYPING = "group";
 
 function nameInput(): HTMLInputElement {
   const dom = el("input");
@@ -40,6 +42,12 @@ function submittedName(input: HTMLInputElement): string {
   return name;
 }
 
+function placeUnder(menu: HTMLElement, trigger: HTMLElement): void {
+  const { left, bottom } = trigger.getBoundingClientRect();
+  menu.style.left = `${leftInWindow(menu, left, 8)}px`;
+  menu.style.setProperty("--draft-menu-top", `${bottom + 8}px`);
+}
+
 interface Row {
   readonly file: string;
   readonly button: HTMLButtonElement;
@@ -48,7 +56,12 @@ interface Row {
 
 export class DraftMenu {
   private readonly menu = el("div", "pop draft-menu");
-  private readonly dialog = el("dialog", "dialog draft-dialog");
+  private readonly popover = new Popover(this.menu, {
+    closesOn: ["click", "focusin"],
+    onResize: "place",
+    place: placeUnder,
+  });
+  private readonly dialog = new Dialog("dialog draft-dialog", "draft-dialog-title");
   private readonly label = el("span", "draft-label");
   private readonly trigger: HTMLButtonElement;
   private readonly side: DraftMenuSide;
@@ -63,31 +76,23 @@ export class DraftMenu {
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", "draft-menu");
     trigger.addEventListener("click", () => {
-      if (this.menu.hidden) this.open();
-      else this.dismiss();
+      if (this.popover.isOpen) this.dismiss();
+      else this.open();
     });
 
-    // A disclosure, not an ARIA menu: its inline form takes normal Tab and text input.
     this.menu.id = "draft-menu";
-    this.menu.hidden = true;
-    this.menu.setAttribute("role", "group");
+    this.menu.setAttribute("role", DISCLOSURE_TAKING_TAB_AND_TYPING);
     this.menu.setAttribute("aria-labelledby", "draft-menu-title");
-    this.menu.addEventListener("keydown", this.navigate);
+    this.menu.addEventListener("keydown", (event) => {
+      if (!(event.target instanceof HTMLButtonElement)) return;
+      moveFocusAmong(
+        [...this.menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")],
+        event,
+        UP_AND_DOWN,
+      );
+    });
     trigger.after(this.menu);
-
-    this.dialog.setAttribute("aria-labelledby", "draft-dialog-title");
-    this.dialog.addEventListener("click", (event) => {
-      if (event.target !== this.dialog) return;
-      const { left, right, top, bottom } = this.dialog.getBoundingClientRect();
-      const { clientX: x, clientY: y } = event;
-      if (x < left || x > right || y < top || y > bottom) this.dialog.close();
-    });
-    this.dialog.addEventListener("close", () => {
-      if (this.menu.hidden && !this.dialog.open) {
-        window.removeEventListener("keydown", this.escape, true);
-      }
-    });
-    document.body.append(this.dialog);
+    document.body.append(this.dialog.element);
   }
 
   setPlace(place: Place | null): void {
@@ -101,10 +106,9 @@ export class DraftMenu {
     this.label.textContent = name ?? "";
   }
 
-  /** Closes the popover, returning keyboard focus to its trigger. */
   dismiss(): void {
     this.confirmation++;
-    this.closeMenu(true);
+    this.popover.close(true);
   }
 
   get dialogOpen(): boolean {
@@ -142,7 +146,7 @@ export class DraftMenu {
     fork.append(el("small", "", "copies it as it is now"));
     fork.addEventListener("click", () => this.showFork(fork, active.name));
     const rename = button("draft-action", "Rename…");
-    rename.addEventListener("click", () => this.ask("rename", active.name));
+    rename.addEventListener("click", () => this.askRename(active.name));
     const exportPdf = button("draft-action", "Export PDF…");
     exportPdf.addEventListener("click", () => this.askPdf(active.name));
     const exportFountain = button("draft-action", "Export Fountain…");
@@ -171,67 +175,15 @@ export class DraftMenu {
       exportFdx,
       remove,
     );
-    this.menu.hidden = false;
-    this.trigger.setAttribute("aria-expanded", "true");
-    this.position();
+    this.popover.open(this.trigger);
     this.menu.scrollTop = 0;
     rows.find((row) => row.file === file)?.button.focus();
-    document.addEventListener("click", this.away, true);
-    document.addEventListener("focusin", this.away, true);
-    window.addEventListener("keydown", this.escape, true);
-    window.addEventListener("resize", this.position);
     void this.showTimes(project.folder, heading, rows);
   }
 
-  private closeMenu(refocus: boolean): void {
-    if (this.menu.hidden) return;
-    this.menu.hidden = true;
-    this.trigger.setAttribute("aria-expanded", "false");
-    document.removeEventListener("click", this.away, true);
-    document.removeEventListener("focusin", this.away, true);
-    window.removeEventListener("keydown", this.escape, true);
-    window.removeEventListener("resize", this.position);
-    if (refocus) this.trigger.focus({ preventScroll: true });
-  }
-
-  private readonly away = (event: Event) => {
-    if (!(event.target instanceof Node)) return;
-    if (this.menu.contains(event.target) || this.trigger.contains(event.target)) return;
-    this.closeMenu(false);
-  };
-
-  // Desk listens on the document in capture; Escape belongs to an open popover or dialog first.
-  private readonly escape = (event: KeyboardEvent) => {
-    if (event.isComposing || event.key !== "Escape") return;
-    if (this.menu.hidden && !this.dialog.open) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (this.dialog.open) this.dialog.close();
-    else this.dismiss();
-  };
-
-  private readonly navigate = (event: KeyboardEvent) => {
-    if (event.isComposing || !(event.target instanceof HTMLButtonElement)) return;
-    const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    const buttons = [...this.menu.querySelectorAll<HTMLButtonElement>("button:enabled")];
-    const at = buttons.indexOf(event.target);
-    if (at < 0) return;
-    event.preventDefault();
-    buttons[(at + step + buttons.length) % buttons.length]?.focus();
-  };
-
-  private readonly position = () => {
-    const { left, bottom } = this.trigger.getBoundingClientRect();
-    const rightmost = document.documentElement.clientWidth - this.menu.offsetWidth - 8;
-    this.menu.style.left = `${Math.max(8, Math.min(left, rightmost))}px`;
-    this.menu.style.setProperty("--draft-menu-top", `${bottom + 8}px`);
-  };
-
   private async showTimes(folder: string, heading: Element, rows: readonly Row[]): Promise<void> {
-    // The menu still works without a fresh listing; unknown dates stay blank.
     const library = await this.side.list().catch(() => null);
-    if (this.menu.hidden || this.menu.firstElementChild !== heading) return;
+    if (!this.popover.isOpen || this.menu.firstElementChild !== heading) return;
     const project = library?.projects.find((candidate) => candidate.folder === folder);
     if (!project) return;
     const now = new Date();
@@ -273,110 +225,79 @@ export class DraftMenu {
     fork.remove();
   }
 
-  /** Asks before deleting the draft on screen, saying how much of it GitHub holds. */
   private async askDelete(folder: string, file: string, active: string): Promise<void> {
     this.dismiss();
     const confirmation = this.confirmation;
     const coverage = await this.side.backupOf(folder, file);
-    // Another draft may have taken the screen meanwhile.
-    const place = this.side.place();
-    if (
-      confirmation !== this.confirmation ||
-      this.dialog.open ||
-      place?.project.folder !== folder ||
-      place.file !== file
-    ) {
-      return;
-    }
-    this.ask("delete", active, coverage);
-  }
-
-  private ask(kind: "rename" | "delete", active: string, coverage: Coverage = "none"): void {
-    // The native dialog will return focus to the trigger, not to a hidden menu item.
-    this.dismiss();
-    const deleting = kind === "delete";
-    const form = el("form");
-    const heading = el("h2", "", deleting ? `Delete “${active}”?` : "Rename draft");
-    heading.id = "draft-dialog-title";
-    form.append(heading);
-    let input: HTMLInputElement | null = null;
-    if (deleting) {
-      const warning = el(
-        "p",
-        "",
-        `This draft will be deleted from this machine. ${deletionNote(coverage)}`,
-      );
-      warning.id = "draft-delete-warning";
-      form.append(warning);
-      this.dialog.setAttribute("aria-describedby", warning.id);
-    } else {
-      this.dialog.removeAttribute("aria-describedby");
-      const field = el("div", "field");
-      input = nameInput();
-      input.id = "draft-rename-name";
-      input.value = active;
-      const name = el("label", "", "Name");
-      name.htmlFor = input.id;
-      field.append(name, input);
-      form.append(field);
-    }
-    const cancel = button("btn quiet", "Cancel");
-    cancel.addEventListener("click", () => this.dialog.close());
-    const confirm = deleting
-      ? button("btn danger", "Delete draft", "submit")
-      : button("btn primary", "Rename", "submit");
-    const actions = el("div", "actions");
-    actions.append(cancel, confirm);
-    form.append(actions);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (!this.dialog.open) return;
-      if (input) {
-        const name = submittedName(input);
-        if (!name) return;
-        this.dialog.close();
-        if (name !== active) this.side.run({ kind: "rename", name });
-      } else {
+    if (confirmation !== this.confirmation || !this.stillOnScreen(folder, file)) return;
+    const warning = el(
+      "p",
+      "",
+      `This draft will be deleted from this machine. ${deletionNote(coverage)}`,
+    );
+    warning.id = "draft-delete-warning";
+    this.dialog.ask({
+      title: `Delete “${active}”?`,
+      content: [warning],
+      confirm: "Delete draft",
+      tone: "danger",
+      describedBy: warning.id,
+      focus: ({ dismiss }) => dismiss,
+      submitted: () => {
         this.dialog.close();
         this.side.run({ kind: "delete" });
-      }
+      },
     });
-    (input ?? cancel).autofocus = true;
-    this.dialog.replaceChildren(form);
-    this.dialog.showModal();
-    input?.select();
-    window.addEventListener("keydown", this.escape, true);
   }
 
-  /** Whether the PDF has the title page (brief, "PDF export"): ticked each time. */
+  private stillOnScreen(folder: string, file: string): boolean {
+    const place = this.side.place();
+    return place?.project.folder === folder && place.file === file;
+  }
+
+  private askRename(active: string): void {
+    this.dismiss();
+    const field = el("div", "field");
+    const input = nameInput();
+    input.id = "draft-rename-name";
+    input.value = active;
+    const name = el("label", "", "Name");
+    name.htmlFor = input.id;
+    field.append(name, input);
+    this.dialog.ask({
+      title: "Rename draft",
+      content: [field],
+      confirm: "Rename",
+      focus: () => input,
+      submitted: () => {
+        const renamed = submittedName(input);
+        if (!renamed) return;
+        this.dialog.close();
+        if (renamed !== active) this.side.run({ kind: "rename", name: renamed });
+      },
+    });
+    input.select();
+  }
+
   private askPdf(active: string): void {
     this.dismiss();
-    const form = el("form");
-    const heading = el("h2", "", "Export PDF");
-    heading.id = "draft-dialog-title";
     const note = el("p", "", `“${active}”, page for page as Tir shows it, on white paper.`);
     note.id = "draft-pdf-note";
-    this.dialog.setAttribute("aria-describedby", note.id);
     const titlePage = el("input");
     titlePage.type = "checkbox";
     titlePage.checked = true;
     const toggle = el("label", "draft-toggle");
     toggle.append(titlePage, "Include the title page");
-    const cancel = button("btn quiet", "Cancel");
-    cancel.addEventListener("click", () => this.dialog.close());
-    const confirm = button("btn primary", "Export…", "submit");
-    const actions = el("div", "actions");
-    actions.append(cancel, confirm);
-    form.append(heading, note, toggle, actions);
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (!this.dialog.open) return;
-      this.dialog.close();
-      this.side.run({ kind: "exportPdf", titlePage: titlePage.checked });
+    this.dialog.ask({
+      title: "Export PDF",
+      content: [note, toggle],
+      confirm: "Export…",
+      describedBy: note.id,
+      focus: ({ confirm }) => confirm,
+      submitted: () => {
+        this.dialog.close();
+        this.side.run({ kind: "exportPdf", titlePage: titlePage.checked });
+      },
     });
-    confirm.autofocus = true;
-    this.dialog.replaceChildren(form);
-    this.dialog.showModal();
-    window.addEventListener("keydown", this.escape, true);
   }
 }
