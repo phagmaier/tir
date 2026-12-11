@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T111
-- Last done: T112 (`7f212e3`)
+- Next: T113
+- Last done: T111 (`2bb1aa3`)
 - Last review: `0c6d6205e0`
-- Notes for the next session: none beyond the task entries.
+- Notes for the next session: T113 is a suspected bug found by the new kept `sidebar` flow, so it comes before T058. Its fix changes behaviour, which the refactoring rules keep out of refactor commits.
 
 ## Checked, don't redo
 
@@ -48,12 +48,12 @@ Each entry is intended behaviour or a verified non-bug.
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-## M9 — UI shell and persistence
+- [ ] T113 — A click on a scene outside a focused scene takes focus from the script
+  - Files: `src/ui/sidebar.ts`; `tools/trial/flows/sidebar.ts`
+  - Seeded (T111): in the kept `sidebar` flow, with a scene focused and focus in the script, a pointer click on another scene's row, which is disabled, leaves focus on `body` (step "clicked a scene outside the focus", in every run before and after T111). The sidebar otherwise keeps focus in the script when a scene is pressed (`SceneList`'s `mousedown` handler). Likely cause, unconfirmed: WebKitGTK delivers no `mousedown` to a disabled button, so nothing prevents the default focus move. Happy DOM dispatches to disabled buttons, so a unit test cannot show it: the flow is the reproduction.
+  - Done when: the flow's step shows focus still in the script; any unit test added fails on the old code; the T111 sidebar tests still pass. Ask the user first if the fix changes how a disabled row looks or reads.
 
-- [ ] T111 — Scene sidebar
-  - Files: `src/ui/sidebar.ts`
-  - Seeded: `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`; its comments include a measured typing cost (findings, "Editor").
-  - Done when: `tsc`, `biome src/ui`; paired [typing probes](development.md#measuring-the-editor) before and after on `spike`; a WebKitGTK trial covers clicking a scene, the current scene, a focused scene and a collapsed sidebar.
+## M9 — UI shell and persistence
 
 - [ ] T058 — Stylesheet
   - Files: `src/ui/app.css`, `theme.css`
