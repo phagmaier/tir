@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T055
-- Last done: T054 (`9f75037`)
+- Next: T056
+- Last done: T055 (`55e7f4e`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,35 +49,21 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T055 — The composition root
-  - Files: `src/ui/main.ts`, new launch, backup-wiring and sync-wiring modules; `desk.ts`, `sync-banner.ts`, `scene-focus.ts`, `opening.ts`, `settings-file.ts`, `dev-fixtures.ts`
-  - Seeded:
-    - `main.ts` mixes launch, development hooks, saver, sync and backup wiring, opening, focus and closing;
-    - `?.` guards exist only because objects are built after the wiring that uses them;
-    - the development globals `tirView`, `tirDesk`, `tirSaver` and `tirScreen` should live in one development-only module;
-    - `SyncBanner.onHidden` is assigned after construction;
-    - `sceneFocusControl` sits in `desk.ts`;
-    - the toast is re-declared in several sides;
-    - `sync-banner.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`;
-    - T034 left the comments in `opening.ts`, which holds `openAtLaunch`, and T035 those in `settings-file.ts`, which loads the settings at launch and saves them;
-    - (T041) `resume_backup` and `back_up_now` both run `Backup::now`: make the page's resume call `back_up_now`, drop `resume_backup` from `lib.rs` and `ipc.ts`, and include the backup panel's Resume in the trial;
-    - (T054) `heardSaved` reaches the indicator and backup panel through `showSaved` and `showSavedAtOnce`, assigned once both exist; `backupOf` compares `lastSaved` by identity to tell whether a save state came while Git looked, which holds only because each `Saver` notification is a new object: say so explicitly, such as with a counter.
-  - Done when: `main.ts` only composes, and callbacks fire in the same order. `vitest src/ui`, `tsc`, `biome src/ui`. A WebKitGTK trial covers launch, opening the last draft, save, close with unsaved work, and an incoming sync.
-
 - [ ] T056 — Popovers, dialogs and Escape
   - Files: new popover/dialog helper; `projects-screen.ts`, `draft-menu.ts`, `backup-panel.ts`, `title-page.ts`, `desk.ts`, `shortcuts.ts`, `toolbar.ts`, `find-bar.ts`
   - Seeded: outside-click close, Escape and positioning are rewritten in four or more components. There are five or more form-dialog builders. Escape listeners attach to `window`, `document` or the element, in capture or bubble phase, inconsistently. Up/Down menu navigation is written three times (`toolbar.ts` `FoldMenu`, `draft-menu.ts`, `projects-screen.ts`). Only the Projects row menu moves focus in when no item has it (after a click in its padding, or `screen.focus()`). It also closes on Tab and Shift+Tab itself, with focus going on from its More button, because it sits at the end of the screen rather than after its button (T070). Keep those `projects-screen.test.ts` cases passing.
-  - First add behaviour tests for the `draft-menu` and `title-page` Escape and focus return, which have none.
+  - First add behaviour tests for the `draft-menu` and `title-page` Escape and focus return, which have none, and for `desk.ts` `Desk`'s Esc to the script and its one-time toast on first reaching a bar (T055). happy-dom has no layout, so F6's reachability needs the WebKitGTK trial.
   - Done when: one popover helper and one form-dialog builder. Escape order and focus return are identical in WebKitGTK on every affected panel, along with F6 cycling. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T057 — Projects screen and draft actions
-  - Files: `src/ui/projects-screen.ts`, `projects.ts`, `drafts.ts`, `library.ts`, `sidebar.ts`, `src/core/import-report.ts`, `src/core/file-names.ts`
+  - Files: `src/ui/projects-screen.ts`, `projects.ts`, `drafts.ts`, `writing-window.ts`, `library.ts`, `sidebar.ts`, `src/core/import-report.ts`, `src/core/file-names.ts`
   - Seeded:
     - `projects-screen.ts` (814 lines) holds the list, dialogs, the import report and an embedded backup panel;
     - `importReport` computes scenes, characters and pages in view code, and that computation belongs in core;
     - `exclusive` and `queue` in `projects.ts` duplicate sequencing with different error policies;
-    - `changeDraft` mixes state changes with exports and discriminates on `"opening" in result`;
+    - `changeDraft` mixes state changes with exports, and `writing-window.ts` `runDraftAction` discriminates its result on `"opening" in result`;
     - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
+    - (T055) `library.ts` now holds the saver's side, `librarySaves`, and `createProjectTellingWarning`, and imports `FIRST_DRAFT`, `projectName` and `UNTITLED` from `opening.ts`, which imports its types: give the saver's side a home of its own if that reads better;
     - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`;
     - (T079) `tools/trial/commands.ts` rebuilds `library.ts` `renameDraft`'s checkpoint: change both together. The pristine trial holds nothing to import, so the import trial needs a Fountain or Final Draft file, which `tools/trial/trial.ts` `prepare` could write.
   - Done when: the view renders only. There is one queue with an explicit error policy. `vitest src/ui/projects.test.ts src/ui/drafts.test.ts src/core/import-report.test.ts`, `tsc`, `biome src/ui src/core`. A WebKitGTK trial covers Projects, import with a report, rename and delete.
@@ -93,7 +79,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Done when: one `test_support` builder makes a library repository with no commit, `recorded_in` builds on it, and development.md lists it; a `cargo test -- --list` diff shows no test lost. `cargo-test git:: backup::`, `clippy`.
 
 - [ ] T107 — `bring_in` takes what to keep as one value
-  - Files: `src-tauri/src/lib.rs`, `sync/forward.rs`; `src/ui/ipc.ts`, `sync.ts`, `main.ts`; `tools/trial/commands.ts`
+  - Files: `src-tauri/src/lib.rs`, `sync/forward.rs`; `src/ui/ipc.ts`, `sync.ts`, `sync-wiring.ts`, `launch.ts`; `tools/trial/commands.ts`
   - Seeded (T053): `bring_in(keep: Option<String>, may_delete: bool)` takes a flag that matters only with a draft to keep, which `lib.rs` maps onto `sync::forward::Keep`; `sync.ts` `Keeping` mirrors the pair, and its `mayDelete` also says whether the editor holds. (T079) The trial kit's `commands` probes library commands only: first add `bring_in`, `describe_divergence` and `combine` to `tools/trial/commands.ts`, or drive them from a page that `other` has put behind.
   - Done when: one tagged value says what to keep on both sides, and a WebKitGTK trial shows the same incoming change, Load and remote deletion before and after. `vitest src/ui/sync.test.ts`, `tsc`, `biome src/ui tools`, `cargo-test sync:: backup::`, `clippy`.
 
