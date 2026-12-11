@@ -124,8 +124,7 @@ describe("launching", () => {
     const launched = await launch();
     expect(launched.brought).toEqual({ changes, moves: [], notes: null });
     expect(args.find(([command]) => command === "bring_in")?.[1]).toEqual({
-      keep: null,
-      mayDelete: true,
+      keep: { kind: "nothing" },
     });
   });
 

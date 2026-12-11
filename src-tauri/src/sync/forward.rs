@@ -46,36 +46,37 @@ impl From<Halt> for BroughtIn {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Keep<'a> {
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum Keep {
     Nothing,
-    Draft(&'a str),
-    DraftUnlessDeleted(&'a str),
+    Draft { path: String },
+    DraftUnlessDeleted { path: String },
 }
 
-impl Keep<'_> {
-    fn holds_back(self, incoming: &Incoming) -> bool {
+impl Keep {
+    fn holds_back(&self, incoming: &Incoming) -> bool {
         let (draft, may_go) = match self {
             Keep::Nothing => return false,
-            Keep::Draft(draft) => (draft, false),
-            Keep::DraftUnlessDeleted(draft) => (draft, true),
+            Keep::Draft { path } => (path, false),
+            Keep::DraftUnlessDeleted { path } => (path, true),
         };
         incoming
             .changes
             .iter()
-            .any(|change| change.path == draft && !(may_go && change.after.is_none()))
+            .any(|change| change.path == *draft && !(may_go && change.after.is_none()))
             || incoming
                 .moves
                 .iter()
-                .any(|moved| moved.from == draft && moved.changed)
+                .any(|moved| moved.from == *draft && moved.changed)
     }
 }
 
-pub(crate) fn fast_forward(git: &Git, root: &Path, branch: &str, keep: Keep<'_>) -> BroughtIn {
+pub(crate) fn fast_forward(git: &Git, root: &Path, branch: &str, keep: &Keep) -> BroughtIn {
     forward(git, root, branch, keep).unwrap_or_else(BroughtIn::from)
 }
 
-fn forward(git: &Git, root: &Path, branch: &str, keep: Keep<'_>) -> Result<BroughtIn, Halt> {
+fn forward(git: &Git, root: &Path, branch: &str, keep: &Keep) -> Result<BroughtIn, Halt> {
     let Some(theirs) = git.heard(root, branch)? else {
         return Ok(BroughtIn::UpToDate);
     };
@@ -223,4 +224,28 @@ fn recover_forward_here(git: &Git, root: &Path) -> Result<Option<BroughtIn>, Err
         Incoming::read(git, root, plan.from.as_deref(), &plan.to).map_err(Halt::failure)?;
     let writes = incoming.writes(git, root)?;
     plan.apply(git, root, incoming, &writes).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Keep;
+
+    const ON_SCREEN: &str = "Salt Line/drafts/First Draft.tir";
+
+    fn read(json: &str) -> Keep {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn reads_what_to_keep_as_the_page_names_it() {
+        assert!(matches!(read(r#"{"kind":"nothing"}"#), Keep::Nothing));
+        assert!(matches!(
+            read(r#"{"kind":"draft","path":"Salt Line/drafts/First Draft.tir"}"#),
+            Keep::Draft { path } if path == ON_SCREEN
+        ));
+        assert!(matches!(
+            read(r#"{"kind":"draftUnlessDeleted","path":"Salt Line/drafts/First Draft.tir"}"#),
+            Keep::DraftUnlessDeleted { path } if path == ON_SCREEN
+        ));
+    }
 }

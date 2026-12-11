@@ -9,6 +9,7 @@ import { type Flow, runFlow } from "./flows/flow.ts";
 import { projects } from "./flows/projects.ts";
 import { sidebar } from "./flows/sidebar.ts";
 import { surfaces } from "./flows/surfaces.ts";
+import { sync } from "./flows/sync.ts";
 import { close, launch } from "./launch.ts";
 import { prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
 
@@ -17,6 +18,7 @@ const FLOWS: ReadonlyMap<string, Flow> = new Map([
   ["projects", projects],
   ["sidebar", sidebar],
   ["surfaces", surfaces],
+  ["sync", sync],
 ]);
 
 const USAGE = `Usage: mise run trial <command>

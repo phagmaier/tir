@@ -164,7 +164,7 @@ impl Backup {
         self.status()
     }
 
-    pub(crate) fn bring_in(&self, keep: Keep<'_>) -> BroughtIn {
+    pub(crate) fn bring_in(&self, keep: &Keep) -> BroughtIn {
         self.with_library(|root| {
             let brought = self.bring_in_here(root, keep);
             self.report_brought_in(root, &brought);
@@ -236,7 +236,7 @@ impl Backup {
         }
     }
 
-    fn bring_in_here(&self, root: &Path, keep: Keep<'_>) -> BroughtIn {
+    fn bring_in_here(&self, root: &Path, keep: &Keep) -> BroughtIn {
         if let Some(brought) = sync::forward::recover_forward(&self.git, root) {
             return brought;
         }

@@ -25,7 +25,7 @@ async function bringInAtLaunch(): Promise<Arrival | null> {
     return await atLaunch(
       {
         describe: () => call("describe_divergence"),
-        bringIn: () => call("bring_in", { keep: null, mayDelete: true }),
+        bringIn: () => call("bring_in", { keep: { kind: "nothing" } }),
         combine: (plan) => call("combine", { plan }),
       },
       new Date(),

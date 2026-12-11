@@ -210,9 +210,9 @@ const behind = (version: number) => ({
   version,
 });
 
-function syncing() {
+function syncing(incoming = [draftPath("Salt Line", FIRST)]) {
   const heard: string[] = [];
-  let status: BackupStatus = behind(1);
+  let status: BackupStatus = { ...behind(1), incoming };
   const state = { dialogOpen: false, inView: true };
   const arrival = arriving();
   const backup = {
@@ -277,7 +277,7 @@ describe("sync in the window", () => {
       "window syncing true",
       "indicator updating true, Load waits",
       "hold true",
-      'rust: bring_in {"keep":null,"mayDelete":true}',
+      'rust: bring_in {"keep":{"kind":"nothing"}}',
       "asked again",
       "toast: Updated with changes from your other computer.",
       "hold false",
@@ -287,6 +287,15 @@ describe("sync in the window", () => {
     ]);
     expect(arrival.heard).toEqual(["open Salt Line/First Draft.tir", "replace", "relist"]);
     expect(load.disabled).toBe(false);
+  });
+
+  it("asks Rust to keep the draft in view when the other computer's changes spare it", async () => {
+    const { wiring, heard } = syncing([draftPath("Tide Line", FIRST)]);
+    wiring.heard(behind(1));
+    await settled();
+    expect(heard).toContain(
+      'rust: bring_in {"keep":{"kind":"draft","path":"Salt Line/drafts/First Draft.tir"}}',
+    );
   });
 
   it("offers the other computer's version of the draft in view by its name", async () => {

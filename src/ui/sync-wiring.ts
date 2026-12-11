@@ -153,8 +153,8 @@ export class SyncWiring {
       focused: () => document.hasFocus(),
       now: () => performance.now(),
       settle: () => saver.settleReportingFailure(),
-      bringIn: async (keeping) => {
-        const brought = await call("bring_in", keeping);
+      bringIn: async (keep) => {
+        const brought = await call("bring_in", { keep });
         await backup.askAgain();
         return brought;
       },

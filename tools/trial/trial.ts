@@ -94,15 +94,29 @@ export function reset(): string {
   return TRIAL;
 }
 
-export function pushFromOtherMachine(path: string, text: string): void {
+function catchUpOtherMachine(): void {
   if (existsSync(OTHER_MACHINE)) git(["-C", OTHER_MACHINE, "pull", "--quiet", "--ff-only"]);
   else git(["clone", "--quiet", REMOTE, OTHER_MACHINE]);
+}
+
+function pushOtherMachine(message: string): void {
+  git(["-C", OTHER_MACHINE, "commit", "--quiet", "--message", message]);
+  git(["-C", OTHER_MACHINE, "push", "--quiet", "origin", "HEAD"]);
+}
+
+export function pushFromOtherMachine(path: string, text: string): void {
+  catchUpOtherMachine();
   const file = join(OTHER_MACHINE, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   git(["-C", OTHER_MACHINE, "add", "--force", "--", path]);
-  git(["-C", OTHER_MACHINE, "commit", "--quiet", "--message", `Change ${path} elsewhere`]);
-  git(["-C", OTHER_MACHINE, "push", "--quiet", "origin", "HEAD"]);
+  pushOtherMachine(`Change ${path} elsewhere`);
+}
+
+export function deleteFromOtherMachine(path: string): void {
+  catchUpOtherMachine();
+  git(["-C", OTHER_MACHINE, "rm", "-r", "--quiet", "--", path]);
+  pushOtherMachine(`Delete ${path} elsewhere`);
 }
 
 export async function glanceUntil(

@@ -11,9 +11,12 @@ import {
 } from "./backup.ts";
 import type { Combined, Described, Plan } from "./combining.ts";
 import { type Fate, fateOf } from "./fate.ts";
-import { FRESH_MS, type OnScreen, Sync } from "./sync.ts";
+import { FRESH_MS, type Keep, type OnScreen, Sync } from "./sync.ts";
 
 const FIRST = "Salt Line/drafts/First Draft.tir";
+const KEEP_NOTHING: Keep = { kind: "nothing" };
+const KEEP_FIRST: Keep = { kind: "draft", path: FIRST };
+const KEEP_FIRST_UNLESS_DELETED: Keep = { kind: "draftUnlessDeleted", path: FIRST };
 const change = (path: string, before: string | null, after: string | null): Change => ({
   path,
   before,
@@ -103,7 +106,7 @@ class Window {
   saves = true;
   brought: BroughtIn = { result: "updated", changes: [change(FIRST, "a", "b")], moves: [] };
   time = 0;
-  readonly kept: [string | null, boolean][] = [];
+  readonly kept: Keep[] = [];
   readonly log: string[] = [];
   readonly arrived: (Fate | null)[] = [];
   described: Described[] = [{ result: "upToDate" }];
@@ -135,8 +138,8 @@ class Window {
       await this.saving();
       return this.saves;
     },
-    bringIn: async ({ keep, mayDelete }) => {
-      this.kept.push([keep, mayDelete]);
+    bringIn: async (keep) => {
+      this.kept.push(keep);
       this.log.push("bring in");
       await this.bringing();
       if (this.brought.result === "updated") {
@@ -220,7 +223,7 @@ describe("bringing in the other computer's changes", () => {
     };
     await window.publish(behind(["Tide Line/drafts/First Draft.tir"]));
     expect(window.settled).toBe(1);
-    expect(window.kept).toEqual([[FIRST, false]]);
+    expect(window.kept).toEqual([KEEP_FIRST]);
     expect(window.log).toEqual([
       "syncing",
       "saves held",
@@ -253,7 +256,7 @@ describe("bringing in the other computer's changes", () => {
     window.focused = true;
     window.sync.focused();
     await window.sync.changed();
-    expect(window.kept).toEqual([[null, true]]);
+    expect(window.kept).toEqual([KEEP_NOTHING]);
     expect(window.log).toEqual([
       "syncing",
       "saves held",
@@ -285,7 +288,7 @@ describe("bringing in the other computer's changes", () => {
       else window.sync.focused();
       window.time = FRESH_MS - 1;
       await window.publish(behind());
-      expect(window.kept).toEqual([[null, true]]);
+      expect(window.kept).toEqual([KEEP_NOTHING]);
     }
     const typed = new Window();
     typed.status = NOT_CONNECTED;
@@ -309,7 +312,7 @@ describe("bringing in the other computer's changes", () => {
     expect(window.kept).toEqual([]);
     await window.sync.load();
     expect(window.settled).toBe(1);
-    expect(window.kept).toEqual([[null, true]]);
+    expect(window.kept).toEqual([KEEP_NOTHING]);
     expect(window.banner).toBeNull();
   });
 
@@ -317,7 +320,7 @@ describe("bringing in the other computer's changes", () => {
     const window = new Window();
     window.screen = { ...(window.screen as OnScreen), inView: false };
     await window.publish(behind());
-    expect(window.kept).toEqual([[null, true]]);
+    expect(window.kept).toEqual([KEEP_NOTHING]);
     expect(window.log).toContain("hold");
   });
 
@@ -332,7 +335,7 @@ describe("bringing in the other computer's changes", () => {
 
     window.busy = false;
     await window.sync.changed();
-    expect(window.kept).toEqual([[null, true]]);
+    expect(window.kept).toEqual([KEEP_NOTHING]);
     expect(window.arrived).toEqual([{ kind: "changed" }]);
     expect(window.banner).toBeNull();
   });
@@ -389,7 +392,7 @@ describe("bringing in the other computer's changes", () => {
     const window = new Window();
     window.brought = { result: "updated", changes: [change(FIRST, "a", null)], moves: [] };
     await window.publish({ ...behind(), deleted: [FIRST] });
-    expect(window.kept).toEqual([[FIRST, true]]);
+    expect(window.kept).toEqual([KEEP_FIRST_UNLESS_DELETED]);
     expect(window.toasts).toEqual(["“First Draft” was deleted on your other computer."]);
     const project = new Window();
     project.brought = {
@@ -424,15 +427,12 @@ describe("bringing in the other computer's changes", () => {
     const window = new Window();
     window.brought = { result: "held" };
     await window.publish(behind([]));
-    expect(window.kept).toEqual([[FIRST, false]]);
+    expect(window.kept).toEqual([KEEP_FIRST]);
     expect(window.banner).not.toBeNull();
 
     window.brought = { result: "updated", changes: [change(FIRST, "a", "b")], moves: [] };
     await window.sync.load();
-    expect(window.kept).toEqual([
-      [FIRST, false],
-      [null, true],
-    ]);
+    expect(window.kept).toEqual([KEEP_FIRST, KEEP_NOTHING]);
     expect(window.arrived).toEqual([{ kind: "changed" }]);
     expect(window.banner).toBeNull();
   });
@@ -455,7 +455,7 @@ describe("bringing in the other computer's changes", () => {
     const window = new Window();
     window.screen = null;
     await window.publish(behind());
-    expect(window.kept).toEqual([[null, false]]);
+    expect(window.kept).toEqual([KEEP_NOTHING]);
     expect(window.log).not.toContain("hold");
   });
 
@@ -470,10 +470,7 @@ describe("bringing in the other computer's changes", () => {
       void window.sync.load();
     };
     await window.publish(behind([]));
-    expect(window.kept).toEqual([
-      [FIRST, false],
-      [null, true],
-    ]);
+    expect(window.kept).toEqual([KEEP_FIRST, KEEP_NOTHING]);
   });
 
   it("no longer counts the window's return once it has lost focus, even with focus back", async () => {
@@ -493,7 +490,7 @@ describe("bringing in the other computer's changes", () => {
       else window.sync.focused();
       window.focused = false;
       await window.publish(behind());
-      expect(window.kept).toEqual(moment === "launch" ? [[null, true]] : []);
+      expect(window.kept).toEqual(moment === "launch" ? [KEEP_NOTHING] : []);
     }
   });
 
@@ -518,7 +515,7 @@ describe("bringing in the other computer's changes", () => {
     window.sync.focused();
     window.time = FRESH_MS;
     await window.publish(behind());
-    expect(window.kept).toEqual([[null, true]]);
+    expect(window.kept).toEqual([KEEP_NOTHING]);
   });
 
   it("brings in a covered draft the writer typed in while Tir saved it only when GitHub left it alone", async () => {
@@ -529,7 +526,7 @@ describe("bringing in the other computer's changes", () => {
         window.edits++;
       };
       await window.publish(behind(incoming));
-      expect(window.kept).toEqual(incoming.length ? [] : [[FIRST, false]]);
+      expect(window.kept).toEqual(incoming.length ? [] : [KEEP_FIRST]);
     }
   });
 
@@ -600,7 +597,9 @@ describe("bringing in the other computer's changes", () => {
       };
       await window.publish(behind([]));
       expect(window.settled).toBe(2);
-      expect(window.kept).toEqual([[`${other.folder}/drafts/${other.file}`, false]]);
+      expect(window.kept).toEqual([
+        { kind: "draft", path: `${other.folder}/drafts/${other.file}` },
+      ]);
     }
   });
 

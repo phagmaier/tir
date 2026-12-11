@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { BackupStatus, BroughtIn, Checked, Coverage } from "./backup.ts";
 import type { Combined, Described, Plan } from "./combining.ts";
 import type { Opened } from "./projects.ts";
+import type { Keep } from "./sync.ts";
 
 interface Listed {
   readonly folder: string;
@@ -68,7 +69,7 @@ interface Commands {
   backup_of: Signature<{ folder: string; draft: string | null }, Coverage>;
   backup_at_launch: Signature<{ within: number }, BackupStatus>;
   glance_at_github: Signature<NoArgs, void>;
-  bring_in: Signature<{ keep: string | null; mayDelete: boolean }, BroughtIn>;
+  bring_in: Signature<{ keep: Keep }, BroughtIn>;
   recover_inbound: Signature<NoArgs, BroughtIn | null>;
   describe_divergence: Signature<NoArgs, Described>;
   combine: Signature<{ plan: Plan }, Combined>;

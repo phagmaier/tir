@@ -81,18 +81,9 @@ fn glance_at_github(backup: State<'_, Backup>) {
 #[tauri::command]
 async fn bring_in(
     app: AppHandle,
-    keep: Option<String>,
-    may_delete: bool,
+    keep: sync::forward::Keep,
 ) -> Result<sync::forward::BroughtIn, Error> {
-    on_backup_thread(app, move |backup| {
-        let keep = match keep.as_deref() {
-            None => sync::forward::Keep::Nothing,
-            Some(draft) if may_delete => sync::forward::Keep::DraftUnlessDeleted(draft),
-            Some(draft) => sync::forward::Keep::Draft(draft),
-        };
-        backup.bring_in(keep)
-    })
-    .await
+    on_backup_thread(app, move |backup| backup.bring_in(&keep)).await
 }
 
 #[tauri::command]

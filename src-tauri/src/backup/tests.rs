@@ -1605,7 +1605,7 @@ fn brings_in_what_github_has_when_it_is_simply_ahead() {
     assert_eq!(status.state, State::Behind, "{status:?}");
     assert_eq!(status.incoming, [FIRST, "Tide Line/drafts/First Draft.tir"]);
     assert_eq!(status.refused, None);
-    let BroughtIn::Updated { changes, .. } = backup.bring_in(Keep::Nothing) else {
+    let BroughtIn::Updated { changes, .. } = backup.bring_in(&Keep::Nothing) else {
         panic!("nothing brought in");
     };
     let paths: Vec<_> = changes.iter().map(|change| change.path.as_str()).collect();
@@ -1640,7 +1640,7 @@ fn brings_in_what_github_has_when_it_is_simply_ahead() {
         let status = backup.status();
         status.state == State::BackedUp && status.waiting == 0 && status.incoming.is_empty()
     });
-    assert_eq!(backup.bring_in(Keep::Nothing), BroughtIn::UpToDate);
+    assert_eq!(backup.bring_in(&Keep::Nothing), BroughtIn::UpToDate);
     backup.finish(|| {});
 }
 
@@ -1666,7 +1666,7 @@ fn deletes_what_github_deleted_with_the_folders_it_leaves_empty() {
     );
     backup.now();
     assert!(matches!(
-        backup.bring_in(Keep::Nothing),
+        backup.bring_in(&Keep::Nothing),
         BroughtIn::Updated { .. }
     ));
     assert!(!root.join("Salt Line").exists());
@@ -1689,7 +1689,10 @@ fn holds_everything_back_when_github_changed_the_draft_kept_on_screen() {
         ],
     );
     backup.now();
-    assert_eq!(backup.bring_in(Keep::Draft(FIRST)), BroughtIn::Held);
+    assert_eq!(
+        backup.bring_in(&Keep::Draft { path: FIRST.into() }),
+        BroughtIn::Held
+    );
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
         draft_fixture("INT.", 1)
@@ -1698,7 +1701,9 @@ fn holds_everything_back_when_github_changed_the_draft_kept_on_screen() {
     assert_eq!(git.head_id(&root), was);
     assert_eq!(backup.status().state, State::Behind);
     assert!(matches!(
-        backup.bring_in(Keep::Draft("Salt Line/drafts/Rewrite.tir")),
+        backup.bring_in(&Keep::Draft {
+            path: "Salt Line/drafts/Rewrite.tir".into()
+        }),
         BroughtIn::Updated { .. }
     ));
     backup.finish(|| {});
@@ -1721,10 +1726,13 @@ fn lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_all
     let status = backup.now().unwrap();
     assert_eq!(status.incoming, [FIRST]);
     assert_eq!(status.deleted, [FIRST]);
-    assert_eq!(backup.bring_in(Keep::Draft(FIRST)), BroughtIn::Held);
+    assert_eq!(
+        backup.bring_in(&Keep::Draft { path: FIRST.into() }),
+        BroughtIn::Held
+    );
     assert!(root.join(FIRST).exists());
     assert!(matches!(
-        backup.bring_in(Keep::DraftUnlessDeleted(FIRST)),
+        backup.bring_in(&Keep::DraftUnlessDeleted { path: FIRST.into() }),
         BroughtIn::Updated { .. }
     ));
     assert!(!root.join(FIRST).exists());
@@ -1737,7 +1745,7 @@ fn lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_all
     let status = backup.now().unwrap();
     assert_eq!(status.deleted, Vec::<String>::new());
     assert_eq!(
-        backup.bring_in(Keep::DraftUnlessDeleted(FIRST)),
+        backup.bring_in(&Keep::DraftUnlessDeleted { path: FIRST.into() }),
         BroughtIn::Held
     );
     assert_eq!(
@@ -1779,7 +1787,7 @@ fn follows_a_draft_github_renamed_while_it_is_kept_on_screen() {
     let (_, root, bare, backup) = backed_up(&dir);
     rename_first_on_the_laptop(&dir, &bare, &draft_fixture("INT.", 1));
     backup.now();
-    let brought = backup.bring_in(Keep::DraftUnlessDeleted(FIRST));
+    let brought = backup.bring_in(&Keep::DraftUnlessDeleted { path: FIRST.into() });
     let BroughtIn::Updated { moves, .. } = brought else {
         panic!("the renamed draft was held back: {brought:?}");
     };
@@ -1796,11 +1804,11 @@ fn holds_back_a_draft_github_renamed_and_changed_while_it_is_kept_on_screen() {
     rename_first_on_the_laptop(&dir, &bare, &draft_fixture("laptop", 1));
     backup.now();
     assert_eq!(
-        backup.bring_in(Keep::DraftUnlessDeleted(FIRST)),
+        backup.bring_in(&Keep::DraftUnlessDeleted { path: FIRST.into() }),
         BroughtIn::Held
     );
     assert!(root.join(FIRST).exists());
-    let BroughtIn::Updated { moves, .. } = backup.bring_in(Keep::Nothing) else {
+    let BroughtIn::Updated { moves, .. } = backup.bring_in(&Keep::Nothing) else {
         panic!("nothing brought in");
     };
     assert_eq!(moves, first_renamed(true));
@@ -1815,7 +1823,7 @@ fn records_first_and_brings_nothing_in_over_this_machines_own_changes() {
     backup.now();
     assert_eq!(backup.status().state, State::Behind);
     edit(&root, &draft_fixture("desktop", 1));
-    assert_eq!(backup.bring_in(Keep::Nothing), BroughtIn::Diverged);
+    assert_eq!(backup.bring_in(&Keep::Nothing), BroughtIn::Diverged);
     assert_eq!(backup.status().state, State::Diverged);
     assert_eq!(
         fs::read_to_string(root.join(FIRST)).unwrap(),
@@ -1844,7 +1852,7 @@ fn refuses_files_that_are_not_tirs() {
         "{refused}"
     );
     assert!(
-        matches!(backup.bring_in(Keep::Nothing), BroughtIn::Refused { reason } if reason == refused)
+        matches!(backup.bring_in(&Keep::Nothing), BroughtIn::Refused { reason } if reason == refused)
     );
     assert!(!root.join("Salt Line/research.pdf").exists());
     assert_eq!(git.head_id(&root), was);
@@ -1893,7 +1901,7 @@ fn refuses_a_link_or_an_executable_where_github_should_have_a_file() {
         assert_eq!(status.state, State::Paused);
         assert!(status.refused.unwrap().contains("is not a plain file"));
         assert!(matches!(
-            backup.bring_in(Keep::Nothing),
+            backup.bring_in(&Keep::Nothing),
             BroughtIn::Refused { .. }
         ));
         assert!(fs::symlink_metadata(root.join("Salt Line/drafts/Rewrite.tir")).is_err());
@@ -1925,7 +1933,7 @@ fn refuses_a_draft_or_project_saved_by_a_newer_tir() {
         assert_eq!(status.state, State::Paused);
         assert_eq!(status.refused.as_deref(), Some(sync::format::NEWER));
         assert_eq!(
-            backup.bring_in(Keep::Nothing),
+            backup.bring_in(&Keep::Nothing),
             BroughtIn::Refused {
                 reason: sync::format::NEWER.into()
             }
@@ -1963,7 +1971,7 @@ fn refuses_malformed_current_format_drafts_and_projects() {
             "{reason}"
         );
         assert_eq!(
-            backup.bring_in(Keep::Nothing),
+            backup.bring_in(&Keep::Nothing),
             BroughtIn::Refused { reason }
         );
         assert_eq!(git.head_id(&root), before);
@@ -1992,7 +2000,7 @@ fn refuses_an_incoming_snapshot_with_a_draft_missing_from_an_unchanged_project()
         "{reason}"
     );
     assert_eq!(
-        backup.bring_in(Keep::Nothing),
+        backup.bring_in(&Keep::Nothing),
         BroughtIn::Refused { reason }
     );
     assert_eq!(git.head_id(&root), before);
@@ -2020,7 +2028,7 @@ fn never_writes_over_a_file_git_was_told_to_leave_out() {
         )],
     );
     assert_eq!(backup.now().unwrap().state, State::Behind);
-    let brought = backup.bring_in(Keep::Nothing);
+    let brought = backup.bring_in(&Keep::Nothing);
     let BroughtIn::Failed { reason } = brought else {
         panic!("a file was written over: {brought:?}");
     };
@@ -3422,7 +3430,7 @@ fn brings_in_the_original_changes_after_one_file_was_written() {
                 assert!(sync::forward::forwarding(&journaled));
                 Err(std::io::Error::other("Stopped after the first write"))
             },
-            || sync::forward::fast_forward(&git, &root, BRANCH, Keep::Nothing),
+            || sync::forward::fast_forward(&git, &root, BRANCH, &Keep::Nothing),
         )
     };
     assert!(matches!(stopped, BroughtIn::Failed { .. }), "{stopped:?}");
@@ -3466,7 +3474,7 @@ fn reconciles_a_published_branch_with_its_old_index() {
     let stopped = {
         let _library = backup.library.one_at_a_time();
         fs::write(&index_lock, "").unwrap();
-        sync::forward::fast_forward(&git, &root, BRANCH, Keep::Nothing)
+        sync::forward::fast_forward(&git, &root, BRANCH, &Keep::Nothing)
     };
     assert!(matches!(stopped, BroughtIn::Failed { .. }), "{stopped:?}");
     assert_eq!(git.head_id(&root), target);
@@ -3504,7 +3512,7 @@ fn an_ignored_incoming_path_obstructs_before_any_write() {
     assert_eq!(backup.now().unwrap().state, State::Behind);
     let before = git.head_id(&root);
     fs::write(root.join("dictionary.txt"), "Tomás\n").unwrap();
-    let result = backup.bring_in(Keep::Nothing);
+    let result = backup.bring_in(&Keep::Nothing);
     assert!(matches!(result, BroughtIn::Failed { .. }), "{result:?}");
     assert_eq!(git.head_id(&root), before);
     assert_eq!(fs::read(root.join(".gitignore")).unwrap(), old_ignore);

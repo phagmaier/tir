@@ -48,10 +48,10 @@ export interface OnScreen {
   readonly inView: boolean;
 }
 
-export interface Keeping {
-  readonly keep: string | null;
-  readonly mayDelete: boolean;
-}
+export type Keep =
+  | { readonly kind: "nothing" }
+  | { readonly kind: "draft"; readonly path: string }
+  | { readonly kind: "draftUnlessDeleted"; readonly path: string };
 
 export interface SyncSide {
   status(): BackupStatus;
@@ -62,7 +62,7 @@ export interface SyncSide {
   focused(): boolean;
   now(): number;
   settle(): Promise<boolean>;
-  bringIn(keeping: Keeping): Promise<BroughtIn>;
+  bringIn(keep: Keep): Promise<BroughtIn>;
   exclusive<T>(task: () => Promise<T>): Promise<T>;
   syncing(on: boolean): void;
   hold(on: boolean): void;
@@ -102,8 +102,7 @@ interface Current {
 
 type Hold = (on: boolean) => void;
 
-const NOTHING_ON_SCREEN: Keeping = { keep: null, mayDelete: false };
-const LETTING_GO: Keeping = { keep: null, mayDelete: true };
+const KEEP_NOTHING: Keep = { kind: "nothing" };
 const GITHUBS_VERSION: Fate = { kind: "changed" };
 
 export class Sync {
@@ -194,7 +193,7 @@ export class Sync {
   private waitsForTheWriter({ asked, fresh, open, unsaved }: Start): boolean {
     if (this.side.status().state !== "behind") return false;
     const moment = this.momentOf(asked, fresh, open);
-    return !this.keepingFor({ open, moment, unsaved, typed: false });
+    return !this.keepFor({ open, moment, unsaved, typed: false });
   }
 
   private async catchUp(start: Start): Promise<Notice | null> {
@@ -230,13 +229,13 @@ export class Sync {
     const now = this.current(start);
     if (!now || !hasIncoming(side.status())) return null;
     if (side.status().state === "behind") {
-      const keeping = this.keepingFor(now);
-      if (!keeping) {
+      const keep = this.keepFor(now);
+      if (!keep) {
         this.offer(now.open);
         return null;
       }
-      hold(keeping.mayDelete);
-      const brought = await answered(() => side.bringIn(keeping));
+      hold(mayGoFromScreen(keep, now.open));
+      const brought = await answered(() => side.bringIn(keep));
       if (brought.result !== "diverged") return this.broughtIn(brought, now.open, start.asked);
     }
     const notice = await untilCurrent(() => this.combineOnce(start, hold));
@@ -276,16 +275,16 @@ export class Sync {
     );
   }
 
-  private keepingFor(current: Current): Keeping | null {
+  private keepFor(current: Current): Keep | null {
     const { open, moment, typed } = current;
-    if (!open) return NOTHING_ON_SCREEN;
+    if (!open) return KEEP_NOTHING;
     const status = this.side.status();
     const path = draftPath(open.folder, open.file);
     const listMatters = moment !== "load" && (open.inView || typed);
-    if (listMatters && !status.incoming.includes(path)) return { keep: path, mayDelete: false };
-    if (mayReplaceNow(current, open)) return LETTING_GO;
+    if (listMatters && !status.incoming.includes(path)) return { kind: "draft", path };
+    if (mayReplaceNow(current, open)) return KEEP_NOTHING;
     if (mayCloseNow(current) && status.deleted.includes(path))
-      return { keep: path, mayDelete: true };
+      return { kind: "draftUnlessDeleted", path };
     return null;
   }
 
@@ -392,6 +391,10 @@ function mayReplaceNow({ moment, unsaved, typed }: Current, open: OnScreen): boo
 
 function mayCloseNow({ unsaved, typed }: Current): boolean {
   return !typed && !unsaved;
+}
+
+function mayGoFromScreen(keep: Keep, open: OnScreen | null): boolean {
+  return open !== null && keep.kind !== "draft";
 }
 
 function fateOnScreen(plan: Plan, { open, moment }: Current): Fate | null {

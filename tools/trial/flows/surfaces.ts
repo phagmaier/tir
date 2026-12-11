@@ -123,7 +123,7 @@ async function narrowWindow(driver: Driver): Promise<void> {
   await driver.resize(WIDE.width, WIDE.height);
 }
 
-async function backup(driver: Driver): Promise<void> {
+export async function connectBackup(driver: Driver): Promise<void> {
   await driver.clickOn("#statusbar .status");
   await driver.until("the backup panel", shown("backup"), POPUP_SHOWN_MS);
   await driver.step("backup panel", { picture: true });
@@ -179,7 +179,7 @@ export const surfaces: Flow = {
     await focusMode(driver);
     await scriptPopups(driver);
     await narrowWindow(driver);
-    await backup(driver);
+    await connectBackup(driver);
     await changeFromTheOtherMachine(driver);
   },
 };
