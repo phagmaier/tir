@@ -10,13 +10,15 @@ Tir is a local-first desktop editor for feature-film spec screenplays, built for
 
 **System requirements:** x86-64 NixOS, a graphical desktop session, and Nix with `nix-command` and `flakes` enabled. You don’t need to set up a separate Node or Rust toolchain.
 
-Install from the latest source on `main`:
+Install from the `stable` branch, which moves forward to commits on `main` whose checks and release build pass:
 
 ```sh
-nix profile add 'github:phagmaier/tir/main#tir'
+nix profile add 'github:phagmaier/tir/stable#tir'
 ```
 
 Open **Tir** from your desktop launcher or run `tir`. To update, run `nix profile upgrade tir`. Nix may need to download dependencies and build Tir; there’s no prebuilt download from GitHub Releases.
+
+`main` is development: its newest commit may not have passed its checks yet. An install from `main` keeps following `main`; to switch, run `nix profile remove tir`, then add it from `stable`.
 
 If you installed from a local checkout with `nix profile add .#tir`, update that checkout before upgrading.
 

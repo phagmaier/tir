@@ -4,13 +4,10 @@ on:
   workflow_run:
     workflows: [Checks]
     types: [completed]
-    branches: [t119-main]
+    branches: [main]
 
 permissions:
   contents: write
-
-concurrency:
-  group: stable
 
 jobs:
   advance:
@@ -22,14 +19,17 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           CHECKED: ${{ github.event.workflow_run.head_sha }}
-          STABLE: t119-stable
+          STABLE: stable
         run: |
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$STABLE...$CHECKED" --jq .status)
-          echo "$CHECKED is $status of $STABLE."
+          echo "Compared with $STABLE, $CHECKED is $status."
           case "$status" in
             ahead)
               gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$STABLE" \
-                -f sha="$CHECKED" -F force=false --jq '"\(.ref) now at \(.object.sha)."'
+                -f sha="$CHECKED" -F force=false --jq '"\(.ref) now at \(.object.sha)."' || {
+                echo "::error::GitHub refused to move $STABLE. If main has changed a workflow file again since this commit, GitHub refuses it because its workflow files match no branch tip, and $STABLE moves with main's next passing run."
+                exit 1
+              }
               ;;
             identical | behind) ;;
             *)

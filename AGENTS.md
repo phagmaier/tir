@@ -28,7 +28,7 @@ Run from the repository root. Tasks name these shorthands.
 
 `mise run fmt` applies Biome's safe fixes and `cargo fmt`.
 
-GitHub runs the fast checks and the release build on each push to `main`, and `check` nightly ([CI](docs/development.md#continuous-integration)). Before starting work, check the latest run of each (`gh run list --branch main --limit 1 --workflow checks.yml`, then `nightly.yml`); a failed one comes before other open work.
+GitHub runs the fast checks and the release build on each push to `main`, and `check` nightly ([CI](docs/development.md#continuous-integration)). Before starting work, check the latest run of each (`gh run list --branch main --limit 1 --workflow checks.yml`, then `nightly.yml` and `stable.yml`); a failed one comes before other open work.
 
 ## Invariants
 
@@ -36,7 +36,7 @@ GitHub runs the fast checks and the release build on each push to `main`, and `c
 - Tir writes only to the library and its settings file, except for a new file chosen in the native Save dialog and, when opening a backup, its temporary download folders beside the destination or the current library. Imports are read-only; exports never overwrite.
 - The layout engine owns script line and page breaks for both editor and PDF. No browser wrapping or separate print layout. Production `src/core/` has no DOM, ProseMirror, Tauri or Node dependencies.
 - Preserve lockfiles and pnpm's supply-chain settings; justify any new dependency.
-- A change to `pnpm-lock.yaml` updates `flake.nix` `pnpmDeps` `hash` in the same commit, checked with `nix build --no-link .#tir`: `main` is the release channel, and a stale hash breaks installs and the writer's system updates.
+- A change to `pnpm-lock.yaml` updates `flake.nix` `pnpmDeps` `hash` in the same commit, checked with `nix build --no-link .#tir`: a stale hash fails the release build, which holds back `stable`, the branch that installs and the writer's system updates follow.
 
 ## Gotchas
 
