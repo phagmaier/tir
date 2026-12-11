@@ -1,36 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
-import { newTitlePage, type ProjectInfo, type Script } from "../core/model.ts";
+import { newTitlePage, type Script } from "../core/model.ts";
 import { newProject, withActiveDraft, withNewDraft, writeProject } from "../core/project-file.ts";
-import { devScript } from "./development.ts";
 import { type DraftTexts, draftTexts } from "./draft-texts.ts";
 import { scriptState } from "./editor.ts";
 import { type } from "./editor-harness.ts";
-import type { Library, Project } from "./library.ts";
-import { emptyScript, FIRST_DRAFT, type Opening } from "./opening.ts";
-import {
-  lastEdit,
-  type Opened,
-  PageCounter,
-  Projects,
-  type ProjectsSide,
-  rows,
-  whenEdited,
-} from "./projects.ts";
+import { listedProject as project } from "./fixtures/projects.ts";
+import type { Library } from "./library.ts";
+import { emptyScript, type Opening } from "./opening.ts";
+import { type Opened, Projects, type ProjectsSide } from "./projects.ts";
 import { type Place, Saver, TYPING_PAUSE_MS } from "./saving.ts";
-
-const project = (
-  folder: string,
-  edited: Record<string, number> = {},
-  info: ProjectInfo = newProject(folder, FIRST_DRAFT),
-): Project => ({
-  folder,
-  info,
-  text: writeProject(info),
-  files: [info.activeDraft],
-  edited,
-  version: `${folder} as listed`,
-});
 
 const harbour: Script = {
   titlePage: { ...newTitlePage(), title: "Salt Line" },
@@ -44,159 +23,11 @@ const station: Script = {
   elements: [{ type: "sceneHeading", text: "INT. STATION - NIGHT" }],
 };
 
-// Local times, so the expected words hold in any time zone.
-const at = (day: number, hour: number, minute = 0) =>
-  new Date(2026, 10, day, hour, minute).getTime();
-
-describe("the list", () => {
-  const twoDrafts: ProjectInfo = {
-    name: "Tide Line",
-    drafts: [
-      { name: "First Draft", file: "First Draft.tir" },
-      { name: "Rewrite", file: "Rewrite.tir" },
-    ],
-    activeDraft: "First Draft.tir",
-  };
-
-  it("takes a project's last edit from the newest of its drafts", () => {
-    const tide = project(
-      "Tide Line",
-      // A draft file the project does not name is no edit of it.
-      { "First Draft.tir": at(20, 9), "Rewrite.tir": at(25, 9), "Orphan.tir": at(27, 9) },
-      twoDrafts,
-    );
-    expect(lastEdit(tide)).toBe(at(25, 9));
-    expect(lastEdit(project("New"))).toBeNull();
-  });
-
-  it("puts the project edited last first, then folders Tir cannot read", () => {
-    const library: Library = {
-      names: [],
-      projects: [
-        project("Low Tide", { "First Draft.tir": at(14, 9) }),
-        project("Untimed"),
-        project("Salt Line", { "First Draft.tir": at(27, 15) }),
-        project("Bright Water", { "First Draft.tir": at(14, 9) }),
-      ],
-      unreadable: [
-        { folder: "Zebra", error: "The project file is missing.", version: "Zebra as listed" },
-        { folder: "Ashes", error: "The project file is damaged: …", version: "Ashes as listed" },
-      ],
-    };
-    const shown = rows(library, "Low Tide").map((row) => [row.folder, row.open, row.problem]);
-    expect(shown).toEqual([
-      ["Salt Line", false, null],
-      // Edited at the same moment: by name.
-      ["Bright Water", false, null],
-      ["Low Tide", true, null],
-      ["Untimed", false, null],
-      ["Ashes", false, "The project file is damaged: …"],
-      ["Zebra", false, "The project file is missing."],
-    ]);
-    // Delete sends what each folder held as listed.
-    for (const row of rows(library, null)) expect(row.version).toBe(`${row.folder} as listed`);
-  });
-
-  it("shows the folder, which no two share, of each project whose name another has", () => {
-    const named = (folder: string, name: string) =>
-      project(folder, {}, newProject(name, FIRST_DRAFT));
-    const library: Library = {
-      names: [],
-      projects: [
-        named("Salt Line", "Salt Line"),
-        named("Salt Line 2", "Salt Line"),
-        // The same name, its accent typed apart.
-        named("Cafe", "Café"),
-        named("Cafe 2", "Cafe\u0301"),
-        named("Bright Water", "Bright Water"),
-        named("Low Tide 2", "Low Tide"),
-      ],
-      // Named by its folder, which it shows already.
-      unreadable: [
-        {
-          folder: "Low Tide",
-          error: "The project file is missing.",
-          version: "Low Tide as listed",
-        },
-      ],
-    };
-    const shown = rows(library, null).map((row) => [row.folder, row.showFolder]);
-    expect(shown).toEqual([
-      ["Bright Water", false],
-      ["Cafe", true],
-      ["Cafe 2", true],
-      ["Low Tide 2", true],
-      ["Salt Line", true],
-      ["Salt Line 2", true],
-      ["Low Tide", false],
-    ]);
-  });
-
-  it("says when a project was edited as the prototype does", () => {
-    const now = at(27, 15, 30);
-    expect(whenEdited(now - 30_000, now)).toBe("Just now");
-    // A file from a clock a little ahead.
-    expect(whenEdited(now + 5_000, now)).toBe("Just now");
-    expect(whenEdited(at(27, 15, 29), now)).toBe("1 minute ago");
-    expect(whenEdited(at(27, 14, 31), now)).toBe("59 minutes ago");
-    expect(whenEdited(at(27, 14, 30), now)).toBe("1 hour ago");
-    expect(whenEdited(at(27, 0, 5), now)).toBe("15 hours ago");
-    expect(whenEdited(at(26, 23, 50), now)).toBe("Yesterday");
-    expect(whenEdited(at(26, 0, 0), now)).toBe("Yesterday");
-    expect(whenEdited(at(25, 23, 59), now)).toBe("Nov 25, 2026");
-    expect(whenEdited(new Date(2025, 9, 14, 12).getTime(), now)).toBe("Oct 14, 2025");
-    // Just after midnight, an hour and a half ago was yesterday.
-    expect(whenEdited(at(26, 23, 0), at(27, 0, 30))).toBe("Yesterday");
-  });
-});
-
-describe("counting pages", () => {
-  const spike = writeDraft(devScript("spike"));
-
-  it("counts the active draft's pages as the editor lays them out", async () => {
-    const counter = new PageCounter(async () => spike);
-    // A forced break before each of the fixture's 120 scenes, each a page.
-    expect(await counter.count(project("Station", { "First Draft.tir": 1 }))).toBe(120);
-    const short = new PageCounter(async () => writeDraft(station));
-    expect(await short.count(project("Station"))).toBe(1);
-  });
-
-  it("recounts a changed draft even when the displayed edit date is unchanged", async () => {
-    const reads: string[] = [];
-    let text = spike;
-    const counter = new PageCounter(async (from, file) => {
-      reads.push(`${from.folder}/${file}`);
-      return text;
-    });
-    const original = project("Station", { "First Draft.tir": 1 });
-    expect(await counter.count(original)).toBe(120);
-    expect(await counter.count(original)).toBe(120);
-    expect(reads).toEqual(["Station/First Draft.tir"]);
-    text = writeDraft(station);
-    expect(await counter.count({ ...original, version: "Station after pull" })).toBe(1);
-    expect(reads).toHaveLength(2);
-  });
-
-  it("counts nothing for a draft it cannot read or that is damaged", async () => {
-    const missing = new PageCounter(async () => {
-      throw new Error("The draft file “First Draft.tir” is missing.");
-    });
-    expect(await missing.count(project("Station", { "First Draft.tir": 1 }))).toBeNull();
-    const damaged = new PageCounter(async () => spike.slice(0, 50));
-    expect(await damaged.count(project("Station", { "First Draft.tir": 1 }))).toBeNull();
-  });
-});
-
 describe("the screen's actions", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  /**
-   * The Projects screen's actions over a library of "Salt Line", on screen
-   * with a change waiting to be saved, and "Tide Line". `did` records what
-   * happened outside the page, in order.
-   */
-  function screen({
+  function saltLineOnScreenBesideTideLine({
     saves = true,
     picked = null as Opened | null,
   }: {
@@ -215,6 +46,7 @@ describe("the screen's actions", () => {
       "Tide Line/First Draft.tir": writeDraft(station),
     };
     const gates: Promise<void>[] = [];
+    const readGates: Promise<void>[] = [];
     const saver = new Saver(
       {
         texts: async (script) => draftTexts(script),
@@ -244,10 +76,11 @@ describe("the screen's actions", () => {
       projects: [salt, tide],
       unreadable: [],
     };
-    const fail = { remove: false, renameName: false };
+    const fail = { remove: false, renameName: false, tell: false };
     const side: ProjectsSide = {
       list: async () => library,
       read: async (from, file) => {
+        await readGates.shift();
         did.push(`read “${from.folder}/${file}”`);
         const text = drafts[`${from.folder}/${file}`];
         if (text === undefined) throw new Error(`The draft file “${file}” is missing.`);
@@ -289,27 +122,32 @@ describe("the screen's actions", () => {
       pick: async () => picked,
       tell: async (title, message) => {
         did.push(`told ${title}: ${message}`);
+        if (fail.tell) throw new Error("The message box could not open.");
       },
+    };
+    const showAsTheWindowDoes = (opening: Opening) => {
+      shown.push(opening);
+      const doc = scriptState(opening.script.elements).doc;
+      saver.show(opening.place, opening.script.titlePage, doc);
     };
     const projects = new Projects(
       saver,
       side,
       {
-        // As the window does: the saver then saves the script shown.
-        show: (opening) => {
-          shown.push(opening);
-          const doc = scriptState(opening.script.elements).doc;
-          saver.show(opening.place, opening.script.titlePage, doc);
-        },
+        show: showAsTheWindowDoes,
         moved: (place) => moved.push(place),
         closed: () => closed++,
       },
       () => "Salt Line",
     );
-    /** Holds the next save at its start until the function returned is called. */
     const holdNextSave = () => {
       const gate = Promise.withResolvers<void>();
       gates.push(gate.promise);
+      return gate.resolve;
+    };
+    const holdNextRead = () => {
+      const gate = Promise.withResolvers<void>();
+      readGates.push(gate.promise);
       return gate.resolve;
     };
     return {
@@ -326,6 +164,7 @@ describe("the screen's actions", () => {
       fail,
       typeOnScreen,
       holdNextSave,
+      holdNextRead,
     };
   }
 
@@ -334,7 +173,7 @@ describe("the screen's actions", () => {
 
   describe("opening a project", () => {
     it("saves the script on screen, then shows the project on its active draft", async () => {
-      const { did, shown, projects, tide } = screen();
+      const { did, shown, projects, tide } = saltLineOnScreenBesideTideLine();
       expect(await projects.open(tide)).toBe(true);
       expect(did).toEqual(["saved “Salt Line”", "read “Tide Line/First Draft.tir”"]);
       expect(shown).toEqual([
@@ -347,25 +186,43 @@ describe("the screen's actions", () => {
     });
 
     it("keeps the script on screen, opening nothing, when it cannot be saved", async () => {
-      const { did, shown, projects, tide } = screen({ saves: false });
+      const { did, shown, projects, tide } = saltLineOnScreenBesideTideLine({ saves: false });
       expect(await projects.open(tide)).toBe(false);
       expect(did).toEqual(["saved “Salt Line”", cannotSave("“Tide Line” was not opened.")]);
       expect(shown).toEqual([]);
     });
 
     it("says why it cannot open a draft, and shows nothing", async () => {
-      const { did, shown, projects, tide, drafts } = screen();
+      const { did, shown, projects, tide, drafts } = saltLineOnScreenBesideTideLine();
       drafts["Tide Line/First Draft.tir"] = writeDraft(station).slice(0, 40);
       expect(await projects.open(tide)).toBe(false);
       expect(did.at(-1)).toMatch(/^told Tir could not open “Tide Line”: The draft file is damaged/);
       expect(shown).toEqual([]);
     });
 
+    it("saves what is typed while the project opens before showing it", async () => {
+      const { did, shown, projects, tide, typeOnScreen, holdNextRead } =
+        saltLineOnScreenBesideTideLine();
+      const releaseRead = holdNextRead();
+      const opening = projects.open(tide);
+      await vi.advanceTimersByTimeAsync(0);
+      typeOnScreen("y");
+      releaseRead();
+      expect(await opening).toBe(true);
+      expect(did).toEqual([
+        "saved “Salt Line”",
+        "read “Tide Line/First Draft.tir”",
+        "saved “Salt Line”",
+      ]);
+      expect(shown).toHaveLength(1);
+    });
+
     it("does one thing at a time: a rename asked for during an open waits for it", async () => {
-      const { did, moved, saver, projects, salt, tide, holdNextSave } = screen();
+      const { did, moved, saver, projects, salt, tide, holdNextSave } =
+        saltLineOnScreenBesideTideLine();
       const release = holdNextSave();
       const opening = projects.open(tide);
-      // "Salt Line" is on screen when the rename is asked for, but not when it runs.
+      expect(saver.where?.project.folder).toBe("Salt Line");
       const renaming = projects.rename(salt, "Low Tide");
       let idle = false;
       void projects.idle().then(() => {
@@ -389,8 +246,49 @@ describe("the screen's actions", () => {
     });
   });
 
+  describe("taking turns", () => {
+    it("answers an action that fails as it did not expect not done, logs why, and runs the next", async () => {
+      const { did, projects, salt, tide, fail, drafts } = saltLineOnScreenBesideTideLine();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      fail.tell = true;
+      delete drafts["Tide Line/First Draft.tir"];
+      try {
+        expect(await projects.open(tide)).toBe(false);
+        expect(logged).toHaveBeenCalledWith(new Error("The message box could not open."));
+      } finally {
+        logged.mockRestore();
+      }
+      fail.tell = false;
+      expect(await projects.rename(salt, "Low Tide")).toBe(true);
+      expect(did.at(-1)).toBe("renamed “Salt Line” “Low Tide”");
+    });
+
+    it("runs a task asked for exclusively between actions, and gives its failure to its caller alone", async () => {
+      const { did, projects, salt, tide, holdNextSave } = saltLineOnScreenBesideTideLine();
+      const release = holdNextSave();
+      const opening = projects.open(tide);
+      const task = projects.exclusive(async () => {
+        did.push("brought in changes");
+        throw new Error("The library changed.");
+      });
+      const renaming = projects.rename(salt, "Low Tide");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(did).toEqual([]);
+      release();
+      expect(await opening).toBe(true);
+      await expect(task).rejects.toThrow("The library changed.");
+      expect(await renaming).toBe(true);
+      expect(did).toEqual([
+        "saved “Salt Line”",
+        "read “Tide Line/First Draft.tir”",
+        "brought in changes",
+        "renamed “Salt Line” “Low Tide”",
+      ]);
+    });
+  });
+
   it("makes a project with an empty script after saving the script on screen, and shows it", async () => {
-    const { did, shown, made, projects } = screen();
+    const { did, shown, made, projects } = saltLineOnScreenBesideTideLine();
     expect(await projects.create("Harbor Lights", "Draft One")).toBe(true);
     expect(did).toEqual([
       "saved “Salt Line”",
@@ -405,7 +303,7 @@ describe("the screen's actions", () => {
 
   describe("renaming", () => {
     it("renames the project on screen once it is saved, and saves it in its new folder after", async () => {
-      const { did, moved, saver, projects, salt, typeOnScreen } = screen();
+      const { did, moved, saver, projects, salt, typeOnScreen } = saltLineOnScreenBesideTideLine();
       expect(await projects.rename(salt, "Salt Line Redux")).toBe(true);
       expect(did).toEqual(["saved “Salt Line”", "renamed “Salt Line” “Salt Line Redux”"]);
       expect(moved.map((place) => [place.project.folder, place.file])).toEqual([
@@ -417,7 +315,8 @@ describe("the screen's actions", () => {
     });
 
     it("saves in the moved folder and can retry when the rename kept the old name", async () => {
-      const { did, moved, saver, projects, salt, fail, typeOnScreen } = screen();
+      const { did, moved, saver, projects, salt, fail, typeOnScreen } =
+        saltLineOnScreenBesideTideLine();
       fail.renameName = true;
       expect(await projects.rename(salt, "Salt Line Redux")).toBe(false);
       expect(did.at(-1)).toMatch(/could not finish renaming “Salt Line”/);
@@ -434,7 +333,7 @@ describe("the screen's actions", () => {
     });
 
     it("renames the project on screen only once its save under way has finished", async () => {
-      const { did, projects, salt, holdNextSave } = screen();
+      const { did, projects, salt, holdNextSave } = saltLineOnScreenBesideTideLine();
       const release = holdNextSave();
       await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
       const renaming = projects.rename(salt, "Salt Line Redux");
@@ -446,7 +345,9 @@ describe("the screen's actions", () => {
     });
 
     it("renames nothing when the project on screen cannot be saved", async () => {
-      const { did, moved, saver, projects, salt } = screen({ saves: false });
+      const { did, moved, saver, projects, salt } = saltLineOnScreenBesideTideLine({
+        saves: false,
+      });
       expect(await projects.rename(salt, "Salt Line Redux")).toBe(false);
       expect(did).toEqual(["saved “Salt Line”", cannotSave("“Salt Line” was not renamed.")]);
       expect(moved).toEqual([]);
@@ -454,7 +355,7 @@ describe("the screen's actions", () => {
     });
 
     it("renames another project without saving the one on screen or moving it", async () => {
-      const { did, moved, saver, projects, tide } = screen();
+      const { did, moved, saver, projects, tide } = saltLineOnScreenBesideTideLine();
       expect(await projects.rename(tide, "Low Tide")).toBe(true);
       expect(did).toEqual(["renamed “Tide Line” “Low Tide”"]);
       expect(moved).toEqual([]);
@@ -464,28 +365,27 @@ describe("the screen's actions", () => {
 
   describe("deleting", () => {
     it("deletes the project on screen only after its save under way, then closes it", async () => {
-      const { did, closed, projects, holdNextSave, salt } = screen();
-      const release = holdNextSave();
-      // The save a moment after typing starts, and is held.
+      const { did, closed, projects, holdNextSave, salt } = saltLineOnScreenBesideTideLine();
+      const releaseSaveAfterTypingPause = holdNextSave();
       await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
       const deleting = projects.remove(salt, "Salt Line");
       await vi.advanceTimersByTimeAsync(0);
       expect(did).toEqual([]);
-      release();
+      releaseSaveAfterTypingPause();
       expect(await deleting).toBe(true);
       expect(did).toEqual(["saved “Salt Line”", "deleted “Salt Line”"]);
       expect(closed()).toBe(1);
     });
 
     it("deletes the project on screen even when its save fails", async () => {
-      const { did, closed, projects, salt } = screen({ saves: false });
+      const { did, closed, projects, salt } = saltLineOnScreenBesideTideLine({ saves: false });
       expect(await projects.remove(salt, "Salt Line")).toBe(true);
       expect(did).toEqual(["saved “Salt Line”", "deleted “Salt Line”"]);
       expect(closed()).toBe(1);
     });
 
     it("keeps the project on screen open when it cannot be deleted, and says if it is not saved either", async () => {
-      const { did, closed, projects, fail, salt } = screen();
+      const { did, closed, projects, fail, salt } = saltLineOnScreenBesideTideLine();
       fail.remove = true;
       expect(await projects.remove(salt, "Salt Line")).toBe(false);
       expect(did.at(-1)).toBe(
@@ -493,7 +393,7 @@ describe("the screen's actions", () => {
       );
       expect(closed()).toBe(0);
 
-      const failing = screen({ saves: false });
+      const failing = saltLineOnScreenBesideTideLine({ saves: false });
       failing.fail.remove = true;
       expect(await failing.projects.remove(failing.salt, "Salt Line")).toBe(false);
       expect(failing.did).toEqual([
@@ -505,7 +405,7 @@ describe("the screen's actions", () => {
     });
 
     it("deletes another project without saving or closing the one on screen", async () => {
-      const { did, closed, saver, projects, tide } = screen();
+      const { did, closed, saver, projects, tide } = saltLineOnScreenBesideTideLine();
       expect(await projects.remove(tide, "Tide Line")).toBe(true);
       expect(did).toEqual(["deleted “Tide Line”"]);
       expect(closed()).toBe(0);
@@ -519,7 +419,7 @@ describe("the screen's actions", () => {
         name: "harbor.fountain",
         text: "Title: Harbor Lights\nRevision: Green\n\nEXT. QUAY - DAWN #14#\n\n[[Check tide table]]\n\nThe tide is out.\n",
       };
-      const { did, shown, drafts, projects } = screen({ picked });
+      const { did, shown, drafts, projects } = saltLineOnScreenBesideTideLine({ picked });
       const source = await projects.pickScript();
       if (!source) throw new Error("Expected the picked Fountain file");
       expect(source.leftOut).toEqual([
@@ -551,7 +451,7 @@ describe("the screen's actions", () => {
 
     it("adds an independent draft to the open project without activating it until Open it", async () => {
       const picked = { name: "night.shoot.FOUNTAIN", text: "INT. STATION - NIGHT\n" };
-      const { drafts, shown, projects, saver, salt } = screen({ picked });
+      const { drafts, shown, projects, saver, salt } = saltLineOnScreenBesideTideLine({ picked });
       const before = drafts["Salt Line/First Draft.tir"];
       const source = await projects.pickScript();
       if (!source) throw new Error("Expected the picked Fountain file");
@@ -576,7 +476,7 @@ describe("the screen's actions", () => {
 
     it("does not copy the source when the current draft cannot be saved", async () => {
       const picked = { name: "q.fountain", text: "EXT. QUAY - DAWN\n" };
-      const { did, shown, projects } = screen({ picked, saves: false });
+      const { did, shown, projects } = saltLineOnScreenBesideTideLine({ picked, saves: false });
       const source = await projects.pickScript();
       if (!source) throw new Error("Expected the picked Fountain file");
       expect(await projects.importFile(source, null)).toBe(false);
@@ -585,7 +485,7 @@ describe("the screen's actions", () => {
     });
 
     it("does nothing when the file chooser is cancelled", async () => {
-      const { did, projects } = screen();
+      const { did, projects } = saltLineOnScreenBesideTideLine();
       expect(await projects.pickScript()).toBeNull();
       expect(did).toEqual([]);
     });
@@ -594,7 +494,7 @@ describe("the screen's actions", () => {
       [".A\n".repeat(50_001), "50,000 lines and style ranges combined"],
       ["[[Cut]]\n".repeat(5_001), "5,000 omissions in the import report"],
     ])("refuses an over-limit Fountain import before any writes (%#)", async (text, limit) => {
-      const { did, drafts, projects, saver } = screen({
+      const { did, drafts, projects, saver } = saltLineOnScreenBesideTideLine({
         picked: { name: "oversize.fountain", text },
       });
       const before = { ...drafts };
@@ -614,7 +514,7 @@ describe("the screen's actions", () => {
           <Paragraph Type="General"><Text Style="Bold">Water rises.</Text></Paragraph>
         </Content></FinalDraft>`,
       };
-      const { drafts, projects, shown } = screen({ picked });
+      const { drafts, projects, shown } = saltLineOnScreenBesideTideLine({ picked });
       const source = await projects.pickScript();
       if (!source) throw new Error("Expected the picked Final Draft file");
       expect(source.leftOut).toEqual([{ kind: "sceneNumber", text: "7A", at: 0 }]);
@@ -635,7 +535,7 @@ describe("the screen's actions", () => {
     });
 
     it("explains an unreadable Final Draft source before creating anything", async () => {
-      const { did, projects } = screen({
+      const { did, projects } = saltLineOnScreenBesideTideLine({
         picked: { name: "broken.fdx", text: "<FinalDraft><Content>" },
       });
       expect(await projects.pickScript()).toBeNull();

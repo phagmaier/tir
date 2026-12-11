@@ -27,7 +27,8 @@ import { couldNotSave } from "./messages.ts";
 import { emptyScript, listenForFileKeys } from "./opening.ts";
 import { pagePosition } from "./page-position.ts";
 import { makePdf } from "./pdf-export.ts";
-import { PageCounter, Projects } from "./projects.ts";
+import { Projects } from "./projects.ts";
+import { PageCounter } from "./projects-list.ts";
 import { ProjectsScreen } from "./projects-screen.ts";
 import { Saver, savingPlugin, textsInWorker } from "./saving.ts";
 import { sceneFocusControl } from "./scene-focus.ts";
@@ -220,8 +221,8 @@ const screen = new ProjectsScreen({
   projects,
   pages: new PageCounter(readDraftToCount),
   list: listLibrary,
-  place: libraryPlace,
-  settle: () => saver.settleReportingFailure(),
+  libraryPlace,
+  settleReportingFailure: () => saver.settleReportingFailure(),
   openFolder: () => saver.where?.project.folder ?? null,
   visibilityChanged: () => sync.wake(),
   back: () => writing.back(),
