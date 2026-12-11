@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T126
-- Last done: T059 (`7ecf175cd8`)
+- Next: T127
+- Last done: T126 (`84032ae91c`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T126 is a suspected bug T059 found, so it comes before the M10 tasks; after it, T060. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T127 is a suspected bug T126 found, so it comes before the M10 tasks. It starts with a question for the writer, because which cue Dual dialogue marks is writing behaviour. After it, T060. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -55,17 +55,20 @@ Each entry is intended behaviour or a verified non-bug.
 - `editor-harness.ts` reports Shift+Tab with `key` "Unidentified", as WebKitGTK does, though no test fails without it: it is there for code that would match `event.key` (findings, "Editor").
 - `top-bar.ts` `fitTopBar` leaves the tools' margin at 0 when even every fold leaves no room: the loop sets it before each measurement, so no branch for the last level is needed (T059).
 - `library-saves.test.ts` "makes a project for a new script, named for its title, on a first draft" keeps its warning assertion beside `library.test.ts`'s `createProjectTellingWarning` tests: it is the only test that `librarySaves` passes its `tell` on (T115).
+- A dual mark the page ignores, such as a third marked speech in a row, is kept: a paste after a pair, deleting the speech between two pairs, and both readers all leave one, and the page sets that speech alone (`format.ts` `speechPairedWith`), as the PDF refusal does (T105). `dual-dialogue.ts` `inDual` shows **Dual dialogue** pressed on such a cue because Ctrl+Alt+D there clears the mark. Page break applies there (T126).
 
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-- [ ] T126 — A third cue marked dual refuses a page break
-  - Files: `src/ui/dual-dialogue.ts`, `commands.ts`, perhaps `clipboard.ts`
-  - Evidence (T059, the same before and after it): copy the right-hand speech of a pair and paste it after the pair, giving `MAYA`, `Six.`, `TOMÁS` (dual), `Seven.`, `TOMÁS` (dual), `Seven.`. `paginate-cuts.ts` `toBlocks` sets the first two speeches side by side and the third alone (`["dual", "speech"]`). With the caret in the third cue, `togglePageBreak` refuses (in its dialogue the break applies), because `breakWouldPartSpeechesSideBySide` reads the cue's mark and the speech before it, not whether that speech is already a pair's right-hand one, and `inDual` shows **Dual dialogue** pressed. Ctrl+Alt+D there clears the mark, and the break then applies.
-  - `dual-dialogue.test.ts` pins how many breaks every short script refuses (`refused: 1668`) rather than checking each refusal against `toBlocks`, because these refusals would fail that check: the fix replaces the count with the check.
-  - Decide with the failing test which is wrong: the refusal and the pressed state, or a paste that keeps a mark the page ignores (brief: "A forced break cannot split a dual dialogue pair").
-  - Done when: a test reproduces it and passes after the fix, or the finding moves to "Checked, don't redo". `vitest src/ui/dual-dialogue.test.ts src/ui/commands.test.ts src/ui/clipboard.test.ts`, `tsc`, `biome src/ui`.
+- [ ] T127 — Dual dialogue refuses marks the page would set
+  - Files: `src/ui/dual-dialogue.ts` (`cueToMarkOrClear`, `toggleDual`, `inDual`), `dual-dialogue.test.ts`
+  - Evidence (T126, a throwaway probe over the scripts of up to four elements that `dual-dialogue.test.ts` builds; notation: `C` cue, `D` cue marked dual, `/` forced break): Dual dialogue refuses at 27,632 carets. At 812 of them, marking one unmarked cue would set the caret's speech beside a neighbour and keep every pair `toBlocks` sets.
+    - 746 hold a mark the page ignores. For example, `cueToMarkOrClear` refuses after any marked cue: in `D C` with the caret in the second cue, the first has nothing before it, so marking the second would pair them. It also takes a marked cue after the next speech for a third side by side even when a break keeps it apart: `C C /D`, caret in the first cue.
+    - In the other 66, marking the caret's own cue would pair it with the speech before, but the command tries only the speech after. `C C /C` and `C C C D` refuse with the caret in the second cue, though marking that cue sets it beside the first. With the caret in the first cue, the same pair can be made.
+  - Same cause as T126: the commands read marks, where the page pairs a run of marked speeches from its first (`pageSetsBesideSpeechBefore`).
+  - Which cue the button marks is writing behaviour, so ask the writer whether these refusals are wrong before changing them. If they are, check every refusal against `toBlocks` beside "Dual dialogue can apply exactly where it then changes a mark": no one mark sets the caret's speech beside a neighbour without parting a pair. Keep `inDual`'s pressed state on an ignored mark ("Checked, don't redo", T126) unless the writer decides otherwise.
+  - Done when: a test reproduces it and passes after the fix, or the finding moves to "Checked, don't redo". `vitest src/ui/dual-dialogue.test.ts src/ui/commands.test.ts`, `tsc`, `biome src/ui`.
 
 ## M10 — Editor surface
 
