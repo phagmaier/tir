@@ -7,7 +7,7 @@ Rules: [refactoring](refactoring.md).
 - Next: T126
 - Last done: T059 (`7ecf175cd8`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T126 is a suspected bug T059 found, so it comes before the M10 tasks; after it, T060. the writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T126 is a suspected bug T059 found, so it comes before the M10 tasks; after it, T060. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
