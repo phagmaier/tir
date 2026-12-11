@@ -47,7 +47,8 @@
           inherit (finalAttrs) pname src;
           inherit pnpm;
           fetcherVersion = 5;
-          hash = "sha256-+V8RnYxpJHiJCLgjubPkWnY+zyqOt35bo8pCyIra8T0=";
+          prePnpmInstall = "unset pnpm_config_force_ignores_platform";
+          hash = "sha256-Km8qoyhVA9DUVcn9d/0kOFR2l8u864IHf5RDMW+IwfI=";
         };
         desktopItems = [
           (pkgs.makeDesktopItem {
