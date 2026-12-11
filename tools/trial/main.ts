@@ -7,12 +7,14 @@ import { startDisplay, stopDisplay } from "./display.ts";
 import { drafts } from "./flows/drafts.ts";
 import { type Flow, runFlow } from "./flows/flow.ts";
 import { projects } from "./flows/projects.ts";
+import { sidebar } from "./flows/sidebar.ts";
 import { close, launch } from "./launch.ts";
 import { prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
 
 const FLOWS: ReadonlyMap<string, Flow> = new Map([
   ["drafts", drafts],
   ["projects", projects],
+  ["sidebar", sidebar],
 ]);
 
 const USAGE = `Usage: mise run trial <command>

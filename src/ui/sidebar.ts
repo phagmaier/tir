@@ -1,140 +1,145 @@
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { Scene } from "../core/script-map.ts";
-import { afterNextPaint } from "./dom.ts";
+import { afterNextPaint, button, el } from "./dom.ts";
 import { jumpTo } from "./jump.ts";
 import type { Projection } from "./projection.ts";
 
-/** A scene's row in the list, with the text nodes its heading and page number show. */
 interface Row {
   readonly button: HTMLButtonElement;
   readonly heading: Text;
   readonly page: Text;
 }
 
-/**
- * The scene sidebar in `dom` (brief, "Scene sidebar"; prototype piece 5):
- * each scene's number, heading and the page it starts on, from the
- * projection; the scene holding the caret highlighted; a click on a scene
- * puts the caret at its heading and keeps focus in the editor. A view
- * plugin, so it follows every edit and selection, touching the page only
- * where the list or the current scene changed.
- *
- * An edit's changes reach the list just after the edit's frame is drawn.
- * When an edit moves pages, every later scene's page number can change, and
- * laying those rows out in the edit's frame made a page-adding keystroke
- * about 10 ms slower on 120 scenes (findings, "Editor").
- *
- * The heading and list go after the Title page row.
- */
+function sceneRow(number: number): { readonly item: HTMLLIElement; readonly row: Row } {
+  const row = { button: button("scene"), heading: new Text(), page: new Text() };
+  const heading = el("span", "hd");
+  heading.append(row.heading);
+  const page = el("span", "pg");
+  page.append(row.page);
+  row.button.append(el("span", "no", String(number)), heading, page);
+  const item = el("li");
+  item.append(row.button);
+  return { item, row };
+}
+
+function sceneLabel(number: number, { heading, page }: Scene): string {
+  return `Scene ${number}${heading ? `: ${heading}` : ""}, page ${page}`;
+}
+
+function sceneButtonOf(event: Event): HTMLButtonElement | null {
+  return event.target instanceof Element ? event.target.closest("button") : null;
+}
+
+class SceneList {
+  private readonly count = el("span", "", "0");
+  private readonly list = el("ol", "scenes");
+  private readonly rows: Row[] = [];
+  private shown: readonly Scene[] = [];
+  private current = -1;
+  private focused: number | undefined;
+
+  constructor(sidebar: HTMLElement, pick: (index: number, listed: Scene) => void) {
+    const head = el("div", "scenes-head");
+    head.append(el("span", "", "Scenes"), this.count);
+    sidebar.append(head, this.list);
+    this.list.addEventListener("mousedown", (event) => {
+      if (sceneButtonOf(event)) event.preventDefault();
+    });
+    this.list.addEventListener("click", (event) => {
+      const pressed = sceneButtonOf(event);
+      if (!pressed || pressed.disabled) return;
+      const index = this.rows.findIndex((row) => row.button === pressed);
+      const listed = this.shown[index];
+      if (listed) pick(index, listed);
+    });
+    new ResizeObserver(() => this.keepCurrentInView()).observe(this.list);
+  }
+
+  get scenes(): readonly Scene[] {
+    return this.shown;
+  }
+
+  show(scenes: readonly Scene[]): void {
+    if (scenes === this.shown) return;
+    if (scenes.length !== this.shown.length) this.count.textContent = String(scenes.length);
+    while (this.rows.length > scenes.length) this.rows.pop()?.button.parentElement?.remove();
+    scenes.forEach((scene, i) => {
+      this.showScene(i, scene, this.shown[i]);
+    });
+    this.shown = scenes;
+  }
+
+  private showScene(index: number, scene: Scene, before: Scene | undefined): void {
+    const row = this.rows[index] ?? this.addRow();
+    if (this.focused !== undefined && before?.element !== scene.element) {
+      row.button.disabled = scene.element !== this.focused;
+    }
+    if (before?.heading !== scene.heading) {
+      row.heading.data = scene.heading;
+      row.button.title = scene.heading;
+    }
+    if (before?.page !== scene.page) row.page.data = String(scene.page);
+    if (before?.heading !== scene.heading || before?.page !== scene.page) {
+      row.button.setAttribute("aria-label", sceneLabel(index + 1, scene));
+    }
+  }
+
+  private addRow(): Row {
+    const { item, row } = sceneRow(this.rows.length + 1);
+    this.list.append(item);
+    this.rows.push(row);
+    return row;
+  }
+
+  showFocus(element: number | undefined): void {
+    if (element === this.focused) return;
+    this.focused = element;
+    this.shown.forEach((scene, i) => {
+      const row = this.rows[i] as Row;
+      row.button.disabled = element !== undefined && scene.element !== element;
+    });
+  }
+
+  showCurrent(index: number): void {
+    if (index === this.current) return;
+    this.rows[this.current]?.button.removeAttribute("aria-current");
+    this.current = index;
+    const row = this.rows[index];
+    if (!row) return;
+    row.button.setAttribute("aria-current", "location");
+    this.keepCurrentInView();
+  }
+
+  private keepCurrentInView(): void {
+    const row = this.rows[this.current];
+    if (!row) return;
+    const top = (row.button.parentElement as HTMLElement).offsetTop;
+    const bottom = top + row.button.offsetHeight;
+    if (top < this.list.scrollTop) this.list.scrollTop = top;
+    else if (bottom > this.list.scrollTop + this.list.clientHeight) {
+      this.list.scrollTop = bottom - this.list.clientHeight;
+    }
+  }
+}
+
 export function sceneSidebar(
-  dom: HTMLElement,
+  sidebar: HTMLElement,
   projection: Projection,
   zoom: () => number,
   showScript: () => void,
 ): Plugin {
-  const head = document.createElement("div");
-  head.className = "scenes-head";
-  const title = document.createElement("span");
-  title.textContent = "Scenes";
-  const count = document.createElement("span");
-  count.textContent = "0";
-  head.append(title, count);
-  const list = document.createElement("ol");
-  list.className = "scenes";
-  dom.append(head, list);
-
-  const rows: Row[] = [];
-  let shown: readonly Scene[] = [];
-  let current = -1;
-  let focused: number | undefined;
-
-  const showList = (scenes: readonly Scene[]) => {
-    if (scenes === shown) return;
-    if (scenes.length !== shown.length) count.textContent = String(scenes.length);
-    while (rows.length > scenes.length) rows.pop()?.button.parentElement?.remove();
-    if (current >= scenes.length) current = -1;
-    scenes.forEach((scene, i) => {
-      // A new row has nothing shown yet. Setting a text node's data, rather
-      // than an element's text, keeps its node.
-      const was = shown[i];
-      const row = rows[i] ?? addRow(list, rows);
-      if (focused !== undefined && was?.element !== scene.element) {
-        row.button.disabled = scene.element !== focused;
-      }
-      if (was?.heading !== scene.heading) {
-        row.heading.data = scene.heading;
-        row.button.title = scene.heading;
-      }
-      if (was?.page !== scene.page) row.page.data = String(scene.page);
-      if (was?.heading !== scene.heading || was?.page !== scene.page) {
-        const heading = scene.heading ? `: ${scene.heading}` : "";
-        row.button.setAttribute("aria-label", `Scene ${i + 1}${heading}, page ${scene.page}`);
-      }
-    });
-    shown = scenes;
-  };
-
-  const showScope = () => {
-    const next = projection.focusedScene?.element;
-    if (next === focused) return;
-    focused = next;
-    shown.forEach((scene, i) => {
-      const row = rows[i] as Row;
-      row.button.disabled = next !== undefined && scene.element !== next;
-    });
-  };
-
-  // Keep the current scene in view in the list, which scrolls on its own.
-  const keepInView = () => {
-    const row = rows[current];
-    if (!row) return;
-    const top = (row.button.parentElement as HTMLElement).offsetTop;
-    const bottom = top + row.button.offsetHeight;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (bottom > list.scrollTop + list.clientHeight)
-      list.scrollTop = bottom - list.clientHeight;
-  };
-  // A collapsed sidebar measures nothing, so the list catches up when it
-  // shows again, or when the window's height changes.
-  new ResizeObserver(keepInView).observe(list);
-
-  const showCurrent = (index: number) => {
-    if (index === current) return;
-    rows[current]?.button.removeAttribute("aria-current");
-    current = index;
-    const row = rows[index];
-    if (!row) return;
-    row.button.setAttribute("aria-current", "location");
-    keepInView();
-  };
-
-  // ProseMirror makes the plugin's view again for each new state (an opened
-  // script), so the list gets its listeners once, here.
   let editor: EditorView | undefined;
-  // Pressing a scene would take focus, and the caret, from the editor.
-  list.addEventListener("mousedown", (event) => {
-    if (event.target instanceof Element && event.target.closest("button")) {
-      event.preventDefault();
-    }
-  });
-  list.addEventListener("click", (event) => {
-    const button = event.target instanceof Element ? event.target.closest("button") : null;
-    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-    const index = rows.findIndex((row) => row.button === button);
-    // The list still shows the prior draft layout until its deferred redraw.
+  const goTo = (index: number, listed: Scene) => {
     const scene = projection.map.scenes[index];
-    const scope = projection.focusedScene;
-    const row = shown[index];
     if (!scene || !editor) return;
-    if (
-      scope &&
-      (scene !== scope || row?.element !== scene.element || row.heading !== scene.heading)
-    )
-      return;
+    const scope = projection.focusedScene;
+    const listedHeadingStale = listed.heading !== scene.heading;
+    if (scope && (scene !== scope || listedHeadingStale)) return;
     showScript();
     jumpTo(editor, projection, scene, zoom());
-  });
+  };
+  const list = new SceneList(sidebar, goTo);
 
   return new Plugin({
     view(view) {
@@ -142,17 +147,17 @@ export function sceneSidebar(
       let waiting = false;
       const show = () => {
         waiting = false;
-        showScope();
-        showList(projection.map.scenes);
-        showCurrent(projection.sceneAt(view.state.selection.head));
+        list.showFocus(projection.focusedScene?.element);
+        list.show(projection.map.scenes);
+        list.showCurrent(projection.sceneAt(view.state.selection.head));
       };
       show();
       return {
         update: () => {
-          showScope();
+          list.showFocus(projection.focusedScene?.element);
           if (waiting) return;
-          if (projection.map.scenes === shown) {
-            showCurrent(projection.sceneAt(view.state.selection.head));
+          if (projection.map.scenes === list.scenes) {
+            list.showCurrent(projection.sceneAt(view.state.selection.head));
           } else {
             waiting = true;
             afterNextPaint(show);
@@ -161,29 +166,4 @@ export function sceneSidebar(
       };
     },
   });
-}
-
-/** Adds the next scene's row to the list, numbered; `showList` fills in its heading and page. */
-function addRow(list: HTMLElement, rows: Row[]): Row {
-  const item = document.createElement("li");
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "scene";
-  const number = document.createElement("span");
-  number.className = "no";
-  number.textContent = String(rows.length + 1);
-  const heading = document.createElement("span");
-  heading.className = "hd";
-  const page = document.createElement("span");
-  page.className = "pg";
-  button.append(number, heading, page);
-  item.append(button);
-  list.append(item);
-  const row = {
-    button,
-    heading: heading.appendChild(new Text()),
-    page: page.appendChild(new Text()),
-  };
-  rows.push(row);
-  return row;
 }
