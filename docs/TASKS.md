@@ -4,9 +4,9 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: M9-review
-- Last done: T107 (`4d5f143`)
-- Last review: `0c6d6205e0`
+- Next: T114
+- Last done: M9-review (`80e87ffc19`)
+- Last review: `80e87ffc19`
 - Notes for the next session: none beyond the task entries.
 
 ## Checked, don't redo
@@ -18,7 +18,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects-list.ts`, standalone) differ on purpose. Don't unify date copy.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing`: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
-- `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
+- `ui/spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
 - `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
 - `files.rs` `publish_if`'s `known_held(&displaced, ..)`: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried.
 - `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record`: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
@@ -38,11 +38,17 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
 - `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
 - `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
-- `formatting-check.ts` `oneLetterEditApart` stays apart from `spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
+- `core/formatting-check.ts` `oneLetterEditApart` stays apart from `core/spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
 - `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
 - `project-file.ts` `writeProject` writes a project without an identity as version 1, which drops any draft identities: nothing makes a project whose drafts have identities while it has none (T071).
-- `spelling.ts` `Dictionary.suggest`'s `names` and `words` default to empty only for tests, which call it 31 times with a word alone (M8 review).
+- `core/spelling.ts` `Dictionary.suggest`'s `names` and `words` default to empty only for tests, which call it 31 times with a word alone (M8 review).
 - `writing-window.ts` `runDraftAction` keeps its own `draftAction` promise rather than running in `projects.ts` `exclusive`: a draft action refuses while sync runs (`syncing`) and sync refuses while one runs (`busy`), so a queue would only add waiting, and close waits for a draft action alone before the window goes inert (`closeAfterDraftAction`), not for sync (T109).
+- `fate.ts` has no test file: `fateOf` is tested in `sync.test.ts` and `fateUnder` and `replaces` in `combining.test.ts`, beside the `change` and `planFor` builders their inputs need (M9 review).
+- `core/combine.ts` `DAY` and `ui/backup.ts` `DAY` stay apart: combine's names a conflict copy on disk (brief, "Saving and backup"), backup's is display copy that may change alone.
+- `core/project-file.ts` `PROJECT_VERSION` is exported for `sync.test.ts`'s check that the Rust side declares the same version.
+- Types in an exported signature stay exported, though only their own module names them: `backup.ts` `IndicatorView`, `PanelView` and `BackupState`, `sync.ts` `SyncSide` and `Moment`, `sync-banner.ts` `SyncBannerSide`, `library.ts` `Unreadable`.
+- `writing-window.ts` `showDraft` and `draft-menu.ts` `setPlace` each write `place ? draftName(place.project.info, place.file) : undefined`: a helper beside `saving.ts` `Place` would make the draft menu load `saving.ts`.
+- `main.ts`'s close side (`projects.idle`, then `settingsFile.written`, then `close_window`) has no unit test: every kept trial flow ends by closing Tir and recording the settings file closing wrote.
 
 ## M5 — Bugs
 
@@ -50,8 +56,36 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] M9-review — Review M9
-  - Range: M8-review commit..HEAD
+Follow-ups from the M9 review (`80e87ffc19`); M10-review's range covers them.
+
+- [ ] T114 — Trial kit failure paths
+  - Files: `tools/trial/display.ts`, `launch.ts`, `capture.ts`, `trial.ts`, `main.ts`, `flows/flow.ts`, `flows/drafts.ts`, `flows/sidebar.ts`, `flows/sync.ts`, `flows/surfaces.ts`; [Before and after a refactor](development.md#before-and-after-a-refactor)
+  - Seeded (M9 review):
+    - `display.ts` `closeTirWindowOf` runs `wmctrl` unguarded, so with `:77` gone `launch.ts` `close` throws instead of stopping the trial's processes; `close` waits 60 s for a window a native dialog holds and never falls back to `stopTrialProcesses`, so `reset` refuses until a manual kill; `flow.ts` `runFlow`'s `finally` replaces the flow's error with `close`'s;
+    - run and step names go into `join` unchecked, and `other`'s path is written before Git sees it: `other ../../x` writes outside `trial/other`, and a run named with `..` outside `runs/`;
+    - `capture.ts` records `body` alone, so the `html` classes the stylesheets select on, such as `title-page-shown`, show only in pictures;
+    - `main.ts` `diff` runs `git diff --no-index` under the writer's Git config, so a `diff.external` changes its output;
+    - `save()` is written in both `flows/drafts.ts` and `flows/sidebar.ts`, `surfaces.ts` `changeFromTheOtherMachine` repeats `sync.ts` `loadFromTheBanner`, and `sync.ts`'s `hidden` checks repeat `surfaces.ts` `shown`;
+    - unverified: `launch.ts` passes `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session through, so GTK's file chooser may record a trial's folders in the writer's session. Look during one `drafts` flow; redirecting them must keep mise's trust state.
+  - Done when: `close` stops every trial process both after `display stop` under a running Tir and behind an open Save dialog, and a flow that fails reports its own error; a name holding `..` or `/` is refused; `page.txt` holds the `html` element's attributes; each flow step is written once. A `flow` run of each kept flow before and after diffs clean. `tsc`, `biome tools`.
+
+- [ ] T115 — Interface test builders
+  - Files: `src/ui/fixtures/projects.ts`, `fixtures/saving.ts`, `fixtures/keys.ts`, and the tests below; [Test helpers](development.md#typescript)
+  - Seeded (M9 review):
+    - a `Project` is written out by hand in the `opening`, `draft-menu`, `library-saves`, `sync-wiring`, `writing-window`, `backup-wiring` (an inline `Place`), `launch` (its listing), `drafts` and `library` tests and `fixtures/saving.ts` `project` (exported, used only by `salt`), with `version` `""`, `"1"`, `"v1"` or `"… as listed"`: build each with `fixtures/projects.ts` `listedProject`, given the files or version a test needs;
+    - the Escape recorder (`escapesPassedOn`, a document capture listener never removed) and `pressEscape` are written out in the `find-bar`, `draft-menu`, `backup-panel`, `title-page`, `shortcuts` and `projects-screen` tests: share them from `fixtures/keys.ts`;
+    - `projects-screen.test.ts`'s `shown()` and `showing()` each build the recording fake `projects` and their own `button` and wait helpers (`flush`, `settled`), and `showing`'s `source` shadows the module's;
+    - `sidebar.test.ts` and `scene-focus-control.test.ts` each build a fake `EditorView` that mounts `plugin.spec.view` and fakes `dispatch`;
+    - `library-saves.test.ts` repeats `library.test.ts`'s create-project warning and packs the `untitled` case into the same test.
+  - Done when: each builder exists once in `src/ui/fixtures/` and development.md's TypeScript test helpers name it; `vitest list src/ui` names the same tests before and after, apart from the merged duplicate. `vitest src/ui`, `tsc`, `biome src/ui`.
+
+- [ ] T116 — Pin the backup panel's actions, the desk's settings and worker answers
+  - Files: `src/ui/backup-panel.ts`, `backup-panel.test.ts`, `desk.ts`, `desk.test.ts`, `worker-calls.ts`
+  - Seeded (M9 review):
+    - `backup-panel.ts` `ask`: only "Up to date on GitHub." and "Backup resumed…" are tested. The "Still offline…" toast, both paused toasts (Resume's `status.reason ?? …`), "The backup did not finish…", the `status.problem` early return, a rejected `backUpNow` taken as nothing, Back up now disabled while `busy`, the empty-address note and Done's second press closing with the connected toast have no test;
+    - `desk.ts` `Desk.set` and `show`: only the keys are tested; zoom, theme and sidebar changes, no save when nothing changed, entering focus mode (`enteredFocusMode`, then `focusScript`) and `keepScriptInPlace`'s scroll make-up are trial-covered only;
+    - `worker-calls.ts`: no test has two calls in flight, so `const id = 0` survives.
+  - Done when: after `mise run mutate` over those branches, each survivor is tested, dropped as unreachable, or named in the commit as a shortcut. `vitest` on the test files touched, `tsc`, `biome src/ui`.
 
 ## M10 — Editor surface
 
@@ -59,7 +93,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T059 — Key and command records; one plugin list
   - Files: `src/ui/commands.ts`, `shortcuts.ts`, `toolbar.ts`, `top-bar.ts`, `undo.ts`, `editor.ts`, `editor-harness.ts`
-  - Comments: `editor.ts`'s are T064's and `toolbar.ts`'s T061's.
+  - Comments: `editor.ts`'s are T064's and `toolbar.ts`'s T061's; T059 converts `commands.test.ts`'s and `shortcuts.test.ts`'s.
   - Seeded:
     - `editor.ts` `statePlugins` and the harness `stateOf`/`keyPlugins` write the plugin order twice, and the harness omits some plugins;
     - `SHORTCUTS` hard-codes key labels that the records already hold;
@@ -67,8 +101,9 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `commands.ts` mixes the commands, the `FORMATS`/`ELEMENT_KEYS` records, `keyLabel` and the dual-dialogue rules;
     - `retype` returns step indices that its caller maps;
     - `editor-harness.ts` writes out per-type element builders that `src/core/fixtures/scripts.ts` exports;
-    - (T101 review) `cueOf`, `nextCue` and `sitsBeside` restate `format.ts` `speechAt` and `speechPairedWith` over nodes, and `sitsBeside`'s doc still points at `paginate.ts`'s `toBlocks`: share the rule or name it;
-    - (T058) `top-bar.ts` `FOLDS`'s doc names `app.css`, which now only imports `top-bar.css`, where the fold rules are, and no test pins the order in which the bar folds.
+    - (T101 review) `cueOf`, `nextCue` and `sitsBeside` restate `format.ts` `speechAt` and `speechPairedWith` over nodes, and `sitsBeside`'s doc still points at `paginate.ts`'s `toBlocks`, which is `paginate-cuts.ts`'s now: share the rule or name it;
+    - (T058) `top-bar.ts` `FOLDS`'s doc names `app.css`, which now only imports `top-bar.css`, where the fold rules are, and no test pins the order in which the bar folds;
+    - (M9 review) `top-bar.ts` `topBarCover`, which the editor's `topOverlay` reads, has no test.
   - Done when: one ordered plugin list is used by both the editor and the tests, and every key label comes from a record. `vitest src/ui`, `tsc`, `biome src/ui`. The WebKitGTK shortcut sheet is unchanged.
 
 - [ ] T060 — Small editor duplications
@@ -93,12 +128,12 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T062 — Spelling interface split
   - Files: `src/ui/spelling.ts`, `spell-checker.ts`, `spelling.worker.ts`, `dictionary.ts`
-  - Seeded: `spelling.ts` (729 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`. (T054) `worker-calls.ts` `WorkerCalls` and `answerCalls` are the request and answer protocol, with its fallback to the interface thread, that saves and the PDF use; `workerChecker` and `spelling.worker.ts` write their own.
+  - Seeded: `spelling.ts` (740 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`. (T054) `worker-calls.ts` `WorkerCalls` and `answerCalls` are the request and answer protocol, with its fallback to the interface thread, that saves and the PDF use; `workerChecker` and `spelling.worker.ts` write their own. (M9 review) `spell-checker.test.ts` defines its own `FailingWorker` beside `fixtures/workers.ts`'s.
   - Done when: modules split along those seams, and one `answer(dictionary, request)` is used by both the worker and its fallback. `vitest src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/ui`. `mise run editor-checking` passes on a prepared trial.
 
 - [ ] T063 — Clipboard split
   - Files: `src/ui/clipboard.ts`
-  - Seeded: the file mixes selection reach (`reach`), clipping edits (`placeElements`, `replaceElements`, `insertClipping`, `removeAcross`, `clearAcross`, `typeAcross`) and the plugin with its WebKit workarounds. `removeAcross` and `clearAcross` take an optional `typing` parameter that selects behaviour.
+  - Seeded: the file mixes selection reach (`reach`), clipping edits (`placeElements`, `replaceElements`, `insertClipping`, `removeAcross`, `clearAcross`, `typeAcross`) and the plugin with its WebKit workarounds. `removeAcross` and `replaceElements`, to which it passes it, take an optional `typing` parameter that selects behaviour.
   - First add a test for drop ordering against `ownStep`, if one is missing.
   - Done when: selection reach, clipping edits and the plugin are separate modules. `vitest src/ui/clipboard.test.ts src/ui/commands.test.ts`, `tsc`, `biome src/ui`. A WebKitGTK trial covers copy, paste and drag, including the middle-click paste.
 
