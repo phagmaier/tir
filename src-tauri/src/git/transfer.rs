@@ -246,9 +246,7 @@ mod tests {
     use crate::git::BRANCH;
     use crate::git::fixtures::{connected_to_bare, within_a_minute_of_now};
     use crate::git::runner::LOCAL;
-    use crate::test_support::{
-        TempDir, edit, elsewhere, laptop, library_in, push_files, sandboxed,
-    };
+    use crate::test_support::{TempDir, edit, elsewhere, initialised, laptop, push_files};
     use std::fs;
 
     #[test]
@@ -405,9 +403,7 @@ mod tests {
     #[test]
     fn uses_the_trusted_https_credential_helper_chain_including_resets() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         let general = dir.0.join("general");
         let github = dir.0.join("github");
         fs::write(&general, "https://wrong:wrong@github.com\n").unwrap();

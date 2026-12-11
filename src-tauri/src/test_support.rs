@@ -428,14 +428,23 @@ pub(crate) fn edit(root: &Path, text: &str) {
     fs::write(root.join("Salt Line/drafts/First Draft.tir"), text).unwrap();
 }
 
+pub(crate) fn initialised(dir: &TempDir) -> (Git, PathBuf) {
+    initialised_in(dir, &dir.0)
+}
+
+pub(crate) fn initialised_in(dir: &TempDir, parent: &Path) -> (Git, PathBuf) {
+    let git = sandboxed(dir);
+    let root = library_in(parent);
+    git.init(&root).unwrap();
+    (git, root)
+}
+
 pub(crate) fn recorded(dir: &TempDir) -> (Git, PathBuf) {
     recorded_in(dir, &dir.0)
 }
 
 pub(crate) fn recorded_in(dir: &TempDir, parent: &Path) -> (Git, PathBuf) {
-    let git = sandboxed(dir);
-    let root = library_in(parent);
-    git.init(&root).unwrap();
+    let (git, root) = initialised_in(dir, parent);
     git.commit(&root).unwrap();
     (git, root)
 }

@@ -150,7 +150,7 @@ mod tests {
     use crate::git::BRANCH;
     use crate::test_support::{
         FEBRUARY, FEBRUARY_DATE, JANUARY, JANUARY_DATE, TempDir, commit_dated, edit, elsewhere,
-        failing_while, library_in, sandboxed,
+        failing_while, initialised,
     };
     use std::fs;
     use std::path::PathBuf;
@@ -158,9 +158,7 @@ mod tests {
     const LATER_THAN_ANY_COMMIT: f64 = 2e12;
 
     fn dated_library(dir: &TempDir, date: &str) -> (Git, PathBuf) {
-        let git = sandboxed(dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(dir);
         commit_dated(dir, &root, date);
         (git, root)
     }

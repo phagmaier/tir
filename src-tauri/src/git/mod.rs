@@ -229,7 +229,7 @@ fn tracking(branch: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TempDir, library_in, recorded, sandboxed};
+    use crate::test_support::{TempDir, initialised, recorded};
 
     #[test]
     fn reports_a_damaged_repository() {
@@ -245,9 +245,7 @@ mod tests {
     #[test]
     fn refuses_a_git_that_leads_outside_the_library() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         let other = dir.0.join("other");
         fs::create_dir(&other).unwrap();
         fs::write(

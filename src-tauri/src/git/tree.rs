@@ -496,8 +496,8 @@ mod tests {
     use crate::git::fixtures::{connected_to_bare, within_a_minute_of_now};
     use crate::git::transfer::{NETWORK, Pushed};
     use crate::test_support::{
-        JANUARY, JANUARY_DATE, TempDir, edit, elsewhere, elsewhere_with, library_in, recorded,
-        sandboxed,
+        JANUARY, JANUARY_DATE, TempDir, edit, elsewhere, elsewhere_with, initialised,
+        initialised_in, recorded,
     };
     use std::fs;
 
@@ -584,9 +584,7 @@ mod tests {
     #[test]
     fn holds_no_commit_before_its_first_even_one_git_has() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         let tree = elsewhere(&dir, &root, &["write-tree"]);
         let made = elsewhere(&dir, &root, &["commit-tree", &tree, "-m", "Elsewhere"]);
         assert_eq!(git.holds(&root, &made), Ok(false));
@@ -705,8 +703,7 @@ mod tests {
         fs::write(root.join("Salt Line/drafts/Another.tir"), "{}\n").unwrap();
         git.commit(&root).unwrap();
         assert_eq!(git.push(&root, BRANCH, NETWORK), Ok(Pushed::Done));
-        let fresh = library_in(&dir.0.join("fresh"));
-        git.init(&fresh).unwrap();
+        let (_, fresh) = initialised_in(&dir, &dir.0.join("fresh"));
         git.add_remote(&fresh, bare.to_str().unwrap());
         git.fetch(&fresh, BRANCH, NETWORK).unwrap();
         assert_eq!(

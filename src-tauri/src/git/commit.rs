@@ -390,9 +390,7 @@ mod tests {
     use crate::git::BRANCH;
     use crate::git::ignore::IGNORE;
     use crate::library::apply::Write;
-    use crate::test_support::{
-        TempDir, draft_fixture, edit, elsewhere, library_in, recorded, sandboxed,
-    };
+    use crate::test_support::{TempDir, draft_fixture, edit, elsewhere, initialised, recorded};
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -440,9 +438,7 @@ mod tests {
     #[test]
     fn runs_no_hook_and_signs_nothing() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         let hooks = dir.0.join("hooks");
         fs::create_dir(&hooks).unwrap();
         let hook = hooks.join("pre-commit");
@@ -537,9 +533,7 @@ mod tests {
     #[test]
     fn an_unborn_branch_moves_forward_only_from_an_empty_index() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         elsewhere(&dir, &root, &["add", "--all"]);
         let tree = elsewhere(&dir, &root, &["write-tree"]);
         let theirs = elsewhere(&dir, &root, &["commit-tree", &tree, "-m", "Theirs"]);

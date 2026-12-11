@@ -147,7 +147,7 @@ mod tests {
     use super::*;
     use crate::git::{BRANCH, Repository};
     use crate::library::apply::Write;
-    use crate::test_support::{TempDir, library_in, sandboxed};
+    use crate::test_support::{TempDir, initialised, library_in, sandboxed};
 
     #[test]
     fn makes_a_repository_that_records_only_tirs_files() {
@@ -187,9 +187,7 @@ mod tests {
     #[test]
     fn leaves_hidden_entries_out_instead_of_refusing_to_back_up() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         fs::write(root.join("Salt Line/drafts/.#First Draft.tir"), "lock").unwrap();
         fs::write(root.join("Salt Line/drafts/._First Draft.tir"), "meta").unwrap();
         fs::create_dir_all(root.join(".old/drafts")).unwrap();
@@ -227,9 +225,7 @@ mod tests {
     #[test]
     fn checks_a_path_starting_with_a_colon_as_itself() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         let writes = [
             Write::changing(
                 ".gitignore".into(),
@@ -248,9 +244,7 @@ mod tests {
     #[test]
     fn checks_a_planned_gitignore_with_nested_rules_and_leaves_the_library_alone() {
         let dir = TempDir::new();
-        let git = sandboxed(&dir);
-        let root = library_in(&dir.0);
-        git.init(&root).unwrap();
+        let (git, root) = initialised(&dir);
         fs::write(root.join("Salt Line/.gitignore"), "/drafts/Kept.tir\n").unwrap();
         let writes = [
             Write::changing(
