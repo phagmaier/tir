@@ -30,7 +30,7 @@ export type DraftOutcome =
 export interface DraftChangeSide {
   texts(script: Script): Promise<DraftTexts>;
   read(project: Project, file: string): Promise<string>;
-  create(project: Project, name: string, texts: DraftTexts, active: boolean): Promise<Project>;
+  create(project: Project, name: string, texts: DraftTexts): Promise<Project>;
   rename(project: Project, file: string, name: string): Promise<Place & { warning: string | null }>;
   remove(project: Project, file: string): Promise<{ project: Project; warning: string | null }>;
   activate(project: Project, file: string): Promise<Project>;
@@ -84,7 +84,7 @@ export async function changeDraft(
     switch (action.kind) {
       case "fork": {
         const script = saver.snapshot();
-        const next = await side.create(project, action.name, await side.texts(script), true);
+        const next = await side.create(project, action.name, await side.texts(script));
         return { kind: "opened", opening: opening(script, next) };
       }
       case "switch": {

@@ -9,20 +9,21 @@ import { ask, call, exportPdf, onEvent, tell } from "./ipc.ts";
 import { launch, tellAtLaunch } from "./launch.ts";
 import {
   addToDictionary,
+  createActiveDraft,
   createDraft,
   createProjectTellingWarning,
   deleteDraft,
   deleteProject,
   libraryPlace,
-  librarySaves,
   listLibrary,
+  openDraft,
   readDictionary,
-  readDraftText,
   readDraftToCount,
   renameDraft,
   renameProject,
   setActiveDraft,
 } from "./library.ts";
+import { librarySaves } from "./library-saves.ts";
 import { couldNotSave } from "./messages.ts";
 import { emptyScript, listenForFileKeys } from "./opening.ts";
 import { pagePosition } from "./page-position.ts";
@@ -138,7 +139,7 @@ const sync = new SyncWiring({
     saver,
     tell,
     list: listLibrary,
-    open: readDraftText,
+    open: openDraft,
     follow: (place) => writing.follow(place),
     replace: (opening) => writing.replace(opening),
     closeToProjects: () => writing.closeToProjects(),
@@ -200,7 +201,7 @@ const projects = new Projects(
   saver,
   {
     list: listLibrary,
-    read: readDraftText,
+    read: openDraft,
     texts,
     create: (library, name, draftName, made) =>
       createProjectTellingWarning(tell, library, name, draftName, made),
@@ -248,8 +249,8 @@ const writing = new WritingWindow(
   {
     drafts: {
       texts,
-      read: readDraftText,
-      create: createDraft,
+      read: openDraft,
+      create: createActiveDraft,
       rename: renameDraft,
       remove: deleteDraft,
       activate: setActiveDraft,

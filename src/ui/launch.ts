@@ -2,7 +2,7 @@ import type { Settings } from "../core/settings.ts";
 import { combinedMessage, UPDATED } from "./backup.ts";
 import { type Arrival, atLaunch, broughtArrival, lastProjectAfterSync } from "./combining.ts";
 import { call, type Tell } from "./ipc.ts";
-import { listLibrary, readDraftText } from "./library.ts";
+import { listLibrary, openDraft } from "./library.ts";
 import { type Opening, openAtLaunch, type Problem, unplaced } from "./opening.ts";
 import { loadSettings } from "./settings-file.ts";
 import type { Toast } from "./toast.ts";
@@ -45,7 +45,7 @@ export async function launch(): Promise<Launch> {
   }
   const brought = await bringInAtLaunch();
   const last = lastProjectAfterSync(settings.project, brought);
-  const { opening, problem } = await openAtLaunch(last, { list: listLibrary, read: readDraftText });
+  const { opening, problem } = await openAtLaunch(last, { list: listLibrary, read: openDraft });
   return { settings, opening, problem, brought };
 }
 

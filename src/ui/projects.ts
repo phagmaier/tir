@@ -4,7 +4,7 @@ import { readFountainImport } from "../core/fountain/read.ts";
 import type { ScriptRead } from "../core/import-report.ts";
 import type { DraftInfo, Script } from "../core/model.ts";
 import type { DraftTexts } from "./draft-texts.ts";
-import type { Library, Project, ProjectChange } from "./library.ts";
+import type { ChangedProject, Library, Project } from "./library.ts";
 import { couldNotSave, errorMessage, sentence } from "./messages.ts";
 import { emptyScript, FIRST_DRAFT, type Opening, projectName, UNTITLED } from "./opening.ts";
 import type { Place, Saver } from "./saving.ts";
@@ -27,9 +27,9 @@ export interface ProjectsSide {
   read(project: Project, file: string): Promise<string>;
   texts(script: Script): Promise<DraftTexts>;
   create(library: Library, name: string, draftName: string, texts: DraftTexts): Promise<Project>;
-  createDraft(project: Project, name: string, texts: DraftTexts, active: boolean): Promise<Project>;
+  createDraft(project: Project, name: string, texts: DraftTexts): Promise<Project>;
   activate(project: Project, file: string): Promise<Project>;
-  rename(library: Library, project: Project, name: string): Promise<ProjectChange>;
+  rename(library: Library, project: Project, name: string): Promise<ChangedProject>;
   remove(project: { readonly folder: string; readonly version: string }): Promise<void>;
   pick(): Promise<Opened | null>;
   tell(title: string, message: string): Promise<void>;
@@ -113,7 +113,7 @@ export class Projects {
       const was = project.info.name;
       const open = this.isOpen(project.folder);
       if (open && !(await this.saved(`“${was}” was not renamed.`))) return false;
-      let change: ProjectChange;
+      let change: ChangedProject;
       try {
         change = await this.side.rename(await this.side.list(), project, name);
       } catch (error) {
@@ -213,7 +213,7 @@ export class Projects {
         }
         const target = library.projects.find((project) => project.folder === folder);
         if (!target) throw new Error("The chosen project is no longer available.");
-        const project = await this.side.createDraft(target, source.draftName, texts, false);
+        const project = await this.side.createDraft(target, source.draftName, texts);
         const added = appendedDraft(project);
         const current = this.saver.where;
         if (current?.project.folder === project.folder) {

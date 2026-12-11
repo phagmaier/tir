@@ -86,10 +86,10 @@ function desk(projectName = "Salt Line") {
       if (!text) throw new Error(`Missing draft: ${file}`);
       return text;
     },
-    create: async (from, name, made, active) => {
+    create: async (from, name, made) => {
       const added = withNewDraft(from.info, { name }, [...files.keys()]);
       files.set(added.file, made.draft);
-      return publish(active ? withActiveDraft(added.project, added.file) : added.project);
+      return publish(withActiveDraft(added.project, added.file));
     },
     activate: async (from, file) => publish(withActiveDraft(from.info, file)),
     rename: async (from, file, name) => {

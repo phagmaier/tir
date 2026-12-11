@@ -94,11 +94,10 @@ describe("the screen's actions", () => {
         drafts[`${madeProject.folder}/${madeProject.info.activeDraft}`] = texts.draft;
         return madeProject;
       },
-      createDraft: async (from, name, texts, active) => {
+      createDraft: async (from, name, texts) => {
         const added = withNewDraft(from.info, { name }, from.files);
         drafts[`${from.folder}/${added.file}`] = texts.draft;
-        const info = active ? withActiveDraft(added.project, added.file) : added.project;
-        return project(from.folder, {}, info);
+        return project(from.folder, {}, added.project);
       },
       activate: async (from, file) => project(from.folder, {}, withActiveDraft(from.info, file)),
       rename: async (_shelf, from, name) => {

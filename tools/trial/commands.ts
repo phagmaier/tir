@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { ProjectInfo } from "../../src/core/model.ts";
 import {
   copyOf,
-  newDraftFile,
+  renameCheckpoint,
   withActiveDraft,
   withDraftRenamed,
   withNewDraft,
@@ -137,11 +137,7 @@ export async function runCommands(page: Page): Promise<readonly Recorded[]> {
     project: withActive,
   });
   const renamed = withDraftRenamed(activated, added.file, "Rewrite", files);
-  const checkpointFile = newDraftFile(activated, "Tir rename", [
-    ...files,
-    renamed.file,
-    copyOf(renamed.file),
-  ]);
+  const checkpoint = renameCheckpoint(activated, added.file, renamed.file, files);
   const withRenamed = writeProject(renamed.project);
   await probe.run("rename draft", "rename_draft", {
     ...harbour,
@@ -149,16 +145,7 @@ export async function runCommands(page: Page): Promise<readonly Recorded[]> {
     to: renamed.file,
     was: withActive,
     project: withRenamed,
-    checkpoint: {
-      file: checkpointFile,
-      project: writeProject({
-        ...activated,
-        drafts: activated.drafts.map((draft) =>
-          draft.file === added.file ? { ...draft, file: checkpointFile } : draft,
-        ),
-        activeDraft: checkpointFile,
-      }),
-    },
+    checkpoint: { file: checkpoint.file, project: writeProject(checkpoint.project) },
   });
   const withoutRewrite = writeProject(withoutDraft(renamed.project, renamed.file));
   await probe.run("delete draft", "delete_draft", {

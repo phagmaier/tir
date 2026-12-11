@@ -1,125 +1,31 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { newTitlePage } from "../core/model.ts";
-import { CommandError } from "./ipc.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DraftInfo, ProjectInfo } from "../core/model.ts";
+import { writeProject } from "../core/project-file.ts";
 import {
+  createActiveDraft,
+  createDraft,
+  createProject,
   createProjectTellingWarning,
-  librarySaves,
+  deleteDraft,
+  listLibrary,
   type Project,
-  reconcileDraftCopy,
-  saveDraft,
+  readDictionary,
+  renameDraft,
+  renameProject,
 } from "./library.ts";
-import { DraftChanged, type Place } from "./saving.ts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+beforeEach(() => {
+  invoke.mockResolvedValue(null);
+});
 
 afterEach(() => {
   invoke.mockReset();
 });
 
-const salt = { folder: "Salt Line" };
 const texts = { draft: '{"format": "tir-draft"}\n', copy: "INT. HARBOUR OFFICE - NIGHT\n" };
-const CHANGED = "“First Draft.tir” has changed on disk since Tir read it.";
-
-describe("a save the library refuses", () => {
-  it("rejects with DraftChanged, carrying the command's message, when the draft changed on disk", async () => {
-    invoke.mockRejectedValue({ kind: "changed", message: CHANGED });
-    const saving = saveDraft(salt, "First Draft.tir", texts);
-    await expect(saving).rejects.toBeInstanceOf(DraftChanged);
-    await expect(saving).rejects.toThrow(CHANGED);
-    const reconciling = reconcileDraftCopy(salt, "First Draft.tir", texts.copy);
-    await expect(reconciling).rejects.toBeInstanceOf(DraftChanged);
-    await expect(reconciling).rejects.toThrow(CHANGED);
-  });
-
-  it("rejects with the command's error for its other failures and passes Tauri's own string on", async () => {
-    invoke.mockRejectedValueOnce({
-      kind: "other",
-      message: "No space left on device (os error 28)",
-    });
-    const failed = await saveDraft(salt, "First Draft.tir", texts).catch((error: unknown) => error);
-    expect(failed).toBeInstanceOf(CommandError);
-    expect(failed).toMatchObject({
-      kind: "other",
-      message: "No space left on device (os error 28)",
-    });
-    expect(failed).not.toBeInstanceOf(DraftChanged);
-
-    invoke.mockRejectedValueOnce("Command write_draft not found");
-    await expect(saveDraft(salt, "First Draft.tir", texts)).rejects.toBe(
-      "Command write_draft not found",
-    );
-  });
-});
-
-const project = (folder: string): Project => ({
-  folder,
-  info: { name: folder, activeDraft: "First Draft.tir", drafts: [] },
-  text: "",
-  files: [],
-  edited: {},
-  version: "1",
-});
-
-describe("saving the script on screen to the library", () => {
-  const onSalt: Place = { project: project("Salt Line"), file: "First Draft.tir" };
-
-  function library(notRebound: Place | null) {
-    invoke.mockImplementation(async (command: string) =>
-      command === "list_library" ? { names: [], projects: [] } : null,
-    );
-    const told: string[] = [];
-    const saves = librarySaves(
-      async () => texts,
-      async (title) => {
-        told.push(title);
-      },
-      () => notRebound,
-    );
-    return { saves, told };
-  }
-
-  it("writes the draft and its copy where the draft is", async () => {
-    const { saves } = library(null);
-    await saves.write(onSalt, texts);
-    await saves.reconcileCopy(onSalt, texts.copy);
-    expect(invoke.mock.calls).toEqual([
-      [
-        "write_draft",
-        { folder: "Salt Line", draft: "First Draft.tir", text: texts.draft, copy: texts.copy },
-      ],
-      ["reconcile_copy", { folder: "Salt Line", draft: "First Draft.tir", copy: texts.copy }],
-    ]);
-  });
-
-  it("refuses to write over a draft that changes from the other computer could not rebind", async () => {
-    const { saves } = library(onSalt);
-    const refused = "Tir could not verify the draft on disk after bringing in changes";
-    expect(() => saves.write(onSalt, texts)).toThrow(new DraftChanged(refused));
-    expect(() => saves.reconcileCopy(onSalt, texts.copy)).toThrow(DraftChanged);
-    await saves.write({ ...onSalt }, texts);
-    expect(invoke.mock.calls.map(([command]) => command)).toEqual(["write_draft"]);
-  });
-
-  it("makes a project for a new script, named for its title, on a first draft", async () => {
-    const { saves, told } = library(null);
-    invoke.mockImplementation(async (command: string) =>
-      command === "list_library" ? { names: [], projects: [] } : "The folder was not synced.",
-    );
-    const titled = {
-      titlePage: { ...newTitlePage(), title: "Salt Line\nA Thriller" },
-      elements: [],
-    };
-    const place = await saves.create(titled, texts);
-    expect(place.project.folder).toBe("Salt Line");
-    expect(place.project.info.name).toBe("Salt Line");
-    expect(place.file).toBe("First Draft.tir");
-    expect(place.project.info.drafts[0]?.name).toBe("First Draft");
-    expect(told).toEqual(["Project created, but not confirmed on disk"]);
-    const untitled = await saves.create({ titlePage: newTitlePage(), elements: [] }, texts);
-    expect(untitled.project.info.name).toBe("Untitled");
-  });
-});
 
 describe("making a project", () => {
   it("answers with the project without waiting for the writer to read a warning", async () => {
@@ -154,5 +60,328 @@ describe("making a project", () => {
       texts,
     );
     expect(warned).toEqual([]);
+  });
+});
+
+const FIRST_DRAFT: DraftInfo = { name: "First Draft", file: "First Draft.tir" };
+const REWRITE: DraftInfo = { name: "Rewrite", file: "Rewrite.tir" };
+const SALT_LINE: ProjectInfo = {
+  name: "Salt Line",
+  activeDraft: "First Draft.tir",
+  drafts: [FIRST_DRAFT, REWRITE],
+};
+const IDENTIFIED_FIRST_DRAFT = { ...FIRST_DRAFT, id: "legacy:Salt Line/drafts/First Draft.tir" };
+const IDENTIFIED_REWRITE = { ...REWRITE, id: "legacy:Salt Line/drafts/Rewrite.tir" };
+const IDENTIFIED_SALT_LINE: ProjectInfo = {
+  ...SALT_LINE,
+  id: "legacy:Salt Line",
+  drafts: [IDENTIFIED_FIRST_DRAFT, IDENTIFIED_REWRITE],
+};
+
+const saltLine: Project = {
+  folder: "Salt Line",
+  info: SALT_LINE,
+  text: writeProject(SALT_LINE),
+  files: ["First Draft.tir", "First Draft.fountain", "Rewrite.tir", "Tir rename.tir"],
+  edited: { "First Draft.tir": 1_740_787_200_000 },
+  version: "Salt Line as listed",
+};
+
+function answering(answers: Record<string, unknown>): void {
+  invoke.mockImplementation(async (command: string) => answers[command] ?? null);
+}
+
+function sent(command: string): unknown {
+  return invoke.mock.calls.find(([name]) => name === command)?.[1];
+}
+
+describe("the library as listed", () => {
+  it("lists a folder whose project file is missing or unreadable as unreadable, with why", async () => {
+    const listed = (folder: string, text: string | null, problem: string | null) => ({
+      folder,
+      text,
+      problem,
+      files: [],
+      edited: {},
+      version: `${folder} as listed`,
+    });
+    answering({
+      list_library: {
+        names: ["Salt Line", "Notes", "Torn", "Gone"],
+        projects: [
+          listed("Salt Line", saltLine.text, null),
+          listed("Notes", "{}", null),
+          listed("Torn", null, "The project file is not UTF-8."),
+          listed("Gone", null, null),
+        ],
+      },
+    });
+    const library = await listLibrary();
+    expect(library.names).toEqual(["Salt Line", "Notes", "Torn", "Gone"]);
+    expect(library.projects.map((project) => [project.folder, project.info])).toEqual([
+      ["Salt Line", SALT_LINE],
+    ]);
+    expect(library.unreadable).toEqual([
+      { folder: "Notes", error: expect.stringMatching(/./), version: "Notes as listed" },
+      { folder: "Torn", error: "The project file is not UTF-8.", version: "Torn as listed" },
+      { folder: "Gone", error: "", version: "Gone as listed" },
+    ]);
+  });
+});
+
+describe("making a project in the library", () => {
+  it("puts it in a folder apart from every entry, with fresh identities, its draft and copy taken", async () => {
+    const made = await createProject(
+      { names: ["Salt Line", "dictionary.txt"], projects: [], unreadable: [] },
+      "Salt Line",
+      "First Draft",
+      texts,
+    );
+    const { info } = made.project;
+    expect(made.project).toMatchObject({
+      folder: "Salt Line 2",
+      files: expect.arrayContaining(["First Draft.tir", "First Draft.fountain"]),
+      version: "",
+    });
+    expect(made.project.files).toHaveLength(2);
+    expect(made.project.edited).toStrictEqual({});
+    expect(info.id).toMatch(/^[0-9a-f]{32}$/);
+    expect(info.drafts[0]?.id).toMatch(/^[0-9a-f]{32}$/);
+    expect(info.drafts[0]?.id).not.toBe(info.id);
+    expect(sent("create_project")).toEqual({
+      folder: "Salt Line 2",
+      project: made.project.text,
+      draft: "First Draft.tir",
+      text: texts.draft,
+      copy: texts.copy,
+    });
+    expect(made.project.text).toBe(writeProject(info));
+  });
+});
+
+describe("renaming a project", () => {
+  const library = { names: ["Salt Line", "Salt Line Redux"], projects: [], unreadable: [] };
+
+  it("may keep its own folder's name and writes the new name with identities", async () => {
+    answering({ rename_project: { folder: "salt line", renamed: true, warning: null } });
+    const { project, warning } = await renameProject(library, saltLine, "salt line");
+    const named = { ...IDENTIFIED_SALT_LINE, name: "salt line" };
+    expect(sent("rename_project")).toEqual({
+      folder: "Salt Line",
+      to: "salt line",
+      was: saltLine.text,
+      project: writeProject(named),
+    });
+    expect(project).toEqual({
+      ...saltLine,
+      folder: "salt line",
+      info: named,
+      text: writeProject(named),
+    });
+    expect(warning).toBeNull();
+  });
+
+  it("keeps the old manifest when only the folder moved", async () => {
+    const stopped = "The folder moved, but the project name is unchanged.";
+    answering({
+      rename_project: { folder: "Salt Line Redux 2", renamed: false, warning: stopped },
+    });
+    const { project, warning } = await renameProject(library, saltLine, "Salt Line Redux");
+    expect(sent("rename_project")).toMatchObject({ to: "Salt Line Redux 2" });
+    expect(project).toEqual({ ...saltLine, folder: "Salt Line Redux 2" });
+    expect(warning).toBe(stopped);
+  });
+});
+
+describe("adding a draft to a project", () => {
+  it("names it apart from every file, takes its file and copy, and leaves the active draft", async () => {
+    const project = await createDraft(saltLine, "Tir rename", texts);
+    const file = "Tir rename 2.tir";
+    expect(project.info).toEqual({
+      ...IDENTIFIED_SALT_LINE,
+      drafts: [
+        ...IDENTIFIED_SALT_LINE.drafts,
+        { name: "Tir rename", file, id: expect.stringMatching(/^[0-9a-f]{32}$/) },
+      ],
+    });
+    expect(project.text).toBe(writeProject(project.info));
+    expect(project.files).toEqual(
+      expect.arrayContaining([...saltLine.files, file, "Tir rename 2.fountain"]),
+    );
+    expect(project.files).toHaveLength(saltLine.files.length + 2);
+    expect(project.edited).toEqual(saltLine.edited);
+    expect(sent("create_draft")).toEqual({
+      folder: "Salt Line",
+      draft: file,
+      text: texts.draft,
+      copy: texts.copy,
+      was: saltLine.text,
+      project: project.text,
+    });
+  });
+
+  it("makes it the active draft when asked", async () => {
+    const project = await createActiveDraft(saltLine, "Polish", texts);
+    expect(project.info.activeDraft).toBe("Polish.tir");
+    expect(sent("create_draft")).toMatchObject({ project: writeProject(project.info) });
+  });
+});
+
+describe("renaming a draft", () => {
+  it("sends a checkpoint that moves the draft, active with it, apart from both names and copies", async () => {
+    answering({ rename_draft: { file: "Tir rename 2.tir", retained: [], warning: null } });
+    await renameDraft(saltLine, "First Draft.tir", "Tir rename");
+    expect(sent("rename_draft")).toEqual({
+      folder: "Salt Line",
+      draft: "First Draft.tir",
+      to: "Tir rename 2.tir",
+      was: saltLine.text,
+      project: writeProject({
+        ...IDENTIFIED_SALT_LINE,
+        activeDraft: "Tir rename 2.tir",
+        drafts: [
+          { ...IDENTIFIED_FIRST_DRAFT, name: "Tir rename", file: "Tir rename 2.tir" },
+          IDENTIFIED_REWRITE,
+        ],
+      }),
+      checkpoint: {
+        file: "Tir rename 3.tir",
+        project: writeProject({
+          ...IDENTIFIED_SALT_LINE,
+          activeDraft: "Tir rename 3.tir",
+          drafts: [{ ...IDENTIFIED_FIRST_DRAFT, file: "Tir rename 3.tir" }, IDENTIFIED_REWRITE],
+        }),
+      },
+    });
+  });
+
+  it("leaves the active draft alone in the checkpoint when another draft is renamed", async () => {
+    answering({ rename_draft: { file: "Polish.tir", retained: [], warning: null } });
+    await renameDraft(saltLine, "Rewrite.tir", "Polish");
+    expect(sent("rename_draft")).toMatchObject({
+      checkpoint: {
+        file: "Tir rename 2.tir",
+        project: writeProject({
+          ...IDENTIFIED_SALT_LINE,
+          drafts: [IDENTIFIED_FIRST_DRAFT, { ...IDENTIFIED_REWRITE, file: "Tir rename 2.tir" }],
+        }),
+      },
+    });
+  });
+
+  it("follows the renamed draft, its copy and its edit date to the new name", async () => {
+    answering({ rename_draft: { file: "Polish.tir", retained: [], warning: null } });
+    const renamed = await renameDraft(saltLine, "First Draft.tir", "Polish");
+    const info = {
+      ...IDENTIFIED_SALT_LINE,
+      activeDraft: "Polish.tir",
+      drafts: [
+        { ...IDENTIFIED_FIRST_DRAFT, name: "Polish", file: "Polish.tir" },
+        IDENTIFIED_REWRITE,
+      ],
+    };
+    expect(renamed).toEqual({
+      project: {
+        ...saltLine,
+        info,
+        text: writeProject(info),
+        files: expect.arrayContaining([
+          "Rewrite.tir",
+          "Tir rename.tir",
+          "Polish.tir",
+          "Polish.fountain",
+        ]),
+        edited: { "Polish.tir": 1_740_787_200_000 },
+      },
+      file: "Polish.tir",
+      warning: null,
+    });
+    expect(renamed.project.files).toHaveLength(4);
+  });
+
+  it("gives a draft without a copy none, and one without an edit date none", async () => {
+    answering({ rename_draft: { file: "Polish.tir", retained: [], warning: null } });
+    const renamed = await renameDraft(saltLine, "Rewrite.tir", "Polish");
+    expect(renamed.project.files).toEqual(
+      expect.arrayContaining([
+        "First Draft.tir",
+        "First Draft.fountain",
+        "Tir rename.tir",
+        "Polish.tir",
+      ]),
+    );
+    expect(renamed.project.files).toHaveLength(4);
+    expect(renamed.project.edited).toStrictEqual(saltLine.edited);
+  });
+
+  it("follows the checkpoint, keeping what the rename left behind taken, when it stopped there", async () => {
+    const stopped = "Retry Rename to finish.";
+    answering({
+      rename_draft: {
+        file: "Tir rename 2.tir",
+        retained: ["First Draft.tir", "First Draft.fountain"],
+        warning: stopped,
+      },
+    });
+    const renamed = await renameDraft(saltLine, "First Draft.tir", "first draft");
+    const info = {
+      ...IDENTIFIED_SALT_LINE,
+      activeDraft: "Tir rename 2.tir",
+      drafts: [{ ...IDENTIFIED_FIRST_DRAFT, file: "Tir rename 2.tir" }, IDENTIFIED_REWRITE],
+    };
+    expect(renamed).toEqual({
+      project: {
+        ...saltLine,
+        info,
+        text: writeProject(info),
+        files: expect.arrayContaining([
+          "First Draft.tir",
+          "First Draft.fountain",
+          "Rewrite.tir",
+          "Tir rename.tir",
+          "Tir rename 2.tir",
+          "Tir rename 2.fountain",
+        ]),
+        edited: { "Tir rename 2.tir": 1_740_787_200_000 },
+      },
+      file: "Tir rename 2.tir",
+      warning: stopped,
+    });
+    expect(renamed.project.files).toHaveLength(6);
+  });
+});
+
+describe("deleting a draft", () => {
+  it("frees the names of the draft and its copy", async () => {
+    const { project, warning } = await deleteDraft(saltLine, "First Draft.tir");
+    const info = { ...SALT_LINE, activeDraft: "Rewrite.tir", drafts: [REWRITE] };
+    expect(sent("delete_draft")).toEqual({
+      folder: "Salt Line",
+      draft: "First Draft.tir",
+      was: saltLine.text,
+      project: writeProject(info),
+    });
+    expect(project).toEqual({
+      ...saltLine,
+      info,
+      text: writeProject(info),
+      files: ["Rewrite.tir", "Tir rename.tir"],
+    });
+    expect(warning).toBeNull();
+  });
+
+  it("keeps the names of what it left behind taken", async () => {
+    const left = "“First Draft.fountain” was left in the project folder.";
+    answering({ delete_draft: left });
+    const { project, warning } = await deleteDraft(saltLine, "First Draft.tir");
+    expect(project.files).toEqual(saltLine.files);
+    expect(warning).toBe(left);
+  });
+});
+
+describe("the writer's dictionary", () => {
+  it("reads one word a line, skipping blank lines and the spaces and returns around words", async () => {
+    answering({ read_dictionary: "Quinn\r\n  Tirwen \n\n\t\nHarbourside" });
+    expect(await readDictionary()).toEqual(["Quinn", "Tirwen", "Harbourside"]);
   });
 });

@@ -7,6 +7,7 @@ const PROJECT_FORMAT = "tir-project";
 export const DRAFT_EXTENSION = ".tir";
 export const COPY_EXTENSION = ".fountain";
 export const DICTIONARY = "dictionary.txt";
+const RENAME_CHECKPOINT = "Tir rename";
 
 const DRAFT_PATH = /^([^/]+)\/drafts\/([^/]+)$/;
 
@@ -193,15 +194,28 @@ export function withDraftRenamed(
     (entry) => !ownFileAndCopy.includes(entry),
   );
   const to = draftFile(name, taken);
+  return { project: withDraftMoved(project, file, { name, file: to }), file: to };
+}
+
+export function renameCheckpoint(
+  project: ProjectInfo,
+  file: string,
+  to: string,
+  inFolder: readonly string[],
+): ProjectChange {
+  const staged = newDraftFile(project, RENAME_CHECKPOINT, [...inFolder, to]);
+  return { project: withDraftMoved(project, file, { file: staged }), file: staged };
+}
+
+function withDraftMoved(
+  project: ProjectInfo,
+  file: string,
+  moved: Pick<DraftInfo, "file"> & Partial<Pick<DraftInfo, "name">>,
+): ProjectInfo {
   return {
-    project: {
-      ...project,
-      drafts: project.drafts.map((draft) =>
-        draft.file === file ? { ...draft, name, file: to } : draft,
-      ),
-      activeDraft: project.activeDraft === file ? to : project.activeDraft,
-    },
-    file: to,
+    ...project,
+    drafts: project.drafts.map((draft) => (draft.file === file ? { ...draft, ...moved } : draft)),
+    activeDraft: project.activeDraft === file ? moved.file : project.activeDraft,
   };
 }
 
