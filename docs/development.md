@@ -12,7 +12,9 @@ mise install
 mise run install
 ```
 
-`mise.toml` pins Node, pnpm and Rust; `flake.lock` pins GTK/WebKitGTK. `mise run dev` and `mise run check` enter `nix develop`; run direct native builds in that shell. For blank windows or EGL/DRI errors, compare the workstation's NixOS revision with `flake.lock`. See [README](../README.md#install) for the release install.
+`mise.toml` pins Node, pnpm and Rust; `flake.lock` pins Tir's GTK/WebKitGTK stack independently of the host NixOS revision. `mise run dev` and `mise run check` enter `nix develop`; run direct native builds in that shell. For blank windows or EGL/DRI errors, compare the pinned desktop stack with the host graphics driver. See [README](../README.md#install) for the release install.
+
+Update the lock in the first session of each month, or sooner for a WebKitGTK security release. Keep one prepared isolated trial and capture `mise run trial flow surfaces <before> --pictures` before `nix flake update nixpkgs`; repeat with `<after>` and compare with `mise run trial diff <before> <after>`. Run `nix build --no-link .#tir` and `mise run check` with the new lock. If the fetch hash changes, commit the new `pnpmDeps` hash with the lock. Release only once both checks pass and every native difference is explained by the GTK or WebKitGTK change; otherwise keep the previous lock and record why in [Desktop stack](findings.md#desktop-stack).
 
 Nix's Git flake cannot see untracked files. Install dependencies separately in a trial worktree; sharing `node_modules` lets pnpm rewrite its links.
 

@@ -2,8 +2,8 @@
   description = "Tir desktop release and development shell";
 
   # Development runtimes come from mise.toml; the release builds with nixpkgs.
-  # flake.lock pins the same nixpkgs revision as the user's NixOS system, so
-  # WebKitGTK's Mesa matches the system's graphics driver.
+  # Tir tests and pins its own GTK/WebKitGTK stack, independently of the host.
+  # Update it in the first session each month, or sooner for a WebKitGTK security release.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   outputs =
