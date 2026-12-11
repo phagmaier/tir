@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T057
-- Last done: T056 (`d448cd1`)
+- Next: T109
+- Last done: T057 (`8a3b3d5`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -16,7 +16,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `styled-text.ts` `characterStyles`, which both writers use, handles surrogate pairs correctly.
 - `fountain/read.ts` `tokenise` carries a note-only line's omissions onto the next line, without a column, on purpose.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
-- "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects.ts`, standalone) differ on purpose. Don't unify date copy.
+- "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects-list.ts`, standalone) differ on purpose. Don't unify date copy.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing`: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
 - `spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
 - `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
@@ -24,7 +24,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record`: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
 - `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue (`read.ts` `elementsByFirstLine`), so `cueRead` holds the cue and `elementLines(..)[0]` exists. The random-script tests cover it.
 - `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders: no contiguous range of stored text could be replaced. Pinned under "canonical equivalents" in `find.test.ts`.
-- `combine.ts` `numbered` may repeat a project name (names need not be unique, `projects.ts` `repeated`); its folder comes from `projectFolder` → `uniqueName` by `nameKey`, so no on-disk name collides by case.
+- `combine.ts` `numbered` may repeat a project name (names need not be unique, `projects-list.ts` `repeated`); its folder comes from `projectFolder` → `uniqueName` by `nameKey`, so no on-disk name collides by case.
 - `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` swaps the folder only after the first backup finishes: Git checks the folder when a command starts, and `git push` still writes the remote-tracking ref and its reflog by path, which flaked.
 - prosemirror-view 1.44 never takes WebKitGTK for iOS: that needs an "Apple Computer" vendor plus `Mobile/` in the user agent, or `navigator.maxTouchPoints > 2`. WebKitGTK 2.54.2 on GTK reports 0 touch points; a tablet chassis gets an Android user agent.
 - `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name: in `heard_behind` the two tip readings then differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known.
@@ -49,18 +49,27 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T057 — Projects screen and draft actions
-  - Files: `src/ui/projects-screen.ts`, `projects.ts`, `drafts.ts`, `writing-window.ts`, `library.ts`, `sidebar.ts`, `src/core/import-report.ts`, `src/core/file-names.ts`
+- [ ] T109 — Draft actions
+  - Files: `src/ui/drafts.ts`, `writing-window.ts`
   - Seeded:
-    - `projects-screen.ts` (738 lines) holds the list, dialogs, the import report and an embedded backup panel, and keeps comments T056 left for this task;
-    - `importReport` computes scenes, characters and pages in view code, and that computation belongs in core;
-    - `exclusive` and `queue` in `projects.ts` duplicate sequencing with different error policies;
     - `changeDraft` mixes state changes with exports, and `writing-window.ts` `runDraftAction` discriminates its result on `"opening" in result`;
+    - (T057) `runDraftAction`'s `draftAction` is a sequencing of its own beside `projects.ts` `exclusive`, which is now the one queue for Projects and sync;
+    - (T057) a draft's name is looked up from its file by hand in `drafts.ts` (twice), `writing-window.ts`, `sync-wiring.ts`, `draft-menu.ts`, `projects-list.ts` `activeDraftName` and `import-dialogs.ts` `reportImport`: one helper beside `project-file.ts`'s, if the fallbacks (`?? file`, `?? ""`, `FIRST_DRAFT`) can be kept.
+  - Done when: exports are apart from the actions that change the draft on screen, and the result is one tagged value. `vitest src/ui/drafts.test.ts src/ui/writing-window.test.ts`, `tsc`, `biome src/ui`. A WebKitGTK trial covers switch, fork, rename and delete, and Fountain, Final Draft and PDF export.
+
+- [ ] T110 — Library calls
+  - Files: `src/ui/library.ts`, `src/core/file-names.ts`, `tools/trial/commands.ts`
+  - Seeded:
     - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
-    - (T055) `library.ts` now holds the saver's side, `librarySaves`, and `createProjectTellingWarning`, and imports `FIRST_DRAFT`, `projectName` and `UNTITLED` from `opening.ts`, which imports its types: give the saver's side a home of its own if that reads better;
-    - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`;
-    - (T079) `tools/trial/commands.ts` rebuilds `library.ts` `renameDraft`'s checkpoint: change both together. The pristine trial holds nothing to import, so the import trial needs a Fountain or Final Draft file, which `tools/trial/trial.ts` `prepare` could write. (T056) Or a driver can replace `tirScreen.side.projects.side.pick` in the dev build to hand Projects a script without the native picker.
-  - Done when: the view renders only. There is one queue with an explicit error policy. `vitest src/ui/projects.test.ts src/ui/drafts.test.ts src/core/import-report.test.ts`, `tsc`, `biome src/ui src/core`. A WebKitGTK trial covers Projects, import with a report, rename and delete.
+    - (T055) `library.ts` holds the saver's side, `librarySaves`, and `createProjectTellingWarning`, and imports `FIRST_DRAFT`, `projectName` and `UNTITLED` from `opening.ts`, which imports its types: give the saver's side a home of its own if that reads better;
+    - (T079) `tools/trial/commands.ts` rebuilds `library.ts` `renameDraft`'s checkpoint: change both together;
+    - `file-names.ts` keeps 47 comment lines, most of them platform facts for tests or findings.
+  - Done when: `vitest src/ui/library.test.ts src/core/file-names.test.ts`, `tsc`, `biome src/ui src/core tools`; `mise run trial commands` before and after shows no difference, and for `file-names.ts` a before/after hash of `safeName`, `uniqueName`, `draftExportBase` and `isSafeName` over seeded names.
+
+- [ ] T111 — Scene sidebar
+  - Files: `src/ui/sidebar.ts`
+  - Seeded: `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`; its comments include a measured typing cost (findings, "Editor").
+  - Done when: `tsc`, `biome src/ui`; paired [typing probes](development.md#measuring-the-editor) before and after on `spike`; a WebKitGTK trial covers clicking a scene, the current scene, a focused scene and a collapsed sidebar.
 
 - [ ] T058 — Stylesheet
   - Files: `src/ui/app.css`, `theme.css`
