@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T056
-- Last done: T108 (`9f68d0d`)
+- Next: T057
+- Last done: T056 (`d448cd1`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,23 +49,17 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T056 — Popovers, dialogs and Escape
-  - Files: new popover/dialog helper; `projects-screen.ts`, `draft-menu.ts`, `backup-panel.ts`, `title-page.ts`, `desk.ts`, `shortcuts.ts`, `toolbar.ts`, `find-bar.ts`
-  - Seeded: outside-click close, Escape and positioning are rewritten in four or more components. There are five or more form-dialog builders. Escape listeners attach to `window`, `document` or the element, in capture or bubble phase, inconsistently. Up/Down menu navigation is written three times (`toolbar.ts` `FoldMenu`, `draft-menu.ts`, `projects-screen.ts`). Only the Projects row menu moves focus in when no item has it (after a click in its padding, or `screen.focus()`). It also closes on Tab and Shift+Tab itself, with focus going on from its More button, because it sits at the end of the screen rather than after its button (T070). Keep those `projects-screen.test.ts` cases passing.
-  - First add behaviour tests for the `draft-menu` and `title-page` Escape and focus return, which have none, and for `desk.ts` `Desk`'s Esc to the script and its one-time toast on first reaching a bar (T055). happy-dom has no layout, so F6's reachability needs the WebKitGTK trial.
-  - Done when: one popover helper and one form-dialog builder. Escape order and focus return are identical in WebKitGTK on every affected panel, along with F6 cycling. `vitest src/ui`, `tsc`, `biome src/ui`.
-
 - [ ] T057 — Projects screen and draft actions
   - Files: `src/ui/projects-screen.ts`, `projects.ts`, `drafts.ts`, `writing-window.ts`, `library.ts`, `sidebar.ts`, `src/core/import-report.ts`, `src/core/file-names.ts`
   - Seeded:
-    - `projects-screen.ts` (814 lines) holds the list, dialogs, the import report and an embedded backup panel;
+    - `projects-screen.ts` (738 lines) holds the list, dialogs, the import report and an embedded backup panel, and keeps comments T056 left for this task;
     - `importReport` computes scenes, characters and pages in view code, and that computation belongs in core;
     - `exclusive` and `queue` in `projects.ts` duplicate sequencing with different error policies;
     - `changeDraft` mixes state changes with exports, and `writing-window.ts` `runDraftAction` discriminates its result on `"opening" in result`;
     - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
     - (T055) `library.ts` now holds the saver's side, `librarySaves`, and `createProjectTellingWarning`, and imports `FIRST_DRAFT`, `projectName` and `UNTITLED` from `opening.ts`, which imports its types: give the saver's side a home of its own if that reads better;
     - `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`;
-    - (T079) `tools/trial/commands.ts` rebuilds `library.ts` `renameDraft`'s checkpoint: change both together. The pristine trial holds nothing to import, so the import trial needs a Fountain or Final Draft file, which `tools/trial/trial.ts` `prepare` could write.
+    - (T079) `tools/trial/commands.ts` rebuilds `library.ts` `renameDraft`'s checkpoint: change both together. The pristine trial holds nothing to import, so the import trial needs a Fountain or Final Draft file, which `tools/trial/trial.ts` `prepare` could write. (T056) Or a driver can replace `tirScreen.side.projects.side.pick` in the dev build to hand Projects a script without the native picker.
   - Done when: the view renders only. There is one queue with an explicit error policy. `vitest src/ui/projects.test.ts src/ui/drafts.test.ts src/core/import-report.test.ts`, `tsc`, `biome src/ui src/core`. A WebKitGTK trial covers Projects, import with a report, rename and delete.
 
 - [ ] T058 — Stylesheet

@@ -20,7 +20,7 @@ Nix's Git flake cannot see untracked files. Install dependencies separately in a
 
 ### TypeScript
 
-- TypeScript tests run in Node unless they opt into Happy DOM. Its focus behaviour when a control disables differs from WebKit; see [`backup-panel.test.ts`](../src/ui/backup-panel.test.ts).
+- TypeScript tests run in Node unless they opt into Happy DOM. Its focus behaviour when a control disables differs from WebKit; see [`backup-panel.test.ts`](../src/ui/backup-panel.test.ts). Its selectors match nothing for `:enabled`; write `:not(:disabled)`.
 - Core tests build elements with `el` or the per-type `heading`, `action`, `cue`, `paren`, `dialogue`, `transition` and `shot`, and random scripts with `seededRandom` and `pick`, all from `src/core/fixtures/scripts.ts`, and an empty title page with `model.ts` `emptyTitlePage`. Fountain and Final Draft tests spell out the elements a reader returns as literals.
 - Interface tests press Tab with `src/ui/fixtures/keys.ts`, and open and close dialogs as WebKit focuses them after `src/ui/fixtures/dialogs.ts` `focusDialogsAsWebKitDoes`. Saving tests build on `src/ui/fixtures/saving.ts`: `inTemporaryLibrary` (a library folder and fake timers for each test), `DiskSide`, `editing`, `gate`, `Heard`, `harbour` and `salt`. `src/ui/fixtures/workers.ts` `inProcessWorker` runs a worker module on the test's thread; `FailingWorker` fails like one whose module cannot load.
 
