@@ -42,7 +42,6 @@ Run from the repository root. Tasks name these shorthands.
 - Run `pnpm exec` from the repository root: inside a `/tmp` copy of the tree whose `node_modules` links to the repository's, it reinstalls the repository's `node_modules` against `/tmp/.pnpm-store`.
 - The Fountain and Final Draft readers run in the draft-texts worker, so a value import added to a module they import (such as `src/core/import-report.ts`) ships in the worker too: compare `vite build`'s worker sizes before and after.
 - A guard that looks unreachable may protect values an earlier run of Tir wrote, such as a conflict copy's identity: a differential check before removing it must generate those values too.
-- Rewriting a whole file can turn `\uXXXX` escapes into the raw characters, which are invisible for direction marks: after rewriting a file that holds escapes, scan it for format and control characters (Unicode `Cf`, `Cc`).
 
 ## Finish
 

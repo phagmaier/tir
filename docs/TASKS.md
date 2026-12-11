@@ -4,7 +4,7 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T111
+- Next: T112
 - Last done: T110 (`f092829`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
@@ -49,6 +49,11 @@ Each entry is intended behaviour or a verified non-bug.
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
 ## M9 — UI shell and persistence
+
+- [ ] T112 — Kept trial flows
+  - Files: `tools/trial/`; [Before and after a refactor](development.md#before-and-after-a-refactor)
+  - Seeded (T110 retro): T055 to T110 each wrote a throwaway driver under `tir-trial/`, outside Git. T110 reused two, copied to `/tmp/tir-trial/t110/flows/`: `drafts.ts` (from T109: switch, fork, rename, rename to the same name, delete, every export, save) and `projects.ts` with `setup.ts` (from T057: the unreadable "Broken Reel" folder, then new project, imports, renames, deletes). They hard-code a Nix store path for `xdotool` and write notes into their task's folder. If `/tmp` has been cleared, rebuild them from those step lists. T111 and T058 need the same flows.
+  - Done when: both flows live in `tools/trial/flows/`, find `xdotool` through the dev shell, write their notes into the run's folder (`capture.ts` `Run.folder` is private today), and pass `tsc` and `biome tools`; development.md's "write a throwaway driver" points there first; two runs of each on HEAD show no differences.
 
 - [ ] T111 — Scene sidebar
   - Files: `src/ui/sidebar.ts`
