@@ -1,0 +1,39 @@
+name: Stable
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [t119-main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stable
+
+jobs:
+  advance:
+    name: Fast-forward stable to the checked commit
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKED: ${{ github.event.workflow_run.head_sha }}
+          STABLE: t119-stable
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$STABLE...$CHECKED" --jq .status)
+          echo "$CHECKED is $status of $STABLE."
+          case "$status" in
+            ahead)
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$STABLE" \
+                -f sha="$CHECKED" -F force=false --jq '"\(.ref) now at \(.object.sha)."'
+              ;;
+            identical | behind) ;;
+            *)
+              echo "::error::$STABLE is not an ancestor of $CHECKED, so it cannot be fast-forwarded."
+              exit 1
+              ;;
+          esac
