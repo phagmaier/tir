@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T106
-- Last done: T058 (`36b9be5`)
+- Next: T107
+- Last done: T106 (`19a8a88`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,11 +49,6 @@ Each entry is intended behaviour or a verified non-bug.
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
 ## M9 — UI shell and persistence
-
-- [ ] T106 — One builder for an initialised library
-  - Files: `src-tauri/src/test_support.rs`, `git/commit.rs`, `git/ignore.rs`, `git/mod.rs`, `git/transfer.rs`, `git/tree.rs`, `git/dates.rs`; [Test helpers](development.md#rust)
-  - Seeded (T104): eight tests write out `sandboxed(&dir)`, `library_in(&dir.0)` and `git.init(&root)` in turn (`commit.rs` twice, `ignore.rs` three times, `mod.rs`, `transfer.rs`, `tree.rs`), `git/dates.rs` `dated_library` starts the same way, and `test_support` `recorded_in` does it before its first commit.
-  - Done when: one `test_support` builder makes a library repository with no commit, `recorded_in` builds on it, and development.md lists it; a `cargo test -- --list` diff shows no test lost. `cargo-test git:: backup::`, `clippy`.
 
 - [ ] T107 — `bring_in` takes what to keep as one value
   - Files: `src-tauri/src/lib.rs`, `sync/forward.rs`; `src/ui/ipc.ts`, `sync.ts`, `sync-wiring.ts`, `launch.ts`; `tools/trial/commands.ts`
