@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T058
-- Last done: T113 (`3be208c`)
+- Next: T106
+- Last done: T058 (`36b9be5`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -50,11 +50,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T058 — Stylesheet
-  - Files: `src/ui/app.css`, `theme.css`
-  - Change: remove selectors that nothing uses (grep each one across `src/` and `index.html`), merge the repeated `body.focus` rules, and drop prototype-reference comments. Keep cascade order. Split by surface only if the result is clearly easier to navigate.
-  - Done when: screenshots before and after in a WebKitGTK trial (Projects, writing window, focus mode, every dialog and popover, backup panel) show no difference; the kept `drafts` and `projects` flows (`mise run trial flow`) cover the draft and Projects dialogs. `biome src/ui`.
-
 - [ ] T106 — One builder for an initialised library
   - Files: `src-tauri/src/test_support.rs`, `git/commit.rs`, `git/ignore.rs`, `git/mod.rs`, `git/transfer.rs`, `git/tree.rs`, `git/dates.rs`; [Test helpers](development.md#rust)
   - Seeded (T104): eight tests write out `sandboxed(&dir)`, `library_in(&dir.0)` and `git.init(&root)` in turn (`commit.rs` twice, `ignore.rs` three times, `mod.rs`, `transfer.rs`, `tree.rs`), `git/dates.rs` `dated_library` starts the same way, and `test_support` `recorded_in` does it before its first commit.
@@ -82,7 +77,8 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `commands.ts` mixes the commands, the `FORMATS`/`ELEMENT_KEYS` records, `keyLabel` and the dual-dialogue rules;
     - `retype` returns step indices that its caller maps;
     - `editor-harness.ts` writes out per-type element builders that `src/core/fixtures/scripts.ts` exports;
-    - (T101 review) `cueOf`, `nextCue` and `sitsBeside` restate `format.ts` `speechAt` and `speechPairedWith` over nodes, and `sitsBeside`'s doc still points at `paginate.ts`'s `toBlocks`: share the rule or name it.
+    - (T101 review) `cueOf`, `nextCue` and `sitsBeside` restate `format.ts` `speechAt` and `speechPairedWith` over nodes, and `sitsBeside`'s doc still points at `paginate.ts`'s `toBlocks`: share the rule or name it;
+    - (T058) `top-bar.ts` `FOLDS`'s doc names `app.css`, which now only imports `top-bar.css`, where the fold rules are, and no test pins the order in which the bar folds.
   - Done when: one ordered plugin list is used by both the editor and the tests, and every key label comes from a record. `vitest src/ui`, `tsc`, `biome src/ui`. The WebKitGTK shortcut sheet is unchanged.
 
 - [ ] T060 — Small editor duplications
@@ -129,7 +125,8 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `sheetOf` writes through `this.printedElements`;
     - `place` carries a fallback for "a broken engine";
     - `changesOutside(…, history: boolean)` takes a flag;
-    - `sheets.ts` builds its elements by hand rather than with `dom.ts` `el`.
+    - `sheets.ts` builds its elements by hand rather than with `dom.ts` `el`;
+    - (T058) `TAB`'s doc names `app.css`, which now only imports `script.css`, where the `.tab` rule is.
   - Done when: `editor-placement` passes and typing probes don't regress. `vitest src/ui/projection.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] M10-review — Review M10
