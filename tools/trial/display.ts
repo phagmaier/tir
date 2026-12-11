@@ -23,10 +23,10 @@ const FOLDER = join(KIT, "display");
 const READY_MS = 10_000;
 const TIR_WINDOW_TITLE = "Tir";
 
-type Tool = "xvfb" | "xsettingsd" | "openbox" | "wmctrl";
+type Tool = "xvfb" | "xsettingsd" | "openbox" | "wmctrl" | "xdotool";
 type Queries = Record<"xsettingsd" | "wmctrl", string>;
 
-function fromFlakeNixpkgs<Name extends Tool>(names: readonly Name[]): Record<Name, string> {
+export function fromFlakeNixpkgs<Name extends Tool>(names: readonly Name[]): Record<Name, string> {
   const paths = execFileSync(
     "nix",
     [

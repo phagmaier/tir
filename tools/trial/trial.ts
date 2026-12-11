@@ -74,7 +74,7 @@ export function prepare(): string {
   return PRISTINE;
 }
 
-function setFileTimes(path: string): void {
+export function setFileTimes(path: string): void {
   for (const entry of readdirSync(path, { withFileTypes: true })) {
     if (entry.isDirectory()) setFileTimes(join(path, entry.name));
     else utimesSync(join(path, entry.name), FILE_TIME, FILE_TIME);

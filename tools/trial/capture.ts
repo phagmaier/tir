@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -209,6 +210,8 @@ async function caretlessPicture(page: Page): Promise<Buffer> {
   }
 }
 
+const NOTES = "notes.txt";
+
 export class Run {
   private readonly folder: string;
 
@@ -223,10 +226,17 @@ export class Run {
   }
 
   private step(name: string): string {
-    const number = readdirSync(this.folder).length + 1;
+    const steps = readdirSync(this.folder, { withFileTypes: true }).filter((entry) =>
+      entry.isDirectory(),
+    );
+    const number = steps.length + 1;
     const step = join(this.folder, `${String(number).padStart(2, "0")}-${name}`);
     mkdirSync(join(step, "files"), { recursive: true });
     return step;
+  }
+
+  note(line: string): void {
+    appendFileSync(join(this.folder, NOTES), `${line}\n`);
   }
 
   async capture(

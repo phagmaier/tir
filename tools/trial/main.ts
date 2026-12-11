@@ -4,8 +4,16 @@ import { join } from "node:path";
 import { Page } from "../inspector.ts";
 import { Run } from "./capture.ts";
 import { startDisplay, stopDisplay } from "./display.ts";
+import { drafts } from "./flows/drafts.ts";
+import { type Flow, runFlow } from "./flows/flow.ts";
+import { projects } from "./flows/projects.ts";
 import { close, launch } from "./launch.ts";
 import { prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
+
+const FLOWS: ReadonlyMap<string, Flow> = new Map([
+  ["drafts", drafts],
+  ["projects", projects],
+]);
 
 const USAGE = `Usage: mise run trial <command>
   prepare                                     build the pristine trial
@@ -15,8 +23,10 @@ const USAGE = `Usage: mise run trial <command>
   close                                       close Tir's window and wait until it exits
   capture <run> <step> [--picture] [<css>…]   record the page (default body) and files
   commands <run>                              run and record the scripted library commands
+  flow <flow> <run>                           reset, launch, drive and record a kept flow, close
   other <path> [<file>]                       push a file from the stand-in other machine
-  diff <run> <run>                            compare two runs`;
+  diff <run> <run>                            compare two runs
+Flows: ${[...FLOWS.keys()].join(", ")}`;
 
 async function onPage(use: (page: Page) => Promise<string>): Promise<void> {
   const page = await Page.open(TRIAL);
@@ -29,6 +39,7 @@ async function onPage(use: (page: Page) => Promise<string>): Promise<void> {
 
 const [command, ...rest] = process.argv.slice(2);
 const [first, second, ...others] = rest;
+const flow = first === undefined ? undefined : FLOWS.get(first);
 if (command === "prepare" && !first) console.log(prepare());
 else if (command === "reset" && !first) console.log(reset());
 else if (command === "display" && first === "start" && !second) console.log(await startDisplay());
@@ -42,6 +53,8 @@ else if (command === "capture" && first && second) {
   await onPage((page) => Run.open(first).capture(page, second, { panels, picture }));
 } else if (command === "commands" && first && !second) {
   await onPage((page) => Run.open(first).commands(page));
+} else if (command === "flow" && flow && second && others.length === 0) {
+  console.log(await runFlow(flow, second));
 } else if (command === "other" && first && others.length === 0) {
   pushFromOtherMachine(first, second ? readFileSync(second, "utf8") : "Not a Tir file.\n");
 } else if (command === "diff" && first && second && others.length === 0) {
