@@ -1,4 +1,5 @@
 import type { DraftMove } from "../core/combine.ts";
+import { counted } from "./messages.ts";
 import type { SaveState, SaveStatus } from "./saving.ts";
 
 export type BackupState =
@@ -147,15 +148,12 @@ const DAY_AND_YEAR = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
 });
 
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count} ${count === 1 ? one : many}`;
-
 export function ago(then: number, now: number): string {
   const minutes = Math.floor((now - then) / 60_000);
   if (minutes < 1) return "just now";
-  if (minutes < 60) return `${plural(minutes, "minute")} ago`;
+  if (minutes < 60) return `${counted(minutes, "minute")} ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${plural(hours, "hour")} ago`;
+  if (hours < 24) return `${counted(hours, "hour")} ago`;
   const date = new Date(then);
   const format = date.getFullYear() === new Date(now).getFullYear() ? DAY : DAY_AND_YEAR;
   return `on ${format.format(date)}`;
@@ -240,12 +238,12 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
         sentence:
           waiting === 0
             ? "Tir can’t reach GitHub and will try again."
-            : `Offline: ${plural(waiting, "change")} will back up when GitHub is reachable.`,
+            : `Offline: ${counted(waiting, "change")} will back up when GitHub is reachable.`,
         heading: "Offline",
         text:
           waiting === 0
             ? "Tir can’t reach GitHub. It keeps retrying on its own."
-            : `Your work is saved here. ${plural(waiting, "change")} will back up when GitHub is reachable again; Tir keeps retrying on its own.`,
+            : `Your work is saved here. ${counted(waiting, "change")} will back up when GitHub is reachable again; Tir keeps retrying on its own.`,
         actions: BACK_UP,
       };
     }
@@ -377,7 +375,7 @@ export function checkedNote(
         tone: "ok",
         icon: "check",
         words: [
-          `Connected. The first backup will hold ${plural(library.projects, "project")} and ${plural(library.drafts, "draft")}.`,
+          `Connected. The first backup will hold ${counted(library.projects, "project")} and ${counted(library.drafts, "draft")}.`,
         ],
       };
     case "notGitHub":

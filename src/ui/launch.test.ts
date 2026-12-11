@@ -211,6 +211,19 @@ describe("telling the writer at launch", () => {
     expect(told({ problem: null, brought })).toEqual([`toast: ${UPDATED}`]);
   });
 
+  it("tells why the last project could not open before what came in", () => {
+    const problem = { title: "Tir could not open “Salt Line”", message: "Unreadable." };
+    const changes = [{ path: "a", before: null, after: "b" }];
+    expect(told({ problem, brought: arrival(changes, UNFINISHED.notes) })).toEqual([
+      `tell: ${problem.title}`,
+      "tell: Both versions kept",
+    ]);
+    expect(told({ problem, brought: arrival(changes) })).toEqual([
+      `tell: ${problem.title}`,
+      `toast: ${UPDATED}`,
+    ]);
+  });
+
   it("says nothing when nothing came in", () => {
     expect(told({ problem: null, brought: arrival([]) })).toEqual([]);
     expect(told({ problem: null, brought: null })).toEqual([]);

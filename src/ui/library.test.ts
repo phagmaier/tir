@@ -2,16 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftInfo, ProjectInfo } from "../core/model.ts";
 import { writeProject } from "../core/project-file.ts";
 import {
+  addToDictionary,
   createActiveDraft,
   createDraft,
   createProject,
   createProjectTellingWarning,
   deleteDraft,
+  deleteProject,
   listLibrary,
+  openDraft,
   type Project,
   readDictionary,
+  readDraftToCount,
   renameDraft,
   renameProject,
+  setActiveDraft,
 } from "./library.ts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -190,6 +195,13 @@ describe("renaming a project", () => {
     expect(sent("rename_project")).toMatchObject({ to: "Salt Line Redux 2" });
     expect(project).toEqual({ ...saltLine, folder: "Salt Line Redux 2" });
     expect(warning).toBe(stopped);
+  });
+});
+
+describe("deleting a project", () => {
+  it("names the folder and the version it was listed at", async () => {
+    await deleteProject(saltLine);
+    expect(sent("delete_project")).toEqual({ folder: "Salt Line", version: "Salt Line as listed" });
   });
 });
 
@@ -379,9 +391,37 @@ describe("deleting a draft", () => {
   });
 });
 
+describe("opening a draft", () => {
+  it("opens it in its project, or only reads it to count its pages", async () => {
+    answering({ open_draft: "opened text", read_draft: "counted text" });
+    expect(await openDraft(saltLine, "Rewrite.tir")).toBe("opened text");
+    expect(await readDraftToCount(saltLine, "First Draft.tir")).toBe("counted text");
+    expect(invoke.mock.calls).toEqual([
+      ["open_draft", { folder: "Salt Line", draft: "Rewrite.tir" }],
+      ["read_draft", { folder: "Salt Line", draft: "First Draft.tir" }],
+    ]);
+  });
+
+  it("makes it the active draft over the project file as listed", async () => {
+    const project = await setActiveDraft(saltLine, "Rewrite.tir");
+    const info = { ...SALT_LINE, activeDraft: "Rewrite.tir" };
+    expect(sent("write_project")).toEqual({
+      folder: "Salt Line",
+      was: saltLine.text,
+      project: writeProject(info),
+    });
+    expect(project).toEqual({ ...saltLine, info, text: writeProject(info) });
+  });
+});
+
 describe("the writer's dictionary", () => {
   it("reads one word a line, skipping blank lines and the spaces and returns around words", async () => {
     answering({ read_dictionary: "Quinn\r\n  Tirwen \n\n\t\nHarbourside" });
     expect(await readDictionary()).toEqual(["Quinn", "Tirwen", "Harbourside"]);
+  });
+
+  it("adds a word as typed", async () => {
+    await addToDictionary("Tirwen’s");
+    expect(sent("add_to_dictionary")).toEqual({ word: "Tirwen’s" });
   });
 });

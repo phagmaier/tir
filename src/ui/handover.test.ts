@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type DiskSide,
   editing,
@@ -65,6 +65,29 @@ describe("closing", () => {
     ]);
     await close();
     expect(window.did.slice(4)).toEqual(["frozen", "ask Tir could not save “Salt Line”", "close"]);
+  });
+
+  it("lets typing go on, logging why, when the window cannot close or be held open", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { saver } = editing(harbour);
+    const window = closing();
+    const stayed = new Error("The window stayed.");
+    const unheld = new Error("Tir could not hold the window.");
+    window.side.close = async () => {
+      window.did.push("close");
+      throw stayed;
+    };
+    window.side.hold = async () => {
+      window.did.push("hold");
+      throw unheld;
+    };
+    const close = closer(saver, window.side, window.editable, () => "Salt Line");
+    await close();
+    expect(window.did).toEqual(["frozen", "close", "hold", "editable"]);
+    expect(error.mock.calls).toEqual([["Tir could not close:", stayed], [unheld]]);
+    await close();
+    expect(window.did.slice(4)).toEqual(["frozen", "close", "hold", "editable"]);
+    error.mockRestore();
   });
 });
 

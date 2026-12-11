@@ -123,7 +123,7 @@ const backup = new BackupWiring(byId("statusbar"), byId("status-right"), {
       settingsWritten: () => settingsFile.written(),
       open: (address) => call("open_existing_backup", { address }),
     },
-    (on) => writing.openingBackupChanged(on),
+    (editable) => writing.openingBackupChanged(!editable),
   ),
   focusWritingWindow: () => writing.focusWritingWindow(),
   closing: () => writing.isClosing,
@@ -286,7 +286,7 @@ const close = closer(
     },
     ask,
   },
-  (on) => writing.closingChanged(on),
+  (editable) => writing.closingChanged(!editable),
   () => writing.projectShown(),
 );
 await backup.listen();

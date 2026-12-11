@@ -4,6 +4,7 @@ import { paginate } from "../core/paginate.ts";
 import { draftName } from "../core/project-file.ts";
 import { type Coverage, deletionNote } from "./backup.ts";
 import type { Library, Project } from "./library.ts";
+import { counted } from "./messages.ts";
 
 export interface Row {
   readonly folder: string;
@@ -73,25 +74,23 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 export function whenEdited(time: number, now: number): string {
   const ago = now - time;
   if (ago < MINUTE) return "Just now";
-  if (ago < HOUR) return `${counted(Math.floor(ago / MINUTE), "minute", "minutes")} ago`;
+  if (ago < HOUR) return `${counted(Math.floor(ago / MINUTE), "minute")} ago`;
   const then = new Date(time);
   const today = new Date(now);
   const day = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  if (day(then) === day(today)) return `${counted(Math.floor(ago / HOUR), "hour", "hours")} ago`;
+  if (day(then) === day(today)) return `${counted(Math.floor(ago / HOUR), "hour")} ago`;
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   if (day(then) === yesterday.getTime()) return "Yesterday";
   return DATE.format(then);
 }
 
-export const pagesText = (n: number) => counted(n, "page", "pages");
-export const draftsText = (n: number) => counted(n, "draft", "drafts");
-export const screenplaysText = (n: number) => counted(n, "screenplay", "screenplays");
+export const pagesText = (n: number) => counted(n, "page");
+export const draftsText = (n: number) => counted(n, "draft");
+export const screenplaysText = (n: number) => counted(n, "screenplay");
 
 export const inFolder = (folder: string) => `folder “${folder}”`;
 

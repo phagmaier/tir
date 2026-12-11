@@ -6,6 +6,10 @@ export function sentence(text: string): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
+export function counted(count: number, thing: string): string {
+  return `${count} ${thing}${count === 1 ? "" : "s"}`;
+}
+
 export function couldNotSave(name: string): string {
   return `Tir could not save “${name}”`;
 }

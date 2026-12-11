@@ -38,7 +38,6 @@ const station: Script = {
 };
 
 describe("opening at launch", () => {
-  // "Tide Line" opens on its second draft, its active one.
   const tide = project("Tide Line", {
     name: "Tide Line",
     drafts: [

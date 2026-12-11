@@ -111,7 +111,7 @@ export class BackupWiring {
 
   async listen(): Promise<void> {
     await onEvent("tir://backup", (status) => this.heard(status));
-    void call("backup_status").then((status) => this.heard(status), console.error);
+    void this.askAgain();
   }
 
   async askAgain(): Promise<void> {

@@ -7,11 +7,10 @@ import { button, el } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { schema } from "./editor-model.ts";
 
-/** A key press as WebKitGTK reports it, such as "Ctrl-Shift-F". */
 function keys(combo: string) {
   const parts = combo.split("-");
-  // "Ctrl--" is Ctrl with the minus key.
-  const key = combo.endsWith("--") ? "-" : (parts.pop() as string);
+  const pressesMinus = combo.endsWith("--");
+  const key = pressesMinus ? "-" : (parts.pop() as string);
   return {
     key,
     ctrlKey: parts.includes("Ctrl"),
@@ -25,9 +24,8 @@ const writing = { focus: false, escTaken: false, inBar: false };
 const focused = { focus: true, escTaken: false, inBar: false };
 
 describe("the window's keys (brief, Elements and keys)", () => {
-  it("zoom with Ctrl+= or Ctrl++ and Ctrl+−", () => {
+  it("zoom with Ctrl+= or Ctrl++, which Ctrl+Shift+= and the keypad's plus type, and Ctrl+−", () => {
     expect(deskKey(keys("Ctrl-="), writing)).toBe("zoomIn");
-    // Ctrl+Shift+= types "+", as does the keypad's plus.
     expect(deskKey(keys("Ctrl-Shift-+"), writing)).toBe("zoomIn");
     expect(deskKey(keys("Ctrl-+"), focused)).toBe("zoomIn");
     expect(deskKey(keys("Ctrl--"), writing)).toBe("zoomOut");
@@ -46,10 +44,9 @@ describe("the window's keys (brief, Elements and keys)", () => {
     expect(deskKey(keys("/"), writing)).toBeNull();
   });
 
-  it("leave Esc to the autocomplete popup or a field that is open, in focus mode too", () => {
+  it("leave Esc to the autocomplete popup or a field that is open, in focus mode too, and take the other keys there", () => {
     expect(deskKey(keys("Escape"), { ...focused, escTaken: true })).toBeNull();
     expect(deskKey(keys("Escape"), { ...focused, escTaken: true, inBar: true })).toBeNull();
-    // The other keys still work there.
     expect(deskKey(keys("Ctrl-="), { ...focused, escTaken: true })).toBe("zoomIn");
   });
 

@@ -11,6 +11,7 @@ import { WritingWindow, type WritingWindowParts } from "./writing-window.ts";
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
+  scrollTo(0, 0);
 });
 
 const FIRST = "First Draft.tir";
@@ -330,15 +331,16 @@ describe("the script on screen", () => {
 
 describe("focus", () => {
   it("goes to the title page while it shows, else to the script where it was scrolled", () => {
-    const { writing, heard, state } = windowWith();
-    const scroll = vi.spyOn(window, "scrollTo");
+    const { writing, heard, state, script } = windowWith();
+    script.focus = () => scrollTo(40, 900);
+    scrollTo(10, 300);
     state.titlePageShown = true;
     writing.focusScript();
     expect(heard).toEqual([]);
     state.titlePageShown = false;
     writing.focusScript();
     expect(heard).toEqual(["editor focus"]);
-    expect(scroll).toHaveBeenCalledWith(scrollX, scrollY);
+    expect([scrollX, scrollY]).toEqual([10, 300]);
   });
 
   it("goes to the Projects screen while it shows", () => {
@@ -363,7 +365,7 @@ describe("what holds the window", () => {
       expect(writing.canNavigate()).toBe(false);
       state[dialog] = false;
     }
-    writing.openingBackupChanged(false);
+    writing.openingBackupChanged(true);
     expect(writing.dialogOpen()).toBe(true);
   });
 
@@ -429,7 +431,7 @@ describe("what holds the window", () => {
 
   it("takes no edits and no actions while closing, and works again if Tir stays open", () => {
     const { writing, heard, state } = windowWith();
-    writing.closingChanged(false);
+    writing.closingChanged(true);
     expect(heard).toEqual([
       "draft menu dismissed",
       "backup panel closes false",
@@ -441,7 +443,7 @@ describe("what holds the window", () => {
     expect(writing.busy()).toBe(true);
     expect(writing.draftPlace()).toBeNull();
     heard.splice(0);
-    writing.closingChanged(true);
+    writing.closingChanged(false);
     expect(heard).toEqual(["title page editable true", "screen editable true", "sync woken"]);
     expect(state.editable).toBe(true);
     expect(writing.draftPlace()).toBe(onSalt);
@@ -449,21 +451,21 @@ describe("what holds the window", () => {
 
   it("keeps the Projects screen still while a backup opens, even once closing ends", () => {
     const { writing, heard, state } = windowWith();
-    writing.openingBackupChanged(false);
+    writing.openingBackupChanged(true);
     expect(heard).toEqual(["title page editable false", "screen editable false"]);
     expect(state.editable).toBe(false);
-    writing.closingChanged(false);
-    heard.splice(0);
     writing.closingChanged(true);
+    heard.splice(0);
+    writing.closingChanged(false);
     expect(heard).toContain("screen editable false");
     expect(state.editable).toBe(false);
-    writing.closingChanged(false);
-    heard.splice(0);
-    writing.openingBackupChanged(true);
-    expect(heard).toEqual(["title page editable false", "screen editable false", "sync woken"]);
     writing.closingChanged(true);
     heard.splice(0);
-    writing.openingBackupChanged(true);
+    writing.openingBackupChanged(false);
+    expect(heard).toEqual(["title page editable false", "screen editable false", "sync woken"]);
+    writing.closingChanged(false);
+    heard.splice(0);
+    writing.openingBackupChanged(false);
     expect(heard).toEqual(["title page editable true", "screen editable true", "sync woken"]);
   });
 
@@ -472,7 +474,7 @@ describe("what holds the window", () => {
     expect(writing.mayOpenBackup()).toBe(false);
     state.panelDialog = true;
     expect(writing.mayOpenBackup()).toBe(true);
-    writing.closingChanged(false);
+    writing.closingChanged(true);
     expect(writing.mayOpenBackup()).toBe(false);
     await writing.idle();
     expect(heard.at(-1)).toBe("projects idle");
@@ -504,7 +506,7 @@ describe("what holds the window", () => {
 });
 
 describe("draft actions", () => {
-  it("hold the window, then show the draft they open and wake sync", async () => {
+  it("hold the window, then show the draft they open and wake sync, leaving focus alone", async () => {
     const { writing, heard, regions, state } = windowWith();
     writing.changeDraft({ kind: "switch", file: REWRITE });
     expect(regions.every((region) => region.inert)).toBe(true);
@@ -516,6 +518,7 @@ describe("draft actions", () => {
     expect(writing.busy()).toBe(false);
     expect(heard[0]).toBe("sync woken");
     expect(heard).toContain("saver opened Salt Line/First Draft.tir");
+    expect(heard).not.toContain("editor focus");
     expect(state.screenShown).toBe(false);
   });
 
@@ -579,12 +582,12 @@ describe("draft actions", () => {
     for (const region of regions) region.inert = false;
     expect(starts()).toBe(false);
     await settled();
-    writing.closingChanged(false);
-    expect(starts()).toBe(false);
     writing.closingChanged(true);
-    writing.openingBackupChanged(false);
     expect(starts()).toBe(false);
+    writing.closingChanged(false);
     writing.openingBackupChanged(true);
+    expect(starts()).toBe(false);
+    writing.openingBackupChanged(false);
     state.screenShown = true;
     expect(starts()).toBe(false);
     state.screenShown = false;
@@ -592,6 +595,13 @@ describe("draft actions", () => {
     expect(starts()).toBe(false);
     writing.syncingChanged(false);
     expect(starts()).toBe(true);
+  });
+
+  it("are waited for, and then the Projects screen's work, before Tir is idle", async () => {
+    const { writing, heard } = windowWith();
+    writing.changeDraft({ kind: "rename", name: "Rewrite" });
+    await writing.idle();
+    expect(heard.slice(-2)).toEqual(["editor focus", "projects idle"]);
   });
 
   it("let closing wait for one, even when showing its result fails", async () => {

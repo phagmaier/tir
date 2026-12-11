@@ -4,8 +4,9 @@ import type { TitleField } from "../core/model.ts";
 import { draftName } from "../core/project-file.ts";
 import type { Dialog } from "./dialog.ts";
 import { el, icon } from "./dom.ts";
+import { counted } from "./messages.ts";
 import type { ScriptImport } from "./projects.ts";
-import { counted, importTarget, inFolder, pagesText, repeated } from "./projects-list.ts";
+import { importTarget, inFolder, pagesText, repeated } from "./projects-list.ts";
 import type { Place } from "./saving.ts";
 
 const LEFT_OUT: Record<LeftOutKind, string> = {
@@ -119,7 +120,7 @@ function summaryList({ pages, scenes, characters, titlePage }: ImportSummary): H
     el(
       "dd",
       "",
-      `${pagesText(pages)}, ${counted(scenes, "scene", "scenes")}, ${counted(characters, "character", "characters")}`,
+      `${pagesText(pages)}, ${counted(scenes, "scene")}, ${counted(characters, "character")}`,
     ),
     el("dt", "", "Title page"),
     el("dd", "", titlePage.map((field) => TITLE_PAGE[field]).join(", ") || "None"),

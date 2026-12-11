@@ -161,11 +161,7 @@ export function withProjectIdentities(project: ProjectInfo, folder: string): Pro
   };
 }
 
-export function newDraftFile(
-  project: ProjectInfo,
-  name: string,
-  inFolder: readonly string[],
-): string {
+function newDraftFile(project: ProjectInfo, name: string, inFolder: readonly string[]): string {
   return draftFile(name, [...inFolder, ...project.drafts.map((draft) => draft.file)]);
 }
 

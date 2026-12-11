@@ -526,6 +526,7 @@ describe("what the screen shows and asks", () => {
     backupOf = async (): Promise<Coverage> => "none",
     opened = Promise.resolve(true),
     picked = null as Promise<ScriptImport | null> | null,
+    importing = Promise.resolve(),
   }: {
     listing?: () => Promise<Library>;
     open?: string | null;
@@ -533,6 +534,7 @@ describe("what the screen shows and asks", () => {
     backupOf?: () => Promise<Coverage>;
     opened?: Promise<boolean>;
     picked?: Promise<ScriptImport | null> | null;
+    importing?: Promise<void>;
   } = {}) {
     const asked: unknown[][] = [];
     const backs: string[] = [];
@@ -548,6 +550,7 @@ describe("what the screen shows and asks", () => {
       pickScript: () => picked ?? Promise.resolve(source),
       importFile: async (source: ScriptImport, folder: string | null) => {
         asked.push(["importFile", source, folder]);
+        await importing;
         const into =
           folder === null ? salt : (source.targets.find((each) => each.folder === folder) ?? salt);
         return { project: into, file: into.info.activeDraft };
@@ -904,6 +907,33 @@ describe("what the screen shows and asks", () => {
     draftName: "Harbour",
     targets: [],
   };
+
+  it("Import asks nothing once the screen has gone while the file chooser was open", async () => {
+    const picking = Promise.withResolvers<ScriptImport | null>();
+    const { dialog } = await showing({ picked: picking.promise });
+    await settled();
+    button(document, "Import…").click();
+    screen.hide();
+    picking.resolve(fdx);
+    await settled();
+    expect(dialog().open).toBe(false);
+  });
+
+  it("Import reports nothing once the screen has gone while the script came in", async () => {
+    const importing = Promise.withResolvers<void>();
+    const { asked, dialog, pick } = await showing({ importing: importing.promise });
+    pick(fdx);
+    await settled();
+    button(document, "Import…").click();
+    await settled();
+    (dialog().querySelector("form") as HTMLFormElement).requestSubmit();
+    await settled();
+    expect(asked).toEqual([["importFile", fdx, null]]);
+    screen.hide();
+    importing.resolve();
+    await settled();
+    expect(dialog().open).toBe(false);
+  });
 
   it("Import of a Final Draft file with no project to add to offers a new project alone, and reports every title page field", async () => {
     const { asked, dialog, pick } = await showing();

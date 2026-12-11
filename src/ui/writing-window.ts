@@ -138,23 +138,23 @@ export class WritingWindow {
     });
   }
 
-  closingChanged(on: boolean): void {
+  closingChanged(closing: boolean): void {
     const { draftMenu, backupPanel, screen } = this.parts;
-    this.closing = !on;
-    if (this.closing) {
+    this.closing = closing;
+    if (closing) {
       draftMenu.dismiss();
       backupPanel.close(false);
     }
     this.setEditable();
-    screen.setEditable(on && !this.openingBackup);
-    if (on) this.side.wakeSync();
+    screen.setEditable(!closing && !this.openingBackup);
+    if (!closing) this.side.wakeSync();
   }
 
-  openingBackupChanged(on: boolean): void {
-    this.openingBackup = !on;
+  openingBackupChanged(opening: boolean): void {
+    this.openingBackup = opening;
     this.setEditable();
-    this.parts.screen.setEditable(on && !this.closing);
-    if (on) this.side.wakeSync();
+    this.parts.screen.setEditable(!opening && !this.closing);
+    if (!opening) this.side.wakeSync();
   }
 
   syncingChanged(on: boolean): void {

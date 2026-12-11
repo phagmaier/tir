@@ -32,13 +32,14 @@ SFX D N 1
 SFX D   0     ed         .
 `;
 
-const DIC = `9
+const DIC = `10
 fly/S
 lock/USD
 Paris
 McDonald
 graph/S
 damn/!
+Damn/!
 1th/c
 the
 lot
@@ -116,6 +117,7 @@ describe("a Hunspell dictionary", () => {
     expect(dictionary.suggest("dam")).not.toContain("damn");
     expect(dictionary.suggest("dafn")).not.toContain("damn");
     expect(dictionary.suggest("dAMN")).not.toContain("damn");
+    expect(dictionary.suggest("dAMN")).not.toContain("Damn");
   });
 
   it("suggests from the replacement table, the dictionary's capitals and missing spaces", () => {
@@ -187,7 +189,7 @@ describe("SCOWL's US English dictionary", () => {
   });
 
   it("offers every capitalisation the dictionary holds for the typed word", () => {
-    expect(dictionary.suggest("sam").slice(0, 2)).toEqual(expect.arrayContaining(["SAM", "Sam"]));
+    expect(dictionary.suggest("sam").slice(0, 2)).toEqual(["SAM", "Sam"]);
   });
 
   it("ranks a missing space after every word one edit away", () => {
