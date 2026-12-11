@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T128
-- Last done: T065 (`439267a679`)
+- Next: T063
+- Last done: T128 (`1ddc33739b`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T128 first, a suspected bug T060 found: reproduce it with a failing test before the fix. Then T063, which waits on it. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T063 next; T128 changed `removeAcross`'s whole-script branch to `newElement`, and its regression test is "everything, with select all, a parenthetical first keeping its parentheses" in `clipboard.test.ts`. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -72,18 +72,11 @@ Each entry is intended behaviour or a verified non-bug.
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-- [ ] T128 — Cutting a whole script that starts with a parenthetical leaves one without its parentheses
-  - Files: `src/ui/clipboard.ts`
-  - Evidence (T060, a throwaway probe through `editor-harness.ts`): with `(quietly)`, `Hi.` (dialogue), `MARA`, `Rain.` and Select All, Cut and Backspace each leave one empty parenthetical with no text (`|`), and typing x then gives `x` with no parentheses. Typing x over the same selection gives `(x)`, the caret between the parentheses, as Enter and Tab do when they make an empty parenthetical. The brief says parentheticals retain parentheses, and that Cut, Delete, Backspace and typing over a selection across elements share their removal rules. The cause is `removeAcross`'s whole-script branch, `nodes = [r.first.type.create({ type: r.first.attrs.type })];`, where `clearAcross` uses `editor-model.ts` `newElement`.
-  - Start with a failing test in `clipboard.test.ts` beside "everything, leaving one empty element of the first's type", for both Cut and Backspace.
-  - Done when: a test reproduces it and passes after the fix, or the finding moves to "Checked, don't redo". `vitest src/ui/clipboard.test.ts src/ui/commands.test.ts`, `tsc`, `biome src/ui`.
-
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
 - [ ] T063 — Clipboard split
-  - After T128, which changes `removeAcross`.
   - Files: `src/ui/clipboard.ts`
   - Comments: also `clipboard.test.ts`'s.
   - Seeded: the file mixes selection reach (`reach`), clipping edits (`placeElements`, `replaceElements`, `insertClipping`, `removeAcross`, `clearAcross`, `typeAcross`) and the plugin with its WebKit workarounds. `removeAcross` and `replaceElements`, to which it passes it, take an optional `typing` parameter that selects behaviour.
