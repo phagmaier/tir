@@ -13,7 +13,7 @@ import { layoutElement } from "../core/layout.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { FORMATS, setElementType } from "./commands.ts";
-import { devScript } from "./dev-fixtures.ts";
+import { devScript } from "./development.ts";
 import {
   action,
   apply,

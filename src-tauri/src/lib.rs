@@ -68,11 +68,6 @@ async fn back_up_now(app: AppHandle) -> Result<Option<backup::Status>, Error> {
 }
 
 #[tauri::command]
-async fn resume_backup(app: AppHandle) -> Result<Option<backup::Status>, Error> {
-    on_backup_thread(app, Backup::now).await
-}
-
-#[tauri::command]
 async fn backup_at_launch(app: AppHandle, within: u64) -> Result<backup::Status, Error> {
     let within = Duration::from_millis(within).min(LONGEST_LAUNCH_WAIT);
     on_backup_thread(app, move |backup| backup.launched(within)).await
@@ -192,7 +187,6 @@ pub fn run() {
             accessibility::announce_spelling,
             backup_status,
             back_up_now,
-            resume_backup,
             connect_repository,
             open_existing_backup,
             backup_of,

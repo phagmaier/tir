@@ -1,10 +1,20 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { DRAFT_VERSION, writeDraft } from "../core/draft-file.ts";
 import { everyFormat } from "../core/fixtures/scripts.ts";
 import { newTitlePage, type ProjectInfo, type Script } from "../core/model.ts";
 import { newProject, writeProject } from "../core/project-file.ts";
 import type { Library, Project } from "./library.ts";
-import { FIRST_DRAFT, fileKey, type Opening, openAtLaunch } from "./opening.ts";
+import {
+  FIRST_DRAFT,
+  fileKey,
+  listenForFileKeys,
+  type Opening,
+  openAtLaunch,
+  projectName,
+  UNTITLED,
+  unplaced,
+} from "./opening.ts";
 
 const project = (folder: string, info: ProjectInfo = newProject(folder, FIRST_DRAFT)): Project => ({
   folder,
@@ -148,5 +158,50 @@ describe("the file keys", () => {
     expect(key("O", { ctrl: true, shift: true })).toBeNull();
     expect(key("s", { ctrl: true, alt: true })).toBeNull();
     expect(key("s")).toBeNull();
+  });
+
+  it("reach Tir from a field that keeps its own keys, but not while composing", () => {
+    const acted: string[] = [];
+    listenForFileKeys((action) => acted.push(action));
+    const field = document.createElement("input");
+    field.addEventListener("keydown", (event) => event.stopPropagation());
+    document.body.append(field);
+    const press = (key: string, isComposing = false) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        ctrlKey: true,
+        isComposing,
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press("s")).toBe(true);
+    expect(press("o")).toBe(true);
+    expect(press("s", true)).toBe(false);
+    expect(press("b")).toBe(false);
+    expect(acted).toEqual(["save", "open"]);
+    field.remove();
+  });
+});
+
+describe("a new project's name", () => {
+  const titled = (title: string) => ({ ...newTitlePage(), title });
+
+  it("is its script's title's first line, without the spaces round it", () => {
+    expect(projectName(titled("  Salt Line \nA Thriller"), UNTITLED)).toBe("Salt Line");
+  });
+
+  it("is the fallback when the title's first line is blank", () => {
+    expect(projectName(titled(""), UNTITLED)).toBe(UNTITLED);
+    expect(projectName(titled("   \nSalt Line"), UNTITLED)).toBe(UNTITLED);
+  });
+
+  it("names a script not in the library for its title until its first save", () => {
+    const opening = unplaced({ ...harbour, titlePage: titled("Salt Line") });
+    expect(opening.place).toBeNull();
+    expect(opening.name).toBe("Salt Line");
+    expect(unplaced(station).name).toBe(UNTITLED);
   });
 });

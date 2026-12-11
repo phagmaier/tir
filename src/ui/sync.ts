@@ -28,6 +28,7 @@ import {
 } from "./combining.ts";
 import { type Fate, fateOf, fateUnder, replaces } from "./fate.ts";
 import { errorMessage } from "./messages.ts";
+import type { Toast } from "./toast.ts";
 
 export type Moment = "launch" | "focus" | "arrival" | "load";
 
@@ -72,7 +73,7 @@ export interface SyncSide {
   tell(title: string, message: string): Promise<void>;
   arrived(changes: readonly Change[], fate: Fate | null): Promise<void>;
   banner(text: string | null): void;
-  toast(text: string): void;
+  readonly toast: Toast;
 }
 
 type Request = "arrival" | "load";

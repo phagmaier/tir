@@ -19,7 +19,7 @@ export type DraftAction =
   | { readonly kind: "exportFdx" }
   | ({ readonly kind: "exportPdf" } & PdfOptions);
 
-interface DraftSide {
+export interface DraftSide {
   texts(script: Script): Promise<DraftTexts>;
   read(project: Project, file: string): Promise<string>;
   create(project: Project, name: string, texts: DraftTexts, active: boolean): Promise<Project>;

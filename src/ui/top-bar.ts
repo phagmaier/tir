@@ -57,6 +57,10 @@ export interface TopBarParts {
   readonly sidebar: HTMLElement;
 }
 
+export function topBarCover(bar: HTMLElement): number {
+  return getComputedStyle(bar).pointerEvents === "none" ? 0 : bar.offsetHeight;
+}
+
 export function fitTopBar({ bar, left, tools, right, sidebar }: TopBarParts): void {
   const arrange = () => {
     // The title page shows its own line in the tools' place.

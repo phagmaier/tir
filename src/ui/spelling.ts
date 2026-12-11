@@ -17,6 +17,7 @@
  * The squiggles are decorations and the menu sits in the script's frame, so
  * neither reaches the document, the clipboard or an export.
  */
+
 import { keydownHandler } from "prosemirror-keymap";
 import type { Node } from "prosemirror-model";
 import {
@@ -39,6 +40,7 @@ import { changedRange, ROW_PX } from "./projection.ts";
 import { sceneRange } from "./scene-focus.ts";
 import type { Checker } from "./spell-checker.ts";
 import { scriptFloor } from "./status-bar.ts";
+import type { Toast } from "./toast.ts";
 import { ownStep } from "./undo.ts";
 
 /** The menu for a misspelled word: its spellings, then "Add to dictionary". */
@@ -354,7 +356,7 @@ export function spellCheck(
   dictionary: WritersDictionary,
   canNavigate: () => boolean,
   showScript: () => void,
-  toast: (text: string) => void,
+  toast: Toast,
   report: (title: string, message: string) => void,
   announce: (text: string) => void,
 ): { plugin: Plugin; refreshDictionary: () => Promise<void> } {

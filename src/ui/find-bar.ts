@@ -14,6 +14,7 @@
  * while it holds focus or the pointer reveals the top bar, and not over the
  * Projects screen.
  */
+
 import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -30,6 +31,7 @@ import {
 } from "./find.ts";
 import { spellingMenu } from "./spelling.ts";
 import { scriptFloor } from "./status-bar.ts";
+import type { Toast } from "./toast.ts";
 import { undoKeys } from "./undo.ts";
 
 function iconButton(name: IconName, title: string, label: string): HTMLButtonElement {
@@ -66,7 +68,7 @@ function countText(status: { count: number; current: number } | null): string {
  */
 export function findBar(
   parent: HTMLElement,
-  toast: (text: string) => void,
+  toast: Toast,
 ): { readonly plugin: Plugin; open(): void; flushQuery(): void } {
   const bar = el("div", "pop find-bar");
   bar.hidden = true;

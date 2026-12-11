@@ -11,6 +11,7 @@ import { button, el, icon } from "./dom.ts";
 import { fromDocument } from "./editor-model.ts";
 import { jumpTo } from "./jump.ts";
 import { PITCH_PX, type Projection, ROW_PX } from "./projection.ts";
+import type { Toast } from "./toast.ts";
 
 function explanation(finding: Finding, type: ElementType): string {
   switch (finding.kind) {
@@ -48,7 +49,7 @@ export function formattingCheck(
   zoom: () => number,
   showScript: () => void,
   canNavigate: () => boolean,
-  toast: (text: string) => void,
+  toast: Toast,
 ): Plugin {
   const divider = el("span", "sep");
   const counter = button("formatting-count");

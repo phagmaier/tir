@@ -7,6 +7,7 @@
  * repository…, which open the connect dialog. The dialog checks the
  * address the writer pastes and offers to open an existing private backup.
  */
+
 import {
   type Action,
   type BackupStatus,
@@ -20,6 +21,7 @@ import {
 import { button, el, icon } from "./dom.ts";
 import { errorMessage } from "./messages.ts";
 import type { SaveStatus } from "./saving.ts";
+import type { Toast } from "./toast.ts";
 
 export interface BackupSide {
   /** Backup's status as last heard. */
@@ -28,12 +30,11 @@ export interface BackupSide {
   /** Where the library is, as the writer would type it. */
   place(): Promise<string>;
   backUpNow(): Promise<BackupStatus | null>;
-  resume(): Promise<BackupStatus | null>;
   connect(address: string): Promise<Checked>;
   openBackup(address: string): Promise<boolean>;
   /** How many projects and drafts the library holds. */
   library(): Promise<{ readonly projects: number; readonly drafts: number }>;
-  toast(text: string): void;
+  readonly toast: Toast;
   /** Returns focus to the script or title page when no bar control should keep it. */
   focusScript(): void;
 }
@@ -289,10 +290,7 @@ export class BackupPanel {
     if (this.asking) return;
     this.asking = true;
     this.render();
-    const status = await (action === "backUpNow"
-      ? this.side.backUpNow()
-      : this.side.resume()
-    ).catch(() => null);
+    const status = await this.side.backUpNow().catch(() => null);
     this.asking = false;
     this.update();
     if (!status) return;

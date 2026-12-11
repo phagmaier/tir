@@ -10,7 +10,7 @@
  * newer one. Each change returns the project as it leaves it; after a
  * change fails, `listLibrary` reads what is there.
  */
-import type { ProjectInfo } from "../core/model.ts";
+import type { ProjectInfo, Script } from "../core/model.ts";
 import {
   copyOf,
   newDraftFile,
@@ -25,8 +25,9 @@ import {
   writeProject,
 } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
-import { CommandError, call } from "./ipc.ts";
-import { DraftChanged } from "./saving.ts";
+import { CommandError, call, type Tell } from "./ipc.ts";
+import { FIRST_DRAFT, projectName, UNTITLED } from "./opening.ts";
+import { DraftChanged, type Place, type SaveSide } from "./saving.ts";
 
 /** A project in the library. */
 export interface Project {
@@ -131,6 +132,15 @@ export async function createProject(
     },
     warning,
   };
+}
+
+export async function createProjectTellingWarning(
+  tell: Tell,
+  ...args: Parameters<typeof createProject>
+): Promise<Project> {
+  const { project, warning } = await createProject(...args);
+  if (warning) void tell("Project created, but not confirmed on disk", warning);
+  return project;
 }
 
 /** Renames `project`. If only its folder moved, the result keeps the old manifest. */
@@ -362,4 +372,33 @@ export async function readDictionary(): Promise<string[]> {
 /** Adds `word` to the writer's dictionary; the Rust side makes the library if need be. */
 export async function addToDictionary(word: string): Promise<void> {
   await call("add_to_dictionary", { word });
+}
+
+export function librarySaves(
+  texts: SaveSide["texts"],
+  tell: Tell,
+  notRebound: () => Place | null,
+): SaveSide {
+  const refuseNotRebound = (place: Place) => {
+    if (place === notRebound()) {
+      throw new DraftChanged("Tir could not verify the draft on disk after bringing in changes");
+    }
+  };
+  return {
+    texts,
+    write(place, made) {
+      refuseNotRebound(place);
+      return saveDraft(place.project, place.file, made);
+    },
+    reconcileCopy(place, copy) {
+      refuseNotRebound(place);
+      return reconcileDraftCopy(place.project, place.file, copy);
+    },
+    async create(script: Script, made) {
+      const name = projectName(script.titlePage, UNTITLED);
+      const library = await listLibrary();
+      const project = await createProjectTellingWarning(tell, library, name, FIRST_DRAFT, made);
+      return { project, file: project.info.activeDraft };
+    },
+  };
 }

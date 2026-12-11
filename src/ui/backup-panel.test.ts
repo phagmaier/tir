@@ -31,7 +31,6 @@ function connectDialog() {
     saved: () => ({ state: "saved" }),
     place: async () => "~/Screenplays",
     backUpNow: async () => null,
-    resume: async () => null,
     connect: async (address) => {
       checks.push(address);
       return { result: "holds" };

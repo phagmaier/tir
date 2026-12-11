@@ -5,7 +5,7 @@ import { readDraft } from "../core/draft-file.ts";
 import { everyFormat } from "../core/fixtures/scripts.ts";
 import type { Script } from "../core/model.ts";
 import { copyOf } from "../core/project-file.ts";
-import { devScript } from "./dev-fixtures.ts";
+import { devScript } from "./development.ts";
 import { draftTexts } from "./draft-texts.ts";
 import { scriptState } from "./editor.ts";
 import { pause } from "./editor-harness.ts";

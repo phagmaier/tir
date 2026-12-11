@@ -1,0 +1,314 @@
+import type { BackupPanel } from "./backup-panel.ts";
+import type { Desk } from "./desk.ts";
+import type { DraftMenu } from "./draft-menu.ts";
+import { changeDraft, type DraftAction, type DraftSide } from "./drafts.ts";
+import type { Editor } from "./editor.ts";
+import type { Tell } from "./ipc.ts";
+import { couldNotSave } from "./messages.ts";
+import { emptyScript, FIRST_DRAFT, type FileAction, type Opening } from "./opening.ts";
+import type { Projects } from "./projects.ts";
+import type { ProjectsScreen } from "./projects-screen.ts";
+import type { Place, Saver, SaveStatus } from "./saving.ts";
+import type { ShortcutsSheet } from "./shortcuts.ts";
+import type { TitlePageView } from "./title-page.ts";
+
+export interface WritingWindowParts {
+  readonly editor: Editor;
+  readonly titlePage: TitlePageView;
+  readonly title: HTMLElement;
+  readonly regions: readonly HTMLElement[];
+  readonly saver: Saver;
+  readonly desk: Desk;
+  readonly draftMenu: DraftMenu;
+  readonly projects: Projects;
+  readonly screen: ProjectsScreen;
+  readonly backupPanel: BackupPanel;
+  readonly shortcuts: ShortcutsSheet;
+}
+
+export interface WritingWindowSide {
+  readonly drafts: DraftSide;
+  readonly tell: Tell;
+  lastSaved(): SaveStatus;
+  syncChanged(): void;
+  wakeSync(): void;
+}
+
+export class WritingWindow {
+  private readonly parts: WritingWindowParts;
+  private readonly side: WritingWindowSide;
+  private closing = false;
+  private holding = false;
+  private openingBackup = false;
+  private syncing = false;
+  private draftAction: Promise<void> | null = null;
+  private scriptOpen = false;
+  private notRebound: Place | null = null;
+
+  constructor(parts: WritingWindowParts, side: WritingWindowSide) {
+    this.parts = parts;
+    this.side = side;
+    parts.title.addEventListener("click", () => this.showProjects());
+  }
+
+  get isClosing(): boolean {
+    return this.closing;
+  }
+
+  get placeNotRebound(): Place | null {
+    return this.notRebound;
+  }
+
+  projectShown(): string {
+    return this.parts.title.textContent ?? "";
+  }
+
+  dialogOpen(): boolean {
+    const { screen, draftMenu, backupPanel, shortcuts } = this.parts;
+    return (
+      this.openingBackup ||
+      screen.dialogOpen ||
+      draftMenu.dialogOpen ||
+      backupPanel.dialogOpen ||
+      shortcuts.open
+    );
+  }
+
+  busy(): boolean {
+    return !!this.draftAction || this.closing || this.dialogOpen();
+  }
+
+  canNavigate(): boolean {
+    return !this.draftAction && !this.closing && !this.parts.screen.shown && !this.dialogOpen();
+  }
+
+  draftPlace(): Place | null {
+    return this.closing || this.draftAction || this.parts.screen.shown
+      ? null
+      : this.parts.saver.where;
+  }
+
+  mayOpenBackup(): boolean {
+    return !this.closing && this.parts.backupPanel.dialogOpen;
+  }
+
+  async idle(): Promise<void> {
+    await this.draftAction;
+    await this.parts.projects.idle();
+  }
+
+  open(opening: Opening | null): void {
+    const { saver, editor } = this.parts;
+    if (opening) this.showScript(opening);
+    else saver.show(null, emptyScript().titlePage, editor.view.state.doc);
+    this.scriptOpen = opening !== null;
+  }
+
+  focusAtLaunch(): void {
+    if (this.scriptOpen) this.parts.editor.view.focus();
+    else this.showProjects();
+  }
+
+  toggleShortcuts(): void {
+    const { shortcuts } = this.parts;
+    if (!shortcuts.open && this.busy()) return;
+    shortcuts.toggle();
+  }
+
+  fileKey(action: FileAction): void {
+    if (action === "open") this.showProjects();
+    else this.saveNow();
+  }
+
+  private saveNow(): void {
+    if (this.busy()) return;
+    const { saver } = this.parts;
+    void saver.settle().then(async (saved) => {
+      if (!saved) await this.side.tell(couldNotSave(this.projectShown()), saver.failure ?? "");
+    });
+  }
+
+  closingChanged(on: boolean): void {
+    const { draftMenu, backupPanel, screen } = this.parts;
+    this.closing = !on;
+    if (this.closing) {
+      draftMenu.dismiss();
+      backupPanel.close(false);
+    }
+    this.setEditable();
+    screen.setEditable(on && !this.openingBackup);
+    if (on) this.side.wakeSync();
+  }
+
+  openingBackupChanged(on: boolean): void {
+    this.openingBackup = !on;
+    this.setEditable();
+    this.parts.screen.setEditable(on && !this.closing);
+    if (on) this.side.wakeSync();
+  }
+
+  syncingChanged(on: boolean): void {
+    this.syncing = on;
+  }
+
+  hold(on: boolean): void {
+    this.holding = on;
+    this.setEditable();
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (!on && lost && !this.parts.screen.shown && !this.dialogOpen()) this.focusScript();
+  }
+
+  private setEditable(): void {
+    const on = !this.closing && !this.holding && !this.openingBackup;
+    this.parts.editor.view.setProps({ editable: () => on });
+    this.parts.titlePage.setEditable(on);
+  }
+
+  runDraftAction(action: DraftAction): void {
+    const { saver, screen, regions } = this.parts;
+    if (this.draftAction || this.closing || this.openingBackup || screen.shown || this.syncing) {
+      return;
+    }
+    for (const region of regions) region.inert = true;
+    this.draftAction = changeDraft(saver, this.side.drafts, action)
+      .catch((error: unknown) => {
+        console.error(error);
+        return null;
+      })
+      .then((result) => {
+        for (const region of regions) region.inert = false;
+        this.draftAction = null;
+        this.side.wakeSync();
+        if (result && "opening" in result) {
+          this.show(result.opening);
+          if (result.warning) void this.side.tell("Delete draft", result.warning);
+          return;
+        }
+        if (result) {
+          saver.move(result.moved);
+          this.showDraft(result.moved);
+          if (result.warning) void this.side.tell("Rename draft", result.warning);
+        }
+        this.focusScript();
+      });
+  }
+
+  closeAfterDraftAction(close: () => Promise<void>): void {
+    if (this.draftAction) void this.draftAction.then(close, close);
+    else void close();
+  }
+
+  show(next: Opening): void {
+    const { titlePage, screen, editor } = this.parts;
+    const keepTitlePage = titlePage.close();
+    screen.hide();
+    editor.open(next.script.elements);
+    this.showOpened(next);
+    if (keepTitlePage) titlePage.open();
+  }
+
+  replace(next: Opening): void {
+    const { screen, editor } = this.parts;
+    if (!screen.shown) {
+      this.show(next);
+      return;
+    }
+    editor.open(next.script.elements);
+    this.showOpened(next);
+    screen.focus();
+  }
+
+  private showOpened(opening: Opening): void {
+    this.showScript(opening);
+    this.side.syncChanged();
+    this.scriptOpen = true;
+  }
+
+  private showScript({ script, place, name }: Opening): void {
+    const { saver, editor, titlePage, title, desk } = this.parts;
+    const doc = editor.view.state.doc;
+    if (place) saver.showOpened(place, script, doc);
+    else saver.show(null, script.titlePage, doc);
+    this.notRebound = null;
+    titlePage.load(script.titlePage);
+    title.textContent = name;
+    this.showDraft(place);
+    if (place) desk.set({ project: place.project.folder });
+  }
+
+  private showDraft(place: Place | null): void {
+    this.parts.draftMenu.setPlace(place);
+    const draft = place?.project.info.drafts.find(({ file }) => file === place.file);
+    this.parts.titlePage.nameDraft(draft?.name ?? FIRST_DRAFT);
+  }
+
+  named(place: Place): void {
+    this.parts.title.textContent = place.project.info.name;
+    this.showDraft(place);
+    this.parts.desk.set({ project: place.project.folder });
+  }
+
+  follow(place: Place): void {
+    this.parts.saver.move(place);
+    this.notRebound = null;
+    this.named(place);
+  }
+
+  markNotRebound(place: Place): void {
+    this.notRebound = place;
+  }
+
+  closeScript(): void {
+    const { editor, saver, title, desk } = this.parts;
+    const empty = emptyScript();
+    editor.open(empty.elements);
+    saver.show(null, empty.titlePage, editor.view.state.doc);
+    this.notRebound = null;
+    title.textContent = "";
+    this.showDraft(null);
+    desk.set({ project: null });
+    this.scriptOpen = false;
+  }
+
+  closeToProjects(): void {
+    this.closeScript();
+    this.openProjects();
+  }
+
+  showProjects(): void {
+    if (!this.busy()) this.openProjects();
+  }
+
+  private openProjects(): void {
+    const { shortcuts, draftMenu, backupPanel, titlePage, screen } = this.parts;
+    if (shortcuts.open) shortcuts.toggle();
+    draftMenu.dismiss();
+    backupPanel.close(false);
+    titlePage.close();
+    void screen.show(this.side.lastSaved());
+  }
+
+  back(): boolean {
+    if (!this.scriptOpen) return false;
+    this.parts.screen.hide(() => this.parts.editor.view.focus());
+    return true;
+  }
+
+  focusScript(): void {
+    if (this.parts.titlePage.focus()) return;
+    this.focusEditorWhereScrolled();
+  }
+
+  private focusEditorWhereScrolled(): void {
+    const x = scrollX;
+    const y = scrollY;
+    this.parts.editor.view.focus();
+    scrollTo(x, y);
+  }
+
+  focusWritingWindow(): void {
+    const { screen } = this.parts;
+    if (screen.shown) screen.focus();
+    else this.focusScript();
+  }
+}

@@ -63,7 +63,6 @@ interface Commands {
   announce_spelling: Signature<{ message: string }, void>;
   backup_status: Signature<NoArgs, BackupStatus>;
   back_up_now: Signature<NoArgs, BackupStatus | null>;
-  resume_backup: Signature<NoArgs, BackupStatus | null>;
   connect_repository: Signature<{ address: string }, Checked>;
   open_existing_backup: Signature<{ address: string }, boolean>;
   backup_of: Signature<{ folder: string; draft: string | null }, Coverage>;
@@ -116,6 +115,13 @@ export function call<C extends Command>(
 export function call(command: Command, args?: Record<string, unknown>): Promise<unknown> {
   return invoke(command, args).catch(typed);
 }
+
+export type Tell = (title: string, message: string) => Promise<void>;
+
+export const tell: Tell = (title, message) => call("tell", { title, message }).catch(console.error);
+
+export const ask = (title: string, question: string, yes: string): Promise<boolean> =>
+  call("ask", { title, question, yes });
 
 export function exportPdf(name: string, bytes: Uint8Array): Promise<void> {
   return invoke<void>("export_pdf", bytes, {

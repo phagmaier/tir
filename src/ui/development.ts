@@ -1,10 +1,9 @@
-/**
- * Development scripts selected by `?fixture=NAME`, for measuring and
- * checking the editor (architecture, "Measuring the editor"). All are
- * original, written for Tir or its prototype.
- */
+import type { EditorView } from "prosemirror-view";
 import { everyFormat, featureScript } from "../core/fixtures/scripts.ts";
 import { type Element, type ElementType, newTitlePage, type Script } from "../core/model.ts";
+import type { Desk } from "./desk.ts";
+import type { ProjectsScreen } from "./projects-screen.ts";
+import type { Saver } from "./saving.ts";
 
 const action = [
   "The lights on the empty platform start to flicker. A small bird picks at a gap in the pavement.",
@@ -13,28 +12,24 @@ const action = [
   "Footsteps pass along the street above her, brisk and then gone. She scans the track for a light.",
 ];
 
-/** 120 pages, each a scene of 16 actions and a speech after a forced break (task 1.1). */
-const spike: Element[] = Array.from({ length: 120 }, (_, page): Element[] => [
+const SPIKE_PAGES = 120;
+const ACTIONS_A_PAGE = 16;
+
+const spike: Element[] = Array.from({ length: SPIKE_PAGES }, (_, page): Element[] => [
   {
     type: "sceneHeading",
     text: `INT. STATION ${page + 1} - NIGHT`,
     ...(page ? { pageBreakBefore: true } : {}),
   },
   ...Array.from(
-    { length: 16 },
+    { length: ACTIONS_A_PAGE },
     (_, i): Element => ({ type: "action", text: action[i % action.length] as string }),
   ),
   { type: "character", text: "MARA" },
   { type: "dialogue", text: "Still here." },
 ]).flat();
 
-/**
- * The script of prototype piece 5 (docs/prototype/script.js), one element
- * a line: a type code, then the text. `C|NAME|(V.O.)` is a cue with an
- * extension, `X|LEFT|speech|RIGHT|speech` dual dialogue, `E|` an empty
- * action, and the last line a scene heading still being typed.
- */
-const SAMPLE = `S|EXT. HALVARD HARBOR - NIGHT
+const PROTOTYPE_SCRIPT_LINES = `S|EXT. HALVARD HARBOR - NIGHT
 A|Rain hammers a small island harbor. A single ferry, the HALCYON, strains at her moorings, her cabin lights the only warm thing for miles.
 A|MARA OKAFOR (40s, oilskin coat, a face that has argued with weather and won) coils a mooring line with practiced, furious speed.
 A|TEO (16, all elbows, a phone held like a talisman) skids down the slick ramp toward her.
@@ -135,7 +130,9 @@ A|The great lamp turns. Its beam sweeps the water, finds the Halcyon, and passes
 A|It does not find the four boats behind her.
 S|INT. HALCYON - WHEELHOUSE - `;
 
-const CODES: Record<string, ElementType> = {
+const DUAL_DIALOGUE = "X";
+
+const ELEMENT_CODES: Record<string, ElementType> = {
   S: "sceneHeading",
   A: "action",
   E: "action",
@@ -146,10 +143,10 @@ const CODES: Record<string, ElementType> = {
   H: "shot",
 };
 
-function sample(): Element[] {
-  return SAMPLE.split("\n").flatMap((line): Element[] => {
+function prototypeScript(): Element[] {
+  return PROTOTYPE_SCRIPT_LINES.split("\n").flatMap((line): Element[] => {
     const [code = "", ...parts] = line.split("|");
-    if (code === "X") {
+    if (code === DUAL_DIALOGUE) {
       const [left, leftSpeech, right, rightSpeech] = parts as [string, string, string, string];
       return [
         { type: "character", text: left },
@@ -158,16 +155,11 @@ function sample(): Element[] {
         { type: "dialogue", text: rightSpeech },
       ];
     }
-    return [{ type: CODES[code] as ElementType, text: parts.join(" ") }];
+    return [{ type: ELEMENT_CODES[code] as ElementType, text: parts.join(" ") }];
   });
 }
 
-/**
- * Elements typed in lower case where the engine sets capitals, with an "ß",
- * whose capital is two letters and so stays as typed, and an accented
- * letter, which takes its capital.
- */
-const TYPED_LOWER: Element[] = [
+const TYPED_IN_LOWER_CASE_WHERE_CAPITALS_SHOW: Element[] = [
   { type: "sceneHeading", text: "ext. große straße - dawn" },
   { type: "action", text: "The street is empty. A shutter goes up." },
   { type: "character", text: "josé (v.o.)" },
@@ -176,36 +168,25 @@ const TYPED_LOWER: Element[] = [
   { type: "transition", text: "fade out." },
 ];
 
-/**
- * Text as it arrives from elsewhere: tabs, which take one cell, and accents
- * typed as a letter and a combining mark, which show and print as the
- * accented letter, one cell each (task 7.3d).
- */
-const PASTED: Element[] = [
+const CENTRED_SECOND_LINE_HALF_A_CELL_OFF_GRID: Element = {
+  type: "action",
+  text: "Somewhere a radio plays an old song the whole street knows by heart, and so does she.\tSo\tdoes\tshe.",
+  centred: true,
+};
+
+const PASTED_TABS_AND_COMBINING_MARKS: Element[] = [
   { type: "action", text: "Name:\tMara Ellison\tAge:\t34\tFrom:\tSa\u0303o Paulo\tFlat:\t4B" },
   {
     type: "action",
     text: "Jose\u0301 and Zoe\u0308 count:\tun, deux, trois.\tThen the bell, and the long silence\tafter it.",
     bold: [[0, 5]],
   },
-  {
-    type: "action",
-    // The second line starts half a cell off the first's grid.
-    text: "Somewhere a radio plays an old song the whole street knows by heart, and so does she.\tSo\tdoes\tshe.",
-    centred: true,
-  },
+  CENTRED_SECOND_LINE_HALF_A_CELL_OFF_GRID,
   { type: "character", text: "jose\u0301" },
   { type: "dialogue", text: "Ça va?\tOui. Øresund, Łódź,\tŞiret, and back." },
 ];
 
-/**
- * Cyrillic, which shows and prints in Courier Prime's Cyrillic, one cell to
- * a letter, beside Courier Prime's own letters and in each face (task
- * 7.3g4): typed in lower case where the engine sets capitals, styled across
- * a change of font, with a "й" pasted as "и" and a breve, centred, and in
- * dual dialogue.
- */
-const CYRILLIC: Element[] = [
+const CYRILLIC_IN_EVERY_FACE: Element[] = [
   { type: "sceneHeading", text: "int. квартира анны - ночь" },
   {
     type: "action",
@@ -221,7 +202,7 @@ const CYRILLIC: Element[] = [
   { type: "dialogue", text: "Знаю. Входи, тут холодно." },
 ];
 
-const MARKS: Element[] = [
+const FORMATTING_FINDINGS: Element[] = [
   { type: "character", text: "THE HARBOUR MASTER'S YOUNGER SON" },
   { type: "dialogue", text: "Evening." },
   { type: "action", text: "He waits." },
@@ -248,7 +229,6 @@ const MARKS: Element[] = [
   { type: "dialogue", text: "One.\nTwo.\nThree.\nFour.\nFive.\n\nSix.\nSeven." },
 ];
 
-/** The script for `?fixture=NAME`: `feature`, `every`, `sample`, or else the 120-page spike. */
 export function devScript(name: string | null): Script {
   switch (name) {
     case "feature":
@@ -256,11 +236,28 @@ export function devScript(name: string | null): Script {
     case "every":
       return {
         ...everyFormat,
-        elements: [...everyFormat.elements, ...TYPED_LOWER, ...PASTED, ...CYRILLIC, ...MARKS],
+        elements: [
+          ...everyFormat.elements,
+          ...TYPED_IN_LOWER_CASE_WHERE_CAPITALS_SHOW,
+          ...PASTED_TABS_AND_COMBINING_MARKS,
+          ...CYRILLIC_IN_EVERY_FACE,
+          ...FORMATTING_FINDINGS,
+        ],
       };
     case "sample":
-      return { titlePage: { ...newTitlePage(), title: "Salt Line" }, elements: sample() };
+      return { titlePage: { ...newTitlePage(), title: "Salt Line" }, elements: prototypeScript() };
     default:
       return { titlePage: newTitlePage(), elements: spike };
   }
+}
+
+export interface ToolHandles {
+  readonly view: EditorView;
+  readonly desk: Desk;
+  readonly saver: Saver;
+  readonly screen: ProjectsScreen;
+}
+
+export function exposeToTools({ view, desk, saver, screen }: ToolHandles): void {
+  Object.assign(globalThis, { tirView: view, tirDesk: desk, tirSaver: saver, tirScreen: screen });
 }

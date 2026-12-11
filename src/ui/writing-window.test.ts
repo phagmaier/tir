@@ -1,0 +1,595 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeDraft } from "../core/draft-file.ts";
+import { newTitlePage, type Script } from "../core/model.ts";
+import type { DraftSide } from "./drafts.ts";
+import type { Project } from "./library.ts";
+import type { Opening } from "./opening.ts";
+import type { Place } from "./saving.ts";
+import { WritingWindow, type WritingWindowParts } from "./writing-window.ts";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+});
+
+const FIRST = "First Draft.tir";
+const REWRITE = "Rewrite.tir";
+const project = (folder: string, drafts = [FIRST, REWRITE]): Project => ({
+  folder,
+  info: {
+    name: folder,
+    activeDraft: FIRST,
+    drafts: drafts.map((file) => ({ name: file.replace(".tir", ""), file })),
+  },
+  text: "",
+  files: drafts,
+  edited: {},
+  version: "1",
+});
+const salt = project("Salt Line");
+const tide = project("Tide Line");
+const onSalt: Place = { project: salt, file: FIRST };
+const station: Script = {
+  titlePage: { ...newTitlePage(), title: "Station" },
+  elements: [{ type: "sceneHeading", text: "INT. STATION - NIGHT" }],
+};
+const tideOpening: Opening = {
+  script: station,
+  place: { project: tide, file: REWRITE },
+  name: "Tide",
+};
+
+function windowWith() {
+  const heard: string[] = [];
+  const log = (step: string) => () => {
+    heard.push(step);
+  };
+  const state = {
+    titlePageShown: false,
+    screenShown: false,
+    screenDialog: false,
+    menuDialog: false,
+    panelDialog: false,
+    shortcutsOpen: false,
+    saved: true,
+    editable: true,
+  };
+  const doc = { size: 1 };
+  const title = document.createElement("button");
+  const regions = [document.createElement("header"), document.createElement("main")];
+  const script = document.createElement("textarea");
+  document.body.append(title, ...regions, script);
+  const saver = {
+    where: onSalt as Place | null,
+    failure: "The disk is full." as string | null,
+    settle: async () => state.saved,
+    snapshot: () => station,
+    move: (place: Place) => heard.push(`saver moved to ${place.project.folder}/${place.file}`),
+    show: (place: Place | null) => heard.push(`saver shows ${place ? place.file : "nothing"}`),
+    showOpened: (place: Place) => heard.push(`saver opened ${place.project.folder}/${place.file}`),
+  };
+  const parts = {
+    editor: {
+      view: {
+        state: { doc },
+        focus: () => {
+          heard.push("editor focus");
+          script.focus();
+        },
+        setProps: ({ editable }: { editable: () => boolean }) => {
+          state.editable = editable();
+        },
+      },
+      open: (elements: unknown) => heard.push(`editor opens ${JSON.stringify(elements)}`),
+    },
+    titlePage: {
+      close: () => {
+        heard.push("title page closes");
+        const was = state.titlePageShown;
+        state.titlePageShown = false;
+        return was;
+      },
+      open: () => {
+        heard.push("title page opens");
+        state.titlePageShown = true;
+      },
+      focus: () => state.titlePageShown,
+      load: log("title page loads"),
+      nameDraft: (name: string) => heard.push(`title page names ${name}`),
+      setEditable: (on: boolean) => heard.push(`title page editable ${on}`),
+    },
+    title,
+    regions,
+    saver,
+    desk: {
+      set: ({ project }: { project: string | null }) => heard.push(`settings project ${project}`),
+    },
+    draftMenu: {
+      setPlace: (place: Place | null) => heard.push(`draft menu at ${place?.file ?? "nothing"}`),
+      dismiss: log("draft menu dismissed"),
+      get dialogOpen() {
+        return state.menuDialog;
+      },
+    },
+    projects: { idle: async () => heard.push("projects idle") },
+    screen: {
+      get shown() {
+        return state.screenShown;
+      },
+      get dialogOpen() {
+        return state.screenDialog;
+      },
+      hide: (focus?: () => void) => {
+        heard.push("screen hides");
+        state.screenShown = false;
+        focus?.();
+      },
+      show: async (saved: unknown) => {
+        heard.push(`screen shows, saved ${JSON.stringify(saved)}`);
+        state.screenShown = true;
+      },
+      focus: log("screen focus"),
+      setEditable: (on: boolean) => heard.push(`screen editable ${on}`),
+    },
+    backupPanel: {
+      get dialogOpen() {
+        return state.panelDialog;
+      },
+      close: (refocus: boolean) => heard.push(`backup panel closes ${refocus}`),
+    },
+    shortcuts: {
+      get open() {
+        return state.shortcutsOpen;
+      },
+      toggle: () => {
+        heard.push("shortcuts toggle");
+        state.shortcutsOpen = !state.shortcutsOpen;
+      },
+    },
+  };
+  const drafts: Pick<DraftSide, "read" | "activate" | "rename" | "remove" | "tell"> = {
+    read: async () => writeDraft(station),
+    activate: async (from) => from,
+    rename: async (from) => ({ project: from, file: REWRITE, warning: "Not synced." }),
+    remove: async () => ({ project: project("Salt Line", [REWRITE]), warning: "Left behind." }),
+    tell: async (title) => {
+      heard.push(`draft tells ${title}`);
+    },
+  };
+  const writing = new WritingWindow(parts as unknown as WritingWindowParts, {
+    drafts: drafts as DraftSide,
+    tell: async (heading, message) => {
+      heard.push(`tell: ${heading}: ${message}`);
+    },
+    lastSaved: () => ({ state: "saved" }),
+    syncChanged: log("sync changed"),
+    wakeSync: log("sync woken"),
+  });
+  const clear = () => heard.splice(0);
+  return { writing, heard, state, saver, title, regions, script, clear };
+}
+
+const settled = async () => {
+  for (let tick = 0; tick < 10; tick++) await new Promise((resolve) => setTimeout(resolve));
+};
+
+describe("the script on screen", () => {
+  it("opens at launch without asking sync, then takes focus", () => {
+    const { writing, heard, title, clear } = windowWith();
+    writing.open({ script: station, place: onSalt, name: "Salt Line" });
+    expect(heard).toEqual([
+      "saver opened Salt Line/First Draft.tir",
+      "title page loads",
+      "draft menu at First Draft.tir",
+      "title page names First Draft",
+      "settings project Salt Line",
+    ]);
+    expect(title.textContent).toBe("Salt Line");
+    clear();
+    writing.focusAtLaunch();
+    expect(heard).toEqual(["editor focus"]);
+  });
+
+  it("opens a script not in the library under its name, saving no project", () => {
+    const { writing, heard, title } = windowWith();
+    writing.open({ script: station, place: null, name: "Station" });
+    expect(heard).toEqual([
+      "saver shows nothing",
+      "title page loads",
+      "draft menu at nothing",
+      "title page names First Draft",
+    ]);
+    expect(title.textContent).toBe("Station");
+  });
+
+  it("shows the Projects screen at launch when there is nothing to open", () => {
+    const { writing, heard, clear } = windowWith();
+    writing.open(null);
+    expect(heard).toEqual(["saver shows nothing"]);
+    clear();
+    writing.focusAtLaunch();
+    expect(heard).toEqual([
+      "draft menu dismissed",
+      "backup panel closes false",
+      "title page closes",
+      'screen shows, saved {"state":"saved"}',
+    ]);
+    expect(writing.back()).toBe(false);
+  });
+
+  it("shows another script once the Projects screen has gone, keeping the title page open", () => {
+    const { writing, heard, state } = windowWith();
+    state.titlePageShown = true;
+    state.screenShown = true;
+    writing.show(tideOpening);
+    expect(heard).toEqual([
+      "title page closes",
+      "screen hides",
+      `editor opens ${JSON.stringify(station.elements)}`,
+      "saver opened Tide Line/Rewrite.tir",
+      "title page loads",
+      "draft menu at Rewrite.tir",
+      "title page names Rewrite",
+      "settings project Tide Line",
+      "sync changed",
+      "title page opens",
+    ]);
+    expect(writing.back()).toBe(true);
+  });
+
+  it("replaces the script behind the Projects screen, which keeps focus", () => {
+    const { writing, heard, state } = windowWith();
+    state.screenShown = true;
+    writing.replace(tideOpening);
+    expect(heard[0]).toBe(`editor opens ${JSON.stringify(station.elements)}`);
+    expect(heard.slice(-2)).toEqual(["sync changed", "screen focus"]);
+    expect(state.screenShown).toBe(true);
+  });
+
+  it("replaces the script in view as showing another does", () => {
+    const { writing, heard } = windowWith();
+    writing.replace(tideOpening);
+    expect(heard.slice(0, 2)).toEqual(["title page closes", "screen hides"]);
+  });
+
+  it("goes back from the Projects screen to the script, focusing it", () => {
+    const { writing, heard, state, clear } = windowWith();
+    writing.open({ script: station, place: onSalt, name: "Salt Line" });
+    state.screenShown = true;
+    clear();
+    expect(writing.back()).toBe(true);
+    expect(heard).toEqual(["screen hides", "editor focus"]);
+  });
+
+  it("closes the script, leaving an empty one with no project", () => {
+    const { writing, heard, title } = windowWith();
+    writing.open({ script: station, place: onSalt, name: "Salt Line" });
+    writing.markNotRebound(onSalt);
+    writing.closeScript();
+    expect(heard.slice(-5)).toEqual([
+      `editor opens ${JSON.stringify([{ type: "sceneHeading", text: "" }])}`,
+      "saver shows nothing",
+      "draft menu at nothing",
+      "title page names First Draft",
+      "settings project null",
+    ]);
+    expect(title.textContent).toBe("");
+    expect(writing.placeNotRebound).toBeNull();
+    expect(writing.back()).toBe(false);
+  });
+
+  it("follows the draft on screen to its new place, which takes saves again", () => {
+    const { writing, heard, title } = windowWith();
+    writing.markNotRebound(onSalt);
+    expect(writing.placeNotRebound).toBe(onSalt);
+    writing.follow({ project: tide, file: REWRITE });
+    expect(heard).toEqual([
+      "saver moved to Tide Line/Rewrite.tir",
+      "draft menu at Rewrite.tir",
+      "title page names Rewrite",
+      "settings project Tide Line",
+    ]);
+    expect(title.textContent).toBe("Tide Line");
+    expect(writing.placeNotRebound).toBeNull();
+  });
+
+  it("names a draft it cannot find in its project's list First Draft", () => {
+    const { writing, heard } = windowWith();
+    writing.named({ project: tide, file: "Lost.tir" });
+    expect(heard).toContain("title page names First Draft");
+  });
+
+  it("takes saves again once another script shows", () => {
+    const { writing } = windowWith();
+    writing.markNotRebound(onSalt);
+    writing.show(tideOpening);
+    expect(writing.placeNotRebound).toBeNull();
+  });
+
+  it("closes the script to the Projects screen", () => {
+    const { writing, heard } = windowWith();
+    writing.closeToProjects();
+    expect(heard.slice(-1)).toEqual(['screen shows, saved {"state":"saved"}']);
+    expect(heard).toContain("settings project null");
+  });
+});
+
+describe("focus", () => {
+  it("goes to the title page while it shows, else to the script where it was scrolled", () => {
+    const { writing, heard, state } = windowWith();
+    const scroll = vi.spyOn(window, "scrollTo");
+    state.titlePageShown = true;
+    writing.focusScript();
+    expect(heard).toEqual([]);
+    state.titlePageShown = false;
+    writing.focusScript();
+    expect(heard).toEqual(["editor focus"]);
+    expect(scroll).toHaveBeenCalledWith(scrollX, scrollY);
+  });
+
+  it("goes to the Projects screen while it shows", () => {
+    const { writing, heard, state } = windowWith();
+    state.screenShown = true;
+    writing.focusWritingWindow();
+    expect(heard).toEqual(["screen focus"]);
+    state.screenShown = false;
+    writing.focusWritingWindow();
+    expect(heard).toEqual(["screen focus", "editor focus"]);
+  });
+});
+
+describe("what holds the window", () => {
+  it("counts each dialog as open", () => {
+    const { writing, state } = windowWith();
+    expect(writing.dialogOpen()).toBe(false);
+    for (const dialog of ["screenDialog", "menuDialog", "panelDialog", "shortcutsOpen"] as const) {
+      state[dialog] = true;
+      expect(writing.dialogOpen()).toBe(true);
+      expect(writing.busy()).toBe(true);
+      expect(writing.canNavigate()).toBe(false);
+      state[dialog] = false;
+    }
+    writing.openingBackupChanged(false);
+    expect(writing.dialogOpen()).toBe(true);
+  });
+
+  it("takes keys to findings only in the script, not over the Projects screen", () => {
+    const { writing, state } = windowWith();
+    expect(writing.canNavigate()).toBe(true);
+    state.screenShown = true;
+    expect(writing.canNavigate()).toBe(false);
+    expect(writing.busy()).toBe(false);
+    expect(writing.draftPlace()).toBeNull();
+  });
+
+  it("opens the keyboard shortcuts only when nothing holds the window, and always closes them", () => {
+    const { writing, heard, state } = windowWith();
+    state.menuDialog = true;
+    writing.toggleShortcuts();
+    expect(heard).toEqual([]);
+    state.menuDialog = false;
+    writing.toggleShortcuts();
+    expect(state.shortcutsOpen).toBe(true);
+    writing.toggleShortcuts();
+    expect(state.shortcutsOpen).toBe(false);
+  });
+
+  it("opens the Projects screen from the title or Ctrl+O only when nothing holds the window", () => {
+    const { writing, heard, state, title } = windowWith();
+    state.panelDialog = true;
+    title.click();
+    writing.fileKey("open");
+    expect(heard).toEqual([]);
+    state.panelDialog = false;
+    state.shortcutsOpen = true;
+    title.click();
+    expect(heard).toEqual([]);
+    state.shortcutsOpen = false;
+    title.click();
+    expect(heard.at(-1)).toBe('screen shows, saved {"state":"saved"}');
+  });
+
+  it("closes the keyboard shortcuts when sync opens the Projects screen over them", () => {
+    const { writing, heard, state } = windowWith();
+    state.shortcutsOpen = true;
+    writing.closeToProjects();
+    expect(heard).toContain("shortcuts toggle");
+    expect(state.shortcutsOpen).toBe(false);
+  });
+
+  it("saves at once with Ctrl+S, telling why it could not", async () => {
+    const { writing, heard, state, title } = windowWith();
+    title.textContent = "Salt Line";
+    writing.fileKey("save");
+    await settled();
+    expect(heard).toEqual([]);
+    state.saved = false;
+    writing.fileKey("save");
+    await settled();
+    expect(heard).toEqual(["tell: Tir could not save “Salt Line”: The disk is full."]);
+    state.menuDialog = true;
+    writing.fileKey("save");
+    await settled();
+    expect(heard).toHaveLength(1);
+  });
+
+  it("takes no edits and no actions while closing, and works again if Tir stays open", () => {
+    const { writing, heard, state } = windowWith();
+    writing.closingChanged(false);
+    expect(heard).toEqual([
+      "draft menu dismissed",
+      "backup panel closes false",
+      "title page editable false",
+      "screen editable false",
+    ]);
+    expect(state.editable).toBe(false);
+    expect(writing.isClosing).toBe(true);
+    expect(writing.busy()).toBe(true);
+    expect(writing.draftPlace()).toBeNull();
+    heard.splice(0);
+    writing.closingChanged(true);
+    expect(heard).toEqual(["title page editable true", "screen editable true", "sync woken"]);
+    expect(state.editable).toBe(true);
+    expect(writing.draftPlace()).toBe(onSalt);
+  });
+
+  it("keeps the Projects screen still while a backup opens, even once closing ends", () => {
+    const { writing, heard, state } = windowWith();
+    writing.openingBackupChanged(false);
+    expect(heard).toEqual(["title page editable false", "screen editable false"]);
+    expect(state.editable).toBe(false);
+    writing.closingChanged(false);
+    heard.splice(0);
+    writing.closingChanged(true);
+    expect(heard).toContain("screen editable false");
+    expect(state.editable).toBe(false);
+    writing.closingChanged(false);
+    heard.splice(0);
+    writing.openingBackupChanged(true);
+    expect(heard).toEqual(["title page editable false", "screen editable false", "sync woken"]);
+    writing.closingChanged(true);
+    heard.splice(0);
+    writing.openingBackupChanged(true);
+    expect(heard).toEqual(["title page editable true", "screen editable true", "sync woken"]);
+  });
+
+  it("opens a backup only while its dialog is open and Tir is not closing", async () => {
+    const { writing, heard, state } = windowWith();
+    expect(writing.mayOpenBackup()).toBe(false);
+    state.panelDialog = true;
+    expect(writing.mayOpenBackup()).toBe(true);
+    writing.closingChanged(false);
+    expect(writing.mayOpenBackup()).toBe(false);
+    await writing.idle();
+    expect(heard.at(-1)).toBe("projects idle");
+  });
+
+  it("holds the script while changes come in, then gives focus back if nothing has it", () => {
+    const { writing, heard, state, script } = windowWith();
+    writing.hold(true);
+    expect(state.editable).toBe(false);
+    writing.hold(false);
+    expect(state.editable).toBe(true);
+    expect(heard.at(-1)).toBe("editor focus");
+    heard.splice(0);
+    writing.hold(true);
+    script.focus();
+    writing.hold(false);
+    expect(heard).toEqual(["title page editable false", "title page editable true"]);
+  });
+
+  it("leaves focus to the Projects screen or a dialog after a hold", () => {
+    const { writing, heard, state } = windowWith();
+    state.screenShown = true;
+    writing.hold(false);
+    state.screenShown = false;
+    state.panelDialog = true;
+    writing.hold(false);
+    expect(heard).not.toContain("editor focus");
+  });
+});
+
+describe("draft actions", () => {
+  it("hold the window, then show the draft they open and wake sync", async () => {
+    const { writing, heard, regions, state } = windowWith();
+    writing.runDraftAction({ kind: "switch", file: REWRITE });
+    expect(regions.every((region) => region.inert)).toBe(true);
+    expect(writing.busy()).toBe(true);
+    expect(writing.canNavigate()).toBe(false);
+    expect(writing.draftPlace()).toBeNull();
+    await settled();
+    expect(regions.some((region) => region.inert)).toBe(false);
+    expect(writing.busy()).toBe(false);
+    expect(heard[0]).toBe("sync woken");
+    expect(heard).toContain("saver opened Salt Line/First Draft.tir");
+    expect(state.screenShown).toBe(false);
+  });
+
+  it("tell what was left of a deleted draft", async () => {
+    const { writing, heard } = windowWith();
+    writing.runDraftAction({ kind: "delete" });
+    await settled();
+    expect(heard.at(-1)).toBe("tell: Delete draft: Left behind.");
+  });
+
+  it("follow a renamed draft, telling what could not finish, and focus the script", async () => {
+    const { writing, heard } = windowWith();
+    writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+    await settled();
+    expect(heard).toEqual([
+      "sync woken",
+      "saver moved to Salt Line/Rewrite.tir",
+      "draft menu at Rewrite.tir",
+      "title page names Rewrite",
+      "tell: Rename draft: Not synced.",
+      "editor focus",
+    ]);
+  });
+
+  it("focus the script after one that changes nothing", async () => {
+    const { writing, heard } = windowWith();
+    writing.runDraftAction({ kind: "switch", file: FIRST });
+    await settled();
+    expect(heard).toEqual(["sync woken", "editor focus"]);
+  });
+
+  it("wait for none while one runs, Tir closes, a backup opens, Projects shows or changes come in", async () => {
+    const { writing, regions, state } = windowWith();
+    const starts = () => {
+      writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+      const started = regions[0]?.inert ?? false;
+      for (const region of regions) region.inert = false;
+      return started;
+    };
+    writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+    for (const region of regions) region.inert = false;
+    expect(starts()).toBe(false);
+    await settled();
+    writing.closingChanged(false);
+    expect(starts()).toBe(false);
+    writing.closingChanged(true);
+    writing.openingBackupChanged(false);
+    expect(starts()).toBe(false);
+    writing.openingBackupChanged(true);
+    state.screenShown = true;
+    expect(starts()).toBe(false);
+    state.screenShown = false;
+    writing.syncingChanged(true);
+    expect(starts()).toBe(false);
+    writing.syncingChanged(false);
+    expect(starts()).toBe(true);
+  });
+
+  it("let closing wait for one, even when showing its result fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { writing, saver } = windowWith();
+    saver.move = () => {
+      throw new Error("The window went away.");
+    };
+    const closed: string[] = [];
+    const close = async () => {
+      closed.push("closed");
+    };
+    writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+    writing.closeAfterDraftAction(close);
+    expect(closed).toEqual([]);
+    await settled();
+    expect(closed).toEqual(["closed"]);
+    writing.closeAfterDraftAction(close);
+    expect(closed).toEqual(["closed", "closed"]);
+  });
+
+  it("are logged and let go when they fail", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { writing, heard, regions, saver } = windowWith();
+    saver.settle = async () => {
+      throw new Error("The saver stopped.");
+    };
+    writing.runDraftAction({ kind: "fork", name: "Rewrite" });
+    await settled();
+    expect(error).toHaveBeenCalledWith(new Error("The saver stopped."));
+    expect(regions.some((region) => region.inert)).toBe(false);
+    expect(heard).toEqual(["sync woken", "editor focus"]);
+  });
+});

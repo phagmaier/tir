@@ -11,6 +11,8 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
+import { button, icon } from "./dom.ts";
+import type { Projection } from "./projection.ts";
 
 export interface SceneRange {
   readonly from: number;
@@ -184,3 +186,52 @@ export const sceneFocus = new Plugin<SceneRange | null>({
     handleTripleClick: clearEmptySceneSelection,
   },
 });
+
+export function sceneFocusControl(
+  bar: HTMLElement,
+  projection: Projection,
+  showScript: () => void,
+): Plugin {
+  const control = button("bar-icon scene-focus");
+  control.innerHTML = icon("scene", 16);
+  control.setAttribute("aria-label", "Scene focus");
+  bar.append(control);
+  return new Plugin({
+    view(view) {
+      const show = () => {
+        const active = !!sceneRange(view.state);
+        control.disabled = !active && projection.sceneAt(view.state.selection.head) < 0;
+        const pressed = String(active);
+        if (control.getAttribute("aria-pressed") !== pressed) {
+          control.setAttribute("aria-pressed", pressed);
+          control.title = active ? "Show the full script" : "Focus the scene at the caret";
+        }
+      };
+      const listeners = new AbortController();
+      const { signal } = listeners;
+      control.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
+      control.addEventListener(
+        "click",
+        () => {
+          showScript();
+          view.focus();
+          toggleSceneFocus(view.state, view.dispatch);
+        },
+        { signal },
+      );
+      show();
+      return {
+        update(next, previous) {
+          if (
+            next.state.doc !== previous.doc ||
+            !next.state.selection.eq(previous.selection) ||
+            sceneRange(next.state) !== sceneRange(previous)
+          ) {
+            show();
+          }
+        },
+        destroy: () => listeners.abort(),
+      };
+    },
+  });
+}

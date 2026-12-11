@@ -1,12 +1,7 @@
-/**
- * The settings file through the Rust side's `read_settings` and
- * `write_settings` (architecture, "Settings"): Tir's own file in its config
- * directory, never the library.
- */
 import { readSettings, type Settings, writeSettings } from "../core/settings.ts";
 import { call } from "./ipc.ts";
+import type { Toast } from "./toast.ts";
 
-/** The settings as last saved; the defaults when there are none or they cannot be read. */
 export async function loadSettings(): Promise<Settings> {
   try {
     return readSettings(await call("read_settings"));
@@ -16,17 +11,15 @@ export async function loadSettings(): Promise<Settings> {
   }
 }
 
-/** Saves the settings it is given, one write at a time, the last settings last. */
 export interface SettingsSaver {
   save(settings: Settings): void;
-  /** Resolves once every save asked for is written or has failed, so closing waits for it. */
   written(): Promise<void>;
 }
 
 const NOT_SAVED =
   "Tir could not save its settings, so it may reopen with an older look or project.";
 
-export function settingsSaver(toast: (text: string) => void): SettingsSaver {
+export function settingsSaver(toast: Toast): SettingsSaver {
   let next: string | null = null;
   let writing: Promise<void> | null = null;
   let toldOfFailure = false;

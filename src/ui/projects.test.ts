@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type ProjectInfo, type Script } from "../core/model.ts";
 import { newProject, withActiveDraft, withNewDraft, writeProject } from "../core/project-file.ts";
-import { devScript } from "./dev-fixtures.ts";
+import { devScript } from "./development.ts";
 import { type DraftTexts, draftTexts } from "./draft-texts.ts";
 import { scriptState } from "./editor.ts";
 import { type } from "./editor-harness.ts";
