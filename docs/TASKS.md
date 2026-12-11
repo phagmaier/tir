@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T110
-- Last done: T109 (`2c4e649`)
+- Next: T111
+- Last done: T110 (`f092829`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,15 +49,6 @@ Each entry is intended behaviour or a verified non-bug.
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
 ## M9 — UI shell and persistence
-
-- [ ] T110 — Library calls
-  - Files: `src/ui/library.ts`, `src/core/file-names.ts`, `tools/trial/commands.ts`
-  - Seeded:
-    - `Project.files` and `edited` are maintained by hand in three `library.ts` functions;
-    - (T055) `library.ts` holds the saver's side, `librarySaves`, and `createProjectTellingWarning`, and imports `FIRST_DRAFT`, `projectName` and `UNTITLED` from `opening.ts`, which imports its types: give the saver's side a home of its own if that reads better;
-    - (T079) `tools/trial/commands.ts` rebuilds `library.ts` `renameDraft`'s checkpoint: change both together;
-    - `file-names.ts` keeps 47 comment lines, most of them platform facts for tests or findings.
-  - Done when: `vitest src/ui/library.test.ts src/core/file-names.test.ts`, `tsc`, `biome src/ui src/core tools`; `mise run trial commands` before and after shows no difference, and for `file-names.ts` a before/after hash of `safeName`, `uniqueName`, `draftExportBase` and `isSafeName` over seeded names.
 
 - [ ] T111 — Scene sidebar
   - Files: `src/ui/sidebar.ts`
