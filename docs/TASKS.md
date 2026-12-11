@@ -7,7 +7,7 @@ Rules: [refactoring](refactoring.md).
 - Next: T117
 - Last done: T114 (`e1fb510`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T117–T120 come before T115; see [Release safety](#release-safety). T119 waits for the writer's choice of gate: until it is recorded here, go from T118 to T120.
+- Notes for the next session: T117–T120 come before T115; see [Release safety](#release-safety). The writer chose a `stable` install branch (T119).
 
 ## Checked, don't redo
 
@@ -72,19 +72,21 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Files: new `.github/workflows/`; [development](development.md) (a CI section)
   - Seeded (verified 2026-12-11):
     - `phagmaier/tir` is public, with Actions enabled (`allowed_actions: all`), no `.github/`, and no branch protection or rulesets. GitHub-hosted standard runners cost nothing for public repositories;
-    - every one of the 347 commits was pushed straight to `main`, and no pull request has been opened, so a check on push reports after the fact; gating is T119;
+    - every one of the 347 commits was pushed straight to `main`, and no pull request has been opened, so a check on push reports after the fact; T119's `stable` branch keeps failures from installs;
     - `biome`, `tsc` and `vitest` need Node and pnpm alone (AGENTS.md shorthands). `vitest run` also takes `tools/**/*.test.ts`, and `src/core/purity.test.ts` spawns `tsc`. No test reads the ignored `calibration/`, and a fresh clone has none. `mise install` would also fetch the pinned Rust, so install only `node` and `pnpm` in this lane;
     - only building the flake catches T117's breakage, and only when the runner's store lacks the old `tir-pnpm-deps` output: a cache restored from an earlier run would reuse it under a stale hash, so don't carry that path between runs, or build it with `--rebuild` when `pnpm-lock.yaml` or `flake.nix` changes. On the desktop the build took 19 min and stopped at the hash, before the Rust build, mostly waiting on one npm download throttled to about 1 KB/s, so measure the lane's time on the runner;
     - candidate actions, all maintained in December 2026: `jdx/mise-action`; `cachix/install-nix-action` or `DeterminateSystems/nix-installer-action`; for the store between runs `DeterminateSystems/magic-nix-cache-action` or `nix-community/cache-nix-action`. Read their current documentation before choosing, and pin each by commit;
     - AGENTS.md Gotchas: `backup::`, `github::tests::stops_a_request_that_outlasts_its_time` and `git::dates` are timing-sensitive, so the whole crate runs only in the nightly lane, never on every push.
   - Done when: on each push to `main` and each pull request, one job on `ubuntu-latest` runs `pnpm install --frozen-lockfile`, `biome check .`, both `tsc` projects and `vitest run` through mise, and a second runs `nix build --no-link .#tir`; a scheduled nightly job, also started by hand (`workflow_dispatch`), runs `nix develop --command mise run check` when `main` has moved since its last run; every workflow grants `contents: read` only. A green run of each job on `main`, and a red run of each fast job on a throwaway branch (one Biome error, one wrong `pnpmDeps` `hash`), deleted afterwards. development.md's CI section says what each lane runs, its measured time, and that a nightly failure in a timing-sensitive test is rerun once before it is diagnosed. Workflow files pass `actionlint` (from nixpkgs).
 
-- [ ] T119 — Keep a failing commit from reaching installs
-  - Blocked on the writer's choice; record it in Status, then detail this task:
-    - A. Pushes to `main` stay as they are; T118 reports a failure by email after the push. Installs and `hermes-update` can still take a broken `main` until a fix lands. Drop this task.
-    - B. A ruleset on `main` requires T118's fast jobs and admits no bypass. GitHub then refuses a push of a commit whose required checks have not passed, so each session pushes a branch, waits for both fast jobs (`nix build` included), then fast-forwards `main`; AGENTS.md's Finish says so. The `gh` login on the desktop has admin rights on the repository, so a session can set the ruleset once the writer agrees.
-    - C. Installs follow a `stable` branch that a workflow fast-forwards to each `main` commit whose fast jobs passed. README's install line and Hermes's `tir.url` move to `stable`; pushes to `main` stay as they are. That workflow alone needs `contents: write`.
-  - Done when (B or C): a commit that fails a fast job, pushed on a throwaway branch, reaches neither `main` (B) nor `stable` (C), and a passing one does; README (C) or AGENTS.md (B) describes the route.
+- [ ] T119 — Installs follow a `stable` branch
+  - The writer chose this on 2026-12-11 over a failure email alone (a broken `main` still reaches installs) and over requiring checks on `main` (every session would push a branch and wait for CI before moving `main`). Pushes to `main` stay as they are.
+  - Files: a new workflow in `.github/workflows/`, README ("Install"), development.md's CI section; Hermes's `flake.nix` `tir.url` is the writer's, changed in a Hermes session under Hermes's own rules
+  - Seeded (verified 2026-12-11):
+    - README installs and upgrades from `main`. The writer installs Tir only through Hermes (`tir.url = "github:phagmaier/tir/main"`, on both hosts); `nix profile list` is empty on the desktop;
+    - the gh login on the desktop has admin rights on the repository, so a session can create the branch and its ruleset.
+  - Build: a workflow that runs when T118's workflow completes on `main` (`workflow_run`), and only when both fast jobs passed, fast-forwards `stable` to that run's commit. It refuses anything but a fast-forward, so an older run finishing late never moves `stable` back. It alone has `contents: write`. A ruleset on `stable` blocks force pushes and deletion. `stable` starts at the first commit after T117 whose fast jobs pass.
+  - Done when: on a throwaway pair of branches standing in for `main` and `stable`, a commit that fails a fast job leaves the stand-in for `stable` where it was and a passing one moves it, after which the workflow is pointed back at `main` and `stable` and both branches are deleted; README installs `github:phagmaier/tir/stable#tir` and says `main` is development; development.md says how `stable` moves; the session report gives the writer the exact Hermes line, `tir.url = "github:phagmaier/tir/stable";`. Workflow files pass `actionlint`.
 
 - [ ] T120 — Monthly `flake.lock` bump
   - Files: `flake.lock`, `flake.nix` (the nixpkgs comment, and `pnpmDeps` `hash` if the bump changes it), development.md ("Setting up a machine")
