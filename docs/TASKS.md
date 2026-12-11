@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T114
-- Last done: M9-review (`80e87ffc19`)
+- Next: T115
+- Last done: T114 (`e1fb510`)
 - Last review: `80e87ffc19`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,6 +49,7 @@ Each entry is intended behaviour or a verified non-bug.
 - Types in an exported signature stay exported, though only their own module names them: `backup.ts` `IndicatorView`, `PanelView` and `BackupState`, `sync.ts` `SyncSide` and `Moment`, `sync-banner.ts` `SyncBannerSide`, `library.ts` `Unreadable`.
 - `writing-window.ts` `showDraft` and `draft-menu.ts` `setPlace` each write `place ? draftName(place.project.info, place.file) : undefined`: a helper beside `saving.ts` `Place` would make the draft menu load `saving.ts`.
 - `main.ts`'s close side (`projects.idle`, then `settingsFile.written`, then `close_window`) has no unit test: every kept trial flow ends by closing Tir and recording the settings file closing wrote.
+- `tools/trial/launch.ts` `trialEnvironment` passes `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session through: during a `drafts` flow with five native Save dialogs the writer's dconf `/org/gtk/` and `~/.local/share/recently-used.xbel` did not change, and GTK wrote its recent files to the trial's `XDG_DATA_HOME` (T114).
 
 ## M5 — Bugs
 
@@ -57,17 +58,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M9 — UI shell and persistence
 
 Follow-ups from the M9 review (`80e87ffc19`); M10-review's range covers them.
-
-- [ ] T114 — Trial kit failure paths
-  - Files: `tools/trial/display.ts`, `launch.ts`, `capture.ts`, `trial.ts`, `main.ts`, `flows/flow.ts`, `flows/drafts.ts`, `flows/sidebar.ts`, `flows/sync.ts`, `flows/surfaces.ts`; [Before and after a refactor](development.md#before-and-after-a-refactor)
-  - Seeded (M9 review):
-    - `display.ts` `closeTirWindowOf` runs `wmctrl` unguarded, so with `:77` gone `launch.ts` `close` throws instead of stopping the trial's processes; `close` waits 60 s for a window a native dialog holds and never falls back to `stopTrialProcesses`, so `reset` refuses until a manual kill; `flow.ts` `runFlow`'s `finally` replaces the flow's error with `close`'s;
-    - run and step names go into `join` unchecked, and `other`'s path is written before Git sees it: `other ../../x` writes outside `trial/other`, and a run named with `..` outside `runs/`;
-    - `capture.ts` records `body` alone, so the `html` classes the stylesheets select on, such as `title-page-shown`, show only in pictures;
-    - `main.ts` `diff` runs `git diff --no-index` under the writer's Git config, so a `diff.external` changes its output;
-    - `save()` is written in both `flows/drafts.ts` and `flows/sidebar.ts`, `surfaces.ts` `changeFromTheOtherMachine` repeats `sync.ts` `loadFromTheBanner`, and `sync.ts`'s `hidden` checks repeat `surfaces.ts` `shown`;
-    - unverified: `launch.ts` passes `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session through, so GTK's file chooser may record a trial's folders in the writer's session. Look during one `drafts` flow; redirecting them must keep mise's trust state.
-  - Done when: `close` stops every trial process both after `display stop` under a running Tir and behind an open Save dialog, and a flow that fails reports its own error; a name holding `..` or `/` is refused; `page.txt` holds the `html` element's attributes; each flow step is written once. A `flow` run of each kept flow before and after diffs clean. `tsc`, `biome tools`.
 
 - [ ] T115 — Interface test builders
   - Files: `src/ui/fixtures/projects.ts`, `fixtures/saving.ts`, `fixtures/keys.ts`, and the tests below; [Test helpers](development.md#typescript)
