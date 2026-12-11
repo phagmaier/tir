@@ -357,7 +357,9 @@ function removeAcross(tr: Transaction, r: Reach, typing?: SceneRange): void {
     nodes = [before.copy(before.content.append(after.content))];
   } else if (nodes.length === 0 && r.start === 0 && r.end === tr.doc.content.size) {
     // A script always has an element: an empty one of the first's type.
-    nodes = [r.first.type.create({ type: r.first.attrs.type })];
+    const empty = newElement(elementTypeOf(r.first));
+    nodes = [empty];
+    caret += caretOffsetInNew(empty);
   }
   replaceElements(tr, r.start, r.end, nodes, typing && { ...typing, side: before ? -1 : 1 });
   if (nodes.length === 0) caret = r.start;

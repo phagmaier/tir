@@ -333,6 +333,19 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     expect(show(type(state, "x"))).toEqual([heading("x|")]);
   });
 
+  test("everything, with select all, a parenthetical first keeping its parentheses", () => {
+    const state = selectAll(
+      stateOf([paren("(quietly)|"), dialogue("Hi."), cue("MARA"), action("Rain.")]),
+    );
+    expect(show(run(state, cut))).toEqual([paren("(|)")]);
+    for (const key of ["Backspace", "Delete"]) {
+      const removed = press(state, key).state;
+      expect(show(removed), key).toEqual([paren("(|)")]);
+      expect(show(type(removed, "x")), key).toEqual([paren("(x|)")]);
+    }
+    expect(show(type(state, "x"))).toEqual([paren("(x|)")]);
+  });
+
   test("but within an element, over only the break between two, or at a caret, as ever", () => {
     const usualDeletionLeaves: [Element[], Element[] | "the browser's to delete"][] = [
       [[cue("MA{RA}")], [cue("MA|")]],
