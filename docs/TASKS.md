@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T115
-- Last done: T124 (`ef5d69d6d1`)
+- Next: T059
+- Last done: T116 (`058ade92b5`)
 - Last review: `80e87ffc19`
 - Notes for the next session: the writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
@@ -50,32 +50,11 @@ Each entry is intended behaviour or a verified non-bug.
 - `writing-window.ts` `showDraft` and `draft-menu.ts` `setPlace` each write `place ? draftName(place.project.info, place.file) : undefined`: a helper beside `saving.ts` `Place` would make the draft menu load `saving.ts`.
 - `main.ts`'s close side (`projects.idle`, then `settingsFile.written`, then `close_window`) has no unit test: every kept trial flow ends by closing Tir and recording the settings file closing wrote.
 - `tools/trial/launch.ts` `trialEnvironment` passes `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session through: during a `drafts` flow with five native Save dialogs the writer's dconf `/org/gtk/` and `~/.local/share/recently-used.xbel` did not change, and GTK wrote its recent files to the trial's `XDG_DATA_HOME` (T114).
+- `library-saves.test.ts` "makes a project for a new script, named for its title, on a first draft" keeps its warning assertion beside `library.test.ts`'s `createProjectTellingWarning` tests: it is the only test that `librarySaves` passes its `tell` on (T115).
 
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-## M9 — UI shell and persistence
-
-Follow-ups from the M9 review (`80e87ffc19`); M10-review's range covers them.
-
-- [ ] T115 — Interface test builders
-  - Files: `src/ui/fixtures/projects.ts`, `fixtures/saving.ts`, `fixtures/keys.ts`, and the tests below; [Test helpers](development.md#typescript)
-  - Seeded (M9 review):
-    - a `Project` is written out by hand in the `opening`, `draft-menu`, `library-saves`, `sync-wiring`, `writing-window`, `backup-wiring` (an inline `Place`), `launch` (its listing), `drafts` and `library` tests and `fixtures/saving.ts` `project` (exported, used only by `salt`), with `version` `""`, `"1"`, `"v1"` or `"… as listed"`: build each with `fixtures/projects.ts` `listedProject`, given the files or version a test needs;
-    - the Escape recorder (`escapesPassedOn`, a document capture listener never removed) and `pressEscape` are written out in the `find-bar`, `draft-menu`, `backup-panel`, `title-page`, `shortcuts` and `projects-screen` tests: share them from `fixtures/keys.ts`;
-    - `projects-screen.test.ts`'s `shown()` and `showing()` each build the recording fake `projects` and their own `button` and wait helpers (`flush`, `settled`), and `showing`'s `source` shadows the module's;
-    - `sidebar.test.ts` and `scene-focus-control.test.ts` each build a fake `EditorView` that mounts `plugin.spec.view` and fakes `dispatch`;
-    - `library-saves.test.ts` repeats `library.test.ts`'s create-project warning and packs the `untitled` case into the same test.
-  - Done when: each builder exists once in `src/ui/fixtures/` and development.md's TypeScript test helpers name it; `vitest list src/ui` names the same tests before and after, apart from the merged duplicate. `vitest src/ui`, `tsc`, `biome src/ui`.
-
-- [ ] T116 — Pin the backup panel's actions, the desk's settings and worker answers
-  - Files: `src/ui/backup-panel.ts`, `backup-panel.test.ts`, `desk.ts`, `desk.test.ts`, `worker-calls.ts`
-  - Seeded (M9 review):
-    - `backup-panel.ts` `ask`: only "Up to date on GitHub." and "Backup resumed…" are tested. The "Still offline…" toast, both paused toasts (Resume's `status.reason ?? …`), "The backup did not finish…", the `status.problem` early return, a rejected `backUpNow` taken as nothing, Back up now disabled while `busy`, the empty-address note and Done's second press closing with the connected toast have no test;
-    - `desk.ts` `Desk.set` and `show`: only the keys are tested; zoom, theme and sidebar changes, no save when nothing changed, entering focus mode (`enteredFocusMode`, then `focusScript`) and `keepScriptInPlace`'s scroll make-up are trial-covered only;
-    - `worker-calls.ts`: no test has two calls in flight, so `const id = 0` survives.
-  - Done when: after `mise run mutate` over those branches, each survivor is tested, dropped as unreachable, or named in the commit as a shortcut. `vitest` on the test files touched, `tsc`, `biome src/ui`.
 
 ## M10 — Editor surface
 
