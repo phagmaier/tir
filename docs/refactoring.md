@@ -36,13 +36,13 @@ Out of scope: features, copy or visual changes, reformatting untouched code, and
 
 ## Comments
 
-The code should carry no comments. Each task fully converts the files it is about, and every line it writes or moves anywhere else:
+The code should carry no comments. Each task fully converts the files it is about, and every line it writes or moves anywhere else, including a comment that describes a line it rewrites:
 
 - A comment that restates the code: delete it.
 - A comment that explains what a block does: extract a named function, constant or type instead.
 - A comment that records a durable fact, such as a WebKit or GTK quirk, filesystem behaviour, crash-safety ordering or the reason a check exists: turn it into a test whose name states the guarantee. If it cannot be tested, add one line to the matching section of [findings](findings.md) (platform facts) or [architecture](architecture.md) (contracts and ordering), unless it is already there.
 
-A task is about a file when that file is its subject, such as a split or a cleanup of it. A task that only moves code out of a file, adds a shared helper there, or edits its imports and call sites is not about it. Every file has a task about it that converts the rest; when a task leaves a file to others, record which task in [TASKS.md](TASKS.md).
+A task is about a file when that file is its subject, such as a split or a cleanup of it. A task that only moves code out of a file, adds a shared helper there, or edits its imports and call sites is not about it. Every file has a task about it that converts the rest; when a task leaves a file to others, record which task in [TASKS.md](TASKS.md). A task converts the commented files it lists unless TASKS.md gives one to another task.
 
 Rust `// SAFETY:` notes on `unsafe` blocks stay. Config files (`Cargo.toml`, `mise.toml`, `flake.nix`) keep comments that justify a dependency or a non-obvious setting. Remove stale task references such as `task 6.3`.
 

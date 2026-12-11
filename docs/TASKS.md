@@ -106,6 +106,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T059 — Key and command records; one plugin list
   - Files: `src/ui/commands.ts`, `shortcuts.ts`, `toolbar.ts`, `top-bar.ts`, `undo.ts`, `editor.ts`, `editor-harness.ts`
+  - Comments: `editor.ts`'s are T064's and `toolbar.ts`'s T061's.
   - Seeded:
     - `editor.ts` `statePlugins` and the harness `stateOf`/`keyPlugins` write the plugin order twice, and the harness omits some plugins;
     - `SHORTCUTS` hard-codes key labels that the records already hold;
@@ -118,6 +119,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T060 — Small editor duplications
   - Files: `src/ui/find.ts`, `projection.ts`, `jump.ts`, `formatting-check.ts`, `page-position.ts`, `editor-model.ts`, `commands.ts`, `clipboard.ts`, `status-bar.ts`
+  - Comments: `clipboard.ts`'s are T063's and `projection.ts`'s T065's.
   - Seeded:
     - `find.ts` rebuilds the private `positionsOf` from `projection.ts`;
     - the spot-to-pixel conversion is written three times, including a magic `96`;
@@ -130,6 +132,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T061 — One list popup and the fold menu
   - Files: `src/ui/autocomplete.ts` (`PopupView`), `spelling.ts` (`MenuView`), `toolbar.ts` (`FoldMenu`)
+  - Comments: `spelling.ts`'s are T062's.
   - Seeded: `PopupView` and `MenuView` duplicate placement against `scriptFloor`, `aria-activedescendant` and the `completion-*` classes. `MenuView` builds its list and rows by hand, where `autocomplete.ts` uses `dom.ts` `el`. `FoldMenu` is about 150 lines inside `toolbar.ts`, whose `show` methods repeat their caching and gating.
   - First add behaviour tests for the autocomplete popup, which has none.
   - Done when: one `ListPopup` and a separate fold-menu module. In WebKitGTK, placement, focus and the Orca announcements behave the same. `vitest src/ui`, `tsc`, `biome src/ui`.
