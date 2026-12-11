@@ -5,9 +5,9 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: T128
-- Last done: T061 (`f732ff5180`)
+- Last done: T062 (`5447ab492c`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T128 is a suspected bug T060 found, so it comes before the M10 tasks: reproduce it with a failing test first. After it, T062; T063 waits for T128. `spelling-menu.test.ts` covers the spelling menu, and `fixtures/popups.ts` lays out a script frame for popup tests (T061). The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T128 is a suspected bug T060 found, so it comes before the M10 tasks: reproduce it with a failing test first. After it, T063, which waits for T128. `fixtures/popups.ts` lays out a script frame for popup tests (T061); `spelling-menu.test.ts` drives the spelling menu over it, and `spell-check.test.ts` drives spell check with fake timers and a fake checker (T062). The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -18,7 +18,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
 - "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects-list.ts`, standalone) differ on purpose. Don't unify date copy.
 - `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing`: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
-- `ui/spelling.ts` `spellCheck`'s `answered = Promise.all([answered, check])` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
+- `ui/spell-check.ts` `spellCheck`'s `everyCheckAnswered = afterBoth(everyCheckAnswered, check)` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` `workerChecker` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
 - `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
 - `files.rs` `publish_if`'s `known_held(&displaced, ..)`: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried.
 - `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record`: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
@@ -28,6 +28,8 @@ Each entry is intended behaviour or a verified non-bug.
 - `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` swaps the folder only after the first backup finishes: Git checks the folder when a command starts, and `git push` still writes the remote-tracking ref and its reflog by path, which flaked.
 - prosemirror-view 1.44 never takes WebKitGTK for iOS: that needs an "Apple Computer" vendor plus `Mobile/` in the user agent, or `navigator.maxTouchPoints > 2`. WebKitGTK 2.54.2 on GTK reports 0 touch points; a tablet chassis gets an Android user agent.
 - `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name: in `heard_behind` the two tip readings then differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known.
+- `ui/spell-check.ts` `stillAsked`'s `view.hasFocus()` repeats what the blur's `suggestion++` already refuses, and `ui/spelling.ts` `drawSquiggles` and `nextMisspelling` sort what `DecorationSet.find` already returns in position order, which prosemirror-view doesn't document. Both stay (T062).
+- Happy DOM sets a focused script's selection step by step, firing `selectionchange` between steps, so ProseMirror reads back a collapsed selection WebKit never reports. `spell-check.test.ts` stops those events; it isn't a Tir bug (T062).
 - `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
 - `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
 - `git/commit.rs` `stage` stays one function: its stale-spelling branch needs a case-folding filesystem, which no test has, so T076 moved none of it.
@@ -76,12 +78,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
-- [ ] T062 — Spelling interface split
-  - Files: `src/ui/spelling.ts`, `spell-checker.ts`, `spelling.worker.ts`, `dictionary.ts`
-  - Comments: also `spelling.test.ts`'s and `spell-checker.test.ts`'s. `spelling.test.ts` casts `node.attrs.type as ElementType` three times, where `editor-model.ts` exports `elementTypeOf` (T060).
-  - Seeded: `spelling.ts` (740 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`. (T054) `worker-calls.ts` `WorkerCalls` and `answerCalls` are the request and answer protocol, with its fallback to the interface thread, that saves and the PDF use; `workerChecker` and `spelling.worker.ts` write their own. (M9 review) `spell-checker.test.ts` defines its own `FailingWorker` beside `fixtures/workers.ts`'s. (T061) `spellCheck`'s `handleKeyDown: (view, event) => !view.composing && menuKeys(view, event)` guard is unreachable, as autocomplete's was: prosemirror-view 1.44 calls `handleKeyDown` only through `dispatchKey`, which returns false while composing. It goes.
-  - Done when: modules split along those seams, and one `answer(dictionary, request)` is used by both the worker and its fallback. `vitest src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/ui`. `mise run editor-checking` passes on a prepared trial.
-
 - [ ] T063 — Clipboard split
   - After T128, which changes `removeAcross`.
   - Files: `src/ui/clipboard.ts`
@@ -110,13 +106,13 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T125 — Window key records
   - Split from T059, which gave every key of the editor's keymaps that has a label one record in `command-records.ts` (elements, Enter and Tab, formats, Undo and Redo).
-  - Files: `src/ui/command-records.ts` or a sibling, `shortcuts.ts`, `desk.ts`, `find-bar.ts`, `page-position.ts`, `formatting-check.ts`, `spelling.ts`, `opening.ts`, `editor.ts`, `index.html`
+  - Files: `src/ui/command-records.ts` or a sibling, `shortcuts.ts`, `desk.ts`, `find-bar.ts`, `page-position.ts`, `formatting-check.ts`, `spell-check.ts`, `spelling-menu.ts`, `opening.ts`, `editor.ts`, `index.html`
   - Seeded (verified at T059):
     - `shortcuts.ts` `COLUMNS` writes 16 of its 35 rows' key labels as literals: five under Editing, all five under Finding and six under Window;
     - `desk.ts` writes zoom out, zoom in, Focus mode and Keyboard shortcuts three times each: the tooltip ("… · Ctrl+Shift+F"), `aria-keyshortcuts` ("Control+Shift+F") and the match in `deskKey`. It does not use `command-records.ts` `SHORTCUTS_SHEET`, which holds "Keyboard shortcuts" and `Mod-/` for the fold menus and the sheet;
-    - Find and replace is in `desk.ts` (tooltip, `aria-keyshortcuts`) and twice in `find-bar.ts` (`"Mod-f"` and a match on `event.key`); Go to page three times in `page-position.ts` (tooltip, `aria-keyshortcuts`, `"Mod-g"`); F8 three times in `formatting-check.ts` (tooltip, `aria-keyshortcuts`, a match on `event.key`); F7 in `spelling.ts`; Ctrl+O twice in `index.html` beside `opening.ts` `fileKey`;
+    - Find and replace is in `desk.ts` (tooltip, `aria-keyshortcuts`) and twice in `find-bar.ts` (`"Mod-f"` and a match on `event.key`); Go to page three times in `page-position.ts` (tooltip, `aria-keyshortcuts`, `"Mod-g"`); F8 three times in `formatting-check.ts` (tooltip, `aria-keyshortcuts`, a match on `event.key`); F7 in `spell-check.ts` `isBareF7`; Ctrl+O twice in `index.html` beside `opening.ts` `fileKey`;
     - `editor.ts` writes `aria-keyshortcuts` "F6 Shift+F6", and `desk.ts`'s two toasts name F6, Esc and Ctrl+Shift+F;
-    - `find-bar.ts`'s tooltips "Previous match · Shift+Enter" and "Close · Esc", and the popups' hint lines in `autocomplete.ts` and `spelling.ts` ("Enter accepts · ↑↓ choose · Esc"), are copy about several keys: decide whether a record helps.
+    - `find-bar.ts`'s tooltips "Previous match · Shift+Enter" and "Close · Esc", and the popups' hint lines in `autocomplete.ts` and `spelling-menu.ts` ("Enter accepts · ↑↓ choose · Esc"), are copy about several keys: decide whether a record helps.
   - `deskKey` and `fileKey` match `event.key` (`=` or `+`, `/` or `?`), not prosemirror-keymap names, and the sheet shows "Ctrl+−" with a minus sign, so a record needs a label of its own where `keyLabel(key)` isn't it.
   - Done when: each window key's tooltip, `aria-keyshortcuts`, binding and sheet row come from one record, and `shortcuts.ts` holds no key literal. `vitest src/ui`, `tsc`, `biome src/ui`. The `surfaces` flow's captures are unchanged.
 
