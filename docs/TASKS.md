@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T063
-- Last done: T128 (`1ddc33739b`)
+- Next: T132
+- Last done: T063 (`eb1a907876`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T063 next; T128 changed `removeAcross`'s whole-script branch to `newElement`, and its regression test is "everything, with select all, a parenthetical first keeping its parentheses" in `clipboard.test.ts`. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T132 then T133 before returning to M10. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -57,7 +57,7 @@ Each entry is intended behaviour or a verified non-bug.
 - `editor-harness.ts` reports Shift+Tab with `key` "Unidentified", as WebKitGTK does, though no test fails without it: it is there for code that would match `event.key` (findings, "Editor").
 - `top-bar.ts` `fitTopBar` leaves the tools' margin at 0 when even every fold leaves no room: the loop sets it before each measurement, so no branch for the last level is needed (T059).
 - `library-saves.test.ts` "makes a project for a new script, named for its title, on a first draft" keeps its warning assertion beside `library.test.ts`'s `createProjectTellingWarning` tests: it is the only test that `librarySaves` passes its `tell` on (T115).
-- `commands.ts` `holdsNothingTyped` and `clipboard.ts` `isBlank` stay apart: on a parenthetical holding a lone "(" or ")", the first says it holds text (Tab starts the next element, Backspace deletes a character) and the second that it is blank (a paste replaces it). What they shared, an empty element with the caret placed in it, is `editor-model.ts` `newElement` and `caretOffsetInNew` (T060).
+- `commands.ts` `holdsNothingTyped` and `selection-reach.ts` `isBlank` stay apart: on a parenthetical holding a lone "(" or ")", the first says it holds text (Tab starts the next element, Backspace deletes a character) and the second that it is blank (a paste replaces it). What they shared, an empty element with the caret placed in it, is `editor-model.ts` `newElement` and `caretOffsetInNew` (T060).
 - `editor-model.ts` `fromNode` and `toNode` are inverse conversions, not a duplicate. `styled-text.ts` `characterStyles` styles a surrogate pair by its first unit, so building `toNode` on it would change the nodes for a span that ends inside a pair (T060).
 - `status-bar.ts` holds only `scriptFloor`, as `top-bar.ts` holds `topBarCover`, which the editor reads. The editor's second computation of the same floor is T129 (T060).
 - A dual mark the page ignores, such as a third marked speech in a row, is kept: a paste after a pair, deleting the speech between two pairs, and both readers all leave one, and the page sets that speech alone (`format.ts` `speechPairedWith`), as the PDF refusal does (T105). `dual-dialogue.ts` `inDual` shows **Dual dialogue** pressed on such a cue, and on the speech before it, because Ctrl+Alt+D there clears the mark, as it always has; a second press then pairs if a pair is free. Page break applies there (T126, T127).
@@ -72,16 +72,17 @@ Each entry is intended behaviour or a verified non-bug.
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
+- [ ] T132 — Double-click below the last paragraph throws while updating the toolbar
+  - In the WebKitGTK trial's Salt Line, double-click blank paper below the dialogue. `tirView.state.selection.$from.depth` is 0 and its position is 80, `doc.content.size`. A window `error` listener sees `RangeError: Index 4 out of range` on the second press, before any paste. `toolbar.ts` `formatToolbar` calls `dual-dialogue.ts` `inDual`; `cueOfSpeechHolding` calls `doc.child(doc.childCount)`. Reproduced with `TextSelection.create(doc, doc.content.size)` and `inDual` on pre-T063 code too.
+  - Done when: the toolbar updates without an exception, no format command targets a nonexistent element, and ordinary clicks and typing still work. Preserve the no-target paste case in `clipboard.test.ts`. Check `dual-dialogue.test.ts`, `commands.test.ts`, `clipboard.test.ts`, `tsc`, `biome src/ui` and the isolated native gesture with an error listener.
+
+- [ ] T133 — Cut can leave the entire copied parenthetical after Replace All
+  - Reproduced on pre-T063 code. Use `scene-focus.test.ts`'s "keeps the parenthetical type" case: focus a heading `HI)`, set Find to `(HI` without moving the selection, Ctrl+A, Ctrl+4, Replace All with `(BYE`. The mapped `SceneSelection` highlights only `)`; `clippingOf` copies `(BYE)` whole, but Cut leaves `(BYE)` intact. Typing adds a second parenthetical. Check the reachable gesture with Find open before changing behaviour.
+  - Done when: the visible selection, Copy and removal agree after remapping, with and without a following scene; preserve whole-scene Select All and ordinary manual selections. Check undo, `scene-focus.test.ts`, `clipboard.test.ts`, `find.test.ts`, `tsc`, `biome src/ui` and an isolated WebKitGTK trial.
+
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
-
-- [ ] T063 — Clipboard split
-  - Files: `src/ui/clipboard.ts`
-  - Comments: also `clipboard.test.ts`'s.
-  - Seeded: the file mixes selection reach (`reach`), clipping edits (`placeElements`, `replaceElements`, `insertClipping`, `removeAcross`, `clearAcross`, `typeAcross`) and the plugin with its WebKit workarounds. `removeAcross` and `replaceElements`, to which it passes it, take an optional `typing` parameter that selects behaviour.
-  - First add a test for drop ordering against `ownStep`, if one is missing.
-  - Done when: selection reach, clipping edits and the plugin are separate modules. `vitest src/ui/clipboard.test.ts src/ui/commands.test.ts`, `tsc`, `biome src/ui`. A WebKitGTK trial covers copy, paste and drag, including the middle-click paste.
 
 - [ ] T064 — Editor mount decomposition
   - Files: `src/ui/editor.ts`, new drag-selection and viewport modules
