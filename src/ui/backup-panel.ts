@@ -245,7 +245,6 @@ export class BackupPanel {
   }
 
   private async ask(action: "backUpNow" | "resume"): Promise<void> {
-    if (this.backUpWaiting) return;
     this.backUpWaiting = true;
     this.render();
     const status = await this.side.backUpNow().catch(() => null);

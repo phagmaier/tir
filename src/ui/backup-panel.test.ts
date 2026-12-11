@@ -112,12 +112,36 @@ function connectDialog() {
   };
 }
 
+function opened() {
+  const parts = panelBy();
+  parts.panel.toggle(parts.indicator);
+  const connect = [...parts.pop.querySelectorAll("button")].find(
+    (button) => button.textContent === "Connect a repository…",
+  ) as HTMLButtonElement;
+  connect.click();
+  return parts;
+}
+
 async function reviewOffered() {
   const dialog = connectDialog();
   dialog.type(ADDRESS);
   press(dialog.go);
   await flush();
   return dialog;
+}
+
+const UP_TO_DATE: BackupStatus = {
+  ...NOT_CONNECTED,
+  state: "backedUp",
+  remote: ADDRESS,
+  backedUp: Date.now(),
+  private: true,
+};
+
+function actionButton(pop: HTMLElement, label: string): HTMLButtonElement {
+  const found = [...pop.querySelectorAll("button")].find((dom) => dom.textContent === label);
+  if (!found) throw new Error(`No ${label} button`);
+  return found;
 }
 
 afterEach(() => {
@@ -273,18 +297,9 @@ describe("the backup panel", () => {
   });
 
   it("keeps focus while Back up now waits, and gives it back to the button after", async () => {
-    const backedUp: BackupStatus = {
-      ...NOT_CONNECTED,
-      state: "backedUp",
-      remote: ADDRESS,
-      backedUp: Date.now(),
-      private: true,
-    };
-    const { panel, indicator, pop, backUp } = panelBy(backedUp);
+    const { panel, indicator, pop, backUp } = panelBy(UP_TO_DATE);
     panel.toggle(indicator);
-    const now = [...pop.querySelectorAll("button")].find(
-      (dom) => dom.textContent === "Back up now",
-    ) as HTMLButtonElement;
+    const now = actionButton(pop, "Back up now");
     now.focus();
     now.click();
     expect(document.activeElement).toBe(pop);
@@ -305,17 +320,114 @@ describe("the backup panel", () => {
   });
 });
 
-describe("the connect dialog's Esc", () => {
-  function opened() {
-    const parts = panelBy();
+describe("Back up now and Resume", () => {
+  const REFUSED = "GitHub has changes this machine doesn’t have.";
+
+  async function answered(label: string, shown: BackupStatus, answer: BackupStatus | null) {
+    const parts = panelBy(shown);
     parts.panel.toggle(parts.indicator);
-    const connect = [...parts.pop.querySelectorAll("button")].find(
-      (button) => button.textContent === "Connect a repository…",
-    ) as HTMLButtonElement;
-    connect.click();
+    press(actionButton(parts.pop, label));
+    parts.backUp.resolve(answer);
+    await flush();
     return parts;
   }
 
+  const PAUSED: BackupStatus = { ...UP_TO_DATE, state: "paused", refused: REFUSED };
+
+  it("says it is up to date when Back up now leaves everything on GitHub", async () => {
+    const { toasts } = await answered("Back up now", UP_TO_DATE, UP_TO_DATE);
+    expect(toasts).toEqual(["Up to date on GitHub."]);
+  });
+
+  it("says the backup resumed when Resume leaves everything on GitHub", async () => {
+    const { toasts } = await answered("Resume backup", PAUSED, UP_TO_DATE);
+    expect(toasts).toEqual(["Backup resumed. Up to date on GitHub."]);
+  });
+
+  it("says nothing when Back up now ends with changes not yet on GitHub", async () => {
+    const answers: BackupStatus[] = [
+      { ...UP_TO_DATE, backedUp: null },
+      { ...UP_TO_DATE, pending: true },
+      { ...UP_TO_DATE, waiting: 2 },
+    ];
+    for (const answer of answers) {
+      const { toasts } = await answered("Back up now", UP_TO_DATE, answer);
+      expect(toasts).toEqual([]);
+    }
+  });
+
+  it("says it is still offline when Back up now cannot reach GitHub", async () => {
+    const { toasts } = await answered("Back up now", UP_TO_DATE, {
+      ...UP_TO_DATE,
+      state: "offline",
+    });
+    expect(toasts).toEqual(["Still offline. Tir will back up as soon as GitHub is reachable."]);
+  });
+
+  it("says the backup paused when Back up now finds changes on GitHub this machine doesn’t have", async () => {
+    const { toasts } = await answered("Back up now", UP_TO_DATE, {
+      ...PAUSED,
+      reason: "Could not read from remote repository.",
+    });
+    expect(toasts).toEqual(["Backup paused: GitHub has changes this machine doesn’t have."]);
+  });
+
+  it("gives the reason when Resume finds the backup still paused", async () => {
+    const { toasts } = await answered("Resume backup", PAUSED, {
+      ...PAUSED,
+      reason: "Could not read from remote repository.",
+    });
+    expect(toasts).toEqual(["Could not read from remote repository."]);
+  });
+
+  it("says GitHub still has changes when Resume finds the backup still paused for no stated reason", async () => {
+    const { toasts } = await answered("Resume backup", PAUSED, PAUSED);
+    expect(toasts).toEqual(["GitHub still has changes this machine doesn’t have."]);
+  });
+
+  it("says the backup did not finish when Back up now fails", async () => {
+    const { toasts } = await answered("Back up now", UP_TO_DATE, {
+      ...UP_TO_DATE,
+      state: "failing",
+      reason: "The remote end hung up unexpectedly.",
+    });
+    expect(toasts).toEqual(["The backup did not finish. Tir keeps trying."]);
+  });
+
+  it("leaves an update waiting from the other computer to the panel, without a toast", async () => {
+    const { toasts } = await answered("Back up now", UP_TO_DATE, {
+      ...UP_TO_DATE,
+      state: "behind",
+    });
+    expect(toasts).toEqual([]);
+  });
+
+  it("leaves a problem to the panel, without a toast", async () => {
+    const { toasts } = await answered("Back up now", UP_TO_DATE, {
+      ...UP_TO_DATE,
+      problem: "Repository not found.",
+    });
+    expect(toasts).toEqual([]);
+  });
+
+  it("takes a Back up now that fails outright as nothing, and offers it again", async () => {
+    const { panel, indicator, pop, backUp, toasts } = panelBy(UP_TO_DATE);
+    panel.toggle(indicator);
+    press(actionButton(pop, "Back up now"));
+    backUp.reject(new Error("git could not start."));
+    await flush();
+    expect(toasts).toEqual([]);
+    expect(actionButton(pop, "Back up now").disabled).toBe(false);
+  });
+
+  it("offers no Back up now while a backup is already under way", () => {
+    const { panel, indicator, pop } = panelBy({ ...UP_TO_DATE, state: "pushing" });
+    panel.toggle(indicator);
+    expect(actionButton(pop, "Back up now").disabled).toBe(true);
+  });
+});
+
+describe("the connect dialog's Esc", () => {
   it("closes the dialog, with focus back on the indicator that opened the panel", () => {
     const { dialog, indicator, pop, panel, escapesPassedOn } = opened();
     expect(pop.hidden).toBe(true);
@@ -379,5 +491,38 @@ describe("the connect dialog's Esc", () => {
     const { dialog, panel } = opened();
     panel.close(false);
     expect(dialog.open).toBe(false);
+  });
+});
+
+describe("the connect dialog", () => {
+  it("asks for the address when the writer checks without one, with focus back in its field", () => {
+    const { dialog, checks } = opened();
+    const address = find<HTMLInputElement>(dialog, "#connect-address");
+    address.value = "   ";
+    press(find<HTMLButtonElement>(dialog, "button[type=submit]"));
+    expect(find(dialog, ".connect-result").textContent).toBe(
+      "Paste the repository’s address first.",
+    );
+    expect(document.activeElement).toBe(address);
+    expect(dialog.open).toBe(true);
+    expect(checks).toEqual([]);
+  });
+
+  it("closes on Done after connecting, saying backups now go to GitHub", async () => {
+    const { dialog, indicator, checks, connect, toasts } = opened();
+    find<HTMLInputElement>(dialog, "#connect-address").value = ADDRESS;
+    const go = find<HTMLButtonElement>(dialog, "button[type=submit]");
+    press(go);
+    connect.resolve({ result: "connected" });
+    await flush();
+    expect(go.textContent).toBe("Done");
+    expect(document.activeElement).toBe(go);
+    expect(dialog.open).toBe(true);
+    expect(toasts).toEqual([]);
+    press(go);
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(indicator);
+    expect(toasts).toEqual(["Connected. Backups now go to GitHub."]);
+    expect(checks).toEqual([ADDRESS]);
   });
 });

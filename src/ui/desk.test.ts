@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { EditorState } from "prosemirror-state";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS } from "../core/settings.ts";
+import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
 import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
 import { button, el } from "./dom.ts";
-import type { Editor } from "./editor.ts";
+import type { Covered, Editor } from "./editor.ts";
 import { schema } from "./editor-model.ts";
 
 function keys(combo: string) {
@@ -97,63 +97,87 @@ describe("the top bar in focus mode (brief, Look)", () => {
   });
 });
 
-describe("the desk's keys in the window", () => {
-  afterEach(() => {
-    document.body.replaceChildren();
-    document.body.className = "";
+interface DeskInWindow {
+  readonly desk: Desk;
+  readonly parts: DeskParts;
+  readonly focusedScript: string[];
+  readonly toasts: string[];
+  readonly saved: Settings[];
+  readonly calls: string[];
+  readonly covered: Covered[];
+  readonly zooms: number[];
+}
+
+function desk(settings: Settings = DEFAULT_SETTINGS): DeskInWindow {
+  const part = (tag: "header" | "aside" | "section" | "div" | "main", id: string) => {
+    const dom = el(tag);
+    dom.id = id;
+    return dom;
+  };
+  const topbar = part("header", "topbar");
+  const barLeft = part("div", "bar-left");
+  const barRight = part("div", "bar-right");
+  topbar.append(barLeft, barRight);
+  const banner = part("div", "sync-banner");
+  banner.hidden = true;
+  const sidebar = part("aside", "sidebar");
+  sidebar.append(button("scene", "INT. HARBOUR - NIGHT"));
+  const statusBar = part("section", "statusbar");
+  const statusLeft = part("div", "status-left");
+  statusBar.append(statusLeft);
+  const canvas = part("main", "canvas");
+  const pages = part("div", "pages");
+  canvas.append(pages);
+  document.body.append(topbar, banner, sidebar, canvas, statusBar);
+  document.body.style.visibility = "visible";
+  Object.defineProperty(topbar, "offsetHeight", { value: 48 });
+  Object.defineProperty(sidebar, "offsetWidth", { value: 260 });
+  Object.defineProperty(statusBar, "offsetHeight", { value: 30 });
+  pages.getBoundingClientRect = () =>
+    new DOMRect(0, document.body.classList.contains("focus") ? 40 : 88, 816, 1056);
+  const covered: Covered[] = [];
+  const zooms: number[] = [];
+  const editor = {
+    view: { state: EditorState.create({ schema }), focus: () => {} },
+    setCovered: (box: Covered) => covered.push(box),
+    setZoom: (zoom: number) => zooms.push(zoom),
+  } as unknown as Editor;
+  const parts: DeskParts = {
+    topbar,
+    sidebar,
+    statusBar,
+    statusLeft,
+    barLeft,
+    barRight,
+    pages,
+    canvas,
+    banner,
+  };
+  const focusedScript: string[] = [];
+  const toasts: string[] = [];
+  const saved: Settings[] = [];
+  const calls: string[] = [];
+  const shown = new Desk(editor, settings, parts, {
+    save: (next) => saved.push(next),
+    focusScript: () => {
+      focusedScript.push("script");
+      calls.push("focusScript");
+    },
+    enteredFocusMode: () => calls.push("enteredFocusMode"),
+    find: () => {},
+    shortcuts: () => {},
+    toast: (text) => toasts.push(text),
   });
+  return { desk: shown, parts, focusedScript, toasts, saved, calls, covered, zooms };
+}
 
-  function desk(): { parts: DeskParts; focusedScript: string[]; toasts: string[] } {
-    const part = (tag: "header" | "aside" | "section" | "div" | "main", id: string) => {
-      const dom = el(tag);
-      dom.id = id;
-      return dom;
-    };
-    const topbar = part("header", "topbar");
-    const barLeft = part("div", "bar-left");
-    const barRight = part("div", "bar-right");
-    topbar.append(barLeft, barRight);
-    const banner = part("div", "sync-banner");
-    banner.hidden = true;
-    const sidebar = part("aside", "sidebar");
-    sidebar.append(button("scene", "INT. HARBOUR - NIGHT"));
-    const statusBar = part("section", "statusbar");
-    const statusLeft = part("div", "status-left");
-    statusBar.append(statusLeft);
-    const canvas = part("main", "canvas");
-    const pages = part("div", "pages");
-    canvas.append(pages);
-    document.body.append(topbar, banner, sidebar, canvas, statusBar);
-    document.body.style.visibility = "visible";
-    const editor = {
-      view: { state: EditorState.create({ schema }), focus: () => {} },
-      setCovered: () => {},
-      setZoom: () => {},
-    } as unknown as Editor;
-    const parts: DeskParts = {
-      topbar,
-      sidebar,
-      statusBar,
-      statusLeft,
-      barLeft,
-      barRight,
-      pages,
-      canvas,
-      banner,
-    };
-    const focusedScript: string[] = [];
-    const toasts: string[] = [];
-    new Desk(editor, DEFAULT_SETTINGS, parts, {
-      save: () => {},
-      focusScript: () => focusedScript.push("script"),
-      enteredFocusMode: () => {},
-      find: () => {},
-      shortcuts: () => {},
-      toast: (text) => toasts.push(text),
-    });
-    return { parts, focusedScript, toasts };
-  }
+afterEach(() => {
+  document.body.replaceChildren();
+  document.body.className = "";
+  scrollTo(0, 0);
+});
 
+describe("the desk's keys in the window", () => {
   function press(key: string, shiftKey = false): KeyboardEvent {
     const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
     (document.activeElement ?? document.body).dispatchEvent(event);
@@ -179,5 +203,163 @@ describe("the desk's keys in the window", () => {
     press("F6");
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     expect(toasts).toHaveLength(1);
+  });
+});
+
+describe("the desk's settings on screen (brief, Look)", () => {
+  const ENTERED = "Focus mode · Ctrl+Shift+F or Esc to leave";
+  const BARS_SHOWN = { top: 48, left: 260, bottom: 30 };
+  const NOTHING_COVERED = { top: 0, left: 0, bottom: 0 };
+
+  function control(root: HTMLElement, selector: string): HTMLButtonElement {
+    return root.querySelector(selector) as HTMLButtonElement;
+  }
+
+  function revealTopBarAtTheEdge(): void {
+    document.dispatchEvent(new PointerEvent("pointermove", { clientY: 0 }));
+  }
+
+  it("zooms in and out a step at a time, saving each zoom and showing it as a percentage", () => {
+    const { parts, saved, zooms } = desk();
+    const zoomIn = control(parts.statusLeft, "[aria-label='Zoom in']");
+    const zoomOut = control(parts.statusLeft, "[aria-label='Zoom out']");
+    const shown = parts.statusLeft.querySelector(".zoom-shown") as HTMLElement;
+    expect(shown.textContent).toBe("100%");
+    zoomIn.click();
+    expect(shown.textContent).toBe("110%");
+    expect(document.body.style.getPropertyValue("--desk-zoom")).toBe("1.1");
+    zoomOut.click();
+    zoomOut.click();
+    expect(shown.textContent).toBe("90%");
+    expect(document.body.style.getPropertyValue("--desk-zoom")).toBe("0.9");
+    expect(zooms).toEqual([1, 1.1, 1, 0.9]);
+    expect(saved).toEqual([
+      { ...DEFAULT_SETTINGS, zoom: 1.1 },
+      { ...DEFAULT_SETTINGS, zoom: 1 },
+      { ...DEFAULT_SETTINGS, zoom: 0.9 },
+    ]);
+  });
+
+  it("switches between dark and white paper, saving the theme and naming the paper shown", () => {
+    const { parts, saved } = desk();
+    const paper = control(parts.statusLeft, ".paper");
+    expect(document.body.dataset.theme).toBe("dark");
+    expect(paper.textContent).toBe("Dark paper");
+    paper.click();
+    expect(document.body.dataset.theme).toBe("light");
+    expect(paper.textContent).toBe("White paper");
+    paper.click();
+    expect(document.body.dataset.theme).toBe("dark");
+    expect(paper.textContent).toBe("Dark paper");
+    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, theme: "light" }, DEFAULT_SETTINGS]);
+  });
+
+  it("hides and shows the sidebar, uncovering its width for the script, without focus mode", () => {
+    const { parts, saved, calls, covered, toasts } = desk();
+    const toggle = control(parts.barLeft, "[aria-label='Scene sidebar']");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.title).toBe("Hide the sidebar");
+    toggle.click();
+    expect(document.body.classList.contains("sidebar-collapsed")).toBe(true);
+    expect(document.body.classList.contains("focus")).toBe(false);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.title).toBe("Show the sidebar");
+    toggle.click();
+    expect(document.body.classList.contains("sidebar-collapsed")).toBe(false);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(covered).toEqual([BARS_SHOWN, { ...BARS_SHOWN, left: 0 }, BARS_SHOWN]);
+    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, sidebarCollapsed: true }, DEFAULT_SETTINGS]);
+    expect(calls).toEqual([]);
+    expect(toasts).toEqual([]);
+  });
+
+  it("saves nothing when a change leaves every setting as it was", () => {
+    const { desk: shown, saved } = desk();
+    shown.set({});
+    shown.set({ zoom: 1, theme: "dark", focus: false, sidebarCollapsed: false, project: null });
+    expect(saved).toEqual([]);
+  });
+
+  it("saves a change of project, for Tir to reopen it", () => {
+    const { desk: shown, saved } = desk();
+    shown.set({ project: "Harbour" });
+    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, project: "Harbour" }]);
+  });
+
+  it("entering focus mode from a bar tells the side, then sends the keys back to the script", () => {
+    const { desk: shown, parts, saved, calls, covered, toasts } = desk();
+    (parts.sidebar.querySelector("button") as HTMLButtonElement).focus();
+    shown.set({ focus: true });
+    expect(calls).toEqual(["enteredFocusMode", "focusScript"]);
+    expect(document.body.classList.contains("focus")).toBe(true);
+    expect(control(parts.barRight, "[aria-label='Focus mode']").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(covered.at(-1)).toEqual(NOTHING_COVERED);
+    expect(toasts).toEqual([ENTERED]);
+    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, focus: true }]);
+  });
+
+  it("entering focus mode from the script tells the side and leaves the keys where they are", () => {
+    const { desk: shown, calls } = desk();
+    shown.set({ focus: true });
+    expect(calls).toEqual(["enteredFocusMode"]);
+  });
+
+  it("leaving focus mode brings the bars back and hides the revealed top bar", () => {
+    const { desk: shown, parts, calls, covered, toasts } = desk();
+    shown.set({ focus: true });
+    revealTopBarAtTheEdge();
+    expect(parts.topbar.classList.contains("revealed")).toBe(true);
+    shown.set({ focus: false });
+    expect(parts.topbar.classList.contains("revealed")).toBe(false);
+    expect(document.body.classList.contains("focus")).toBe(false);
+    expect(control(parts.barRight, "[aria-label='Focus mode']").getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(covered.at(-1)).toEqual(BARS_SHOWN);
+    expect(calls).toEqual(["enteredFocusMode"]);
+    expect(toasts).toEqual([ENTERED]);
+  });
+
+  it("hiding the sidebar in focus mode keeps the top bar revealed and doesn't enter focus mode again", () => {
+    const { parts, saved, calls, covered, toasts, desk: shown } = desk();
+    shown.set({ focus: true });
+    revealTopBarAtTheEdge();
+    control(parts.barLeft, "[aria-label='Scene sidebar']").click();
+    expect(document.body.classList.contains("sidebar-collapsed")).toBe(true);
+    expect(parts.topbar.classList.contains("revealed")).toBe(true);
+    expect(covered.at(-1)).toEqual(NOTHING_COVERED);
+    expect(calls).toEqual(["enteredFocusMode"]);
+    expect(toasts).toEqual([ENTERED]);
+    expect(saved.at(-1)).toEqual({ ...DEFAULT_SETTINGS, focus: true, sidebarCollapsed: true });
+  });
+
+  it("keeps the script where it was on screen as the bars go and come back", () => {
+    scrollTo(0, 500);
+    const { desk: shown } = desk();
+    shown.set({ focus: true });
+    expect(scrollY).toBe(452);
+    shown.set({ focus: false });
+    expect(scrollY).toBe(500);
+  });
+
+  it("opens in focus mode with the sidebar hidden, showing how to leave, without scrolling or telling the side it entered", () => {
+    scrollTo(0, 500);
+    const { parts, calls, covered, saved, toasts } = desk({
+      ...DEFAULT_SETTINGS,
+      focus: true,
+      sidebarCollapsed: true,
+    });
+    expect(document.body.classList.contains("focus")).toBe(true);
+    expect(document.body.classList.contains("sidebar-collapsed")).toBe(true);
+    expect(scrollY).toBe(500);
+    expect(control(parts.barRight, "[aria-label='Focus mode']").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(covered).toEqual([NOTHING_COVERED]);
+    expect(calls).toEqual([]);
+    expect(saved).toEqual([]);
+    expect(toasts).toEqual([ENTERED]);
   });
 });
