@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T120
-- Last done: T119 (`c5fb940`)
+- Next: T115
+- Last done: T124 (`ef5d69d6d1`)
 - Last review: `80e87ffc19`
-- Notes for the next session: the [Release safety](#release-safety) tasks come before T115. `stable` started at `2a25276`; the first Stable run moved it to `c5fb940`. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: the writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -54,27 +54,6 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-## Release safety
-
-Installs follow `stable`, which moves only to commits on `main` whose checks and release build pass (T119). The writer's system flake builds Tir on every system update, so a commit that fails `nix build .#tir` there stops their NixOS updates (T117). These tasks come before T115 for that reason. They change no app code.
-
-- [ ] T120 — Monthly `flake.lock` bump
-  - Files: `flake.lock`, `flake.nix` (the nixpkgs comment, and `pnpmDeps` `hash` if the bump changes it), development.md ("Setting up a machine")
-  - Seeded (verified 2026-12-11):
-    - `flake.lock` has not changed since `c9a85c3` (2026-11-26). It pins `nixos-26.11` at `2786a2a` (2026-11-21); that branch has moved 5,405 commits since;
-    - `flake.nix` says the lock pins the same nixpkgs revision as the writer's NixOS system, so that WebKitGTK's Mesa matches the graphics driver. That no longer holds, by the writer's choice: Hermes follows `nixos-unstable` (`c555305`, 2026-12-01) and builds Tir with Tir's own lock ("Keep Tir on the nixpkgs revision its GTK/WebKitGTK stack was tested with"). The installed Tir links `mesa-libgbm` 26.1.3 under the system's Mesa 26.3.1 driver and runs;
-    - a bump can change `pnpmDeps` `hash`, since the hash covers what nixpkgs' pnpm and `fetchPnpmDeps` fetch;
-    - a scheduled workflow that opens the bump as a pull request isn't worth it: the repository uses no pull requests, a pull request opened with a workflow's `GITHUB_TOKEN` starts no workflow runs, so it would get no checks, and a bump needs a WebKitGTK comparison CI cannot make.
-  - Done when: one commit holds `nix flake update nixpkgs` and any hash change; `nix build --no-link .#tir` and `check` pass; the trial kit's `surfaces` flow with `--pictures`, run before and after the bump, is compared with `mise run trial diff`, and each difference is explained by the GTK or WebKitGTK change, or the bump is held back with the reason in findings.md ("Desktop stack"); development.md says the lock is bumped in the first session of each month, and sooner for a WebKitGTK security release, with these checks; `flake.nix`'s comment states that policy.
-
-- [ ] T124 — Fetch only Linux x64 pnpm packages for the release
-  - Files: `flake.nix` (`pnpmDeps`), development.md if build time changes
-  - Seeded (T117, 2026-12-11):
-    - nixpkgs' `fetchPnpmDeps` (pinned `2786a2a`, pnpm 12.9.0) exports `pnpm_config_force_ignores_platform=true` before `pnpm install --force`, so every platform's optional binaries are fetched. pnpm's documentation says `pnpm_config_*` variables override `pnpm-workspace.yaml`, so `supportedArchitectures` there cannot narrow the fetch;
-    - the fetcher's `prePnpmInstall` runs after that export, so `unset pnpm_config_force_ignores_platform` there would leave pnpm 12.7+'s default: `--force` skips optional packages for other platforms. Tir builds only `x86_64-linux`. Unchecked: that `pnpmConfigHook`'s offline install then succeeds, and how much smaller and faster the fetch is.
-    - on T118's GitHub runner the `tir-pnpm-deps` fetch took about 20 s of a 4 to 6½ min release build; the desktop's 19 min (T117) was one npm download throttled to about 1 KB/s.
-  - Done when: `nix build --no-link .#tir` succeeds with the narrowed fetch and the hash Nix reports, and the commit records the fetch's size and time before and after, measured with the old output absent; or, if the gain is small or the build fails, the finding goes under "Checked, don't redo" and the change is dropped. Do it after T118, whose nix lane measures build time.
 
 ## M9 — UI shell and persistence
 
