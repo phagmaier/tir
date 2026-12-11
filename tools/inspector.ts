@@ -10,7 +10,7 @@ import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 
 const INSPECTOR_PORT = 9339;
-const INSPECTOR = `127.0.0.1:${INSPECTOR_PORT}`;
+export const INSPECTOR = `127.0.0.1:${INSPECTOR_PORT}`;
 const APP = "http://localhost:1420/";
 const exec = promisify(execFile);
 
@@ -53,24 +53,30 @@ export async function trialWindows(trial: string): Promise<Window[]> {
   return (JSON.parse(stdout) as Window[]).filter((window) => runsTrial(window.pid, trial));
 }
 
-function runsTrial(pid: number, trial: string): boolean {
+function environmentUnlessGoneOrForeign(pid: number): string[] {
   try {
-    const environment = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
-    return environment.includes(`TIR_CONFIG_DIR=${trial}`);
+    return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
   } catch {
-    // Gone, or another user's process.
-    return false;
+    return [];
   }
 }
 
-export function trialProcesses(trial: string): number[] {
+function runsTrial(pid: number, trial: string): boolean {
+  return environmentUnlessGoneOrForeign(pid).includes(`TIR_CONFIG_DIR=${trial}`);
+}
+
+export function processesWith(entry: string): number[] {
   return readdirSync("/proc")
     .filter((name) => /^\d+$/.test(name))
     .map(Number)
-    .filter((pid) => runsTrial(pid, trial));
+    .filter((pid) => environmentUnlessGoneOrForeign(pid).includes(entry));
 }
 
-function inspectorOwner(): number | undefined {
+export function trialProcesses(trial: string): number[] {
+  return processesWith(`TIR_CONFIG_DIR=${trial}`);
+}
+
+export function inspectorOwner(): number | undefined {
   // /proc/net/tcp lists the local address, state and inode in columns 2, 4 and 10.
   const loopback = `0100007F:${INSPECTOR_PORT.toString(16).toUpperCase()}`;
   const listeners = readFileSync("/proc/self/net/tcp", "utf8")
@@ -283,16 +289,25 @@ export async function load(trial: string, query: string): Promise<Page> {
   throw new Error(`The app did not load ${query} with tirView (is it the dev build?).`);
 }
 
-export async function until(
+export async function waitFor(
+  description: string,
+  holds: () => boolean | Promise<boolean>,
+  ms: number,
+  every = 50,
+): Promise<void> {
+  const deadline = Date.now() + ms;
+  do {
+    if (await holds()) return;
+    await sleep(every);
+  } while (Date.now() < deadline);
+  throw new Error(`Timed out waiting for ${description}.`);
+}
+
+export function until(
   page: Page,
   description: string,
   condition: string,
   ms = 5_000,
 ): Promise<void> {
-  const deadline = Date.now() + ms;
-  do {
-    if (await page.evaluate<boolean>(condition)) return;
-    await sleep(50);
-  } while (Date.now() < deadline);
-  throw new Error(`Timed out waiting for ${description}.`);
+  return waitFor(description, () => page.evaluate<boolean>(condition), ms);
 }

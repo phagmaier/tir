@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
-import type { Page } from "../inspector.ts";
+import { type Page, waitFor } from "../inspector.ts";
 import { runCommands } from "./commands.ts";
 import { LIBRARY, SETTINGS } from "./library.ts";
 import { EXPORTS, git, REMOTE, RUNS, TRIAL } from "./trial.ts";
@@ -153,7 +153,31 @@ function history(gitDir: string): string {
     .join("\n");
 }
 
-function snapshot(step: string): void {
+const SETTINGS_WRITE_SETTLED_MS = 500;
+const SETTINGS_WRITES_END_MS = 10_000;
+
+async function settingsAtRest(): Promise<void> {
+  const settings = join(TRIAL, SETTINGS);
+  const read = () => (existsSync(settings) ? readFileSync(settings, "utf8") : undefined);
+  let text = read();
+  let unchangedSince = Date.now();
+  await waitFor(
+    "the settings file to stop changing",
+    () => {
+      const now = read();
+      if (now !== text) {
+        text = now;
+        unchangedSince = Date.now();
+      }
+      return Date.now() - unchangedSince >= SETTINGS_WRITE_SETTLED_MS;
+    },
+    SETTINGS_WRITES_END_MS,
+    25,
+  );
+}
+
+async function snapshot(step: string): Promise<void> {
+  await settingsAtRest();
   copyFiles(join(TRIAL, LIBRARY), join(step, "files", LIBRARY));
   copyFiles(join(TRIAL, EXPORTS), join(step, "files", EXPORTS));
   if (existsSync(join(TRIAL, SETTINGS))) {
@@ -215,7 +239,13 @@ export class Run {
     const step = this.step(name);
     writeFileSync(join(step, "page.txt"), state);
     if (shot) writeFileSync(join(step, "picture.png"), shot);
-    snapshot(step);
+    await snapshot(step);
+    return step;
+  }
+
+  async filesOnly(name: string): Promise<string> {
+    const step = this.step(name);
+    await snapshot(step);
     return step;
   }
 
@@ -223,7 +253,7 @@ export class Run {
     const outcomes = await runCommands(page);
     const step = this.step("commands");
     writeFileSync(join(step, "commands.json"), `${JSON.stringify(outcomes, null, 2)}\n`);
-    snapshot(step);
+    await snapshot(step);
     return step;
   }
 }

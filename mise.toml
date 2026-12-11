@@ -54,7 +54,7 @@ description = "Check that the running dev app shows every line where the layout 
 run = "node tools/editor-placement.ts"
 
 [tasks.trial]
-description = "Prepare, reset, capture and compare isolated trials before and after a refactor"
+description = "Run, capture and compare isolated trials on a private display before and after a refactor"
 run = "node tools/trial/main.ts"
 
 [tasks.editor-checking]

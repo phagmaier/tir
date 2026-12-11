@@ -3,11 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Page } from "../inspector.ts";
 import { Run } from "./capture.ts";
+import { startDisplay, stopDisplay } from "./display.ts";
+import { close, launch } from "./launch.ts";
 import { prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
 
 const USAGE = `Usage: mise run trial <command>
   prepare                                     build the pristine trial
   reset                                       copy it to the trial folder and print that
+  display start|stop                          start or stop the private X display
+  launch                                      run Tir there and return once its page loads
+  close                                       close Tir's window and wait until it exits
   capture <run> <step> [--picture] [<css>…]   record the page (default body) and files
   commands <run>                              run and record the scripted library commands
   other <path> [<file>]                       push a file from the stand-in other machine
@@ -26,6 +31,10 @@ const [command, ...rest] = process.argv.slice(2);
 const [first, second, ...others] = rest;
 if (command === "prepare" && !first) console.log(prepare());
 else if (command === "reset" && !first) console.log(reset());
+else if (command === "display" && first === "start" && !second) console.log(await startDisplay());
+else if (command === "display" && first === "stop" && !second) console.log(await stopDisplay());
+else if (command === "launch" && !first) console.log(await launch());
+else if (command === "close" && !first) console.log(await close());
 else if (command === "capture" && first && second) {
   const picture = others.includes("--picture");
   const selectors = others.filter((other) => other !== "--picture");

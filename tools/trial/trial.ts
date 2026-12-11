@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { trialProcesses } from "../inspector.ts";
+import { type Page, trialProcesses, waitFor } from "../inspector.ts";
 import {
   LIBRARY,
   SALT_LINE,
@@ -19,7 +19,8 @@ import {
   writeTrialSettings,
 } from "./library.ts";
 
-const KIT = join(tmpdir(), "tir-trial");
+export const KIT = join(tmpdir(), "tir-trial");
+export const WORKING_TREE = join(import.meta.dirname, "..", "..");
 const PRISTINE = join(KIT, "pristine");
 export const TRIAL = join(KIT, "trial");
 export const RUNS = join(KIT, "runs");
@@ -32,6 +33,8 @@ export const REMOTE_ADDRESS = `git@github.com:${REPOSITORY}`;
 export const REMOTE = join(TRIAL, REMOTES, REPOSITORY);
 const OTHER_MACHINE = join(TRIAL, "other");
 const OTHER_MACHINE_TIME = "2025-03-02T12:00:00Z";
+const GLANCE_EVERY_MS = 3_000;
+const GLANCE_AT_GITHUB = `import("/src/ui/ipc.ts").then(({ call }) => call("glance_at_github"))`;
 
 const GIT_ENV = {
   ...process.env,
@@ -100,4 +103,26 @@ export function pushFromOtherMachine(path: string, text: string): void {
   git(["-C", OTHER_MACHINE, "add", "--force", "--", path]);
   git(["-C", OTHER_MACHINE, "commit", "--quiet", "--message", `Change ${path} elsewhere`]);
   git(["-C", OTHER_MACHINE, "push", "--quiet", "origin", "HEAD"]);
+}
+
+export async function glanceUntil(
+  page: Page,
+  description: string,
+  condition: string,
+  ms = 90_000,
+): Promise<void> {
+  let glanced = Number.NEGATIVE_INFINITY;
+  await waitFor(
+    description,
+    async () => {
+      if (await page.evaluate<boolean>(condition)) return true;
+      if (Date.now() - glanced >= GLANCE_EVERY_MS) {
+        glanced = Date.now();
+        await page.evaluate(GLANCE_AT_GITHUB);
+      }
+      return false;
+    },
+    ms,
+    100,
+  );
 }
