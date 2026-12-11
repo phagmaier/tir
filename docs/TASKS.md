@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T118
-- Last done: T117 (`b1e6532`)
+- Next: T119
+- Last done: T118 (`2a25276`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T118–T120 come before T115; see [Release safety](#release-safety). The writer chose a `stable` install branch (T119). T117 fixed the release build; `stable` can start at T117's commit once T118's fast jobs pass on it.
+- Notes for the next session: the [Release safety](#release-safety) tasks come before T115. T118's first runs on `main` passed (Checks `48764868097`, Nightly `48764901187` started by hand), so `stable` can start at `2a25276` (T119). The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -59,23 +59,13 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 `main` is the release channel: README installs `github:phagmaier/tir/main#tir`, and the writer's system flake builds that branch on every system update, so a commit that fails `nix build .#tir` reaches installs and stops the writer's NixOS updates (T117). These tasks come before T115 for that reason. They change no app code.
 
-- [ ] T118 — CI fast lane on GitHub
-  - Files: new `.github/workflows/`; [development](development.md) (a CI section)
-  - Seeded (verified 2026-12-11):
-    - `phagmaier/tir` is public, with Actions enabled (`allowed_actions: all`), no `.github/`, and no branch protection or rulesets. GitHub-hosted standard runners cost nothing for public repositories;
-    - every one of the 347 commits was pushed straight to `main`, and no pull request has been opened, so a check on push reports after the fact; T119's `stable` branch keeps failures from installs;
-    - `biome`, `tsc` and `vitest` need Node and pnpm alone (AGENTS.md shorthands). `vitest run` also takes `tools/**/*.test.ts`, and `src/core/purity.test.ts` spawns `tsc`. No test reads the ignored `calibration/`, and a fresh clone has none. `mise install` would also fetch the pinned Rust, so install only `node` and `pnpm` in this lane;
-    - only building the flake catches T117's breakage, and only when the runner's store lacks the old `tir-pnpm-deps` output: a cache restored from an earlier run would reuse it under a stale hash, so don't carry that path between runs, or build it with `--rebuild` when `pnpm-lock.yaml` or `flake.nix` changes. On the desktop the build took 19 min and stopped at the hash, before the Rust build, mostly waiting on one npm download throttled to about 1 KB/s, so measure the lane's time on the runner;
-    - candidate actions, all maintained in December 2026: `jdx/mise-action`; `cachix/install-nix-action` or `DeterminateSystems/nix-installer-action`; for the store between runs `DeterminateSystems/magic-nix-cache-action` or `nix-community/cache-nix-action`. Read their current documentation before choosing, and pin each by commit;
-    - AGENTS.md Gotchas: `backup::`, `github::tests::stops_a_request_that_outlasts_its_time` and `git::dates` are timing-sensitive, so the whole crate runs only in the nightly lane, never on every push.
-  - Done when: on each push to `main` and each pull request, one job on `ubuntu-latest` runs `pnpm install --frozen-lockfile`, `biome check .`, both `tsc` projects and `vitest run` through mise, and a second runs `nix build --no-link .#tir`; a scheduled nightly job, also started by hand (`workflow_dispatch`), runs `nix develop --command mise run check` when `main` has moved since its last run; every workflow grants `contents: read` only. A green run of each job on `main`, and a red run of each fast job on a throwaway branch (one Biome error, one wrong `pnpmDeps` `hash`), deleted afterwards. development.md's CI section says what each lane runs, its measured time, and that a nightly failure in a timing-sensitive test is rerun once before it is diagnosed. Workflow files pass `actionlint` (from nixpkgs).
-
 - [ ] T119 — Installs follow a `stable` branch
   - The writer chose this on 2026-12-11 over a failure email alone (a broken `main` still reaches installs) and over requiring checks on `main` (every session would push a branch and wait for CI before moving `main`). Pushes to `main` stay as they are.
   - Files: a new workflow in `.github/workflows/`, README ("Install"), development.md's CI section; Hermes's `flake.nix` `tir.url` is the writer's, changed in a Hermes session under Hermes's own rules
   - Seeded (verified 2026-12-11):
     - README installs and upgrades from `main`. The writer installs Tir only through Hermes (`tir.url = "github:phagmaier/tir/main"`, on both hosts); `nix profile list` is empty on the desktop;
     - the gh login on the desktop has admin rights on the repository, so a session can create the branch and its ruleset.
+    - T118's workflow is `Checks` (`checks.yml`), jobs `typescript` and `release`; a run's conclusion is `success` only when both pass. GitHub's events page says a `workflow_run` workflow runs only if its file exists on the default branch, so the stand-in trial needs the workflow on `main`, pointed at the stand-ins, unlike T118's trial, which put push triggers on a throwaway branch's own copy (development.md, "Continuous integration").
   - Build: a workflow that runs when T118's workflow completes on `main` (`workflow_run`), and only when both fast jobs passed, fast-forwards `stable` to that run's commit. It refuses anything but a fast-forward, so an older run finishing late never moves `stable` back. It alone has `contents: write`. A ruleset on `stable` blocks force pushes and deletion. `stable` starts at the first commit after T117 whose fast jobs pass.
   - Done when: on a throwaway pair of branches standing in for `main` and `stable`, a commit that fails a fast job leaves the stand-in for `stable` where it was and a passing one moves it, after which the workflow is pointed back at `main` and `stable` and both branches are deleted; README installs `github:phagmaier/tir/stable#tir` and says `main` is development; development.md says how `stable` moves; the session report gives the writer the exact Hermes line, `tir.url = "github:phagmaier/tir/stable";`. Workflow files pass `actionlint`.
 
@@ -93,6 +83,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
   - Seeded (T117, 2026-12-11):
     - nixpkgs' `fetchPnpmDeps` (pinned `2786a2a`, pnpm 12.9.0) exports `pnpm_config_force_ignores_platform=true` before `pnpm install --force`, so every platform's optional binaries are fetched. pnpm's documentation says `pnpm_config_*` variables override `pnpm-workspace.yaml`, so `supportedArchitectures` there cannot narrow the fetch;
     - the fetcher's `prePnpmInstall` runs after that export, so `unset pnpm_config_force_ignores_platform` there would leave pnpm 12.7+'s default: `--force` skips optional packages for other platforms. Tir builds only `x86_64-linux`. Unchecked: that `pnpmConfigHook`'s offline install then succeeds, and how much smaller and faster the fetch is.
+    - on T118's GitHub runner the `tir-pnpm-deps` fetch took about 20 s of a 4 to 6½ min release build; the desktop's 19 min (T117) was one npm download throttled to about 1 KB/s.
   - Done when: `nix build --no-link .#tir` succeeds with the narrowed fetch and the hash Nix reports, and the commit records the fetch's size and time before and after, measured with the old output absent; or, if the gain is small or the build fails, the finding goes under "Checked, don't redo" and the change is dropped. Do it after T118, whose nix lane measures build time.
 
 ## M9 — UI shell and persistence
