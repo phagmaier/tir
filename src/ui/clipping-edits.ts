@@ -7,7 +7,7 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { type Clipping, isText } from "../core/clipping.ts";
-import { caretOffsetInNew, elementTypeOf, newElement, toNode } from "./editor-model.ts";
+import { caretOffsetInNew, elementTypeOf, newElement, textRange, toNode } from "./editor-model.ts";
 import { type SceneRange, sceneRange } from "./scene-focus.ts";
 import {
   across,
@@ -17,7 +17,6 @@ import {
   reach,
   remainders,
   selectedReach,
-  textRange,
 } from "./selection-reach.ts";
 import { ownStep } from "./undo.ts";
 

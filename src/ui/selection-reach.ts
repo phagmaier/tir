@@ -1,16 +1,8 @@
 import type { Fragment, Node } from "prosemirror-model";
 import type { EditorState, Selection } from "prosemirror-state";
 import type { Clipping } from "../core/clipping.ts";
-import { fromNode } from "./editor-model.ts";
+import { fromNode, textRange } from "./editor-model.ts";
 import { SceneSelection } from "./scene-focus.ts";
-
-export function textRange(node: Node) {
-  const text = node.textContent;
-  if (node.attrs.type !== "parenthetical") return { start: 0, end: text.length };
-  const start = text.startsWith("(") ? 1 : 0;
-  const end = text.endsWith(")") ? text.length - 1 : text.length;
-  return { start, end };
-}
 
 export function isBlank(node: Node): boolean {
   const { start, end } = textRange(node);

@@ -310,6 +310,19 @@ describe("scene focus", () => {
     expect(cut(clickWithoutMovingTheCaret(all, all.doc.content.size))).toBe(false);
   });
 
+  it("copies and cuts only the selected text once an edit puts text before Select All", () => {
+    const focused = run(stateOf([heading("|ROOM"), heading("After")]), toggleSceneFocus);
+    const all = press(focused, "Ctrl-a").state;
+    const edited = apply(all, all.tr.insertText("X", all.selection.from));
+    expect(show(edited)).toEqual([heading("X{ROOM}"), heading("After")]);
+    expect(clippingOf(edited)).toEqual({
+      elements: [heading("ROOM")],
+      openStart: true,
+      openEnd: true,
+    });
+    expect(show(run(edited, cut))).toEqual([heading("X|"), heading("After")]);
+  });
+
   it("does not transfer Select All to the next empty scene when the selected heading is deleted", () => {
     const focused = run(
       stateOf([heading("|"), heading("", { pageBreakBefore: true })]),
@@ -347,7 +360,7 @@ describe("scene focus", () => {
   });
 
   it.each([[], [heading("After")]])(
-    "keeps the parenthetical type when Replace All leaves just the closing parenthesis selected",
+    "copies, cuts and types over only the closing parenthesis Replace All leaves of Select All",
     (...after) => {
       const on = run(stateOf([heading("|HI)"), ...after]), toggleSceneFocus);
       const found = run(
@@ -356,8 +369,19 @@ describe("scene focus", () => {
       );
       const all = press(found, "Ctrl-a").state;
       const changed = press(all, "Ctrl-4").state;
+      const wholeParenthetical = { elements: [paren("(HI)")], openStart: false, openEnd: false };
+      expect(clippingOf(changed)).toEqual(wholeParenthetical);
       const replaced = run(changed, replaceAll("(BYE"));
-      expect(show(type(replaced, "x"))).toContainEqual(paren("(x|)"));
+      expect(clippingOf(press(replaced, "Ctrl-z").state)).toEqual(wholeParenthetical);
+      expect(show(replaced)).toEqual([paren("(BYE{)}"), ...after]);
+      const closing = { elements: [paren(")")], openStart: true, openEnd: true };
+      expect(clippingOf(replaced)).toEqual(closing);
+      const removed = run(replaced, cut);
+      expect(show(removed)).toEqual([paren("(BYE|"), ...after]);
+      const restored = press(removed, "Ctrl-z").state;
+      expect(show(restored)).toEqual(show(replaced));
+      expect(clippingOf(restored)).toEqual(closing);
+      expect(show(type(replaced, "x"))).toEqual([paren("(BYEx|"), ...after]);
     },
   );
 

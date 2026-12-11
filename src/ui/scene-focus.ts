@@ -12,6 +12,7 @@ import {
 } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { button, icon } from "./dom.ts";
+import { textRange } from "./editor-model.ts";
 import type { Projection } from "./projection.ts";
 
 export interface SceneRange {
@@ -27,8 +28,13 @@ export function sceneRange(state: EditorState): SceneRange | null {
 
 type Mappable = Parameters<Selection["map"]>[1];
 
-function whole(selection: Selection): Selection {
+function startsAtItsElementsText({ $from }: Selection): boolean {
+  return $from.parentOffset <= textRange($from.parent).start;
+}
+
+export function sceneSelectionWhileWhole(selection: Selection): Selection {
   return selection instanceof TextSelection &&
+    startsAtItsElementsText(selection) &&
     (!selection.empty || selection.$head.parent.content.size === 0)
     ? new SceneSelection(selection.$anchor, selection.$head)
     : selection;
@@ -36,7 +42,7 @@ function whole(selection: Selection): Selection {
 
 export class SceneSelection extends TextSelection {
   override map(doc: Node, mapping: Mappable): Selection {
-    if (!this.empty) return whole(super.map(doc, mapping));
+    if (!this.empty) return sceneSelectionWhileWhole(super.map(doc, mapping));
     const { pos, deletedAcross } = mapping.mapResult(this.head);
     const $pos = doc.resolve(pos);
     return !deletedAcross && $pos.parent.isTextblock && $pos.parent.content.size === 0
@@ -63,7 +69,9 @@ class SceneBookmark {
   }
 
   resolve(doc: Node): Selection {
-    return whole(TextSelection.between(doc.resolve(this.anchor), doc.resolve(this.head)));
+    return sceneSelectionWhileWhole(
+      TextSelection.between(doc.resolve(this.anchor), doc.resolve(this.head)),
+    );
   }
 }
 

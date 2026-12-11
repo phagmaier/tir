@@ -14,7 +14,12 @@ import { displayedText } from "../core/format.ts";
 import type { Span } from "../core/model.ts";
 import { elementTypeOf, schema } from "./editor-model.ts";
 import { changedElements, MANY_STEPS, positionsOf } from "./projection.ts";
-import { type SceneRange, SceneSelection, sceneRange } from "./scene-focus.ts";
+import {
+  type SceneRange,
+  SceneSelection,
+  sceneRange,
+  sceneSelectionWhileWhole,
+} from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
 interface Match {
@@ -242,8 +247,10 @@ function selectAsSeparateReplacementsWould(
   if (!(selection instanceof TextSelection)) return;
   const anchor = positionAfterReplacing(matches, selection.anchor, length);
   const head = selection.empty ? anchor : positionAfterReplacing(matches, selection.head, length);
-  const selectionType = selection instanceof SceneSelection ? SceneSelection : TextSelection;
-  tr.setSelection(selectionType.create(tr.doc, anchor, head));
+  const replaced = TextSelection.create(tr.doc, anchor, head);
+  tr.setSelection(
+    selection instanceof SceneSelection ? sceneSelectionWhileWhole(replaced) : replaced,
+  );
 }
 
 function replacedContent(node: Node, spans: readonly Span[], from: number, text: string): Fragment {

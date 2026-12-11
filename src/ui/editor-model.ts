@@ -53,6 +53,14 @@ export function newElement(type: ElementType): Node {
 
 export const caretOffsetInNew = (node: Node) => (elementTypeOf(node) === "parenthetical" ? 1 : 0);
 
+export function textRange(node: Node) {
+  const text = node.textContent;
+  if (node.attrs.type !== "parenthetical") return { start: 0, end: text.length };
+  const start = text.startsWith("(") ? 1 : 0;
+  const end = text.endsWith(")") ? text.length - 1 : text.length;
+  return { start, end };
+}
+
 export function toNode(element: Element): Node {
   const boundaries = new Set([0, element.text.length]);
   for (const style of STYLES) {
