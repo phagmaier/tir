@@ -1,43 +1,26 @@
-/**
- * Fits the top bar to the window (prototype piece 10; brief, "Look"). The
- * undo, element and format buttons sit over the page's centre, or as near it as
- * the title at the left and the buttons at the right allow, so the bar's
- * empty space matches the desk either side of the page. Where the window is
- * too narrow for everything, the bar gives up what is missed least, one
- * step at a time, and never lets its parts overlap.
- */
-
-/** The widths of the bar's three parts. */
 export interface BarWidths {
   readonly left: number;
   readonly tools: number;
   readonly right: number;
 }
 
-/**
- * Where the tools start, from the bar's inner left edge: centred on
- * `centre`, or as near as leaves `gap` between them and the parts either
- * side. Null when the three do not fit in `room`.
- */
-export function toolsStart(
-  widths: BarWidths,
-  room: number,
-  centre: number,
-  gap: number,
-): number | null {
-  const first = widths.left + gap;
-  const last = room - widths.right - gap - widths.tools;
-  if (last < first) return null;
-  return Math.max(first, Math.min(centre - widths.tools / 2, last));
+interface BarRoom {
+  readonly room: number;
+  readonly pageCentre: number;
+  readonly leastGap: number;
 }
 
-/**
- * What the bar gives up as the window narrows, in order, each a class on
- * the bar that `app.css` acts on: the elements' long names, the draft's
- * name, the buttons' padding, then the format buttons for the Format menu,
- * the element buttons for the element menu, and more of the project's title.
- */
-const FOLDS = [
+export function toolsStart(
+  widths: BarWidths,
+  { room, pageCentre, leastGap }: BarRoom,
+): number | null {
+  const first = widths.left + leastGap;
+  const last = room - widths.right - leastGap - widths.tools;
+  if (last < first) return null;
+  return Math.max(first, Math.min(pageCentre - widths.tools / 2, last));
+}
+
+const FOLDS_IN_THE_ORDER_GIVEN_UP = [
   "fold-names",
   "fold-draft",
   "fold-tight",
@@ -46,8 +29,7 @@ const FOLDS = [
   "fold-title",
 ] as const;
 
-/** The least room left between the bar's parts. */
-const GAP = 16;
+const LEAST_GAP_BETWEEN_PARTS_PX = 16;
 
 export interface TopBarParts {
   readonly bar: HTMLElement;
@@ -61,43 +43,61 @@ export function topBarCover(bar: HTMLElement): number {
   return getComputedStyle(bar).pointerEvents === "none" ? 0 : bar.offsetHeight;
 }
 
+const titlePageShowsInTheToolsPlace = (tools: HTMLElement) => tools.getClientRects().length === 0;
+
+function pageCentreInWindow(sidebar: HTMLElement): number {
+  const besideThePage = document.body.classList.contains("focus") ? 0 : sidebar.offsetWidth;
+  return (besideThePage + document.documentElement.clientWidth) / 2;
+}
+
+function foldTo(bar: HTMLElement, level: number): void {
+  FOLDS_IN_THE_ORDER_GIVEN_UP.forEach((fold, at) => {
+    bar.classList.toggle(fold, at < level);
+  });
+}
+
 export function fitTopBar({ bar, left, tools, right, sidebar }: TopBarParts): void {
   const arrange = () => {
-    // The title page shows its own line in the tools' place.
-    if (tools.getClientRects().length === 0) return;
-    // The page centres in what the sidebar leaves; focus mode gives it the whole window.
-    const beside = document.body.classList.contains("focus") ? 0 : sidebar.offsetWidth;
-    const centre = (beside + document.documentElement.clientWidth) / 2;
+    if (titlePageShowsInTheToolsPlace(tools)) return;
+    const centre = pageCentreInWindow(sidebar);
     const style = getComputedStyle(bar);
-    for (let level = 0; level <= FOLDS.length; level++) {
-      FOLDS.forEach((fold, at) => {
-        bar.classList.toggle(fold, at < level);
-      });
+    const everyFold = FOLDS_IN_THE_ORDER_GIVEN_UP.length;
+    for (let level = 0; level <= everyFold; level++) {
+      foldTo(bar, level);
       tools.style.marginLeft = "0";
       const inset = Number.parseFloat(style.paddingLeft);
       const room = bar.clientWidth - inset - Number.parseFloat(style.paddingRight);
       const widths = { left: left.offsetWidth, tools: tools.offsetWidth, right: right.offsetWidth };
-      const start = toolsStart(widths, room, centre - inset, GAP);
-      if (start !== null || level === FOLDS.length) {
-        tools.style.marginLeft = `${start === null ? 0 : start - widths.left}px`;
+      const start = toolsStart(widths, {
+        room,
+        pageCentre: centre - inset,
+        leastGap: LEAST_GAP_BETWEEN_PARTS_PX,
+      });
+      if (start !== null) {
+        tools.style.marginLeft = `${start - widths.left}px`;
         return;
       }
     }
   };
   arrange();
   addEventListener("resize", arrange);
-  // Before the next frame, so the tools move with what changed.
-  const changed = new MutationObserver(arrange);
-  changed.observe(left, {
+  const changedBeforeTheNextFrame = new MutationObserver(arrange);
+  changedBeforeTheNextFrame.observe(left, {
     subtree: true,
     childList: true,
     characterData: true,
     attributes: true,
     attributeFilter: ["hidden"],
   });
-  changed.observe(tools, { subtree: true, childList: true, characterData: true });
-  changed.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  changed.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-  // The widths are the fonts': fit again once they have loaded.
-  void document.fonts.ready.then(arrange);
+  changedBeforeTheNextFrame.observe(tools, { subtree: true, childList: true, characterData: true });
+  changedBeforeTheNextFrame.observe(document.body, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  changedBeforeTheNextFrame.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  const fontsThatSetTheWidthsLoaded = document.fonts.ready;
+  void fontsThatSetTheWidthsLoaded.then(arrange);
 }

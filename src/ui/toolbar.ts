@@ -2,32 +2,19 @@ import { type EditorState, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { ELEMENT_TYPES, type ElementType } from "../core/model.ts";
 import {
-  ELEMENT_KEYS,
+  ariaKeyShortcut,
+  ELEMENTS,
   FORMATS,
   type Format,
   type FormatId,
+  HISTORY,
   keyLabel,
-  setElementType,
-} from "./commands.ts";
+  type ProseMirrorKey,
+  SHORTCUTS_SHEET,
+} from "./command-records.ts";
+import { setElementType } from "./commands.ts";
 import { button, el, icon } from "./dom.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_DOWN_HOME_AND_END } from "./popover.ts";
-import { HISTORY } from "./undo.ts";
-
-/**
- * How Tir names each element: in full, and shorter where the top bar is
- * narrow (prototype piece 5).
- */
-export const ELEMENT_NAMES: Readonly<Record<ElementType, readonly [full: string, short: string]>> =
-  {
-    sceneHeading: ["Scene Heading", "Scene"],
-    action: ["Action", "Action"],
-    character: ["Character", "Character"],
-    parenthetical: ["Parenthetical", "Paren"],
-    dialogue: ["Dialogue", "Dialogue"],
-    transition: ["Transition", "Transition"],
-    shot: ["Shot", "Shot"],
-    general: ["General", "General"],
-  };
 
 /**
  * The formats the top bar shows (brief, "Elements and keys"). Centre and
@@ -58,21 +45,18 @@ const HINTS: Readonly<
   },
 };
 
-/** The `aria-keyshortcuts` form of a key in ProseMirror's notation. */
-const ariaKeys = (key: string) => keyLabel(key).replace("Ctrl", "Control");
-
 /** A top bar button that leaves focus, and the caret, in the script when clicked. */
-function toolButton(title: string, ...keys: readonly string[]): HTMLButtonElement {
+function toolButton(title: string, ...keys: readonly ProseMirrorKey[]): HTMLButtonElement {
   const dom = button();
   dom.title = title;
-  dom.setAttribute("aria-keyshortcuts", keys.map(ariaKeys).join(" "));
+  dom.setAttribute("aria-keyshortcuts", keys.map(ariaKeyShortcut).join(" "));
   dom.addEventListener("mousedown", (event) => event.preventDefault());
   return dom;
 }
 
 interface MenuItem {
   readonly label: string;
-  readonly key: string;
+  readonly key: ProseMirrorKey;
   readonly face: string;
   readonly checked: boolean;
   /** Why the item cannot apply where the caret is; none when it can. */
@@ -148,8 +132,8 @@ class FoldMenu {
   private open(byKey: boolean): void {
     const rows = this.items().map((item) => this.row(item));
     const shortcuts = this.row({
-      label: "Keyboard shortcuts",
-      key: "Mod-/",
+      label: SHORTCUTS_SHEET.name,
+      key: SHORTCUTS_SHEET.key,
       face: icon("keyboard", 15),
       checked: false,
       run: this.shortcuts,
@@ -172,7 +156,7 @@ class FoldMenu {
     const row = button("fold-item");
     row.setAttribute("role", this.role);
     row.setAttribute("aria-checked", String(item.checked));
-    row.setAttribute("aria-keyshortcuts", ariaKeys(item.key));
+    row.setAttribute("aria-keyshortcuts", ariaKeyShortcut(item.key));
     const check = el("span", "fold-check");
     if (item.checked) check.innerHTML = icon("check", 14);
     const face = el("span", "fold-face");
@@ -261,11 +245,10 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
   };
   const row = el("span", "tool-buttons");
   for (const type of ELEMENT_TYPES) {
-    const [full, short] = ELEMENT_NAMES[type];
-    const key = ELEMENT_KEYS[type];
-    const button = toolButton(`${full} · ${keyLabel(key)}`, key);
+    const { name, shortName, key } = ELEMENTS[type];
+    const button = toolButton(`${name} · ${keyLabel(key)}`, key);
     button.setAttribute("aria-pressed", "false");
-    button.append(el("span", "full", full), el("span", "short", short));
+    button.append(el("span", "full", name), el("span", "short", shortName));
     button.addEventListener("click", () => change(type));
     buttons.set(type, button);
     row.append(button);
@@ -278,8 +261,8 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
     "menuitemradio",
     () =>
       ELEMENT_TYPES.map((type) => ({
-        label: ELEMENT_NAMES[type][0],
-        key: ELEMENT_KEYS[type],
+        label: ELEMENTS[type].name,
+        key: ELEMENTS[type].key,
         face: "",
         checked: type === shown,
         run: () => change(type),
@@ -288,7 +271,10 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
     () => editor?.focus(),
   );
   const named = el("span", "fold-name", "Element");
-  menu.trigger.title = "Element · Ctrl+1 to Ctrl+7, Ctrl+0";
+  const keyLabels = ELEMENT_TYPES.map((type) => keyLabel(ELEMENTS[type].key));
+  const [firstWritingKey] = keyLabels;
+  const [lastWritingKey, generalKey] = keyLabels.slice(-2);
+  menu.trigger.title = `Element · ${firstWritingKey} to ${lastWritingKey}, ${generalKey}`;
   menu.trigger.innerHTML = icon("down", 14);
   menu.trigger.prepend(named);
   dom.append(row, menu.trigger);
@@ -298,11 +284,8 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
     if (type === shown) return;
     if (shown) buttons.get(shown)?.setAttribute("aria-pressed", "false");
     if (type) buttons.get(type)?.setAttribute("aria-pressed", "true");
-    named.textContent = type ? ELEMENT_NAMES[type][0] : "Element";
-    menu.trigger.setAttribute(
-      "aria-label",
-      type ? `Element: ${ELEMENT_NAMES[type][0]}` : "Element",
-    );
+    named.textContent = type ? ELEMENTS[type].name : "Element";
+    menu.trigger.setAttribute("aria-label", type ? `Element: ${ELEMENTS[type].name}` : "Element");
     shown = type;
   };
   return new Plugin({

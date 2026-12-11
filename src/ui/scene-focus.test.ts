@@ -1,14 +1,11 @@
 import { TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
 import type { Clipping } from "../core/clipping.ts";
+import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { clippingOf, cut, paste } from "./clipboard.ts";
 import {
-  action,
   apply,
-  click,
-  cue,
-  dialogue,
-  heading,
+  clickWithoutMovingTheCaret,
   press,
   run,
   show,
@@ -139,6 +136,19 @@ describe("scene focus", () => {
     expect(sceneRange(pasted)).not.toBeNull();
   });
 
+  it("leaves the caret with the text when Enter is at the start of another of the scene's elements", () => {
+    const state = run(
+      stateOf([heading("Before"), heading("Current"), action("|Stay")]),
+      toggleSceneFocus,
+    );
+    expect(show(press(state, "Enter").state)).toEqual([
+      heading("Before"),
+      heading("Current"),
+      action(""),
+      action("|Stay"),
+    ]);
+  });
+
   it("starts writing in the new blank heading when Enter is at the focused heading's start", () => {
     let state = run(
       stateOf([heading("Before"), heading("|Current"), action("Stay")]),
@@ -180,7 +190,10 @@ describe("scene focus", () => {
       openEnd: false,
     });
     for (const count of [1, 2, 3] as const) {
-      expect(clippingOf(click(all, all.selection.head, count)), `click count ${count}`).toBeNull();
+      expect(
+        clippingOf(clickWithoutMovingTheCaret(all, all.selection.head, count)),
+        `click count ${count}`,
+      ).toBeNull();
     }
     const replacement = { elements: [heading("Replacement")], openStart: false, openEnd: false };
     expect(show(run(all, paste(replacement)))).toEqual([
@@ -198,7 +211,7 @@ describe("scene focus", () => {
   it("clears Select All when a click at the page boundary resolves to the same empty heading", () => {
     const focused = run(stateOf([heading("|", { pageBreakBefore: true })]), toggleSceneFocus);
     const all = press(focused, "Ctrl-a").state;
-    expect(cut(click(all, all.doc.content.size))).toBe(false);
+    expect(cut(clickWithoutMovingTheCaret(all, all.doc.content.size))).toBe(false);
   });
 
   it("does not transfer Select All to the next empty scene when the selected heading is deleted", () => {
@@ -242,7 +255,13 @@ describe("scene focus", () => {
     const state = run(stateOf([heading("Before"), current, heading("After")]), toggleSceneFocus);
     const left = heading("|", { pageBreakBefore: true });
     expect(show(run(state, cut))).toEqual([heading("Before"), left, heading("After")]);
-    for (const key of ["Backspace", "Delete"]) expect(press(state, key).handled, key).toBe(false);
+    for (const key of ["Backspace", "Delete"]) {
+      expect(show(press(state, key).state), key).toEqual([
+        heading("Before"),
+        left,
+        heading("After"),
+      ]);
+    }
     expect(show(type(state, "I"))).toEqual([
       heading("Before"),
       heading("I|", { pageBreakBefore: true }),

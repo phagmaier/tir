@@ -3,24 +3,15 @@
  * element text, "|" is the caret, and "{" and "}" the ends of a selection,
  * which find and replace set to the current match.
  */
+
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import type { DecorationSet } from "prosemirror-view";
 import { describe, expect, it } from "vitest";
 import type { FindQuery } from "../core/find.ts";
+import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
-import {
-  action,
-  apply,
-  cue,
-  dialogue,
-  heading,
-  press,
-  run,
-  show,
-  stateOf,
-  typeEach,
-} from "./editor-harness.ts";
+import { apply, press, run, show, stateOf, typeEach } from "./editor-harness.ts";
 import { fromDocument } from "./editor-model.ts";
 import {
   find,

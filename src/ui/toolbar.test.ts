@@ -4,7 +4,7 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it } from "vitest";
 import { schema } from "./editor-model.ts";
 import { recordEscapesPassedOn, SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
-import { elementToolbar, formatToolbar } from "./toolbar.ts";
+import { elementToolbar, formatToolbar, historyToolbar } from "./toolbar.ts";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -215,4 +215,99 @@ it("the Format menu does nothing for a format that cannot apply where the caret 
   expect(menu.hidden).toBe(false);
   expect(view.state).toBe(before);
   view.destroy();
+});
+
+describe("the top bar names each key", () => {
+  const keysOf = (dom: Element) => dom.getAttribute("aria-keyshortcuts");
+
+  function mounted(toolbar: (group: HTMLElement) => ReturnType<typeof elementToolbar>) {
+    const group = document.createElement("div");
+    const mount = document.createElement("div");
+    document.body.append(group, mount);
+    const view = new EditorView(mount, {
+      state: EditorState.create({ schema, plugins: [toolbar(group)] }),
+    });
+    const buttons = [...group.querySelectorAll(".tool-buttons button")] as HTMLButtonElement[];
+    const fold = group.querySelector(".fold") as HTMLButtonElement | null;
+    const rowsOf = (menu: string) => {
+      fold?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      return [...document.querySelectorAll(`#${menu} button`)].map((row) => [
+        row.querySelector(".fold-label")?.textContent,
+        row.querySelector("kbd")?.textContent,
+        keysOf(row),
+      ]);
+    };
+    return { view, buttons, fold, rowsOf };
+  }
+
+  it("on the element buttons, in full and in short, and in their menu", () => {
+    const { view, buttons, fold, rowsOf } = mounted((group) => elementToolbar(group, () => {}));
+    expect(
+      buttons.map((button) => [
+        button.querySelector(".full")?.textContent,
+        button.querySelector(".short")?.textContent,
+        button.title,
+        keysOf(button),
+      ]),
+    ).toEqual([
+      ["Scene Heading", "Scene", "Scene Heading · Ctrl+1", "Control+1"],
+      ["Action", "Action", "Action · Ctrl+2", "Control+2"],
+      ["Character", "Character", "Character · Ctrl+3", "Control+3"],
+      ["Parenthetical", "Paren", "Parenthetical · Ctrl+4", "Control+4"],
+      ["Dialogue", "Dialogue", "Dialogue · Ctrl+5", "Control+5"],
+      ["Transition", "Transition", "Transition · Ctrl+6", "Control+6"],
+      ["Shot", "Shot", "Shot · Ctrl+7", "Control+7"],
+      ["General", "General", "General · Ctrl+0", "Control+0"],
+    ]);
+    expect(fold?.title).toBe("Element · Ctrl+1 to Ctrl+7, Ctrl+0");
+    expect(fold?.getAttribute("aria-label")).toBe("Element: Action");
+    expect(fold?.querySelector(".fold-name")?.textContent).toBe("Action");
+    expect(rowsOf("element-menu")).toEqual([
+      ["Scene Heading", "Ctrl+1", "Control+1"],
+      ["Action", "Ctrl+2", "Control+2"],
+      ["Character", "Ctrl+3", "Control+3"],
+      ["Parenthetical", "Ctrl+4", "Control+4"],
+      ["Dialogue", "Ctrl+5", "Control+5"],
+      ["Transition", "Ctrl+6", "Control+6"],
+      ["Shot", "Ctrl+7", "Control+7"],
+      ["General", "Ctrl+0", "Control+0"],
+      ["Keyboard shortcuts", "Ctrl+/", "Control+/"],
+    ]);
+    view.destroy();
+  });
+
+  it("on the format buttons and in their menu, saying why Dual dialogue cannot apply", () => {
+    const { view, buttons, rowsOf } = mounted((group) => formatToolbar(group, () => {}));
+    expect(
+      buttons.map((button) => [button.getAttribute("aria-label"), button.title, keysOf(button)]),
+    ).toEqual([
+      ["Bold", "Bold · Ctrl+B", "Control+B"],
+      ["Italic", "Italic · Ctrl+I", "Control+I"],
+      ["Underline", "Underline · Ctrl+U", "Control+U"],
+      [
+        "Dual dialogue",
+        "Dual dialogue: put the caret in a speech next to another · Ctrl+Alt+D",
+        "Control+Alt+D",
+      ],
+    ]);
+    expect(rowsOf("format-menu")).toEqual([
+      ["Bold", "Ctrl+B", "Control+B"],
+      ["Italic", "Ctrl+I", "Control+I"],
+      ["Underline", "Ctrl+U", "Control+U"],
+      ["Dual dialogueput the caret in a speech next to another", "Ctrl+Alt+D", "Control+Alt+D"],
+      ["Keyboard shortcuts", "Ctrl+/", "Control+/"],
+    ]);
+    view.destroy();
+  });
+
+  it("on Undo and Redo, each with nothing to take back yet", () => {
+    const { view, buttons } = mounted(historyToolbar);
+    expect(
+      buttons.map((button) => [button.getAttribute("aria-label"), button.title, keysOf(button)]),
+    ).toEqual([
+      ["Undo", "Nothing to undo · Ctrl+Z", "Control+Z"],
+      ["Redo", "Nothing to redo · Ctrl+Shift+Z, Ctrl+Y", "Control+Shift+Z Control+Y"],
+    ]);
+    view.destroy();
+  });
 });

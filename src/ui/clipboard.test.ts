@@ -3,29 +3,24 @@
  * results worked from the brief's rules by hand. In element text, "|" is
  * the caret, and "{" and "}" the ends of a selection.
  */
+
 import { AllSelection, type EditorState, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { describe, expect, test, vi } from "vitest";
 import { type Clipping, clippingFromFountain } from "../core/clipping.ts";
-import type { Element } from "../core/model.ts";
-import { popupOf } from "./autocomplete.ts";
-import { clipboard, clippingOf, cut, paste } from "./clipboard.ts";
 import {
   action,
-  apply,
   cue,
   dialogue,
   heading,
   paren,
-  press,
-  run,
   shot,
-  show,
-  stateOf,
   transition,
-  type,
-  typeEach,
-} from "./editor-harness.ts";
+} from "../core/fixtures/scripts.ts";
+import type { Element } from "../core/model.ts";
+import { popupOf } from "./autocomplete.ts";
+import { clipboard, clippingOf, cut, deleteAcross, paste } from "./clipboard.ts";
+import { apply, press, run, show, stateOf, type, typeEach } from "./editor-harness.ts";
 
 const elements = (...list: Element[]): Clipping => ({
   elements: list,
@@ -326,7 +321,7 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     const state = stateOf(script);
     // Cutting leaves what these say, as its own tests above work out.
     expect(show(run(state, cut))).toEqual(removed);
-    for (const key of ["Backspace", "Delete", "Ctrl-Backspace", "Ctrl-Delete"]) {
+    for (const key of ["Backspace", "Shift-Backspace", "Delete", "Ctrl-Backspace", "Ctrl-Delete"]) {
       expect(show(press(state, key).state), key).toEqual(removed);
     }
     expect(show(type(state, "x"))).toEqual(typed);
@@ -339,13 +334,21 @@ describe("Backspace, Delete and typing over a selection across elements remove w
   });
 
   test("but within an element, over only the break between two, or at a caret, as ever", () => {
-    // The editor's usual deletion takes these keys then.
-    for (const script of [[cue("MA{RA}")], [action("Rain.{"), cue("}MARA")], [action("Ra|in.")]]) {
-      expect(press(stateOf(script), "Backspace").handled).toBe(false);
-      expect(press(stateOf(script), "Delete").handled).toBe(false);
+    const usualDeletionLeaves: [Element[], Element[] | "the browser's to delete"][] = [
+      [[cue("MA{RA}")], [cue("MA|")]],
+      [[action("Rain.{"), cue("}MARA")], [action("Rain.|MARA")]],
+      [[action("Ra|in.")], "the browser's to delete"],
+    ];
+    for (const [script, left] of usualDeletionLeaves) {
+      const state = stateOf(script);
+      expect(deleteAcross(state)).toBe(false);
+      for (const key of ["Backspace", "Delete"]) {
+        const pressed = press(state, key);
+        if (left === "the browser's to delete") expect(pressed.handled, key).toBe(false);
+        else expect(show(pressed.state), key).toEqual(left);
+      }
     }
     expect(show(type(stateOf([cue("MA{RA}")]), "Y"))).toEqual([cue("MAY|")]);
-    // Over the break alone, typing joins the two as Backspace does.
     expect(show(type(stateOf([action("Rain.{"), cue("}MARA")]), "x"))).toEqual([
       action("Rain.x|MARA"),
     ]);

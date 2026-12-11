@@ -17,6 +17,7 @@ export const paren = ofType("parenthetical");
 export const dialogue = ofType("dialogue");
 export const transition = ofType("transition");
 export const shot = ofType("shot");
+export const general = ofType("general");
 
 export const everyFormat: Script = {
   titlePage: {

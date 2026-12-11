@@ -1,5 +1,12 @@
 import { type MarkSpec, type Node, Schema } from "prosemirror-model";
-import { ELEMENT_TYPES, type Element, normaliseSpans, STYLES, type Style } from "../core/model.ts";
+import {
+  ELEMENT_TYPES,
+  type Element,
+  type ElementType,
+  normaliseSpans,
+  STYLES,
+  type Style,
+} from "../core/model.ts";
 
 const flags = ["centred", "dual", "pageBreakBefore"] as const;
 const tags = { bold: "strong", italic: "em", underline: "u" } as const;
@@ -37,6 +44,8 @@ export const schema = new Schema({
     underline: styleMark("underline"),
   },
 });
+
+export const elementTypeOf = (node: Node) => node.attrs.type as ElementType;
 
 export function toNode(element: Element): Node {
   const boundaries = new Set([0, element.text.length]);

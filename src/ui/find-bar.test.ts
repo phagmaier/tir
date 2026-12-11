@@ -3,8 +3,9 @@
 import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { popupOf } from "./autocomplete.ts";
-import { action, cue, dialogue, run, stateOf, type } from "./editor-harness.ts";
+import { run, stateOf, type } from "./editor-harness.ts";
 import { findStatus } from "./find.ts";
 import { findBar } from "./find-bar.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";

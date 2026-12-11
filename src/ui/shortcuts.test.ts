@@ -3,16 +3,28 @@ import { afterEach, describe, expect, it } from "vitest";
 import { button, el } from "./dom.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
-import { SHORTCUTS, ShortcutsSheet } from "./shortcuts.ts";
+import { ShortcutsSheet } from "./shortcuts.ts";
 
 focusDialogsAsWebKitDoes();
 
-/** The rows of the sheet's group `heading`. */
-const group = (heading: string) => SHORTCUTS.flat().find(([named]) => named === heading)?.[1];
-
 describe("the keyboard shortcuts sheet", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  function sheetRows() {
+    new ShortcutsSheet(() => {});
+    const headings = [...document.querySelectorAll(".shortcuts h3")];
+    return (heading: string) => {
+      const list = headings.find((each) => each.textContent === heading)?.nextElementSibling;
+      return [...(list?.querySelectorAll(".shortcut") ?? [])].map((row) => [
+        row.querySelector("dt")?.textContent,
+        [...row.querySelectorAll("kbd")].map((key) => key.textContent),
+      ]);
+    };
+  }
+
   it("names the element and format keys as the brief gives them", () => {
-    expect(group("Elements")?.slice(0, 8)).toEqual([
+    const rowsUnder = sheetRows();
+    expect(rowsUnder("Elements")).toEqual([
       ["Scene Heading", ["Ctrl+1"]],
       ["Action", ["Ctrl+2"]],
       ["Character", ["Ctrl+3"]],
@@ -21,8 +33,10 @@ describe("the keyboard shortcuts sheet", () => {
       ["Transition", ["Ctrl+6"]],
       ["Shot", ["Ctrl+7"]],
       ["General", ["Ctrl+0"]],
+      ["New element after this one", ["Enter"]],
+      ["Change an empty element", ["Tab"]],
     ]);
-    expect(group("Format")).toEqual([
+    expect(rowsUnder("Format")).toEqual([
       ["Bold", ["Ctrl+B"]],
       ["Italic", ["Ctrl+I"]],
       ["Underline", ["Ctrl+U"]],
@@ -33,7 +47,8 @@ describe("the keyboard shortcuts sheet", () => {
   });
 
   it("names the undo and redo keys", () => {
-    expect(group("Editing")?.slice(0, 2)).toEqual([
+    const rowsUnder = sheetRows();
+    expect(rowsUnder("Editing").slice(0, 2)).toEqual([
       ["Undo", ["Ctrl+Z"]],
       ["Redo", ["Ctrl+Shift+Z", "Ctrl+Y"]],
     ]);

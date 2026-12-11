@@ -7,14 +7,14 @@ import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/forma
 import type { Element, ElementType } from "../core/model.ts";
 import { autocomplete, placePopup, popupOf } from "./autocomplete.ts";
 import { clipboard, deleteAcross } from "./clipboard.ts";
-import { screenplayKeys } from "./commands.ts";
+import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
 import { type Block, PITCH_PX, Projection, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
 import { sceneFocus, sceneRange } from "./scene-focus.ts";
 import { SheetLayer } from "./sheets.ts";
 import { placeSpellingMenu, spelling, spellingMenu } from "./spelling.ts";
-import { undoHistory, undoKeys } from "./undo.ts";
+import { undoHistory } from "./undo.ts";
 
 /**
  * Where dual dialogue's columns divide the page: halfway across the gutter

@@ -1,41 +1,25 @@
-/**
- * Each key and command's result in the model. Expected results come from
- * the brief ("Elements and keys") and Final Draft's table and keys
- * (findings, "Final Draft's default screenplay format"), spelled out here.
- * In element text, "|" is the caret, and "{" and "}" the ends of a selection.
- * Keys go through the editor's key plugins in its order (`editor-harness.ts`),
- * autocomplete's first, so every row before "autocomplete" checks a key with
- * no popup open.
- */
-import { type EditorState, TextSelection } from "prosemirror-state";
+import { AllSelection, type EditorState, NodeSelection, TextSelection } from "prosemirror-state";
 import { describe, expect, it, test } from "vitest";
-import { layoutElement } from "../core/layout.ts";
-import type { Element } from "../core/model.ts";
-import { popupOf } from "./autocomplete.ts";
-import { FORMATS, setElementType } from "./commands.ts";
-import { devScript } from "./development.ts";
 import {
   action,
-  apply,
   cue,
   dialogue,
-  element,
+  el,
   general,
   heading,
   paren,
-  pause,
-  press,
-  run,
   shot,
-  show,
-  stateOf,
   transition,
-  type,
-  typeEach,
-} from "./editor-harness.ts";
+} from "../core/fixtures/scripts.ts";
+import { layoutElement } from "../core/layout.ts";
+import type { Element } from "../core/model.ts";
+import { popupOf } from "./autocomplete.ts";
+import { FORMATS } from "./command-records.ts";
+import { setElementType } from "./commands.ts";
+import { devScript } from "./development.ts";
+import { apply, pause, press, run, show, stateOf, type, typeEach } from "./editor-harness.ts";
 import { fromDocument } from "./editor-model.ts";
 
-/** Presses each key in turn. */
 function pressAll(elements: readonly Element[], keys: readonly string[]) {
   let state = stateOf(elements);
   let handled = true;
@@ -48,6 +32,11 @@ function pressAll(elements: readonly Element[], keys: readonly string[]) {
 }
 
 type Row = readonly [name: string, before: Element[], key: string, after: Element[]];
+
+function wholeScriptSelected(elements: readonly Element[]): EditorState {
+  const state = stateOf(elements);
+  return apply(state, state.tr.setSelection(new AllSelection(state.doc)));
+}
 
 const checkRows = (rows: readonly Row[]) =>
   test.each(rows)("%s", (_name, before, key, after) => {
@@ -132,6 +121,18 @@ describe("Enter elsewhere", () => {
       [paren("()"), paren("|(quietly)")],
     ],
     [
+      "at a scene heading's start, opens an empty one above as for any element",
+      [heading("|INT. HOUSE - DAY")],
+      "Enter",
+      [heading(""), heading("|INT. HOUSE - DAY")],
+    ],
+    [
+      "splits after an element's first letter as anywhere inside its text",
+      [cue("T|OMÁS", { dual: true, pageBreakBefore: true })],
+      "Enter",
+      [cue("T", { dual: true, pageBreakBefore: true }), cue("|OMÁS")],
+    ],
+    [
       "leaves a forced break and dual on the first part, centring on both",
       [cue("TO|MÁS", { centred: true, dual: true, pageBreakBefore: true })],
       "Enter",
@@ -141,6 +142,12 @@ describe("Enter elsewhere", () => {
       ],
     ],
   ]);
+});
+
+test("Enter over the whole script, selected, is not the screenplay's key", () => {
+  const all = wholeScriptSelected([action("Rain.|"), action("Wind.")]);
+  const pressed = press(all, "Enter");
+  expect(pressed).toEqual({ state: all, handled: false });
 });
 
 describe("Tab on an empty element changes it by Final Draft's Tab column", () => {
@@ -192,6 +199,12 @@ describe("Tab and Shift+Tab never leave the editor", () => {
       [action("She {waits}.")],
       "Tab",
       [action("She {waits}.")],
+    ],
+    [
+      "Tab over an empty parenthetical's selected parentheses does nothing",
+      [paren("{()}")],
+      "Tab",
+      [paren("{()}")],
     ],
     ["Shift+Tab does nothing", [action("|")], "Shift-Tab", [action("|")]],
   ]);
@@ -261,6 +274,25 @@ describe("automatic parentheses around a parenthetical", () => {
       [paren("(|quietly)")],
     ],
     ["only the missing one is added", [action("(quietly|")], "Ctrl-4", [paren("(quietly|)")]],
+    ["only a missing opening one too", [action("quietly)|")], "Ctrl-4", [paren("(quietly)|")]],
+    [
+      "every element a selection touches gains them, the selection's ends staying inside",
+      [action("{Mara"), action("(Teo}")],
+      "Ctrl-4",
+      [paren("({Mara)"), paren("(Teo})")],
+    ],
+    [
+      "a selection's end after one element's text stays before its added )",
+      [action("Mara{"), action("Teo}"), action("Rain.")],
+      "Ctrl-4",
+      [paren("(Mara{)"), paren("(Teo})"), action("Rain.")],
+    ],
+    [
+      "every element a selection touches loses them",
+      [paren("{(Mara)"), paren("(Teo)}")],
+      "Ctrl-5",
+      [dialogue("{Mara"), dialogue("Teo}")],
+    ],
     [
       "one that stops being a parenthetical loses them",
       [paren("(quietly)|")],
@@ -268,6 +300,24 @@ describe("automatic parentheses around a parenthetical", () => {
       [dialogue("quietly|")],
     ],
     ["an empty one loses both", [paren("(|)")], "Ctrl-2", [action("|")]],
+    [
+      "one with only its opening one loses no letter",
+      [paren("(quietly|")],
+      "Ctrl-5",
+      [dialogue("quietly|")],
+    ],
+    [
+      "one with only its closing one loses no letter",
+      [paren("quietly)|")],
+      "Ctrl-5",
+      [dialogue("quietly|")],
+    ],
+    [
+      "an element that never was one keeps the parentheses the writer typed",
+      [action("(aside)|")],
+      "Ctrl-3",
+      [cue("(aside)|")],
+    ],
     [
       "typing ) before the closing one steps over it",
       [paren("(quietly|)")],
@@ -295,6 +345,22 @@ describe("automatic parentheses around a parenthetical", () => {
     ],
   ]);
 
+  test("the whole script, selected, changes element and stays selected", () => {
+    const all = wholeScriptSelected([action("Mara|"), paren("(low)"), action("Teo")]);
+    const changed = run(all, setElementType("parenthetical"));
+    expect(fromDocument(changed.doc)).toEqual([paren("(Mara)"), paren("(low)"), paren("(Teo)")]);
+    expect(changed.selection).toBeInstanceOf(AllSelection);
+  });
+
+  test("an element selected whole, as Ctrl+click selects it, changes with the caret before its (", () => {
+    const state = stateOf([action("Mara|"), action("Teo")]);
+    const selected = apply(state, state.tr.setSelection(NodeSelection.create(state.doc, 0)));
+    expect(show(run(selected, setElementType("parenthetical")))).toEqual([
+      paren("|(Mara)"),
+      action("Teo"),
+    ]);
+  });
+
   test("typing inside an empty one goes between the two", () => {
     expect(show(type(stateOf([paren("(|)")]), "beat"))).toEqual([paren("(beat|)")]);
   });
@@ -303,8 +369,40 @@ describe("automatic parentheses around a parenthetical", () => {
     ["typing ) inside the text", [paren("(qui|etly)")], ")"],
     ["Backspace in one with text", [paren("(qui|etly)")], "Backspace"],
     ["typing ( elsewhere", [paren("(quietly|)")], "("],
+    ["typing ) over the selected closing one", [paren("(quietly{)}")], ")"],
+    ["typing ( after the first letter of one without its opening one", [paren("q|uietly)")], "("],
   ])("leaves %s to ordinary typing", (_name, before, key) => {
     expect(press(stateOf(before), key).handled).toBe(false);
+  });
+});
+
+describe("Backspace at an element's start and Delete at its end, as ProseMirror's own keys", () => {
+  checkRows([
+    [
+      "Backspace joins the element to the one before, which keeps its type",
+      [cue("MARA"), dialogue("|Hi.")],
+      "Backspace",
+      [cue("MARA|Hi.")],
+    ],
+    [
+      "Backspace after an empty element removes that one instead",
+      [cue("", { pageBreakBefore: true }), dialogue("|Hi.")],
+      "Backspace",
+      [dialogue("|Hi.")],
+    ],
+    [
+      "Delete joins the next element to this one, which keeps its type",
+      [cue("MARA|"), dialogue("Hi.")],
+      "Delete",
+      [cue("MARA|Hi.")],
+    ],
+  ]);
+
+  test.each([
+    ["Backspace at the script's start", [action("|Rain.")], "Backspace"],
+    ["Delete at the script's end", [action("Rain.|")], "Delete"],
+  ])("%s is left to the browser, which has nothing to delete", (_name, before, key) => {
+    expect(pressAll(before, [key])).toEqual({ elements: before, handled: false });
   });
 });
 
@@ -318,7 +416,7 @@ describe("automatic capitals", () => {
   ] as const)(
     "keeps %s text as typed in the model, set in capitals by layout",
     (to, typed, shown) => {
-      const state = type(stateOf([element(to)("|")]), typed);
+      const state = type(stateOf([el(to, "|")]), typed);
       const [typedElement] = fromDocument(state.doc);
       expect(typedElement).toEqual({ type: to, text: typed });
       expect(layoutElement(typedElement as Element).lines.map((line) => line.text)).toEqual([
@@ -468,6 +566,13 @@ describe("the top bar shows a format pressed where the selection has it", () => 
     expect(pressed(stateOf(elements))).toEqual(expected);
   });
 
+  test("with the whole script selected: only what every element has", () => {
+    const every: Partial<Element> = { centred: true, pageBreakBefore: true, bold: [[0, 5]] };
+    expect(pressed(wholeScriptSelected([action("Rain.|", every), action("Wind.", every)]))).toEqual(
+      ["Bold", "Centre"],
+    );
+  });
+
   test("a style chosen at the caret, before anything is typed", () => {
     expect(pressed(press(stateOf([action("The |")]), "Ctrl-b").state)).toEqual(["Bold"]);
   });
@@ -508,6 +613,11 @@ describe("Ctrl+E centres, and Ctrl+Enter forces a page break, as commands on who
     ],
   ]);
 
+  test("Ctrl+Enter over the whole script, selected, does nothing", () => {
+    const all = wholeScriptSelected([action("Rain.|"), action("Wind.")]);
+    expect(press(all, "Ctrl-Enter")).toEqual({ state: all, handled: false });
+  });
+
   test.each([
     ["on the right column's cue", [cue("MAYA"), dialogue("Six."), cue("TO|MÁS", { dual: true })]],
     ["inside the left column", [cue("MAYA"), dialogue("Si|x."), cue("TOMÁS", { dual: true })]],
@@ -526,7 +636,6 @@ describe("autocomplete", () => {
     dialogue("Now."),
   ];
 
-  /** Types `typed` at the caret, as the editor applies typing, then presses each key. */
   function typeThenPress(elements: readonly Element[], typed: string, keys: readonly string[]) {
     let state = type(stateOf(elements), typed);
     let handled = true;
@@ -538,8 +647,7 @@ describe("autocomplete", () => {
     return { elements: show(state), handled, popup: popupOf(state) };
   }
 
-  /** Deletes the character before the caret, as the editor applies Backspace. */
-  const erase = (state: EditorState) =>
+  const backspaceAsTheEditorAppliesIt = (state: EditorState) =>
     state.apply(state.tr.delete(state.selection.from - 1, state.selection.from));
 
   test("typing in a cue opens the popup: names, most used first, and the first's rest after the caret", () => {
@@ -716,7 +824,9 @@ describe("autocomplete", () => {
   test("deleting at the end narrows the popup again", () => {
     const closed = type(stateOf([...speeches, cue("|")]), "maz");
     expect(popupOf(closed)).toBeNull();
-    expect(popupOf(erase(closed))?.options.map((option) => option.text)).toEqual(["MARA", "MAYA"]);
+    expect(
+      popupOf(backspaceAsTheEditorAppliesIt(closed))?.options.map((option) => option.text),
+    ).toEqual(["MARA", "MAYA"]);
   });
 
   test("names written since the script opened are suggested", () => {
@@ -756,8 +866,7 @@ describe("autocomplete", () => {
   });
 
   describe("an empty transition lists the transitions before typing", () => {
-    /** Final Draft's nine, then the writer's SMASH CUT TO:, in that order. */
-    const transitions = [
+    const finalDraftsNine = [
       "CUT TO:",
       "FADE IN:",
       "FADE OUT",
@@ -767,8 +876,9 @@ describe("autocomplete", () => {
       "MATCH CUT TO:",
       "JUMP CUT TO:",
       "FADE TO BLACK",
-      "SMASH CUT TO:",
     ];
+    const theWritersOwn = "SMASH CUT TO:";
+    const transitions = [...finalDraftsNine, theWritersOwn];
     const texts = (state: EditorState) => popupOf(state)?.options.map((option) => option.text);
 
     test("Tab from an empty cue opens the popup with all ten, CUT TO: highlighted in full", () => {
@@ -784,7 +894,7 @@ describe("autocomplete", () => {
 
     test("the script's own transition comes first", () => {
       const state = press(stateOf([transition("SMASH CUT TO:"), cue("|")]), "Tab").state;
-      expect(texts(state)).toEqual(["SMASH CUT TO:", ...transitions.slice(0, -1)]);
+      expect(texts(state)).toEqual([theWritersOwn, ...finalDraftsNine]);
     });
 
     test("Enter there writes CUT TO:", () => {
@@ -837,13 +947,14 @@ describe("autocomplete", () => {
     });
 
     test("deleting a transition's text back to empty opens it", () => {
-      expect(texts(erase(type(stateOf([transition("|")]), "x")))).toEqual(transitions);
+      expect(texts(backspaceAsTheEditorAppliesIt(type(stateOf([transition("|")]), "x")))).toEqual(
+        transitions,
+      );
     });
   });
 });
 
 describe("undo and redo", () => {
-  /** What each Ctrl+Z shows, until there is nothing left to undo. */
   function undoSteps(state: EditorState): Element[][] {
     const shown: Element[][] = [];
     let result = press(state, "Ctrl-z");
@@ -894,6 +1005,19 @@ describe("undo and redo", () => {
   test("the top bar's element change too", () => {
     const state = run(typeEach(stateOf([action("|")]), "mara"), setElementType("character"));
     expect(undoSteps(state)).toEqual([[action("mara|")], [action("|")]]);
+  });
+
+  test("an element's own shortcut is no step, and the typing around it stays one burst", () => {
+    const typed = typeEach(stateOf([action("|")]), "Rain");
+    const pressed = press(typed, "Ctrl-2");
+    expect(pressed.handled).toBe(true);
+    expect(undoSteps(typeEach(pressed.state, "."))).toEqual([[action("|")]]);
+  });
+
+  test("Enter inside the text is a step apart from the typing just before it", () => {
+    const state = press(typeEach(stateOf([action("|.")]), "Rain"), "Enter").state;
+    expect(show(state)).toEqual([action("Rain"), action("|.")]);
+    expect(undoSteps(state)).toEqual([[action("Rain|.")], [action("|.")]]);
   });
 
   test("Enter starts a step, and typing straight after joins it", () => {
@@ -955,6 +1079,19 @@ describe("undo and redo", () => {
       [action("THE END|")],
     ]);
   });
+
+  test.each<[string, Element[], string]>([
+    ["Ctrl+Enter", [action("Before."), action("Later|")], "Ctrl-Enter"],
+    ["Ctrl+Alt+D", [cue("MAYA"), dialogue("Six."), cue("TOMÁS|")], "Ctrl-Alt-d"],
+  ])(
+    "typing just before and after %s, at the changed element's end, stays apart from it",
+    (_name, before, key) => {
+      const typedBefore = typeEach(stateOf(before), "!");
+      const changed = press(typedBefore, key).state;
+      expect(show(changed)).not.toEqual(show(typedBefore));
+      expect(undoSteps(typeEach(changed, "!"))).toEqual([show(changed), show(typedBefore), before]);
+    },
+  );
 
   describe("with autocomplete", () => {
     const speeches = [cue("MARA"), dialogue("Go."), cue("MAYA"), dialogue("No.")];

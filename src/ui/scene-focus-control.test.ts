@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+
 import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it } from "vitest";
+import { action, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import { action, heading, stateOf } from "./editor-harness.ts";
+import { stateOf } from "./editor-harness.ts";
 import { pluginViewHost } from "./fixtures/views.ts";
 import { Projection } from "./projection.ts";
 import { sceneFocusControl, sceneRange } from "./scene-focus.ts";

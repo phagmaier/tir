@@ -1,65 +1,101 @@
 import { ELEMENT_TYPES } from "../core/model.ts";
-import { ELEMENT_KEYS, FORMATS, keyLabel } from "./commands.ts";
+import {
+  ELEMENT_FLOW,
+  ELEMENTS,
+  FORMATS,
+  HISTORY,
+  keyLabel,
+  type ProseMirrorKey,
+  SHORTCUTS_SHEET,
+} from "./command-records.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el } from "./dom.ts";
-import { ELEMENT_NAMES } from "./toolbar.ts";
-import { HISTORY } from "./undo.ts";
 
-type Row = readonly [what: string, keys: readonly string[]];
-type Group = readonly [heading: string, rows: readonly Row[]];
+interface Shortcut {
+  readonly name: string;
+  readonly keyLabels: readonly string[];
+}
 
-export const SHORTCUTS: readonly (readonly Group[])[] = [
+interface Group {
+  readonly heading: string;
+  readonly shortcuts: readonly Shortcut[];
+}
+
+const recorded = ({ name, key }: { name: string; key: ProseMirrorKey }): Shortcut => ({
+  name,
+  keyLabels: [keyLabel(key)],
+});
+
+const COLUMNS: readonly (readonly Group[])[] = [
   [
-    [
-      "Elements",
-      [
-        ...ELEMENT_TYPES.map(
-          (type): Row => [ELEMENT_NAMES[type][0], [keyLabel(ELEMENT_KEYS[type])]],
-        ),
-        ["New element after this one", ["Enter"]],
-        ["Change an empty element", ["Tab"]],
+    {
+      heading: "Elements",
+      shortcuts: [
+        ...ELEMENT_TYPES.map((type) => recorded(ELEMENTS[type])),
+        ...ELEMENT_FLOW.map(recorded),
       ],
-    ],
+    },
   ],
   [
-    ["Format", FORMATS.map((format): Row => [format.name, [keyLabel(format.key)]])],
-    [
-      "Editing",
-      [
-        ...HISTORY.map((step): Row => [step.name, step.keys.map(keyLabel)]),
-        ["Cut, copy, paste", ["Ctrl+X", "Ctrl+C", "Ctrl+V"]],
-        ["Select the whole script", ["Ctrl+A"]],
-        ["Accept a suggestion", ["Enter", "Tab"]],
-        ["Accept with Shift", ["Shift+Enter", "Shift+Tab"]],
-        ["Close suggestions", ["Esc"]],
+    { heading: "Format", shortcuts: FORMATS.map(recorded) },
+    {
+      heading: "Editing",
+      shortcuts: [
+        ...HISTORY.map(({ name, keys }) => ({ name, keyLabels: keys.map(keyLabel) })),
+        { name: "Cut, copy, paste", keyLabels: ["Ctrl+X", "Ctrl+C", "Ctrl+V"] },
+        { name: "Select the whole script", keyLabels: ["Ctrl+A"] },
+        { name: "Accept a suggestion", keyLabels: ["Enter", "Tab"] },
+        { name: "Accept with Shift", keyLabels: ["Shift+Enter", "Shift+Tab"] },
+        { name: "Close suggestions", keyLabels: ["Esc"] },
       ],
-    ],
+    },
   ],
   [
-    [
-      "Finding",
-      [
-        ["Find and replace", ["Ctrl+F"]],
-        ["Next, previous match", ["Enter", "Shift+Enter"]],
-        ["Go to page", ["Ctrl+G"]],
-        ["Next misspelling and its spellings", ["F7"]],
-        ["Next formatting finding", ["F8"]],
+    {
+      heading: "Finding",
+      shortcuts: [
+        { name: "Find and replace", keyLabels: ["Ctrl+F"] },
+        { name: "Next, previous match", keyLabels: ["Enter", "Shift+Enter"] },
+        { name: "Go to page", keyLabels: ["Ctrl+G"] },
+        { name: "Next misspelling and its spellings", keyLabels: ["F7"] },
+        { name: "Next formatting finding", keyLabels: ["F8"] },
       ],
-    ],
-    [
-      "Window",
-      [
-        ["Projects", ["Ctrl+O"]],
-        ["Save now", ["Ctrl+S"]],
-        ["Zoom in, zoom out", ["Ctrl+=", "Ctrl+−"]],
-        ["Focus mode", ["Ctrl+Shift+F"]],
-        ["Round the bars and the script", ["F6", "Shift+F6"]],
-        ["Back to the script", ["Esc"]],
-        ["Keyboard shortcuts", ["Ctrl+/"]],
+    },
+    {
+      heading: "Window",
+      shortcuts: [
+        { name: "Projects", keyLabels: ["Ctrl+O"] },
+        { name: "Save now", keyLabels: ["Ctrl+S"] },
+        { name: "Zoom in, zoom out", keyLabels: ["Ctrl+=", "Ctrl+−"] },
+        { name: "Focus mode", keyLabels: ["Ctrl+Shift+F"] },
+        { name: "Round the bars and the script", keyLabels: ["F6", "Shift+F6"] },
+        { name: "Back to the script", keyLabels: ["Esc"] },
+        recorded(SHORTCUTS_SHEET),
       ],
-    ],
+    },
   ],
 ];
+
+function shortcutRow({ name, keyLabels }: Shortcut): HTMLElement {
+  const row = el("div", "shortcut");
+  const keys = el("dd");
+  keyLabels.forEach((label, i) => {
+    if (i > 0) keys.append(" ");
+    keys.append(el("kbd", "", label));
+  });
+  row.append(el("dt", "", name), keys);
+  return row;
+}
+
+function groupColumn(groups: readonly Group[]): HTMLElement {
+  const column = el("div");
+  for (const { heading, shortcuts } of groups) {
+    const list = el("dl");
+    list.append(...shortcuts.map(shortcutRow));
+    column.append(el("h3", "", heading), list);
+  }
+  return column;
+}
 
 export class ShortcutsSheet {
   private readonly dialog: Dialog;
@@ -77,31 +113,14 @@ export class ShortcutsSheet {
         }
       },
     });
-    const title = el("h2", "", "Keyboard shortcuts");
+    const title = el("h2", "", SHORTCUTS_SHEET.name);
     title.id = "shortcuts-title";
     const close = button("shortcuts-close", "Close");
     close.addEventListener("click", () => this.dialog.close());
     const head = el("div", "shortcuts-head");
     head.append(title, close);
     const columns = el("div", "shortcuts-columns");
-    for (const groups of SHORTCUTS) {
-      const column = el("div");
-      for (const [heading, rows] of groups) {
-        const list = el("dl");
-        for (const [what, keys] of rows) {
-          const row = el("div", "shortcut");
-          const named = el("dd");
-          keys.forEach((key, i) => {
-            if (i > 0) named.append(" ");
-            named.append(el("kbd", "", key));
-          });
-          row.append(el("dt", "", what), named);
-          list.append(row);
-        }
-        column.append(el("h3", "", heading), list);
-      }
-      columns.append(column);
-    }
+    columns.append(...COLUMNS.map(groupColumn));
     this.dialog.element.append(head, columns);
     document.body.append(this.dialog.element);
   }

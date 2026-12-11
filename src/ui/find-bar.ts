@@ -2,6 +2,7 @@ import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { popupOf } from "./autocomplete.ts";
+import { undoKeys } from "./command-records.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import {
@@ -16,7 +17,6 @@ import {
 import { spellingMenu } from "./spelling.ts";
 import { scriptFloor } from "./status-bar.ts";
 import type { Toast } from "./toast.ts";
-import { undoKeys } from "./undo.ts";
 
 function iconButton(name: IconName, title: string, label: string): HTMLButtonElement {
   const dom = button("find-icon-button");

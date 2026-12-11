@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
+
 import type { Node as Doc } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { action, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import { action, heading, stateOf } from "./editor-harness.ts";
+import { stateOf } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
 import { pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";

@@ -2,19 +2,10 @@ import { readFileSync } from "node:fs";
 import type { Node } from "prosemirror-model";
 import { type EditorState, TextSelection } from "prosemirror-state";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { ElementType } from "../core/model.ts";
 import { Dictionary, misspelled, SCREENPLAY_WORDS } from "../core/spelling.ts";
-import {
-  action,
-  apply,
-  cue,
-  dialogue,
-  heading,
-  press,
-  run,
-  show,
-  stateOf,
-} from "./editor-harness.ts";
+import { apply, press, run, show, stateOf } from "./editor-harness.ts";
 import {
   applySpelling,
   DictionaryWords,
