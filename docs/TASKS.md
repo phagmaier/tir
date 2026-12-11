@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T060
-- Last done: T127 (`da2c76e9ef`)
+- Next: T128
+- Last done: T060 (`aec4d74735`)
 - Last review: `80e87ffc19`
-- Notes for the next session: M5 has no open task, so T060 starts M10. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T128 is a suspected bug T060 found, so it comes before the M10 tasks: reproduce it with a failing test first. After it, T061; T063 waits for T128. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -55,29 +55,24 @@ Each entry is intended behaviour or a verified non-bug.
 - `editor-harness.ts` reports Shift+Tab with `key` "Unidentified", as WebKitGTK does, though no test fails without it: it is there for code that would match `event.key` (findings, "Editor").
 - `top-bar.ts` `fitTopBar` leaves the tools' margin at 0 when even every fold leaves no room: the loop sets it before each measurement, so no branch for the last level is needed (T059).
 - `library-saves.test.ts` "makes a project for a new script, named for its title, on a first draft" keeps its warning assertion beside `library.test.ts`'s `createProjectTellingWarning` tests: it is the only test that `librarySaves` passes its `tell` on (T115).
+- `commands.ts` `holdsNothingTyped` and `clipboard.ts` `isBlank` stay apart: on a parenthetical holding a lone "(" or ")", the first says it holds text (Tab starts the next element, Backspace deletes a character) and the second that it is blank (a paste replaces it). What they shared, an empty element with the caret placed in it, is `editor-model.ts` `newElement` and `caretOffsetInNew` (T060).
+- `editor-model.ts` `fromNode` and `toNode` are inverse conversions, not a duplicate. `styled-text.ts` `characterStyles` styles a surrogate pair by its first unit, so building `toNode` on it would change the nodes for a span that ends inside a pair (T060).
+- `status-bar.ts` holds only `scriptFloor`, as `top-bar.ts` holds `topBarCover`, which the editor reads. The editor's second computation of the same floor is T129 (T060).
 - A dual mark the page ignores, such as a third marked speech in a row, is kept: a paste after a pair, deleting the speech between two pairs, and both readers all leave one, and the page sets that speech alone (`format.ts` `speechPairedWith`), as the PDF refusal does (T105). `dual-dialogue.ts` `inDual` shows **Dual dialogue** pressed on such a cue, and on the speech before it, because Ctrl+Alt+D there clears the mark, as it always has; a second press then pairs if a pair is free. Page break applies there (T126, T127).
 
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
+- [ ] T128 — Cutting a whole script that starts with a parenthetical leaves one without its parentheses
+  - Files: `src/ui/clipboard.ts`
+  - Evidence (T060, a throwaway probe through `editor-harness.ts`): with `(quietly)`, `Hi.` (dialogue), `MARA`, `Rain.` and Select All, Cut and Backspace each leave one empty parenthetical with no text (`|`), and typing x then gives `x` with no parentheses. Typing x over the same selection gives `(x)`, the caret between the parentheses, as Enter and Tab do when they make an empty parenthetical. The brief says parentheticals retain parentheses, and that Cut, Delete, Backspace and typing over a selection across elements share their removal rules. The cause is `removeAcross`'s whole-script branch, `nodes = [r.first.type.create({ type: r.first.attrs.type })];`, where `clearAcross` uses `editor-model.ts` `newElement`.
+  - Start with a failing test in `clipboard.test.ts` beside "everything, leaving one empty element of the first's type", for both Cut and Backspace.
+  - Done when: a test reproduces it and passes after the fix, or the finding moves to "Checked, don't redo". `vitest src/ui/clipboard.test.ts src/ui/commands.test.ts`, `tsc`, `biome src/ui`.
+
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
-
-- [ ] T060 — Small editor duplications
-  - Files: `src/ui/find.ts`, `projection.ts`, `jump.ts`, `formatting-check.ts`, `page-position.ts`, `editor-model.ts`, `commands.ts`, `clipboard.ts`, `status-bar.ts`
-  - Comments: `clipboard.ts`'s are T063's and `projection.ts`'s T065's.
-  - Seeded:
-    - `find.ts` rebuilds the private `positionsOf` from `projection.ts`;
-    - the spot-to-pixel conversion is written three times, including a magic `96`;
-    - the "element holds nothing" rule repeats in `commands.ts` (`holdsNothingTyped`) and `clipboard.ts`;
-    - (T059) six modules cast `node.attrs.type as ElementType`, 11 times (`autocomplete.ts`, `spelling.ts`, `find.ts`, `projection.ts`, `formatting-check.ts`, `editor.ts`), where `editor-model.ts` now exports `elementTypeOf`;
-    - `fromNode` and `toNode` duplicate the span logic;
-    - `formattingCheck` takes seven positional parameters;
-    - `status-bar.ts` holds only `scriptFloor`;
-    - `page-position.ts` builds its elements by hand rather than with `dom.ts` `el` and `button`.
-  - Done when: one implementation of each. `vitest src/ui`, `tsc`, `biome src/ui`. `mise run editor-placement` passes.
 
 - [ ] T061 — One list popup and the fold menu
   - Files: `src/ui/autocomplete.ts` (`PopupView`), `spelling.ts` (`MenuView`), `toolbar.ts` (`FoldMenu`)
@@ -88,11 +83,14 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T062 — Spelling interface split
   - Files: `src/ui/spelling.ts`, `spell-checker.ts`, `spelling.worker.ts`, `dictionary.ts`
+  - Comments: also `spelling.test.ts`'s and `spell-checker.test.ts`'s. `spelling.test.ts` casts `node.attrs.type as ElementType` three times, where `editor-model.ts` exports `elementTypeOf` (T060).
   - Seeded: `spelling.ts` (740 lines) holds squiggles, dictionary words, the menu, the plugin and `Live`. The `workerChecker` fallback re-implements the worker's request handling. `spellCheck` builds its status element by hand rather than with `dom.ts` `el`. (T054) `worker-calls.ts` `WorkerCalls` and `answerCalls` are the request and answer protocol, with its fallback to the interface thread, that saves and the PDF use; `workerChecker` and `spelling.worker.ts` write their own. (M9 review) `spell-checker.test.ts` defines its own `FailingWorker` beside `fixtures/workers.ts`'s.
   - Done when: modules split along those seams, and one `answer(dictionary, request)` is used by both the worker and its fallback. `vitest src/ui/spelling.test.ts src/ui/spell-checker.test.ts`, `tsc`, `biome src/ui`. `mise run editor-checking` passes on a prepared trial.
 
 - [ ] T063 — Clipboard split
+  - After T128, which changes `removeAcross`.
   - Files: `src/ui/clipboard.ts`
+  - Comments: also `clipboard.test.ts`'s.
   - Seeded: the file mixes selection reach (`reach`), clipping edits (`placeElements`, `replaceElements`, `insertClipping`, `removeAcross`, `clearAcross`, `typeAcross`) and the plugin with its WebKit workarounds. `removeAcross` and `replaceElements`, to which it passes it, take an optional `typing` parameter that selects behaviour.
   - First add a test for drop ordering against `ownStep`, if one is missing.
   - Done when: selection reach, clipping edits and the plugin are separate modules. `vitest src/ui/clipboard.test.ts src/ui/commands.test.ts`, `tsc`, `biome src/ui`. A WebKitGTK trial covers copy, paste and drag, including the middle-click paste.
@@ -104,6 +102,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T065 — Projection records and scene focus
   - Files: `src/ui/projection.ts`, `scene-focus.ts`, `sheets.ts`
+  - Comments: also `projection.test.ts`'s.
   - Seeded:
     - flat stride-4 `number[]` tuples are read by index arithmetic; replace them with typed records only if measurement shows no cost;
     - `!` fields are public;
@@ -125,6 +124,25 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `find-bar.ts`'s tooltips "Previous match · Shift+Enter" and "Close · Esc", and the popups' hint lines in `autocomplete.ts` and `spelling.ts` ("Enter accepts · ↑↓ choose · Esc"), are copy about several keys: decide whether a record helps.
   - `deskKey` and `fileKey` match `event.key` (`=` or `+`, `/` or `?`), not prosemirror-keymap names, and the sheet shows "Ctrl+−" with a minus sign, so a record needs a label of its own where `keyLabel(key)` isn't it.
   - Done when: each window key's tooltip, `aria-keyshortcuts`, binding and sheet row come from one record, and `shortcuts.ts` holds no key literal. `vitest src/ui`, `tsc`, `biome src/ui`. The `surfaces` flow's captures are unchanged.
+
+- [ ] T129 — One floor for the script
+  - Files: `src/ui/status-bar.ts`, `editor.ts`, `desk.ts`, `autocomplete.ts`, `spelling.ts`, `find-bar.ts`
+  - Seeded (T060): where the script's visible area ends above the status bar is computed twice. `status-bar.ts` `scriptFloor` reads `#statusbar`'s `getBoundingClientRect().top`, or the window's `clientHeight` while the body has class `focus`; `autocomplete.ts` and `spelling.ts` place their popups against it, and `find-bar.ts` scrolls a match above it. `editor.ts` takes `clientHeight - covered.bottom` for the caret's reveal and the drag's edge scrolling, where `desk.ts` sets `covered.bottom` to `statusBar.offsetHeight`, or 0 in focus mode.
+  - First check that the two agree, at fractional zoom and display scales included: `offsetHeight` is rounded and the rectangle is not. Then give the popups and the find bar the editor's floor, or the editor `scriptFloor`.
+  - After T061, which moves the popups' placement, and T064, which splits `editor.ts`'s viewport code.
+  - Done when: one computation, and a WebKitGTK check shows the popups, the spelling menu, a match and the caret's reveal stop at the same line as before, in and out of focus mode. `vitest src/ui`, `tsc`, `biome src/ui`.
+
+- [ ] T130 — One list of element flags
+  - Files: `src/core/model.ts`, `draft-file.ts`, `src/ui/editor-model.ts`
+  - Seeded (T060): `draft-file.ts` `FLAGS` and `editor-model.ts` `flags` both write `["centred", "dual", "pageBreakBefore"]`, the optional `true` fields of `model.ts` `Element`. `FLAGS` sets the order in which a draft file writes them (`elementLine`), so a shared list keeps that order. No test spells out a line holding two flags (T060 found none): add one first.
+  - A core change: compare HEAD's outputs and the change's as development.md's "Before and after a refactor" says, and `vite build`'s worker sizes, since `draft-file.ts` ships in the draft-texts worker.
+  - Done when: one exported list that both use. `vitest src/core/draft-file.test.ts src/ui/editor-model.test.ts`, `tsc`, `biome src/core src/ui`.
+
+- [ ] T131 — Find's select flag
+  - Files: `src/ui/find.ts`, `find-bar.ts`, `scene-focus.test.ts`, `find.test.ts`
+  - Comments: `find.test.ts`'s.
+  - Seeded (T060): `find.ts` `setFindQuery(query, selectMatch = true)` takes a boolean that selects behaviour, whether the first match at or after the selection becomes the selection. `find-bar.ts` threads it through `search(select = true)`: `flushQuery` calls `search(false)` before scene focus changes, and `searchSoon` passes `search` to `setTimeout`, which calls it with no argument. `scene-focus.test.ts` passes `false`.
+  - Done when: no boolean parameter selects the behaviour, as two commands or a named option. `vitest src/ui/find.test.ts src/ui/find-bar.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] M10-review — Review M10
   - Range: M9-review commit..HEAD.
