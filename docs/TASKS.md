@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T115
+- Next: T117
 - Last done: T114 (`e1fb510`)
 - Last review: `80e87ffc19`
-- Notes for the next session: none beyond the task entries.
+- Notes for the next session: T117–T120 come before T115; see [Release safety](#release-safety). T119 waits for the writer's choice of gate: until it is recorded here, go from T118 to T120.
 
 ## Checked, don't redo
 
@@ -54,6 +54,46 @@ Each entry is intended behaviour or a verified non-bug.
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
+
+- [ ] T117 — The release build's pnpm dependency hash
+  - Files: `flake.nix` (`pnpmDeps` `hash`), `AGENTS.md` (the lockfile invariant)
+  - Seeded (verification session, 2026-12-11):
+    - `878053d` (T020, 2026-12-08) added `happy-dom` to `package.json` and `pnpm-lock.yaml`, but `fetchPnpmDeps`'s `hash` last changed in `4fb8191` (2026-11-28) (`git log -G'hash = "sha256-' -- flake.nix`). `nix build --no-link .#tir` at `3bc5b85` fails: hash mismatch in `tir-pnpm-deps`, specified `sha256-UBLxjLm9EClT/HogApRd5edUuDFKOIBGkRAo9Uycw5U=`, got `sha256-+V8RnYxpJHiJCLgjubPkWnY+zyqOt35bo8pCyIra8T0=`. A store that still holds the old output for the specified hash reuses it and builds without complaint, so check with that path absent;
+    - `fetchPnpmDeps` runs `pnpm install --force`, which fetches every platform's optional binaries (Biome's for Windows, macOS and Android among them) so that the hash is the same on every machine. Whether pnpm's `supportedArchitectures` can narrow that under `fetchPnpmDeps` is unchecked: read the current pnpm and nixpkgs documentation, and if it can, make it its own task, since it changes the hash;
+    - this is how Tir blocks the writer's NixOS updates. The writer's system flake (`~/Hermes`) takes `tir.url = "github:phagmaier/tir/main"`, and `hermes-update` runs `nix flake update` on every input, then `nh os switch`, and restores the old lock when the switch fails. Hermes's lock moved almost daily until `8612906` (2026-12-08 02:10), which pins Tir `ba12d7f`, the last commit before `878053d`; it has not moved since. Hermes's nixpkgs input (`nixos-unstable`, `c555305`) does not reach Tir's build, which uses Tir's own `flake.lock`.
+  - Reproduce: `nix build --no-link .#tir` fails on the fixed-output hash as above; if `main` has moved, record the new got hash in the commit.
+  - Done when: `nix build --no-link .#tir` succeeds from a clean tree with the hash Nix reports; one line beside AGENTS.md's lockfile invariant says a change to `pnpm-lock.yaml` updates `pnpmDeps` `hash` in the same commit, checked with `nix build --no-link .#tir`; the session report tells the writer the next `hermes-update` can pick Tir up (don't run it, and don't touch Hermes). No app code changes, so no app checks.
+
+## Release safety
+
+`main` is the release channel: README installs `github:phagmaier/tir/main#tir`, and the writer's system flake builds that branch on every system update, so a commit that fails `nix build .#tir` reaches installs and stops the writer's NixOS updates (T117). These tasks come before T115 for that reason. They change no app code.
+
+- [ ] T118 — CI fast lane on GitHub
+  - Files: new `.github/workflows/`; [development](development.md) (a CI section)
+  - Seeded (verified 2026-12-11):
+    - `phagmaier/tir` is public, with Actions enabled (`allowed_actions: all`), no `.github/`, and no branch protection or rulesets. GitHub-hosted standard runners cost nothing for public repositories;
+    - every one of the 347 commits was pushed straight to `main`, and no pull request has been opened, so a check on push reports after the fact; gating is T119;
+    - `biome`, `tsc` and `vitest` need Node and pnpm alone (AGENTS.md shorthands). `vitest run` also takes `tools/**/*.test.ts`, and `src/core/purity.test.ts` spawns `tsc`. No test reads the ignored `calibration/`, and a fresh clone has none. `mise install` would also fetch the pinned Rust, so install only `node` and `pnpm` in this lane;
+    - only building the flake catches T117's breakage, and only when the runner's store lacks the old `tir-pnpm-deps` output: a cache restored from an earlier run would reuse it under a stale hash, so don't carry that path between runs, or build it with `--rebuild` when `pnpm-lock.yaml` or `flake.nix` changes. On the desktop the build took 19 min and stopped at the hash, before the Rust build, mostly waiting on one npm download throttled to about 1 KB/s, so measure the lane's time on the runner;
+    - candidate actions, all maintained in December 2026: `jdx/mise-action`; `cachix/install-nix-action` or `DeterminateSystems/nix-installer-action`; for the store between runs `DeterminateSystems/magic-nix-cache-action` or `nix-community/cache-nix-action`. Read their current documentation before choosing, and pin each by commit;
+    - AGENTS.md Gotchas: `backup::`, `github::tests::stops_a_request_that_outlasts_its_time` and `git::dates` are timing-sensitive, so the whole crate runs only in the nightly lane, never on every push.
+  - Done when: on each push to `main` and each pull request, one job on `ubuntu-latest` runs `pnpm install --frozen-lockfile`, `biome check .`, both `tsc` projects and `vitest run` through mise, and a second runs `nix build --no-link .#tir`; a scheduled nightly job, also started by hand (`workflow_dispatch`), runs `nix develop --command mise run check` when `main` has moved since its last run; every workflow grants `contents: read` only. A green run of each job on `main`, and a red run of each fast job on a throwaway branch (one Biome error, one wrong `pnpmDeps` `hash`), deleted afterwards. development.md's CI section says what each lane runs, its measured time, and that a nightly failure in a timing-sensitive test is rerun once before it is diagnosed. Workflow files pass `actionlint` (from nixpkgs).
+
+- [ ] T119 — Keep a failing commit from reaching installs
+  - Blocked on the writer's choice; record it in Status, then detail this task:
+    - A. Pushes to `main` stay as they are; T118 reports a failure by email after the push. Installs and `hermes-update` can still take a broken `main` until a fix lands. Drop this task.
+    - B. A ruleset on `main` requires T118's fast jobs and admits no bypass. GitHub then refuses a push of a commit whose required checks have not passed, so each session pushes a branch, waits for both fast jobs (`nix build` included), then fast-forwards `main`; AGENTS.md's Finish says so. The `gh` login on the desktop has admin rights on the repository, so a session can set the ruleset once the writer agrees.
+    - C. Installs follow a `stable` branch that a workflow fast-forwards to each `main` commit whose fast jobs passed. README's install line and Hermes's `tir.url` move to `stable`; pushes to `main` stay as they are. That workflow alone needs `contents: write`.
+  - Done when (B or C): a commit that fails a fast job, pushed on a throwaway branch, reaches neither `main` (B) nor `stable` (C), and a passing one does; README (C) or AGENTS.md (B) describes the route.
+
+- [ ] T120 — Monthly `flake.lock` bump
+  - Files: `flake.lock`, `flake.nix` (the nixpkgs comment, and `pnpmDeps` `hash` if the bump changes it), development.md ("Setting up a machine")
+  - Seeded (verified 2026-12-11):
+    - `flake.lock` has not changed since `c9a85c3` (2026-11-26). It pins `nixos-26.11` at `2786a2a` (2026-11-21); that branch has moved 5,405 commits since;
+    - `flake.nix` says the lock pins the same nixpkgs revision as the writer's NixOS system, so that WebKitGTK's Mesa matches the graphics driver. That no longer holds, by the writer's choice: Hermes follows `nixos-unstable` (`c555305`, 2026-12-01) and builds Tir with Tir's own lock ("Keep Tir on the nixpkgs revision its GTK/WebKitGTK stack was tested with"). The installed Tir links `mesa-libgbm` 26.1.3 under the system's Mesa 26.3.1 driver and runs;
+    - a bump can change `pnpmDeps` `hash`, since the hash covers what nixpkgs' pnpm and `fetchPnpmDeps` fetch;
+    - a scheduled workflow that opens the bump as a pull request isn't worth it: the repository uses no pull requests, a pull request opened with a workflow's `GITHUB_TOKEN` starts no workflow runs, so it would get no checks, and a bump needs a WebKitGTK comparison CI cannot make.
+  - Done when: one commit holds `nix flake update nixpkgs` and any hash change; `nix build --no-link .#tir` and `check` pass; the trial kit's `surfaces` flow with `--pictures`, run before and after the bump, is compared with `mise run trial diff`, and each difference is explained by the GTK or WebKitGTK change, or the bump is held back with the reason in findings.md ("Desktop stack"); development.md says the lock is bumped in the first session of each month, and sooner for a WebKitGTK security release, with these checks; `flake.nix`'s comment states that policy.
 
 ## M9 — UI shell and persistence
 
@@ -146,6 +186,43 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] M10-review — Review M10
   - Range: M9-review commit..HEAD.
+
+- [ ] T121 — Test friction audit
+  - With M10-review, once its fixes land. This measures; it removes no test.
+  - Files: development.md (a check-durations table); new tasks in TASKS.md
+  - Seeded (2026-12-11): 1,117 TypeScript tests in 64 files (20,842 lines, beside 19,622 lines of production TypeScript) and 340 Rust `#[test]`s; no commit since M9 records how long a check took; AGENTS.md Gotchas name three timing-sensitive Rust groups; 18 `src/ui/` test files run under Happy DOM, and some share a subject with a kit flow (`sidebar.test.ts` and `sidebar`, `sync-banner.test.ts` and `sync-wiring.test.ts` and `sync`, `projects-screen.test.ts` and `projects`), so overlap is likely but unmeasured.
+  - Measure on an idle desktop: the median of three runs of each AGENTS.md check and of `mise run check`; the 20 slowest vitest files and Rust tests; every test a commit message since `c9a85c3` calls flaky, retried or timed out; test lines changed against production lines changed for each M9 and M10 task; and, for each kept trial flow, the unit tests that assert the same outcome.
+  - Protected whatever the numbers say: byte-exact format pins, layout and pagination expectations, file-publication, journal and sync-combine scenarios, and the tests of WebKitGTK quirks in `src/ui/`.
+  - Done when: development.md holds the measured table; each dedup or tiering proposal (such as running the slow `backup::` group only at milestones) is its own task, citing the measurement that shows redundancy or cost, or the audit records that none is warranted. No line-count targets.
+
+## Verification (after M10)
+
+Evidence for the open gaps in the [brief's known limits](brief.md#known-limits-and-verification-gaps). These tasks change no code and record their results in [findings](findings.md); a Tir defect they find becomes an M5 task. They come after M10 so as not to interrupt its trial baselines, and before M11 because the M11 diagnostic tools are the lowest priority. Third-party apps, parsers, sample files and outputs stay outside Git, as `calibration/` does.
+
+- [ ] T122 — Final Draft differential check
+  - Files: findings.md ("Final Draft verification"); brief.md's "Interchange" limit, if a gap closes
+  - Licences: Story Architect and Beat are GPL-3.0, scripttool AGPL-3.0 and Trelby GPL. Read their source as research only, citing it in findings.md as "FDX import structure" does, and copy no code or logic into Tir.
+  - Seeded (verified 2026-12-11):
+    - the three Final Draft `.fdx` samples that findings.md cites are still published (183 KB, 105 KB and 5.6 KB). None has a matching Final Draft PDF. `cullvox/bluemetal` is MIT, `darrenprx/azkript` GPL-3.0 and `unclebob/ScriptSchedule` has no licence: research inputs only;
+    - `wildwinter/screenplay-tools` (MIT, pushed 2026-12-09) has JavaScript and Python FDX parsers. Run it from outside the repository; it doesn't become a dependency;
+    - Story Architect 0.8.4 is installed through Hermes (nixpkgs' `starc` AppImage) and keeps the writer's settings in `~/.config/Story Apps`. Run it with `HOME` and the XDG folders inside the trial, and check that the writer's folder is unchanged;
+    - Story Architect paginates by its own rules. Its page starts are a third opinion, never a reason to change `format.ts`, which changes only with new Final Draft evidence (findings.md).
+  - Steps, one session at most each:
+    - (a) Structure: read each sample, and Tir's `writeFdx` export of `featureScript(150)` and of focused cases (dual dialogue, emphasis, title page, explicit breaks), with `readFdx` and with screenplay-tools. Diff element types, text and styles, and triage each difference against the raw XML: Tir's defect (an M5 task with the XML), the other parser's, or an ambiguity in the format.
+    - (b) Interchange: import Tir's exports into Story Architect, with its template as close to `format.ts`'s Final Draft values as it allows, recording any value it cannot set. Check element types, emphasis, dual dialogue and title fields; export its PDF and record its page starts beside Tir's and, for the calibration scripts, Final Draft's, as diagnostics only.
+    - (c) Search public sources for scripts published both as `.fdx` and as a PDF exported from it by Final Draft's default template. Record where you looked even if nothing qualifies, and add any pair to `calibration/` and `mise run parity`.
+  - Done when: "Final Draft verification" records each tool's version and settings, each input by URL and SHA-256, and the results of (a) to (c); each Tir-side difference is an M5 task or a "Checked, don't redo" entry; `git status` shows only the doc changes. Final Draft has no Linux build; a trial copy or VM is the writer's decision, not part of this task.
+
+- [ ] T123 — Live GitHub backup trial
+  - Files: findings.md ("GitHub"); brief.md's "Storage and backup" limit, if verified
+  - Before starting, the writer chooses the account: a disposable private repository with a fine-grained token for that repository alone (HTTPS) and a deploy key with write access (SSH), under their own account or a machine account. GitHub's terms allow a person one free personal account, so check them before making a throwaway one. Never the writer's backup repository. Delete the repository, token and key afterwards.
+  - Seeded (verified 2026-12-11):
+    - brief.md lists "live authenticated GitHub and Git Credential Manager" as unverified; findings.md's GitHub section has the anonymous API probe and local bare repositories only;
+    - the trial kit cannot reach GitHub. With `TIR_CONFIG_DIR` set, `paths.rs` `Paths::git` is `Git::sandboxed`, whose network commands run with `GIT_ALLOW_PROTOCOL=file` (`git/transfer.rs` `network_with`), and `Paths::anonymous` probes through sandboxed Git, not GitHub's API. So run without `TIR_CONFIG_DIR`: set `HOME`, `XDG_CONFIG_HOME` (Tauri's settings folder for `dev.tir.desktop`), `XDG_DATA_HOME` and `XDG_CACHE_HOME` inside the trial, and confirm Tir's settings file appears there before connecting;
+    - OpenSSH ignores `HOME`: under a trial `HOME`, `ssh -v` still loaded `/home/phagmaier/.ssh/id_rsa`, and the session's `SSH_AUTH_SOCK` is inherited, so the SSH path would sign in with the writer's keys. Tir runs `ssh` from `PATH` (`UNATTENDED_SSH`), and its `GIT_SSH_COMMAND` overrides `core.sshCommand`. Put an `ssh` wrapper first on the trial's `PATH` that passes `-F <trial>/ssh_config -o IdentityAgent=none -o IdentitiesOnly=yes` and the deploy key, unset `SSH_AUTH_SOCK`, and show with `ssh -v` that no other key is offered;
+    - there is no `/etc/gitconfig` on the desktop; HTTPS credentials come from the trial `HOME`'s `.gitconfig`, a `store` helper holding the token.
+  - Flows: connect over HTTPS, and over SSH in a fresh trial; refusal of a public repository through the real API; first push and **Backed up**; offline work with the network cut, then reconnection; another machine's push brought in; open an existing backup from a second trial.
+  - Done when: findings.md's GitHub section records the date, the Git and OpenSSH versions, each flow's result and what stays unverified (Git Credential Manager, if not tried); the writer's settings folder and library show the same file times before and after.
 
 ## M11 — Diagnostic tools (outline)
 
