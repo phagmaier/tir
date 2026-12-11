@@ -27,28 +27,17 @@ function cueDirectlyAfterSpeech(doc: Node, cue: number): number | undefined {
   return i < doc.childCount && isCue(doc.child(i)) ? i : undefined;
 }
 
-function cueToMarkOrClear(doc: Node, cue: number): number | undefined {
-  const isDual = (i: number | undefined) => i !== undefined && !!doc.child(i).attrs.dual;
-  if (isDual(cue)) return cue;
-  const after = cueDirectlyAfterSpeech(doc, cue);
-  if (after !== undefined) {
-    const wouldMakeThreeSideBySide = !isDual(after) && isDual(cueDirectlyAfterSpeech(doc, after));
-    return wouldMakeThreeSideBySide ? undefined : after;
-  }
-  const before = cueOfSpeechBefore(doc, cue);
-  return before === undefined || isDual(before) ? undefined : cue;
-}
+const isMarked = (doc: Node, cue: number) => !!doc.child(cue).attrs.dual;
 
-function noBreakKeepsFromSpeechBefore(doc: Node, cue: number): boolean {
+function cueOfUnbrokenSpeechBefore(doc: Node, cue: number): number | undefined {
   const before = cueOfSpeechBefore(doc, cue);
-  if (before === undefined) return false;
-  for (let i = before + 1; i <= cue; i++) if (doc.child(i).attrs.pageBreakBefore) return false;
-  return true;
+  if (before === undefined) return undefined;
+  for (let i = before + 1; i <= cue; i++) if (doc.child(i).attrs.pageBreakBefore) return undefined;
+  return before;
 }
 
 function markedPartnerBefore(doc: Node, cue: number): number | undefined {
-  const marked = !!doc.child(cue).attrs.dual && noBreakKeepsFromSpeechBefore(doc, cue);
-  return marked ? cueOfSpeechBefore(doc, cue) : undefined;
+  return isMarked(doc, cue) ? cueOfUnbrokenSpeechBefore(doc, cue) : undefined;
 }
 
 function pageSetsBesideSpeechBefore(doc: Node, cue: number): boolean {
@@ -70,6 +59,22 @@ export function breakWouldPartSpeechesSideBySide(doc: Node, index: number): bool
   return right !== undefined && pageSetsBesideSpeechBefore(doc, right);
 }
 
+function markingPairsWithSpeechBefore(doc: Node, unmarked: number): boolean {
+  const before = cueOfUnbrokenSpeechBefore(doc, unmarked);
+  const after = cueDirectlyAfterSpeech(doc, unmarked);
+  const besideTheNextAlready = after !== undefined && markedPartnerBefore(doc, after) !== undefined;
+  return before !== undefined && !pageSetsBesideSpeechBefore(doc, before) && !besideTheNextAlready;
+}
+
+function cueToMarkOrClear(doc: Node, cue: number): number | undefined {
+  if (isMarked(doc, cue)) return cue;
+  const after = cueDirectlyAfterSpeech(doc, cue);
+  if (after !== undefined && (isMarked(doc, after) || markingPairsWithSpeechBefore(doc, after))) {
+    return after;
+  }
+  return markingPairsWithSpeechBefore(doc, cue) ? cue : undefined;
+}
+
 function cueToMarkOrClearAtSelection({ doc, selection }: EditorState): number | undefined {
   const cue = cueOfSpeechHolding(doc, selection.$from.index(0));
   return cue === undefined ? undefined : cueToMarkOrClear(doc, cue);
@@ -86,7 +91,6 @@ export const toggleDual: Command = (state, dispatch) => {
   const target = cueToMarkOrClearAtSelection(state);
   if (target === undefined) return false;
   const node = doc.child(target);
-  if (!node.attrs.dual && !noBreakKeepsFromSpeechBefore(doc, target)) return false;
   if (dispatch) {
     const attrs = { ...node.attrs, dual: !node.attrs.dual };
     dispatch(ownStep(state.tr.setNodeMarkup(startOfElement(doc, target), undefined, attrs)));
@@ -96,5 +100,5 @@ export const toggleDual: Command = (state, dispatch) => {
 
 export function inDual(state: EditorState): boolean {
   const target = cueToMarkOrClearAtSelection(state);
-  return target !== undefined && !!state.doc.child(target).attrs.dual;
+  return target !== undefined && isMarked(state.doc, target);
 }
