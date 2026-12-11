@@ -1,0 +1,40 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: Biome, tsc and Vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MISE_ENABLE_TOOLS: node,pnpm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache_key_prefix: mise-v1-node-pnpm
+      - run: mise run install
+      - run: mise exec -- pnpm exec biome check .
+      - run: mise exec -- pnpm exec tsc -p tsconfig.json
+      - run: mise exec -- pnpm exec tsc -p src/core/tsconfig.json
+      - run: mise exec -- pnpm exec vitest run
+
+  release:
+    name: Release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - run: nix build --no-link --print-build-logs .#tir

@@ -28,6 +28,8 @@ Run from the repository root. Tasks name these shorthands.
 
 `mise run fmt` applies Biome's safe fixes and `cargo fmt`.
 
+GitHub runs the fast checks and the release build on each push to `main`, and `check` nightly ([CI](docs/development.md#continuous-integration)). Before starting work, check the latest run of each (`gh run list --branch main --limit 1 --workflow checks.yml`, then `nightly.yml`); a failed one comes before other open work.
+
 ## Invariants
 
 - **Never test against the writer's library, settings, install profile or GitHub remote.** Use [isolated trials](docs/development.md#isolated-native-trial), original fixtures and local bare repositories. Keep third-party scripts and calibration inputs out of Git.

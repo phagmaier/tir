@@ -1,6 +1,6 @@
 # Tir: development
 
-Setup, test helpers, isolated native trials and editor measurement. Check commands are in [AGENTS.md](../AGENTS.md#checks); production-code conventions are in [architecture](architecture.md#conventions).
+Setup, test helpers, isolated native trials, editor measurement and continuous integration. Check commands are in [AGENTS.md](../AGENTS.md#checks); production-code conventions are in [architecture](architecture.md#conventions).
 
 ## Setting up a machine
 
@@ -124,3 +124,14 @@ Add `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9339` to the isolated dev launch; us
 
 - **Layout and hit-testing:** `mise run editor-placement "$trial" --fixture spike` at 100% zoom. A short script can miss long-script drift.
 - **Typing:** `mise run editor-timing "$trial"` on a long fixture such as `spike`; `--page-boundary` isolates the disappearing-page transition. Use paired probes on the same machine and compare with the [recorded baseline](findings.md#typing-baseline). Core pagination timing does not measure editor responsiveness.
+
+## Continuous integration
+
+GitHub Actions runs two workflows from `.github/workflows/` on `ubuntu-latest`. Each grants `contents: read` only and pins every action by commit. Lint a workflow change with `nix shell --inputs-from . nixpkgs#actionlint nixpkgs#shellcheck --command actionlint`. Times below were measured on 2026-12-11.
+
+- **Checks** (`checks.yml`) runs two jobs on each push to `main` and each pull request:
+  - *Biome, tsc and Vitest* installs Node and pnpm alone through mise (`MISE_ENABLE_TOOLS`), then runs `pnpm install --frozen-lockfile`, `biome check .`, both `tsc` projects and `vitest run`. About 30 s.
+  - *Release build* runs `nix build --no-link .#tir` in a fresh Nix store. About 4 min, 20 s of it fetching `tir-pnpm-deps`. No store is carried between runs: a restored `tir-pnpm-deps` output would hide a stale `pnpmDeps` `hash` (T117).
+- **Nightly** (`nightly.yml`) runs `nix develop --command mise run check`, the whole Rust crate included. It runs at 11:23 UTC unless its previous run passed on the same commit of `main`, and whenever started by hand (`gh workflow run nightly.yml`), so a failed nightly is retried each night until it passes. About 3½ min. It is the only lane that runs the timing-sensitive tests in [AGENTS.md](../AGENTS.md#gotchas): rerun a nightly that fails in one of them once (`gh run rerun --failed <run id>`) before diagnosing it.
+
+The nightly reads its own past runs with a `contents: read` token, which works only while the repository is public. GitHub emails a nightly failure to whoever last changed the workflow's `cron` line, and disables the schedule after 60 days without repository activity; `gh workflow enable nightly.yml` restores it.

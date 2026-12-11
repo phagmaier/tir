@@ -1,0 +1,50 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  due:
+    name: Due unless the last run passed on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      check: ${{ steps.last-pass.outputs.check }}
+    steps:
+      - id: last-pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          passed=""
+          if [ "$EVENT" = schedule ]; then
+            passed=$(gh run list --workflow nightly.yml --branch main --limit 50 \
+              --json databaseId,headSha,conclusion \
+              --jq 'map(select(.databaseId < (env.RUN_ID | tonumber)))[0] | select(.conclusion == "success") | .headSha')
+          fi
+          echo "Last run passed on: ${passed:-no commit}. This run's commit: $GITHUB_SHA."
+          if [ "$passed" != "$GITHUB_SHA" ]; then
+            echo "check=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    name: mise run check in the Nix shell
+    needs: due
+    if: needs.due.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - run: mise run install
+      - run: nix develop --command mise run check
