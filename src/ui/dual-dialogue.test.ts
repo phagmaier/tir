@@ -111,31 +111,22 @@ describe("in every script of up to four elements, wherever the caret", () => {
     expect(wrong.map(({ before }) => before)).toEqual([]);
   });
 
-  it("Page break adds a break only where the page sets the same speeches side by side with it, and says where it cannot", () => {
+  it("Page break adds a break exactly where the page sets the same speeches side by side with it, and says where it cannot", () => {
     const wrong: Element[][] = [];
-    let added = 0;
-    let refused = 0;
     for (const { before, state, caretIn } of cases) {
       const was = before[caretIn] as Element;
       if (was.pageBreakBefore) continue;
+      const withBreak = before.with(caretIn, { ...was, pageBreakBefore: true });
+      const applies = isDeepStrictEqual(sideBySide(withBreak), sideBySide(before));
       const now = scriptAfter(state, pageBreak.command);
-      const changed = changedAt(before, now);
-      if (changed.length === 0) {
-        if (pageBreak.command(state)) wrong.push(before);
-        refused++;
-        continue;
-      }
-      added++;
       if (
-        !isDeepStrictEqual(changed, [caretIn]) ||
-        !isDeepStrictEqual(now[caretIn], { ...was, pageBreakBefore: true }) ||
-        !isDeepStrictEqual(sideBySide(now), sideBySide(before))
+        pageBreak.command(state) !== applies ||
+        !isDeepStrictEqual(now, applies ? withBreak : before)
       ) {
         wrong.push(before);
       }
     }
     expect(wrong).toEqual([]);
-    expect({ added, refused }).toEqual({ added: 19937, refused: 1668 });
   });
 
   it("Page break always takes away a break that is there", () => {

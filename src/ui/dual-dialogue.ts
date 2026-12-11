@@ -46,13 +46,28 @@ function noBreakKeepsFromSpeechBefore(doc: Node, cue: number): boolean {
   return true;
 }
 
+function markedPartnerBefore(doc: Node, cue: number): number | undefined {
+  const marked = !!doc.child(cue).attrs.dual && noBreakKeepsFromSpeechBefore(doc, cue);
+  return marked ? cueOfSpeechBefore(doc, cue) : undefined;
+}
+
+function pageSetsBesideSpeechBefore(doc: Node, cue: number): boolean {
+  let marksBackToTheRunsFirst = 0;
+  for (
+    let partner = markedPartnerBefore(doc, cue);
+    partner !== undefined;
+    partner = markedPartnerBefore(doc, partner)
+  ) {
+    marksBackToTheRunsFirst++;
+  }
+  return marksBackToTheRunsFirst % 2 === 1;
+}
+
 export function breakWouldPartSpeechesSideBySide(doc: Node, index: number): boolean {
   const cue = cueOfSpeechHolding(doc, index);
   if (cue === undefined) return false;
   const right = cue === index ? cue : cueDirectlyAfterSpeech(doc, cue);
-  return (
-    right !== undefined && !!doc.child(right).attrs.dual && noBreakKeepsFromSpeechBefore(doc, right)
-  );
+  return right !== undefined && pageSetsBesideSpeechBefore(doc, right);
 }
 
 function cueToMarkOrClearAtSelection({ doc, selection }: EditorState): number | undefined {
