@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T107
-- Last done: T106 (`19a8a88`)
+- Next: M9-review
+- Last done: T107 (`4d5f143`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -49,11 +49,6 @@ Each entry is intended behaviour or a verified non-bug.
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
 ## M9 — UI shell and persistence
-
-- [ ] T107 — `bring_in` takes what to keep as one value
-  - Files: `src-tauri/src/lib.rs`, `sync/forward.rs`; `src/ui/ipc.ts`, `sync.ts`, `sync-wiring.ts`, `launch.ts`; `tools/trial/commands.ts`
-  - Seeded (T053): `bring_in(keep: Option<String>, may_delete: bool)` takes a flag that matters only with a draft to keep, which `lib.rs` maps onto `sync::forward::Keep`; `sync.ts` `Keeping` mirrors the pair, and its `mayDelete` also says whether the editor holds. (T079) The trial kit's `commands` probes library commands only: first add `bring_in`, `describe_divergence` and `combine` to `tools/trial/commands.ts`, or drive them from a page that `other` has put behind.
-  - Done when: one tagged value says what to keep on both sides, and a WebKitGTK trial shows the same incoming change, Load and remote deletion before and after. `vitest src/ui/sync.test.ts`, `tsc`, `biome src/ui tools`, `cargo-test sync:: backup::`, `clippy`.
 
 - [ ] M9-review — Review M9
   - Range: M8-review commit..HEAD
