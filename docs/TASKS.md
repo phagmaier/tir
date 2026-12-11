@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T112
-- Last done: T110 (`f092829`)
+- Next: T111
+- Last done: T112 (`7f212e3`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -50,11 +50,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M9 — UI shell and persistence
 
-- [ ] T112 — Kept trial flows
-  - Files: `tools/trial/`; [Before and after a refactor](development.md#before-and-after-a-refactor)
-  - Seeded (T110 retro): T055 to T110 each wrote a throwaway driver under `tir-trial/`, outside Git. T110 reused two, copied to `/tmp/tir-trial/t110/flows/`: `drafts.ts` (from T109: switch, fork, rename, rename to the same name, delete, every export, save) and `projects.ts` with `setup.ts` (from T057: the unreadable "Broken Reel" folder, then new project, imports, renames, deletes). They hard-code a Nix store path for `xdotool` and write notes into their task's folder. If `/tmp` has been cleared, rebuild them from those step lists. T111 and T058 need the same flows.
-  - Done when: both flows live in `tools/trial/flows/`, find `xdotool` through the dev shell, write their notes into the run's folder (`capture.ts` `Run.folder` is private today), and pass `tsc` and `biome tools`; development.md's "write a throwaway driver" points there first; two runs of each on HEAD show no differences.
-
 - [ ] T111 — Scene sidebar
   - Files: `src/ui/sidebar.ts`
   - Seeded: `sceneSidebar` mixes list rendering with its plugin, and builds its elements by hand rather than with `dom.ts` `el` and `button`; its comments include a measured typing cost (findings, "Editor").
@@ -63,7 +58,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 - [ ] T058 — Stylesheet
   - Files: `src/ui/app.css`, `theme.css`
   - Change: remove selectors that nothing uses (grep each one across `src/` and `index.html`), merge the repeated `body.focus` rules, and drop prototype-reference comments. Keep cascade order. Split by surface only if the result is clearly easier to navigate.
-  - Done when: screenshots before and after in a WebKitGTK trial (Projects, writing window, focus mode, every dialog and popover, backup panel) show no difference. `biome src/ui`.
+  - Done when: screenshots before and after in a WebKitGTK trial (Projects, writing window, focus mode, every dialog and popover, backup panel) show no difference; the kept `drafts` and `projects` flows (`mise run trial flow`) cover the draft and Projects dialogs. `biome src/ui`.
 
 - [ ] T106 — One builder for an initialised library
   - Files: `src-tauri/src/test_support.rs`, `git/commit.rs`, `git/ignore.rs`, `git/mod.rs`, `git/transfer.rs`, `git/tree.rs`, `git/dates.rs`; [Test helpers](development.md#rust)
