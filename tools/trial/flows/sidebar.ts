@@ -1,10 +1,7 @@
-import { join } from "node:path";
 import { featureScript } from "../../../src/core/fixtures/scripts.ts";
 import { newTitlePage } from "../../../src/core/model.ts";
-import { LIBRARY, SALT_LINE, writeProjectFolder } from "../library.ts";
-import { setFileTimes, TRIAL } from "../trial.ts";
 import type { Driver } from "./driver.ts";
-import type { Flow } from "./flow.ts";
+import { type Flow, withSaltLineFirstDraft } from "./flow.ts";
 
 const SCENES = 30;
 const CLICKED = 12;
@@ -12,14 +9,7 @@ const EDITED = 20;
 const DISABLED = 5;
 
 function writeLongFirstDraft(): void {
-  writeProjectFolder(join(TRIAL, LIBRARY), {
-    ...SALT_LINE,
-    scripts: {
-      ...SALT_LINE.scripts,
-      "First Draft.tir": { titlePage: newTitlePage(), elements: featureScript(SCENES) },
-    },
-  });
-  setFileTimes(join(TRIAL, LIBRARY, SALT_LINE.folder));
+  withSaltLineFirstDraft({ titlePage: newTitlePage(), elements: featureScript(SCENES) });
 }
 
 const scene = (number: number) => `#sidebar .scenes li:nth-child(${number}) .scene`;

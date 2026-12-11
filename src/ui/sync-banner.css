@@ -1,0 +1,46 @@
+#sync-banner {
+  position: fixed;
+  z-index: 10;
+  top: calc(var(--bar-h) + 10px);
+  left: var(--side-w);
+  right: 0;
+  width: max-content;
+  max-width: calc(100% - var(--side-w) - 32px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--r-pop);
+  background: var(--pop-bg);
+  color: var(--pop-fg);
+  border: 1px solid var(--pop-border);
+  font-size: var(--t-ui);
+  line-height: 1.4;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+}
+#sync-banner[hidden] {
+  display: none;
+}
+#sync-banner p {
+  margin: 0;
+}
+#sync-banner .btn {
+  flex: none;
+}
+body.sidebar-collapsed #sync-banner {
+  left: 0;
+  max-width: calc(100% - 32px);
+}
+body.focus #sync-banner {
+  top: 10px;
+  left: 0;
+  max-width: calc(100% - 32px);
+}
+html.projects-shown #sync-banner {
+  visibility: hidden;
+}
+body.focus #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"])) ~ #sync-banner,
+body.focus #topbar:has(.find-bar:not([hidden]):hover) ~ #sync-banner {
+  top: calc(var(--bar-h) + 10px);
+}

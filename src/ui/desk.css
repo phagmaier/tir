@@ -1,0 +1,97 @@
+#topbar {
+  position: fixed;
+  z-index: 11;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--bar-h);
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--rule);
+}
+#sidebar {
+  position: fixed;
+  z-index: 10;
+  top: var(--bar-h);
+  bottom: var(--status-h);
+  left: 0;
+  width: var(--side-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--chrome);
+  border-right: 1px solid var(--rule);
+}
+#statusbar {
+  position: fixed;
+  z-index: 11;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--status-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background: var(--status);
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: var(--t-meta);
+  white-space: nowrap;
+}
+#canvas {
+  padding: var(--bar-h) 0 var(--status-h) var(--side-w);
+}
+#pages {
+  padding: 40px 16px 72px;
+}
+html {
+  overscroll-behavior: none;
+}
+html::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: var(--status);
+}
+html::-webkit-scrollbar-thumb {
+  background: #686f79;
+  border: 2px solid var(--status);
+  border-radius: 6px;
+}
+html::-webkit-scrollbar-corner {
+  background: var(--status);
+}
+
+body.sidebar-collapsed #sidebar {
+  display: none;
+}
+body.sidebar-collapsed #canvas {
+  padding-left: 0;
+}
+html.projects-shown,
+html.title-page-shown {
+  overflow: hidden;
+}
+html.projects-shown #topbar,
+html.projects-shown #sidebar,
+html.projects-shown #statusbar,
+html.projects-shown #canvas {
+  visibility: hidden;
+}
+body.settled :is(#topbar, #sidebar, #statusbar) {
+  transition: opacity 0.45s ease;
+}
+body.focus :is(#topbar, #sidebar, #statusbar) {
+  opacity: 0;
+  pointer-events: none;
+}
+body.focus #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"])),
+body.focus #topbar:has(.find-bar:not([hidden]):hover),
+body.focus :is(#sidebar, #statusbar):focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+body.focus #canvas {
+  padding: 0;
+}

@@ -1,0 +1,121 @@
+.note {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-pop);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.note-icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+}
+.note.warn {
+  color: var(--warn);
+  background: rgba(240, 138, 110, 0.1);
+}
+.note.ok {
+  color: var(--ok);
+  background: rgba(156, 199, 162, 0.1);
+}
+
+.backup-panel {
+  width: 360px;
+  padding: 16px;
+  white-space: normal;
+  font-size: var(--t-ui);
+}
+.backup-panel:focus {
+  outline: none;
+}
+.bp-h {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.bp-ic {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pop);
+  background: var(--hover);
+  color: var(--muted);
+}
+.bp-ic.ok {
+  color: var(--ok);
+  background: rgba(156, 199, 162, 0.12);
+}
+.bp-ic.warn {
+  color: var(--warn);
+  background: rgba(240, 138, 110, 0.12);
+}
+.bp-h b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--t-lead);
+  font-weight: 600;
+}
+.bp-text {
+  color: var(--muted);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.bp-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 14px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--pop-border);
+  font-size: var(--t-ui);
+}
+.bp-dl dt {
+  color: var(--faint);
+}
+.bp-dl dd {
+  margin: 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.bp-dl small {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--r);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--t-meta);
+}
+.backup-panel .note {
+  margin-top: 12px;
+}
+.backup-panel code,
+.connect-dialog code {
+  padding: 1px 5px;
+  border-radius: var(--r);
+  background: var(--field);
+  font:
+    var(--t-meta) ui-monospace,
+    monospace;
+}
+.bp-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.connect-dialog .help {
+  color: var(--faint);
+  font-size: var(--t-meta);
+}
+.connect-result {
+  margin-top: 12px;
+}
+.connect-result:empty {
+  display: none;
+}

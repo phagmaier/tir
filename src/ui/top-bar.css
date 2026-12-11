@@ -1,0 +1,284 @@
+.bar-left,
+.tools,
+.bar-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.bar-left {
+  gap: 2px;
+}
+.bar-right {
+  margin-left: auto;
+  gap: 2px;
+}
+.side-toggle,
+.bar-icon {
+  flex: none;
+  width: var(--h);
+  height: var(--h);
+  display: grid;
+  place-items: center;
+  border-radius: var(--r);
+  color: var(--muted);
+}
+.side-toggle:hover,
+.bar-icon:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.side-toggle[aria-pressed="true"] {
+  color: var(--fg);
+}
+.bar-icon[aria-pressed="true"] {
+  color: var(--accent);
+}
+.scene-focus[aria-pressed="true"] {
+  box-shadow: inset 0 -2px currentColor;
+}
+.scene-focus:disabled {
+  background: none;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: default;
+}
+.title {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 8px;
+  border-radius: var(--r);
+  font:
+    500 var(--t-title) / 1.3 "Newsreader",
+    Georgia,
+    serif;
+  letter-spacing: 0.003em;
+  white-space: nowrap;
+}
+.title:hover {
+  background: var(--hover);
+}
+.draft-slash {
+  flex: none;
+  margin: 0 2px;
+  color: var(--faint);
+  font-size: var(--t-lead);
+}
+.draft-slash:has(+ #draft[hidden]),
+#draft[hidden] {
+  display: none;
+}
+#draft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--h);
+  padding: 0 8px;
+  border-radius: var(--r);
+  color: var(--muted);
+  white-space: nowrap;
+}
+#draft:hover,
+#draft[aria-expanded="true"] {
+  background: var(--hover);
+  color: var(--fg);
+}
+.draft-icon {
+  flex: none;
+}
+.draft-label {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history,
+.elements,
+.formats,
+.tool-buttons {
+  display: flex;
+  align-items: center;
+}
+.history .tool-buttons,
+.formats .tool-buttons {
+  gap: 2px;
+}
+.elements .tool-buttons {
+  gap: 1px;
+  padding: 2px;
+  border-radius: calc(var(--r) + 2px);
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.tools-rule,
+.tool-rule {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--rule);
+}
+.tool-buttons button,
+.fold {
+  height: var(--h);
+  border-radius: var(--r);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.history-step,
+.format {
+  width: var(--h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.elements .tool-buttons button {
+  height: calc(var(--h) - 4px);
+  padding: 0 8px;
+  font-weight: 500;
+}
+.fold {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.history-step:hover,
+.formats .tool-buttons button:hover,
+.fold:hover,
+.fold[aria-expanded="true"] {
+  color: var(--fg);
+  background: var(--hover);
+}
+.elements .tool-buttons button:hover {
+  color: var(--fg);
+}
+.elements .tool-buttons button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.formats .tool-buttons button[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--press);
+}
+.fold-name {
+  color: var(--fg);
+  font-weight: 500;
+}
+.format-letter {
+  font-size: var(--t-lead);
+  line-height: 1;
+}
+.history-step[aria-disabled="true"],
+.format[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+.history-step[aria-disabled="true"]:hover,
+.formats .tool-buttons .format[aria-disabled="true"]:hover {
+  color: var(--muted);
+  background: none;
+}
+.elements .short {
+  display: none;
+}
+.fold-names .elements .full {
+  display: none;
+}
+.fold-names .elements .short {
+  display: inline;
+}
+.fold-draft .draft-label {
+  display: none;
+}
+.fold-draft .title {
+  max-width: 160px;
+}
+.fold-tight .elements .tool-buttons button {
+  padding: 0 5px;
+}
+.fold-formats .formats .tool-buttons,
+.fold-elements .elements .tool-buttons {
+  display: none;
+}
+.fold-formats .formats .fold,
+.fold-elements .elements .fold {
+  display: inline-flex;
+}
+#topbar.fold-title {
+  padding-inline: 4px;
+}
+.fold-title .tools-rule {
+  margin-inline: 2px;
+}
+#topbar.fold-title .draft-slash {
+  display: none;
+}
+.fold-title #draft {
+  padding-inline: 4px;
+}
+.fold-title .bar-left {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.fold-title .title {
+  min-width: 0;
+  max-width: 90px;
+  padding-inline: 4px;
+}
+.fold-menu {
+  width: 300px;
+  padding: 6px;
+}
+.fold-item {
+  display: grid;
+  grid-template-columns: 16px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  text-align: left;
+}
+.fold-item:hover {
+  background: var(--hover);
+}
+.fold-item[aria-checked="true"] {
+  color: var(--accent);
+}
+.fold-item[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+.fold-item[aria-disabled="true"]:hover {
+  background: none;
+}
+.fold-check,
+.fold-face {
+  display: flex;
+  justify-content: center;
+}
+.fold-face {
+  color: var(--muted);
+}
+.fold-note {
+  display: block;
+  color: var(--faint);
+  font-size: var(--t-meta);
+}
+.fold-menu hr {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--pop-border);
+}
+.fold-item kbd,
+.shortcuts kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--pop-border);
+  border-radius: var(--r);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--t-meta);
+  line-height: 1.5;
+  white-space: nowrap;
+}

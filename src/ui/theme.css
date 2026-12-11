@@ -1,12 +1,7 @@
-/* The look from docs/prototype/10-look.html, look A ("Refined": Ink & Brass
-   with Night or white paper, docs/brief.md "Look"). Both themes share the
-   dark frame; the theme changes only the paper. */
 :root {
   --status: #0c0f14;
 }
 body {
-  /* One system for every screen: four text sizes and a display size, two
-     corner radii, one height for a bar's controls, and the bars' sizes. */
   --t-meta: 12px;
   --t-ui: 13px;
   --t-lead: 15px;
@@ -64,7 +59,6 @@ body[data-theme="light"] {
   --paper: #fdfcf8;
   --ink: #141414;
   --sheet-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 24px 56px rgba(0, 0, 0, 0.55);
-  /* White paper's ghost text and find highlights, as on a printed page. */
   --ghost: #a8a8a8;
   --hit: #ffe58a;
   --hit-cur: #ffbf3c;

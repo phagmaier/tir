@@ -4,7 +4,7 @@ import { type Page, sleep, until } from "../../inspector.ts";
 import type { Run } from "../capture.ts";
 import { DISPLAY, fromFlakeNixpkgs } from "../display.ts";
 import { SALT_LINE } from "../library.ts";
-import { EXPORTS, TRIAL } from "../trial.ts";
+import { EXPORTS, glanceUntil, TRIAL } from "../trial.ts";
 
 const OPEN_PROJECT = SALT_LINE.info.name;
 const OPEN_PROJECT_SHOWN_MS = 30_000;
@@ -21,6 +21,8 @@ const NATIVE_DIALOG_SETTLE_MS = 700;
 const ACTIVE_WINDOW_POLL_MS = 100;
 const FOCUS_TEXT_SHOWN = 40;
 const CLICK_INSET_PX = 12;
+const RESIZED_MS = 5_000;
+const RESIZE_SETTLE_MS = 500;
 
 const WINDOW_BUSY = [
   "#topbar[inert]",
@@ -65,22 +67,26 @@ function clickPointIn(selector: string, text: string | null): string {
   })()`;
 }
 
+export type Pictures = "chosen steps" | "every step";
+
 export class Driver {
   private readonly page: Page;
   private readonly run: Run;
+  private readonly pictures: Pictures;
   private readonly xdotool: string;
   private readonly window: string;
 
-  private constructor(page: Page, run: Run, xdotool: string) {
+  private constructor(page: Page, run: Run, pictures: Pictures, xdotool: string) {
     this.page = page;
     this.run = run;
+    this.pictures = pictures;
     this.xdotool = xdotool;
     this.window = this.xdo("search", "--name", "^Tir$").split("\n").at(-1) ?? "";
   }
 
-  static async start(page: Page, run: Run): Promise<Driver> {
+  static async start(page: Page, run: Run, pictures: Pictures): Promise<Driver> {
     const { xdotool } = fromFlakeNixpkgs(["xdotool"]);
-    const driver = new Driver(page, run, join(xdotool, "bin", "xdotool"));
+    const driver = new Driver(page, run, pictures, join(xdotool, "bin", "xdotool"));
     await driver.until(
       `${OPEN_PROJECT} to open`,
       `document.getElementById("title").textContent === ${JSON.stringify(OPEN_PROJECT)}`,
@@ -99,6 +105,20 @@ export class Driver {
 
   until(description: string, condition: string, ms?: number): Promise<void> {
     return until(this.page, description, condition, ms);
+  }
+
+  glanceUntil(description: string, condition: string): Promise<void> {
+    return glanceUntil(this.page, description, condition);
+  }
+
+  async resize(width: number, height: number): Promise<void> {
+    this.xdo("windowsize", this.window, String(width), String(height));
+    await this.until(
+      `a ${width} by ${height} window`,
+      `innerWidth === ${width} && innerHeight === ${height}`,
+      RESIZED_MS,
+    );
+    await sleep(RESIZE_SETTLE_MS);
   }
 
   evaluate<T>(expression: string): Promise<T> {
@@ -153,7 +173,9 @@ export class Driver {
   async step(name: string, { picture = false }: { picture?: boolean } = {}): Promise<void> {
     await sleep(STEP_SETTLE_MS);
     this.run.note(`${name}: ${await this.page.evaluate<string>(FOCUSED)}`);
-    await this.run.capture(this.page, name, { picture });
+    await this.run.capture(this.page, name, {
+      picture: picture || this.pictures === "every step",
+    });
   }
 
   private activeWindowIfAny(): string | undefined {

@@ -1,0 +1,179 @@
+#title-page-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 8px 8px 0;
+  padding: 0 10px;
+  border-radius: var(--r);
+  color: var(--muted);
+  text-align: left;
+}
+#title-page-row:hover,
+#title-page-row[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--hover);
+}
+#title-page-row[aria-pressed="true"] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+#title-page-row[aria-pressed="true"] .title-page-icon {
+  color: var(--accent);
+}
+#title-page-status {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 16px;
+  color: var(--muted);
+  font-size: var(--t-ui);
+  white-space: nowrap;
+}
+#title-page-status strong {
+  color: var(--fg);
+  font-weight: 550;
+}
+.title-status-draft {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#title-page-status kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  font: inherit;
+  font-size: var(--t-meta);
+}
+@media (max-width: 680px) {
+  .title-status-return {
+    display: none;
+  }
+}
+html.title-page-shown #title-page-status {
+  display: flex;
+}
+html.title-page-shown #tools {
+  display: none;
+}
+html.title-page-shown #pages {
+  visibility: hidden;
+}
+#title-page {
+  position: fixed;
+  inset: var(--bar-h) 0 var(--status-h) var(--side-w);
+  overflow: auto;
+}
+body.sidebar-collapsed #title-page {
+  left: 0;
+}
+body.focus #title-page {
+  inset: 0;
+}
+.title-layout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 32px;
+  width: max-content;
+  min-width: 100%;
+  padding: 40px 16px 72px;
+  zoom: var(--desk-zoom, 1);
+}
+.title-form {
+  --field-gap: 0px;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 15px;
+  width: 330px;
+  padding: 20px 20px 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-pop);
+  background: var(--chrome);
+}
+.title-form h2 {
+  margin: 0;
+  font:
+    500 var(--t-title) / 1.2 "Newsreader",
+    Georgia,
+    serif;
+}
+.title-note {
+  margin: -8px 0 2px;
+  color: var(--muted);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.title-form [hidden] {
+  display: none;
+}
+.title-form .help,
+.title-optional {
+  color: var(--muted);
+  font-size: var(--t-meta);
+  font-weight: 400;
+}
+.title-form textarea {
+  resize: vertical;
+}
+.title-toggle,
+.draft-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+.title-toggle input,
+.draft-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.title-preview {
+  position: relative;
+  flex: none;
+  width: var(--paper-width);
+  height: var(--paper-height);
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: var(--sheet-shadow);
+  color: var(--ink);
+  font:
+    var(--font-size) / var(--row-height) "Courier Prime",
+    "Courier Prime Cyrillic",
+    monospace;
+}
+.title-preview [data-print] {
+  white-space: pre;
+}
+.title-preview-centre {
+  position: absolute;
+  top: var(--title-top);
+  left: var(--margin-left);
+  right: var(--margin-right);
+  text-align: center;
+}
+.title-preview-centre > :not([hidden]) ~ :not([hidden]) {
+  margin-top: var(--row-height);
+}
+.title-preview .title-placeholder {
+  color: var(--faint);
+}
+.title-preview [data-print="contact"],
+.title-preview [data-print="draftDate"] {
+  position: absolute;
+  bottom: var(--margin-bottom);
+}
+.title-preview [data-print="contact"] {
+  left: var(--margin-left);
+}
+.title-preview [data-print="draftDate"] {
+  right: var(--margin-right);
+  text-align: right;
+}

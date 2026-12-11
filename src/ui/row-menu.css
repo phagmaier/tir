@@ -1,0 +1,17 @@
+.row-menu {
+  width: 180px;
+  padding: 5px;
+}
+.row-menu .item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r);
+  text-align: left;
+}
+.row-menu .item:hover {
+  background: var(--hover);
+}
+.row-menu .danger {
+  color: var(--danger);
+}

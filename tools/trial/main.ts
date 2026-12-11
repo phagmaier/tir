@@ -8,6 +8,7 @@ import { drafts } from "./flows/drafts.ts";
 import { type Flow, runFlow } from "./flows/flow.ts";
 import { projects } from "./flows/projects.ts";
 import { sidebar } from "./flows/sidebar.ts";
+import { surfaces } from "./flows/surfaces.ts";
 import { close, launch } from "./launch.ts";
 import { prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
 
@@ -15,6 +16,7 @@ const FLOWS: ReadonlyMap<string, Flow> = new Map([
   ["drafts", drafts],
   ["projects", projects],
   ["sidebar", sidebar],
+  ["surfaces", surfaces],
 ]);
 
 const USAGE = `Usage: mise run trial <command>
@@ -25,7 +27,7 @@ const USAGE = `Usage: mise run trial <command>
   close                                       close Tir's window and wait until it exits
   capture <run> <step> [--picture] [<css>…]   record the page (default body) and files
   commands <run>                              run and record the scripted library commands
-  flow <flow> <run>                           reset, launch, drive and record a kept flow, close
+  flow <flow> <run> [--pictures]              reset, launch, drive and record a kept flow, close
   other <path> [<file>]                       push a file from the stand-in other machine
   diff <run> <run>                            compare two runs
 Flows: ${[...FLOWS.keys()].join(", ")}`;
@@ -55,8 +57,16 @@ else if (command === "capture" && first && second) {
   await onPage((page) => Run.open(first).capture(page, second, { panels, picture }));
 } else if (command === "commands" && first && !second) {
   await onPage((page) => Run.open(first).commands(page));
-} else if (command === "flow" && flow && second && others.length === 0) {
-  console.log(await runFlow(flow, second));
+} else if (
+  command === "flow" &&
+  flow &&
+  second &&
+  !second.startsWith("--") &&
+  others.every((other) => other === "--pictures") &&
+  others.length <= 1
+) {
+  const pictures = others.length === 1 ? "every step" : "chosen steps";
+  console.log(await runFlow(flow, second, pictures));
 } else if (command === "other" && first && others.length === 0) {
   pushFromOtherMachine(first, second ? readFileSync(second, "utf8") : "Not a Tir file.\n");
 } else if (command === "diff" && first && second && others.length === 0) {

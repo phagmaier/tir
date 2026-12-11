@@ -1,0 +1,130 @@
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.paper,
+.zoom-step,
+.status-right .pg,
+.formatting-count,
+.status {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.status-right [hidden] {
+  display: none;
+}
+.zoom {
+  display: flex;
+  align-items: center;
+}
+.zoom-step {
+  width: 22px;
+  padding: 0;
+  justify-content: center;
+}
+.zoom-shown {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.formatting-count.has-findings {
+  color: var(--warn);
+}
+.paper:hover,
+.zoom-step:hover,
+.status-right .pg:hover,
+.formatting-count:hover,
+.status[aria-haspopup]:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.formatting-count.has-findings:hover {
+  color: var(--warn);
+}
+.pg-compact {
+  display: none;
+}
+@media (max-width: 720px) {
+  .pg-long,
+  .backup-label,
+  .status .dot {
+    display: none;
+  }
+  .pg-compact {
+    display: inline;
+  }
+}
+.status-right .pg.editing {
+  color: var(--fg);
+}
+.pg-field {
+  width: 5ch;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r);
+  background: var(--field);
+  color: var(--fg);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.pg-field:focus-visible {
+  outline: none;
+}
+
+.sep {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--rule);
+}
+.status .saved {
+  display: grid;
+  justify-items: end;
+}
+.saved > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.saved[data-state="saved"] > [data-state="saved"],
+.saved[data-state="saving"] > [data-state="saving"],
+.saved[data-state="failed"] > [data-state="failed"] {
+  visibility: visible;
+}
+.status.warn,
+.status.warn[aria-haspopup]:hover {
+  color: var(--warn);
+}
+.status .dot {
+  opacity: 0.5;
+}
+.status .backup-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

@@ -1,0 +1,66 @@
+.scenes-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 16px 18px 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.scenes-head span + span {
+  color: var(--faint);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.scenes {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 0 8px 8px;
+  list-style: none;
+}
+.scene {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r);
+  color: var(--muted);
+  font-size: var(--t-meta);
+  text-align: left;
+}
+.scene:disabled {
+  cursor: default;
+}
+.scene:not(:disabled):hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+html:not(.title-page-shown) .scene[aria-current] {
+  color: var(--fg);
+  background: var(--hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.scene .no,
+.scenes .scene .pg {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.scene .no {
+  width: 16px;
+  text-align: right;
+}
+html:not(.title-page-shown) .scenes [aria-current] .no {
+  color: var(--accent);
+}
+.scenes .hd {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}

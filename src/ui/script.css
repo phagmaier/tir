@@ -1,0 +1,154 @@
+.script-frame {
+  position: relative;
+  margin: 0 auto;
+}
+.script {
+  position: relative;
+  width: var(--paper-width);
+  transform-origin: 0 0;
+  color: var(--ink);
+  font:
+    var(--font-size) / var(--row-height) "Courier Prime",
+    "Courier Prime Cyrillic",
+    monospace;
+}
+.sheets {
+  position: absolute;
+  inset: 0;
+}
+.sheet {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--paper-height);
+  background: var(--paper);
+  box-shadow: var(--sheet-shadow);
+}
+.sheet .page-number {
+  position: absolute;
+  top: 0.5in;
+  right: 1in;
+}
+.sheet .printed {
+  position: absolute;
+  white-space: pre;
+}
+.script-editor {
+  display: flex;
+  flex-direction: column;
+  white-space: pre;
+  caret-color: var(--caret, var(--ink));
+}
+.script-editor,
+.script-editor:focus-visible {
+  outline: none;
+}
+.script-editor p {
+  flex: none;
+  margin: 0;
+}
+.script-editor p.caps {
+  text-transform: uppercase;
+}
+.script-editor .keep-case {
+  text-transform: none;
+}
+.script-editor .tab {
+  tab-size: 0;
+}
+.script-editor .line-end::after {
+  content: "\a";
+}
+.script-editor .page-gap::after {
+  content: "";
+  display: block;
+  height: var(--gap);
+}
+.script-editor .skipped {
+  display: none;
+}
+.script-editor .find-hit {
+  border-radius: 1px;
+  background: var(--hit);
+}
+.script-editor *::highlight(tir-find-hit) {
+  background-color: var(--hit);
+}
+.script-editor .find-current {
+  border-radius: 1px;
+  background: var(--hit-cur);
+  color: var(--hit-cur-fg);
+  box-shadow: 0 0 0 1px var(--hit-ring);
+}
+.script-editor .misspelled {
+  text-decoration: underline wavy var(--spell, #d0342c);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+.spelling-status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.formatting-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.finding-mark {
+  position: absolute;
+  left: 1.08in;
+  margin-top: calc(var(--row-height) / 2 - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mark);
+  box-shadow: 0 0 0 3px var(--mark-halo);
+  cursor: help;
+  pointer-events: auto;
+}
+.finding-mark.right {
+  left: calc(var(--dual-divider) - 5px);
+}
+.finding-tip {
+  display: none;
+  position: absolute;
+  left: 20px;
+  top: calc(var(--row-height) - 3px);
+  width: 270px;
+  padding: 8px 10px;
+  border: 1px solid var(--tip-border, transparent);
+  border-radius: var(--r);
+  background: var(--tip-bg, #1e1e1e);
+  color: var(--tip-fg, #eee);
+  font:
+    var(--t-ui) / 1.45 "IBM Plex Sans",
+    system-ui,
+    sans-serif;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  scale: calc(1 / var(--desk-zoom, 1));
+  transform-origin: top left;
+}
+.finding-mark.right .finding-tip {
+  left: auto;
+  right: 20px;
+  transform-origin: top right;
+}
+.finding-mark:is(:hover, :focus) .finding-tip,
+.formatting-marks:not(:hover, :focus-within) .at-caret .finding-tip {
+  display: block;
+}
+@media print {
+  .formatting-marks {
+    display: none;
+  }
+}
