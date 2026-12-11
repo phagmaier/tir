@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T109
-- Last done: T057 (`8a3b3d5`)
+- Next: T110
+- Last done: T109 (`2c4e649`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
 
@@ -42,20 +42,13 @@ Each entry is intended behaviour or a verified non-bug.
 - `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
 - `project-file.ts` `writeProject` writes a project without an identity as version 1, which drops any draft identities: nothing makes a project whose drafts have identities while it has none (T071).
 - `spelling.ts` `Dictionary.suggest`'s `names` and `words` default to empty only for tests, which call it 31 times with a word alone (M8 review).
+- `writing-window.ts` `runDraftAction` keeps its own `draftAction` promise rather than running in `projects.ts` `exclusive`: a draft action refuses while sync runs (`syncing`) and sync refuses while one runs (`busy`), so a queue would only add waiting, and close waits for a draft action alone before the window goes inert (`closeAfterDraftAction`), not for sync (T109).
 
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
 ## M9 — UI shell and persistence
-
-- [ ] T109 — Draft actions
-  - Files: `src/ui/drafts.ts`, `writing-window.ts`
-  - Seeded:
-    - `changeDraft` mixes state changes with exports, and `writing-window.ts` `runDraftAction` discriminates its result on `"opening" in result`;
-    - (T057) `runDraftAction`'s `draftAction` is a sequencing of its own beside `projects.ts` `exclusive`, which is now the one queue for Projects and sync;
-    - (T057) a draft's name is looked up from its file by hand in `drafts.ts` (twice), `writing-window.ts`, `sync-wiring.ts`, `draft-menu.ts`, `projects-list.ts` `activeDraftName` and `import-dialogs.ts` `reportImport`: one helper beside `project-file.ts`'s, if the fallbacks (`?? file`, `?? ""`, `FIRST_DRAFT`) can be kept.
-  - Done when: exports are apart from the actions that change the draft on screen, and the result is one tagged value. `vitest src/ui/drafts.test.ts src/ui/writing-window.test.ts`, `tsc`, `biome src/ui`. A WebKitGTK trial covers switch, fork, rename and delete, and Fountain, Final Draft and PDF export.
 
 - [ ] T110 — Library calls
   - Files: `src/ui/library.ts`, `src/core/file-names.ts`, `tools/trial/commands.ts`
