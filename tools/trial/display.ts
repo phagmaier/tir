@@ -171,14 +171,18 @@ export async function stopDisplay(): Promise<string> {
 
 export function closeTirWindowOf(pids: readonly number[]): boolean {
   const { wmctrl: wmctrlPackage } = fromFlakeNixpkgs(["wmctrl"]);
-  const windows = wmctrl(wmctrlPackage, ["-l", "-p"])
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const [id = "", , pid = "", , ...title] = line.split(/\s+/);
-      return { id, pid: Number(pid), title: title.join(" ") };
-    })
-    .filter(({ pid, title }) => pids.includes(pid) && title === TIR_WINDOW_TITLE);
-  for (const { id } of windows) wmctrl(wmctrlPackage, ["-i", "-c", id]);
-  return windows.length > 0;
+  try {
+    const windows = wmctrl(wmctrlPackage, ["-l", "-p"])
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const [id = "", , pid = "", , ...title] = line.split(/\s+/);
+        return { id, pid: Number(pid), title: title.join(" ") };
+      })
+      .filter(({ pid, title }) => pids.includes(pid) && title === TIR_WINDOW_TITLE);
+    for (const { id } of windows) wmctrl(wmctrlPackage, ["-i", "-c", id]);
+    return windows.length > 0;
+  } catch {
+    return false;
+  }
 }

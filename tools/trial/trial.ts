@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { type Page, trialProcesses, waitFor } from "../inspector.ts";
 import {
   LIBRARY,
@@ -36,10 +36,14 @@ const OTHER_MACHINE_TIME = "2025-03-02T12:00:00Z";
 const GLANCE_EVERY_MS = 3_000;
 const GLANCE_AT_GITHUB = `import("/src/ui/ipc.ts").then(({ call }) => call("glance_at_github"))`;
 
-const GIT_ENV = {
+export const GIT_WITHOUT_CONFIG = {
   ...process.env,
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
+};
+
+const GIT_ENV = {
+  ...GIT_WITHOUT_CONFIG,
   GIT_AUTHOR_NAME: "Other machine",
   GIT_AUTHOR_EMAIL: "other@localhost",
   GIT_AUTHOR_DATE: OTHER_MACHINE_TIME,
@@ -104,9 +108,17 @@ function pushOtherMachine(message: string): void {
   git(["-C", OTHER_MACHINE, "push", "--quiet", "origin", "HEAD"]);
 }
 
+function otherMachineFile(path: string): string {
+  const parts = normalize(path).split(sep);
+  if (isAbsolute(path) || parts[0] === ".." || parts.includes(".git")) {
+    throw new Error(`${JSON.stringify(path)} is not a path inside the other machine's clone.`);
+  }
+  return join(OTHER_MACHINE, path);
+}
+
 export function pushFromOtherMachine(path: string, text: string): void {
+  const file = otherMachineFile(path);
   catchUpOtherMachine();
-  const file = join(OTHER_MACHINE, path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   git(["-C", OTHER_MACHINE, "add", "--force", "--", path]);

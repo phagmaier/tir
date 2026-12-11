@@ -43,19 +43,22 @@ function pageState(panels: readonly string[]): Promise<string> {
     }
     return [];
   };
+  const openingTag = (element: Element): string => {
+    const attributes = [
+      ...[...element.attributes].map(({ name, value }) => [name, value]),
+      ...fields(element),
+    ]
+      .sort(([a = ""], [b = ""]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([name, value]) => ` ${name}=${JSON.stringify(value)}`)
+      .join("");
+    return `<${element.localName}${attributes}>`;
+  };
   const lines: string[] = [];
   const markup = (node: Node, depth: number): void => {
     const indent = "  ".repeat(depth);
     if (node instanceof Text) lines.push(indent + JSON.stringify(node.data));
     if (!(node instanceof Element)) return;
-    const attributes = [
-      ...[...node.attributes].map(({ name, value }) => [name, value]),
-      ...fields(node),
-    ]
-      .sort(([a = ""], [b = ""]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([name, value]) => ` ${name}=${JSON.stringify(value)}`)
-      .join("");
-    lines.push(`${indent}<${node.localName}${attributes}>`);
+    lines.push(`${indent}${openingTag(node)}`);
     for (const child of node.childNodes) markup(child, depth + 1);
   };
   const settled = Promise.withResolvers<string>();
@@ -64,6 +67,7 @@ function pageState(panels: readonly string[]): Promise<string> {
     const selection = getSelection();
     lines.push(
       `viewport: ${innerWidth}x${innerHeight}`,
+      `root: ${openingTag(document.documentElement)}`,
       `focus: ${pathOf(document.activeElement)}`,
       selection && selection.rangeCount > 0
         ? `selection: ${pathOf(selection.anchorNode)} @${selection.anchorOffset} to ${pathOf(selection.focusNode)} @${selection.focusOffset}`
@@ -212,6 +216,19 @@ async function caretlessPicture(page: Page): Promise<Buffer> {
 
 const NOTES = "notes.txt";
 
+function folderName(kind: "run" | "step", name: string): string {
+  if (name === "" || name === "." || name.includes("..") || name.includes("/")) {
+    throw new Error(
+      `A ${kind} name must name one folder, without "/" or "..": ${JSON.stringify(name)}.`,
+    );
+  }
+  return name;
+}
+
+export function runFolder(name: string): string {
+  return join(RUNS, folderName("run", name));
+}
+
 export class Run {
   private readonly folder: string;
 
@@ -220,7 +237,7 @@ export class Run {
   }
 
   static open(name: string): Run {
-    const folder = join(RUNS, name);
+    const folder = runFolder(name);
     mkdirSync(folder, { recursive: true });
     return new Run(folder);
   }
@@ -230,7 +247,8 @@ export class Run {
       entry.isDirectory(),
     );
     const number = steps.length + 1;
-    const step = join(this.folder, `${String(number).padStart(2, "0")}-${name}`);
+    const folder = `${String(number).padStart(2, "0")}-${folderName("step", name)}`;
+    const step = join(this.folder, folder);
     mkdirSync(join(step, "files"), { recursive: true });
     return step;
   }

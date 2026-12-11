@@ -1,6 +1,8 @@
 import { sleep } from "../../inspector.ts";
+import { opened } from "./conditions.ts";
 import type { Driver } from "./driver.ts";
 import type { Flow } from "./flow.ts";
+import { save } from "./steps.ts";
 
 const DRAFT_MENU_SHOWN_MS = 5_000;
 const DRAFT_DIALOG_SHOWN_MS = 10_000;
@@ -18,11 +20,7 @@ async function draftMenu(driver: Driver, action: string): Promise<void> {
 }
 
 async function draftDialog(driver: Driver): Promise<void> {
-  await driver.until(
-    "the draft dialog",
-    `document.querySelector(".draft-dialog")?.open === true`,
-    DRAFT_DIALOG_SHOWN_MS,
-  );
+  await driver.until("the draft dialog", opened(".draft-dialog"), DRAFT_DIALOG_SHOWN_MS);
   await sleep(DRAFT_DIALOG_SETTLE_MS);
 }
 
@@ -118,13 +116,6 @@ async function exportFountainWithLosses(driver: Driver): Promise<void> {
   await driver.step("fountain losses accepted");
 }
 
-async function save(driver: Driver): Promise<void> {
-  await driver.focusScript();
-  await driver.key("ctrl+s");
-  await driver.idle();
-  await driver.step("saved", { picture: true });
-}
-
 export const drafts: Flow = {
   async drive(driver) {
     await driver.step("start");
@@ -133,6 +124,6 @@ export const drafts: Flow = {
     await switchToTheOpenDraft(driver);
     await exportEveryFormat(driver);
     await exportFountainWithLosses(driver);
-    await save(driver);
+    await save(driver, { picture: true });
   },
 };

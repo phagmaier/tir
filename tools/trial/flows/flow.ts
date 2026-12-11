@@ -2,10 +2,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Script } from "../../../src/core/model.ts";
 import { Page } from "../../inspector.ts";
-import { Run } from "../capture.ts";
+import { Run, runFolder } from "../capture.ts";
 import { close, launch } from "../launch.ts";
 import { LIBRARY, SALT_LINE, writeProjectFolder } from "../library.ts";
-import { RUNS, reset, setFileTimes, TRIAL } from "../trial.ts";
+import { reset, setFileTimes, TRIAL } from "../trial.ts";
 import { Driver, type Pictures } from "./driver.ts";
 
 export interface Flow {
@@ -30,8 +30,16 @@ async function drive(flow: Flow, run: Run, pictures: Pictures): Promise<void> {
   }
 }
 
+async function closeAfterFailing(): Promise<void> {
+  try {
+    console.log(await close());
+  } catch (closing) {
+    console.error(closing);
+  }
+}
+
 export async function runFlow(flow: Flow, name: string, pictures: Pictures): Promise<string> {
-  const folder = join(RUNS, name);
+  const folder = runFolder(name);
   if (existsSync(folder)) throw new Error(`Run ${name} already exists: name a new run.`);
   reset();
   flow.prepare?.();
@@ -39,9 +47,11 @@ export async function runFlow(flow: Flow, name: string, pictures: Pictures): Pro
   const run = Run.open(name);
   try {
     await drive(flow, run, pictures);
-  } finally {
-    console.log(await close());
+  } catch (failure) {
+    await closeAfterFailing();
+    throw failure;
   }
+  console.log(await close());
   await run.filesOnly("closed");
   return `Run ${name} is in ${folder}.`;
 }

@@ -79,18 +79,31 @@ export async function launch(): Promise<string> {
   return `Tir runs in ${TRIAL} on ${DISPLAY}; its output is in ${LOG}.`;
 }
 
+function exitedWithin(ms: number): Promise<boolean> {
+  return waitFor(
+    `Tir in ${TRIAL} and its dev server to exit`,
+    () => trialProcesses(TRIAL).length === 0,
+    ms,
+    100,
+  ).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function stopUnclosed(why: string): Promise<never> {
+  await stopTrialProcesses();
+  throw new Error(
+    `Tir in ${TRIAL} ${why}, so its processes were stopped without closing; its output is in ${LOG}.`,
+  );
+}
+
 export async function close(): Promise<string> {
   const running = trialProcesses(TRIAL);
   if (running.length === 0) return `Nothing runs in ${TRIAL}.`;
-  if (!closeTirWindowOf(running)) {
-    await stopTrialProcesses();
-    return `Tir in ${TRIAL} showed no window, so its processes were stopped; its output is in ${LOG}.`;
+  if (!closeTirWindowOf(running)) return stopUnclosed(`had no window to close on ${DISPLAY}`);
+  if (!(await exitedWithin(SAVE_AND_EXIT_MS))) {
+    return stopUnclosed(`did not exit within ${SAVE_AND_EXIT_MS / 1000} s of closing its window`);
   }
-  await waitFor(
-    `Tir in ${TRIAL} and its dev server to exit`,
-    () => trialProcesses(TRIAL).length === 0,
-    SAVE_AND_EXIT_MS,
-    100,
-  );
   return `Tir in ${TRIAL} closed.`;
 }

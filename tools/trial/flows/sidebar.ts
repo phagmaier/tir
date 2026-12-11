@@ -2,6 +2,7 @@ import { featureScript } from "../../../src/core/fixtures/scripts.ts";
 import { newTitlePage } from "../../../src/core/model.ts";
 import type { Driver } from "./driver.ts";
 import { type Flow, withSaltLineFirstDraft } from "./flow.ts";
+import { save } from "./steps.ts";
 
 const SCENES = 30;
 const CLICKED = 12;
@@ -71,13 +72,6 @@ async function reachAScene(driver: Driver): Promise<void> {
   await driver.key("Return");
   await driver.idle();
   await driver.step("Enter on scene 4", { picture: true });
-}
-
-async function save(driver: Driver): Promise<void> {
-  await driver.focusScript();
-  await driver.key("ctrl+s");
-  await driver.idle();
-  await driver.step("saved");
 }
 
 export const sidebar: Flow = {

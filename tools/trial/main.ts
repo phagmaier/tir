@@ -1,8 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { Page } from "../inspector.ts";
-import { Run } from "./capture.ts";
+import { Run, runFolder } from "./capture.ts";
 import { startDisplay, stopDisplay } from "./display.ts";
 import { drafts } from "./flows/drafts.ts";
 import { type Flow, runFlow } from "./flows/flow.ts";
@@ -11,7 +10,7 @@ import { sidebar } from "./flows/sidebar.ts";
 import { surfaces } from "./flows/surfaces.ts";
 import { sync } from "./flows/sync.ts";
 import { close, launch } from "./launch.ts";
-import { prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
+import { GIT_WITHOUT_CONFIG, prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
 
 const FLOWS: ReadonlyMap<string, Flow> = new Map([
   ["drafts", drafts],
@@ -33,6 +32,24 @@ const USAGE = `Usage: mise run trial <command>
   other <path> [<file>]                       push a file from the stand-in other machine
   diff <run> <run>                            compare two runs
 Flows: ${[...FLOWS.keys()].join(", ")}`;
+
+const NOT_RUN = 2;
+
+function diffRuns(names: readonly string[]): number {
+  const runs = names.map(runFolder);
+  const missing = runs.filter((run) => !existsSync(run));
+  if (missing.length > 0) {
+    console.error(`No run in ${missing.join(" or ")}.`);
+    return NOT_RUN;
+  }
+  const { status } = spawnSync(
+    "git",
+    ["--no-pager", "diff", "--no-index", "--no-ext-diff", "--", ...runs],
+    { stdio: "inherit", env: GIT_WITHOUT_CONFIG, cwd: RUNS },
+  );
+  if (status === 0) console.log("No differences.");
+  return status ?? NOT_RUN;
+}
 
 async function onPage(use: (page: Page) => Promise<string>): Promise<void> {
   const page = await Page.open(TRIAL);
@@ -72,14 +89,8 @@ else if (command === "capture" && first && second) {
 } else if (command === "other" && first && others.length === 0) {
   pushFromOtherMachine(first, second ? readFileSync(second, "utf8") : "Not a Tir file.\n");
 } else if (command === "diff" && first && second && others.length === 0) {
-  const { status } = spawnSync(
-    "git",
-    ["--no-pager", "diff", "--no-index", "--", join(RUNS, first), join(RUNS, second)],
-    { stdio: "inherit" },
-  );
-  if (status === 0) console.log("No differences.");
-  process.exitCode = status ?? 2;
+  process.exitCode = diffRuns([first, second]);
 } else {
   console.error(USAGE);
-  process.exitCode = 2;
+  process.exitCode = NOT_RUN;
 }

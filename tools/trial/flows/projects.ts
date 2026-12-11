@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { sleep } from "../../inspector.ts";
 import { LIBRARY } from "../library.ts";
 import { setFileTimes, TRIAL } from "../trial.ts";
+import { opened, shown } from "./conditions.ts";
 import type { Driver } from "./driver.ts";
 import type { Flow } from "./flow.ts";
 
@@ -74,21 +75,13 @@ async function showProjects(driver: Driver): Promise<void> {
 }
 
 async function dialogOpen(driver: Driver): Promise<void> {
-  await driver.until(
-    "the projects dialog",
-    `document.querySelector("#projects dialog")?.open === true`,
-    DIALOG_SHOWN_MS,
-  );
+  await driver.until("the projects dialog", opened("#projects dialog"), DIALOG_SHOWN_MS);
   await sleep(DIALOG_SETTLE_MS);
 }
 
 async function rowMenu(driver: Driver, folder: string): Promise<void> {
   await driver.clickOn(`${row(folder)} .more`);
-  await driver.until(
-    "the row menu",
-    `document.querySelector("#projects .row-menu")?.hidden === false`,
-    ROW_MENU_SHOWN_MS,
-  );
+  await driver.until("the row menu", shown("#projects .row-menu"), ROW_MENU_SHOWN_MS);
 }
 
 async function rename(driver: Driver, folder: string, name: string): Promise<void> {
@@ -139,7 +132,7 @@ async function importDialog(driver: Driver): Promise<void> {
 async function importReport(driver: Driver): Promise<void> {
   await driver.until(
     "the import report",
-    `document.querySelector("#projects dialog")?.open === true && !!document.querySelector("#projects .import-summary")`,
+    `${opened("#projects dialog")} && !!document.querySelector("#projects .import-summary")`,
     REPORT_SHOWN_MS,
   );
   await sleep(REPORT_SETTLE_MS);
