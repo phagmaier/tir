@@ -4,7 +4,7 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T056
+- Next: T108
 - Last done: T055 (`55e7f4e`)
 - Last review: `0c6d6205e0`
 - Notes for the next session: none beyond the task entries.
@@ -48,6 +48,12 @@ Each entry is intended behaviour or a verified non-bug.
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
 ## M9 — UI shell and persistence
+
+- [ ] T108 — The trial kit runs its own display and launch
+  - Files: `tools/trial/main.ts`, `trial.ts`, `capture.ts`; [Before and after a refactor](development.md#before-and-after-a-refactor), [Xvfb placement trial](development.md#xvfb-placement-trial)
+  - Seeded (T054, T055): each session hand-writes a script that starts Xvfb, xsettingsd and Openbox from `nix build` store paths, and another that launches `mise run dev` with the isolated-trial environment and the inspector, then closes the window with a `wmctrl` it also has to build. T055 also lost runs to three limits the kit leaves to each driver: `capture` does not wait for the settings file, Tir ignores `glance_at_github` within 30 s of its last ask, and `mise run dev` exits only once the window closes.
+  - Change: add `display start|stop` (pids under `tir-trial/`), `launch` (background, returns once the inspector answers and the page has loaded) and `close` (closes the window and waits until it and the dev server are gone) to `mise run trial`; make `capture` wait until the settings file stops changing; export a helper that glances at GitHub every few seconds until a page condition holds. Then replace the hand-written steps in development.md with the commands.
+  - Done when: a fresh session can run a before/after trial with `mise run trial` commands and a driver alone; a `diff` of two runs of one driver on unchanged code shows nothing but push timing. `tsc`, `biome tools`.
 
 - [ ] T056 — Popovers, dialogs and Escape
   - Files: new popover/dialog helper; `projects-screen.ts`, `draft-menu.ts`, `backup-panel.ts`, `title-page.ts`, `desk.ts`, `shortcuts.ts`, `toolbar.ts`, `find-bar.ts`
