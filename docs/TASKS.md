@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T117
+- Next: T118
 - Last done: T114 (`e1fb510`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T117–T120 come before T115; see [Release safety](#release-safety). The writer chose a `stable` install branch (T119).
+- Notes for the next session: T118–T120 come before T115; see [Release safety](#release-safety). The writer chose a `stable` install branch (T119). T117 fixed the release build; `stable` can start at T117's commit once T118's fast jobs pass on it.
 
 ## Checked, don't redo
 
@@ -55,15 +55,6 @@ Each entry is intended behaviour or a verified non-bug.
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-- [ ] T117 — The release build's pnpm dependency hash
-  - Files: `flake.nix` (`pnpmDeps` `hash`), `AGENTS.md` (the lockfile invariant)
-  - Seeded (verification session, 2026-12-11):
-    - `878053d` (T020, 2026-12-08) added `happy-dom` to `package.json` and `pnpm-lock.yaml`, but `fetchPnpmDeps`'s `hash` last changed in `4fb8191` (2026-11-28) (`git log -G'hash = "sha256-' -- flake.nix`). `nix build --no-link .#tir` at `3bc5b85` fails: hash mismatch in `tir-pnpm-deps`, specified `sha256-UBLxjLm9EClT/HogApRd5edUuDFKOIBGkRAo9Uycw5U=`, got `sha256-+V8RnYxpJHiJCLgjubPkWnY+zyqOt35bo8pCyIra8T0=`. A store that still holds the old output for the specified hash reuses it and builds without complaint, so check with that path absent;
-    - `fetchPnpmDeps` runs `pnpm install --force`, which fetches every platform's optional binaries (Biome's for Windows, macOS and Android among them) so that the hash is the same on every machine. Whether pnpm's `supportedArchitectures` can narrow that under `fetchPnpmDeps` is unchecked: read the current pnpm and nixpkgs documentation, and if it can, make it its own task, since it changes the hash;
-    - this is how Tir blocks the writer's NixOS updates. The writer's system flake (`~/Hermes`) takes `tir.url = "github:phagmaier/tir/main"`, and `hermes-update` runs `nix flake update` on every input, then `nh os switch`, and restores the old lock when the switch fails. Hermes's lock moved almost daily until `8612906` (2026-12-08 02:10), which pins Tir `ba12d7f`, the last commit before `878053d`; it has not moved since. Hermes's nixpkgs input (`nixos-unstable`, `c555305`) does not reach Tir's build, which uses Tir's own `flake.lock`.
-  - Reproduce: `nix build --no-link .#tir` fails on the fixed-output hash as above; if `main` has moved, record the new got hash in the commit.
-  - Done when: `nix build --no-link .#tir` succeeds from a clean tree with the hash Nix reports; one line beside AGENTS.md's lockfile invariant says a change to `pnpm-lock.yaml` updates `pnpmDeps` `hash` in the same commit, checked with `nix build --no-link .#tir`; the session report tells the writer the next `hermes-update` can pick Tir up (don't run it, and don't touch Hermes). No app code changes, so no app checks.
-
 ## Release safety
 
 `main` is the release channel: README installs `github:phagmaier/tir/main#tir`, and the writer's system flake builds that branch on every system update, so a commit that fails `nix build .#tir` reaches installs and stops the writer's NixOS updates (T117). These tasks come before T115 for that reason. They change no app code.
@@ -96,6 +87,13 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
     - a bump can change `pnpmDeps` `hash`, since the hash covers what nixpkgs' pnpm and `fetchPnpmDeps` fetch;
     - a scheduled workflow that opens the bump as a pull request isn't worth it: the repository uses no pull requests, a pull request opened with a workflow's `GITHUB_TOKEN` starts no workflow runs, so it would get no checks, and a bump needs a WebKitGTK comparison CI cannot make.
   - Done when: one commit holds `nix flake update nixpkgs` and any hash change; `nix build --no-link .#tir` and `check` pass; the trial kit's `surfaces` flow with `--pictures`, run before and after the bump, is compared with `mise run trial diff`, and each difference is explained by the GTK or WebKitGTK change, or the bump is held back with the reason in findings.md ("Desktop stack"); development.md says the lock is bumped in the first session of each month, and sooner for a WebKitGTK security release, with these checks; `flake.nix`'s comment states that policy.
+
+- [ ] T124 — Fetch only Linux x64 pnpm packages for the release
+  - Files: `flake.nix` (`pnpmDeps`), development.md if build time changes
+  - Seeded (T117, 2026-12-11):
+    - nixpkgs' `fetchPnpmDeps` (pinned `2786a2a`, pnpm 12.9.0) exports `pnpm_config_force_ignores_platform=true` before `pnpm install --force`, so every platform's optional binaries are fetched. pnpm's documentation says `pnpm_config_*` variables override `pnpm-workspace.yaml`, so `supportedArchitectures` there cannot narrow the fetch;
+    - the fetcher's `prePnpmInstall` runs after that export, so `unset pnpm_config_force_ignores_platform` there would leave pnpm 12.7+'s default: `--force` skips optional packages for other platforms. Tir builds only `x86_64-linux`. Unchecked: that `pnpmConfigHook`'s offline install then succeeds, and how much smaller and faster the fetch is.
+  - Done when: `nix build --no-link .#tir` succeeds with the narrowed fetch and the hash Nix reports, and the commit records the fetch's size and time before and after, measured with the old output absent; or, if the gain is small or the build fails, the finding goes under "Checked, don't redo" and the change is dropped. Do it after T118, whose nix lane measures build time.
 
 ## M9 — UI shell and persistence
 
