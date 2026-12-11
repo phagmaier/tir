@@ -125,6 +125,101 @@ describe("scene focus", () => {
     ]);
   });
 
+  it("does not let Delete at the scene's end join the next scene's heading", () => {
+    const script = [heading("Before"), heading("Current"), action("Stay.|"), heading("After")];
+    const state = run(stateOf(script), toggleSceneFocus);
+    expect(show(press(state, "Delete").state)).toEqual(script);
+  });
+
+  it("lets the focused heading become action, leaving focus", () => {
+    const state = run(
+      stateOf([heading("Before"), heading("|Current"), action("Stay."), heading("After")]),
+      toggleSceneFocus,
+    );
+    const next = press(state, "Ctrl-2").state;
+    expect(show(next)).toEqual([
+      heading("Before"),
+      action("|Current"),
+      action("Stay."),
+      heading("After"),
+    ]);
+    expect(sceneRange(next)).toBeNull();
+  });
+
+  it("focuses a scene pasted at the scene's end", () => {
+    const state = run(
+      stateOf([heading("Before"), heading("Current"), action("Stay.|"), heading("After")]),
+      toggleSceneFocus,
+    );
+    const elements = [heading("NEW"), action("Body.")];
+    const pasted = run(state, paste({ elements, openStart: false, openEnd: false }));
+    expect(show(pasted)).toEqual([
+      heading("Before"),
+      heading("Current"),
+      action("Stay."),
+      heading("NEW"),
+      action("Body.|"),
+      heading("After"),
+    ]);
+    expect(clippingOf(press(pasted, "Ctrl-a").state)?.elements).toEqual(elements);
+  });
+
+  it("leaves focus when Undo brings back a heading just before the scene", () => {
+    let state = stateOf([
+      heading("Before"),
+      heading("Gone"),
+      heading("Current"),
+      action("St|ay."),
+      heading("After"),
+    ]);
+    const gone = state.doc.child(0).nodeSize;
+    state = apply(state, state.tr.delete(gone, gone + state.doc.child(1).nodeSize));
+    state = press(run(state, toggleSceneFocus), "Ctrl-z").state;
+    expect(sceneRange(state)).toBeNull();
+    expect(show(state)[1]).toEqual(heading("Gone"));
+  });
+
+  it("stays in the scene when one Undo brings back an element typed in and removed at its end", () => {
+    let state = type(
+      stateOf([
+        heading("Before"),
+        heading("Current"),
+        action("Stay."),
+        action("|Back."),
+        heading("After"),
+      ]),
+      "x",
+    );
+    const back = [0, 1, 2].reduce((at, i) => at + state.doc.child(i).nodeSize, 0);
+    state = apply(state, state.tr.delete(back, back + state.doc.child(3).nodeSize));
+    state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, back - 2)));
+    state = press(run(state, toggleSceneFocus), "Ctrl-z").state;
+    expect(show(state)[3]).toEqual(action("|Back."));
+    expect(clippingOf(press(state, "Ctrl-a").state)?.elements).toEqual([
+      heading("Current"),
+      action("Stay."),
+      action("Back."),
+    ]);
+  });
+
+  it("leaves focus when Undo changes formatting in the following scene", () => {
+    let state = press(
+      stateOf([
+        heading("Before"),
+        heading("Current"),
+        action("Stay."),
+        heading("After"),
+        action("{Wind}"),
+      ]),
+      "Ctrl-b",
+    ).state;
+    const stay = [0, 1].reduce((at, i) => at + state.doc.child(i).nodeSize, 2);
+    state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, stay)));
+    state = press(run(state, toggleSceneFocus), "Ctrl-z").state;
+    expect(sceneRange(state)).toBeNull();
+    expect(state.doc.child(4).firstChild?.marks).toEqual([]);
+  });
+
   it("does not paste a speech into the preceding scene from the focused heading", () => {
     const scene = [heading("Before"), action("Wait"), heading("|Current"), action("Stay")];
     const state = run(stateOf(scene), toggleSceneFocus);

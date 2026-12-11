@@ -1,18 +1,11 @@
-/**
- * The sheets of paper behind the editor, with what they print that no
- * element holds: page numbers, (MORE) and repeated cues. They sit outside
- * the editable element, and a sheet is redrawn only when its marks change.
- */
+import { el } from "./dom.ts";
 import { PITCH_PX, type Printed, type Sheet } from "./projection.ts";
 
 export class SheetLayer {
-  readonly dom: HTMLElement;
+  readonly dom: HTMLElement = el("div", "sheets");
   private shown: readonly Sheet[] = [];
 
   constructor() {
-    this.dom = document.createElement("div");
-    this.dom.className = "sheets";
-    // The editor holds the script's text; these marks repeat or number it.
     this.dom.setAttribute("aria-hidden", "true");
   }
 
@@ -22,8 +15,7 @@ export class SheetLayer {
     sheets.forEach((sheet, p) => {
       let dom = children[p] as HTMLElement | undefined;
       if (!dom) {
-        dom = document.createElement("div");
-        dom.className = "sheet";
+        dom = el("div", "sheet");
         dom.style.top = `${p * PITCH_PX}px`;
         this.dom.append(dom);
       } else if (sameSheet(this.shown[p], sheet)) {
@@ -41,23 +33,15 @@ function sameSheet(a: Sheet | undefined, b: Sheet): boolean {
 }
 
 function samePrinted(a: Printed, b: Printed): boolean {
-  return a.text === b.text && a.top === b.top && a.x === b.x;
+  return a.text === b.text && a.topPx === b.topPx && a.xIn === b.xIn;
 }
 
 function draw(sheet: Sheet): HTMLElement[] {
-  const out: HTMLElement[] = [];
-  if (sheet.label) {
-    const number = document.createElement("span");
-    number.className = "page-number";
-    number.textContent = sheet.label;
-    out.push(number);
+  const marks: HTMLElement[] = sheet.label ? [el("span", "page-number", sheet.label)] : [];
+  for (const { text, topPx, xIn } of sheet.printed) {
+    const mark = el("span", "printed", text);
+    mark.style.cssText = `top: ${topPx}px; left: ${xIn}in`;
+    marks.push(mark);
   }
-  for (const { text, top, x } of sheet.printed) {
-    const line = document.createElement("span");
-    line.className = "printed";
-    line.style.cssText = `top: ${top}px; left: ${x}in`;
-    line.textContent = text;
-    out.push(line);
-  }
-  return out;
+  return marks;
 }

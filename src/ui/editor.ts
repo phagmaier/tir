@@ -51,18 +51,18 @@ function setBlock(dom: HTMLElement, block: Block | undefined): void {
   if (was === null) dom.hidden = false;
   if (was && sameBlock(was, block)) return;
   written.set(dom, block);
-  const { gap, x, column, below } = block;
+  const { gapPx, xIn, column, belowPx } = block;
   // A negative gap sets a column beside the one before it (dual dialogue).
-  let css = `${gap < 0 ? "margin" : "padding"}-top: ${gap}px; `;
+  let css = `${gapPx < 0 ? "margin" : "padding"}-top: ${gapPx}px; `;
   if (column === "left") {
-    css += `padding-left: ${x}in; width: ${DUAL_SPLIT_IN}in`;
+    css += `padding-left: ${xIn}in; width: ${DUAL_SPLIT_IN}in`;
   } else if (column === "right") {
-    const inset = Math.round((x - DUAL_SPLIT_IN) * 1e6) / 1e6;
+    const inset = Math.round((xIn - DUAL_SPLIT_IN) * 1e6) / 1e6;
     css += `margin-left: ${DUAL_SPLIT_IN}in; padding-left: ${inset}in`;
   } else {
-    css += `padding-left: ${x}in`;
+    css += `padding-left: ${xIn}in`;
   }
-  if (below) css += `; padding-bottom: ${below}px`;
+  if (belowPx) css += `; padding-bottom: ${belowPx}px`;
   dom.style.cssText = css;
 }
 
@@ -194,10 +194,10 @@ function crossPageGap(view: EditorView, event: KeyboardEvent, projection: Projec
   const { selection } = view.state;
   if (!(selection instanceof TextSelection) || selection.$head.depth !== 1) return false;
   const { $head } = selection;
-  const line = projection.lineAcrossGap($head.index(0), $head.parentOffset, down);
+  const line = projection.lineAcrossGap($head.index(0), $head.parentOffset, down ? "down" : "up");
   if (!line) return false;
   const start = $head.start();
-  const x = view.coordsAtPos($head.pos, $head.parentOffset === line.from ? 1 : -1).left;
+  const x = view.coordsAtPos($head.pos, $head.parentOffset === line.caretLineStart ? 1 : -1).left;
   const target = view.coordsAtPos(start + line.start, 1);
   const found = view.posAtCoords({ left: x, top: (target.top + target.bottom) / 2 });
   const pos = Math.min(Math.max(found?.pos ?? 0, start + line.start), start + line.end);
@@ -540,7 +540,7 @@ export function mountEditor(
   let framed = "";
   // The frame's size follows the zoom and the page count.
   const sizeFrame = () => {
-    const css = `width: ${PAGE.widthIn * PX_PER_INCH * zoom}px; height: ${projection.displayHeight * zoom}px`;
+    const css = `width: ${PAGE.widthIn * PX_PER_INCH * zoom}px; height: ${projection.displayHeightPx * zoom}px`;
     if (css !== framed) frame.style.cssText = framed = css;
   };
   // No transform at 100%: a transformed element is a layer of its own.
@@ -589,7 +589,7 @@ export function mountEditor(
         // Suggestions show beside the script (`autocomplete.ts`); F6 leaves it for the bars (`desk.ts`).
         "aria-autocomplete": "list",
         "aria-keyshortcuts": "F6 Shift+F6",
-        style: `min-height: ${projection.displayHeight}px`,
+        style: `min-height: ${projection.displayHeightPx}px`,
       }),
       handleScrollToSelection: revealSelection,
       decorations: () => projection.decorations,

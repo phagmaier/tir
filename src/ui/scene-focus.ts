@@ -67,6 +67,10 @@ class SceneBookmark {
   }
 }
 
+function isSceneHeading(node: Node | null | undefined): boolean {
+  return node?.attrs.type === "sceneHeading";
+}
+
 function clampText(pos: number, { from, to }: SceneRange): number {
   return Math.max(from + 1, Math.min(to - 1, pos));
 }
@@ -76,13 +80,13 @@ function sceneAt(doc: Node, head: number, min = 0): SceneRange | null {
   let index = $head.index(0);
   let from = $head.depth ? $head.before(1) : head;
   if (index === doc.childCount) from -= doc.child(--index).nodeSize;
-  while (from >= min && doc.child(index).attrs.type !== "sceneHeading") {
+  while (from >= min && !isSceneHeading(doc.child(index))) {
     if (index === 0) return null;
     from -= doc.child(--index).nodeSize;
   }
   if (from < min) return null;
   let to = from + doc.child(index).nodeSize;
-  for (index++; index < doc.childCount && doc.child(index).attrs.type !== "sceneHeading"; index++) {
+  for (index++; index < doc.childCount && !isSceneHeading(doc.child(index)); index++) {
     to += doc.child(index).nodeSize;
   }
   return { from, to };
@@ -96,32 +100,51 @@ function mappedScene(tr: Transaction, range: SceneRange): SceneRange | null {
   return sceneAt(tr.doc, head, from);
 }
 
-function changesOutside(tr: Transaction, range: SceneRange, history = false): boolean {
+interface InsertionsAtTheEdges {
+  readonly outsideAtStart: (after: Node, at: number) => boolean;
+  readonly outsideAtEnd: (after: Node, from: number, to: number) => boolean;
+}
+
+function holdsSceneHeading(doc: Node, from: number, to: number): boolean {
+  let holds = false;
+  doc.nodesBetween(from, to, (node) => {
+    holds ||= isSceneHeading(node);
+    return false;
+  });
+  return holds;
+}
+
+const AN_EDIT: InsertionsAtTheEdges = {
+  outsideAtStart: (after, at) => !isSceneHeading(after.nodeAt(at)),
+  outsideAtEnd: () => false,
+};
+
+const AN_UNDO_OR_REDO: InsertionsAtTheEdges = {
+  outsideAtStart: () => true,
+  outsideAtEnd: holdsSceneHeading,
+};
+
+function changesOutside(tr: Transaction, range: SceneRange, edges: InsertionsAtTheEdges): boolean {
   let { from, to } = range;
   for (const [i, map] of tr.mapping.maps.entries()) {
+    const after = tr.docs[i + 1] ?? tr.doc;
     let outside = false;
     let mapped = false;
     map.forEach((start, end, newStart, newEnd) => {
       mapped = true;
       outside ||= start < from || end > to;
       if (outside || start !== end || newStart === newEnd) return;
-      if (start === from) {
-        const after = tr.docs[i + 1] ?? tr.doc;
-        outside = history || after.nodeAt(newStart)?.attrs.type !== "sceneHeading";
-      } else if (history && start === to) {
-        const after = tr.docs[i + 1] ?? tr.doc;
-        after.nodesBetween(newStart, newEnd, (node) => {
-          outside ||= node.attrs.type === "sceneHeading";
-          return false;
-        });
-      }
+      if (start === from) outside = edges.outsideAtStart(after, newStart);
+      else if (start === to) outside = edges.outsideAtEnd(after, newStart, newEnd);
     });
     if (outside) return true;
     if (!mapped) {
       const before = (tr.docs[i] as Node).content;
-      const after = (tr.docs[i + 1] ?? tr.doc).content;
-      const start = before.findDiffStart(after);
-      if (start !== null && (start < from || (before.findDiffEnd(after)?.a ?? start) > to)) {
+      const start = before.findDiffStart(after.content);
+      if (
+        start !== null &&
+        (start < from || (before.findDiffEnd(after.content)?.a ?? start) > to)
+      ) {
         return true;
       }
     }
@@ -162,13 +185,15 @@ export const sceneFocus = new Plugin<SceneRange | null>({
       const next = tr.getMeta(key) as SceneRange | null | undefined;
       if (next !== undefined) return next;
       if (!range || !tr.docChanged) return range;
-      if (isHistoryTransaction(tr) && changesOutside(tr, range, true)) return null;
+      if (isHistoryTransaction(tr) && changesOutside(tr, range, AN_UNDO_OR_REDO)) return null;
       return mappedScene(tr, range);
     },
   },
   filterTransaction(tr, state) {
     const range = sceneRange(state);
-    return !range || !tr.docChanged || isHistoryTransaction(tr) || !changesOutside(tr, range);
+    return (
+      !range || !tr.docChanged || isHistoryTransaction(tr) || !changesOutside(tr, range, AN_EDIT)
+    );
   },
   appendTransaction(_transactions, _before, state) {
     const range = sceneRange(state);

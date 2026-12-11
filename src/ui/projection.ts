@@ -1,23 +1,6 @@
-/**
- * The layout engine's output, projected onto the ProseMirror document
- * (architecture, design rule 1). Each element is a paragraph whose `block`
- * (the space above it and its first line's indent) the editor sets as a
- * style. Each later line starts after a decoration on the final code
- * point before the break, so a style boundary inside that grapheme
- * cannot repeat the break. Where an element calls for capitals, a decoration
- * keeps each character whose capital is longer as typed, as the engine does.
- * What a sheet prints outside the editable text (page numbers, (MORE) and
- * repeated cues) is in `sheets`; `map` holds the scenes and where each page starts.
- *
- * `apply` follows each edit: the engine paginates the whole script again
- * (reusing unchanged elements' layouts), and only elements whose lines or
- * block changed get new decorations or styles. Creating a decoration set
- * costs time for every element times every decoration, so the set is made
- * once and then mapped and patched (findings, "Editor").
- */
 import type { Node } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
-import { Decoration, DecorationSet } from "prosemirror-view";
+import { Decoration, type DecorationAttrs, DecorationSet } from "prosemirror-view";
 import { type Column, ELEMENT_FORMATS, keepsCase, LINES_PER_INCH, PAGE } from "../core/format.ts";
 import { LayoutCache } from "../core/layout.ts";
 import { type Page, pageLabel, paginate } from "../core/paginate.ts";
@@ -39,379 +22,358 @@ export function spotTop({ page, row }: Pick<Spot, "page" | "row">, firstPage: nu
   return (page - firstPage) * PITCH_PX + rowTop(row);
 }
 
-/** Where an element's paragraph sits. */
 export interface Block {
-  /** Pixels from the previous element's last line to this one's first; negative beside it. */
-  readonly gap: number;
-  /** The first line's indent, in inches from the page's left edge. */
-  readonly x: number;
-  /** The column of dual dialogue the element sits in, if any. */
+  readonly gapPx: number;
+  readonly xIn: number;
   readonly column?: Column;
-  /** Pixels the paragraph reaches below its last line, beside a longer column. */
-  readonly below?: number;
+  readonly belowPx?: number;
 }
 
-/** Text a sheet prints that no element holds. */
 export interface Printed {
   readonly text: string;
-  /** Pixels from the sheet's top edge to the text's row. */
-  readonly top: number;
-  /** Inches from the sheet's left edge. */
-  readonly x: number;
+  readonly topPx: number;
+  readonly xIn: number;
 }
 
-/** One page as a sheet of paper. */
 export interface Sheet {
-  /** The page number shown at the top right; none on page 1. */
   readonly label: string | null;
-  /** (MORE) and repeated cues. */
   readonly printed: readonly Printed[];
+}
+
+export interface Restyle {
+  readonly index: number;
+  readonly before?: number;
+}
+
+export type Direction = "up" | "down";
+
+export interface LineAcrossGap {
+  readonly caretLineStart: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+interface LaterLine {
+  readonly start: number;
+  readonly xIn: number;
+  readonly gapAbovePx: number;
+  readonly endBefore: number;
+}
+
+interface PlacedElement {
+  readonly xIn: number;
+  readonly topPx: number;
+  lastTopPx: number;
+  lastEnd: number;
+  readonly laterLines: LaterLine[];
 }
 
 interface Placement {
   readonly block: Block;
-  /**
-   * For each line after the first: its start offset, its indent (in), the
-   * pixels above it, and where the line before it ends.
-   */
-  readonly breaks: readonly number[];
+  readonly laterLines: readonly LaterLine[];
 }
 
-/** An element whose block changed. */
-export interface Restyle {
-  readonly index: number;
-  /**
-   * Where it started in the previous document, when it is the same node as
-   * before, so its paragraph can be restyled before ProseMirror redraws.
-   * Without it, the element's node view sets the style as it is drawn.
-   */
-  readonly before?: number;
+interface Paginated {
+  readonly heightPx: number;
+  readonly sheets: readonly Sheet[];
+  readonly printedElements: readonly (readonly number[])[];
+  readonly map: ScriptMap;
+  readonly placements: readonly Placement[];
+}
+
+interface Projected extends Paginated {
+  readonly doc: Node;
+  readonly positions: readonly number[];
+  readonly decorations: DecorationSet;
+}
+
+interface FocusedScene {
+  readonly scene: Scene;
+  readonly end: number;
+  readonly lastPage: number;
+  readonly heading: Block;
+  readonly sheets: readonly Sheet[];
 }
 
 export class Projection {
-  doc!: Node;
-  decorations!: DecorationSet;
-  /** Pixels from the top of the first sheet to the bottom of the last. */
-  height = 0;
-  /** Each page's sheet, in order. */
-  sheets: Sheet[] = [];
-  /** The scenes, and where each page starts. */
-  map!: ScriptMap;
-  private scope:
-    | {
-        readonly scene: Scene;
-        readonly end: number;
-        readonly lastPage: number;
-        readonly heading: Block;
-        readonly sheets: readonly Sheet[];
-      }
-    | undefined;
-  /** Original element indices corresponding to each sheet's generated text. */
-  private readonly printedElements: number[][] = [];
-  private placements!: Placement[];
-  private positions!: number[];
+  private projected: Projected;
+  private focused: FocusedScene | undefined;
   private readonly layouts = new LayoutCache();
 
   constructor(doc: Node) {
-    this.rebuild(doc);
+    this.projected = this.afresh(doc);
   }
 
-  /**
-   * Follows a transaction that changed the document, returning the elements
-   * whose block needs setting again.
-   */
+  get doc(): Node {
+    return this.projected.doc;
+  }
+
+  get decorations(): DecorationSet {
+    return this.projected.decorations;
+  }
+
+  get heightPx(): number {
+    return this.projected.heightPx;
+  }
+
+  get sheets(): readonly Sheet[] {
+    return this.projected.sheets;
+  }
+
+  get map(): ScriptMap {
+    return this.projected.map;
+  }
+
   apply(tr: Transaction): Restyle[] {
-    if (tr.before !== this.doc) {
+    const was = this.projected;
+    if (tr.before !== was.doc) {
       this.rebuild(tr.doc);
-      return this.placements.map((_, index) => ({ index }));
+      return this.projected.placements.map((_, index) => ({ index }));
     }
     const doc = tr.doc;
-    const before = this.placements;
-    const positionsBefore = this.positions;
-    const placements = this.place(doc);
+    const paginated = paginatedFor(doc, this.layouts);
     const positions = positionsOf(doc);
-    // The elements outside the changed ones are the nodes they were, so
-    // their earlier placements and mapped decorations still belong to
-    // them, and ProseMirror keeps their paragraphs and styles.
     const { first, last } = changedElements(tr, positions);
-    const shift = doc.childCount - before.length;
-    const afresh = tr.steps.length > MANY_STEPS;
-    let decorations = afresh ? DecorationSet.empty : this.decorations.map(tr.mapping, doc);
+    const shift = doc.childCount - was.placements.length;
+    const indexBefore = (index: number) =>
+      index < first ? index : index > last ? index - shift : undefined;
+    const redecorateAll = tr.steps.length > MANY_STEPS;
+    let decorations = redecorateAll ? DecorationSet.empty : was.decorations.map(tr.mapping, doc);
     const stale: Decoration[] = [];
     const fresh: Decoration[] = [];
     const restyle: Restyle[] = [];
-    placements.forEach((placement, i) => {
-      const was = i < first ? i : i > last ? i - shift : undefined;
-      const old = was === undefined ? undefined : before[was];
+    paginated.placements.forEach((placement, index) => {
+      const before = indexBefore(index);
+      const old = before === undefined ? undefined : was.placements[before];
       if (!old || !sameBlock(old.block, placement.block)) {
         restyle.push(
-          was === undefined ? { index: i } : { index: i, before: positionsBefore[was] as number },
+          before === undefined ? { index } : { index, before: was.positions[before] as number },
         );
       }
-      if (afresh || !old || !sameNumbers(old.breaks, placement.breaks)) {
-        const pos = positions[i] as number;
-        const node = doc.child(i);
+      if (redecorateAll || !old || !sameLaterLines(old.laterLines, placement.laterLines)) {
+        const pos = positions[index] as number;
+        const node = doc.child(index);
         stale.push(...decorations.find(pos + 1, pos + node.nodeSize - 1));
         decorate(node, pos, placement, fresh);
       }
     });
     if (stale.length) decorations = decorations.remove(stale);
     if (fresh.length) decorations = decorations.add(doc, fresh);
-    this.doc = doc;
-    this.placements = placements;
-    this.positions = positions;
-    this.decorations = decorations;
+    this.projected = { ...paginated, doc, positions, decorations };
     return restyle;
   }
 
   block(index: number): Block | undefined {
-    return this.placements[index]?.block;
+    return this.projected.placements[index]?.block;
   }
 
-  /** Restrict the display to the scene heading at `first` after laying out the latest full draft. */
-  setScene(first?: number): void {
-    if (first === undefined) {
-      this.scope = undefined;
-      return;
-    }
-    const index = this.map.sceneAt(first);
-    const scene = this.map.scenes[index] as Scene;
-    const end = this.map.scenes[index + 1]?.element ?? this.doc.childCount;
-    const lastPage = this.map.pageAt(end - 1, this.doc.child(end - 1).content.size);
-    const sheets = this.sheets.slice(scene.page - 1, lastPage);
-    const contains = (element: number) => first <= element && element < end;
-    for (let i = 0; i < sheets.length; i++) {
-      const elements = this.printedElements[scene.page - 1 + i];
-      if (!elements || elements.every(contains)) continue;
-      const sheet = sheets[i] as Sheet;
-      sheets[i] = {
-        label: sheet.label,
-        printed: sheet.printed.filter((_, j) => contains(elements[j] as number)),
-      };
-    }
-    this.scope = {
-      scene,
-      end,
-      lastPage,
-      heading: { ...(this.block(first) as Block), gap: rowTop(scene.row) },
-      sheets,
-    };
+  setScene(heading?: number): void {
+    this.focused = heading === undefined ? undefined : this.focusOn(heading);
   }
 
   get focusedScene(): Scene | undefined {
-    return this.scope?.scene;
+    return this.focused?.scene;
   }
 
   get firstPage(): number {
-    return this.scope?.scene.page ?? 1;
+    return this.focused?.scene.page ?? 1;
   }
 
   get lastPage(): number {
-    return this.scope?.lastPage ?? this.map.pageCount;
+    return this.focused?.lastPage ?? this.map.pageCount;
   }
 
-  get displayHeight(): number {
-    return this.scope ? this.scope.sheets.length * PITCH_PX - GUTTER_PX : this.height;
+  get displayHeightPx(): number {
+    return this.focused ? this.focused.sheets.length * PITCH_PX - GUTTER_PX : this.heightPx;
   }
 
   get displaySheets(): readonly Sheet[] {
-    return this.scope?.sheets ?? this.sheets;
+    return this.focused?.sheets ?? this.sheets;
   }
 
   visibleBlock(index: number): Block | undefined {
-    const { scope } = this;
-    if (!scope) return this.block(index);
-    if (index < scope.scene.element || index >= scope.end) return undefined;
-    return index === scope.scene.element ? scope.heading : this.block(index);
+    const { focused } = this;
+    if (!focused) return this.block(index);
+    if (index < focused.scene.element || index >= focused.end) return undefined;
+    return index === focused.scene.element ? focused.heading : this.block(index);
   }
 
-  /** The index of the element starting at `pos`. */
   indexAt(pos: number): number {
-    return indexAt(this.positions, pos);
+    return lastStartingAtOrBefore(this.projected.positions, pos);
   }
 
-  /** The page holding document position `pos`. */
   pageAt(pos: number): number {
-    const element = indexAt(this.positions, pos);
-    return this.map.pageAt(element, Math.max(0, pos - (this.positions[element] as number) - 1));
+    const element = this.indexAt(pos);
+    const offset = pos - (this.projected.positions[element] as number) - 1;
+    return this.map.pageAt(element, Math.max(0, offset));
   }
 
-  /** The scene holding document position `pos`, as an index into `map.scenes`; -1 before the first. */
   sceneAt(pos: number): number {
-    return this.map.sceneAt(indexAt(this.positions, pos));
+    return this.map.sceneAt(this.indexAt(pos));
   }
 
   positionOf(index: number): number | undefined {
-    return this.positions[index];
+    return this.projected.positions[index];
   }
 
-  /**
-   * The line that Up (`down` false) or Down from `offset` in element `index`
-   * reaches when it crosses a page gap inside the element: where that line
-   * starts and ends, and where the line holding `offset` starts. Null when
-   * the move crosses no gap.
-   */
-  lineAcrossGap(
-    index: number,
-    offset: number,
-    down: boolean,
-  ): { from: number; start: number; end: number } | null {
-    const placement = this.placements[index];
-    if (!placement) return null;
-    const { breaks } = placement;
-    const starts = [0];
-    const ends: number[] = [];
-    const gaps = [0];
-    for (let j = 0; j < breaks.length; j += 4) {
-      starts.push(breaks[j] as number);
-      gaps.push(breaks[j + 2] as number);
-      ends.push(breaks[j + 3] as number);
-    }
-    ends.push(this.doc.child(index).textContent.length);
-    let line = 0;
-    while (line + 1 < starts.length && (starts[line + 1] as number) <= offset) line++;
-    const to = down ? line + 1 : line - 1;
-    const gap = gaps[down ? line + 1 : line] as number | undefined;
-    if (to < 0 || to >= starts.length || !(gap && gap > 0)) return null;
-    return { from: starts[line] as number, start: starts[to] as number, end: ends[to] as number };
+  lineAcrossGap(index: number, offset: number, direction: Direction): LineAcrossGap | null {
+    const placement = this.projected.placements[index] as Placement;
+    const lines = elementLines(placement, this.doc.child(index).textContent.length);
+    let at = 0;
+    while (at + 1 < lines.length && (lines[at + 1] as ElementLine).start <= offset) at++;
+    const caretLine = lines[at] as ElementLine;
+    const down = direction === "down";
+    const target = lines[down ? at + 1 : at - 1];
+    if (!target) return null;
+    const gapCrossed = down ? target.gapAbovePx : caretLine.gapAbovePx;
+    if (gapCrossed <= 0) return null;
+    return { caretLineStart: caretLine.start, start: target.start, end: target.end };
   }
 
-  /**
-   * Projects `doc` afresh, for a document put in place without a
-   * transaction (an opened script) or one that is not the document it
-   * last followed.
-   */
   rebuild(doc: Node): void {
-    this.doc = doc;
-    this.placements = this.place(doc);
-    this.positions = positionsOf(doc);
+    this.projected = this.afresh(doc);
+  }
+
+  private afresh(doc: Node): Projected {
+    const paginated = paginatedFor(doc, this.layouts);
     const decorations: Decoration[] = [];
     doc.forEach((node, pos, index) => {
-      decorate(node, pos, this.placements[index] as Placement, decorations);
+      decorate(node, pos, paginated.placements[index] as Placement, decorations);
     });
-    this.decorations = DecorationSet.create(doc, decorations);
+    return {
+      ...paginated,
+      doc,
+      positions: positionsOf(doc),
+      decorations: DecorationSet.create(doc, decorations),
+    };
   }
 
-  private place(doc: Node): Placement[] {
-    const elements = fromDocument(doc);
-    const pages = paginate(elements, { layouts: this.layouts });
-    this.height = Math.max(1, pages.length) * PITCH_PX - GUTTER_PX;
-    this.printedElements.length = 0;
-    this.sheets = pages.map((page) => sheetOf(page, this.printedElements));
-    this.map = new ScriptMap(elements, pages);
-    return place(pages, doc.childCount);
+  private focusOn(heading: number): FocusedScene {
+    const { map, doc, sheets, printedElements } = this.projected;
+    const index = map.sceneAt(heading);
+    const scene = map.scenes[index] as Scene;
+    const end = map.scenes[index + 1]?.element ?? doc.childCount;
+    const lastPage = map.pageAt(end - 1, doc.child(end - 1).content.size);
+    const inScene = (element: number) => heading <= element && element < end;
+    return {
+      scene,
+      end,
+      lastPage,
+      heading: { ...(this.block(heading) as Block), gapPx: rowTop(scene.row) },
+      sheets: sheets.slice(scene.page - 1, lastPage).map((sheet, i) => {
+        const elements = printedElements[scene.page - 1 + i] as readonly number[];
+        if (elements.every(inScene)) return sheet;
+        return {
+          label: sheet.label,
+          printed: sheet.printed.filter((_, j) => inScene(elements[j] as number)),
+        };
+      }),
+    };
   }
 }
 
-/** Each element's lines as start, end, indent and top in pixels, then its placement. */
-function place(pages: readonly Page[], count: number): Placement[] {
-  const lines: number[][] = Array.from({ length: count }, () => []);
+function paginatedFor(doc: Node, layouts: LayoutCache): Paginated {
+  const elements = fromDocument(doc);
+  const pages = paginate(elements, { layouts });
+  return {
+    heightPx: pages.length * PITCH_PX - GUTTER_PX,
+    sheets: pages.map(sheetOf),
+    printedElements: pages.map(printedElementsOf),
+    map: new ScriptMap(elements, pages),
+    placements: placementsOf(pages, doc.childCount),
+  };
+}
+
+function placementsOf(pages: readonly Page[], count: number): Placement[] {
+  const placed: PlacedElement[] = new Array(count);
   const columns: (Column | undefined)[] = [];
   pages.forEach((page, p) => {
     const pageTop = p * PITCH_PX;
     for (const line of page.lines) {
-      if (line.kind === "element") {
-        lines[line.element]?.push(line.start, line.end, line.x, pageTop + rowTop(line.row));
-        columns[line.element] = line.column;
+      if (line.kind !== "element") continue;
+      const { start, end, x: xIn } = line;
+      const topPx = pageTop + rowTop(line.row);
+      const element = placed[line.element];
+      if (element) {
+        const gapAbovePx = topPx - element.lastTopPx - ROW_PX;
+        element.laterLines.push({ start, xIn, gapAbovePx, endBefore: element.lastEnd });
+        element.lastTopPx = topPx;
+        element.lastEnd = end;
+      } else {
+        placed[line.element] = { xIn, topPx, lastTopPx: topPx, lastEnd: end, laterLines: [] };
       }
+      columns[line.element] = line.column;
     }
   });
-  // A dual dialogue block ends where its longer column does. The shorter
-  // column's last paragraph reaches down to there, so a click in that
-  // column's blank rows lands at its end, not in the space above the
-  // element after the block.
+  const below = reachOfShorterColumns(placed, columns);
+  let bottom = 0;
+  return placed.map(({ xIn, topPx, lastTopPx, laterLines }, index) => {
+    const column = columns[index];
+    const extra = below[index];
+    const block: Block = {
+      gapPx: topPx - bottom,
+      xIn,
+      ...(column ? { column } : {}),
+      ...(extra ? { belowPx: extra } : {}),
+    };
+    bottom = lastTopPx + ROW_PX + (extra ?? 0);
+    return { block, laterLines };
+  });
+}
+
+function reachOfShorterColumns(
+  placed: readonly PlacedElement[],
+  columns: readonly (Column | undefined)[],
+): number[] {
   const below: number[] = [];
-  const end = (i: number) => (lines[i]?.at(-1) ?? 0) + ROW_PX;
-  for (let i = 0; i < count; i++) {
+  const bottomOf = (i: number) => (placed[i] as PlacedElement).lastTopPx + ROW_PX;
+  for (let i = 0; i < placed.length; i++) {
     if (columns[i] !== "left") continue;
     let right = i;
     while (columns[right] === "left") right++;
     let after = right;
     while (columns[after] === "right") after++;
-    const leftEnd = end(right - 1);
-    const rightEnd = end(after - 1);
-    if (leftEnd < rightEnd) below[right - 1] = rightEnd - leftEnd;
-    else if (rightEnd < leftEnd) below[after - 1] = leftEnd - rightEnd;
+    const leftBottom = bottomOf(right - 1);
+    const rightBottom = bottomOf(after - 1);
+    if (leftBottom < rightBottom) below[right - 1] = rightBottom - leftBottom;
+    else if (rightBottom < leftBottom) below[after - 1] = leftBottom - rightBottom;
     i = after - 1;
   }
-  let bottom = 0;
-  return lines.map((own, index) => {
-    // Every element has a line; the fallback only guards a broken engine.
-    if (own.length === 0) own.push(0, 0, 0, bottom);
-    const breaks: number[] = [];
-    for (let j = 4; j < own.length; j += 4) {
-      breaks.push(
-        own[j] as number,
-        own[j + 2] as number,
-        (own[j + 3] as number) - (own[j - 1] as number) - ROW_PX,
-        own[j - 3] as number,
-      );
-    }
-    const column = columns[index];
-    const extra = below[index];
-    const block: Block = {
-      gap: (own[3] as number) - bottom,
-      x: own[2] as number,
-      ...(column ? { column } : {}),
-      ...(extra ? { below: extra } : {}),
-    };
-    bottom = (own.at(-1) as number) + ROW_PX + (extra ?? 0);
-    return { block, breaks };
-  });
+  return below;
 }
 
-function sheetOf(page: Page, printedElements: number[][]): Sheet {
+function sheetOf(page: Page): Sheet {
   const printed: Printed[] = [];
   for (const line of page.lines) {
-    if (line.kind === "element") continue;
-    const index = page.number - 1;
-    printedElements[index] ??= [];
-    printedElements[index].push(line.element);
-    printed.push({ text: line.text, top: rowTop(line.row), x: line.x });
+    if (line.kind !== "element")
+      printed.push({ text: line.text, topPx: rowTop(line.row), xIn: line.x });
   }
   return { label: pageLabel(page.number), printed };
 }
 
-/** An element's decorations. Each spec repeats its attributes, so tests can read them. */
-function decorate(node: Node, pos: number, { block, breaks }: Placement, out: Decoration[]): void {
-  const text = node.textContent;
-  const at = pos + 1;
-  if (ELEMENT_FORMATS[elementTypeOf(node)].capitals) keepCase(text, at, out);
-  for (let i = text.indexOf("\t"); i >= 0; i = text.indexOf("\t", i + 1)) {
-    out.push(Decoration.inline(at + i, at + i + 1, TAB, TAB));
+function printedElementsOf(page: Page): number[] {
+  const elements: number[] = [];
+  for (const line of page.lines) if (line.kind !== "element") elements.push(line.element);
+  return elements;
+}
+
+interface ElementLine {
+  readonly start: number;
+  readonly end: number;
+  readonly gapAbovePx: number;
+}
+
+function elementLines({ laterLines }: Placement, length: number): ElementLine[] {
+  const lines: ElementLine[] = [];
+  let start = 0;
+  let gapAbovePx = 0;
+  for (const later of laterLines) {
+    lines.push({ start, end: later.endBefore, gapAbovePx });
+    start = later.start;
+    gapAbovePx = later.gapAbovePx;
   }
-  for (let j = 0; j < breaks.length; j += 4) {
-    const start = breaks[j] as number;
-    const x = breaks[j + 1] as number;
-    const gap = breaks[j + 2] as number;
-    const end = breaks[j + 3] as number;
-    const attrs = gap > 0 ? { class: "page-gap", style: `--gap: ${gap}px` } : LINE_END;
-    // Where an element splits across pages the engine drops the white space
-    // between the two parts, typed line breaks included. Each typed break
-    // ends a line in the editor, so only the last shows, carrying the gap.
-    const newline = gap > 0 ? text.lastIndexOf("\n", start - 1) : -1;
-    if (newline >= end) {
-      if (newline > end) out.push(Decoration.inline(at + end, at + newline, SKIPPED, SKIPPED));
-      if (start > newline + 1) {
-        out.push(Decoration.inline(at + newline + 1, at + start, SKIPPED, SKIPPED));
-      }
-      out.push(Decoration.inline(at + newline, at + newline + 1, attrs, attrs));
-    } else if (start > 0 && (text[start - 1] !== "\n" || gap > 0)) {
-      // The engine supplies a grapheme boundary. Anchor just the last code
-      // point of that grapheme: ProseMirror would split a wider decoration
-      // at any mark or Find boundary, each fragment drawing its own break.
-      const last = (text.codePointAt(start - 2) ?? 0) > 0xffff ? start - 2 : start - 1;
-      out.push(Decoration.inline(at + last, at + start, attrs, attrs));
-    }
-    if (x !== block.x && start < text.length && text[start] !== "\n") {
-      // Its first code point only, as for a break: a style or Find boundary
-      // inside the character would split a wider decoration, and each part
-      // would draw the indent.
-      const first = (text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1;
-      const attrs = { style: `margin-left: ${Math.round((x - block.x) * 1e6) / 1e6}in` };
-      out.push(Decoration.inline(at + start, at + start + first, attrs, attrs));
-    }
-  }
+  lines.push({ start, end: length, gapAbovePx });
+  return lines;
 }
 
 const LINE_END = { class: "line-end" };
@@ -420,22 +382,70 @@ const SKIPPED = { class: "skipped" };
 
 const KEEP_CASE = { class: "keep-case" };
 
-/** A tab, set one cell wide as the engine counts it and the PDF prints it (`app.css`). */
 const TAB = { class: "tab" };
 
-/**
- * Leaves each character whose capital is longer ("ß", whose capital is
- * "SS") as typed, as the engine's capitals do: CSS would print the longer
- * capital and move the rest of the line.
- */
-function keepCase(text: string, at: number, out: Decoration[]): void {
-  // No character's capital is shorter, so equal lengths mean none is kept.
-  if (text.toUpperCase().length === text.length) return;
+function inline(from: number, to: number, attrs: DecorationAttrs): Decoration {
+  return Decoration.inline(from, to, attrs, attrs);
+}
+
+function decorate(
+  node: Node,
+  pos: number,
+  { block, laterLines }: Placement,
+  out: Decoration[],
+): void {
+  const text = node.textContent;
+  const at = pos + 1;
+  if (ELEMENT_FORMATS[elementTypeOf(node)].capitals) keepLongerCapitalsAsTyped(text, at, out);
+  for (let i = text.indexOf("\t"); i >= 0; i = text.indexOf("\t", i + 1)) {
+    out.push(inline(at + i, at + i + 1, TAB));
+  }
+  for (const line of laterLines) {
+    const { start, xIn, gapAbovePx, endBefore } = line;
+    const attrs =
+      gapAbovePx > 0 ? { class: "page-gap", style: `--gap: ${gapAbovePx}px` } : LINE_END;
+    const lastDroppedLineBreak = gapAbovePx > 0 ? text.lastIndexOf("\n", start - 1) : -1;
+    if (lastDroppedLineBreak >= endBefore) {
+      hideTheDroppedSpaceButTheLastLineBreak(at, line, lastDroppedLineBreak, out);
+      out.push(inline(at + lastDroppedLineBreak, at + lastDroppedLineBreak + 1, attrs));
+    } else if (text[start - 1] !== "\n") {
+      out.push(inline(at + lastCodePointBefore(text, start), at + start, attrs));
+    }
+    if (xIn !== block.xIn && start < text.length && text[start] !== "\n") {
+      const indent = { style: `margin-left: ${Math.round((xIn - block.xIn) * 1e6) / 1e6}in` };
+      out.push(inline(at + start, at + start + codePointLengthAt(text, start), indent));
+    }
+  }
+}
+
+function hideTheDroppedSpaceButTheLastLineBreak(
+  at: number,
+  { start, endBefore }: LaterLine,
+  lastDroppedLineBreak: number,
+  out: Decoration[],
+): void {
+  if (lastDroppedLineBreak > endBefore) {
+    out.push(inline(at + endBefore, at + lastDroppedLineBreak, SKIPPED));
+  }
+  if (start > lastDroppedLineBreak + 1) {
+    out.push(inline(at + lastDroppedLineBreak + 1, at + start, SKIPPED));
+  }
+}
+
+function lastCodePointBefore(text: string, offset: number): number {
+  return (text.codePointAt(offset - 2) ?? 0) > 0xffff ? offset - 2 : offset - 1;
+}
+
+function codePointLengthAt(text: string, offset: number): number {
+  return (text.codePointAt(offset) ?? 0) > 0xffff ? 2 : 1;
+}
+
+function keepLongerCapitalsAsTyped(text: string, at: number, out: Decoration[]): void {
+  const someCapitalIsLonger = text.toUpperCase().length !== text.length;
+  if (!someCapitalIsLonger) return;
   let offset = 0;
   for (const char of text) {
-    if (keepsCase(char)) {
-      out.push(Decoration.inline(at + offset, at + offset + char.length, KEEP_CASE, KEEP_CASE));
-    }
+    if (keepsCase(char)) out.push(inline(at + offset, at + offset + char.length, KEEP_CASE));
     offset += char.length;
   }
 }
@@ -448,8 +458,7 @@ export function positionsOf(doc: Node): number[] {
   return positions;
 }
 
-/** The last element starting at or before `pos`. */
-function indexAt(positions: readonly number[], pos: number): number {
+function lastStartingAtOrBefore(positions: readonly number[], pos: number): number {
   let low = 0;
   let high = positions.length - 1;
   while (low < high) {
@@ -460,46 +469,41 @@ function indexAt(positions: readonly number[], pos: number): number {
   return low;
 }
 
-/**
- * Mapping a decoration costs every step of a transaction, so past this many
- * steps (a widespread Replace all or its undo, for example), rebuild
- * decorations rather than mapping them through every step.
- */
 export const MANY_STEPS = 100;
 
-/**
- * The elements `tr` changed, as indices into its final document, whose
- * elements start at `positions`: every node that is not the object it was
- * (mark and attribute steps move no positions), and every element the steps
- * touched. The elements outside are the nodes they were. `first` is past
- * `last` when none changed.
- */
 export function changedElements(
   tr: Transaction,
   positions: readonly number[],
 ): { first: number; last: number } {
-  const { doc, before } = tr;
+  const { first, last } = elementsNotTheNodesTheyWere(tr);
+  const touched = changedRange(tr);
+  if (!touched) return { first, last };
+  const from = lastStartingAtOrBefore(positions, touched.from);
+  const endingAtTheChange = from > 0 && positions[from] === touched.from ? from - 1 : from;
+  return {
+    first: Math.min(first, endingAtTheChange),
+    last: Math.max(last, lastStartingAtOrBefore(positions, touched.to)),
+  };
+}
+
+function elementsNotTheNodesTheyWere({ doc, before }: Transaction): {
+  first: number;
+  last: number;
+} {
   const most = Math.min(doc.childCount, before.childCount);
   let first = 0;
   while (first < most && doc.child(first) === before.child(first)) first++;
-  let kept = 0;
+  let keptAtTheEnd = 0;
   while (
-    kept < most - first &&
-    doc.child(doc.childCount - 1 - kept) === before.child(before.childCount - 1 - kept)
+    keptAtTheEnd < most - first &&
+    doc.child(doc.childCount - 1 - keptAtTheEnd) ===
+      before.child(before.childCount - 1 - keptAtTheEnd)
   ) {
-    kept++;
+    keptAtTheEnd++;
   }
-  let last = doc.childCount - 1 - kept;
-  const range = changedRange(tr);
-  if (range) {
-    const from = indexAt(positions, range.from);
-    first = Math.min(first, from > 0 && positions[from] === range.from ? from - 1 : from);
-    last = Math.max(last, indexAt(positions, range.to));
-  }
-  return { first, last };
+  return { first, last: doc.childCount - 1 - keptAtTheEnd };
 }
 
-/** Where a transaction changed the document, in its final positions. */
 export function changedRange(tr: Transaction): { from: number; to: number } | null {
   let from = Number.POSITIVE_INFINITY;
   let to = Number.NEGATIVE_INFINITY;
@@ -517,11 +521,22 @@ export function changedRange(tr: Transaction): { from: number; to: number } | nu
 }
 
 export function sameBlock(a: Block, b: Block): boolean {
-  return a.gap === b.gap && a.x === b.x && a.column === b.column && a.below === b.below;
+  return a.gapPx === b.gapPx && a.xIn === b.xIn && a.column === b.column && a.belowPx === b.belowPx;
 }
 
-function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
+function sameLaterLines(a: readonly LaterLine[], b: readonly LaterLine[]): boolean {
   if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  for (let k = 0; k < a.length; k++) {
+    const line = a[k] as LaterLine;
+    const other = b[k] as LaterLine;
+    if (
+      line.start !== other.start ||
+      line.xIn !== other.xIn ||
+      line.gapAbovePx !== other.gapAbovePx ||
+      line.endBefore !== other.endBefore
+    ) {
+      return false;
+    }
+  }
   return true;
 }
