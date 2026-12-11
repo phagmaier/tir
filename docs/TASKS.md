@@ -5,9 +5,9 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: T128
-- Last done: T062 (`5447ab492c`)
+- Last done: T065 (`439267a679`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T128 is a suspected bug T060 found, so it comes before the M10 tasks: reproduce it with a failing test first. After it, T063, which waits for T128. `fixtures/popups.ts` lays out a script frame for popup tests (T061); `spelling-menu.test.ts` drives the spelling menu over it, and `spell-check.test.ts` drives spell check with fake timers and a fake checker (T062). The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T128 first, a suspected bug T060 found: reproduce it with a failing test before the fix. Then T063, which waits on it. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -63,6 +63,10 @@ Each entry is intended behaviour or a verified non-bug.
 - A dual mark the page ignores, such as a third marked speech in a row, is kept: a paste after a pair, deleting the speech between two pairs, and both readers all leave one, and the page sets that speech alone (`format.ts` `speechPairedWith`), as the PDF refusal does (T105). `dual-dialogue.ts` `inDual` shows **Dual dialogue** pressed on such a cue, and on the speech before it, because Ctrl+Alt+D there clears the mark, as it always has; a second press then pairs if a pair is free. Page break applies there (T126, T127).
 - `autocomplete.ts`'s popup keys need no `view.composing` guard: prosemirror-view 1.44 calls `handleKeyDown` only through `dispatchKey`, which returns false while composing (T061).
 - `toolbar.ts`'s three bars keep their own caches: they cache different things (availability per history step, one pressed element type, pressed and available per format) and run their checks at different times on purpose, the format bar only when the document, selection or stored marks change (T061).
+- `projection.test.ts` reads decorations through their spec, which `projection.ts` `inline` sets to the attributes: ProseMirror exposes no other way to read them (T065).
+- `projection.ts` `changedElements`' widening to the steps' touched range survives mutation: the node comparison already finds every changed element, so the range only adds elements `apply` and `find.ts` redo (T065).
+- `scene-focus.ts` `changesOutside`'s from-bias, start-after-document and only-growing checks survive mutation: every insertion at a scene's edge is a single step (T065).
+- `projection.ts` `sameLaterLines`' comparisons of the count, `start`, `xIn` and `endBefore` each survive mutation alone: an element's lines change only by rewrapping, as when a dual mark narrows the speech before it, and that moves more than one of them. With all four gone, "redraws the line ends of a parenthetical the new column rewraps, outside the edit" fails (T065).
 
 ## M5 — Bugs
 
@@ -88,21 +92,8 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 
 - [ ] T064 — Editor mount decomposition
   - Files: `src/ui/editor.ts`, new drag-selection and viewport modules
-  - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`.
+  - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`. (T065) The `"pointer"` transaction meta is a bare string in three places: `dragSelection`'s `updateHead` and `scene-focus.ts` `clearEmptySceneSelection` set it, and `dispatchTransaction` reads it so their selections don't cancel a drag.
   - Done when: the cross-page selection and focused-scene reflow [desktop UI checks](development.md#desktop-ui-checks) pass, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
-
-- [ ] T065 — Projection records and scene focus
-  - Files: `src/ui/projection.ts`, `scene-focus.ts`, `sheets.ts`
-  - Comments: also `projection.test.ts`'s.
-  - Seeded:
-    - flat stride-4 `number[]` tuples are read by index arithmetic; replace them with typed records only if measurement shows no cost;
-    - `!` fields are public;
-    - `sheetOf` writes through `this.printedElements`;
-    - `place` carries a fallback for "a broken engine";
-    - `changesOutside(…, history: boolean)` takes a flag;
-    - `sheets.ts` builds its elements by hand rather than with `dom.ts` `el`;
-    - (T058) `TAB`'s doc names `app.css`, which now only imports `script.css`, where the `.tab` rule is.
-  - Done when: `editor-placement` passes and typing probes don't regress. `vitest src/ui/projection.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] T125 — Window key records
   - Split from T059, which gave every key of the editor's keymaps that has a label one record in `command-records.ts` (elements, Enter and Tab, formats, Undo and Redo).
