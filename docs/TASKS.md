@@ -5,7 +5,7 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: T118
-- Last done: T114 (`e1fb510`)
+- Last done: T117 (`b1e6532`)
 - Last review: `80e87ffc19`
 - Notes for the next session: T118–T120 come before T115; see [Release safety](#release-safety). The writer chose a `stable` install branch (T119). T117 fixed the release build; `stable` can start at T117's commit once T118's fast jobs pass on it.
 
