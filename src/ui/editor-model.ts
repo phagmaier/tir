@@ -47,6 +47,12 @@ export const schema = new Schema({
 
 export const elementTypeOf = (node: Node) => node.attrs.type as ElementType;
 
+export function newElement(type: ElementType): Node {
+  return schema.node("element", { type }, type === "parenthetical" ? schema.text("()") : undefined);
+}
+
+export const caretOffsetInNew = (node: Node) => (elementTypeOf(node) === "parenthetical" ? 1 : 0);
+
 export function toNode(element: Element): Node {
   const boundaries = new Set([0, element.text.length]);
   for (const style of STYLES) {
@@ -110,16 +116,15 @@ export function fromNode(node: Node): Element {
   };
 }
 
-// Immutable ProseMirror nodes permit reusing the model projection of untouched elements.
-const modelElements = new WeakMap<Node, Element>();
+const elementByNode = new WeakMap<Node, Element>();
 
 export function fromDocument(doc: Node): Element[] {
   const elements: Element[] = [];
   doc.forEach((node) => {
-    let element = modelElements.get(node);
+    let element = elementByNode.get(node);
     if (!element) {
       element = fromNode(node);
-      modelElements.set(node, element);
+      elementByNode.set(node, element);
     }
     elements.push(element);
   });

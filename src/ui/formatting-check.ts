@@ -1,5 +1,5 @@
+import type { Node } from "prosemirror-model";
 import { type EditorState, Plugin } from "prosemirror-state";
-import { PAGE } from "../core/format.ts";
 import {
   checkFormatting,
   type Finding,
@@ -8,10 +8,23 @@ import {
 } from "../core/formatting-check.ts";
 import type { ElementType } from "../core/model.ts";
 import { button, el, icon } from "./dom.ts";
-import { fromDocument } from "./editor-model.ts";
+import { elementTypeOf, fromDocument } from "./editor-model.ts";
 import { jumpTo } from "./jump.ts";
-import { PITCH_PX, type Projection, ROW_PX } from "./projection.ts";
+import { type Projection, spotTop } from "./projection.ts";
 import type { Toast } from "./toast.ts";
+
+export interface FormattingCheckOptions {
+  readonly bar: HTMLElement;
+  readonly script: HTMLElement;
+  readonly projection: Projection;
+  readonly zoom: () => number;
+  readonly showScript: () => void;
+  readonly canNavigate: () => boolean;
+  readonly toast: Toast;
+}
+
+const NO_ELEMENT = -1;
+const CHECK_ONCE_TYPING_PAUSES_MS = 150;
 
 function explanation(finding: Finding, type: ElementType): string {
   switch (finding.kind) {
@@ -32,25 +45,36 @@ function explanation(finding: Finding, type: ElementType): string {
   }
 }
 
-/** The element holding the caret, as an index into the draft; -1 for a selection. */
-function caretElement({ selection }: EditorState): number {
-  return selection.empty ? selection.$head.index(0) : -1;
+function caretElementUnlessSelecting({ selection }: EditorState): number {
+  return selection.empty ? selection.$head.index(0) : NO_ELEMENT;
 }
 
 function sceneHeadingAt(projection: Projection, { selection }: EditorState): number {
-  return projection.map.scenes[projection.sceneAt(selection.head)]?.element ?? -1;
+  return projection.map.scenes[projection.sceneAt(selection.head)]?.element ?? NO_ELEMENT;
 }
 
-/** The count in the status bar and marks on the paper. */
-export function formattingCheck(
-  bar: HTMLElement,
-  script: HTMLElement,
-  projection: Projection,
-  zoom: () => number,
-  showScript: () => void,
-  canNavigate: () => boolean,
-  toast: Toast,
-): Plugin {
+function isBlankNewDraft(doc: Node): boolean {
+  const { firstChild } = doc;
+  return (
+    doc.childCount === 1 &&
+    firstChild !== null &&
+    elementTypeOf(firstChild) === "sceneHeading" &&
+    firstChild.content.size === 0
+  );
+}
+
+function writingAtOpening(projection: Projection, state: EditorState): Writing {
+  return {
+    element: isBlankNewDraft(state.doc) ? caretElementUnlessSelecting(state) : NO_ELEMENT,
+    sceneHeading: sceneHeadingAt(projection, state),
+  };
+}
+
+function keepFocusInTheScript(pressed: HTMLElement): void {
+  pressed.addEventListener("mousedown", (event) => event.preventDefault());
+}
+
+function findingCount(bar: HTMLElement): { counter: HTMLButtonElement; count: Text } {
   const divider = el("span", "sep");
   const counter = button("formatting-count");
   counter.title = "Formatting findings · F8 next";
@@ -59,18 +83,26 @@ export function formattingCheck(
   const count = document.createTextNode("");
   counter.append(count);
   bar.append(divider, counter);
+  keepFocusInTheScript(counter);
+  return { counter, count };
+}
 
+export function formattingCheck({
+  bar,
+  script,
+  projection,
+  zoom,
+  showScript,
+  canNavigate,
+  toast,
+}: FormattingCheckOptions): Plugin {
+  const { counter, count } = findingCount(bar);
   let go: (() => boolean) | undefined;
-  // Pressing the button would take focus, and the caret, from the editor.
-  counter.addEventListener("mousedown", (event) => event.preventDefault());
   counter.addEventListener("click", () => go?.());
   return new Plugin({
     view(view) {
-      // A sibling of the editable root: neither the document, its geometry,
-      // clipboard nor any export contains a mark or explanation.
       const layer = el("div", "formatting-marks");
-      // Pressing a mark would take focus from the editor; its tip shows on hover.
-      layer.addEventListener("mousedown", (event) => event.preventDefault());
+      keepFocusInTheScript(layer);
       script.append(layer);
       const marks = new Map<number, HTMLElement>();
       let current: HTMLElement | undefined;
@@ -79,20 +111,7 @@ export function formattingCheck(
       let shown: readonly Finding[] = [];
       let focused = projection.focusedScene?.element;
       let firstPage = projection.firstPage;
-      // The element the writer last typed in while the caret stays there: empty, it
-      // is the place being written, as after Enter, and no stray line yet. The scene
-      // holding the caret may have nothing under its heading yet.
-      // A blank new draft is already at its first writing position.
-      const { doc } = view.state;
-      let writing: Writing = {
-        element:
-          doc.childCount === 1 &&
-          doc.firstChild?.attrs.type === "sceneHeading" &&
-          doc.firstChild.content.size === 0
-            ? caretElement(view.state)
-            : -1,
-        sceneHeading: sceneHeadingAt(projection, view.state),
-      };
+      let writing = writingAtOpening(projection, view.state);
       const indicateCaret = () => {
         const { selection } = view.state;
         const next = selection.empty ? marks.get(selection.$head.index(0)) : undefined;
@@ -115,7 +134,7 @@ export function formattingCheck(
         }
         const groups = new Map<number, string[]>();
         for (const finding of findings) {
-          const message = explanation(finding, doc.child(finding.index).attrs.type as ElementType);
+          const message = explanation(finding, elementTypeOf(doc.child(finding.index)));
           const messages = groups.get(finding.index);
           if (messages) messages.push(message);
           else groups.set(finding.index, [message]);
@@ -127,8 +146,7 @@ export function formattingCheck(
           if (!first) continue;
           const mark = el("span", "finding-mark");
           mark.classList.toggle("right", projection.block(index)?.column === "right");
-          const top = PAGE.topMarginIn * 96 + first.row * ROW_PX;
-          mark.style.top = `${(first.page - firstPage) * PITCH_PX + top}px`;
+          mark.style.top = `${spotTop(first, firstPage)}px`;
           mark.tabIndex = 0;
           mark.setAttribute("role", "img");
           mark.setAttribute("aria-label", messages.join(" "));
@@ -162,7 +180,6 @@ export function formattingCheck(
       };
       go = () => {
         if (!view.editable || !canNavigate()) return false;
-        // A jump immediately after typing must use the new draft, not old marks.
         if (waiting) refresh();
         const caret = view.state.selection.$head.index(0);
         let next: number | undefined;
@@ -211,13 +228,13 @@ export function formattingCheck(
             current?.classList.remove("at-caret");
             current = undefined;
             writing = {
-              element: caretElement(state),
+              element: caretElementUnlessSelecting(state),
               sceneHeading: sceneHeadingAt(projection, state),
             };
-            // Don't scan the draft or draw its marks on the typing path.
-            waiting = window.setTimeout(refresh, 150);
+            waiting = window.setTimeout(refresh, CHECK_ONCE_TYPING_PAUSES_MS);
           } else {
-            const element = caretElement(state) === writing.element ? writing.element : -1;
+            const element =
+              caretElementUnlessSelecting(state) === writing.element ? writing.element : NO_ELEMENT;
             const sceneHeading = sceneHeadingAt(projection, state);
             const sceneChanged = sceneHeading !== writing.sceneHeading;
             const writingChanged = element !== writing.element || sceneChanged;

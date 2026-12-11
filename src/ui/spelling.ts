@@ -30,11 +30,10 @@ import {
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { displayedText } from "../core/format.ts";
-import type { ElementType } from "../core/model.ts";
 import { accepts, type Word, wordKey, wordSet, wordToAdd } from "../core/spelling.ts";
 import type { Tally } from "../core/suggestions.ts";
 import { tallyOf } from "./autocomplete.ts";
-import { schema } from "./editor-model.ts";
+import { elementTypeOf, schema } from "./editor-model.ts";
 import { errorMessage } from "./messages.ts";
 import { changedRange, ROW_PX } from "./projection.ts";
 import { sceneRange } from "./scene-focus.ts";
@@ -534,7 +533,7 @@ export function spellCheck(
         });
         if (unchecked.length && !off) {
           const elements = unchecked.map((node) => ({
-            type: node.attrs.type as ElementType,
+            type: elementTypeOf(node),
             text: node.textContent,
           }));
           const check = checker.check(elements).then(
@@ -670,7 +669,7 @@ class MenuView {
       this.unname(view);
       return;
     }
-    const type = view.state.doc.resolve(menu.from).parent.attrs.type as ElementType;
+    const type = elementTypeOf(view.state.doc.resolve(menu.from).parent);
     const drawn = ++this.drawn;
     const row = (className: string, text: string, index?: number) => {
       const dom = document.createElement("div");

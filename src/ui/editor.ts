@@ -4,13 +4,21 @@ import type { Node, NodeType } from "prosemirror-model";
 import { EditorState, Plugin, TextSelection } from "prosemirror-state";
 import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
-import type { Element, ElementType } from "../core/model.ts";
+import type { Element } from "../core/model.ts";
 import { autocomplete, placePopup, popupOf } from "./autocomplete.ts";
 import { clipboard, deleteAcross } from "./clipboard.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
-import { schema, toDocument } from "./editor-model.ts";
+import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
-import { type Block, PITCH_PX, Projection, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
+import {
+  type Block,
+  PITCH_PX,
+  Projection,
+  PX_PER_INCH,
+  ROW_PX,
+  SHEET_PX,
+  sameBlock,
+} from "./projection.ts";
 import { sceneFocus, sceneRange } from "./scene-focus.ts";
 import { SheetLayer } from "./sheets.ts";
 import { placeSpellingMenu, spelling, spellingMenu } from "./spelling.ts";
@@ -89,7 +97,7 @@ class ElementView implements NodeView {
   }
 
   private style(node: Node): void {
-    const caps = ELEMENT_FORMATS[node.attrs.type as ElementType].capitals;
+    const caps = ELEMENT_FORMATS[elementTypeOf(node)].capitals;
     if (caps !== this.caps) {
       this.caps = caps;
       this.dom.className = caps ? "caps" : "";
@@ -531,7 +539,7 @@ export function mountEditor(
   let framed = "";
   // The frame's size follows the zoom and the page count.
   const sizeFrame = () => {
-    const css = `width: ${PAGE.widthIn * 96 * zoom}px; height: ${projection.displayHeight * zoom}px`;
+    const css = `width: ${PAGE.widthIn * PX_PER_INCH * zoom}px; height: ${projection.displayHeight * zoom}px`;
     if (css !== framed) frame.style.cssText = framed = css;
   };
   // No transform at 100%: a transformed element is a layer of its own.

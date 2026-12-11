@@ -140,6 +140,16 @@ describe("renaming a character", () => {
     expect(show(state).at(-1)).toEqual(cue("MAR|"));
     expect(popupOf(state)).toBeNull();
   });
+
+  it("Replace opens no autocomplete popup at the caret either", () => {
+    const found = run(
+      stateOf([cue("MARA"), dialogue("Hi."), cue("|MAELLIS")]),
+      setFindQuery(query("ELLIS")),
+    );
+    const state = run(found, replaceMatch(""));
+    expect(show(state).at(-1)).toEqual(cue("MA|"));
+    expect(popupOf(state)).toBeNull();
+  });
 });
 
 describe("the selection as the query", () => {

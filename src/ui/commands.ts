@@ -4,17 +4,11 @@ import { NEXT_ON_RETURN, NEXT_ON_TAB, NEXT_ON_TAB_AFTER_TEXT } from "../core/for
 import type { ElementType } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { breakWouldPartSpeechesSideBySide } from "./dual-dialogue.ts";
-import { elementTypeOf, schema } from "./editor-model.ts";
+import { caretOffsetInNew, elementTypeOf, newElement, schema } from "./editor-model.ts";
 import { sceneRange } from "./scene-focus.ts";
 import { newStep, ownStep } from "./undo.ts";
 
 const isParenthetical = (node: Node) => elementTypeOf(node) === "parenthetical";
-
-function newElement(type: ElementType): Node {
-  return schema.node("element", { type }, type === "parenthetical" ? schema.text("()") : undefined);
-}
-
-const caretOffsetInNew = (node: Node) => (isParenthetical(node) ? 1 : 0);
 
 function holdsNothingTyped(node: Node): boolean {
   const text = node.textContent;

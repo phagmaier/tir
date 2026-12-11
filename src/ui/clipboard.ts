@@ -34,7 +34,7 @@ import {
   readClipping,
   writeClipping,
 } from "../core/clipping.ts";
-import { fromNode, toNode } from "./editor-model.ts";
+import { caretOffsetInNew, elementTypeOf, fromNode, newElement, toNode } from "./editor-model.ts";
 import { type SceneRange, SceneSelection, sceneRange } from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
@@ -414,14 +414,10 @@ function clearAcross(state: EditorState): Transaction | null {
   } else {
     const { before, after } = remainders(r);
     const covered = r.firstCover === "whole" ? r.first : (r.middle[0] ?? r.last);
-    const paren = covered.attrs.type === "parenthetical";
-    const typed = covered.type.create(
-      { type: covered.attrs.type },
-      paren ? covered.type.schema.text("()") : undefined,
-    );
+    const typed = newElement(elementTypeOf(covered));
     const nodes = [before, typed, after].filter((node): node is Node => node !== null);
     replaceElements(tr, r.start, r.end, nodes);
-    const caret = r.start + (before?.nodeSize ?? 0) + 1 + (paren ? 1 : 0);
+    const caret = r.start + (before?.nodeSize ?? 0) + 1 + caretOffsetInNew(typed);
     tr.setSelection(TextSelection.create(tr.doc, caret));
   }
   return tr;

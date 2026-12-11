@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
-import { everyFormat, featureScript } from "../core/fixtures/scripts.ts";
+import { action, cue, everyFormat, featureScript } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import { fromDocument, toDocument } from "./editor-model.ts";
+import { fromDocument, toDocument, toNode } from "./editor-model.ts";
 
 test("round-trips element attributes, overlapping styles and exact UTF-16 text", () => {
   const elements: Element[] = [
@@ -28,4 +28,14 @@ test("round-trips every element type and format, and a feature-length script", (
 
 test("gives an empty script one empty action to type in", () => {
   expect(fromDocument(toDocument([]))).toEqual([{ type: "action", text: "" }]);
+});
+
+test("converts an element once: an element an edit leaves untouched comes back as the same object", () => {
+  const doc = toDocument([action("Rain."), cue("MARA")]);
+  const [rain, mara] = fromDocument(doc);
+  const edited = doc.copy(doc.content.replaceChild(1, toNode(cue("TEO"))));
+  const [rainAgain, teo] = fromDocument(edited);
+  expect(rainAgain).toBe(rain);
+  expect(teo).not.toBe(mara);
+  expect(teo).toEqual(cue("TEO"));
 });

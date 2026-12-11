@@ -20,15 +20,24 @@ import type { Transaction } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import { type Column, ELEMENT_FORMATS, keepsCase, LINES_PER_INCH, PAGE } from "../core/format.ts";
 import { LayoutCache } from "../core/layout.ts";
-import type { ElementType } from "../core/model.ts";
 import { type Page, pageLabel, paginate } from "../core/paginate.ts";
-import { type Scene, ScriptMap } from "../core/script-map.ts";
-import { fromDocument } from "./editor-model.ts";
+import { type Scene, ScriptMap, type Spot } from "../core/script-map.ts";
+import { elementTypeOf, fromDocument } from "./editor-model.ts";
 
-export const ROW_PX = 96 / LINES_PER_INCH;
-export const SHEET_PX = PAGE.heightIn * 96;
+export const PX_PER_INCH = 96;
+export const ROW_PX = PX_PER_INCH / LINES_PER_INCH;
+export const SHEET_PX = PAGE.heightIn * PX_PER_INCH;
 export const GUTTER_PX = 30;
 export const PITCH_PX = SHEET_PX + GUTTER_PX;
+const TOP_MARGIN_PX = PAGE.topMarginIn * PX_PER_INCH;
+
+export function rowTop(row: number): number {
+  return TOP_MARGIN_PX + row * ROW_PX;
+}
+
+export function spotTop({ page, row }: Pick<Spot, "page" | "row">, firstPage: number): number {
+  return (page - firstPage) * PITCH_PX + rowTop(row);
+}
 
 /** Where an element's paragraph sits. */
 export interface Block {
@@ -184,7 +193,7 @@ export class Projection {
       scene,
       end,
       lastPage,
-      heading: { ...(this.block(first) as Block), gap: PAGE.topMarginIn * 96 + scene.row * ROW_PX },
+      heading: { ...(this.block(first) as Block), gap: rowTop(scene.row) },
       sheets,
     };
   }
@@ -299,10 +308,10 @@ function place(pages: readonly Page[], count: number): Placement[] {
   const lines: number[][] = Array.from({ length: count }, () => []);
   const columns: (Column | undefined)[] = [];
   pages.forEach((page, p) => {
-    const pageTop = p * PITCH_PX + PAGE.topMarginIn * 96;
+    const pageTop = p * PITCH_PX;
     for (const line of page.lines) {
       if (line.kind === "element") {
-        lines[line.element]?.push(line.start, line.end, line.x, pageTop + line.row * ROW_PX);
+        lines[line.element]?.push(line.start, line.end, line.x, pageTop + rowTop(line.row));
         columns[line.element] = line.column;
       }
     }
@@ -358,8 +367,7 @@ function sheetOf(page: Page, printedElements: number[][]): Sheet {
     const index = page.number - 1;
     printedElements[index] ??= [];
     printedElements[index].push(line.element);
-    const top = PAGE.topMarginIn * 96 + line.row * ROW_PX;
-    printed.push({ text: line.text, top, x: line.x });
+    printed.push({ text: line.text, top: rowTop(line.row), x: line.x });
   }
   return { label: pageLabel(page.number), printed };
 }
@@ -368,7 +376,7 @@ function sheetOf(page: Page, printedElements: number[][]): Sheet {
 function decorate(node: Node, pos: number, { block, breaks }: Placement, out: Decoration[]): void {
   const text = node.textContent;
   const at = pos + 1;
-  if (ELEMENT_FORMATS[node.attrs.type as ElementType].capitals) keepCase(text, at, out);
+  if (ELEMENT_FORMATS[elementTypeOf(node)].capitals) keepCase(text, at, out);
   for (let i = text.indexOf("\t"); i >= 0; i = text.indexOf("\t", i + 1)) {
     out.push(Decoration.inline(at + i, at + i + 1, TAB, TAB));
   }
@@ -432,7 +440,7 @@ function keepCase(text: string, at: number, out: Decoration[]): void {
   }
 }
 
-function positionsOf(doc: Node): number[] {
+export function positionsOf(doc: Node): number[] {
   const positions: number[] = [];
   doc.forEach((_node, pos) => {
     positions.push(pos);

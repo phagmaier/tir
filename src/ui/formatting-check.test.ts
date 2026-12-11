@@ -1,0 +1,258 @@
+// @vitest-environment happy-dom
+
+import { TextSelection } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
+import type { Element } from "../core/model.ts";
+import { stateOf } from "./editor-harness.ts";
+import { schema } from "./editor-model.ts";
+import { formattingCheck } from "./formatting-check.ts";
+import { Projection } from "./projection.ts";
+import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
+
+const FINDINGS_ON_TWO_PAGES: readonly Element[] = [
+  heading("|INT. LAMP ROOM - NIGHT"),
+  action("The lamp turns."),
+  action(""),
+  heading("EXT. CLIFF - DAY", { pageBreakBefore: true }),
+  cue("MARA"),
+  action("Wind."),
+];
+
+const NO_FINDINGS: readonly Element[] = [
+  heading("|INT. LAMP ROOM - NIGHT"),
+  action("The lamp turns."),
+  cue("MARA"),
+  dialogue("Hi."),
+];
+
+let views: EditorView[] = [];
+
+afterEach(() => {
+  for (const view of views) view.destroy();
+  views = [];
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+function startOf(view: EditorView, index: number): number {
+  let pos = 0;
+  for (let i = 0; i < index; i++) pos += view.state.doc.child(i).nodeSize;
+  return pos;
+}
+
+function checking(elements: readonly Element[], { zoom = 1, canNavigate = true } = {}) {
+  const bar = document.createElement("div");
+  const script = document.createElement("div");
+  const mount = document.createElement("div");
+  script.append(mount);
+  document.body.append(script, bar);
+  const initial = stateOf(elements);
+  const projection = new Projection(initial.doc);
+  const heard: string[] = [];
+  const plugin = formattingCheck({
+    bar,
+    script,
+    projection,
+    zoom: () => zoom,
+    showScript: () => heard.push("script"),
+    canNavigate: () => canNavigate,
+    toast: (text) => heard.push(`toast: ${text}`),
+  });
+  const view: EditorView = new EditorView(mount, {
+    state: initial.reconfigure({ plugins: [...initial.plugins, plugin] }),
+    dispatchTransaction(tr) {
+      const before = view.state;
+      const { state: after, transactions } = before.applyTransaction(tr);
+      for (const each of transactions) if (each.docChanged) projection.apply(each);
+      const scope = sceneRange(after);
+      if (scope !== sceneRange(before)) {
+        projection.setScene(scope ? projection.indexAt(scope.from) : undefined);
+      }
+      view.updateState(after);
+    },
+  });
+  views.push(view);
+  const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const counter = bar.querySelector("button.formatting-count") as HTMLButtonElement;
+  const layer = script.querySelector(".formatting-marks") as HTMLElement;
+  return {
+    view,
+    heard,
+    scrolled,
+    counter,
+    layer,
+    count: () => counter.textContent,
+    marks: () =>
+      [...layer.querySelectorAll<HTMLElement>(".finding-mark")].map((mark) => ({
+        top: mark.style.top,
+        explained: mark.getAttribute("aria-label"),
+        ...(mark.classList.contains("right") ? { column: "right" } : {}),
+      })),
+    caretIn(index: number, offset = 0) {
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, startOf(view, index) + 1 + offset),
+        ),
+      );
+    },
+    elementAtCaret: () => view.state.selection.$head.index(0),
+    pressF8() {
+      const event = new KeyboardEvent("keydown", { key: "F8", cancelable: true });
+      window.dispatchEvent(event);
+      return event;
+    },
+    focusScene() {
+      toggleSceneFocus(view.state, view.dispatch);
+    },
+  };
+}
+
+const EMPTY = "This empty element prints as a stray blank line.";
+const CUE_ALONE = "This character cue has no dialogue under it.";
+
+describe("the formatting check's marks", () => {
+  it("marks each finding on its element's first row, in pixels from the first sheet's top", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    expect(check.count()).toBe("2");
+    expect(check.counter.getAttribute("aria-label")).toBe("2 formatting findings · Next finding");
+    expect(check.marks()).toEqual([
+      { top: "160px", explained: EMPTY },
+      { top: "1214px", explained: CUE_ALONE },
+    ]);
+  });
+
+  it("in a focused scene, marks only its findings, from the top of its first sheet", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    check.caretIn(5);
+    check.focusScene();
+    expect(check.marks()).toEqual([{ top: "128px", explained: CUE_ALONE }]);
+    expect(check.counter.getAttribute("aria-label")).toBe("1 formatting finding · Next finding");
+    check.focusScene();
+    expect(check.marks()).toHaveLength(2);
+  });
+
+  it("marks a finding in dual dialogue's right column on that side", () => {
+    const check = checking([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      cue("MARA"),
+      dialogue("Hi."),
+      cue("TEO", { dual: true }),
+      dialogue(""),
+      action("Rain."),
+    ]);
+    expect(check.marks()).toEqual([
+      { top: "128px", explained: CUE_ALONE, column: "right" },
+      { top: "144px", explained: EMPTY, column: "right" },
+    ]);
+  });
+
+  it("explains an empty parenthetical as holding nothing between its parentheses", () => {
+    const check = checking([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      cue("MARA"),
+      paren("()"),
+      dialogue("Hi."),
+    ]);
+    expect(check.marks()).toEqual([
+      { top: "144px", explained: "This parenthetical holds nothing between its parentheses." },
+    ]);
+  });
+
+  it("draws the marks beside the editable root, so the script and what is copied from it hold none", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    expect(check.layer.querySelectorAll(".finding-mark")).toHaveLength(2);
+    expect(check.view.dom.contains(check.layer)).toBe(false);
+  });
+
+  it("keeps focus and the caret in the script when the count or a mark is pressed", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    const press = (target: EventTarget | null) => {
+      const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      target?.dispatchEvent(down);
+      return down.defaultPrevented;
+    };
+    expect(press(check.counter)).toBe(true);
+    expect(press(check.layer.querySelector(".finding-mark"))).toBe(true);
+  });
+
+  it("shows a blank new draft no finding while it waits for its first heading", () => {
+    const check = checking([heading("|")]);
+    expect(check.count()).toBe("0");
+    expect(check.marks()).toEqual([]);
+  });
+
+  it("marks neither the empty scene nor the empty element being written until the caret leaves it", () => {
+    vi.useFakeTimers();
+    const EMPTY_SCENE = "This scene has nothing under its heading.";
+    const check = checking([
+      heading("INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("EXT. CLIFF - DAY|"),
+    ]);
+    expect(check.marks()).toEqual([]);
+    check.caretIn(1);
+    expect(check.marks()).toEqual([{ top: "176px", explained: EMPTY_SCENE }]);
+    const end = startOf(check.view, 2);
+    const { tr } = check.view.state;
+    tr.insert(end, schema.node("element", { type: "action" }));
+    check.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end + 1)));
+    vi.advanceTimersByTime(150);
+    expect(check.marks()).toEqual([{ top: "208px", explained: EMPTY_SCENE }]);
+    check.caretIn(1);
+    expect(check.marks()).toEqual([
+      { top: "160px", explained: EMPTY },
+      { top: "208px", explained: EMPTY_SCENE },
+    ]);
+  });
+
+  it("checks the draft again only once typing pauses", () => {
+    vi.useFakeTimers();
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    check.caretIn(1, 15);
+    check.view.dispatch(check.view.state.tr.insertText("x", startOf(check.view, 2) + 1));
+    vi.advanceTimersByTime(149);
+    expect(check.marks()).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(check.marks()).toEqual([{ top: "1214px", explained: CUE_ALONE }]);
+  });
+});
+
+describe("F8", () => {
+  it("puts the caret on the next finding after it, with focus in the script, and scrolls there, round to the first", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES, { zoom: 2 });
+    expect(check.pressF8().defaultPrevented).toBe(true);
+    expect(check.view.state.selection.head).toBe(startOf(check.view, 2) + 1);
+    expect(check.scrolled).toHaveBeenLastCalledWith(0, 2 * 4 * 16);
+    check.pressF8();
+    expect(check.elementAtCaret()).toBe(4);
+    expect(check.scrolled).toHaveBeenLastCalledWith(0, 2 * (1086 + 2 * 16));
+    check.pressF8();
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.heard).toEqual(["script", "script", "script"]);
+  });
+
+  it("goes to a finding that typing made just before it, without waiting for the marks", () => {
+    const check = checking(NO_FINDINGS);
+    const dialogueAt = startOf(check.view, 3) + 1;
+    check.view.dispatch(check.view.state.tr.delete(dialogueAt, dialogueAt + 3));
+    check.pressF8();
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.heard).toEqual(["script"]);
+  });
+
+  it("leaves the key alone while the script can't be navigated", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES, { canNavigate: false });
+    expect(check.pressF8().defaultPrevented).toBe(false);
+    expect(check.view.state.selection.head).toBe(1);
+    expect(check.heard).toEqual([]);
+  });
+
+  it("says so when there is no finding", () => {
+    const check = checking(NO_FINDINGS);
+    expect(check.pressF8().defaultPrevented).toBe(true);
+    expect(check.heard).toEqual(["toast: No formatting findings"]);
+  });
+});

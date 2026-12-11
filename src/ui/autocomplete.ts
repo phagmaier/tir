@@ -35,7 +35,6 @@ import {
 } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { displayedText } from "../core/format.ts";
-import type { ElementType } from "../core/model.ts";
 import {
   type Source,
   type Suggestion,
@@ -45,6 +44,7 @@ import {
   usesOf,
 } from "../core/suggestions.ts";
 import { el } from "./dom.ts";
+import { elementTypeOf } from "./editor-model.ts";
 import { ROW_PX } from "./projection.ts";
 import { scriptFloor } from "./status-bar.ts";
 import { ownStep } from "./undo.ts";
@@ -87,7 +87,7 @@ const usesByNode = new WeakMap<Node, Use[]>();
 function usesOfNode(node: Node): Use[] {
   let uses = usesByNode.get(node);
   if (!uses) {
-    uses = usesOf(node.attrs.type as ElementType, node.textContent);
+    uses = usesOf(elementTypeOf(node), node.textContent);
     usesByNode.set(node, uses);
   }
   return uses;
@@ -152,7 +152,7 @@ function openAt(state: EditorState, tally: Tally): Open | null {
   const { $from } = selection;
   const node = $from.parent;
   if ($from.depth !== 1 || $from.parentOffset !== node.content.size) return null;
-  const found = suggest(tally, node.attrs.type as ElementType, node.textContent, usesOfNode(node));
+  const found = suggest(tally, elementTypeOf(node), node.textContent, usesOfNode(node));
   if (!found) return null;
   return {
     source: found.source,
@@ -244,7 +244,7 @@ export interface Popup {
 export function popupOf(state: EditorState): Popup | null {
   const open = openIn(state);
   if (!open) return null;
-  const type = state.doc.resolve(open.to).parent.attrs.type as ElementType;
+  const type = elementTypeOf(state.doc.resolve(open.to).parent);
   const chosen = open.options[open.chosen] as Suggestion;
   return {
     title: TITLES[open.source],
@@ -264,7 +264,7 @@ export const autocomplete: Plugin<State> = new Plugin<State>({
       tally: Tally.of(
         Array.from({ length: state.doc.childCount }, (_, i) => {
           const node = state.doc.child(i);
-          return { type: node.attrs.type as ElementType, text: node.textContent };
+          return { type: elementTypeOf(node), text: node.textContent };
         }),
       ),
       open: null,
