@@ -3,7 +3,7 @@ import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it } from "vitest";
 import { schema } from "./editor-model.ts";
-import { SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
+import { recordEscapesPassedOn, SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
 import { elementToolbar, formatToolbar } from "./toolbar.ts";
 
 afterEach(() => document.body.replaceChildren());
@@ -44,14 +44,7 @@ describe("a fold menu", () => {
     });
     const trigger = group.querySelector(".fold") as HTMLButtonElement;
     const menu = document.getElementById("element-menu") as HTMLElement;
-    const escapesPassedOn: KeyboardEvent[] = [];
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Escape") escapesPassedOn.push(event);
-      },
-      true,
-    );
+    const escapesPassedOn = recordEscapesPassedOn();
     return { view, trigger, menu, outside, escapesPassedOn };
   }
 

@@ -1,50 +1,23 @@
 // @vitest-environment happy-dom
-import { type EditorState, TextSelection, type Transaction } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
+import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Element } from "../core/model.ts";
 import { action, heading, stateOf } from "./editor-harness.ts";
+import { pluginViewHost } from "./fixtures/views.ts";
 import { Projection } from "./projection.ts";
 import { sceneFocusControl, sceneRange } from "./scene-focus.ts";
 
 afterEach(() => document.body.replaceChildren());
 
-interface MadeView {
-  update?: (view: EditorView, before: EditorState) => void;
-  destroy?: () => void;
-}
-
 function controlOver(elements: readonly Element[]) {
   const bar = document.createElement("div");
   document.body.append(bar);
-  let state = stateOf(elements);
+  const initial = stateOf(elements);
   const heard: string[] = [];
-  const plugin = sceneFocusControl(bar, new Projection(state.doc), () => heard.push("script"));
-  const views = new Set<MadeView>();
-  const view = {
-    get state() {
-      return state;
-    },
-    dispatch(tr: Transaction) {
-      const before = state;
-      state = state.apply(tr);
-      for (const each of views) each.update?.(view as unknown as EditorView, before);
-    },
-    focus: () => heard.push("editor"),
-  };
-  const mount = (): MadeView => {
-    const made = plugin.spec.view?.(view as unknown as EditorView) ?? {};
-    views.add(made);
-    return made;
-  };
-  const first = mount();
-  const remount = () => {
-    first.destroy?.();
-    views.delete(first);
-    mount();
-  };
+  const plugin = sceneFocusControl(bar, new Projection(initial.doc), () => heard.push("script"));
+  const host = pluginViewHost(initial, plugin, { focus: () => heard.push("editor") });
   const control = bar.querySelector("button") as HTMLButtonElement;
-  return { control, view, heard, remount, state: () => state };
+  return { control, view: host.view, heard, remount: host.remount, state: () => host.state };
 }
 
 describe("the scene focus button", () => {

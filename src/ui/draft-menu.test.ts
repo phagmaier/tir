@@ -5,7 +5,10 @@ import { button } from "./dom.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import type { DraftChange, DraftExport } from "./drafts.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
-import type { Library, Project } from "./library.ts";
+import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { listedProject } from "./fixtures/projects.ts";
+import { flush } from "./fixtures/waits.ts";
+import type { Library } from "./library.ts";
 import type { Place } from "./saving.ts";
 
 focusDialogsAsWebKitDoes();
@@ -13,14 +16,7 @@ focusDialogsAsWebKitDoes();
 const FIRST = "First Draft.tir";
 const SECOND = "Second Draft.tir";
 
-function project(drafts: readonly string[]): Project {
-  const info = {
-    name: "Salt Line",
-    drafts: drafts.map((file) => ({ name: file.replace(".tir", ""), file })),
-    activeDraft: FIRST,
-  };
-  return { folder: "Salt Line", info, text: "", files: [...drafts], edited: {}, version: "v1" };
-}
+const project = (drafts: readonly string[]) => listedProject("Salt Line", { files: drafts });
 
 interface Opened {
   readonly trigger: HTMLButtonElement;
@@ -55,14 +51,7 @@ function draftMenu(
     backupOf: () => coverage.promise,
   });
   draftMenu.setPlace(place);
-  const escapesPassedOn: KeyboardEvent[] = [];
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key === "Escape") escapesPassedOn.push(event);
-    },
-    true,
-  );
+  const escapesPassedOn = recordEscapesPassedOn();
   return {
     trigger,
     menu: document.getElementById("draft-menu") as HTMLElement,
@@ -99,8 +88,6 @@ function openDialog(): HTMLDialogElement {
   return document.querySelector(".draft-dialog") as HTMLDialogElement;
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 afterEach(() => {
   for (const dialog of document.querySelectorAll("dialog")) dialog.close();
   document.body.replaceChildren();
@@ -119,13 +106,13 @@ describe("the draft menu", () => {
   it("closes on Esc with focus back on its button, and the window's keys never see that Esc", () => {
     const { trigger, menu, escapesPassedOn } = draftMenu();
     trigger.click();
-    const escaped = press("Escape");
+    const escaped = pressEscape();
     expect(menu.hidden).toBe(true);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
     expect(escaped.defaultPrevented).toBe(true);
     expect(escapesPassedOn).toEqual([]);
-    const after = press("Escape");
+    const after = pressEscape();
     expect(after.defaultPrevented).toBe(false);
     expect(escapesPassedOn).toEqual([after]);
   });
@@ -319,7 +306,7 @@ describe("the draft menu's dialogs", () => {
     item(menu, "Rename…").click();
     const dialog = openDialog();
     dialog.dispatchEvent(new Event("close"));
-    const pressed = press("Escape");
+    const pressed = pressEscape();
     expect(pressed.defaultPrevented).toBe(true);
     expect(dialog.open).toBe(false);
   });
@@ -334,13 +321,13 @@ describe("the draft menu's dialogs", () => {
     expect(menu.hidden).toBe(true);
     const field = dialog.querySelector("input") as HTMLInputElement;
     expect(field.value).toBe("First Draft");
-    const escaped = press("Escape", field);
+    const escaped = pressEscape(field);
     expect(dialog.open).toBe(false);
     expect(escaped.defaultPrevented).toBe(true);
     expect(escapesPassedOn).toEqual([]);
     expect(runs).toEqual([]);
     expect(document.activeElement).toBe(trigger);
-    const after = press("Escape", trigger);
+    const after = pressEscape(trigger);
     expect(after.defaultPrevented).toBe(false);
   });
 
@@ -411,7 +398,7 @@ describe("the draft menu's dialogs", () => {
     expect(
       document.activeElement === trigger || openDialog().contains(document.activeElement),
     ).toBe(true);
-    const escaped = press("Escape", openDialog().querySelector("button"));
+    const escaped = pressEscape(openDialog().querySelector("button"));
     expect(openDialog().open).toBe(false);
     expect(escaped.defaultPrevented).toBe(true);
     expect(escapesPassedOn).toEqual([]);
@@ -423,7 +410,7 @@ describe("the draft menu's dialogs", () => {
     item(menu, "Delete…").click();
     coverage.resolve("all");
     await flush();
-    press("Escape", openDialog().querySelector("button"));
+    pressEscape(openDialog().querySelector("button"));
     expect(openDialog().open).toBe(false);
     expect(escapesPassedOn).toEqual([]);
   });

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftInfo, ProjectInfo } from "../core/model.ts";
 import { writeProject } from "../core/project-file.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import {
   addToDictionary,
   createActiveDraft,
@@ -11,7 +12,6 @@ import {
   deleteProject,
   listLibrary,
   openDraft,
-  type Project,
   readDictionary,
   readDraftToCount,
   renameDraft,
@@ -83,14 +83,11 @@ const IDENTIFIED_SALT_LINE: ProjectInfo = {
   drafts: [IDENTIFIED_FIRST_DRAFT, IDENTIFIED_REWRITE],
 };
 
-const saltLine: Project = {
-  folder: "Salt Line",
+const saltLine = listedProject("Salt Line", {
   info: SALT_LINE,
-  text: writeProject(SALT_LINE),
   files: ["First Draft.tir", "First Draft.fountain", "Rewrite.tir", "Tir rename.tir"],
   edited: { "First Draft.tir": 1_740_787_200_000 },
-  version: "Salt Line as listed",
-};
+});
 
 function answering(answers: Record<string, unknown>): void {
   invoke.mockImplementation(async (command: string) => answers[command] ?? null);

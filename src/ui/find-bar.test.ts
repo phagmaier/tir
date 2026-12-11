@@ -7,6 +7,7 @@ import { popupOf } from "./autocomplete.ts";
 import { action, cue, dialogue, run, stateOf, type } from "./editor-harness.ts";
 import { findStatus } from "./find.ts";
 import { findBar } from "./find-bar.ts";
+import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 import { elementToolbar } from "./toolbar.ts";
 
@@ -36,14 +37,7 @@ function finding(state: EditorState = stateOf(SCRIPT)): Finding {
     state: state.reconfigure({ plugins: [...state.plugins, toolbar, found.plugin] }),
   });
   views.push(view);
-  const escapesPassedOn: KeyboardEvent[] = [];
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key === "Escape") escapesPassedOn.push(event);
-    },
-    true,
-  );
+  const escapesPassedOn = recordEscapesPassedOn();
   found.open();
   const query = document.activeElement as HTMLInputElement;
   query.value = "rain";
@@ -57,12 +51,6 @@ function finding(state: EditorState = stateOf(SCRIPT)): Finding {
     outside,
     escapesPassedOn,
   };
-}
-
-function pressEscape(target: Element): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-  target.dispatchEvent(event);
-  return event;
 }
 
 afterEach(() => {

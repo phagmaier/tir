@@ -24,15 +24,14 @@ describe("the list", () => {
   it("takes a project's last edit from the newest of its drafts, not from a file it does not name", () => {
     const edited = (listed: Project) =>
       rows({ names: [], projects: [listed], unreadable: [] }, null)[0]?.edited;
-    const tide = project(
-      "Tide Line",
-      {
+    const tide = project("Tide Line", {
+      edited: {
         "First Draft.tir": localTime(20, 9),
         "Rewrite.tir": localTime(25, 9),
         "Orphan.tir": localTime(27, 9),
       },
-      twoDrafts,
-    );
+      info: twoDrafts,
+    });
     expect(edited(tide)).toBe(localTime(25, 9));
     expect(edited(project("New"))).toBeNull();
   });
@@ -41,10 +40,10 @@ describe("the list", () => {
     const library: Library = {
       names: [],
       projects: [
-        project("Low Tide", { "First Draft.tir": localTime(14, 9) }),
+        project("Low Tide", { edited: { "First Draft.tir": localTime(14, 9) } }),
         project("Untimed"),
-        project("Salt Line", { "First Draft.tir": localTime(27, 15) }),
-        project("Bright Water", { "First Draft.tir": localTime(14, 9) }),
+        project("Salt Line", { edited: { "First Draft.tir": localTime(27, 15) } }),
+        project("Bright Water", { edited: { "First Draft.tir": localTime(14, 9) } }),
       ],
       unreadable: [
         { folder: "Zebra", error: "The project file is missing.", version: "Zebra as listed" },
@@ -65,7 +64,7 @@ describe("the list", () => {
 
   it("shows the folder, which no two share, of each project whose name another has", () => {
     const named = (folder: string, name: string) =>
-      project(folder, {}, newProject(name, FIRST_DRAFT));
+      project(folder, { info: newProject(name, FIRST_DRAFT) });
     const cafeWithItsAccentTypedApart = "Cafe\u0301";
     const unreadableNamedByItsFolder = {
       folder: "Low Tide",
@@ -131,7 +130,7 @@ describe("counting pages", () => {
 
   it("counts the active draft's pages as the editor lays them out", async () => {
     const counter = new PageCounter(async () => spike);
-    expect(await counter.count(project("Station", { "First Draft.tir": 1 }))).toBe(
+    expect(await counter.count(project("Station", { edited: { "First Draft.tir": 1 } }))).toBe(
       spikeScenesEachOnItsOwnPage,
     );
     const short = new PageCounter(async () => station);
@@ -145,7 +144,7 @@ describe("counting pages", () => {
       reads.push(`${from.folder}/${file}`);
       return text;
     });
-    const original = project("Station", { "First Draft.tir": 1 });
+    const original = project("Station", { edited: { "First Draft.tir": 1 } });
     expect(await counter.count(original)).toBe(spikeScenesEachOnItsOwnPage);
     expect(await counter.count(original)).toBe(spikeScenesEachOnItsOwnPage);
     expect(reads).toEqual(["Station/First Draft.tir"]);
@@ -158,8 +157,12 @@ describe("counting pages", () => {
     const missing = new PageCounter(async () => {
       throw new Error("The draft file “First Draft.tir” is missing.");
     });
-    expect(await missing.count(project("Station", { "First Draft.tir": 1 }))).toBeNull();
+    expect(
+      await missing.count(project("Station", { edited: { "First Draft.tir": 1 } })),
+    ).toBeNull();
     const damaged = new PageCounter(async () => spike.slice(0, 50));
-    expect(await damaged.count(project("Station", { "First Draft.tir": 1 }))).toBeNull();
+    expect(
+      await damaged.count(project("Station", { edited: { "First Draft.tir": 1 } })),
+    ).toBeNull();
   });
 });

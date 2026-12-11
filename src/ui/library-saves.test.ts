@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newTitlePage } from "../core/model.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import { CommandError } from "./ipc.ts";
-import type { Project } from "./library.ts";
 import { librarySaves } from "./library-saves.ts";
 import { DraftChanged, type Place } from "./saving.ts";
 
@@ -15,16 +15,7 @@ afterEach(() => {
 const texts = { draft: '{"format": "tir-draft"}\n', copy: "INT. HARBOUR OFFICE - NIGHT\n" };
 const CHANGED = "“First Draft.tir” has changed on disk since Tir read it.";
 
-const project = (folder: string): Project => ({
-  folder,
-  info: { name: folder, activeDraft: "First Draft.tir", drafts: [] },
-  text: "",
-  files: [],
-  edited: {},
-  version: "1",
-});
-
-const onSalt: Place = { project: project("Salt Line"), file: "First Draft.tir" };
+const onSalt: Place = { project: listedProject("Salt Line"), file: "First Draft.tir" };
 
 function library(notRebound: Place | null) {
   invoke.mockImplementation(async (command: string) =>
@@ -110,6 +101,10 @@ describe("saving the script on screen to the library", () => {
     expect(place.file).toBe("First Draft.tir");
     expect(place.project.info.drafts[0]?.name).toBe("First Draft");
     expect(told).toEqual(["Project created, but not confirmed on disk"]);
+  });
+
+  it("names the project for a script without a title Untitled", async () => {
+    const { saves } = library(null);
     const untitled = await saves.create({ titlePage: newTitlePage(), elements: [] }, texts);
     expect(untitled.project.info.name).toBe("Untitled");
   });

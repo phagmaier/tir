@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { button, el } from "./dom.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
+import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { SHORTCUTS, ShortcutsSheet } from "./shortcuts.ts";
 
 focusDialogsAsWebKitDoes();
@@ -50,23 +51,10 @@ describe("the keyboard shortcuts sheet's window", () => {
     from.focus();
     const toScript: string[] = [];
     const shortcuts = new ShortcutsSheet(() => toScript.push("script"));
-    const escapesPassedOn: KeyboardEvent[] = [];
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Escape") escapesPassedOn.push(event);
-      },
-      true,
-    );
+    const escapesPassedOn = recordEscapesPassedOn();
     shortcuts.toggle();
     const dialog = document.querySelector(".shortcuts") as HTMLDialogElement;
     return { shortcuts, dialog, toScript, escapesPassedOn };
-  }
-
-  function pressEscape(): KeyboardEvent {
-    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    (document.activeElement ?? document.body).dispatchEvent(event);
-    return event;
   }
 
   it("closes on Esc with focus back where it was, and the window's keys never see that Esc", () => {

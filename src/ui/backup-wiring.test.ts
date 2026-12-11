@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type BackupStatus, NOT_CONNECTED } from "./backup.ts";
 import { BackupWiring, type BackupWiringSide } from "./backup-wiring.ts";
+import { listedProject } from "./fixtures/projects.ts";
+import { flush, painted } from "./fixtures/waits.ts";
 import type { Place, SaveStatus } from "./saving.ts";
 
 const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
@@ -14,9 +16,6 @@ afterEach(() => {
   listen.mockReset();
   document.body.replaceChildren();
 });
-
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-const painted = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
 
 const REMOTE = "git@github.com:you/screenplays.git";
 const BACKED_UP_AT = Date.now();
@@ -35,18 +34,7 @@ const paused = (version: number): BackupStatus => ({
 });
 
 const salt: Place = {
-  project: {
-    folder: "Salt Line",
-    info: {
-      name: "Salt Line",
-      activeDraft: "First Draft.tir",
-      drafts: [{ name: "First Draft", file: "First Draft.tir" }],
-    },
-    text: "",
-    files: ["First Draft.tir"],
-    edited: {},
-    version: "1",
-  },
+  project: listedProject("Salt Line"),
   file: "First Draft.tir",
 };
 

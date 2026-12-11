@@ -5,7 +5,9 @@ import { newTitlePage, type Script } from "../core/model.ts";
 import { DICTIONARY, draftPath, manifestPath } from "../core/project-file.ts";
 import { type BackupStatus, type Change, NOT_CONNECTED } from "./backup.ts";
 import type { Fate } from "./fate.ts";
-import type { Library, Project } from "./library.ts";
+import { listedProject, withDrafts } from "./fixtures/projects.ts";
+import { flush } from "./fixtures/waits.ts";
+import type { Library } from "./library.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
 import { type ArrivalSide, SyncWiring, type SyncWiringSide, showArrival } from "./sync-wiring.ts";
@@ -23,24 +25,13 @@ const FIRST = "First Draft.tir";
 const REWRITE = "Rewrite.tir";
 const ELSEWHERE = "Tir could not find";
 
-const project = (folder: string, name = folder): Project => ({
-  folder,
-  info: {
-    name,
-    activeDraft: FIRST,
-    drafts: [
-      { name: "First Draft", file: FIRST },
-      { name: "Rewrite", file: REWRITE },
-    ],
-  },
-  text: "",
-  files: [FIRST, REWRITE],
-  edited: {},
-  version: "1",
+const DRAFTS = [FIRST, REWRITE];
+const salt = listedProject("Salt Line", { files: DRAFTS });
+const saltRenamed = listedProject("Salt Line", {
+  files: DRAFTS,
+  info: withDrafts("Salt Line Revised", DRAFTS),
 });
-const salt = project("Salt Line");
-const saltRenamed = project("Salt Line", "Salt Line Revised");
-const tide = project("Tide Line");
+const tide = listedProject("Tide Line", { files: DRAFTS });
 const onSalt: Place = { project: salt, file: FIRST };
 const harbour: Script = {
   titlePage: newTitlePage(),
@@ -195,7 +186,7 @@ describe("what came in for the draft on screen", () => {
     expect(heard).toEqual(["relist", "dictionary"]);
     failRefresh("The dictionary is unreadable.");
     await showArrival([changed(DICTIONARY)], null, side);
-    await new Promise((resolve) => setTimeout(resolve));
+    await flush();
     expect(heard.at(-1)).toBe(
       "tell: Tir could not refresh the dictionary: The dictionary is unreadable.",
     );
@@ -264,7 +255,7 @@ function syncing(incoming = [draftPath("Salt Line", FIRST)]) {
 }
 
 const settled = async () => {
-  for (let tick = 0; tick < 20; tick++) await new Promise((resolve) => setTimeout(resolve));
+  for (let tick = 0; tick < 20; tick++) await flush();
 };
 
 describe("sync in the window", () => {

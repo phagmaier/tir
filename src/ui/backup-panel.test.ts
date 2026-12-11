@@ -3,12 +3,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type BackupStatus, type Checked, NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel, type BackupSide } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
+import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { flush } from "./fixtures/waits.ts";
 
 focusDialogsAsWebKitDoes();
 
 const ADDRESS = "git@github.com:you/screenplays.git";
-
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function find<T extends Element>(within: ParentNode, selector: string): T {
   const found = within.querySelector<T>(selector);
@@ -20,12 +20,6 @@ function press(button: HTMLButtonElement) {
   button.focus();
   button.click();
   if (button.disabled) document.body.focus();
-}
-
-function escapeOn(target: Element | null): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-  (target ?? document.body).dispatchEvent(event);
-  return event;
 }
 
 function panelBy(status: BackupStatus = NOT_CONNECTED) {
@@ -54,14 +48,7 @@ function panelBy(status: BackupStatus = NOT_CONNECTED) {
     focusScript: () => focusedScript.push("script"),
   };
   const panel = new BackupPanel(statusBar, side);
-  const escapesPassedOn: KeyboardEvent[] = [];
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key === "Escape") escapesPassedOn.push(event);
-    },
-    true,
-  );
+  const escapesPassedOn = recordEscapesPassedOn();
   return {
     panel,
     indicator,
@@ -208,13 +195,13 @@ describe("the backup panel", () => {
     panel.toggle(indicator);
     expect(pop.hidden).toBe(false);
     expect(indicator.getAttribute("aria-expanded")).toBe("true");
-    const escaped = escapeOn(find(pop, "button"));
+    const escaped = pressEscape(find(pop, "button"));
     expect(pop.hidden).toBe(true);
     expect(indicator.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(indicator);
     expect(escaped.defaultPrevented).toBe(true);
     expect(escapesPassedOn).toEqual([]);
-    expect(escapeOn(indicator).defaultPrevented).toBe(false);
+    expect(pressEscape(indicator).defaultPrevented).toBe(false);
   });
 
   it("closes when its indicator is pressed again, with focus on the indicator", () => {
@@ -335,7 +322,7 @@ describe("the connect dialog's Esc", () => {
     expect(dialog.open).toBe(true);
     expect(panel.dialogOpen).toBe(true);
     expect(document.activeElement?.id).toBe("connect-address");
-    const escaped = escapeOn(document.activeElement);
+    const escaped = pressEscape(document.activeElement);
     expect(dialog.open).toBe(false);
     expect(panel.dialogOpen).toBe(false);
     expect(document.activeElement).toBe(indicator);
@@ -348,7 +335,7 @@ describe("the connect dialog's Esc", () => {
     const address = find<HTMLInputElement>(dialog, "#connect-address");
     address.value = ADDRESS;
     find<HTMLFormElement>(dialog, "form").requestSubmit();
-    const escaped = escapeOn(address);
+    const escaped = pressEscape(address);
     expect(dialog.open).toBe(true);
     expect(escaped.defaultPrevented).toBe(true);
     expect(escapesPassedOn).toEqual([]);

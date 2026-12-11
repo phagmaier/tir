@@ -6,12 +6,11 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { readDraft } from "../../core/draft-file.ts";
 import { readFountain } from "../../core/fountain/read.ts";
 import { newTitlePage, type Script } from "../../core/model.ts";
-import { copyOf, newProject, writeProject } from "../../core/project-file.ts";
+import { copyOf } from "../../core/project-file.ts";
 import { type DraftTexts, draftTexts } from "../draft-texts.ts";
 import { scriptState } from "../editor.ts";
 import { press, type } from "../editor-harness.ts";
 import { fromDocument } from "../editor-model.ts";
-import type { Project } from "../library.ts";
 import {
   type Place,
   type SaveListener,
@@ -20,6 +19,7 @@ import {
   type SaveState,
   type SaveStatus,
 } from "../saving.ts";
+import { listedProject } from "./projects.ts";
 
 let folder = "";
 
@@ -39,18 +39,10 @@ export function inTemporaryLibrary(): void {
   });
 }
 
-export const project = (folder: string): Project => {
-  const info = newProject(folder, "First Draft");
-  return {
-    folder,
-    info,
-    text: writeProject(info),
-    files: [info.activeDraft],
-    edited: {},
-    version: "",
-  };
+export const salt: Place = {
+  project: listedProject("Salt Line", { version: "" }),
+  file: "First Draft.tir",
 };
-export const salt: Place = { project: project("Salt Line"), file: "First Draft.tir" };
 
 export class DiskSide implements SaveSide {
   readonly writes: DraftTexts[] = [];
@@ -95,7 +87,7 @@ export class DiskSide implements SaveSide {
 
   async create(script: Script, texts: DraftTexts): Promise<Place> {
     this.created.push(script);
-    const place = { project: project("Untitled"), file: "First Draft.tir" };
+    const place = { project: listedProject("Untitled", { version: "" }), file: "First Draft.tir" };
     await this.write(place, texts);
     return place;
   }

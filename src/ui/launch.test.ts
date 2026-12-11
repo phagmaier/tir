@@ -2,10 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
-import { newProject, writeProject } from "../core/project-file.ts";
 import { DEFAULT_SETTINGS, writeSettings } from "../core/settings.ts";
 import { UPDATED } from "./backup.ts";
 import type { Arrival, Plan } from "./combining.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import { type Launch, launch, tellAtLaunch } from "./launch.ts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -22,16 +22,11 @@ const harbour: Script = {
 };
 const SALT_LINE = "Salt Line";
 const SALT_LINE_COPY = "Salt Line (from laptop, Mar 2)";
-const FILE = "First Draft.tir";
 
-const listed = (folder: string) => ({
-  folder,
-  text: writeProject(newProject(folder, "First Draft")),
-  problem: null,
-  files: [FILE],
-  edited: {},
-  version: "1",
-});
+const listed = (folder: string) => {
+  const { text, files, edited, version } = listedProject(folder, { version: "1" });
+  return { folder, text, problem: null, files, edited, version };
+};
 
 const UNFINISHED: Plan = {
   ours: "a".repeat(40),

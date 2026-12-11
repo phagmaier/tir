@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { button } from "./dom.ts";
+import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { TitlePageView } from "./title-page.ts";
 
 const INDEX = readFileSync(join(import.meta.dirname, "..", "..", "index.html"), "utf8");
@@ -44,14 +45,7 @@ beforeEach(() => {
       if (focusingTheScriptScrollsTo) scrollTo(...focusingTheScriptScrollsTo);
     },
   );
-  const escapesPassedOn: KeyboardEvent[] = [];
-  document.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key === "Escape") escapesPassedOn.push(event);
-    },
-    true,
-  );
+  const escapesPassedOn = recordEscapesPassedOn();
   shown = { root, trigger, pages, bar, view, scriptFocused, escapesPassedOn };
 });
 
@@ -61,12 +55,6 @@ afterEach(() => {
   focusingTheScriptScrollsTo = null;
   scrollTo(0, 0);
 });
-
-function pressEscape(target: EventTarget): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-  target.dispatchEvent(event);
-  return event;
-}
 
 describe("the title page", () => {
   it.each([

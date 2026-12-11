@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
-import type { Project } from "./library.ts";
+import { listedProject } from "./fixtures/projects.ts";
+import { settled } from "./fixtures/waits.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
 import { WritingWindow, type WritingWindowParts } from "./writing-window.ts";
@@ -16,18 +17,7 @@ afterEach(() => {
 
 const FIRST = "First Draft.tir";
 const REWRITE = "Rewrite.tir";
-const project = (folder: string, drafts = [FIRST, REWRITE]): Project => ({
-  folder,
-  info: {
-    name: folder,
-    activeDraft: FIRST,
-    drafts: drafts.map((file) => ({ name: file.replace(".tir", ""), file })),
-  },
-  text: "",
-  files: drafts,
-  edited: {},
-  version: "1",
-});
+const project = (folder: string, files = [FIRST, REWRITE]) => listedProject(folder, { files });
 const salt = project("Salt Line");
 const tide = project("Tide Line");
 const onSalt: Place = { project: salt, file: FIRST };
@@ -183,10 +173,6 @@ function windowWith() {
   const clear = () => heard.splice(0);
   return { writing, heard, state, saver, title, regions, script, clear, leftBehind };
 }
-
-const settled = async () => {
-  for (let tick = 0; tick < 10; tick++) await new Promise((resolve) => setTimeout(resolve));
-};
 
 describe("the script on screen", () => {
   it("opens at launch without asking sync, then takes focus", () => {

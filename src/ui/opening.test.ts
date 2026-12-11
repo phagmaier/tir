@@ -2,11 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { DRAFT_VERSION, writeDraft } from "../core/draft-file.ts";
 import { everyFormat } from "../core/fixtures/scripts.ts";
-import { newTitlePage, type ProjectInfo, type Script } from "../core/model.ts";
-import { newProject, writeProject } from "../core/project-file.ts";
+import { newTitlePage, type Script } from "../core/model.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import type { Library, Project } from "./library.ts";
 import {
-  FIRST_DRAFT,
   fileKey,
   listenForFileKeys,
   type Opening,
@@ -15,15 +14,6 @@ import {
   UNTITLED,
   unplaced,
 } from "./opening.ts";
-
-const project = (folder: string, info: ProjectInfo = newProject(folder, FIRST_DRAFT)): Project => ({
-  folder,
-  info,
-  text: writeProject(info),
-  files: [info.activeDraft],
-  edited: {},
-  version: "",
-});
 
 const harbour: Script = {
   titlePage: { ...newTitlePage(), title: "Salt Line" },
@@ -38,15 +28,18 @@ const station: Script = {
 };
 
 describe("opening at launch", () => {
-  const tide = project("Tide Line", {
-    name: "Tide Line",
-    drafts: [
-      { name: "First Draft", file: "First Draft.tir" },
-      { name: "Rewrite", file: "Rewrite.tir" },
-    ],
-    activeDraft: "Rewrite.tir",
+  const tide = listedProject("Tide Line", {
+    version: "",
+    info: {
+      name: "Tide Line",
+      drafts: [
+        { name: "First Draft", file: "First Draft.tir" },
+        { name: "Rewrite", file: "Rewrite.tir" },
+      ],
+      activeDraft: "Rewrite.tir",
+    },
   });
-  const salt = project("Salt Line");
+  const salt = listedProject("Salt Line", { version: "" });
   const drafts: Record<string, string> = {
     "Salt Line/First Draft.tir": writeDraft(harbour),
     "Tide Line/First Draft.tir": writeDraft(everyFormat),

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import type { Node as Doc } from "prosemirror-model";
-import { EditorState, type PluginView, TextSelection, type Transaction } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
+import { EditorState, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Element } from "../core/model.ts";
 import { action, heading, stateOf } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
+import { pluginViewHost } from "./fixtures/views.ts";
+import { painted } from "./fixtures/waits.ts";
 import { PITCH_PX, Projection, ROW_PX } from "./projection.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
 import { sceneSidebar } from "./sidebar.ts";
@@ -42,9 +43,6 @@ function changesIn(target: Node): () => string[] {
   };
 }
 
-const painted = () =>
-  new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
-
 const PAGE_OF_RAIN = "Rain on the harbour wall. ".repeat(160);
 
 function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
@@ -62,8 +60,8 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
       observe() {}
     },
   );
-  let state = stateOf(elements);
-  const projection = new Projection(state.doc);
+  const initial = stateOf(elements);
+  const projection = new Projection(initial.doc);
   const heard: string[] = [];
   const plugin = sceneSidebar(
     sidebar,
@@ -71,33 +69,19 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     () => zoom,
     () => heard.push("script"),
   );
-  const views = new Set<PluginView>();
-  const view = {
-    get state() {
-      return state;
-    },
-    dispatch(tr: Transaction) {
-      const { state: next, transactions } = state.applyTransaction(tr);
+  const host = pluginViewHost(initial, plugin, {
+    focus: () => heard.push("editor"),
+    beforeSwap(transactions, previous, next) {
       const changes = transactions.filter((each) => each.docChanged);
-      const before = sceneRange(state);
+      const before = sceneRange(previous);
       const scope = sceneRange(next);
       for (const change of changes) projection.apply(change);
       if (changes.length > 0 || before !== scope) {
         projection.setScene(scope ? projection.indexAt(scope.from) : undefined);
       }
-      const previous = state;
-      state = next;
-      for (const each of views) each.update?.(editor, previous);
     },
-    focus: () => heard.push("editor"),
-  };
-  const editor = view as unknown as EditorView;
-  const mount = () => {
-    const made: PluginView = plugin.spec.view?.(editor) ?? {};
-    views.add(made);
-    return made;
-  };
-  let mounted = mount();
+  });
+  const { view } = host;
   const list = sidebar.querySelector("ol") as HTMLOListElement;
   const buttons = () => [...list.querySelectorAll("button")];
   const row = (number: number) => buttons()[number - 1] as HTMLButtonElement;
@@ -109,7 +93,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     heard,
     row,
     buttons,
-    state: () => state,
+    state: () => host.state,
     count: () => sidebar.querySelector(".scenes-head span:last-child")?.textContent,
     rows: () =>
       buttons().map((button) => ({
@@ -124,31 +108,35 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     currentMark: () => list.querySelector("[aria-current]")?.getAttribute("aria-current"),
     enabled: () => buttons().flatMap((button, i) => (button.disabled ? [] : [i + 1])),
     caretAt(pos: number) {
-      view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, pos)));
+      view.dispatch(host.state.tr.setSelection(TextSelection.create(host.state.doc, pos)));
     },
     rewrite(next: readonly Element[], caretIn?: number) {
-      const tr = state.tr.replaceWith(0, state.doc.content.size, toDocument(next).content);
+      const tr = host.state.tr.replaceWith(
+        0,
+        host.state.doc.content.size,
+        toDocument(next).content,
+      );
       if (caretIn !== undefined) {
         tr.setSelection(TextSelection.create(tr.doc, startOf(tr.doc, caretIn) + 1));
       }
       view.dispatch(tr);
     },
     insertText(text: string, pos: number) {
-      view.dispatch(state.tr.insertText(text, pos));
+      view.dispatch(host.state.tr.insertText(text, pos));
     },
     makeHeading(index: number) {
-      view.dispatch(state.tr.setNodeAttribute(startOf(state, index), "type", "sceneHeading"));
+      view.dispatch(
+        host.state.tr.setNodeAttribute(startOf(host.state, index), "type", "sceneHeading"),
+      );
     },
     toggleFocus() {
-      toggleSceneFocus(state, (tr) => view.dispatch(tr));
+      toggleSceneFocus(host.state, (tr) => view.dispatch(tr));
     },
     open(next: readonly Element[]) {
-      state = stateOf(next);
-      projection.rebuild(state.doc);
+      host.replaceState(stateOf(next));
+      projection.rebuild(host.state.doc);
       projection.setScene();
-      mounted.destroy?.();
-      views.delete(mounted);
-      mounted = mount();
+      host.remount();
     },
     measure({ rowHeight, listHeight }: { rowHeight: number; listHeight: number }) {
       const fixed = (value: number) => ({ value, configurable: true });

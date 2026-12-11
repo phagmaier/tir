@@ -10,7 +10,6 @@ import {
   withDraftRenamed,
   withNewDraft,
   withoutDraft,
-  writeProject,
 } from "../core/project-file.ts";
 import { draftTexts } from "./draft-texts.ts";
 import {
@@ -22,6 +21,7 @@ import {
   exportDraft,
 } from "./drafts.ts";
 import { scriptState } from "./editor.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import type { Project } from "./library.ts";
 import { openAtLaunch } from "./opening.ts";
 import { Saver } from "./saving.ts";
@@ -41,14 +41,7 @@ function desk(projectName = "Salt Line") {
   const files = new Map([[FIRST, writeDraft(original)]]);
   let shelf: Project;
   function publish(info: ProjectInfo): Project {
-    shelf = {
-      folder: "Salt Line",
-      info,
-      text: writeProject(info),
-      files: [...files.keys()],
-      edited: {},
-      version: "",
-    };
+    shelf = listedProject("Salt Line", { info, files: [...files.keys()], version: "" });
     return shelf;
   }
   const project = publish(newProject(projectName, "First Draft"));

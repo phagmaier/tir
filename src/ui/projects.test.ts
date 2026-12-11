@@ -90,16 +90,17 @@ describe("the screen's actions", () => {
       create: async (shelf, name, draftName, texts) => {
         did.push(`made “${name}” with “${draftName}” beside ${shelf.names.join(", ")}`);
         made.push(texts);
-        const madeProject = project(name, {}, newProject(name, draftName));
+        const madeProject = project(name, { info: newProject(name, draftName) });
         drafts[`${madeProject.folder}/${madeProject.info.activeDraft}`] = texts.draft;
         return madeProject;
       },
       createDraft: async (from, name, texts) => {
         const added = withNewDraft(from.info, { name }, from.files);
         drafts[`${from.folder}/${added.file}`] = texts.draft;
-        return project(from.folder, {}, added.project);
+        return project(from.folder, { info: added.project });
       },
-      activate: async (from, file) => project(from.folder, {}, withActiveDraft(from.info, file)),
+      activate: async (from, file) =>
+        project(from.folder, { info: withActiveDraft(from.info, file) }),
       rename: async (_shelf, from, name) => {
         did.push(`renamed “${from.folder}” “${name}”`);
         if (fail.renameName) {

@@ -7,8 +7,14 @@ import { newProject } from "../core/project-file.ts";
 import { type Coverage, deletionNote, NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
-import { SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
+import {
+  pressEscape,
+  recordEscapesPassedOn,
+  SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
+  TAB,
+} from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { flush, settled } from "./fixtures/waits.ts";
 import type { Library } from "./library.ts";
 import { FIRST_DRAFT } from "./opening.ts";
 import type { Projects, ScriptImport } from "./projects.ts";
@@ -44,6 +50,11 @@ function press(
   target.dispatchEvent(event);
   return event;
 }
+
+const button = (within: ParentNode, label: string) =>
+  [...within.querySelectorAll("button")].find((dom) =>
+    dom.textContent?.startsWith(label),
+  ) as HTMLButtonElement;
 
 describe("a project's menu", () => {
   let screen: ProjectsScreen;
@@ -88,7 +99,7 @@ describe("a project's menu", () => {
   it("gives focus back to its More button on Esc, scrolling it into view", async () => {
     const { more } = await openMenu();
     const focus = vi.spyOn(more, "focus");
-    press({ key: "Escape" });
+    pressEscape();
     expect(focus).toHaveBeenCalledWith();
   });
 
@@ -144,6 +155,31 @@ const source: ScriptImport = {
   targets: [project],
 };
 
+interface Recorded {
+  readonly opened: Promise<boolean>;
+  readonly pickScript: Projects["pickScript"];
+  readonly imported: Projects["importFile"];
+}
+
+function recordingProjects({ opened, pickScript, imported }: Recorded) {
+  const asked: unknown[][] = [];
+  const projects = {
+    open: (...args: unknown[]) => {
+      asked.push(["open", ...args]);
+      return opened;
+    },
+    create: async (...args: unknown[]) => asked.push(["create", ...args]),
+    rename: async (...args: unknown[]) => asked.push(["rename", ...args]),
+    remove: async (...args: unknown[]) => asked.push(["remove", ...args]),
+    pickScript,
+    importFile: (script: ScriptImport, folder: string | null) => {
+      asked.push(["importFile", script, folder]);
+      return imported(script, folder);
+    },
+  } as unknown as Projects;
+  return { asked, projects };
+}
+
 describe("the screen's Esc and dialogs", () => {
   let screen: ProjectsScreen;
 
@@ -154,7 +190,6 @@ describe("the screen's Esc and dialogs", () => {
   });
 
   async function shown() {
-    const asked: unknown[][] = [];
     const backs: string[] = [];
     const listings: string[] = [];
     const opening = Promise.withResolvers<boolean>();
@@ -172,20 +207,11 @@ describe("the screen's Esc and dialogs", () => {
       toast: () => {},
       focusScript: () => {},
     });
-    const projects = {
-      open: (...args: unknown[]) => {
-        asked.push(["open", ...args]);
-        return opening.promise;
-      },
-      create: async (...args: unknown[]) => asked.push(["create", ...args]),
-      rename: async (...args: unknown[]) => asked.push(["rename", ...args]),
-      remove: async (...args: unknown[]) => asked.push(["remove", ...args]),
+    const { asked, projects } = recordingProjects({
+      opened: opening.promise,
       pickScript: async () => source,
-      importFile: async (...args: unknown[]) => {
-        asked.push(["importFile", ...args]);
-        return { project, file: info.activeDraft };
-      },
-    } as unknown as Projects;
+      imported: async () => ({ project, file: info.activeDraft }),
+    });
     screen = new ProjectsScreen({
       ...side,
       projects,
@@ -200,23 +226,11 @@ describe("the screen's Esc and dialogs", () => {
       backupPanel,
     });
     await screen.show({ state: "saved" });
-    const escapesPassedOn: KeyboardEvent[] = [];
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Escape") escapesPassedOn.push(event);
-      },
-      true,
-    );
+    const escapesPassedOn = recordEscapesPassedOn();
     const dialog = document.querySelector("#projects dialog") as HTMLDialogElement;
     return { asked, backs, escapesPassedOn, dialog, listings, opening, coverage, backupPanel };
   }
 
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-  const button = (within: ParentNode, label: string) =>
-    [...within.querySelectorAll("button")].find((dom) =>
-      dom.textContent?.startsWith(label),
-    ) as HTMLButtonElement;
   const more = () => document.querySelector(".prow .more") as HTMLButtonElement;
   const menu = () => document.querySelector('[role="menu"]') as HTMLElement;
 
@@ -225,13 +239,13 @@ describe("the screen's Esc and dialogs", () => {
     more().click();
     expect(menu().hidden).toBe(false);
     expect(more().getAttribute("aria-expanded")).toBe("true");
-    const first = press({ key: "Escape" });
+    const first = pressEscape();
     expect(menu().hidden).toBe(true);
     expect(more().getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(more());
     expect(first.defaultPrevented).toBe(true);
     expect(backs).toEqual([]);
-    const second = press({ key: "Escape" });
+    const second = pressEscape();
     expect(second.defaultPrevented).toBe(true);
     expect(backs).toEqual(["back"]);
     expect(escapesPassedOn).toEqual([]);
@@ -270,7 +284,7 @@ describe("the screen's Esc and dialogs", () => {
     (document.querySelector("#projects .bar-right button") as HTMLButtonElement).click();
     const panel = document.querySelector("#backup") as HTMLElement;
     expect(panel.hidden).toBe(false);
-    press({ key: "Escape" }, panel.querySelector("button") ?? undefined);
+    pressEscape(panel.querySelector("button") ?? undefined);
     expect(panel.hidden).toBe(true);
     expect(backs).toEqual([]);
     expect(screen.shown).toBe(true);
@@ -280,7 +294,7 @@ describe("the screen's Esc and dialogs", () => {
     const { backs, opening } = await shown();
     (document.querySelector(".prow .open") as HTMLButtonElement).click();
     expect(document.getElementById("projects")?.getAttribute("aria-busy")).toBe("true");
-    expect(press({ key: "Escape" }).defaultPrevented).toBe(true);
+    expect(pressEscape().defaultPrevented).toBe(true);
     expect(backs).toEqual([]);
     more().click();
     expect(menu().hidden).toBe(true);
@@ -313,7 +327,7 @@ describe("the screen's Esc and dialogs", () => {
   it("Esc in a dialog is the dialog's: the screen stays, and the window's keys never see it", async () => {
     const { backs, escapesPassedOn, dialog } = await shown();
     button(document, "New project").click();
-    press({ key: "Escape" });
+    pressEscape();
     expect(backs).toEqual([]);
     expect(escapesPassedOn).toEqual([]);
     expect(screen.shown).toBe(true);
@@ -489,10 +503,9 @@ describe("what the screen shows and asks", () => {
   });
 
   const marchFirst = new Date(2025, 2, 1, 12).getTime();
-  const salt = listedProject(
-    "Salt Line",
-    { "First Draft.tir": marchFirst },
-    {
+  const salt = listedProject("Salt Line", {
+    edited: { "First Draft.tir": marchFirst },
+    info: {
       name: "Salt Line",
       drafts: [
         { name: "First Draft", file: "First Draft.tir" },
@@ -500,9 +513,9 @@ describe("what the screen shows and asks", () => {
       ],
       activeDraft: "Rewrite.tir",
     },
-  );
+  });
   const tide = listedProject("Tide Line");
-  const tideAgain = listedProject("Tide Line 2", {}, newProject("Tide Line", FIRST_DRAFT));
+  const tideAgain = listedProject("Tide Line 2", { info: newProject("Tide Line", FIRST_DRAFT) });
   const broken = { folder: "Broken Reel", error: "The project file is damaged.", version: "v" };
   const shelf: Library = {
     names: ["Broken Reel", "Salt Line", "Tide Line", "Tide Line 2"],
@@ -514,10 +527,6 @@ describe("what the screen shows and asks", () => {
     elements: [heading("INT. A - DAY"), { ...heading("INT. B - DAY"), pageBreakBefore: true }],
   });
   const onePage = writeDraft({ titlePage: emptyTitlePage(), elements: [heading("INT. C - DAY")] });
-
-  async function settled(): Promise<void> {
-    for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-  }
 
   async function showing({
     listing = async () => shelf,
@@ -536,26 +545,18 @@ describe("what the screen shows and asks", () => {
     picked?: Promise<ScriptImport | null> | null;
     importing?: Promise<void>;
   } = {}) {
-    const asked: unknown[][] = [];
     const backs: string[] = [];
-    let source: ScriptImport | null = null;
-    const projects = {
-      open: (...args: unknown[]) => {
-        asked.push(["open", ...args]);
-        return opened;
-      },
-      create: async (...args: unknown[]) => asked.push(["create", ...args]),
-      rename: async (...args: unknown[]) => asked.push(["rename", ...args]),
-      remove: async (...args: unknown[]) => asked.push(["remove", ...args]),
-      pickScript: () => picked ?? Promise.resolve(source),
-      importFile: async (source: ScriptImport, folder: string | null) => {
-        asked.push(["importFile", source, folder]);
+    let toPick: ScriptImport | null = null;
+    const { asked, projects } = recordingProjects({
+      opened,
+      pickScript: () => picked ?? Promise.resolve(toPick),
+      imported: async (script, folder) => {
         await importing;
         const into =
-          folder === null ? salt : (source.targets.find((each) => each.folder === folder) ?? salt);
+          folder === null ? salt : (script.targets.find((each) => each.folder === folder) ?? salt);
         return { project: into, file: into.info.activeDraft };
       },
-    } as unknown as Projects;
+    });
     screen = new ProjectsScreen({
       ...side,
       projects,
@@ -578,7 +579,7 @@ describe("what the screen shows and asks", () => {
       backs,
       showingDone,
       pick: (chosen: ScriptImport) => {
-        source = chosen;
+        toPick = chosen;
       },
       dialog: () => document.querySelector("#projects dialog") as HTMLDialogElement,
     };
@@ -586,10 +587,6 @@ describe("what the screen shows and asks", () => {
 
   const rowOf = (folder: string) =>
     document.querySelector(`.prow[data-folder="${folder}"]`) as HTMLElement;
-  const button = (within: ParentNode, label: string) =>
-    [...within.querySelectorAll("button")].find((dom) =>
-      dom.textContent?.startsWith(label),
-    ) as HTMLButtonElement;
   const menuItems = () =>
     [...document.querySelectorAll('[role="menu"] button')].map((item) => item.textContent);
 
