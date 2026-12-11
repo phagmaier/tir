@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T059
-- Last done: T116 (`058ade92b5`)
+- Next: T126
+- Last done: T059 (`7ecf175cd8`)
 - Last review: `80e87ffc19`
-- Notes for the next session: the writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T126 is a suspected bug T059 found, so it comes before the M10 tasks; after it, T060. the writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -50,30 +50,26 @@ Each entry is intended behaviour or a verified non-bug.
 - `writing-window.ts` `showDraft` and `draft-menu.ts` `setPlace` each write `place ? draftName(place.project.info, place.file) : undefined`: a helper beside `saving.ts` `Place` would make the draft menu load `saving.ts`.
 - `main.ts`'s close side (`projects.idle`, then `settingsFile.written`, then `close_window`) has no unit test: every kept trial flow ends by closing Tir and recording the settings file closing wrote.
 - `tools/trial/launch.ts` `trialEnvironment` passes `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session through: during a `drafts` flow with five native Save dialogs the writer's dconf `/org/gtk/` and `~/.local/share/recently-used.xbel` did not change, and GTK wrote its recent files to the trial's `XDG_DATA_HOME` (T114).
+- `commands.ts` `removeEmptyParenthetical`'s `childCount === 1` branch and `togglePageBreak`'s `!node.attrs.pageBreakBefore &&` survive mutation on purpose: deleting the script's only element makes ProseMirror fill in the same empty Action, and `breakWouldPartSpeechesSideBySide` is never true for an element that has a break. Both say what happens rather than leave it to fall out (T059).
+- `dual-dialogue.ts` `cueOfSpeechHolding`, `cueDirectlyAfterSpeech` and `noBreakKeepsFromSpeechBefore` stay apart from `format.ts` `speechAt` and `speechPairedWith` (T101 review): the commands look past a forced break to find the speech and then refuse, and they run on every keystroke for the top bar, where the core functions take the whole script as an array. `dual-dialogue.test.ts` pins them against `paginate-cuts.ts` `toBlocks` over every script of up to four elements (T059).
+- `editor-harness.ts` reports Shift+Tab with `key` "Unidentified", as WebKitGTK does, though no test fails without it: it is there for code that would match `event.key` (findings, "Editor").
+- `top-bar.ts` `fitTopBar` leaves the tools' margin at 0 when even every fold leaves no room: the loop sets it before each measurement, so no branch for the last level is needed (T059).
 - `library-saves.test.ts` "makes a project for a new script, named for its title, on a first draft" keeps its warning assertion beside `library.test.ts`'s `createProjectTellingWarning` tests: it is the only test that `librarySaves` passes its `tell` on (T115).
 
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
+- [ ] T126 — A third cue marked dual refuses a page break
+  - Files: `src/ui/dual-dialogue.ts`, `commands.ts`, perhaps `clipboard.ts`
+  - Evidence (T059, the same before and after it): copy the right-hand speech of a pair and paste it after the pair, giving `MAYA`, `Six.`, `TOMÁS` (dual), `Seven.`, `TOMÁS` (dual), `Seven.`. `paginate-cuts.ts` `toBlocks` sets the first two speeches side by side and the third alone (`["dual", "speech"]`). With the caret in the third cue, `togglePageBreak` refuses (in its dialogue the break applies), because `breakWouldPartSpeechesSideBySide` reads the cue's mark and the speech before it, not whether that speech is already a pair's right-hand one, and `inDual` shows **Dual dialogue** pressed. Ctrl+Alt+D there clears the mark, and the break then applies.
+  - `dual-dialogue.test.ts` pins how many breaks every short script refuses (`refused: 1668`) rather than checking each refusal against `toBlocks`, because these refusals would fail that check: the fix replaces the count with the check.
+  - Decide with the failing test which is wrong: the refusal and the pressed state, or a paste that keeps a mark the page ignores (brief: "A forced break cannot split a dual dialogue pair").
+  - Done when: a test reproduces it and passes after the fix, or the finding moves to "Checked, don't redo". `vitest src/ui/dual-dialogue.test.ts src/ui/commands.test.ts src/ui/clipboard.test.ts`, `tsc`, `biome src/ui`.
+
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
-
-- [ ] T059 — Key and command records; one plugin list
-  - Files: `src/ui/commands.ts`, `shortcuts.ts`, `toolbar.ts`, `top-bar.ts`, `undo.ts`, `editor.ts`, `editor-harness.ts`
-  - Comments: `editor.ts`'s are T064's and `toolbar.ts`'s T061's; T059 converts `commands.test.ts`'s and `shortcuts.test.ts`'s.
-  - Seeded:
-    - `editor.ts` `statePlugins` and the harness `stateOf`/`keyPlugins` write the plugin order twice, and the harness omits some plugins;
-    - `SHORTCUTS` hard-codes key labels that the records already hold;
-    - `ELEMENT_NAMES` lives in `toolbar.ts`;
-    - `commands.ts` mixes the commands, the `FORMATS`/`ELEMENT_KEYS` records, `keyLabel` and the dual-dialogue rules;
-    - `retype` returns step indices that its caller maps;
-    - `editor-harness.ts` writes out per-type element builders that `src/core/fixtures/scripts.ts` exports;
-    - (T101 review) `cueOf`, `nextCue` and `sitsBeside` restate `format.ts` `speechAt` and `speechPairedWith` over nodes, and `sitsBeside`'s doc still points at `paginate.ts`'s `toBlocks`, which is `paginate-cuts.ts`'s now: share the rule or name it;
-    - (T058) `top-bar.ts` `FOLDS`'s doc names `app.css`, which now only imports `top-bar.css`, where the fold rules are, and no test pins the order in which the bar folds;
-    - (M9 review) `top-bar.ts` `topBarCover`, which the editor's `topOverlay` reads, has no test.
-  - Done when: one ordered plugin list is used by both the editor and the tests, and every key label comes from a record. `vitest src/ui`, `tsc`, `biome src/ui`. The WebKitGTK shortcut sheet is unchanged.
 
 - [ ] T060 — Small editor duplications
   - Files: `src/ui/find.ts`, `projection.ts`, `jump.ts`, `formatting-check.ts`, `page-position.ts`, `editor-model.ts`, `commands.ts`, `clipboard.ts`, `status-bar.ts`
@@ -81,7 +77,8 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Seeded:
     - `find.ts` rebuilds the private `positionsOf` from `projection.ts`;
     - the spot-to-pixel conversion is written three times, including a magic `96`;
-    - the "element holds nothing" rule repeats in `commands.ts` and `clipboard.ts`;
+    - the "element holds nothing" rule repeats in `commands.ts` (`holdsNothingTyped`) and `clipboard.ts`;
+    - (T059) six modules cast `node.attrs.type as ElementType`, 11 times (`autocomplete.ts`, `spelling.ts`, `find.ts`, `projection.ts`, `formatting-check.ts`, `editor.ts`), where `editor-model.ts` now exports `elementTypeOf`;
     - `fromNode` and `toNode` duplicate the span logic;
     - `formattingCheck` takes seven positional parameters;
     - `status-bar.ts` holds only `scriptFloor`;
@@ -122,6 +119,18 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `sheets.ts` builds its elements by hand rather than with `dom.ts` `el`;
     - (T058) `TAB`'s doc names `app.css`, which now only imports `script.css`, where the `.tab` rule is.
   - Done when: `editor-placement` passes and typing probes don't regress. `vitest src/ui/projection.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
+
+- [ ] T125 — Window key records
+  - Split from T059, which gave every key of the editor's keymaps that has a label one record in `command-records.ts` (elements, Enter and Tab, formats, Undo and Redo).
+  - Files: `src/ui/command-records.ts` or a sibling, `shortcuts.ts`, `desk.ts`, `find-bar.ts`, `page-position.ts`, `formatting-check.ts`, `spelling.ts`, `opening.ts`, `editor.ts`, `index.html`
+  - Seeded (verified at T059):
+    - `shortcuts.ts` `COLUMNS` writes 16 of its 35 rows' key labels as literals: five under Editing, all five under Finding and six under Window;
+    - `desk.ts` writes zoom out, zoom in, Focus mode and Keyboard shortcuts three times each: the tooltip ("… · Ctrl+Shift+F"), `aria-keyshortcuts` ("Control+Shift+F") and the match in `deskKey`. It does not use `command-records.ts` `SHORTCUTS_SHEET`, which holds "Keyboard shortcuts" and `Mod-/` for the fold menus and the sheet;
+    - Find and replace is in `desk.ts` (tooltip, `aria-keyshortcuts`) and twice in `find-bar.ts` (`"Mod-f"` and a match on `event.key`); Go to page three times in `page-position.ts` (tooltip, `aria-keyshortcuts`, `"Mod-g"`); F8 three times in `formatting-check.ts` (tooltip, `aria-keyshortcuts`, a match on `event.key`); F7 in `spelling.ts`; Ctrl+O twice in `index.html` beside `opening.ts` `fileKey`;
+    - `editor.ts` writes `aria-keyshortcuts` "F6 Shift+F6", and `desk.ts`'s two toasts name F6, Esc and Ctrl+Shift+F;
+    - `find-bar.ts`'s tooltips "Previous match · Shift+Enter" and "Close · Esc", and the popups' hint lines in `autocomplete.ts` and `spelling.ts` ("Enter accepts · ↑↓ choose · Esc"), are copy about several keys: decide whether a record helps.
+  - `deskKey` and `fileKey` match `event.key` (`=` or `+`, `/` or `?`), not prosemirror-keymap names, and the sheet shows "Ctrl+−" with a minus sign, so a record needs a label of its own where `keyLabel(key)` isn't it.
+  - Done when: each window key's tooltip, `aria-keyshortcuts`, binding and sheet row come from one record, and `shortcuts.ts` holds no key literal. `vitest src/ui`, `tsc`, `biome src/ui`. The `surfaces` flow's captures are unchanged.
 
 - [ ] M10-review — Review M10
   - Range: M9-review commit..HEAD.
