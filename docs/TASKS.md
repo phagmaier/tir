@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T132
-- Last done: T063 (`eb1a907876`)
+- Next: T133
+- Last done: T132 (`6be5e0de62`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T132 then T133 before returning to M10. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- Notes for the next session: T133 then T134 before returning to M10. A test needing the selection a double-click below the script leaves builds it with `editor-harness.ts` `belowTheLastElement`. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
 
 ## Checked, don't redo
 
@@ -67,18 +67,19 @@ Each entry is intended behaviour or a verified non-bug.
 - `projection.ts` `changedElements`' widening to the steps' touched range survives mutation: the node comparison already finds every changed element, so the range only adds elements `apply` and `find.ts` redo (T065).
 - `scene-focus.ts` `changesOutside`'s from-bias, start-after-document and only-growing checks survive mutation: every insertion at a scene's edge is a single step (T065).
 - `projection.ts` `sameLaterLines`' comparisons of the count, `start`, `xIn` and `endBefore` each survive mutation alone: an element's lines change only by rewrapping, as when a dual mark narrows the speech before it, and that moves more than one of them. With all four gone, "redraws the line ends of a parenthetical the new column rewraps, outside the edit" fails (T065).
+- `commands.ts` `toggleCentred` below the last element, where a double-click there leaves the selection, touches no element: Ctrl+E is handled, dispatching an empty own step, and `allCentred` answers true there, which nothing shows, since Centre is on neither the format bar nor its menu (T132).
 
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-- [ ] T132 — Double-click below the last paragraph throws while updating the toolbar
-  - In the WebKitGTK trial's Salt Line, double-click blank paper below the dialogue. `tirView.state.selection.$from.depth` is 0 and its position is 80, `doc.content.size`. A window `error` listener sees `RangeError: Index 4 out of range` on the second press, before any paste. `toolbar.ts` `formatToolbar` calls `dual-dialogue.ts` `inDual`; `cueOfSpeechHolding` calls `doc.child(doc.childCount)`. Reproduced with `TextSelection.create(doc, doc.content.size)` and `inDual` on pre-T063 code too.
-  - Done when: the toolbar updates without an exception, no format command targets a nonexistent element, and ordinary clicks and typing still work. Preserve the no-target paste case in `clipboard.test.ts`. Check `dual-dialogue.test.ts`, `commands.test.ts`, `clipboard.test.ts`, `tsc`, `biome src/ui` and the isolated native gesture with an error listener.
-
 - [ ] T133 — Cut can leave the entire copied parenthetical after Replace All
   - Reproduced on pre-T063 code. Use `scene-focus.test.ts`'s "keeps the parenthetical type" case: focus a heading `HI)`, set Find to `(HI` without moving the selection, Ctrl+A, Ctrl+4, Replace All with `(BYE`. The mapped `SceneSelection` highlights only `)`; `clippingOf` copies `(BYE)` whole, but Cut leaves `(BYE)` intact. Typing adds a second parenthetical. Check the reachable gesture with Find open before changing behaviour.
   - Done when: the visible selection, Copy and removal agree after remapping, with and without a following scene; preserve whole-scene Select All and ordinary manual selections. Check undo, `scene-focus.test.ts`, `clipboard.test.ts`, `find.test.ts`, `tsc`, `biome src/ui` and an isolated WebKitGTK trial.
+
+- [ ] T134 — Typing after a double-click between two elements garbles the word
+  - In the WebKitGTK trial's Salt Line, double-click the paper's left margin, left of the text, below the last paragraph. The selection is a `TextSelection` at 46, depth 0, between the action "The bell rings." and the cue "MARA". Typing "Gust" with `xdotool type` gives the cue "ustGMARA": the first letter lands at the cue's start and the caret stays before it. No window `error` event. Same on `b7c953cd59` and after T132. `editor.ts`'s `beforeinput` handler returns false for a collapsed selection whose parent is not a textblock, so WebKit and ProseMirror's DOM reading handle it. Dual dialogue there acts on the element after the gap (`dual-dialogue.ts` `cueToMarkOrClearAtSelection` takes `$from.index(0)`), while Page break refuses at depth 0; check it with the writer when deciding where the typing goes.
+  - Done when: a word typed at a depth-0 gap between elements arrives whole and in order in one element, which the writer has confirmed, and typing at the gap below the last element still joins the last element's end. Reproduce first with a failing test. Check `commands.test.ts`, `clipboard.test.ts`, `tsc`, `biome src/ui` and the isolated native gesture with an error listener.
 
 ## M10 — Editor surface
 

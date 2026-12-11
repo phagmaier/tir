@@ -45,7 +45,7 @@ GitHub runs the fast checks and the release build on each push to `main`, and `c
 - Run `pnpm exec` from the repository root: inside a `/tmp` copy of the tree whose `node_modules` links to the repository's, it reinstalls the repository's `node_modules` against `/tmp/.pnpm-store`.
 - The Fountain and Final Draft readers run in the draft-texts worker, so a value import added to a module they import (such as `src/core/import-report.ts`) ships in the worker too: compare `vite build`'s worker sizes before and after.
 - A guard that looks unreachable may protect values an earlier run of Tir wrote, such as a conflict copy's identity: a differential check before removing it must generate those values too.
-- Double-clicking below the last paragraph in WebKitGTK can leave a `TextSelection` at `doc.content.size`, depth 0. Include it when checking editor selection guards.
+- Double-clicking below the last paragraph in WebKitGTK can leave a `TextSelection` at `doc.content.size`, depth 0 (`editor-harness.ts` `belowTheLastElement`), and in the left margin below it one at depth 0 between two elements. Include both when checking editor selection guards.
 
 ## Finish
 
