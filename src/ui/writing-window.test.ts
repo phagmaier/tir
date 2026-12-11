@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
-import type { DraftSide } from "./drafts.ts";
+import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import type { Project } from "./library.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
@@ -148,17 +148,30 @@ function windowWith() {
       },
     },
   };
-  const drafts: Pick<DraftSide, "read" | "activate" | "rename" | "remove" | "tell"> = {
+  const leftBehind = {
+    rename: "Not synced." as string | null,
+    delete: "Left behind." as string | null,
+  };
+  const drafts: Pick<DraftChangeSide, "read" | "activate" | "rename" | "remove" | "tell"> = {
     read: async () => writeDraft(station),
     activate: async (from) => from,
-    rename: async (from) => ({ project: from, file: REWRITE, warning: "Not synced." }),
-    remove: async () => ({ project: project("Salt Line", [REWRITE]), warning: "Left behind." }),
+    rename: async (from) => ({ project: from, file: REWRITE, warning: leftBehind.rename }),
+    remove: async () => ({
+      project: project("Salt Line", [REWRITE]),
+      warning: leftBehind.delete,
+    }),
     tell: async (title) => {
       heard.push(`draft tells ${title}`);
     },
   };
+  const exports: Pick<DraftExportSide, "exportFdx"> = {
+    exportFdx: async (name) => {
+      heard.push(`exported ${name}`);
+    },
+  };
   const writing = new WritingWindow(parts as unknown as WritingWindowParts, {
-    drafts: drafts as DraftSide,
+    drafts: drafts as DraftChangeSide,
+    exports: exports as DraftExportSide,
     tell: async (heading, message) => {
       heard.push(`tell: ${heading}: ${message}`);
     },
@@ -167,7 +180,7 @@ function windowWith() {
     wakeSync: log("sync woken"),
   });
   const clear = () => heard.splice(0);
-  return { writing, heard, state, saver, title, regions, script, clear };
+  return { writing, heard, state, saver, title, regions, script, clear, leftBehind };
 }
 
 const settled = async () => {
@@ -493,7 +506,7 @@ describe("what holds the window", () => {
 describe("draft actions", () => {
   it("hold the window, then show the draft they open and wake sync", async () => {
     const { writing, heard, regions, state } = windowWith();
-    writing.runDraftAction({ kind: "switch", file: REWRITE });
+    writing.changeDraft({ kind: "switch", file: REWRITE });
     expect(regions.every((region) => region.inert)).toBe(true);
     expect(writing.busy()).toBe(true);
     expect(writing.canNavigate()).toBe(false);
@@ -508,14 +521,14 @@ describe("draft actions", () => {
 
   it("tell what was left of a deleted draft", async () => {
     const { writing, heard } = windowWith();
-    writing.runDraftAction({ kind: "delete" });
+    writing.changeDraft({ kind: "delete" });
     await settled();
     expect(heard.at(-1)).toBe("tell: Delete draft: Left behind.");
   });
 
   it("follow a renamed draft, telling what could not finish, and focus the script", async () => {
     const { writing, heard } = windowWith();
-    writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+    writing.changeDraft({ kind: "rename", name: "Rewrite" });
     await settled();
     expect(heard).toEqual([
       "sync woken",
@@ -527,9 +540,29 @@ describe("draft actions", () => {
     ]);
   });
 
+  it("tell nothing after a rename or delete that left nothing behind", async () => {
+    const { writing, heard, leftBehind } = windowWith();
+    leftBehind.rename = null;
+    leftBehind.delete = null;
+    writing.changeDraft({ kind: "rename", name: "Rewrite" });
+    await settled();
+    writing.changeDraft({ kind: "delete" });
+    await settled();
+    expect(heard.filter((line) => line.startsWith("tell"))).toEqual([]);
+  });
+
+  it("hold the window while one exports, then focus the script", async () => {
+    const { writing, heard, regions } = windowWith();
+    writing.exportDraft({ kind: "exportFdx" });
+    expect(regions.every((region) => region.inert)).toBe(true);
+    await settled();
+    expect(regions.some((region) => region.inert)).toBe(false);
+    expect(heard).toEqual(["exported Salt Line - First Draft.fdx", "sync woken", "editor focus"]);
+  });
+
   it("focus the script after one that changes nothing", async () => {
     const { writing, heard } = windowWith();
-    writing.runDraftAction({ kind: "switch", file: FIRST });
+    writing.changeDraft({ kind: "switch", file: FIRST });
     await settled();
     expect(heard).toEqual(["sync woken", "editor focus"]);
   });
@@ -537,12 +570,12 @@ describe("draft actions", () => {
   it("wait for none while one runs, Tir closes, a backup opens, Projects shows or changes come in", async () => {
     const { writing, regions, state } = windowWith();
     const starts = () => {
-      writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+      writing.changeDraft({ kind: "rename", name: "Rewrite" });
       const started = regions[0]?.inert ?? false;
       for (const region of regions) region.inert = false;
       return started;
     };
-    writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+    writing.changeDraft({ kind: "rename", name: "Rewrite" });
     for (const region of regions) region.inert = false;
     expect(starts()).toBe(false);
     await settled();
@@ -571,7 +604,7 @@ describe("draft actions", () => {
     const close = async () => {
       closed.push("closed");
     };
-    writing.runDraftAction({ kind: "rename", name: "Rewrite" });
+    writing.changeDraft({ kind: "rename", name: "Rewrite" });
     writing.closeAfterDraftAction(close);
     expect(closed).toEqual([]);
     await settled();
@@ -586,7 +619,7 @@ describe("draft actions", () => {
     saver.settle = async () => {
       throw new Error("The saver stopped.");
     };
-    writing.runDraftAction({ kind: "fork", name: "Rewrite" });
+    writing.changeDraft({ kind: "fork", name: "Rewrite" });
     await settled();
     expect(error).toHaveBeenCalledWith(new Error("The saver stopped."));
     expect(regions.some((region) => region.inert)).toBe(false);

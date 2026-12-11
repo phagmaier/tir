@@ -1,5 +1,5 @@
 import { readDraft } from "../core/draft-file.ts";
-import { DICTIONARY, manifestPath } from "../core/project-file.ts";
+import { DICTIONARY, draftName, manifestPath } from "../core/project-file.ts";
 import type { BackupStatus, Change } from "./backup.ts";
 import type { BackupWiring } from "./backup-wiring.ts";
 import type { Fate } from "./fate.ts";
@@ -126,7 +126,7 @@ function onScreen(saver: SyncWiringSide["saver"], inView: boolean): OnScreen | n
   return {
     folder,
     file: place.file,
-    name: info.drafts.find(({ file }) => file === place.file)?.name ?? place.file,
+    name: draftName(info, place.file) ?? place.file,
     project: info.name,
     inView,
   };

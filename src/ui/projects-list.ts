@@ -1,6 +1,7 @@
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import type { ProjectInfo } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
+import { draftName } from "../core/project-file.ts";
 import { type Coverage, deletionNote } from "./backup.ts";
 import type { Library, Project } from "./library.ts";
 
@@ -94,8 +95,8 @@ export const screenplaysText = (n: number) => counted(n, "screenplay", "screenpl
 
 export const inFolder = (folder: string) => `folder “${folder}”`;
 
-export function activeDraftName({ drafts, activeDraft }: ProjectInfo): string {
-  return drafts.find((draft) => draft.file === activeDraft)?.name ?? "";
+export function activeDraftName(project: ProjectInfo): string {
+  return draftName(project, project.activeDraft) ?? "";
 }
 
 export function moreLabel(row: Row): string {

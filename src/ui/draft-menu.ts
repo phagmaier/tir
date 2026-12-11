@@ -1,7 +1,8 @@
+import { draftName } from "../core/project-file.ts";
 import { type Coverage, deletionNote } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
-import type { DraftAction } from "./drafts.ts";
+import type { DraftChange, DraftExport } from "./drafts.ts";
 import type { Library } from "./library.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
@@ -9,7 +10,8 @@ import type { Place } from "./saving.ts";
 interface DraftMenuSide {
   place(): Place | null;
   list(): Promise<Library>;
-  run(action: DraftAction): void;
+  changeDraft(action: DraftChange): void;
+  exportDraft(action: DraftExport): void;
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
 
@@ -98,9 +100,7 @@ export class DraftMenu {
   setPlace(place: Place | null): void {
     this.dismiss();
     if (this.dialog.open) this.dialog.close();
-    const name = place
-      ? place.project.info.drafts.find(({ file }) => file === place.file)?.name
-      : undefined;
+    const name = place ? draftName(place.project.info, place.file) : undefined;
     this.trigger.hidden = name === undefined;
     this.trigger.title = name ?? "";
     this.label.textContent = name ?? "";
@@ -120,8 +120,8 @@ export class DraftMenu {
     const place = this.side.place();
     if (!place) return;
     const { project, file } = place;
-    const active = project.info.drafts.find((draft) => draft.file === file);
-    if (!active) return;
+    const active = draftName(project.info, file);
+    if (active === undefined) return;
 
     const heading = el("h2", "draft-heading", `Drafts of ${project.info.name}`);
     heading.id = "draft-menu-title";
@@ -137,32 +137,32 @@ export class DraftMenu {
       row.append(check, el("span", "draft-name", draft.name), time);
       row.addEventListener("click", () => {
         this.dismiss();
-        if (!selected) this.side.run({ kind: "switch", file: draft.file });
+        if (!selected) this.side.changeDraft({ kind: "switch", file: draft.file });
       });
       return { file: draft.file, button: row, time };
     });
 
     const fork = button("draft-action", "Fork this draft…");
     fork.append(el("small", "", "copies it as it is now"));
-    fork.addEventListener("click", () => this.showFork(fork, active.name));
+    fork.addEventListener("click", () => this.showFork(fork, active));
     const rename = button("draft-action", "Rename…");
-    rename.addEventListener("click", () => this.askRename(active.name));
+    rename.addEventListener("click", () => this.askRename(active));
     const exportPdf = button("draft-action", "Export PDF…");
-    exportPdf.addEventListener("click", () => this.askPdf(active.name));
+    exportPdf.addEventListener("click", () => this.askPdf(active));
     const exportFountain = button("draft-action", "Export Fountain…");
     exportFountain.addEventListener("click", () => {
       this.dismiss();
-      this.side.run({ kind: "exportFountain" });
+      this.side.exportDraft({ kind: "exportFountain" });
     });
     const exportFdx = button("draft-action", "Export Final Draft…");
     exportFdx.addEventListener("click", () => {
       this.dismiss();
-      this.side.run({ kind: "exportFdx" });
+      this.side.exportDraft({ kind: "exportFdx" });
     });
     const remove = button("draft-action danger", "Delete…");
     remove.disabled = rows.length === 1;
     if (remove.disabled) remove.append(el("small", "", "A project needs at least one draft"));
-    remove.addEventListener("click", () => void this.askDelete(project.folder, file, active.name));
+    remove.addEventListener("click", () => void this.askDelete(project.folder, file, active));
 
     this.menu.replaceChildren(
       heading,
@@ -218,7 +218,7 @@ export class DraftMenu {
       const name = submittedName(input);
       if (!name) return;
       this.dismiss();
-      this.side.run({ kind: "fork", name });
+      this.side.changeDraft({ kind: "fork", name });
     });
     fork.before(form);
     input.focus();
@@ -245,7 +245,7 @@ export class DraftMenu {
       focus: ({ dismiss }) => dismiss,
       submitted: () => {
         this.dialog.close();
-        this.side.run({ kind: "delete" });
+        this.side.changeDraft({ kind: "delete" });
       },
     });
   }
@@ -273,7 +273,7 @@ export class DraftMenu {
         const renamed = submittedName(input);
         if (!renamed) return;
         this.dialog.close();
-        if (renamed !== active) this.side.run({ kind: "rename", name: renamed });
+        if (renamed !== active) this.side.changeDraft({ kind: "rename", name: renamed });
       },
     });
     input.select();
@@ -296,7 +296,7 @@ export class DraftMenu {
       focus: ({ confirm }) => confirm,
       submitted: () => {
         this.dialog.close();
-        this.side.run({ kind: "exportPdf", titlePage: titlePage.checked });
+        this.side.exportDraft({ kind: "exportPdf", titlePage: titlePage.checked });
       },
     });
   }

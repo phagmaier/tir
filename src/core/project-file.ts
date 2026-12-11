@@ -222,6 +222,10 @@ export function withActiveDraft(project: ProjectInfo, file: string): ProjectInfo
   return { ...project, activeDraft: file };
 }
 
+export function draftName(project: ProjectInfo, file: string): string | undefined {
+  return project.drafts.find((draft) => draft.file === file)?.name;
+}
+
 export function copyOf(file: string): string {
   return file.slice(0, -DRAFT_EXTENSION.length) + COPY_EXTENSION;
 }

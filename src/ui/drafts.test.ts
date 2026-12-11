@@ -13,7 +13,14 @@ import {
   writeProject,
 } from "../core/project-file.ts";
 import { draftTexts } from "./draft-texts.ts";
-import { changeDraft, type DraftAction } from "./drafts.ts";
+import {
+  changeDraft,
+  type DraftChange,
+  type DraftChangeSide,
+  type DraftExport,
+  type DraftExportSide,
+  exportDraft,
+} from "./drafts.ts";
 import { scriptState } from "./editor.ts";
 import type { Project } from "./library.ts";
 import { openAtLaunch } from "./opening.ts";
@@ -46,7 +53,7 @@ function desk(projectName = "Salt Line") {
   }
   const project = publish(newProject(projectName, "First Draft"));
   const doc = (script: Script) => scriptState(script.elements).doc;
-  const fail = { save: false, rename: false };
+  const fail = { save: false, rename: false, export: false };
   const saver = new Saver(
     {
       texts: async (script) => draftTexts(script),
@@ -69,7 +76,10 @@ function desk(projectName = "Salt Line") {
   const pdfs: { name: string; script: Script; options: PdfOptions }[] = [];
   const asked: string[] = [];
   const answer = { yes: true };
-  const side: Parameters<typeof changeDraft>[1] = {
+  const tell = async (title: string, message: string) => {
+    messages.push(`${title}: ${message}`);
+  };
+  const side: DraftChangeSide = {
     texts: async (script) => draftTexts(script),
     read: async (_project, file) => {
       const text = files.get(file);
@@ -82,18 +92,6 @@ function desk(projectName = "Salt Line") {
       return publish(active ? withActiveDraft(added.project, added.file) : added.project);
     },
     activate: async (from, file) => publish(withActiveDraft(from.info, file)),
-    exportFountain: async (name, text) => {
-      exports.push({ name, text });
-    },
-    exportFdx: async (name, text) => {
-      exports.push({ name, text });
-    },
-    // The PDF's bytes stand for the script and options it was made from.
-    pdf: async (script, options) => new TextEncoder().encode(JSON.stringify({ script, options })),
-    exportPdf: async (name, bytes) => {
-      const { script, options } = JSON.parse(new TextDecoder().decode(bytes));
-      pdfs.push({ name, script, options });
-    },
     rename: async (from, file, name) => {
       const renamed = withDraftRenamed(from.info, file, fail.rename ? "Tir rename" : name, [
         ...files.keys(),
@@ -122,9 +120,22 @@ function desk(projectName = "Salt Line") {
       files.delete(file);
       return { project: publish(info), warning: null };
     },
-    tell: async (title, message) => {
-      messages.push(`${title}: ${message}`);
+    tell,
+  };
+  const exporter: DraftExportSide = {
+    exportFountain: async (name, text) => {
+      exports.push({ name, text });
     },
+    exportFdx: async (name, text) => {
+      if (fail.export) throw new Error("The folder is read-only.");
+      exports.push({ name, text });
+    },
+    pdf: async (script, options) => pdfNamingWhatMadeIt(script, options),
+    exportPdf: async (name, bytes) => {
+      const { script, options } = JSON.parse(new TextDecoder().decode(bytes));
+      pdfs.push({ name, script, options });
+    },
+    tell,
     ask: async (title, question, yes) => {
       asked.push(`${title} [${yes}]: ${question}`);
       return answer.yes;
@@ -140,16 +151,22 @@ function desk(projectName = "Salt Line") {
     messages,
     saver,
     edit: (text: string) => saver.changed(doc({ titlePage, elements: scene(text) })),
-    async act(action: DraftAction) {
-      const result = await changeDraft(saver, side, action);
-      if (result && "opening" in result) {
-        const { place, script } = result.opening;
-        saver.show(place, script.titlePage, doc(script));
+    async act(action: DraftChange) {
+      const outcome = await changeDraft(saver, side, action);
+      switch (outcome?.kind) {
+        case "opened":
+        case "deleted": {
+          const { place, script } = outcome.opening;
+          saver.show(place, script.titlePage, doc(script));
+          break;
+        }
+        case "renamed":
+          saver.move(outcome.moved);
+          break;
       }
-      if (result && "moved" in result) saver.move(result.moved);
-      return result;
+      return outcome;
     },
-    /** The project file names `file` active, as a change made outside Tir could; the screen keeps its draft. */
+    exportAs: (action: DraftExport) => exportDraft(saver, exporter, action),
     activateElsewhere(file: string) {
       const place = saver.where;
       if (!place) throw new Error("Expected a draft on screen");
@@ -161,6 +178,10 @@ function desk(projectName = "Salt Line") {
         read: side.read,
       }),
   };
+}
+
+function pdfNamingWhatMadeIt(script: Script, options: PdfOptions): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify({ script, options }));
 }
 
 function contents(files: Map<string, string>, file: string) {
@@ -231,12 +252,12 @@ describe("draft actions", () => {
   ] as const)(
     "exports $format from the draft on screen even if saving fails",
     async ({ kind, extension, read, heading }) => {
-      const { act, asked, edit, exports, fail, files, saver } = desk();
+      const { exportAs, asked, edit, exports, fail, files, messages, saver } = desk();
       const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
       fail.save = true;
       edit("ext. flooded harbour - night");
       saver.editTitlePage(revised);
-      await act({ kind });
+      await exportAs({ kind });
       const [exported] = exports;
       if (!exported) throw new Error("Expected an export");
       expect(exported.name).toBe(`Salt Line - First Draft.${extension}`);
@@ -246,21 +267,29 @@ describe("draft actions", () => {
       });
       expect(contents(files, FIRST)).toEqual({ ok: true, script: original });
       expect(asked).toEqual([]);
+      expect(messages).toEqual([]);
     },
   );
 
+  it("says why an export failed", async () => {
+    const { exportAs, fail, messages } = desk();
+    fail.export = true;
+    await exportAs({ kind: "exportFdx" });
+    expect(messages).toEqual(["Tir could not export “First Draft”: The folder is read-only."]);
+  });
+
   it("says what a Fountain file would leave out, and exports only if the writer goes on", async () => {
-    const { act, answer, asked, exports, saver } = desk();
+    const { exportAs, answer, asked, exports, saver } = desk();
     saver.editTitlePage({ ...titlePage, contact: "Ada Shaw\n\nada@example.test" });
     answer.yes = false;
-    await act({ kind: "exportFountain" });
+    await exportAs({ kind: "exportFountain" });
     expect(exports).toEqual([]);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toMatch(/^Fountain cannot hold all of “First Draft” \[Export Fountain\]: /);
     expect(asked[0]).toContain("• Title page, Contact: an empty line");
 
     answer.yes = true;
-    await act({ kind: "exportFountain" });
+    await exportAs({ kind: "exportFountain" });
     const [exported] = exports;
     expect(exported?.name).toBe("Salt Line - First Draft.fountain");
     expect(readFountain(exported?.text ?? "").script.titlePage.contact).toBe(
@@ -269,13 +298,13 @@ describe("draft actions", () => {
   });
 
   it("exports a PDF of the draft on screen, with the title page as chosen, even if saving fails", async () => {
-    const { act, edit, fail, pdfs, saver } = desk();
+    const { exportAs, edit, fail, pdfs, saver } = desk();
     const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
     fail.save = true;
     edit("EXT. FLOODED HARBOUR - NIGHT");
     saver.editTitlePage(revised);
-    await act({ kind: "exportPdf", titlePage: true });
-    await act({ kind: "exportPdf", titlePage: false });
+    await exportAs({ kind: "exportPdf", titlePage: true });
+    await exportAs({ kind: "exportPdf", titlePage: false });
     expect(pdfs).toEqual([
       {
         name: "Salt Line - First Draft.pdf",
@@ -291,9 +320,8 @@ describe("draft actions", () => {
   });
 
   it("keeps the draft's name in the PDF suggestion even for a long project name", async () => {
-    const { act, pdfs } = desk(`${"É".repeat(61)}/Film`);
-    await act({ kind: "exportPdf", titlePage: false });
-    // The clipped UTF-8 project name must still be followed by the draft name.
+    const { exportAs, pdfs } = desk(`${"É".repeat(61)}/Film`);
+    await exportAs({ kind: "exportPdf", titlePage: false });
     expect(pdfs[0]?.name).toBe(`${"É".repeat(53)} - First Draft.pdf`);
   });
 

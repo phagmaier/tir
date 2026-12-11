@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
 import { DraftMenu } from "./draft-menu.ts";
-import type { DraftAction } from "./drafts.ts";
+import type { DraftChange, DraftExport } from "./drafts.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import type { Library, Project } from "./library.ts";
 import type { Place } from "./saving.ts";
@@ -26,7 +26,7 @@ interface Opened {
   readonly trigger: HTMLButtonElement;
   readonly menu: HTMLElement;
   readonly draftMenu: DraftMenu;
-  readonly runs: DraftAction[];
+  readonly runs: (DraftChange | DraftExport)[];
   readonly escapesPassedOn: KeyboardEvent[];
   readonly coverage: PromiseWithResolvers<Coverage>;
   movePlace(place: Place | null): void;
@@ -43,14 +43,15 @@ function draftMenu(
   const trigger = button();
   const elsewhere = button("elsewhere", "Elsewhere");
   document.body.append(trigger, elsewhere);
-  const runs: DraftAction[] = [];
+  const runs: (DraftChange | DraftExport)[] = [];
   const coverage = Promise.withResolvers<Coverage>();
   const shown = project(drafts);
   let place: Place | null = { project: shown, file: FIRST };
   const draftMenu = new DraftMenu(trigger, {
     place: () => place,
     list,
-    run: (action) => runs.push(action),
+    changeDraft: (action) => runs.push(action),
+    exportDraft: (action) => runs.push(action),
     backupOf: () => coverage.promise,
   });
   draftMenu.setPlace(place);
@@ -290,6 +291,16 @@ describe("the draft menu", () => {
     elsewhere.focus();
     drafts.setPlace({ project: project([FIRST, SECOND]), file: SECOND });
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("names the draft on screen on its button, which hides for a draft its project does not list", () => {
+    const { trigger, draftMenu: drafts } = draftMenu();
+    drafts.setPlace({ project: project([FIRST, SECOND]), file: SECOND });
+    expect(trigger.hidden).toBe(false);
+    expect(trigger.title).toBe("Second Draft");
+    expect(trigger.querySelector(".draft-label")?.textContent).toBe("Second Draft");
+    drafts.setPlace({ project: project([FIRST]), file: SECOND });
+    expect(trigger.hidden).toBe(true);
   });
 
   it("closes when the draft on screen changes", () => {

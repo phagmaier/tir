@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectInfo } from "./model.ts";
 import {
+  draftName,
   newProject,
   projectFolder,
   readProject,
@@ -308,5 +309,13 @@ describe("a project's changes", () => {
   it("make another draft active, only one of its own", () => {
     expect(withActiveDraft(saltLine, "First Draft.tir").activeDraft).toBe("First Draft.tir");
     expect(() => withActiveDraft(saltLine, "../First Draft.tir")).toThrow();
+  });
+});
+
+describe("a project's drafts", () => {
+  it("are named by their files, and no file the project does not list has a name", () => {
+    expect(draftName(saltLine, "Rewrite, Nov 2026.tir")).toBe("Rewrite, Nov 2026");
+    expect(draftName(saltLine, "First Draft.tir")).toBe("First Draft");
+    expect(draftName(saltLine, "Missing.tir")).toBeUndefined();
   });
 });

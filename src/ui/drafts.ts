@@ -4,50 +4,53 @@ import { draftExportBase } from "../core/file-names.ts";
 import { fountainExport } from "../core/fountain/losses.ts";
 import type { Script } from "../core/model.ts";
 import type { PdfOptions } from "../core/pdf.ts";
-import { withoutDraft } from "../core/project-file.ts";
+import { draftName, withoutDraft } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
+import type { Tell } from "./ipc.ts";
 import type { Project } from "./library.ts";
 import { couldNotSave, errorMessage } from "./messages.ts";
 import type { Opening } from "./opening.ts";
 import type { Place, Saver } from "./saving.ts";
 
-export type DraftAction =
+export type DraftChange =
   | { readonly kind: "switch"; readonly file: string }
   | { readonly kind: "fork" | "rename"; readonly name: string }
-  | { readonly kind: "delete" }
+  | { readonly kind: "delete" };
+
+export type DraftExport =
   | { readonly kind: "exportFountain" }
   | { readonly kind: "exportFdx" }
   | ({ readonly kind: "exportPdf" } & PdfOptions);
 
-export interface DraftSide {
+export type DraftOutcome =
+  | { readonly kind: "opened"; readonly opening: Opening }
+  | { readonly kind: "deleted"; readonly opening: Opening; readonly warning: string | null }
+  | { readonly kind: "renamed"; readonly moved: Place; readonly warning: string | null };
+
+export interface DraftChangeSide {
   texts(script: Script): Promise<DraftTexts>;
   read(project: Project, file: string): Promise<string>;
   create(project: Project, name: string, texts: DraftTexts, active: boolean): Promise<Project>;
-  /** The published draft location, even if the rename could not finish. */
   rename(project: Project, file: string, name: string): Promise<Place & { warning: string | null }>;
-  /** The project without the draft, and what was left of it, if anything. */
   remove(project: Project, file: string): Promise<{ project: Project; warning: string | null }>;
   activate(project: Project, file: string): Promise<Project>;
+  readonly tell: Tell;
+}
+
+export interface DraftExportSide {
   exportFountain(name: string, text: string): Promise<void>;
   exportFdx(name: string, text: string): Promise<void>;
-  /** Makes the PDF of `script` (`src/core/pdf.ts`). */
   pdf(script: Script, options: PdfOptions): Promise<Uint8Array>;
   exportPdf(name: string, bytes: Uint8Array): Promise<void>;
-  tell(title: string, message: string): Promise<void>;
-  /** Asks `question` under `title`: true for the button `yes`, false for Cancel. */
+  readonly tell: Tell;
   ask(title: string, question: string, yes: string): Promise<boolean>;
 }
 
-type DraftChange =
-  | { readonly opening: Opening; readonly warning?: string | null }
-  | { readonly moved: Place; readonly warning: string | null };
-
-/** The writing window stays inert from before settling until the result is applied. */
 export async function changeDraft(
   saver: Saver,
-  side: DraftSide,
-  action: DraftAction,
-): Promise<DraftChange | null> {
+  side: DraftChangeSide,
+  action: DraftChange,
+): Promise<DraftOutcome | null> {
   const place = saver.where;
   if (!place) return null;
   const { project, file } = place;
@@ -55,36 +58,7 @@ export async function changeDraft(
   if (action.kind === "switch" && action.file === file) return null;
   if (action.kind === "delete" && info.drafts.length === 1) return null;
 
-  const name = info.drafts.find((draft) => draft.file === file)?.name ?? file;
-  if (
-    action.kind === "exportFountain" ||
-    action.kind === "exportFdx" ||
-    action.kind === "exportPdf"
-  ) {
-    // Export the draft on screen even if the library cannot save it.
-    const base = draftExportBase(info.name, name);
-    const script = saver.snapshot();
-    try {
-      if (action.kind === "exportFountain") {
-        const { fountain, losses } = fountainExport(script);
-        if (
-          losses &&
-          !(await side.ask(`Fountain cannot hold all of “${name}”`, losses, "Export Fountain"))
-        ) {
-          return null;
-        }
-        await side.exportFountain(`${base}.fountain`, fountain);
-      } else if (action.kind === "exportFdx") {
-        await side.exportFdx(`${base}.fdx`, writeFdx(script));
-      } else {
-        const pdf = await side.pdf(script, { titlePage: action.titlePage });
-        await side.exportPdf(`${base}.pdf`, pdf);
-      }
-    } catch (error) {
-      await side.tell(`Tir could not export “${name}”`, errorMessage(error));
-    }
-    return null;
-  }
+  const name = draftName(info, file) ?? file;
   const operation = action.kind === "switch" ? "switch drafts" : `${action.kind} “${name}”`;
   if (!(await saver.settle())) {
     await side.tell(
@@ -94,14 +68,15 @@ export async function changeDraft(
     return null;
   }
 
-  const show = (script: Script, next: Project): { readonly opening: Opening } => ({
-    opening: { script, place: activePlace(next), name: info.name },
+  const opening = (script: Script, next: Project): Opening => ({
+    script,
+    place: activePlace(next),
+    name: info.name,
   });
   const load = async (target: string) => {
     const read = readDraft(await side.read(project, target));
     if (!read.ok) {
-      const draft = info.drafts.find((entry) => entry.file === target)?.name ?? target;
-      throw new Error(`“${draft}” could not be read. ${read.error}`);
+      throw new Error(`“${draftName(info, target) ?? target}” could not be read. ${read.error}`);
     }
     return read.script;
   };
@@ -110,32 +85,69 @@ export async function changeDraft(
       case "fork": {
         const script = saver.snapshot();
         const next = await side.create(project, action.name, await side.texts(script), true);
-        return show(script, next);
+        return { kind: "opened", opening: opening(script, next) };
       }
       case "switch": {
         const script = await load(action.file);
-        return show(script, await side.activate(project, action.file));
+        const next = await side.activate(project, action.file);
+        return { kind: "opened", opening: opening(script, next) };
       }
       case "rename": {
-        // Apply the published location before notifying about a failure.
         const {
           project: renamed,
           file: reached,
           warning,
         } = await side.rename(project, file, action.name);
-        return { moved: { project: renamed, file: reached }, warning };
+        return { kind: "renamed", moved: { project: renamed, file: reached }, warning };
       }
       case "delete": {
-        // Read the replacement before deleting; a damaged one leaves both drafts alone.
         const replacement = withoutDraft(info, file).activeDraft;
         const script = await load(replacement);
         const { project: next, warning } = await side.remove(project, file);
-        return { ...show(script, next), warning };
+        return { kind: "deleted", opening: opening(script, next), warning };
       }
     }
   } catch (error) {
     await side.tell(`Tir could not ${operation}`, errorMessage(error));
     return null;
+  }
+}
+
+export async function exportDraft(
+  saver: Pick<Saver, "where" | "snapshot">,
+  side: DraftExportSide,
+  action: DraftExport,
+): Promise<void> {
+  const place = saver.where;
+  if (!place) return;
+  const { info } = place.project;
+  const name = draftName(info, place.file) ?? place.file;
+  const base = draftExportBase(info.name, name);
+  const script = saver.snapshot();
+  try {
+    switch (action.kind) {
+      case "exportFountain": {
+        const { fountain, losses } = fountainExport(script);
+        if (
+          losses &&
+          !(await side.ask(`Fountain cannot hold all of “${name}”`, losses, "Export Fountain"))
+        ) {
+          return;
+        }
+        await side.exportFountain(`${base}.fountain`, fountain);
+        return;
+      }
+      case "exportFdx":
+        await side.exportFdx(`${base}.fdx`, writeFdx(script));
+        return;
+      case "exportPdf": {
+        const pdf = await side.pdf(script, { titlePage: action.titlePage });
+        await side.exportPdf(`${base}.pdf`, pdf);
+        return;
+      }
+    }
+  } catch (error) {
+    await side.tell(`Tir could not export “${name}”`, errorMessage(error));
   }
 }
 

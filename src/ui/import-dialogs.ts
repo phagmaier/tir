@@ -1,6 +1,7 @@
 import type { LeftOutKind } from "../core/import-report.ts";
 import { type ImportSummary, importSummary } from "../core/import-summary.ts";
 import type { TitleField } from "../core/model.ts";
+import { draftName } from "../core/project-file.ts";
 import type { Dialog } from "./dialog.ts";
 import { el, icon } from "./dom.ts";
 import type { ScriptImport } from "./projects.ts";
@@ -151,7 +152,7 @@ export function reportImport(
   folder: string | null,
   openIt: () => void,
 ): void {
-  const name = project.info.drafts.find((draft) => draft.file === file)?.name ?? file;
+  const name = draftName(project.info, file) ?? file;
   const destination =
     folder === null
       ? `a new project, “${project.info.name}”`

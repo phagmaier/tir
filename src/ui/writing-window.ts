@@ -1,7 +1,16 @@
+import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
 import type { DraftMenu } from "./draft-menu.ts";
-import { changeDraft, type DraftAction, type DraftSide } from "./drafts.ts";
+import {
+  changeDraft,
+  type DraftChange,
+  type DraftChangeSide,
+  type DraftExport,
+  type DraftExportSide,
+  type DraftOutcome,
+  exportDraft,
+} from "./drafts.ts";
 import type { Editor } from "./editor.ts";
 import type { Tell } from "./ipc.ts";
 import { couldNotSave } from "./messages.ts";
@@ -27,7 +36,8 @@ export interface WritingWindowParts {
 }
 
 export interface WritingWindowSide {
-  readonly drafts: DraftSide;
+  readonly drafts: DraftChangeSide;
+  readonly exports: DraftExportSide;
   readonly tell: Tell;
   lastSaved(): SaveStatus;
   syncChanged(): void;
@@ -164,33 +174,52 @@ export class WritingWindow {
     this.parts.titlePage.setEditable(on);
   }
 
-  runDraftAction(action: DraftAction): void {
-    const { saver, screen, regions } = this.parts;
+  changeDraft(action: DraftChange): void {
+    this.runDraftAction(() => changeDraft(this.parts.saver, this.side.drafts, action));
+  }
+
+  exportDraft(action: DraftExport): void {
+    this.runDraftAction(async () => {
+      await exportDraft(this.parts.saver, this.side.exports, action);
+      return null;
+    });
+  }
+
+  private runDraftAction(run: () => Promise<DraftOutcome | null>): void {
+    const { screen, regions } = this.parts;
     if (this.draftAction || this.closing || this.openingBackup || screen.shown || this.syncing) {
       return;
     }
     for (const region of regions) region.inert = true;
-    this.draftAction = changeDraft(saver, this.side.drafts, action)
+    this.draftAction = run()
       .catch((error: unknown) => {
         console.error(error);
         return null;
       })
-      .then((result) => {
+      .then((outcome) => {
         for (const region of regions) region.inert = false;
         this.draftAction = null;
         this.side.wakeSync();
-        if (result && "opening" in result) {
-          this.show(result.opening);
-          if (result.warning) void this.side.tell("Delete draft", result.warning);
-          return;
-        }
-        if (result) {
-          saver.move(result.moved);
-          this.showDraft(result.moved);
-          if (result.warning) void this.side.tell("Rename draft", result.warning);
-        }
-        this.focusScript();
+        this.showOutcome(outcome);
       });
+  }
+
+  private showOutcome(outcome: DraftOutcome | null): void {
+    switch (outcome?.kind) {
+      case "opened":
+        this.show(outcome.opening);
+        return;
+      case "deleted":
+        this.show(outcome.opening);
+        if (outcome.warning) void this.side.tell("Delete draft", outcome.warning);
+        return;
+      case "renamed":
+        this.parts.saver.move(outcome.moved);
+        this.showDraft(outcome.moved);
+        if (outcome.warning) void this.side.tell("Rename draft", outcome.warning);
+        break;
+    }
+    this.focusScript();
   }
 
   closeAfterDraftAction(close: () => Promise<void>): void {
@@ -238,8 +267,8 @@ export class WritingWindow {
 
   private showDraft(place: Place | null): void {
     this.parts.draftMenu.setPlace(place);
-    const draft = place?.project.info.drafts.find(({ file }) => file === place.file);
-    this.parts.titlePage.nameDraft(draft?.name ?? FIRST_DRAFT);
+    const name = place ? draftName(place.project.info, place.file) : undefined;
+    this.parts.titlePage.nameDraft(name ?? FIRST_DRAFT);
   }
 
   named(place: Place): void {

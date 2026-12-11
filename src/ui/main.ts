@@ -192,7 +192,8 @@ fitTopBar({
 const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
   place: () => writing.draftPlace(),
   list: listLibrary,
-  run: (action) => writing.runDraftAction(action),
+  changeDraft: (action) => writing.changeDraft(action),
+  exportDraft: (action) => writing.exportDraft(action),
   backupOf: (folder, file) => backup.backupOf(folder, file),
 });
 const projects = new Projects(
@@ -252,6 +253,9 @@ const writing = new WritingWindow(
       rename: renameDraft,
       remove: deleteDraft,
       activate: setActiveDraft,
+      tell,
+    },
+    exports: {
       exportFountain: (name, text) => call("export_fountain", { name, text }),
       exportFdx: (name, text) => call("export_fdx", { name, text }),
       pdf: makePdf,
