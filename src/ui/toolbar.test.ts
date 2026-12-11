@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-import { EditorState } from "prosemirror-state";
+import { undoDepth } from "prosemirror-history";
+import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { action, cue } from "../core/fixtures/scripts.ts";
+import { show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import { recordEscapesPassedOn, SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
+import { flush } from "./fixtures/waits.ts";
 import { elementToolbar, formatToolbar, historyToolbar } from "./toolbar.ts";
 
 afterEach(() => document.body.replaceChildren());
@@ -308,6 +312,367 @@ describe("the top bar names each key", () => {
       ["Undo", "Nothing to undo · Ctrl+Z", "Control+Z"],
       ["Redo", "Nothing to redo · Ctrl+Shift+Z, Ctrl+Y", "Control+Shift+Z Control+Y"],
     ]);
+    view.destroy();
+  });
+});
+
+describe("a fold menu's rows", () => {
+  function opened(toolbar: typeof elementToolbar, state = EditorState.create({ schema })) {
+    const group = document.createElement("div");
+    const mount = document.createElement("div");
+    document.body.append(group, mount);
+    const shortcuts = vi.fn();
+    const plugin = toolbar(group, shortcuts);
+    const view = new EditorView(mount, {
+      state: state.reconfigure({ plugins: [...state.plugins, plugin] }),
+    });
+    const trigger = group.querySelector(".fold") as HTMLButtonElement;
+    trigger.focus();
+    trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    const menu = group.nextElementSibling as HTMLElement;
+    return { view, trigger, menu, shortcuts, group };
+  }
+
+  const rowsOf = (menu: HTMLElement) =>
+    [...menu.children].map((row) => [
+      row.localName,
+      row.getAttribute("role"),
+      row.getAttribute("aria-checked"),
+      row.querySelector(".fold-check svg") ? "✓" : "",
+    ]);
+
+  it("are radio items for the elements, the current one checked, then the shortcuts after a separator", () => {
+    const { view, trigger, menu } = opened(elementToolbar);
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+    expect(trigger.getAttribute("aria-controls")).toBe("element-menu");
+    expect(menu.getAttribute("role")).toBe("menu");
+    expect(menu.getAttribute("aria-label")).toBe("Element");
+    expect(rowsOf(menu)).toEqual([
+      ["button", "menuitemradio", "false", ""],
+      ["button", "menuitemradio", "true", "✓"],
+      ...Array.from({ length: 6 }, () => ["button", "menuitemradio", "false", ""]),
+      ["hr", "separator", null, ""],
+      ["button", "menuitem", null, ""],
+    ]);
+    view.destroy();
+  });
+
+  it("are check items for the formats, the ones the selection has checked", () => {
+    const bolded = stateOf([action("Ra|in", { bold: [[0, 4]] })]);
+    const { view, menu } = opened(formatToolbar, bolded);
+    expect(menu.getAttribute("aria-label")).toBe("Format");
+    expect(rowsOf(menu)).toEqual([
+      ["button", "menuitemcheckbox", "true", "✓"],
+      ["button", "menuitemcheckbox", "false", ""],
+      ["button", "menuitemcheckbox", "false", ""],
+      ["button", "menuitemcheckbox", "false", ""],
+      ["hr", "separator", null, ""],
+      ["button", "menuitem", null, ""],
+    ]);
+    view.destroy();
+  });
+
+  it("show each format's face, as on its button", () => {
+    const { view, menu } = opened(formatToolbar);
+    expect(
+      [...menu.querySelectorAll(".fold-face")].map((face) =>
+        face.firstElementChild?.localName === "svg" ? "icon" : face.textContent,
+      ),
+    ).toEqual(["B", "I", "U", "icon", "icon"]);
+    view.destroy();
+  });
+
+  it.each([
+    ["Element", elementToolbar],
+    ["Format", formatToolbar],
+  ])(
+    "of the %s menu follow a button naming the group and showing it folds, its menu closed until pressed",
+    (name, toolbar) => {
+      const group = document.createElement("div");
+      document.body.append(group);
+      toolbar(group, () => {});
+      const trigger = group.querySelector(".fold") as HTMLButtonElement;
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect([...trigger.children].map((part) => part.localName)).toEqual(["span", "svg"]);
+      expect(trigger.querySelector(".fold-name")?.textContent).toBe(name);
+    },
+  );
+
+  it("opened by a key with no row checked, give focus to the first", () => {
+    const { view, menu } = opened(formatToolbar);
+    expect(document.activeElement).toBe(menu.querySelector("button"));
+    view.destroy();
+  });
+
+  it("end with the keyboard shortcuts, which close the menu and open them", () => {
+    const { view, menu, shortcuts } = opened(elementToolbar);
+    (menu.lastElementChild as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(true);
+    expect(shortcuts).toHaveBeenCalledOnce();
+    view.destroy();
+  });
+
+  it("apply a format and give focus to the script", () => {
+    const state = stateOf([action("{Rain}")]);
+    const { view, menu } = opened(formatToolbar, state);
+    (menu.querySelector("button") as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(true);
+    expect(show(view.state)).toEqual([action("{Rain}", { bold: [[0, 4]] })]);
+    expect(document.activeElement).toBe(view.dom);
+    view.destroy();
+  });
+
+  it("take no key while a composition is under way", () => {
+    const { view, menu } = opened(elementToolbar);
+    const row = document.activeElement as HTMLElement;
+    for (const key of ["Tab", "ArrowDown"]) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        code: key,
+        isComposing: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      row.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(menu.hidden).toBe(false);
+    expect(document.activeElement).toBe(row);
+    view.destroy();
+  });
+
+  it("and their button leave focus in the script when pressed", () => {
+    const { view, trigger, menu } = opened(elementToolbar);
+    for (const target of [trigger, menu.querySelector("button") as HTMLButtonElement, menu]) {
+      const pressed = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      target.dispatchEvent(pressed);
+      expect(pressed.defaultPrevented).toBe(true);
+    }
+    view.destroy();
+  });
+
+  it.each([
+    ["Element", elementToolbar],
+    ["Format", formatToolbar],
+  ])(
+    "of the %s menu close as the selection moves, as the script changes, and when a new state takes over",
+    (_, toolbar) => {
+      const { view, trigger, menu } = opened(toolbar, stateOf([action("Rain|"), action("Wind.")]));
+      const reopen = () =>
+        trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)));
+      expect(menu.hidden).toBe(true);
+      reopen();
+      const selection = view.state.selection;
+      view.dispatch(view.state.tr.insertText("!", view.state.doc.content.size - 1));
+      expect(view.state.selection.eq(selection)).toBe(true);
+      expect(menu.hidden).toBe(true);
+      reopen();
+      expect(menu.hidden).toBe(false);
+      view.updateState(EditorState.create({ schema, plugins: view.state.plugins }));
+      expect(menu.hidden).toBe(true);
+      view.destroy();
+    },
+  );
+});
+
+describe("the top bar", () => {
+  function mountedOn(
+    toolbar: (group: HTMLElement) => ReturnType<typeof elementToolbar>,
+    state: EditorState,
+    editable = true,
+  ) {
+    const group = document.createElement("div");
+    const mount = document.createElement("div");
+    document.body.append(group, mount);
+    const view = new EditorView(mount, {
+      state: state.reconfigure({ plugins: [...state.plugins, toolbar(group)] }),
+      editable: () => editable,
+    });
+    const buttons = [...group.querySelectorAll(".tool-buttons button")] as HTMLButtonElement[];
+    return { view, group, buttons };
+  }
+
+  it("leaves focus in the script when a button is pressed", () => {
+    for (const toolbar of [historyToolbar, elementToolbar, formatToolbar]) {
+      const { view, buttons } = mountedOn(
+        (group) => toolbar(group, () => {}),
+        EditorState.create({ schema }),
+      );
+      for (const button of buttons) {
+        const pressed = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        button.dispatchEvent(pressed);
+        expect(pressed.defaultPrevented).toBe(true);
+      }
+      view.destroy();
+    }
+  });
+
+  it("changes the element where a button is clicked, and gives focus to the script", () => {
+    const { view, buttons } = mountedOn(
+      (group) => elementToolbar(group, () => {}),
+      stateOf([action("Rain.|")]),
+    );
+    (buttons[2] as HTMLButtonElement).click();
+    expect(show(view.state)).toEqual([cue("Rain.|")]);
+    expect(document.activeElement).toBe(view.dom);
+    view.destroy();
+  });
+
+  it("applies a format where a button is clicked, and gives focus to the script", () => {
+    const { view, buttons } = mountedOn(
+      (group) => formatToolbar(group, () => {}),
+      stateOf([action("{Rain}")]),
+    );
+    (buttons[1] as HTMLButtonElement).click();
+    expect(show(view.state)).toEqual([action("{Rain}", { italic: [[0, 4]] })]);
+    expect(document.activeElement).toBe(view.dom);
+    view.destroy();
+  });
+
+  it("undoes and redoes where Undo and Redo are clicked, naming what they take back", () => {
+    const { view, buttons } = mountedOn(historyToolbar, stateOf([action("Rain|")]));
+    const [undo, redo] = buttons as [HTMLButtonElement, HTMLButtonElement];
+    view.dispatch(view.state.tr.insertText("."));
+    expect([undo.title, undo.getAttribute("aria-disabled")]).toEqual(["Undo · Ctrl+Z", null]);
+    undo.click();
+    expect(show(view.state)).toEqual([action("Rain|")]);
+    expect(document.activeElement).toBe(view.dom);
+    expect(undo.getAttribute("aria-disabled")).toBe("true");
+    expect([redo.title, redo.getAttribute("aria-disabled")]).toEqual([
+      "Redo · Ctrl+Shift+Z, Ctrl+Y",
+      null,
+    ]);
+    redo.click();
+    expect(show(view.state)).toEqual([action("Rain.|")]);
+    undo.click();
+    undo.click();
+    expect(show(view.state)).toEqual([action("Rain|")]);
+    view.destroy();
+  });
+
+  it("leaves focus where it is when a button that cannot act is clicked", () => {
+    for (const toolbar of [historyToolbar, formatToolbar]) {
+      const state = stateOf([action("Rain|")]);
+      const { view, buttons } = mountedOn((group) => toolbar(group, () => {}), state);
+      const unavailable = buttons.find((button) => button.getAttribute("aria-disabled") === "true");
+      unavailable?.focus();
+      unavailable?.click();
+      expect(document.activeElement).toBe(unavailable);
+      expect(view.state.doc).toBe(state.doc);
+      view.destroy();
+    }
+  });
+
+  it("does nothing while the script cannot be edited, as while Tir closes", () => {
+    const typed = stateOf([action("Rain|")]);
+    const undoable = typed.apply(typed.tr.insertText("."));
+    const state = undoable.apply(
+      undoable.tr.setSelection(TextSelection.create(undoable.doc, 1, 6)),
+    );
+    for (const toolbar of [historyToolbar, elementToolbar, formatToolbar]) {
+      const { view, buttons } = mountedOn((group) => toolbar(group, () => {}), state, false);
+      for (const button of buttons) button.click();
+      expect(view.state.doc).toBe(state.doc);
+      view.destroy();
+    }
+  });
+
+  it("presses no element with the whole script selected, and its fold names none", () => {
+    const { view, group, buttons } = mountedOn(
+      (group) => elementToolbar(group, () => {}),
+      stateOf([action("Rain.|"), cue("MARA")]),
+    );
+    view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
+    expect(buttons.filter((button) => button.getAttribute("aria-pressed") === "true")).toEqual([]);
+    const fold = group.querySelector(".fold") as HTMLButtonElement;
+    expect(fold.getAttribute("aria-label")).toBe("Element");
+    expect(fold.querySelector(".fold-name")?.textContent).toBe("Element");
+    view.destroy();
+  });
+
+  it("presses the element the selection starts in", () => {
+    const { view, buttons } = mountedOn(
+      (group) => elementToolbar(group, () => {}),
+      stateOf([cue("MA{RA"), action("Ra}in.")]),
+    );
+    expect(
+      buttons
+        .filter((button) => button.getAttribute("aria-pressed") === "true")
+        .map((button) => button.querySelector(".full")?.textContent),
+    ).toEqual(["Character"]);
+    view.destroy();
+  });
+
+  it("sets the speech's format apart from the three styles", () => {
+    const { view, group } = mountedOn(
+      (group) => formatToolbar(group, () => {}),
+      EditorState.create({ schema }),
+    );
+    const rule = group.querySelector(".tool-buttons .tool-rule") as HTMLElement;
+    expect(rule.previousElementSibling?.getAttribute("aria-label")).toBe("Underline");
+    expect(rule.nextElementSibling?.getAttribute("aria-label")).toBe("Dual dialogue");
+    view.destroy();
+  });
+
+  it("presses a format where the selection has it, and Bold at the caret after Ctrl+B", () => {
+    const { view, buttons } = mountedOn(
+      (group) => formatToolbar(group, () => {}),
+      stateOf([action("Rain |", { italic: [[0, 4]] })]),
+    );
+    const pressed = () => buttons.map((button) => button.getAttribute("aria-pressed"));
+    expect(pressed()).toEqual(["false", "false", "false", "false"]);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)));
+    expect(pressed()).toEqual(["false", "true", "false", "false"]);
+    const bold = schema.marks.bold as NonNullable<typeof schema.marks.bold>;
+    view.dispatch(view.state.tr.addStoredMark(bold.create()));
+    expect(pressed()).toEqual(["true", "true", "false", "false"]);
+    view.destroy();
+  });
+
+  it.each([
+    ["history", historyToolbar],
+    ["element", elementToolbar],
+    ["format", formatToolbar],
+  ])(
+    "writes nothing to the %s buttons for a keystroke that changes none of them",
+    async (_, toolbar) => {
+      const { view, group } = mountedOn(
+        (group) => toolbar(group, () => {}),
+        stateOf([action("Rain|")]),
+      );
+      view.dispatch(view.state.tr.insertText("."));
+      const changes: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => changes.push(...records));
+      observer.observe(group, {
+        attributes: true,
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+      view.dispatch(view.state.tr.insertText("."));
+      await flush();
+      observer.disconnect();
+      expect(changes).toEqual([]);
+      view.destroy();
+    },
+  );
+
+  it("acts once for a click after new states, which make its plugin's view again", () => {
+    const state = stateOf([action("{Rain}")]);
+    const { view, buttons } = mountedOn((group) => formatToolbar(group, () => {}), state);
+    for (let made = 0; made < 3; made++) {
+      view.updateState(
+        EditorState.create({
+          doc: view.state.doc,
+          selection: view.state.selection,
+          plugins: view.state.plugins,
+        }),
+      );
+    }
+    (buttons[0] as HTMLButtonElement).click();
+    expect(show(view.state)).toEqual([action("{Rain}", { bold: [[0, 4]] })]);
+    expect(undoDepth(view.state)).toBe(1);
     view.destroy();
   });
 });

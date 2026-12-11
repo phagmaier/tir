@@ -10,24 +10,19 @@ import {
   HISTORY,
   keyLabel,
   type ProseMirrorKey,
-  SHORTCUTS_SHEET,
 } from "./command-records.ts";
 import { setElementType } from "./commands.ts";
 import { button, el, icon } from "./dom.ts";
-import { leftInWindow, moveFocusAmong, Popover, UP_DOWN_HOME_AND_END } from "./popover.ts";
+import { FoldMenu } from "./fold-menu.ts";
 
-/**
- * The formats the top bar shows (brief, "Elements and keys"). Centre and
- * Page break have their keys and the keyboard shortcuts' rows only: the
- * writer does not use them in a script.
- */
 type BarFormatId = Exclude<FormatId, "centred" | "pageBreak">;
 const BAR_FORMATS = FORMATS.filter(
   (format): format is Format & { id: BarFormatId } =>
     format.id !== "centred" && format.id !== "pageBreak",
 );
 
-/** Each format's face on its button and in the Format menu: a styled letter, or an icon. */
+const SPEECH_FORMAT: BarFormatId = "dual";
+
 const FACES: Readonly<Record<BarFormatId, string>> = {
   bold: '<span class="format-letter" style="font-weight: 700">B</span>',
   italic: '<span class="format-letter" style="font-style: italic">I</span>',
@@ -35,7 +30,6 @@ const FACES: Readonly<Record<BarFormatId, string>> = {
   dual: icon("dual", 16),
 };
 
-/** What a format's tooltip adds to its name, and what it says where the format cannot apply. */
 const HINTS: Readonly<
   Partial<Record<BarFormatId, { readonly can: string; readonly cannot: string }>>
 > = {
@@ -45,7 +39,6 @@ const HINTS: Readonly<
   },
 };
 
-/** A top bar button that leaves focus, and the caret, in the script when clicked. */
 function toolButton(title: string, ...keys: readonly ProseMirrorKey[]): HTMLButtonElement {
   const dom = button();
   dom.title = title;
@@ -54,137 +47,12 @@ function toolButton(title: string, ...keys: readonly ProseMirrorKey[]): HTMLButt
   return dom;
 }
 
-interface MenuItem {
-  readonly label: string;
-  readonly key: ProseMirrorKey;
-  readonly face: string;
-  readonly checked: boolean;
-  /** Why the item cannot apply where the caret is; none when it can. */
-  readonly unavailable?: string | undefined;
-  run(): void;
+function markAvailable(dom: HTMLElement, available: boolean): void {
+  if (available) dom.removeAttribute("aria-disabled");
+  else dom.setAttribute("aria-disabled", "true");
 }
 
-/**
- * A group's fold button and its menu: where the top bar is too narrow for
- * the group's buttons, CSS shows this one button
- * instead, and its menu lists them with their keys, ending with the
- * keyboard shortcuts. Opened by the mouse, the menu leaves focus in the
- * script; opened by a key, it takes focus, the arrows move round it, and
- * Esc gives focus back to its button. Choosing an item gives focus back to
- * the script.
- */
-class FoldMenu {
-  readonly trigger = button("fold");
-  private readonly menu = el("div", "pop fold-menu");
-  private readonly popover = new Popover(this.menu, {
-    closesOn: ["pointerdown", "focusin"],
-    onResize: "close",
-    place: placeUnderFold,
-    escape: () => {
-      const inMenu = this.menu.contains(document.activeElement);
-      this.popover.close(inMenu);
-      if (!inMenu) this.toScript();
-    },
-  });
-  private readonly role: "menuitemradio" | "menuitemcheckbox";
-  private readonly items: () => readonly MenuItem[];
-  private readonly shortcuts: () => void;
-  private readonly toScript: () => void;
-
-  constructor(
-    group: HTMLElement,
-    id: string,
-    label: string,
-    role: "menuitemradio" | "menuitemcheckbox",
-    items: () => readonly MenuItem[],
-    shortcuts: () => void,
-    toScript: () => void,
-  ) {
-    this.role = role;
-    this.items = items;
-    this.shortcuts = shortcuts;
-    this.toScript = toScript;
-    this.trigger.setAttribute("aria-haspopup", "menu");
-    this.trigger.setAttribute("aria-expanded", "false");
-    this.trigger.setAttribute("aria-controls", id);
-    this.trigger.addEventListener("mousedown", (event) => event.preventDefault());
-    this.trigger.addEventListener("click", (event) => {
-      if (this.isOpen) this.close(false);
-      // A click by key has no pointer detail.
-      else this.open(event.detail === 0);
-    });
-    this.menu.id = id;
-    this.menu.setAttribute("role", "menu");
-    this.menu.setAttribute("aria-label", label);
-    this.menu.addEventListener("mousedown", (event) => event.preventDefault());
-    this.menu.addEventListener("keydown", (event) => {
-      if (event.isComposing) return;
-      if (event.code === "Tab") this.close(false);
-      else moveFocusAmong([...this.menu.querySelectorAll("button")], event, UP_DOWN_HOME_AND_END);
-    });
-    group.after(this.menu);
-  }
-
-  get isOpen(): boolean {
-    return this.popover.isOpen;
-  }
-
-  private open(byKey: boolean): void {
-    const rows = this.items().map((item) => this.row(item));
-    const shortcuts = this.row({
-      label: SHORTCUTS_SHEET.name,
-      key: SHORTCUTS_SHEET.key,
-      face: icon("keyboard", 15),
-      checked: false,
-      run: this.shortcuts,
-    });
-    shortcuts.setAttribute("role", "menuitem");
-    shortcuts.removeAttribute("aria-checked");
-    const rule = el("hr");
-    rule.setAttribute("role", "separator");
-    this.menu.replaceChildren(...rows, rule, shortcuts);
-    this.popover.open(this.trigger);
-    if (byKey)
-      (rows.find((row) => row.getAttribute("aria-checked") === "true") ?? rows[0])?.focus();
-  }
-
-  close(refocus: boolean): void {
-    this.popover.close(refocus);
-  }
-
-  private row(item: MenuItem): HTMLButtonElement {
-    const row = button("fold-item");
-    row.setAttribute("role", this.role);
-    row.setAttribute("aria-checked", String(item.checked));
-    row.setAttribute("aria-keyshortcuts", ariaKeyShortcut(item.key));
-    const check = el("span", "fold-check");
-    if (item.checked) check.innerHTML = icon("check", 14);
-    const face = el("span", "fold-face");
-    face.innerHTML = item.face;
-    const label = el("span", "fold-label", item.label);
-    if (item.unavailable) {
-      row.setAttribute("aria-disabled", "true");
-      label.append(el("span", "fold-note", item.unavailable));
-    }
-    const key = el("kbd", "", keyLabel(item.key));
-    row.append(check, face, label, key);
-    row.addEventListener("click", () => {
-      if (item.unavailable) return;
-      this.close(false);
-      item.run();
-    });
-    return row;
-  }
-}
-
-function placeUnderFold(menu: HTMLElement, trigger: HTMLElement): void {
-  const { left, bottom } = trigger.getBoundingClientRect();
-  menu.style.left = `${leftInWindow(menu, left, 8)}px`;
-  menu.style.top = `${bottom + 6}px`;
-}
-
-/** The type of the element the selection starts in; none when it starts outside one (select all). */
-function currentType(state: EditorState): ElementType | undefined {
+function typeWhereTheSelectionStarts(state: EditorState): ElementType | undefined {
   return state.selection.$from.parent.attrs.type;
 }
 
@@ -210,8 +78,7 @@ export function historyToolbar(dom: HTMLElement): Plugin {
       const can = shown.step.command(state);
       if (can === shown.can) continue;
       const { name, keys } = shown.step;
-      if (can) shown.button.removeAttribute("aria-disabled");
-      else shown.button.setAttribute("aria-disabled", "true");
+      markAvailable(shown.button, can);
       shown.button.title = `${can ? name : `Nothing to ${name.toLowerCase()}`} · ${keys.map(keyLabel).join(", ")}`;
       shown.can = can;
     }
@@ -225,20 +92,10 @@ export function historyToolbar(dom: HTMLElement): Plugin {
   });
 }
 
-/**
- * The top bar's element buttons in `dom`, one for each element type, with the
- * current element's pressed; a click changes the elements the selection
- * touches to its type. Where the bar is narrow, one button names the
- * current element and opens a menu of them. A view plugin, so it follows
- * every selection. ProseMirror makes the plugin's view again for each new
- * state (an opened script), so the buttons get their listeners once, here.
- * `shortcuts` opens the keyboard shortcuts.
- */
 export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
   const buttons = new Map<ElementType, HTMLButtonElement>();
   let editor: EditorView | undefined;
   const change = (type: ElementType) => {
-    // Not while Tir closes, when the script is not editable.
     if (!editor?.editable) return;
     setElementType(type)(editor.state, editor.dispatch);
     editor.focus();
@@ -253,13 +110,16 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
     buttons.set(type, button);
     row.append(button);
   }
+  const keyLabels = ELEMENT_TYPES.map((type) => keyLabel(ELEMENTS[type].key));
+  const [firstWritingKey] = keyLabels;
+  const [lastWritingKey, generalKey] = keyLabels.slice(-2);
   let shown: ElementType | undefined;
-  const menu = new FoldMenu(
-    dom,
-    "element-menu",
-    "Element",
-    "menuitemradio",
-    () =>
+  const menu = new FoldMenu(dom, {
+    id: "element-menu",
+    name: "Element",
+    title: `Element · ${firstWritingKey} to ${lastWritingKey}, ${generalKey}`,
+    role: "menuitemradio",
+    items: () =>
       ELEMENT_TYPES.map((type) => ({
         label: ELEMENTS[type].name,
         key: ELEMENTS[type].key,
@@ -268,58 +128,39 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
         run: () => change(type),
       })),
     shortcuts,
-    () => editor?.focus(),
-  );
-  const named = el("span", "fold-name", "Element");
-  const keyLabels = ELEMENT_TYPES.map((type) => keyLabel(ELEMENTS[type].key));
-  const [firstWritingKey] = keyLabels;
-  const [lastWritingKey, generalKey] = keyLabels.slice(-2);
-  menu.trigger.title = `Element · ${firstWritingKey} to ${lastWritingKey}, ${generalKey}`;
-  menu.trigger.innerHTML = icon("down", 14);
-  menu.trigger.prepend(named);
+    toScript: () => editor?.focus(),
+  });
   dom.append(row, menu.trigger);
 
   const show = (state: EditorState) => {
-    const type = currentType(state);
+    const type = typeWhereTheSelectionStarts(state);
     if (type === shown) return;
     if (shown) buttons.get(shown)?.setAttribute("aria-pressed", "false");
     if (type) buttons.get(type)?.setAttribute("aria-pressed", "true");
-    named.textContent = type ? ELEMENTS[type].name : "Element";
-    menu.trigger.setAttribute("aria-label", type ? `Element: ${ELEMENTS[type].name}` : "Element");
+    menu.showChoice(type && ELEMENTS[type].name);
     shown = type;
   };
   return new Plugin({
     view(view) {
       editor = view;
-      menu.close(false);
+      menu.close();
       show(view.state);
       return {
         update(view, previous) {
           show(view.state);
-          if (view.state.doc !== previous.doc || !view.state.selection.eq(previous.selection)) {
-            menu.close(false);
-          }
+          menu.closeAsTheScriptMoves(view.state, previous);
         },
       };
     },
   });
 }
 
-/** A format's tooltip: its name, what it does where that needs saying, and its key. */
 function formatTitle(format: (typeof BAR_FORMATS)[number], can: boolean): string {
   const hint = HINTS[format.id];
   const said = hint ? `${format.name}: ${can ? hint.can : hint.cannot}` : format.name;
   return `${said} · ${keyLabel(format.key)}`;
 }
 
-/**
- * The top bar's format buttons in `dom` (prototype piece 10): bold, italic
- * and underline, then dual dialogue, each pressed where the selection has
- * it and marked unavailable where its command cannot apply, as Dual
- * dialogue outside a speech. A click applies
- * the format as its key does. Where the bar is narrow, one Format button
- * opens a menu of them. A view plugin, as `elementToolbar` is.
- */
 export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
   const buttons = new Map<BarFormatId, HTMLButtonElement>();
   let editor: EditorView | undefined;
@@ -330,8 +171,7 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
   };
   const row = el("span", "tool-buttons");
   for (const format of BAR_FORMATS) {
-    // The speech's format after the three styles.
-    if (format.id === "dual") row.append(el("span", "tool-rule"));
+    if (format.id === SPEECH_FORMAT) row.append(el("span", "tool-rule"));
     const button = toolButton(formatTitle(format, true), format.key);
     button.classList.add("format");
     button.innerHTML = FACES[format.id];
@@ -344,12 +184,12 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
     row.append(button);
   }
   let state: EditorState | undefined;
-  const menu = new FoldMenu(
-    dom,
-    "format-menu",
-    "Format",
-    "menuitemcheckbox",
-    () =>
+  const menu = new FoldMenu(dom, {
+    id: "format-menu",
+    name: "Format",
+    title: "Bold, italic, underline, dual dialogue",
+    role: "menuitemcheckbox",
+    items: () =>
       BAR_FORMATS.map((format) => {
         const can = !!state && format.command(state);
         return {
@@ -357,52 +197,45 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
           key: format.key,
           face: FACES[format.id],
           checked: !!state && format.active(state),
-          unavailable: can ? undefined : (HINTS[format.id]?.cannot ?? "not here"),
+          whyUnavailable: can ? undefined : HINTS[format.id]?.cannot,
           run: () => apply(format),
         };
       }),
     shortcuts,
-    () => editor?.focus(),
-  );
-  menu.trigger.title = "Bold, italic, underline, dual dialogue";
-  menu.trigger.innerHTML = icon("down", 14);
-  menu.trigger.prepend(el("span", "fold-name", "Format"));
+    toScript: () => editor?.focus(),
+  });
   dom.append(row, menu.trigger);
 
-  // Each button's last state, so a keystroke writes to the bar only when one changes.
-  const shown = new Map<BarFormatId, { active: boolean; can: boolean }>();
+  const lastWritten = new Map<BarFormatId, { active: boolean; can: boolean }>();
   const show = (next: EditorState) => {
     state = next;
     for (const format of BAR_FORMATS) {
       const active = format.active(next);
       const can = format.command(next);
-      const was = shown.get(format.id);
+      const was = lastWritten.get(format.id);
       if (was?.active === active && was.can === can) continue;
       const button = buttons.get(format.id) as HTMLButtonElement;
       if (was?.active !== active) button.setAttribute("aria-pressed", String(active));
       if (was?.can !== can) {
-        if (can) button.removeAttribute("aria-disabled");
-        else button.setAttribute("aria-disabled", "true");
+        markAvailable(button, can);
         button.title = formatTitle(format, can);
       }
-      shown.set(format.id, { active, can });
+      lastWritten.set(format.id, { active, can });
     }
   };
   return new Plugin({
     view(view) {
       editor = view;
-      menu.close(false);
+      menu.close();
       show(view.state);
       return {
         update(view, previous) {
-          if (view.state.doc !== previous.doc || !view.state.selection.eq(previous.selection)) {
-            menu.close(false);
-          }
-          // Stored marks change with neither: Ctrl+B at the caret.
+          menu.closeAsTheScriptMoves(view.state, previous);
+          const storedMarksChanged = view.state.storedMarks !== previous.storedMarks;
           if (
             view.state.doc !== previous.doc ||
             view.state.selection !== previous.selection ||
-            view.state.storedMarks !== previous.storedMarks
+            storedMarksChanged
           ) {
             show(view.state);
           }

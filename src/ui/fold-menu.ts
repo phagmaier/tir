@@ -1,0 +1,153 @@
+import type { EditorState } from "prosemirror-state";
+import {
+  ariaKeyShortcut,
+  keyLabel,
+  type ProseMirrorKey,
+  SHORTCUTS_SHEET,
+} from "./command-records.ts";
+import { button, el, icon } from "./dom.ts";
+import { leftInWindow, moveFocusAmong, Popover, UP_DOWN_HOME_AND_END } from "./popover.ts";
+
+const GAP_UNDER_FOLD_PX = 6;
+const WINDOW_MARGIN_PX = 8;
+
+export interface FoldItem {
+  readonly label: string;
+  readonly key: ProseMirrorKey;
+  readonly face: string;
+  readonly checked: boolean;
+  readonly whyUnavailable?: string | undefined;
+  run(): void;
+}
+
+export interface FoldMenuOptions {
+  readonly id: string;
+  readonly name: string;
+  readonly title: string;
+  readonly role: "menuitemradio" | "menuitemcheckbox";
+  readonly items: () => readonly FoldItem[];
+  readonly shortcuts: () => void;
+  readonly toScript: () => void;
+}
+
+const clickedByKey = (event: MouseEvent) => event.detail === 0;
+
+function placeUnderFold(menu: HTMLElement, trigger: HTMLElement): void {
+  const { left, bottom } = trigger.getBoundingClientRect();
+  menu.style.left = `${leftInWindow(menu, left, WINDOW_MARGIN_PX)}px`;
+  menu.style.top = `${bottom + GAP_UNDER_FOLD_PX}px`;
+}
+
+export class FoldMenu {
+  readonly trigger = button("fold");
+  private readonly shownName: HTMLElement;
+  private readonly menu = el("div", "pop fold-menu");
+  private readonly popover = new Popover(this.menu, {
+    closesOn: ["pointerdown", "focusin"],
+    onResize: "close",
+    place: placeUnderFold,
+    escape: () => {
+      const inMenu = this.menu.contains(document.activeElement);
+      this.popover.close(inMenu);
+      if (!inMenu) this.options.toScript();
+    },
+  });
+  private readonly options: FoldMenuOptions;
+
+  constructor(group: HTMLElement, options: FoldMenuOptions) {
+    this.options = options;
+    this.shownName = el("span", "fold-name", options.name);
+    this.trigger.title = options.title;
+    this.trigger.innerHTML = icon("down", 14);
+    this.trigger.prepend(this.shownName);
+    this.trigger.setAttribute("aria-haspopup", "menu");
+    this.trigger.setAttribute("aria-expanded", "false");
+    this.trigger.setAttribute("aria-controls", options.id);
+    this.trigger.addEventListener("mousedown", (event) => event.preventDefault());
+    this.trigger.addEventListener("click", (event) => {
+      if (this.popover.isOpen) {
+        this.close();
+        return;
+      }
+      const rows = this.open();
+      if (clickedByKey(event)) focusTheCheckedRow(rows);
+    });
+    this.menu.id = options.id;
+    this.menu.setAttribute("role", "menu");
+    this.menu.setAttribute("aria-label", options.name);
+    this.menu.addEventListener("mousedown", (event) => event.preventDefault());
+    this.menu.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.code === "Tab") this.close();
+      else moveFocusAmong([...this.menu.querySelectorAll("button")], event, UP_DOWN_HOME_AND_END);
+    });
+    group.after(this.menu);
+  }
+
+  showChoice(choice: string | undefined): void {
+    const { name } = this.options;
+    this.shownName.textContent = choice ?? name;
+    this.trigger.setAttribute("aria-label", choice ? `${name}: ${choice}` : name);
+  }
+
+  close(): void {
+    this.popover.close(false);
+  }
+
+  closeAsTheScriptMoves(next: EditorState, previous: EditorState): void {
+    if (next.doc !== previous.doc || !next.selection.eq(previous.selection)) this.close();
+  }
+
+  private open(): HTMLButtonElement[] {
+    const rows = this.options.items().map((item) => this.itemRow(item));
+    const rule = el("hr");
+    rule.setAttribute("role", "separator");
+    this.menu.replaceChildren(...rows, rule, this.shortcutsRow());
+    this.popover.open(this.trigger);
+    return rows;
+  }
+
+  private itemRow(item: FoldItem): HTMLButtonElement {
+    const row = this.row(item);
+    row.setAttribute("role", this.options.role);
+    row.setAttribute("aria-checked", String(item.checked));
+    return row;
+  }
+
+  private shortcutsRow(): HTMLButtonElement {
+    const row = this.row({
+      label: SHORTCUTS_SHEET.name,
+      key: SHORTCUTS_SHEET.key,
+      face: icon("keyboard", 15),
+      checked: false,
+      run: this.options.shortcuts,
+    });
+    row.setAttribute("role", "menuitem");
+    return row;
+  }
+
+  private row(item: FoldItem): HTMLButtonElement {
+    const row = button("fold-item");
+    row.setAttribute("aria-keyshortcuts", ariaKeyShortcut(item.key));
+    const check = el("span", "fold-check");
+    if (item.checked) check.innerHTML = icon("check", 14);
+    const face = el("span", "fold-face");
+    face.innerHTML = item.face;
+    const label = el("span", "fold-label", item.label);
+    if (item.whyUnavailable) {
+      row.setAttribute("aria-disabled", "true");
+      label.append(el("span", "fold-note", item.whyUnavailable));
+    }
+    row.append(check, face, label, el("kbd", "", keyLabel(item.key)));
+    row.addEventListener("click", () => {
+      if (item.whyUnavailable) return;
+      this.close();
+      item.run();
+    });
+    return row;
+  }
+}
+
+function focusTheCheckedRow(rows: readonly HTMLButtonElement[]): void {
+  (rows.find((row) => row.getAttribute("aria-checked") === "true") ?? rows[0])?.focus();
+}

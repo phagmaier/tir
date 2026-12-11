@@ -34,11 +34,11 @@ import { accepts, type Word, wordKey, wordSet, wordToAdd } from "../core/spellin
 import type { Tally } from "../core/suggestions.ts";
 import { tallyOf } from "./autocomplete.ts";
 import { elementTypeOf, schema } from "./editor-model.ts";
+import { type ListNote, type ListOption, ListPopup, lineAt } from "./list-popup.ts";
 import { errorMessage } from "./messages.ts";
-import { changedRange, ROW_PX } from "./projection.ts";
+import { changedRange } from "./projection.ts";
 import { sceneRange } from "./scene-focus.ts";
 import type { Checker } from "./spell-checker.ts";
-import { scriptFloor } from "./status-bar.ts";
 import type { Toast } from "./toast.ts";
 import { ownStep } from "./undo.ts";
 
@@ -610,7 +610,7 @@ export function spellCheck(
         destroy() {
           destroyed = true;
           clearTimeout(waiting);
-          menu.destroy(view);
+          menu.destroy();
           view.dom.removeEventListener("focus", onFocus);
           view.dom.removeEventListener("blur", onBlur);
           status.remove();
@@ -630,110 +630,57 @@ export function placeSpellingMenu(view: EditorView): void {
 
 const menus = new WeakMap<EditorView, MenuView>();
 
-/**
- * The menu, below the word's line, or above it when the window has no room
- * below, in the script's frame, which the zoom does not scale, as
- * autocomplete's popup is. The editable element names its highlighted row
- * as its active descendant, for a screen reader, as the popup does.
- */
+const SPELLING = "Spelling";
+const MENU_KEYS_HINT = "Enter chooses · ↑↓ · Esc";
+
+function menuRows(state: EditorState, menu: SpellingMenu): (ListOption | ListNote)[] {
+  const type = elementTypeOf(state.doc.resolve(menu.from).parent);
+  const added = `Add “${displayedText(type, wordToAdd(menu.word))}” to dictionary`;
+  return [
+    ...menu.options.map((option) => ({ option: displayedText(type, option) })),
+    ...(menu.options.length ? [] : [{ note: "No suggestions", className: "spelling-none" }]),
+    { option: added, className: "spelling-add" },
+  ];
+}
+
 class MenuView {
-  private readonly list = document.createElement("div");
+  private readonly list: ListPopup;
   private shown: SpellingMenu | null = null;
-  /** Counts the menus drawn, so each draws its rows under new ids. */
-  private drawn = 0;
 
   constructor(view: EditorView, choose: (index: number) => void) {
-    this.list.className = "completion spelling-menu";
-    this.list.id = "spelling-menu";
-    this.list.setAttribute("role", "listbox");
-    this.list.setAttribute("aria-label", "Spelling");
-    this.list.hidden = true;
-    // Pressing a row would take focus, and the selection, from the editor.
-    this.list.addEventListener("mousedown", (event) => event.preventDefault());
-    this.list.addEventListener("click", (event) => {
-      const row = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
-      if (row) choose(Number(row.dataset.index));
+    this.list = new ListPopup(view, {
+      id: "spelling-menu",
+      className: "completion spelling-menu",
+      optionIdPrefix: "spelling",
+      label: SPELLING,
+      choose,
     });
-    view.dom.parentElement?.parentElement?.append(this.list);
     menus.set(view, this);
   }
 
   update(view: EditorView): void {
     const menu = spellingMenu(view.state);
     if (menu === this.shown) return;
-    // Only a menu for another word moves: choosing a row redraws it in place.
-    const moved = menu?.from !== this.shown?.from || menu?.to !== this.shown?.to;
+    const forAnotherWord = menu?.from !== this.shown?.from || menu?.to !== this.shown?.to;
     this.shown = menu;
     if (!menu) {
-      this.list.hidden = true;
-      this.unname(view);
+      this.list.hide();
       return;
     }
-    const type = elementTypeOf(view.state.doc.resolve(menu.from).parent);
-    const drawn = ++this.drawn;
-    const row = (className: string, text: string, index?: number) => {
-      const dom = document.createElement("div");
-      dom.className = className;
-      const span = document.createElement("span");
-      span.textContent = text;
-      dom.append(span);
-      if (index !== undefined) {
-        dom.id = `spelling-${drawn}-${index}`;
-        dom.dataset.index = String(index);
-        dom.setAttribute("role", "option");
-        dom.setAttribute("aria-selected", String(index === menu.chosen));
-      }
-      return dom;
-    };
-    this.list.replaceChildren(
-      row("completion-title", "Spelling"),
-      ...menu.options.map((option, index) =>
-        row("completion-option", displayedText(type, option), index),
-      ),
-      ...(menu.options.length ? [] : [row("spelling-none", "No suggestions")]),
-      row(
-        "completion-option spelling-add",
-        `Add “${displayedText(type, wordToAdd(menu.word))}” to dictionary`,
-        menu.options.length,
-      ),
-      row("completion-keys", "Enter chooses · ↑↓ · Esc"),
-    );
-    // Named once the row is in the page, so a screen reader finds it.
-    view.dom.setAttribute("aria-controls", this.list.id);
-    view.dom.setAttribute("aria-activedescendant", `spelling-${drawn}-${menu.chosen}`);
-    this.list.hidden = false;
-    if (moved) this.place(view);
+    this.list.show({
+      title: SPELLING,
+      rows: menuRows(view.state, menu),
+      chosen: menu.chosen,
+      keysHint: MENU_KEYS_HINT,
+    });
+    if (forAnotherWord) this.place(view);
   }
 
-  /** Below the word's line from its first letter, or above it when only that fits in the window. */
   place(view: EditorView): void {
-    const menu = this.shown;
-    const frame = this.list.parentElement;
-    const script = view.dom.parentElement;
-    if (!menu || !frame || !script) return;
-    const start = view.coordsAtPos(menu.from, 1);
-    const box = frame.getBoundingClientRect();
-    const zoom = script.getBoundingClientRect().width / script.offsetWidth || 1;
-    const row = ROW_PX * zoom;
-    const top = (start.top + start.bottom - row) / 2;
-    const { offsetWidth: width, offsetHeight: height } = this.list;
-    const below = top + row + 4;
-    const above = top - 4 - height;
-    const y = below + height > scriptFloor() && above >= 0 ? above : below;
-    const x = Math.max(0, Math.min(start.left, document.documentElement.clientWidth - width - 4));
-    this.list.style.top = `${y - box.top}px`;
-    this.list.style.left = `${x - box.left}px`;
+    if (this.shown) this.list.place(lineAt(view, this.shown.from, 1));
   }
 
-  destroy(view: EditorView): void {
-    this.unname(view);
-    this.list.remove();
-  }
-
-  /** Takes the menu's row from the editable element, unless the popup's has replaced it. */
-  private unname(view: EditorView): void {
-    if (view.dom.getAttribute("aria-controls") !== this.list.id) return;
-    view.dom.removeAttribute("aria-controls");
-    view.dom.removeAttribute("aria-activedescendant");
+  destroy(): void {
+    this.list.destroy();
   }
 }
