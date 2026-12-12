@@ -5,9 +5,8 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: [T121](#m10--editor-surface), on an idle desktop.
-- Last done: M10-review (`a736aa8`)
+- Last done: T143 (`cae9564`)
 - Last review: `a736aa8`
-- M10-review's [cross-page selection check](development.md#desktop-ui-checks) at `a736aa8` waits for the writer; record the result under "Checked, don't redo". T143 waits for the writer's wording.
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
 
@@ -28,6 +27,7 @@ Rules: [refactoring](refactoring.md).
 - Other expected mutation survivors: removing the only empty parenthetical gets a default Action anyway; an existing break can't split paired speech; `scene-focus.ts` `changesOutside` sees single-step insertions at scene edges.
 - `viewport.ts` `scriptFloor` reads `#statusbar` and the body's `focus` class from the DOM on each call: the autocomplete and spelling menus are state plugins with no path to the `Viewport`, so the floor is not injected through `setCovered` (T129).
 - `===` in text pasted outside Tir is Fountain's forced page break, as the brief's plain-Fountain copy requires (`fountain/write.ts`); automatic breaks are never copied. `?fixture=spike` forces one before every scene after the first, so a several-page copy from it holds one per page (T064, 2026-12-11).
+- The writer's [cross-page selection check](development.md#desktop-ui-checks) passed at `a736aa8` on the desktop (Hyprland, isolated `?fixture=spike`, 2026-12-12), as at T064's baseline and after T064 (M10 review).
 - `scene-focus.ts` `SceneSelection.map` checks `deletedAcross` only when empty. A whole-scene selection becomes an empty one on the next scene's empty heading only through a deletion that sets no selection, which only code makes: Cut, Backspace, Delete, typing and paste set theirs, and undo goes through `SceneBookmark` (M10 review).
 - `commands.ts` `allCentred` and `toggleCentred` read a selection touching no element as all centred: only a code-built caret at a gap touches none (T059, T137). `togglePageBreak` and `hasPageBreak` keep their depth-0 checks for Select All's `AllSelection` outside scene focus, which `commands.test.ts`'s whole-script tests pin.
 - `list-popup.ts`'s `label` names the hidden spelling list, which `spelling-menu.test.ts` pins. `clipping-edits.ts` `paste` and `cut` answer ProseMirror's dry run, as every command does; `scene-focus.test.ts` asks `cut`'s. `dual-dialogue.test.ts` pins its sweep's marked and cleared counts so a fixture change that stops reaching either shows (M10 review).
@@ -98,11 +98,6 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `replaceElements` wraps `tr.replaceWith` for three callers;
     - `isCaretBetweenElements` calls `isCaret`, whose `SceneSelection` test can't matter at depth 0 (a T134 mutation survivor).
   - Done when: named cases replace the boolean and the nested ternaries, the wrapper is inlined or given a meaning, and `clipboard.test.ts`, `scene-focus.test.ts` and `commands.test.ts` pass unchanged. `mise run mutate` on the moved branches; `tsc`, `biome src/ui`.
-
-- [ ] T143 — Dual dialogue's tooltip
-  - Blocked: the writer's wording. Since T127 Dual dialogue may set the caret's speech beside the one before, or clear a mark, but `toolbar.ts` `HINTS.dual.can` still reads "this speech beside the next". Keep it, use one wording for every case, or name what the press would do?
-  - Files: `src/ui/toolbar.ts`, `dual-dialogue.ts`, `toolbar.test.ts`
-  - Done when: the tooltip reads as the writer chose for each case `dual-dialogue.test.ts` sweeps. `vitest src/ui/toolbar.test.ts src/ui/dual-dialogue.test.ts`, `tsc`, `biome src/ui`.
 
 ## Verification (after M10)
 
