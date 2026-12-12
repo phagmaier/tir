@@ -8,6 +8,7 @@ import type { Word } from "../core/spelling.ts";
 import { show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import { inLaidOutFrames, laidOutFrame, press } from "./fixtures/popups.ts";
+import { readNoSelectionBack } from "./fixtures/selection.ts";
 import { SPELL_CHECK_DELAY_MS, spellCheck } from "./spell-check.ts";
 import type { Checker } from "./spell-checker.ts";
 import { spellingMenu } from "./spelling.ts";
@@ -15,21 +16,16 @@ import type { Checked } from "./spelling-requests.ts";
 
 inLaidOutFrames();
 
-const readNoSelectionBackAsHappyDomSetsItStepByStep = (event: Event) =>
-  event.stopImmediatePropagation();
+let readSelectionBack = () => {};
 
 beforeEach(() => {
   vi.useFakeTimers();
-  document.addEventListener("selectionchange", readNoSelectionBackAsHappyDomSetsItStepByStep, true);
+  readSelectionBack = readNoSelectionBack();
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  document.removeEventListener(
-    "selectionchange",
-    readNoSelectionBackAsHappyDomSetsItStepByStep,
-    true,
-  );
+  readSelectionBack();
 });
 
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);

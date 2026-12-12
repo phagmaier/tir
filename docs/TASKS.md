@@ -4,7 +4,7 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T130](#m10--editor-surface), or T064 when the writer is present. T129 waits for T064.
+- Next: [T130](#m10--editor-surface), or T064 when the writer is present. T129 waits for T139.
 - Last done: T125 (`337a1f7`)
 - Last review: `80e87ffc19`
 - T064 and M10-review need the writer present for the cross-page drag-selection checks. T064's baseline is recorded under it; only the check after the change remains.
@@ -54,17 +54,22 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
-- [ ] T064 — Editor mount decomposition
-  - Files: `src/ui/editor.ts`, new drag-selection and viewport modules
-  - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`. (T065) The `"pointer"` transaction meta is a bare string in three places: `dragSelection`'s `updateHead` and `scene-focus.ts` `clearEmptySceneSelection` set it, and `dispatchTransaction` reads it so their selections don't cancel a drag.
-  - Done when: the cross-page selection and focused-scene reflow [desktop UI checks](development.md#desktop-ui-checks) pass, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
+- [ ] T064 — Drag selection module
+  - Files: `src/ui/editor.ts`, `drag-selection.ts`, `scene-focus.ts`
+  - In progress: `drag-selection.ts` holds the drag (`Press` per press), `fromPointer`/`isFromPointer` name ProseMirror's `"pointer"` meta, and `drag-selection.test.ts` pins its behaviour through `mountEditor`.
+  - Done when: the writer's cross-page selection check passes after the change, the scripted drag check, `surfaces` and `sidebar` flows show no difference, and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
   - Baseline (2026-12-11, `337a1f7`, Hyprland, isolated `?fixture=spike`): the writer's cross-page selection check passed with a mouse: edge scrolling with the button held at all four edges, the anchor held when dragging back past it and while wheel-scrolling, release and Esc froze the selection, Ctrl+C of a several-page selection pasted whole. After the change, the writer repeats it.
+
+- [ ] T139 — Editor mount decomposition
+  - Files: `src/ui/editor.ts`, a new viewport module
+  - Seeded (T064): `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`. `editor.ts`'s comments (29 `//` lines and its JSDoc blocks) are still to convert under the [refactoring rules](refactoring.md).
+  - Done when: the focused-scene reflow [desktop UI check](development.md#desktop-ui-checks) passes, a scripted drag check shows no difference, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T129 — One floor for the script
   - Files: `src/ui/status-bar.ts`, `editor.ts`, `desk.ts`, `list-popup.ts`, `find-bar.ts`
   - Seeded (T060): where the script's visible area ends above the status bar is computed twice. `status-bar.ts` `scriptFloor` reads `#statusbar`'s `getBoundingClientRect().top`, or the window's `clientHeight` while the body has class `focus`; `list-popup.ts` `ListPopup` places the autocomplete popup and the spelling menu against it (T061), and `find-bar.ts` scrolls a match above it. `editor.ts` takes `clientHeight - covered.bottom` for the caret's reveal and the drag's edge scrolling, where `desk.ts` sets `covered.bottom` to `statusBar.offsetHeight`, or 0 in focus mode.
   - First check that the two agree, at fractional zoom and display scales included: `offsetHeight` is rounded and the rectangle is not. Then give the popups and the find bar the editor's floor, or the editor `scriptFloor`.
-  - After T064, which splits `editor.ts`'s viewport code.
+  - After T139, which splits `editor.ts`'s viewport code.
   - Done when: one computation, and a WebKitGTK check shows the popups, the spelling menu, a match and the caret's reveal stop at the same line as before, in and out of focus mode. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T130 — One list of element flags

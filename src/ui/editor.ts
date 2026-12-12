@@ -1,7 +1,7 @@
 import { baseKeymap } from "prosemirror-commands";
 import { keymap } from "prosemirror-keymap";
 import type { Node, NodeType } from "prosemirror-model";
-import { EditorState, Plugin, TextSelection } from "prosemirror-state";
+import { EditorState, type Plugin, TextSelection } from "prosemirror-state";
 import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
@@ -9,6 +9,7 @@ import { autocomplete, placePopup, popupOf } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
+import { dragSelection, isFromPointer } from "./drag-selection.ts";
 import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
 import { ariaKeyShortcuts, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
@@ -301,211 +302,6 @@ function revealAcross(view: EditorView, left: number): void {
   if (dx) scrollBy(dx, 0);
 }
 
-function dragSelection(covered: () => Covered, topCover: () => number) {
-  let interrupt: (() => void) | undefined;
-  let keepClickSelection = false;
-  const plugin = new Plugin({
-    props: {
-      handleClick: () => keepClickSelection,
-      handleDoubleClick: () => keepClickSelection,
-      handleTripleClick: () => keepClickSelection,
-    },
-    view(view) {
-      let stopDrag: (() => void) | undefined;
-      const start = (event: MouseEvent) => {
-        if (event.button !== 0 || !view.editable) return;
-        stopDrag?.();
-        const { doc, selection } = view.state;
-        const canScroll =
-          event.detail === 1 &&
-          event.defaultPrevented &&
-          selection instanceof TextSelection &&
-          (selection.empty || event.shiftKey);
-
-        const { anchor } = selection;
-        const listeners = new AbortController();
-        const { signal } = listeners;
-        let { clientX: x, clientY: y } = event;
-        let furthestUp = y;
-        let furthestDown = y;
-        let seenX = scrollX;
-        let seenY = scrollY;
-        let frame = 0;
-        let lastFrame = 0;
-        let edgeScroll = false;
-        let moved = false;
-        let dragged = false;
-        let cancelled = false;
-        const stop = () => {
-          listeners.abort();
-          cancelAnimationFrame(frame);
-          keepClickSelection = false;
-          stopDrag = undefined;
-          interrupt = undefined;
-        };
-        const freeze = () => {
-          cancelled = true;
-          cancelAnimationFrame(frame);
-        };
-        const cancel = () => {
-          keepClickSelection = true;
-          freeze();
-        };
-        const schedule = () => {
-          if (!cancelled && !frame) frame = requestAnimationFrame(advance);
-        };
-        const isCurrent = () => doc === view.state.doc && view.hasFocus() && view.editable;
-        const updateHead = (atEdge: boolean) => {
-          const leftInDocument = scrollX;
-          const topInDocument = scrollY;
-          if (!atEdge && seenX === leftInDocument && seenY === topInDocument) return;
-          seenX = leftInDocument;
-          seenY = topInDocument;
-          const { left, bottom } = covered();
-          const { clientWidth, clientHeight } = document.documentElement;
-          const rect = view.dom.getBoundingClientRect();
-          const minX = Math.max(left, rect.left);
-          const maxX = Math.min(clientWidth, rect.right) - 1;
-          const minY = Math.max(topCover(), rect.top);
-          const maxY = Math.min(clientHeight - bottom, rect.bottom) - 1;
-          if (minX > maxX || minY > maxY) return;
-          const hit = view.posAtCoords({
-            left: Math.min(maxX, Math.max(minX, x)),
-            top: Math.min(maxY, Math.max(minY, y)),
-          });
-          if (!hit) return;
-          const current = view.state.selection;
-          if (current.anchor === anchor && current.head === hit.pos) return;
-          const next = TextSelection.between(doc.resolve(anchor), doc.resolve(hit.pos));
-          if (next.eq(current)) return;
-          keepClickSelection = true;
-          view.dispatch(view.state.tr.setSelection(next).setMeta("pointer", true));
-        };
-        const advance = (now: number) => {
-          frame = 0;
-          if (!isCurrent()) {
-            cancel();
-            return;
-          }
-          const top = topCover();
-          const { bottom: coveredBottom } = covered();
-          const bottom = document.documentElement.clientHeight - coveredBottom - 1;
-          const band = Math.min(32, (bottom - top) / 2);
-          let pressure = 0;
-          if (edgeScroll && band > 0) {
-            if (y - furthestUp >= 3)
-              pressure += Math.min(1, Math.max(0, (y - bottom + band) / band));
-            if (furthestDown - y >= 3)
-              pressure -= Math.min(1, Math.max(0, (top + band - y) / band));
-          }
-          const before = scrollY;
-          if (pressure) {
-            const elapsed = lastFrame ? Math.min(now - lastFrame, 32) : 16;
-            const step = Math.max(1, Math.round(Math.abs(pressure) * 1.4 * elapsed));
-            scrollBy(0, Math.sign(pressure) * step);
-          }
-          const scrolled = before !== scrollY;
-          lastFrame = scrolled ? now : 0;
-          updateHead(pressure !== 0 || (moved && keepClickSelection));
-          moved = false;
-          if (scrolled) schedule();
-        };
-
-        stopDrag = stop;
-        interrupt = cancel;
-        window.addEventListener(
-          "mousemove",
-          (move) => {
-            if (!(move.buttons & 1)) stop();
-            else if (cancelled) {
-              move.preventDefault();
-              move.stopPropagation();
-            } else if (canScroll) {
-              const distance = Math.max(
-                Math.abs(move.clientX - event.clientX),
-                Math.abs(move.clientY - event.clientY),
-              );
-              dragged ||= distance > 8;
-              edgeScroll = dragged;
-              moved = true;
-              if (keepClickSelection) move.stopPropagation();
-              x = move.clientX;
-              y = move.clientY;
-              furthestUp = Math.min(furthestUp, y);
-              furthestDown = Math.max(furthestDown, y);
-              schedule();
-            }
-          },
-          { capture: true, signal },
-        );
-        if (canScroll) {
-          window.addEventListener(
-            "wheel",
-            (wheel) => {
-              if (cancelled || !isCurrent() || wheel.defaultPrevented || wheel.ctrlKey) return;
-              edgeScroll = false;
-              if (
-                !wheel.cancelable ||
-                !(wheel.target instanceof window.Node) ||
-                !view.dom.contains(wheel.target)
-              )
-                return;
-              wheel.preventDefault();
-              const unit = wheel.deltaMode;
-              if (unit === WheelEvent.DOM_DELTA_PIXEL) {
-                scrollBy(wheel.deltaX, wheel.deltaY);
-              } else if (unit === WheelEvent.DOM_DELTA_PAGE) {
-                const { clientWidth, clientHeight } = document.documentElement;
-                scrollBy(wheel.deltaX * clientWidth, wheel.deltaY * clientHeight);
-              } else {
-                scrollBy(wheel.deltaX * ROW_PX, wheel.deltaY * ROW_PX);
-              }
-              schedule();
-            },
-            { passive: false, signal },
-          );
-          window.addEventListener("scroll", schedule, { passive: true, signal });
-        }
-        window.addEventListener(
-          "mouseup",
-          (up) => {
-            if (up.button !== 0) return;
-            if (canScroll && !cancelled && isCurrent()) updateHead(moved && keepClickSelection);
-            freeze();
-          },
-          { capture: true, signal },
-        );
-        window.addEventListener(
-          "mouseup",
-          (up) => {
-            if (up.button === 0) stop();
-          },
-          { signal },
-        );
-        window.addEventListener("pointercancel", cancel, { signal });
-        window.addEventListener("blur", cancel, { signal });
-        view.dom.addEventListener("blur", cancel, { signal });
-        window.addEventListener("dragstart", stop, { capture: true, signal });
-        window.addEventListener(
-          "keydown",
-          (key) => {
-            if (key.key === "Escape") cancel();
-          },
-          { capture: true, signal },
-        );
-      };
-      view.dom.addEventListener("mousedown", start);
-      return {
-        destroy() {
-          stopDrag?.();
-          view.dom.removeEventListener("mousedown", start);
-        },
-      };
-    },
-  });
-  return { plugin, cancel: () => interrupt?.() };
-}
-
 /**
  * Mounts the editor, over its sheets of paper, at the end of `place`.
  *
@@ -526,7 +322,7 @@ export function mountEditor(
   let zoom = initialZoom;
   let covered: Covered = { top: 0, left: 0, bottom: 0 };
   const topCover = () => covered.top || (topOverlay?.() ?? 0);
-  const drag = dragSelection(() => covered, topCover);
+  const drag = dragSelection(() => ({ ...covered, top: topCover() }));
   const script = document.createElement("div");
   script.className = "script";
   script.style.cssText = `--paper-width: ${PAGE.widthIn}in; --paper-height: ${SHEET_PX}px; --row-height: ${ROW_PX}px; --font-size: ${FONT_SIZE_PT}pt; --dual-divider: ${DUAL_SPLIT_IN}in`;
@@ -607,7 +403,7 @@ export function mountEditor(
         const before = sceneRange(this.state);
         const scope = sceneRange(next);
         const relayout = changes.length > 0 || before !== scope;
-        if (relayout || (transaction.selectionSet && !transaction.getMeta("pointer"))) {
+        if (relayout || (transaction.selectionSet && !isFromPointer(transaction))) {
           drag.cancel();
         }
         const pageBefore = projection.firstPage;
