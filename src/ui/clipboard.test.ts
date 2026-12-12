@@ -87,6 +87,11 @@ describe("copying takes", () => {
       elements(paren("(quietly)"), dialogue("Hi.")),
     ],
     [
+      "a parenthetical whole up to just before its )",
+      stateOf([cue("{MARA"), paren("(quietly})")]),
+      elements(cue("MARA"), paren("(quietly)")),
+    ],
+    [
       "every element, with select all",
       selectAll(stateOf([heading("INT. HOUSE - DAY|"), action("Dark.")])),
       elements(heading("INT. HOUSE - DAY"), action("Dark.")),
@@ -344,6 +349,49 @@ describe("cutting removes what copying takes", () => {
       action("Rain."),
       cue("MA|RA", { centred: true, pageBreakBefore: true }),
     ]);
+  });
+});
+
+describe("a selection with an end at the break between two elements copies what cutting removes", () => {
+  const script = [action("The bell rings."), cue("MARA")];
+  const unselected = () => stateOf([action("|The bell rings."), cue("MARA")]);
+  const { doc } = unselected();
+  const gap = betweenElementsBefore(doc, 1).head;
+  const inAction = (offset: number) => 1 + offset;
+  const inCue = (offset: number) => gap + 1 + offset;
+
+  test.each<[string, number, number, Clipping | null, Element[]]>([
+    [
+      "the start of the element after the break",
+      gap,
+      inCue(2),
+      { elements: [cue("MA")], openStart: false, openEnd: true },
+      [action("The bell rings."), cue("RA")],
+    ],
+    [
+      "the end of the element before the break",
+      inAction(4),
+      gap,
+      { elements: [action("bell rings.")], openStart: true, openEnd: false },
+      [action("The "), cue("MARA")],
+    ],
+    [
+      "a whole element between two breaks",
+      gap,
+      doc.content.size,
+      elements(cue("MARA")),
+      [action("The bell rings.")],
+    ],
+    ["nothing, from the end of the text before the break", inAction(15), gap, null, script],
+    ["nothing, to the start of the text after the break", gap, inCue(0), null, script],
+  ])("%s", (_name, anchor, head, copied, afterCut) => {
+    const state = unselected();
+    const selected = apply(
+      state,
+      state.tr.setSelection(TextSelection.create(state.doc, anchor, head)),
+    );
+    expect(clippingOf(selected)).toEqual(copied);
+    expect(fromDocument(run(selected, cut).doc)).toEqual(afterCut);
   });
 });
 

@@ -87,6 +87,18 @@ export function endPart(node: Node, content: Fragment): Node {
   return node.type.create({ type: node.attrs.type, centred: node.attrs.centred }, content);
 }
 
+function coveredPiece(r: Reach, index: number): Node | null {
+  const node = r.doc.child(index);
+  const startCover = index === r.firstIndex ? r.firstCover : "whole";
+  const endCover = index === r.lastIndex ? r.lastCover : "whole";
+  if (startCover === "none" || endCover === "none") return null;
+  const content = node.content.cut(
+    startCover === "part" ? r.from : 0,
+    endCover === "part" ? r.to : node.content.size,
+  );
+  return startCover === "part" ? endPart(node, content) : node.copy(content);
+}
+
 export function clippingOf(state: EditorState): Clipping | null {
   const r = selectedReach(state);
   if (!r) return null;
@@ -98,15 +110,11 @@ export function clippingOf(state: EditorState): Clipping | null {
     return { elements: [fromNode(text)], openStart: true, openEnd: true };
   }
   const pieces: Node[] = [];
-  if (r.firstIndex === r.lastIndex) {
-    pieces.push(r.first);
-  } else {
-    if (r.firstCover === "whole") pieces.push(r.first);
-    if (r.firstCover === "part") pieces.push(endPart(r.first, r.first.content.cut(r.from)));
-    for (let i = r.firstIndex + 1; i < r.lastIndex; i++) pieces.push(r.doc.child(i));
-    if (r.lastCover === "whole") pieces.push(r.last);
-    if (r.lastCover === "part") pieces.push(r.last.copy(r.last.content.cut(0, r.to)));
+  for (let i = r.firstIndex; i <= r.lastIndex; i++) {
+    const piece = coveredPiece(r, i);
+    if (piece) pieces.push(piece);
   }
+  if (pieces.length === 0) return null;
   return {
     elements: pieces.map(fromNode),
     openStart: r.firstCover === "part",
