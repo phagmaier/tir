@@ -4,9 +4,9 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: M11-review
-- Last done: T152 (`d385843`)
-- Last review: `a736aa8`
+- Next: none. Every planned task is done; new work starts with the writer.
+- Last done: M11-review (`ba3769c`)
+- Last review: `ba3769c`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will delete T123's disposable repository `tir-t123-trial` on GitHub; its deploy key is already removed.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
@@ -33,6 +33,7 @@ Rules: [refactoring](refactoring.md).
 - `commands.ts` `allCentred` and `toggleCentred` read a selection touching no element as all centred: only a code-built caret at a gap touches none (T059, T137). `togglePageBreak` and `hasPageBreak` keep their depth-0 checks for Select All's `AllSelection` outside scene focus, which `commands.test.ts`'s whole-script tests pin.
 - `drag-selection.test.ts` keeps its 800×600 `SMALL_WINDOW` and its own editor mount rather than `laidOutEditor`: its pointer, cover and wheel numbers are set against that window, and it needs `posAtCoords` hits, frame stubs and a `scrollBy` that stops at 0. Its Esc in "none once the editor is destroyed" only probes for a drag that must not exist, so ignoring Esc survives there (T140).
 - `list-popup.ts`'s `label` names the hidden spelling list, which `spelling-menu.test.ts` pins. `clipping-edits.ts` `paste` and `cut` answer ProseMirror's dry run, as every command does; `scene-focus.test.ts` asks `cut`'s. `dual-dialogue.test.ts` pins its sweep's marked and cleared counts so a fixture change that stops reaching either shows (M10 review).
+- `editor.ts` `Restyling.due` is a field, not a local: ProseMirror calls `revealCaret` inside `updateState`, which finishes the restyling before it scrolls (M11 review).
 
 ### Core and interface
 
@@ -56,13 +57,11 @@ Rules: [refactoring](refactoring.md).
 - Wait for the first push before swapping a library folder: Git still writes tracking refs and reflogs by path. The launch-push test spells out startup to observe that first status.
 - `stable.yml` has no concurrency group: two promotions in a race can leave a red run, refused as not a fast-forward, with `stable` at the newer commit, never behind (M10 review).
 
+### Tools
+
+- `inspector.ts` `load` keeps its own poll rather than `waitFor`: it returns the page it opened, and a failure to focus Hyprland's window must not read as a page still loading (T150). `window-settings.ts` `puttingSettingsBack` can fail to restore only once the trial has gone, which is then the first failure too (M11 review).
+- `page-boundary.ts` `PAGES` restates the `spike` fixture's page count: a change to the count fails the check rather than passing unseen (M11 review).
+
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-## M11 — Diagnostic tools
-
-Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and share what the tools repeat. Done but for the review.
-
-- [ ] M11-review — Review M11
-  - Range: `a736aa8`..HEAD
