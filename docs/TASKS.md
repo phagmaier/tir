@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T152
-- Last done: T151 (`d829141`)
+- Next: M11-review
+- Last done: T152 (`d385843`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will delete T123's disposable repository `tir-t123-trial` on GitHub; its deploy key is already removed.
@@ -62,12 +62,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M11 — Diagnostic tools
 
-Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and share what the tools repeat. `tools/trial/` carries none already.
-
-- [ ] T152 — Convert `tools/editor-timing/` and `tools/editor-placement.ts`
-  - Files: `tools/editor-timing/main.ts`, `tools/editor-placement.ts`
-  - Change: launch with `mise run trial launch --hyprland` ([how](development.md#scripted-hyprland-check)), and take the placement baseline before editing. Share option parsing (Node's `parseArgs`, as in `tools/parity/options.ts`), finding an element's position in the page, and putting the window's settings back. Split `main.ts` into its page scripts, scenarios and report. Convert the comments; what they say of WebKit goes to [findings](findings.md#editor) unless it is there.
-  - Done when: no comment is left; `editor-placement --fixture spike` reports no misses and the same counts as HEAD; `editor-timing --pairs 2` prints every row and `--page-boundary` passes.
+Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and share what the tools repeat. Done but for the review.
 
 - [ ] M11-review — Review M11
   - Range: `a736aa8`..HEAD
