@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T144](#m5--bugs), on an idle desktop.
-- Last done: T121 (`bd07d14`)
+- Next: [T145](#m10--editor-surface), on an idle desktop.
+- Last done: T144 (`2ff405d`)
 - Last review: `a736aa8`
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
@@ -57,13 +57,6 @@ Rules: [refactoring](refactoring.md).
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-- [ ] T144 — A `git::dates` test reads no date in an idle whole-crate run
-  - Files: `src-tauri/src/git/dates.rs` tests, `src-tauri/src/test_support.rs` `wrapped`; `git/runner.rs` `date_query` for temporary instrumentation, and for the fix only if the cause is Tir's
-  - Seen (T121, 2026-12-12, at `22fd60d`): `git::dates::tests::a_failed_walk_drops_every_cached_date_until_head_moves` failed in 1 of 12 whole-crate runs on the idle desktop, inside `mise run check`. Its first listing, before the failure is armed, left the draft at `LATER_THAN_ANY_COMMIT` (`dates.rs:328`: left `[2000000000000.0]`, right `[1577836800000.0]`). In the whole crate each `git::dates` test takes 0.10 to 0.20 s.
-  - Two causes fit; `date_query`'s `.ok()` hides which. (a) A query passed `QUICK`'s 2 s, which also covers `check_local_config`'s Git run, as `b5f81d6` assumed beside busy subagents. The tests outside `backup::` look bound by `/tmp`'s storage: 15.2 s on 7 s of CPU there, 1.1 s on tmpfs ([Check durations](development.md#check-durations)). (b) `ETXTBSY`: `wrapped` writes `wrapped-git` and the test runs it at once, while another test thread can be between fork and exec holding the script open for writing.
-  - Reproduce first, before T145 moves the temporary folders: print the discarded error from `date_query` (temporary, not committed) and loop the whole crate, about 40 s a run, until it fails. At 1 in 12 that takes about 12 runs.
-  - Done when: the cause is shown; the fix is in the test or its helper (ask first if it is Tir's); and 50 whole-crate runs pass on the idle desktop, which at the old rate would happen by chance about 1 time in 80. `cargo-test git::`, `clippy`.
-
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
@@ -99,10 +92,10 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Done when: named cases replace the boolean and the nested ternaries, the wrapper is inlined or given a meaning, and `clipboard.test.ts`, `scene-focus.test.ts` and `commands.test.ts` pass unchanged. `mise run mutate` on the moved branches; `tsc`, `biome src/ui`.
 
 - [ ] T145 — Rust tests' temporary folders on tmpfs
-  - After T144. No product code changes, so typing probes and WebKitGTK checks don't apply.
+  - No product code changes, so typing probes and WebKitGTK checks don't apply.
   - Files: `mise.toml` (`check`), AGENTS.md (`cargo-test`), `src-tauri/src/test_support.rs` `TempDir` if it picks the folder, development.md (Rust, Case-folding volume, Check durations)
   - Measured (T121, [Check durations](development.md#check-durations)): `TempDir` uses `std::env::temp_dir()`, which is `/tmp` on btrfs on the desktop. `cargo test` on the whole crate took 39.5 s there (median of three). In one run each of the test binary alone, the crate took 40.0 s there and 22.0 s with `TMPDIR` on the tmpfs at `$XDG_RUNTIME_DIR`; without `backup::`, 15.2 s on 7 s of CPU against 1.1 s.
-  - To settle: where to set it so the AGENTS.md shorthands, `mise run check` and `mise run mutate`'s Cargo commands all get it, and whether Nightly should too; the suite's peak use against the tmpfs's size (1.2 GB on the desktop); keeping the case-folding run's VFAT `TMPDIR`; and, measured again, whether the `backup::` timing gotcha in AGENTS.md and development.md still holds.
+  - To settle: where to set it so the AGENTS.md shorthands, `mise run check` and `mise run mutate`'s Cargo commands all get it, and whether Nightly should too; the suite's peak use against the tmpfs's size (1.2 GB on the desktop); keeping the case-folding run's VFAT `TMPDIR`; and, measured again, whether the `backup::` timing gotcha in AGENTS.md and development.md still holds, and whether `git::dates` stays in it: T144 found `ETXTBSY`, not time, behind the idle failure, and its slowest date query took 0.030 s of 2 s; the failure beside busy subagents (`b5f81d6`) is unexplained.
   - Done when: Check durations records `cargo test`'s median of three on the whole crate before and after; 50 whole-crate runs pass on the idle desktop; the VFAT run of `library::apply::` and the case-only tests passes; `clippy`.
 
 ## Verification (after M10)
