@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T140](#m10--editor-surface).
-- Last done: T145 (`b1fcabc`)
+- Next: [T141](#m10--editor-surface).
+- Last done: T140 (`c926db9`)
 - Last review: `a736aa8`
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log. It is also the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder: if tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
@@ -30,6 +30,7 @@ Rules: [refactoring](refactoring.md).
 - The writer's [cross-page selection check](development.md#desktop-ui-checks) passed at `a736aa8` on the desktop (Hyprland, isolated `?fixture=spike`, 2026-12-12), as at T064's baseline and after T064 (M10 review).
 - `scene-focus.ts` `SceneSelection.map` checks `deletedAcross` only when empty. A whole-scene selection becomes an empty one on the next scene's empty heading only through a deletion that sets no selection, which only code makes: Cut, Backspace, Delete, typing and paste set theirs, and undo goes through `SceneBookmark` (M10 review).
 - `commands.ts` `allCentred` and `toggleCentred` read a selection touching no element as all centred: only a code-built caret at a gap touches none (T059, T137). `togglePageBreak` and `hasPageBreak` keep their depth-0 checks for Select All's `AllSelection` outside scene focus, which `commands.test.ts`'s whole-script tests pin.
+- `drag-selection.test.ts` keeps its 800×600 `SMALL_WINDOW` and its own editor mount rather than `laidOutEditor`: its pointer, cover and wheel numbers are set against that window, and it needs `posAtCoords` hits, frame stubs and a `scrollBy` that stops at 0. Its Esc in "none once the editor is destroyed" only probes for a drag that must not exist, so ignoring Esc survives there (T140).
 - `list-popup.ts`'s `label` names the hidden spelling list, which `spelling-menu.test.ts` pins. `clipping-edits.ts` `paste` and `cut` answer ProseMirror's dry run, as every command does; `scene-focus.test.ts` asks `cut`'s. `dual-dialogue.test.ts` pins its sweep's marked and cleared counts so a fixture change that stops reaching either shows (M10 review).
 
 ### Core and interface
@@ -60,16 +61,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. WebKitGTK checks apply to every task here; typing probes only when a task changes the typing or page-layout code ([refactoring checks](refactoring.md#checks)).
-
-- [ ] T140 — Interface test scaffolding
-  - Files: `src/ui/fixtures/mounted-editor.ts`, `popups.ts`, `keys.ts`, `waits.ts`, `src/core/fixtures/scripts.ts`, and the tests named below
-  - Seeded (M10 review):
-    - the window and floor stub (`clientWidth` and `clientHeight`, a `#statusbar` with a stubbed rect, and an `afterEach` that clears the body and the sizes) is built four times: `fixtures/mounted-editor.ts` `laidOutEditor` (1000×700), `fixtures/popups.ts`, `find-bar.test.ts`, and `drag-selection.test.ts`, with its own `WINDOW` (800×600), `BARS` and `STATUS_BAR_HEIGHT` and a teardown that leaves the sizes defined and the body's class set;
-    - `startOf(…, index)` is written in six test files: identically in `editor.test.ts` and `viewport.test.ts`, as variants in `projection`, `page-position`, `formatting-check` and `sidebar` tests. `editor-harness.ts` uses `doc.resolve(0).posAtIndex`;
-    - `draft-menu.test.ts` and `projects-screen.test.ts` each define a keydown `press` beside `fixtures/keys.ts` `pressEscape` and `fixtures/popups.ts` `press`; about 20 more keydown events are built inline, most in the `find-bar`, `toolbar` and `page-position` tests;
-    - `sync-wiring.test.ts` has its own `settled` of 20 flushes beside `fixtures/waits.ts`'s ten;
-    - `src/core/clipping.test.ts` and `src/ui/clipboard.test.ts` define the same `elements` and `text` clipping builders.
-  - Done when: each is shared or kept with a recorded reason, and a rewritten test still fails under `mise run mutate` (refactoring.md: a shared builder running the same steps is not a rewrite). `vitest src/ui src/core/clipping.test.ts`, `tsc`, `biome src`.
 
 - [ ] T141 — Shared editor DOM rules
   - Files: `src/ui/dom.ts`, `list-popup.ts`, `fold-menu.ts`, `formatting-check.ts`, `toolbar.ts`, `scene-focus.ts`, `spell-check.ts`, `desk.ts`, `find-bar.ts`, `editor.ts`, `editor-model.ts`, `autocomplete.ts`, `selection-reach.ts`
