@@ -4,7 +4,7 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T121](#m10--editor-surface), on an idle desktop.
+- Next: [T144](#m5--bugs), on an idle desktop.
 - Last done: T143 (`cae9564`)
 - Last review: `a736aa8`
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
@@ -41,6 +41,7 @@ Rules: [refactoring](refactoring.md).
 - Spell check: `afterBoth` retains only in-flight checks; the fallback settles worker failures. Keep the focus guard and explicit decoration sort rather than relying on undocumented order.
 - `runDraftAction` and sync refuse each other rather than queueing; close waits for the draft action alone before going inert. `openBackup` keeps the editor locked on success because the app restarts.
 - `fate.ts` is covered beside the builders in `sync.test.ts` and `combining.test.ts`. Trial flows check the close-time settings write. Keep the warning assertion in `library-saves.test.ts`: only it checks forwarding `tell`.
+- Trial flows and Happy DOM tests cover the same steps, but only the tests assert outcomes and only the flows run WebKitGTK with Rust. `backup::` stays in every whole-crate run. No dedup or tiering ([Check durations](development.md#check-durations), T121).
 - `PROJECT_VERSION` is exported for the Rust agreement check in `sync.test.ts`. Types in exported signatures stay exported. Sharing the two `draftName` calls via `saving.ts` would load it in the draft menu. “just now” and “Just now” differ by sentence position.
 
 ### Files and backup
@@ -56,20 +57,18 @@ Rules: [refactoring](refactoring.md).
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
+- [ ] T144 — A `git::dates` test reads no date in an idle whole-crate run
+  - Files: `src-tauri/src/git/dates.rs` tests, `src-tauri/src/test_support.rs` `wrapped`; `git/runner.rs` `date_query` for temporary instrumentation, and for the fix only if the cause is Tir's
+  - Seen (T121, 2026-12-12, at `22fd60d`): `git::dates::tests::a_failed_walk_drops_every_cached_date_until_head_moves` failed in 1 of 12 whole-crate runs on the idle desktop, inside `mise run check`. Its first listing, before the failure is armed, left the draft at `LATER_THAN_ANY_COMMIT` (`dates.rs:328`: left `[2000000000000.0]`, right `[1577836800000.0]`). In the whole crate each `git::dates` test takes 0.10 to 0.20 s.
+  - Two causes fit; `date_query`'s `.ok()` hides which. (a) A query passed `QUICK`'s 2 s, which also covers `check_local_config`'s Git run, as `b5f81d6` assumed beside busy subagents. The tests outside `backup::` look bound by `/tmp`'s storage: 15.2 s on 7 s of CPU there, 1.1 s on tmpfs ([Check durations](development.md#check-durations)). (b) `ETXTBSY`: `wrapped` writes `wrapped-git` and the test runs it at once, while another test thread can be between fork and exec holding the script open for writing.
+  - Reproduce first, before T145 moves the temporary folders: print the discarded error from `date_query` (temporary, not committed) and loop the whole crate, about 40 s a run, until it fails. At 1 in 12 that takes about 12 runs.
+  - Done when: the cause is shown; the fix is in the test or its helper (ask first if it is Tir's); and 50 whole-crate runs pass on the idle desktop, which at the old rate would happen by chance about 1 time in 80. `cargo-test git::`, `clippy`.
+
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
-- [ ] T121 — Test friction audit
-  - With M10-review, once its fixes land. This measures; it removes no test.
-  - Files: development.md (a check-durations table); new tasks in TASKS.md
-  - Check [timing-sensitive Rust tests](development.md#rust) and possible overlap between Happy DOM and native flows: `sidebar.test.ts` and `sidebar`, `sync-banner.test.ts` and `sync-wiring.test.ts` and `sync`, `projects-screen.test.ts` and `projects`. Measure actual cases, not test declarations.
-  - Measure on an idle desktop: the median of three runs of each AGENTS.md check and of `mise run check`; the 20 slowest vitest files and Rust tests; every test a commit message since `c9a85c3` calls flaky, retried or timed out; test lines changed against production lines changed for each M9 and M10 task; and, for each kept trial flow, the unit tests that assert the same outcome.
-  - Protected whatever the numbers say: byte-exact format pins, layout and pagination expectations, file-publication, journal and sync-combine scenarios, and the tests of WebKitGTK quirks in `src/ui/`.
-  - Done when: development.md holds the measured table; each dedup or tiering proposal (such as running the slow `backup::` group only at milestones) is its own task, citing the measurement that shows redundancy or cost, or the audit records that none is warranted. No line-count targets.
-
 - [ ] T140 — Interface test scaffolding
-  - After T121, whose measurements may add to it.
   - Files: `src/ui/fixtures/mounted-editor.ts`, `popups.ts`, `keys.ts`, `waits.ts`, `src/core/fixtures/scripts.ts`, and the tests named below
   - Seeded (M10 review):
     - the window and floor stub (`clientWidth` and `clientHeight`, a `#statusbar` with a stubbed rect, and an `afterEach` that clears the body and the sizes) is built four times: `fixtures/mounted-editor.ts` `laidOutEditor` (1000×700), `fixtures/popups.ts`, `find-bar.test.ts`, and `drag-selection.test.ts`, with its own `WINDOW` (800×600), `BARS` and `STATUS_BAR_HEIGHT` and a teardown that leaves the sizes defined and the body's class set;
@@ -98,6 +97,13 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
     - `replaceElements` wraps `tr.replaceWith` for three callers;
     - `isCaretBetweenElements` calls `isCaret`, whose `SceneSelection` test can't matter at depth 0 (a T134 mutation survivor).
   - Done when: named cases replace the boolean and the nested ternaries, the wrapper is inlined or given a meaning, and `clipboard.test.ts`, `scene-focus.test.ts` and `commands.test.ts` pass unchanged. `mise run mutate` on the moved branches; `tsc`, `biome src/ui`.
+
+- [ ] T145 — Rust tests' temporary folders on tmpfs
+  - After T144. No product code changes, so typing probes and WebKitGTK checks don't apply.
+  - Files: `mise.toml` (`check`), AGENTS.md (`cargo-test`), `src-tauri/src/test_support.rs` `TempDir` if it picks the folder, development.md (Rust, Case-folding volume, Check durations)
+  - Measured (T121, [Check durations](development.md#check-durations)): `TempDir` uses `std::env::temp_dir()`, which is `/tmp` on btrfs on the desktop. `cargo test` on the whole crate took 39.5 s there (median of three). In one run each of the test binary alone, the crate took 40.0 s there and 22.0 s with `TMPDIR` on the tmpfs at `$XDG_RUNTIME_DIR`; without `backup::`, 15.2 s on 7 s of CPU against 1.1 s.
+  - To settle: where to set it so the AGENTS.md shorthands, `mise run check` and `mise run mutate`'s Cargo commands all get it, and whether Nightly should too; the suite's peak use against the tmpfs's size (1.2 GB on the desktop); keeping the case-folding run's VFAT `TMPDIR`; and, measured again, whether the `backup::` timing gotcha in AGENTS.md and development.md still holds.
+  - Done when: Check durations records `cargo test`'s median of three on the whole crate before and after; 50 whole-crate runs pass on the idle desktop; the VFAT run of `library::apply::` and the case-only tests passes; `clippy`.
 
 ## Verification (after M10)
 

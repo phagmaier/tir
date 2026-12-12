@@ -1,6 +1,6 @@
 # Tir: development
 
-Setup, test helpers, isolated native trials, editor measurement and continuous integration. Check commands are in [AGENTS.md](../AGENTS.md#checks); production-code conventions are in [architecture](architecture.md#conventions).
+Setup, test helpers, check durations, isolated native trials, editor measurement and continuous integration. Check commands are in [AGENTS.md](../AGENTS.md#checks); production-code conventions are in [architecture](architecture.md#conventions).
 
 ## Setting up a machine
 
@@ -23,7 +23,7 @@ Nix's Git flake cannot see untracked files. Install dependencies separately in a
 
 ### Rust
 
-Run [timing-sensitive groups](../AGENTS.md#gotchas) alone. `backup/tests.rs` allows 10 s per `wait_until` (some take 7 s even idle); the GitHub cancellation test must finish in under 900 ms. `git/runner.rs` gives date queries 2 s including setup.
+Run [timing-sensitive groups](../AGENTS.md#gotchas) alone. `backup/tests.rs` allows 10 s per `wait_until`, and its slowest one-case test took 5.1 s in a whole-crate run ([Check durations](#check-durations)); the GitHub cancellation test must finish in under 900 ms. `git/runner.rs` gives date queries 2 s including setup.
 
 - [Shared builders](../src-tauri/src/test_support.rs): add cross-subsystem helpers here. Use `TempDir` and `snapshot` for files, `library_in` for a project, `manifest_by_path` for v1 or `manifest_by_id` for v2. `initialised` has no commit; `recorded` has one. `github_with` supplies private/public bare remotes and `laptop` the other machine.
 - `SimulatedVolume` intercepts `files.rs` moves, exchanges, links, spelling aliases and directory syncs, **not** plain `fs::rename`. Use `racing` just before publication, removal, staging or sweep; `refusing_renames` with `the_second_rename_to` for a failed swap back; `failing_syncs` for durability failures; `folding_case` for aliases. `after_each_write` and `stopping_after_write` interrupt incoming work in `library/apply.rs`.
@@ -38,7 +38,103 @@ The `library::` tests of case-only renames and incoming case aliases also run wi
 
 `mise run mutate <mutations.json>` takes a JSON list of `{ name, file, find, replace, test }`. `find` must occur exactly once in `file`. Each distinct shell command runs from the repository root once unmutated, then once per matching mutation. The tool restores the file after each attempt and on SIGINT, SIGTERM or SIGHUP. Only a killed mutation counts as success. A Cargo filter or a vitest `-t` pattern matching no test passes (`-t` takes a regular expression over the full name, with ` > ` between a `describe` and its tests: escape the `+` of `Ctrl+F`); a second path such as an earlier lock can also mask a change. Check the filter and isolate what the test depends on before blaming the test.
 
-It rewrites the files it mutates, so run nothing else on the tree meanwhile. A Rust mutation builds twice, about 25 s each, so run a batch in the background; a TypeScript one, tested with `mise exec -- pnpm exec vitest run <file> -t '<test name>'`, takes a second or two. Give each mutation a command that runs one test (`-- --exact backup::tests::<name>`, or `-t`), since a killed result doesn't say which test failed. When a Rust file's tests repeat the production line a mutation targets, anchor `find` on a neighbouring line.
+It rewrites the files it mutates, so run nothing else on the tree meanwhile. A Rust mutation builds twice, about 13 s each ([Check durations](#check-durations)), so run a batch in the background; a TypeScript one, tested with `mise exec -- pnpm exec vitest run <file> -t '<test name>'`, takes a second or two. Give each mutation a command that runs one test (`-- --exact backup::tests::<name>`, or `-t`), since a killed result doesn't say which test failed. When a Rust file's tests repeat the production line a mutation targets, anchor `find` on a neighbouring line.
+
+## Check durations
+
+T121's audit, on 2026-12-12 at `22fd60d` on the idle desktop (6 cores, `/tmp` on btrfs): one warm-up, then the median of three runs of each [AGENTS.md check](../AGENTS.md#checks) over the whole repository and crate.
+
+| Check | Median | Runs (s) | Notes |
+| --- | ---: | --- | --- |
+| `biome .` | 0.34 s | 0.34, 0.33, 0.36 | |
+| `tsc`, both projects | 0.93 s | 0.93, 0.94, 0.93 | |
+| `vitest`: 78 files, 2,153 cases | 10.7 s | 10.82, 10.58, 10.65 | 40.2 s summed over files; Happy DOM's environment setup is 10.0 s of it, 0.29 to 0.41 s for each of its 29 files |
+| `clippy` and `cargo fmt --check` | 1.15 s | 1.15, 1.15, 1.16 | |
+| `cargo-test`, whole crate: 339 passed, 1 ignored | 39.5 s | 39.49, 37.95, 40.21 | One run each of the test binary alone: 40.0 s on 95 s of CPU, 60 s of it system time; 22.0 s with `TMPDIR` on the tmpfs at `$XDG_RUNTIME_DIR` (T145). Without `backup::`'s 105 tests: 15.2 s on 7 s of CPU, 1.1 s on tmpfs |
+| `mise run check` | 51.5 s | 51.54, 51.14, 53.82 | the second run failed in `git::dates` (T144) |
+| `nix develop --command true` | 0.32 s | 0.32, 0.31, 0.32 | in each Rust check |
+| `cargo test --no-run` after touching `lib.rs` | 13.4 s | 17.26, 13.43, 10.09 | |
+
+The 20 slowest vitest files, median seconds:
+
+| File | Whole file | Tests alone | Cases |
+| --- | ---: | ---: | ---: |
+| `src/ui/dual-dialogue.test.ts` | 2.85 | 2.30 | 9 |
+| `src/core/spelling.test.ts` | 2.02 | 1.99 | 34 |
+| `src/core/layout.test.ts` | 1.93 | 1.88 | 40 |
+| `src/ui/projects-screen.test.ts` (Happy DOM) | 1.80 | 1.22 | 54 |
+| `src/core/pdf.test.ts` | 1.60 | 1.19 | 40 |
+| `src/ui/spelling.test.ts` | 1.47 | 1.10 | 34 |
+| `tools/parity/parity.test.ts` | 1.46 | 1.10 | 11 |
+| `src/ui/drag-selection.test.ts` (Happy DOM) | 1.24 | 0.66 | 62 |
+| `src/ui/editor.test.ts` (Happy DOM) | 1.13 | 0.57 | 25 |
+| `src/ui/spell-checker.test.ts` | 1.08 | 1.03 | 5 |
+| `src/ui/spell-check.test.ts` (Happy DOM) | 0.95 | 0.39 | 66 |
+| `src/core/fountain/read.test.ts` | 0.94 | 0.88 | 110 |
+| `src/ui/toolbar.test.ts` (Happy DOM) | 0.94 | 0.39 | 46 |
+| `src/ui/sidebar.test.ts` (Happy DOM) | 0.89 | 0.39 | 22 |
+| `src/core/fountain/write.test.ts` | 0.79 | 0.73 | 82 |
+| `src/ui/pdf-export.test.ts` | 0.76 | 0.72 | 3 |
+| `src/ui/find-bar.test.ts` (Happy DOM) | 0.72 | 0.24 | 17 |
+| `src/ui/page-position.test.ts` (Happy DOM) | 0.67 | 0.17 | 25 |
+| `src/ui/writing-window.test.ts` (Happy DOM) | 0.65 | 0.22 | 36 |
+| `src/ui/viewport.test.ts` (Happy DOM) | 0.65 | 0.19 | 28 |
+
+The 20 slowest Rust tests, median seconds of three whole-crate runs with libtest's `--report-time` (the test binary run with `RUSTC_BOOTSTRAP=1 … -Z unstable-options`). The 339 tests sum to 228 s: `backup::` 142 s, `library::` 64 s, `git::` 13 s.
+
+| Test | Seconds |
+| --- | ---: |
+| `backup::tests::a_read_git_cannot_make_fails_the_check_that_hears_github_moved_on` (seven cases in turn) | 10.68 |
+| `backup::tests::finishes_a_combination_that_stopped_part_way_with_no_second_copy` | 5.06 |
+| `backup::tests::waits_at_launch_for_the_first_check_but_not_for_a_slow_github` | 3.86 |
+| `backup::tests::refuses_an_ignored_conflict_copy_before_writing_or_publishing` | 3.73 |
+| `backup::tests::leaves_an_interrupted_combination_private_when_it_cannot_be_replayed` | 3.59 |
+| `library::apply::tests::incoming_changes_remove_aliases_first_and_manifests_last` | 3.27 |
+| `backup::tests::the_next_open_removes_what_an_open_left_when_tir_quit` | 3.20 |
+| `backup::tests::drafts_git_could_not_list_are_not_taken_for_none_coming_in` | 3.08 |
+| `backup::tests::deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder` | 2.86 |
+| `backup::tests::combines_by_file_and_pushes_both_histories_as_a_fast_forward` | 2.75 |
+| `library::project::tests::deletes_a_damaged_project_that_holds_only_what_tir_makes` | 2.74 |
+| `backup::tests::lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_allows` | 2.66 |
+| `backup::tests::closes_behind_an_active_push_and_relaunches_with_the_latest_draft` | 2.63 |
+| `backup::tests::opening_backup_preserves_local_work_and_refuses_unsafe_folders` | 2.38 |
+| `backup::tests::resumes_a_legacy_combination_journal_without_a_second_copy` | 2.34 |
+| `backup::tests::deletes_what_github_deleted_with_the_folders_it_leaves_empty` | 2.31 |
+| `backup::tests::brings_in_what_github_has_when_it_is_simply_ahead` | 2.27 |
+| `backup::tests::records_changes_once_the_library_has_been_quiet` | 2.20 |
+| `backup::tests::keeps_commits_while_github_cannot_be_reached_and_pushes_them_once_it_can` | 2.15 |
+| `backup::tests::pauses_with_the_reason_the_page_will_not_combine` | 2.07 |
+
+Against their limits in the whole crate: `github::tests::stops_a_request_that_outlasts_its_time` took 0.30 s (fails at 0.9 s), each `git::dates` test 0.10 to 0.20 s (each query gives up at 2 s), and each `backup::` test with one case at most 5.1 s, so no single `wait_until` came near its 10 s.
+
+Tests called flaky since `c9a85c3`:
+
+- `backup::tests::records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library`: 4 in 40 runs, then 0 in 60 once it waited for the first backup (T067, `e9b80a0`).
+- `backup::tests::asks_github_when_the_window_regains_focus_unless_it_did_a_moment_ago`: once under the M6 review's load; replaced by two tests with no wall-clock margin (T073, `5e72500`).
+- `github::tests::stops_a_request_that_outlasts_its_time`: once beside eight reviewers running the full check (`2248dc1`).
+- `git::dates`: one test in a whole-crate run beside busy subagents (`b5f81d6`), and `a_failed_walk_drops_every_cached_date_until_head_moves` in 1 of this audit's 12 whole-crate runs with nothing else running (T144).
+
+Trial flows against unit tests. A flow fails only when a step can't be driven, such as a missing click target or dialog; otherwise it records captures to diff before and after a change, and no check runs it. The kit's latest recorded runs (2026-12-11) drove, excluding launch, `drafts` in 17 steps and 59 s, `projects` in 40 steps and 96 s, `sidebar` in 17 steps and 34 s, `surfaces` in 23 steps and 82 s, and `sync` in 10 steps and 140 s. Unit tests that assert the outcomes of the same steps (cases actually run):
+
+- `sidebar`: `sidebar.test.ts` (22 cases, 0.89 s) for going to a clicked scene, the current mark, renumbering after edits and breaks, disabled rows and their ignored clicks while a scene is focused, and the list after collapsing; `desk.test.ts` for F6 and hiding the sidebar; `scene-focus-control.test.ts`. Only the flow reaches a scene by Tab and Enter, the button's native activation.
+- `sync`: `sync-banner.test.ts` (5 cases, 0.39 s) and `sync-wiring.test.ts` (19 cases, 0.55 s) for Load, the draft closed to the Projects screen, and changes to another draft or with none open; `backup::` for the Git side. Only the flow covers Rust and the page together over IPC.
+- `projects`: `projects-screen.test.ts` (54 cases, 1.80 s) for opening, renaming to a blank, the same or a shared name, deleting, new projects, the three imports, the unreadable folder and the screen with no project. Only the flow covers the page and Rust together.
+- `drafts`: `draft-menu.test.ts` and `drafts.test.ts` for switching, forking, renaming, deleting and exports. Only the flow covers the native Save dialog and the files written through it.
+- `surfaces`: pictures of every surface. Unit tests assert some placements, such as a project menu's 12 px from the window's edge, but no picture.
+
+Lines changed per task, added plus deleted, as production/test. Rust `mod tests` blocks, fixtures and the editor harness count as test, stylesheets as production; T058 and T064 include their follow-up commits. The tools-only tasks are left out: T079, T108, T112 and T114 changed 782, 459, 698 and 433 lines in `tools/`.
+
+- M9: T053 1,448/1,004; T054 1,067/1,131; T055 2,178/1,870; T056 1,282/1,948; T057 1,224/1,263; T109 251/189; T110 489/632; T111 260/501; T058 3,980/0; T106 0/72; T107 89/140; M9-review 66/172; T115 0/697; T116 1/608. Total 12,335/10,227 (0.83), plus 2,879 in `tools/`. T114 to T116 came after M9-review.
+- M10: T059 1,015/950; T060 574/712; T061 1,019/1,171; T062 1,177/1,296; T065 776/745; T063 908/271; T125 432/200; T064 494/777; T130 30/28; T139 528/785; T129 69/131; T131 66/91; M10-review 17/9; T143 2/16. Total 7,107/7,182 (1.01).
+
+Test churn is close to production churn in most refactors. The exceptions are the test-only tasks (T106, T115, T116), the stylesheet split (T058, checked by flows), and T063 (0.30) and T125 (0.46). T140 already takes the copied test scaffolding.
+
+Decisions:
+
+- No dedup between flows and unit tests: unit tests assert outcomes in Happy DOM on every check, while flows diff WebKitGTK focus, pictures and saved files around a refactor. The four overlapping files take 3.6 s of vitest's 40 s summed.
+- No change to Happy DOM's setup: its 10.0 s spreads over vitest's workers, so sharing one environment across files would save at most about 2 s of the 10.7 s, at the cost of isolation between files.
+- No tiering of `backup::`: it is about 21 s of the 22.0 s tmpfs run, so after T145 the full check would take about 34 s, and its combine, journal and publication scenarios are where cross-stack changes break. Splitting the seven-case test would gain nothing either: the crate is bound by its six test threads, and 228 s of tests over six threads is 38 s, against 39.5 s of wall time.
+- T145 puts the Rust tests' temporary folders on tmpfs, and T144 (M5) finds why `git::dates` failed.
 
 ## Diagnostics
 
