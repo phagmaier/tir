@@ -154,10 +154,16 @@ export function selectedText({ doc, selection }: EditorState): string | null {
   return displayedText(elementTypeOf($from.parent), text);
 }
 
-export function setFindQuery(query: FindQuery | null, selectMatch = true): Command {
+export function setFindQuery(query: FindQuery | null): Command {
   return (state, dispatch) => {
-    const meta: Meta = selectMatch ? { query, selectFrom: state.selection.from } : { query };
-    dispatch?.(state.tr.setMeta(key, meta));
+    dispatch?.(state.tr.setMeta(key, { query } satisfies Meta));
+    return true;
+  };
+}
+
+export function findAndSelect(query: FindQuery | null): Command {
+  return (state, dispatch) => {
+    dispatch?.(state.tr.setMeta(key, { query, selectFrom: state.selection.from } satisfies Meta));
     return true;
   };
 }
@@ -230,9 +236,8 @@ function replaceElementByElementFromTheLast(
     const spans = spansOf(found.find, found.spansByNode, $match.parent);
     if (spans.length === 1) replace(tr, match, text);
     else {
-      const start = $match.start();
-      const from = (spans[0] as Span)[0];
-      tr.replaceWith(start + from, match.to, replacedContent($match.parent, spans, from, text));
+      const from = $match.start() + (spans[0] as Span)[0];
+      tr.replaceWith(from, match.to, replacedContent($match.parent, spans, text));
     }
     i -= spans.length;
   }
@@ -253,27 +258,18 @@ function selectAsSeparateReplacementsWould(
   );
 }
 
-function replacedContent(node: Node, spans: readonly Span[], from: number, text: string): Fragment {
-  const content: Node[] = [];
-  let { node: child, offset: start, index: i } = node.childAfter(from);
-  let at = from;
-  const advance = (to: number, keep: boolean) => {
-    while (child && at < to) {
-      const end = Math.min(to, start + child.nodeSize);
-      if (keep) content.push(child.cut(at - start, end - start));
-      at = end;
-      if (at === start + child.nodeSize) {
-        start = at;
-        child = node.maybeChild(++i);
-      }
-    }
-  };
+function replacedContent(node: Node, spans: readonly Span[], text: string): Fragment {
+  let content = Fragment.empty;
+  let keptFrom = (spans[0] as Span)[0];
   for (const [from, to] of spans) {
-    advance(from, true);
-    if (text) content.push(schema.text(text, child?.marks));
-    advance(to, false);
+    content = content.append(node.content.cut(keptFrom, from));
+    if (text) {
+      const marks = node.childAfter(from).node?.marks;
+      content = content.append(Fragment.from(schema.text(text, marks)));
+    }
+    keptFrom = to;
   }
-  return Fragment.fromArray(content);
+  return content;
 }
 
 function positionAfterReplacing(matches: readonly Match[], pos: number, length: number): number {

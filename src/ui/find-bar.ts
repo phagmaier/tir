@@ -1,11 +1,14 @@
 import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
+import type { FindQuery } from "../core/find.ts";
 import { popupOf } from "./autocomplete.ts";
 import { undoKeys } from "./command-records.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import {
+  type FindStatus,
+  findAndSelect,
   findNext,
   findPrevious,
   findStatus,
@@ -51,7 +54,7 @@ const undoKey = keydownHandler(undoKeys);
 
 const SEARCH_ONCE_TYPING_PAUSES_MS = 150;
 
-function countText(status: { count: number; current: number } | null): string {
+function countText(status: FindStatus | null): string {
   if (!status) return "";
   if (status.current >= 0) return `${status.current + 1} of ${status.count}`;
   if (status.count === 0) return "No matches";
@@ -112,18 +115,22 @@ export function findBar(
 
   const run = (command: Command) => !!editor && command(editor.state, editor.dispatch, editor);
   let pending = 0;
-  const search = (select = true) => {
+  const cancelPendingSearch = () => {
     clearTimeout(pending);
     pending = 0;
+  };
+  const searchWith = (command: (findQuery: FindQuery | null) => Command) => {
+    cancelPendingSearch();
     run(
-      setFindQuery(
+      command(
         query.value
           ? { text: query.value, matchCase: toggledOn(matchCase), wholeWord: toggledOn(wholeWord) }
           : null,
-        select,
       ),
     );
   };
+  const search = () => searchWith(findAndSelect);
+  const searchKeepingTheSelection = () => searchWith(setFindQuery);
   const searchSoon = () => {
     clearTimeout(pending);
     pending = window.setTimeout(search, SEARCH_ONCE_TYPING_PAUSES_MS);
@@ -138,8 +145,7 @@ export function findBar(
   const hide = () => {
     bar.hidden = true;
     revealedMatchStart = null;
-    clearTimeout(pending);
-    pending = 0;
+    cancelPendingSearch();
     releaseEscape(escaped);
   };
   const shut = () => {
@@ -256,7 +262,7 @@ export function findBar(
       if (editor) open(editor);
     },
     flushQuery() {
-      if (pending) search(false);
+      if (pending) searchKeepingTheSelection();
     },
   };
 }

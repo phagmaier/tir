@@ -1,9 +1,3 @@
-/**
- * Find and replace in the editor's state (brief, "Find and replace"). In
- * element text, "|" is the caret, and "{" and "}" the ends of a selection,
- * which find and replace set to the current match.
- */
-
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import type { DecorationSet } from "prosemirror-view";
 import { describe, expect, it } from "vitest";
@@ -15,6 +9,7 @@ import { apply, press, run, show, stateOf, typeEach } from "./editor-harness.ts"
 import { fromDocument } from "./editor-model.ts";
 import {
   find,
+  findAndSelect,
   findNext,
   findPrevious,
   findStatus,
@@ -32,18 +27,17 @@ const query = (text: string, more: Partial<FindQuery> = {}): FindQuery => ({
 });
 const rename = (text: string) => query(text, { matchCase: true, wholeWord: true });
 
-/** The caret at `offset` into element `index`'s text. */
-function caretAt(state: EditorState, index: number, offset: number): EditorState {
-  let pos = 1 + offset;
-  for (let i = 0; i < index; i++) pos += state.doc.child(i).nodeSize;
+function caretAt(state: EditorState, element: number, textOffset: number): EditorState {
+  let pos = 1 + textOffset;
+  for (let i = 0; i < element; i++) pos += state.doc.child(i).nodeSize;
   return apply(state, state.tr.setSelection(TextSelection.create(state.doc, pos)));
 }
 
-/** The ranges highlighted in `state`, sorted, without the current match's second highlight. */
 function highlights(state: EditorState): string[] {
   const set = find.props.decorations?.call(find, state) as DecorationSet | null;
   const ranges = (set?.find() ?? []).map(({ from, to }) => `${from}–${to}`).sort();
-  if ((findStatus(state)?.current ?? -1) >= 0) {
+  const currentMatchHighlightedTwice = (findStatus(state)?.current ?? -1) >= 0;
+  if (currentMatchHighlightedTwice) {
     const { from, to } = state.selection;
     ranges.splice(ranges.indexOf(`${from}–${to}`), 1);
   }
@@ -51,17 +45,17 @@ function highlights(state: EditorState): string[] {
 }
 
 describe("renaming a character", () => {
+  const cueTypedInSmallLettersShownInCapitals = cue("ellis (cont'd)");
   const script = [
     heading("|INT. BOAT - NIGHT"),
     cue("ELLIS (V.O.)"),
     dialogue("Ellis? It's me. ELLIS'S coat."),
     action("ELLIS’S boat drifts past ELLISON."),
-    // Typed in small letters; the page shows ELLIS (CONT'D).
-    cue("ellis (cont'd)"),
+    cueTypedInSmallLettersShownInCapitals,
   ];
 
   it("changes cues and mentions in action alike, leaving extensions intact", () => {
-    const found = run(stateOf(script), setFindQuery(rename("ELLIS")));
+    const found = run(stateOf(script), findAndSelect(rename("ELLIS")));
     expect(findStatus(found)?.count).toBe(4);
     expect(show(run(found, replaceAll("MARA")))).toEqual([
       heading("INT. BOAT - NIGHT"),
@@ -74,8 +68,7 @@ describe("renaming a character", () => {
 
   it("one Ctrl+Z undoes Replace all, apart from the typing before it", () => {
     let state = typeEach(stateOf([action("Ellis waits.|"), cue("ELLIS")]), " Ellis");
-    // Finding selects the cue's ELLIS, the first match at or after the caret.
-    state = run(state, setFindQuery(query("ellis", { wholeWord: true })));
+    state = run(state, findAndSelect(query("ellis", { wholeWord: true })));
     state = run(state, replaceAll("Mara"));
     expect(show(state).map((el) => el.text)).toEqual(["Mara waits. Mara", "{Mara}"]);
     const undone = press(state, "Ctrl-z").state;
@@ -89,7 +82,7 @@ describe("renaming a character", () => {
   it("a replacement keeps the match's formats", () => {
     const state = run(
       stateOf([action("|ELLIS waits.", { bold: [[0, 5]], underline: [[0, 12]] })]),
-      setFindQuery(query("ELLIS")),
+      findAndSelect(query("ELLIS")),
     );
     expect(show(run(state, replaceAll("MARA")))).toEqual([
       action("{MARA} waits.", { bold: [[0, 4]], underline: [[0, 11]] }),
@@ -102,16 +95,14 @@ describe("renaming a character", () => {
       cue("HALT"),
       action("Y bar end"),
     ];
-    const found = run(stateOf([action("|Start"), ...script]), setFindQuery(query("bar")));
+    const found = run(stateOf([action("|Start"), ...script]), findAndSelect(query("bar")));
     const { doc } = found;
     const first = doc.child(0).nodeSize + 1;
     const last = first + doc.child(1).nodeSize + doc.child(2).nodeSize;
-    // A backwards selection from inside the last match to the boundary
-    // shared by the first two matches.
-    const selected = apply(
-      found,
-      found.tr.setSelection(TextSelection.create(doc, last + 3, first + 3)),
-    );
+    const insideTheLastMatch = last + 3;
+    const betweenTheFirstTwoMatches = first + 3;
+    const backwards = TextSelection.create(doc, insideTheLastMatch, betweenTheFirstTwoMatches);
+    const selected = apply(found, found.tr.setSelection(backwards));
     const after = run(selected, replaceAll("bell"));
     expect(show(after)).toEqual([
       action("Start"),
@@ -126,14 +117,14 @@ describe("renaming a character", () => {
   });
 
   it("an empty replacement deletes the matches", () => {
-    const state = run(stateOf([action("|Very very good.")]), setFindQuery(query("very ")));
+    const state = run(stateOf([action("|Very very good.")]), findAndSelect(query("very ")));
     expect(show(run(state, replaceAll(""))).map((el) => el.text)).toEqual(["|good."]);
   });
 
   it("a replacement opens no autocomplete popup at the caret", () => {
     let state = run(
       stateOf([cue("MARA"), dialogue("Hi."), cue("|ELLIS")]),
-      setFindQuery(query("ELLIS")),
+      findAndSelect(query("ELLIS")),
     );
     state = caretAt(state, 2, 5);
     state = run(state, replaceAll("MAR"));
@@ -144,7 +135,7 @@ describe("renaming a character", () => {
   it("Replace opens no autocomplete popup at the caret either", () => {
     const found = run(
       stateOf([cue("MARA"), dialogue("Hi."), cue("|MAELLIS")]),
-      setFindQuery(query("ELLIS")),
+      findAndSelect(query("ELLIS")),
     );
     const state = run(found, replaceMatch(""));
     expect(show(state).at(-1)).toEqual(cue("MA|"));
@@ -172,13 +163,13 @@ describe("the selection as the query", () => {
 
   it("with match case, finds the selection itself", () => {
     const state = stateOf([action("ELLIS waits."), cue("{ellis}")]);
-    const found = run(state, setFindQuery(rename(selectedText(state) as string)));
+    const found = run(state, findAndSelect(rename(selectedText(state) as string)));
     expect(findStatus(found)).toEqual({ count: 2, current: 1 });
   });
 });
 
 describe("next, previous and Replace", () => {
-  const found = run(stateOf([action("Ellis. |Ellis. Ellis.")]), setFindQuery(query("ellis")));
+  const found = run(stateOf([action("Ellis. |Ellis. Ellis.")]), findAndSelect(query("ellis")));
   const text = (state: EditorState) => show(state)[0]?.text;
 
   it("finding selects the first match at or after the caret", () => {
@@ -220,14 +211,14 @@ describe("next, previous and Replace", () => {
   });
 
   it("with no matches, nothing moves", () => {
-    const none = run(stateOf([action("Rain.|")]), setFindQuery(query("snow")));
+    const none = run(stateOf([action("Rain.|")]), findAndSelect(query("snow")));
     expect(findStatus(none)).toEqual({ count: 0, current: -1 });
     expect(findNext(none)).toBe(false);
     expect(replaceAll("hail")(none)).toBe(false);
   });
 
   it("an empty query stops finding", () => {
-    const stopped = run(found, setFindQuery(null));
+    const stopped = run(found, findAndSelect(null));
     expect(findStatus(stopped)).toBeNull();
     expect(highlights(stopped)).toEqual([]);
   });
@@ -235,7 +226,7 @@ describe("next, previous and Replace", () => {
 
 it("highlights and replaces both stored spellings without normalizing other text", () => {
   const script = [action("|Cafe\u0301. Café! Cafe\u0301? cafe. nai\u0308ve.")];
-  const found = run(stateOf(script), setFindQuery(query("café")));
+  const found = run(stateOf(script), findAndSelect(query("café")));
   expect(highlights(found)).toEqual(["14–19", "1–6", "8–12"]);
   expect(show(found)).toEqual([action("{Cafe\u0301}. Café! Cafe\u0301? cafe. nai\u0308ve.")]);
 
@@ -247,10 +238,9 @@ it("highlights and replaces both stored spellings without normalizing other text
 });
 
 describe("highlights follow edits as a new search finds them", () => {
-  /** The highlights a search of `state`'s document from scratch gives. */
-  function searched(state: EditorState, q: FindQuery): string[] {
+  function highlightsOfAFreshSearch(state: EditorState, q: FindQuery): string[] {
     const fresh = EditorState.create({ doc: state.doc, plugins: [find] });
-    return highlights(run(fresh, setFindQuery(q)));
+    return highlights(run(fresh, findAndSelect(q)));
   }
 
   it.each<[string, (state: EditorState) => EditorState, number]>([
@@ -262,8 +252,7 @@ describe("highlights follow edits as a new search finds them", () => {
       3,
     ],
     [
-      // The same node object at two places: only the steps' range tells them apart.
-      "an element put in again just before itself",
+      "an element put in again just before itself, the same node at two places that only the steps' range tells apart",
       (s) => {
         let at = 0;
         for (let i = 0; i < 3; i++) at += s.doc.child(i).nodeSize;
@@ -281,8 +270,7 @@ describe("highlights follow edits as a new search finds them", () => {
     ],
   ])("%s", (_name, edit, count) => {
     const q = rename("Ellis");
-    // Finding selects the first match; the caret goes back to the first element's end.
-    const found = run(
+    const before = run(
       stateOf([
         action("Ellis rows.|"),
         cue("ELLIS"),
@@ -292,24 +280,23 @@ describe("highlights follow edits as a new search finds them", () => {
       ]),
       setFindQuery(q),
     );
-    const before = caretAt(found, 0, 11);
     expect(findStatus(before)?.count).toBe(4);
     const after = edit(before);
     expect(findStatus(after)?.count).toBe(count);
-    expect(highlights(after)).toEqual(searched(after, q));
+    expect(highlights(after)).toEqual(highlightsOfAFreshSearch(after, q));
     const undone = press(after, "Ctrl-z").state;
-    expect(highlights(undone)).toEqual(searched(undone, q));
+    expect(highlights(undone)).toEqual(highlightsOfAFreshSearch(undone, q));
   });
 
   it("a Replace all of more matches than are worth mapping one by one, and its undo", () => {
     const q = rename("Ellis");
     const script = Array.from({ length: 120 }, (_, i) => action(`Ellis ${i}.${i ? "" : "|"}`));
-    const found = run(stateOf(script), setFindQuery(q));
+    const found = run(stateOf(script), findAndSelect(q));
     const after = run(found, replaceAll("Ellis and Ellis"));
     expect(findStatus(after)?.count).toBe(240);
-    expect(highlights(after)).toEqual(searched(after, q));
+    expect(highlights(after)).toEqual(highlightsOfAFreshSearch(after, q));
     const undone = press(after, "Ctrl-z").state;
     expect(findStatus(undone)?.count).toBe(120);
-    expect(highlights(undone)).toEqual(searched(undone, q));
+    expect(highlights(undone)).toEqual(highlightsOfAFreshSearch(undone, q));
   });
 });

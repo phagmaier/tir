@@ -236,6 +236,7 @@ describe("the find bar", () => {
       expect(findStatus(view.state)?.count).toBe(3);
       vi.advanceTimersByTime(1);
       expect(findStatus(view.state)?.count).toBe(1);
+      expect(selected(view)).toBe("harbour");
       query.value = "more";
       query.dispatchEvent(new Event("input"));
       query.dispatchEvent(new Event("blur"));

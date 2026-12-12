@@ -12,7 +12,7 @@ import {
   stateOf,
   type,
 } from "./editor-harness.ts";
-import { findNext, findStatus, replaceAll, setFindQuery } from "./find.ts";
+import { findAndSelect, findNext, findStatus, replaceAll, setFindQuery } from "./find.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
 import { clippingOf } from "./selection-reach.ts";
 
@@ -26,7 +26,7 @@ describe("scene focus", () => {
       heading("EXT. STREET - DAY"),
       action("Lamp."),
     ]);
-    state = run(state, setFindQuery({ text: "lamp", matchCase: false, wholeWord: true }));
+    state = run(state, findAndSelect({ text: "lamp", matchCase: false, wholeWord: true }));
     state = run(state, toggleSceneFocus);
     expect(findStatus(state)?.count).toBe(2);
     state = run(run(state, findNext), findNext);
@@ -344,7 +344,7 @@ describe("scene focus", () => {
       ]),
       toggleSceneFocus,
     );
-    const found = run(on, setFindQuery({ text: "ROOM", matchCase: true, wholeWord: true }, false));
+    const found = run(on, setFindQuery({ text: "ROOM", matchCase: true, wholeWord: true }));
     const replaceRoom = replaceAll("HALLWAY");
     const selected = heading("INT. HALLWAY - DAY");
     expect(clippingOf(run(press(found, "Ctrl-a").state, replaceRoom))).toEqual({
@@ -363,10 +363,7 @@ describe("scene focus", () => {
     "copies, cuts and types over only the closing parenthesis Replace All leaves of Select All",
     (...after) => {
       const on = run(stateOf([heading("|HI)"), ...after]), toggleSceneFocus);
-      const found = run(
-        on,
-        setFindQuery({ text: "(HI", matchCase: true, wholeWord: false }, false),
-      );
+      const found = run(on, setFindQuery({ text: "(HI", matchCase: true, wholeWord: false }));
       const all = press(found, "Ctrl-a").state;
       const changed = press(all, "Ctrl-4").state;
       const wholeParenthetical = { elements: [paren("(HI)")], openStart: false, openEnd: false };
