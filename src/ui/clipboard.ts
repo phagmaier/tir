@@ -1,10 +1,4 @@
-import {
-  type EditorState,
-  Plugin,
-  Selection,
-  TextSelection,
-  type Transaction,
-} from "prosemirror-state";
+import { Plugin, type Selection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import {
   type Clipping,
@@ -14,7 +8,7 @@ import {
   writeClipping,
 } from "../core/clipping.ts";
 import { clearAcross, cut, dispatchPaste, dropAt, paste } from "./clipping-edits.ts";
-import { clippingOf, isCaret, isCaretBetweenElements } from "./selection-reach.ts";
+import { clippingOf, isCaret } from "./selection-reach.ts";
 
 const CLIPPING_TYPE = "application/x-tir-clipping";
 
@@ -45,14 +39,6 @@ function put(view: EditorView, event: ClipboardEvent): boolean {
 }
 
 const COMPOSITION_START = 229;
-
-function caretToTheElementAbove(state: EditorState): Transaction | null {
-  const { selection } = state;
-  if (!isCaretBetweenElements(selection)) return null;
-  return state.tr.setSelection(Selection.near(selection.$head, -1));
-}
-
-const readyToType = (state: EditorState) => clearAcross(state) ?? caretToTheElementAbove(state);
 
 export const clipboard = new Plugin({
   view(view) {
@@ -88,14 +74,14 @@ export const clipboard = new Plugin({
     handleTextInput(view, from, to, text) {
       const { selection } = view.state;
       if (from !== selection.from || to !== selection.to) return false;
-      const tr = readyToType(view.state)?.insertText(text);
+      const tr = clearAcross(view.state)?.insertText(text);
       if (!tr) return false;
       view.dispatch(tr.scrollIntoView());
       return true;
     },
     handleKeyDown(view, event) {
       if (event.keyCode !== COMPOSITION_START || view.composing) return false;
-      const tr = readyToType(view.state);
+      const tr = clearAcross(view.state);
       if (tr) view.dispatch(tr.scrollIntoView());
       return false;
     },

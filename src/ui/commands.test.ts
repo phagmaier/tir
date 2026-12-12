@@ -20,6 +20,7 @@ import { devScript } from "./development.ts";
 import {
   apply,
   belowTheLastElement,
+  betweenElementsBefore,
   pause,
   press,
   run,
@@ -152,6 +153,56 @@ describe("Enter elsewhere", () => {
       ],
     ],
   ]);
+});
+
+describe("a caret a double-click in the margin leaves between elements goes into text", () => {
+  const caretBefore = (index: number) => {
+    const state = stateOf([action("The bell| rings."), cue("MARA")]);
+    return apply(state, state.tr.setSelection(betweenElementsBefore(state.doc, index)));
+  };
+  test.each<[string, number, Element[]]>([
+    ["between two, at the end of the one above", 1, [action("The bell rings.|"), cue("MARA")]],
+    ["below every element, at the end of the last", 2, [action("The bell rings."), cue("MARA|")]],
+    [
+      "above every element, at the start of the first",
+      0,
+      [action("|The bell rings."), cue("MARA")],
+    ],
+  ])("%s", (_name, index, there) => {
+    expect(show(caretBefore(index))).toEqual(there);
+  });
+  test.each<[string, number, Element[]]>([
+    [
+      "between two, starts the element after the one above",
+      1,
+      [action("The bell rings."), action("|"), cue("MARA")],
+    ],
+    [
+      "below every element, starts the element after the last",
+      2,
+      [action("The bell rings."), cue("MARA"), dialogue("|")],
+    ],
+    [
+      "above every element, opens an empty one above the first",
+      0,
+      [action(""), action("|The bell rings."), cue("MARA")],
+    ],
+  ])("Enter there %s", (_name, index, after) => {
+    expect(show(press(caretBefore(index), "Enter").state)).toEqual(after);
+  });
+
+  test.each(["Tab", "Shift-Tab", "Backspace", "Delete", "Ctrl-3", "Ctrl-Alt-d"])(
+    "%s there acts as at the end of the element above, on its speech",
+    (key) => {
+      const speeches = [cue("ANA"), dialogue("One."), cue("MAYA"), dialogue("Six.")];
+      const atItsEnd = stateOf([cue("ANA"), dialogue("One.|"), ...speeches.slice(2)]);
+      const between = apply(
+        atItsEnd,
+        atItsEnd.tr.setSelection(betweenElementsBefore(atItsEnd.doc, 2)),
+      );
+      expect(show(press(between, key).state)).toEqual(show(press(atItsEnd, key).state));
+    },
+  );
 });
 
 test("Enter over the whole script, selected, is not the screenplay's key", () => {
@@ -531,11 +582,11 @@ describe("Ctrl+Alt+D puts two speeches side by side, as Final Draft's Dual Dialo
 });
 
 test.each(FORMATS.map(({ name, key }) => [name, key.replace("Mod", "Ctrl")]))(
-  "%s changes nothing below the last element, where a double-click there leaves the selection",
+  "%s below the last element, where a double-click there leaves the caret, acts as at its end",
   (_name, key) => {
-    const state = stateOf([cue("MAYA"), dialogue("Six."), cue("TOMÁS"), dialogue("Seven.|")]);
-    const below = apply(state, state.tr.setSelection(belowTheLastElement(state.doc)));
-    expect(press(below, key).state.doc).toBe(below.doc);
+    const atItsEnd = stateOf([cue("MAYA"), dialogue("Six."), cue("TOMÁS"), dialogue("Seven.|")]);
+    const below = apply(atItsEnd, atItsEnd.tr.setSelection(belowTheLastElement(atItsEnd.doc)));
+    expect(show(press(below, key).state)).toEqual(show(press(atItsEnd, key).state));
   },
 );
 

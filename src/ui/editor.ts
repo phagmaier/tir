@@ -21,7 +21,7 @@ import {
   sameBlock,
 } from "./projection.ts";
 import { sceneFocus, sceneRange } from "./scene-focus.ts";
-import { isCaretBetweenElements } from "./selection-reach.ts";
+import { caretInText } from "./selection-reach.ts";
 import { SheetLayer } from "./sheets.ts";
 import { spelling, spellingMenu } from "./spelling.ts";
 import { placeSpellingMenu } from "./spelling-menu.ts";
@@ -148,9 +148,6 @@ function directInput(view: EditorView, event: InputEvent): boolean {
   const text = typing ? (event.data ?? "") : "";
   if (typing && !text) return false;
   const { selection } = view.state;
-  if (typing && isCaretBetweenElements(selection)) {
-    return preventedWhenDone(event, typedOverTheSelection(view, text));
-  }
   let { from, to } = selection;
   const [range] = event.getTargetRanges();
   if (range) {
@@ -256,6 +253,7 @@ export interface Editor {
 
 const statePlugins = [
   ...undoHistory,
+  caretInText,
   sceneFocus,
   // Before the screenplay's keys: the popup's Enter, Tab and arrows win while it is open,
   // as the spelling menu's do.

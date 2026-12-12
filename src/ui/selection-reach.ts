@@ -1,5 +1,5 @@
 import type { Fragment, Node } from "prosemirror-model";
-import type { EditorState, Selection } from "prosemirror-state";
+import { type EditorState, Plugin, Selection } from "prosemirror-state";
 import type { Clipping } from "../core/clipping.ts";
 import { fromNode, textRange } from "./editor-model.ts";
 import { SceneSelection } from "./scene-focus.ts";
@@ -65,8 +65,16 @@ export function reach(selection: Selection): Reach | null {
 export const isCaret = (selection: Selection) =>
   selection.empty && !(selection instanceof SceneSelection);
 
-export const isCaretBetweenElements = (selection: Selection) =>
+const isCaretBetweenElements = (selection: Selection) =>
   isCaret(selection) && selection.$head.depth === 0;
+
+export const caretInText = new Plugin({
+  appendTransaction(_transactions, _before, state) {
+    const { selection } = state;
+    if (!isCaretBetweenElements(selection)) return null;
+    return state.tr.setSelection(Selection.near(selection.$head, -1));
+  },
+});
 
 export function selectedReach({ selection }: EditorState): Reach | null {
   if (isCaret(selection)) return null;

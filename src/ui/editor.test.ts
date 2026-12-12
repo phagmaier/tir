@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 
-import type { EditorView } from "prosemirror-view";
 import { afterEach, expect, test } from "vitest";
 import { action, cue } from "../core/fixtures/scripts.ts";
 import { type Editor, mountEditor } from "./editor.ts";
@@ -31,25 +30,20 @@ function typeAsWebKitGtkAims(editor: Editor, text: string, aimedAt: () => number
   }
 }
 
-const caretInsideOr = (view: EditorView, aimAtGap: (gap: number) => number) => () => {
-  const { $head } = view.state.selection;
-  return $head.depth === 0 ? aimAtGap($head.pos) : $head.pos;
-};
+const atTheCaret = (editor: Editor) => () => editor.view.state.selection.head;
 
-test("a word typed between two elements, which WebKitGTK aims at the element below, continues the element above", () => {
+test("a word typed where a double-click leaves the caret between two elements continues the element above", () => {
   mounted = mountEditor(document.body, [action("The bell rings."), cue("MARA")]);
   const { view } = mounted;
   view.dispatch(view.state.tr.setSelection(betweenElementsBefore(view.state.doc, 1)));
-  const startOfTheElementBelow = (gap: number) => gap + 1;
-  typeAsWebKitGtkAims(mounted, "Gust", caretInsideOr(view, startOfTheElementBelow));
+  typeAsWebKitGtkAims(mounted, "Gust", atTheCaret(mounted));
   expect(show(view.state)).toEqual([action("The bell rings.Gust|"), cue("MARA")]);
 });
 
-test("a word typed below the last element, which WebKitGTK aims at its end, continues it", () => {
+test("a word typed where a double-click leaves the caret below the last element continues it", () => {
   mounted = mountEditor(document.body, [action("The bell rings."), cue("MARA")]);
   const { view } = mounted;
   view.dispatch(view.state.tr.setSelection(belowTheLastElement(view.state.doc)));
-  const endOfTheElementAbove = (gap: number) => gap - 1;
-  typeAsWebKitGtkAims(mounted, "Gust", caretInsideOr(view, endOfTheElementAbove));
+  typeAsWebKitGtkAims(mounted, "Gust", atTheCaret(mounted));
   expect(show(view.state)).toEqual([action("The bell rings."), cue("MARAGust|")]);
 });

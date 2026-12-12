@@ -4,7 +4,7 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T125](#m10--editor-surface), or T064 when the writer is present. T137 needs the writer's decision first.
+- Next: [T125](#m10--editor-surface), or T064 when the writer is present.
 - Last done: T138 (`9cb788e`)
 - Last review: `80e87ffc19`
 - T064 and M10-review need the writer present for the cross-page drag-selection checks.
@@ -15,9 +15,9 @@ Rules: [refactoring](refactoring.md).
 
 ### Editor
 
-- `commands.ts` treats a lone parenthesis as typed text for Tab and Backspace; `selection-reach.ts` treats it as blank for paste. Below the last element Ctrl+E handles the key without changing anything. `allCentred` answers true there, but no control shows it.
+- `commands.ts` treats a lone parenthesis as typed text for Tab and Backspace; `selection-reach.ts` treats it as blank for paste.
 - After Select All on a scene of one empty heading, Ctrl+4 leaves the caret between the new parentheses, as on any empty element, rather than a whole-element selection: the writer's choice (2026-12-11), in the brief's scene-focus limit and `scene-focus.test.ts`. A non-empty Select All stays whole through any type change.
-- Undo after typing between elements restores the document, not the gap: the text bookmark resolves forward. Only code builds a selection with one end at a gap ([findings](findings.md#editor)); typing over one that covers no text, such as from an element's text end to the gap after it, starts a new element of that type there rather than continuing it. For remapped Select All, `scene-focus.ts` `sceneSelectionWhileWhole` checks whether the whole scene is still selected.
+- `selection-reach.ts` `caretInText` moves a caret at a gap into text, so no key handler or input path sees one (the writer's choice, 2026-12-11). Only code builds a selection with one end at a gap ([findings](findings.md#editor)); typing over one that covers no text, such as from an element's text end to the gap after it, starts a new element of that type there rather than continuing it. For remapped Select All, `scene-focus.ts` `sceneSelectionWhileWhole` checks whether the whole scene is still selected.
 - A third marked speech in a row can come from paste, deletion or either reader. Layout and PDF treat it as unpaired. **Dual dialogue** stays pressed there and on the preceding speech so the shortcut can clear the mark. Page break still applies.
 - `dual-dialogue.ts` looks past forced breaks to refuse a command and runs on each keystroke; don't replace its local checks with `format.ts`'s whole-script functions. `dual-dialogue.test.ts` compares against pagination.
 - `editor-model.ts` must preserve spans ending inside surrogate pairs; the writers' `characterStyles` uses the first unit instead.
@@ -48,12 +48,6 @@ Rules: [refactoring](refactoring.md).
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T137 — Enter at a caret between elements throws
-  - Blocked: the writer chooses what Enter does at a gap, and whether paste, Tab and the element shortcuts act there too.
-  - Probe (T134): at the selection a double-click in the left margin leaves between two elements (`editor-harness.ts` `betweenElementsBefore`), or below the last element, `commands.ts` `enter` throws "Inserted content deeper than insertion position" (`splitInTwoOfItsType`); above the first element, "There is no position before the top-level node". In the WebKitGTK trial's Salt Line the window gets that `error` event, then WebKit's own Enter inserts an empty Action at the gap with the caret at the start of the cue below, or below the last element an empty Action after it with the caret in it. At a gap, Tab, Shift+Tab, Ctrl+2 and Backspace or Delete are handled but change nothing, and a paste is refused (`clipboard.test.ts` pins that below the last element), though the brief says inline paste behaves like typing, which continues the element above since T134.
-  - Options for Enter: as at the end of the element above (a new element of the type that follows it), as typing does; or as at the start of the element below.
-  - Done when: Enter at any gap raises no error and does what the writer chose, and the brief says so. Reproduce first with a failing test. Check `commands.test.ts`, `clipboard.test.ts`, `tsc`, `biome src/ui` and the isolated native gesture with an error listener.
 
 ## M10 — Editor surface
 

@@ -630,7 +630,7 @@ describe("the top bar", () => {
     view.destroy();
   });
 
-  it("offers and presses no format below the last element, where a double-click there leaves the selection", () => {
+  it("offers every format below the last element, where a double-click there leaves the caret, as at its end", () => {
     const { view, buttons } = mountedOn(
       (group) => formatToolbar(group, () => {}),
       stateOf([cue("MAYA"), dialogue("Six."), cue("TOMÁS"), dialogue("Seven.|")]),
@@ -642,7 +642,7 @@ describe("the top bar", () => {
       ]);
     expect(shown()).toEqual(Array(4).fill(["false", null]));
     view.dispatch(view.state.tr.setSelection(belowTheLastElement(view.state.doc)));
-    expect(shown()).toEqual(Array(4).fill(["false", "true"]));
+    expect(shown()).toEqual(Array(4).fill(["false", null]));
     view.destroy();
   });
 

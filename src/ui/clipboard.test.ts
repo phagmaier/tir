@@ -124,13 +124,22 @@ describe("copying takes", () => {
 const pasted = (before: readonly Element[], clipping: Clipping) =>
   show(run(stateOf(before), paste(clipping)));
 
-test("a double-click below the last paragraph leaves no target for a paste", () => {
-  const state = stateOf([action("Rain.|")]);
-  const atEnd = apply(state, state.tr.setSelection(belowTheLastElement(state.doc)));
-  for (const clipping of [text(action("Wind")), elements(cue("MARA"))]) {
-    expect(paste(clipping)(atEnd)).toBe(false);
-    expect(run(atEnd, paste(clipping))).toBe(atEnd);
-  }
+test.each<[string, Clipping, Element[]]>([
+  ["text continues", text(action("Wind")), [action("Rain.Wind|"), cue("MARA")]],
+  ["elements follow", elements(cue("TEO")), [action("Rain."), cue("TEO|"), cue("MARA")]],
+])(
+  "pasted at a caret a double-click leaves between elements, %s the element above",
+  (_name, clipping, after) => {
+    const state = stateOf([action("Ra|in."), cue("MARA")]);
+    const between = apply(state, state.tr.setSelection(betweenElementsBefore(state.doc, 1)));
+    expect(show(run(between, paste(clipping)))).toEqual(after);
+  },
+);
+
+test("pasted below the last paragraph, where a double-click leaves the caret, text continues it", () => {
+  const state = stateOf([action("Ra|in.")]);
+  const below = apply(state, state.tr.setSelection(belowTheLastElement(state.doc)));
+  expect(show(run(below, paste(text(action("Wind")))))).toEqual([action("Rain.Wind|")]);
 });
 
 describe("typing at a caret between elements, where a double-click in the margin leaves it", () => {
@@ -567,12 +576,6 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     expect(keyDown(state, 229)).toEqual([cue("|"), action("Rain.")]);
     expect(keyDown(state, 229, { composing: true })).toEqual(show(state));
     expect(keyDown(state, 65)).toEqual(show(state));
-  });
-
-  test("a composition starter at a caret between elements moves it to the end of the element above", () => {
-    const state = stateOf([action("The bell rings."), cue("MARA|")]);
-    const between = apply(state, state.tr.setSelection(betweenElementsBefore(state.doc, 1)));
-    expect(keyDown(between, 229)).toEqual([action("The bell rings.|"), cue("MARA")]);
   });
 
   test.each([
