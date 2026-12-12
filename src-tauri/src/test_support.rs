@@ -10,7 +10,6 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -300,9 +299,21 @@ pub(crate) fn missing(dir: &TempDir) -> Git {
 
 pub(crate) fn wrapped(dir: &TempDir, script: &str) -> Git {
     let program = dir.0.join("wrapped-git");
-    fs::write(&program, format!("#!/bin/sh\n{script}\nexec git \"$@\"\n")).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    write_executable_outside_this_process(
+        &program,
+        &format!("#!/bin/sh\n{script}\nexec git \"$@\"\n"),
+    );
     sandboxed(dir).with_program(program)
+}
+
+fn write_executable_outside_this_process(path: &Path, text: &str) {
+    let written = Command::new("sh")
+        .args(["-c", "printf %s \"$2\" > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .arg(text)
+        .status()
+        .unwrap();
+    assert!(written.success());
 }
 
 pub(crate) fn failing_once(dir: &TempDir, armed: &Path, argument: &str) -> Git {

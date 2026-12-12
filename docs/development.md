@@ -29,6 +29,7 @@ Run [timing-sensitive groups](../AGENTS.md#gotchas) alone. `backup/tests.rs` all
 - `SimulatedVolume` intercepts `files.rs` moves, exchanges, links, spelling aliases and directory syncs, **not** plain `fs::rename`. Use `racing` just before publication, removal, staging or sweep; `refusing_renames` with `the_second_rename_to` for a failed swap back; `failing_syncs` for durability failures; `folding_case` for aliases. `after_each_write` and `stopping_after_write` interrupt incoming work in `library/apply.rs`.
 - `library::` uses [library fixtures](../src-tauri/src/library/fixtures.rs): `Trial::with_rewrite` adds a second draft, and `SALT_TO_TIDE` illustrates the `<WAS>_TO_<NOW>` manifest changes. For `git::`, [Git fixtures](../src-tauri/src/git/fixtures.rs) expose Tir's Git to tests outside the module; `elsewhere` simulates another program.
 - `sync::` covers validation and moves. Use `backup::` for forward, describe and combine. In [backup tests](../src-tauri/src/backup/tests.rs), `connected` sets up the remote, `start` starts backup and `backed_up` waits for the first push. To prove no fetch, count `github_asks` behind a `now()` barrier: `last_asked` precedes transfer and a sleep can end before publication. `failing_at` counts reads from arming; recount with a logging `wrapped` Git if the sequence changes.
+- A test can't reliably run a file this process wrote: a child that another test thread forked while the file was open for writing holds it until that child execs, and running the file meanwhile fails with `ETXTBSY` (T144). `wrapped` writes its script from a child process; write any other executable a test expects to run the same way.
 
 ### Case-folding volume
 
@@ -112,7 +113,7 @@ Tests called flaky since `c9a85c3`:
 - `backup::tests::records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library`: 4 in 40 runs, then 0 in 60 once it waited for the first backup (T067, `e9b80a0`).
 - `backup::tests::asks_github_when_the_window_regains_focus_unless_it_did_a_moment_ago`: once under the M6 review's load; replaced by two tests with no wall-clock margin (T073, `5e72500`).
 - `github::tests::stops_a_request_that_outlasts_its_time`: once beside eight reviewers running the full check (`2248dc1`).
-- `git::dates`: one test in a whole-crate run beside busy subagents (`b5f81d6`), and `a_failed_walk_drops_every_cached_date_until_head_moves` in 1 of this audit's 12 whole-crate runs with nothing else running (T144).
+- `git::dates`: one test in a whole-crate run beside busy subagents (`b5f81d6`), and `a_failed_walk_drops_every_cached_date_until_head_moves` in 1 of this audit's 12 whole-crate runs with nothing else running. T144 found `ETXTBSY` behind the second: running `wrapped`'s script failed as text file busy, and `date_query` read that as no date. Before the fix it didn't recur in 40 more whole-crate runs; in the 15 of them that logged every date query, the slowest took 0.030 s of its 2 s. A stress of four threads spawning Git left 20 of 1,000 of the test's first listings undated, each through that refusal, and none once `wrapped` wrote its script from a child process; 50 whole-crate runs then passed.
 
 Trial flows against unit tests. A flow fails only when a step can't be driven, such as a missing click target or dialog; otherwise it records captures to diff before and after a change, and no check runs it. The kit's latest recorded runs (2026-12-11) drove, excluding launch, `drafts` in 17 steps and 59 s, `projects` in 40 steps and 96 s, `sidebar` in 17 steps and 34 s, `surfaces` in 23 steps and 82 s, and `sync` in 10 steps and 140 s. Unit tests that assert the outcomes of the same steps (cases actually run):
 
@@ -134,7 +135,7 @@ Decisions:
 - No dedup between flows and unit tests: unit tests assert outcomes in Happy DOM on every check, while flows diff WebKitGTK focus, pictures and saved files around a refactor. The four overlapping files take 3.6 s of vitest's 40 s summed.
 - No change to Happy DOM's setup: its 10.0 s spreads over vitest's workers, so sharing one environment across files would save at most about 2 s of the 10.7 s, at the cost of isolation between files.
 - No tiering of `backup::`: it is about 21 s of the 22.0 s tmpfs run, so after T145 the full check would take about 34 s, and its combine, journal and publication scenarios are where cross-stack changes break. Splitting the seven-case test would gain nothing either: the crate is bound by its six test threads, and 228 s of tests over six threads is 38 s, against 39.5 s of wall time.
-- T145 puts the Rust tests' temporary folders on tmpfs, and T144 (M5) finds why `git::dates` failed.
+- T145 puts the Rust tests' temporary folders on tmpfs; T144 (M5) found why `git::dates` failed (above).
 
 ## Diagnostics
 
