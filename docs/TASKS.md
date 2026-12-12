@@ -5,7 +5,7 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: T153
-- Last done: T123 (`931877f`)
+- Last done: T148 (`f1b142a`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will delete T123's disposable repository `tir-t123-trial` on GitHub; its deploy key is already removed.
