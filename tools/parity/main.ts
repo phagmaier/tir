@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAGINATION } from "../../src/core/format.ts";
+import { runTool } from "../options.ts";
 import { type Comparison, compare, countSame } from "./compare.ts";
 import { type Options, optionsFrom, USAGE } from "./options.ts";
 import { readPdfText } from "./pdf-text.ts";
@@ -38,14 +39,7 @@ function totalLine(comparisons: readonly Comparison[], lines: number | undefined
   return `All files: ${countSame(starts)} of ${starts.length} pages start on the same line${size}; page by page, ${countSame(ends)} of ${ends.length} end where Final Draft's do.`;
 }
 
-async function main(args: string[]): Promise<number> {
-  let options: Options;
-  try {
-    options = optionsFrom(args);
-  } catch (error) {
-    console.error(`${(error as Error).message}\n${USAGE}`);
-    return 2;
-  }
+async function comparePdfs(options: Options): Promise<number> {
   const files = options.files.length > 0 ? options.files : calibrationPdfs();
   if (files.length === 0) {
     console.error(`No files given, and no PDFs in ${CALIBRATION}.`);
@@ -57,4 +51,4 @@ async function main(args: string[]): Promise<number> {
   return 0;
 }
 
-process.exitCode = await main(process.argv.slice(2));
+await runTool(USAGE, optionsFrom, comparePdfs);

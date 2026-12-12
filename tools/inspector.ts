@@ -151,6 +151,18 @@ export class Page {
   }
 }
 
+export async function usingPage<T>(
+  opening: Promise<Page>,
+  use: (page: Page) => Promise<T>,
+): Promise<T> {
+  const page = await opening;
+  try {
+    return await use(page);
+  } finally {
+    page.close();
+  }
+}
+
 export async function load(trial: string, query: string): Promise<Page> {
   const leaving = await Page.open(trial);
   leaving.navigateWithoutReply(APP + query);

@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { newTitlePage } from "../src/core/model.ts";
 import { newProject } from "../src/core/project-file.ts";
 import { sendKey } from "./hyprland.ts";
-import { Page, until } from "./inspector.ts";
+import { Page, until, usingPage } from "./inspector.ts";
 import { LIBRARY, writeProjectFolder, writeTrialSettings } from "./trial/library.ts";
 import { removeTrial, TRIAL } from "./trial/trial.ts";
 import { sleep } from "./waits.ts";
@@ -325,13 +325,10 @@ const STEPS_EACH_FROM_WHERE_THE_LAST_LEFT_THE_CARET = [
   f8ReachesTheEmptySceneAndContentClearsIt,
 ];
 
-async function check(): Promise<void> {
-  const page = await Page.open(TRIAL);
-  try {
+function check(): Promise<void> {
+  return usingPage(Page.open(TRIAL), async (page) => {
     for (const step of STEPS_EACH_FROM_WHERE_THE_LAST_LEFT_THE_CARET) await step(page);
-  } finally {
-    page.close();
-  }
+  });
 }
 
 const options = process.argv.slice(2);

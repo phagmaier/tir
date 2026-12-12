@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Script } from "../../../src/core/model.ts";
-import { Page } from "../../inspector.ts";
+import { Page, usingPage } from "../../inspector.ts";
 import { Run, runFolder } from "../capture.ts";
 import { close, launch } from "../launch.ts";
 import { LIBRARY, SALT_LINE, writeProjectFolder } from "../library.ts";
@@ -22,13 +22,10 @@ export function withSaltLineFirstDraft(script: Script): void {
   setFileTimes(join(TRIAL, LIBRARY, SALT_LINE.folder));
 }
 
-async function drive(flow: Flow, run: Run, pictures: Pictures): Promise<void> {
-  const page = await Page.open(TRIAL);
-  try {
-    await flow.drive(await Driver.start(page, run, pictures));
-  } finally {
-    page.close();
-  }
+function drive(flow: Flow, run: Run, pictures: Pictures): Promise<void> {
+  return usingPage(Page.open(TRIAL), async (page) =>
+    flow.drive(await Driver.start(page, run, pictures)),
+  );
 }
 
 async function closeAfterFailing(): Promise<void> {

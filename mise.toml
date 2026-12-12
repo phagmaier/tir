@@ -51,7 +51,7 @@ run = "node tools/editor-timing/main.ts"
 
 [tasks.editor-placement]
 description = "Check that the running dev app shows every line where the layout engine puts it"
-run = "node tools/editor-placement.ts"
+run = "node tools/editor-placement/main.ts"
 
 [tasks.trial]
 description = "Run, capture and compare isolated trials on a private display or Hyprland"

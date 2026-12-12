@@ -1,5 +1,6 @@
 import { parseArgs } from "node:util";
 import { PAGINATION } from "../../src/core/format.ts";
+import { countFrom } from "../options.ts";
 import type { Detail } from "./report.ts";
 
 export const USAGE = `Usage: mise run parity [<pdf>…] [--lines <count>] [--all] [--show <page>]
@@ -27,13 +28,4 @@ export function optionsFrom(args: string[]): Options {
     lines: countFrom("--lines", values.lines),
     show: countFrom("--show", values.show),
   };
-}
-
-function countFrom(option: string, value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const count = Number(value);
-  if (!Number.isInteger(count) || count < 1) {
-    throw new Error(`${option} needs a whole number from 1, not “${value}”.`);
-  }
-  return count;
 }

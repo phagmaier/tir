@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { Page } from "../inspector.ts";
+import { Page, usingPage } from "../inspector.ts";
 import { Run, runFolder } from "./capture.ts";
 import { startDisplay, stopDisplay } from "./display.ts";
 import { drafts } from "./flows/drafts.ts";
@@ -53,12 +53,7 @@ function diffRuns(names: readonly string[]): number {
 }
 
 async function onPage(use: (page: Page) => Promise<string>): Promise<void> {
-  const page = await Page.open(TRIAL);
-  try {
-    console.log(await use(page));
-  } finally {
-    page.close();
-  }
+  console.log(await usingPage(Page.open(TRIAL), use));
 }
 
 const [command, ...rest] = process.argv.slice(2);

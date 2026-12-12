@@ -32,6 +32,10 @@
           }
         }
       }
+    },
+    {
+      "includes": ["tools/editor-placement/in-page.ts"],
+      "linter": { "rules": { "performance": { "useDomNodeTextContent": "off" } } }
     }
   ]
 }
