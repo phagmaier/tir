@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T122](#verification-after-m10).
-- Last done: T142 (`02627a6`)
+- Next: [T146](#m5--bugs), then [T123](#verification-after-m10).
+- Last done: [T122](findings.md#final-draft-verification) (`720a44d`)
 - Last review: `a736aa8`
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log. It is also the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder: if tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
@@ -37,6 +37,7 @@ Rules: [refactoring](refactoring.md).
 
 - Fountain: `tokenise` carries a note-only line's omissions to the next line without a column. `LineScanner.next` keeps a space before a mid-line note or boneyard only for a following word (possibly after emphasis or an opening quote/bracket). `Rain [[n]].` reads `Rain.`; `*Rain [[n]]*` stays italic. `writeSpeech` can rely on a paragraph starting with `@` reading back as a cue.
 - `decode_fdx` leaves the UTF-8 BOM for the XML reader. Find drops a match ending inside a grapheme changed by NFC: it has no replaceable contiguous source range.
+- [T122](findings.md#final-draft-verification): keep nested FDX dual dialogue, separate styled runs and explicit breaks despite other readers' losses. New Act → Action is reported. Keep Starc's exported `(MORE)`, repeated cues, fragments and empty paragraphs verbatim: the XML doesn't distinguish them from authored text. Its reconstructed page starts aren't Final Draft evidence.
 - `LayoutCache` can share non-speech entries across columns: only dual speeches get a column from pagination. `oneLetterEditApart` rejects non-letter edits that spelling's `editDistance` can't distinguish.
 - A project without an identity writes v1; its drafts have no identities either. Keep `legacy:…` strings in sync moves: v2 manifests persist them. Project names can repeat, but folders must be unique after `file-names.ts` `uniqueName`'s case folding. Don't share conflict-copy date formatting with backup display dates.
 - Spell check: `afterBoth` retains only in-flight checks; the fallback settles worker failures. Keep the focus guard and explicit decoration sort rather than relying on undocumented order.
@@ -58,38 +59,16 @@ Rules: [refactoring](refactoring.md).
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
+- [ ] T146 — Report unsupported FDX title-page indents
+  - Files: `src/core/fdx/read.ts`, `read.test.ts`. [T122](findings.md#final-draft-verification): Starc 0.8.4's title rows use explicit indents that Tir's structured title page doesn't keep. `readTitlePage` reads alignment but skips the indent comparison that `readElement` makes for the body. Reduced from the export, `readFdx` kept the text and returned `leftOut: []`:
+    ```xml
+    <FinalDraft DocumentType="Script" Version="1"><Content><Paragraph Type="Action"><Text>End.</Text></Paragraph></Content><TitlePage><Content><Paragraph Type="General" Alignment="Center" LeftIndent="0" RightIndent="7.44323" SpaceBefore="0" Spacing="1.0"><Text>Written by</Text></Paragraph></Content></TitlePage></FinalDraft>
+    ```
+  - Done when: differing explicit title indents produce one title-page layout warning, not one per row. Matching or absent indents and Tir's own round trips stay quiet. Preserve text and field inference; don't infer a credit from this isolated row. Check `vitest src/core/fdx/read.test.ts src/core/fdx/write.test.ts`.
+
 ## Verification (after M10)
 
 Evidence for the open gaps in the [brief's known limits](brief.md#known-limits-and-verification-gaps). These tasks change no code and record their results in [findings](findings.md); a Tir defect they find becomes an M5 task. They come after M10 so as not to interrupt its trial baselines, and before M11 because the M11 diagnostic tools are the lowest priority. Third-party apps, parsers, sample files and outputs stay outside Git, as `calibration/` does.
-
-- [ ] T122 — Final Draft check against Story Architect
-  - The reference is Story Architect (Starc) 0.8.4 (the writer's decision, 2026-12-12): the installed app for behaviour, and its source in `~/Code/starc-0.8.4` to explain each result. Starc is not Final Draft: agreement shows that a second FDX implementation reads Tir's files the same way. It never closes the brief's "Desktop Final Draft" limit; only a matched pair from (d) is Final Draft evidence.
-  - Files: findings.md ("Final Draft verification"); brief.md's "Interchange" limit, if a gap closes
-  - Licences: Story Architect and Beat are GPL-3.0, scripttool AGPL-3.0 and Trelby GPL. Read their source as research only, citing it in findings.md as "FDX import structure" does, and copy no code or logic into Tir. Don't edit or build in the Starc folder. It has no Git metadata, so cite version, path and SHA-256.
-  - Where to look in Starc, under `src/corelib/` (comments are in Russian):
-    - `business_layer/import/screenplay/screenplay_fdx_importer.cpp` and `business_layer/export/screenplay/screenplay_fdx_exporter.cpp`: FDX in and out;
-    - `business_layer/document/screenplay/text/screenplay_text_corrector.cpp`: `correctPageBreaks` (keeps and splits) and `breakDialogue` (`(MORE)` and the repeated cue);
-    - `templates/screenplay/us`: the US Letter template, with margins in mm as left, top, right, bottom; a block's margins are measured from the page margins;
-    - `business_layer/import/abstract_fountain_importer.cpp`: the only one of the two routes that brings in dual dialogue;
-    - `data_layer/storage/settings_storage.cpp`: defaults. `kComponentsScreenplayEditorCorrectTextOnPageBreaksKey` is on and `kComponentsScreenplayEditorContinueDialogueKey` off.
-  - Seeded from Starc's source (read 2026-12-12, not yet run; confirm each in the app). These are Starc's limits, not Tir defects:
-    - FDX import reads only `Type`, `Text` and run `Style` from each direct child of `Content`. It drops `TitlePage`, `Alignment`, `StartsNewPage`, `PageLayout` and `ElementSettings`; General becomes Action; an empty `Text` becomes a space;
-    - Tir's `DualDialogue` wrapper has no `Text` of its own, so a dual pair should arrive as one empty Action with both speeches lost;
-    - Starc has no authored page breaks: its Fountain import skips `===` too. Leave explicit breaks out of page comparisons;
-    - FDX export writes no `DualDialogue`, no strikeout, and margins that are not points. It doesn't filter page-break corrections, so `(MORE)`, repeated cues and split speeches may come out as ordinary paragraphs; export with that setting on and off;
-    - the `us` template matches `format.ts` on page size, page margins, Dialogue and space before a Scene Heading. It differs on full width (6.0 in, 60 cells against 61), Parenthetical (right edge 6.0 in against 5.5, no hanging indent), Character (right edge 7.5 in against 7.25), Transition (1.5–7.0 in against 5.5–7.1), Shot (one row before against two) and Scene Heading (bold);
-    - `(MORE)` takes a row inside the page, where Tir can use the row below. Speeches and Action split only after `. ! ? : ; …`, with at least two lines left behind.
-  - Seeded (verified 2026-12-11):
-    - the three Final Draft `.fdx` samples that findings.md cites are still published (183 KB, 105 KB and 5.6 KB). None has a matching Final Draft PDF. `cullvox/bluemetal` is MIT, `darrenprx/azkript` GPL-3.0 and `unclebob/ScriptSchedule` has no licence: research inputs only;
-    - `wildwinter/screenplay-tools` (MIT, pushed 2026-12-09) has JavaScript and Python FDX parsers. Run it from outside the repository; it doesn't become a dependency;
-    - Story Architect 0.8.4 is installed through Hermes (nixpkgs' `starc` AppImage) and keeps the writer's settings in `~/.config/Story Apps`. Run it with `HOME` and the XDG folders inside the trial, and check that the writer's folder is unchanged;
-    - Story Architect paginates by its own rules. Its page starts are a third opinion, never a reason to change `format.ts`, which changes only with new Final Draft evidence (findings.md).
-  - Steps, one session at most each:
-    - (a) Interchange, both ways. **Tir → Starc:** import `writeFdx` exports of `featureScript(150)` and of focused cases (every element type, emphasis including adjacent and overlapping styles, centred text, dual dialogue, title page, explicit breaks, `&`/`<`/quotes, non-ASCII text). Compare element order, types, text and styles with Tir's model. **Final Draft → both:** open the three samples in Starc and with `readFdx`, and compare the same things. **Starc → Tir:** export FDX from Starc, with and without a title page, and read it with `readFdx`; check that nothing is lost without an import warning. Explain every difference from the raw XML and both programs' source: Tir's defect (an M5 task with the XML), Starc's limit, or an ambiguity in the format.
-    - (b) Pages: copy Starc's `us` template and set it as close to `format.ts`'s Final Draft values as it allows, recording any value it cannot set. Export PDFs from Starc and record page starts beside Tir's and, for the calibration scripts, Final Draft's, as diagnostics only. Use Fountain to bring in dual dialogue. Attribute the first differing page to a width, spacing, `(MORE)`, split or keep rule; later pages inherit its shift. Where Tir and Starc disagree and a calibration PDF shows the case, record which one Final Draft agrees with.
-    - (c) Third parser: read the samples and Tir's exports with screenplay-tools, chiefly for what Starc drops: dual dialogue, title page and explicit breaks. Triage as in (a).
-    - (d) Search public sources for scripts published both as `.fdx` and as a PDF exported from it by Final Draft's default template. Record where you looked even if nothing qualifies, and add any pair to `calibration/` and `mise run parity`.
-  - Done when: "Final Draft verification" records each tool's version and settings, each input by URL and SHA-256, the results of (a) to (d), and which seeded Starc limits the app confirmed; each Tir-side difference is an M5 task or a "Checked, don't redo" entry; `git status` shows only the doc changes. Final Draft has no Linux build; a trial copy or VM is the writer's decision, not part of this task.
 
 - [ ] T123 — Live GitHub backup trial
   - Files: findings.md ("GitHub"); brief.md's "Storage and backup" limit, if verified
