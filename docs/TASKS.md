@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T149
-- Last done: T153 (`850fa77`)
+- Next: T150
+- Last done: T149 (`c02fe80`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will delete T123's disposable repository `tir-t123-trial` on GitHub; its deploy key is already removed.
@@ -64,11 +64,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and share what the tools repeat. `tools/trial/` carries none already.
 
-- [ ] T149 — Convert the rest of the parity tool and the pagination timer
-  - Files: `tools/parity/compare.ts`, `pdf-text.ts`, `main.ts` (with its stale "task 0.8"), `write-pdf.ts` (its `POINTS` is `format.ts`'s `POINTS_PER_INCH`), `parity.test.ts`; `tools/pagination-timing.ts`
-  - Change: `compare` and `compareLocally` each judge whether a page is the same; keep one rule. Replace `report`'s optional parameters that select behaviour. Convert the comments.
-  - Done when: no comment is left in those files; `mise run parity --all` and `--show` print what HEAD prints for the calibration PDFs; `vitest tools/parity`, `tsc` and `biome` pass.
-
 - [ ] T150 — Split and convert `tools/inspector.ts`; the trial kit's two lenient checks
   - Files: `tools/inspector.ts`, its importers, `tools/trial/display.ts`, `tools/trial/trial.ts`
   - Change: separate the Hyprland window helpers, finding a trial's processes, and the inspector's `Page`. Convert the comments. `display.ts` `closeTirWindowOf` reports any `wmctrl` failure as no window to close: let a failure show as itself. `trial.ts` `otherMachineFile` accepts `.`, which then fails writing a folder: refuse it.
@@ -83,7 +78,7 @@ Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and s
 - [ ] T152 — Convert `tools/editor-timing/` and `tools/editor-placement.ts`
   - Depends on: T151
   - Files: `tools/editor-timing/main.ts`, `tools/editor-placement.ts`
-  - Change: share option parsing, finding an element's position in the page, and putting the window's settings back. Split `main.ts` into its page scripts, scenarios and report. Convert the comments; what they say of WebKit goes to [findings](findings.md#editor) unless it is there.
+  - Change: share option parsing (Node's `parseArgs`, as in `tools/parity/options.ts`), finding an element's position in the page, and putting the window's settings back. Split `main.ts` into its page scripts, scenarios and report. Convert the comments; what they say of WebKit goes to [findings](findings.md#editor) unless it is there.
   - Done when: no comment is left; `editor-placement --fixture spike` reports no misses and the same counts as HEAD; `editor-timing --pairs 2` prints every row and `--page-boundary` passes.
 
 - [ ] M11-review — Review M11
