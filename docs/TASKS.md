@@ -41,7 +41,7 @@ Rules: [refactoring](refactoring.md).
 - Spell check: `afterBoth` retains only in-flight checks; the fallback settles worker failures. Keep the focus guard and explicit decoration sort rather than relying on undocumented order.
 - `runDraftAction` and sync refuse each other rather than queueing; close waits for the draft action alone before going inert. `openBackup` keeps the editor locked on success because the app restarts.
 - `fate.ts` is covered beside the builders in `sync.test.ts` and `combining.test.ts`. Trial flows check the close-time settings write. Keep the warning assertion in `library-saves.test.ts`: only it checks forwarding `tell`.
-- Trial flows and Happy DOM tests cover the same steps, but only the tests assert outcomes and only the flows run WebKitGTK with Rust. `backup::` stays in every whole-crate run. No dedup or tiering ([Check durations](development.md#check-durations), T121).
+- Trial flows and Happy DOM tests cover the same steps, but only the tests assert outcomes and only the flows run WebKitGTK with Rust. `backup::` stays in every whole-crate run: its combine, journal and publication scenarios are where cross-stack changes break. No dedup or tiering (T121).
 - `PROJECT_VERSION` is exported for the Rust agreement check in `sync.test.ts`. Types in exported signatures stay exported. Sharing the two `draftName` calls via `saving.ts` would load it in the draft menu. “just now” and “Just now” differ by sentence position.
 
 ### Files and backup

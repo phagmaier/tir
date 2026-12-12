@@ -17,7 +17,7 @@ Use [WebKitGTK checks](docs/development.md#desktop-ui-checks) for native behavio
 
 ## Checks
 
-Use the affected tests and their callers' tests. Task shorthands ([test helpers](docs/development.md#test-helpers)):
+Use the affected tests and their callers' tests, and run each check once. Don't time checks or repeat passing runs for confidence: fix an intermittent failure with a test that reproduces it. Task shorthands ([test helpers](docs/development.md#test-helpers)):
 
 | Scope | Command from root |
 | --- | --- |
