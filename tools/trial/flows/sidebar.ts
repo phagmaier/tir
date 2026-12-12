@@ -7,7 +7,6 @@ import { save } from "./steps.ts";
 const SCENES = 30;
 const CLICKED = 12;
 const EDITED = 20;
-const DISABLED = 5;
 
 function writeLongFirstDraft(): void {
   withSaltLineFirstDraft({ titlePage: newTitlePage(), elements: featureScript(SCENES) });
@@ -34,22 +33,6 @@ async function editAScene(driver: Driver): Promise<void> {
   await driver.key("ctrl+Return");
   await driver.idle();
   await driver.step("page break before a heading", { picture: true });
-}
-
-async function focusAScene(driver: Driver): Promise<void> {
-  await driver.clickOn(".scene-focus");
-  await driver.idle();
-  await driver.step("focused scene", { picture: true });
-  await driver.clickOn(scene(DISABLED));
-  await driver.idle();
-  await driver.step("clicked a scene outside the focus");
-  await driver.key("ctrl+Home");
-  await driver.clickOn(scene(EDITED));
-  await driver.idle();
-  await driver.step("clicked the focused scene");
-  await driver.clickOn(".scene-focus");
-  await driver.idle();
-  await driver.step("full script", { picture: true });
 }
 
 async function collapseTheSidebar(driver: Driver): Promise<void> {
@@ -79,7 +62,6 @@ export const sidebar: Flow = {
   async drive(driver) {
     await goToScenes(driver);
     await editAScene(driver);
-    await focusAScene(driver);
     await collapseTheSidebar(driver);
     await reachAScene(driver);
     await save(driver);

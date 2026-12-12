@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { popupOf } from "./autocomplete.ts";
 import { run, stateOf, type } from "./editor-harness.ts";
-import { findStatus } from "./find.ts";
+import { findStatus, setFindQuery } from "./find.ts";
 import { findBar } from "./find-bar.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { clearWindow, STATUS_BAR_HEIGHT, stubWindow, WINDOW } from "./fixtures/window.ts";
@@ -43,8 +43,8 @@ function finding(state: EditorState = stateOf(SCRIPT)): Finding {
   found.open();
   const query = document.activeElement as HTMLInputElement;
   query.value = "rain";
-  query.dispatchEvent(new Event("input"));
-  found.flushQuery();
+  const asTyped = { text: query.value, matchCase: false, wholeWord: false };
+  setFindQuery(asTyped)(view.state, view.dispatch);
   return {
     view,
     topbar,

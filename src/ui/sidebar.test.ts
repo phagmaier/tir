@@ -9,7 +9,6 @@ import { toDocument } from "./editor-model.ts";
 import { pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
 import { PITCH_PX, Projection, ROW_PX } from "./projection.ts";
-import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
 import { sceneSidebar } from "./sidebar.ts";
 
 afterEach(() => {
@@ -72,14 +71,8 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   );
   const host = pluginViewHost(initial, plugin, {
     focus: () => heard.push("editor"),
-    beforeSwap(transactions, previous, next) {
-      const changes = transactions.filter((each) => each.docChanged);
-      const before = sceneRange(previous);
-      const scope = sceneRange(next);
-      for (const change of changes) projection.apply(change);
-      if (changes.length > 0 || before !== scope) {
-        projection.setScene(scope ? projection.indexAt(scope.from) : undefined);
-      }
+    beforeSwap(transactions) {
+      for (const each of transactions) if (each.docChanged) projection.apply(each);
     },
   });
   const { view } = host;
@@ -107,7 +100,6 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     current: () =>
       buttons().flatMap((button, i) => (button.hasAttribute("aria-current") ? [i + 1] : [])),
     currentMark: () => list.querySelector("[aria-current]")?.getAttribute("aria-current"),
-    enabled: () => buttons().flatMap((button, i) => (button.disabled ? [] : [i + 1])),
     caretAt(pos: number) {
       view.dispatch(host.state.tr.setSelection(TextSelection.create(host.state.doc, pos)));
     },
@@ -130,13 +122,9 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
         host.state.tr.setNodeAttribute(elementStart(host.state.doc, index), "type", "sceneHeading"),
       );
     },
-    toggleFocus() {
-      toggleSceneFocus(host.state, (tr) => view.dispatch(tr));
-    },
     open(next: readonly Element[]) {
       host.replaceState(stateOf(next));
       projection.rebuild(host.state.doc);
-      projection.setScene();
       host.remount();
     },
     measure({ rowHeight, listHeight }: { rowHeight: number; listHeight: number }) {
@@ -244,11 +232,9 @@ describe("the scene sidebar", () => {
     ]);
   });
 
-  it("changes nothing in the list while the caret moves and types within a focused scene", async () => {
+  it("changes nothing in the list while the caret moves and types within a scene", async () => {
     const sidebar = sidebarOver(THREE_SCENES);
     sidebar.caretAt(textStart(sidebar.state().doc, 4));
-    sidebar.toggleFocus();
-    await painted();
     const changes = changesIn(sidebar.sidebar);
     sidebar.caretAt(elementStart(sidebar.state().doc, 4) + 3);
     sidebar.insertText("x", elementStart(sidebar.state().doc, 4) + 3);
@@ -319,32 +305,6 @@ describe("the scene sidebar", () => {
     expect(sidebar.current()).toEqual([3]);
   });
 
-  it("disables every other scene's row at once while a scene is focused", async () => {
-    const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(textStart(sidebar.state().doc, 4));
-    sidebar.toggleFocus();
-    expect(sidebar.enabled()).toEqual([2]);
-    sidebar.toggleFocus();
-    expect(sidebar.enabled()).toEqual([1, 2, 3]);
-    await painted();
-    expect(sidebar.enabled()).toEqual([1, 2, 3]);
-  });
-
-  it("disables the rows of scenes that an edit in a focused scene adds or moves", async () => {
-    const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(textStart(sidebar.state().doc, 3));
-    sidebar.toggleFocus();
-    sidebar.makeHeading(4);
-    await painted();
-    expect(sidebar.rows().map(({ heading }) => heading)).toEqual([
-      "INT. HALL - DAY",
-      "",
-      "GULLS.",
-      "EXT. PIER - NIGHT",
-    ]);
-    expect(sidebar.enabled()).toEqual([2]);
-  });
-
   it("goes to a clicked scene: shows the script, focuses the editor and puts the caret on its heading", () => {
     const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const sidebar = sidebarOver(THREE_SCENES, { zoom: 2 });
@@ -360,32 +320,22 @@ describe("the scene sidebar", () => {
     );
   });
 
-  it("ignores a click on a disabled row, and on the list around the rows", () => {
+  it("ignores a click on the list around the rows", () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(textStart(sidebar.state().doc, 4));
-    sidebar.toggleFocus();
     const head = sidebar.state().selection.head;
-    sidebar
-      .row(1)
-      .querySelector(".hd")
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     sidebar.list.click();
     expect(sidebar.heard).toEqual([]);
     expect(sidebar.state().selection.head).toBe(head);
   });
 
-  it("keeps the caret and focus in the editor when a scene is pressed, even one outside a focused scene", () => {
+  it("keeps the caret and focus in the editor when a scene is pressed", () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(textStart(sidebar.state().doc, 4));
-    sidebar.toggleFocus();
     const press = (target: EventTarget | null) => {
       const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
       target?.dispatchEvent(down);
       return down.defaultPrevented;
     };
     expect(press(sidebar.row(2).querySelector(".pg"))).toBe(true);
-    expect(sidebar.row(1).disabled).toBe(true);
-    expect(press(sidebar.row(1).querySelector(".hd"))).toBe(true);
     expect(press(sidebar.list)).toBe(false);
   });
 
@@ -397,13 +347,11 @@ describe("the scene sidebar", () => {
     expect(sidebar.heard).toEqual(["script", "editor"]);
   });
 
-  it("lists a script opened while a scene was focused with every row enabled", () => {
+  it("lists a script opened in place of another from its first scene", () => {
     const sidebar = sidebarOver(THREE_SCENES);
     sidebar.caretAt(textStart(sidebar.state().doc, 4));
-    sidebar.toggleFocus();
     sidebar.open(SIX_SCENES);
     expect(sidebar.count()).toBe("6");
-    expect(sidebar.enabled()).toEqual([1, 2, 3, 4, 5, 6]);
     expect(sidebar.current()).toEqual([1]);
   });
 
@@ -450,39 +398,5 @@ describe("the scene sidebar", () => {
     sidebar.measure({ rowHeight: 20, listHeight: 50 });
     sidebar.resized();
     expect(sidebar.list.scrollTop).toBe(50);
-  });
-
-  it("ignores a click on the focused scene's row that a scene added before the list catches up has moved", () => {
-    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-    const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.rewrite(
-      [
-        action("Before any scene."),
-        heading("INT. HALL - DAY"),
-        heading("INT. ATTIC - DAY"),
-        heading("EXT. PIER - NIGHT"),
-        action("Gulls."),
-        heading("EXT. PIER - NIGHT"),
-        action("Wind."),
-      ],
-      6,
-    );
-    sidebar.toggleFocus();
-    expect(sidebar.enabled()).toEqual([3]);
-    sidebar.row(3).click();
-    expect(sidebar.heard).toEqual([]);
-  });
-
-  it("ignores a click in a focused scene until the list shows the scene's edited heading", async () => {
-    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-    const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(textStart(sidebar.state().doc, 6));
-    sidebar.toggleFocus();
-    sidebar.insertText("BIG ", textStart(sidebar.state().doc, 5));
-    sidebar.row(3).click();
-    expect(sidebar.heard).toEqual([]);
-    await painted();
-    sidebar.row(3).click();
-    expect(sidebar.heard).toEqual(["script", "editor"]);
   });
 });

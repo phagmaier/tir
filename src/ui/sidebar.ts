@@ -37,9 +37,8 @@ class SceneList {
   private readonly rows: Row[] = [];
   private shown: readonly Scene[] = [];
   private current = -1;
-  private focused: number | undefined;
 
-  constructor(sidebar: HTMLElement, pick: (index: number, listed: Scene) => void) {
+  constructor(sidebar: HTMLElement, pick: (index: number) => void) {
     const head = el("div", "scenes-head");
     head.append(el("span", "", "Scenes"), this.count);
     sidebar.append(head, this.list);
@@ -48,10 +47,7 @@ class SceneList {
     });
     this.list.addEventListener("click", (event) => {
       const pressed = sceneButtonOf(event);
-      if (!pressed || pressed.disabled) return;
-      const index = this.rows.findIndex((row) => row.button === pressed);
-      const listed = this.shown[index];
-      if (listed) pick(index, listed);
+      if (pressed) pick(this.rows.findIndex((row) => row.button === pressed));
     });
     new ResizeObserver(() => this.keepCurrentInView()).observe(this.list);
   }
@@ -72,9 +68,6 @@ class SceneList {
 
   private showScene(index: number, scene: Scene, before: Scene | undefined): void {
     const row = this.rows[index] ?? this.addRow();
-    if (this.focused !== undefined && before?.element !== scene.element) {
-      row.button.disabled = scene.element !== this.focused;
-    }
     if (before?.heading !== scene.heading) {
       row.heading.data = scene.heading;
       row.button.title = scene.heading;
@@ -90,15 +83,6 @@ class SceneList {
     this.list.append(item);
     this.rows.push(row);
     return row;
-  }
-
-  showFocus(element: number | undefined): void {
-    if (element === this.focused) return;
-    this.focused = element;
-    this.shown.forEach((scene, i) => {
-      const row = this.rows[i] as Row;
-      row.button.disabled = element !== undefined && scene.element !== element;
-    });
   }
 
   showCurrent(index: number): void {
@@ -130,12 +114,9 @@ export function sceneSidebar(
   showScript: () => void,
 ): Plugin {
   let editor: EditorView | undefined;
-  const goTo = (index: number, listed: Scene) => {
+  const goTo = (index: number) => {
     const scene = projection.map.scenes[index];
     if (!scene || !editor) return;
-    const scope = projection.focusedScene;
-    const listedHeadingStale = listed.heading !== scene.heading;
-    if (scope && (scene !== scope || listedHeadingStale)) return;
     showScript();
     jumpTo(editor, projection, scene, zoom());
   };
@@ -147,14 +128,12 @@ export function sceneSidebar(
       let waiting = false;
       const show = () => {
         waiting = false;
-        list.showFocus(projection.focusedScene?.element);
         list.show(projection.map.scenes);
         list.showCurrent(projection.sceneAt(view.state.selection.head));
       };
       show();
       return {
         update: () => {
-          list.showFocus(projection.focusedScene?.element);
           if (waiting) return;
           if (projection.map.scenes === list.scenes) {
             list.showCurrent(projection.sceneAt(view.state.selection.head));

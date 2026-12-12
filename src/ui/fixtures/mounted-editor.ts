@@ -92,7 +92,6 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
     paragraphs: () =>
       [...view.dom.children].map((paragraph) => [
         paragraph.getAttribute("style"),
-        (paragraph as HTMLElement).hidden,
         paragraph.className,
       ]),
   };

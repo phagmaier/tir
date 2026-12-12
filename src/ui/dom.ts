@@ -25,7 +25,6 @@ const ICONS = {
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
   query: '<circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/>',
   redo: '<path d="m10.2 3.5 3 3-3 3"/><path d="M13.2 6.5H6.5a3.5 3.5 0 0 0 0 7h2"/>',
-  scene: '<rect x="1.8" y="5.6" width="12.4" height="4.8" rx="1"/><path d="M4 2.7h8M4 13.3h8"/>',
   sidebar: '<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2"/><path d="M6.2 2.6v10.8"/>',
   spin: '<path d="M8 2.6a5.4 5.4 0 1 1-5.4 5.4"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',

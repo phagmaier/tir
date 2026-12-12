@@ -29,7 +29,6 @@ import {
   typeEach,
 } from "./editor-harness.ts";
 import { fromDocument } from "./editor-model.ts";
-import { toggleSceneFocus } from "./scene-focus.ts";
 import { clippingOf } from "./selection-reach.ts";
 
 const selectAll = (state: EditorState) =>
@@ -533,28 +532,6 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     const emptied = run(stateOf([action("{Rain.}")]), cut);
     const deleted = press(selectAll(emptied), "Delete").state;
     expect(show(press(deleted, "Ctrl-z").state)).toEqual([action("{Rain.}")]);
-  });
-
-  test("typing into a selected empty scene heading keeps its page break", () => {
-    const state = run(
-      stateOf([heading("Before"), heading("|", { pageBreakBefore: true }), heading("After")]),
-      toggleSceneFocus,
-    );
-    const all = press(state, "Ctrl-a").state;
-    expect(show(type(all, "I"))).toEqual([
-      heading("Before"),
-      heading("I|", { pageBreakBefore: true }),
-      heading("After"),
-    ]);
-  });
-
-  test("deleting the whole focused scene does not reach into either hidden neighbor", () => {
-    const state = run(
-      stateOf([heading("Before"), heading("|Current"), action("Stay."), heading("After")]),
-      toggleSceneFocus,
-    );
-    const all = press(state, "Ctrl-a").state;
-    expect(show(press(all, "Delete").state)).toEqual([heading("Before"), heading("|After")]);
   });
 
   const keyDown = (state: EditorState, keyCode: number, { composing = false } = {}) => {

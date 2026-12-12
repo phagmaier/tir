@@ -111,8 +111,6 @@ export function formattingCheck({
       let waiting = 0;
       let all: readonly Finding[] = [];
       let shown: readonly Finding[] = [];
-      let focused = projection.focusedScene?.element;
-      let firstPage = projection.firstPage;
       let writing = writingAtOpening(projection, view.state);
       const indicateCaret = () => {
         const { selection } = view.state;
@@ -148,7 +146,7 @@ export function formattingCheck({
           if (!first) continue;
           const mark = el("span", "finding-mark");
           mark.classList.toggle("right", projection.block(index)?.column === "right");
-          mark.style.top = `${spotTop(first, firstPage)}px`;
+          mark.style.top = `${spotTop(first)}px`;
           mark.tabIndex = 0;
           mark.setAttribute("role", "img");
           mark.setAttribute("aria-label", messages.join(" "));
@@ -161,20 +159,14 @@ export function formattingCheck({
         layer.replaceChildren(fragment);
         indicateCaret();
       };
-      const visibleFindings = () => {
-        const findings = whileWriting(all, writing);
-        return projection.focusedScene
-          ? findings.filter((finding) => projection.visibleBlock(finding.index))
-          : findings;
-      };
       const refresh = () => {
         clearTimeout(waiting);
         waiting = 0;
         all = checkFormatting(fromDocument(view.state.doc));
-        draw(visibleFindings());
+        draw(whileWriting(all, writing));
       };
       const drawIfChanged = () => {
-        const findings = visibleFindings();
+        const findings = whileWriting(all, writing);
         if (
           findings.length !== shown.length ||
           findings.some((finding, i) => finding !== shown[i])
@@ -211,11 +203,6 @@ export function formattingCheck({
       return {
         update(next, previous) {
           const { state } = next;
-          const scene = projection.focusedScene?.element;
-          const page = projection.firstPage;
-          const displayChanged = scene !== focused || page !== firstPage;
-          focused = scene;
-          firstPage = page;
           if (state.doc !== previous.doc) {
             clearTimeout(waiting);
             current?.classList.remove("at-caret");
@@ -234,10 +221,8 @@ export function formattingCheck({
             if (writingChanged) writing = { element, sceneHeading };
             if (waiting) {
               if (sceneChanged) refresh();
-            } else if (displayChanged) draw(visibleFindings());
-            else if (writingChanged) drawIfChanged();
+            } else if (writingChanged) drawIfChanged();
           }
-          if (waiting && displayChanged) draw([]);
           if (!waiting && !state.selection.eq(previous.selection)) indicateCaret();
         },
         destroy() {

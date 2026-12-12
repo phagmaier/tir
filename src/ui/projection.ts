@@ -4,7 +4,7 @@ import { Decoration, type DecorationAttrs, DecorationSet } from "prosemirror-vie
 import { type Column, ELEMENT_FORMATS, keepsCase, LINES_PER_INCH, PAGE } from "../core/format.ts";
 import { LayoutCache } from "../core/layout.ts";
 import { type Page, pageLabel, paginate } from "../core/paginate.ts";
-import { type Scene, ScriptMap, type Spot } from "../core/script-map.ts";
+import { ScriptMap, type Spot } from "../core/script-map.ts";
 import { elementTypeOf, fromDocument } from "./editor-model.ts";
 
 export const PX_PER_INCH = 96;
@@ -18,8 +18,8 @@ export function rowTop(row: number): number {
   return TOP_MARGIN_PX + row * ROW_PX;
 }
 
-export function spotTop({ page, row }: Pick<Spot, "page" | "row">, firstPage: number): number {
-  return (page - firstPage) * PITCH_PX + rowTop(row);
+export function spotTop({ page, row }: Pick<Spot, "page" | "row">): number {
+  return (page - 1) * PITCH_PX + rowTop(row);
 }
 
 export interface Block {
@@ -76,7 +76,6 @@ interface Placement {
 interface Paginated {
   readonly heightPx: number;
   readonly sheets: readonly Sheet[];
-  readonly printedElements: readonly (readonly number[])[];
   readonly map: ScriptMap;
   readonly placements: readonly Placement[];
 }
@@ -87,17 +86,8 @@ interface Projected extends Paginated {
   readonly decorations: DecorationSet;
 }
 
-interface FocusedScene {
-  readonly scene: Scene;
-  readonly end: number;
-  readonly lastPage: number;
-  readonly heading: Block;
-  readonly sheets: readonly Sheet[];
-}
-
 export class Projection {
   private projected: Projected;
-  private focused: FocusedScene | undefined;
   private readonly layouts = new LayoutCache();
 
   constructor(doc: Node) {
@@ -167,37 +157,6 @@ export class Projection {
     return this.projected.placements[index]?.block;
   }
 
-  setScene(heading?: number): void {
-    this.focused = heading === undefined ? undefined : this.focusOn(heading);
-  }
-
-  get focusedScene(): Scene | undefined {
-    return this.focused?.scene;
-  }
-
-  get firstPage(): number {
-    return this.focused?.scene.page ?? 1;
-  }
-
-  get lastPage(): number {
-    return this.focused?.lastPage ?? this.map.pageCount;
-  }
-
-  get displayHeightPx(): number {
-    return this.focused ? this.focused.sheets.length * PITCH_PX - GUTTER_PX : this.heightPx;
-  }
-
-  get displaySheets(): readonly Sheet[] {
-    return this.focused?.sheets ?? this.sheets;
-  }
-
-  visibleBlock(index: number): Block | undefined {
-    const { focused } = this;
-    if (!focused) return this.block(index);
-    if (index < focused.scene.element || index >= focused.end) return undefined;
-    return index === focused.scene.element ? focused.heading : this.block(index);
-  }
-
   indexAt(pos: number): number {
     return lastStartingAtOrBefore(this.projected.positions, pos);
   }
@@ -247,29 +206,6 @@ export class Projection {
       decorations: DecorationSet.create(doc, decorations),
     };
   }
-
-  private focusOn(heading: number): FocusedScene {
-    const { map, doc, sheets, printedElements } = this.projected;
-    const index = map.sceneAt(heading);
-    const scene = map.scenes[index] as Scene;
-    const end = map.scenes[index + 1]?.element ?? doc.childCount;
-    const lastPage = map.pageAt(end - 1, doc.child(end - 1).content.size);
-    const inScene = (element: number) => heading <= element && element < end;
-    return {
-      scene,
-      end,
-      lastPage,
-      heading: { ...(this.block(heading) as Block), gapPx: rowTop(scene.row) },
-      sheets: sheets.slice(scene.page - 1, lastPage).map((sheet, i) => {
-        const elements = printedElements[scene.page - 1 + i] as readonly number[];
-        if (elements.every(inScene)) return sheet;
-        return {
-          label: sheet.label,
-          printed: sheet.printed.filter((_, j) => inScene(elements[j] as number)),
-        };
-      }),
-    };
-  }
 }
 
 function paginatedFor(doc: Node, layouts: LayoutCache): Paginated {
@@ -278,7 +214,6 @@ function paginatedFor(doc: Node, layouts: LayoutCache): Paginated {
   return {
     heightPx: pages.length * PITCH_PX - GUTTER_PX,
     sheets: pages.map(sheetOf),
-    printedElements: pages.map(printedElementsOf),
     map: new ScriptMap(elements, pages),
     placements: placementsOf(pages, doc.childCount),
   };
@@ -349,12 +284,6 @@ function sheetOf(page: Page): Sheet {
       printed.push({ text: line.text, topPx: rowTop(line.row), xIn: line.x });
   }
   return { label: pageLabel(page.number), printed };
-}
-
-function printedElementsOf(page: Page): number[] {
-  const elements: number[] = [];
-  for (const line of page.lines) if (line.kind !== "element") elements.push(line.element);
-  return elements;
 }
 
 interface ElementLine {

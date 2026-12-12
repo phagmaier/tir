@@ -15,7 +15,6 @@ import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
 import { ariaKeyShortcuts, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
 import { type Block, Projection, type Restyle, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
-import { type SceneRange, sceneFocus, sceneRange } from "./scene-focus.ts";
 import { caretInText } from "./selection-reach.ts";
 import { SheetLayer } from "./sheets.ts";
 import { spelling } from "./spelling.ts";
@@ -26,19 +25,11 @@ import { type Covered, Viewport } from "./viewport.ts";
 
 const DUAL_SPLIT_IN = (DUAL_FORMATS.left.dialogue.right + DUAL_FORMATS.right.dialogue.left) / 2;
 
-const lastBlockOf = new WeakMap<HTMLElement, Block | null>();
+const lastBlockOf = new WeakMap<HTMLElement, Block>();
 
 function setBlock(dom: HTMLElement, block: Block | undefined): void {
   const was = lastBlockOf.get(dom);
-  if (!block) {
-    if (was !== null) {
-      dom.hidden = true;
-      lastBlockOf.set(dom, null);
-    }
-    return;
-  }
-  if (was === null) dom.hidden = false;
-  if (was && sameBlock(was, block)) return;
+  if (!block || (was && sameBlock(was, block))) return;
   lastBlockOf.set(dom, block);
   const { gapPx, xIn, column, belowPx } = block;
   const besideThePreviousColumn = gapPx < 0;
@@ -103,7 +94,7 @@ class Restyling {
   everyParagraph(view: EditorView): void {
     let index = 0;
     for (let dom = view.dom.firstElementChild; dom; dom = dom.nextElementSibling) {
-      const block = this.projection.visibleBlock(index++);
+      const block = this.projection.block(index++);
       if (dom instanceof HTMLElement) setBlock(dom, block);
     }
   }
@@ -112,7 +103,7 @@ class Restyling {
     for (const { index, before } of restyles) {
       const dom = before === undefined ? null : view.nodeDOM(before);
       const block = this.projection.block(index);
-      if (dom instanceof HTMLElement && block) setBlock(dom, block);
+      if (dom instanceof HTMLElement) setBlock(dom, block);
     }
   }
 
@@ -233,7 +224,6 @@ export interface Editor {
 const statePlugins = [
   ...undoHistory,
   caretInText,
-  sceneFocus,
   autocomplete,
   spelling,
   keymap(screenplayKeys),
@@ -250,18 +240,6 @@ export function scriptState(elements: readonly Element[]): EditorState {
 function placePopups(view: EditorView): void {
   placePopup(view);
   placeSpellingMenu(view);
-}
-
-function anotherSceneShown(
-  before: SceneRange | null,
-  after: SceneRange | null,
-  changes: readonly Transaction[],
-): boolean {
-  let heading = before?.from;
-  if (heading !== undefined && after) {
-    for (const tr of changes) heading = tr.mapping.map(heading, 1);
-  }
-  return heading !== after?.from;
 }
 
 const PAPER_STYLE = `--paper-width: ${PAGE.widthIn}in; --paper-height: ${SHEET_PX}px; --row-height: ${ROW_PX}px; --font-size: ${FONT_SIZE_PT}pt; --dual-divider: ${DUAL_SPLIT_IN}in`;
@@ -283,7 +261,7 @@ export function mountEditor(
   const frame = el("div", "script-frame");
   frame.append(script);
   place.append(frame);
-  const viewport = new Viewport(frame, script, () => projection.displayHeightPx, zoom, topOverlay);
+  const viewport = new Viewport(frame, script, () => projection.heightPx, zoom, topOverlay);
   const drag = dragSelection(() => viewport.edges());
 
   const revealCaret = (view: EditorView) => {
@@ -292,38 +270,23 @@ export function mountEditor(
     return true;
   };
 
-  const layOut = (scene: SceneRange | null) => {
-    projection.setScene(scene ? projection.indexAt(scene.from) : undefined);
-    sheets.update(projection.displaySheets);
+  const layOut = () => {
+    sheets.update(projection.sheets);
     viewport.sizeFrame();
   };
 
   function dispatchTransaction(this: EditorView, transaction: Transaction): void {
     const { state: next, transactions } = this.state.applyTransaction(transaction);
     const changes = transactions.filter((tr) => tr.docChanged);
-    const before = sceneRange(this.state);
-    const after = sceneRange(next);
-    const relayout = changes.length > 0 || before !== after;
-    if (relayout || (transaction.selectionSet && !isFromPointer(transaction))) drag.cancel();
-    const firstPageBefore = projection.firstPage;
-    const scrolledTo = relayout && (before || after) ? scrollY : 0;
+    const changed = changes.length > 0;
+    if (changed || (transaction.selectionSet && !isFromPointer(transaction))) drag.cancel();
     const restyles = changes.flatMap((tr) => projection.apply(tr));
-    if (relayout) layOut(after);
-    const restylesIndexTheWholeScript = changes.length === 1 && !before && !after;
-    if (restylesIndexTheWholeScript) restyling.unchangedBeforeRedraw(this, restyles);
-    if (relayout && !changes.length) restyling.everyParagraph(this);
-    restyling.due = changes.length > 0;
+    if (changed) layOut();
+    const restylesIndexTheNewScript = changes.length === 1;
+    if (restylesIndexTheNewScript) restyling.unchangedBeforeRedraw(this, restyles);
+    restyling.due = changed;
     this.updateState(next);
     restyling.finishDue(this);
-    const switched =
-      anotherSceneShown(before, after, changes) || firstPageBefore !== projection.firstPage;
-    const clamped = after && !transaction.docChanged && !transaction.selection.eq(next.selection);
-    if ((switched || clamped) && this.hasFocus()) this.focus();
-    if (switched) {
-      viewport.keepInPlace(scrolledTo, projection.firstPage - firstPageBefore);
-      revealCaret(this);
-      placePopups(this);
-    }
   }
 
   const view = new EditorView(
@@ -338,13 +301,13 @@ export function mountEditor(
         "aria-multiline": "true",
         "aria-autocomplete": "list",
         "aria-keyshortcuts": ariaKeyShortcuts(NEXT_REGION.key, PREVIOUS_REGION.key),
-        style: `min-height: ${projection.displayHeightPx}px`,
+        style: `min-height: ${projection.heightPx}px`,
       }),
       handleScrollToSelection: revealCaret,
       decorations: () => projection.decorations,
       nodeViews: {
         element: (node, _view, getPos) =>
-          new ElementView(node, () => projection.visibleBlock(projection.indexAt(getPos() ?? 0))),
+          new ElementView(node, () => projection.block(projection.indexAt(getPos() ?? 0))),
       },
       handleDOMEvents: { beforeinput: directInput },
       handleKeyDown: (view, event) => arrowAcrossPageGap(view, event, projection),
@@ -357,7 +320,7 @@ export function mountEditor(
       view.focus();
       const next = scriptState(elements);
       projection.rebuild(next.doc);
-      layOut(null);
+      layOut();
       view.updateState(next);
       restyling.everyParagraph(view);
       scrollTo(0, 0);

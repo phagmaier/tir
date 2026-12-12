@@ -174,7 +174,7 @@ Native WebKitGTK 2.54 observations. Chromium alone misses these cases; see [desk
 - Focus can restore the old selection and scroll despite `preventScroll`. A correct ProseMirror selection doesn't prove `document.activeElement` or `getSelection()` followed it. At a line break the native endpoint disambiguates the caret's row; native Up/Down can skip a line across a page gap.
 - ProseMirror View 1.44's double-click `getWordAt` can return a collapsed depth-0 `TextSelection` when the click misses text. Between elements WebKitGTK 2.54.2 targeted the **next** element's start in `beforeinput`; below the last it targeted that element's end. With [caret normalisation](../src/ui/selection-reach.ts), only the root transaction carried the gap. The DOM and subsequent keys saw [the preceding element's end](../src/ui/editor.test.ts) in both cases.
 - Shift+click, Shift+arrows and Shift+double-click moved a gap endpoint into text via `TextSelection.between`. Only code produced a range ending at a gap. Typing over one from text end to the following gap starts a new element of the same type despite covering no text. A depth-0 `AllSelection` from whole-script Select All is reachable and distinct.
-- WebKit dispatches `copy` and `cut` even for a collapsed selection. `TextSelection.eq` ignores the `SceneSelection` subclass, so equality alone misses a click that clears Select All without moving the caret. Only a deletion without an explicit selection could transfer Select All to the next empty heading: ordinary edits set their selection and undo restores a bookmark. See [scene selection cases](../src/ui/scene-focus.test.ts).
+- WebKit dispatches `copy` and `cut` even for a collapsed selection.
 - ProseMirror View 1.44 skips `handleKeyDown` during composition. A dead key can report key code 229 **before** native composition replaces a cross-element selection. Shift+Tab gave `key` “Unidentified”, `code` “Tab”, `keyCode` 9; Shift+Enter kept `key` “Enter”.
 - Middle paste fired `paste` with regular clipboard text, then cancelable `beforeinput` with PRIMARY. See [text-only transfers](#clipboard-fragments-and-other-apps).
 - During a drag, selection can change and WebKitGTK can report Ctrl on a copy-only drop even for a move. Mouseup can reset the drop caret if ProseMirror's pointer gesture hasn't ended; redraw can detach the drag source before drag end.
@@ -186,7 +186,7 @@ Why apparently redundant guards survived individual mutations:
 
 - In [projection](../src/ui/projection.ts), node identity alone found changed elements in the tested cases without widening to touched steps. Rewrapping often changes several of `start`, `xIn`, `gapAbovePx` and `endBefore` together. Dropping **all four** comparisons lost [parenthetical redraws outside the edit](../src/ui/projection.test.ts).
 - Removing the sole empty Parenthetical still produced a default Action. A forced break already present cannot split a pair: pagination already treats those speeches separately. A third marked speech after a pair can arrive through paste, deletion or import; it stays unpaired even though the mark can be cleared. [Pairing tests](../src/ui/dual-dialogue.test.ts) compare commands to pagination.
-- In [scene focus](../src/ui/scene-focus.ts), single-step insertions at scene edges were already visible to `changesOutside`. A caret touching no element, which makes “all centred” vacuously true, required constructing a gap in code.
+- A caret touching no element, which makes “all centred” vacuously true, required constructing a gap in code.
 
 ### Redraw and performance
 

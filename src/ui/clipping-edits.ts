@@ -8,7 +8,6 @@ import {
 } from "prosemirror-state";
 import { type Clipping, isText } from "../core/clipping.ts";
 import { caretOffsetInNew, elementTypeOf, newElement, textRange, toNode } from "./editor-model.ts";
-import { type SceneRange, sceneRange } from "./scene-focus.ts";
 import {
   across,
   endPart,
@@ -187,18 +186,19 @@ export const cut: Command = (state, dispatch) => {
   return true;
 };
 
-function typingEdge({ from, to, nodes }: Replacement, r: Reach, range: SceneRange) {
+function typingEdge({ from, to, nodes }: Replacement, r: Reach) {
+  const scriptEnd = r.doc.content.size;
   if (nodes.length > 0 || from === to) return null;
-  if (from > range.from && (r.firstCover !== "whole" || to === range.to)) return "previous";
-  if (to < range.to) return "next";
+  if (from > 0 && (r.firstCover !== "whole" || to === scriptEnd)) return "previous";
+  if (to < scriptEnd) return "next";
   return null;
 }
 
-function deleteBesideTyping(tr: Transaction, r: Reach, range: SceneRange) {
+function deleteBesideTyping(tr: Transaction, r: Reach) {
   const remaining = removal(r);
   const change = changedRange(r, remaining.nodes);
   const { from, to, nodes } = change;
-  switch (typingEdge(change, r, range)) {
+  switch (typingEdge(change, r)) {
     case "previous": {
       const closing = from - 1;
       tr.replace(closing, to, tr.doc.slice(closing, from));
@@ -220,7 +220,7 @@ export const deleteAcross: Command = (state, dispatch) => {
   if (!r) return false;
   if (dispatch) {
     const tr = state.tr;
-    deleteBesideTyping(tr, r, sceneRange(state) ?? { from: 0, to: state.doc.content.size });
+    deleteBesideTyping(tr, r);
     dispatch(tr.scrollIntoView());
   }
   return true;

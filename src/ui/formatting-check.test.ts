@@ -10,7 +10,6 @@ import { schema } from "./editor-model.ts";
 import { pressKey } from "./fixtures/keys.ts";
 import { formattingCheck } from "./formatting-check.ts";
 import { Projection } from "./projection.ts";
-import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
 
 const FINDINGS_ON_TWO_PAGES: readonly Element[] = [
   heading("|INT. LAMP ROOM - NIGHT"),
@@ -59,13 +58,8 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
   const view: EditorView = new EditorView(mount, {
     state: initial.reconfigure({ plugins: [...initial.plugins, plugin] }),
     dispatchTransaction(tr) {
-      const before = view.state;
-      const { state: after, transactions } = before.applyTransaction(tr);
+      const { state: after, transactions } = view.state.applyTransaction(tr);
       for (const each of transactions) if (each.docChanged) projection.apply(each);
-      const scope = sceneRange(after);
-      if (scope !== sceneRange(before)) {
-        projection.setScene(scope ? projection.indexAt(scope.from) : undefined);
-      }
       view.updateState(after);
     },
   });
@@ -95,9 +89,6 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
     },
     elementAtCaret: () => view.state.selection.$head.index(0),
     pressF8: (init: KeyboardEventInit = {}) => pressKey({ key: "F8", ...init }, window),
-    focusScene() {
-      toggleSceneFocus(view.state, view.dispatch);
-    },
   };
 }
 
@@ -113,30 +104,6 @@ describe("the formatting check's marks", () => {
       { top: "160px", explained: EMPTY },
       { top: "1214px", explained: CUE_ALONE },
     ]);
-  });
-
-  it("in a focused scene, marks only its findings, from the top of its first sheet", () => {
-    const check = checking(FINDINGS_ON_TWO_PAGES);
-    check.caretIn(5);
-    check.focusScene();
-    expect(check.marks()).toEqual([{ top: "128px", explained: CUE_ALONE }]);
-    expect(check.counter.getAttribute("aria-label")).toBe("1 formatting finding · Next finding");
-    check.focusScene();
-    expect(check.marks()).toHaveLength(2);
-  });
-
-  it("repositions the same finding when its scene becomes the first page shown", () => {
-    const check = checking([
-      heading("|INT. LAMP ROOM - NIGHT"),
-      action("The lamp turns."),
-      heading("EXT. CLIFF - DAY", { pageBreakBefore: true }),
-      cue("MARA"),
-      action("Wind."),
-    ]);
-    check.caretIn(4);
-    expect(check.marks()).toEqual([{ top: "1214px", explained: CUE_ALONE }]);
-    check.focusScene();
-    expect(check.marks()).toEqual([{ top: "128px", explained: CUE_ALONE }]);
   });
 
   it("marks a finding in dual dialogue's right column on that side", () => {

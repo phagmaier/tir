@@ -32,7 +32,6 @@ import { Projects } from "./projects.ts";
 import { PageCounter } from "./projects-list.ts";
 import { ProjectsScreen } from "./projects-screen.ts";
 import { Saver, savingPlugin, textsInWorker } from "./saving.ts";
-import { sceneFocusControl } from "./scene-focus.ts";
 import { settingsSaver } from "./settings-file.ts";
 import { ShortcutsSheet } from "./shortcuts.ts";
 import { sceneSidebar } from "./sidebar.ts";
@@ -83,10 +82,6 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
     historyToolbar(byId("history")),
     elementToolbar(byId("elements"), () => writing.toggleShortcuts()),
     formatToolbar(byId("formats"), () => writing.toggleShortcuts()),
-    sceneFocusControl(byId("bar-right"), projection, () => {
-      titlePage.close();
-      find.flushQuery();
-    }),
     sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
     pagePosition(byId("status-right"), projection, zoom, () => titlePage.close()),
     formattingCheck({

@@ -31,10 +31,7 @@
   font-size: var(--t-meta);
   text-align: left;
 }
-.scene:disabled {
-  cursor: default;
-}
-.scene:not(:disabled):hover {
+.scene:hover {
   color: var(--fg);
   background: var(--hover);
 }

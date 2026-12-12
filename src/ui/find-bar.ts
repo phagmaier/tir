@@ -63,7 +63,7 @@ function countText(status: FindStatus | null): string {
 export function findBar(
   parent: HTMLElement,
   toast: Toast,
-): { readonly plugin: Plugin; open(): void; flushQuery(): void } {
+): { readonly plugin: Plugin; open(): void } {
   const bar = el("div", "pop find-bar");
   bar.hidden = true;
   bar.setAttribute("role", "search");
@@ -129,7 +129,6 @@ export function findBar(
     );
   };
   const search = () => searchWith(findAndSelect);
-  const searchKeepingTheSelection = () => searchWith(setFindQuery);
   const searchSoon = () => {
     clearTimeout(pending);
     pending = window.setTimeout(search, SEARCH_ONCE_TYPING_PAUSES_MS);
@@ -259,9 +258,6 @@ export function findBar(
     plugin,
     open() {
       if (editor) open(editor);
-    },
-    flushQuery() {
-      if (pending) searchKeepingTheSelection();
     },
   };
 }

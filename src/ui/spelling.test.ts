@@ -8,7 +8,6 @@ import { apply, elementStart, press, run, show, stateOf } from "./editor-harness
 import { elementTypeOf } from "./editor-model.ts";
 import { bundledDictionary } from "./fixtures/dictionary.ts";
 import { DictionaryWords, learnedWords } from "./known-words.ts";
-import { toggleSceneFocus } from "./scene-focus.ts";
 import {
   applySpelling,
   drawSquiggles,
@@ -108,32 +107,6 @@ describe("spell check's squiggles", () => {
     const { state } = checked(stateOf(script));
     expect(squiggled(state)).toEqual(["recieves"]);
     expect(show(state)).toEqual(script);
-  });
-
-  it("goes with F7 only to the misspellings of the focused scene, the word the caret ends included", () => {
-    const { state } = checked(
-      stateOf([
-        heading("INT. HARBOUR - NIGHT"),
-        action("Teh tide."),
-        heading("|EXT. PIER - DAY"),
-        action("It is wrnog, and teh rest."),
-        heading("INT. HOLD - LATER"),
-        action("Halcyn waits."),
-      ]),
-    );
-    const focused = run(state, toggleSceneFocus);
-    const at = (from: number, to = from) =>
-      apply(focused, focused.tr.setSelection(TextSelection.create(focused.doc, from, to)));
-    const word = (place: { from: number; to: number } | null) =>
-      place && focused.doc.textBetween(place.from, place.to);
-    const squiggles = [...squigglesOf(focused)].sort((a, b) => a.from - b.from);
-    const [teh, wrnog, tehAgain, halcyn] = squiggles;
-    if (!teh || !wrnog || !tehAgain || !halcyn) throw new Error("Four squiggles expected");
-    expect(word(nextMisspelling(at(1), null))).toBe("wrnog");
-    expect(word(nextMisspelling(at(tehAgain.from, tehAgain.to), null))).toBe("wrnog");
-    expect(word(nextMisspelling(at(1), { from: teh.from, to: teh.to }))).toBe("wrnog");
-    expect(word(nextMisspelling(at(1), { from: halcyn.from, to: halcyn.to }))).toBe("wrnog");
-    expect(word(nextMisspelling(at(1), { from: tehAgain.from, to: tehAgain.to }))).toBe("teh");
   });
 
   it("counts a caret at a squiggle's end as in it, and goes on from a selection that ends where one starts", () => {

@@ -60,15 +60,9 @@ Deletion is not undoable in Tir. Distinguish a matching backup, a different vers
 
 Each Scene Heading, including an empty one, contributes a scene. Scene numbers here are navigation only, not production numbers. The sidebar shows the starting page and follows the caret's scene. Collapse it entirely, not to a rail.
 
-**Scene focus** in the top bar shows only the scene at the caret, with its line breaks, pages and page numbers from the full draft. It is unavailable before the first heading. It is independent of regular focus mode, which only hides the bars.
-
-A new heading made while focused becomes the focused scene. Leave the mode to navigate to another existing scene; leaving preserves the writing position and switching drafts clears the mode. Find, Replace and navigation stay in the scene. Undo and Redo use draft history and leave scene focus if they change hidden text. Save, backup and export always use the full draft.
-
-Select All covers the whole scene, including its heading and any trailing blank, for Copy, Cut and Paste over it. This survives an element type change [except on a single empty heading](#known-limits-and-verification-gaps), and leaving the mode until the selection changes. An equivalent manual selection covers only text.
-
 ## Page position
 
-Page status follows the caret on edits or caret movement, and the viewport on scroll. After focused-scene reflow, keep the active selection end visible; highlight updates must not jump to the caret. Go to Page moves both caret and viewport. Zoom preserves breaks. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
+Page status follows the caret on edits or caret movement, and the viewport on scroll. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. Zoom preserves breaks. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
 
 ## Find and replace
 

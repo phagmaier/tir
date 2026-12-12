@@ -2,7 +2,6 @@ import type { Fragment, Node } from "prosemirror-model";
 import { type EditorState, Plugin, Selection } from "prosemirror-state";
 import type { Clipping } from "../core/clipping.ts";
 import { elementTypeOf, fromNode, textRange } from "./editor-model.ts";
-import { SceneSelection } from "./scene-focus.ts";
 
 export function isBlank(node: Node): boolean {
   const { start, end } = textRange(node);
@@ -53,8 +52,7 @@ export function reach(selection: Selection): Reach | null {
   const last = doc.child(lastIndex);
   const from = $from.depth === 0 ? 0 : $from.parentOffset;
   const to = $to.depth === 0 ? last.content.size : $to.parentOffset;
-  const wholeScene = selection instanceof SceneSelection;
-  const endsInText = !wholeScene && $to.depth === 1;
+  const endsInText = $to.depth === 1;
   const within = endsInText && $from.depth === 1 && firstIndex === lastIndex;
   const firstText = textRange(first);
   let lastCover: Cover = "whole";
@@ -78,9 +76,6 @@ export function reach(selection: Selection): Reach | null {
   };
 }
 
-export const isCaret = (selection: Selection) =>
-  selection.empty && !(selection instanceof SceneSelection);
-
 const isCaretBetweenElements = (selection: Selection) =>
   selection.empty && selection.$head.depth === 0;
 
@@ -93,7 +88,7 @@ export const caretInText = new Plugin({
 });
 
 export function selectedReach({ selection }: EditorState): Reach | null {
-  if (isCaret(selection)) return null;
+  if (selection.empty) return null;
   const r = reach(selection);
   if (!r) return null;
   return r.firstCover === "none" && r.lastCover === "none" && r.lastIndex === r.firstIndex + 1
@@ -102,7 +97,6 @@ export function selectedReach({ selection }: EditorState): Reach | null {
 }
 
 export function across(state: EditorState): Reach | null {
-  if (state.selection.empty) return null;
   const r = selectedReach(state);
   return r && !r.within ? r : null;
 }

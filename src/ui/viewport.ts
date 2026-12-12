@@ -1,6 +1,6 @@
 import type { EditorView } from "prosemirror-view";
 import { PAGE } from "../core/format.ts";
-import { PITCH_PX, PX_PER_INCH } from "./projection.ts";
+import { PX_PER_INCH } from "./projection.ts";
 
 export interface Covered {
   readonly top: number;
@@ -122,10 +122,6 @@ export class Viewport {
     }
     scrollBy(0, dy);
     if (seen && seenAcross) this.revealCaretAcross(view);
-  }
-
-  keepInPlace(scrolledTo: number, pagesGoneAbove: number): void {
-    scrollTo(scrollX, scrolledTo - pagesGoneAbove * PITCH_PX * this.scale);
   }
 
   private topEdge(): number {

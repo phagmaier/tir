@@ -12,7 +12,6 @@ import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { accepts, type Word } from "../core/spelling.ts";
 import { schema } from "./editor-model.ts";
 import { changedRange } from "./projection.ts";
-import { sceneRange } from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
 export interface SpellingMenu {
@@ -212,12 +211,9 @@ export function drawSquiggles(
 }
 
 export function nextMisspelling(state: EditorState, held: Place | null): Place | null {
-  const scope = sceneRange(state);
-  if (held && (!scope || (held.from > scope.from && held.to < scope.to))) return held;
+  if (held) return held;
   const { selection } = state;
-  const squiggles = (key.getState(state)?.squiggles.find(scope?.from, scope?.to) ?? []).sort(
-    (a, b) => a.from - b.from,
-  );
+  const squiggles = [...squigglesOf(state)].sort((a, b) => a.from - b.from);
   return (
     squiggles.find((squiggle) =>
       selection.empty ? squiggle.to >= selection.from : squiggle.from >= selection.to,

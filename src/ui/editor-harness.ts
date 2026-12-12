@@ -132,19 +132,6 @@ export function press(state: EditorState, combo: string): { state: EditorState; 
   return { state: view.state, handled };
 }
 
-export function clickWithoutMovingTheCaret(
-  state: EditorState,
-  pos: number,
-  count: 1 | 2 | 3 = 1,
-): EditorState {
-  const view = viewOf(state);
-  const event = { button: 0, detail: count } as MouseEvent;
-  const handler =
-    count === 1 ? "handleClick" : count === 2 ? "handleDoubleClick" : "handleTripleClick";
-  state.plugins.some((plugin) => !!plugin.props[handler]?.call(plugin, view, pos, event));
-  return view.state;
-}
-
 export function type(state: EditorState, text: string): EditorState {
   const { from, to } = state.selection;
   const view = viewOf(state);

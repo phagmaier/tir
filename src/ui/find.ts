@@ -14,12 +14,6 @@ import { displayedText } from "../core/format.ts";
 import type { Span } from "../core/model.ts";
 import { elementTypeOf, schema } from "./editor-model.ts";
 import { changedElements, MANY_STEPS, positionsOf } from "./projection.ts";
-import {
-  type SceneRange,
-  SceneSelection,
-  sceneRange,
-  sceneSelectionWhileWhole,
-} from "./scene-focus.ts";
 import { ownStep } from "./undo.ts";
 
 interface Match {
@@ -63,15 +57,12 @@ export const find = new Plugin<Found | null>({
   key,
   state: {
     init: () => null,
-    apply(tr, found, before, state) {
+    apply(tr, found, _before, state) {
       const meta = tr.getMeta(key) as Meta | undefined;
-      const scope = sceneRange(state);
       let next = found;
       if (meta?.query !== undefined) {
         const find = meta.query && finder(meta.query);
-        next = find ? search(state.doc, find, scope) : null;
-      } else if (found && (scope !== sceneRange(before) || (scope && tr.docChanged))) {
-        next = search(state.doc, found.find, scope, found.spansByNode);
+        next = find ? search(state.doc, find) : null;
       } else if (found && tr.docChanged) {
         next = patch(found, tr);
       }
@@ -252,10 +243,7 @@ function selectAsSeparateReplacementsWould(
   if (!(selection instanceof TextSelection)) return;
   const anchor = positionAfterReplacing(matches, selection.anchor, length);
   const head = selection.empty ? anchor : positionAfterReplacing(matches, selection.head, length);
-  const replaced = TextSelection.create(tr.doc, anchor, head);
-  tr.setSelection(
-    selection instanceof SceneSelection ? sceneSelectionWhileWhole(replaced) : replaced,
-  );
+  tr.setSelection(TextSelection.create(tr.doc, anchor, head));
 }
 
 function replacedContent(node: Node, spans: readonly Span[], text: string): Fragment {
@@ -293,18 +281,12 @@ function selectMatch(state: EditorState, { from, to }: Match): Transaction {
   return state.tr.setSelection(TextSelection.create(state.doc, from, to));
 }
 
-function search(
-  doc: Node,
-  find: Finder,
-  scope: SceneRange | null,
-  spansByNode: SpansByNode = new WeakMap(),
-): Found {
+function search(doc: Node, find: Finder, spansByNode: SpansByNode = new WeakMap()): Found {
   const matches: Match[] = [];
-  doc.nodesBetween(scope?.from ?? 0, scope?.to ?? doc.content.size, (node, pos) => {
+  doc.forEach((node, pos) => {
     for (const [start, end] of spansOf(find, spansByNode, node)) {
       matches.push({ from: pos + 1 + start, to: pos + 1 + end });
     }
-    return false;
   });
   const fallbackHits = paintsRanges
     ? null
@@ -324,7 +306,7 @@ function search(
 
 function patch(found: Found, tr: Transaction): Found {
   const { doc } = tr;
-  if (!found.fallbackHits) return search(doc, found.find, null, found.spansByNode);
+  if (!found.fallbackHits) return search(doc, found.find, found.spansByNode);
   const positions = positionsOf(doc);
   const { first, last } = changedElements(tr, positions);
   const afresh = tr.steps.length > MANY_STEPS;

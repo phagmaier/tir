@@ -11,31 +11,11 @@ import { painted } from "./fixtures/waits.ts";
 import { clearWindow } from "./fixtures/window.ts";
 import { pagePosition } from "./page-position.ts";
 import { Projection } from "./projection.ts";
-import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
 
 const THREE_PAGES: readonly Element[] = [
   heading("|INT. LAMP ROOM - NIGHT"),
   action("The lamp turns."),
   heading("EXT. CLIFF - DAY", { pageBreakBefore: true }),
-  action("Wind."),
-  heading("INT. HOLD - NIGHT", { pageBreakBefore: true }),
-  action("Dark."),
-];
-
-const SCENE_ACROSS_PAGES_TWO_AND_THREE: readonly Element[] = [
-  heading("|INT. LAMP ROOM - NIGHT"),
-  action("The lamp turns."),
-  heading("EXT. CLIFF - DAY", { pageBreakBefore: true }),
-  action("Wind."),
-  action("Rain.", { pageBreakBefore: true }),
-  heading("INT. HOLD - NIGHT"),
-  action("Dark."),
-];
-
-const SCENE_PART_WAY_DOWN_PAGE_ONE: readonly Element[] = [
-  heading("|INT. LAMP ROOM - NIGHT"),
-  action("The lamp turns."),
-  heading("EXT. CLIFF - DAY"),
   action("Wind."),
   heading("INT. HOLD - NIGHT", { pageBreakBefore: true }),
   action("Dark."),
@@ -80,13 +60,8 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
   const view: EditorView = new EditorView(mount, {
     state: initial.reconfigure({ plugins: [...initial.plugins, plugin] }),
     dispatchTransaction(tr) {
-      const before = view.state;
-      const { state: after, transactions } = before.applyTransaction(tr);
+      const { state: after, transactions } = view.state.applyTransaction(tr);
       for (const each of transactions) if (each.docChanged) projection.apply(each);
-      const scope = sceneRange(after);
-      if (scope !== sceneRange(before)) {
-        projection.setScene(scope ? projection.indexAt(scope.from) : undefined);
-      }
       view.updateState(after);
     },
   });
@@ -121,9 +96,6 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
       field.value = page;
       return pressKey({ key: "Enter" }, field);
     },
-    focusScene() {
-      toggleSceneFocus(view.state, view.dispatch);
-    },
     scroll(y: number) {
       vi.stubGlobal("scrollY", y);
       vi.spyOn(view.dom, "getBoundingClientRect").mockReturnValue({
@@ -140,25 +112,6 @@ describe("the page position", () => {
     expect(position.shown()).toEqual(["Page 1 of 3", "1 / 3"]);
     position.caretIn(4);
     expect(position.shown()).toEqual(["Page 3 of 3", "3 / 3"]);
-  });
-
-  it("follows the caret's page within a focused scene", () => {
-    const position = positioned(SCENE_ACROSS_PAGES_TWO_AND_THREE);
-    position.caretIn(3);
-    position.focusScene();
-    expect(position.shown()).toEqual(["Page 2 of 3", "2 / 3"]);
-    position.caretIn(4);
-    expect(position.shown()).toEqual(["Page 3 of 3", "3 / 3"]);
-  });
-
-  it("goes back to the caret's page from the one scrolling showed when a scene is focused", async () => {
-    const position = positioned(SCENE_ACROSS_PAGES_TWO_AND_THREE);
-    position.caretIn(4);
-    await painted();
-    position.scroll(1);
-    expect(position.shown()[0]).toBe("Page 1 of 3");
-    position.focusScene();
-    expect(position.shown()[0]).toBe("Page 3 of 3");
   });
 });
 
@@ -217,27 +170,6 @@ describe("Go to page", () => {
     position.go(typed);
     expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, element));
     expect(position.scrolled).toHaveBeenCalledWith(0, scroll);
-  });
-
-  it("in a focused scene, goes no further than the scene's own pages, scrolled from its first", () => {
-    const position = positioned(SCENE_ACROSS_PAGES_TWO_AND_THREE);
-    position.caretIn(3);
-    position.focusScene();
-    position.go("9");
-    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 4));
-    expect(position.scrolled).toHaveBeenLastCalledWith(0, 1086);
-    position.go("1");
-    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 2));
-    expect(position.scrolled).toHaveBeenLastCalledWith(0, 0);
-  });
-
-  it("in a focused scene that starts part way down a page, that page goes to the scene's heading", () => {
-    const position = positioned(SCENE_PART_WAY_DOWN_PAGE_ONE);
-    position.caretIn(3);
-    position.focusScene();
-    position.go("1");
-    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 2));
-    expect(position.scrolled).toHaveBeenCalledWith(0, 5 * 16);
   });
 
   it("keeps the field open, its text selected, while it holds no page number", () => {

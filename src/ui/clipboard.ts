@@ -8,7 +8,7 @@ import {
   writeClipping,
 } from "../core/clipping.ts";
 import { clearAcross, cut, dispatchPaste, dropAt, paste } from "./clipping-edits.ts";
-import { clippingOf, isCaret } from "./selection-reach.ts";
+import { clippingOf } from "./selection-reach.ts";
 
 const CLIPPING_TYPE = "application/x-tir-clipping";
 
@@ -29,7 +29,7 @@ function writeTransfer(data: DataTransfer, clipping: Clipping): void {
 
 function put(view: EditorView, event: ClipboardEvent): boolean {
   const data = event.clipboardData;
-  if (isCaret(view.state.selection) || !data) return false;
+  if (view.state.selection.empty || !data) return false;
   event.preventDefault();
   const clipping = clippingOf(view.state);
   if (!clipping) return true;

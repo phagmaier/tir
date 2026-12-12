@@ -173,7 +173,7 @@ describe("the bars' cover", () => {
 describe("zoom", () => {
   it("scales the script from its top left with no transform at 100%, which would make it a layer of its own", () => {
     const m = laidOutEditor(SCRIPT);
-    const height = m.projection.displayHeightPx;
+    const height = m.projection.heightPx;
     expect(m.script.style.transform).toBe("");
     expect(sizeOf(m.frame)).toEqual([PAPER_PX, height]);
     m.editor.setZoom(1.5);
@@ -188,7 +188,7 @@ describe("zoom", () => {
   it("starts at the zoom it is mounted with", () => {
     const m = laidOutEditor(SCRIPT, { zoom: 1.25 });
     expect(m.script.style.transform).toBe("scale(1.25)");
-    expect(sizeOf(m.frame)).toEqual([PAPER_PX * 1.25, m.projection.displayHeightPx * 1.25]);
+    expect(sizeOf(m.frame)).toEqual([PAPER_PX * 1.25, m.projection.heightPx * 1.25]);
     expect(m.zoom()).toBe(1.25);
   });
 

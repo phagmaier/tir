@@ -61,10 +61,8 @@ export function pagePosition(
       field.select();
       return;
     }
-    const { firstPage, lastPage, focusedScene } = projection;
-    const shownPage = Math.min(Math.max(Number(field.value), firstPage), lastPage);
-    const start =
-      shownPage === firstPage && focusedScene ? focusedScene : projection.map.pageStart(shownPage);
+    const { map } = projection;
+    const start = map.pageStart(Math.min(Math.max(Number(field.value), 1), map.pageCount));
     close();
     if (start) jumpTo(view, projection, start, zoom());
     else view.focus();
@@ -100,7 +98,6 @@ export function pagePosition(
     view(view) {
       editor = view;
       show(projection.pageAt(view.state.selection.head));
-      let focused = projection.focusedScene;
       let lastY = scrollY;
       let caretMovedThisFrame: number | undefined;
       const onScroll = () => {
@@ -110,32 +107,28 @@ export function pagePosition(
         lastY = y;
         if (caretMovedThisFrame !== undefined) return;
         if (y <= 0) {
-          show(projection.firstPage);
+          show(1);
           return;
         }
         const { clientHeight, scrollHeight } = document.documentElement;
+        const { pageCount } = projection.map;
         if (y + clientHeight >= scrollHeight - 1) {
-          show(projection.lastPage);
+          show(pageCount);
         } else {
           const pitch = PITCH_PX * zoom();
           const halfASheet = pitch / 2;
           const readAt = Math.min(clientHeight * READ_THIS_FAR_DOWN_THE_WINDOW, halfASheet);
-          const { firstPage, lastPage } = projection;
           const top = view.dom.getBoundingClientRect().top;
-          const page = firstPage + Math.floor((readAt - top) / pitch);
-          show(Math.max(firstPage, Math.min(page, lastPage)));
+          const page = 1 + Math.floor((readAt - top) / pitch);
+          show(Math.max(1, Math.min(page, pageCount)));
         }
       };
       window.addEventListener("scroll", onScroll, { passive: true });
       return {
         update(next, previous) {
-          const scene = projection.focusedScene;
           const neitherScriptNorCaretMoved =
-            scene === focused &&
-            next.state.doc === previous.doc &&
-            next.state.selection.eq(previous.selection);
+            next.state.doc === previous.doc && next.state.selection.eq(previous.selection);
           if (neitherScriptNorCaretMoved) return;
-          focused = scene;
           show(projection.pageAt(next.state.selection.head));
           caretMovedThisFrame ??= requestAnimationFrame(() => {
             caretMovedThisFrame = undefined;
