@@ -21,6 +21,7 @@ import {
   paragraphSpec,
   SCENE_BREAKS,
   STYLE_NAMES,
+  TITLE_INDENTS,
   TYPE_NAMES,
 } from "./format.ts";
 
@@ -178,13 +179,12 @@ function writeContent(elements: readonly Element[]): string {
   return lines.join("\n");
 }
 
-const TITLE_RIGHT = (PAGE.widthIn - PAGE.rightMarginIn).toFixed(2);
 function titleRow(alignment: string, runs: string): string {
-  return `      <Paragraph Alignment="${alignment}" FirstIndent="0.00" LeftIndent="${PAGE.leftMarginIn.toFixed(2)}" RightIndent="${TITLE_RIGHT}" SpaceBefore="0" ${SINGLE_SPACED}>${runs}</Paragraph>`;
+  return `      <Paragraph Alignment="${alignment}" ${attributes(TITLE_INDENTS)} SpaceBefore="0" ${SINGLE_SPACED}>${runs}</Paragraph>`;
 }
 const BLANK_ROW = titleRow("Left", textRun(""));
 const TITLE_TOP_ROWS = (TITLE_PAGE.centreTopIn - PAGE.topMarginIn) * LINES_PER_INCH;
-const RIGHT_TAB_STOP = `<Tabstops><Tabstop Position="${TITLE_RIGHT}" Type="Right"/></Tabstops>`;
+const RIGHT_TAB_STOP = `<Tabstops><Tabstop Position="${TITLE_INDENTS.RightIndent}" Type="Right"/></Tabstops>`;
 
 function writeTitlePage(page: TitlePage): string {
   const hiddenDate = !page.showDraftDate && page.draftDate;

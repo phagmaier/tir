@@ -55,6 +55,12 @@ export function paragraphSpec(type: ElementType): Readonly<Record<ParagraphSetti
   };
 }
 
+export const TITLE_INDENTS = {
+  FirstIndent: "0.00",
+  LeftIndent: PAGE.leftMarginIn.toFixed(2),
+  RightIndent: (PAGE.widthIn - PAGE.rightMarginIn).toFixed(2),
+} as const satisfies Partial<Record<ParagraphSetting, string>>;
+
 export const PAGE_SIZE = {
   Width: PAGE.widthIn.toFixed(2),
   Height: PAGE.heightIn.toFixed(2),

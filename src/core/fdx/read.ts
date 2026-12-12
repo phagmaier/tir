@@ -27,6 +27,7 @@ import {
   paragraphSpec,
   SCENE_BREAKS,
   STYLE_NAMES,
+  TITLE_INDENTS,
   TYPE_NAMES,
 } from "./format.ts";
 
@@ -392,6 +393,9 @@ function readTitleRow(paragraph: Node, reader: Reader): TitleRow {
     const text = child.text ?? "";
     const label = TITLE_FIELDS.find((field) => field === child.attrs.TirTitleField);
     if (text.trim()) {
+      if (differsFrom(paragraph.attrs, TITLE_INDENTS)) {
+        reader.reportFirst("layout", "title page indents", null);
+      }
       for (const lost of lostFormatting(child.attrs, undefined, PLAIN_TITLE_TYPE)) {
         reader.reportFirst("formatting", `title page ${lost}`, null);
       }
