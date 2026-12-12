@@ -27,7 +27,7 @@ The root's `Content` contains typed `Paragraph` elements with `Text` runs. Dual 
 
 `TitlePage/Content` is positioned text, not named fields. The [Story Architect exporter](https://github.com/story-apps/starc/blob/1caa60f03b2f907ceaf3a9772b9f1596151eae10/src/corelib/business_layer/export/screenplay/screenplay_fdx_exporter.cpp) also uses `General` for title paragraphs and emits margin values that are not points.
 
-Title rows in the published [v1 and v5 samples](#story-architect-084-t122-2026-12-12) have `LeftIndent="1.00" RightIndent="7.50"`, or 1.25 and -1.25 when right-aligned, so their centred rows sit around the paper's middle. Tir's rows are 1.50–7.50. An import from Final Draft can therefore report **title page indents** even if nobody changed them. Tir reports them once per file and ignores rows without text, which lose nothing visible (T146).
+Title rows in the published [v1 and v5 samples](#story-architect-084-t122-2026-12-12) have `LeftIndent="1.00" RightIndent="7.50"`, or 1.25 and -1.25 when right-aligned, so their centred rows sit around the paper's middle. Tir's rows are 1.50–7.50. An import from Final Draft can therefore report **title page indents** even if nobody changed them. Tir reports them once per file and ignores rows without text, which lose nothing visible (T146). It reports differing `SpaceBefore`, `Spacing` or `Leading` the same way, as **title page spacing** (T147). Those samples' title rows have Tir's values, so neither gets that warning.
 
 ## Line widths
 

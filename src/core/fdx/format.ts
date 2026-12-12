@@ -61,6 +61,12 @@ export const TITLE_INDENTS = {
   RightIndent: (PAGE.widthIn - PAGE.rightMarginIn).toFixed(2),
 } as const satisfies Partial<Record<ParagraphSetting, string>>;
 
+export const SINGLE_SPACING = {
+  SpaceBefore: "0",
+  Leading: "Regular",
+  Spacing: "1",
+} as const satisfies Partial<Record<ParagraphSetting, string>>;
+
 export const PAGE_SIZE = {
   Width: PAGE.widthIn.toFixed(2),
   Height: PAGE.heightIn.toFixed(2),

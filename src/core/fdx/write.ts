@@ -20,6 +20,7 @@ import {
   PAGE_SIZE,
   paragraphSpec,
   SCENE_BREAKS,
+  SINGLE_SPACING,
   STYLE_NAMES,
   TITLE_INDENTS,
   TYPE_NAMES,
@@ -61,7 +62,7 @@ const TYPE_ORDER = [
 ] as const;
 
 const FONT_ATTRIBUTES = attributes(FONT);
-const SINGLE_SPACED = 'Leading="Regular" Spacing="1" StartsNewPage="No"';
+const SINGLE_SPACED = `${attributes(SINGLE_SPACING)} StartsNewPage="No"`;
 const TAB_RUN = "<Text>&#9;</Text>";
 const elementSettings = TYPE_ORDER.map((type, shortcut) => {
   const tab = NEXT_ON_TAB[type];
@@ -78,7 +79,7 @@ const pageLayout = `  <PageLayout ${attributes(MARGINS)} DocumentLeading="Normal
 
 const pageHeader = `  <HeaderAndFooter HeaderVisible="Yes" HeaderFirstPage="No" FooterVisible="No" FooterFirstPage="No" StartingPage="1">
     <Header>
-      <Paragraph Alignment="Left" FirstIndent="0.00" LeftIndent="1.25" RightIndent="-1.00" SpaceBefore="0" ${SINGLE_SPACED}>${TAB_RUN}${TAB_RUN}<DynamicLabel Type="Page #" ${FONT_ATTRIBUTES}/><Text>${PAGINATION.numberSuffix}</Text><Tabstops><Tabstop Position="4.50" Type="Center"/><Tabstop Position="7.25" Type="Right"/></Tabstops></Paragraph>
+      <Paragraph Alignment="Left" FirstIndent="0.00" LeftIndent="1.25" RightIndent="-1.00" ${SINGLE_SPACED}>${TAB_RUN}${TAB_RUN}<DynamicLabel Type="Page #" ${FONT_ATTRIBUTES}/><Text>${PAGINATION.numberSuffix}</Text><Tabstops><Tabstop Position="4.50" Type="Center"/><Tabstop Position="7.25" Type="Right"/></Tabstops></Paragraph>
     </Header>
     <Footer/>
   </HeaderAndFooter>`;
@@ -180,7 +181,7 @@ function writeContent(elements: readonly Element[]): string {
 }
 
 function titleRow(alignment: string, runs: string): string {
-  return `      <Paragraph Alignment="${alignment}" ${attributes(TITLE_INDENTS)} SpaceBefore="0" ${SINGLE_SPACED}>${runs}</Paragraph>`;
+  return `      <Paragraph Alignment="${alignment}" ${attributes(TITLE_INDENTS)} ${SINGLE_SPACED}>${runs}</Paragraph>`;
 }
 const BLANK_ROW = titleRow("Left", textRun(""));
 const TITLE_TOP_ROWS = (TITLE_PAGE.centreTopIn - PAGE.topMarginIn) * LINES_PER_INCH;

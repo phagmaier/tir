@@ -375,27 +375,32 @@ describe("Final Draft import", () => {
       });
     });
 
-    it.each(['FirstIndent="0.50"', 'LeftIndent="1.00"', 'RightIndent="7.44323"'])(
-      "reports %s once, keeping each row's text and field",
-      (indent) => {
-        const { script, leftOut } = read(`
-          <Paragraph Alignment="Center" ${indent}><Text>Written by</Text></Paragraph>
-          <Paragraph Alignment="Left" ${indent}><Text TirTitleField="contact">jo@example.test</Text></Paragraph>`);
-        expect(script.titlePage).toMatchObject({
-          title: "Written by",
-          credit: "",
-          contact: "jo@example.test",
-        });
-        expect(leftOut).toEqual([{ kind: "layout", text: "title page indents", at: null }]);
-      },
-    );
+    it.each([
+      ['FirstIndent="0.50"', ["title page indents"]],
+      ['LeftIndent="1.00"', ["title page indents"]],
+      ['RightIndent="7.44323"', ["title page indents"]],
+      ['SpaceBefore="24"', ["title page spacing"]],
+      ['Spacing="2"', ["title page spacing"]],
+      ['Leading="Tight"', ["title page spacing"]],
+      ['LeftIndent="1.00" Spacing="2"', ["title page indents", "title page spacing"]],
+    ])("reports %s once, keeping each row's text and field", (layout, reported) => {
+      const { script, leftOut } = read(`
+        <Paragraph Alignment="Center" ${layout}><Text>Written by</Text></Paragraph>
+        <Paragraph Alignment="Left" ${layout}><Text TirTitleField="contact">jo@example.test</Text></Paragraph>`);
+      expect(script.titlePage).toMatchObject({
+        title: "Written by",
+        credit: "",
+        contact: "jo@example.test",
+      });
+      expect(leftOut).toEqual(reported.map((text) => ({ kind: "layout", text, at: null })));
+    });
 
     it.each([
       [
-        "nothing for indents that match Tir's or sit on blank rows",
-        `<Paragraph Alignment="Center" FirstIndent="0" LeftIndent="1.5" RightIndent="7.500"><Text>Neap</Text></Paragraph>
-        <Paragraph Alignment="Center" LeftIndent="1.00"/>
-        <Paragraph Alignment="Left" LeftIndent="1.00"><Text> </Text></Paragraph>`,
+        "nothing for indents and spacing that match Tir's or sit on blank rows",
+        `<Paragraph Alignment="Center" FirstIndent="0" LeftIndent="1.5" RightIndent="7.500" SpaceBefore="0.0" Spacing="1.0" Leading="Regular"><Text>Neap</Text></Paragraph>
+        <Paragraph Alignment="Center" LeftIndent="1.00" SpaceBefore="24"/>
+        <Paragraph Alignment="Left" LeftIndent="1.00" Spacing="2" Leading="Tight"><Text> </Text></Paragraph>`,
         [],
       ],
       [

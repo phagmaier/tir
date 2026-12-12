@@ -26,6 +26,7 @@ import {
   type ParagraphSetting,
   paragraphSpec,
   SCENE_BREAKS,
+  SINGLE_SPACING,
   STYLE_NAMES,
   TITLE_INDENTS,
   TYPE_NAMES,
@@ -395,6 +396,9 @@ function readTitleRow(paragraph: Node, reader: Reader): TitleRow {
     if (text.trim()) {
       if (differsFrom(paragraph.attrs, TITLE_INDENTS)) {
         reader.reportFirst("layout", "title page indents", null);
+      }
+      if (differsFrom(paragraph.attrs, SINGLE_SPACING)) {
+        reader.reportFirst("layout", "title page spacing", null);
       }
       for (const lost of lostFormatting(child.attrs, undefined, PLAIN_TITLE_TYPE)) {
         reader.reportFirst("formatting", `title page ${lost}`, null);
