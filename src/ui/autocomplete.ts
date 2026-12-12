@@ -23,6 +23,7 @@ import { el } from "./dom.ts";
 import { elementTypeOf } from "./editor-model.ts";
 import { type LineAt, ListPopup, lineAt } from "./list-popup.ts";
 import { ownStep } from "./undo.ts";
+import { scriptOf } from "./viewport.ts";
 
 const MOST_SHOWN = 10;
 
@@ -116,7 +117,7 @@ const isPlainTyping = (tr: Transaction) =>
   !tr.getMeta("composition") && !tr.getMeta("uiEvent") && !isHistoryTransaction(tr);
 
 const becameAnEmptyTransition = (element: Node) =>
-  element.attrs.type === "transition" && element.textContent.trim() === "";
+  elementTypeOf(element) === "transition" && element.textContent.trim() === "";
 
 function opensThePopup(tr: Transaction, onlyChanged: number | null): boolean {
   if (onlyChanged === null || !isPlainTyping(tr)) return false;
@@ -124,7 +125,9 @@ function opensThePopup(tr: Transaction, onlyChanged: number | null): boolean {
   if (!selection.empty || selection.$from.index(0) !== onlyChanged) return false;
   const before = tr.before.child(onlyChanged);
   const after = tr.doc.child(onlyChanged);
-  if (before.attrs.type === after.attrs.type) return before.textContent !== after.textContent;
+  if (elementTypeOf(before) === elementTypeOf(after)) {
+    return before.textContent !== after.textContent;
+  }
   return becameAnEmptyTransition(after);
 }
 
@@ -150,6 +153,8 @@ const caretStaysAtTheTypedEnd = (state: EditorState, open: Open) =>
   state.selection.empty && state.selection.head === open.typedTo;
 
 const openIn = (state: EditorState) => key.getState(state)?.open ?? null;
+
+export const autocompleteOpen = (state: EditorState) => openIn(state) !== null;
 
 export function tallyOf(state: EditorState): Tally | undefined {
   return key.getState(state)?.tally;
@@ -303,7 +308,7 @@ class PopupView {
       optionIdPrefix: "completion",
       choose: (index) => acceptOption(index)(view.state, view.dispatch),
     });
-    (view.dom.parentElement as HTMLElement).append(this.ghost);
+    scriptOf(view).append(this.ghost);
   }
 
   update(view: EditorView): void {

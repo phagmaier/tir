@@ -1,7 +1,7 @@
 import type { Fragment, Node } from "prosemirror-model";
 import { type EditorState, Plugin, Selection } from "prosemirror-state";
 import type { Clipping } from "../core/clipping.ts";
-import { fromNode, textRange } from "./editor-model.ts";
+import { elementTypeOf, fromNode, textRange } from "./editor-model.ts";
 import { SceneSelection } from "./scene-focus.ts";
 
 export function isBlank(node: Node): boolean {
@@ -92,7 +92,7 @@ export function across(state: EditorState): Reach | null {
 }
 
 export function endPart(node: Node, content: Fragment): Node {
-  return node.type.create({ type: node.attrs.type, centred: node.attrs.centred }, content);
+  return node.type.create({ type: elementTypeOf(node), centred: node.attrs.centred }, content);
 }
 
 function coveredPiece(r: Reach, index: number): Node | null {
@@ -112,7 +112,7 @@ export function clippingOf(state: EditorState): Clipping | null {
   if (!r) return null;
   if (r.within) {
     const text = r.first.type.create(
-      { type: r.first.attrs.type },
+      { type: elementTypeOf(r.first) },
       r.first.content.cut(r.from, r.to),
     );
     return { elements: [fromNode(text)], openStart: true, openEnd: true };

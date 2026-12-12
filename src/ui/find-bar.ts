@@ -2,7 +2,6 @@ import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { FindQuery } from "../core/find.ts";
-import { popupOf } from "./autocomplete.ts";
 import { undoKeys } from "./command-records.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
@@ -26,7 +25,7 @@ import {
   REPLACE_MATCH,
   withKeys,
 } from "./key-records.ts";
-import { spellingMenu } from "./spelling.ts";
+import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
 import { scriptFloor } from "./viewport.ts";
 
@@ -155,7 +154,7 @@ export function findBar(
     editor?.focus();
   };
   const inScriptWithoutItsOwnEscape = (target: Node) =>
-    !!editor?.dom.contains(target) && !popupOf(editor.state) && !spellingMenu(editor.state);
+    !!editor?.dom.contains(target) && !suggestionMenu(editor.state);
   const escaped = (event: KeyboardEvent) => {
     const target = event.target as Node;
     if (!bar.contains(target) && !inScriptWithoutItsOwnEscape(target)) return false;

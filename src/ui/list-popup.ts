@@ -1,7 +1,7 @@
 import type { EditorView } from "prosemirror-view";
-import { el } from "./dom.ts";
+import { el, keepFocusInTheScript } from "./dom.ts";
 import { ROW_PX } from "./projection.ts";
-import { scriptFloor } from "./viewport.ts";
+import { scriptFloor, scriptFrame, scriptOf } from "./viewport.ts";
 
 const GAP_FROM_THE_LINE_PX = 4;
 const WINDOW_MARGIN_PX = 4;
@@ -43,15 +43,13 @@ export interface LineAt {
 
 export function lineAt(view: EditorView, pos: number, side: -1 | 1): LineAt {
   const at = view.coordsAtPos(pos, side);
-  const scriptElement = view.dom.parentElement as HTMLElement;
+  const scriptElement = scriptOf(view);
   const script = scriptElement.getBoundingClientRect();
-  const frame = (scriptElement.parentElement as HTMLElement).getBoundingClientRect();
+  const frame = scriptFrame(view).getBoundingClientRect();
   const zoom = script.width / scriptElement.offsetWidth || 1;
   const height = ROW_PX * zoom;
   return { left: at.left, top: (at.top + at.bottom - height) / 2, height, zoom, script, frame };
 }
-
-const keepFocusInTheScript = (event: Event) => event.preventDefault();
 
 export class ListPopup {
   private readonly list: HTMLElement;
@@ -70,12 +68,12 @@ export class ListPopup {
     this.list.setAttribute("role", "listbox");
     if (label) this.list.setAttribute("aria-label", label);
     this.hide();
-    this.list.addEventListener("mousedown", keepFocusInTheScript);
+    keepFocusInTheScript(this.list);
     this.list.addEventListener("click", (event) => {
       const option = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
       if (option) choose(Number(option.dataset.index));
     });
-    ((view.dom.parentElement as HTMLElement).parentElement as HTMLElement).append(this.list);
+    scriptFrame(view).append(this.list);
   }
 
   show({ title, rows, chosen, keysHint }: ListContent): void {

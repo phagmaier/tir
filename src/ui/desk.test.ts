@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { EditorState } from "prosemirror-state";
 import { afterEach, describe, expect, it } from "vitest";
+import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
 import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
 import { button, el } from "./dom.ts";
 import type { Editor } from "./editor.ts";
+import { run, stateOf, type } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import { pressEscape, pressKey } from "./fixtures/keys.ts";
+import { openSpellingMenu } from "./spelling.ts";
 import type { Covered } from "./viewport.ts";
 
 function keys(combo: string) {
@@ -146,7 +149,10 @@ interface DeskInWindow {
   readonly zooms: number[];
 }
 
-function desk(settings: Settings = DEFAULT_SETTINGS): DeskInWindow {
+function desk(
+  settings: Settings = DEFAULT_SETTINGS,
+  state = EditorState.create({ schema }),
+): DeskInWindow {
   const part = (tag: "header" | "aside" | "section" | "div" | "main", id: string) => {
     const dom = el(tag);
     dom.id = id;
@@ -175,7 +181,7 @@ function desk(settings: Settings = DEFAULT_SETTINGS): DeskInWindow {
   const covered: Covered[] = [];
   const zooms: number[] = [];
   const editor = {
-    view: { state: EditorState.create({ schema }), focus: () => {} },
+    view: { state, focus: () => {} },
     setCovered: (box: Covered) => covered.push(box),
     setZoom: (zoom: number) => zooms.push(zoom),
   } as unknown as Editor;
@@ -215,6 +221,15 @@ afterEach(() => {
 });
 
 describe("the desk's keys in the window", () => {
+  it.each([
+    ["autocomplete", type(stateOf([cue("MARA"), dialogue("Go."), cue("|")]), "ma")],
+    ["spelling", run(stateOf([action("|Rian.")]), openSpellingMenu(1, 5, ["Rain"]))],
+  ] as const)("Esc leaves focus mode on for %s to close first", (_, state) => {
+    const { desk: shown } = desk({ ...DEFAULT_SETTINGS, focus: true }, state);
+    pressEscape();
+    expect(shown.settings.focus).toBe(true);
+  });
+
   it("Esc in a bar goes back to the script", () => {
     const { parts, focusedScript } = desk();
     (parts.sidebar.querySelector("button") as HTMLButtonElement).focus();

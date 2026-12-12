@@ -63,6 +63,15 @@ export function button(
   return dom;
 }
 
+const preventFocusChange = (event: Event) => event.preventDefault();
+
+export function keepFocusInTheScript(
+  control: HTMLElement,
+  options?: AddEventListenerOptions,
+): void {
+  control.addEventListener("mousedown", preventFocusChange, options);
+}
+
 export function afterNextPaint(draw: () => void): void {
   requestAnimationFrame(() => setTimeout(draw));
 }

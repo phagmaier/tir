@@ -7,7 +7,7 @@ import {
   whileWriting,
 } from "../core/formatting-check.ts";
 import type { ElementType } from "../core/model.ts";
-import { button, el, icon } from "./dom.ts";
+import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
 import { elementTypeOf, fromDocument } from "./editor-model.ts";
 import { jumpTo } from "./jump.ts";
 import {
@@ -74,10 +74,6 @@ function writingAtOpening(projection: Projection, state: EditorState): Writing {
     element: isBlankNewDraft(state.doc) ? caretElementUnlessSelecting(state) : NO_ELEMENT,
     sceneHeading: sceneHeadingAt(projection, state),
   };
-}
-
-function keepFocusInTheScript(pressed: HTMLElement): void {
-  pressed.addEventListener("mousedown", (event) => event.preventDefault());
 }
 
 function findingCount(bar: HTMLElement): { counter: HTMLButtonElement; count: Text } {
@@ -165,19 +161,21 @@ export function formattingCheck({
         layer.replaceChildren(fragment);
         indicateCaret();
       };
+      const visibleFindings = () => {
+        const findings = whileWriting(all, writing);
+        return projection.focusedScene
+          ? findings.filter((finding) => projection.visibleBlock(finding.index))
+          : findings;
+      };
       const refresh = () => {
         clearTimeout(waiting);
         waiting = 0;
         all = checkFormatting(fromDocument(view.state.doc));
-        show(true);
+        draw(visibleFindings());
       };
-      const show = (redraw = false) => {
-        let findings = whileWriting(all, writing);
-        if (projection.focusedScene) {
-          findings = findings.filter((finding) => projection.visibleBlock(finding.index));
-        }
+      const drawIfChanged = () => {
+        const findings = visibleFindings();
         if (
-          redraw ||
           findings.length !== shown.length ||
           findings.some((finding, i) => finding !== shown[i])
         ) {
@@ -234,8 +232,10 @@ export function formattingCheck({
             const sceneChanged = sceneHeading !== writing.sceneHeading;
             const writingChanged = element !== writing.element || sceneChanged;
             if (writingChanged) writing = { element, sceneHeading };
-            if (waiting && sceneChanged) refresh();
-            else if (!waiting && (writingChanged || displayChanged)) show(displayChanged);
+            if (waiting) {
+              if (sceneChanged) refresh();
+            } else if (displayChanged) draw(visibleFindings());
+            else if (writingChanged) drawIfChanged();
           }
           if (waiting && displayChanged) draw([]);
           if (!waiting && !state.selection.eq(previous.selection)) indicateCaret();

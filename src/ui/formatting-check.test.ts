@@ -125,6 +125,20 @@ describe("the formatting check's marks", () => {
     expect(check.marks()).toHaveLength(2);
   });
 
+  it("repositions the same finding when its scene becomes the first page shown", () => {
+    const check = checking([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("EXT. CLIFF - DAY", { pageBreakBefore: true }),
+      cue("MARA"),
+      action("Wind."),
+    ]);
+    check.caretIn(4);
+    expect(check.marks()).toEqual([{ top: "1214px", explained: CUE_ALONE }]);
+    check.focusScene();
+    expect(check.marks()).toEqual([{ top: "128px", explained: CUE_ALONE }]);
+  });
+
   it("marks a finding in dual dialogue's right column on that side", () => {
     const check = checking([
       heading("|INT. LAMP ROOM - NIGHT"),

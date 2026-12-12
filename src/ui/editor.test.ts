@@ -4,6 +4,7 @@ import { undo } from "prosemirror-history";
 import { Plugin, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { action, cue, dialogue, featureScript, heading } from "../core/fixtures/scripts.ts";
+import { popupOf } from "./autocomplete.ts";
 import { setElementType, togglePageBreak } from "./commands.ts";
 import { type Editor, mountEditor } from "./editor.ts";
 import {
@@ -26,7 +27,7 @@ import {
 import { placeOf } from "./fixtures/popups.ts";
 import { PITCH_PX } from "./projection.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
-import { openSpellingMenu } from "./spelling.ts";
+import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 import { SpellingMenuView } from "./spelling-menu.ts";
 
 let mounted: Editor | undefined;
@@ -121,6 +122,35 @@ function freshlyShown(m: LaidOutEditor) {
   }
   return shown(fresh);
 }
+
+describe("Up at the start of a new page", () => {
+  const page = "Rain.\n".repeat(54);
+
+  it("extends the spelling selection only with Shift, otherwise changing the suggestion", () => {
+    const { view } = laidOutEditor([action(`${page}raim\nAgain.`)]);
+    const from = page.length + 1;
+    view.posAtCoords = () => ({ pos: from - 2, inside: 0, affinity: 0 });
+    openSpellingMenu(from, from + 4, ["rain"])(view.state, view.dispatch);
+    pressKey({ key: "ArrowUp" }, view.dom);
+    expect(spellingMenu(view.state)?.chosen).toBe(1);
+    pressKey({ key: "ArrowUp", shiftKey: true }, view.dom);
+    expect(view.state.selection.anchor).toBe(from);
+    expect(view.state.selection.head).toBe(from - 2);
+    expect(spellingMenu(view.state)).toBeNull();
+  });
+
+  it("moves the autocomplete choice across a page gap without moving the caret", () => {
+    const text = `${page}PIER - `;
+    const m = laidOutEditor([heading(text)]);
+    caretInto(m, 0, text.length);
+    m.view.dispatch(m.view.state.tr.insertText("M"));
+    const { selection } = m.view.state;
+    m.view.posAtCoords = () => ({ pos: page.length - 1, inside: 0, affinity: 0 });
+    pressKey({ key: "ArrowUp" }, m.view.dom);
+    expect(m.view.state.selection.eq(selection)).toBe(true);
+    expect(popupOf(m.view.state)?.chosen).toBe(1);
+  });
+});
 
 describe("the mounted script", () => {
   it("sits in a frame, its sheets before the editable root so that the root's text paints over them", () => {

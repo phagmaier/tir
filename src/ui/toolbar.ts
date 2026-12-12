@@ -3,24 +3,23 @@ import type { EditorView } from "prosemirror-view";
 import { ELEMENT_TYPES, type ElementType } from "../core/model.ts";
 import { ELEMENTS, FORMATS, type Format, type FormatId, HISTORY } from "./command-records.ts";
 import { setElementType } from "./commands.ts";
-import { button, el, icon } from "./dom.ts";
+import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
+import { elementTypeOf } from "./editor-model.ts";
 import { FoldMenu } from "./fold-menu.ts";
 import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, withKeys } from "./key-records.ts";
 
-type BarFormatId = Exclude<FormatId, "centred" | "pageBreak">;
-const BAR_FORMATS = FORMATS.filter(
-  (format): format is Format & { id: BarFormatId } =>
-    format.id !== "centred" && format.id !== "pageBreak",
-);
-
-const SPEECH_FORMAT: BarFormatId = "dual";
-
-const FACES: Readonly<Record<BarFormatId, string>> = {
+const FACES = {
   bold: '<span class="format-letter" style="font-weight: 700">B</span>',
   italic: '<span class="format-letter" style="font-style: italic">I</span>',
   underline: '<span class="format-letter" style="text-decoration: underline">U</span>',
   dual: icon("dual", 16),
-};
+} satisfies Partial<Record<FormatId, string>>;
+
+type BarFormatId = keyof typeof FACES;
+const BAR_FORMATS = FORMATS.filter(
+  (format): format is Format & { id: BarFormatId } => format.id in FACES,
+);
+const SPEECH_FORMAT: BarFormatId = "dual";
 
 const HINTS: Readonly<
   Partial<Record<BarFormatId, { readonly can: string; readonly cannot: string }>>
@@ -35,7 +34,7 @@ function toolButton(title: string, ...keys: readonly ProseMirrorKey[]): HTMLButt
   const dom = button();
   dom.title = title;
   dom.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(...keys));
-  dom.addEventListener("mousedown", (event) => event.preventDefault());
+  keepFocusInTheScript(dom);
   return dom;
 }
 
@@ -45,7 +44,8 @@ function markAvailable(dom: HTMLElement, available: boolean): void {
 }
 
 function typeWhereTheSelectionStarts(state: EditorState): ElementType | undefined {
-  return state.selection.$from.parent.attrs.type;
+  const { $from } = state.selection;
+  return $from.depth === 0 ? undefined : elementTypeOf($from.parent);
 }
 
 export function historyToolbar(dom: HTMLElement): Plugin {
@@ -179,7 +179,7 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
   const menu = new FoldMenu(dom, {
     id: "format-menu",
     name: "Format",
-    title: "Bold, italic, underline, dual dialogue",
+    title: BAR_FORMATS.map(({ name }, i) => (i === 0 ? name : name.toLowerCase())).join(", "),
     role: "menuitemcheckbox",
     items: () =>
       BAR_FORMATS.map((format) => {

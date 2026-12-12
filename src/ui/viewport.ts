@@ -21,6 +21,10 @@ interface Box {
 const NOTHING_COVERED: Covered = { top: 0, left: 0 };
 const REVEAL_MARGIN_PX = 5;
 
+export const scriptOf = (view: EditorView) => view.dom.parentElement as HTMLElement;
+
+export const scriptFrame = (view: EditorView) => scriptOf(view).parentElement as HTMLElement;
+
 export function scriptFloor(): number {
   const bar = document.body.classList.contains("focus")
     ? null

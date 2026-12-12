@@ -1,5 +1,5 @@
 import type { EditorState } from "prosemirror-state";
-import { button, el, icon } from "./dom.ts";
+import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
 import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, SHORTCUTS_SHEET } from "./key-records.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_DOWN_HOME_AND_END } from "./popover.ts";
 
@@ -58,7 +58,7 @@ export class FoldMenu {
     this.trigger.setAttribute("aria-haspopup", "menu");
     this.trigger.setAttribute("aria-expanded", "false");
     this.trigger.setAttribute("aria-controls", options.id);
-    this.trigger.addEventListener("mousedown", (event) => event.preventDefault());
+    keepFocusInTheScript(this.trigger);
     this.trigger.addEventListener("click", (event) => {
       if (this.popover.isOpen) {
         this.close();
@@ -70,7 +70,7 @@ export class FoldMenu {
     this.menu.id = options.id;
     this.menu.setAttribute("role", "menu");
     this.menu.setAttribute("aria-label", options.name);
-    this.menu.addEventListener("mousedown", (event) => event.preventDefault());
+    keepFocusInTheScript(this.menu);
     this.menu.addEventListener("keydown", (event) => {
       if (event.isComposing) return;
       if (event.code === "Tab") this.close();

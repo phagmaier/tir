@@ -11,8 +11,8 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { button, icon } from "./dom.ts";
-import { textRange } from "./editor-model.ts";
+import { button, icon, keepFocusInTheScript } from "./dom.ts";
+import { elementTypeOf, textRange } from "./editor-model.ts";
 import { SELECT_ALL } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
 
@@ -76,8 +76,8 @@ class SceneBookmark {
   }
 }
 
-function isSceneHeading(node: Node | null | undefined): boolean {
-  return node?.attrs.type === "sceneHeading";
+function isSceneHeading(node: Node | null): boolean {
+  return node !== null && elementTypeOf(node) === "sceneHeading";
 }
 
 function clampText(pos: number, { from, to }: SceneRange): number {
@@ -243,7 +243,7 @@ export function sceneFocusControl(
       };
       const listeners = new AbortController();
       const { signal } = listeners;
-      control.addEventListener("mousedown", (event) => event.preventDefault(), { signal });
+      keepFocusInTheScript(control, { signal });
       control.addEventListener(
         "click",
         () => {

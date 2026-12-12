@@ -280,7 +280,8 @@ describe("the top bar names each key", () => {
   });
 
   it("on the format buttons and in their menu, saying why Dual dialogue cannot apply", () => {
-    const { view, buttons, rowsOf } = mounted((group) => formatToolbar(group, () => {}));
+    const { view, buttons, fold, rowsOf } = mounted((group) => formatToolbar(group, () => {}));
+    expect(fold?.title).toBe("Bold, italic, underline, dual dialogue");
     expect(
       buttons.map((button) => [button.getAttribute("aria-label"), button.title, keysOf(button)]),
     ).toEqual([

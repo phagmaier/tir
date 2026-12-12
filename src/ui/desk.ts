@@ -1,5 +1,4 @@
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
-import { popupOf } from "./autocomplete.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import {
@@ -18,7 +17,7 @@ import {
   ZOOM_IN,
   ZOOM_OUT,
 } from "./key-records.ts";
-import { spellingMenu } from "./spelling.ts";
+import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
 
 export type DeskAction =
@@ -238,7 +237,7 @@ export class Desk {
     if (event.isComposing) return;
     const { target } = event;
     const { state } = this.editor.view;
-    const escTaken = !!popupOf(state) || !!spellingMenu(state) || isField(target);
+    const escTaken = !!suggestionMenu(state) || isField(target);
     const inBar = target instanceof Node && this.barsInF6Order.some((bar) => bar.contains(target));
     const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar });
     if (!action) return;

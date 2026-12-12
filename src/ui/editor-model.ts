@@ -53,7 +53,7 @@ export const caretOffsetInNew = (node: Node) => (elementTypeOf(node) === "parent
 
 export function textRange(node: Node) {
   const text = node.textContent;
-  if (node.attrs.type !== "parenthetical") return { start: 0, end: text.length };
+  if (elementTypeOf(node) !== "parenthetical") return { start: 0, end: text.length };
   const start = text.startsWith("(") ? 1 : 0;
   const end = text.endsWith(")") ? text.length - 1 : text.length;
   return { start, end };
@@ -105,7 +105,7 @@ export function fromNode(node: Node): Element {
     }
   });
   return {
-    type: node.attrs.type,
+    type: elementTypeOf(node),
     text: node.textContent,
     ...Object.fromEntries(FLAGS.filter((flag) => node.attrs[flag]).map((flag) => [flag, true])),
     ...Object.fromEntries(

@@ -26,6 +26,7 @@ import {
 } from "./spelling.ts";
 import { SpellingMenuView } from "./spelling-menu.ts";
 import type { Toast } from "./toast.ts";
+import { scriptFrame } from "./viewport.ts";
 
 export const SPELL_CHECK_DELAY_MS = 300;
 
@@ -60,7 +61,7 @@ class SpellingStatus {
     this.announce = announce;
     this.element.setAttribute("role", "status");
     this.element.setAttribute("aria-live", "off");
-    view.dom.parentElement?.parentElement?.append(this.element);
+    scriptFrame(view).append(this.element);
   }
 
   showAtCaret(): void {

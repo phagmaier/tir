@@ -5,7 +5,7 @@ import { EditorState, type Plugin, TextSelection, type Transaction } from "prose
 import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
-import { autocomplete, placePopup, popupOf } from "./autocomplete.ts";
+import { autocomplete, placePopup } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
@@ -18,8 +18,9 @@ import { type Block, Projection, type Restyle, ROW_PX, SHEET_PX, sameBlock } fro
 import { type SceneRange, sceneFocus, sceneRange } from "./scene-focus.ts";
 import { caretInText } from "./selection-reach.ts";
 import { SheetLayer } from "./sheets.ts";
-import { spelling, spellingMenu } from "./spelling.ts";
+import { spelling } from "./spelling.ts";
 import { placeSpellingMenu } from "./spelling-menu.ts";
+import { suggestionMenu } from "./suggestion-menu.ts";
 import { undoHistory } from "./undo.ts";
 import { type Covered, Viewport } from "./viewport.ts";
 
@@ -93,7 +94,7 @@ class ElementView implements NodeView {
 
 class Restyling {
   private readonly projection: Projection;
-  private due = false;
+  due = false;
 
   constructor(projection: Projection) {
     this.projection = projection;
@@ -113,10 +114,6 @@ class Restyling {
       const block = this.projection.block(index);
       if (dom instanceof HTMLElement && block) setBlock(dom, block);
     }
-  }
-
-  markDue(due: boolean): void {
-    this.due = due;
   }
 
   finishDue(view: EditorView): void {
@@ -189,9 +186,6 @@ function directInput(view: EditorView, event: InputEvent): boolean {
   return true;
 }
 
-const aSuggestionMenuOwnsTheArrows = (view: EditorView, event: KeyboardEvent) =>
-  !!popupOf(view.state) || (!event.shiftKey && !!spellingMenu(view.state));
-
 function arrowAcrossPageGap(
   view: EditorView,
   event: KeyboardEvent,
@@ -200,7 +194,8 @@ function arrowAcrossPageGap(
   const down = event.key === "ArrowDown";
   if (!down && event.key !== "ArrowUp") return false;
   if (event.ctrlKey || event.altKey || event.metaKey || view.composing) return false;
-  if (aSuggestionMenuOwnsTheArrows(view, event)) return false;
+  const menu = suggestionMenu(view.state);
+  if (menu === "autocomplete" || (menu === "spelling" && !event.shiftKey)) return false;
   const { selection } = view.state;
   if (!(selection instanceof TextSelection) || selection.$head.depth !== 1) return false;
   const { $head } = selection;
@@ -317,7 +312,7 @@ export function mountEditor(
     const restylesIndexTheWholeScript = changes.length === 1 && !before && !after;
     if (restylesIndexTheWholeScript) restyling.unchangedBeforeRedraw(this, restyles);
     if (relayout && !changes.length) restyling.everyParagraph(this);
-    restyling.markDue(changes.length > 0);
+    restyling.due = changes.length > 0;
     this.updateState(next);
     restyling.finishDue(this);
     const switched =
