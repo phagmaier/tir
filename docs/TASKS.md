@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T130](#m10--editor-surface), or T064 when the writer is present. T129 waits for T139.
-- Last done: T125 (`337a1f7`)
+- Next: [T139](#m10--editor-surface); its paired typing probes need the Hyprland desktop idle, so do [T130](#m10--editor-surface) first without it. T129 waits for T139.
+- Last done: T064 (`f01ea1a`)
 - Last review: `80e87ffc19`
-- T064 and M10-review need the writer present for the cross-page drag-selection checks. T064's baseline is recorded under it; only the check after the change remains.
+- M10-review needs the writer present for the [cross-page selection check](development.md#desktop-ui-checks).
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
 
@@ -26,6 +26,7 @@ Rules: [refactoring](refactoring.md).
 - Keep the toolbar caches separate: history availability, pressed element and formatting state invalidate at different times. `fitTopBar` already zeros the margin before each fold measurement.
 - Projection mutations: the node comparison finds changed elements even without widening to touched steps. `sameLaterLines` checks overlap because rewrapping changes several coordinates together; removing all four loses parenthetical redraws. Read decoration attributes through their spec.
 - Other expected mutation survivors: removing the only empty parenthetical gets a default Action anyway; an existing break can't split paired speech; `scene-focus.ts` `changesOutside` sees single-step insertions at scene edges.
+- `===` in text pasted outside Tir is Fountain's forced page break, as the brief's plain-Fountain copy requires (`fountain/write.ts`); automatic breaks are never copied. `?fixture=spike` forces one before every scene after the first, so a several-page copy from it holds one per page (T064, 2026-12-11).
 
 ### Core and interface
 
@@ -54,15 +55,10 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
-- [ ] T064 — Drag selection module
-  - Files: `src/ui/editor.ts`, `drag-selection.ts`, `scene-focus.ts`
-  - In progress: `drag-selection.ts` holds the drag (`Press` per press), `fromPointer`/`isFromPointer` name ProseMirror's `"pointer"` meta, and `drag-selection.test.ts` pins its behaviour through `mountEditor`.
-  - Done when: the writer's cross-page selection check passes after the change, the scripted drag check, `surfaces` and `sidebar` flows show no difference, and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
-  - Baseline (2026-12-11, `337a1f7`, Hyprland, isolated `?fixture=spike`): the writer's cross-page selection check passed with a mouse: edge scrolling with the button held at all four edges, the anchor held when dragging back past it and while wheel-scrolling, release and Esc froze the selection, Ctrl+C of a several-page selection pasted whole. After the change, the writer repeats it.
-
 - [ ] T139 — Editor mount decomposition
   - Files: `src/ui/editor.ts`, a new viewport module
   - Seeded (T064): `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`. `editor.ts`'s comments (29 `//` lines and its JSDoc blocks) are still to convert under the [refactoring rules](refactoring.md).
+  - Scripted drag check (T064's lived in `/tmp`; write one before editing): on the kit display with `?fixture=spike`, use xdotool to press in a paragraph, drag past the bottom edge and back past the top, wheel with the button held, release, then start a second drag, press Esc and keep moving. Record the anchor, head, scroll and selected text at each step, before and after the change.
   - Done when: the focused-scene reflow [desktop UI check](development.md#desktop-ui-checks) passes, a scripted drag check shows no difference, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T129 — One floor for the script
