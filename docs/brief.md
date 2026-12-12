@@ -15,7 +15,8 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 ## Elements and keys
 
 - Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor.
-- Headings, cues, transitions and shots display in capitals without changing stored text. Parentheticals retain parentheses. A forced break cannot split a dual dialogue pair. Dual dialogue sets the caret's speech beside the next speech, or beside the one before when the next cannot pair, never parting a pair. Where the caret's cue or the next is already marked dual, it clears that mark instead.
+- Headings, cues, transitions and shots display in capitals without changing stored text. Parentheticals retain parentheses. A lone parenthesis counts as typed text for Tab and Backspace but as blank for paste.
+- Dual dialogue sets the caret's speech beside the next speech, or beside the one before when the next cannot pair, never parting a pair. Where the caret's cue or the next is already marked dual, it clears that mark instead. If import or editing leaves a third speech marked after a pair, it prints unpaired but the mark can still be cleared. A forced break cannot split a pair.
 - The caret never rests between elements. Where a double-click in the page's margin misses text, it goes to the end of the element above, or with none above to the start of the first element, and typing, Enter, Tab, paste and every shortcut act there.
 - The writer adds `(CONT’D)` after intervening Action; keep that suffix in drafts and exports. An automatic page split in a speech adds `(MORE)` and a repeated cue with `(CONT’D)` in the editor and PDF. Do not double an existing suffix, even with a straight apostrophe.
 - The toolbar exposes history, elements, emphasis and dual dialogue; Centre and forced page break are keyboard-only. Collapse crowded controls into menus, but keep Undo and Redo as buttons. They act on draft history, not Projects or title fields, are disabled without a step to take, and preserve the script selection and typing focus. The shortcut sheet and command definitions are the binding reference.
@@ -59,7 +60,9 @@ Each Scene Heading, including an empty one, contributes a scene. Scene numbers h
 
 **Scene focus** in the top bar shows only the scene at the caret, with its line breaks, pages and page numbers from the full draft. It is unavailable before the first heading. It is independent of regular focus mode, which only hides the bars.
 
-A new heading made while focused becomes the focused scene. Leave the mode to navigate to another existing scene; leaving preserves the writing position and switching drafts clears the mode. Find, Replace and navigation stay in the scene. Select All covers the whole scene, including its heading and any trailing blank, for Copy, Cut and Paste over it. This also holds after leaving the mode until the selection changes; an equivalent manual selection covers only text. Undo and Redo use draft history and leave scene focus if they change hidden text. Save, backup and export always use the full draft.
+A new heading made while focused becomes the focused scene. Leave the mode to navigate to another existing scene; leaving preserves the writing position and switching drafts clears the mode. Find, Replace and navigation stay in the scene. Undo and Redo use draft history and leave scene focus if they change hidden text. Save, backup and export always use the full draft.
+
+Select All covers the whole scene, including its heading and any trailing blank, for Copy, Cut and Paste over it. This survives an element type change [except on a single empty heading](#known-limits-and-verification-gaps), and leaving the mode until the selection changes. An equivalent manual selection covers only text.
 
 ## Page position
 
@@ -71,7 +74,7 @@ Find within the active draft by displayed text, with match case and whole word o
 
 ## Copy and paste
 
-Extend a selection across pages by dragging to a window edge or scrolling with the button held; preserve the anchor and stop on release or Escape. Copy includes selected text on offscreen pages.
+Extend a selection across pages by dragging to a window edge or scrolling with the button held; preserve the anchor and stop on release or Escape. Copy includes selected text on offscreen pages. Only forced page breaks appear in copied Fountain, as `===`.
 
 Tir's private clipboard type preserves typed case, element types, emphasis and whether a selection came from inside an element. External copy uses plain Fountain with printed capitals, even for fragments. Middle-click pastes displayed plain text. Parse plain text as script, never title metadata: `CUT TO:` that leaves Tir as text returns as a Transition. Inline paste behaves like typing; whole elements retain type and split a receiving element. Cut, Delete, Backspace and typing over a cross-element selection share removal rules so surviving text keeps its type.
 

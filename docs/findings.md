@@ -4,7 +4,7 @@ Evidence that is expensive to reconstruct from code. Read the affected section o
 
 ## Final Draft's default screenplay format
 
-Default-format reference used by Tir, inferred from three Final Draft FDX files (versions 1, 5 and 6: `unclebob/ScriptSchedule/script.fdx`, `cullvox/bluemetal/Docs/Maginvox.fdx`, `darrenprx/azkript/examples/sample.fdx`; inspected 2026-11-26). FDX stores per-document settings, not proof of defaults. Widths come from the [PDF corpus](#calibration).
+Tir's [layout](../src/core/format.ts) and [FDX settings](../src/core/fdx/format.ts) are inferred from [three published FDX files](#published-fdx-samples) (versions 1, 5 and 6; inspected 2026-11-26) and widths measured in the [PDF corpus](#calibration). FDX stores per-document settings, not proof of defaults or of the authoring app.
 
 | Element | Left (in) | Right (in) | Width (cells) | Space before (rows) | Alignment | Capitals |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
@@ -19,15 +19,11 @@ Default-format reference used by Tir, inferred from three Final Draft FDX files 
 
 The reference is US Letter with 1 in top and bottom margins, 0.5 in header/footer, 12 pt Courier, 10 characters and six rows per inch. Sentence breaking and dialogue continuations **across pages** are on; scene continuations are off. Page numbers generally end with a period; not all samples do.
 
-Record new evidence here before changing [layout settings](../src/core/format.ts) or their [FDX equivalents](../src/core/fdx/format.ts). The latter include the footer margin and distinguish a repeated cue at a page break from `AutomaticCharacterContinueds`, which Tir exports as `No`.
-
 ### FDX import structure
 
 The root's `Content` contains typed `Paragraph` elements with `Text` runs. Dual dialogue uses a `DualDialogue` inside a paragraph. `ScriptNote` can be anchored among runs or unanchored; `RevisionID="0"` is unrevised. Final Draft run `Style` appears to replace, not supplement, `FontSpec` style; inferred from [example files](https://github.com/NoJuanNobody/scriptcraft/blob/fce1d3c57a1964742d989d6488df638fc97f089d/docs/fdx-format.md), not tested in Final Draft.
 
-`TitlePage/Content` is positioned text, not named fields. The [Story Architect exporter](https://github.com/story-apps/starc/blob/1caa60f03b2f907ceaf3a9772b9f1596151eae10/src/corelib/business_layer/export/screenplay/screenplay_fdx_exporter.cpp) also uses `General` for title paragraphs and emits margin values that are not points.
-
-Title rows in the published [v1 and v5 samples](#story-architect-084-t122-2026-12-12) have `LeftIndent="1.00" RightIndent="7.50"`, or 1.25 and -1.25 when right-aligned, so their centred rows sit around the paper's middle. Tir's rows are 1.50–7.50. An import from Final Draft can therefore report **title page indents** even if nobody changed them. Tir reports them once per file and ignores rows without text, which lose nothing visible (T146). It reports differing `SpaceBefore`, `Spacing` or `Leading` the same way, as **title page spacing** (T147). Those samples' title rows have Tir's values, so neither gets that warning.
+`TitlePage/Content` is positioned text, not named fields. Field inference is ambiguous. The v1 and v5 samples use left/right indents of 1.00/7.50 in (1.25/−1.25 on right-aligned rows), not Tir's 1.50/7.50. Both match Tir's `SpaceBefore`, `Spacing` and `Leading`. Expect **title page indents**, not **title page spacing**, even without deliberate customisation. [Import tests](../src/core/fdx/read.test.ts) distinguish visible losses from differences on blank rows.
 
 ## Line widths
 
@@ -56,169 +52,65 @@ Extraction cannot distinguish split Action from two paragraphs, authored from la
 
 ### Final Draft verification
 
-If desktop Final Draft becomes available, use original fixtures and record the app version, template and settings for each check:
+Two independent gaps remain. **Final Draft → Tir** needs an FDX and matching PDF from the same revision, app version and default US Letter feature template at Normal spacing. Only the FDX distinguishes authored breaks from layout. Compare every page start and the page count from page 1 without reseeding. **Tir → Final Draft** needs opening and editing Tir's export there, including title fields, types, emphasis, dual dialogue, breaks and settings. Neither Tir's own round trip nor another reader verifies this.
 
-1. **Final Draft → Tir:** save FDX and export its matching PDF from Final Draft (default US Letter feature template, Normal spacing). Compare the first script line of every page from page 1 and the page count, without reseeding. Include a feature-length draft and focused cases for sentence splits, automatic/repeated cues, dual dialogue at a page break and borderline widths. Use the FDX to separate authored breaks from layout.
-2. **Tir → Final Draft:** open and edit Tir's exported FDX. Check title fields, element types, emphasis, dual dialogue, explicit breaks and default layout settings. Tir reading its own export is not this check, and this check does not prove page parity.
-
-#### Story Architect 0.8.4 (T122, 2026-12-12)
-
-**The plain feature survives; the formats are not interchangeable without loss.** Starc read every element of Tir's feature. It lost both voices of dual dialogue, title text and authored breaks. In the other direction, turn off **Correct text on page breaks** before exporting editable FDX from Starc: otherwise it writes pagination into the story. Tir missed a warning for title-page indents, fixed in T146. None of this verifies desktop Final Draft.
-
-Trial: Tir `4d9208a`, Node 24.22.2, NixOS x86-64, installed Starc AppImage, embedded fonts, private Xvfb (1280×900, 96 DPI), Openbox, private D-Bus, `HOME`, temporary and XDG directories. Starc created `Story Apps/Story Architect.conf` under the trial config. Before and after, the sorted names, types, sizes, modification/change times and file hashes of the writer's `~/.config/Story Apps` hashed identically (`81c713b30ed5a0903cdd3c39833dae8c53f5d43f12030a4fce71193a4f84a8a3`).
-
-**Use copies and Import documents, not Open.** Opening the disposable `salt.fdx` directly produced a format prompt and autosaved 301 bytes of Fountain over the XML. For the comparisons, used fresh copies, **Import documents → Screenplay → Import script text** only, including for Fountain. All six input hashes stayed unchanged. Compared the saved `.starc` SQLite `documents.content` XML (screenplay text and title, types 10104 and 10101) before export, not screenshots or a lossy round trip. Decoded Starc's escaped text, translated U+2028 to LF, restored the delimiters it removes from Parenthetical and merged adjacent spans of the same style. Compared ordered types, text and bold/italic/underline ranges.
-
-**(a) Interchange.** [Tir's writer](../src/core/fdx/write.ts) emits separate `Text` runs for style changes, `Alignment="Center"` and `StartsNewPage="Yes"` on paragraphs and a `TitlePage` outside the body. Starc's `importScreenplays` reads direct `Content` children, their `Type` and direct `Text` siblings with run `Style`. It doesn't apply those placement attributes, title, `PageLayout` or `ElementSettings`. An unknown type falls back to Action. A present empty `Text` adds one space; no `Text` adds nothing. Observed:
-
-- [Fixtures](../src/core/fixtures/scripts.ts): `featureScript(150)` with empty title, all 1,970 matched. `everyFormat` (Salt Line), 15 → 11. `<Paragraph><DualDialogue>…</DualDialogue></Paragraph>` became **one empty Action** instead of two cues, a parenthetical and two speeches. The separate empty Action became one space. General became Action; the centred ending lost centring, the second scene lost its break and the title document was empty. The hard lines and remaining emphasis survived.
-- Nine-element probe: ordinary cue, parenthetical and speech survived, as did `A&B < "é" 'Ж' — Ω` and `ABCDEFGHIJKL` with half-open bold 0–4 and 6–10, italic 4–8, underline 5–11. Only the break before `End.` disappeared. A control changing page width to 6.50, top margin to 180, font size to 20 and adding `Style="Strikeout"` to `End.` stored strikeout 0–4. Starc exported A4, without the 20 pt setting or strikeout. The two LEE cues stayed bare.
-- Published samples below are FDX inputs, not proof of which program authored them. [Tir's reader](../src/core/fdx/read.ts) joins all runs, keeps explicit breaks, expands the nested pair, flags its second cue and infers unlabelled title fields by position. Starc stored empty titles for all three. Only the v6 sample lacked a title in the XML.
-
-| Input (pinned source) | Tir / Starc elements | Differences and Tir report |
-| --- | ---: | --- |
-| [ScriptSchedule v1](https://github.com/unclebob/ScriptSchedule/blob/f9bbe667cb4885bea8aea00e3ac4dabeccd75ee7/script.fdx) | 666 / 666 | Starc converted 11 General, inserted a space in 11 empty runs and lost seven breaks (20 paragraphs affected). Tir reported 171 scene numbers, title underline, continuations and header/footer. |
-| [Maginvox v5](https://github.com/cullvox/bluemetal/blob/6c368c41e80e5313a4cbe56229cf17fad921d870/Docs/Maginvox.fdx) | 52 / 52 | Same body, including three paragraphs without `Text`. Both mapped New Act to Action. Tir reported that type, inherited bold, highlighting, Shot alignment and spacing, title underline and continuations. |
-| [azkript v6](https://github.com/darrenprx/azkript/blob/2e4072babb8fc3512b4283df8396c4f7f7fd50c7/examples/sample.fdx) | 13 / 10 | Even with `Type="DualDialogue"` on the wrapper, Starc replaced four nested paragraphs with one empty Action. Both kept the italic run elsewhere. No Tir omissions. |
-
-**Starc → Tir.** Used **Export screenplay → FDX**, text only except the title run. Starc writes version 1. Compared each direct paragraph and all its runs with `readFdx`, including the extra paragraphs below. No body type, text or supported emphasis disappeared. `writeLine` emits bold/italic/underline, not strikeout. The Fountain pair below exported as two serial speeches between empty General paragraphs, no wrapper or dual flag. Tir kept all eight paragraphs including the bold heading and reported General indents, spacing and page margins. There is no reliable way to recover dual intent or distinguish a generated cue from authored text here.
-
-- Default `world_cp` (A4, Courier Prime), **Continue dialogue** off. With page-break correction on, the feature returned **2,086** paragraphs: 59 empty, 14 `(MORE)` and 14 repeated `(CONT'D)` cues typed Character, and 15 additional Action and 14 additional Dialogue fragments. `createDocument` passes the preferences to the corrector; `writeContent` walks the resulting blocks, including corrections. Tir reported General indents and spacing, page size and margins. With correction off: **1,970**, exact source match, only page size and margins reported.
-- Starc's `writeSettings` scales inches by 76 and splits the result 2:1. A4 gave 47.874/23.937 for top/header; US Letter gave 50.6667/25.3333, not 72/36. These are not evidence for changing Tir's point values.
-- Nine-element control with and without Starc's own title (opened Title page to initialise its template): same body, same size/margin warnings. All six nonempty lines survived as title, credit, author, source and two contact lines. Underline was reported. **Silent loss, fixed in T146:** title rows 20, 24, 27, 32, 55 and 56 had explicit `LeftIndent="0" RightIndent="7.44323"`. `readTitlePage` used alignment and grouping, not those indents; even a single such row without style or page settings returned an empty report. Field inference is still ambiguous.
-
-**(b) Page starts, not a parity target.** Exported text-only PDFs (Qt 6.11.2; measured words with Poppler 26.11 `pdftotext -bbox`), correction on, Continue dialogue off. The settings pane wasn't visible on the private display. Set `components/screenplay/editor/correct-text-on-page-breaks` and `default-template` under the same prefix in the trial config between launches, using Starc's hex-encoded keys. Used the installed `us` (byte-identical to source), then a trial-local copy selected as default `tir`. Letter 612×792 pt, page margins L/T/R/B 38.1/25.4/25.4/25.4 mm, Courier Prime 12, single spacing, Dialogue 2.5–6 in, two blank rows before Scene Heading. Changes from stock, block margins relative to the page margins:
-
-| Block | Stock → fitted | PDF evidence |
-| --- | --- | --- |
-| Scene Heading / Shot | bold → regular heading; one → two rows before Shot | Bold font disappeared from grid PDF; preceding baseline to Shot went from two to three rows. |
-| Character | right inset 0 → 6.35 mm | 40 characters fit stock; fitted broke before character 38, which Tir fits. |
-| Parenthetical | right inset 38.1 → 50.8 mm; half-page L/R 6.35 mm each | 29 interior characters fit stock, 25 on fitted first line. Contrary to the prediction, stock **does** hang the opening `(`: x=208.42 pt, text x=216.38. Starc draws delimiters outside the text; no independent first-line cell setting. |
-| Transition | L/R 0/12.7 → 101.6/10.16 mm | 22-character transition on one line → two, right aligned. |
-
-A 61-character Action (59 letters, space, letter) broke before the last word on both, unlike Tir; Dialogue fit 35. Matching physical edges doesn't set the cell budget. Single spacing measured 12.177 pt, **53** body rows (first word top 71.6, last 704.8), not 54. `fixed` 4.233333 mm measured 14.640 pt; Starc crashed during the 3.4699 trial before a PDF was saved. No exact 12 pt result. Kept single for the comparisons. No independent setting tested for Tir's hanging continuation rows or centred dual cues.
-
-The separate Fountain `===` control printed Before and After on one page with no intervening element. `MAX` / `ZOE ^` produced native first/second-column markers and simultaneous printed lines. No explicit breaks in the page comparisons. In variable-length and 20-line controls Starc split both Action and speech after each of `. ! ? : ; …`, not the comma control. The shortest retained fragment was two lines. The source also requires a following character other than a straight quote; not a test of all punctuation contexts. `(MORE)` reached row 53 **inside** the body; the repeated cue used the first row of the next page. A one-line speech fragment before a separate parenthetical is possible (Heretic); the two-line test applies to splitting a paragraph.
-
-Ran [rebuild](../tools/parity/rebuild.ts) on the seven PDFs above. Sent the same elements to Tir and, via `writeFdx`, to Starc, except scripts with dual cues went via `writeFountain`. From page 1, no reseeding. Located Starc's first body text in the reconstruction by unique uppercase letters/digits with following context (8–48 characters), skipping a cue repeated after `(MORE)`. Resolved five ambiguous starts by context: After the Hunt 1, 17 and 55 (opening stars, a carried `(MORE)` and a repeated heading), Babygirl 79 and Queer 100 (columns). Compared source positions, not complete line strings. **Fountain is a confounder:** for After the Hunt, Babygirl, Heretic and Queer the 5/13/2/1 dual cues gave 11/35/5/1 native splitter starts; line and type changes can precede pagination.
-
-Pages and first differing starts are in **Final Draft / Tir / Starc** order. Starts are one-based source element plus zero-based character offset, excluding the title and repeated cue. Last column counts same-number starts matching Final Draft (**Tir / Starc**), not independent break tests.
-
-| Input | Pages | First Tir–Starc difference | Cause at that boundary | Matches |
-| --- | --- | --- | --- | --- |
-| Feature | – / 121 / 124 | p2: – / 18+82 / 17 | Tir used rows 52–54 and `(MORE)` below; Starc moved the whole speech. Only starts 1, 3, 4, 5 agreed. | – |
-| A Real Pain | 100 / 100 / 103 | p2: 21 / 21 / 19 | Same rows through 48. Cue plus four lines would need row 54; Starc moved the speech. | 69 / 1 |
-| After the Hunt | 98 / 98 / 100 | p4: 58 / 65 / 63 | Element 60 wrapped to six lines instead of five; Starc moved the cue. Both already missed the PDF's p2 start (14 vs 24). | 1 / 1 |
-| Babygirl | 90 / 90 / 92 | p2: 24+165 / 24+165 / 24 | Earlier Action wrapping and General → Action spacing left too little room to split the Action. | 74 / 2 |
-| Heretic | 124 / 119 / 125 | p2: 25 / 25 / 23 | Fountain split a hard line into two Actions, adding a row; Starc put `(MORE)` before the parenthetical. | 25 / 4 |
-| Queer | 102 / 101 / 104 | p2: 19+168 / 19+168 / 19+84 | Two available Action rows instead of three; earlier sentence cut. | 22 / 1 |
-| Sing-Sing | 76 / 76 / 77 | p2: 16+93 / 16+93 / 16 | Only one row available after spacing; Starc kept the Action whole. | 67 / 1 |
-| Superman | 132 / 132 / 135 | p2: 19 / 19 / 18+156 | A 61-character Action wrapped to two lines; the last Action then split. | 12 / 1 |
-
-Final Draft agreed with Tir at six of those seven calibration boundaries, neither at the other. It agreed with Starc alone on Babygirl 6 and Heretic 71, 73 and 74. Later pages inherit earlier shifts. These are reconstructed inputs, not grounds to change [format.ts](../src/core/format.ts).
-
-**(c) Independent parser.** Ran the MIT [screenplay-tools 0.0.11 Python FDX parser](https://github.com/wildwinter/screenplay-tools/blob/82cc8f39c15bb95f005cd4be0fe2fd4172b13206/python/src/screenplay_tools/fdx/parser.py) from source under Python 3.14.10 outside Tir, fresh `Parser().parse` per file. It reads only the **first** `Text` of each direct paragraph. Feature matched; Salt Line returned 11, its styled Action reduced to `The`, probe 9 with `ABCD` instead of `ABCDEFGHIJKL`. ScriptSchedule returned 666 but truncated 112 multi-run paragraphs; Maginvox 52 with three Shots as headings; azkript 10 with truncated dialogue. Both dual wrappers became empty Actions. No title entries, breaks, centring or emphasis; General and New Act became Action. Character extensions and parentheses are stored separately; spacing around extensions need not survive. These are parser limitations, not evidence that Tir should flatten its files.
-
-**(d) Matched-pair search.** Searched Final Draft's [sample material](https://www.finaldraft.com/blog/10-screenplay-examples-you-can-learn-from), public script downloads, GitHub code (`FinalDraft extension:fdx`) and sibling PDFs, including all three sample repositories (no PDF there). Required the same text/revision, an identifiable Final Draft export and evidence of the ordinary US Letter feature template at Normal spacing. **No qualifying pair**; nothing added to `calibration/` or `mise run parity`.
+No qualifying public pair found (2026-12-12). The three FDX sample repositories had no matching PDF. Closest candidates:
 
 - [Jumpcut's public corpus](https://github.com/SimonGZ/jumpcut/tree/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public): Big Fish, its numbered variant, Little Women and Mostly Genius have Final Draft 11 PDFs, but the FDX and embedded PDF fonts are Courier Prime, not Courier Final Draft.
 - [The War Is Over](https://github.com/regosen/Phil-Ochs-screenplay/tree/1379263af2a6f1682679f54e9a7630dfcf2f2214): the tip changed the FDX without the PDF. Checked both PDF revisions. Final Draft 13, Letter, Normal, but both print outline material. The 47-page revision has 46 Outline 1 and 53 Summary paragraphs with Arial `HiddenText` defaults. Not a clean default screenplay comparison.
 - [ScreenQt](https://github.com/jwitz544/screenqt/tree/00ac6a9ff840bfb489af3cfb247fd778a54d2586/qa/FinalDraftCompare) and [Sketches](https://github.com/ms-liz-zhang/Sketches/tree/31332ea98d9ccef5a8a6b4c0452c97ac67283e28): Microsoft Print to PDF doesn't establish the exporting app or settings. ScreenQt's FDX also declares a DOCTYPE, refused by design. Other candidates identified Word, Fade In, ReportLab, Method Storyteller, betterfountain/PDFKit or jsPDF, or lacked creator evidence.
 
-<details>
-<summary>T122 sources and input SHA-256</summary>
+## FDX interoperability
 
-Starc 0.8.4, GPL-3.0, research only. Paths relative to the read-only `~/Code/starc-0.8.4/src/corelib/` (no Git metadata). The separate screenplay-tools `parser.py` linked above: `9623ed1ede245bc90d56af16228f9dba1ced3b7ed0e5d0729e7c9ea58ee7b3a6`.
+Comparison on 2026-12-12: Tir `4d9208a`, Story Architect (Starc) 0.8.4 and [screenplay-tools 0.0.11](https://github.com/wildwinter/screenplay-tools/blob/82cc8f39c15bb95f005cd4be0fe2fd4172b13206/python/src/screenplay_tools/fdx/parser.py). Source and input hashes, including the calibration PDFs and rejected pairs, are in `docs/findings.md` at `ba3769c`. These results explain reader differences, not Final Draft behaviour.
 
-```text
-483e9bac0b76614f8387a5934c81e019fdb4191e35ff41ffb590e86c1623655c  business_layer/import/screenplay/screenplay_fdx_importer.cpp
-2a9f35a86d100194c3632628f2cdda2a71aec72b226d7cdc592c438cb7a779e9  business_layer/export/screenplay/screenplay_fdx_exporter.cpp
-098e98d5ee4ccb1bc972450109a0011e65bbdac60b8c12bb27567206300e0327  business_layer/export/screenplay/screenplay_exporter.cpp
-efa3f7e32a7aeae2932fae671604eabfc1e82087fd8eefd78100a7ff20ec15e2  business_layer/export/screenplay/screenplay_pdf_exporter.cpp
-2b86fce49da88dc579f1e6bdae29e8ed95f9d6254a8f2e7fa4a623dd257b9a40  business_layer/document/screenplay/text/screenplay_text_corrector.cpp
-d6b7b92c5918aed21b6c1b88c9bb4a3299115326f849cecca1276ae2fc00205d  business_layer/import/abstract_fountain_importer.cpp
-d362242b7d68479b814b8f57bffc732efdc901a13c43ad4e23f558eff49b8abe  business_layer/templates/templates_facade.cpp
-b422518666f00dc803ced12148dea3df03099f3f54e77d627389c84de000d2b3  business_layer/templates/text_template.cpp
-f1aa1f59e25c3d77e6d2a629225438d33651c2cdd1631ae0f7a14f8f363abe89  templates/screenplay/us
-98592a4c5f0806d8024a1b6aafb6e8435933fd39e880c98d53e924f5873b46b2  data_layer/storage/settings_storage.cpp
-ebe602ab6b3415eb8090a378045fb2605f4fc0fffb775fb5ef73f8a081f06a4d  data_layer/storage/settings_storage.h
-```
+**Starc's Open overwrote a disposable FDX with 301 bytes of Fountain after a format prompt.** Import documents → Screenplay → Import script text left all six input copies unchanged. Comparisons used the saved `.starc` SQLite `documents.content` XML before re-export, normalising escaped text, U+2028 line breaks, implied parentheses and adjacent spans of the same style.
 
-Inputs to Starc. Public URLs for `script`, `Maginvox` and `sample` are in (a); the other files were generated locally. `feature`, `salt` and `probe` used `writeFdx` as described above; probe order was `INT. YARD - DAY`, the two test Actions, LEE, (softly), Café?, LEE, Again., End. `variant` is the layout/strikeout control. `grid` tested widths, `two` and `break` the Fountain routes. `punct`, `splits` and `speech` used numbered lines with repeated letters and a single delimiter per paragraph (eight, 14–17 and 20 lines respectively). A, After, Babygirl, Heretic, Queer, Sing and supermanscript are reconstructions, not published source files.
+### Published FDX samples
 
-```text
-253cfb919e4913c132c92abe5407fef97cd93fe1a9ea95e85abb01fbb2d3daa6  A.fdx
-b2f49f169a42f3234171ee09904e86a72c113a827d24b60fa9229a84ef03a3be  After.fountain
-9da662d85e3a5bfab544246f8b5c2ff6e00c933cde65d5e1b8810c71d5343ea8  Babygirl.fountain
-b50b553e81e886037d32650ddc3755bab6d10465f412ffbc3f576fabcf1cdc90  Heretic.fountain
-23a078485c2b6a131d781910a26630ec42d07e75f5068da0e0957636c6dcf2d8  Maginvox.fdx
-329b7a3ec0663a714db56608dbd331d0e3c3e39fbc5cc5dbf4dea349e46e9344  Queer.fountain
-b36a4758ca940d1f36be64d49fd206245dc17182d23c509d8f2d39c6d0ec91a4  Sing.fdx
-8b64eeb585ee96e422fc60ed2e5d1b05e242fcbb184d15197083b59d424b7ad9  break.fountain
-069aaccb16346a392ec2996c60bb8c7c88af6e4fb9b0203c8c45e6785b2e241e  feature.fdx
-46e9dbd7a2a69c2516731fd50994cf2a23b9fa7ebab572718ae24eefa3d17b4d  grid.fdx
-34711008ab3cb11f60983082b908fc1cde45e73af6ab15fb3e182855f436c6bb  probe.fdx
-e3fa4127f06a7202c891478fe1acd63799da5f1bc7df09ea760ed76f80f714c9  punct.fdx
-b99117d3f7da714d5b0dca82d266a13b0da32c5f430490dee6a303d50122fc36  salt.fdx
-6264c68cbe59047f0c8f20a47e961de14e968db05569694fc6381a6e1ea0aa54  sample.fdx
-a00715288c7020e5a546df90ce31fc11002d9a1ae609a722109a816fecfb105c  script.fdx
-d10125afffa0cab9903b4a22c7912173aeaa2543b72f29f8691d148f319d34fb  speech.fdx
-7a214eb65da3903f850a12d492772e6de7c6258b2cbd991fc35ed0974626bdef  splits.fdx
-e990f46fe52dff474c64dc1b69b15d289f152c6040ec49a81bf5bc263b7a8029  supermanscript.fdx
-1dbddeeb47eac7df283dd33f13a45e1ada554aac76d65be513130f56539b1332  two.fountain
-4a035a8a317ee909206d07ff20774503024953126723eb72a71e4df7fa68d376  variant.fdx
-```
+Counts are Tir / Starc body elements. Starc imported no titles; only v6 lacked one in the input.
 
-Starc FDX read by Tir: A4 feature correction on/off, A4 variant plain/with title, US dual. The last file is the minimal title test, not an app export.
+| Input | Count | Differences |
+| --- | ---: | --- |
+| [ScriptSchedule v1](https://github.com/unclebob/ScriptSchedule/blob/f9bbe667cb4885bea8aea00e3ac4dabeccd75ee7/script.fdx) | 666 / 666 | Starc converted 11 General to Action, inserted spaces in 11 empty runs and lost seven breaks (20 paragraphs affected). |
+| [Maginvox v5](https://github.com/cullvox/bluemetal/blob/6c368c41e80e5313a4cbe56229cf17fad921d870/Docs/Maginvox.fdx) | 52 / 52 | Same body, including three paragraphs without `Text`. Both mapped New Act to Action; Tir reported the unsupported type. |
+| [azkript v6](https://github.com/darrenprx/azkript/blob/2e4072babb8fc3512b4283df8396c4f7f7fd50c7/examples/sample.fdx) | 13 / 10 | Even with `Type="DualDialogue"` on the wrapper, Starc replaced four nested paragraphs with one empty Action. Both kept a separate italic run. |
 
-```text
-8fa0310ca527eaba2c2db30df2423946c58011ac580bbe470ae75ef35f1c6119  dual.fdx
-f93bd69fd34ce2c729b33957802e98bf7aca09bc34aac98435fa8934ced9697f  off.fdx
-68e495885f1796ad4eb1d9decbb996e575cb23bf653b02f546c4c7110eacdc80  on.fdx
-f062e87a60fd9c03c6524effa368ec9adf7e0273b5e340f4d1016b428d68611a  plain.fdx
-5e28480cfcffc00bb1ae163f828b429ad42954ccfa31d664206275603abbfb14  title.fdx
-afc6718d9313694c49022eb5b94773366aa82adbc01066680f2131691670e93f  single.fdx (T146 reduction)
-```
+### Tir → other readers
 
-Original PDFs ([URLs](#calibration)); fitted single-spaced template `799689e107a6e90c3d373b06c73f9fdb6e75e33e4f10f2ae3dcac908b80880be`. The two fixed-spacing trials were `2d4fc5163014c8ac72a1f5fd8e31126a464fd024d15be51f24ad40a8e57cdb51` and `f0f3b01933a25b1db28e4f424dbfff3383216bae815b7414754ad021b95f4c94` respectively.
+Both readers matched all 1,970 elements of [the plain feature](../src/core/fixtures/scripts.ts) (`featureScript(150)`, empty title). Both reduced `everyFormat` (Salt Line) from 15 to 11: the nested dual pair's five paragraphs became one empty Action.
 
-```text
-1af6c3efc71db14c20e7f02495d4dfffd7f8bb44a603d16d421273e2671d742d  A_REAL_PAIN_Shooting_Script_FINAL_copy.pdf
-7c3632c1a997d38b0070f9cb4c85d8a9ada2aff2fa81f6c4df146ff9087ff806  After_The_Hunt_Screenplay_FIN.pdf
-85363de18ff149fa41f9dace5e9fc5666354b4e533ada5326dcc949d73e41744  Babygirl-screenplay.pdf
-49752052c314c457af8b723552cc4263821160a065e26ff0d48a84fc5d473053  Heretic-screenplay.pdf
-c83f8f5f4d5cdcbc69f3272dc554e4dcdf05d983d01dcb421ef8cf994cd5769f  Queer-screenplay.pdf
-2928f8ab4495c13fe76dc91408f1c7fa8c48307692bf333b86869cbc0d93ba40  Sing-Sing-screenplay.pdf
-ae6aa341f89e90ae7ddee6b0ce3ba276751c6db72e12be421f1a89b7fc95bcd6  supermanscript.pdf
-```
+- Starc kept hard lines and surviving emphasis, including overlapping bold, italic and underline in a separate nine-element probe. It lost the title, centring and forced break, read General as Action and turned an empty `Text` into a space. It stored a probe's strikeout but re-exported neither that nor a custom 20 pt size.
+- Screenplay-tools read only the **first** `Text` of each direct paragraph. Salt Line's styled Action became `The`, the probe's `ABCDEFGHIJKL` became `ABCD` and 112 ScriptSchedule paragraphs were truncated despite an unchanged count. Three Maginvox Shots became headings. No title entries, breaks, centring or emphasis survived. These losses do not justify flattening [Tir's styled runs, nested dialogue or breaks](../src/core/fdx/write.ts).
 
-</details>
+### Story Architect → Tir
 
-<details>
-<summary>Rejected pair candidates: pinned FDX and PDF downloads and SHA-256</summary>
+**Correct text on page breaks** changed editable FDX, not just print layout. With default `world_cp` (A4, Courier Prime) and **Continue dialogue** off:
 
-- [regosen/The War Is Over.fdx @ 3a6d7c5](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/3a6d7c53be82419cb2475333c2dd6c06595ed73a/The%20War%20Is%20Over.fdx) `879e18462ef8bebe4d6c66b4697857756875bfae332819d3ca3e2fe7acd5db78` · [PDF](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/3a6d7c53be82419cb2475333c2dd6c06595ed73a/The%20War%20Is%20Over.pdf) `45ce1814c3a4f3aab04522bdd45df4030e7d349a72210b83c349468e862e3b9c`
-- [LazyBumFilmaker/Who you are.fdx @ 538e11b](https://raw.githubusercontent.com/LazyBumFilmaker/DaysOff/538e11b1e7c09c441201616e5b4933b6e80ddd65/Content/Creative%20Writing/Who%20you%20are.fdx) `df57f04fd19fd6bfcf567d432e9673c9846e3087bec2fae9202d0d16cccc1e79` · [PDF](https://raw.githubusercontent.com/LazyBumFilmaker/DaysOff/538e11b1e7c09c441201616e5b4933b6e80ddd65/Content/Creative%20Writing/Who%20you%20are.pdf) `6bd048c0ca73df3f9eafe449faca124172ff2acb80ae050c75b4733aafb689ec`
-- [vilcans/Big-Fish.fdx @ ce77b42](https://raw.githubusercontent.com/vilcans/screenplain/ce77b428e47b5dfb4653928c62f956bc2be210b0/examples/Big-Fish.fdx) `41b50a957fde9e378710574d0009b72a31d83ecb17dd89c6aa9a1eda1826e3dd` · [PDF](https://raw.githubusercontent.com/vilcans/screenplain/ce77b428e47b5dfb4653928c62f956bc2be210b0/examples/Big-Fish.pdf) `dc40f054772572146270a5ed044f1f3742c32d3371a764c19fcb666b38c3df4e`
-- [method-production-suite/field-station.fdx @ e51cf04](https://raw.githubusercontent.com/method-production-suite/method-storyteller/e51cf042fbd38292b611c61d2122f1381c10c0a2/examples/field-station.fdx) `8e1fb1a1986fa391b23bfe4b4d7ae2207de116924d9a5da8e7059299f79dc2f2` · [PDF](https://raw.githubusercontent.com/method-production-suite/method-storyteller/e51cf042fbd38292b611c61d2122f1381c10c0a2/examples/field-station.pdf) `ea5da5bf8c3b3ede5e73b55c52a60e100312b11c2d0bd391d5941d4a63bd3d56`
-- [ms-liz-zhang/Close up magic.fdx @ 31332ea](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/In%20Sketch%20Mode/Close%20up%20magic.fdx) `59f51a1101fa396ae333607f0cf133e7e411bf2a70d2fdac72c87730e6b47499` · [PDF](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/In%20Sketch%20Mode/Liz%20Zhang%20-%20Close%20up%20magic.pdf) `9db6f175f4217510b2c3364b30215d47401e8a9c595e9a7792ef9125725675fc`
-- [juliannevillecorrea/The Half Portion.fdx @ 9494cfe](https://raw.githubusercontent.com/juliannevillecorrea/scripts/9494cfe52b36813da6b1d6f1304d4158d4aa5e44/The%20Half%20Portion.fdx) `2092ebb49b592ae51410ac497dcd8d5f81eef2fee3c88189ef9317d36981eeff` · [PDF](https://raw.githubusercontent.com/juliannevillecorrea/scripts/9494cfe52b36813da6b1d6f1304d4158d4aa5e44/The%20Half%20Portion(MOTHER,FATAK,BILAL,+2).pdf) `f94ed8ef00cbf64407506daafa449dbfcc516a028ce790b1511854e6c3400ac5`
-- [jwitz544/short.fdx @ 00ac6a9](https://raw.githubusercontent.com/jwitz544/screenqt/00ac6a9ff840bfb489af3cfb247fd778a54d2586/qa/FinalDraftCompare/short.fdx) `f0cd60a8892cc18325e44fe5265d88fe0175cb912a77680b4fc4db80a8b142d3` · [PDF](https://raw.githubusercontent.com/jwitz544/screenqt/00ac6a9ff840bfb489af3cfb247fd778a54d2586/qa/FinalDraftCompare/finaldraft-short.pdf) `e4bbe5fa2863123e5c24b45e01031349913269ecfef534b62eeef4fbcb08d389`
-- [saikishorr/PRIME-TIME.fdx @ d05533b](https://raw.githubusercontent.com/saikishorr/screenplay/d05533be142cfe222f88487566d7193c2ba4b358/scripts/PRIME-TIME.fdx) `21148c31b1426b6d62d5a0571d9562722aa3ba57e410e32f9fd082c9344dafc7` · [PDF](https://raw.githubusercontent.com/saikishorr/screenplay/d05533be142cfe222f88487566d7193c2ba4b358/scripts/PRIME-TIME.pdf) `356596effb64dcac67b7d681a4796d4c580daddae840a1c5b0aa6eca124e6511`
-- [ms-liz-zhang/Coffee.fdx @ 31332ea](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/Sketch%202/Coffee.fdx) `bf421c3d70664246b19ffc1b5cddc71b194bd538fcbd0fad641cb28f8e70bd5c` · [PDF](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/Sketch%202/Coffee.pdf) `8b711018bfae6ab5f1161eb14bcdd1a6f0969b9aae40229fff5e523dfba0b1ca`
-- [badastro/photosynthesis-fresh-ground.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/fresh-ground/photosynthesis-fresh-ground.fdx) `9946961bb2f11e15c875f89f6a86fb15ec28ffe16cc1aaf9e650cf89da507fe9` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/fresh-ground/photosynthesis-fresh-ground.pdf) `cc01ec2b6fd35302276cefbdd9268da5499bf0fc480567ec4fa5e6f997a8df6a`
-- [badastro/photosynthesis-greenlight.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/greenlight/photosynthesis-greenlight.fdx) `52665b19197332b02fd1ad554e28b3a026422426650290bc496619d71c8fad66` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/greenlight/photosynthesis-greenlight.pdf) `124ca493b4abafcfae632cdd2ee76b651e7c36cab6bfe15c0cf5aaf7590361e2`
-- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish/source/source.fdx) `4b9269b70a433c8d15986c894d5be5689d0eb9aa9d9e1df6de8a492e9d6ae007` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish/source/source.pdf) `3d262d0f5f48f49048c960ae322f606fca230dea089de1523038ebc7fec50ff7`
-- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/little-women/source/source.fdx) `823fd47b73a0ec73a7e6aadf26eba5edf89e31ee18e4d5c3bca5c5a9c2b175b0` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/little-women/source/source.pdf) `6ad19538b9faeae1a266f7e7acf785397d9dc328f9fa3123d24ba4fcaae85122`
-- [method-production-suite/book.fdx @ 3909985](https://raw.githubusercontent.com/method-production-suite/method-reader/39099854d5af7ec33aaf28366e11c261a682a86c/rust/oracle/screenplay/book.fdx) `2d20bcee09bb051427aa57afef29aa11401598feea546cfaf243898be7d67eec` · [PDF](https://raw.githubusercontent.com/method-production-suite/method-reader/39099854d5af7ec33aaf28366e11c261a682a86c/tests/fixtures/screenplay.pdf) `2343af83c264ad33c4a9bf1b01289b9c22578925ef1cba97d5463507f92e673a`
-- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish-scene-numbers/source/source.fdx) `c2c32fd9094e01632420aa4b4d12de5e06b39476519a07ebd94079f74398f11e` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish-scene-numbers/source/source.pdf) `9adab341cde27f9aaac319d066b3f13c9e5238331466fc24ec347022d1855364`
-- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/mostly-genius/source/source.fdx) `c3e72174457e88bbce0368edbce51f41d99dea394c58a948ddea82dbaa1fd40c` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/mostly-genius/source/sanitized-source.pdf) `632336336f9860221ab33b3a144a0415933b8234c397564db6b45fc03190643e`
-- [badastro/Photosynthesis.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/film/Photosynthesis.fdx) `fa828b26e7c62ebee8ee33068f4c1efe5ac195ba5b83283cfd5fd453b0aec520` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/film/Photosynthesis.pdf) `0e82fe121a23a9c6c6243302fd72a41587fa14fd4169d3d741421cecd9c4e958`
-- [badastro/photosynthesis-picture-perfect.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/picture-perfect/photosynthesis-picture-perfect.fdx) `208df64458fdafb6722ab10aa3bb753fa884f0e438e7a89a911e9f2843389e8f` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/picture-perfect/photosynthesis-picture-perfect.pdf) `41301c28395de920281650c59f65f78ebe060d629ae3c3403f2a0dea64e4220e`
-- [regosen/The War Is Over.fdx @ 1379263](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/1379263af2a6f1682679f54e9a7630dfcf2f2214/The%20War%20Is%20Over.fdx) `51eb8deab1fd5f953c3902f86575f4289863017e5b87de5152118ff38c6b3ebc` · [PDF](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/1379263af2a6f1682679f54e9a7630dfcf2f2214/The%20War%20Is%20Over.pdf) `45ce1814c3a4f3aab04522bdd45df4030e7d349a72210b83c349468e862e3b9c`
-- [regosen/The War Is Over.fdx @ 7e5f248](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/7e5f2486f3c088173f45d86215420be412c42197/The%20War%20Is%20Over.fdx) `41df48e1038fb7f9815990d75bb05cc89d025e15082bbfa60bf26cc570dd1619` · [PDF](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/7e5f2486f3c088173f45d86215420be412c42197/The%20War%20Is%20Over.pdf) `b916bfe697808bb7f71b338897583ce34389733729bb954ebadf0d3bc30d5ca2`
+- Correction off: exact 1,970-element feature, only page size and margin warnings.
+- Correction on: 2,086 paragraphs, including 59 empty ones, 14 `(MORE)` and 14 repeated `(CONT'D)` cues typed Character, plus 15 extra Action and 14 extra Dialogue fragments. No XML distinction from authored text. [Tir's reader](../src/core/fdx/read.ts) kept them verbatim.
+- The [Starc exporter](https://github.com/story-apps/starc/blob/1caa60f03b2f907ceaf3a9772b9f1596151eae10/src/corelib/business_layer/export/screenplay/screenplay_fdx_exporter.cpp) scaled inches by 76 and split the result 2:1. Top/header were 47.874/23.937 on A4 and 50.6667/25.3333 on Letter, not point values of 72/36 on Letter. Six nonempty General title rows with indents 0/7.44323 survived as title, credit, author, source and two contact lines.
+- Fountain `MAX` / `ZOE ^` printed simultaneously in Starc but exported to FDX as serial speeches between empty General paragraphs, without wrapper or dual flag. Tir kept all eight paragraphs; dual intent was unrecoverable. Fountain `===` left Before and After on one printed page.
 
-</details>
+### Story Architect pagination
+
+Fitting Starc's US Letter template to Tir's physical edges (Courier Prime 12, single spacing, correction on) did **not** match the grid. PDF baselines were 12.177 pt apart, 53 body rows. Fixed spacing of 4.233333 mm measured 14.640 pt; a 3.4699 mm trial crashed before export. A 61-character Action (59 letters, space, letter) wrapped on both stock and fitted templates; Dialogue fit 35. The fitted cue broke before character 38. Stock hung the parenthesis at x=208.42 pt with text at 216.38; narrowing the right edge reduced the first line from 29 interior characters to 25.
+
+Starc split Action and speech after `. ! ? : ; …` but not a comma in the controls. The shortest split fragment was two lines; a one-line speech before a separate parenthetical was possible. `(MORE)` used row 53 **inside** the body and the cue repeated on the next page's first row. The plain feature ran 124 pages to Tir's 121: already on page 1 Starc moved a speech Tir split using rows 52–54 and `(MORE)` below.
+
+[Reconstructed](../tools/parity/rebuild.ts) page starts from page 1, excluding repeated cues, compared by source position, not whole lines. **Fountain confounds four inputs:** Starc lost dual dialogue via FDX, so After the Hunt, Babygirl, Heretic and Queer went via Fountain. Their 5/13/2/1 dual cues produced 11/35/5/1 column starts; types and lines could change before pagination.
+
+| Input | Pages: Final Draft / Tir / Starc | Same-number starts matching Final Draft: Tir / Starc | First Tir–Starc difference |
+| --- | --- | --- | --- |
+| A Real Pain | 100 / 100 / 103 | 69 / 1 | p2: cue and four lines needed row 54. |
+| After the Hunt | 98 / 98 / 100 | 1 / 1 | p4: six lines instead of five moved a cue. Both missed the PDF's p2 start. |
+| Babygirl | 90 / 90 / 92 | 74 / 2 | p2: Action wrapping and General → Action spacing left too little room for a split. |
+| Heretic | 124 / 119 / 125 | 25 / 4 | p2: Fountain turned a hard line into two Actions. |
+| Queer | 102 / 101 / 104 | 22 / 1 | p2: two available Action rows instead of three meant an earlier sentence cut. |
+| Sing-Sing | 76 / 76 / 77 | 67 / 1 | p2: one row left; Starc moved the whole Action. |
+| Superman | 132 / 132 / 135 | 12 / 1 | p2: a 61-character Action wrapped and the last Action split. |
+
+Final Draft agreed with Tir at six of those first differences, neither at the other. Later pages inherit earlier shifts; these are not independent break tests.
 
 ## Courier Prime
 
@@ -267,46 +159,63 @@ SCOWL's compound rules build only ordinals such as `21st`, so the checker leaves
 
 ## Editor
 
-Native WebKitGTK 2.54 observations; Chromium alone misses these cases:
+Native WebKitGTK 2.54 observations. Chromium alone misses these cases; see [desktop checks](development.md#desktop-ui-checks).
 
-- Scroll the document, not an overflow container; keep the script frame in block flow. A flex **column of non-shrinking paragraphs inside** the editable root made page-removal layout faster. A native outline on the script or broad touch/wheel handlers introduce whole-draft work. Scale from the top left with a transform: CSS `zoom` drifted 22.6 px by page 121 at 110% and sent clicks to wrong lines.
-- Bare Xvfb at 100 DPI gave `devicePixelRatio` 1.0398, drifting 47.29 CSS px vertically by page 120; a one-line draft passed. 96 DPI removed vertical drift, but text still advanced 10 CSS px instead of 9.6 until unhinted XSettings restored a 9.594 px advance. Use the [Xvfb launch](development.md#xvfb-placement-trial) before diagnosing placement.
-- Native focus can restore the old selection and scroll despite `preventScroll`; focus before moving selection and restoring scroll. A command can set ProseMirror's selection correctly while WebKit leaves focus or the selection elsewhere, so a native check reads `document.activeElement` and `getSelection()`. At a line break, use the native endpoint rather than position-derived coordinates; Up/Down across page gaps can skip a line. ProseMirror can reuse an equal paragraph at a new position, so reapply its geometry.
-- A tab needs a separate span at `tab-size: 0` to consume exactly one cell off the paragraph's grid. Break/indent decorations must attach to one edge even when emphasis or Find splits a grapheme; noneditable break widgets trapped Left. CSS capitals print `ß` as `SS` and push the rest of the line along, so the editor keeps such characters as typed.
-- A trailing line feed alone opens no row; a zero-width space after it does. Where an element splits across pages, the editor shows only the last typed line break of the white space the engine drops there. Tir [positions generated cues separately](architecture.md#the-editor), without adding characters to the script.
-- Mapping a decoration set through many edit steps scales poorly, and creating one costs time for each element times each decoration, so the editor patches its set after an edit. For Find, paint passive matches with CSS Custom Highlights where available and keep an inline current match. WebKit paints ranges via the originating elements' highlight rule, not just the root. ProseMirror replaces text nodes even for a change of decorations alone, which leaves static ranges on detached text: repaint them on each mutation of the editable root. Batch Replace all text edits by element; rebuild decoration sets when mapping would be more expensive.
-- WebKit dispatches `copy` and `cut` for a collapsed selection. `TextSelection.eq` ignores the `SceneSelection` subclass, so normal clicks must explicitly clear a whole-scene selection even when the caret stays put. See the [remaining keyboard limit](brief.md#known-limits-and-verification-gaps).
-- Native middle paste fires `paste` with regular clipboard text; the subsequent cancelable `beforeinput` carries PRIMARY. See [text-only transfers](#clipboard-fragments-and-other-apps).
-- Register drag start after ProseMirror ends its pointer gesture or mouseup can reset the drop caret. Capture source and intent at drag start: selection can change and WebKitGTK can report Ctrl on a copy-only drop even for a move. Track drag end on the source itself: a redraw can detach it.
-- Applying plain typing and deletion directly avoids a second layout and editing-state calculation in WebKit. Restyling unchanged paragraphs before ProseMirror redraws lets WebKit lay the script out once per edit: each layout that moves the rest of the script costs time for every paragraph it moves. Use the browser's deletion range and leave composition native.
-- At a depth-0 `TextSelection` between elements, WebKitGTK 2.54.2 targets the start of the element **below** in `beforeinput`; below the last element it targets that element's end. Since T137 `selection-reach.ts` `caretInText` moves such a caret into text in an appended transaction, so ProseMirror writes the moved caret to the DOM and WebKit [types at the end of the element above](../src/ui/editor.test.ts). A dead key can report key code 229 before native composition replaces the selection; clear a cross-element selection then, before the text arrives. Check both cases in the native window.
-- The depth-0 caret comes from ProseMirror View 1.44's double-click word selection (`getWordAt`), which returns a collapsed `TextSelection` where the click misses text. In the trial (2026-12-11) the moved caret, not the gap, reached the DOM and every key; the root transaction still carried the gap. Shift+click, Shift+arrows and Shift+double-click from it go through `TextSelection.between`, which moves the depth-0 end into text, so only code builds a selection with one end at a gap (T135).
-- With the primary button held over editable text, WebKitGTK can deliver wheel events without scrolling the document. A wheel listener scoped to the selection gesture avoids that stall without adding a broad wheel listener to the mounted editor.
-- WebKitGTK exposes an external popup's selected option through the editable root's `aria-controls` and `aria-activedescendant` once the option exists. A live region alone did not announce inline spelling in Orca 51.1; retain the ATK notification with the finding in the accessibility tree. gtk-rs 0.18 binds no `AtkLive`, so the `notification` signal takes its politeness as a `gint` (polite is 1). See [desktop checks](development.md#desktop-ui-checks).
-- WebKitGTK reports character boxes on whole pixels: a cue centred at 262.8 px reads 262, and a zoomed box can round a whole pixel off. A tab or a fallback glyph off its cell misses by most of a cell, so a pixel's tolerance still shows it. `innerText` applies CSS capitals and leaves out line breaks drawn as generated content, but ends with a line feed for ProseMirror's trailing break.
-- To force a layout of the script, read the editor's own `getBoundingClientRect`: `document.body.offsetHeight` may skip a fixed-position subtree.
-- A caret's `coordsAtPos` box is its font's height centred on its line, not the line's box: the autocomplete popup and spelling menu find the line's top from that centre and the zoomed line height (`list-popup.ts` `lineAt`).
-- Laying out the scene list in an edit's own frame made a page-adding keystroke about 10 ms slower on 120 scenes, since every later scene's page number can change. A grid gave the same row layout as flex at twice the cost.
-- A press on a disabled button's content gets only `pointerdown` and `pointerup`, no `mousedown`, `mouseup` or `click`, and still moves focus out of the editor. Cancelling `pointerdown` keeps focus where it is, and on an enabled button `click` still follows.
-- Focus mode fades the bars with `opacity` and `pointer-events` and leaves them focusable, so a bar holding focus shows again; making the sidebar `inert` instead made turning focus mode on or off 12 to 16 ms slower.
-- `showModal()` focuses the dialog's first focusable control, or its `autofocus` one, and closing the dialog gives focus back to what had it before, before the `close` event fires.
-- WebKitGTK reports Shift+Tab with `key` "Unidentified" (`code` "Tab", `keyCode` 9); Shift+Enter keeps `key` "Enter". Match editor keys by prosemirror-keymap's names (`keydownHandler`), which fall back to `keyCode`, not by `event.key`; outside the editor, as in the toolbar's fold menus, match Tab by `code`. `editor-harness.ts` reports Shift+Tab the same way.
+### Placement and text
+
+- CSS `zoom` drifted 22.6 px by page 121 at 110% and sent clicks to the wrong lines; a top-left transform avoided that drift.
+- Bare Xvfb at 100 DPI gave `devicePixelRatio` 1.0398, drifting 47.29 CSS px vertically by page 120; a one-line draft passed. 96 DPI removed vertical drift, but text still advanced 10 CSS px instead of 9.6 until [unhinted XSettings](development.md#xvfb-placement-trial) restored a 9.594 px advance.
+- Character boxes round to whole pixels: a cue centred at 262.8 px reads 262. At 150% snapping can shift boxes about 1.2 px; a misplaced tab or fallback glyph can miss by most of a cell. `coordsAtPos` measures the font centred on the line, not the line box.
+- A tab off the paragraph's grid needed a separate span at `tab-size: 0` to consume one cell. CSS capitals expand `ß` to `SS`, shifting later text. `innerText` applies CSS capitals, omits generated breaks and includes a final line feed for ProseMirror's trailing break.
+- A trailing line feed alone opens no row; a zero-width space after it does. At a page split [projection](../src/ui/projection.ts) shows only the last typed line break in discarded whitespace. Noneditable break widgets trapped Left. Emphasis and Find can split a grapheme across decorations.
+
+### Selection and input
+
+- Focus can restore the old selection and scroll despite `preventScroll`. A correct ProseMirror selection doesn't prove `document.activeElement` or `getSelection()` followed it. At a line break the native endpoint disambiguates the caret's row; native Up/Down can skip a line across a page gap.
+- ProseMirror View 1.44's double-click `getWordAt` can return a collapsed depth-0 `TextSelection` when the click misses text. Between elements WebKitGTK 2.54.2 targeted the **next** element's start in `beforeinput`; below the last it targeted that element's end. With [caret normalisation](../src/ui/selection-reach.ts), only the root transaction carried the gap. The DOM and subsequent keys saw [the preceding element's end](../src/ui/editor.test.ts) in both cases.
+- Shift+click, Shift+arrows and Shift+double-click moved a gap endpoint into text via `TextSelection.between`. Only code produced a range ending at a gap. Typing over one from text end to the following gap starts a new element of the same type despite covering no text. A depth-0 `AllSelection` from whole-script Select All is reachable and distinct.
+- WebKit dispatches `copy` and `cut` even for a collapsed selection. `TextSelection.eq` ignores the `SceneSelection` subclass, so equality alone misses a click that clears Select All without moving the caret. Only a deletion without an explicit selection could transfer Select All to the next empty heading: ordinary edits set their selection and undo restores a bookmark. See [scene selection cases](../src/ui/scene-focus.test.ts).
+- ProseMirror View 1.44 skips `handleKeyDown` during composition. A dead key can report key code 229 **before** native composition replaces a cross-element selection. Shift+Tab gave `key` “Unidentified”, `code` “Tab”, `keyCode` 9; Shift+Enter kept `key` “Enter”.
+- Middle paste fired `paste` with regular clipboard text, then cancelable `beforeinput` with PRIMARY. See [text-only transfers](#clipboard-fragments-and-other-apps).
+- During a drag, selection can change and WebKitGTK can report Ctrl on a copy-only drop even for a move. Mouseup can reset the drop caret if ProseMirror's pointer gesture hasn't ended; redraw can detach the drag source before drag end.
+- With the primary button held over text, wheel events could arrive without document scrolling. A gesture-scoped listener avoided the stall. The [cross-page selection check](development.md#desktop-ui-checks) passed on Hyprland with `?fixture=spike` (2026-12-12). `===` in a plain-text copy is expected: [that fixture](../src/ui/development.ts) forces a break before every scene after the first. Automatic page boundaries add none.
+
+### Mutation checks
+
+Why apparently redundant guards survived individual mutations:
+
+- In [projection](../src/ui/projection.ts), node identity alone found changed elements in the tested cases without widening to touched steps. Rewrapping often changes several of `start`, `xIn`, `gapAbovePx` and `endBefore` together. Dropping **all four** comparisons lost [parenthetical redraws outside the edit](../src/ui/projection.test.ts).
+- Removing the sole empty Parenthetical still produced a default Action. A forced break already present cannot split a pair: pagination already treats those speeches separately. A third marked speech after a pair can arrive through paste, deletion or import; it stays unpaired even though the mark can be cleared. [Pairing tests](../src/ui/dual-dialogue.test.ts) compare commands to pagination.
+- In [scene focus](../src/ui/scene-focus.ts), single-step insertions at scene edges were already visible to `changesOutside`. A caret touching no element, which makes “all centred” vacuously true, required constructing a gap in code.
+
+### Redraw and performance
+
+- A flex column of non-shrinking paragraphs inside the editable root sped up page removal. A native outline on the script or broad touch/wheel handlers caused whole-draft work. `document.body.offsetHeight` can skip a fixed-position subtree; the editor's own `getBoundingClientRect()` forced its layout.
+- Direct typing and deletion avoided a second layout and editing-state calculation. Restyling unchanged paragraphs before redraw allowed one layout per edit. ProseMirror can reuse an equal paragraph at a new position and call `revealCaret` **inside** `updateState`, before the caller resumes.
+- Mapping decorations through many steps was costly; creating a set cost work per element per decoration. Decoration changes alone can replace text nodes, leaving Find's static ranges detached. WebKit painted CSS Custom Highlights via the originating elements' rule, not just the root's.
+- Updating the scene list in the edit frame added about 10 ms to a page-adding keystroke on 120 scenes; every later page number can change. Grid cost twice as much as flex for the same rows. An `inert` sidebar added 12–16 ms to toggling focus mode compared with fading the bars and disabling pointer events.
+
+### Focus and accessibility
+
+- Pressing a disabled button's content fired `pointerdown` and `pointerup` but no `mousedown`, `mouseup` or `click`, yet took focus from the editor. Cancelling `pointerdown` retained focus without losing enabled clicks.
+- `showModal()` focused the first focusable control or the `autofocus` control. Closing restored prior focus before `close` fired.
+- `aria-controls` and `aria-activedescendant` exposed an external popup's selected option once it existed. A live region alone did not announce inline spelling in Orca 51.1. The [ATK notification](../src-tauri/src/accessibility.rs) uses `gint` politeness (1 for polite); gtk-rs 0.18 had no `AtkLive` binding.
 
 ### Typing baseline
 
-Isolated Hyprland/WebKitGTK 2.54.2, 120-page `spike`, 100% zoom, 2026-12-12 (T139): median ordinary typing took 16 ms to layout and 27 ms through frame and timer; page removal took 18 and 30 ms; a zoom step 73 and 85 ms. Reference points, not budgets. [Pair short probes](development.md#measuring-the-editor) on the same machine; force layout on the affected subtree, not body height. At 150%, snapping can shift boxes by about 1.2 px; check hits separately. In one JavaScriptCore sample, Fountain lookbehind cost 8 ms versus under 1 ms without it.
+Isolated Hyprland/WebKitGTK 2.54.2, 120-page `spike`, 100% zoom, 2026-12-12: median ordinary typing took 16 ms to layout and 27 ms through frame and timer; page removal took 18 and 30 ms; a zoom step 73 and 85 ms. Reference points for [same-machine comparisons](development.md#measuring-the-editor), not budgets. In one JavaScriptCore sample, Fountain lookbehind cost 8 ms versus under 1 ms without it.
 
 ## Library on disk
 
-Generated names avoid Windows reserved device names and trailing dots/spaces. Leave room for temporary suffixes within the filesystem's entry length. Temporary files request mode `0600`; a filesystem without Unix modes, such as VFAT, applies its mount permissions instead.
+Temporary files request mode `0600`; VFAT applies its mount permissions instead.
 
 With `flock`, two independent opens of one directory inode contend for the same lock, even via another path or in the same process. Closing the last descriptor releases the lock even after a crash; [explicit unlock](../src-tauri/src/instance.rs) avoids waiting on a copy inherited during a concurrent fork.
 
-On disposable VFAT (Linux 7.3.6), case-only `rename` returned success without changing stored spelling. A two-hop rename changes spelling, but a crash between hops must leave a valid manifest and reachable draft. Git on VFAT kept the old index spelling with `core.ignorecase=true`; setting it false alone staged both paths. Stage the stored spelling and remove the stale index entry without touching the worktree. `RENAME_NOREPLACE` can publish on VFAT, where hard links cannot. Btrfs supported `RENAME_EXCHANGE`; on a filesystem without it, a check followed by rename is not atomic against external changes. These were interruption/failure probes, not power-loss tests.
+On disposable VFAT (Linux 7.3.6), case-only `rename` returned success without changing stored spelling. A two-hop rename changed it. Git kept the old index spelling with `core.ignorecase=true`; setting it false alone staged both paths. The [stale index entry](../src-tauri/src/git/commit.rs) needs a case-folding volume to reproduce. `RENAME_NOREPLACE` could publish on VFAT, where hard links could not. Btrfs supported `RENAME_EXCHANGE`. These were interruption/failure probes, not power-loss tests.
 
 `renameat2` can return `EINVAL` for a flag the filesystem lacks; Tir also treats `ENOSYS` (no such call) and `EOPNOTSUPP` as unsupported. For **library moves** without `RENAME_NOREPLACE`, a folder moves over an empty one Tir has just made, and a file moves once its new name is checked free, which is not atomic. [Export](architecture.md#writing-files) must never use that fallback.
 
-Git checkout times are not edit times. For an unchanged draft with history, [draft dates](../src-tauri/src/git/dates.rs) take the earlier of the file's modification time and the last change's author time. A changed draft or one without usable history keeps its file time.
+Git checkout times are not edit times; [draft dates](../src-tauri/src/git/dates.rs) can use earlier author times for unchanged files. Git can still write tracking refs and reflogs by path until a push finishes, even if the library directory moves.
 
 Git 2.56 observations:
 
@@ -323,25 +232,13 @@ libsoup's session timeout counts each I/O step on its own and does not cover res
 
 ### Live backup trial
 
-T123, 2026-12-12: the debug build at `b539beb` with Git 2.56.1, OpenSSH 10.6p2 and gh 2.106.1 against a disposable private repository, without `TIR_CONFIG_DIR`, so Tir used `Git::system` and the real API. No Tir defect found.
+2026-12-12, isolated debug build `b539beb`, Git 2.56.1, OpenSSH 10.6p2 and gh 2.106.1. A disposable private repository exercised real GitHub API and system Git paths. Both protocols rejected public `git/git` without writing.
 
-| Flow | SSH | HTTPS |
-| --- | --- | --- |
-| Public repository (`git/git`) | Refused as public, nothing written | The same, from the SSH trial without an HTTPS sign-in |
-| No credentials | Not tried | Refused without a prompt; Git said "Unable to get password from user" |
-| Connect | Empty repository, first push, **Backed up** | Library already holding the branch tip, **Backed up** |
-| Edit, then **Back up now** | Pushed after reconnecting | Pushed |
-| Network cut, edit, **Back up now** | Committed locally, "Offline, 1 waiting" | Committed locally, Offline |
-| Reconnection | Backed up by itself at the 30 s retry | Backed up by itself at the 30 s retry |
-| Another machine's push | Draft not on screen brought in; draft on screen through **Load** | Draft not on screen brought in |
-| Close with changes pending | Pushed before exit | Pushed before exit |
-| Open an existing backup from a second trial | Confirmed, restarted, same files, no staging folder left | Not tried |
+- **SSH** with a repository deploy key: connected to an empty remote, pushed, loaded a remote change to the open draft through **Load**, and opened the existing backup in another instance with matching files and no staging folder left.
+- **HTTPS** with a repository-scoped gh credential helper: connected with the branch tip already present. Without credentials it refused without a prompt.
+- **Both** pushed edits, committed locally while offline, caught up automatically on the 30 s retry, brought in a remote change to an offscreen draft and pushed pending changes before exit. This did not cover credential managers other than the tested helper, SSH agents, passphrase prompts, rate limits or mid-transfer disconnects.
 
-- **Isolation:** trial `HOME` and `XDG_*` folders, in a user, mount and network namespace with empty folders over the writer's `.ssh`, Git and gh settings, Tir settings and library. Tir's settings file appeared in the trial before connecting. All 2,512 entries in the writer's library and Tir's settings, data and cache folders kept their sizes and times.
-- **SSH sign-in:** a deploy key for that repository alone, through an `ssh` wrapper first on `PATH` passing `-F`, `IdentityAgent=none` and `IdentitiesOnly=yes`, since OpenSSH ignores `HOME`; `ssh -v` offered no other key.
-- **HTTPS sign-in:** `gh auth git-credential` with the writer's keyring sign-in (their choice, 2026-12-12), through a helper that answered only for that repository. Its log shows no other request from Tir, and Tir ran no `ssh`.
-- **Cutting the network:** `pasta` (nixpkgs `passt`) connected the namespace, so taking its interface down cut off Tir alone. The host's `nscd` socket must be hidden too, or names still resolve.
-- **Still unverified:** Git Credential Manager, SSH agents and keys with a passphrase, GitHub's rate limit and a connection lost during a transfer.
+Isolation pitfalls: overriding `HOME` alone did not isolate OpenSSH, and the host's `nscd` socket could still resolve names after cutting the trial namespace's network.
 
 ## Desktop stack
 

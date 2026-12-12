@@ -77,7 +77,7 @@ Open the recovered project and select the draft in Tir; the `.tir` keeps details
 
 - **Platform:** x86-64 NixOS. Other systems are unverified; see [development setup](docs/development.md#setting-up-a-machine).
 - **Exchange:** Desktop Final Draft editing and exact pagination are unverified. Fountain can lose formatting or structure. PDF follows Tir's layout but refuses unsupported characters and text that requires shaping.
-- **Backup and accessibility:** Sync was tested with local bare Git repositories, not authenticated GitHub. Native screen-reader checks covered specific editor cues only.
+- **Backup and accessibility:** Backup was tested with local bare Git repositories and a disposable private GitHub repository over SSH and HTTPS. Git Credential Manager is unverified. Native screen-reader checks covered specific editor cues only.
 
 See [known limits and verification gaps](docs/brief.md#known-limits-and-verification-gaps) for details.
 
