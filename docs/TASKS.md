@@ -5,7 +5,7 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: [T125](#m10--editor-surface), or T064 when the writer is present.
-- Last done: T138 (`9cb788e`)
+- Last done: T137 (`4e38be6`)
 - Last review: `80e87ffc19`
 - T064 and M10-review need the writer present for the cross-page drag-selection checks.
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
