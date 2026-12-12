@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T153
-- Last done: T148 (`f1b142a`)
+- Next: T149
+- Last done: T153 (`850fa77`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will delete T123's disposable repository `tir-t123-trial` on GitHub; its deploy key is already removed.
@@ -59,11 +59,6 @@ Rules: [refactoring](refactoring.md).
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T153 — The parity reader keeps wrapped headings, numbered indented headings and a hyphen at a page break
-  - Files: `tools/parity/line-kinds.ts`, `building.ts`, `action-breaks.ts`, `rebuild.test.ts`
-  - Problem: three misreadings found in T148 and older than it. The second line of a wrapped scene heading reads as a General element, so the heading loses its end (`…HALL VESTIBULE -` | `LATER`); in the calibration PDFs 11 headings have a General directly under them (After the Hunt 7, Babygirl 3, Queer 1). Action whose page ends in a broken word (`self-` | `respecting`) loses the hyphen and gains a line break, since `settleActionBreaks` drops the character before the join as if it were a separator. A heading indented a column with a scene number inside the right margin reads as centred action, number included: the number widens the line until its middle meets the page's.
-  - Done when: a failing test for each passes; `mise run parity` still runs on the calibration PDFs, and [calibration](findings.md#calibration)'s two figures and date are updated if they change.
 
 ## M11 — Diagnostic tools
 
