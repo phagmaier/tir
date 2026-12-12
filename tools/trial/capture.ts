@@ -10,7 +10,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
-import { type Page, waitFor } from "../inspector.ts";
+import type { Page } from "../inspector.ts";
+import { waitFor } from "../waits.ts";
 import { runCommands } from "./commands.ts";
 import { LIBRARY, SETTINGS } from "./library.ts";
 import { EXPORTS, git, REMOTE, RUNS, TRIAL } from "./trial.ts";

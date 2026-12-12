@@ -1,4 +1,4 @@
-import { sleep } from "../../inspector.ts";
+import { sleep } from "../../waits.ts";
 import { opened } from "./conditions.ts";
 import type { Driver } from "./driver.ts";
 import type { Flow } from "./flow.ts";

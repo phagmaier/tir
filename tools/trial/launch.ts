@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { INSPECTOR, inspectorOwner, Page, trialProcesses, waitFor } from "../inspector.ts";
+import { INSPECTOR, inspectorOwner, Page } from "../inspector.ts";
+import { trialProcesses } from "../processes.ts";
+import { waitFor } from "../waits.ts";
 import { BackgroundProcess, terminateUnlessGone } from "./background.ts";
 import { closeTirWindowOf, DISPLAY, displayReady } from "./display.ts";
 import { KIT, TRIAL, WORKING_TREE } from "./trial.ts";
@@ -27,15 +29,9 @@ function trialEnvironment(): NodeJS.ProcessEnv {
 }
 
 async function appLoadedOrStillStarting(): Promise<boolean> {
-  const page = await Page.open(TRIAL).catch(() => undefined);
-  if (!page) return false;
-  try {
-    return await page.evaluate<boolean>(APP_LOADED);
-  } catch {
-    return false;
-  } finally {
-    page.close();
-  }
+  const page = await Page.openWhen(TRIAL, APP_LOADED);
+  page?.close();
+  return page !== undefined;
 }
 
 function noTrialProcessLeftToTerminate(): boolean {
@@ -91,17 +87,24 @@ function exitedWithin(ms: number): Promise<boolean> {
   );
 }
 
-async function stopUnclosed(why: string): Promise<never> {
+async function stopUnclosed(why: string, options?: ErrorOptions): Promise<never> {
   await stopTrialProcesses();
   throw new Error(
     `Tir in ${TRIAL} ${why}, so its processes were stopped without closing; its output is in ${LOG}.`,
+    options,
   );
 }
 
 export async function close(): Promise<string> {
   const running = trialProcesses(TRIAL);
   if (running.length === 0) return `Nothing runs in ${TRIAL}.`;
-  if (!closeTirWindowOf(running)) return stopUnclosed(`had no window to close on ${DISPLAY}`);
+  let closing: boolean;
+  try {
+    closing = closeTirWindowOf(running);
+  } catch (failure) {
+    return stopUnclosed(`could not be asked to close on ${DISPLAY}`, { cause: failure });
+  }
+  if (!closing) return stopUnclosed(`had no window to close on ${DISPLAY}`);
   if (!(await exitedWithin(SAVE_AND_EXIT_MS))) {
     return stopUnclosed(`did not exit within ${SAVE_AND_EXIT_MS / 1000} s of closing its window`);
   }

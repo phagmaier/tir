@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { type Page, sleep, until } from "../../inspector.ts";
+import { type Page, until } from "../../inspector.ts";
+import { sleep } from "../../waits.ts";
 import type { Run } from "../capture.ts";
 import { DISPLAY, fromFlakeNixpkgs } from "../display.ts";
 import { SALT_LINE } from "../library.ts";

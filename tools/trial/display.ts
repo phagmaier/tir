@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { processesWith, trialProcesses, waitFor } from "../inspector.ts";
+import { processesWith, trialProcesses } from "../processes.ts";
+import { waitFor } from "../waits.ts";
 import { BackgroundProcess, terminateUnlessGone } from "./background.ts";
 import { KIT, TRIAL, WORKING_TREE } from "./trial.ts";
 
@@ -171,18 +172,14 @@ export async function stopDisplay(): Promise<string> {
 
 export function closeTirWindowOf(pids: readonly number[]): boolean {
   const { wmctrl: wmctrlPackage } = fromFlakeNixpkgs(["wmctrl"]);
-  try {
-    const windows = wmctrl(wmctrlPackage, ["-l", "-p"])
-      .trim()
-      .split("\n")
-      .map((line) => {
-        const [id = "", , pid = "", , ...title] = line.split(/\s+/);
-        return { id, pid: Number(pid), title: title.join(" ") };
-      })
-      .filter(({ pid, title }) => pids.includes(pid) && title === TIR_WINDOW_TITLE);
-    for (const { id } of windows) wmctrl(wmctrlPackage, ["-i", "-c", id]);
-    return windows.length > 0;
-  } catch {
-    return false;
-  }
+  const windows = wmctrl(wmctrlPackage, ["-l", "-p"])
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const [id = "", , pid = "", , ...title] = line.split(/\s+/);
+      return { id, pid: Number(pid), title: title.join(" ") };
+    })
+    .filter(({ pid, title }) => pids.includes(pid) && title === TIR_WINDOW_TITLE);
+  for (const { id } of windows) wmctrl(wmctrlPackage, ["-i", "-c", id]);
+  return windows.length > 0;
 }

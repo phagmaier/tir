@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sleep } from "../../inspector.ts";
+import { sleep } from "../../waits.ts";
 import { LIBRARY } from "../library.ts";
 import { setFileTimes, TRIAL } from "../trial.ts";
 import { opened, shown } from "./conditions.ts";

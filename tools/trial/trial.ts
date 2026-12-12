@@ -10,7 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
-import { type Page, trialProcesses, waitFor } from "../inspector.ts";
+import type { Page } from "../inspector.ts";
+import { trialProcesses } from "../processes.ts";
+import { waitFor } from "../waits.ts";
 import {
   LIBRARY,
   SALT_LINE,
@@ -110,7 +112,8 @@ function pushOtherMachine(message: string): void {
 
 function otherMachineFile(path: string): string {
   const parts = normalize(path).split(sep);
-  if (isAbsolute(path) || parts[0] === ".." || parts.includes(".git")) {
+  const [first] = parts;
+  if (isAbsolute(path) || first === "." || first === ".." || parts.includes(".git")) {
     throw new Error(`${JSON.stringify(path)} is not a path inside the other machine's clone.`);
   }
   return join(OTHER_MACHINE, path);

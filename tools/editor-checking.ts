@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { newTitlePage } from "../src/core/model.ts";
 import { newProject } from "../src/core/project-file.ts";
-import { Page, sendKey, sleep, until, type Window } from "./inspector.ts";
+import { sendKey, type Window } from "./hyprland.ts";
+import { Page, until } from "./inspector.ts";
 import { LIBRARY, writeProjectFolder, writeTrialSettings } from "./trial/library.ts";
+import { sleep } from "./waits.ts";
 
 const PREFIX = "tir-checking-";
 const SECOND_MATCH = "The bell falls silent.";
