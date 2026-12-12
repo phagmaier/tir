@@ -53,6 +53,33 @@ describe("the keyboard shortcuts sheet", () => {
       ["Redo", ["Ctrl+Shift+Z", "Ctrl+Y"]],
     ]);
   });
+
+  it("names the other editing keys, the finding keys and the window's keys", () => {
+    const rowsUnder = sheetRows();
+    expect(rowsUnder("Editing").slice(2)).toEqual([
+      ["Cut, copy, paste", ["Ctrl+X", "Ctrl+C", "Ctrl+V"]],
+      ["Select the whole script", ["Ctrl+A"]],
+      ["Accept a suggestion", ["Enter", "Tab"]],
+      ["Accept with Shift", ["Shift+Enter", "Shift+Tab"]],
+      ["Close suggestions", ["Esc"]],
+    ]);
+    expect(rowsUnder("Finding")).toEqual([
+      ["Find and replace", ["Ctrl+F"]],
+      ["Next, previous match", ["Enter", "Shift+Enter"]],
+      ["Go to page", ["Ctrl+G"]],
+      ["Next misspelling and its spellings", ["F7"]],
+      ["Next formatting finding", ["F8"]],
+    ]);
+    expect(rowsUnder("Window")).toEqual([
+      ["Projects", ["Ctrl+O"]],
+      ["Save now", ["Ctrl+S"]],
+      ["Zoom in, zoom out", ["Ctrl+=", "Ctrl+−"]],
+      ["Focus mode", ["Ctrl+Shift+F"]],
+      ["Round the bars and the script", ["F6", "Shift+F6"]],
+      ["Back to the script", ["Esc"]],
+      ["Keyboard shortcuts", ["Ctrl+/"]],
+    ]);
+  });
 });
 
 describe("the keyboard shortcuts sheet's window", () => {

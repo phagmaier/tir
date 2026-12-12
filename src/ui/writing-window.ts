@@ -13,6 +13,7 @@ import {
 } from "./drafts.ts";
 import type { Editor } from "./editor.ts";
 import type { Tell } from "./ipc.ts";
+import { ariaKeyShortcuts, PROJECTS, withKeys } from "./key-records.ts";
 import { couldNotSave } from "./messages.ts";
 import { emptyScript, FIRST_DRAFT, type FileAction, type Opening } from "./opening.ts";
 import type { Projects } from "./projects.ts";
@@ -58,6 +59,8 @@ export class WritingWindow {
   constructor(parts: WritingWindowParts, side: WritingWindowSide) {
     this.parts = parts;
     this.side = side;
+    parts.title.title = withKeys(PROJECTS.name, PROJECTS.key);
+    parts.title.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(PROJECTS.key));
     parts.title.addEventListener("click", () => this.showProjects());
   }
 

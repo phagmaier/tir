@@ -1,19 +1,11 @@
 import { type EditorState, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { ELEMENT_TYPES, type ElementType } from "../core/model.ts";
-import {
-  ariaKeyShortcut,
-  ELEMENTS,
-  FORMATS,
-  type Format,
-  type FormatId,
-  HISTORY,
-  keyLabel,
-  type ProseMirrorKey,
-} from "./command-records.ts";
+import { ELEMENTS, FORMATS, type Format, type FormatId, HISTORY } from "./command-records.ts";
 import { setElementType } from "./commands.ts";
 import { button, el, icon } from "./dom.ts";
 import { FoldMenu } from "./fold-menu.ts";
+import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, withKeys } from "./key-records.ts";
 
 type BarFormatId = Exclude<FormatId, "centred" | "pageBreak">;
 const BAR_FORMATS = FORMATS.filter(
@@ -42,7 +34,7 @@ const HINTS: Readonly<
 function toolButton(title: string, ...keys: readonly ProseMirrorKey[]): HTMLButtonElement {
   const dom = button();
   dom.title = title;
-  dom.setAttribute("aria-keyshortcuts", keys.map(ariaKeyShortcut).join(" "));
+  dom.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(...keys));
   dom.addEventListener("mousedown", (event) => event.preventDefault());
   return dom;
 }
@@ -79,7 +71,7 @@ export function historyToolbar(dom: HTMLElement): Plugin {
       if (can === shown.can) continue;
       const { name, keys } = shown.step;
       markAvailable(shown.button, can);
-      shown.button.title = `${can ? name : `Nothing to ${name.toLowerCase()}`} · ${keys.map(keyLabel).join(", ")}`;
+      shown.button.title = withKeys(can ? name : `Nothing to ${name.toLowerCase()}`, ...keys);
       shown.can = can;
     }
   };
@@ -103,7 +95,7 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
   const row = el("span", "tool-buttons");
   for (const type of ELEMENT_TYPES) {
     const { name, shortName, key } = ELEMENTS[type];
-    const button = toolButton(`${name} · ${keyLabel(key)}`, key);
+    const button = toolButton(withKeys(name, key), key);
     button.setAttribute("aria-pressed", "false");
     button.append(el("span", "full", name), el("span", "short", shortName));
     button.addEventListener("click", () => change(type));
@@ -158,7 +150,7 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
 function formatTitle(format: (typeof BAR_FORMATS)[number], can: boolean): string {
   const hint = HINTS[format.id];
   const said = hint ? `${format.name}: ${can ? hint.can : hint.cannot}` : format.name;
-  return `${said} · ${keyLabel(format.key)}`;
+  return withKeys(said, format.key);
 }
 
 export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {

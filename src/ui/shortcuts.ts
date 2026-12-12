@@ -1,29 +1,42 @@
 import { ELEMENT_TYPES } from "../core/model.ts";
-import {
-  ELEMENT_FLOW,
-  ELEMENTS,
-  FORMATS,
-  HISTORY,
-  keyLabel,
-  type ProseMirrorKey,
-  SHORTCUTS_SHEET,
-} from "./command-records.ts";
+import { ELEMENT_FLOW, ELEMENTS, FORMATS, HISTORY } from "./command-records.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el } from "./dom.ts";
-
-interface Shortcut {
-  readonly name: string;
-  readonly keyLabels: readonly string[];
-}
+import {
+  BACK_TO_THE_SCRIPT,
+  CUT_COPY_PASTE,
+  FIND_AND_REPLACE,
+  FOCUS_MODE,
+  GO_TO_PAGE,
+  type KeyGroup,
+  type KeyRecord,
+  keyLabel,
+  type NamedKey,
+  NEXT_FORMATTING_FINDING,
+  NEXT_MATCH,
+  NEXT_MISSPELLING,
+  NEXT_REGION,
+  PREVIOUS_MATCH,
+  PREVIOUS_REGION,
+  PROJECTS,
+  SAVE_NOW,
+  SELECT_ALL,
+  SHORTCUTS_SHEET,
+  SUGGESTION_KEYS,
+  ZOOM_IN,
+  ZOOM_OUT,
+} from "./key-records.ts";
 
 interface Group {
   readonly heading: string;
-  readonly shortcuts: readonly Shortcut[];
+  readonly shortcuts: readonly KeyGroup[];
 }
 
-const recorded = ({ name, key }: { name: string; key: ProseMirrorKey }): Shortcut => ({
+const named = ({ name, key }: NamedKey): KeyGroup => ({ name, keys: [key] });
+
+const together = (name: string, ...records: readonly KeyRecord[]): KeyGroup => ({
   name,
-  keyLabels: [keyLabel(key)],
+  keys: records.map(({ key }) => key),
 });
 
 const COLUMNS: readonly (readonly Group[])[] = [
@@ -31,59 +44,52 @@ const COLUMNS: readonly (readonly Group[])[] = [
     {
       heading: "Elements",
       shortcuts: [
-        ...ELEMENT_TYPES.map((type) => recorded(ELEMENTS[type])),
-        ...ELEMENT_FLOW.map(recorded),
+        ...ELEMENT_TYPES.map((type) => named(ELEMENTS[type])),
+        ...ELEMENT_FLOW.map(named),
       ],
     },
   ],
   [
-    { heading: "Format", shortcuts: FORMATS.map(recorded) },
+    { heading: "Format", shortcuts: FORMATS.map(named) },
     {
       heading: "Editing",
-      shortcuts: [
-        ...HISTORY.map(({ name, keys }) => ({ name, keyLabels: keys.map(keyLabel) })),
-        { name: "Cut, copy, paste", keyLabels: ["Ctrl+X", "Ctrl+C", "Ctrl+V"] },
-        { name: "Select the whole script", keyLabels: ["Ctrl+A"] },
-        { name: "Accept a suggestion", keyLabels: ["Enter", "Tab"] },
-        { name: "Accept with Shift", keyLabels: ["Shift+Enter", "Shift+Tab"] },
-        { name: "Close suggestions", keyLabels: ["Esc"] },
-      ],
+      shortcuts: [...HISTORY, CUT_COPY_PASTE, named(SELECT_ALL), ...SUGGESTION_KEYS],
     },
   ],
   [
     {
       heading: "Finding",
       shortcuts: [
-        { name: "Find and replace", keyLabels: ["Ctrl+F"] },
-        { name: "Next, previous match", keyLabels: ["Enter", "Shift+Enter"] },
-        { name: "Go to page", keyLabels: ["Ctrl+G"] },
-        { name: "Next misspelling and its spellings", keyLabels: ["F7"] },
-        { name: "Next formatting finding", keyLabels: ["F8"] },
+        named(FIND_AND_REPLACE),
+        together("Next, previous match", NEXT_MATCH, PREVIOUS_MATCH),
+        named(GO_TO_PAGE),
+        named(NEXT_MISSPELLING),
+        named(NEXT_FORMATTING_FINDING),
       ],
     },
     {
       heading: "Window",
       shortcuts: [
-        { name: "Projects", keyLabels: ["Ctrl+O"] },
-        { name: "Save now", keyLabels: ["Ctrl+S"] },
-        { name: "Zoom in, zoom out", keyLabels: ["Ctrl+=", "Ctrl+−"] },
-        { name: "Focus mode", keyLabels: ["Ctrl+Shift+F"] },
-        { name: "Round the bars and the script", keyLabels: ["F6", "Shift+F6"] },
-        { name: "Back to the script", keyLabels: ["Esc"] },
-        recorded(SHORTCUTS_SHEET),
+        named(PROJECTS),
+        named(SAVE_NOW),
+        together("Zoom in, zoom out", ZOOM_IN, ZOOM_OUT),
+        named(FOCUS_MODE),
+        together("Round the bars and the script", NEXT_REGION, PREVIOUS_REGION),
+        named(BACK_TO_THE_SCRIPT),
+        named(SHORTCUTS_SHEET),
       ],
     },
   ],
 ];
 
-function shortcutRow({ name, keyLabels }: Shortcut): HTMLElement {
+function shortcutRow({ name, keys }: KeyGroup): HTMLElement {
   const row = el("div", "shortcut");
-  const keys = el("dd");
-  keyLabels.forEach((label, i) => {
-    if (i > 0) keys.append(" ");
-    keys.append(el("kbd", "", label));
+  const labels = el("dd");
+  keys.forEach((key, i) => {
+    if (i > 0) labels.append(" ");
+    labels.append(el("kbd", "", keyLabel(key)));
   });
-  row.append(el("dt", "", name), keys);
+  row.append(el("dt", "", name), labels);
   return row;
 }
 

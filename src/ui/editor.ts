@@ -11,6 +11,7 @@ import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
+import { ariaKeyShortcuts, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
 import {
   type Block,
   PITCH_PX,
@@ -588,9 +589,8 @@ export function mountEditor(
         "aria-label": "Script",
         role: "textbox",
         "aria-multiline": "true",
-        // Suggestions show beside the script (`autocomplete.ts`); F6 leaves it for the bars (`desk.ts`).
         "aria-autocomplete": "list",
-        "aria-keyshortcuts": "F6 Shift+F6",
+        "aria-keyshortcuts": ariaKeyShortcuts(NEXT_REGION.key, PREVIOUS_REGION.key),
         style: `min-height: ${projection.displayHeightPx}px`,
       }),
       handleScrollToSelection: revealSelection,

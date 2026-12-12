@@ -19,20 +19,10 @@ import {
 } from "./commands.ts";
 import { inDual, toggleDual } from "./dual-dialogue.ts";
 import { schema } from "./editor-model.ts";
+import type { ProseMirrorKey } from "./key-records.ts";
 import { asOwnStep } from "./undo.ts";
 
-export type ProseMirrorKey = string;
-
 type KeyBindings = Readonly<Record<ProseMirrorKey, Command>>;
-
-export function keyLabel(key: ProseMirrorKey): string {
-  return key
-    .split("-")
-    .map((part) => (part === "Mod" ? "Ctrl" : part.charAt(0).toUpperCase() + part.slice(1)))
-    .join("+");
-}
-
-export const ariaKeyShortcut = (key: ProseMirrorKey) => keyLabel(key).replace("Ctrl", "Control");
 
 interface ElementRecord {
   readonly name: string;
@@ -113,8 +103,6 @@ export const HISTORY: readonly HistoryStep[] = [
   { id: "undo", name: "Undo", keys: ["Mod-z"], command: undo },
   { id: "redo", name: "Redo", keys: ["Mod-Shift-z", "Mod-y"], command: redo },
 ];
-
-export const SHORTCUTS_SHEET = { name: "Keyboard shortcuts", key: "Mod-/" } as const;
 
 const bound = (commands: readonly KeyedCommand[]): KeyBindings =>
   Object.fromEntries(commands.map(({ key, command }) => [key, command]));

@@ -391,6 +391,12 @@ describe("what holds the window", () => {
     expect(heard.at(-1)).toBe('screen shows, saved {"state":"saved"}');
   });
 
+  it("names Ctrl+O in the title's tooltip and to assistive technology", () => {
+    const { title } = windowWith();
+    expect(title.title).toBe("Projects · Ctrl+O");
+    expect(title.getAttribute("aria-keyshortcuts")).toBe("Control+O");
+  });
+
   it("closes the keyboard shortcuts when sync opens the Projects screen over them", () => {
     const { writing, heard, state } = windowWith();
     state.shortcutsOpen = true;

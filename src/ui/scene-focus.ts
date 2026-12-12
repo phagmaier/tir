@@ -13,6 +13,7 @@ import {
 import type { EditorView } from "prosemirror-view";
 import { button, icon } from "./dom.ts";
 import { textRange } from "./editor-model.ts";
+import { SELECT_ALL } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
 
 export interface SceneRange {
@@ -213,7 +214,7 @@ export const sceneFocus = new Plugin<SceneRange | null>({
     return state.tr.setSelection(TextSelection.create(state.doc, anchor, head));
   },
   props: {
-    handleKeyDown: keydownHandler({ "Mod-a": selectScene }),
+    handleKeyDown: keydownHandler({ [SELECT_ALL.key]: selectScene }),
     handleClick: clearEmptySceneSelection,
     handleDoubleClick: clearEmptySceneSelection,
     handleTripleClick: clearEmptySceneSelection,

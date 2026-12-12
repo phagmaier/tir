@@ -1,5 +1,6 @@
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script, type TitlePage } from "../core/model.ts";
+import { PROJECTS, type PressedKeys, pressed, SAVE_NOW } from "./key-records.ts";
 import type { Library, Project } from "./library.ts";
 import { errorMessage } from "./messages.ts";
 import type { Place } from "./saving.ts";
@@ -63,20 +64,12 @@ export async function openAtLaunch(
   return { opening: null, problem };
 }
 
-type Keys = Pick<KeyboardEvent, "key" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey">;
-
 export type FileAction = "open" | "save";
 
-export function fileKey({ key, ctrlKey, shiftKey, altKey, metaKey }: Keys): FileAction | null {
-  if (!ctrlKey || shiftKey || altKey || metaKey) return null;
-  switch (key.toLowerCase()) {
-    case "o":
-      return "open";
-    case "s":
-      return "save";
-    default:
-      return null;
-  }
+export function fileKey(event: PressedKeys): FileAction | null {
+  if (pressed(event, PROJECTS)) return "open";
+  if (pressed(event, SAVE_NOW)) return "save";
+  return null;
 }
 
 export function listenForFileKeys(act: (action: FileAction) => void): void {

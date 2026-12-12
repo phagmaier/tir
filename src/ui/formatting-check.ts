@@ -10,6 +10,12 @@ import type { ElementType } from "../core/model.ts";
 import { button, el, icon } from "./dom.ts";
 import { elementTypeOf, fromDocument } from "./editor-model.ts";
 import { jumpTo } from "./jump.ts";
+import {
+  ariaKeyShortcuts,
+  keyLabel,
+  NEXT_FORMATTING_FINDING,
+  pressedUntaken,
+} from "./key-records.ts";
 import { type Projection, spotTop } from "./projection.ts";
 import type { Toast } from "./toast.ts";
 
@@ -77,8 +83,8 @@ function keepFocusInTheScript(pressed: HTMLElement): void {
 function findingCount(bar: HTMLElement): { counter: HTMLButtonElement; count: Text } {
   const divider = el("span", "sep");
   const counter = button("formatting-count");
-  counter.title = "Formatting findings · F8 next";
-  counter.setAttribute("aria-keyshortcuts", "F8");
+  counter.title = `Formatting findings · ${keyLabel(NEXT_FORMATTING_FINDING.key)} next`;
+  counter.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(NEXT_FORMATTING_FINDING.key));
   counter.innerHTML = icon("alert", 15);
   const count = document.createTextNode("");
   counter.append(count);
@@ -200,18 +206,7 @@ export function formattingCheck({
         return true;
       };
       const onKey = (event: KeyboardEvent) => {
-        if (
-          event.key === "F8" &&
-          !event.defaultPrevented &&
-          !event.isComposing &&
-          !event.ctrlKey &&
-          !event.altKey &&
-          !event.metaKey &&
-          !event.shiftKey &&
-          go?.()
-        ) {
-          event.preventDefault();
-        }
+        if (pressedUntaken(event, NEXT_FORMATTING_FINDING) && go?.()) event.preventDefault();
       };
       window.addEventListener("keydown", onKey);
       refresh();

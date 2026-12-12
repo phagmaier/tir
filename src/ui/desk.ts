@@ -2,6 +2,22 @@ import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts"
 import { popupOf } from "./autocomplete.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { Editor } from "./editor.ts";
+import {
+  ariaKeyShortcuts,
+  BACK_TO_THE_SCRIPT,
+  FIND_AND_REPLACE,
+  FOCUS_MODE,
+  keyLabel,
+  type NamedKey,
+  NEXT_REGION,
+  PREVIOUS_REGION,
+  type PressedKeys,
+  pressed,
+  SHORTCUTS_SHEET,
+  withKeys,
+  ZOOM_IN,
+  ZOOM_OUT,
+} from "./key-records.ts";
 import { spellingMenu } from "./spelling.ts";
 import type { Toast } from "./toast.ts";
 
@@ -15,8 +31,6 @@ export type DeskAction =
   | "previousRegion"
   | "toScript";
 
-type Keys = Pick<KeyboardEvent, "key" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey">;
-
 export interface DeskKeyState {
   readonly focus: boolean;
   readonly escTaken: boolean;
@@ -24,16 +38,16 @@ export interface DeskKeyState {
 }
 
 export function deskKey(
-  { key, ctrlKey, shiftKey, altKey, metaKey }: Keys,
+  event: PressedKeys,
   { focus, escTaken, inBar }: DeskKeyState,
 ): DeskAction | null {
-  if (altKey || metaKey) return null;
-  if (ctrlKey && (key === "=" || key === "+")) return "zoomIn";
-  if (ctrlKey && !shiftKey && key === "-") return "zoomOut";
-  if (ctrlKey && shiftKey && key.toLowerCase() === "f") return "focus";
-  if (ctrlKey && (key === "/" || key === "?")) return "shortcuts";
-  if (!ctrlKey && key === "F6") return shiftKey ? "previousRegion" : "nextRegion";
-  if (ctrlKey || shiftKey || key !== "Escape" || escTaken) return null;
+  if (pressed(event, ZOOM_IN)) return "zoomIn";
+  if (pressed(event, ZOOM_OUT)) return "zoomOut";
+  if (pressed(event, FOCUS_MODE)) return "focus";
+  if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
+  if (pressed(event, NEXT_REGION)) return "nextRegion";
+  if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
+  if (!pressed(event, BACK_TO_THE_SCRIPT) || escTaken) return null;
   if (inBar) return "toScript";
   return focus ? "leaveFocus" : null;
 }
@@ -113,6 +127,18 @@ function buttonKeepingTheCaret(
   return dom;
 }
 
+function keyedButtonKeepingTheCaret(
+  editor: Editor,
+  className: string,
+  html: string,
+  { name, key }: NamedKey,
+): HTMLButtonElement {
+  const dom = buttonKeepingTheCaret(editor, className, html, withKeys(name, key));
+  dom.setAttribute("aria-label", name);
+  dom.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(key));
+  return dom;
+}
+
 function keepScriptInPlace(pages: HTMLElement, moveBars: () => void): void {
   const before = pages.getBoundingClientRect().top;
   moveBars();
@@ -151,13 +177,9 @@ export class Desk {
     this.paper.addEventListener("click", () =>
       this.set({ theme: this.shown.theme === "dark" ? "light" : "dark" }),
     );
-    const out = buttonKeepingTheCaret(editor, "zoom-step", icon("minus", 14), "Zoom out · Ctrl+−");
-    out.setAttribute("aria-label", "Zoom out");
-    out.setAttribute("aria-keyshortcuts", "Control+-");
+    const out = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("minus", 14), ZOOM_OUT);
     out.addEventListener("click", () => this.set({ zoom: zoomOut(this.shown.zoom) }));
-    const into = buttonKeepingTheCaret(editor, "zoom-step", icon("plus", 14), "Zoom in · Ctrl+=");
-    into.setAttribute("aria-label", "Zoom in");
-    into.setAttribute("aria-keyshortcuts", "Control+=");
+    const into = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("plus", 14), ZOOM_IN);
     into.addEventListener("click", () => this.set({ zoom: zoomIn(this.shown.zoom) }));
     const shown = el("span", "zoom-shown");
     shown.append(this.zoomShown);
@@ -172,32 +194,26 @@ export class Desk {
     );
     parts.barLeft.prepend(this.toggle);
 
-    const finding = buttonKeepingTheCaret(
+    const finding = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
       icon("find", 15),
-      "Find and replace · Ctrl+F",
+      FIND_AND_REPLACE,
     );
-    finding.setAttribute("aria-label", "Find and replace");
-    finding.setAttribute("aria-keyshortcuts", "Control+F");
     finding.addEventListener("click", () => side.find());
-    this.focusButton = buttonKeepingTheCaret(
+    this.focusButton = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
       icon("focus", 15),
-      "Focus mode · Ctrl+Shift+F",
+      FOCUS_MODE,
     );
-    this.focusButton.setAttribute("aria-label", "Focus mode");
-    this.focusButton.setAttribute("aria-keyshortcuts", "Control+Shift+F");
     this.focusButton.addEventListener("click", () => this.set({ focus: !this.shown.focus }));
-    const keys = buttonKeepingTheCaret(
+    const keys = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
       icon("keyboard", 16),
-      "Keyboard shortcuts · Ctrl+/",
+      SHORTCUTS_SHEET,
     );
-    keys.setAttribute("aria-label", "Keyboard shortcuts");
-    keys.setAttribute("aria-keyshortcuts", "Control+/");
     keys.addEventListener("click", () => side.shortcuts());
     const rule = el("span", "sep");
     rule.setAttribute("aria-hidden", "true");
@@ -222,8 +238,7 @@ export class Desk {
     if (event.isComposing) return;
     const { target } = event;
     const { state } = this.editor.view;
-    const escTaken =
-      event.key === "Escape" && (!!popupOf(state) || !!spellingMenu(state) || isField(target));
+    const escTaken = !!popupOf(state) || !!spellingMenu(state) || isField(target);
     const inBar = target instanceof Node && this.barsInF6Order.some((bar) => bar.contains(target));
     const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar });
     if (!action) return;
@@ -277,7 +292,9 @@ export class Desk {
       target.focus();
       if (!this.toldOfBarKeys) {
         this.toldOfBarKeys = true;
-        this.side.toast("F6 goes on round the bars and the script · Esc goes back to the script");
+        this.side.toast(
+          `${keyLabel(NEXT_REGION.key)} goes on round the bars and the script · ${keyLabel(BACK_TO_THE_SCRIPT.key)} goes back to the script`,
+        );
       }
       return true;
     }
@@ -331,7 +348,11 @@ export class Desk {
       this.toggle.setAttribute("aria-pressed", String(open));
       this.toggle.title = `${open ? "Hide" : "Show"} the sidebar`;
       this.focusButton.setAttribute("aria-pressed", String(next.focus));
-      if (next.focus && !was?.focus) this.side.toast("Focus mode · Ctrl+Shift+F or Esc to leave");
+      if (next.focus && !was?.focus) {
+        this.side.toast(
+          `${withKeys(FOCUS_MODE.name, FOCUS_MODE.key)} or ${keyLabel(BACK_TO_THE_SCRIPT.key)} to leave`,
+        );
+      }
     }
     if (next.zoom !== was?.zoom) {
       body.style.setProperty("--desk-zoom", String(next.zoom));

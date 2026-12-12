@@ -4,6 +4,7 @@ import type { Decoration, EditorView } from "prosemirror-view";
 import { type Word, wordToAdd } from "../core/spelling.ts";
 import { el } from "./dom.ts";
 import { elementTypeOf } from "./editor-model.ts";
+import { keyLabel, NEXT_MISSPELLING, pressedUntaken } from "./key-records.ts";
 import {
   DictionaryWords,
   KnownWords,
@@ -45,15 +46,6 @@ interface Live {
   checked(): Promise<void>;
 }
 
-const isBareF7 = (event: KeyboardEvent) =>
-  event.key === "F7" &&
-  !event.defaultPrevented &&
-  !event.isComposing &&
-  !event.ctrlKey &&
-  !event.altKey &&
-  !event.metaKey &&
-  !event.shiftKey;
-
 const afterBoth = (first: Promise<void>, second: Promise<void>): Promise<void> =>
   Promise.all([first, second]).then(() => {});
 
@@ -89,7 +81,7 @@ class SpellingStatus {
       return;
     }
     this.announced = word;
-    const message = `Misspelling: ${word.spec.word}. Press F7 for suggestions.`;
+    const message = `Misspelling: ${word.spec.word}. Press ${keyLabel(NEXT_MISSPELLING.key)} for suggestions.`;
     this.element.textContent = message;
     this.announce(message);
   }
@@ -138,7 +130,7 @@ export function spellCheck({
       );
   };
   const onKey = (event: KeyboardEvent) => {
-    if (!isBareF7(event) || !live?.view.editable || !canNavigate()) return;
+    if (!pressedUntaken(event, NEXT_MISSPELLING) || !live?.view.editable || !canNavigate()) return;
     event.preventDefault();
     const check = live;
     const { view } = check;

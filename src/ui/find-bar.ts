@@ -14,6 +14,15 @@ import {
   selectedText,
   setFindQuery,
 } from "./find.ts";
+import {
+  FIND_AND_REPLACE,
+  type NamedKey,
+  NEXT_MATCH,
+  PREVIOUS_MATCH,
+  pressed,
+  REPLACE_MATCH,
+  withKeys,
+} from "./key-records.ts";
 import { spellingMenu } from "./spelling.ts";
 import { scriptFloor } from "./status-bar.ts";
 import type { Toast } from "./toast.ts";
@@ -25,6 +34,9 @@ function iconButton(name: IconName, title: string, label: string): HTMLButtonEle
   dom.setAttribute("aria-label", label);
   return dom;
 }
+
+const keyedIconButton = (name: IconName, record: NamedKey): HTMLButtonElement =>
+  iconButton(name, withKeys(record.name, record.key), record.name);
 
 function field(label: string): HTMLInputElement {
   const dom = el("input");
@@ -57,26 +69,26 @@ export function findBar(
   const query = field("Find");
   const count = el("span", "find-count");
   count.setAttribute("role", "status");
-  const previous = iconButton("up", "Previous match · Shift+Enter", "Previous match");
-  const next = iconButton("down", "Next match · Enter", "Next match");
+  const previous = keyedIconButton("up", PREVIOUS_MATCH);
+  const next = keyedIconButton("down", NEXT_MATCH);
   const toggle = (text: string, label: string) => {
     const dom = button("find-toggle", text);
     dom.title = label;
     dom.setAttribute("aria-label", label);
     dom.setAttribute("aria-pressed", "false");
     dom.addEventListener("click", () => {
-      dom.setAttribute("aria-pressed", String(!pressed(dom)));
+      dom.setAttribute("aria-pressed", String(!toggledOn(dom)));
       search();
     });
     return dom;
   };
-  const pressed = (dom: HTMLButtonElement) => dom.getAttribute("aria-pressed") === "true";
+  const toggledOn = (dom: HTMLButtonElement) => dom.getAttribute("aria-pressed") === "true";
   const matchCase = toggle("Aa", "Match case");
   const wholeWord = toggle("Word", "Whole word");
   const close = iconButton("close", "Close · Esc", "Close find");
   const replacement = field("Replace with");
   const replace = button("find-action", "Replace");
-  replace.title = "Replace this match · Enter";
+  replace.title = withKeys(REPLACE_MATCH.name, REPLACE_MATCH.key);
   const replaceEvery = button("find-action", "Replace all");
   replaceEvery.title = "Replace every match";
   const rowIcon = (name: IconName) => {
@@ -106,7 +118,7 @@ export function findBar(
     run(
       setFindQuery(
         query.value
-          ? { text: query.value, matchCase: pressed(matchCase), wholeWord: pressed(wholeWord) }
+          ? { text: query.value, matchCase: toggledOn(matchCase), wholeWord: toggledOn(wholeWord) }
           : null,
         select,
       ),
@@ -194,19 +206,17 @@ export function findBar(
   });
   bar.addEventListener("keydown", (event) => {
     if (!editor || event.isComposing) return;
-    const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-    if (plain && event.key === "Enter" && event.target === query) {
+    const inQuery = event.target === query;
+    if (inQuery && pressed(event, NEXT_MATCH)) {
       event.preventDefault();
-      actRevealingTheMatch(event.shiftKey ? findPrevious : findNext);
-    } else if (plain && !event.shiftKey && event.key === "Enter" && event.target === replacement) {
+      actRevealingTheMatch(findNext);
+    } else if (inQuery && pressed(event, PREVIOUS_MATCH)) {
+      event.preventDefault();
+      actRevealingTheMatch(findPrevious);
+    } else if (event.target === replacement && pressed(event, REPLACE_MATCH)) {
       event.preventDefault();
       changeScriptIfEditable(replaceMatch(replacement.value));
-    } else if (
-      event.ctrlKey &&
-      !event.shiftKey &&
-      !event.altKey &&
-      event.key.toLowerCase() === "f"
-    ) {
+    } else if (pressed(event, FIND_AND_REPLACE)) {
       event.preventDefault();
       query.focus();
       query.select();
@@ -222,7 +232,7 @@ export function findBar(
   const plugin = new Plugin({
     props: {
       handleKeyDown: keydownHandler({
-        "Mod-f": (_state, _dispatch, view) => {
+        [FIND_AND_REPLACE.key]: (_state, _dispatch, view) => {
           if (view) open(view);
           return true;
         },

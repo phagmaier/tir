@@ -150,6 +150,76 @@ describe("the find bar", () => {
     expect(count.textContent).toBe("1 of 3");
   });
 
+  it("names the keys of its next, previous and replace buttons in their tooltips", () => {
+    const { topbar } = finding();
+    expect(control(topbar, "Previous match").title).toBe("Previous match · Shift+Enter");
+    expect(control(topbar, "Next match").title).toBe("Next match · Enter");
+    expect(control(topbar, "Replace").title).toBe("Replace this match · Enter");
+  });
+
+  it("leaves typing, Enter with Ctrl, Alt or Super in the query, Shift+Enter in the replacement and Enter on a button alone", () => {
+    const { view, topbar, bar, query } = finding();
+    const count = bar.querySelector(".find-count") as HTMLElement;
+    const press = (target: Element, init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    for (const modifier of ["ctrlKey", "altKey", "metaKey"]) {
+      expect(press(query, { key: "Enter", [modifier]: true }), modifier).toBe(false);
+    }
+    expect(press(query, { key: "a" })).toBe(false);
+    expect(count.textContent).toBe("3 matches");
+    enter(query);
+    const replacement = control(topbar, "Replace with");
+    replacement.value = "Snow";
+    enter(replacement, true);
+    expect(press(replacement, { key: "a" })).toBe(false);
+    expect(press(control(topbar, "Next match"), { key: "Enter" })).toBe(false);
+    expect(view.state.doc.textContent).toContain("Rain on the harbour");
+    enter(replacement);
+    expect(view.state.doc.textContent).toContain("Snow on the harbour");
+  });
+
+  it("opens from the script with Ctrl+F", () => {
+    const { view, topbar, bar, query } = finding();
+    control(topbar, "Close find").click();
+    expect(bar.hidden).toBe(true);
+    const event = new KeyboardEvent("keydown", {
+      key: "f",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.dom.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(bar.hidden).toBe(false);
+    expect(document.activeElement).toBe(query);
+  });
+
+  it("takes Ctrl+F in the bar back to the query, selected, with Caps Lock on too, but not F alone, or with Shift, Alt or Super", () => {
+    const { topbar, query } = finding();
+    const replacement = control(topbar, "Replace with");
+    const ctrlF = (init: KeyboardEventInit) => {
+      replacement.focus();
+      const event = new KeyboardEvent("keydown", {
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      replacement.dispatchEvent(event);
+      return event.defaultPrevented && document.activeElement === query;
+    };
+    expect(ctrlF({ key: "F", shiftKey: true })).toBe(false);
+    expect(ctrlF({ key: "f", altKey: true })).toBe(false);
+    expect(ctrlF({ key: "f", metaKey: true })).toBe(false);
+    expect(ctrlF({ key: "f", ctrlKey: false })).toBe(false);
+    expect(ctrlF({ key: "f" })).toBe(true);
+    expect([query.selectionStart, query.selectionEnd]).toEqual([0, 4]);
+    expect(ctrlF({ key: "F" })).toBe(true);
+  });
+
   it("searches once typing in the query pauses, or at once when the query loses focus", () => {
     vi.useFakeTimers();
     try {

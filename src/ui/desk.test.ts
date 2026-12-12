@@ -8,15 +8,14 @@ import type { Covered, Editor } from "./editor.ts";
 import { schema } from "./editor-model.ts";
 
 function keys(combo: string) {
-  const parts = combo.split("-");
-  const pressesMinus = combo.endsWith("--");
-  const key = pressesMinus ? "-" : (parts.pop() as string);
+  const parts = combo.split(/-(?!$)/);
+  const key = parts.pop() as string;
   return {
     key,
     ctrlKey: parts.includes("Ctrl"),
     shiftKey: parts.includes("Shift"),
     altKey: parts.includes("Alt"),
-    metaKey: false,
+    metaKey: parts.includes("Super"),
   };
 }
 
@@ -62,10 +61,47 @@ describe("the window's keys (brief, Elements and keys)", () => {
     expect(deskKey(keys("Shift-Escape"), { ...writing, inBar: true })).toBeNull();
   });
 
+  it("take no key with Super, no Esc with Ctrl, no Ctrl+− with Shift, and no typed F or −", () => {
+    for (const combo of [
+      "Super-F6",
+      "Ctrl-Super-=",
+      "Ctrl-Super-Shift-F",
+      "Ctrl-Escape",
+      "Ctrl-Shift--",
+      "Shift-F",
+      "-",
+    ]) {
+      expect(deskKey(keys(combo), focused), combo).toBeNull();
+    }
+    expect(deskKey(keys("Super-Escape"), { ...writing, inBar: true })).toBeNull();
+  });
+
+  it("turn focus mode on and off with Caps Lock on too", () => {
+    expect(deskKey(keys("Ctrl-Shift-f"), writing)).toBe("focus");
+  });
+
   it("leave other keys to the script: Ctrl+0 is General, Ctrl+F is find", () => {
     for (const combo of ["Ctrl-0", "Ctrl-f", "Ctrl-Alt-=", "Ctrl-Alt--", "F7", "F8", "Tab", "="]) {
       expect(deskKey(keys(combo), focused), combo).toBeNull();
     }
+  });
+});
+
+describe("the desk's controls", () => {
+  it("name their keys in their tooltips and to assistive technology", () => {
+    desk();
+    const keyed = [...document.querySelectorAll<HTMLElement>("[aria-keyshortcuts]")].map((dom) => [
+      dom.getAttribute("aria-label"),
+      dom.title,
+      dom.getAttribute("aria-keyshortcuts"),
+    ]);
+    expect(keyed).toEqual([
+      ["Find and replace", "Find and replace · Ctrl+F", "Control+F"],
+      ["Focus mode", "Focus mode · Ctrl+Shift+F", "Control+Shift+F"],
+      ["Keyboard shortcuts", "Keyboard shortcuts · Ctrl+/", "Control+/"],
+      ["Zoom out", "Zoom out · Ctrl+−", "Control+-"],
+      ["Zoom in", "Zoom in · Ctrl+=", "Control+="],
+    ]);
   });
 });
 

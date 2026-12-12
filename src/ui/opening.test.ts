@@ -134,13 +134,16 @@ describe("opening at launch", () => {
 });
 
 describe("the file keys", () => {
-  const key = (key: string, mods: Partial<Record<"ctrl" | "shift" | "alt", boolean>> = {}) =>
+  const key = (
+    key: string,
+    mods: Partial<Record<"ctrl" | "shift" | "alt" | "super", boolean>> = {},
+  ) =>
     fileKey({
       key,
       ctrlKey: !!mods.ctrl,
       shiftKey: !!mods.shift,
       altKey: !!mods.alt,
-      metaKey: false,
+      metaKey: !!mods.super,
     });
 
   it("opens with Ctrl+O and saves with Ctrl+S, and nothing else", () => {
@@ -150,6 +153,13 @@ describe("the file keys", () => {
     expect(key("O", { ctrl: true, shift: true })).toBeNull();
     expect(key("s", { ctrl: true, alt: true })).toBeNull();
     expect(key("s")).toBeNull();
+  });
+
+  it("open and save with Caps Lock on too, but not with Super", () => {
+    expect(key("O", { ctrl: true })).toBe("open");
+    expect(key("S", { ctrl: true })).toBe("save");
+    expect(key("o", { ctrl: true, super: true })).toBeNull();
+    expect(key("s", { ctrl: true, super: true })).toBeNull();
   });
 
   it("reach Tir from a field that keeps its own keys, but not while composing", () => {

@@ -1,11 +1,6 @@
 import type { EditorState } from "prosemirror-state";
-import {
-  ariaKeyShortcut,
-  keyLabel,
-  type ProseMirrorKey,
-  SHORTCUTS_SHEET,
-} from "./command-records.ts";
 import { button, el, icon } from "./dom.ts";
+import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, SHORTCUTS_SHEET } from "./key-records.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_DOWN_HOME_AND_END } from "./popover.ts";
 
 const GAP_UNDER_FOLD_PX = 6;
@@ -128,7 +123,7 @@ export class FoldMenu {
 
   private row(item: FoldItem): HTMLButtonElement {
     const row = button("fold-item");
-    row.setAttribute("aria-keyshortcuts", ariaKeyShortcut(item.key));
+    row.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(item.key));
     const check = el("span", "fold-check");
     if (item.checked) check.innerHTML = icon("check", 14);
     const face = el("span", "fold-face");

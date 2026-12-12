@@ -3,6 +3,7 @@ import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { button, el } from "./dom.ts";
 import { jumpTo } from "./jump.ts";
+import { ariaKeyShortcuts, GO_TO_PAGE, withKeys } from "./key-records.ts";
 import { PITCH_PX, type Projection } from "./projection.ts";
 
 const PAGE_NUMBER = /^\s*\d+\s*$/;
@@ -15,8 +16,8 @@ export function pagePosition(
   showScript: () => void,
 ): Plugin {
   const position = button("pg");
-  position.title = "Go to page · Ctrl+G";
-  position.setAttribute("aria-keyshortcuts", "Control+G");
+  position.title = withKeys(GO_TO_PAGE.name, GO_TO_PAGE.key);
+  position.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(GO_TO_PAGE.key));
   const long = el("span", "pg-long");
   const compact = el("span", "pg-compact");
   position.append(long, compact);
@@ -90,7 +91,7 @@ export function pagePosition(
   return new Plugin({
     props: {
       handleKeyDown: keydownHandler({
-        "Mod-g": () => {
+        [GO_TO_PAGE.key]: () => {
           open();
           return true;
         },

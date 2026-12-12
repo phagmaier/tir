@@ -47,3 +47,8 @@ test("a word typed where a double-click leaves the caret below the last element 
   typeAsWebKitGtkAims(mounted, "Gust", atTheCaret(mounted));
   expect(show(view.state)).toEqual([action("The bell rings."), cue("MARAGust|")]);
 });
+
+test("the script tells assistive technology that F6 and Shift+F6 leave it for the bars", () => {
+  mounted = mountEditor(document.body, [action("The bell rings.")]);
+  expect(mounted.view.dom.getAttribute("aria-keyshortcuts")).toBe("F6 Shift+F6");
+});

@@ -99,8 +99,8 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
       );
     },
     elementAtCaret: () => view.state.selection.$head.index(0),
-    pressF8() {
-      const event = new KeyboardEvent("keydown", { key: "F8", cancelable: true });
+    pressF8(init: KeyboardEventInit = {}) {
+      const event = new KeyboardEvent("keydown", { key: "F8", cancelable: true, ...init });
       window.dispatchEvent(event);
       return event;
     },
@@ -248,6 +248,36 @@ describe("F8", () => {
     expect(check.pressF8().defaultPrevented).toBe(false);
     expect(check.view.state.selection.head).toBe(1);
     expect(check.heard).toEqual([]);
+  });
+
+  it.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Alt", { altKey: true }],
+    ["Super", { metaKey: true }],
+    ["Shift", { shiftKey: true }],
+    ["composing", { isComposing: true }],
+  ])("leaves F8 with %s alone", (_, init) => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    expect(check.pressF8(init).defaultPrevented).toBe(false);
+    expect(check.view.state.selection.head).toBe(1);
+    expect(check.heard).toEqual([]);
+  });
+
+  it("leaves an F8 already taken alone", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    window.addEventListener("keydown", (event) => event.preventDefault(), {
+      once: true,
+      capture: true,
+    });
+    check.pressF8();
+    expect(check.view.state.selection.head).toBe(1);
+    expect(check.heard).toEqual([]);
+  });
+
+  it("names F8 in the counter's tooltip and to assistive technology", () => {
+    const check = checking(NO_FINDINGS);
+    expect(check.counter.title).toBe("Formatting findings · F8 next");
+    expect(check.counter.getAttribute("aria-keyshortcuts")).toBe("F8");
   });
 
   it("says so when there is no finding", () => {
