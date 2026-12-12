@@ -6,8 +6,15 @@ import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { action, cue, dialogue, featureScript, heading } from "../core/fixtures/scripts.ts";
 import { setElementType, togglePageBreak } from "./commands.ts";
 import { type Editor, mountEditor } from "./editor.ts";
-import { belowTheLastElement, betweenElementsBefore, show } from "./editor-harness.ts";
+import {
+  belowTheLastElement,
+  betweenElementsBefore,
+  elementStart,
+  show,
+  textStart,
+} from "./editor-harness.ts";
 import { fromDocument, toNode } from "./editor-model.ts";
+import { pressKey } from "./fixtures/keys.ts";
 import {
   caretAt,
   FLOOR,
@@ -84,14 +91,8 @@ const SPEECH = [
   dialogue("Late again."),
 ];
 
-function startOf(m: LaidOutEditor, index: number): number {
-  let pos = 1;
-  for (let i = 0; i < index; i++) pos += m.view.state.doc.child(i).nodeSize;
-  return pos;
-}
-
 function caretInto(m: LaidOutEditor, index: number, offset = 0): void {
-  const pos = startOf(m, index) + offset;
+  const pos = textStart(m.view.state.doc, index) + offset;
   m.view.dispatch(m.view.state.tr.setSelection(TextSelection.create(m.view.state.doc, pos)));
 }
 
@@ -210,7 +211,7 @@ describe("after a change, the script shows as a freshly mounted one shows the sa
       measured.push(first());
       return IN_SIGHT;
     };
-    m.view.dispatch(m.view.state.tr.delete(0, startOf(m, 1) - 1).scrollIntoView());
+    m.view.dispatch(m.view.state.tr.delete(0, elementStart(m.view.state.doc, 1)).scrollIntoView());
     expect(shown(m)).toEqual(freshlyShown(m));
     expect(measured.length).toBeGreaterThan(0);
     expect(new Set(measured)).toEqual(new Set([first()]));
@@ -266,7 +267,7 @@ describe("a scene coming into focus or leaving it", () => {
     scrollTo(0, 500);
     caretInto(m, 5);
     m.view.dispatch(
-      m.view.state.tr.setNodeMarkup(startOf(m, 5) - 1, undefined, {
+      m.view.state.tr.setNodeMarkup(elementStart(m.view.state.doc, 5), undefined, {
         ...m.view.state.doc.child(5).attrs,
         pageBreakBefore: true,
       }),
@@ -292,7 +293,7 @@ describe("a scene coming into focus or leaving it", () => {
     const menu = document.getElementById("spelling-menu") as HTMLElement;
     caretInto(m, 6);
     m.view.focus();
-    const rain = startOf(m, 6);
+    const rain = textStart(m.view.state.doc, 6);
     openSpellingMenu(rain, rain + 4, ["Rains"])(m.view.state, m.view.dispatch);
     expect(menu.hidden).toBe(false);
     const was = placeOf(menu);
@@ -330,7 +331,7 @@ describe("a scene coming into focus or leaving it", () => {
     expect(focus).toHaveBeenCalledTimes(2);
     caretInto(m, 6);
     expect(focus).toHaveBeenCalledTimes(2);
-    const edit = m.view.state.tr.insertText("x", startOf(m, 6));
+    const edit = m.view.state.tr.insertText("x", textStart(m.view.state.doc, 6));
     m.view.dispatch(edit.setSelection(TextSelection.create(edit.doc, 1)));
     expect(focus).toHaveBeenCalledTimes(2);
   });
@@ -341,10 +342,8 @@ describe("a scene coming into focus or leaving it", () => {
     focusScene(m, 5);
     const focus = vi.spyOn(m.view, "focus");
     caretInto(m, 5);
-    const heading = startOf(m, 5) - 1;
-    m.view.dom.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-    );
+    const heading = elementStart(m.view.state.doc, 5);
+    pressKey({ key: "Enter" }, m.view.dom);
     expect(m.view.state.doc.childCount).toBe(SPEECH.length + 1);
     expect(sceneRange(m.view.state)).toEqual({ from: heading, to: heading + 2 });
     expect(focus).toHaveBeenCalledTimes(1);

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { button } from "./dom.ts";
-import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { TitlePageView } from "./title-page.ts";
 
 const INDEX = readFileSync(join(import.meta.dirname, "..", "..", "index.html"), "utf8");
@@ -125,13 +125,7 @@ describe("the title page", () => {
   it("takes no Esc while a composition is under way", () => {
     const { root, trigger } = shown;
     trigger.click();
-    const composing = new KeyboardEvent("keydown", {
-      key: "Escape",
-      isComposing: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    document.activeElement?.dispatchEvent(composing);
+    const composing = pressKey({ key: "Escape", isComposing: true });
     expect(root.hidden).toBe(false);
     expect(composing.defaultPrevented).toBe(false);
   });

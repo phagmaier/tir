@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DRAFT_VERSION, writeDraft } from "../core/draft-file.ts";
 import { everyFormat } from "../core/fixtures/scripts.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
+import { pressKey } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import type { Library, Project } from "./library.ts";
 import {
@@ -168,17 +169,8 @@ describe("the file keys", () => {
     const field = document.createElement("input");
     field.addEventListener("keydown", (event) => event.stopPropagation());
     document.body.append(field);
-    const press = (key: string, isComposing = false) => {
-      const event = new KeyboardEvent("keydown", {
-        key,
-        ctrlKey: true,
-        isComposing,
-        bubbles: true,
-        cancelable: true,
-      });
-      field.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
+    const press = (key: string, isComposing = false) =>
+      pressKey({ key, ctrlKey: true, isComposing }, field).defaultPrevented;
     expect(press("s")).toBe(true);
     expect(press("o")).toBe(true);
     expect(press("s", true)).toBe(false);

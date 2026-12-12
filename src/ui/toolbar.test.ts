@@ -6,11 +6,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { belowTheLastElement, show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
-import { recordEscapesPassedOn, SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
+import {
+  pressEscape,
+  pressKey,
+  recordEscapesPassedOn,
+  SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
+  TAB,
+} from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
+import { clearWindow } from "./fixtures/window.ts";
 import { elementToolbar, formatToolbar, historyToolbar } from "./toolbar.ts";
 
-afterEach(() => document.body.replaceChildren());
+afterEach(clearWindow);
 
 function elementMenuOpenedByKey(): { trigger: HTMLButtonElement; menu: HTMLElement } {
   const group = document.createElement("div");
@@ -29,8 +36,7 @@ it.each([
   const { trigger, menu } = elementMenuOpenedByKey();
   const row = document.activeElement as HTMLElement;
   expect(menu.contains(row)).toBe(true);
-  const press = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
-  row.dispatchEvent(press);
+  const press = pressKey(init, row);
   expect(menu.hidden).toBe(true);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
   expect(press.defaultPrevented).toBe(false);
@@ -52,12 +58,6 @@ describe("a fold menu", () => {
     return { view, trigger, menu, outside, escapesPassedOn };
   }
 
-  function press(key: string): KeyboardEvent {
-    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-    (document.activeElement ?? document.body).dispatchEvent(event);
-    return event;
-  }
-
   const byKey = (trigger: HTMLButtonElement) => {
     trigger.focus();
     trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
@@ -71,7 +71,7 @@ describe("a fold menu", () => {
     expect(menu.hidden).toBe(false);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
-    const escaped = press("Escape");
+    const escaped = pressEscape();
     expect(menu.hidden).toBe(true);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
@@ -86,7 +86,7 @@ describe("a fold menu", () => {
     byPointer(trigger);
     expect(menu.hidden).toBe(false);
     expect(document.activeElement).toBe(view.dom);
-    const escaped = press("Escape");
+    const escaped = pressEscape();
     expect(menu.hidden).toBe(true);
     expect(document.activeElement).toBe(view.dom);
     expect(escaped.defaultPrevented).toBe(true);
@@ -108,7 +108,7 @@ describe("a fold menu", () => {
     const { view, trigger, outside } = inEditor();
     outside.focus();
     byPointer(trigger);
-    press("Escape");
+    pressEscape();
     expect(document.activeElement).toBe(view.dom);
     view.destroy();
   });
@@ -134,7 +134,6 @@ describe("a fold menu", () => {
     at(990, 40);
     byPointer(trigger);
     expect(menu.style.left).toBe("792px");
-    Reflect.deleteProperty(document.documentElement, "clientWidth");
     view.destroy();
   });
 
@@ -151,17 +150,17 @@ describe("a fold menu", () => {
     byKey(trigger);
     const rows = [...menu.querySelectorAll("button")];
     (rows[0] as HTMLButtonElement).focus();
-    expect(press("ArrowUp").defaultPrevented).toBe(true);
+    expect(pressKey({ key: "ArrowUp" }).defaultPrevented).toBe(true);
     expect(document.activeElement?.textContent).toMatch(/^Keyboard shortcuts/);
-    press("ArrowDown");
+    pressKey({ key: "ArrowDown" });
     expect(document.activeElement).toBe(rows[0]);
-    press("ArrowDown");
+    pressKey({ key: "ArrowDown" });
     expect(document.activeElement).toBe(rows[1]);
-    press("End");
+    pressKey({ key: "End" });
     expect(document.activeElement).toBe(rows.at(-1));
-    press("Home");
+    pressKey({ key: "Home" });
     expect(document.activeElement).toBe(rows[0]);
-    expect(press("x").defaultPrevented).toBe(false);
+    expect(pressKey({ key: "x" }).defaultPrevented).toBe(false);
     view.destroy();
   });
 
@@ -426,14 +425,7 @@ describe("a fold menu's rows", () => {
     const { view, menu } = opened(elementToolbar);
     const row = document.activeElement as HTMLElement;
     for (const key of ["Tab", "ArrowDown"]) {
-      const event = new KeyboardEvent("keydown", {
-        key,
-        code: key,
-        isComposing: true,
-        bubbles: true,
-        cancelable: true,
-      });
-      row.dispatchEvent(event);
+      const event = pressKey({ key, code: key, isComposing: true }, row);
       expect(event.defaultPrevented).toBe(false);
     }
     expect(menu.hidden).toBe(false);

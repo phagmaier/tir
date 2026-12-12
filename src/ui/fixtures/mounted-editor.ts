@@ -5,10 +5,8 @@ import { type Editor, type EditorOptions, mountEditor } from "../editor.ts";
 import type { Projection } from "../projection.ts";
 import type { Covered } from "../viewport.ts";
 import { readNoSelectionBack } from "./selection.ts";
+import { BARS, clearWindow, STATUS_BAR_HEIGHT, stubWindow, WINDOW } from "./window.ts";
 
-export const WINDOW = { width: 1000, height: 700 } as const;
-export const BARS: Covered = { top: 40, left: 0 };
-export const STATUS_BAR_HEIGHT = 30;
 export const FLOOR = WINDOW.height - STATUS_BAR_HEIGHT;
 
 export interface Box {
@@ -35,13 +33,9 @@ export function inMountedEditors(): void {
     readSelectionBack();
     for (const editor of editors) editor.view.destroy();
     editors = [];
-    document.body.replaceChildren();
-    document.body.removeAttribute("class");
+    clearWindow();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    for (const side of ["clientWidth", "clientHeight"]) {
-      Reflect.deleteProperty(document.documentElement, side);
-    }
     scrollTo(0, 0);
   });
 }
@@ -62,19 +56,7 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
     scrollTo(scrollX + x, scrollY + y);
   });
   const clientHeight = options.clientHeight ?? (() => WINDOW.height);
-  Object.defineProperty(document.documentElement, "clientWidth", {
-    configurable: true,
-    get: () => WINDOW.width,
-  });
-  Object.defineProperty(document.documentElement, "clientHeight", {
-    configurable: true,
-    get: clientHeight,
-  });
-  const statusBar = document.createElement("footer");
-  statusBar.id = "statusbar";
-  statusBar.getBoundingClientRect = () =>
-    new DOMRect(0, clientHeight() - STATUS_BAR_HEIGHT, WINDOW.width, STATUS_BAR_HEIGHT);
-  document.body.append(statusBar);
+  stubWindow(() => ({ width: WINDOW.width, height: clientHeight() }));
   scrollTo(0, 0);
   let given: { projection: Projection; zoom: () => number; script: HTMLElement } | undefined;
   const editorOptions: EditorOptions = {

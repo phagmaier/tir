@@ -2,13 +2,21 @@ import { undo } from "prosemirror-history";
 import type { Node } from "prosemirror-model";
 import { type Command, EditorState, TextSelection, type Transaction } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
-import { action, cue, dialogue, featureScript, heading, paren } from "../core/fixtures/scripts.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  featureScript,
+  heading,
+  paren,
+  wholeElements,
+} from "../core/fixtures/scripts.ts";
 import { layoutElement } from "../core/layout.ts";
 import type { Element } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
 import { paste } from "./clipping-edits.ts";
 import { screenplayKeys } from "./command-records.ts";
-import { stateOf } from "./editor-harness.ts";
+import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { fromDocument, schema, toDocument } from "./editor-model.ts";
 import {
   type Block,
@@ -34,12 +42,6 @@ const drawn = (projection: Projection) =>
 
 const blocks = (projection: Projection) =>
   Array.from({ length: projection.doc.childCount }, (_, i) => projection.block(i));
-
-function startOf(doc: Node, index: number): number {
-  let pos = 0;
-  for (let i = 0; i < index; i++) pos += doc.child(i).nodeSize;
-  return pos;
-}
 
 describe("line breaks", () => {
   it("ends each line on its last character, whatever styles split it", () => {
@@ -139,7 +141,7 @@ describe("line breaks", () => {
     expect(drawn(projection)).toEqual([]);
     expect(projection.sheets[0]?.printed).toEqual([]);
 
-    const at = startOf(state.doc, 3) + 1 + name.length;
+    const at = textStart(state.doc, 3) + name.length;
     projection.apply(state.tr.insertText(" (cont’d)", at));
     expect(fromDocument(projection.doc)[3]?.text).toBe(`${name} (cont’d)`);
     expect(drawn(projection)).toEqual([[at, at + 1, { class: "line-end" }]]);
@@ -169,7 +171,7 @@ describe("line breaks", () => {
       [1, 1],
     ]);
     const projection = new Projection(toDocument(script));
-    const pos = startOf(projection.doc, twoLineActionsToRow50.length);
+    const pos = elementStart(projection.doc, twoLineActionsToRow50.length);
     const belowTheTop = split.text.indexOf("Below");
     expect(drawn(projection).filter(([from]) => (from as number) > pos)).toEqual([
       [pos + 1 + 59, pos + 1 + 60, { class: "line-end" }],
@@ -195,7 +197,7 @@ describe("line breaks", () => {
       { type: "dialogue", text: `${oneToFiveOnRows49To53}\n\nSix.\nSeven.` },
     ];
     const projection = new Projection(toDocument(script));
-    const pos = startOf(projection.doc, 25) + 1;
+    const pos = textStart(projection.doc, 25);
     const five = { start: 23, end: 28 };
     const six = { start: 30, end: 34 };
     expect(drawn(projection).filter(([from]) => (from as number) >= pos)).toEqual([
@@ -393,7 +395,7 @@ describe("a speech split after a typed line break and spaces", () => {
       dialogue("One.\nTwo.\nThree.\nFour.\nFive.\n  Six.\nSeven."),
     ];
     const projection = new Projection(toDocument(script));
-    const pos = startOf(projection.doc, 25) + 1;
+    const pos = textStart(projection.doc, 25);
     const lineBreakAfterFive = 28;
     const six = 31;
     expect(drawn(projection).filter(([from]) => (from as number) >= pos)).toEqual([
@@ -457,11 +459,11 @@ describe("restyling after an edit", () => {
       ]),
     });
     const projection = new Projection(state.doc);
-    const rightSpeechEnd = startOf(state.doc, 3) + 1 + "Right.".length;
+    const rightSpeechEnd = textStart(state.doc, 3) + "Right.".length;
     const longer = state.tr.insertText(" And a good deal longer than that.", rightSpeechEnd);
     expect(projection.apply(longer)).toEqual([
-      { index: 1, before: startOf(state.doc, 1) },
-      { index: 2, before: startOf(state.doc, 2) },
+      { index: 1, before: elementStart(state.doc, 1) },
+      { index: 2, before: elementStart(state.doc, 2) },
       { index: 3 },
     ]);
     expect(projection.block(1)).toEqual({ gapPx: 0, xIn: 1.5, column: "left", belowPx: 16 });
@@ -471,7 +473,7 @@ describe("restyling after an edit", () => {
     const script = [heading("EXT. DOCK - NIGHT"), action("Rain."), action("Wind.")];
     const projection = new Projection(toDocument(script));
     const other = EditorState.create({ schema, doc: toDocument(script) });
-    const tr = other.tr.insertText("Fog. ", startOf(other.doc, 1) + 1);
+    const tr = other.tr.insertText("Fog. ", textStart(other.doc, 1));
     expect(projection.apply(tr)).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }]);
     expect(projection.doc).toBe(tr.doc);
     expect(drawn(projection)).toEqual(drawn(new Projection(tr.doc)));
@@ -484,7 +486,9 @@ describe("the elements a transaction changed", () => {
       schema,
       doc: toDocument([heading("EXT. DOCK - NIGHT"), action("Rain."), action("Wind.")]),
     });
-    const tr = state.tr.setSelection(TextSelection.create(state.doc, startOf(state.doc, 1) + 2));
+    const tr = state.tr.setSelection(
+      TextSelection.create(state.doc, elementStart(state.doc, 1) + 2),
+    );
     const { first, last } = changedElements(tr, positionsOf(tr.doc));
     expect(first).toBeGreaterThan(last);
   });
@@ -551,7 +555,7 @@ describe("dual dialogue", () => {
     const projection = new Projection(state.doc);
     const wrappedAcrossThePage = drawn(projection);
     const tomas = state.doc.child(3);
-    const markDual = state.tr.setNodeMarkup(startOf(state.doc, 3), undefined, {
+    const markDual = state.tr.setNodeMarkup(elementStart(state.doc, 3), undefined, {
       ...tomas.attrs,
       dual: true,
     });
@@ -579,18 +583,18 @@ function firstCueStraightAfterDialogue(doc: Node): number {
 }
 
 const editsMovingLinesAndPageBreaks: [string, (state: EditorState) => Transaction][] = [
-  ["type a letter", (s) => s.tr.insertText("x", startOf(s.doc, 5) + 3)],
+  ["type a letter", (s) => s.tr.insertText("x", elementStart(s.doc, 5) + 3)],
   [
     "add a line, moving later page breaks",
-    (s) => s.tr.insertText(" The tide comes in over the wall.", startOf(s.doc, 7) + 2),
+    (s) => s.tr.insertText(" The tide comes in over the wall.", elementStart(s.doc, 7) + 2),
   ],
-  ["remove a line", (s) => s.tr.delete(startOf(s.doc, 7) + 2, startOf(s.doc, 7) + 40)],
-  ["split an element", (s) => s.tr.split(startOf(s.doc, 12) + 6)],
-  ["join two elements", (s) => s.tr.join(startOf(s.doc, 20))],
+  ["remove a line", (s) => s.tr.delete(elementStart(s.doc, 7) + 2, elementStart(s.doc, 7) + 40)],
+  ["split an element", (s) => s.tr.split(elementStart(s.doc, 12) + 6)],
+  ["join two elements", (s) => s.tr.join(elementStart(s.doc, 20))],
   [
     "change an element's type",
     (s) =>
-      s.tr.setNodeMarkup(startOf(s.doc, 30), undefined, {
+      s.tr.setNodeMarkup(elementStart(s.doc, 30), undefined, {
         ...s.doc.child(30).attrs,
         type: "action",
       }),
@@ -598,41 +602,51 @@ const editsMovingLinesAndPageBreaks: [string, (state: EditorState) => Transactio
   [
     "bold across a line break",
     (s) =>
-      s.tr.addMark(startOf(s.doc, 40) + 50, startOf(s.doc, 40) + 70, schema.marks.bold.create()),
+      s.tr.addMark(
+        elementStart(s.doc, 40) + 50,
+        elementStart(s.doc, 40) + 70,
+        schema.marks.bold.create(),
+      ),
   ],
-  ["delete several elements", (s) => s.tr.delete(startOf(s.doc, 50) + 3, startOf(s.doc, 58) + 3)],
+  [
+    "delete several elements",
+    (s) => s.tr.delete(elementStart(s.doc, 50) + 3, elementStart(s.doc, 58) + 3),
+  ],
   [
     "insert an element at the start",
     (s) => s.tr.insert(0, schema.node("element", { type: "action" }, schema.text("Fog."))),
   ],
   [
     "change two distant places at once",
-    (s) => s.tr.insertText("y", startOf(s.doc, 80) + 2).insertText("z", startOf(s.doc, 3) + 2),
+    (s) =>
+      s.tr.insertText("y", elementStart(s.doc, 80) + 2).insertText("z", elementStart(s.doc, 3) + 2),
   ],
-  ["empty an element", (s) => s.tr.delete(startOf(s.doc, 9) + 1, startOf(s.doc, 10) - 1)],
+  ["empty an element", (s) => s.tr.delete(textStart(s.doc, 9), elementStart(s.doc, 10) - 1)],
   [
     "make a speech dual",
     (s) => {
       const index = firstCueStraightAfterDialogue(s.doc);
       const attrs = { ...s.doc.child(index).attrs, dual: true };
-      return s.tr.setNodeMarkup(startOf(s.doc, index), undefined, attrs);
+      return s.tr.setNodeMarkup(elementStart(s.doc, index), undefined, attrs);
     },
   ],
-  ["type an ß into a cue", (s) => s.tr.insertText("ß", startOf(s.doc, firstCue(s.doc)) + 2)],
+  ["type an ß into a cue", (s) => s.tr.insertText("ß", elementStart(s.doc, firstCue(s.doc)) + 2)],
   [
     "make that cue an action",
     (s) => {
       const index = firstCue(s.doc);
       const attrs = { ...s.doc.child(index).attrs, type: "action" };
-      return s.tr.setNodeMarkup(startOf(s.doc, index), undefined, attrs);
+      return s.tr.setNodeMarkup(elementStart(s.doc, index), undefined, attrs);
     },
   ],
   [
     "paste thirty elements inside one, splitting it",
     (s) => {
-      const at = s.apply(s.tr.setSelection(TextSelection.create(s.doc, startOf(s.doc, 60) + 4)));
+      const at = s.apply(
+        s.tr.setSelection(TextSelection.create(s.doc, elementStart(s.doc, 60) + 4)),
+      );
       const elements = fromDocument(s.doc).slice(10, 40);
-      return transactionOf(at, paste({ elements, openStart: false, openEnd: false }));
+      return transactionOf(at, paste(wholeElements(...elements)));
     },
   ],
   ["undo that paste", (s) => transactionOf(s, undo)],
@@ -640,7 +654,7 @@ const editsMovingLinesAndPageBreaks: [string, (state: EditorState) => Transactio
     "replace every “the” between the first and last ten elements, a step each, as Replace all does",
     (s) => {
       const found: number[] = [];
-      const [from, to] = [startOf(s.doc, 10), startOf(s.doc, s.doc.childCount - 10)];
+      const [from, to] = [elementStart(s.doc, 10), elementStart(s.doc, s.doc.childCount - 10)];
       s.doc.nodesBetween(from, to, (node, pos) => {
         for (const match of (node.text ?? "").matchAll(/the/gi)) found.push(pos + match.index);
       });
@@ -768,24 +782,24 @@ describe("the scene list and page position following edits", () => {
     ]);
     expect(caret(), brokeBefore).toEqual([1, 2, 3]);
 
-    caretAt(startOf(state.doc, 3) + 1);
+    caretAt(textStart(state.doc, 3));
     key("Mod-2");
     const madeAnAction = "the cliff's heading made action with Ctrl+2, its forced break kept";
     expect(list(), madeAnAction).toEqual(["INT. LAMP ROOM - NIGHT p1", "EXT. PIER - DUSK p2"]);
     expect(caret(), madeAnAction).toEqual([1, 3, 3]);
 
-    step(state.tr.delete(startOf(state.doc, 2), startOf(state.doc, 3)));
+    step(state.tr.delete(elementStart(state.doc, 2), elementStart(state.doc, 3)));
     const deleted = "the pier's heading deleted whole, its forced break with it";
     expect(list(), deleted).toEqual(["INT. LAMP ROOM - NIGHT p1"]);
     expect(projection.map.pageCount, deleted).toBe(2);
 
-    caretAt(startOf(state.doc, 2) - 1);
+    caretAt(elementStart(state.doc, 2) - 1);
     const elements: Element[] = [
       heading("INT. HOLD - NIGHT"),
       action("Dark."),
       heading("EXT. DECK - NIGHT"),
     ];
-    step(transactionOf(state, paste({ elements, openStart: false, openEnd: false })));
+    step(transactionOf(state, paste(wholeElements(...elements))));
     const pasted = "two scenes pasted after “The lamp turns.”";
     expect(list(), pasted).toEqual([
       "INT. LAMP ROOM - NIGHT p1",

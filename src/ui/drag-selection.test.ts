@@ -5,18 +5,24 @@ import { action } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { fromPointer } from "./drag-selection.ts";
 import { type Editor, mountEditor } from "./editor.ts";
+import { pressEscape } from "./fixtures/keys.ts";
 import { readNoSelectionBack } from "./fixtures/selection.ts";
+import {
+  BARS,
+  clearWindow,
+  STATUS_BAR_HEIGHT,
+  stubWindow,
+  type WindowSize,
+} from "./fixtures/window.ts";
 import { ROW_PX } from "./projection.ts";
 
-const WINDOW = { width: 800, height: 600 };
-const BARS = { top: 40, left: 0 };
-const STATUS_BAR_HEIGHT = 30;
+const SMALL_WINDOW: WindowSize = { width: 800, height: 600 };
 const SCRIPT = { left: 100, top: 50, width: 600, height: 4000 };
 const TEXT = "x".repeat(3000);
 const LAST = TEXT.length + 1;
 const SECOND_ELEMENT = LAST + 1;
 const START = { x: 300, y: 100 };
-const FLOOR = WINDOW.height - STATUS_BAR_HEIGHT - 1;
+const FLOOR = SMALL_WINDOW.height - STATUS_BAR_HEIGHT - 1;
 const BELOW_THE_FLOOR = 590;
 const STEP_AT_FULL_PRESSURE = 22;
 
@@ -31,7 +37,7 @@ afterEach(() => {
   readSelectionBack();
   for (const editor of editors) editor.view.destroy();
   editors = [];
-  document.body.replaceChildren();
+  clearWindow();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   scrollTo(0, 0);
@@ -69,18 +75,11 @@ function dragging({
   vi.stubGlobal("scrollBy", (x: number, y: number) =>
     scrollTo(Math.max(0, scrollX + x), Math.max(0, scrollY + y)),
   );
-  for (const [side, value] of [
-    ["clientWidth", WINDOW.width],
-    ["clientHeight", WINDOW.height],
-  ] as const) {
-    Object.defineProperty(document.documentElement, side, { configurable: true, value });
-  }
-  let statusBarTop = WINDOW.height - STATUS_BAR_HEIGHT;
-  const statusBar = document.createElement("footer");
-  statusBar.id = "statusbar";
-  statusBar.getBoundingClientRect = () =>
-    new DOMRect(0, statusBarTop, WINDOW.width, STATUS_BAR_HEIGHT);
-  document.body.append(statusBar);
+  let statusBarTop = SMALL_WINDOW.height - STATUS_BAR_HEIGHT;
+  stubWindow(
+    () => SMALL_WINDOW,
+    () => statusBarTop,
+  );
   scrollTo(0, 0);
   const editor = mountEditor(document.body, elements, topOverlay ? { topOverlay } : {});
   editors.push(editor);
@@ -152,7 +151,6 @@ function dragging({
 type Drag = ReturnType<typeof dragging>;
 
 const scrolled = () => Math.round(scrollY);
-const pressEsc = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
 function atTheFloor(drag: Drag) {
   drag.press();
@@ -331,7 +329,7 @@ describe("a drag held past the script's visible edges (brief, cross-page selecti
       drag.move(START.x, 400);
       drag.move(900, 20);
       drag.frame(16);
-      expect(drag.asked.at(-1)).toEqual({ left: WINDOW.width - 1, top: BARS.top });
+      expect(drag.asked.at(-1)).toEqual({ left: SMALL_WINDOW.width - 1, top: BARS.top });
     },
   );
 
@@ -424,10 +422,10 @@ describe("the wheel during a drag", () => {
   it.each([
     ["pixels", WheelEvent.DOM_DELTA_PIXEL, { deltaY: 50 }, 50, 0],
     ["lines", WheelEvent.DOM_DELTA_LINE, { deltaY: 3 }, 3 * ROW_PX, 0],
-    ["pages", WheelEvent.DOM_DELTA_PAGE, { deltaY: 1 }, WINDOW.height, 0],
+    ["pages", WheelEvent.DOM_DELTA_PAGE, { deltaY: 1 }, SMALL_WINDOW.height, 0],
     ["pixels across", WheelEvent.DOM_DELTA_PIXEL, { deltaX: 30 }, 0, 30],
     ["lines across", WheelEvent.DOM_DELTA_LINE, { deltaX: 2 }, 0, 2 * ROW_PX],
-    ["pages across", WheelEvent.DOM_DELTA_PAGE, { deltaX: 1 }, 0, WINDOW.width],
+    ["pages across", WheelEvent.DOM_DELTA_PAGE, { deltaX: 1 }, 0, SMALL_WINDOW.width],
   ])(
     "scrolls by %s, moving the end with the script under the pointer",
     (_, deltaMode, deltas, down, across) => {
@@ -512,7 +510,7 @@ describe("the end of a drag", () => {
   });
 
   it.each([
-    ["Esc", pressEsc],
+    ["Esc", () => pressEscape(window)],
     ["a cancelled pointer", () => window.dispatchEvent(new Event("pointercancel"))],
     ["the window losing focus", () => window.dispatchEvent(new Event("blur"))],
     ["the script losing focus", (drag: Drag) => drag.view.dom.dispatchEvent(new Event("blur"))],
@@ -553,7 +551,7 @@ describe("the end of a drag", () => {
     drag.move(START.x, 300);
     drag.wheel({ deltaY: 50 });
     drag.frame(16);
-    pressEsc();
+    pressEscape(window);
     scrollTo(0, 100);
     window.dispatchEvent(new Event("scroll"));
     drag.frame(32);
@@ -577,7 +575,7 @@ describe("the end of a drag", () => {
       const pressed = drag.selected();
       drag.move(START.x, START.y + 5);
       const pointed = drag.selected();
-      pressEsc();
+      pressEscape(window);
       drag.release(START.x, START.y + 5);
       expect(pointed).not.toEqual(pressed);
       expect(drag.selected()).toEqual(pointed);
@@ -739,7 +737,7 @@ describe("which presses can scroll the script", () => {
     drag.frame(16);
     drag.move(START.x, 410);
     drag.press();
-    pressEsc();
+    pressEscape(window);
     drag.move(START.x, 420);
     expect(reached()).toBe(2);
   });

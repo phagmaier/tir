@@ -5,9 +5,10 @@ import { button } from "./dom.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import type { DraftChange, DraftExport } from "./drafts.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
-import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { flush } from "./fixtures/waits.ts";
+import { clearWindow } from "./fixtures/window.ts";
 import type { Library } from "./library.ts";
 import type { Place } from "./saving.ts";
 
@@ -65,12 +66,6 @@ function draftMenu(
   };
 }
 
-function press(key: string, target: Element | null = document.activeElement): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-  (target ?? document.body).dispatchEvent(event);
-  return event;
-}
-
 function item(within: ParentNode, label: string): HTMLButtonElement {
   const found = [...within.querySelectorAll("button")].find((dom) =>
     dom.textContent?.startsWith(label),
@@ -90,7 +85,7 @@ function openDialog(): HTMLDialogElement {
 
 afterEach(() => {
   for (const dialog of document.querySelectorAll("dialog")) dialog.close();
-  document.body.replaceChildren();
+  clearWindow();
 });
 
 describe("the draft menu", () => {
@@ -153,12 +148,12 @@ describe("the draft menu", () => {
   it("goes round its enabled items with Down and Up, past a Delete it cannot do", () => {
     const { trigger } = draftMenu([FIRST]);
     trigger.click();
-    expect(press("ArrowDown").defaultPrevented).toBe(true);
+    expect(pressKey({ key: "ArrowDown" }).defaultPrevented).toBe(true);
     expect(document.activeElement?.textContent).toMatch(/^Fork this draft…/);
-    press("ArrowUp");
-    press("ArrowUp");
+    pressKey({ key: "ArrowUp" });
+    pressKey({ key: "ArrowUp" });
     expect(document.activeElement?.textContent).toBe("Export Final Draft…");
-    press("ArrowDown");
+    pressKey({ key: "ArrowDown" });
     expect(document.activeElement?.textContent).toContain("First Draft");
   });
 
@@ -167,9 +162,9 @@ describe("the draft menu", () => {
     trigger.click();
     expect(menu.getAttribute("role")).toBe("group");
     item(menu, "Fork this draft…").click();
-    const tab = press("Tab");
+    const tab = pressKey({ key: "Tab" });
     expect(tab.defaultPrevented).toBe(false);
-    expect(press("a").defaultPrevented).toBe(false);
+    expect(pressKey({ key: "a" }).defaultPrevented).toBe(false);
     expect(menu.hidden).toBe(false);
   });
 
@@ -192,7 +187,7 @@ describe("the draft menu", () => {
     item(menu, "Fork this draft…").click();
     const field = document.activeElement as HTMLInputElement;
     expect(field.getAttribute("aria-label")).toBe("Name for the new draft");
-    const down = press("ArrowDown");
+    const down = pressKey({ key: "ArrowDown" });
     expect(down.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(field);
   });
@@ -240,13 +235,7 @@ describe("the draft menu", () => {
   it("takes no Esc while a composition is under way", () => {
     const { trigger, menu } = draftMenu();
     trigger.click();
-    const composing = new KeyboardEvent("keydown", {
-      key: "Escape",
-      isComposing: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    document.activeElement?.dispatchEvent(composing);
+    const composing = pressKey({ key: "Escape", isComposing: true });
     expect(menu.hidden).toBe(false);
     expect(composing.defaultPrevented).toBe(false);
   });
@@ -269,7 +258,6 @@ describe("the draft menu", () => {
     placeAt(trigger, { left: 5000, bottom: 30 });
     window.dispatchEvent(new Event("resize"));
     expect(menu.style.left).toBe("792px");
-    Reflect.deleteProperty(document.documentElement, "clientWidth");
   });
 
   it("leaves focus where it is when the draft on screen changes with the menu closed", () => {

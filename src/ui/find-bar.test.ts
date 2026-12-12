@@ -8,7 +8,8 @@ import { popupOf } from "./autocomplete.ts";
 import { run, stateOf, type } from "./editor-harness.ts";
 import { findStatus } from "./find.ts";
 import { findBar } from "./find-bar.ts";
-import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { clearWindow, STATUS_BAR_HEIGHT, stubWindow, WINDOW } from "./fixtures/window.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 import { elementToolbar } from "./toolbar.ts";
 
@@ -57,11 +58,7 @@ function finding(state: EditorState = stateOf(SCRIPT)): Finding {
 afterEach(() => {
   for (const view of views) view.destroy();
   views = [];
-  document.body.replaceChildren();
-  document.body.removeAttribute("class");
-  for (const side of ["clientWidth", "clientHeight"]) {
-    Reflect.deleteProperty(document.documentElement, side);
-  }
+  clearWindow();
   vi.restoreAllMocks();
 });
 
@@ -135,10 +132,7 @@ describe("the find bar", () => {
       (dom) => dom.getAttribute("aria-label") === label || dom.textContent === label,
     ) as HTMLInputElement & HTMLButtonElement;
 
-  const enter = (target: Element, shiftKey = false) =>
-    target.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", shiftKey, bubbles: true, cancelable: true }),
-    );
+  const enter = (target: Element, shiftKey = false) => pressKey({ key: "Enter", shiftKey }, target);
   const selected = (view: EditorView) =>
     view.state.doc.textBetween(view.state.selection.from, view.state.selection.to);
 
@@ -165,11 +159,8 @@ describe("the find bar", () => {
   it("leaves typing, Enter with Ctrl, Alt or Super in the query, Shift+Enter in the replacement and Enter on a button alone", () => {
     const { view, topbar, bar, query } = finding();
     const count = bar.querySelector(".find-count") as HTMLElement;
-    const press = (target: Element, init: KeyboardEventInit) => {
-      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
-      target.dispatchEvent(event);
-      return event.defaultPrevented;
-    };
+    const press = (target: Element, init: KeyboardEventInit) =>
+      pressKey(init, target).defaultPrevented;
     for (const modifier of ["ctrlKey", "altKey", "metaKey"]) {
       expect(press(query, { key: "Enter", [modifier]: true }), modifier).toBe(false);
     }
@@ -190,13 +181,7 @@ describe("the find bar", () => {
     const { view, topbar, bar, query } = finding();
     control(topbar, "Close find").click();
     expect(bar.hidden).toBe(true);
-    const event = new KeyboardEvent("keydown", {
-      key: "f",
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    view.dom.dispatchEvent(event);
+    const event = pressKey({ key: "f", ctrlKey: true }, view.dom);
     expect(event.defaultPrevented).toBe(true);
     expect(bar.hidden).toBe(false);
     expect(document.activeElement).toBe(query);
@@ -207,13 +192,7 @@ describe("the find bar", () => {
     const replacement = control(topbar, "Replace with");
     const ctrlF = (init: KeyboardEventInit) => {
       replacement.focus();
-      const event = new KeyboardEvent("keydown", {
-        ctrlKey: true,
-        bubbles: true,
-        cancelable: true,
-        ...init,
-      });
-      replacement.dispatchEvent(event);
+      const event = pressKey({ ctrlKey: true, ...init }, replacement);
       return event.defaultPrevented && document.activeElement === query;
     };
     expect(ctrlF({ key: "F", shiftKey: true })).toBe(false);
@@ -259,22 +238,10 @@ describe("the find bar", () => {
     const replace = control(topbar, "Replace");
     replace.click();
     expect(view.state.doc.textContent).toContain("Snow on the harbour");
-    const undo = new KeyboardEvent("keydown", {
-      key: "z",
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    replace.dispatchEvent(undo);
+    const undo = pressKey({ key: "z", ctrlKey: true }, replace);
     expect(undo.defaultPrevented).toBe(true);
     expect(view.state.doc.textContent).toContain("Rain on the harbour");
-    const inField = new KeyboardEvent("keydown", {
-      key: "z",
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    replacement.dispatchEvent(inField);
+    const inField = pressKey({ key: "z", ctrlKey: true }, replacement);
     expect(inField.defaultPrevented).toBe(false);
   });
 
@@ -288,25 +255,15 @@ describe("the find bar", () => {
 });
 
 describe("the find bar's current match", () => {
-  const WINDOW = { width: 1000, height: 700 };
-  const STATUS_BAR_TOP = 670;
+  const STATUS_BAR_TOP = WINDOW.height - STATUS_BAR_HEIGHT;
   const MATCH_HEIGHT = 16;
 
   function centringMatchesEndingAt(): { endAt(bottom: number): boolean } {
-    const statusBar = document.createElement("footer");
-    statusBar.id = "statusbar";
-    document.body.append(statusBar);
-    for (const [side, value] of [
-      ["clientWidth", WINDOW.width],
-      ["clientHeight", WINDOW.height],
-    ] as const) {
-      Object.defineProperty(document.documentElement, side, { configurable: true, value });
-    }
+    stubWindow();
     let matchBottom = 0;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      if (this === statusBar) return new DOMRect(0, STATUS_BAR_TOP, WINDOW.width, 30);
       if (this.classList.contains("find-current")) {
         return new DOMRect(100, matchBottom - MATCH_HEIGHT, 40, MATCH_HEIGHT);
       }
@@ -318,9 +275,7 @@ describe("the find bar's current match", () => {
       endAt(bottom) {
         matchBottom = bottom;
         centred.mockClear();
-        query.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-        );
+        pressKey({ key: "Enter" }, query);
         return centred.mock.calls.length > 0;
       },
     };

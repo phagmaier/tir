@@ -6,22 +6,24 @@ import {
   readClipping,
   writeClipping,
 } from "./clipping.ts";
-import { action, cue, dialogue, heading, paren, shot, transition } from "./fixtures/scripts.ts";
-import type { Element } from "./model.ts";
-
-const elements = (...list: Element[]): Clipping => ({
-  elements: list,
-  openStart: false,
-  openEnd: false,
-});
-const text = (piece: Element): Clipping => ({ elements: [piece], openStart: true, openEnd: true });
+import {
+  action,
+  cue,
+  dialogue,
+  heading,
+  paren,
+  shot,
+  textPiece,
+  transition,
+  wholeElements,
+} from "./fixtures/scripts.ts";
 
 describe("text from another application is read as Fountain", () => {
   test.each<[string, string, Clipping]>([
     [
       "a scene arrives as its elements",
       "INT. HARBOUR OFFICE - NIGHT\n\nRain hammers the glass.\n\nMARA\n(quietly)\nWe sail at dawn.\n\nCUT TO:\n",
-      elements(
+      wholeElements(
         heading("INT. HARBOUR OFFICE - NIGHT"),
         action("Rain hammers the glass."),
         cue("MARA"),
@@ -33,37 +35,37 @@ describe("text from another application is read as Fountain", () => {
     [
       "a line of prose is text, for the element at the caret",
       "She waits by the door.",
-      text(action("She waits by the door.")),
+      textPiece(action("She waits by the door.")),
     ],
     [
       "lines of prose with no blank line between are one paragraph, so text",
       "It was late.\nNobody came.",
-      text(action("It was late.\nNobody came.")),
+      textPiece(action("It was late.\nNobody came.")),
     ],
     [
       "paragraphs of prose are action elements",
       "It was late.\n\nNobody came.\n",
-      elements(action("It was late."), action("Nobody came.")),
+      wholeElements(action("It was late."), action("Nobody came.")),
     ],
     [
       "a lone scene heading is an element",
       "EXT. PIER - DAWN",
-      elements(heading("EXT. PIER - DAWN")),
+      wholeElements(heading("EXT. PIER - DAWN")),
     ],
     [
       "a title page is script, so a paste never sets one",
       "Title: Salt Line\nAuthor: Mara Ellison\n\nINT. HOUSE - DAY",
-      elements(action("Title: Salt Line\nAuthor: Mara Ellison"), heading("INT. HOUSE - DAY")),
+      wholeElements(action("Title: Salt Line\nAuthor: Mara Ellison"), heading("INT. HOUSE - DAY")),
     ],
     [
       "notes, boneyard, sections and synopses are left out, as an import leaves them",
       "# Act One\n\n= The storm comes.\n\nINT. HOUSE - DAY\n\nMara waits. [[check this]]\n\n/* She runs. */\n",
-      elements(heading("INT. HOUSE - DAY"), action("Mara waits.")),
+      wholeElements(heading("INT. HOUSE - DAY"), action("Mara waits.")),
     ],
     [
       "centred text, a forced break, dual dialogue, emphasis and Tir's type notes",
       "===\n\n>THE END<\n\nMAYA\nSix.\n\nTOMÁS ^\n**Seven.**\n\n.CLOSE ON THE LAMP [[tir:shot]]",
-      elements(
+      wholeElements(
         action("THE END", { centred: true, pageBreakBefore: true }),
         cue("MAYA"),
         dialogue("Six."),
@@ -72,7 +74,7 @@ describe("text from another application is read as Fountain", () => {
         shot("CLOSE ON THE LAMP"),
       ),
     ],
-    ["nothing but blank lines holds nothing", "\n  \n\n", elements()],
+    ["nothing but blank lines holds nothing", "\n  \n\n", wholeElements()],
   ])("%s", (_name, fountain, expected) => {
     expect(clippingFromFountain(fountain)).toEqual(expected);
   });
@@ -82,7 +84,7 @@ describe("a copy gives other applications Fountain", () => {
   test.each<[string, Clipping, string]>([
     [
       "a scene, each element as Fountain infers it",
-      elements(
+      wholeElements(
         heading("INT. HARBOUR OFFICE - NIGHT"),
         action("Rain hammers the glass."),
         cue("MARA"),
@@ -94,12 +96,12 @@ describe("a copy gives other applications Fountain", () => {
     ],
     [
       "a printed cue and action Fountain would misread",
-      elements(cue("mara"), dialogue("Hi."), action("INT. is short for interior.")),
+      wholeElements(cue("mara"), dialogue("Hi."), action("INT. is short for interior.")),
       "MARA\nHi.\n\n!INT. is short for interior.",
     ],
     [
       "the extra markers for Fountain files do not appear on the clipboard",
-      elements(
+      wholeElements(
         cue("Title: Ray"),
         dialogue("Go."),
         action("מאיה\nGo."),
@@ -110,7 +112,7 @@ describe("a copy gives other applications Fountain", () => {
     ],
     [
       "styles, centring, a forced break and dual dialogue",
-      elements(
+      wholeElements(
         cue("MAYA"),
         dialogue("Six."),
         cue("TOMÁS", { dual: true }),
@@ -121,7 +123,7 @@ describe("a copy gives other applications Fountain", () => {
     ],
     [
       "a shot, which Fountain lacks, with Tir's type note",
-      elements(shot("CLOSE ON THE LAMP")),
+      wholeElements(shot("CLOSE ON THE LAMP")),
       ".CLOSE ON THE LAMP [[tir:shot]]",
     ],
     [
@@ -131,12 +133,12 @@ describe("a copy gives other applications Fountain", () => {
     ],
     [
       "text from within a cue prints without element syntax",
-      text(cue("ra (v.o.)", { bold: [[0, 2]] })),
+      textPiece(cue("ra (v.o.)", { bold: [[0, 2]] })),
       "**RA** (V.O.)",
     ],
     [
       "text with emphasis and characters Fountain would read as emphasis",
-      text(action("the gate, 5*3", { italic: [[4, 8]] })),
+      textPiece(action("the gate, 5*3", { italic: [[4, 8]] })),
       "the *gate*, 5\\*3",
     ],
   ])("%s", (_name, clipping, fountain) => {
@@ -144,7 +146,7 @@ describe("a copy gives other applications Fountain", () => {
   });
 
   test("and reading that Fountain back gives the same elements", () => {
-    const scene = elements(
+    const scene = wholeElements(
       heading("INT. HARBOUR OFFICE - NIGHT", { pageBreakBefore: true }),
       action("Rain hammers the glass.", { underline: [[0, 4]] }),
       cue("MAYA"),

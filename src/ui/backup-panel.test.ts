@@ -5,6 +5,7 @@ import { BackupPanel, type BackupSide } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
+import { clearWindow } from "./fixtures/window.ts";
 
 focusDialogsAsWebKitDoes();
 
@@ -146,7 +147,7 @@ function actionButton(pop: HTMLElement, label: string): HTMLButtonElement {
 
 afterEach(() => {
   for (const dialog of document.querySelectorAll("dialog")) dialog.close();
-  document.body.replaceChildren();
+  clearWindow();
 });
 
 describe("reviewing a backup that already holds work", () => {
@@ -262,8 +263,6 @@ describe("the backup panel", () => {
     at({ right: 5000, top: 10, bottom: 50 });
     window.dispatchEvent(new Event("resize"));
     expect([pop.style.top, pop.style.left]).toEqual(["58px", "688px"]);
-    Reflect.deleteProperty(document.documentElement, "clientWidth");
-    Reflect.deleteProperty(document.documentElement, "clientHeight");
   });
 
   it("closes on a click outside it, giving the script focus when the click left none", () => {

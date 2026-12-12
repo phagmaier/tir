@@ -38,8 +38,12 @@ export function stateOf(marked: readonly Element[]): EditorState {
 export const belowTheLastElement = (doc: Node): TextSelection =>
   TextSelection.create(doc, doc.content.size);
 
+export const elementStart = (doc: Node, index: number): number => doc.resolve(0).posAtIndex(index);
+
+export const textStart = (doc: Node, index: number): number => elementStart(doc, index) + 1;
+
 export const betweenElementsBefore = (doc: Node, index: number): TextSelection =>
-  TextSelection.create(doc, doc.resolve(0).posAtIndex(index));
+  TextSelection.create(doc, elementStart(doc, index));
 
 export function show(state: EditorState): Element[] {
   const { from, to, empty } = state.selection;

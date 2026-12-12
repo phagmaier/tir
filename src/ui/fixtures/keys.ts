@@ -9,11 +9,17 @@ export const SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT: KeyboardEventInit = {
   shiftKey: true,
 };
 
-export function pressEscape(target: EventTarget | null = document.activeElement): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+export function pressKey(
+  init: KeyboardEventInit,
+  target: EventTarget | null = document.activeElement,
+): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
   (target ?? document.body).dispatchEvent(event);
   return event;
 }
+
+export const pressEscape = (target: EventTarget | null = document.activeElement): KeyboardEvent =>
+  pressKey({ key: "Escape" }, target);
 
 export function recordEscapesPassedOn(): KeyboardEvent[] {
   const passedOn: KeyboardEvent[] = [];

@@ -3,8 +3,8 @@ import { Plugin, TextSelection } from "prosemirror-state";
 import { describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { PAGE } from "../core/format.ts";
+import { textStart } from "./editor-harness.ts";
 import {
-  BARS,
   type Box,
   caretAt,
   FLOOR,
@@ -12,10 +12,9 @@ import {
   inMountedEditors,
   type LaidOutEditor,
   laidOutEditor,
-  STATUS_BAR_HEIGHT,
-  WINDOW,
 } from "./fixtures/mounted-editor.ts";
 import { placeOf } from "./fixtures/popups.ts";
+import { BARS, STATUS_BAR_HEIGHT, WINDOW } from "./fixtures/window.ts";
 import { PX_PER_INCH } from "./projection.ts";
 import { openSpellingMenu } from "./spelling.ts";
 import { SpellingMenuView } from "./spelling-menu.ts";
@@ -34,12 +33,6 @@ const LAST = SCRIPT.length - 1;
 const PAPER_PX = PAGE.widthIn * PX_PER_INCH;
 
 const sizeOf = (dom: HTMLElement) => [dom.style.width, dom.style.height].map(Number.parseFloat);
-
-function startOf(m: LaidOutEditor, index: number): number {
-  let pos = 1;
-  for (let i = 0; i < index; i++) pos += m.view.state.doc.child(i).nodeSize;
-  return pos;
-}
 
 function focusedAt(m: LaidOutEditor, pos: number): void {
   m.view.focus();
@@ -123,7 +116,7 @@ describe("bringing the caret into view", () => {
 
   it("measures a selection at its moving end", () => {
     const m = laidOutEditor(SCRIPT);
-    const text = startOf(m, 4);
+    const text = textStart(m.view.state.doc, 4);
     m.view.focus();
     m.view.dispatch(
       m.view.state.tr.setSelection(TextSelection.create(m.view.state.doc, text, text + 8)),
@@ -280,7 +273,7 @@ describe("zoom", () => {
 
   it("measures the caret at its document position while the script isn't focused", () => {
     const m = laidOutEditor(SCRIPT);
-    focusedAt(m, startOf(m, 4));
+    focusedAt(m, textStart(m.view.state.doc, 4));
     (document.activeElement as HTMLElement).blur();
     m.frameAt(0);
     nativeCaretAt(caretAt(400, 800));
@@ -290,7 +283,7 @@ describe("zoom", () => {
 
   it("measures the caret at its document position while WebKit's selection is outside the script", () => {
     const m = laidOutEditor(SCRIPT);
-    focusedAt(m, startOf(m, 4));
+    focusedAt(m, textStart(m.view.state.doc, 4));
     document.getSelection()?.collapse(document.body, 0);
     m.frameAt(0);
     nativeCaretAt(caretAt(400, 800));
@@ -319,14 +312,14 @@ describe("zoom", () => {
     const m = laidOutEditor(SCRIPT, { plugins: [spellingMenu] });
     const list = document.getElementById("completion") as HTMLElement;
     const menu = document.getElementById("spelling-menu") as HTMLElement;
-    focusedAt(m, startOf(m, LAST));
+    focusedAt(m, textStart(m.view.state.doc, LAST));
     m.view.dispatch(m.view.state.tr.insertText("ma"));
     expect(list.hidden).toBe(false);
     const listWas = placeOf(list);
     m.caretAt(caretAt(500, 400));
     m.editor.setZoom(1.5);
     expect(placeOf(list)).not.toEqual(listWas);
-    const text = startOf(m, 4);
+    const text = textStart(m.view.state.doc, 4);
     openSpellingMenu(text, text + 3, ["The"])(m.view.state, m.view.dispatch);
     expect(menu.hidden).toBe(false);
     const menuWas = placeOf(menu);

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { placePopup, popupOf } from "./autocomplete.ts";
-import { apply, show, stateOf, type } from "./editor-harness.ts";
+import { apply, elementStart, show, stateOf, type } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import {
   chosenOf,
@@ -378,8 +378,7 @@ describe("the autocomplete popup's state", () => {
 
   it("forgets a cue deleted from the script", () => {
     const state = stateOf([...SPEECHES, cue("|")]);
-    const firstSpeech = state.doc.child(0).nodeSize + state.doc.child(1).nodeSize;
-    const deleted = apply(state, state.tr.delete(0, firstSpeech));
+    const deleted = apply(state, state.tr.delete(0, elementStart(state.doc, 2)));
     expect(popupOf(type(deleted, "ma"))?.options).toEqual([
       { text: "MARA", uses: 1 },
       { text: "MAYA", uses: 1 },

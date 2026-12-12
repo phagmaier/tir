@@ -7,6 +7,7 @@ import type { Element } from "../core/model.ts";
 import type { Word } from "../core/spelling.ts";
 import { show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
+import { pressKey } from "./fixtures/keys.ts";
 import { inLaidOutFrames, laidOutFrame, press } from "./fixtures/popups.ts";
 import { readNoSelectionBack } from "./fixtures/selection.ts";
 import { SPELL_CHECK_DELAY_MS, spellCheck } from "./spell-check.ts";
@@ -179,16 +180,7 @@ function checking(elements: readonly Element[], options: CheckingOptions = {}) {
         view.state.tr.setSelection(TextSelection.create(view.state.doc, from, from + text.length)),
       );
     },
-    pressF7(init: KeyboardEventInit = {}) {
-      const event = new KeyboardEvent("keydown", {
-        key: "F7",
-        bubbles: true,
-        cancelable: true,
-        ...init,
-      });
-      window.dispatchEvent(event);
-      return event;
-    },
+    pressF7: (init: KeyboardEventInit = {}) => pressKey({ key: "F7", ...init }, window),
     rightClick(target: globalThis.Element, pos: number | null) {
       view.posAtCoords = () => (pos === null ? null : { pos, inside: -1, affinity: 0 });
       const event = new MouseEvent("contextmenu", {
@@ -400,9 +392,7 @@ describe("F7", () => {
     const check = checking(SCRIPT);
     await pass();
     document.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
-    document.body.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "F7", bubbles: true, cancelable: true }),
-    );
+    pressKey({ key: "F7" }, document.body);
     await pass();
     expect(check.heard).toEqual([]);
     expect(check.menu()).toBeNull();

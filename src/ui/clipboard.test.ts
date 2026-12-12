@@ -9,7 +9,9 @@ import {
   heading,
   paren,
   shot,
+  textPiece,
   transition,
+  wholeElements,
 } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
@@ -30,23 +32,20 @@ import { fromDocument } from "./editor-model.ts";
 import { toggleSceneFocus } from "./scene-focus.ts";
 import { clippingOf } from "./selection-reach.ts";
 
-const elements = (...list: Element[]): Clipping => ({
-  elements: list,
-  openStart: false,
-  openEnd: false,
-});
-const text = (piece: Element): Clipping => ({ elements: [piece], openStart: true, openEnd: true });
-
 const selectAll = (state: EditorState) =>
   apply(state, state.tr.setSelection(new AllSelection(state.doc)));
 
 describe("copying takes", () => {
   test.each<[string, EditorState, Clipping | null]>([
-    ["text, from within an element", stateOf([action("The {old} door.")]), text(action("old"))],
+    [
+      "text, from within an element",
+      stateOf([action("The {old} door.")]),
+      textPiece(action("old")),
+    ],
     [
       "text, from all of an element's text, without its formats",
       stateOf([cue("{MARA}", { dual: true })]),
-      text(cue("MARA")),
+      textPiece(cue("MARA")),
     ],
     [
       "whole elements, with their formats",
@@ -54,7 +53,7 @@ describe("copying takes", () => {
         heading("{INT. HOUSE - DAY", { pageBreakBefore: true }),
         action("Dark.}", { centred: true }),
       ]),
-      elements(
+      wholeElements(
         heading("INT. HOUSE - DAY", { pageBreakBefore: true }),
         action("Dark.", { centred: true }),
       ),
@@ -79,37 +78,37 @@ describe("copying takes", () => {
     [
       "nothing of an element the selection only reaches the start of",
       stateOf([cue("{MARA"), dialogue("Hi."), action("}Rain.")]),
-      elements(cue("MARA"), dialogue("Hi.")),
+      wholeElements(cue("MARA"), dialogue("Hi.")),
     ],
     [
       "a parenthetical whole from just after its (",
       stateOf([paren("({quietly)"), dialogue("Hi.}")]),
-      elements(paren("(quietly)"), dialogue("Hi.")),
+      wholeElements(paren("(quietly)"), dialogue("Hi.")),
     ],
     [
       "a parenthetical whole up to just before its )",
       stateOf([cue("{MARA"), paren("(quietly})")]),
-      elements(cue("MARA"), paren("(quietly)")),
+      wholeElements(cue("MARA"), paren("(quietly)")),
     ],
     [
       "every element, with select all",
       selectAll(stateOf([heading("INT. HOUSE - DAY|"), action("Dark.")])),
-      elements(heading("INT. HOUSE - DAY"), action("Dark.")),
+      wholeElements(heading("INT. HOUSE - DAY"), action("Dark.")),
     ],
     [
       "a trailing blank with Select All",
       selectAll(stateOf([action("Rain.|"), dialogue("")])),
-      elements(action("Rain."), dialogue("")),
+      wholeElements(action("Rain."), dialogue("")),
     ],
     [
       "a blank at the start but not the end",
       stateOf([action("{"), cue("}")]),
-      elements(action("")),
+      wholeElements(action("")),
     ],
     [
       "only the whole element between two untouched ends",
       stateOf([action("Rain.{"), cue("MARA"), dialogue("}Wait.")]),
-      elements(cue("MARA")),
+      wholeElements(cue("MARA")),
     ],
     [
       "nothing, from only the break between two elements",
@@ -125,8 +124,8 @@ const pasted = (before: readonly Element[], clipping: Clipping) =>
   show(run(stateOf(before), paste(clipping)));
 
 test.each<[string, Clipping, Element[]]>([
-  ["text continues", text(action("Wind")), [action("Rain.Wind|"), cue("MARA")]],
-  ["elements follow", elements(cue("TEO")), [action("Rain."), cue("TEO|"), cue("MARA")]],
+  ["text continues", textPiece(action("Wind")), [action("Rain.Wind|"), cue("MARA")]],
+  ["elements follow", wholeElements(cue("TEO")), [action("Rain."), cue("TEO|"), cue("MARA")]],
 ])(
   "pasted at a caret a double-click leaves between elements, %s the element above",
   (_name, clipping, after) => {
@@ -139,7 +138,7 @@ test.each<[string, Clipping, Element[]]>([
 test("pasted below the last paragraph, where a double-click leaves the caret, text continues it", () => {
   const state = stateOf([action("Ra|in.")]);
   const below = apply(state, state.tr.setSelection(belowTheLastElement(state.doc)));
-  expect(show(run(below, paste(text(action("Wind")))))).toEqual([action("Rain.Wind|")]);
+  expect(show(run(below, paste(textPiece(action("Wind")))))).toEqual([action("Rain.Wind|")]);
 });
 
 describe("typing at a caret between elements, where a double-click in the margin leaves it", () => {
@@ -179,25 +178,25 @@ describe("pasting text puts it in at the caret, as typing does", () => {
     [
       "in the element there, which keeps its type",
       [cue("MA|")],
-      text(action("RA")),
+      textPiece(action("RA")),
       [cue("MARA|")],
     ],
     [
       "with its own styles",
       [action("The | door.")],
-      text(action("old", { italic: [[0, 3]] })),
+      textPiece(action("old", { italic: [[0, 3]] })),
       [action("The old| door.", { italic: [[4, 7]] })],
     ],
     [
       "in place of a selection",
       [action("The {red} door.")],
-      text(action("old")),
+      textPiece(action("old")),
       [action("The old| door.")],
     ],
     [
       "in place of a selection across elements, joining them as typing does",
       [action("Ra{in."), cue("MA}RA")],
-      text(action("x")),
+      textPiece(action("x")),
       [action("Rax|RA")],
     ],
   ])("%s", (_name, before, clipping, after) => {
@@ -206,7 +205,7 @@ describe("pasting text puts it in at the caret, as typing does", () => {
 });
 
 describe("pasting elements puts them in whole, with their types", () => {
-  const speech = elements(cue("MARA"), dialogue("Hi."));
+  const speech = wholeElements(cue("MARA"), dialogue("Hi."));
   test.each<[string, Element[], Clipping, Element[]]>([
     [
       "in place of an empty element",
@@ -223,7 +222,7 @@ describe("pasting elements puts them in whole, with their types", () => {
     [
       "before an element, from its start",
       [action("|Rain.")],
-      elements(heading("INT. HOUSE - DAY")),
+      wholeElements(heading("INT. HOUSE - DAY")),
       [heading("INT. HOUSE - DAY|"), action("Rain.")],
     ],
     [
@@ -235,13 +234,13 @@ describe("pasting elements puts them in whole, with their types", () => {
     [
       "after a parenthetical, from before its )",
       [paren("(quietly|)")],
-      elements(dialogue("Hi.")),
+      wholeElements(dialogue("Hi.")),
       [paren("(quietly)"), dialogue("Hi.|")],
     ],
     [
       "inside an element's text, splitting it as Enter does",
       [action("Rain| falls.", { centred: true, pageBreakBefore: true })],
-      elements(shot("CLOSE ON MARA")),
+      wholeElements(shot("CLOSE ON MARA")),
       [
         action("Rain", { centred: true, pageBreakBefore: true }),
         shot("CLOSE ON MARA|"),
@@ -251,19 +250,19 @@ describe("pasting elements puts them in whole, with their types", () => {
     [
       "in place of a selection within an element",
       [action("Rain {and wind} falls.")],
-      elements(shot("CLOSE ON MARA")),
+      wholeElements(shot("CLOSE ON MARA")),
       [action("Rain "), shot("CLOSE ON MARA|"), action(" falls.")],
     ],
     [
       "in place of whole elements",
       [action("Rain."), cue("{MARA"), dialogue("Hi.}"), action("Wind.")],
-      elements(cue("TEO"), dialogue("No.")),
+      wholeElements(cue("TEO"), dialogue("No.")),
       [action("Rain."), cue("TEO"), dialogue("No.|"), action("Wind.")],
     ],
     [
       "between what a selection leaves of two elements, each keeping its type",
       [action("Rain {falls."), cue("MA}RA")],
-      elements(shot("CLOSE ON MARA")),
+      wholeElements(shot("CLOSE ON MARA")),
       [action("Rain "), shot("CLOSE ON MARA|"), cue("RA")],
     ],
   ])("%s", (_name, before, clipping, after) => {
@@ -388,7 +387,7 @@ describe("a selection with an end at the break between two elements copies what 
       "a whole element between two breaks",
       gap,
       doc.content.size,
-      elements(cue("MARA")),
+      wholeElements(cue("MARA")),
       [action("The bell rings.")],
     ],
     ["nothing, from the end of the text before the break", inAction(15), gap, null, script],
@@ -971,7 +970,7 @@ describe("with the autocomplete popup open", () => {
   test("a paste closes it, so Enter then starts the dialogue", () => {
     const open = type(stateOf([...speeches, cue("|")]), "ma");
     expect(popupOf(open)).not.toBeNull();
-    const after = run(open, paste(text(cue("RA"))));
+    const after = run(open, paste(textPiece(cue("RA"))));
     expect(popupOf(after)).toBeNull();
     expect(show(press(after, "Enter").state).slice(-2)).toEqual([cue("maRA"), dialogue("|")]);
   });
@@ -982,7 +981,7 @@ describe("undo", () => {
 
   test("a paste is one step of its own, which Ctrl+Z takes back with the caret", () => {
     let state = typeEach(stateOf([action("Rain|")]), ".");
-    state = run(state, paste(elements(cue("MARA"), dialogue("Hi."))));
+    state = run(state, paste(wholeElements(cue("MARA"), dialogue("Hi."))));
     state = typeEach(state, "!");
     expect(show(state)).toEqual([action("Rain."), cue("MARA"), dialogue("Hi.!|")]);
     state = undo(state);

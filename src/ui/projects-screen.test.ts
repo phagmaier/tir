@@ -9,6 +9,7 @@ import { BackupPanel } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import {
   pressEscape,
+  pressKey,
   recordEscapesPassedOn,
   SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
   TAB,
@@ -41,15 +42,6 @@ const side: ScreenSide = {
   backupOf: async () => "none",
   backupPanel: { toggle: () => {}, close: () => {} },
 };
-
-function press(
-  init: KeyboardEventInit,
-  target: Element = document.activeElement ?? document.body,
-): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
-  target.dispatchEvent(event);
-  return event;
-}
 
 const button = (within: ParentNode, label: string) =>
   [...within.querySelectorAll("button")].find((dom) =>
@@ -109,15 +101,15 @@ describe("a project's menu", () => {
   ])("%s with no item focused moves to %s", async (key, item) => {
     await openMenu();
     screen.focus();
-    press({ key });
+    pressKey({ key });
     expect(document.activeElement?.textContent).toBe(item);
   });
 
   it("Tab from its last item closes it and leaves focus to move on from its More button", async () => {
     const { more, menu } = await openMenu();
-    press({ key: "ArrowUp" });
+    pressKey({ key: "ArrowUp" });
     expect(document.activeElement?.textContent).toBe("Delete…");
-    const tab = press(TAB);
+    const tab = pressKey(TAB);
     expect(menu.hidden).toBe(true);
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(more);
@@ -127,7 +119,7 @@ describe("a project's menu", () => {
   it("Shift+Tab as WebKitGTK reports it, from its first item, closes it with focus on its More button", async () => {
     const { more, menu } = await openMenu();
     expect(document.activeElement?.textContent).toBe("Rename…");
-    const shiftTab = press(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT);
+    const shiftTab = pressKey(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT);
     expect(menu.hidden).toBe(true);
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(more);
@@ -138,7 +130,7 @@ describe("a project's menu", () => {
     screen = new ProjectsScreen(side);
     await screen.show({ state: "saved" });
     document.querySelector<HTMLButtonElement>(".prow .more")?.focus();
-    expect(press(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT).defaultPrevented).toBe(false);
+    expect(pressKey(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT).defaultPrevented).toBe(false);
   });
 });
 
@@ -269,14 +261,14 @@ describe("the screen's Esc and dialogs", () => {
   it("the window's other keys do nothing while it shows", async () => {
     const { backs } = await shown();
     for (const init of [{ key: "=", ctrlKey: true }, { key: "F6" }]) {
-      expect(press(init).defaultPrevented).toBe(true);
+      expect(pressKey(init).defaultPrevented).toBe(true);
     }
     expect(backs).toEqual([]);
   });
 
   it("Up and Down are the list's own while no menu is open", async () => {
     await shown();
-    expect(press({ key: "ArrowDown" }).defaultPrevented).toBe(false);
+    expect(pressKey({ key: "ArrowDown" }).defaultPrevented).toBe(false);
   });
 
   it("Esc over the backup panel closes the panel, and the screen stays", async () => {
@@ -783,7 +775,7 @@ describe("what the screen shows and asks", () => {
   it("leaves the window's keys to the writing window once it hides", async () => {
     await (await showing()).showingDone;
     screen.hide();
-    expect(press({ key: "=", ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(pressKey({ key: "=", ctrlKey: true }).defaultPrevented).toBe(false);
   });
 
   it("takes no action while Tir closes, and has focus again once Tir stays open", async () => {

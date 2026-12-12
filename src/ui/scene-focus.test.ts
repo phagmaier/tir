@@ -1,15 +1,25 @@
 import { TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
 import type { Clipping } from "../core/clipping.ts";
-import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  heading,
+  paren,
+  textPiece,
+  wholeElements,
+} from "../core/fixtures/scripts.ts";
 import { cut, paste } from "./clipping-edits.ts";
 import {
   apply,
   clickWithoutMovingTheCaret,
+  elementStart,
   press,
   run,
   show,
   stateOf,
+  textStart,
   type,
 } from "./editor-harness.ts";
 import { findAndSelect, findNext, findStatus, replaceAll, setFindQuery } from "./find.ts";
@@ -71,7 +81,7 @@ describe("scene focus", () => {
       heading("After"),
     ]);
     state = press(state, "Ctrl-b").state;
-    const pos = [0, 1, 2].reduce((at, i) => at + state.doc.child(i).nodeSize, 1);
+    const pos = textStart(state.doc, 3);
     const focusMiddle = () => {
       state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, pos)));
       state = run(state, toggleSceneFocus);
@@ -153,7 +163,7 @@ describe("scene focus", () => {
       toggleSceneFocus,
     );
     const elements = [heading("NEW"), action("Body.")];
-    const pasted = run(state, paste({ elements, openStart: false, openEnd: false }));
+    const pasted = run(state, paste(wholeElements(...elements)));
     expect(show(pasted)).toEqual([
       heading("Before"),
       heading("Current"),
@@ -173,8 +183,7 @@ describe("scene focus", () => {
       action("St|ay."),
       heading("After"),
     ]);
-    const gone = state.doc.child(0).nodeSize;
-    state = apply(state, state.tr.delete(gone, gone + state.doc.child(1).nodeSize));
+    state = apply(state, state.tr.delete(elementStart(state.doc, 1), elementStart(state.doc, 2)));
     state = press(run(state, toggleSceneFocus), "Ctrl-z").state;
     expect(sceneRange(state)).toBeNull();
     expect(show(state)[1]).toEqual(heading("Gone"));
@@ -191,8 +200,8 @@ describe("scene focus", () => {
       ]),
       "x",
     );
-    const back = [0, 1, 2].reduce((at, i) => at + state.doc.child(i).nodeSize, 0);
-    state = apply(state, state.tr.delete(back, back + state.doc.child(3).nodeSize));
+    const back = elementStart(state.doc, 3);
+    state = apply(state, state.tr.delete(back, elementStart(state.doc, 4)));
     state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, back - 2)));
     state = press(run(state, toggleSceneFocus), "Ctrl-z").state;
     expect(show(state)[3]).toEqual(action("|Back."));
@@ -214,7 +223,7 @@ describe("scene focus", () => {
       ]),
       "Ctrl-b",
     ).state;
-    const stay = [0, 1].reduce((at, i) => at + state.doc.child(i).nodeSize, 2);
+    const stay = elementStart(state.doc, 2) + 2;
     state = apply(state, state.tr.setSelection(TextSelection.create(state.doc, stay)));
     state = press(run(state, toggleSceneFocus), "Ctrl-z").state;
     expect(sceneRange(state)).toBeNull();
@@ -224,10 +233,7 @@ describe("scene focus", () => {
   it("does not paste a speech into the preceding scene from the focused heading", () => {
     const scene = [heading("Before"), action("Wait"), heading("|Current"), action("Stay")];
     const state = run(stateOf(scene), toggleSceneFocus);
-    const pasted = run(
-      state,
-      paste({ elements: [cue("ELLIS"), dialogue("Go.")], openStart: false, openEnd: false }),
-    );
+    const pasted = run(state, paste(wholeElements(cue("ELLIS"), dialogue("Go."))));
     expect(show(pasted)).toEqual(scene);
     expect(sceneRange(pasted)).not.toBeNull();
   });
@@ -266,11 +272,7 @@ describe("scene focus", () => {
       stateOf([heading("Before"), { ...current, text: `|${current.text}` }, heading("After")]),
       toggleSceneFocus,
     );
-    expect(clippingOf(press(state, "Ctrl-a").state)).toEqual({
-      elements: [current],
-      openStart: false,
-      openEnd: false,
-    });
+    expect(clippingOf(press(state, "Ctrl-a").state)).toEqual(wholeElements(current));
   });
 
   it("copies, cuts and pastes over a scene of one empty heading only after Select All", () => {
@@ -280,18 +282,14 @@ describe("scene focus", () => {
     expect(cut(caret)).toBe(false);
     const all = press(caret, "Ctrl-a").state;
     const clipping = clippingOf(all);
-    expect(clipping).toEqual({
-      elements: [heading("", { pageBreakBefore: true })],
-      openStart: false,
-      openEnd: false,
-    });
+    expect(clipping).toEqual(wholeElements(heading("", { pageBreakBefore: true })));
     for (const count of [1, 2, 3] as const) {
       expect(
         clippingOf(clickWithoutMovingTheCaret(all, all.selection.head, count)),
         `click count ${count}`,
       ).toBeNull();
     }
-    const replacement = { elements: [heading("Replacement")], openStart: false, openEnd: false };
+    const replacement = wholeElements(heading("Replacement"));
     expect(show(run(all, paste(replacement)))).toEqual([
       heading("Before"),
       heading("Replacement|"),
@@ -315,11 +313,7 @@ describe("scene focus", () => {
     const all = press(focused, "Ctrl-a").state;
     const edited = apply(all, all.tr.insertText("X", all.selection.from));
     expect(show(edited)).toEqual([heading("X{ROOM}"), heading("After")]);
-    expect(clippingOf(edited)).toEqual({
-      elements: [heading("ROOM")],
-      openStart: true,
-      openEnd: true,
-    });
+    expect(clippingOf(edited)).toEqual(textPiece(heading("ROOM")));
     expect(show(run(edited, cut))).toEqual([heading("X|"), heading("After")]);
   });
 
@@ -347,16 +341,10 @@ describe("scene focus", () => {
     const found = run(on, setFindQuery({ text: "ROOM", matchCase: true, wholeWord: true }));
     const replaceRoom = replaceAll("HALLWAY");
     const selected = heading("INT. HALLWAY - DAY");
-    expect(clippingOf(run(press(found, "Ctrl-a").state, replaceRoom))).toEqual({
-      elements: [{ ...selected, pageBreakBefore: true }],
-      openStart: false,
-      openEnd: false,
-    });
-    expect(clippingOf(run(found, replaceRoom))).toEqual({
-      elements: [selected],
-      openStart: true,
-      openEnd: true,
-    });
+    expect(clippingOf(run(press(found, "Ctrl-a").state, replaceRoom))).toEqual(
+      wholeElements({ ...selected, pageBreakBefore: true }),
+    );
+    expect(clippingOf(run(found, replaceRoom))).toEqual(textPiece(selected));
   });
 
   it.each([[], [heading("After")]])(
@@ -366,12 +354,12 @@ describe("scene focus", () => {
       const found = run(on, setFindQuery({ text: "(HI", matchCase: true, wholeWord: false }));
       const all = press(found, "Ctrl-a").state;
       const changed = press(all, "Ctrl-4").state;
-      const wholeParenthetical = { elements: [paren("(HI)")], openStart: false, openEnd: false };
+      const wholeParenthetical = wholeElements(paren("(HI)"));
       expect(clippingOf(changed)).toEqual(wholeParenthetical);
       const replaced = run(changed, replaceAll("(BYE"));
       expect(clippingOf(press(replaced, "Ctrl-z").state)).toEqual(wholeParenthetical);
       expect(show(replaced)).toEqual([paren("(BYE{)}"), ...after]);
-      const closing = { elements: [paren(")")], openStart: true, openEnd: true };
+      const closing = textPiece(paren(")"));
       expect(clippingOf(replaced)).toEqual(closing);
       const removed = run(replaced, cut);
       expect(show(removed)).toEqual([paren("(BYE|"), ...after]);
@@ -389,11 +377,7 @@ describe("scene focus", () => {
       const all = press(focused, "Ctrl-a").state;
       const changed = press(all, "Ctrl-4").state;
       expect(show(changed)).toEqual([paren("({HI)}"), heading("After")]);
-      expect(clippingOf(changed)).toEqual({
-        elements: [paren("(HI)")],
-        openStart: false,
-        openEnd: false,
-      });
+      expect(clippingOf(changed)).toEqual(wholeElements(paren("(HI)")));
       expect(show(run(changed, cut))).toEqual([heading("|After")]);
     },
   );

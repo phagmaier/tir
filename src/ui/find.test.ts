@@ -5,7 +5,16 @@ import type { FindQuery } from "../core/find.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
-import { apply, press, run, show, stateOf, typeEach } from "./editor-harness.ts";
+import {
+  apply,
+  elementStart,
+  press,
+  run,
+  show,
+  stateOf,
+  textStart,
+  typeEach,
+} from "./editor-harness.ts";
 import { fromDocument } from "./editor-model.ts";
 import {
   find,
@@ -28,8 +37,7 @@ const query = (text: string, more: Partial<FindQuery> = {}): FindQuery => ({
 const rename = (text: string) => query(text, { matchCase: true, wholeWord: true });
 
 function caretAt(state: EditorState, element: number, textOffset: number): EditorState {
-  let pos = 1 + textOffset;
-  for (let i = 0; i < element; i++) pos += state.doc.child(i).nodeSize;
+  const pos = textStart(state.doc, element) + textOffset;
   return apply(state, state.tr.setSelection(TextSelection.create(state.doc, pos)));
 }
 
@@ -97,8 +105,8 @@ describe("renaming a character", () => {
     ];
     const found = run(stateOf([action("|Start"), ...script]), findAndSelect(query("bar")));
     const { doc } = found;
-    const first = doc.child(0).nodeSize + 1;
-    const last = first + doc.child(1).nodeSize + doc.child(2).nodeSize;
+    const first = textStart(doc, 1);
+    const last = textStart(doc, 3);
     const insideTheLastMatch = last + 3;
     const betweenTheFirstTwoMatches = first + 3;
     const backwards = TextSelection.create(doc, insideTheLastMatch, betweenTheFirstTwoMatches);
@@ -253,19 +261,12 @@ describe("highlights follow edits as a new search finds them", () => {
     ],
     [
       "an element put in again just before itself, the same node at two places that only the steps' range tells apart",
-      (s) => {
-        let at = 0;
-        for (let i = 0; i < 3; i++) at += s.doc.child(i).nodeSize;
-        return apply(s, s.tr.insert(at, s.doc.child(3)));
-      },
+      (s) => apply(s, s.tr.insert(elementStart(s.doc, 3), s.doc.child(3))),
       6,
     ],
     [
       "an element deleted",
-      (s) => {
-        const from = s.doc.child(0).nodeSize + s.doc.child(1).nodeSize;
-        return apply(s, s.tr.delete(from, from + s.doc.child(2).nodeSize));
-      },
+      (s) => apply(s, s.tr.delete(elementStart(s.doc, 2), elementStart(s.doc, 3))),
       3,
     ],
   ])("%s", (_name, edit, count) => {

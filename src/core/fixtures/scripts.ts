@@ -1,3 +1,4 @@
+import type { Clipping } from "../clipping.ts";
 import type { Element, ElementType, Script } from "../model.ts";
 
 export const el = (type: ElementType, text: string, more: Partial<Element> = {}): Element => ({
@@ -18,6 +19,17 @@ export const dialogue = ofType("dialogue");
 export const transition = ofType("transition");
 export const shot = ofType("shot");
 export const general = ofType("general");
+
+export const wholeElements = (...elements: Element[]): Clipping => ({
+  elements,
+  openStart: false,
+  openEnd: false,
+});
+export const textPiece = (piece: Element): Clipping => ({
+  elements: [piece],
+  openStart: true,
+  openEnd: true,
+});
 
 export const everyFormat: Script = {
   titlePage: {

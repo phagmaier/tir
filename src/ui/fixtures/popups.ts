@@ -1,5 +1,7 @@
 import { type DirectEditorProps, EditorView } from "prosemirror-view";
 import { afterEach, vi } from "vitest";
+import { pressKey } from "./keys.ts";
+import { clearWindow, stubWindow } from "./window.ts";
 
 export interface PopupLayout {
   readonly coords: { readonly left: number; readonly top: number; readonly bottom: number };
@@ -29,11 +31,7 @@ export function inLaidOutFrames(): void {
   afterEach(() => {
     for (const view of views) view.destroy();
     views = [];
-    document.body.replaceChildren();
-    document.body.removeAttribute("class");
-    for (const side of ["clientWidth", "clientHeight"]) {
-      Reflect.deleteProperty(document.documentElement, side);
-    }
+    clearWindow();
     vi.restoreAllMocks();
   });
 }
@@ -55,13 +53,15 @@ export function laidOutFrame(
   listId: string,
   layout: Partial<PopupLayout> = {},
 ): LaidOutFrame {
+  let current: PopupLayout = { ...LAYOUT, ...layout };
+  stubWindow(
+    () => ({ width: current.windowWidth, height: current.windowHeight }),
+    () => current.statusBarTop,
+  );
   const frame = document.createElement("div");
   const script = document.createElement("div");
-  const statusBar = document.createElement("footer");
-  statusBar.id = "statusbar";
   frame.append(script);
-  document.body.append(frame, statusBar);
-  let current: PopupLayout = { ...LAYOUT, ...layout };
+  document.body.append(frame);
   const view = new EditorView(script, props);
   views.push(view);
   const list = frame.querySelector(`#${listId}`) as HTMLElement;
@@ -75,15 +75,6 @@ export function laidOutFrame(
   frame.getBoundingClientRect = () => rect(current.frame.left, current.frame.top);
   Object.defineProperty(list, "offsetWidth", { get: () => current.list.width });
   Object.defineProperty(list, "offsetHeight", { get: () => current.list.height });
-  statusBar.getBoundingClientRect = () => rect(0, current.statusBarTop);
-  Object.defineProperty(document.documentElement, "clientWidth", {
-    get: () => current.windowWidth,
-    configurable: true,
-  });
-  Object.defineProperty(document.documentElement, "clientHeight", {
-    get: () => current.windowHeight,
-    configurable: true,
-  });
   return {
     view,
     frame,
@@ -95,11 +86,7 @@ export function laidOutFrame(
   };
 }
 
-export function press(view: EditorView, key: string): KeyboardEvent {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-  view.dom.dispatchEvent(event);
-  return event;
-}
+export const press = (view: EditorView, key: string): KeyboardEvent => pressKey({ key }, view.dom);
 
 export const chosenOf = (list: HTMLElement) =>
   list.querySelector('[aria-selected="true"]') as HTMLElement;

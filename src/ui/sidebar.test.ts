@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 
-import type { Node as Doc } from "prosemirror-model";
-import { EditorState, TextSelection } from "prosemirror-state";
+import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import { stateOf } from "./editor-harness.ts";
+import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
 import { pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
@@ -119,7 +118,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
         toDocument(next).content,
       );
       if (caretIn !== undefined) {
-        tr.setSelection(TextSelection.create(tr.doc, startOf(tr.doc, caretIn) + 1));
+        tr.setSelection(TextSelection.create(tr.doc, textStart(tr.doc, caretIn)));
       }
       view.dispatch(tr);
     },
@@ -128,7 +127,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     },
     makeHeading(index: number) {
       view.dispatch(
-        host.state.tr.setNodeAttribute(startOf(host.state, index), "type", "sceneHeading"),
+        host.state.tr.setNodeAttribute(elementStart(host.state.doc, index), "type", "sceneHeading"),
       );
     },
     toggleFocus() {
@@ -150,13 +149,6 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     },
     resized: () => resized(),
   };
-}
-
-function startOf(state: EditorState | Doc, index: number): number {
-  const doc = state instanceof EditorState ? state.doc : state;
-  let start = 0;
-  for (let i = 0; i < index; i++) start += doc.child(i).nodeSize;
-  return start;
 }
 
 const SIX_SCENES = [1, 2, 3, 4, 5, 6].flatMap((n) => [
@@ -216,10 +208,10 @@ describe("the scene sidebar", () => {
   it("marks the scene holding the caret as the current location, and none before the first scene", () => {
     const sidebar = sidebarOver(THREE_SCENES);
     expect(sidebar.current()).toEqual([]);
-    sidebar.caretAt(startOf(sidebar.state(), 4) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 4));
     expect(sidebar.current()).toEqual([2]);
     expect(sidebar.currentMark()).toBe("location");
-    sidebar.caretAt(startOf(sidebar.state(), 1) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 1));
     expect(sidebar.current()).toEqual([1]);
     sidebar.caretAt(1);
     expect(sidebar.current()).toEqual([]);
@@ -228,7 +220,7 @@ describe("the scene sidebar", () => {
   it("shows an edit's scenes only once the edit's frame is painted", async () => {
     const sidebar = sidebarOver(THREE_SCENES);
     const before = sidebar.rows();
-    sidebar.insertText("BIG ", startOf(sidebar.state(), 5) + 1);
+    sidebar.insertText("BIG ", textStart(sidebar.state().doc, 5));
     expect(sidebar.rows()).toEqual(before);
     await painted();
     expect(sidebar.rows()[2]).toEqual({
@@ -243,7 +235,7 @@ describe("the scene sidebar", () => {
   it("changes only the parts of the list an edit changed, keeping each text node", async () => {
     const sidebar = sidebarOver(THREE_SCENES);
     const changes = changesIn(sidebar.sidebar);
-    sidebar.insertText("BIG ", startOf(sidebar.state(), 5) + 1);
+    sidebar.insertText("BIG ", textStart(sidebar.state().doc, 5));
     await painted();
     expect(changes()).toEqual([
       "row 3 hd characterData",
@@ -254,12 +246,12 @@ describe("the scene sidebar", () => {
 
   it("changes nothing in the list while the caret moves and types within a focused scene", async () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 4) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 4));
     sidebar.toggleFocus();
     await painted();
     const changes = changesIn(sidebar.sidebar);
-    sidebar.caretAt(startOf(sidebar.state(), 4) + 3);
-    sidebar.insertText("x", startOf(sidebar.state(), 4) + 3);
+    sidebar.caretAt(elementStart(sidebar.state().doc, 4) + 3);
+    sidebar.insertText("x", elementStart(sidebar.state().doc, 4) + 3);
     await painted();
     expect(changes()).toEqual([]);
   });
@@ -316,20 +308,20 @@ describe("the scene sidebar", () => {
 
   it("moves the current mark to where the caret is once a removed scene's row has gone", async () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 6) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 6));
     expect(sidebar.current()).toEqual([3]);
     sidebar.rewrite([heading("INT. HALL - DAY"), action("Lamp.")], 0);
     await painted();
     expect(sidebar.current()).toEqual([1]);
     sidebar.rewrite(THREE_SCENES);
     await painted();
-    sidebar.caretAt(startOf(sidebar.state(), 6) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 6));
     expect(sidebar.current()).toEqual([3]);
   });
 
   it("disables every other scene's row at once while a scene is focused", async () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 4) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 4));
     sidebar.toggleFocus();
     expect(sidebar.enabled()).toEqual([2]);
     sidebar.toggleFocus();
@@ -340,7 +332,7 @@ describe("the scene sidebar", () => {
 
   it("disables the rows of scenes that an edit in a focused scene adds or moves", async () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 3) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 3));
     sidebar.toggleFocus();
     sidebar.makeHeading(4);
     await painted();
@@ -360,7 +352,7 @@ describe("the scene sidebar", () => {
     if (!scene) throw new Error("no third scene");
     (sidebar.row(3).querySelector(".hd") as HTMLElement).click();
     expect(sidebar.heard).toEqual(["script", "editor"]);
-    expect(sidebar.state().selection.head).toBe(startOf(sidebar.state(), 5) + 1);
+    expect(sidebar.state().selection.head).toBe(textStart(sidebar.state().doc, 5));
     expect(sidebar.current()).toEqual([3]);
     expect(scrolled).toHaveBeenCalledWith(
       0,
@@ -370,7 +362,7 @@ describe("the scene sidebar", () => {
 
   it("ignores a click on a disabled row, and on the list around the rows", () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 4) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 4));
     sidebar.toggleFocus();
     const head = sidebar.state().selection.head;
     sidebar
@@ -384,7 +376,7 @@ describe("the scene sidebar", () => {
 
   it("keeps the caret and focus in the editor when a scene is pressed, even one outside a focused scene", () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 4) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 4));
     sidebar.toggleFocus();
     const press = (target: EventTarget | null) => {
       const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
@@ -407,7 +399,7 @@ describe("the scene sidebar", () => {
 
   it("lists a script opened while a scene was focused with every row enabled", () => {
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 4) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 4));
     sidebar.toggleFocus();
     sidebar.open(SIX_SCENES);
     expect(sidebar.count()).toBe("6");
@@ -425,20 +417,20 @@ describe("the scene sidebar", () => {
   it("scrolls the list just enough to show the current scene", () => {
     const sidebar = sidebarOver(SIX_SCENES);
     sidebar.measure({ rowHeight: 20, listHeight: 50 });
-    sidebar.caretAt(startOf(sidebar.state(), 8) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 8));
     expect(sidebar.list.scrollTop).toBe(50);
-    sidebar.caretAt(startOf(sidebar.state(), 6) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 6));
     expect(sidebar.list.scrollTop).toBe(50);
-    sidebar.caretAt(startOf(sidebar.state(), 2) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 2));
     expect(sidebar.list.scrollTop).toBe(20);
   });
 
   it("leaves a list the writer scrolled while the caret stays in one scene", () => {
     const sidebar = sidebarOver(SIX_SCENES);
     sidebar.measure({ rowHeight: 20, listHeight: 50 });
-    sidebar.caretAt(startOf(sidebar.state(), 8) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 8));
     sidebar.list.scrollTop = 0;
-    sidebar.caretAt(startOf(sidebar.state(), 8) + 3);
+    sidebar.caretAt(elementStart(sidebar.state().doc, 8) + 3);
     expect(sidebar.list.scrollTop).toBe(0);
   });
 
@@ -453,7 +445,7 @@ describe("the scene sidebar", () => {
   it("shows the current scene once a collapsed list can be measured again", () => {
     const sidebar = sidebarOver(SIX_SCENES);
     sidebar.measure({ rowHeight: 0, listHeight: 0 });
-    sidebar.caretAt(startOf(sidebar.state(), 8) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 8));
     expect(sidebar.list.scrollTop).toBe(0);
     sidebar.measure({ rowHeight: 20, listHeight: 50 });
     sidebar.resized();
@@ -484,9 +476,9 @@ describe("the scene sidebar", () => {
   it("ignores a click in a focused scene until the list shows the scene's edited heading", async () => {
     vi.spyOn(window, "scrollTo").mockImplementation(() => {});
     const sidebar = sidebarOver(THREE_SCENES);
-    sidebar.caretAt(startOf(sidebar.state(), 6) + 1);
+    sidebar.caretAt(textStart(sidebar.state().doc, 6));
     sidebar.toggleFocus();
-    sidebar.insertText("BIG ", startOf(sidebar.state(), 5) + 1);
+    sidebar.insertText("BIG ", textStart(sidebar.state().doc, 5));
     sidebar.row(3).click();
     expect(sidebar.heard).toEqual([]);
     await painted();

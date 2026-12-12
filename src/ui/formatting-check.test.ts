@@ -5,8 +5,9 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import { stateOf } from "./editor-harness.ts";
+import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
+import { pressKey } from "./fixtures/keys.ts";
 import { formattingCheck } from "./formatting-check.ts";
 import { Projection } from "./projection.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
@@ -36,12 +37,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-
-function startOf(view: EditorView, index: number): number {
-  let pos = 0;
-  for (let i = 0; i < index; i++) pos += view.state.doc.child(i).nodeSize;
-  return pos;
-}
 
 function checking(elements: readonly Element[], { zoom = 1, canNavigate = true } = {}) {
   const bar = document.createElement("div");
@@ -94,16 +89,12 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
     caretIn(index: number, offset = 0) {
       view.dispatch(
         view.state.tr.setSelection(
-          TextSelection.create(view.state.doc, startOf(view, index) + 1 + offset),
+          TextSelection.create(view.state.doc, textStart(view.state.doc, index) + offset),
         ),
       );
     },
     elementAtCaret: () => view.state.selection.$head.index(0),
-    pressF8(init: KeyboardEventInit = {}) {
-      const event = new KeyboardEvent("keydown", { key: "F8", cancelable: true, ...init });
-      window.dispatchEvent(event);
-      return event;
-    },
+    pressF8: (init: KeyboardEventInit = {}) => pressKey({ key: "F8", ...init }, window),
     focusScene() {
       toggleSceneFocus(view.state, view.dispatch);
     },
@@ -195,7 +186,7 @@ describe("the formatting check's marks", () => {
     expect(check.marks()).toEqual([]);
     check.caretIn(1);
     expect(check.marks()).toEqual([{ top: "176px", explained: EMPTY_SCENE }]);
-    const end = startOf(check.view, 2);
+    const end = elementStart(check.view.state.doc, 2);
     const { tr } = check.view.state;
     tr.insert(end, schema.node("element", { type: "action" }));
     check.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end + 1)));
@@ -212,7 +203,7 @@ describe("the formatting check's marks", () => {
     vi.useFakeTimers();
     const check = checking(FINDINGS_ON_TWO_PAGES);
     check.caretIn(1, 15);
-    check.view.dispatch(check.view.state.tr.insertText("x", startOf(check.view, 2) + 1));
+    check.view.dispatch(check.view.state.tr.insertText("x", textStart(check.view.state.doc, 2)));
     vi.advanceTimersByTime(149);
     expect(check.marks()).toHaveLength(2);
     vi.advanceTimersByTime(1);
@@ -224,7 +215,7 @@ describe("F8", () => {
   it("puts the caret on the next finding after it, with focus in the script, and scrolls there, round to the first", () => {
     const check = checking(FINDINGS_ON_TWO_PAGES, { zoom: 2 });
     expect(check.pressF8().defaultPrevented).toBe(true);
-    expect(check.view.state.selection.head).toBe(startOf(check.view, 2) + 1);
+    expect(check.view.state.selection.head).toBe(textStart(check.view.state.doc, 2));
     expect(check.scrolled).toHaveBeenLastCalledWith(0, 2 * 4 * 16);
     check.pressF8();
     expect(check.elementAtCaret()).toBe(4);
@@ -236,7 +227,7 @@ describe("F8", () => {
 
   it("goes to a finding that typing made just before it, without waiting for the marks", () => {
     const check = checking(NO_FINDINGS);
-    const dialogueAt = startOf(check.view, 3) + 1;
+    const dialogueAt = textStart(check.view.state.doc, 3);
     check.view.dispatch(check.view.state.tr.delete(dialogueAt, dialogueAt + 3));
     check.pressF8();
     expect(check.elementAtCaret()).toBe(2);

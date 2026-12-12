@@ -5,8 +5,10 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import { stateOf } from "./editor-harness.ts";
+import { stateOf, textStart } from "./editor-harness.ts";
+import { pressKey } from "./fixtures/keys.ts";
 import { painted } from "./fixtures/waits.ts";
+import { clearWindow } from "./fixtures/window.ts";
 import { pagePosition } from "./page-position.ts";
 import { Projection } from "./projection.ts";
 import { sceneRange, toggleSceneFocus } from "./scene-focus.ts";
@@ -47,16 +49,11 @@ let views: EditorView[] = [];
 afterEach(() => {
   for (const view of views) view.destroy();
   views = [];
-  document.body.replaceChildren();
+  clearWindow();
+  Reflect.deleteProperty(document.documentElement, "scrollHeight");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-
-function startOf(state: EditorState, index: number): number {
-  let pos = 0;
-  for (let i = 0; i < index; i++) pos += state.doc.child(i).nodeSize;
-  return pos;
-}
 
 function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4000 } = {}) {
   vi.stubGlobal("scrollY", 0);
@@ -101,7 +98,7 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
   const caretIn = (index: number, offset = 0) =>
     view.dispatch(
       view.state.tr.setSelection(
-        TextSelection.create(view.state.doc, startOf(view.state, index) + 1 + offset),
+        TextSelection.create(view.state.doc, textStart(view.state.doc, index) + offset),
       ),
     );
   return {
@@ -117,27 +114,12 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
       button.querySelector(".pg-long")?.textContent,
       button.querySelector(".pg-compact")?.textContent,
     ],
-    pressCtrlG() {
-      const event = new KeyboardEvent("keydown", {
-        key: "g",
-        ctrlKey: true,
-        bubbles: true,
-        cancelable: true,
-      });
-      view.dom.dispatchEvent(event);
-      return event;
-    },
-    press(key: string) {
-      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
-      field.dispatchEvent(event);
-      return event;
-    },
+    pressCtrlG: () => pressKey({ key: "g", ctrlKey: true }, view.dom),
+    press: (key: string) => pressKey({ key }, field),
     go(page: string) {
       button.click();
       field.value = page;
-      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
-      field.dispatchEvent(event);
-      return event;
+      return pressKey({ key: "Enter" }, field);
     },
     focusScene() {
       toggleSceneFocus(view.state, view.dispatch);
@@ -220,7 +202,7 @@ describe("Go to page", () => {
     expect(position.form.hidden).toBe(true);
     expect(position.button.hidden).toBe(false);
     expect(document.activeElement).toBe(position.view.dom);
-    expect(position.view.state.selection.head).toBe(startOf(position.view.state, 2) + 1);
+    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 2));
     expect(position.scrolled).toHaveBeenCalledWith(0, 2 * 1086);
     expect(position.shown()).toEqual(["Page 2 of 3", "2 / 3"]);
   });
@@ -233,7 +215,7 @@ describe("Go to page", () => {
     const position = positioned(THREE_PAGES);
     position.caretIn(3);
     position.go(typed);
-    expect(position.view.state.selection.head).toBe(startOf(position.view.state, element) + 1);
+    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, element));
     expect(position.scrolled).toHaveBeenCalledWith(0, scroll);
   });
 
@@ -242,10 +224,10 @@ describe("Go to page", () => {
     position.caretIn(3);
     position.focusScene();
     position.go("9");
-    expect(position.view.state.selection.head).toBe(startOf(position.view.state, 4) + 1);
+    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 4));
     expect(position.scrolled).toHaveBeenLastCalledWith(0, 1086);
     position.go("1");
-    expect(position.view.state.selection.head).toBe(startOf(position.view.state, 2) + 1);
+    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 2));
     expect(position.scrolled).toHaveBeenLastCalledWith(0, 0);
   });
 
@@ -254,7 +236,7 @@ describe("Go to page", () => {
     position.caretIn(3);
     position.focusScene();
     position.go("1");
-    expect(position.view.state.selection.head).toBe(startOf(position.view.state, 2) + 1);
+    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 2));
     expect(position.scrolled).toHaveBeenCalledWith(0, 5 * 16);
   });
 

@@ -6,7 +6,7 @@ import { DICTIONARY, draftPath, manifestPath } from "../core/project-file.ts";
 import { type BackupStatus, type Change, NOT_CONNECTED } from "./backup.ts";
 import type { Fate } from "./fate.ts";
 import { listedProject, withDrafts } from "./fixtures/projects.ts";
-import { flush } from "./fixtures/waits.ts";
+import { flush, settled } from "./fixtures/waits.ts";
 import type { Library } from "./library.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
@@ -253,10 +253,6 @@ function syncing(incoming = [draftPath("Salt Line", FIRST)]) {
   const load = wiring.banner.element.querySelector("button") as HTMLButtonElement;
   return { wiring, heard, state, load, arrival };
 }
-
-const settled = async () => {
-  for (let tick = 0; tick < 20; tick++) await flush();
-};
 
 describe("sync in the window", () => {
   it("brings in the other computer's version with Load, holding the draft and saves meanwhile", async () => {

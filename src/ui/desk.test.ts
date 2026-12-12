@@ -6,6 +6,7 @@ import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
 import { button, el } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { schema } from "./editor-model.ts";
+import { pressEscape, pressKey } from "./fixtures/keys.ts";
 import type { Covered } from "./viewport.ts";
 
 function keys(combo: string) {
@@ -214,29 +215,23 @@ afterEach(() => {
 });
 
 describe("the desk's keys in the window", () => {
-  function press(key: string, shiftKey = false): KeyboardEvent {
-    const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
-    (document.activeElement ?? document.body).dispatchEvent(event);
-    return event;
-  }
-
   it("Esc in a bar goes back to the script", () => {
     const { parts, focusedScript } = desk();
     (parts.sidebar.querySelector("button") as HTMLButtonElement).focus();
-    expect(press("Escape").defaultPrevented).toBe(true);
+    expect(pressEscape().defaultPrevented).toBe(true);
     expect(focusedScript).toEqual(["script"]);
   });
 
   it("F6 from the script reaches a bar, and says once how to go round them", () => {
     const { parts, toasts } = desk();
-    expect(press("F6").defaultPrevented).toBe(true);
+    expect(pressKey({ key: "F6" }).defaultPrevented).toBe(true);
     expect(parts.topbar.contains(document.activeElement)).toBe(true);
     expect(toasts).toEqual([
       "F6 goes on round the bars and the script · Esc goes back to the script",
     ]);
-    press("F6");
+    pressKey({ key: "F6" });
     expect(document.activeElement?.textContent).toBe("INT. HARBOUR - NIGHT");
-    press("F6");
+    pressKey({ key: "F6" });
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     expect(toasts).toHaveLength(1);
   });

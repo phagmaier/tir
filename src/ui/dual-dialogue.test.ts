@@ -5,7 +5,7 @@ import { cue, dialogue } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { toBlocks } from "../core/paginate-cuts.ts";
 import { FORMATS } from "./command-records.ts";
-import { run, show, stateOf } from "./editor-harness.ts";
+import { run, show, stateOf, textStart } from "./editor-harness.ts";
 import { fromDocument, toDocument } from "./editor-model.ts";
 
 const format = (id: string) => FORMATS.find((each) => each.id === id) as (typeof FORMATS)[number];
@@ -50,11 +50,9 @@ function everyCaretInEveryShortScript(): Case[] {
   for (const length of [1, 2, 3, 4]) {
     for (const before of everyScriptOf(length)) {
       const doc = toDocument(before);
-      let pos = 0;
       for (let caretIn = 0; caretIn < length; caretIn++) {
-        const selection = TextSelection.create(doc, pos + 1);
+        const selection = TextSelection.create(doc, textStart(doc, caretIn));
         cases.push({ before, state: EditorState.create({ doc, selection }), caretIn });
-        pos += doc.child(caretIn).nodeSize;
       }
     }
   }

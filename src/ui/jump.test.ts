@@ -3,7 +3,7 @@
 import { EditorView } from "prosemirror-view";
 import { afterEach, expect, it, vi } from "vitest";
 import { action, heading } from "../core/fixtures/scripts.ts";
-import { stateOf } from "./editor-harness.ts";
+import { stateOf, textStart } from "./editor-harness.ts";
 import { jumpTo } from "./jump.ts";
 import { Projection } from "./projection.ts";
 
@@ -38,7 +38,7 @@ it("scrolls to the left edge, and down so the spot's line sits where the first l
   const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   jumpTo(view, projection, { element: 1, offset: 4, page: 1, row: 2 }, 2);
   expect(scrolled).toHaveBeenCalledWith(0, 2 * 2 * 16);
-  expect(view.state.selection.head).toBe(view.state.doc.child(0).nodeSize + 1 + 4);
+  expect(view.state.selection.head).toBe(textStart(view.state.doc, 1) + 4);
   expect(document.activeElement).toBe(view.dom);
 });
 

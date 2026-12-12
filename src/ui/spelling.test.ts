@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { misspelled } from "../core/spelling.ts";
 import { popupOf } from "./autocomplete.ts";
-import { apply, press, run, show, stateOf } from "./editor-harness.ts";
+import { apply, elementStart, press, run, show, stateOf } from "./editor-harness.ts";
 import { elementTypeOf } from "./editor-model.ts";
 import { bundledDictionary } from "./fixtures/dictionary.ts";
 import { DictionaryWords, learnedWords } from "./known-words.ts";
@@ -151,7 +151,7 @@ describe("spell check's squiggles", () => {
 
   it("keeps the squiggles of an element typed in until its check answers", () => {
     const { state } = checked(stateOf([action("Halcyn waits.|"), dialogue("Teh Halcyn.")]));
-    const edited = apply(state, state.tr.insertText("!", state.doc.child(0).nodeSize - 1));
+    const edited = apply(state, state.tr.insertText("!", elementStart(state.doc, 1) - 1));
     const typedIn = edited.doc.child(0);
     const checkedBeforeTyping = (node: Node) => (node === typedIn ? undefined : flagged(node));
     const { tr } = drawSquiggles(edited, checkedBeforeTyping, new Set());
@@ -184,7 +184,7 @@ describe("spell check's squiggles", () => {
   it("drops the squiggles of a word just added, even in an element no check has answered for", () => {
     const { state } = checked(stateOf([action("Halcyn waits.|"), dialogue("Teh Halcyn.")]));
     expect(squiggled(state)).toEqual(["Halcyn", "Teh", "Halcyn"]);
-    const edited = apply(state, state.tr.insertText("!", state.doc.child(0).nodeSize - 1));
+    const edited = apply(state, state.tr.insertText("!", elementStart(state.doc, 1) - 1));
     const typedIn = edited.doc.child(0);
     const checkedBeforeTyping = (node: Node) => (node === typedIn ? undefined : flagged(node));
     const { tr } = drawSquiggles(edited, checkedBeforeTyping, new Set(["halcyn"]));
