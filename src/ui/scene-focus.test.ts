@@ -401,6 +401,13 @@ describe("scene focus", () => {
     },
   );
 
+  it("ends Select All of an empty heading's scene at Ctrl+4, the caret between the new parentheses", () => {
+    const focused = run(stateOf([heading("|"), heading("After")]), toggleSceneFocus);
+    const changed = press(press(focused, "Ctrl-a").state, "Ctrl-4").state;
+    expect(show(changed)).toEqual([paren("(|)"), heading("After")]);
+    expect(clippingOf(changed)).toBeNull();
+  });
+
   it("keeps a focused heading and its break when its whole text is cut, deleted or typed over", () => {
     const current = heading("{INT. OFFICE - DAY}", { pageBreakBefore: true });
     const state = run(stateOf([heading("Before"), current, heading("After")]), toggleSceneFocus);
