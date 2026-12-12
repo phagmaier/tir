@@ -15,10 +15,10 @@ import { PAGINATION } from "../../src/core/format.ts";
 import { type Element, emptyTitlePage, type TitlePage } from "../../src/core/model.ts";
 import { pageLabel, paginate } from "../../src/core/paginate.ts";
 import { compare } from "./compare.ts";
+import { type PdfOptions, writeScriptPdf } from "./fixtures/write-pdf.ts";
 import { readPdfText } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
 import { report } from "./report.ts";
-import { type PdfOptions, writeScriptPdf } from "./write-pdf.ts";
 
 const WORDS =
   "the lamp harbour keeper glass night wall boat tide stair window rope salt bell light cold dark water old long slow gull".split(

@@ -1,3 +1,5 @@
+import { ZOOM_STEPS } from "../src/core/settings.ts";
+
 export function countFrom(option: string, value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const count = Number(value);
@@ -10,8 +12,10 @@ export function countFrom(option: string, value: string | undefined): number | u
 export function zoomFrom(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
   const zoom = Number(value);
-  if (!Number.isFinite(zoom) || zoom <= 0) {
-    throw new Error(`--zoom needs a scale such as 1.25, not “${value}”.`);
+  if (!ZOOM_STEPS.includes(zoom)) {
+    throw new Error(
+      `--zoom needs a scale the window has (${ZOOM_STEPS.join(", ")}), not “${value}”.`,
+    );
   }
   return zoom;
 }

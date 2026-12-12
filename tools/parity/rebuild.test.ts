@@ -9,13 +9,12 @@ import {
   shot,
   transition,
 } from "../../src/core/fixtures/scripts.ts";
-import { CHARS_PER_INCH, LINE_PT, PAGE, POINTS_PER_INCH } from "../../src/core/format.ts";
+import { CELL_PT, CHARS_PER_INCH, LINE_PT, PAGE, POINTS_PER_INCH } from "../../src/core/format.ts";
 import { compare } from "./compare.ts";
 import type { PdfText, Run } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
 import type { Rebuilt } from "./rebuilt.ts";
 
-const CELL_PT = POINTS_PER_INCH / CHARS_PER_INCH;
 const FIRST_BASELINE = 711;
 const ACTION = 15;
 const DIALOGUE = 25;

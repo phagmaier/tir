@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { TIR_WINDOW_TITLE } from "../../hyprland.ts";
 import { type Page, until } from "../../inspector.ts";
 import { sleep } from "../../waits.ts";
 import type { Run } from "../capture.ts";
@@ -82,7 +83,7 @@ export class Driver {
     this.run = run;
     this.pictures = pictures;
     this.xdotool = xdotool;
-    this.window = this.xdo("search", "--name", "^Tir$").split("\n").at(-1) ?? "";
+    this.window = this.xdo("search", "--name", `^${TIR_WINDOW_TITLE}$`).split("\n").at(-1) ?? "";
   }
 
   static async start(page: Page, run: Run, pictures: Pictures): Promise<Driver> {

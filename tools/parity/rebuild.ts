@@ -1,4 +1,4 @@
-import { ELEMENT_FORMATS, PAGINATION } from "../../src/core/format.ts";
+import { ELEMENT_FORMATS, MORE, PAGINATION } from "../../src/core/format.ts";
 import { type PageJoin, settleActionBreaks } from "./action-breaks.ts";
 import { type Building, building, built, joinAcrossPage, joinLine, placeOf } from "./building.ts";
 import { inBlocks, isDual, readDual } from "./dual-blocks.ts";
@@ -94,7 +94,7 @@ class ScriptReading {
       if (isMore(line)) {
         this.mores++;
         this.afterMore = true;
-        this.show(line, "(MORE)");
+        this.show(line, MORE);
         continue;
       }
       if (!above && isContinuedCue(line) && (this.afterMore || line.row < 0)) {

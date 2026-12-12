@@ -11,7 +11,7 @@ export interface Settings {
   readonly library: string | null;
 }
 
-const ZOOM_STEPS: readonly number[] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+export const ZOOM_STEPS: readonly number[] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 export const DEFAULT_SETTINGS: Settings = {
   zoom: 1,

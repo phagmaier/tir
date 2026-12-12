@@ -5,6 +5,7 @@ import { layoutElement } from "../../src/core/layout.ts";
 import { elementTypeOf } from "../../src/ui/editor-model.ts";
 import { PX_PER_INCH, positionsOf, ROW_PX } from "../../src/ui/projection.ts";
 import { handles } from "../page-handles.ts";
+import { sleep } from "../waits.ts";
 
 const PAUSE_MS = 1;
 const MOST_ADDITIONS = 200;
@@ -32,12 +33,6 @@ let recorded: KeyTimes[] = [];
 let watching: Watch = "keys alone";
 let savesFinished = 0;
 let marking = "";
-
-function wait(ms: number): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms);
-  return promise;
-}
 
 function layOut({ dom }: EditorView): void {
   dom.getBoundingClientRect();
@@ -230,10 +225,10 @@ export async function misspellEveryTheAndWaitForMarks(): Promise<void> {
     () => watched,
   );
   while (misspelledWords() < misspelled && performance.now() - laidOut < ALL_MARKED_WITHIN_MS) {
-    await wait(MARKS_POLL_MS);
+    await sleep(MARKS_POLL_MS);
   }
   const took = performance.now() - laidOut;
-  await wait(PAUSES_AFTER_MARKING_MS);
+  await sleep(PAUSES_AFTER_MARKING_MS);
   watched = false;
   marking = `${misspelledWords()} squiggles in ${took.toFixed(0)} ms, longest pause ${longest.toFixed(0)} ms`;
 }

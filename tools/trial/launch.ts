@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { INSPECTOR, inspectorOwner, Page } from "../inspector.ts";
 import { trialProcesses } from "../processes.ts";
 import { waitFor } from "../waits.ts";
-import { BackgroundProcess, terminateUnlessGone } from "./background.ts";
+import { BackgroundProcess, stopEvery } from "./background.ts";
 import { type Screen, screenOf } from "./screen.ts";
 import { KIT, TRIAL, WORKING_TREE } from "./trial.ts";
 
@@ -33,14 +33,8 @@ async function appLoadedOrStillStarting(): Promise<boolean> {
   return page !== undefined;
 }
 
-function noTrialProcessLeftToTerminate(): boolean {
-  const left = trialProcesses(TRIAL);
-  for (const pid of left) terminateUnlessGone(pid);
-  return left.length === 0;
-}
-
-async function stopTrialProcesses(): Promise<void> {
-  await waitFor(`Tir in ${TRIAL} to stop`, noTrialProcessLeftToTerminate, SAVE_AND_EXIT_MS, 100);
+function stopTrialProcesses(): Promise<void> {
+  return stopEvery(`Tir in ${TRIAL}`, () => trialProcesses(TRIAL), SAVE_AND_EXIT_MS);
 }
 
 export async function launch(screen: Screen): Promise<string> {

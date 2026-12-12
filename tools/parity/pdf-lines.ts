@@ -1,4 +1,5 @@
 import {
+  CELL_PT,
   CHARS_PER_INCH,
   ELEMENT_FORMATS,
   LINE_PT,
@@ -7,7 +8,6 @@ import {
 } from "../../src/core/format.ts";
 import type { PdfPage, PdfText, Run } from "./pdf-text.ts";
 
-export const CELL_PT = POINTS_PER_INCH / CHARS_PER_INCH;
 export const columnAt = (inches: number): number => Math.round(inches * CHARS_PER_INCH);
 export const ACTION_COLUMN = columnAt(ELEMENT_FORMATS.action.left);
 

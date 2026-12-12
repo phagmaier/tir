@@ -1,7 +1,9 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync, readFileSync } from "node:fs";
+import { waitFor } from "../waits.ts";
 
 const LOG_LINES_SHOWN = 30;
+const STOP_POLL_MS = 100;
 
 export class BackgroundProcess {
   readonly name: string;
@@ -49,10 +51,23 @@ export class BackgroundProcess {
   }
 }
 
-export function terminateUnlessGone(pid: number): void {
+function terminateUnlessGone(pid: number): void {
   try {
     process.kill(pid, "SIGTERM");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }
+}
+
+export function stopEvery(
+  description: string,
+  processes: () => readonly number[],
+  ms: number,
+): Promise<void> {
+  const noneLeftToTerminate = () => {
+    const left = processes();
+    for (const pid of left) terminateUnlessGone(pid);
+    return left.length === 0;
+  };
+  return waitFor(`${description} to stop`, noneLeftToTerminate, ms, STOP_POLL_MS);
 }

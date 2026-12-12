@@ -11,7 +11,7 @@ The webview owns editor state and spelling decisions; Rust owns trusted paths, s
 | `src/core/` | `model.ts`, `format.ts`, `layout.ts`, `paginate.ts`, `script-map.ts`; versioned readers, interchange codecs, PDF and checks |
 | `src/ui/` | `main.ts` composes `launch.ts`, `writing-window.ts` (what shows and what may run), `backup-wiring.ts` and `sync-wiring.ts`. See [the editor](#the-editor), [saving and opening](#saving-and-opening) and [file access](#file-access). |
 | `src-tauri/src/` | `lib.rs` launch and commands; `error.rs`, `paths.rs`, `library/`, `files.rs`, `settings.rs`, `instance.rs`, `dialogs/`, `accessibility.rs`; `backup/`, `sync/`, `backup_open/`, `git/`, `github.rs` and `closing.rs` |
-| `tools/` | Parity diagnostics and native editor checks; task entry points in `mise.toml` |
+| `tools/` | The [trial kit](development.md#before-and-after-a-refactor), native editor checks and timing, parity and pagination diagnostics, and the mutation check; task entry points in `mise.toml` |
 | `flake.nix`, `mise.toml` | Release, development shell and pinned tools |
 
 Tests live beside TypeScript code and in the Rust modules.

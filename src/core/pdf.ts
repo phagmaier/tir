@@ -9,6 +9,7 @@ import {
   rgb,
 } from "@cantoo/pdf-lib";
 import {
+  CELL_PT,
   CENTRED_TITLE_FIELDS,
   CHARS_PER_INCH,
   FONT_SIZE_PT,
@@ -33,7 +34,6 @@ export interface PdfOptions {
   readonly titlePage: boolean;
 }
 
-const CELL_PT = POINTS_PER_INCH / CHARS_PER_INCH;
 const PAGE_HEIGHT_PT = PAGE.heightIn * POINTS_PER_INCH;
 const PAGE_SIZE: [number, number] = [PAGE.widthIn * POINTS_PER_INCH, PAGE_HEIGHT_PT];
 const TEXT_LEFT_IN = PAGE.leftMarginIn;

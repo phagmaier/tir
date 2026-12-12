@@ -1,9 +1,8 @@
-import { type Column, DUAL_FORMATS, POINTS_PER_INCH } from "../../src/core/format.ts";
+import { CELL_PT, type Column, DUAL_FORMATS, POINTS_PER_INCH } from "../../src/core/format.ts";
 import { type Building, building, joinLine, wraps } from "./building.ts";
 import { inCapitals } from "./line-kinds.ts";
 import {
   blankRowsBetween,
-  CELL_PT,
   type Halves,
   type PdfLine,
   type Segment,

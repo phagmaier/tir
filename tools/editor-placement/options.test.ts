@@ -17,7 +17,7 @@ describe("the placement check's arguments", () => {
     });
   });
 
-  it.each(["0", "-1", "big", ""])("refuses “%s” as a zoom", (zoom) => {
+  it.each(["0", "-1", "big", "", "125", "1.3"])("refuses “%s” as a zoom", (zoom) => {
     expect(() => optionsFrom([TRIAL, `--zoom=${zoom}`])).toThrow("--zoom needs a scale");
   });
 

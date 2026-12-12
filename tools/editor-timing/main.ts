@@ -1,5 +1,5 @@
 import { runTool } from "../options.ts";
-import { puttingSettingsBack } from "../window-settings.ts";
+import { puttingSettingsBack, zoomAndMode } from "../window-settings.ts";
 import { type Options, optionsFrom, USAGE } from "./options.ts";
 import { realKeysCrossThePageBoundary } from "./page-boundary.ts";
 import { type Timed, tableHead, tableRow } from "./report.ts";
@@ -98,7 +98,7 @@ async function timePageBoundary(options: Options): Promise<void> {
 
 async function timeWindowKeys({ trial, pairs, zoom }: Options): Promise<void> {
   console.log(
-    `\nThe window's keys from ${Math.round(zoom * 100)}%, ${pairs} pairs each, on ?fixture=spike with the caret in the middle; busy over ${BLOCKED_WITHIN_MS["window key"]} ms.\n`,
+    `\nThe window's keys from ${zoomAndMode({ zoom, focus: false })}, ${pairs} pairs each, on ?fixture=spike with the caret in the middle; busy over ${BLOCKED_WITHIN_MS["window key"]} ms.\n`,
   );
   console.log(tableHead("Change"));
   for (const keys of WINDOW_KEYS) {
@@ -126,11 +126,10 @@ async function timeWindowKeys({ trial, pairs, zoom }: Options): Promise<void> {
 }
 
 async function timeEditor(options: Options): Promise<number> {
-  const { trial, pairs, zoom, focus, only } = options;
+  const { trial, pairs, only } = options;
   await puttingSettingsBack(trial, async () => {
-    const at = `${Math.round(zoom * 100)}%${focus ? " in focus mode" : ""}`;
     console.log(
-      `At ${at}, ${pairs} pairs of a letter and Backspace per edit; times in ms, median (p95).\n`,
+      `At ${zoomAndMode(options)}, ${pairs} pairs of a letter and Backspace per edit; times in ms, median (p95).\n`,
     );
     console.log(tableHead("Edit"));
     if (only === "page boundary") return timePageBoundary(options);

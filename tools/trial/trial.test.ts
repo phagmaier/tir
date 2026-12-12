@@ -1,22 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { existsSync, mkdirSync } from "node:fs";
+import { expect, test } from "vitest";
 import { waitingProcess } from "../fixtures/waiting-process.ts";
+import { inAnEmptyKit } from "./fixtures/empty-kit.ts";
 
-let emptyKitParent = "";
-let trial: typeof import("./trial.ts");
-
-beforeAll(async () => {
-  emptyKitParent = mkdtempSync(join(tmpdir(), "tir-trial-test-"));
-  vi.stubEnv("TMPDIR", emptyKitParent);
-  trial = await import("./trial.ts");
-});
-
-afterAll(() => {
-  vi.unstubAllEnvs();
-  rmSync(emptyKitParent, { recursive: true, force: true });
-});
+const trial = await inAnEmptyKit(() => import("./trial.ts"));
 
 test("the working trial is not removed while a process runs in it", async () => {
   mkdirSync(trial.TRIAL, { recursive: true });

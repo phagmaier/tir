@@ -1,6 +1,10 @@
 import type { Settings } from "../src/core/settings.ts";
 import { Page, usingPage } from "./inspector.ts";
 
+export function zoomAndMode({ zoom, focus }: Pick<Settings, "zoom" | "focus">): string {
+  return `${Math.round(zoom * 100)}%${focus ? " in focus mode" : ""}`;
+}
+
 export async function changeSettings(page: Page, change: Partial<Settings>): Promise<void> {
   await page.evaluate(`(tirDesk.set(${JSON.stringify(change)}), true)`);
 }

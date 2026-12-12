@@ -1,3 +1,4 @@
+import { CHARS_PER_INCH } from "../../src/core/format.ts";
 import { type Comparison, countSame, localPages, type PageResult } from "./compare.ts";
 import type { LinePosition, PageFromOne, Rebuilt } from "./rebuilt.ts";
 
@@ -27,7 +28,9 @@ export function showPage(rebuilt: Rebuilt, page: PageFromOne, linesPerPage: numb
   const tir = localPages(rebuilt, page, linesPerPage)?.[0]?.lines ?? [];
   return [
     `  page ${page} as Final Draft set it (row, indent, text — how it was read):`,
-    ...finalDraft.map(({ row, col, text, read }) => shownRow(row, col / 10, text, read)),
+    ...finalDraft.map(({ row, col, text, read }) =>
+      shownRow(row, col / CHARS_PER_INCH, text, read),
+    ),
     `  page ${page} as Tir sets it, starting where Final Draft does:`,
     ...tir.map(({ row, x, text, element, kind }) =>
       shownRow(row, x, text, `element ${element + 1}${kind === "element" ? "" : ` ${kind}`}`),

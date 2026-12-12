@@ -27,6 +27,7 @@ export const CHARS_PER_INCH = 10;
 export const LINES_PER_INCH = 6;
 export const POINTS_PER_INCH = 72;
 export const LINE_PT = POINTS_PER_INCH / LINES_PER_INCH;
+export const CELL_PT = POINTS_PER_INCH / CHARS_PER_INCH;
 
 export interface ElementFormat {
   readonly left: number;

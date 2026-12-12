@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { TIR_WINDOW_TITLE } from "../hyprland.ts";
 import { processesWith, trialProcesses } from "../processes.ts";
 import { waitFor } from "../waits.ts";
-import { BackgroundProcess, terminateUnlessGone } from "./background.ts";
+import { BackgroundProcess, stopEvery } from "./background.ts";
 import { KIT, TRIAL, WORKING_TREE } from "./trial.ts";
 
 export const DISPLAY = ":77";
@@ -105,14 +105,8 @@ export function displayReady(): boolean {
   return displayAnswers(fromFlakeNixpkgs(["xsettingsd", "wmctrl"]));
 }
 
-function noDisplayProcessLeftToTerminate(): boolean {
-  const left = displayProcesses();
-  for (const pid of left) terminateUnlessGone(pid);
-  return left.length === 0;
-}
-
-async function stopDisplayProcesses(): Promise<void> {
-  await waitFor(`${DISPLAY} to stop`, noDisplayProcessLeftToTerminate, READY_MS, 100);
+function stopDisplayProcesses(): Promise<void> {
+  return stopEvery(DISPLAY, displayProcesses, READY_MS);
 }
 
 export async function startDisplay(): Promise<string> {

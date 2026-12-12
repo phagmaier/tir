@@ -7,11 +7,11 @@ import {
   LINES_PER_INCH,
   PAGE,
   POINTS_PER_INCH,
-} from "../../src/core/format.ts";
-import type { Element, TitlePage } from "../../src/core/model.ts";
-import { type Page, type PageLine, pageLabel } from "../../src/core/paginate.ts";
+} from "../../../src/core/format.ts";
+import type { Element, TitlePage } from "../../../src/core/model.ts";
+import { type Page, type PageLine, pageLabel } from "../../../src/core/paginate.ts";
 
-const FONT = new URL("../../src/ui/fonts/CourierPrime-Regular.ttf", import.meta.url);
+const FONT = new URL("../../../src/ui/fonts/CourierPrime-Regular.ttf", import.meta.url);
 const PRODUCER = "Final Draft 12.0.9";
 const PAGE_HEIGHT_PT = PAGE.heightIn * POINTS_PER_INCH;
 const PAGE_SIZE: [number, number] = [PAGE.widthIn * POINTS_PER_INCH, PAGE_HEIGHT_PT];
