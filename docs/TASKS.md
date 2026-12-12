@@ -5,7 +5,7 @@ Rules: [refactoring](refactoring.md).
 ## Status
 
 - Next: [T144](#m5--bugs), on an idle desktop.
-- Last done: T143 (`cae9564`)
+- Last done: T121 (`bd07d14`)
 - Last review: `a736aa8`
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
