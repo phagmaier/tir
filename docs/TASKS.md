@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T129](#m10--editor-surface), then T131.
-- Last done: T139 (`fed3bc7`)
+- Next: [T131](#m10--editor-surface), then M10-review.
+- Last done: T129 (`1bafd01`)
 - Last review: `80e87ffc19`
 - M10-review needs the writer present for the [cross-page selection check](development.md#desktop-ui-checks).
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
@@ -26,6 +26,7 @@ Rules: [refactoring](refactoring.md).
 - Keep the toolbar caches separate: history availability, pressed element and formatting state invalidate at different times. `fitTopBar` already zeros the margin before each fold measurement.
 - Projection mutations: the node comparison finds changed elements even without widening to touched steps. `sameLaterLines` checks overlap because rewrapping changes several coordinates together; removing all four loses parenthetical redraws. Read decoration attributes through their spec.
 - Other expected mutation survivors: removing the only empty parenthetical gets a default Action anyway; an existing break can't split paired speech; `scene-focus.ts` `changesOutside` sees single-step insertions at scene edges.
+- `viewport.ts` `scriptFloor` reads `#statusbar` and the body's `focus` class from the DOM on each call: the autocomplete and spelling menus are state plugins with no path to the `Viewport`, so the floor is not injected through `setCovered` (T129).
 - `===` in text pasted outside Tir is Fountain's forced page break, as the brief's plain-Fountain copy requires (`fountain/write.ts`); automatic breaks are never copied. `?fixture=spike` forces one before every scene after the first, so a several-page copy from it holds one per page (T064, 2026-12-11).
 
 ### Core and interface
@@ -54,13 +55,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
-
-- [ ] T129 — One floor for the script
-  - Files: `src/ui/status-bar.ts`, `viewport.ts`, `drag-selection.ts`, `desk.ts`, `list-popup.ts`, `find-bar.ts`
-  - Seeded (T060, T139): where the script's visible area ends above the status bar is computed in three places. `status-bar.ts` `scriptFloor` reads `#statusbar`'s `getBoundingClientRect().top`, or the window's `clientHeight` while the body has class `focus`; `list-popup.ts` `ListPopup` places the autocomplete popup and the spelling menu against it (T061), and `find-bar.ts` scrolls a match above it. `viewport.ts` `Viewport.floor` takes `clientHeight - covered.bottom` for the caret's reveal and the zoom, and `drag-selection.ts` `visibleScript` and `edgePressure` take it again from `Viewport.edges` for the drag's edge scrolling, where `desk.ts` sets `covered.bottom` to `statusBar.offsetHeight`, or 0 in focus mode.
-  - First check that they agree, at fractional zoom and display scales included: `offsetHeight` is rounded and the rectangle is not. Then give the popups, the find bar and the drag the viewport's floor, or the viewport `scriptFloor`.
-  - Tests: `viewport.test.ts` and `drag-selection.test.ts` pin the floor's uses through `fixtures/mounted-editor.ts` and their own stubs.
-  - Done when: one computation, and a WebKitGTK check shows the popups, the spelling menu, a match and the caret's reveal stop at the same line as before, in and out of focus mode. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T131 — Find's select flag
   - Files: `src/ui/find.ts`, `find-bar.ts`, `scene-focus.test.ts`, `find.test.ts`
