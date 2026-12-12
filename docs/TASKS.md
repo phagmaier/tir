@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T141](#m10--editor-surface).
-- Last done: T140 (`c926db9`)
+- Next: [T142](#m10--editor-surface).
+- Last done: T141 (`91232d5`)
 - Last review: `a736aa8`
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log. It is also the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder: if tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
@@ -61,17 +61,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. WebKitGTK checks apply to every task here; typing probes only when a task changes the typing or page-layout code ([refactoring checks](refactoring.md#checks)).
-
-- [ ] T141 — Shared editor DOM rules
-  - Files: `src/ui/dom.ts`, `list-popup.ts`, `fold-menu.ts`, `formatting-check.ts`, `toolbar.ts`, `scene-focus.ts`, `spell-check.ts`, `desk.ts`, `find-bar.ts`, `editor.ts`, `editor-model.ts`, `autocomplete.ts`, `selection-reach.ts`
-  - Seeded (M10 review):
-    - a `mousedown` listener that prevents default keeps focus in the script in `list-popup.ts`, `fold-menu.ts` (twice), `formatting-check.ts`, `toolbar.ts` `toolButton` and `scene-focus.ts` `sceneFocusControl`; `list-popup.ts` and `formatting-check.ts` each define a different `keepFocusInTheScript`, a handler and an attacher;
-    - the script's frame is `view.dom.parentElement.parentElement`: `list-popup.ts` `lineAt` and `ListPopup` cast it, `spell-check.ts` reaches it with optional chaining, so a missing frame throws in one and is skipped in the other;
-    - "a suggestion menu is open", `popupOf(state) || spellingMenu(state)`, is in `desk.ts`'s Esc, `find-bar.ts`, and with a Shift exception `editor.ts` `aSuggestionMenuOwnsTheArrows`;
-    - element types are read through `editor-model.ts` `elementTypeOf` in `commands.ts` and `dual-dialogue.ts`, but as raw `attrs.type` in `toolbar.ts`, `autocomplete.ts`, `selection-reach.ts`, `scene-focus.ts` and `editor-model.ts` itself;
-    - `toolbar.ts` repeats the brief's keyboard-only rule: `BarFormatId` excludes `"centred" | "pageBreak"`, a filter names them again, and the format menu's title lists the bar's formats by hand;
-    - boolean parameters select behaviour in `formatting-check.ts` `show(redraw = false)` and `editor.ts` `Restyling.markDue(due)`.
-  - Done when: each is one helper or rule in the lowest layer that may own it, or kept with a recorded reason. `vitest src/ui`, `tsc`, `biome src/ui`; the `surfaces` flow before and after shows no difference; paired typing probes if `editor.ts`'s per-transaction code changes.
 
 - [ ] T142 — Clipping edits by name
   - Files: `src/ui/clipping-edits.ts`, `selection-reach.ts`
