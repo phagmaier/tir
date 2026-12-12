@@ -530,6 +530,22 @@ describe("the top bar", () => {
     view.destroy();
   });
 
+  it.each([
+    ["sets it beside the next", [cue("MA|YA"), dialogue("Six."), cue("TOMÁS"), dialogue("Nine.")]],
+    ["sets it beside the one before", [cue("MAYA"), dialogue("Six."), cue("TO|MÁS")]],
+    ["clears its mark", [cue("MAYA"), dialogue("Six."), cue("TO|MÁS", { dual: true })]],
+  ])("calls Dual dialogue this speech beside another where it %s", (_name, elements) => {
+    const { view, buttons } = mountedOn(
+      (group) => formatToolbar(group, () => {}),
+      stateOf(elements),
+    );
+    expect([buttons[3]?.title, buttons[3]?.getAttribute("aria-disabled")]).toEqual([
+      "Dual dialogue: this speech beside another · Ctrl+Alt+D",
+      null,
+    ]);
+    view.destroy();
+  });
+
   it("undoes and redoes where Undo and Redo are clicked, naming what they take back", () => {
     const { view, buttons } = mountedOn(historyToolbar, stateOf([action("Rain|")]));
     const [undo, redo] = buttons as [HTMLButtonElement, HTMLButtonElement];

@@ -26,7 +26,7 @@ const HINTS: Readonly<
   Partial<Record<BarFormatId, { readonly can: string; readonly cannot: string }>>
 > = {
   dual: {
-    can: "this speech beside the next",
+    can: "this speech beside another",
     cannot: "put the caret in a speech next to another",
   },
 };
