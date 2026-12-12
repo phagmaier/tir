@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T147](#m5--bugs), then [T123](#verification-after-m10).
-- Last done: T146 (`89c6181`)
+- Next: [T123](#verification-after-m10).
+- Last done: T147 (`accce8c`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
@@ -58,10 +58,6 @@ Rules: [refactoring](refactoring.md).
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T147 — Report unsupported FDX title-page spacing
-  - Files: `src/core/fdx/read.ts`, `format.ts`, `write.ts`, `read.test.ts`. Found during T146 and reproduced at `89c6181`: a title row with `SpaceBefore="24"`, `Spacing="2"` or `Leading="Tight"` keeps its text and returns `leftOut: []`, where a body element reports its spacing. `readTitleRow` compares only `TITLE_INDENTS`. Tir writes `SpaceBefore="0"`, `Spacing="1"` and `Leading="Regular"`, as do the title rows of the [published samples](findings.md#fdx-import-structure).
-  - Done when: differing explicit spacing on title rows with text reports `title page spacing` once per file, separately from `title page indents`. Matching values (including Starc's `Spacing="1.0"`), absent values, rows without text and Tir's own round trips stay quiet, and exported files don't change. Check `vitest src/core/fdx/read.test.ts src/core/fdx/write.test.ts`.
 
 ## Verification (after M10)
 
