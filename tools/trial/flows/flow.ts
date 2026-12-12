@@ -5,6 +5,7 @@ import { Page } from "../../inspector.ts";
 import { Run, runFolder } from "../capture.ts";
 import { close, launch } from "../launch.ts";
 import { LIBRARY, SALT_LINE, writeProjectFolder } from "../library.ts";
+import { KIT_DISPLAY } from "../screen.ts";
 import { reset, setFileTimes, TRIAL } from "../trial.ts";
 import { Driver, type Pictures } from "./driver.ts";
 
@@ -43,7 +44,7 @@ export async function runFlow(flow: Flow, name: string, pictures: Pictures): Pro
   if (existsSync(folder)) throw new Error(`Run ${name} already exists: name a new run.`);
   reset();
   flow.prepare?.();
-  console.log(await launch());
+  console.log(await launch(KIT_DISPLAY));
   const run = Run.open(name);
   try {
     await drive(flow, run, pictures);

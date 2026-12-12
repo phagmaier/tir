@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { waitingProcess } from "../fixtures/waiting-process.ts";
 
 let emptyKitParent = "";
 let trial: typeof import("./trial.ts");
@@ -15,6 +16,13 @@ beforeAll(async () => {
 afterAll(() => {
   vi.unstubAllEnvs();
   rmSync(emptyKitParent, { recursive: true, force: true });
+});
+
+test("the working trial is not removed while a process runs in it", async () => {
+  mkdirSync(trial.TRIAL, { recursive: true });
+  const running = await waitingProcess({ TIR_CONFIG_DIR: trial.TRIAL });
+  expect(() => trial.removeTrial()).toThrow(`first (processes ${running}).`);
+  expect(existsSync(trial.TRIAL)).toBe(true);
 });
 
 test("the other machine pushes a file inside its clone", () => {

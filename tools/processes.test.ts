@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { afterEach, expect, test } from "vitest";
+import { waitingProcess } from "./fixtures/waiting-process.ts";
 import { loopbackListener, processesWith, trialProcesses } from "./processes.ts";
 
 const TRIAL = `/nowhere/tir-trial-${process.pid}`;
@@ -10,14 +10,6 @@ const stops: (() => void)[] = [];
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
 });
-
-async function waitingProcess(env: Record<string, string>): Promise<number> {
-  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { env });
-  stops.push(() => child.kill());
-  await once(child, "spawn");
-  if (child.pid === undefined) throw new Error("The waiting process has no ID.");
-  return child.pid;
-}
 
 test("finds the processes started with an environment entry, whole", async () => {
   const started = await waitingProcess({ TIR_TEST_ENTRY: TRIAL });

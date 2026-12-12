@@ -5,7 +5,7 @@ import { INSPECTOR, inspectorOwner, Page } from "../inspector.ts";
 import { trialProcesses } from "../processes.ts";
 import { waitFor } from "../waits.ts";
 import { BackgroundProcess, terminateUnlessGone } from "./background.ts";
-import { closeTirWindowOf, DISPLAY, displayReady } from "./display.ts";
+import { type Screen, screenOf } from "./screen.ts";
 import { KIT, TRIAL, WORKING_TREE } from "./trial.ts";
 
 const LOG = join(KIT, "dev.log");
@@ -13,8 +13,8 @@ const BUILD_AND_LOAD_MS = 600_000;
 const SAVE_AND_EXIT_MS = 60_000;
 const APP_LOADED = `document.readyState === "complete" && !!globalThis.tirView`;
 
-function trialEnvironment(): NodeJS.ProcessEnv {
-  const { WAYLAND_DISPLAY: _onlyOutsideTheTrial, ...outside } = process.env;
+function trialEnvironment(screenEnvironment: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
+  const { WAYLAND_DISPLAY: _writersWayland, DISPLAY: _writersX, ...outside } = process.env;
   const dataHome = outside.XDG_DATA_HOME ?? join(homedir(), ".local", "share");
   return {
     ...outside,
@@ -23,8 +23,7 @@ function trialEnvironment(): NodeJS.ProcessEnv {
     XDG_DATA_HOME: join(TRIAL, "data"),
     XDG_CACHE_HOME: join(TRIAL, "cache"),
     WEBKIT_INSPECTOR_HTTP_SERVER: INSPECTOR,
-    DISPLAY,
-    GDK_BACKEND: "x11",
+    ...screenEnvironment,
   };
 }
 
@@ -44,21 +43,19 @@ async function stopTrialProcesses(): Promise<void> {
   await waitFor(`Tir in ${TRIAL} to stop`, noTrialProcessLeftToTerminate, SAVE_AND_EXIT_MS, 100);
 }
 
-export async function launch(): Promise<string> {
+export async function launch(screen: Screen): Promise<string> {
   const running = trialProcesses(TRIAL);
   if (running.length > 0) {
     throw new Error(`Tir already runs in ${TRIAL} (processes ${running.join(", ")}).`);
   }
   if (!existsSync(TRIAL)) throw new Error("No trial: run `mise run trial reset` first.");
-  if (!displayReady()) {
-    throw new Error(`No display ${DISPLAY}: run \`mise run trial display start\` first.`);
-  }
+  const screenEnvironment = await screen.environment();
   const holder = inspectorOwner();
   if (holder !== undefined) {
     throw new Error(`Process ${holder} already listens on the inspector's ${INSPECTOR}.`);
   }
   const dev = new BackgroundProcess("mise run dev", ["mise", "run", "dev"], LOG, {
-    env: trialEnvironment(),
+    env: trialEnvironment(screenEnvironment),
     cwd: WORKING_TREE,
   });
   try {
@@ -72,7 +69,7 @@ export async function launch(): Promise<string> {
     await stopTrialProcesses();
     throw error;
   }
-  return `Tir runs in ${TRIAL} on ${DISPLAY}; its output is in ${LOG}.`;
+  return `Tir runs in ${TRIAL} on ${screen.name}; its output is in ${LOG}.`;
 }
 
 function exitedWithin(ms: number): Promise<boolean> {
@@ -98,13 +95,14 @@ async function stopUnclosed(why: string, options?: ErrorOptions): Promise<never>
 export async function close(): Promise<string> {
   const running = trialProcesses(TRIAL);
   if (running.length === 0) return `Nothing runs in ${TRIAL}.`;
+  const screen = screenOf(running);
   let closing: boolean;
   try {
-    closing = closeTirWindowOf(running);
+    closing = await screen.closeTirWindow(running);
   } catch (failure) {
-    return stopUnclosed(`could not be asked to close on ${DISPLAY}`, { cause: failure });
+    return stopUnclosed(`could not be asked to close on ${screen.name}`, { cause: failure });
   }
-  if (!closing) return stopUnclosed(`had no window to close on ${DISPLAY}`);
+  if (!closing) return stopUnclosed(`had no window to close on ${screen.name}`);
   if (!(await exitedWithin(SAVE_AND_EXIT_MS))) {
     return stopUnclosed(`did not exit within ${SAVE_AND_EXIT_MS / 1000} s of closing its window`);
   }

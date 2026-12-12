@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { TIR_WINDOW_TITLE } from "../hyprland.ts";
 import { processesWith, trialProcesses } from "../processes.ts";
 import { waitFor } from "../waits.ts";
 import { BackgroundProcess, terminateUnlessGone } from "./background.ts";
@@ -22,7 +23,6 @@ const STARTED_BY_KIT = "TIR_TRIAL_DISPLAY";
 const STARTED_BY_KIT_HERE = `${STARTED_BY_KIT}=${DISPLAY}`;
 const FOLDER = join(KIT, "display");
 const READY_MS = 10_000;
-const TIR_WINDOW_TITLE = "Tir";
 
 type Tool = "xvfb" | "xsettingsd" | "openbox" | "wmctrl" | "xdotool";
 type Queries = Record<"xsettingsd" | "wmctrl", string>;

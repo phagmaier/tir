@@ -10,6 +10,7 @@ import { sidebar } from "./flows/sidebar.ts";
 import { surfaces } from "./flows/surfaces.ts";
 import { sync } from "./flows/sync.ts";
 import { close, launch } from "./launch.ts";
+import { HYPRLAND, KIT_DISPLAY } from "./screen.ts";
 import { GIT_WITHOUT_CONFIG, prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
 
 const FLOWS: ReadonlyMap<string, Flow> = new Map([
@@ -24,7 +25,7 @@ const USAGE = `Usage: mise run trial <command>
   prepare                                     build the pristine trial
   reset                                       copy it to the trial folder and print that
   display start|stop                          start or stop the private X display
-  launch                                      run Tir there and return once its page loads
+  launch [--hyprland]                         run Tir on it, or on Hyprland; return once its page loads
   close                                       close Tir's window and wait until it exits
   capture <run> <step> [--picture] [<css>…]   record the page (default body) and files
   commands <run>                              run and record the scripted library commands
@@ -67,7 +68,9 @@ if (command === "prepare" && !first) console.log(prepare());
 else if (command === "reset" && !first) console.log(reset());
 else if (command === "display" && first === "start" && !second) console.log(await startDisplay());
 else if (command === "display" && first === "stop" && !second) console.log(await stopDisplay());
-else if (command === "launch" && !first) console.log(await launch());
+else if (command === "launch" && !first) console.log(await launch(KIT_DISPLAY));
+else if (command === "launch" && first === "--hyprland" && !second)
+  console.log(await launch(HYPRLAND));
 else if (command === "close" && !first) console.log(await close());
 else if (command === "capture" && first && second) {
   const picture = others.includes("--picture");

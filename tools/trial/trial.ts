@@ -88,13 +88,17 @@ export function setFileTimes(path: string): void {
   utimesSync(path, FILE_TIME, FILE_TIME);
 }
 
-export function reset(): string {
+export function removeTrial(): void {
   const running = trialProcesses(TRIAL);
   if (running.length > 0) {
     throw new Error(`Close the Tir running in ${TRIAL} first (processes ${running.join(", ")}).`);
   }
-  if (!existsSync(PRISTINE)) throw new Error("No pristine trial: run `mise run trial prepare`.");
   rmSync(TRIAL, { recursive: true, force: true });
+}
+
+export function reset(): string {
+  if (!existsSync(PRISTINE)) throw new Error("No pristine trial: run `mise run trial prepare`.");
+  removeTrial();
   cpSync(PRISTINE, TRIAL, { recursive: true });
   setFileTimes(join(TRIAL, LIBRARY));
   return TRIAL;
