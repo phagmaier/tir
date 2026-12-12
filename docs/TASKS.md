@@ -55,17 +55,11 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
-- [ ] T139 — Editor mount decomposition
-  - Files: `src/ui/editor.ts`, a new viewport module
-  - Seeded (T064): `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`. `editor.ts`'s comments (29 `//` lines and its JSDoc blocks) are still to convert under the [refactoring rules](refactoring.md).
-  - Scripted drag check (T064's lived in `/tmp`; write one before editing): on the kit display with `?fixture=spike`, use xdotool to press in a paragraph, drag past the bottom edge and back past the top, wheel with the button held, release, then start a second drag, press Esc and keep moving. Record the anchor, head, scroll and selected text at each step, before and after the change.
-  - Done when: the focused-scene reflow [desktop UI check](development.md#desktop-ui-checks) passes, a scripted drag check shows no difference, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
-
 - [ ] T129 — One floor for the script
-  - Files: `src/ui/status-bar.ts`, `editor.ts`, `desk.ts`, `list-popup.ts`, `find-bar.ts`
-  - Seeded (T060): where the script's visible area ends above the status bar is computed twice. `status-bar.ts` `scriptFloor` reads `#statusbar`'s `getBoundingClientRect().top`, or the window's `clientHeight` while the body has class `focus`; `list-popup.ts` `ListPopup` places the autocomplete popup and the spelling menu against it (T061), and `find-bar.ts` scrolls a match above it. `editor.ts` takes `clientHeight - covered.bottom` for the caret's reveal and the drag's edge scrolling, where `desk.ts` sets `covered.bottom` to `statusBar.offsetHeight`, or 0 in focus mode.
-  - First check that the two agree, at fractional zoom and display scales included: `offsetHeight` is rounded and the rectangle is not. Then give the popups and the find bar the editor's floor, or the editor `scriptFloor`.
-  - After T139, which splits `editor.ts`'s viewport code.
+  - Files: `src/ui/status-bar.ts`, `viewport.ts`, `drag-selection.ts`, `desk.ts`, `list-popup.ts`, `find-bar.ts`
+  - Seeded (T060, T139): where the script's visible area ends above the status bar is computed in three places. `status-bar.ts` `scriptFloor` reads `#statusbar`'s `getBoundingClientRect().top`, or the window's `clientHeight` while the body has class `focus`; `list-popup.ts` `ListPopup` places the autocomplete popup and the spelling menu against it (T061), and `find-bar.ts` scrolls a match above it. `viewport.ts` `Viewport.floor` takes `clientHeight - covered.bottom` for the caret's reveal and the zoom, and `drag-selection.ts` `visibleScript` and `edgePressure` take it again from `Viewport.edges` for the drag's edge scrolling, where `desk.ts` sets `covered.bottom` to `statusBar.offsetHeight`, or 0 in focus mode.
+  - First check that they agree, at fractional zoom and display scales included: `offsetHeight` is rounded and the rectangle is not. Then give the popups, the find bar and the drag the viewport's floor, or the viewport `scriptFloor`.
+  - Tests: `viewport.test.ts` and `drag-selection.test.ts` pin the floor's uses through `fixtures/mounted-editor.ts` and their own stubs.
   - Done when: one computation, and a WebKitGTK check shows the popups, the spelling menu, a match and the caret's reveal stop at the same line as before, in and out of focus mode. `vitest src/ui`, `tsc`, `biome src/ui`.
 
 - [ ] T131 — Find's select flag

@@ -1,0 +1,139 @@
+import type { EditorView } from "prosemirror-view";
+import { PAGE } from "../core/format.ts";
+import { PITCH_PX, PX_PER_INCH } from "./projection.ts";
+
+export interface Covered {
+  readonly top: number;
+  readonly left: number;
+  readonly bottom: number;
+}
+
+interface Box {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+const NOTHING_COVERED: Covered = { top: 0, left: 0, bottom: 0 };
+const REVEAL_MARGIN_PX = 5;
+
+function outOfSightBy(start: number, end: number, min: number, max: number): number {
+  if (start < min) return start - min - REVEAL_MARGIN_PX;
+  if (end >= max) return end - max + REVEAL_MARGIN_PX;
+  return 0;
+}
+
+function headAsWebKitShowsIt(view: EditorView): Box | undefined {
+  const selection = document.getSelection();
+  const node = selection?.focusNode;
+  if (!selection || !node || !view.dom.contains(node) || !view.hasFocus()) return undefined;
+  const range = selection.isCollapsed ? selection.getRangeAt(0) : document.createRange();
+  if (!selection.isCollapsed) range.setStart(node, selection.focusOffset);
+  const box = range.getBoundingClientRect();
+  return box.height > 0 ? box : undefined;
+}
+
+function caretBox(view: EditorView): Box {
+  return headAsWebKitShowsIt(view) ?? view.coordsAtPos(view.state.selection.head);
+}
+
+export class Viewport {
+  private readonly frame: HTMLElement;
+  private readonly script: HTMLElement;
+  private readonly scriptHeightPx: () => number;
+  private readonly topOverlay: () => number;
+  private covered = NOTHING_COVERED;
+  private scale: number;
+  private framed = "";
+
+  constructor(
+    frame: HTMLElement,
+    script: HTMLElement,
+    scriptHeightPx: () => number,
+    zoom: number,
+    topOverlay: () => number,
+  ) {
+    this.frame = frame;
+    this.script = script;
+    this.scriptHeightPx = scriptHeightPx;
+    this.topOverlay = topOverlay;
+    this.scale = zoom;
+    this.applyScale();
+  }
+
+  get zoom(): number {
+    return this.scale;
+  }
+
+  edges(): Covered {
+    return { ...this.covered, top: this.topEdge() };
+  }
+
+  sizeFrame(): void {
+    const css = `width: ${PAGE.widthIn * PX_PER_INCH * this.scale}px; height: ${this.scriptHeightPx() * this.scale}px`;
+    if (css !== this.framed) this.frame.style.cssText = this.framed = css;
+  }
+
+  revealCaret(view: EditorView): void {
+    const caret = caretBox(view);
+    const dx = this.acrossBy(caret);
+    const dy = outOfSightBy(caret.top, caret.bottom, this.topEdge(), this.floor());
+    if (dx || dy) scrollBy(dx, dy);
+  }
+
+  setCovered(next: Covered, view: EditorView): void {
+    const sidebarReturned = next.left > this.covered.left;
+    this.covered = next;
+    if (sidebarReturned && view.hasFocus()) this.revealCaretAcross(view);
+  }
+
+  zoomTo(next: number, view: EditorView): void {
+    const top = this.frame.getBoundingClientRect().top;
+    const caret = caretBox(view);
+    const { clientWidth } = document.documentElement;
+    const floor = this.floor();
+    const topEdge = this.topEdge();
+    const seen = caret.top >= topEdge && caret.bottom <= floor;
+    const anchor = seen ? caret.top : (topEdge + floor) / 2;
+    const seenAcross = caret.left >= this.covered.left && caret.right < clientWidth;
+    const ratio = next / this.scale;
+    this.scale = next;
+    this.applyScale();
+    let dy = (anchor - top) * (ratio - 1);
+    if (seen) {
+      const nextFloor = this.floor();
+      const scaledCaretBottom = anchor + (caret.bottom - caret.top) * ratio;
+      dy += outOfSightBy(anchor, scaledCaretBottom, topEdge, nextFloor);
+    }
+    scrollBy(0, dy);
+    if (seen && seenAcross) this.revealCaretAcross(view);
+  }
+
+  keepInPlace(scrolledTo: number, pagesGoneAbove: number): void {
+    scrollTo(scrollX, scrolledTo - pagesGoneAbove * PITCH_PX * this.scale);
+  }
+
+  private floor(): number {
+    return document.documentElement.clientHeight - this.covered.bottom;
+  }
+
+  private topEdge(): number {
+    return this.covered.top || this.topOverlay();
+  }
+
+  private applyScale(): void {
+    this.script.style.transform = this.scale === 1 ? "" : `scale(${this.scale})`;
+    this.sizeFrame();
+  }
+
+  private revealCaretAcross(view: EditorView): void {
+    const dx = this.acrossBy(caretBox(view));
+    if (dx) scrollBy(dx, 0);
+  }
+
+  private acrossBy(caret: Box): number {
+    const { clientWidth } = document.documentElement;
+    return outOfSightBy(caret.left, caret.right, this.covered.left, clientWidth);
+  }
+}

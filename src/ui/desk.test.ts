@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
 import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
 import { button, el } from "./dom.ts";
-import type { Covered, Editor } from "./editor.ts";
+import type { Editor } from "./editor.ts";
 import { schema } from "./editor-model.ts";
+import type { Covered } from "./viewport.ts";
 
 function keys(combo: string) {
   const parts = combo.split(/-(?!$)/);

@@ -1,8 +1,8 @@
 import type { Node } from "prosemirror-model";
 import { Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import type { Covered } from "./editor.ts";
 import { ROW_PX } from "./projection.ts";
+import type { Covered } from "./viewport.ts";
 
 const POINTER = "pointer";
 
