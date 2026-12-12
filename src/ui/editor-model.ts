@@ -3,12 +3,12 @@ import {
   ELEMENT_TYPES,
   type Element,
   type ElementType,
+  FLAGS,
   normaliseSpans,
   STYLES,
   type Style,
 } from "../core/model.ts";
 
-const flags = ["centred", "dual", "pageBreakBefore"] as const;
 const tags = { bold: "strong", italic: "em", underline: "u" } as const;
 
 function styleMark(style: Style): MarkSpec {
@@ -28,9 +28,7 @@ export const schema = new Schema({
             if (!ELEMENT_TYPES.includes(value)) throw new RangeError(`Unknown element: ${value}`);
           },
         },
-        centred: { default: false, validate: "boolean" },
-        dual: { default: false, validate: "boolean" },
-        pageBreakBefore: { default: false, validate: "boolean" },
+        ...Object.fromEntries(FLAGS.map((flag) => [flag, { default: false, validate: "boolean" }])),
       },
       whitespace: "pre",
       parseDOM: [{ tag: "p" }],
@@ -86,12 +84,7 @@ export function toNode(element: Element): Node {
   }
   return schema.node(
     "element",
-    {
-      type: element.type,
-      centred: !!element.centred,
-      dual: !!element.dual,
-      pageBreakBefore: !!element.pageBreakBefore,
-    },
+    { type: element.type, ...Object.fromEntries(FLAGS.map((flag) => [flag, !!element[flag]])) },
     spans,
   );
 }
@@ -114,7 +107,7 @@ export function fromNode(node: Node): Element {
   return {
     type: node.attrs.type,
     text: node.textContent,
-    ...Object.fromEntries(flags.filter((flag) => node.attrs[flag]).map((flag) => [flag, true])),
+    ...Object.fromEntries(FLAGS.filter((flag) => node.attrs[flag]).map((flag) => [flag, true])),
     ...Object.fromEntries(
       STYLES.filter((style) => spans[style].length).map((style) => [
         style,

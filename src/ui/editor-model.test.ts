@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { action, cue, everyFormat, featureScript } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import { fromDocument, toDocument, toNode } from "./editor-model.ts";
+import { fromDocument, schema, toDocument, toNode } from "./editor-model.ts";
 
 test("round-trips element attributes, overlapping styles and exact UTF-16 text", () => {
   const elements: Element[] = [
@@ -25,6 +25,13 @@ test("round-trips every element type and format, and a feature-length script", (
   const feature = featureScript(150);
   expect(fromDocument(toDocument(feature))).toEqual(feature);
 });
+
+test.each(["centred", "dual", "pageBreakBefore"])(
+  "refuses an element whose %s is not true or false",
+  (flag) => {
+    expect(() => schema.node("element", { [flag]: "yes" })).toThrow(RangeError);
+  },
+);
 
 test("gives an empty script one empty action to type in", () => {
   expect(fromDocument(toDocument([]))).toEqual([{ type: "action", text: "" }]);

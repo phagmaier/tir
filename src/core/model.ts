@@ -13,17 +13,16 @@ export type ElementType = (typeof ELEMENT_TYPES)[number];
 export const STYLES = ["bold", "italic", "underline"] as const;
 export type Style = (typeof STYLES)[number];
 
+export const FLAGS = ["centred", "dual", "pageBreakBefore"] as const;
+export type Flag = (typeof FLAGS)[number];
+
 export type Span = readonly [start: number, end: number];
 
-export interface Element {
+export interface Element
+  extends Readonly<Partial<Record<Style, readonly Span[]>>>,
+    Readonly<Partial<Record<Flag, true>>> {
   readonly type: ElementType;
   readonly text: string;
-  readonly bold?: readonly Span[];
-  readonly italic?: readonly Span[];
-  readonly underline?: readonly Span[];
-  readonly centred?: true;
-  readonly dual?: true;
-  readonly pageBreakBefore?: true;
 }
 
 export const TITLE_FIELDS = [

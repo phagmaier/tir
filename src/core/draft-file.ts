@@ -3,6 +3,7 @@ import {
   ELEMENT_TYPES,
   type Element,
   type ElementType,
+  FLAGS,
   normaliseSpans,
   type Script,
   type Span,
@@ -24,7 +25,6 @@ const DRAFT_FILE = new JsonFile("draft", DRAFT_FORMAT, DRAFT_VERSION);
 
 const TOP_KEYS = ["format", "version", "titlePage", "elements"] as const;
 const TITLE_PAGE_KEYS = [...TITLE_FIELDS, "showDraftDate"] as const;
-const FLAGS = ["centred", "dual", "pageBreakBefore"] as const;
 const ELEMENT_KEYS = ["type", "text", ...STYLES, ...FLAGS] as const;
 
 export function writeDraft(script: Script): string {

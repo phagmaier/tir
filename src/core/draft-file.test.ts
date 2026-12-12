@@ -86,6 +86,25 @@ describe("writeDraft", () => {
     expect(text).toContain('{"type":"action","text":"abcdefghij","italic":[[0,4],[5,8]]}');
   });
 
+  it("writes an element's flags after its styles in a fixed order", () => {
+    const text = writeDraft({
+      titlePage: small.titlePage,
+      elements: [
+        {
+          pageBreakBefore: true,
+          dual: true,
+          type: "character",
+          italic: [[0, 2]],
+          text: "TOMÁS",
+          centred: true,
+        },
+      ],
+    });
+    expect(text).toContain(
+      '{"type":"character","text":"TOMÁS","italic":[[0,2]],"centred":true,"dual":true,"pageBreakBefore":true}',
+    );
+  });
+
   it("keeps an element with line or paragraph separators on one line", () => {
     const script: Script = {
       titlePage: small.titlePage,
