@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T151
-- Last done: T150 (`de5d394`)
+- Next: T152
+- Last done: T151 (`d829141`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will delete T123's disposable repository `tir-t123-trial` on GitHub; its deploy key is already removed.
@@ -64,15 +64,9 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and share what the tools repeat. `tools/trial/` carries none already.
 
-- [ ] T151 — One launch for a tool's trial, on the kit's display or Hyprland
-  - Files: `tools/trial/launch.ts`, `tools/trial/main.ts`, `tools/editor-checking.ts`, `docs/development.md`
-  - Change: keep the Hyprland launch that T064, T065 and T139 each wrote in `/tmp`, sharing `launch.ts`'s environment, wait and close. `tools/hyprland.ts` `sendKey`, `focusWindow` and `closeWindow` haven't been run on Hyprland since T150 moved them: this task's runs are their first. It and `trial/display.ts` each name the window title "Tir"; keep one if close comes to use both. Convert `editor-checking.ts`'s comments and split its one long `check` by surface.
-  - Done when: one documented command launches an isolated trial that `editor-timing`, `editor-placement` and `editor-checking` can attach to on Hyprland, and one closes it; `editor-checking` passes there; no comment is left in `editor-checking.ts`.
-
 - [ ] T152 — Convert `tools/editor-timing/` and `tools/editor-placement.ts`
-  - Depends on: T151
   - Files: `tools/editor-timing/main.ts`, `tools/editor-placement.ts`
-  - Change: share option parsing (Node's `parseArgs`, as in `tools/parity/options.ts`), finding an element's position in the page, and putting the window's settings back. Split `main.ts` into its page scripts, scenarios and report. Convert the comments; what they say of WebKit goes to [findings](findings.md#editor) unless it is there.
+  - Change: launch with `mise run trial launch --hyprland` ([how](development.md#scripted-hyprland-check)), and take the placement baseline before editing. Share option parsing (Node's `parseArgs`, as in `tools/parity/options.ts`), finding an element's position in the page, and putting the window's settings back. Split `main.ts` into its page scripts, scenarios and report. Convert the comments; what they say of WebKit goes to [findings](findings.md#editor) unless it is there.
   - Done when: no comment is left; `editor-placement --fixture spike` reports no misses and the same counts as HEAD; `editor-timing --pairs 2` prints every row and `--page-boundary` passes.
 
 - [ ] M11-review — Review M11
