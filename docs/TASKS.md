@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T139](#m10--editor-surface); its paired typing probes need the Hyprland desktop idle, so do [T131](#m10--editor-surface) first without it. T129 waits for T139.
-- Last done: T130 (`5f45cb0`)
+- Next: [T129](#m10--editor-surface), then T131.
+- Last done: T139 (`fed3bc7`)
 - Last review: `80e87ffc19`
 - M10-review needs the writer present for the [cross-page selection check](development.md#desktop-ui-checks).
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
