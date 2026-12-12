@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T139](#m10--editor-surface); its paired typing probes need the Hyprland desktop idle, so do [T130](#m10--editor-surface) first without it. T129 waits for T139.
-- Last done: T064 (`f01ea1a`)
+- Next: [T139](#m10--editor-surface); its paired typing probes need the Hyprland desktop idle, so do [T131](#m10--editor-surface) first without it. T129 waits for T139.
+- Last done: T130 (`5f45cb0`)
 - Last review: `80e87ffc19`
 - M10-review needs the writer present for the [cross-page selection check](development.md#desktop-ui-checks).
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
@@ -67,12 +67,6 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - First check that the two agree, at fractional zoom and display scales included: `offsetHeight` is rounded and the rectangle is not. Then give the popups and the find bar the editor's floor, or the editor `scriptFloor`.
   - After T139, which splits `editor.ts`'s viewport code.
   - Done when: one computation, and a WebKitGTK check shows the popups, the spelling menu, a match and the caret's reveal stop at the same line as before, in and out of focus mode. `vitest src/ui`, `tsc`, `biome src/ui`.
-
-- [ ] T130 — One list of element flags
-  - Files: `src/core/model.ts`, `draft-file.ts`, `src/ui/editor-model.ts`
-  - Seeded (T060): `draft-file.ts` `FLAGS` and `editor-model.ts` `flags` both write `["centred", "dual", "pageBreakBefore"]`, the optional `true` fields of `model.ts` `Element`. `FLAGS` sets the order in which a draft file writes them (`elementLine`), so a shared list keeps that order. No test spells out a line holding two flags (T060 found none): add one first.
-  - Compare [core outputs](development.md#core-comparisons) and [worker sizes](refactoring.md#checks): `draft-file.ts` ships in the draft-texts worker.
-  - Done when: one exported list that both use. `vitest src/core/draft-file.test.ts src/ui/editor-model.test.ts`, `tsc`, `biome src/core src/ui`.
 
 - [ ] T131 — Find's select flag
   - Files: `src/ui/find.ts`, `find-bar.ts`, `scene-focus.test.ts`, `find.test.ts`
