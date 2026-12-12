@@ -2,7 +2,7 @@
 
 **Approved direction, pending implementation.** Open [Projects](index.html) or [the writing window](index.html#writing) directly from this checkout. The [product brief](../brief.md) governs behaviour. The [earlier references](../prototype/index.html) still show the title page, backup, import and empty library flows.
 
-Try **More → Rename** on Salt Line to preview a cover title. Resume writing opens a sample. Try the draft and Format menus, Scenes, Light, the element picker, page controls and Focus (Esc to leave). Reload resets the study. Only the featured project opens. Editing, file actions, backup and checks are illustrative. The study uses the original [sample renderer](../prototype/script.js) and has no connection to a library.
+Try **More → Rename** on Salt Line to preview a cover title. Resume writing opens a sample. Try the draft and Format menus, Scenes, Light, the element picker, page controls and Focus (Esc to leave). Reload resets the study. Only the featured project opens. Editing, file actions, backup and checks are illustrative. The keyboard icon is a placeholder and the Format menu only previews its choices. The study uses the original [sample renderer](../prototype/script.js) and has no connection to a library.
 
 ## What changes
 
@@ -19,11 +19,7 @@ Without an open project, use the ordinary list without a Resume action. With jus
 
 ## Visual measurements
 
-Use [study.css](study.css) for colours, spacing and type. At 1440 × 900 the Projects header is 60 px high and the content is 1152 px wide. The featured cover is about 337 × 421 px. The writing header is 52 px, the sidebar 280 px and the footer 42 px. At 720 px the other projects move below the feature and Scenes overlays the desk. Preserve the writer's zoom across resizes.
-
-Use TeX Gyre Adventor for Projects headings, Inter for controls, Newsreader for cover lettering and Courier Prime with its Cyrillic companion for scripts. The study uses installed Adventor and Inter. During implementation confirm font availability in the packaged environment and check redistribution terms before bundling any new font. Keep the existing screenplay fonts and metrics.
-
-**Protect the printed page.** At 100% a Letter sheet measures 816 × 1056 CSS px with 16 px rows. The draft design's variable paper height, browser wrapping, automatic heading bold and text-size zoom would change what writers see. Keep the [shared layout engine](../architecture.md#the-editor), ProseMirror projection and transform-based zoom. Never port the study's approximate pagination, CSS zoom or sample script to the app. Keep PDF output black on white.
+See the [design system](design-system.md) for type, dimensions and screenplay constraints.
 
 ## Automatic covers
 
@@ -36,13 +32,19 @@ Use the three [text-free WebPs](covers/) as a fixed set in the order road, light
 
 ## Implementation order and verification
 
-Work in [src/ui](../../src/ui/) unless indicated. Use the [refactoring baseline procedure](../refactoring.md) before moving existing code. Keep each step independently usable. Run the affected tests and callers once per change using the [project commands](../../AGENTS.md). The test names below identify existing starting points.
+Work through one stage at a time. Start from the [product brief](../brief.md), [design system](design-system.md) and [functionality checklist](functionality-checklist.md). The checklist tracks working application behaviour independently of prototype coverage.
 
-1. **Theme and surfaces.** Map the two palettes through `theme.css`, `base.css`, `fonts.css` and `desk.ts`. Share one theme action with Projects. Include scrollbars, fields, disabled and selected states, focus rings, title preview, spell marks, Find hits, popovers, dialogs, banners and toasts. Check `desk`, `settings-file` and `writing-window`. Verify changing theme from either screen survives restart without moving the caret.
-2. **Projects and covers.** Move the artwork to a single production asset directory and update the study URLs. The release [Tauri policy](../../src-tauri/tauri.conf.json) defaults to denying images. Allow bundled images with `img-src 'self'` in production and check the packaged URLs. Preserve existing script, connection and font restrictions. Keep listing, page-count cancellation and action guards in `projects-screen.ts` and `projects-list.ts`. Extend their tests for empty, single, many, duplicate, long, unreadable and failed listings and stable cover assignment. Check import as project and draft, warnings and backup-aware deletion.
-3. **Writing controls.** Update [index.html](../../index.html), `main.ts`, `toolbar.ts`, `top-bar.ts`, `desk.ts` and the corresponding styles. Reuse command records and menu state. Give `fold-menu.ts` an upward placement for the footer and keep the header menus below their triggers. Constrain menus to the window, including at short heights. Hide script formatting and the picker during title editing. Keep the Projects action separate from the name used by `writing-window.ts`. Check `toolbar`, `top-bar`, `draft-menu`, `title-page` and `writing-window` tests. Guard every input path during pending actions.
-4. **Navigation and feedback.** Use `page-position.ts` and the existing Go to Page jump for both page arrows. Disable at the ends. Keep scroll reporting independent from caret motion. Check `sidebar`, `page-position`, `viewport`, `status-indicator`, `backup-panel` and `sync-banner`. Preserve incoming Load, conflict recovery and export after save failure. Keep the editor mounted under Projects. Verify the horizontal scrollbar sits below the controls.
-5. **Native acceptance.** Use the [isolated WebKitGTK trial](../development.md#desktop-ui-checks) with original fixtures and local bare remotes. Measure bounds, contrast and unclipped menus in both themes at 1440, 900 and 720 px. Include long project and draft names, three-digit page numbers, multiple zoom levels, the narrow overlay and a tall library. Exercise F6 in both directions, nested Escape, Focus edge reveal, typing after toolbar clicks, both depth-0 double-click positions, cross-page selection, autocomplete, Find, F7 and F8. Compare page starts and PDF output on the same fixture. Follow the repository's full-check rule for cross-stack changes. Refresh the README screenshot once the app matches.
+- [ ] [01 · Establish the baseline](implementation/01-baseline.md)
+- [ ] [02 · Full-window themes](implementation/02-themes.md)
+- [ ] [03 · Automatic covers](implementation/03-covers.md)
+- [ ] [04 · Projects](implementation/04-projects.md)
+- [ ] [05 · Writing controls](implementation/05-toolbar.md)
+- [ ] [06 · Status and page controls](implementation/06-status-bar.md)
+- [ ] [07 · Writing desk and Scenes](implementation/07-writing-desk.md)
+- [ ] [08 · Supporting interfaces](implementation/08-supporting-interfaces.md)
+- [ ] [09 · Final review](implementation/09-final-review.md)
+
+Paths without a directory refer to [src/ui](../../src/ui/). Follow the [repository checks](../../AGENTS.md#checks) for the changes made. Keep intermediate builds usable. When a stage is complete, mark it here, record the checks and remaining gaps, and commit the stage. Keep trial data outside Git.
 
 ## Artwork provenance
 
