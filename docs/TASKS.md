@@ -4,10 +4,10 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [M10-review](#m10--editor-surface).
-- Last done: T131 (`bc3b777`)
-- Last review: `80e87ffc19`
-- M10-review needs the writer present for the [cross-page selection check](development.md#desktop-ui-checks).
+- Next: [T121](#m10--editor-surface), on an idle desktop.
+- Last done: M10-review (`a736aa8`)
+- Last review: `a736aa8`
+- M10-review's [cross-page selection check](development.md#desktop-ui-checks) at `a736aa8` waits for the writer; record the result under "Checked, don't redo". T143 waits for the writer's wording.
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
 
@@ -28,13 +28,16 @@ Rules: [refactoring](refactoring.md).
 - Other expected mutation survivors: removing the only empty parenthetical gets a default Action anyway; an existing break can't split paired speech; `scene-focus.ts` `changesOutside` sees single-step insertions at scene edges.
 - `viewport.ts` `scriptFloor` reads `#statusbar` and the body's `focus` class from the DOM on each call: the autocomplete and spelling menus are state plugins with no path to the `Viewport`, so the floor is not injected through `setCovered` (T129).
 - `===` in text pasted outside Tir is Fountain's forced page break, as the brief's plain-Fountain copy requires (`fountain/write.ts`); automatic breaks are never copied. `?fixture=spike` forces one before every scene after the first, so a several-page copy from it holds one per page (T064, 2026-12-11).
+- `scene-focus.ts` `SceneSelection.map` checks `deletedAcross` only when empty. A whole-scene selection becomes an empty one on the next scene's empty heading only through a deletion that sets no selection, which only code makes: Cut, Backspace, Delete, typing and paste set theirs, and undo goes through `SceneBookmark` (M10 review).
+- `commands.ts` `allCentred` and `toggleCentred` read a selection touching no element as all centred: only a code-built caret at a gap touches none (T059, T137). `togglePageBreak` and `hasPageBreak` keep their depth-0 checks for Select All's `AllSelection` outside scene focus, which `commands.test.ts`'s whole-script tests pin.
+- `list-popup.ts`'s `label` names the hidden spelling list, which `spelling-menu.test.ts` pins. `clipping-edits.ts` `paste` and `cut` answer ProseMirror's dry run, as every command does; `scene-focus.test.ts` asks `cut`'s. `dual-dialogue.test.ts` pins its sweep's marked and cleared counts so a fixture change that stops reaching either shows (M10 review).
 
 ### Core and interface
 
 - Fountain: `tokenise` carries a note-only line's omissions to the next line without a column. `LineScanner.next` keeps a space before a mid-line note or boneyard only for a following word (possibly after emphasis or an opening quote/bracket). `Rain [[n]].` reads `Rain.`; `*Rain [[n]]*` stays italic. `writeSpeech` can rely on a paragraph starting with `@` reading back as a cue.
 - `decode_fdx` leaves the UTF-8 BOM for the XML reader. Find drops a match ending inside a grapheme changed by NFC: it has no replaceable contiguous source range.
 - `LayoutCache` can share non-speech entries across columns: only dual speeches get a column from pagination. `oneLetterEditApart` rejects non-letter edits that spelling's `editDistance` can't distinguish.
-- A project without an identity writes v1; its drafts have no identities either. Keep `legacy:…` strings in sync moves: v2 manifests persist them. Project names can repeat, but folders must be unique by `nameKey`. Don't share conflict-copy date formatting with backup display dates.
+- A project without an identity writes v1; its drafts have no identities either. Keep `legacy:…` strings in sync moves: v2 manifests persist them. Project names can repeat, but folders must be unique after `file-names.ts` `uniqueName`'s case folding. Don't share conflict-copy date formatting with backup display dates.
 - Spell check: `afterBoth` retains only in-flight checks; the fallback settles worker failures. Keep the focus guard and explicit decoration sort rather than relying on undocumented order.
 - `runDraftAction` and sync refuse each other rather than queueing; close waits for the draft action alone before going inert. `openBackup` keeps the editor locked on success because the app restarts.
 - `fate.ts` is covered beside the builders in `sync.test.ts` and `combining.test.ts`. Trial flows check the close-time settings write. Keep the warning assertion in `library-saves.test.ts`: only it checks forwarding `tell`.
@@ -47,6 +50,7 @@ Rules: [refactoring](refactoring.md).
 - `Tips::as_far_as_known` leaves differing readings on a failed read so the worker asks again. `report_brought_in` can leave **Update waiting** until `BranchMoved` reads strictly. `ask_github` sends a failed `usable` read to `problem` and `record_at`; `mended` retries.
 - A failed checkout record leaves the download unswept. Install cleans up in place even if moving the record failed; a sweep must claim the staging folder first. After handover the stage holds the original folder, not the recorded checkout: only `as_tir_exited` observes the `Drop` guard.
 - Wait for the first push before swapping a library folder: Git still writes tracking refs and reflogs by path. The launch-push test spells out startup to observe that first status.
+- `stable.yml` has no concurrency group: two promotions in a race can leave a red run, refused as not a fast-forward, with `stable` at the newer commit, never behind (M10 review).
 
 ## M5 — Bugs
 
@@ -56,9 +60,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
 
-- [ ] M10-review — Review M10
-  - Range: Last review (see [Status](#status)) through HEAD.
-
 - [ ] T121 — Test friction audit
   - With M10-review, once its fixes land. This measures; it removes no test.
   - Files: development.md (a check-durations table); new tasks in TASKS.md
@@ -66,6 +67,42 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Measure on an idle desktop: the median of three runs of each AGENTS.md check and of `mise run check`; the 20 slowest vitest files and Rust tests; every test a commit message since `c9a85c3` calls flaky, retried or timed out; test lines changed against production lines changed for each M9 and M10 task; and, for each kept trial flow, the unit tests that assert the same outcome.
   - Protected whatever the numbers say: byte-exact format pins, layout and pagination expectations, file-publication, journal and sync-combine scenarios, and the tests of WebKitGTK quirks in `src/ui/`.
   - Done when: development.md holds the measured table; each dedup or tiering proposal (such as running the slow `backup::` group only at milestones) is its own task, citing the measurement that shows redundancy or cost, or the audit records that none is warranted. No line-count targets.
+
+- [ ] T140 — Interface test scaffolding
+  - After T121, whose measurements may add to it.
+  - Files: `src/ui/fixtures/mounted-editor.ts`, `popups.ts`, `keys.ts`, `waits.ts`, `src/core/fixtures/scripts.ts`, and the tests named below
+  - Seeded (M10 review):
+    - the window and floor stub (`clientWidth` and `clientHeight`, a `#statusbar` with a stubbed rect, and an `afterEach` that clears the body and the sizes) is built four times: `fixtures/mounted-editor.ts` `laidOutEditor` (1000×700), `fixtures/popups.ts`, `find-bar.test.ts`, and `drag-selection.test.ts`, with its own `WINDOW` (800×600), `BARS` and `STATUS_BAR_HEIGHT` and a teardown that leaves the sizes defined and the body's class set;
+    - `startOf(…, index)` is written in six test files: identically in `editor.test.ts` and `viewport.test.ts`, as variants in `projection`, `page-position`, `formatting-check` and `sidebar` tests. `editor-harness.ts` uses `doc.resolve(0).posAtIndex`;
+    - `draft-menu.test.ts` and `projects-screen.test.ts` each define a keydown `press` beside `fixtures/keys.ts` `pressEscape` and `fixtures/popups.ts` `press`; about 20 more keydown events are built inline, most in the `find-bar`, `toolbar` and `page-position` tests;
+    - `sync-wiring.test.ts` has its own `settled` of 20 flushes beside `fixtures/waits.ts`'s ten;
+    - `src/core/clipping.test.ts` and `src/ui/clipboard.test.ts` define the same `elements` and `text` clipping builders.
+  - Done when: each is shared or kept with a recorded reason, and a rewritten test still fails under `mise run mutate` (refactoring.md: a shared builder running the same steps is not a rewrite). `vitest src/ui src/core/clipping.test.ts`, `tsc`, `biome src`.
+
+- [ ] T141 — Shared editor DOM rules
+  - Files: `src/ui/dom.ts`, `list-popup.ts`, `fold-menu.ts`, `formatting-check.ts`, `toolbar.ts`, `scene-focus.ts`, `spell-check.ts`, `desk.ts`, `find-bar.ts`, `editor.ts`, `editor-model.ts`, `autocomplete.ts`, `selection-reach.ts`
+  - Seeded (M10 review):
+    - a `mousedown` listener that prevents default keeps focus in the script in `list-popup.ts`, `fold-menu.ts` (twice), `formatting-check.ts`, `toolbar.ts` `toolButton` and `scene-focus.ts` `sceneFocusControl`; `list-popup.ts` and `formatting-check.ts` each define a different `keepFocusInTheScript`, a handler and an attacher;
+    - the script's frame is `view.dom.parentElement.parentElement`: `list-popup.ts` `lineAt` and `ListPopup` cast it, `spell-check.ts` reaches it with optional chaining, so a missing frame throws in one and is skipped in the other;
+    - "a suggestion menu is open", `popupOf(state) || spellingMenu(state)`, is in `desk.ts`'s Esc, `find-bar.ts`, and with a Shift exception `editor.ts` `aSuggestionMenuOwnsTheArrows`;
+    - element types are read through `editor-model.ts` `elementTypeOf` in `commands.ts` and `dual-dialogue.ts`, but as raw `attrs.type` in `toolbar.ts`, `autocomplete.ts`, `selection-reach.ts`, `scene-focus.ts` and `editor-model.ts` itself;
+    - `toolbar.ts` repeats the brief's keyboard-only rule: `BarFormatId` excludes `"centred" | "pageBreak"`, a filter names them again, and the format menu's title lists the bar's formats by hand;
+    - boolean parameters select behaviour in `formatting-check.ts` `show(redraw = false)` and `editor.ts` `Restyling.markDue(due)`.
+  - Done when: each is one helper or rule in the lowest layer that may own it, or kept with a recorded reason. `vitest src/ui`, `tsc`, `biome src/ui`; the `surfaces` flow before and after shows no difference; paired typing probes if `editor.ts`'s per-transaction code changes.
+
+- [ ] T142 — Clipping edits by name
+  - Files: `src/ui/clipping-edits.ts`, `selection-reach.ts`
+  - Seeded (M10 review):
+    - `deleteBesideTyping` keeps a neighbouring element's edge in place of a removed range through unnamed `left` and `edge` arithmetic, chosen by `Removal.keepLeft`, a boolean that selects behaviour;
+    - `removal` computes `caret` with a nested ternary, then adds `caretOffsetInNew` in the whole-script branch (T128); `reach`'s `lastCover` nests three ternaries;
+    - `replaceElements` wraps `tr.replaceWith` for three callers;
+    - `isCaretBetweenElements` calls `isCaret`, whose `SceneSelection` test can't matter at depth 0 (a T134 mutation survivor).
+  - Done when: named cases replace the boolean and the nested ternaries, the wrapper is inlined or given a meaning, and `clipboard.test.ts`, `scene-focus.test.ts` and `commands.test.ts` pass unchanged. `mise run mutate` on the moved branches; `tsc`, `biome src/ui`.
+
+- [ ] T143 — Dual dialogue's tooltip
+  - Blocked: the writer's wording. Since T127 Dual dialogue may set the caret's speech beside the one before, or clear a mark, but `toolbar.ts` `HINTS.dual.can` still reads "this speech beside the next". Keep it, use one wording for every case, or name what the press would do?
+  - Files: `src/ui/toolbar.ts`, `dual-dialogue.ts`, `toolbar.test.ts`
+  - Done when: the tooltip reads as the writer chose for each case `dual-dialogue.test.ts` sweeps. `vitest src/ui/toolbar.test.ts src/ui/dual-dialogue.test.ts`, `tsc`, `biome src/ui`.
 
 ## Verification (after M10)
 
@@ -98,4 +135,4 @@ Evidence for the open gaps in the [brief's known limits](brief.md#known-limits-a
 
 ## M11 — Diagnostic tools (outline)
 
-Detail when work reaches `tools/`: survey and split `parity/rebuild.ts`; replace its `POINTS` and `LINE` and `parity/write-pdf.ts`'s `POINTS` with `format.ts`'s `POINTS_PER_INCH` and `LINE_PT`; review `inspector.ts` and share trial setup across `editor-checking.ts`, `editor-timing/`, `editor-placement.ts` and `trial/`, including a kept Hyprland launch for `editor-timing` (T064, T065 and T139 each wrote one in `/tmp`). Timing and placement attach to a running dev app; typing needs Hyprland.
+Detail when work reaches `tools/`: survey and split `parity/rebuild.ts`; replace its `POINTS` and `LINE` and `parity/write-pdf.ts`'s `POINTS` with `format.ts`'s `POINTS_PER_INCH` and `LINE_PT`; review `inspector.ts` and share trial setup across `editor-checking.ts`, `editor-timing/`, `editor-placement.ts` and `trial/`, including a kept Hyprland launch for `editor-timing` (T064, T065 and T139 each wrote one in `/tmp`). Timing and placement attach to a running dev app; typing needs Hyprland. Convert every comment under `tools/` ([Comments](refactoring.md#comments)), including `parity/compare.ts`, `parity/pdf-text.ts`, `parity/main.ts` (with its stale "task 0.8"), `parity/parity.test.ts` and `pagination-timing.ts`. Trial kit (M10 review): `display.ts` `closeTirWindowOf` reports any `wmctrl` failure as no window to close, and `trial.ts` `otherMachineFile` accepts `.`, which then fails writing a folder.
