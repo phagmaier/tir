@@ -23,9 +23,10 @@ Nix's Git flake cannot see untracked files. Install dependencies separately in a
 
 ### Rust
 
-Run [timing-sensitive groups](../AGENTS.md#gotchas) alone. `backup/tests.rs` allows 10 s per `wait_until`, and its slowest one-case test took 5.1 s in a whole-crate run ([Check durations](#check-durations)); the GitHub cancellation test must finish in under 900 ms. `git/runner.rs` gives date queries 2 s including setup.
+Run [timing-sensitive groups](../AGENTS.md#gotchas) alone. `backup/tests.rs` allows 10 s per `wait_until`, and its slowest one-case test took 4.2 s in a whole-crate run ([Check durations](#check-durations)); the GitHub cancellation test must finish in under 900 ms. `git/runner.rs` gives date queries 2 s including setup.
 
 - [Shared builders](../src-tauri/src/test_support.rs): add cross-subsystem helpers here. Use `TempDir` and `snapshot` for files, `library_in` for a project, `manifest_by_path` for v1 or `manifest_by_id` for v2. `initialised` has no commit; `recorded` has one. `github_with` supplies private/public bare remotes and `laptop` the other machine.
+- `TempDir` makes its folders in `TIR_TEST_DIR` if set, else in `$XDG_RUNTIME_DIR` if it is a folder, else in the system's temporary folder, so every check, mutation and Nightly takes the same rule (T145). On the desktop the runtime folder is a 1.2 GB tmpfs, where a whole-crate run used at most 2 MiB. `TMPDIR` no longer moves them. A killed run leaves its `tir-test-<pid>-*` folders there until logout; remove them once that process has gone.
 - `SimulatedVolume` intercepts `files.rs` moves, exchanges, links, spelling aliases and directory syncs, **not** plain `fs::rename`. Use `racing` just before publication, removal, staging or sweep; `refusing_renames` with `the_second_rename_to` for a failed swap back; `failing_syncs` for durability failures; `folding_case` for aliases. `after_each_write` and `stopping_after_write` interrupt incoming work in `library/apply.rs`.
 - `library::` uses [library fixtures](../src-tauri/src/library/fixtures.rs): `Trial::with_rewrite` adds a second draft, and `SALT_TO_TIDE` illustrates the `<WAS>_TO_<NOW>` manifest changes. For `git::`, [Git fixtures](../src-tauri/src/git/fixtures.rs) expose Tir's Git to tests outside the module; `elsewhere` simulates another program.
 - `sync::` covers validation and moves. Use `backup::` for forward, describe and combine. In [backup tests](../src-tauri/src/backup/tests.rs), `connected` sets up the remote, `start` starts backup and `backed_up` waits for the first push. To prove no fetch, count `github_asks` behind a `now()` barrier: `last_asked` precedes transfer and a sleep can end before publication. `failing_at` counts reads from arming; recount with a logging `wrapped` Git if the sequence changes.
@@ -33,7 +34,7 @@ Run [timing-sensitive groups](../AGENTS.md#gotchas) alone. `backup/tests.rs` all
 
 ### Case-folding volume
 
-The `library::` tests of case-only renames and incoming case aliases also run with `TMPDIR` on an isolated VFAT volume, so their writes meet a volume that folds case; add `--include-ignored` there for the test that needs one. The rest of `library::` needs links and non-UTF-8 names that VFAT lacks, so filter to `library::apply::` and the case-only tests there. `mkfs.vfat` on a small image file, then `udisksctl loop-setup` and `udisksctl mount`, make one without root; `udisksctl unmount` and `loop-delete` remove it.
+The `library::` tests of case-only renames and incoming case aliases also run with `TIR_TEST_DIR` on an isolated VFAT volume, so their writes meet a volume that folds case; add `--include-ignored` there for the test that needs one. The rest of `library::` needs links and non-UTF-8 names that VFAT lacks, so filter to `library::apply::` and the case-only tests there. `mkfs.vfat` on a small image file, then `udisksctl loop-setup` and `udisksctl mount`, make one without root; `udisksctl unmount` and `loop-delete` remove it. With it mounted at `<mount>`: `TIR_TEST_DIR=<mount> nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- library::apply:: case_only --include-ignored` (17 tests).
 
 ### Mutation check
 
@@ -52,6 +53,8 @@ T121's audit, on 2026-12-12 at `22fd60d` on the idle desktop (6 cores, `/tmp` on
 | `vitest`: 78 files, 2,153 cases | 10.7 s | 10.82, 10.58, 10.65 | 40.2 s summed over files; Happy DOM's environment setup is 10.0 s of it, 0.29 to 0.41 s for each of its 29 files |
 | `clippy` and `cargo fmt --check` | 1.15 s | 1.15, 1.15, 1.16 | |
 | `cargo-test`, whole crate: 339 passed, 1 ignored | 39.5 s | 39.49, 37.95, 40.21 | One run each of the test binary alone: 40.0 s on 95 s of CPU, 60 s of it system time; 22.0 s with `TMPDIR` on the tmpfs at `$XDG_RUNTIME_DIR` (T145). Without `backup::`'s 105 tests: 15.2 s on 7 s of CPU, 1.1 s on tmpfs |
+| `cargo-test`, whole crate, T145 before: `/tmp` on btrfs, at `e0429cb` | 40.0 s | 41.37, 40.03, 38.92 | |
+| `cargo-test`, whole crate, T145 after: `TempDir` on the tmpfs at `$XDG_RUNTIME_DIR` | 23.5 s | 23.49, 23.44, 23.46 | 50 more runs all passed, 22.6 to 26.1 s |
 | `mise run check` | 51.5 s | 51.54, 51.14, 53.82 | the second run failed in `git::dates` (T144) |
 | `nix develop --command true` | 0.32 s | 0.32, 0.31, 0.32 | in each Rust check |
 | `cargo test --no-run` after touching `lib.rs` | 13.4 s | 17.26, 13.43, 10.09 | |
@@ -81,32 +84,32 @@ The 20 slowest vitest files, median seconds:
 | `src/ui/writing-window.test.ts` (Happy DOM) | 0.65 | 0.22 | 36 |
 | `src/ui/viewport.test.ts` (Happy DOM) | 0.65 | 0.19 | 28 |
 
-The 20 slowest Rust tests, median seconds of three whole-crate runs with libtest's `--report-time` (the test binary run with `RUSTC_BOOTSTRAP=1 … -Z unstable-options`). The 339 tests sum to 228 s: `backup::` 142 s, `library::` 64 s, `git::` 13 s.
+The 20 slowest Rust tests after T145, median seconds of three whole-crate runs with libtest's `--report-time` (the test binary run with `RUSTC_BOOTSTRAP=1 … -Z unstable-options`). The 339 tests sum to 120 s: `backup::` 115 s, `git::` 4.1 s, `library::` 0.5 s. With `/tmp` on btrfs (T121) they summed to 228 s: `backup::` 142 s, `library::` 64 s, `git::` 13 s.
 
 | Test | Seconds |
 | --- | ---: |
-| `backup::tests::a_read_git_cannot_make_fails_the_check_that_hears_github_moved_on` (seven cases in turn) | 10.68 |
-| `backup::tests::finishes_a_combination_that_stopped_part_way_with_no_second_copy` | 5.06 |
-| `backup::tests::waits_at_launch_for_the_first_check_but_not_for_a_slow_github` | 3.86 |
-| `backup::tests::refuses_an_ignored_conflict_copy_before_writing_or_publishing` | 3.73 |
-| `backup::tests::leaves_an_interrupted_combination_private_when_it_cannot_be_replayed` | 3.59 |
-| `library::apply::tests::incoming_changes_remove_aliases_first_and_manifests_last` | 3.27 |
-| `backup::tests::the_next_open_removes_what_an_open_left_when_tir_quit` | 3.20 |
-| `backup::tests::drafts_git_could_not_list_are_not_taken_for_none_coming_in` | 3.08 |
-| `backup::tests::deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder` | 2.86 |
-| `backup::tests::combines_by_file_and_pushes_both_histories_as_a_fast_forward` | 2.75 |
-| `library::project::tests::deletes_a_damaged_project_that_holds_only_what_tir_makes` | 2.74 |
-| `backup::tests::lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_allows` | 2.66 |
-| `backup::tests::closes_behind_an_active_push_and_relaunches_with_the_latest_draft` | 2.63 |
-| `backup::tests::opening_backup_preserves_local_work_and_refuses_unsafe_folders` | 2.38 |
-| `backup::tests::resumes_a_legacy_combination_journal_without_a_second_copy` | 2.34 |
-| `backup::tests::deletes_what_github_deleted_with_the_folders_it_leaves_empty` | 2.31 |
-| `backup::tests::brings_in_what_github_has_when_it_is_simply_ahead` | 2.27 |
-| `backup::tests::records_changes_once_the_library_has_been_quiet` | 2.20 |
-| `backup::tests::keeps_commits_while_github_cannot_be_reached_and_pushes_them_once_it_can` | 2.15 |
-| `backup::tests::pauses_with_the_reason_the_page_will_not_combine` | 2.07 |
+| `backup::tests::a_read_git_cannot_make_fails_the_check_that_hears_github_moved_on` (seven cases in turn) | 10.28 |
+| `backup::tests::waits_at_launch_for_the_first_check_but_not_for_a_slow_github` | 4.15 |
+| `backup::tests::refuses_an_ignored_conflict_copy_before_writing_or_publishing` | 3.75 |
+| `backup::tests::finishes_a_combination_that_stopped_part_way_with_no_second_copy` | 3.45 |
+| `backup::tests::drafts_git_could_not_list_are_not_taken_for_none_coming_in` | 3.05 |
+| `backup::tests::leaves_an_interrupted_combination_private_when_it_cannot_be_replayed` | 2.80 |
+| `backup::tests::closes_behind_an_active_push_and_relaunches_with_the_latest_draft` | 2.26 |
+| `backup::tests::keeps_commits_while_github_cannot_be_reached_and_pushes_them_once_it_can` | 2.18 |
+| `backup::tests::records_changes_once_the_library_has_been_quiet` | 2.10 |
+| `backup::tests::pauses_with_the_reason_the_page_will_not_combine` | 2.00 |
+| `backup::tests::deletes_what_one_side_deleted_and_keeps_two_projects_made_in_one_folder` | 1.91 |
+| `backup::tests::says_both_have_commits_and_merges_nothing_by_itself` | 1.88 |
+| `backup::tests::combines_by_file_and_pushes_both_histories_as_a_fast_forward` | 1.85 |
+| `backup::tests::refuses_to_apply_a_plan_for_a_damaged_remote_tip` | 1.82 |
+| `backup::tests::pushes_on_closing_though_git_could_not_read_what_waits` | 1.80 |
+| `backup::tests::shows_what_waits_and_when_it_last_backed_up_though_git_could_not_read_them_again` | 1.79 |
+| `backup::tests::a_check_that_fails_while_paused_keeps_the_pause_and_says_why` | 1.72 |
+| `backup::tests::resumes_a_legacy_combination_journal_without_a_second_copy` | 1.68 |
+| `backup::tests::lets_the_draft_kept_on_screen_go_only_when_github_deleted_it_and_the_page_allows` | 1.57 |
+| `backup::tests::a_repository_address_git_could_not_read_is_not_taken_for_none` | 1.53 |
 
-Against their limits in the whole crate: `github::tests::stops_a_request_that_outlasts_its_time` took 0.30 s (fails at 0.9 s), each `git::dates` test 0.10 to 0.20 s (each query gives up at 2 s), and each `backup::` test with one case at most 5.1 s, so no single `wait_until` came near its 10 s.
+Against their limits in an idle whole-crate run after T145: `github::tests::stops_a_request_that_outlasts_its_time` took 0.30 s (fails at 0.9 s), each `git::dates` test 0.02 to 0.06 s (each query gives up at 2 s; 0.10 to 0.20 s on btrfs), and each `backup::` test with one case at most 4.2 s (5.1 s on btrfs), so no single `wait_until` came near its 10 s. The [gotcha](../AGENTS.md#gotchas) stands: T145 measured no run beside competing checks.
 
 Tests called flaky since `c9a85c3`:
 
@@ -135,7 +138,7 @@ Decisions:
 - No dedup between flows and unit tests: unit tests assert outcomes in Happy DOM on every check, while flows diff WebKitGTK focus, pictures and saved files around a refactor. The four overlapping files take 3.6 s of vitest's 40 s summed.
 - No change to Happy DOM's setup: its 10.0 s spreads over vitest's workers, so sharing one environment across files would save at most about 2 s of the 10.7 s, at the cost of isolation between files.
 - No tiering of `backup::`: it is about 21 s of the 22.0 s tmpfs run, so after T145 the full check would take about 34 s, and its combine, journal and publication scenarios are where cross-stack changes break. Splitting the seven-case test would gain nothing either: the crate is bound by its six test threads, and 228 s of tests over six threads is 38 s, against 39.5 s of wall time.
-- T145 puts the Rust tests' temporary folders on tmpfs; T144 (M5) found why `git::dates` failed (above).
+- T145 put the Rust tests' temporary folders on tmpfs ([Rust](#rust)); T144 (M5) found why `git::dates` failed (above).
 
 ## Diagnostics
 

@@ -23,7 +23,7 @@ impl TempDir {
     pub(crate) fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("tir-test-{}-{n}", std::process::id()));
+        let dir = folder_for_tests().join(format!("tir-test-{}-{n}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         TempDir(dir)
@@ -32,6 +32,16 @@ impl TempDir {
     pub(crate) fn names(&self) -> Vec<String> {
         names_in(&self.0)
     }
+}
+
+fn folder_for_tests() -> PathBuf {
+    if let Some(chosen) = std::env::var_os("TIR_TEST_DIR") {
+        return chosen.into();
+    }
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|runtime| runtime.is_dir())
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 impl Drop for TempDir {

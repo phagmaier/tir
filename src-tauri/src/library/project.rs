@@ -662,12 +662,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires TMPDIR on an isolated case-insensitive volume"]
+    #[ignore = "requires TIR_TEST_DIR on an isolated case-insensitive volume"]
     fn case_only_rename_interruptions_reopen_at_the_published_location() {
         let trial = Trial::new();
         assert!(
             trial.root.join("salt line").is_dir(),
-            "TMPDIR must fold case"
+            "TIR_TEST_DIR must fold case"
         );
         write_project(&trial.root, "Salt Line", SALT_TO_CASE_OLD).unwrap();
         let (old, new) = (trial.root.join("Salt Line"), trial.root.join("salt line"));
