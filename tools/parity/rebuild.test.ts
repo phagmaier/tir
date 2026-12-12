@@ -125,6 +125,15 @@ describe("what sits outside the script", () => {
     expect(rebuilt.found.marks).toBe(1);
   });
 
+  it("drops the scene number of a heading indented a column or two, which together look centred", () => {
+    for (const spaces of [1, 2]) {
+      const indented = `${" ".repeat(spaces)}INT. LAMP ROOM - NIGHT`;
+      const rebuilt = read([at(0, ACTION, indented), at(0, 72, "12A"), at(2, ACTION, "Rain.")]);
+      expect(rebuilt.elements).toEqual([heading(indented), action("Rain.")]);
+      expect(rebuilt.found.marks).toBe(1);
+    }
+  });
+
   it("takes the last word at the right as the page number, beside draft text in its row", () => {
     const header = [at(-3, 50, "Blue Draft"), at(-3, 70, "3A.")];
     expect(read([...header, LAMP_ROOM]).labels).toEqual(["3A."]);
@@ -342,6 +351,26 @@ describe("wrapped and broken lines", () => {
     expect(read(mayaSays("Wait -", "what?")).elements[2]).toEqual(dialogue("Wait -\nwhat?"));
   });
 
+  it("join a heading or shot that wraps", () => {
+    const longHeading = "INT. LAMP ROOM AT THE TOP OF THE OLD HARBOUR LIGHTHOUSE -";
+    const longShot = "CLOSE ON THE LAMP AS IT TURNS OVER THE OLD HARBOUR WALL AND";
+    expect(
+      read([
+        at(0, ACTION, longHeading),
+        at(1, ACTION, "LATER"),
+        at(4, ACTION, longShot),
+        at(5, ACTION, "THE BOATS"),
+      ]).elements,
+    ).toEqual([heading(`${longHeading} LATER`), shot(`${longShot} THE BOATS`)]);
+  });
+
+  it("leave a line that would have fitted on the heading above it as General", () => {
+    expect(read([LAMP_ROOM, at(1, ACTION, "LATER")]).elements).toEqual([
+      lampRoom,
+      general("LATER"),
+    ]);
+  });
+
   it("read a transition that wraps as one, and two set together as two", () => {
     expect(
       read([LAMP_ROOM, at(2, 55, "SMASH CUT TO THE"), at(3, 66, "LAMP:")]).elements[1],
@@ -555,6 +584,24 @@ describe("action across a page break", () => {
       actionAt(0, FULL, "by night."),
     );
     expect(rebuilt.elements[1]?.text).toContain(`TIDE TABLE\n${FULL} by night.`);
+  });
+
+  it("goes on inside a word broken after its hyphen", () => {
+    const brokenLine = "The keeper walks the wall, counting each boat like the self-";
+    const rebuilt = readShort(
+      [LAMP_ROOM, ...actionAt(2, FULL, brokenLine)],
+      [...actionAt(0, "respecting man he is."), at(2, ACTION, "Rain.")],
+    );
+    expect(rebuilt.elements.slice(1)).toEqual([
+      action(`${FULL} ${brokenLine}respecting man he is.`),
+      action("Rain."),
+    ]);
+    expect(rebuilt.starts[1]).toEqual({
+      element: 1,
+      offset: `${FULL} ${brokenLine}`.length,
+      text: "respecting man he is.",
+    });
+    expect(rebuilt.notes).toEqual([]);
   });
 
   it("takes a closing quote after the stop as part of the sentence's end", () => {

@@ -1,6 +1,5 @@
 import type { ElementFormat } from "../../src/core/format.ts";
 import type { Element, ElementType } from "../../src/core/model.ts";
-import type { LineReading } from "./line-kinds.ts";
 import { blankRowsBetween, type PdfLine } from "./pdf-lines.ts";
 
 export interface Building {
@@ -46,7 +45,7 @@ export interface PlaceContext {
 
 export function placeOf(
   line: PdfLine,
-  { type, centred }: LineReading,
+  { type, centred }: Pick<Element, "type" | "centred">,
   { above, current, underRepeatedCue }: PlaceContext,
 ): Place {
   if (current?.type !== type) return "new";

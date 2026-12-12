@@ -8,6 +8,7 @@ import {
   straightApostrophes,
 } from "../../src/core/format.ts";
 import type { ElementType } from "../../src/core/model.ts";
+import { type Building, wraps } from "./building.ts";
 import { ACTION_COLUMN, blankRowsBetween, columnAt, type PdfLine } from "./pdf-lines.ts";
 
 const { action, character, dialogue, parenthetical, transition } = ELEMENT_FORMATS;
@@ -33,7 +34,7 @@ export interface LineReading {
 
 export interface Surroundings {
   readonly above: PdfLine | null;
-  readonly current: { readonly type: ElementType; readonly unclosed: boolean } | undefined;
+  readonly current: Building | undefined;
   readonly onFirstPage: boolean;
 }
 
@@ -64,15 +65,15 @@ export function readLine(line: PdfLine, surroundings: Surroundings): LineReading
   if (opensParenthetical(line, current?.type)) return { type: "parenthetical", text };
   if (col === PARENTHETICAL_COLUMN && current?.unclosed) return { type: "parenthetical", text };
   if (col > CUE_COLUMN && col + text.length === TRANSITION_END) return { type: "transition", text };
-  if (col === ACTION_COLUMN) return readAtActionIndent(line, surroundings);
+  const nearActionIndent = col >= ACTION_COLUMN && col <= ACTION_COLUMN + MOST_TYPED_SPACES;
+  if (col === ACTION_COLUMN || (nearActionIndent && HEADING.test(text))) {
+    return readNearActionIndent(line, surroundings);
+  }
   if (isCentredOn(ACTION_CENTRE, line)) return { type: "action", text, centred: true };
   if (col > DIALOGUE_COLUMN && col <= DIALOGUE_COLUMN + MOST_TYPED_SPACES) {
     return { type: "dialogue", text: " ".repeat(col - DIALOGUE_COLUMN) + text };
   }
-  if (col > ACTION_COLUMN && col <= ACTION_COLUMN + MOST_TYPED_SPACES) {
-    const reading = readAtActionIndent(line, surroundings);
-    return { ...reading, text: " ".repeat(col - ACTION_COLUMN) + text };
-  }
+  if (nearActionIndent) return readNearActionIndent(line, surroundings);
   const inches = (col / CHARS_PER_INCH).toFixed(1);
   const note = `line at ${inches} in not recognised, read as action: "${text}"`;
   return { type: "action", text, note };
@@ -88,10 +89,12 @@ function opensParenthetical({ col, text }: PdfLine, current: ElementType | undef
   return col === HUNG_BRACKET_COLUMN || unhungInSpeech;
 }
 
-function readAtActionIndent(
-  line: PdfLine,
-  { above, current, onFirstPage }: Surroundings,
-): LineReading {
+function readNearActionIndent(line: PdfLine, surroundings: Surroundings): LineReading {
+  const reading = readUnindented(line, surroundings);
+  return { ...reading, text: " ".repeat(line.col - ACTION_COLUMN) + reading.text };
+}
+
+function readUnindented(line: PdfLine, { above, current, onFirstPage }: Surroundings): LineReading {
   const { text } = line;
   if (HEADING.test(text)) {
     return SCENE_NUMBER_AT_END.test(text)
@@ -105,8 +108,8 @@ function readAtActionIndent(
   if (above) {
     const blank = blankRowsBetween(above, line);
     if (blank >= SHOT_BLANK_ROWS && text === text.toUpperCase()) return { type: "shot", text };
-    const underOtherType = current && current.type !== "action" && current.type !== "general";
-    return { type: blank === 0 && underOtherType ? "general" : "action", text };
+    const directlyUnder = blank === 0 ? current : undefined;
+    return { type: directlyUnder ? typeDirectlyUnder(directlyUnder, text) : "action", text };
   }
   if (onFirstPage || !inCapitals(text)) return { type: "action", text };
   return {
@@ -114,4 +117,11 @@ function readAtActionIndent(
     text,
     note: `"${text}" at the top is read as action; it may be a shot`,
   };
+}
+
+function typeDirectlyUnder(current: Building, text: string): ElementType {
+  const { type } = current;
+  if (type === "action" || type === "general") return "action";
+  const mayWrap = type === "sceneHeading" || type === "shot";
+  return mayWrap && wraps(current, text) ? type : "general";
 }

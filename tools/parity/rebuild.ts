@@ -144,11 +144,13 @@ class ScriptReading {
 
   private continueFromPageBefore(current: Building, { type, text }: LineReading): number {
     const startOnPageBefore = current.startOnThisPage;
+    const endOnPageBefore = current.text.length;
     const offset = joinAcrossPage(current, text);
     if (type === "action") {
       this.joins.push({
         element: this.elements.length - 1,
         startOnPageBefore,
+        endOnPageBefore,
         offset,
         rowsLeftBefore: this.linesPerPage - (this.lastRowBefore + 1),
         page: this.page,

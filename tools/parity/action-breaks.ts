@@ -7,6 +7,7 @@ import type { LinePosition, Note, PageFromOne } from "./rebuilt.ts";
 export interface PageJoin {
   readonly element: number;
   readonly startOnPageBefore: number;
+  readonly endOnPageBefore: number;
   readonly offset: number;
   readonly rowsLeftBefore: number;
   readonly page: PageFromOne;
@@ -23,8 +24,10 @@ export function settleActionBreaks(script: Script, joins: readonly PageJoin[]): 
   const layouts = new LayoutCache();
   const notes: Note[] = [];
   for (const join of joins.toReversed()) {
+    const insideBrokenWord = join.endOnPageBefore === join.offset;
+    if (insideBrokenWord) continue;
     const element = script.elements[join.element] as Element;
-    const before = element.text.slice(join.startOnPageBefore, join.offset - 1);
+    const before = element.text.slice(join.startOnPageBefore, join.endOnPageBefore);
     const after = element.text.slice(join.offset);
     const paragraphs = paragraphsIn(layouts, before, after, join.rowsLeftBefore);
     if (paragraphs === "two") {
@@ -32,7 +35,7 @@ export function settleActionBreaks(script: Script, joins: readonly PageJoin[]): 
       continue;
     }
     if (!SENTENCE_END.test(before)) {
-      const text = `${element.text.slice(0, join.offset - 1)}\n${after}`;
+      const text = `${element.text.slice(0, join.endOnPageBefore)}\n${after}`;
       script.elements[join.element] = { ...element, text };
     }
     if (paragraphs === "one or two") {
@@ -70,12 +73,13 @@ function paragraphsIn(
   return couldBeTwo ? "two" : "one";
 }
 
-function splitAt({ elements, starts }: Script, { element: index, offset }: PageJoin): void {
+function splitAt({ elements, starts }: Script, join: PageJoin): void {
+  const { element: index, endOnPageBefore, offset } = join;
   const element = elements[index] as Element;
   elements.splice(
     index,
     1,
-    { ...element, text: element.text.slice(0, offset - 1) },
+    { ...element, text: element.text.slice(0, endOnPageBefore) },
     { ...element, text: element.text.slice(offset) },
   );
   starts.forEach((start, i) => {
