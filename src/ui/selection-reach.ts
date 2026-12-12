@@ -65,6 +65,9 @@ export function reach(selection: Selection): Reach | null {
 export const isCaret = (selection: Selection) =>
   selection.empty && !(selection instanceof SceneSelection);
 
+export const isCaretBetweenElements = (selection: Selection) =>
+  isCaret(selection) && selection.$head.depth === 0;
+
 export function selectedReach({ selection }: EditorState): Reach | null {
   if (isCaret(selection)) return null;
   const r = reach(selection);

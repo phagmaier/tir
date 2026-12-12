@@ -21,6 +21,7 @@ import {
   sameBlock,
 } from "./projection.ts";
 import { sceneFocus, sceneRange } from "./scene-focus.ts";
+import { isCaretBetweenElements } from "./selection-reach.ts";
 import { SheetLayer } from "./sheets.ts";
 import { spelling, spellingMenu } from "./spelling.ts";
 import { placeSpellingMenu } from "./spelling-menu.ts";
@@ -128,11 +129,28 @@ function editableRoot(): HTMLElement {
   return dom;
 }
 
+function typedOverTheSelection(view: EditorView, text: string): boolean {
+  const { from, to } = view.state.selection;
+  return !!view.someProp("handleTextInput", (f) =>
+    f(view, from, to, text, () => view.state.tr.insertText(text)),
+  );
+}
+
+function preventedWhenDone(event: InputEvent, done: boolean): boolean {
+  if (done) event.preventDefault();
+  return done;
+}
+
 function directInput(view: EditorView, event: InputEvent): boolean {
   const typing = event.inputType === "insertText";
   const deleting = event.inputType.startsWith("delete") && event.inputType !== "deleteByCut";
   if (event.isComposing || (!typing && !deleting)) return false;
+  const text = typing ? (event.data ?? "") : "";
+  if (typing && !text) return false;
   const { selection } = view.state;
+  if (typing && isCaretBetweenElements(selection)) {
+    return preventedWhenDone(event, typedOverTheSelection(view, text));
+  }
   let { from, to } = selection;
   const [range] = event.getTargetRanges();
   if (range) {
@@ -143,19 +161,14 @@ function directInput(view: EditorView, event: InputEvent): boolean {
   }
   const { doc } = view.state;
   const $from = doc.resolve(from);
-  const text = typing ? (event.data ?? "") : "";
-  if (from > to || (typing ? !text : from === to)) return false;
-  if (!$from.sameParent(doc.resolve(to)) || !$from.parent.isTextblock) {
-    // Typing or deleting replaces the selection, which crosses elements.
+  if (from > to || (deleting && from === to)) return false;
+  const withinOneElement = $from.sameParent(doc.resolve(to)) && $from.parent.isTextblock;
+  if (!withinOneElement) {
     if (selection.empty) return false;
-    const done = typing
-      ? view.someProp("handleTextInput", (f) =>
-          f(view, selection.from, selection.to, text, () => view.state.tr.insertText(text)),
-        )
-      : deleteAcross(view.state, view.dispatch);
-    if (!done) return false;
-    event.preventDefault();
-    return true;
+    return preventedWhenDone(
+      event,
+      typing ? typedOverTheSelection(view, text) : deleteAcross(view.state, view.dispatch),
+    );
   }
   event.preventDefault();
   if (!typing) {

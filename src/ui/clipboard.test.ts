@@ -18,6 +18,7 @@ import { cut, deleteAcross, paste } from "./clipping-edits.ts";
 import {
   apply,
   belowTheLastElement,
+  betweenElementsBefore,
   press,
   run,
   show,
@@ -25,6 +26,7 @@ import {
   type,
   typeEach,
 } from "./editor-harness.ts";
+import { fromDocument } from "./editor-model.ts";
 import { toggleSceneFocus } from "./scene-focus.ts";
 import { clippingOf } from "./selection-reach.ts";
 
@@ -124,6 +126,38 @@ test("a double-click below the last paragraph leaves no target for a paste", () 
     expect(paste(clipping)(atEnd)).toBe(false);
     expect(run(atEnd, paste(clipping))).toBe(atEnd);
   }
+});
+
+describe("typing at a caret between elements, where a double-click in the margin leaves it", () => {
+  const bell = (text: string) => action(text, { italic: [[9, 15]] });
+  const script = [bell("The bell rings."), cue("MARA")];
+  const typedBefore = (index: number) => {
+    const state = stateOf([bell("|The bell rings."), cue("MARA")]);
+    const caret = apply(state, state.tr.setSelection(betweenElementsBefore(state.doc, index)));
+    return typeEach(caret, "Gust");
+  };
+
+  test("continues the element above, as typing at its end does", () => {
+    const atItsEnd = typeEach(stateOf([bell("The bell rings.|"), cue("MARA")]), "Gust");
+    const between = typedBefore(1);
+    expect(show(between)).toEqual([
+      action("The bell rings.Gust|", { italic: [[9, 19]] }),
+      cue("MARA"),
+    ]);
+    expect(between.doc.eq(atItsEnd.doc)).toBe(true);
+    expect(fromDocument(press(between, "Ctrl-z").state.doc)).toEqual(script);
+  });
+
+  test("continues the last element when the caret is below every element", () => {
+    expect(show(typedBefore(2))).toEqual([script[0], cue("MARAGust|")]);
+  });
+
+  test("starts the first element when the caret is above every element", () => {
+    expect(show(typedBefore(0))).toEqual([
+      action("Gust|The bell rings.", { italic: [[13, 19]] }),
+      cue("MARA"),
+    ]);
+  });
 });
 
 describe("pasting text puts it in at the caret, as typing does", () => {
@@ -467,23 +501,30 @@ describe("Backspace, Delete and typing over a selection across elements remove w
     expect(show(press(all, "Delete").state)).toEqual([heading("Before"), heading("|After")]);
   });
 
+  const keyDown = (state: EditorState, keyCode: number, { composing = false } = {}) => {
+    let next = state;
+    const view = {
+      state,
+      composing,
+      dispatch: (tr: Parameters<typeof apply>[1]) => {
+        next = apply(state, tr);
+      },
+    } as EditorView;
+    clipboard.props.handleKeyDown?.call(clipboard, view, { keyCode } as KeyboardEvent);
+    return show(next);
+  };
+
   test("a composition starter clears across elements once, before native text arrives", () => {
     const state = stateOf([cue("{MARA"), dialogue("Go.}"), action("Rain.")]);
-    const start = (keyCode: number, composing: boolean) => {
-      let next = state;
-      const view = {
-        state,
-        composing,
-        dispatch: (tr: Parameters<typeof apply>[1]) => {
-          next = apply(state, tr);
-        },
-      } as EditorView;
-      clipboard.props.handleKeyDown?.call(clipboard, view, { keyCode } as KeyboardEvent);
-      return show(next);
-    };
-    expect(start(229, false)).toEqual([cue("|"), action("Rain.")]);
-    expect(start(229, true)).toEqual(show(state));
-    expect(start(65, false)).toEqual(show(state));
+    expect(keyDown(state, 229)).toEqual([cue("|"), action("Rain.")]);
+    expect(keyDown(state, 229, { composing: true })).toEqual(show(state));
+    expect(keyDown(state, 65)).toEqual(show(state));
+  });
+
+  test("a composition starter at a caret between elements moves it to the end of the element above", () => {
+    const state = stateOf([action("The bell rings."), cue("MARA|")]);
+    const between = apply(state, state.tr.setSelection(betweenElementsBefore(state.doc, 1)));
+    expect(keyDown(between, 229)).toEqual([action("The bell rings.|"), cue("MARA")]);
   });
 
   test.each([

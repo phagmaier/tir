@@ -38,6 +38,9 @@ export function stateOf(marked: readonly Element[]): EditorState {
 export const belowTheLastElement = (doc: Node): TextSelection =>
   TextSelection.create(doc, doc.content.size);
 
+export const betweenElementsBefore = (doc: Node, index: number): TextSelection =>
+  TextSelection.create(doc, doc.resolve(0).posAtIndex(index));
+
 export function show(state: EditorState): Element[] {
   const { from, to, empty } = state.selection;
   const markers: [number, string][] = empty
