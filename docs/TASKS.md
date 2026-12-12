@@ -7,7 +7,7 @@ Rules: [refactoring](refactoring.md).
 - Next: [T130](#m10--editor-surface), or T064 when the writer is present. T129 waits for T064.
 - Last done: T125 (`337a1f7`)
 - Last review: `80e87ffc19`
-- T064 and M10-review need the writer present for the cross-page drag-selection checks.
+- T064 and M10-review need the writer present for the cross-page drag-selection checks. T064's baseline is recorded under it; only the check after the change remains.
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
 
@@ -58,6 +58,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Files: `src/ui/editor.ts`, new drag-selection and viewport modules
   - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`. (T065) The `"pointer"` transaction meta is a bare string in three places: `dragSelection`'s `updateHead` and `scene-focus.ts` `clearEmptySceneSelection` set it, and `dispatchTransaction` reads it so their selections don't cancel a drag.
   - Done when: the cross-page selection and focused-scene reflow [desktop UI checks](development.md#desktop-ui-checks) pass, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
+  - Baseline (2026-12-11, `337a1f7`, Hyprland, isolated `?fixture=spike`): the writer's cross-page selection check passed with a mouse: edge scrolling with the button held at all four edges, the anchor held when dragging back past it and while wheel-scrolling, release and Esc froze the selection, Ctrl+C of a several-page selection pasted whole. After the change, the writer repeats it.
 
 - [ ] T129 — One floor for the script
   - Files: `src/ui/status-bar.ts`, `editor.ts`, `desk.ts`, `list-popup.ts`, `find-bar.ts`
