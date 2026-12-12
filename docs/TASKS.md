@@ -4,82 +4,57 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T135
+- Next: [T135](#m5--bugs), then T136. T137 needs the writer's decision before returning to [M10](#m10--editor-surface).
 - Last done: T134 (`c835e74b9a`)
 - Last review: `80e87ffc19`
-- Notes for the next session: T135, T136 and T137 before returning to M10; the writer chose the outcome of T136, and T137 waits for the writer's choice. `scene-focus.ts` `sceneSelectionWhileWhole` decides whether a remapped selection is still Select All's whole scene (T133). A test needing the selection a double-click below the script or in its left margin leaves builds it with `editor-harness.ts` `belowTheLastElement` or `betweenElementsBefore`. T064 and M10-review are for a session with the writer present: T064 needs the cross-page drag-selection checks. T125 is still open. The writer moves Hermes's `tir.url` to `github:phagmaier/tir/stable` in a Hermes session; until then Hermes still builds `main`. The nightly's `schedule` path has run only in a trial that swapped it for a push trigger: in the first session after 11:23 UTC on 2026-12-12, read the scheduled run's "Due unless…" job log ("Last run passed on…") to confirm it.
+- T064 and M10-review need the writer present for the cross-page drag-selection checks.
+- From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
+- Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
 
 ## Checked, don't redo
 
-Each entry is intended behaviour or a verified non-bug.
+### Editor
 
-- `styled-text.ts` `characterStyles`, which both writers use, handles surrogate pairs correctly.
-- `fountain/read.ts` `tokenise` carries a note-only line's omissions onto the next line, without a column, on purpose.
-- `backup-panel.ts` `openBackup` leaves the editor locked after success: `open_existing_backup` restarts the app.
-- "just now" (`backup.ts`, mid-sentence) and "Just now" (`projects-list.ts`, standalone) differ on purpose. Don't unify date copy.
-- `github.rs` `Anonymous::sees` maps any `Failed` from the sandboxed `ls-remote` to `Seen::Nothing`: only isolated trials use that probe, and Git exits 128, not 1, for a repository it cannot read.
-- `ui/spell-check.ts` `spellCheck`'s `everyCheckAnswered = afterBoth(everyCheckAnswered, check)` doesn't grow: only checks in flight hold superseded links, and every check settles because `spell-checker.ts` `workerChecker` falls back to the interface thread when the worker fails. Measured flat under `node --expose-gc` to 100,000 checks.
-- `dialogs/import.rs` `decode_fdx` passes a UTF-8 byte order mark on, and saxes skips a leading U+FEFF. `fdx/read.test.ts` pins the reader's half.
-- `files.rs` `publish_if`'s `known_held(&displaced, ..)`: a displaced file Tir cannot read is not known to be the one it checked, so it goes back and the save is refused as changed, then retried.
-- `backup_open/` `Staged::clean_up` and `Stage::remove` share only `Cleanup::remove_record`: install removes the emptied original folder in place and tries the staging folder even when the record could not be moved, while a sweep claims the whole staging folder first. Merging them changes what is left on disk.
-- `fountain/write.ts` `writeSpeech`: a paragraph whose first line starts with `@` always reads back as a cue (`read.ts` `elementsByFirstLine`), so `cueRead` holds the cue and `elementLines(..)[0]` exists. The random-script tests cover it.
-- `core/find.ts` `finder` drops a match that ends inside a grapheme NFC contracts, expands or reorders: no contiguous range of stored text could be replaced. Pinned under "canonical equivalents" in `find.test.ts`.
-- `combine.ts` `numbered` may repeat a project name (names need not be unique, `projects-list.ts` `repeated`); its folder comes from `projectFolder` → `uniqueName` by `nameKey`, so no on-disk name collides by case.
-- `backup/tests.rs` `records_and_pushes_nothing_from_a_folder_put_in_place_of_the_library` swaps the folder only after the first backup finishes: Git checks the folder when a command starts, and `git push` still writes the remote-tracking ref and its reflog by path, which flaked.
-- prosemirror-view 1.44 never takes WebKitGTK for iOS: that needs an "Apple Computer" vendor plus `Mobile/` in the user agent, or `navigator.maxTouchPoints > 2`. WebKitGTK 2.54.2 on GTK reports 0 touch points; a tablet chassis gets an Android user agent.
-- `backup/report.rs` `Tips::as_far_as_known` swallows a failed read by name: in `heard_behind` the two tip readings then differ, so the check publishes nothing and asks again after `first_retry`; `describe` remembers a pause only when both tips are known.
-- `ui/spell-check.ts` `stillAsked`'s `view.hasFocus()` repeats what the blur's `suggestion++` already refuses, and `ui/spelling.ts` `drawSquiggles` and `nextMisspelling` sort what `DecorationSet.find` already returns in position order, which prosemirror-view doesn't document. Both stay (T062).
-- Happy DOM sets a focused script's selection step by step, firing `selectionchange` between steps, so ProseMirror reads back a collapsed selection WebKit never reports. `spell-check.test.ts` stops those events; it isn't a Tir bug (T062).
-- `backup/mod.rs` `report_brought_in` reads the standing with `.ok()`: a failed read only leaves **Update waiting** on show instead of **Backed up**, and the `BranchMoved` check it sends reads the standing strictly.
-- `sync/moves.rs` `anchored` keeps `"legacy:…"` identities as strings, not an enum: `project-file.ts` `withProjectIdentities` persists them in v2 manifests.
-- `git/commit.rs` `stage` stays one function: its stale-spelling branch needs a case-folding filesystem, which no test has, so T076 moved none of it.
-- `backup/mod.rs` `check_out_backup`'s `if let Ok(tracked) = recordable` and `backup_open/` `Staged::record`'s `let _ = self.write_record(..)`: a failure only skips the checkout's record, so the abandoned download is kept rather than swept (brief, "Retained downloads").
-- `backup/mod.rs` `Backup::coverage` guards names with `names::is_visible_entry`, not the stricter `is_entry`: a listed project folder whose name holds `\` is still read from Git rather than answered **unknown**, so its Delete dialog keeps saying no backup was found. Pinned by `reads_git_for_any_one_visible_entry_and_answers_unknown_otherwise`.
-- `backup/mod.rs` `Backup::coverage` answers `Coverage::Unknown` for any failed read: it labels a draft's backup state and claims nothing it could not read.
-- `backup/worker.rs` `ask_github` sends a failed `usable` read to `problem` and `record_at`, not to `check_failed`, and `mended` asks again.
-- `backup_open/mod.rs` `Drop for Staged` skips the sweep once `install` has handed the download over, but a sweep then would remove nothing: the record names the download's checkout, and the stage now holds the original folder. Only `as_tir_exited` observes the guard, so mutating it survives `an_install_that_cannot_put_the_original_folder_back_keeps_it_where_its_message_says` and fails the module's other tests.
-- `backup/tests.rs` `pushes_what_waits_at_launch_and_each_commit_after` writes out `connected`, `start` and the first-push wait rather than calling `backed_up_with` (T089): the launch push and the status right after it are what it tests.
-- `layout.ts` `LayoutCache` keys layouts by format object, so a non-speech element laid out with a column shares the entry without one: the layouts are equal, and `paginate` passes a column only for dual speeches.
-- `core/formatting-check.ts` `oneLetterEditApart` stays apart from `core/spelling.ts` `editDistance`: it also refuses an edit to anything but a letter, which a distance cannot report (T049).
-- `fountain/read.ts` `LineScanner.next` keeps the space before a mid-line note or boneyard only when a word follows it directly, after any `*`, `_`, `"`, opening bracket or initial quote (T096). Before a space, a line end, punctuation, a closing emphasis marker, `'`, a tab or an emoji the note takes its space with it, so `Rain [[n]].` reads `Rain.` and `*Rain [[n]]*` keeps its italics.
-- `project-file.ts` `writeProject` writes a project without an identity as version 1, which drops any draft identities: nothing makes a project whose drafts have identities while it has none (T071).
-- `core/spelling.ts` `Dictionary.suggest`'s `names` and `words` default to empty only for tests, which call it 31 times with a word alone (M8 review).
-- `writing-window.ts` `runDraftAction` keeps its own `draftAction` promise rather than running in `projects.ts` `exclusive`: a draft action refuses while sync runs (`syncing`) and sync refuses while one runs (`busy`), so a queue would only add waiting, and close waits for a draft action alone before the window goes inert (`closeAfterDraftAction`), not for sync (T109).
-- `fate.ts` has no test file: `fateOf` is tested in `sync.test.ts` and `fateUnder` and `replaces` in `combining.test.ts`, beside the `change` and `planFor` builders their inputs need (M9 review).
-- `core/combine.ts` `DAY` and `ui/backup.ts` `DAY` stay apart: combine's names a conflict copy on disk (brief, "Saving and backup"), backup's is display copy that may change alone.
-- `core/project-file.ts` `PROJECT_VERSION` is exported for `sync.test.ts`'s check that the Rust side declares the same version.
-- Types in an exported signature stay exported, though only their own module names them: `backup.ts` `IndicatorView`, `PanelView` and `BackupState`, `sync.ts` `SyncSide` and `Moment`, `sync-banner.ts` `SyncBannerSide`, `library.ts` `Unreadable`.
-- `writing-window.ts` `showDraft` and `draft-menu.ts` `setPlace` each write `place ? draftName(place.project.info, place.file) : undefined`: a helper beside `saving.ts` `Place` would make the draft menu load `saving.ts`.
-- `main.ts`'s close side (`projects.idle`, then `settingsFile.written`, then `close_window`) has no unit test: every kept trial flow ends by closing Tir and recording the settings file closing wrote.
-- `tools/trial/launch.ts` `trialEnvironment` passes `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session through: during a `drafts` flow with five native Save dialogs the writer's dconf `/org/gtk/` and `~/.local/share/recently-used.xbel` did not change, and GTK wrote its recent files to the trial's `XDG_DATA_HOME` (T114).
-- `commands.ts` `removeEmptyParenthetical`'s `childCount === 1` branch and `togglePageBreak`'s `!node.attrs.pageBreakBefore &&` survive mutation on purpose: deleting the script's only element makes ProseMirror fill in the same empty Action, and `breakWouldPartSpeechesSideBySide` is never true for an element that has a break. Both say what happens rather than leave it to fall out (T059).
-- `dual-dialogue.ts` `cueOfSpeechHolding`, `cueDirectlyAfterSpeech` and `noBreakKeepsFromSpeechBefore` stay apart from `format.ts` `speechAt` and `speechPairedWith` (T101 review): the commands look past a forced break to find the speech and then refuse, and they run on every keystroke for the top bar, where the core functions take the whole script as an array. `dual-dialogue.test.ts` pins them against `paginate-cuts.ts` `toBlocks` over every script of up to four elements (T059).
-- `editor-harness.ts` reports Shift+Tab with `key` "Unidentified", as WebKitGTK does, though no test fails without it: it is there for code that would match `event.key` (findings, "Editor").
-- `top-bar.ts` `fitTopBar` leaves the tools' margin at 0 when even every fold leaves no room: the loop sets it before each measurement, so no branch for the last level is needed (T059).
-- `library-saves.test.ts` "makes a project for a new script, named for its title, on a first draft" keeps its warning assertion beside `library.test.ts`'s `createProjectTellingWarning` tests: it is the only test that `librarySaves` passes its `tell` on (T115).
-- `commands.ts` `holdsNothingTyped` and `selection-reach.ts` `isBlank` stay apart: on a parenthetical holding a lone "(" or ")", the first says it holds text (Tab starts the next element, Backspace deletes a character) and the second that it is blank (a paste replaces it). What they shared, an empty element with the caret placed in it, is `editor-model.ts` `newElement` and `caretOffsetInNew` (T060).
-- `editor-model.ts` `fromNode` and `toNode` are inverse conversions, not a duplicate. `styled-text.ts` `characterStyles` styles a surrogate pair by its first unit, so building `toNode` on it would change the nodes for a span that ends inside a pair (T060).
-- `status-bar.ts` holds only `scriptFloor`, as `top-bar.ts` holds `topBarCover`, which the editor reads. The editor's second computation of the same floor is T129 (T060).
-- A dual mark the page ignores, such as a third marked speech in a row, is kept: a paste after a pair, deleting the speech between two pairs, and both readers all leave one, and the page sets that speech alone (`format.ts` `speechPairedWith`), as the PDF refusal does (T105). `dual-dialogue.ts` `inDual` shows **Dual dialogue** pressed on such a cue, and on the speech before it, because Ctrl+Alt+D there clears the mark, as it always has; a second press then pairs if a pair is free. Page break applies there (T126, T127).
-- `autocomplete.ts`'s popup keys need no `view.composing` guard: prosemirror-view 1.44 calls `handleKeyDown` only through `dispatchKey`, which returns false while composing (T061).
-- `toolbar.ts`'s three bars keep their own caches: they cache different things (availability per history step, one pressed element type, pressed and available per format) and run their checks at different times on purpose, the format bar only when the document, selection or stored marks change (T061).
-- `projection.test.ts` reads decorations through their spec, which `projection.ts` `inline` sets to the attributes: ProseMirror exposes no other way to read them (T065).
-- `projection.ts` `changedElements`' widening to the steps' touched range survives mutation: the node comparison already finds every changed element, so the range only adds elements `apply` and `find.ts` redo (T065).
-- `scene-focus.ts` `changesOutside`'s from-bias, start-after-document and only-growing checks survive mutation: every insertion at a scene's edge is a single step (T065).
-- `projection.ts` `sameLaterLines`' comparisons of the count, `start`, `xIn` and `endBefore` each survive mutation alone: an element's lines change only by rewrapping, as when a dual mark narrows the speech before it, and that moves more than one of them. With all four gone, "redraws the line ends of a parenthetical the new column rewraps, outside the edit" fails (T065).
-- Undo after typing at a caret between elements puts the caret at the start of the element below, not back at the gap: prosemirror-history restores a `TextSelection` bookmark, which resolves a depth-0 position forward. Only the document is pinned (T134).
-- `commands.ts` `toggleCentred` below the last element, where a double-click there leaves the selection, touches no element: Ctrl+E is handled, dispatching an empty own step, and `allCentred` answers true there, which nothing shows, since Centre is on neither the format bar nor its menu (T132).
+- `commands.ts` treats a lone parenthesis as typed text for Tab and Backspace; `selection-reach.ts` treats it as blank for paste. Below the last element Ctrl+E handles the key without changing anything. `allCentred` answers true there, but no control shows it.
+- Undo after typing between elements restores the document, not the gap: the text bookmark resolves forward. For remapped Select All, `scene-focus.ts` `sceneSelectionWhileWhole` checks whether the whole scene is still selected.
+- A third marked speech in a row can come from paste, deletion or either reader. Layout and PDF treat it as unpaired. **Dual dialogue** stays pressed there and on the preceding speech so the shortcut can clear the mark. Page break still applies.
+- `dual-dialogue.ts` looks past forced breaks to refuse a command and runs on each keystroke; don't replace its local checks with `format.ts`'s whole-script functions. `dual-dialogue.test.ts` compares against pagination.
+- `editor-model.ts` must preserve spans ending inside surrogate pairs; the writers' `characterStyles` uses the first unit instead.
+- ProseMirror View 1.44 skips `handleKeyDown` during composition. The autocomplete popup needs no second guard. WebKitGTK on the tested desktop doesn't take ProseMirror's iOS path.
+- Keep the toolbar caches separate: history availability, pressed element and formatting state invalidate at different times. `fitTopBar` already zeros the margin before each fold measurement.
+- Projection mutations: the node comparison finds changed elements even without widening to touched steps. `sameLaterLines` checks overlap because rewrapping changes several coordinates together; removing all four loses parenthetical redraws. Read decoration attributes through their spec.
+- Other expected mutation survivors: removing the only empty parenthetical gets a default Action anyway; an existing break can't split paired speech; `scene-focus.ts` `changesOutside` sees single-step insertions at scene edges.
+
+### Core and interface
+
+- Fountain: `tokenise` carries a note-only line's omissions to the next line without a column. `LineScanner.next` keeps a space before a mid-line note or boneyard only for a following word (possibly after emphasis or an opening quote/bracket). `Rain [[n]].` reads `Rain.`; `*Rain [[n]]*` stays italic. `writeSpeech` can rely on a paragraph starting with `@` reading back as a cue.
+- `decode_fdx` leaves the UTF-8 BOM for the XML reader. Find drops a match ending inside a grapheme changed by NFC: it has no replaceable contiguous source range.
+- `LayoutCache` can share non-speech entries across columns: only dual speeches get a column from pagination. `oneLetterEditApart` rejects non-letter edits that spelling's `editDistance` can't distinguish.
+- A project without an identity writes v1; its drafts have no identities either. Keep `legacy:…` strings in sync moves: v2 manifests persist them. Project names can repeat, but folders must be unique by `nameKey`. Don't share conflict-copy date formatting with backup display dates.
+- Spell check: `afterBoth` retains only in-flight checks; the fallback settles worker failures. Keep the focus guard and explicit decoration sort rather than relying on undocumented order.
+- `runDraftAction` and sync refuse each other rather than queueing; close waits for the draft action alone before going inert. `openBackup` keeps the editor locked on success because the app restarts.
+- `fate.ts` is covered beside the builders in `sync.test.ts` and `combining.test.ts`. Trial flows check the close-time settings write. Keep the warning assertion in `library-saves.test.ts`: only it checks forwarding `tell`.
+- `PROJECT_VERSION` is exported for the Rust agreement check in `sync.test.ts`. Types in exported signatures stay exported. Sharing the two `draftName` calls via `saving.ts` would load it in the draft menu. “just now” and “Just now” differ by sentence position.
+
+### Files and backup
+
+- `publish_if` puts an unreadable displaced file back: Tir can't prove it held the checked version. `git/commit.rs` `stage` has a stale-spelling path that needs a case-folding volume.
+- `Anonymous::sees` maps sandboxed `ls-remote` failures to `Seen::Nothing` only for trials. Coverage checks *visible* entries (including names with a backslash) and answers unknown on failed reads.
+- `Tips::as_far_as_known` leaves differing readings on a failed read so the worker asks again. `report_brought_in` can leave **Update waiting** until `BranchMoved` reads strictly. `ask_github` sends a failed `usable` read to `problem` and `record_at`; `mended` retries.
+- A failed checkout record leaves the download unswept. Install cleans up in place even if moving the record failed; a sweep must claim the staging folder first. After handover the stage holds the original folder, not the recorded checkout: only `as_tir_exited` observes the `Drop` guard.
+- Wait for the first push before swapping a library folder: Git still writes tracking refs and reflogs by path. The launch-push test spells out startup to observe that first status.
 
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
 - [ ] T135 — Copy takes a whole element that a selection from a gap covers only in part
-  - Probe (T133): in `[action("The bell rings."), cue("MARA")]`, `TextSelection.create(doc, gap, gap + 3)`, from the depth-0 gap between the two to after "MA", shows "MA" selected; `clippingOf` gives the whole cue "MARA" (`openEnd` true), while Cut leaves "RA". `selection-reach.ts` `reach` gives `firstIndex === lastIndex` with `within` false, since one end is at depth 0, and `clippingOf`'s one-element branch pushes `r.first` whole whatever its covers say. A selection ending at the gap after an element it starts inside reaches the same branch. The gap selection comes from a double-click in the left margin between two elements (AGENTS.md Gotchas); check that extending it (Shift+click, Shift+Right) reaches this in WebKitGTK before changing behaviour, and note that typing at a gap caret continues the element above (T134, `clipboard.ts` `readyToType`).
+  - Probe: in `[action("The bell rings."), cue("MARA")]`, `TextSelection.create(doc, gap, gap + 3)` selects "MA" from the depth-0 gap. `clippingOf` gives "MARA" (`openEnd` true), while Cut leaves "RA". In `selection-reach.ts`, `reach` gives `firstIndex === lastIndex` with `within` false, and `clippingOf` pushes `r.first` whole regardless of coverage. Starting inside an element and ending at the gap after it reaches the same branch.
+  - Before changing behaviour, extend the [left-margin double-click](development.md#desktop-ui-checks) with Shift+click and Shift+Right in WebKitGTK. Typing at a gap continues the element above (`clipboard.ts` `readyToType`).
   - Done when: the visible selection, Copy and removal agree for a selection with either end at a depth-0 gap, and selections of whole elements across a gap still copy whole elements. Reproduce first with a failing test. Check `clipboard.test.ts`, `scene-focus.test.ts`, `tsc`, `biome src/ui` and the isolated native gesture.
 
 - [ ] T136 — Select All then Ctrl+4 keeps the whole element only when the heading ends with ")"
-  - Probe (T133): focus a scene `[heading("|HI"), heading("After")]`, Ctrl+A, Ctrl+4. `commands.ts` `setElementType` closes the parenthetical through `insertTextAfterTextSelectionEndsThere`, which sets a plain `TextSelection`, so Copy gives the text "HI" (open) and Cut leaves "()". With `HI)` no ")" is added, the `SceneSelection` maps through the "(" insertion, and Copy gives the whole "(HI)" while Cut removes the element. Ctrl+B keeps the `SceneSelection` in both. The brief says Select All covers the whole scene "until the selection changes" (brief, "Scene focus").
+  - Probe: focus a scene `[heading("|HI"), heading("After")]`, Ctrl+A, Ctrl+4. `commands.ts` `setElementType` closes the parenthetical through `insertTextAfterTextSelectionEndsThere`, which sets a plain `TextSelection`, so Copy gives the text "HI" (open) and Cut leaves "()". With `HI)` no ")" is added, the `SceneSelection` maps through the "(" insertion, and Copy gives the whole "(HI)" while Cut removes the element. Ctrl+B keeps the `SceneSelection` in both. See [Scene focus](brief.md#scene-sidebar).
   - Decided by the writer (2026-12-11): an element type change keeps Select All's whole element, as Ctrl+B does.
   - Done when: after Select All, an element type change leaves Copy and Cut covering the whole element for a heading with and without a closing parenthesis. Reproduce first with a failing test. Check `commands.test.ts`, `scene-focus.test.ts`, `tsc` and `biome src/ui`.
 
@@ -120,7 +95,7 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
 - [ ] T130 — One list of element flags
   - Files: `src/core/model.ts`, `draft-file.ts`, `src/ui/editor-model.ts`
   - Seeded (T060): `draft-file.ts` `FLAGS` and `editor-model.ts` `flags` both write `["centred", "dual", "pageBreakBefore"]`, the optional `true` fields of `model.ts` `Element`. `FLAGS` sets the order in which a draft file writes them (`elementLine`), so a shared list keeps that order. No test spells out a line holding two flags (T060 found none): add one first.
-  - A core change: compare HEAD's outputs and the change's as development.md's "Before and after a refactor" says, and `vite build`'s worker sizes, since `draft-file.ts` ships in the draft-texts worker.
+  - Compare [core outputs](development.md#core-comparisons) and [worker sizes](refactoring.md#checks): `draft-file.ts` ships in the draft-texts worker.
   - Done when: one exported list that both use. `vitest src/core/draft-file.test.ts src/ui/editor-model.test.ts`, `tsc`, `biome src/core src/ui`.
 
 - [ ] T131 — Find's select flag
@@ -130,12 +105,12 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Done when: no boolean parameter selects the behaviour, as two commands or a named option. `vitest src/ui/find.test.ts src/ui/find-bar.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] M10-review — Review M10
-  - Range: M9-review commit..HEAD.
+  - Range: Last review (see [Status](#status)) through HEAD.
 
 - [ ] T121 — Test friction audit
   - With M10-review, once its fixes land. This measures; it removes no test.
   - Files: development.md (a check-durations table); new tasks in TASKS.md
-  - Seeded (2026-12-11): 1,117 TypeScript tests in 64 files (20,842 lines, beside 19,622 lines of production TypeScript) and 340 Rust `#[test]`s; no commit since M9 records how long a check took; AGENTS.md Gotchas name three timing-sensitive Rust groups; 18 `src/ui/` test files run under Happy DOM, and some share a subject with a kit flow (`sidebar.test.ts` and `sidebar`, `sync-banner.test.ts` and `sync-wiring.test.ts` and `sync`, `projects-screen.test.ts` and `projects`), so overlap is likely but unmeasured.
+  - Check [timing-sensitive Rust tests](development.md#rust) and possible overlap between Happy DOM and native flows: `sidebar.test.ts` and `sidebar`, `sync-banner.test.ts` and `sync-wiring.test.ts` and `sync`, `projects-screen.test.ts` and `projects`. Measure actual cases, not test declarations.
   - Measure on an idle desktop: the median of three runs of each AGENTS.md check and of `mise run check`; the 20 slowest vitest files and Rust tests; every test a commit message since `c9a85c3` calls flaky, retried or timed out; test lines changed against production lines changed for each M9 and M10 task; and, for each kept trial flow, the unit tests that assert the same outcome.
   - Protected whatever the numbers say: byte-exact format pins, layout and pagination expectations, file-publication, journal and sync-combine scenarios, and the tests of WebKitGTK quirks in `src/ui/`.
   - Done when: development.md holds the measured table; each dedup or tiering proposal (such as running the slow `backup::` group only at milestones) is its own task, citing the measurement that shows redundancy or cost, or the audit records that none is warranted. No line-count targets.
@@ -171,4 +146,4 @@ Evidence for the open gaps in the [brief's known limits](brief.md#known-limits-a
 
 ## M11 — Diagnostic tools (outline)
 
-Goal: apply the same rules to `tools/`: `parity/` (`rebuild.ts` is 799 lines), `editor-timing/`, `editor-placement.ts`, `editor-checking.ts` and `inspector.ts`. They are diagnostic, so lowest priority. Rough tasks: survey and split `tools/parity/rebuild.ts`; move the editor tools' trial setup onto `tools/trial/` (T079 moved `editor-checking.ts` `prepare` and `until`; `editor-timing` and `editor-placement` still launch on their own trials); replace `parity/rebuild.ts` `POINTS` and `LINE` and `parity/write-pdf.ts` `POINTS` with `format.ts` `POINTS_PER_INCH` and `LINE_PT` (T102 review). Detail this milestone when work reaches it.
+Detail when work reaches `tools/`: survey and split `parity/rebuild.ts`; replace its `POINTS` and `LINE` and `parity/write-pdf.ts`'s `POINTS` with `format.ts`'s `POINTS_PER_INCH` and `LINE_PT`; review `inspector.ts` and share trial setup across `editor-checking.ts`, `editor-timing/`, `editor-placement.ts` and `trial/`. Timing and placement attach to a running dev app; typing needs Hyprland.

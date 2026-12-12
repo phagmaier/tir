@@ -6,6 +6,10 @@ src-tauri/gen/
 result
 .direnv/
 
+# Local agent settings and the trial kit's baseline copy
+/.claude/settings.local.json
+/tools-head/
+
 # Other people's scripts: Final Draft PDFs for the parity check.
 # They are test data on this machine only and never enter version control.
 /calibration/

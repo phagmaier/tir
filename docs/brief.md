@@ -17,9 +17,9 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 - Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor.
 - Headings, cues, transitions and shots display in capitals without changing stored text. Parentheticals retain parentheses. A forced break cannot split a dual dialogue pair. Dual dialogue sets the caret's speech beside the next speech, or beside the one before when the next cannot pair, never parting a pair. Where the caret's cue or the next is already marked dual, it clears that mark instead.
 - Typing at a caret between elements, where a double-click in the page's margin can leave it, continues the element above; with none above, it starts the first element.
-- The writer adds `(CONT’D)` after intervening Action; keep that suffix in drafts and exports. A speech split across pages adds `(MORE)` and a repeated cue with `(CONT’D)` in the editor and PDF.
+- The writer adds `(CONT’D)` after intervening Action; keep that suffix in drafts and exports. An automatic page split in a speech adds `(MORE)` and a repeated cue with `(CONT’D)` in the editor and PDF. Do not double an existing suffix, even with a straight apostrophe.
 - The toolbar exposes history, elements, emphasis and dual dialogue; Centre and forced page break are keyboard-only. Collapse crowded controls into menus, but keep Undo and Redo as buttons. They act on draft history, not Projects or title fields, are disabled without a step to take, and preserve the script selection and typing focus. The shortcut sheet and command definitions are the binding reference.
-- F6 cycles script, top bar, sidebar and status bar, skipping hidden regions; Shift+F6 reverses. Escape closes the innermost overlay before returning to the script or leaving focus mode. Bars can reveal themselves for keyboard use in focus mode.
+- F6 cycles script, top bar, incoming-change banner, sidebar and status bar, skipping unavailable regions; Shift+F6 reverses. Escape closes the innermost overlay before returning to the script or leaving focus mode. Bars can reveal themselves for keyboard use in focus mode.
 
 ### Autocomplete
 
@@ -27,7 +27,9 @@ Learn names and locations from the draft; suggest cue extensions, scene prefixes
 
 ## Formatting check
 
-Findings are advisory and never print. Check for missing cues or dialogue, unsupported scene prefixes, stray blanks, empty scenes and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`, also with a space after a combined prefix's slash. Suppress the blank element being written and an empty scene containing the caret (including its blank elements): no mark, count or F8 stop. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding.
+Findings are advisory and never print. Check for missing cues or dialogue, unsupported scene prefixes, stray blanks, empty scenes and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`. Only `INT./EXT.` and `EXT./INT.` also allow a space after the slash.
+
+Suppress the blank element being written and the empty-scene finding while the caret is anywhere in that scene: no mark, count or F8 stop for either. Other stray blanks still count. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding.
 
 ## Spell check
 
@@ -41,7 +43,7 @@ Use structured fields and a live print preview, not a free-form page. Place titl
 
 Reopen the last project on this machine at its active draft; if unavailable, use the first listed project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history.
 
-Import Fountain or FDX as a project or an additional draft; report unsupported content or formatting with its location when known. Export the draft on screen even if saving failed. Explicit Fountain export warns about detected loss before the Save dialog; use FDX for editable exchange and PDF for submissions.
+Import Fountain or FDX as a project or an additional draft without modifying the source; report unsupported content or formatting with its location when known. Export the draft on screen even if saving failed, always to a new file. Explicit Fountain export warns about detected loss before the Save dialog; use FDX for editable exchange and PDF for submissions.
 
 Fountain export uses printed capitals, including cue extensions, without changing stored text or warning about case alone. A plain cue needs an uppercase or titlecase letter and no lowercase letter in the name before the extension; text without capitals is not inferred to be a cue. Unchanged glyphs such as `ß` remain unchanged.
 
@@ -49,7 +51,7 @@ Explicit exports and generated copies add markers where other readers may miscla
 
 FDX export enables page-break continuations but not automatic suffixes between separate speeches. Older FDX files that enable automatic suffixes still import, with a layout warning.
 
-Deletion is not undoable in Tir. Distinguish a matching backup, a different version, no backup found and a backup that could not be verified; never imply recoverability in the last three cases. Delete Project removes only what Tir keeps in a project; when the folder also holds anything else, such as a submission PDF or research, refuse and name what to move out.
+Deletion is not undoable in Tir. Distinguish a matching backup, a different version, no backup found and a backup that could not be verified; never imply recoverability in the last three cases. **Delete draft** cannot remove the last draft. **Delete project** removes only what Tir keeps in a project; when the folder also holds anything else, such as a submission PDF or research, refuse and name what to move out.
 
 ## Scene sidebar
 
@@ -91,9 +93,9 @@ Save automatically, on request, and before switching the script or closing. Do n
 
 Backup uses one private GitHub repository for the library and the machine's existing Git credentials. The saved/backed-up indicator opens the backup panel from the writing status bar or Projects top bar, including in an empty library. Offline work saves and commits locally.
 
-Pull incoming work at launch before opening the last draft, for drafts not on screen, and for a clean draft on screen when the window regains focus. Close a remotely deleted clean draft to Projects. Never replace the draft while the writer is working in it; offer **Load** for an incoming change instead.
+Check for incoming work before opening the last draft, but do not wait indefinitely for GitHub. Bring in changes to drafts not on screen, including one covered by Projects, and to a clean draft on screen at [launch or when the window regains focus](architecture.md#incoming-work). Close a remotely deleted clean draft to Projects. Never replace the draft while the writer is working in it; offer **Load** instead. Save local edits before loading.
 
-Combine divergent changes at whole-file granularity. An edit beats deletion and the dictionary keeps all words. For two edits to one draft, the remote keeps its name; the local copy becomes `<Draft> (from <hostname>, <Mon D>)` and stays on screen with its editing state if it was already open. Keep independently created projects at the same path and report duplicates once. Join history with an ordinary two-parent commit, never conflict markers, rebase or force-push.
+Combine divergent draft edits as whole files. An edit beats deletion and the dictionary keeps all words. For different edits to the same draft file, the remote keeps its name; the local copy becomes `<Draft> (from <hostname>, <Mon D>)`. If already open, the local copy stays on screen with its editing state unless the writer chose **Load**, which opens the remote version. Keep independently created projects at the same path and report duplicates once. Join history with an ordinary two-parent commit, never conflict markers, rebase or force-push.
 
 Pause with a reason for foreign files, newer formats or unreadable data. No in-app history browser: [recover into a separate library](../README.md#recover-an-older-draft).
 
@@ -103,9 +105,9 @@ The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; g
 
 ## Open an existing backup
 
-For a populated private remote, validate the default branch and show the repository, destination and restart before confirmation. Reuse the current library only if it is empty or contains unused setup state; otherwise offer a separate new or empty folder. Never merge into, overwrite work in, or push from the original library during handover.
+When a private repository holds work the library lacks, offer **Review backup…**. Validate the default branch and show the repository, destination and restart before confirmation. Reuse the current library only if empty or containing just Tir's own `.gitignore`; otherwise ask for a separate empty folder. Never merge into, overwrite work in, or push from the original library during handover.
 
-Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote backs up the current library instead of replacing it.
+Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
 ## Known limits and verification gaps
 

@@ -30,11 +30,13 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 
 ### Where your scripts live
 
-Tir autosaves in `~/Screenplays` by default. Each draft has a `.tir` file (the working draft) and a generated `.fountain` copy you can read without Tir. No account or connection is needed to write.
+Tir autosaves in `~/Screenplays` by default. Each draft has a `.tir` file (the working draft) and a generated `.fountain` copy you can read without Tir. Don’t edit the copy in place: Tir replaces it when saving or opening the draft. No account or connection is needed to write.
 
-To enable optional backup, open the backup indicator in the status bar and connect a **private GitHub repository** using your existing Git credentials. **Saved** means the draft is on this machine; **Backed up** means it has reached GitHub. If both machines change the same draft offline, Tir keeps both versions instead of trying to merge the text. See [how to recover an older draft into a separate library](#recover-an-older-draft).
+For optional backup, create an **empty private GitHub repository**. Open the backup indicator in the status bar or at the top of **Projects**, choose **Connect a repository…**, paste the SSH or HTTPS clone URL and choose **Check and connect**. Tir uses your existing Git credentials.
 
-On another machine, paste the address of the same private backup, choose **Check and connect**, then **Review backup…**. Tir shows the repository and library folder before it restarts. If your current library already holds work, choose a separate empty folder; Tir leaves the original library where it is. To return to it, set `library` in the [settings file](docs/architecture.md#settings) while Tir is closed.
+**Saved** means the draft is on this machine; **Backed up** means it has reached GitHub. If two machines make different edits to the same draft offline, Tir keeps both versions instead of trying to merge the text. See [how to recover an older draft into a separate library](#recover-an-older-draft).
+
+On another machine, connect to the same repository. Once Tir finds your backup, choose **Review backup…**. If your current library already holds work, choose a separate empty folder; Tir leaves the original library where it is. Check the repository and library folder before choosing **Open and restart**. To return to the original library, set `library` to its path in the [settings file](docs/architecture.md#settings) while Tir is closed.
 
 ### Recover an older draft
 
@@ -44,10 +46,11 @@ Tir has no history browser. Recover into a separate library, not the working one
 backup_url='git@github.com:OWNER/REPOSITORY.git'
 recovery=$(mktemp -d "$HOME/tir-recovery.XXXXXXXX") &&
   git clone --no-checkout -- "$backup_url" "$recovery/history" &&
-  git -C "$recovery/history" -c core.quotePath=false log --all --name-status -- '*.tir'
+  git -C "$recovery/history" -c core.quotePath=false log --all --full-history \
+    --diff-merges=separate --root --name-status -- '*.tir'
 ```
 
-Pick a commit **containing** the draft, not the commit that removed it. Use the project folder at that commit; verify its draft path before extracting.
+The log shows both sides of a merge, so the same commit may appear twice. Pick a commit **containing** the draft, not the commit that removed it. Use the project folder at that commit; verify its draft path before extracting.
 
 ```sh
 commit='COMMIT_ID'
@@ -68,7 +71,7 @@ mkdir -- "$recovery/Screenplays" &&
     XDG_CACHE_HOME="$recovery/cache" tir
 ```
 
-Open the recovered project and select the draft in Tir; the `.tir` keeps details the Fountain copy may lose. To bring it back into the working library without overwriting anything, export FDX from the recovery window and import it as a new draft or project in the normal window. Keep the recovery directory while needed.
+Open the recovered project and select the draft in Tir; the `.tir` keeps details the Fountain copy may lose. In the recovery window’s draft menu, choose **Export Final Draft…**. In the normal window, use **Projects** → **Import…** to add the FDX file as a new draft or project without overwriting anything. Keep the recovery directory until you’ve checked the imported draft.
 
 ## Known limits
 
