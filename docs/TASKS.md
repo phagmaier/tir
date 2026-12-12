@@ -110,4 +110,4 @@ Evidence for the open gaps in the [brief's known limits](brief.md#known-limits-a
 
 ## M11 — Diagnostic tools (outline)
 
-Detail when work reaches `tools/`: survey and split `parity/rebuild.ts`; replace its `POINTS` and `LINE` and `parity/write-pdf.ts`'s `POINTS` with `format.ts`'s `POINTS_PER_INCH` and `LINE_PT`; review `inspector.ts` and share trial setup across `editor-checking.ts`, `editor-timing/`, `editor-placement.ts` and `trial/`. Timing and placement attach to a running dev app; typing needs Hyprland.
+Detail when work reaches `tools/`: survey and split `parity/rebuild.ts`; replace its `POINTS` and `LINE` and `parity/write-pdf.ts`'s `POINTS` with `format.ts`'s `POINTS_PER_INCH` and `LINE_PT`; review `inspector.ts` and share trial setup across `editor-checking.ts`, `editor-timing/`, `editor-placement.ts` and `trial/`, including a kept Hyprland launch for `editor-timing` (T064, T065 and T139 each wrote one in `/tmp`). Timing and placement attach to a running dev app; typing needs Hyprland.

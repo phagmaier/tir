@@ -131,7 +131,7 @@ Native WebKitGTK 2.54 observations; Chromium alone misses these cases:
 
 ### Typing baseline
 
-Isolated Hyprland/WebKitGTK 2.54.2, 120-page `spike`, 100% zoom, 2026-11-27–28: median ordinary typing took 10–12 ms to layout and 17–19 ms through frame and timer; page removal took 19 and 26 ms. Reference points, not budgets. [Pair short probes](development.md#measuring-the-editor) on the same machine; force layout on the affected subtree, not body height. At 150%, snapping can shift boxes by about 1.2 px; check hits separately. In one JavaScriptCore sample, Fountain lookbehind cost 8 ms versus under 1 ms without it.
+Isolated Hyprland/WebKitGTK 2.54.2, 120-page `spike`, 100% zoom, 2026-12-12 (T139): median ordinary typing took 16 ms to layout and 27 ms through frame and timer; page removal took 18 and 30 ms; a zoom step 73 and 85 ms. Reference points, not budgets. [Pair short probes](development.md#measuring-the-editor) on the same machine; force layout on the affected subtree, not body height. At 150%, snapping can shift boxes by about 1.2 px; check hits separately. In one JavaScriptCore sample, Fountain lookbehind cost 8 ms versus under 1 ms without it.
 
 ## Library on disk
 
