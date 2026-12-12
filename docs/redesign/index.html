@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tir design study</title>
+  <link rel="stylesheet" href="../prototype/page.css">
+  <link rel="stylesheet" href="study.css">
+</head>
+<body>
+  <main id="projects">
+    <header>
+      <b class="wordmark">Tir</b>
+      <button class="backup" data-icon="cloudok">Saved · Backed up</button>
+      <button class="theme"></button>
+    </header>
+    <div class="collection">
+      <div class="heading">
+        <h1>Projects</h1>
+        <span>3 screenplays</span>
+        <div class="actions">
+          <button data-icon="import">Import…</button>
+          <button data-icon="plus">New project</button>
+        </div>
+      </div>
+      <div class="books">
+        <article class="featured">
+          <div class="cover road"></div>
+          <div class="description">
+            <span>Open now</span>
+            <h2>Salt Line</h2>
+            <div>Rewrite · <span class="length"></span></div>
+            <div>2 drafts · Edited today</div>
+            <a href="#writing">Resume writing <span aria-hidden="true">→</span></a>
+          </div>
+          <button class="more" data-icon="dots" aria-label="More for Salt Line"></button>
+        </article>
+        <section class="others">
+          <h2>Other projects</h2>
+          <article>
+            <div class="cover tide"></div>
+            <div><h3>Low Tide</h3>Second draft · 12 pages<br>3 drafts · Yesterday</div>
+            <button class="more" data-icon="dots" aria-label="More for Low Tide"></button>
+          </article>
+          <article>
+            <div class="cover after"></div>
+            <div><h3>Afterimage</h3>First draft · 24 pages<br>1 draft · Nov 19</div>
+            <button class="more" data-icon="dots" aria-label="More for Afterimage"></button>
+          </article>
+        </section>
+      </div>
+    </div>
+  </main>
+  <main id="writing" hidden>
+    <header>
+      <a href="#projects" aria-label="Projects"><span aria-hidden="true">‹</span><span class="label">Projects</span></a>
+      <strong>Salt Line</strong>
+      <button id="draft" data-icon="branch" aria-label="Drafts and exports"><span class="label">Rewrite</span>⌄</button>
+      <div class="tools">
+        <button data-icon="undo" aria-label="Undo"></button>
+        <button data-icon="redo" aria-label="Redo" disabled></button>
+        <button id="format">Format ⌄</button>
+      </div>
+      <button id="scenes" data-icon="sidebar" aria-label="Scenes"><span class="label">Scenes</span></button>
+      <button data-icon="find" aria-label="Find and replace"></button>
+      <button id="focus" data-icon="focus" aria-label="Focus mode"></button>
+      <button data-icon="keyboard" aria-label="Keyboard shortcuts"></button>
+      <button class="theme"></button>
+    </header>
+    <div class="desk">
+      <aside>
+        <button data-icon="file">Title page</button>
+        <h2>Scenes <span id="total"></span></h2>
+        <nav></nav>
+      </aside>
+      <section id="pages" aria-label="Sample screenplay"></section>
+    </div>
+    <footer>
+      <div>
+        <button data-icon="minus" aria-label="Zoom out"></button>
+        <span id="scale"></span>
+        <button data-icon="plus" aria-label="Zoom in"></button>
+      </div>
+      <div>
+        <button id="prev" aria-label="Previous page">‹</button>
+        <button id="page"></button>
+        <button id="next" aria-label="Next page">›</button>
+      </div>
+      <div>
+        <button id="issues" data-icon="alert" title="Next formatting finding"></button>
+        <button class="backup" data-icon="cloudok" aria-label="Saved · Backed up">Saved<span class="label"> · Backed up</span></button>
+        <button id="element" aria-label="Element, Action">Action ⌄</button>
+      </div>
+    </footer>
+  </main>
+  <div id="menu" popover></div>
+  <script src="../prototype/script.js"></script>
+  <script src="study.js"></script>
+</body>
+</html>

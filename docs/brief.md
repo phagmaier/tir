@@ -19,7 +19,7 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 - Dual dialogue sets the caret's speech beside the next speech, or beside the one before when the next cannot pair, never parting a pair. Where the caret's cue or the next is already marked dual, it clears that mark instead. If import or editing leaves a third speech marked after a pair, it prints unpaired but the mark can still be cleared. A forced break cannot split a pair.
 - The caret never rests between elements. Where a double-click in the page's margin misses text, it goes to the end of the element above, or with none above to the start of the first element, and typing, Enter, Tab, paste and every shortcut act there.
 - The writer adds `(CONT’D)` after intervening Action; keep that suffix in drafts and exports. An automatic page split in a speech adds `(MORE)` and a repeated cue with `(CONT’D)` in the editor and PDF. Do not double an existing suffix, even with a straight apostrophe.
-- The toolbar exposes history, elements, emphasis and dual dialogue; Centre and forced page break are keyboard-only. Collapse crowded controls into menus, but keep Undo and Redo as buttons. They act on draft history, not Projects or title fields, are disabled without a step to take, and preserve the script selection and typing focus. The shortcut sheet and command definitions are the binding reference.
+- In the approved redesign, keep Undo and Redo as buttons beside a Format menu for emphasis and dual dialogue. Put the current element picker at the right end of the status bar. Centre and forced page break remain keyboard-only. Undo and Redo act on draft history, are disabled without a step to take, and preserve script selection and typing focus. Keep them out of Projects and title fields. The shortcut sheet and command definitions are the binding reference.
 - F6 cycles script, top bar, incoming-change banner, sidebar and status bar, skipping unavailable regions; Shift+F6 reverses. Escape closes the innermost overlay before returning to the script or leaving focus mode. Bars can reveal themselves for keyboard use in focus mode.
 
 ### Autocomplete
@@ -41,6 +41,8 @@ Use US English and the library's custom dictionary. Learn words in character nam
 Use structured fields and a live print preview, not a free-form page. Place title, credit, authors and optional source in the centre; contact at bottom left, optional draft and date at bottom right. Draft and date are hidden by default. The title page is outside script numbering; the first script page is page 1 but prints no number.
 
 ## Projects
+
+The [approved redesign](redesign/README.md) features the open project with Resume writing and lists the rest by last edit. Give each project an automatic illustrated cover shared by its drafts. Show the project name as live text on the large cover when it fits. Covers belong to Projects only and never appear on the title page or in exports.
 
 Reopen the last project on this machine at its active draft; if unavailable, use the first listed project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history.
 
@@ -76,7 +78,9 @@ Tir's private clipboard type preserves typed case, element types, emphasis and w
 
 ## Look
 
-Refined: Ink & Brass, restrained chrome, Night or white paper in the same dark frame. Tools overlay the page where space allows. Focus mode hides all three bars; pointer at the top edge reveals the toolbar without moving the page or stealing focus, except during drag-selection. Keep it visible while hovered, focused or hosting an open menu; its Focus mode button exits the mode. Use the [approved references](prototype/index.html) for composition, not demo behaviour.
+The [approved design study](redesign/index.html) is the implementation target. Light and Dark change the entire window, including Projects, paper, panels and menus. The shipped Ink & Brass design still uses a dark frame with a paper switch. See the [implementation plan](redesign/README.md) for the transition and the [visual references](prototype/index.html) for supporting views.
+
+Tools overlay the page where space allows. Focus mode hides all three bars. The pointer at the top edge reveals the toolbar without moving the page or stealing focus, except during drag-selection. Keep it visible while hovered, focused or hosting an open menu. Its Focus mode button exits the mode.
 
 ## PDF export
 
