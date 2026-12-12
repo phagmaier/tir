@@ -319,6 +319,28 @@ GitHub's anonymous REST endpoint returned `200` and `private: false` for the pub
 
 libsoup's session timeout counts each I/O step on its own and does not cover resolving the name, so `github.rs` cancels the anonymous API request with a timer of its own over the whole request.
 
+### Live backup trial
+
+T123, 2026-12-12: the debug build at `b539beb` with Git 2.56.1, OpenSSH 10.6p2 and gh 2.106.1 against a disposable private repository, without `TIR_CONFIG_DIR`, so Tir used `Git::system` and the real API. No Tir defect found.
+
+| Flow | SSH | HTTPS |
+| --- | --- | --- |
+| Public repository (`git/git`) | Refused as public, nothing written | The same, from the SSH trial without an HTTPS sign-in |
+| No credentials | Not tried | Refused without a prompt; Git said "Unable to get password from user" |
+| Connect | Empty repository, first push, **Backed up** | Library already holding the branch tip, **Backed up** |
+| Edit, then **Back up now** | Pushed after reconnecting | Pushed |
+| Network cut, edit, **Back up now** | Committed locally, "Offline, 1 waiting" | Committed locally, Offline |
+| Reconnection | Backed up by itself at the 30 s retry | Backed up by itself at the 30 s retry |
+| Another machine's push | Draft not on screen brought in; draft on screen through **Load** | Draft not on screen brought in |
+| Close with changes pending | Pushed before exit | Pushed before exit |
+| Open an existing backup from a second trial | Confirmed, restarted, same files, no staging folder left | Not tried |
+
+- **Isolation:** trial `HOME` and `XDG_*` folders, in a user, mount and network namespace with empty folders over the writer's `.ssh`, Git and gh settings, Tir settings and library. Tir's settings file appeared in the trial before connecting. All 2,512 entries in the writer's library and Tir's settings, data and cache folders kept their sizes and times.
+- **SSH sign-in:** a deploy key for that repository alone, through an `ssh` wrapper first on `PATH` passing `-F`, `IdentityAgent=none` and `IdentitiesOnly=yes`, since OpenSSH ignores `HOME`; `ssh -v` offered no other key.
+- **HTTPS sign-in:** `gh auth git-credential` with the writer's keyring sign-in (their choice, 2026-12-12), through a helper that answered only for that repository. Its log shows no other request from Tir, and Tir ran no `ssh`.
+- **Cutting the network:** `pasta` (nixpkgs `passt`) connected the namespace, so taking its interface down cut off Tir alone. The host's `nscd` socket must be hidden too, or names still resolve.
+- **Still unverified:** Git Credential Manager, SSH agents and keys with a passphrase, GitHub's rate limit and a connection lost during a transfer.
+
 ## Desktop stack
 
 - **Closing:** Tauri's JS close listener can outlive a page reload, and JS `destroy` requires a capability Tir does not grant. Use the [Rust-side handshake](../src-tauri/src/closing.rs). With the native backup-open confirmation showing, GTK ignored the window manager's close request for the main window (Xvfb with Openbox, 2026-12-07). A session exit or kill can still interrupt it.
