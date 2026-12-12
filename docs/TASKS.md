@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T125](#m10--editor-surface), or T064 when the writer is present.
-- Last done: T137 (`4e38be6`)
+- Next: [T130](#m10--editor-surface), or T064 when the writer is present. T129 waits for T064.
+- Last done: T125 (`337a1f7`)
 - Last review: `80e87ffc19`
 - T064 and M10-review need the writer present for the cross-page drag-selection checks.
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
@@ -17,6 +17,7 @@ Rules: [refactoring](refactoring.md).
 
 - `commands.ts` treats a lone parenthesis as typed text for Tab and Backspace; `selection-reach.ts` treats it as blank for paste.
 - After Select All on a scene of one empty heading, Ctrl+4 leaves the caret between the new parentheses, as on any empty element, rather than a whole-element selection: the writer's choice (2026-12-11), in the brief's scene-focus limit and `scene-focus.test.ts`. A non-empty Select All stays whole through any type change.
+- `key-records.ts` `pressed` matches exact modifiers and any letter case; a record's `shifted` character (Ctrl++, Ctrl+?) counts with or without Shift. "Close · Esc", the popups' hint lines and the autocomplete and spelling keymaps keep their own key names (T125): escape.ts offers Esc with any modifier, the hints abbreviate the arrows, and autocomplete runs different commands for Enter and Tab, so no record would share their binding.
 - `selection-reach.ts` `caretInText` moves a caret at a gap into text, so no key handler or input path sees one (the writer's choice, 2026-12-11). Only code builds a selection with one end at a gap ([findings](findings.md#editor)); typing over one that covers no text, such as from an element's text end to the gap after it, starts a new element of that type there rather than continuing it. For remapped Select All, `scene-focus.ts` `sceneSelectionWhileWhole` checks whether the whole scene is still selected.
 - A third marked speech in a row can come from paste, deletion or either reader. Layout and PDF treat it as unpaired. **Dual dialogue** stays pressed there and on the preceding speech so the shortcut can clear the mark. Page break still applies.
 - `dual-dialogue.ts` looks past forced breaks to refuse a command and runs on each keystroke; don't replace its local checks with `format.ts`'s whole-script functions. `dual-dialogue.test.ts` compares against pagination.
@@ -57,18 +58,6 @@ The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply
   - Files: `src/ui/editor.ts`, new drag-selection and viewport modules
   - Seeded: `dragSelection` is a closure of about 200 lines over shared mutable state. `mountEditor`'s `dispatchTransaction` mixes relayout, restyle, scroll preservation, the heading switch and focus. `revealDelta`, `revealAcross` and `caretBounds` overlap with `setZoom`. `editableRoot`, `mountEditor` and the paragraph view build elements by hand rather than with `dom.ts` `el`. (T065) The `"pointer"` transaction meta is a bare string in three places: `dragSelection`'s `updateHead` and `scene-focus.ts` `clearEmptySceneSelection` set it, and `dispatchTransaction` reads it so their selections don't cancel a drag.
   - Done when: the cross-page selection and focused-scene reflow [desktop UI checks](development.md#desktop-ui-checks) pass, and `editor-placement` and the paired typing probes show no regression. `vitest src/ui`, `tsc`, `biome src/ui`.
-
-- [ ] T125 — Window key records
-  - Split from T059, which gave every key of the editor's keymaps that has a label one record in `command-records.ts` (elements, Enter and Tab, formats, Undo and Redo).
-  - Files: `src/ui/command-records.ts` or a sibling, `shortcuts.ts`, `desk.ts`, `find-bar.ts`, `page-position.ts`, `formatting-check.ts`, `spell-check.ts`, `spelling-menu.ts`, `opening.ts`, `editor.ts`, `index.html`
-  - Seeded (verified at T059):
-    - `shortcuts.ts` `COLUMNS` writes 16 of its 35 rows' key labels as literals: five under Editing, all five under Finding and six under Window;
-    - `desk.ts` writes zoom out, zoom in, Focus mode and Keyboard shortcuts three times each: the tooltip ("… · Ctrl+Shift+F"), `aria-keyshortcuts` ("Control+Shift+F") and the match in `deskKey`. It does not use `command-records.ts` `SHORTCUTS_SHEET`, which holds "Keyboard shortcuts" and `Mod-/` for the fold menus and the sheet;
-    - Find and replace is in `desk.ts` (tooltip, `aria-keyshortcuts`) and twice in `find-bar.ts` (`"Mod-f"` and a match on `event.key`); Go to page three times in `page-position.ts` (tooltip, `aria-keyshortcuts`, `"Mod-g"`); F8 three times in `formatting-check.ts` (tooltip, `aria-keyshortcuts`, a match on `event.key`); F7 in `spell-check.ts` `isBareF7`; Ctrl+O twice in `index.html` beside `opening.ts` `fileKey`;
-    - `editor.ts` writes `aria-keyshortcuts` "F6 Shift+F6", and `desk.ts`'s two toasts name F6, Esc and Ctrl+Shift+F;
-    - `find-bar.ts`'s tooltips "Previous match · Shift+Enter" and "Close · Esc", and the popups' hint lines in `autocomplete.ts` and `spelling-menu.ts` ("Enter accepts · ↑↓ choose · Esc"), are copy about several keys: decide whether a record helps.
-  - `deskKey` and `fileKey` match `event.key` (`=` or `+`, `/` or `?`), not prosemirror-keymap names, and the sheet shows "Ctrl+−" with a minus sign, so a record needs a label of its own where `keyLabel(key)` isn't it.
-  - Done when: each window key's tooltip, `aria-keyshortcuts`, binding and sheet row come from one record, and `shortcuts.ts` holds no key literal. `vitest src/ui`, `tsc`, `biome src/ui`. The `surfaces` flow's captures are unchanged.
 
 - [ ] T129 — One floor for the script
   - Files: `src/ui/status-bar.ts`, `editor.ts`, `desk.ts`, `list-popup.ts`, `find-bar.ts`
