@@ -76,16 +76,8 @@ function cueToMarkOrClear(doc: Node, cue: number): number | undefined {
 }
 
 function cueToMarkOrClearAtSelection({ doc, selection }: EditorState): number | undefined {
-  const index = selection.$from.index(0);
-  const pastTheLastElement = index === doc.childCount;
-  const cue = pastTheLastElement ? undefined : cueOfSpeechHolding(doc, index);
+  const cue = cueOfSpeechHolding(doc, selection.$from.index(0));
   return cue === undefined ? undefined : cueToMarkOrClear(doc, cue);
-}
-
-function startOfElement(doc: Node, index: number): number {
-  let pos = 0;
-  for (let i = 0; i < index; i++) pos += doc.child(i).nodeSize;
-  return pos;
 }
 
 export const toggleDual: Command = (state, dispatch) => {
@@ -95,7 +87,7 @@ export const toggleDual: Command = (state, dispatch) => {
   const node = doc.child(target);
   if (dispatch) {
     const attrs = { ...node.attrs, dual: !node.attrs.dual };
-    dispatch(ownStep(state.tr.setNodeMarkup(startOfElement(doc, target), undefined, attrs)));
+    dispatch(ownStep(state.tr.setNodeMarkup(doc.resolve(0).posAtIndex(target), undefined, attrs)));
   }
   return true;
 };

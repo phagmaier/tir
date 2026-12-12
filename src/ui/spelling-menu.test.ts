@@ -15,7 +15,7 @@ import {
 import { flush } from "./fixtures/waits.ts";
 import { ROW_PX } from "./projection.ts";
 import { spellCheck } from "./spell-check.ts";
-import { closeSpellingMenu, openSpellingMenu, spellingMenu } from "./spelling.ts";
+import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 import { placeSpellingMenu } from "./spelling-menu.ts";
 
 inLaidOutFrames();
@@ -162,11 +162,12 @@ describe("the spelling menu", () => {
   });
 
   it("closing takes only its own names from the script", () => {
-    const { view, open } = checking(RECIEVES);
+    const { view, list, open } = checking(RECIEVES);
     open(RECIEVES_AT.from, RECIEVES_AT.to, ["receives"]);
     view.dom.setAttribute("aria-controls", "completion");
     view.dom.setAttribute("aria-activedescendant", "completion-1-0");
-    closeSpellingMenu(view.state, view.dispatch);
+    press(view, "Escape");
+    expect(list.hidden).toBe(true);
     expect(view.dom.getAttribute("aria-controls")).toBe("completion");
     expect(view.dom.getAttribute("aria-activedescendant")).toBe("completion-1-0");
   });

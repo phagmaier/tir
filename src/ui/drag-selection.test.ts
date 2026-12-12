@@ -612,7 +612,7 @@ describe("the end of a drag", () => {
     expect(drag.selected()).toEqual([400 + STEP_AT_FULL_PRESSURE, 450 + STEP_AT_FULL_PRESSURE]);
   });
 
-  it("keeps going through selections marked as the pointer's, as ProseMirror and scene focus mark theirs", () => {
+  it("keeps going through selections marked as the pointer's, as ProseMirror and the drag mark theirs", () => {
     const drag = dragging();
     atTheFloor(drag);
     const { doc } = drag.view.state;

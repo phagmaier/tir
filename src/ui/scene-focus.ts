@@ -12,7 +12,6 @@ import {
 } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { button, icon } from "./dom.ts";
-import { fromPointer } from "./drag-selection.ts";
 import { textRange } from "./editor-model.ts";
 import { SELECT_ALL } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
@@ -183,7 +182,7 @@ function clearEmptySceneSelection(view: EditorView): void {
   const { selection } = view.state;
   if (selection instanceof SceneSelection && selection.empty) {
     const caret = new TextSelection(selection.$head);
-    view.dispatch(fromPointer(view.state.tr.setSelection(caret)));
+    view.dispatch(view.state.tr.setSelection(caret));
   }
 }
 

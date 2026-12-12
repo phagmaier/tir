@@ -47,6 +47,8 @@
           inherit (finalAttrs) pname src;
           inherit pnpm;
           fetcherVersion = 5;
+          # fetchPnpmDeps makes pnpm 11 fetch every platform's optional packages;
+          # the release needs only x86_64-linux's.
           prePnpmInstall = "unset pnpm_config_force_ignores_platform";
           hash = "sha256-Km8qoyhVA9DUVcn9d/0kOFR2l8u864IHf5RDMW+IwfI=";
         };
