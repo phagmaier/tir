@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T142](#m10--editor-surface).
-- Last done: T141 (`91232d5`)
+- Next: [T122](#verification-after-m10).
+- Last done: T142 (`02627a6`)
 - Last review: `a736aa8`
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log. It is also the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder: if tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will switch Hermes's `tir.url` to `github:phagmaier/tir/stable` in Hermes.
@@ -57,19 +57,6 @@ Rules: [refactoring](refactoring.md).
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-## M10 — Editor surface
-
-The riskiest milestone, saved for last. WebKitGTK checks apply to every task here; typing probes only when a task changes the typing or page-layout code ([refactoring checks](refactoring.md#checks)).
-
-- [ ] T142 — Clipping edits by name
-  - Files: `src/ui/clipping-edits.ts`, `selection-reach.ts`
-  - Seeded (M10 review):
-    - `deleteBesideTyping` keeps a neighbouring element's edge in place of a removed range through unnamed `left` and `edge` arithmetic, chosen by `Removal.keepLeft`, a boolean that selects behaviour;
-    - `removal` computes `caret` with a nested ternary, then adds `caretOffsetInNew` in the whole-script branch (T128); `reach`'s `lastCover` nests three ternaries;
-    - `replaceElements` wraps `tr.replaceWith` for three callers;
-    - `isCaretBetweenElements` calls `isCaret`, whose `SceneSelection` test can't matter at depth 0 (a T134 mutation survivor).
-  - Done when: named cases replace the boolean and the nested ternaries, the wrapper is inlined or given a meaning, and `clipboard.test.ts`, `scene-focus.test.ts` and `commands.test.ts` pass unchanged. `mise run mutate` on the moved branches; `tsc`, `biome src/ui`.
 
 ## Verification (after M10)
 
