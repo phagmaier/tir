@@ -1,94 +1,108 @@
-// The parity tool against PDFs made from known, original scripts: it must
-// rebuild each script exactly, find every page the same, and report each
-// page break moved on purpose.
 import { describe, expect, it } from "vitest";
-import { el, pick, seededRandom } from "../../src/core/fixtures/scripts.ts";
-import type { Element, TitlePage } from "../../src/core/model.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  general,
+  heading,
+  paren,
+  pick,
+  seededRandom,
+  shot,
+  transition,
+} from "../../src/core/fixtures/scripts.ts";
+import { PAGINATION } from "../../src/core/format.ts";
+import { type Element, emptyTitlePage, type TitlePage } from "../../src/core/model.ts";
 import { pageLabel, paginate } from "../../src/core/paginate.ts";
-import { compare, compareLocally, report } from "./compare.ts";
+import { compare } from "./compare.ts";
 import { readPdfText } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
+import { report } from "./report.ts";
 import { type PdfOptions, writeScriptPdf } from "./write-pdf.ts";
 
-/** An original script of some ten pages using every element the tool reads. */
+const WORDS =
+  "the lamp harbour keeper glass night wall boat tide stair window rope salt bell light cold dark water old long slow gull".split(
+    " ",
+  );
+const PLACES = ["LIGHTHOUSE", "HARBOUR WALL", "LAMP ROOM", "FERRY", "BOATHOUSE"];
+const SPEAKERS = ["MAYA", "TOMÁS (V.O.)", "THE KEEPER", "ISLA"];
+const SCENES = 14;
+
+const brokenLines = [
+  action("BANG\nThe shutters slam."),
+  action("TIDE TABLE\nHigh water 05:52\nLow water 12:07"),
+];
+const continuedSpeaker = [
+  cue("MAYA"),
+  dialogue("Still here?"),
+  action("The keeper says nothing."),
+  cue("MAYA (CONT’D)"),
+  dialogue("I thought so."),
+  cue("THE KEEPER"),
+  paren("(to the gulls, not unkindly, with a long look at the sea)"),
+  dialogue("Go home."),
+];
+const dualDialogue = [
+  cue("MAYA (CONT’D)"),
+  dialogue("Left, then."),
+  cue("TOMÁS", { dual: true }),
+  dialogue("Right."),
+  action("They part."),
+];
+const emptyLine = [general(""), action("The lamp turns.")];
+const shotOfTheLamp = [shot("CLOSE ON THE LAMP"), action("It flickers.")];
+const ENDS_OF_SCENES: Readonly<Record<number, readonly Element[]>> = {
+  3: brokenLines,
+  5: continuedSpeaker,
+  7: [...dualDialogue, ...emptyLine],
+  8: shotOfTheLamp,
+};
+
 function harbourScript(): Element[] {
   const next = seededRandom(2026);
-  const words =
-    "the lamp harbour keeper glass night wall boat tide stair window rope salt bell light cold dark water old long slow gull".split(
-      " ",
-    );
   const sentence = () => {
-    const text = Array.from({ length: 4 + Math.floor(next() * 12) }, () => pick(next, words)).join(
+    const text = Array.from({ length: 4 + Math.floor(next() * 12) }, () => pick(next, WORDS)).join(
       " ",
     );
     return `${text[0]?.toUpperCase()}${text.slice(1)}${pick(next, [".", ".", "?", "!"])}`;
   };
   const sentences = (most: number) =>
     Array.from({ length: 1 + Math.floor(next() * most) }, sentence).join(" ");
-  const script: Element[] = [el("action", "FADE IN:")];
-  const places = ["LIGHTHOUSE", "HARBOUR WALL", "LAMP ROOM", "FERRY", "BOATHOUSE"];
-  for (let scene = 0; scene < 14; scene++) {
+  const beat = (): Element[] => {
+    if (next() < 0.3) return [action(sentences(4))];
+    const speaker = cue(pick(next, SPEAKERS));
+    const manner = next() < 0.25 ? [paren(`(${pick(next, WORDS)} ${pick(next, WORDS)})`)] : [];
+    return [speaker, ...manner, dialogue(sentences(next() < 0.2 ? 9 : 3))];
+  };
+  const script: Element[] = [action("FADE IN:")];
+  for (let scene = 0; scene < SCENES; scene++) {
+    const setting = pick(next, ["INT.", "EXT."]);
     script.push(
-      el(
-        "sceneHeading",
-        `${pick(next, ["INT.", "EXT."])} ${pick(next, places)} - ${pick(next, ["DAY", "NIGHT"])}`,
-      ),
+      heading(`${setting} ${pick(next, PLACES)} - ${pick(next, ["DAY", "NIGHT"])}`),
+      action(sentences(6)),
     );
-    script.push(el("action", sentences(6)));
-    for (let beat = 0; beat < 3 + Math.floor(next() * 5); beat++) {
-      if (next() < 0.3) {
-        script.push(el("action", sentences(4)));
-        continue;
-      }
-      script.push(el("character", pick(next, ["MAYA", "TOMÁS (V.O.)", "THE KEEPER", "ISLA"])));
-      if (next() < 0.25)
-        script.push(el("parenthetical", `(${pick(next, words)} ${pick(next, words)})`));
-      script.push(el("dialogue", sentences(next() < 0.2 ? 9 : 3)));
-    }
-    if (scene === 3) {
-      script.push(el("action", "BANG\nThe shutters slam."));
-      script.push(el("action", "TIDE TABLE\nHigh water 05:52\nLow water 12:07"));
-    }
-    if (scene === 5) {
-      script.push(el("character", "MAYA"), el("dialogue", "Still here?"));
-      script.push(el("action", "The keeper says nothing."));
-      script.push(el("character", "MAYA (CONT’D)"), el("dialogue", "I thought so."));
-      script.push(
-        el("character", "THE KEEPER"),
-        el("parenthetical", "(to the gulls, not unkindly, with a long look at the sea)"),
-        el("dialogue", "Go home."),
-      );
-    }
-    if (scene === 7) {
-      // Dual dialogue, then an empty line the PDF shows only as a wider gap.
-      script.push(el("character", "MAYA (CONT’D)"), el("dialogue", "Left, then."));
-      script.push(el("character", "TOMÁS", { dual: true }), el("dialogue", "Right."));
-      script.push(el("action", "They part."), el("general", ""), el("action", "The lamp turns."));
-    }
-    if (scene === 8) script.push(el("shot", "CLOSE ON THE LAMP"), el("action", "It flickers."));
-    script.push(el("transition", pick(next, ["CUT TO:", "DISSOLVE TO:"])));
+    for (let i = 0; i < 3 + Math.floor(next() * 5); i++) script.push(...beat());
+    script.push(...(ENDS_OF_SCENES[scene] ?? []));
+    script.push(transition(pick(next, ["CUT TO:", "DISSOLVE TO:"])));
   }
-  script.push(el("action", "THE END", { centred: true }));
-  return script;
+  return [...script, action("THE END", { centred: true })];
 }
 
 const script = harbourScript();
 const titlePage: TitlePage = {
+  ...emptyTitlePage(),
   title: "Salt Line",
   credit: "Written by",
   authors: "Mara Ellison",
-  source: "",
   contact: "Mara Ellison\n12 Harbour Row",
-  draftDate: "",
-  showDraftDate: false,
 };
 
 async function pdfOf(
   elements: readonly Element[],
   options: PdfOptions = {},
-  linesPerPage?: number,
+  linesPerPage: number = PAGINATION.linesPerPage,
 ) {
-  const pages = paginate(elements, linesPerPage ? { linesPerPage } : {});
+  const pages = paginate(elements, { linesPerPage });
   return { pages, pdf: await readPdfText(await writeScriptPdf(elements, pages, options)) };
 }
 
@@ -113,36 +127,40 @@ describe("the parity tool on PDFs made from known scripts", () => {
       expect(rebuilt.found.marks).toBe(script.filter((e) => e.type === "sceneHeading").length);
       expect(rebuilt.found.continueds).toBe(2 * (pages.length - 1));
     }
+    if (options.splitRuns) {
+      const runs = pdf.pages.slice(options.titlePage ? 1 : 0).flatMap((page) => page.runs);
+      expect(runs.filter(({ text }) => /\s/.test(text))).toEqual([]);
+    }
     const comparison = compare(rebuilt);
-    expect(comparison.pages.filter((page) => !page.same)).toEqual([]);
+    expect(comparison.starts.filter(({ same }) => !same)).toEqual([]);
     expect(comparison.tirPageCount).toBe(pages.length);
   });
 
   it("reports a page break moved on purpose, after pages that match", async () => {
-    // Force a break before a scene heading that normally sits mid-page.
-    const natural = paginate(script);
-    const heading = script.findIndex((element, i) => {
-      const line = natural.flatMap((page) => page.lines).find((l) => l.element === i);
-      return element.type === "sceneHeading" && line !== undefined && line.row > 20 && i > 60;
+    const usualLines = paginate(script).flatMap((page) => page.lines);
+    const midPageHeading = script.findIndex(({ type }, i) => {
+      const row = usualLines.find((line) => line.element === i)?.row ?? 0;
+      return type === "sceneHeading" && i > 60 && row > 20;
     });
-    const forced = script.map((element, i) =>
-      i === heading ? { ...element, pageBreakBefore: true as const } : element,
+    const withBreak = script.map((element, i) =>
+      i === midPageHeading ? { ...element, pageBreakBefore: true as const } : element,
     );
-    const { pages, pdf } = await pdfOf(forced);
+    const { pages, pdf } = await pdfOf(withBreak);
     const movedPage =
-      pages.findIndex((page) => page.lines.some((line) => line.element === heading)) + 1;
+      pages.findIndex((page) => page.lines.some((line) => line.element === midPageHeading)) + 1;
 
     const rebuilt = rebuild(pdf);
     expect(rebuilt.elements).toEqual(script);
     const comparison = compare(rebuilt);
-    expect(comparison.pages.slice(0, movedPage - 1).every((page) => page.same)).toBe(true);
-    expect(comparison.pages[movedPage - 1]).toMatchObject({
+    expect(comparison.starts.slice(0, movedPage - 1).every(({ same }) => same)).toBe(true);
+    expect(comparison.starts[movedPage - 1]).toMatchObject({
       same: false,
-      finalDraft: { element: heading, offset: 0 },
+      finalDraft: { element: midPageHeading, offset: 0 },
     });
-    const text = report("moved.pdf", pdf.producer, rebuilt, comparison);
+    const { producer } = pdf;
+    const text = report({ name: "moved.pdf", producer, rebuilt, comparison }, "differences");
     expect(text).toContain(
-      `page ${String(movedPage).padStart(4)}  differs: Final Draft starts at element ${heading + 1}`,
+      `page ${String(movedPage).padStart(4)}  differs: Final Draft starts at element ${midPageHeading + 1}`,
     );
     expect(text).toContain(`first difference on page ${movedPage}`);
   });
@@ -150,31 +168,29 @@ describe("the parity tool on PDFs made from known scripts", () => {
   it("matches at the lines per page a PDF was made with, and reports the rest", async () => {
     const { pdf } = await pdfOf(script, {}, 50);
     const at50 = compare(rebuild(pdf, 50), 50);
-    expect(at50.pages.every((page) => page.same)).toBe(true);
+    expect(at50.starts.every(({ same }) => same)).toBe(true);
     const at54 = compare(rebuild(pdf), 54);
-    expect(at54.pages.some((page) => !page.same)).toBe(true);
+    expect(at54.starts.some(({ same }) => !same)).toBe(true);
   });
 
-  it("ends each page where the PDF does, starting inside a speech longer than a page", async () => {
-    // Some three pages of one speech: each page after the first starts in
-    // it, under the cue the PDF repeats above the page.
+  it("ends each page where the PDF does, each starting in one speech under its repeated cue", async () => {
     const speech = Array.from(
       { length: 120 },
       (_, i) => `The tide turns at ${i + 1} and the boat waits.`,
     ).join(" ");
     const elements = [
-      el("sceneHeading", "INT. LAMP ROOM - NIGHT"),
-      el("action", "Rain."),
-      el("character", "MAYA"),
-      el("dialogue", speech),
-      el("action", "She stops."),
+      heading("INT. LAMP ROOM - NIGHT"),
+      action("Rain."),
+      cue("MAYA"),
+      dialogue(speech),
+      action("She stops."),
     ];
     const { pages, pdf } = await pdfOf(elements);
     expect(pages.length).toBeGreaterThanOrEqual(3);
     const rebuilt = rebuild(pdf);
     expect(rebuilt.elements).toEqual(elements);
-    const local = compareLocally(rebuilt);
-    expect(local).toHaveLength(pages.length - 1);
-    expect(local.filter((page) => !page.same)).toEqual([]);
+    const { ends } = compare(rebuilt);
+    expect(ends).toHaveLength(pages.length - 1);
+    expect(ends.filter(({ same }) => !same)).toEqual([]);
   });
 });

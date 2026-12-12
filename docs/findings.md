@@ -52,7 +52,7 @@ On 2026-11-29, starting each page on Final Draft's first script line (reseeding)
 
 ### Reading screenplay PDFs
 
-Extraction cannot distinguish split Action from two paragraphs, authored from layout breaks, or empty elements from spacing. Shots at page starts, images and custom templates muddy reconstruction. The diagnostic retains ambiguous `(CONT’D)` suffixes on new cues but drops cues repeated at page breaks. Read extraction warnings before changing layout to fit a PDF.
+Extraction cannot distinguish split Action from two paragraphs, authored from layout breaks, or empty elements from spacing. Shots at page starts, images and custom templates muddy reconstruction. Final Draft prints a scene's `CONTINUED:` and `(CONTINUED)` in the margins, two rows outside the page's lines. The diagnostic retains ambiguous `(CONT’D)` suffixes on new cues but drops cues repeated at page breaks. Read extraction warnings before changing layout to fit a PDF.
 
 ### Final Draft verification
 

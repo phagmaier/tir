@@ -10,7 +10,7 @@ import {
   transition,
 } from "../../src/core/fixtures/scripts.ts";
 import { CHARS_PER_INCH, LINE_PT, PAGE, POINTS_PER_INCH } from "../../src/core/format.ts";
-import { compareLocally } from "./compare.ts";
+import { compare } from "./compare.ts";
 import type { PdfText, Run } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
 import type { Rebuilt } from "./rebuilt.ts";
@@ -42,7 +42,6 @@ const centredOn = (centre: number, row: number, text: string, centred = text): R
 
 const pdfOf = (...pages: Run[][]): PdfText => ({
   producer: "Final Draft",
-  creator: null,
   pages: pages.map((runs) => ({ height: PAGE.heightIn * POINTS_PER_INCH, runs })),
 });
 const read = (...pages: Run[][]): Rebuilt => rebuild(pdfOf(...pages));
@@ -691,6 +690,6 @@ describe("action across a page break", () => {
       [at(0, ACTION, "EXT. SEA - DAY")],
     );
     expect(rebuilt.actionBreaks).toEqual(new Set([1]));
-    expect(compareLocally(rebuilt, linesPerPage).map((result) => result.page)).toEqual([2]);
+    expect(compare(rebuilt, linesPerPage).ends.map(({ page }) => page)).toEqual([2]);
   });
 });

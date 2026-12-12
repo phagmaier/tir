@@ -1,67 +1,59 @@
-/**
- * `mise run parity [files…] [--lines N] [--all] [--show PAGE]`: compares
- * Tir's page breaks with Final Draft PDFs. With no files it reads every PDF
- * in the ignored calibration/ folder (task 0.8). `--show` prints one script
- * page as Final Draft set it and as Tir sets it, row by row.
- */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAGINATION } from "../../src/core/format.ts";
-import { compare, compareLocally, report, showPage } from "./compare.ts";
+import { type Comparison, compare, countSame } from "./compare.ts";
+import { type Options, optionsFrom, USAGE } from "./options.ts";
 import { readPdfText } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
+import { report, showPage } from "./report.ts";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
+const CALIBRATION = fileURLToPath(new URL("../../calibration", import.meta.url));
+
+function calibrationPdfs(): string[] {
+  if (!existsSync(CALIBRATION)) return [];
+  return readdirSync(CALIBRATION)
+    .filter((name) => name.toLowerCase().endsWith(".pdf"))
+    .sort()
+    .map((name) => join(CALIBRATION, name));
+}
+
+async function compareFile(file: string, { detail, lines, show }: Options): Promise<Comparison> {
+  const linesPerPage = lines ?? PAGINATION.linesPerPage;
+  const pdf = await readPdfText(readFileSync(file));
+  const rebuilt = rebuild(pdf, linesPerPage);
+  const comparison = compare(rebuilt, linesPerPage);
+  console.log(
+    report({ name: basename(file), producer: pdf.producer, rebuilt, comparison }, detail),
+  );
+  if (show !== undefined) console.log(showPage(rebuilt, show, linesPerPage));
+  console.log("");
+  return comparison;
+}
+
+function totalLine(comparisons: readonly Comparison[], lines: number | undefined): string {
+  const starts = comparisons.flatMap((comparison) => comparison.starts);
+  const ends = comparisons.flatMap((comparison) => comparison.ends);
+  const size = lines === undefined ? "" : ` (${lines} lines a page)`;
+  return `All files: ${countSame(starts)} of ${starts.length} pages start on the same line${size}; page by page, ${countSame(ends)} of ${ends.length} end where Final Draft's do.`;
+}
 
 async function main(args: string[]): Promise<number> {
-  let linesPerPage: number | undefined;
-  let all = false;
-  let show: number | undefined;
-  const files: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg === "--lines") linesPerPage = Number(args[++i]);
-    else if (arg === "--all") all = true;
-    else if (arg === "--show") show = Number(args[++i]);
-    else files.push(arg);
+  let options: Options;
+  try {
+    options = optionsFrom(args);
+  } catch (error) {
+    console.error(`${(error as Error).message}\n${USAGE}`);
+    return 2;
   }
+  const files = options.files.length > 0 ? options.files : calibrationPdfs();
   if (files.length === 0) {
-    const folder = join(root, "calibration");
-    try {
-      for (const name of readdirSync(folder).sort()) {
-        if (name.toLowerCase().endsWith(".pdf")) files.push(join(folder, name));
-      }
-    } catch {
-      console.error(`No files given and no calibration folder at ${folder}.`);
-      return 1;
-    }
-  }
-  if (files.length === 0) {
-    console.error("No PDFs to check.");
+    console.error(`No files given, and no PDFs in ${CALIBRATION}.`);
     return 1;
   }
-
-  let pages = 0;
-  let same = 0;
-  let localPages = 0;
-  let localSame = 0;
-  for (const file of files) {
-    const pdf = await readPdfText(new Uint8Array(readFileSync(file)));
-    const rebuilt = rebuild(pdf, linesPerPage || PAGINATION.linesPerPage);
-    const comparison = compare(rebuilt, linesPerPage);
-    const local = compareLocally(rebuilt, linesPerPage);
-    console.log(report(basename(file), pdf.producer, rebuilt, comparison, all, local));
-    if (show !== undefined) console.log(showPage(rebuilt, show, linesPerPage));
-    console.log("");
-    pages += comparison.pages.length;
-    same += comparison.pages.filter((result) => result.same).length;
-    localPages += local.length;
-    localSame += local.filter((result) => result.same).length;
-  }
-  console.log(
-    `All files: ${same} of ${pages} pages start on the same line${linesPerPage ? ` (${linesPerPage} lines a page)` : ""}; page by page, ${localSame} of ${localPages} end where Final Draft's do.`,
-  );
+  const comparisons: Comparison[] = [];
+  for (const file of files) comparisons.push(await compareFile(file, options));
+  console.log(totalLine(comparisons, options.lines));
   return 0;
 }
 

@@ -1,104 +1,126 @@
-/**
- * Writes a script as a PDF laid out as Final Draft lays out its own, from
- * Tir's pagination: the parity tool's test fixtures, with Final Draft's
- * options. Tir's own export is `src/core/pdf.ts`.
- */
 import { readFileSync } from "node:fs";
 import fontkit from "@cantoo/fontkit";
-import { PDFDocument, type PDFFont, type PDFPage } from "@cantoo/pdf-lib";
-import { CHARS_PER_INCH, LINES_PER_INCH, PAGE } from "../../src/core/format.ts";
+import { PDFDocument, type PDFFont } from "@cantoo/pdf-lib";
+import {
+  CHARS_PER_INCH,
+  FONT_SIZE_PT,
+  LINES_PER_INCH,
+  PAGE,
+  POINTS_PER_INCH,
+} from "../../src/core/format.ts";
 import type { Element, TitlePage } from "../../src/core/model.ts";
-import { type Page, pageLabel } from "../../src/core/paginate.ts";
+import { type Page, type PageLine, pageLabel } from "../../src/core/paginate.ts";
 
 const FONT = new URL("../../src/ui/fonts/CourierPrime-Regular.ttf", import.meta.url);
-const POINTS = 72;
-/** From the top of a line's box to its baseline, in points. */
-const BASELINE = 9.6;
+const PRODUCER = "Final Draft 12.0.9";
+const PAGE_HEIGHT_PT = PAGE.heightIn * POINTS_PER_INCH;
+const PAGE_SIZE: [number, number] = [PAGE.widthIn * POINTS_PER_INCH, PAGE_HEIGHT_PT];
+const LINE_TOP_TO_BASELINE_IN = 9.6 / POINTS_PER_INCH;
+const RIGHT_EDGE_IN = PAGE.widthIn - PAGE.rightMarginIn;
+const SCENE_NUMBER_GAP_CELLS = 4;
+const RIGHT_SCENE_NUMBER_IN = RIGHT_EDGE_IN + 0.1;
+const CONTINUED_ROWS_OUTSIDE = 2;
+const TITLE_BASELINE_IN = 3.5;
+const CREDIT_BASELINE_IN = 4;
+const AUTHORS_BASELINE_IN = 4.33;
+const CONTACT_BASELINE_IN = 9;
 
 export interface PdfOptions {
   readonly titlePage?: TitlePage;
-  /** Scene numbers in both margins of each scene heading. */
   readonly sceneNumbers?: boolean;
-  /** "CONTINUED:" above each page after the first and "(CONTINUED)" below the one before. */
   readonly continueds?: boolean;
-  /** Each word as its own text run, as some PDF writers do. */
   readonly splitRuns?: boolean;
-  readonly producer?: string;
 }
+
+type Draw = (text: string, xIn: number, baselineIn: number) => void;
 
 export async function writeScriptPdf(
   elements: readonly Element[],
   pages: readonly Page[],
-  options: PdfOptions = {},
+  { titlePage, sceneNumbers, continueds, splitRuns }: PdfOptions = {},
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  doc.setProducer(options.producer ?? "Final Draft 12.0.9");
+  doc.setProducer(PRODUCER);
   const font = await doc.embedFont(readFileSync(FONT), { subset: true });
-  const size = [PAGE.widthIn * POINTS, PAGE.heightIn * POINTS] as [number, number];
 
-  if (options.titlePage) writeTitlePage(doc.addPage(size), font, options.titlePage);
-
-  const draw = (page: PDFPage, text: string, xIn: number, topIn: number) => {
-    const y = size[1] - topIn * POINTS - BASELINE;
-    if (!options.splitRuns) {
-      page.drawText(text, { x: xIn * POINTS, y, size: 12, font });
-      return;
-    }
-    for (const word of text.matchAll(/\S+/g)) {
-      page.drawText(word[0], {
-        x: (xIn + word.index / CHARS_PER_INCH) * POINTS,
-        y,
-        size: 12,
-        font,
-      });
-    }
-  };
-  const rowTop = (row: number) => PAGE.topMarginIn + row / LINES_PER_INCH;
-
-  pages.forEach((scriptPage, i) => {
-    const page = doc.addPage(size);
-    const label = pageLabel(scriptPage.number);
-    if (label) draw(page, label, 7.5 - label.length / CHARS_PER_INCH, PAGE.headerIn);
-    // Final Draft sets scene continueds in the margins, outside the page's
-    // lines: "CONTINUED:" two rows above the first (seen in calibration PDFs).
-    if (options.continueds && i > 0) draw(page, "CONTINUED:", 1.5, rowTop(-2));
-    for (const line of scriptPage.lines) {
-      draw(page, line.text, line.x, rowTop(line.row));
-      const element = elements[line.element];
-      if (options.sceneNumbers && element?.type === "sceneHeading" && line.kind === "element") {
-        const number = String(sceneNumber(elements, line.element));
-        draw(page, number, 1.5 - (number.length + 4) / CHARS_PER_INCH, rowTop(line.row));
-        draw(page, number, 7.6, rowTop(line.row));
-      }
-    }
-    if (options.continueds && i + 1 < pages.length) {
-      const last = Math.max(0, ...scriptPage.lines.map((line) => line.row));
-      draw(page, "(CONTINUED)", 7.5 - 1.1, rowTop(last + 2));
-    }
-  });
+  if (titlePage) drawTitlePage(drawingOn(doc, font), titlePage);
+  for (const page of pages) {
+    const drawWhole = drawingOn(doc, font);
+    const draw = splitRuns ? wordByWord(drawWhole) : drawWhole;
+    drawPageLabel(draw, page.number);
+    for (const line of page.lines) draw(line.text, line.x, baselineOf(line.row));
+    if (sceneNumbers) drawSceneNumbers(draw, elements, page.lines);
+    if (continueds) drawContinueds(draw, page, pages);
+  }
   return doc.save();
 }
 
-function sceneNumber(elements: readonly Element[], index: number): number {
-  return elements.slice(0, index + 1).filter((element) => element.type === "sceneHeading").length;
-}
-
-/** A title page as the brief describes it: centred title, credit and author; contact at the foot. */
-function writeTitlePage(page: PDFPage, font: PDFFont, title: TitlePage): void {
-  const centre = (text: string, topIn: number) => {
-    const x = (PAGE.widthIn - text.length / CHARS_PER_INCH) / 2;
-    page.drawText(text, { x: x * POINTS, y: page.getHeight() - topIn * POINTS, size: 12, font });
-  };
-  centre(title.title.toUpperCase(), 3.5);
-  centre(title.credit, 4.0);
-  centre(title.authors, 4.33);
-  title.contact.split("\n").forEach((line, i) => {
-    page.drawText(line, {
-      x: 1.5 * POINTS,
-      y: page.getHeight() - (9 + i / LINES_PER_INCH) * POINTS,
-      size: 12,
+function drawingOn(doc: PDFDocument, font: PDFFont): Draw {
+  const page = doc.addPage(PAGE_SIZE);
+  return (text, xIn, baselineIn) =>
+    page.drawText(text, {
+      x: xIn * POINTS_PER_INCH,
+      y: PAGE_HEIGHT_PT - baselineIn * POINTS_PER_INCH,
+      size: FONT_SIZE_PT,
       font,
     });
+}
+
+function wordByWord(draw: Draw): Draw {
+  return (text, xIn, baselineIn) => {
+    for (const word of text.matchAll(/\S+/g)) {
+      draw(word[0], xIn + word.index / CHARS_PER_INCH, baselineIn);
+    }
+  };
+}
+
+function baselineOf(row: number): number {
+  return PAGE.topMarginIn + row / LINES_PER_INCH + LINE_TOP_TO_BASELINE_IN;
+}
+
+function endingAtRightEdge(text: string): number {
+  return RIGHT_EDGE_IN - text.length / CHARS_PER_INCH;
+}
+
+function drawPageLabel(draw: Draw, number: number): void {
+  const label = pageLabel(number);
+  if (label) draw(label, endingAtRightEdge(label), PAGE.headerIn + LINE_TOP_TO_BASELINE_IN);
+}
+
+function drawSceneNumbers(
+  draw: Draw,
+  elements: readonly Element[],
+  lines: readonly PageLine[],
+): void {
+  for (const { element, row } of lines) {
+    if (elements[element]?.type !== "sceneHeading") continue;
+    const scenes = elements.slice(0, element + 1).filter(({ type }) => type === "sceneHeading");
+    const number = String(scenes.length);
+    const cellsLeftOfText = number.length + SCENE_NUMBER_GAP_CELLS;
+    draw(number, PAGE.leftMarginIn - cellsLeftOfText / CHARS_PER_INCH, baselineOf(row));
+    draw(number, RIGHT_SCENE_NUMBER_IN, baselineOf(row));
+  }
+}
+
+function drawContinueds(draw: Draw, page: Page, pages: readonly Page[]): void {
+  if (page !== pages[0]) {
+    draw("CONTINUED:", PAGE.leftMarginIn, baselineOf(-CONTINUED_ROWS_OUTSIDE));
+  }
+  if (page !== pages.at(-1)) {
+    const lastRow = Math.max(0, ...page.lines.map(({ row }) => row));
+    const below = "(CONTINUED)";
+    draw(below, endingAtRightEdge(below), baselineOf(lastRow + CONTINUED_ROWS_OUTSIDE));
+  }
+}
+
+function drawTitlePage(draw: Draw, { title, credit, authors, contact }: TitlePage): void {
+  const centre = (text: string, baselineIn: number) =>
+    draw(text, (PAGE.widthIn - text.length / CHARS_PER_INCH) / 2, baselineIn);
+  centre(title.toUpperCase(), TITLE_BASELINE_IN);
+  centre(credit, CREDIT_BASELINE_IN);
+  centre(authors, AUTHORS_BASELINE_IN);
+  contact.split("\n").forEach((line, i) => {
+    draw(line, PAGE.leftMarginIn, CONTACT_BASELINE_IN + i / LINES_PER_INCH);
   });
 }
