@@ -4,7 +4,7 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: detail [M11](#m11--diagnostic-tools-outline), then its first task.
+- Next: T153
 - Last done: T123 (`931877f`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
@@ -60,6 +60,36 @@ Rules: [refactoring](refactoring.md).
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-## M11 — Diagnostic tools (outline)
+- [ ] T153 — The parity reader keeps wrapped headings, numbered indented headings and a hyphen at a page break
+  - Files: `tools/parity/line-kinds.ts`, `building.ts`, `action-breaks.ts`, `rebuild.test.ts`
+  - Problem: three misreadings found in T148 and older than it. The second line of a wrapped scene heading reads as a General element, so the heading loses its end (`…HALL VESTIBULE -` | `LATER`); in the calibration PDFs 11 headings have a General directly under them (After the Hunt 7, Babygirl 3, Queer 1). Action whose page ends in a broken word (`self-` | `respecting`) loses the hyphen and gains a line break, since `settleActionBreaks` drops the character before the join as if it were a separator. A heading indented a column with a scene number inside the right margin reads as centred action, number included: the number widens the line until its middle meets the page's.
+  - Done when: a failing test for each passes; `mise run parity` still runs on the calibration PDFs, and [calibration](findings.md#calibration)'s two figures and date are updated if they change.
 
-Detail when work reaches `tools/`: survey and split `parity/rebuild.ts`; replace its `POINTS` and `LINE` and `parity/write-pdf.ts`'s `POINTS` with `format.ts`'s `POINTS_PER_INCH` and `LINE_PT`; review `inspector.ts` and share trial setup across `editor-checking.ts`, `editor-timing/`, `editor-placement.ts` and `trial/`, including a kept Hyprland launch for `editor-timing` (T064, T065 and T139 each wrote one in `/tmp`). Timing and placement attach to a running dev app; typing needs Hyprland. Convert every comment under `tools/` ([Comments](refactoring.md#comments)), including `parity/compare.ts`, `parity/pdf-text.ts`, `parity/main.ts` (with its stale "task 0.8"), `parity/parity.test.ts` and `pagination-timing.ts`. Trial kit (M10 review): `display.ts` `closeTirWindowOf` reports any `wmctrl` failure as no window to close, and `trial.ts` `otherMachineFile` accepts `.`, which then fails writing a folder.
+## M11 — Diagnostic tools
+
+Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and share what the tools repeat. `tools/trial/` carries none already.
+
+- [ ] T149 — Convert the rest of the parity tool and the pagination timer
+  - Files: `tools/parity/compare.ts`, `pdf-text.ts`, `main.ts` (with its stale "task 0.8"), `write-pdf.ts` (its `POINTS` is `format.ts`'s `POINTS_PER_INCH`), `parity.test.ts`; `tools/pagination-timing.ts`
+  - Change: `compare` and `compareLocally` each judge whether a page is the same; keep one rule. Replace `report`'s optional parameters that select behaviour. Convert the comments.
+  - Done when: no comment is left in those files; `mise run parity --all` and `--show` print what HEAD prints for the calibration PDFs; `vitest tools/parity`, `tsc` and `biome` pass.
+
+- [ ] T150 — Split and convert `tools/inspector.ts`; the trial kit's two lenient checks
+  - Files: `tools/inspector.ts`, its importers, `tools/trial/display.ts`, `tools/trial/trial.ts`
+  - Change: separate the Hyprland window helpers, finding a trial's processes, and the inspector's `Page`. Convert the comments. `display.ts` `closeTirWindowOf` reports any `wmctrl` failure as no window to close: let a failure show as itself. `trial.ts` `otherMachineFile` accepts `.`, which then fails writing a folder: refuse it.
+  - Done when: no comment is left; the two failures say what went wrong; a `flow surfaces` run from HEAD's kit and one from the new kit have no differences; [development](development.md) names the modules its drivers import.
+
+- [ ] T151 — One launch for a tool's trial, on the kit's display or Hyprland
+  - Depends on: T150
+  - Files: `tools/trial/launch.ts`, `tools/trial/main.ts`, `tools/editor-checking.ts`, `docs/development.md`
+  - Change: keep the Hyprland launch that T064, T065 and T139 each wrote in `/tmp`, sharing `launch.ts`'s environment, wait and close. Convert `editor-checking.ts`'s comments and split its one long `check` by surface.
+  - Done when: one documented command launches an isolated trial that `editor-timing`, `editor-placement` and `editor-checking` can attach to on Hyprland, and one closes it; `editor-checking` passes there; no comment is left in `editor-checking.ts`.
+
+- [ ] T152 — Convert `tools/editor-timing/` and `tools/editor-placement.ts`
+  - Depends on: T151
+  - Files: `tools/editor-timing/main.ts`, `tools/editor-placement.ts`
+  - Change: share option parsing, finding an element's position in the page, and putting the window's settings back. Split `main.ts` into its page scripts, scenarios and report. Convert the comments; what they say of WebKit goes to [findings](findings.md#editor) unless it is there.
+  - Done when: no comment is left; `editor-placement --fixture spike` reports no misses and the same counts as HEAD; `editor-timing --pairs 2` prints every row and `--page-boundary` passes.
+
+- [ ] M11-review — Review M11
+  - Range: `a736aa8`..HEAD

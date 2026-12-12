@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PAGINATION } from "../../src/core/format.ts";
 import { compare, compareLocally, report, showPage } from "./compare.ts";
 import { readPdfText } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
@@ -47,7 +48,7 @@ async function main(args: string[]): Promise<number> {
   let localSame = 0;
   for (const file of files) {
     const pdf = await readPdfText(new Uint8Array(readFileSync(file)));
-    const rebuilt = rebuild(pdf, linesPerPage ? { linesPerPage } : {});
+    const rebuilt = rebuild(pdf, linesPerPage || PAGINATION.linesPerPage);
     const comparison = compare(rebuilt, linesPerPage);
     const local = compareLocally(rebuilt, linesPerPage);
     console.log(report(basename(file), pdf.producer, rebuilt, comparison, all, local));

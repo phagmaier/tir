@@ -7,7 +7,7 @@ import { PAGINATION } from "../../src/core/format.ts";
 import { layoutElement } from "../../src/core/layout.ts";
 import type { Element } from "../../src/core/model.ts";
 import { type Page, paginate } from "../../src/core/paginate.ts";
-import type { LinePosition, Rebuilt } from "./rebuild.ts";
+import type { LinePosition, Rebuilt } from "./rebuilt.ts";
 
 export interface PageResult {
   /** The script page, from 1. */

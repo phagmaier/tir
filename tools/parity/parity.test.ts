@@ -6,7 +6,7 @@ import { el, pick, seededRandom } from "../../src/core/fixtures/scripts.ts";
 import type { Element, TitlePage } from "../../src/core/model.ts";
 import { pageLabel, paginate } from "../../src/core/paginate.ts";
 import { compare, compareLocally, report } from "./compare.ts";
-import { type PdfText, readPdfText } from "./pdf-text.ts";
+import { readPdfText } from "./pdf-text.ts";
 import { rebuild } from "./rebuild.ts";
 import { type PdfOptions, writeScriptPdf } from "./write-pdf.ts";
 
@@ -149,7 +149,7 @@ describe("the parity tool on PDFs made from known scripts", () => {
 
   it("matches at the lines per page a PDF was made with, and reports the rest", async () => {
     const { pdf } = await pdfOf(script, {}, 50);
-    const at50 = compare(rebuild(pdf, { linesPerPage: 50 }), 50);
+    const at50 = compare(rebuild(pdf, 50), 50);
     expect(at50.pages.every((page) => page.same)).toBe(true);
     const at54 = compare(rebuild(pdf), 54);
     expect(at54.pages.some((page) => !page.same)).toBe(true);
@@ -176,95 +176,5 @@ describe("the parity tool on PDFs made from known scripts", () => {
     const local = compareLocally(rebuilt);
     expect(local).toHaveLength(pages.length - 1);
     expect(local.filter((page) => !page.same)).toEqual([]);
-  });
-});
-
-describe("reading PDF quirks", () => {
-  const CHAR = 7.2;
-  const line = (col: number, y: number, ...parts: string[]) =>
-    parts.map((text, k) => ({ text, x: (col + parts.slice(0, k).join("").length) * CHAR, y }));
-  const pdf = (...runs: ReturnType<typeof line>[]): PdfText => ({
-    producer: "Final Draft",
-    creator: null,
-    pages: [{ height: 792, runs: runs.flat() }],
-  });
-
-  it("joins a word split across runs, reads ligatures, and ignores text printed twice", () => {
-    const rebuilt = rebuild(
-      pdf(line(35, 700, "MA", "YA"), line(25, 688, "Too ", "ﬁne."), line(25, 688, "Too ")),
-    );
-    expect(rebuilt.elements).toEqual([el("character", "MAYA"), el("dialogue", "Too fine.")]);
-  });
-
-  it("reads a page number above the body beside header text, and a repeated cue above the first line", () => {
-    const rebuilt = rebuild({
-      producer: "Final Draft",
-      creator: null,
-      pages: [
-        {
-          height: 792,
-          runs: [
-            ...line(15, 711, "INT. LAMP ROOM - NIGHT"),
-            ...line(35, 687, "MAYA"),
-            ...line(25, 675, "One."),
-          ],
-        },
-        {
-          height: 792,
-          runs: [
-            ...line(30, 747, "Blue Revision"),
-            ...line(70, 735, "2."),
-            ...line(35, 723, "MAYA (CONT’D)"),
-            ...line(25, 711, "Two."),
-          ],
-        },
-      ],
-    });
-    expect(rebuilt.labels).toEqual([null, "2."]);
-    expect(rebuilt.pages[1]?.[0]).toMatchObject({ row: -1, read: "repeated cue" });
-  });
-
-  it("notes a wide gap inside a page, where an image may be, and leaves it out", () => {
-    const rebuilt = rebuild(
-      pdf(line(15, 711, "INT. LAMP ROOM - NIGHT"), line(15, 687, "Rain."), line(15, 603, "Wind.")),
-    );
-    expect(rebuilt.unreadable).toEqual(new Set([1]));
-    expect(rebuilt.notes[0]?.text).toContain("6 blank rows");
-  });
-
-  it("rejoins a hyphen with a space when the word would have fitted after it", () => {
-    // "I said it was a well-" (21) and "known" (5) fit in 35, so Final Draft
-    // would not have broken there: the text had "well- known".
-    const rebuilt = rebuild(
-      pdf(
-        line(15, 711, "INT. LAMP ROOM - NIGHT"),
-        line(35, 687, "MAYA"),
-        line(25, 675, "I said it was a well-"),
-        line(25, 663, "known thing."),
-      ),
-    );
-    expect(rebuilt.elements[2]).toEqual(el("dialogue", "I said it was a well- known thing."));
-  });
-
-  it("reads a space between runs set off Courier's grid, as styled text can be", () => {
-    // "Bean?" ends at 338.4 pt; "Fine" starts at 341, short of a character's
-    // width but clearly apart; ". But" touches "Fine".
-    const rebuilt = rebuild(
-      pdf(line(15, 711, "INT. LAMP ROOM - NIGHT"), line(35, 687, "MAYA"), [
-        { text: "Some drills with Bean?", x: 180, y: 675 },
-        { text: "Fine", x: 341, y: 675 },
-        { text: ". But we", x: 369.8, y: 675 },
-      ]),
-    );
-    expect(rebuilt.elements[2]).toEqual(el("dialogue", "Some drills with Bean? Fine. But we"));
-  });
-
-  it("reports a line at an indent it does not know, rather than guessing silently", () => {
-    const rebuilt = rebuild(
-      pdf(line(15, 700, "INT. LAMP ROOM - NIGHT"), line(15, 676, "Rain."), line(42, 652, "Odd")),
-    );
-    expect(rebuilt.notes).toEqual([
-      { page: 1, text: 'line at 4.2 in not recognised, read as action: "Odd"' },
-    ]);
   });
 });
