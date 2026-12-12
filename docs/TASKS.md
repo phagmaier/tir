@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T136](#m5--bugs). T137 needs the writer's decision before returning to [M10](#m10--editor-surface).
-- Last done: T135 (`4a7c357`)
+- Next: [T125](#m10--editor-surface), or T064 when the writer is present. T137 and T138 need the writer's decisions first.
+- Last done: T136 (`11b4b8f`)
 - Last review: `80e87ffc19`
 - T064 and M10-review need the writer present for the cross-page drag-selection checks.
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
@@ -48,16 +48,16 @@ Rules: [refactoring](refactoring.md).
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
 
-- [ ] T136 — Select All then Ctrl+4 keeps the whole element only when the heading ends with ")"
-  - Probe: focus a scene `[heading("|HI"), heading("After")]`, Ctrl+A, Ctrl+4. `commands.ts` `setElementType` closes the parenthetical through `insertTextAfterTextSelectionEndsThere`, which sets a plain `TextSelection`, so Copy gives the text "HI" (open) and Cut leaves "()". With `HI)` no ")" is added, the `SceneSelection` maps through the "(" insertion, and Copy gives the whole "(HI)" while Cut removes the element. Ctrl+B keeps the `SceneSelection` in both. See [Scene focus](brief.md#scene-sidebar).
-  - Decided by the writer (2026-12-11): an element type change keeps Select All's whole element, as Ctrl+B does.
-  - Done when: after Select All, an element type change leaves Copy and Cut covering the whole element for a heading with and without a closing parenthesis. Reproduce first with a failing test. Check `commands.test.ts`, `scene-focus.test.ts`, `tsc` and `biome src/ui`.
-
 - [ ] T137 — Enter at a caret between elements throws
   - Blocked: the writer chooses what Enter does at a gap, and whether paste, Tab and the element shortcuts act there too.
   - Probe (T134): at the selection a double-click in the left margin leaves between two elements (`editor-harness.ts` `betweenElementsBefore`), or below the last element, `commands.ts` `enter` throws "Inserted content deeper than insertion position" (`splitInTwoOfItsType`); above the first element, "There is no position before the top-level node". In the WebKitGTK trial's Salt Line the window gets that `error` event, then WebKit's own Enter inserts an empty Action at the gap with the caret at the start of the cue below, or below the last element an empty Action after it with the caret in it. At a gap, Tab, Shift+Tab, Ctrl+2 and Backspace or Delete are handled but change nothing, and a paste is refused (`clipboard.test.ts` pins that below the last element), though the brief says inline paste behaves like typing, which continues the element above since T134.
   - Options for Enter: as at the end of the element above (a new element of the type that follows it), as typing does; or as at the start of the element below.
   - Done when: Enter at any gap raises no error and does what the writer chose, and the brief says so. Reproduce first with a failing test. Check `commands.test.ts`, `clipboard.test.ts`, `tsc`, `biome src/ui` and the isolated native gesture with an error listener.
+
+- [ ] T138 — Select All of an empty heading's scene, then Ctrl+4
+  - Blocked: the writer chooses whether the new "()" stays selected whole, so Copy and Cut take the element, or the caret stays between the parentheses ready to type, as now.
+  - Probe (T136): focus `[heading("|"), heading("After")]`, Ctrl+A, Ctrl+4. `setElementType` gives `paren("(|)")` with a plain caret, so Copy and Cut do nothing, though before Ctrl+4 they took the empty heading. Other types keep the empty `SceneSelection`. Since T136 a non-empty Select All stays whole through any type change (`scene-focus.test.ts`).
+  - Done when: the chosen behaviour holds with a test in `scene-focus.test.ts`, and the brief says so if it differs from typing. Check `commands.test.ts`, `scene-focus.test.ts`, `tsc` and `biome src/ui`.
 
 ## M10 — Editor surface
 
