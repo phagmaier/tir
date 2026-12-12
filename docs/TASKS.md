@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T135](#m5--bugs), then T136. T137 needs the writer's decision before returning to [M10](#m10--editor-surface).
-- Last done: T134 (`c835e74b9a`)
+- Next: [T136](#m5--bugs). T137 needs the writer's decision before returning to [M10](#m10--editor-surface).
+- Last done: T135 (`4a7c357`)
 - Last review: `80e87ffc19`
 - T064 and M10-review need the writer present for the cross-page drag-selection checks.
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
@@ -16,7 +16,7 @@ Rules: [refactoring](refactoring.md).
 ### Editor
 
 - `commands.ts` treats a lone parenthesis as typed text for Tab and Backspace; `selection-reach.ts` treats it as blank for paste. Below the last element Ctrl+E handles the key without changing anything. `allCentred` answers true there, but no control shows it.
-- Undo after typing between elements restores the document, not the gap: the text bookmark resolves forward. For remapped Select All, `scene-focus.ts` `sceneSelectionWhileWhole` checks whether the whole scene is still selected.
+- Undo after typing between elements restores the document, not the gap: the text bookmark resolves forward. Only code builds a selection with one end at a gap ([findings](findings.md#editor)); typing over one that covers no text, such as from an element's text end to the gap after it, starts a new element of that type there rather than continuing it. For remapped Select All, `scene-focus.ts` `sceneSelectionWhileWhole` checks whether the whole scene is still selected.
 - A third marked speech in a row can come from paste, deletion or either reader. Layout and PDF treat it as unpaired. **Dual dialogue** stays pressed there and on the preceding speech so the shortcut can clear the mark. Page break still applies.
 - `dual-dialogue.ts` looks past forced breaks to refuse a command and runs on each keystroke; don't replace its local checks with `format.ts`'s whole-script functions. `dual-dialogue.test.ts` compares against pagination.
 - `editor-model.ts` must preserve spans ending inside surrogate pairs; the writers' `characterStyles` uses the first unit instead.
@@ -47,11 +47,6 @@ Rules: [refactoring](refactoring.md).
 ## M5 — Bugs
 
 Each task: reproduce with a failing test first. If you can't reproduce it, record the finding under "Checked, don't redo" and drop it. A suspected bug comes before other open work, because its regression test protects later moves.
-
-- [ ] T135 — Copy takes a whole element that a selection from a gap covers only in part
-  - Probe: in `[action("The bell rings."), cue("MARA")]`, `TextSelection.create(doc, gap, gap + 3)` selects "MA" from the depth-0 gap. `clippingOf` gives "MARA" (`openEnd` true), while Cut leaves "RA". In `selection-reach.ts`, `reach` gives `firstIndex === lastIndex` with `within` false, and `clippingOf` pushes `r.first` whole regardless of coverage. Starting inside an element and ending at the gap after it reaches the same branch.
-  - Before changing behaviour, extend the [left-margin double-click](development.md#desktop-ui-checks) with Shift+click and Shift+Right in WebKitGTK. Typing at a gap continues the element above (`clipboard.ts` `readyToType`).
-  - Done when: the visible selection, Copy and removal agree for a selection with either end at a depth-0 gap, and selections of whole elements across a gap still copy whole elements. Reproduce first with a failing test. Check `clipboard.test.ts`, `scene-focus.test.ts`, `tsc`, `biome src/ui` and the isolated native gesture.
 
 - [ ] T136 — Select All then Ctrl+4 keeps the whole element only when the heading ends with ")"
   - Probe: focus a scene `[heading("|HI"), heading("After")]`, Ctrl+A, Ctrl+4. `commands.ts` `setElementType` closes the parenthetical through `insertTextAfterTextSelectionEndsThere`, which sets a plain `TextSelection`, so Copy gives the text "HI" (open) and Cut leaves "()". With `HI)` no ")" is added, the `SceneSelection` maps through the "(" insertion, and Copy gives the whole "(HI)" while Cut removes the element. Ctrl+B keeps the `SceneSelection` in both. See [Scene focus](brief.md#scene-sidebar).
