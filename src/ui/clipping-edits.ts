@@ -97,7 +97,8 @@ function changedRange(r: Reach, nodes: readonly Node[]): Replacement {
   return { from, to, nodes: same || kept ? nodes.slice(same, nodes.length - kept) : nodes };
 }
 
-function replaceElements(tr: Transaction, { from, to, nodes }: Replacement) {
+function replaceChangedElements(tr: Transaction, r: Reach, elements: readonly Node[]) {
+  const { from, to, nodes } = changedRange(r, elements);
   tr.replaceWith(from, to, nodes);
 }
 
@@ -113,7 +114,7 @@ function insertClipping(tr: Transaction, clipping: Clipping): boolean {
     tr.setSelection(Selection.near(tr.doc.resolve(after), -1));
   } else {
     const { nodes, caret } = placeElements(r, clipping);
-    replaceElements(tr, changedRange(r, nodes));
+    replaceChangedElements(tr, r, nodes);
     let pos = r.start + 1 + caret.offset;
     for (let i = 0; i < caret.index; i++) pos += (nodes[i] as Node).nodeSize;
     tr.setSelection(TextSelection.create(tr.doc, pos));
@@ -138,38 +139,37 @@ export function paste(clipping: Clipping): Command {
   };
 }
 
-interface Removal extends Replacement {
+interface Removal {
+  readonly nodes: readonly Node[];
   readonly caret: number;
-  readonly keepLeft: boolean;
 }
 
 function removal(r: Reach): Removal {
   const { before, after } = remainders(r);
-  let nodes = [before, after].filter((node): node is Node => node !== null);
-  let caret =
-    before && after && r.firstCover === "none" && r.lastCover === "part"
-      ? r.start + before.nodeSize + 1
-      : before
-        ? r.start + before.nodeSize - 1
-        : r.start + 1;
-  if (before && after && r.firstCover === "part" && r.lastCover === "part") {
-    nodes = [before.copy(before.content.append(after.content))];
-  } else if (nodes.length === 0 && r.start === 0 && r.end === r.doc.content.size) {
-    const empty = newElement(elementTypeOf(r.first));
-    nodes = [empty];
-    caret += caretOffsetInNew(empty);
+  if (before) {
+    const boundary = r.start + before.nodeSize;
+    const endOfBefore = boundary - 1;
+    if (!after) return { nodes: [before], caret: endOfBefore };
+    if (r.lastCover === "none") return { nodes: [before, after], caret: endOfBefore };
+    if (r.firstCover === "none") {
+      const startOfAfter = boundary + 1;
+      return { nodes: [before, after], caret: startOfAfter };
+    }
+    const joined = before.copy(before.content.append(after.content));
+    return { nodes: [joined], caret: endOfBefore };
   }
-  return {
-    ...changedRange(r, nodes),
-    caret: nodes.length === 0 ? r.start : caret,
-    keepLeft: before !== null,
-  };
+  if (after) return { nodes: [after], caret: r.start + 1 };
+  if (r.start === 0 && r.end === r.doc.content.size) {
+    const empty = newElement(elementTypeOf(r.first));
+    return { nodes: [empty], caret: 1 + caretOffsetInNew(empty) };
+  }
+  return { nodes: [], caret: r.start };
 }
 
 function removeAcross(tr: Transaction, r: Reach) {
-  const change = removal(r);
-  replaceElements(tr, change);
-  tr.setSelection(Selection.near(tr.doc.resolve(change.caret), 1));
+  const { nodes, caret } = removal(r);
+  replaceChangedElements(tr, r, nodes);
+  tr.setSelection(Selection.near(tr.doc.resolve(caret), 1));
 }
 
 function removeClipping(tr: Transaction, r: Reach): void {
@@ -187,17 +187,32 @@ export const cut: Command = (state, dispatch) => {
   return true;
 };
 
-function deleteBesideTyping(tr: Transaction, change: Removal, range: SceneRange) {
-  const { from, to, nodes, keepLeft } = change;
-  if (nodes.length === 0 && from < to) {
-    const left = from > range.from && (keepLeft || to === range.to);
-    if (left || to < range.to) {
-      const edge = left ? from - 1 : to;
-      tr.replace(left ? edge : from, left ? to : edge + 1, tr.doc.slice(edge, edge + 1));
-      return;
+function typingEdge({ from, to, nodes }: Replacement, r: Reach, range: SceneRange) {
+  if (nodes.length > 0 || from === to) return null;
+  if (from > range.from && (r.firstCover !== "whole" || to === range.to)) return "previous";
+  if (to < range.to) return "next";
+  return null;
+}
+
+function deleteBesideTyping(tr: Transaction, r: Reach, range: SceneRange) {
+  const remaining = removal(r);
+  const change = changedRange(r, remaining.nodes);
+  const { from, to, nodes } = change;
+  switch (typingEdge(change, r, range)) {
+    case "previous": {
+      const closing = from - 1;
+      tr.replace(closing, to, tr.doc.slice(closing, from));
+      break;
     }
+    case "next": {
+      const openingEnd = to + 1;
+      tr.replace(from, openingEnd, tr.doc.slice(to, openingEnd));
+      break;
+    }
+    default:
+      tr.replaceWith(from, to, nodes);
   }
-  replaceElements(tr, change);
+  tr.setSelection(Selection.near(tr.doc.resolve(remaining.caret), 1));
 }
 
 export const deleteAcross: Command = (state, dispatch) => {
@@ -205,9 +220,7 @@ export const deleteAcross: Command = (state, dispatch) => {
   if (!r) return false;
   if (dispatch) {
     const tr = state.tr;
-    const change = removal(r);
-    deleteBesideTyping(tr, change, sceneRange(state) ?? { from: 0, to: state.doc.content.size });
-    tr.setSelection(Selection.near(tr.doc.resolve(change.caret), 1));
+    deleteBesideTyping(tr, r, sceneRange(state) ?? { from: 0, to: state.doc.content.size });
     dispatch(tr.scrollIntoView());
   }
   return true;
@@ -227,7 +240,7 @@ export function clearAcross(state: EditorState): Transaction | null {
         : r.doc.child(r.firstIndex + 1);
     const typed = newElement(elementTypeOf(covered));
     const nodes = [before, typed, after].filter((node): node is Node => node !== null);
-    replaceElements(tr, changedRange(r, nodes));
+    replaceChangedElements(tr, r, nodes);
     const caret = r.start + (before?.nodeSize ?? 0) + 1 + caretOffsetInNew(typed);
     tr.setSelection(TextSelection.create(tr.doc, caret));
   }

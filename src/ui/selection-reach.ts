@@ -26,6 +26,23 @@ export interface Reach {
   readonly lastCover: Cover;
 }
 
+interface TextRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+function coverFrom(from: number, { start, end }: TextRange): Cover {
+  if (from <= start) return "whole";
+  if (from >= end) return "none";
+  return "part";
+}
+
+function coverTo(to: number, { start, end }: TextRange): Cover {
+  if (to <= start) return "none";
+  if (to >= end) return "whole";
+  return "part";
+}
+
 export function reach(selection: Selection): Reach | null {
   const { $from, $to } = selection;
   const { doc } = $from;
@@ -37,9 +54,14 @@ export function reach(selection: Selection): Reach | null {
   const from = $from.depth === 0 ? 0 : $from.parentOffset;
   const to = $to.depth === 0 ? last.content.size : $to.parentOffset;
   const wholeScene = selection instanceof SceneSelection;
-  const within = !wholeScene && $from.depth === 1 && $to.depth === 1 && firstIndex === lastIndex;
+  const endsInText = !wholeScene && $to.depth === 1;
+  const within = endsInText && $from.depth === 1 && firstIndex === lastIndex;
   const firstText = textRange(first);
-  const lastText = firstIndex === lastIndex ? firstText : textRange(last);
+  let lastCover: Cover = "whole";
+  if (endsInText) {
+    const lastText = firstIndex === lastIndex ? firstText : textRange(last);
+    lastCover = coverTo(to, lastText);
+  }
   return {
     doc,
     firstIndex,
@@ -51,14 +73,8 @@ export function reach(selection: Selection): Reach | null {
     from,
     to,
     within,
-    firstCover: from <= firstText.start ? "whole" : from >= firstText.end ? "none" : "part",
-    lastCover: wholeScene
-      ? "whole"
-      : to <= lastText.start && $to.depth === 1
-        ? "none"
-        : to >= lastText.end
-          ? "whole"
-          : "part",
+    firstCover: coverFrom(from, firstText),
+    lastCover,
   };
 }
 
@@ -66,7 +82,7 @@ export const isCaret = (selection: Selection) =>
   selection.empty && !(selection instanceof SceneSelection);
 
 const isCaretBetweenElements = (selection: Selection) =>
-  isCaret(selection) && selection.$head.depth === 0;
+  selection.empty && selection.$head.depth === 0;
 
 export const caretInText = new Plugin({
   appendTransaction(_transactions, _before, state) {
@@ -130,19 +146,18 @@ export function clippingOf(state: EditorState): Clipping | null {
   };
 }
 
+function beforeSelection({ first, firstCover, from }: Reach): Node | null {
+  if (firstCover === "whole") return null;
+  if (firstCover === "none") return first;
+  return first.copy(first.content.cut(0, from));
+}
+
+function afterSelection({ last, lastCover, to }: Reach): Node | null {
+  if (lastCover === "whole") return null;
+  if (lastCover === "none") return last;
+  return endPart(last, last.content.cut(to));
+}
+
 export function remainders(r: Reach): { before: Node | null; after: Node | null } {
-  const { first, last } = r;
-  const before =
-    r.firstCover === "part"
-      ? first.copy(first.content.cut(0, r.from))
-      : r.firstCover === "none"
-        ? first
-        : null;
-  const after =
-    r.lastCover === "part"
-      ? endPart(last, last.content.cut(r.to))
-      : r.lastCover === "none"
-        ? last
-        : null;
-  return { before, after };
+  return { before: beforeSelection(r), after: afterSelection(r) };
 }
