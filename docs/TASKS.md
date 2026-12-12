@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: [T131](#m10--editor-surface), then M10-review.
-- Last done: T129 (`1bafd01`)
+- Next: [M10-review](#m10--editor-surface).
+- Last done: T131 (`bc3b777`)
 - Last review: `80e87ffc19`
 - M10-review needs the writer present for the [cross-page selection check](development.md#desktop-ui-checks).
 - From 11:23 UTC on 2026-12-12, verify the first scheduled [Nightly](development.md#continuous-integration): check “Last run passed on…” in the “Due unless…” job log.
@@ -55,12 +55,6 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 ## M10 — Editor surface
 
 The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
-
-- [ ] T131 — Find's select flag
-  - Files: `src/ui/find.ts`, `find-bar.ts`, `scene-focus.test.ts`, `find.test.ts`
-  - Comments: `find.test.ts`'s.
-  - Seeded (T060): `find.ts` `setFindQuery(query, selectMatch = true)` takes a boolean that selects behaviour, whether the first match at or after the selection becomes the selection. `find-bar.ts` threads it through `search(select = true)`: `flushQuery` calls `search(false)` before scene focus changes, and `searchSoon` passes `search` to `setTimeout`, which calls it with no argument. `scene-focus.test.ts` passes `false`.
-  - Done when: no boolean parameter selects the behaviour, as two commands or a named option. `vitest src/ui/find.test.ts src/ui/find-bar.test.ts src/ui/scene-focus.test.ts`, `tsc`, `biome src/ui`.
 
 - [ ] M10-review — Review M10
   - Range: Last review (see [Status](#status)) through HEAD.
