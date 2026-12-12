@@ -66,9 +66,9 @@ trial=$(mktemp -d) &&
   )
 ```
 
-`MISE_DATA_DIR` preserves the pinned runtimes despite the new XDG data directory. Keep fixtures and output inside `"$trial"`; the library is `"$trial/Screenplays"`. If port 1420 is occupied, do not stop someone else's server. For a release trial, replace `mise run dev` with `nix profile add --profile "$trial/profile" .#tir && "$trial/profile/bin/tir"`.
+`MISE_DATA_DIR` preserves the pinned runtimes despite the new XDG data directory. Keep fixtures and output inside `"$trial"`; the library is `"$trial/Screenplays"` and exports go to `"$trial/Downloads"`. If port 1420 is occupied, do not stop someone else's server. For a release trial, replace `mise run dev` with `nix profile add --profile "$trial/profile" .#tir && "$trial/profile/bin/tir"`.
 
-This isolates Tir, not the desktop. The kit inherits `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session. In the `drafts` flow's five Save dialogs GTK wrote recent files under the trial's `XDG_DATA_HOME`, leaving the host's recent files and GTK dconf unchanged.
+This isolates Tir, not the desktop. The kit inherits `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session.
 
 ### Backup trial
 
@@ -112,7 +112,7 @@ mise run trial diff before after
 
 Use `mise run trial <command>` from the repository root:
 
-- `prepare` replaces the pristine trial using the current core. It opens Salt Line (two drafts with identities) beside Tide Line (v1), with Fountain copies, `out/` for exports and an empty [local remote](#backup-trial) for `git@github.com:you/screenplays.git`. Prepare once before editing.
+- `prepare` replaces the pristine trial using the current core. It opens Salt Line (two drafts with identities) beside Tide Line (v1), with Fountain copies and an empty [local remote](#backup-trial) for `git@github.com:you/screenplays.git`. Prepare once before editing.
 - `flow <flow> <run> [--pictures]` resets from that copy, prepares the scenario, launches on the private display, drives it, closes and records the files saved on close. Choose [drafts](../tools/trial/flows/drafts.ts) for draft actions and exports, [projects](../tools/trial/flows/projects.ts) for library changes and imports, [sidebar](../tools/trial/flows/sidebar.ts) for scene navigation and focus, [surfaces](../tools/trial/flows/surfaces.ts) for the writing window, menus and backup panel, or [sync](../tools/trial/flows/sync.ts) for incoming changes. `--pictures` captures every step instead of selected steps. A failure keeps the partial run; use a new name.
 - `diff <before> <after>` compares run folders without global or system Git config or external diff. Exit 0 means identical, 1 different, 2 for a missing run.
 
@@ -141,7 +141,7 @@ For a one-off, put a Node driver under `tir-trial/` and import by absolute path:
 - When only command code changes and the page does not, `commands` replaces panel captures. A change to a command's name or arguments changes `tools/trial/commands.ts` with it, so take the "before" run with HEAD's copy (`git archive HEAD src tools`).
 - A resize can fail to apply: `Driver.resize` waits up to 5 s for the page's `innerWidth` and `innerHeight` to match and throws otherwise, so a throwaway driver checks them the same way and retries.
 - After `other` pushes, Tir hears of it only when it asks GitHub, and it ignores `glance_at_github` within 30 s of its last ask: `glanceUntil(page, description, condition)` asks every 3 s until the condition holds, about 30 s after the last ask.
-- To keep an export inside the trial, send Ctrl+A to the native Save dialog and type an absolute path under `out/`; onto an existing file, GTK asks before replacing it, and only Replace (Alt+R) reaches Tir's refusal. After the dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
+- Exports go to the trial's `Downloads/`. After one, or after a native dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
 
 ### Core comparisons
 

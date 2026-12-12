@@ -1,17 +1,6 @@
 const NAME_BYTES = 120;
 const ENTRY_BYTES = 255;
-const TEMPORARY_SUFFIX_BYTES = 26;
-const LONGEST_EXPORT_EXTENSION = ".fountain";
-const EXPORT_SEPARATOR = " - ";
 const DEVICE_NAME_MARK = "_";
-const EXPORT_PART_BYTES = Math.floor(
-  (ENTRY_BYTES -
-    TEMPORARY_SUFFIX_BYTES -
-    LONGEST_EXPORT_EXTENSION.length -
-    EXPORT_SEPARATOR.length -
-    DEVICE_NAME_MARK.length * 2) /
-    2,
-);
 
 const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?=\.|$)/iu;
 const CONTROL_OR_DIRECTION_MARK = /[\p{Cc}\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
@@ -19,20 +8,11 @@ const LONE_SURROGATE = /\p{Cs}/gu;
 const LEADING_DOTS_AND_SPACES = /^[.\s]+/u;
 const TRAILING_DOTS_AND_SPACES = /[.\s]+$/u;
 const TEMPORARY_ENDING = /\.tmp$/iu;
+const SPACES_AND_HYPHENS = /[\s-]+/gu;
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export function safeName(title: string): string {
-  return safePart(title, NAME_BYTES).replace(TEMPORARY_ENDING, "$&_");
-}
-
-export function draftExportBase(project: string, draft: string): string {
-  return (
-    safePart(project, EXPORT_PART_BYTES) + EXPORT_SEPARATOR + safePart(draft, EXPORT_PART_BYTES)
-  );
-}
-
-function safePart(title: string, bytes: number): string {
   const name = title
     .normalize("NFC")
     .replace(LONE_SURROGATE, "")
@@ -43,7 +23,11 @@ function safePart(title: string, bytes: number): string {
     .replace(/[*?<>]/g, "")
     .replace(/\s+/gu, " ")
     .replace(LEADING_DOTS_AND_SPACES, "");
-  return fittedName(name, bytes);
+  return fittedName(name, NAME_BYTES).replace(TEMPORARY_ENDING, "$&_");
+}
+
+export function exportName(title: string): string {
+  return safeName(title).replace(SPACES_AND_HYPHENS, "-");
 }
 
 export function uniqueName(

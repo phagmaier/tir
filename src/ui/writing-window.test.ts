@@ -155,10 +155,12 @@ function windowWith() {
       heard.push(`draft tells ${title}`);
     },
   };
-  const exports: Pick<DraftExportSide, "exportFdx"> = {
+  const exports: Pick<DraftExportSide, "exportFdx" | "toast"> = {
     exportFdx: async (name) => {
       heard.push(`exported ${name}`);
+      return `~/Downloads/${name}.fdx`;
     },
+    toast: (text) => heard.push(`toast: ${text}`),
   };
   const writing = new WritingWindow(parts as unknown as WritingWindowParts, {
     drafts: drafts as DraftChangeSide,
@@ -552,7 +554,12 @@ describe("draft actions", () => {
     expect(regions.every((region) => region.inert)).toBe(true);
     await settled();
     expect(regions.some((region) => region.inert)).toBe(false);
-    expect(heard).toEqual(["exported Salt Line - First Draft.fdx", "sync woken", "editor focus"]);
+    expect(heard).toEqual([
+      "exported Salt-Line",
+      "toast: Exported to ~/Downloads/Salt-Line.fdx",
+      "sync woken",
+      "editor focus",
+    ]);
   });
 
   it("focus the script after one that changes nothing", async () => {

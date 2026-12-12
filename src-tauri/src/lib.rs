@@ -4,6 +4,7 @@ mod backup_open;
 mod closing;
 mod dialogs;
 mod error;
+mod export;
 mod files;
 mod git;
 mod github;
@@ -188,9 +189,9 @@ pub fn run() {
             describe_divergence,
             combine,
             dialogs::import::open_script,
-            dialogs::export::export_fountain,
-            dialogs::export::export_fdx,
-            dialogs::export::export_pdf,
+            export::export_fountain,
+            export::export_fdx,
+            export::export_pdf,
             dialogs::message::ask,
             dialogs::message::tell,
             closing::hold_close,

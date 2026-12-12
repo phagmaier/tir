@@ -5,9 +5,11 @@
   left: 0;
   right: 0;
   width: max-content;
+  max-width: calc(100vw - 32px);
+  overflow-wrap: anywhere;
   margin: 0 auto;
   padding: 8px 14px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--pop-bg);
   color: var(--pop-fg);
   border: 1px solid var(--pop-border);

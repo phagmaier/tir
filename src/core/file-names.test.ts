@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftExportBase, isSafeName, safeName, uniqueName } from "./file-names.ts";
+import { exportName, isSafeName, safeName, uniqueName } from "./file-names.ts";
 
 const unsafe: [title: string, name: string][] = [
   ["Salt Line", "Salt Line"],
@@ -114,18 +114,23 @@ describe("unique names", () => {
 });
 
 describe("export names", () => {
-  it("give the project and the draft equal shares that neither can crowd out", () => {
-    expect(draftExportBase("a".repeat(300), "Polish")).toBe(`${"a".repeat(107)} - Polish`);
-    expect(draftExportBase("Salt Line", "b".repeat(300))).toBe(`Salt Line - ${"b".repeat(107)}`);
-    expect(draftExportBase("Salt Line: Redux", "Draft/2")).toBe("Salt Line - Redux - Draft-2");
+  it.each([
+    ["Salt Line", "Salt-Line"],
+    ["  The  Long\tNight ", "The-Long-Night"],
+    ["Salt Line: Redux", "Salt-Line-Redux"],
+    ["Spider-Man", "Spider-Man"],
+    ["Act 1/2", "Act-1-2"],
+    ["Tom\u00e1s", "Tom\u00e1s"],
+    ["", "Untitled"],
+  ])("write %j as %j, one hyphen for each gap", (title, name) => {
+    expect(exportName(title)).toBe(name);
   });
 
-  it("leave room in a folder entry for the Fountain extension and a temporary write's suffix", () => {
-    const longest = draftExportBase(`con.${"a".repeat(300)}`, `nul.${"b".repeat(300)}`);
-    expect(longest).toMatch(/^con_\.a+ - nul_\.b+$/);
-    const temporarySuffix = `.${"9".repeat(10)}-${"9".repeat(10)}.tmp`;
-    expect(temporarySuffix).toHaveLength(26);
-    expect(isSafeName(`${longest}.fountain${temporarySuffix}`)).toBe(true);
+  it("are as safe and as short as other names", () => {
+    for (const [title] of [...unsafe, ...temporaryEndings]) {
+      expect([title, isSafeName(exportName(title))]).toEqual([title, true]);
+    }
+    expect(exportName("a ".repeat(300))).toHaveLength(119);
   });
 });
 

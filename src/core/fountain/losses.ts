@@ -84,7 +84,7 @@ class Losses {
     if (this.notes.count === 0) return null;
     return (
       `A Fountain file of this draft would leave out some of what Tir shows:\n\n${this.notes.listed()}\n\n` +
-      "The draft in Tir keeps all of it, and so does a file from Export Final Draft…"
+      "The draft in Tir keeps all of it, and so does a file from Export Final Draft."
     );
   }
 }

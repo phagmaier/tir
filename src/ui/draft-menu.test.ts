@@ -152,7 +152,7 @@ describe("the draft menu", () => {
     expect(document.activeElement?.textContent).toMatch(/^Fork this draft…/);
     pressKey({ key: "ArrowUp" });
     pressKey({ key: "ArrowUp" });
-    expect(document.activeElement?.textContent).toBe("Export Final Draft…");
+    expect(document.activeElement?.textContent).toBe("Export Final Draft");
     pressKey({ key: "ArrowDown" });
     expect(document.activeElement?.textContent).toContain("First Draft");
   });
@@ -225,10 +225,10 @@ describe("the draft menu", () => {
   it("exports Fountain and Final Draft files at once", () => {
     const { trigger, menu, runs } = draftMenu();
     trigger.click();
-    item(menu, "Export Fountain…").click();
+    item(menu, "Export Fountain").click();
     expect(menu.hidden).toBe(true);
     trigger.click();
-    item(menu, "Export Final Draft…").click();
+    item(menu, "Export Final Draft").click();
     expect(runs).toEqual([{ kind: "exportFountain" }, { kind: "exportFdx" }]);
   });
 

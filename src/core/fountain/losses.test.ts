@@ -3,7 +3,7 @@ import { type Element, newTitlePage, type Script } from "../model.ts";
 import { fountainExport } from "./losses.ts";
 import { readFountain } from "./read.ts";
 
-const FOOT = "The draft in Tir keeps all of it, and so does a file from Export Final Draft…";
+const FOOT = "The draft in Tir keeps all of it, and so does a file from Export Final Draft.";
 
 describe("fountainExport", () => {
   it("lists nothing for changes that print the same", () => {

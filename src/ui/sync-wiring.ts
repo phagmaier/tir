@@ -26,7 +26,7 @@ export interface ArrivalSide {
 }
 
 const NOT_REBOUND =
-  "The draft on screen could not be rebound. To keep your edits, choose Export Final Draft… in the draft menu.";
+  "The draft on screen could not be rebound. To keep your edits, choose Export Final Draft in the draft menu.";
 
 async function listedProject(side: ArrivalSide, folder: string, file: string): Promise<Project> {
   const project = (await side.list()).projects.find((entry) => entry.folder === folder);

@@ -189,8 +189,8 @@ fn publish_new(temporary: &Path, path: &Path) -> io::Result<()> {
             Some(libc::ENOSYS | libc::EOPNOTSUPP | libc::EPERM) => io::Error::new(
                 io::ErrorKind::Unsupported,
                 format!(
-                    "this folder does not allow atomic export without replacing existing files; \
-                     choose a different folder ({error})"
+                    "this folder does not allow atomic export without replacing existing files \
+                     ({error})"
                 ),
             ),
             _ => error,
@@ -821,8 +821,8 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::Unsupported);
         assert_eq!(
             error.to_string(),
-            "this folder does not allow atomic export without replacing existing files; choose \
-             a different folder (Operation not permitted (os error 1))"
+            "this folder does not allow atomic export without replacing existing files \
+             (Operation not permitted (os error 1))"
         );
         assert!(dir.names().is_empty());
     }

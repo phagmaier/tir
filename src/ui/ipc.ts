@@ -74,8 +74,8 @@ interface Commands {
   describe_divergence: Signature<NoArgs, Described>;
   combine: Signature<{ plan: Plan }, Combined>;
   open_script: Signature<NoArgs, Opened | null>;
-  export_fountain: Signature<{ name: string; text: string }, void>;
-  export_fdx: Signature<{ name: string; text: string }, void>;
+  export_fountain: Signature<{ name: string; text: string }, string>;
+  export_fdx: Signature<{ name: string; text: string }, string>;
   ask: Signature<{ title: string; question: string; yes: string }, boolean>;
   tell: Signature<{ title: string; message: string }, void>;
   hold_close: Signature<NoArgs, void>;
@@ -124,8 +124,8 @@ export const tell: Tell = (title, message) => call("tell", { title, message }).c
 export const ask = (title: string, question: string, yes: string): Promise<boolean> =>
   call("ask", { title, question, yes });
 
-export function exportPdf(name: string, bytes: Uint8Array): Promise<void> {
-  return invoke<void>("export_pdf", bytes, {
+export function exportPdf(name: string, bytes: Uint8Array): Promise<string> {
+  return invoke<string>("export_pdf", bytes, {
     headers: { "tir-name": encodeURIComponent(name) },
   }).catch(typed);
 }

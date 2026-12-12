@@ -262,6 +262,7 @@ const writing = new WritingWindow(
       pdf: makePdf,
       exportPdf,
       tell,
+      toast,
       ask,
     },
     tell,

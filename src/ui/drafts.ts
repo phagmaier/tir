@@ -1,6 +1,6 @@
 import { readDraft } from "../core/draft-file.ts";
 import { writeFdx } from "../core/fdx/write.ts";
-import { draftExportBase } from "../core/file-names.ts";
+import { exportName } from "../core/file-names.ts";
 import { fountainExport } from "../core/fountain/losses.ts";
 import type { Script } from "../core/model.ts";
 import type { PdfOptions } from "../core/pdf.ts";
@@ -11,6 +11,7 @@ import type { Project } from "./library.ts";
 import { couldNotSave, errorMessage } from "./messages.ts";
 import type { Opening } from "./opening.ts";
 import type { Place, Saver } from "./saving.ts";
+import type { Toast } from "./toast.ts";
 
 export type DraftChange =
   | { readonly kind: "switch"; readonly file: string }
@@ -38,11 +39,12 @@ export interface DraftChangeSide {
 }
 
 export interface DraftExportSide {
-  exportFountain(name: string, text: string): Promise<void>;
-  exportFdx(name: string, text: string): Promise<void>;
+  exportFountain(name: string, text: string): Promise<string>;
+  exportFdx(name: string, text: string): Promise<string>;
   pdf(script: Script, options: PdfOptions): Promise<Uint8Array>;
-  exportPdf(name: string, bytes: Uint8Array): Promise<void>;
+  exportPdf(name: string, bytes: Uint8Array): Promise<string>;
   readonly tell: Tell;
+  readonly toast: Toast;
   ask(title: string, question: string, yes: string): Promise<boolean>;
 }
 
@@ -122,9 +124,9 @@ export async function exportDraft(
   if (!place) return;
   const { info } = place.project;
   const name = draftName(info, place.file) ?? place.file;
-  const base = draftExportBase(info.name, name);
+  const fileName = exportName(info.name);
   const script = saver.snapshot();
-  try {
+  const written = async (): Promise<string | null> => {
     switch (action.kind) {
       case "exportFountain": {
         const { fountain, losses } = fountainExport(script);
@@ -132,20 +134,19 @@ export async function exportDraft(
           losses &&
           !(await side.ask(`Fountain cannot hold all of “${name}”`, losses, "Export Fountain"))
         ) {
-          return;
+          return null;
         }
-        await side.exportFountain(`${base}.fountain`, fountain);
-        return;
+        return side.exportFountain(fileName, fountain);
       }
       case "exportFdx":
-        await side.exportFdx(`${base}.fdx`, writeFdx(script));
-        return;
-      case "exportPdf": {
-        const pdf = await side.pdf(script, { titlePage: action.titlePage });
-        await side.exportPdf(`${base}.pdf`, pdf);
-        return;
-      }
+        return side.exportFdx(fileName, writeFdx(script));
+      case "exportPdf":
+        return side.exportPdf(fileName, await side.pdf(script, { titlePage: action.titlePage }));
     }
+  };
+  try {
+    const place = await written();
+    if (place !== null) side.toast(`Exported to ${place}`);
   } catch (error) {
     await side.tell(`Tir could not export “${name}”`, errorMessage(error));
   }

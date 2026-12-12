@@ -425,7 +425,7 @@ describe("a save that fails", () => {
     expect(heard.failures).toHaveLength(1);
     const told = heard.failures[0] ?? "";
     expect(told.startsWith(`${refused} `)).toBe(true);
-    expect(told).toContain("Export Final Draft…");
+    expect(told).toContain("Export Final Draft");
     expect(told).not.toContain("tries again");
     expect(saver.failure).toBe(told);
     expect(heard.states.at(-1)).toEqual(["failed", told]);

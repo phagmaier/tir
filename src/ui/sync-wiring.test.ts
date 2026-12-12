@@ -154,7 +154,7 @@ describe("what came in for the draft on screen", () => {
     const fate: Fate = { kind: "changed" };
     const showing = showArrival([changed(draftPath("Salt Line", FIRST))], fate, side);
     await expect(showing).rejects.toThrow(
-      /\n\nThe draft on screen could not be rebound\. To keep your edits, choose Export Final Draft… in the draft menu\.$/,
+      /\n\nThe draft on screen could not be rebound\. To keep your edits, choose Export Final Draft in the draft menu\.$/,
     );
     expect(heard).toEqual(["open Salt Line/First Draft.tir", "not rebound true", "relist"]);
   });

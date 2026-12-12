@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager};
 
 const TRIAL: &str = "TIR_CONFIG_DIR";
 const DEFAULT_LIBRARY: &str = "Screenplays";
+const DOWNLOADS: &str = "Downloads";
 const TRIAL_GIT_CONFIG: &str = "gitconfig";
 const TRIAL_ANONYMOUS_GIT_CONFIG: &str = "gitconfig-anonymous";
 
@@ -17,6 +18,7 @@ pub(crate) struct Paths {
     trial: Option<PathBuf>,
     settings: Result<PathBuf, String>,
     home: Option<PathBuf>,
+    downloads: Option<PathBuf>,
 }
 
 impl Paths {
@@ -29,10 +31,17 @@ impl Paths {
                 .app_config_dir()
                 .map_err(|error| error.to_string()),
         };
+        let home = app.path().home_dir().ok();
+        let downloads = downloads_folder(
+            app.path().download_dir().ok(),
+            home.as_deref(),
+            trial.as_deref(),
+        );
         Paths {
             trial,
             settings,
-            home: app.path().home_dir().ok(),
+            home,
+            downloads,
         }
     }
 
@@ -74,8 +83,12 @@ impl Paths {
         }
     }
 
-    pub(crate) fn shown(&self, root: &Path) -> String {
-        shown(root, self.home.as_deref())
+    pub(crate) fn downloads(&self) -> Option<&Path> {
+        self.downloads.as_deref()
+    }
+
+    pub(crate) fn shown(&self, path: &Path) -> String {
+        shown(path, self.home.as_deref())
     }
 }
 
@@ -102,17 +115,28 @@ fn library_root(
     named.or_else(|| Some(trial.or(home)?.join(DEFAULT_LIBRARY)))
 }
 
-fn shown(root: &Path, home: Option<&Path>) -> String {
-    match home.and_then(|home| root.strip_prefix(home).ok()) {
+fn downloads_folder(
+    configured: Option<PathBuf>,
+    home: Option<&Path>,
+    trial: Option<&Path>,
+) -> Option<PathBuf> {
+    match trial {
+        Some(folder) => Some(folder.join(DOWNLOADS)),
+        None => configured.or_else(|| Some(home?.join(DOWNLOADS))),
+    }
+}
+
+fn shown(path: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| path.strip_prefix(home).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".into(),
         Some(rest) => format!("~/{}", rest.display()),
-        None => root.display().to_string(),
+        None => path.display().to_string(),
     }
 }
 
 #[cfg(test)]
 mod fixtures {
-    use super::Paths;
+    use super::{DOWNLOADS, Paths};
     use crate::test_support::TempDir;
     use std::path::Path;
 
@@ -122,6 +146,7 @@ mod fixtures {
                 trial: Some(dir.0.clone()),
                 settings: Ok(dir.0.clone()),
                 home: None,
+                downloads: Some(dir.0.join(DOWNLOADS)),
             }
         }
 
@@ -130,6 +155,7 @@ mod fixtures {
                 trial: None,
                 settings: Ok(home.join(".config/tir")),
                 home: Some(home.to_path_buf()),
+                downloads: Some(home.join(DOWNLOADS)),
             }
         }
     }
@@ -222,6 +248,26 @@ mod tests {
             Some(PathBuf::from("/tmp/tir-trial/Screenplays"))
         );
         assert_eq!(library_root(None, None, None), None);
+    }
+
+    #[test]
+    fn finds_the_downloads_folder_keeping_a_trials_exports_inside_the_trial() {
+        let home = Path::new("/home/you");
+        let trial = Path::new("/tmp/tir-trial");
+        let configured = || Some(PathBuf::from("/srv/incoming"));
+        assert_eq!(
+            downloads_folder(configured(), Some(home), None),
+            configured()
+        );
+        assert_eq!(
+            downloads_folder(None, Some(home), None),
+            Some(PathBuf::from("/home/you/Downloads"))
+        );
+        assert_eq!(
+            downloads_folder(configured(), Some(home), Some(trial)),
+            Some(PathBuf::from("/tmp/tir-trial/Downloads"))
+        );
+        assert_eq!(downloads_folder(None, None, None), None);
     }
 
     #[test]

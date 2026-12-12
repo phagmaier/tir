@@ -149,12 +149,12 @@ export class DraftMenu {
     rename.addEventListener("click", () => this.askRename(active));
     const exportPdf = button("draft-action", "Export PDF…");
     exportPdf.addEventListener("click", () => this.askPdf(active));
-    const exportFountain = button("draft-action", "Export Fountain…");
+    const exportFountain = button("draft-action", "Export Fountain");
     exportFountain.addEventListener("click", () => {
       this.dismiss();
       this.side.exportDraft({ kind: "exportFountain" });
     });
-    const exportFdx = button("draft-action", "Export Final Draft…");
+    const exportFdx = button("draft-action", "Export Final Draft");
     exportFdx.addEventListener("click", () => {
       this.dismiss();
       this.side.exportDraft({ kind: "exportFdx" });
@@ -291,7 +291,7 @@ export class DraftMenu {
     this.dialog.ask({
       title: "Export PDF",
       content: [note, toggle],
-      confirm: "Export…",
+      confirm: "Export",
       describedBy: note.id,
       focus: ({ confirm }) => confirm,
       submitted: () => {

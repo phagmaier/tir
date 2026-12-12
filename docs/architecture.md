@@ -41,7 +41,7 @@ For both drafts and manifests, preserve field order and one element or draft ent
 
 ## Writing files
 
-1. **Publish.** Create an exclusive temporary file beside the destination, write and sync it, publish, then sync the directory. Export requires no-replace rename or a hard link, never the [library move fallback](findings.md#library-on-disk). A directory sync error can leave a complete file; even a retry must not overwrite it.
+1. **Publish.** Create an exclusive temporary file beside the destination, write and sync it, publish, then sync the directory. Export numbers its own name and tries the next when one is taken; it requires no-replace rename or a hard link, never the [library move fallback](findings.md#library-on-disk). A directory sync error can leave a complete file; even a retry must not overwrite it.
 2. **Checked replacement.** `files::publish_if` checks the target before publication. With `RENAME_EXCHANGE`, also check the displaced file. Restore it even when unreadable: Tir cannot prove it held the expected bytes. If restoration fails, retain it under the temporary name given in the error. Without exchange, an external change between check and rename can be lost.
 3. **Local publication order.** Sync draft files before publishing their manifest; sync the manifest's folder before removing superseded files. Stage and sync a new project before moving it into the library. A project rename moves the folder before changing its manifest. Case-only renames on folding volumes use a reachable intermediate folder or a draft checkpoint with its own manifest.
 4. **Partial renames.** Follow the location Rust returns even on a sync or cleanup warning. If draft rename reports a manifest write error but Tir's new manifest is in place, treat it as published. If the manifest cannot be checked, keep the new files rather than risk dangling references.
@@ -49,7 +49,7 @@ For both drafts and manifests, preserve field order and one element or draft ent
 
 ## File access
 
-Rust keeps picker paths and accepts library names, not arbitrary filesystem targets. Keep release capabilities and CSP narrow: no general filesystem or dialog IPC, devtools, inspector or harness globals. Guard dynamic imports of `src/ui/development.ts` directly with `import.meta.env.DEV` or a value derived in place; hiding the check in a function can retain the module in release builds.
+Rust keeps picker paths, chooses each export's folder and number, and accepts names, not arbitrary filesystem targets. Keep release capabilities and CSP narrow: no general filesystem or dialog IPC, devtools, inspector or harness globals. Guard dynamic imports of `src/ui/development.ts` directly with `import.meta.env.DEV` or a value derived in place; hiding the check in a function can retain the module in release builds.
 
 Claim the settings and available library folders before creating the window (`create: false` in `tauri.conf.json`). These locks exclude another Tir, not external programs. Library commands and backup share `library::Handle`: `one_at_a_time` serializes library work and `checked_root` compares the claimed device and inode. Do not move a live library: even after a check, Git can still write tracking refs and reflogs by path.
 
@@ -94,7 +94,7 @@ Claim the settings and available library folders before creating the window (`cr
 
 ## Settings
 
-Development and release share `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (normally `~/.config/dev.tir.desktop/settings.json`) and default to `~/Screenplays`. A nonempty `TIR_CONFIG_DIR` places both `settings.json` and the default `Screenplays` there. A valid `library` setting overrides either default, **even in an [isolated trial](development.md#isolated-native-trial)**.
+Development and release share `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (normally `~/.config/dev.tir.desktop/settings.json`) and default to `~/Screenplays`. A nonempty `TIR_CONFIG_DIR` places `settings.json`, the default `Screenplays` and exports' `Downloads` there. A valid `library` setting overrides either default, **even in an [isolated trial](development.md#isolated-native-trial)**.
 
 To switch manually, edit `library` while Tir is closed; use an absolute or `~/` path. Rust rejects path changes from the page. Only [opening a backup](#opening-a-backup) into a separate folder changes it in Tir. Read known fields from any `tir-settings` version, default the rest and raise the version only when a field changes meaning.
 
@@ -111,7 +111,7 @@ To switch manually, edit `library` while Tir is closed; use an absolute or `~/` 
 
 ## PDF
 
-`pdf.ts` draws the same `paginate.ts` result the editor projects. Match title metrics, grid and fonts; do not split glyphs at style boundaries. `pdf-preflight.ts` reports unsupported text, script lines past the page foot and title lines off the paper. Finish PDF generation before opening the native picker. See [font findings](findings.md#courier-prime).
+`pdf.ts` draws the same `paginate.ts` result the editor projects. Match title metrics, grid and fonts; do not split glyphs at style boundaries. `pdf-preflight.ts` reports unsupported text, script lines past the page foot and title lines off the paper. Finish PDF generation before writing the file. See [font findings](findings.md#courier-prime).
 
 ## The editor
 

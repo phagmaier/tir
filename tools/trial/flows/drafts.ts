@@ -74,29 +74,27 @@ async function exportEveryFormat(driver: Driver): Promise<void> {
   await draftMenu(driver, "Export PDF");
   await draftDialog(driver);
   await driver.key("Return");
-  await driver.saveAs("with title page.pdf");
+  await driver.idle();
   await driver.step("pdf with title page");
 
   await draftMenu(driver, "Export PDF");
   await draftDialog(driver);
   await driver.clickOn(".draft-dialog input[type=checkbox]");
   await driver.clickOn(".draft-dialog button[type=submit]");
-  await driver.saveAs("without title page.pdf");
+  await driver.idle();
   await driver.step("pdf without title page");
 
   await draftMenu(driver, "Export Fountain");
-  await driver.saveAs("plain.fountain");
+  await driver.idle();
   await driver.step("fountain");
 
   await draftMenu(driver, "Export Final Draft");
-  await driver.saveAs("plain.fdx");
+  await driver.idle();
   await driver.step("final draft");
 
   await draftMenu(driver, "Export Final Draft");
-  await driver.nativeDialog();
-  await driver.key("Escape");
   await driver.idle();
-  await driver.step("final draft cancelled");
+  await driver.step("final draft again");
 }
 
 async function exportFountainWithLosses(driver: Driver): Promise<void> {
@@ -112,7 +110,7 @@ async function exportFountainWithLosses(driver: Driver): Promise<void> {
   await draftMenu(driver, "Export Fountain");
   await driver.nativeDialog();
   await driver.key("Return");
-  await driver.saveAs("losses.fountain");
+  await driver.idle();
   await driver.step("fountain losses accepted");
 }
 

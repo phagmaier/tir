@@ -29,7 +29,7 @@ Run affected tests and callers' tests once from the root ([test helpers](docs/de
 
 ## Invariants
 
-- Write only to the library and settings file, except new exports chosen in the native Save dialog and temporary backup downloads beside the destination or current library. Imports are read-only; exports never overwrite.
+- Write only to the library and settings file, except new exports in the Downloads folder and temporary backup downloads beside the destination or current library. Imports are read-only; exports never overwrite.
 - One layout engine breaks lines and pages for editor and PDF. No browser wrapping. Production `src/core/` excludes DOM, ProseMirror, Tauri, UI and Node dependencies.
 - Preserve lockfiles and pnpm's supply-chain settings. Justify new dependencies. If `pnpm-lock.yaml` changes, update `flake.nix`'s `pnpmDeps` hash in the same commit and run `nix build --no-link .#tir`. A failed build blocks `stable` installs.
 

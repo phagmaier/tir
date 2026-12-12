@@ -37,14 +37,14 @@ const titlePage = {
 const scene = (text: string): Script["elements"] => [{ type: "sceneHeading", text }];
 const original = { titlePage, elements: scene("EXT. HARBOUR - DAY") };
 
-function desk(projectName = "Salt Line") {
+function desk() {
   const files = new Map([[FIRST, writeDraft(original)]]);
   let shelf: Project;
   function publish(info: ProjectInfo): Project {
     shelf = listedProject("Salt Line", { info, files: [...files.keys()], version: "" });
     return shelf;
   }
-  const project = publish(newProject(projectName, "First Draft"));
+  const project = publish(newProject("Salt Line", "First Draft"));
   const doc = (script: Script) => scriptState(script.elements).doc;
   const fail = { save: false, rename: false, export: false };
   const saver = new Saver(
@@ -68,6 +68,7 @@ function desk(projectName = "Salt Line") {
   const exports: { name: string; text: string }[] = [];
   const pdfs: { name: string; script: Script; options: PdfOptions }[] = [];
   const asked: string[] = [];
+  const toasts: string[] = [];
   const answer = { yes: true };
   const tell = async (title: string, message: string) => {
     messages.push(`${title}: ${message}`);
@@ -118,17 +119,21 @@ function desk(projectName = "Salt Line") {
   const exporter: DraftExportSide = {
     exportFountain: async (name, text) => {
       exports.push({ name, text });
+      return `~/Downloads/${name}.fountain`;
     },
     exportFdx: async (name, text) => {
       if (fail.export) throw new Error("The folder is read-only.");
       exports.push({ name, text });
+      return `~/Downloads/${name}.fdx`;
     },
     pdf: async (script, options) => pdfNamingWhatMadeIt(script, options),
     exportPdf: async (name, bytes) => {
       const { script, options } = JSON.parse(new TextDecoder().decode(bytes));
       pdfs.push({ name, script, options });
+      return `~/Downloads/${name}.pdf`;
     },
     tell,
+    toast: (text) => toasts.push(text),
     ask: async (title, question, yes) => {
       asked.push(`${title} [${yes}]: ${question}`);
       return answer.yes;
@@ -139,6 +144,7 @@ function desk(projectName = "Salt Line") {
     asked,
     exports,
     pdfs,
+    toasts,
     fail,
     files,
     messages,
@@ -245,7 +251,7 @@ describe("draft actions", () => {
   ] as const)(
     "exports $format from the draft on screen even if saving fails",
     async ({ kind, extension, read, heading }) => {
-      const { exportAs, asked, edit, exports, fail, files, messages, saver } = desk();
+      const { exportAs, asked, edit, exports, fail, files, messages, saver, toasts } = desk();
       const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
       fail.save = true;
       edit("ext. flooded harbour - night");
@@ -253,7 +259,8 @@ describe("draft actions", () => {
       await exportAs({ kind });
       const [exported] = exports;
       if (!exported) throw new Error("Expected an export");
-      expect(exported.name).toBe(`Salt Line - First Draft.${extension}`);
+      expect(exported.name).toBe("Salt-Line");
+      expect(toasts).toEqual([`Exported to ~/Downloads/Salt-Line.${extension}`]);
       expect(read(exported.text)).toEqual({
         script: { titlePage: revised, elements: scene(heading) },
         leftOut: [],
@@ -265,18 +272,20 @@ describe("draft actions", () => {
   );
 
   it("says why an export failed", async () => {
-    const { exportAs, fail, messages } = desk();
+    const { exportAs, fail, messages, toasts } = desk();
     fail.export = true;
     await exportAs({ kind: "exportFdx" });
     expect(messages).toEqual(["Tir could not export “First Draft”: The folder is read-only."]);
+    expect(toasts).toEqual([]);
   });
 
   it("says what a Fountain file would leave out, and exports only if the writer goes on", async () => {
-    const { exportAs, answer, asked, exports, saver } = desk();
+    const { exportAs, answer, asked, exports, saver, toasts } = desk();
     saver.editTitlePage({ ...titlePage, contact: "Ada Shaw\n\nada@example.test" });
     answer.yes = false;
     await exportAs({ kind: "exportFountain" });
     expect(exports).toEqual([]);
+    expect(toasts).toEqual([]);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toMatch(/^Fountain cannot hold all of “First Draft” \[Export Fountain\]: /);
     expect(asked[0]).toContain("• Title page, Contact: an empty line");
@@ -284,7 +293,6 @@ describe("draft actions", () => {
     answer.yes = true;
     await exportAs({ kind: "exportFountain" });
     const [exported] = exports;
-    expect(exported?.name).toBe("Salt Line - First Draft.fountain");
     expect(readFountain(exported?.text ?? "").script.titlePage.contact).toBe(
       "Ada Shaw\nada@example.test",
     );
@@ -300,22 +308,16 @@ describe("draft actions", () => {
     await exportAs({ kind: "exportPdf", titlePage: false });
     expect(pdfs).toEqual([
       {
-        name: "Salt Line - First Draft.pdf",
+        name: "Salt-Line",
         script: { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") },
         options: { titlePage: true },
       },
       {
-        name: "Salt Line - First Draft.pdf",
+        name: "Salt-Line",
         script: { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") },
         options: { titlePage: false },
       },
     ]);
-  });
-
-  it("keeps the draft's name in the PDF suggestion even for a long project name", async () => {
-    const { exportAs, pdfs } = desk(`${"É".repeat(61)}/Film`);
-    await exportAs({ kind: "exportPdf", titlePage: false });
-    expect(pdfs[0]?.name).toBe(`${"É".repeat(53)} - First Draft.pdf`);
   });
 
   it("neither switches nor deletes when the other draft cannot be read", async () => {

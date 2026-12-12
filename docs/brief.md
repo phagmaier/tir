@@ -44,7 +44,9 @@ Use structured fields and a live print preview, not a free-form page. Place titl
 
 Reopen the last project on this machine at its active draft; if unavailable, use the first listed project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history.
 
-Import Fountain or FDX as a project or an additional draft without modifying the source; report unsupported content or formatting with its location when known. Export the draft on screen even if saving failed, always to a new file. Explicit Fountain export warns about detected loss before the Save dialog; use FDX for editable exchange and PDF for submissions.
+Import Fountain or FDX as a project or an additional draft without modifying the source; report unsupported content or formatting with its location when known. Export the draft on screen even if saving failed. Explicit Fountain export warns about detected loss before writing; use FDX for editable exchange and PDF for submissions.
+
+Exports go straight to the machine's Downloads folder, with no Save dialog, and a toast names the file. The name is the project's, not the draft's, with hyphens for spaces: `Salt-Line.pdf`. Never replace a file: later exports of a format are `Salt-Line_2.pdf`, `Salt-Line_3.pdf`, each one past the highest number there, so the highest stays the newest even after older ones are deleted. The underscore keeps numbered exports of *Aliens* apart from the script *Aliens 2*.
 
 Fountain export uses printed capitals, including cue extensions, without changing stored text or warning about case alone. A plain cue needs an uppercase or titlecase letter and no lowercase letter in the name before the extension; text without capitals is not inferred to be a cue. Unchanged glyphs such as `ß` remain unchanged.
 
@@ -84,7 +86,7 @@ Refined: Ink & Brass, restrained chrome, Night or white paper in the same dark f
 
 ## PDF export
 
-Export the editor's pages, black on white, using embedded Courier Prime and its Cyrillic companion. The title page is included by default; bookmarks follow scenes. Refuse export before opening the Save dialog if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
+Export the editor's pages, black on white, using embedded Courier Prime and its Cyrillic companion. The title page is included by default; bookmarks follow scenes. Refuse export, writing nothing, if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
 
 ## Page parity
 
@@ -116,6 +118,5 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 - **Interchange:** Desktop Final Draft editing and exact pagination are unverified; see [separate checks](findings.md#final-draft-verification). Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
 - **Installed UI:** v1.0.0 received isolated WebKitGTK smoke checks on X11 at 1440 and 900 px and on nested Wayland at narrow width. Orca/AT-SPI covered suggestions and inline spelling, not a broad accessibility audit or a human listening check. Scene times of day are not dimmed as in the reference.
-- **Scene focus:** Select All on a scene with one empty heading has no visible selection. A click, typing or Ctrl+4 ends it; Ctrl+4 leaves the caret between the new parentheses, as on any empty element. A key that leaves the caret in place may not end it, and until then Cut still removes the scene.
 - **Storage and backup:** Trials used Btrfs, disposable VFAT, local bare Git remotes and a [live private GitHub repository](findings.md#live-backup-trial) over SSH and HTTPS. Power loss, exFAT, network storage and Git Credential Manager are unverified. Crash-interrupted combination has automated but not native coverage. Large histories may fall back to file times for draft dates.
 - **Retained downloads:** A later backup open sweeps beside its destination and current library. It leaves `.tir-open-backup-*` downloads that were changed, not recorded, recorded by older identity-only versions, or left by an unfinished or failed Git phase. Interrupted cleanup or a changed entry that cannot be put back can leave `.tir-cleanup-backup-*`; Tir does not sweep these.

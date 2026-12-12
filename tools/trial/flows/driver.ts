@@ -6,7 +6,7 @@ import { sleep } from "../../waits.ts";
 import type { Run } from "../capture.ts";
 import { DISPLAY, fromFlakeNixpkgs } from "../display.ts";
 import { SALT_LINE } from "../library.ts";
-import { EXPORTS, glanceUntil, TRIAL } from "../trial.ts";
+import { glanceUntil } from "../trial.ts";
 
 const OPEN_PROJECT = SALT_LINE.info.name;
 const OPEN_PROJECT_SHOWN_MS = 30_000;
@@ -199,13 +199,5 @@ export class Driver {
       await sleep(ACTIVE_WINDOW_POLL_MS);
     }
     throw new Error("No native dialog opened.");
-  }
-
-  async saveAs(file: string): Promise<void> {
-    await this.nativeDialog();
-    await this.key("ctrl+a");
-    await this.type(join(TRIAL, EXPORTS, file));
-    await this.key("Return");
-    await this.idle();
   }
 }

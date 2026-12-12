@@ -26,7 +26,7 @@ export const WORKING_TREE = join(import.meta.dirname, "..", "..");
 const PRISTINE = join(KIT, "pristine");
 export const TRIAL = join(KIT, "trial");
 export const RUNS = join(KIT, "runs");
-export const EXPORTS = "out";
+export const EXPORTS = "Downloads";
 export const FILE_TIME = new Date("2025-03-01T12:00:00Z");
 const REMOTES = "remotes";
 const PUBLIC = "public";
@@ -69,7 +69,6 @@ export function prepare(): string {
   writeProjectFolder(library, SALT_LINE);
   writeProjectFolder(library, TIDE_LINE);
   writeTrialSettings(PRISTINE, SALT_LINE.folder);
-  mkdirSync(join(PRISTINE, EXPORTS));
   mkdirSync(join(PRISTINE, PUBLIC));
   git(["init", "--bare", "--quiet", "--initial-branch=main", join(PRISTINE, REMOTES, REPOSITORY)]);
   writeFileSync(
