@@ -59,6 +59,165 @@ If desktop Final Draft becomes available, use original fixtures and record the a
 1. **Final Draft → Tir:** save FDX and export its matching PDF from Final Draft (default US Letter feature template, Normal spacing). Compare the first script line of every page from page 1 and the page count, without reseeding. Include a feature-length draft and focused cases for sentence splits, automatic/repeated cues, dual dialogue at a page break and borderline widths. Use the FDX to separate authored breaks from layout.
 2. **Tir → Final Draft:** open and edit Tir's exported FDX. Check title fields, element types, emphasis, dual dialogue, explicit breaks and default layout settings. Tir reading its own export is not this check, and this check does not prove page parity.
 
+#### Story Architect 0.8.4 (T122, 2026-12-12)
+
+**The plain feature survives; the formats are not interchangeable without loss.** Starc read every element of Tir's feature. It lost both voices of dual dialogue, title text and authored breaks. In the other direction, turn off **Correct text on page breaks** before exporting editable FDX from Starc: otherwise it writes pagination into the story. Tir missed a warning for title-page indents (T146). None of this verifies desktop Final Draft.
+
+Trial: Tir `4d9208a`, Node 24.22.2, NixOS x86-64, installed Starc AppImage, embedded fonts, private Xvfb (1280×900, 96 DPI), Openbox, private D-Bus, `HOME`, temporary and XDG directories. Starc created `Story Apps/Story Architect.conf` under the trial config. Before and after, the sorted names, types, sizes, modification/change times and file hashes of the writer's `~/.config/Story Apps` hashed identically (`81c713b30ed5a0903cdd3c39833dae8c53f5d43f12030a4fce71193a4f84a8a3`).
+
+**Use copies and Import documents, not Open.** Opening the disposable `salt.fdx` directly produced a format prompt and autosaved 301 bytes of Fountain over the XML. For the comparisons, used fresh copies, **Import documents → Screenplay → Import script text** only, including for Fountain. All six input hashes stayed unchanged. Compared the saved `.starc` SQLite `documents.content` XML (screenplay text and title, types 10104 and 10101) before export, not screenshots or a lossy round trip. Decoded Starc's escaped text, translated U+2028 to LF, restored the delimiters it removes from Parenthetical and merged adjacent spans of the same style. Compared ordered types, text and bold/italic/underline ranges.
+
+**(a) Interchange.** [Tir's writer](../src/core/fdx/write.ts) emits separate `Text` runs for style changes, `Alignment="Center"` and `StartsNewPage="Yes"` on paragraphs and a `TitlePage` outside the body. Starc's `importScreenplays` reads direct `Content` children, their `Type` and direct `Text` siblings with run `Style`. It doesn't apply those placement attributes, title, `PageLayout` or `ElementSettings`. An unknown type falls back to Action. A present empty `Text` adds one space; no `Text` adds nothing. Observed:
+
+- [Fixtures](../src/core/fixtures/scripts.ts): `featureScript(150)` with empty title, all 1,970 matched. `everyFormat` (Salt Line), 15 → 11. `<Paragraph><DualDialogue>…</DualDialogue></Paragraph>` became **one empty Action** instead of two cues, a parenthetical and two speeches. The separate empty Action became one space. General became Action; the centred ending lost centring, the second scene lost its break and the title document was empty. The hard lines and remaining emphasis survived.
+- Nine-element probe: ordinary cue, parenthetical and speech survived, as did `A&B < "é" 'Ж' — Ω` and `ABCDEFGHIJKL` with half-open bold 0–4 and 6–10, italic 4–8, underline 5–11. Only the break before `End.` disappeared. A control changing page width to 6.50, top margin to 180, font size to 20 and adding `Style="Strikeout"` to `End.` stored strikeout 0–4. Starc exported A4, without the 20 pt setting or strikeout. The two LEE cues stayed bare.
+- Published samples below are FDX inputs, not proof of which program authored them. [Tir's reader](../src/core/fdx/read.ts) joins all runs, keeps explicit breaks, expands the nested pair, flags its second cue and infers unlabelled title fields by position. Starc stored empty titles for all three. Only the v6 sample lacked a title in the XML.
+
+| Input (pinned source) | Tir / Starc elements | Differences and Tir report |
+| --- | ---: | --- |
+| [ScriptSchedule v1](https://github.com/unclebob/ScriptSchedule/blob/f9bbe667cb4885bea8aea00e3ac4dabeccd75ee7/script.fdx) | 666 / 666 | Starc converted 11 General, inserted a space in 11 empty runs and lost seven breaks (20 paragraphs affected). Tir reported 171 scene numbers, title underline, continuations and header/footer. |
+| [Maginvox v5](https://github.com/cullvox/bluemetal/blob/6c368c41e80e5313a4cbe56229cf17fad921d870/Docs/Maginvox.fdx) | 52 / 52 | Same body, including three paragraphs without `Text`. Both mapped New Act to Action. Tir reported that type, inherited bold, highlighting, Shot alignment and spacing, title underline and continuations. |
+| [azkript v6](https://github.com/darrenprx/azkript/blob/2e4072babb8fc3512b4283df8396c4f7f7fd50c7/examples/sample.fdx) | 13 / 10 | Even with `Type="DualDialogue"` on the wrapper, Starc replaced four nested paragraphs with one empty Action. Both kept the italic run elsewhere. No Tir omissions. |
+
+**Starc → Tir.** Used **Export screenplay → FDX**, text only except the title run. Starc writes version 1. Compared each direct paragraph and all its runs with `readFdx`, including the extra paragraphs below. No body type, text or supported emphasis disappeared. `writeLine` emits bold/italic/underline, not strikeout. The Fountain pair below exported as two serial speeches between empty General paragraphs, no wrapper or dual flag. Tir kept all eight paragraphs including the bold heading and reported General indents, spacing and page margins. There is no reliable way to recover dual intent or distinguish a generated cue from authored text here.
+
+- Default `world_cp` (A4, Courier Prime), **Continue dialogue** off. With page-break correction on, the feature returned **2,086** paragraphs: 59 empty, 14 `(MORE)` and 14 repeated `(CONT'D)` cues typed Character, and 15 additional Action and 14 additional Dialogue fragments. `createDocument` passes the preferences to the corrector; `writeContent` walks the resulting blocks, including corrections. Tir reported General indents and spacing, page size and margins. With correction off: **1,970**, exact source match, only page size and margins reported.
+- Starc's `writeSettings` scales inches by 76 and splits the result 2:1. A4 gave 47.874/23.937 for top/header; US Letter gave 50.6667/25.3333, not 72/36. These are not evidence for changing Tir's point values.
+- Nine-element control with and without Starc's own title (opened Title page to initialise its template): same body, same size/margin warnings. All six nonempty lines survived as title, credit, author, source and two contact lines. Underline was reported. **Silent loss:** title rows 20, 24, 27, 32, 55 and 56 had explicit `LeftIndent="0" RightIndent="7.44323"`. `readTitlePage` uses alignment and grouping, not those indents; even a single such row without style or page settings returned an empty report. Field inference is ambiguous; losing explicit layout without warning is a separate Tir issue.
+
+**(b) Page starts, not a parity target.** Exported text-only PDFs (Qt 6.11.2; measured words with Poppler 26.11 `pdftotext -bbox`), correction on, Continue dialogue off. The settings pane wasn't visible on the private display. Set `components/screenplay/editor/correct-text-on-page-breaks` and `default-template` under the same prefix in the trial config between launches, using Starc's hex-encoded keys. Used the installed `us` (byte-identical to source), then a trial-local copy selected as default `tir`. Letter 612×792 pt, page margins L/T/R/B 38.1/25.4/25.4/25.4 mm, Courier Prime 12, single spacing, Dialogue 2.5–6 in, two blank rows before Scene Heading. Changes from stock, block margins relative to the page margins:
+
+| Block | Stock → fitted | PDF evidence |
+| --- | --- | --- |
+| Scene Heading / Shot | bold → regular heading; one → two rows before Shot | Bold font disappeared from grid PDF; preceding baseline to Shot went from two to three rows. |
+| Character | right inset 0 → 6.35 mm | 40 characters fit stock; fitted broke before character 38, which Tir fits. |
+| Parenthetical | right inset 38.1 → 50.8 mm; half-page L/R 6.35 mm each | 29 interior characters fit stock, 25 on fitted first line. Contrary to the prediction, stock **does** hang the opening `(`: x=208.42 pt, text x=216.38. Starc draws delimiters outside the text; no independent first-line cell setting. |
+| Transition | L/R 0/12.7 → 101.6/10.16 mm | 22-character transition on one line → two, right aligned. |
+
+A 61-character Action (59 letters, space, letter) broke before the last word on both, unlike Tir; Dialogue fit 35. Matching physical edges doesn't set the cell budget. Single spacing measured 12.177 pt, **53** body rows (first word top 71.6, last 704.8), not 54. `fixed` 4.233333 mm measured 14.640 pt; Starc crashed during the 3.4699 trial before a PDF was saved. No exact 12 pt result. Kept single for the comparisons. No independent setting tested for Tir's hanging continuation rows or centred dual cues.
+
+The separate Fountain `===` control printed Before and After on one page with no intervening element. `MAX` / `ZOE ^` produced native first/second-column markers and simultaneous printed lines. No explicit breaks in the page comparisons. In variable-length and 20-line controls Starc split both Action and speech after each of `. ! ? : ; …`, not the comma control. The shortest retained fragment was two lines. The source also requires a following character other than a straight quote; not a test of all punctuation contexts. `(MORE)` reached row 53 **inside** the body; the repeated cue used the first row of the next page. A one-line speech fragment before a separate parenthetical is possible (Heretic); the two-line test applies to splitting a paragraph.
+
+Ran [rebuild](../tools/parity/rebuild.ts) on the seven PDFs above. Sent the same elements to Tir and, via `writeFdx`, to Starc, except scripts with dual cues went via `writeFountain`. From page 1, no reseeding. Located Starc's first body text in the reconstruction by unique uppercase letters/digits with following context (8–48 characters), skipping a cue repeated after `(MORE)`. Resolved five ambiguous starts by context: After the Hunt 1, 17 and 55 (opening stars, a carried `(MORE)` and a repeated heading), Babygirl 79 and Queer 100 (columns). Compared source positions, not complete line strings. **Fountain is a confounder:** for After the Hunt, Babygirl, Heretic and Queer the 5/13/2/1 dual cues gave 11/35/5/1 native splitter starts; line and type changes can precede pagination.
+
+Pages and first differing starts are in **Final Draft / Tir / Starc** order. Starts are one-based source element plus zero-based character offset, excluding the title and repeated cue. Last column counts same-number starts matching Final Draft (**Tir / Starc**), not independent break tests.
+
+| Input | Pages | First Tir–Starc difference | Cause at that boundary | Matches |
+| --- | --- | --- | --- | --- |
+| Feature | – / 121 / 124 | p2: – / 18+82 / 17 | Tir used rows 52–54 and `(MORE)` below; Starc moved the whole speech. Only starts 1, 3, 4, 5 agreed. | – |
+| A Real Pain | 100 / 100 / 103 | p2: 21 / 21 / 19 | Same rows through 48. Cue plus four lines would need row 54; Starc moved the speech. | 69 / 1 |
+| After the Hunt | 98 / 98 / 100 | p4: 58 / 65 / 63 | Element 60 wrapped to six lines instead of five; Starc moved the cue. Both already missed the PDF's p2 start (14 vs 24). | 1 / 1 |
+| Babygirl | 90 / 90 / 92 | p2: 24+165 / 24+165 / 24 | Earlier Action wrapping and General → Action spacing left too little room to split the Action. | 74 / 2 |
+| Heretic | 124 / 119 / 125 | p2: 25 / 25 / 23 | Fountain split a hard line into two Actions, adding a row; Starc put `(MORE)` before the parenthetical. | 25 / 4 |
+| Queer | 102 / 101 / 104 | p2: 19+168 / 19+168 / 19+84 | Two available Action rows instead of three; earlier sentence cut. | 22 / 1 |
+| Sing-Sing | 76 / 76 / 77 | p2: 16+93 / 16+93 / 16 | Only one row available after spacing; Starc kept the Action whole. | 67 / 1 |
+| Superman | 132 / 132 / 135 | p2: 19 / 19 / 18+156 | A 61-character Action wrapped to two lines; the last Action then split. | 12 / 1 |
+
+Final Draft agreed with Tir at six of those seven calibration boundaries, neither at the other. It agreed with Starc alone on Babygirl 6 and Heretic 71, 73 and 74. Later pages inherit earlier shifts. These are reconstructed inputs, not grounds to change [format.ts](../src/core/format.ts).
+
+**(c) Independent parser.** Ran the MIT [screenplay-tools 0.0.11 Python FDX parser](https://github.com/wildwinter/screenplay-tools/blob/82cc8f39c15bb95f005cd4be0fe2fd4172b13206/python/src/screenplay_tools/fdx/parser.py) from source under Python 3.14.10 outside Tir, fresh `Parser().parse` per file. It reads only the **first** `Text` of each direct paragraph. Feature matched; Salt Line returned 11, its styled Action reduced to `The`, probe 9 with `ABCD` instead of `ABCDEFGHIJKL`. ScriptSchedule returned 666 but truncated 112 multi-run paragraphs; Maginvox 52 with three Shots as headings; azkript 10 with truncated dialogue. Both dual wrappers became empty Actions. No title entries, breaks, centring or emphasis; General and New Act became Action. Character extensions and parentheses are stored separately; spacing around extensions need not survive. These are parser limitations, not evidence that Tir should flatten its files.
+
+**(d) Matched-pair search.** Searched Final Draft's [sample material](https://www.finaldraft.com/blog/10-screenplay-examples-you-can-learn-from), public script downloads, GitHub code (`FinalDraft extension:fdx`) and sibling PDFs, including all three sample repositories (no PDF there). Required the same text/revision, an identifiable Final Draft export and evidence of the ordinary US Letter feature template at Normal spacing. **No qualifying pair**; nothing added to `calibration/` or `mise run parity`.
+
+- [Jumpcut's public corpus](https://github.com/SimonGZ/jumpcut/tree/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public): Big Fish, its numbered variant, Little Women and Mostly Genius have Final Draft 11 PDFs, but the FDX and embedded PDF fonts are Courier Prime, not Courier Final Draft.
+- [The War Is Over](https://github.com/regosen/Phil-Ochs-screenplay/tree/1379263af2a6f1682679f54e9a7630dfcf2f2214): the tip changed the FDX without the PDF. Checked both PDF revisions. Final Draft 13, Letter, Normal, but both print outline material. The 47-page revision has 46 Outline 1 and 53 Summary paragraphs with Arial `HiddenText` defaults. Not a clean default screenplay comparison.
+- [ScreenQt](https://github.com/jwitz544/screenqt/tree/00ac6a9ff840bfb489af3cfb247fd778a54d2586/qa/FinalDraftCompare) and [Sketches](https://github.com/ms-liz-zhang/Sketches/tree/31332ea98d9ccef5a8a6b4c0452c97ac67283e28): Microsoft Print to PDF doesn't establish the exporting app or settings. ScreenQt's FDX also declares a DOCTYPE, refused by design. Other candidates identified Word, Fade In, ReportLab, Method Storyteller, betterfountain/PDFKit or jsPDF, or lacked creator evidence.
+
+<details>
+<summary>T122 sources and input SHA-256</summary>
+
+Starc 0.8.4, GPL-3.0, research only. Paths relative to the read-only `~/Code/starc-0.8.4/src/corelib/` (no Git metadata). The separate screenplay-tools `parser.py` linked above: `9623ed1ede245bc90d56af16228f9dba1ced3b7ed0e5d0729e7c9ea58ee7b3a6`.
+
+```text
+483e9bac0b76614f8387a5934c81e019fdb4191e35ff41ffb590e86c1623655c  business_layer/import/screenplay/screenplay_fdx_importer.cpp
+2a9f35a86d100194c3632628f2cdda2a71aec72b226d7cdc592c438cb7a779e9  business_layer/export/screenplay/screenplay_fdx_exporter.cpp
+098e98d5ee4ccb1bc972450109a0011e65bbdac60b8c12bb27567206300e0327  business_layer/export/screenplay/screenplay_exporter.cpp
+efa3f7e32a7aeae2932fae671604eabfc1e82087fd8eefd78100a7ff20ec15e2  business_layer/export/screenplay/screenplay_pdf_exporter.cpp
+2b86fce49da88dc579f1e6bdae29e8ed95f9d6254a8f2e7fa4a623dd257b9a40  business_layer/document/screenplay/text/screenplay_text_corrector.cpp
+d6b7b92c5918aed21b6c1b88c9bb4a3299115326f849cecca1276ae2fc00205d  business_layer/import/abstract_fountain_importer.cpp
+d362242b7d68479b814b8f57bffc732efdc901a13c43ad4e23f558eff49b8abe  business_layer/templates/templates_facade.cpp
+b422518666f00dc803ced12148dea3df03099f3f54e77d627389c84de000d2b3  business_layer/templates/text_template.cpp
+f1aa1f59e25c3d77e6d2a629225438d33651c2cdd1631ae0f7a14f8f363abe89  templates/screenplay/us
+98592a4c5f0806d8024a1b6aafb6e8435933fd39e880c98d53e924f5873b46b2  data_layer/storage/settings_storage.cpp
+ebe602ab6b3415eb8090a378045fb2605f4fc0fffb775fb5ef73f8a081f06a4d  data_layer/storage/settings_storage.h
+```
+
+Inputs to Starc. Public URLs for `script`, `Maginvox` and `sample` are in (a); the other files were generated locally. `feature`, `salt` and `probe` used `writeFdx` as described above; probe order was `INT. YARD - DAY`, the two test Actions, LEE, (softly), Café?, LEE, Again., End. `variant` is the layout/strikeout control. `grid` tested widths, `two` and `break` the Fountain routes. `punct`, `splits` and `speech` used numbered lines with repeated letters and a single delimiter per paragraph (eight, 14–17 and 20 lines respectively). A, After, Babygirl, Heretic, Queer, Sing and supermanscript are reconstructions, not published source files.
+
+```text
+253cfb919e4913c132c92abe5407fef97cd93fe1a9ea95e85abb01fbb2d3daa6  A.fdx
+b2f49f169a42f3234171ee09904e86a72c113a827d24b60fa9229a84ef03a3be  After.fountain
+9da662d85e3a5bfab544246f8b5c2ff6e00c933cde65d5e1b8810c71d5343ea8  Babygirl.fountain
+b50b553e81e886037d32650ddc3755bab6d10465f412ffbc3f576fabcf1cdc90  Heretic.fountain
+23a078485c2b6a131d781910a26630ec42d07e75f5068da0e0957636c6dcf2d8  Maginvox.fdx
+329b7a3ec0663a714db56608dbd331d0e3c3e39fbc5cc5dbf4dea349e46e9344  Queer.fountain
+b36a4758ca940d1f36be64d49fd206245dc17182d23c509d8f2d39c6d0ec91a4  Sing.fdx
+8b64eeb585ee96e422fc60ed2e5d1b05e242fcbb184d15197083b59d424b7ad9  break.fountain
+069aaccb16346a392ec2996c60bb8c7c88af6e4fb9b0203c8c45e6785b2e241e  feature.fdx
+46e9dbd7a2a69c2516731fd50994cf2a23b9fa7ebab572718ae24eefa3d17b4d  grid.fdx
+34711008ab3cb11f60983082b908fc1cde45e73af6ab15fb3e182855f436c6bb  probe.fdx
+e3fa4127f06a7202c891478fe1acd63799da5f1bc7df09ea760ed76f80f714c9  punct.fdx
+b99117d3f7da714d5b0dca82d266a13b0da32c5f430490dee6a303d50122fc36  salt.fdx
+6264c68cbe59047f0c8f20a47e961de14e968db05569694fc6381a6e1ea0aa54  sample.fdx
+a00715288c7020e5a546df90ce31fc11002d9a1ae609a722109a816fecfb105c  script.fdx
+d10125afffa0cab9903b4a22c7912173aeaa2543b72f29f8691d148f319d34fb  speech.fdx
+7a214eb65da3903f850a12d492772e6de7c6258b2cbd991fc35ed0974626bdef  splits.fdx
+e990f46fe52dff474c64dc1b69b15d289f152c6040ec49a81bf5bc263b7a8029  supermanscript.fdx
+1dbddeeb47eac7df283dd33f13a45e1ada554aac76d65be513130f56539b1332  two.fountain
+4a035a8a317ee909206d07ff20774503024953126723eb72a71e4df7fa68d376  variant.fdx
+```
+
+Starc FDX read by Tir: A4 feature correction on/off, A4 variant plain/with title, US dual. The last file is the minimal title test, not an app export.
+
+```text
+8fa0310ca527eaba2c2db30df2423946c58011ac580bbe470ae75ef35f1c6119  dual.fdx
+f93bd69fd34ce2c729b33957802e98bf7aca09bc34aac98435fa8934ced9697f  off.fdx
+68e495885f1796ad4eb1d9decbb996e575cb23bf653b02f546c4c7110eacdc80  on.fdx
+f062e87a60fd9c03c6524effa368ec9adf7e0273b5e340f4d1016b428d68611a  plain.fdx
+5e28480cfcffc00bb1ae163f828b429ad42954ccfa31d664206275603abbfb14  title.fdx
+afc6718d9313694c49022eb5b94773366aa82adbc01066680f2131691670e93f  single.fdx (T146 reduction)
+```
+
+Original PDFs ([URLs](#calibration)); fitted single-spaced template `799689e107a6e90c3d373b06c73f9fdb6e75e33e4f10f2ae3dcac908b80880be`. The two fixed-spacing trials were `2d4fc5163014c8ac72a1f5fd8e31126a464fd024d15be51f24ad40a8e57cdb51` and `f0f3b01933a25b1db28e4f424dbfff3383216bae815b7414754ad021b95f4c94` respectively.
+
+```text
+1af6c3efc71db14c20e7f02495d4dfffd7f8bb44a603d16d421273e2671d742d  A_REAL_PAIN_Shooting_Script_FINAL_copy.pdf
+7c3632c1a997d38b0070f9cb4c85d8a9ada2aff2fa81f6c4df146ff9087ff806  After_The_Hunt_Screenplay_FIN.pdf
+85363de18ff149fa41f9dace5e9fc5666354b4e533ada5326dcc949d73e41744  Babygirl-screenplay.pdf
+49752052c314c457af8b723552cc4263821160a065e26ff0d48a84fc5d473053  Heretic-screenplay.pdf
+c83f8f5f4d5cdcbc69f3272dc554e4dcdf05d983d01dcb421ef8cf994cd5769f  Queer-screenplay.pdf
+2928f8ab4495c13fe76dc91408f1c7fa8c48307692bf333b86869cbc0d93ba40  Sing-Sing-screenplay.pdf
+ae6aa341f89e90ae7ddee6b0ce3ba276751c6db72e12be421f1a89b7fc95bcd6  supermanscript.pdf
+```
+
+</details>
+
+<details>
+<summary>Rejected pair candidates: pinned FDX and PDF downloads and SHA-256</summary>
+
+- [regosen/The War Is Over.fdx @ 3a6d7c5](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/3a6d7c53be82419cb2475333c2dd6c06595ed73a/The%20War%20Is%20Over.fdx) `879e18462ef8bebe4d6c66b4697857756875bfae332819d3ca3e2fe7acd5db78` · [PDF](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/3a6d7c53be82419cb2475333c2dd6c06595ed73a/The%20War%20Is%20Over.pdf) `45ce1814c3a4f3aab04522bdd45df4030e7d349a72210b83c349468e862e3b9c`
+- [LazyBumFilmaker/Who you are.fdx @ 538e11b](https://raw.githubusercontent.com/LazyBumFilmaker/DaysOff/538e11b1e7c09c441201616e5b4933b6e80ddd65/Content/Creative%20Writing/Who%20you%20are.fdx) `df57f04fd19fd6bfcf567d432e9673c9846e3087bec2fae9202d0d16cccc1e79` · [PDF](https://raw.githubusercontent.com/LazyBumFilmaker/DaysOff/538e11b1e7c09c441201616e5b4933b6e80ddd65/Content/Creative%20Writing/Who%20you%20are.pdf) `6bd048c0ca73df3f9eafe449faca124172ff2acb80ae050c75b4733aafb689ec`
+- [vilcans/Big-Fish.fdx @ ce77b42](https://raw.githubusercontent.com/vilcans/screenplain/ce77b428e47b5dfb4653928c62f956bc2be210b0/examples/Big-Fish.fdx) `41b50a957fde9e378710574d0009b72a31d83ecb17dd89c6aa9a1eda1826e3dd` · [PDF](https://raw.githubusercontent.com/vilcans/screenplain/ce77b428e47b5dfb4653928c62f956bc2be210b0/examples/Big-Fish.pdf) `dc40f054772572146270a5ed044f1f3742c32d3371a764c19fcb666b38c3df4e`
+- [method-production-suite/field-station.fdx @ e51cf04](https://raw.githubusercontent.com/method-production-suite/method-storyteller/e51cf042fbd38292b611c61d2122f1381c10c0a2/examples/field-station.fdx) `8e1fb1a1986fa391b23bfe4b4d7ae2207de116924d9a5da8e7059299f79dc2f2` · [PDF](https://raw.githubusercontent.com/method-production-suite/method-storyteller/e51cf042fbd38292b611c61d2122f1381c10c0a2/examples/field-station.pdf) `ea5da5bf8c3b3ede5e73b55c52a60e100312b11c2d0bd391d5941d4a63bd3d56`
+- [ms-liz-zhang/Close up magic.fdx @ 31332ea](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/In%20Sketch%20Mode/Close%20up%20magic.fdx) `59f51a1101fa396ae333607f0cf133e7e411bf2a70d2fdac72c87730e6b47499` · [PDF](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/In%20Sketch%20Mode/Liz%20Zhang%20-%20Close%20up%20magic.pdf) `9db6f175f4217510b2c3364b30215d47401e8a9c595e9a7792ef9125725675fc`
+- [juliannevillecorrea/The Half Portion.fdx @ 9494cfe](https://raw.githubusercontent.com/juliannevillecorrea/scripts/9494cfe52b36813da6b1d6f1304d4158d4aa5e44/The%20Half%20Portion.fdx) `2092ebb49b592ae51410ac497dcd8d5f81eef2fee3c88189ef9317d36981eeff` · [PDF](https://raw.githubusercontent.com/juliannevillecorrea/scripts/9494cfe52b36813da6b1d6f1304d4158d4aa5e44/The%20Half%20Portion(MOTHER,FATAK,BILAL,+2).pdf) `f94ed8ef00cbf64407506daafa449dbfcc516a028ce790b1511854e6c3400ac5`
+- [jwitz544/short.fdx @ 00ac6a9](https://raw.githubusercontent.com/jwitz544/screenqt/00ac6a9ff840bfb489af3cfb247fd778a54d2586/qa/FinalDraftCompare/short.fdx) `f0cd60a8892cc18325e44fe5265d88fe0175cb912a77680b4fc4db80a8b142d3` · [PDF](https://raw.githubusercontent.com/jwitz544/screenqt/00ac6a9ff840bfb489af3cfb247fd778a54d2586/qa/FinalDraftCompare/finaldraft-short.pdf) `e4bbe5fa2863123e5c24b45e01031349913269ecfef534b62eeef4fbcb08d389`
+- [saikishorr/PRIME-TIME.fdx @ d05533b](https://raw.githubusercontent.com/saikishorr/screenplay/d05533be142cfe222f88487566d7193c2ba4b358/scripts/PRIME-TIME.fdx) `21148c31b1426b6d62d5a0571d9562722aa3ba57e410e32f9fd082c9344dafc7` · [PDF](https://raw.githubusercontent.com/saikishorr/screenplay/d05533be142cfe222f88487566d7193c2ba4b358/scripts/PRIME-TIME.pdf) `356596effb64dcac67b7d681a4796d4c580daddae840a1c5b0aa6eca124e6511`
+- [ms-liz-zhang/Coffee.fdx @ 31332ea](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/Sketch%202/Coffee.fdx) `bf421c3d70664246b19ffc1b5cddc71b194bd538fcbd0fad641cb28f8e70bd5c` · [PDF](https://raw.githubusercontent.com/ms-liz-zhang/Sketches/31332ea98d9ccef5a8a6b4c0452c97ac67283e28/Classes/Sketch%202/Coffee.pdf) `8b711018bfae6ab5f1161eb14bcdd1a6f0969b9aae40229fff5e523dfba0b1ca`
+- [badastro/photosynthesis-fresh-ground.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/fresh-ground/photosynthesis-fresh-ground.fdx) `9946961bb2f11e15c875f89f6a86fb15ec28ffe16cc1aaf9e650cf89da507fe9` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/fresh-ground/photosynthesis-fresh-ground.pdf) `cc01ec2b6fd35302276cefbdd9268da5499bf0fc480567ec4fa5e6f997a8df6a`
+- [badastro/photosynthesis-greenlight.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/greenlight/photosynthesis-greenlight.fdx) `52665b19197332b02fd1ad554e28b3a026422426650290bc496619d71c8fad66` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/greenlight/photosynthesis-greenlight.pdf) `124ca493b4abafcfae632cdd2ee76b651e7c36cab6bfe15c0cf5aaf7590361e2`
+- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish/source/source.fdx) `4b9269b70a433c8d15986c894d5be5689d0eb9aa9d9e1df6de8a492e9d6ae007` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish/source/source.pdf) `3d262d0f5f48f49048c960ae322f606fca230dea089de1523038ebc7fec50ff7`
+- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/little-women/source/source.fdx) `823fd47b73a0ec73a7e6aadf26eba5edf89e31ee18e4d5c3bca5c5a9c2b175b0` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/little-women/source/source.pdf) `6ad19538b9faeae1a266f7e7acf785397d9dc328f9fa3123d24ba4fcaae85122`
+- [method-production-suite/book.fdx @ 3909985](https://raw.githubusercontent.com/method-production-suite/method-reader/39099854d5af7ec33aaf28366e11c261a682a86c/rust/oracle/screenplay/book.fdx) `2d20bcee09bb051427aa57afef29aa11401598feea546cfaf243898be7d67eec` · [PDF](https://raw.githubusercontent.com/method-production-suite/method-reader/39099854d5af7ec33aaf28366e11c261a682a86c/tests/fixtures/screenplay.pdf) `2343af83c264ad33c4a9bf1b01289b9c22578925ef1cba97d5463507f92e673a`
+- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish-scene-numbers/source/source.fdx) `c2c32fd9094e01632420aa4b4d12de5e06b39476519a07ebd94079f74398f11e` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/big-fish-scene-numbers/source/source.pdf) `9adab341cde27f9aaac319d066b3f13c9e5238331466fc24ec347022d1855364`
+- [SimonGZ/source.fdx @ f33f054](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/mostly-genius/source/source.fdx) `c3e72174457e88bbce0368edbce51f41d99dea394c58a948ddea82dbaa1fd40c` · [PDF](https://raw.githubusercontent.com/SimonGZ/jumpcut/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public/mostly-genius/source/sanitized-source.pdf) `632336336f9860221ab33b3a144a0415933b8234c397564db6b45fc03190643e`
+- [badastro/Photosynthesis.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/film/Photosynthesis.fdx) `fa828b26e7c62ebee8ee33068f4c1efe5ac195ba5b83283cfd5fd453b0aec520` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/film/Photosynthesis.pdf) `0e82fe121a23a9c6c6243302fd72a41587fa14fd4169d3d741421cecd9c4e958`
+- [badastro/photosynthesis-picture-perfect.fdx @ 617e2c2](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/picture-perfect/photosynthesis-picture-perfect.fdx) `208df64458fdafb6722ab10aa3bb753fa884f0e438e7a89a911e9f2843389e8f` · [PDF](https://raw.githubusercontent.com/badastro/photosynthesiscartoon.github.io/617e2c2ff3c8a8d347bac0ce4a0076ff0a36c96f/episodes/picture-perfect/photosynthesis-picture-perfect.pdf) `41301c28395de920281650c59f65f78ebe060d629ae3c3403f2a0dea64e4220e`
+- [regosen/The War Is Over.fdx @ 1379263](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/1379263af2a6f1682679f54e9a7630dfcf2f2214/The%20War%20Is%20Over.fdx) `51eb8deab1fd5f953c3902f86575f4289863017e5b87de5152118ff38c6b3ebc` · [PDF](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/1379263af2a6f1682679f54e9a7630dfcf2f2214/The%20War%20Is%20Over.pdf) `45ce1814c3a4f3aab04522bdd45df4030e7d349a72210b83c349468e862e3b9c`
+- [regosen/The War Is Over.fdx @ 7e5f248](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/7e5f2486f3c088173f45d86215420be412c42197/The%20War%20Is%20Over.fdx) `41df48e1038fb7f9815990d75bb05cc89d025e15082bbfa60bf26cc570dd1619` · [PDF](https://raw.githubusercontent.com/regosen/Phil-Ochs-screenplay/7e5f2486f3c088173f45d86215420be412c42197/The%20War%20Is%20Over.pdf) `b916bfe697808bb7f71b338897583ce34389733729bb954ebadf0d3bc30d5ca2`
+
+</details>
+
 ## Courier Prime
 
 Bundled OFL Courier Prime advances 1228/2048 em, about 7.195 pt at 12 pt; the engine's grid is 7.2 pt. Courier Final Draft is proprietary and not bundled. With ligatures enabled the italic faces can collapse `fi`/`fl` into one cell. The [PDF writer](../src/core/pdf.ts) disables `liga` and compensates for the advance with character spacing. Check both pairs in the editor too; [script CSS](../src/ui/script.css) does not explicitly disable ligatures.
