@@ -1,11 +1,17 @@
 import type { MarkType, Node, ResolvedPos } from "prosemirror-model";
-import { type Command, type EditorState, TextSelection, type Transaction } from "prosemirror-state";
+import {
+  type Command,
+  type EditorState,
+  type Selection,
+  TextSelection,
+  type Transaction,
+} from "prosemirror-state";
 import { NEXT_ON_RETURN, NEXT_ON_TAB, NEXT_ON_TAB_AFTER_TEXT } from "../core/format.ts";
 import type { ElementType } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { breakWouldPartSpeechesSideBySide } from "./dual-dialogue.ts";
 import { caretOffsetInNew, elementTypeOf, newElement, schema } from "./editor-model.ts";
-import { sceneRange } from "./scene-focus.ts";
+import { SceneSelection, sceneRange } from "./scene-focus.ts";
 import { newStep, ownStep } from "./undo.ts";
 
 const isParenthetical = (node: Node) => elementTypeOf(node) === "parenthetical";
@@ -64,12 +70,18 @@ function retype(tr: Transaction, pos: number, type: ElementType, close: InsertTe
   }
 }
 
+const coversWholeElements = (selection: Selection) =>
+  selection instanceof SceneSelection && !selection.empty;
+
 export function setElementType(type: ElementType): Command {
   return (state, dispatch) => {
     if (!dispatch) return true;
     const tr = state.tr;
+    const { selection } = state;
     const close =
-      state.selection instanceof TextSelection ? insertTextAfterTextSelectionEndsThere : insertText;
+      selection instanceof TextSelection && !coversWholeElements(selection)
+        ? insertTextAfterTextSelectionEndsThere
+        : insertText;
     const lastFirst = startsOfTouchedElements(state).reverse();
     for (const pos of lastFirst) retype(tr, pos, type, close);
     if (tr.docChanged) dispatch(ownStep(tr.scrollIntoView()));

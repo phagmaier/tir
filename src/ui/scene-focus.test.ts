@@ -385,6 +385,22 @@ describe("scene focus", () => {
     },
   );
 
+  it.each(["|HI", "|HI)"])(
+    "keeps Select All's whole element through an element type change of %s",
+    (text) => {
+      const focused = run(stateOf([heading(text), heading("After")]), toggleSceneFocus);
+      const all = press(focused, "Ctrl-a").state;
+      const changed = press(all, "Ctrl-4").state;
+      expect(show(changed)).toEqual([paren("({HI)}"), heading("After")]);
+      expect(clippingOf(changed)).toEqual({
+        elements: [paren("(HI)")],
+        openStart: false,
+        openEnd: false,
+      });
+      expect(show(run(changed, cut))).toEqual([heading("|After")]);
+    },
+  );
+
   it("keeps a focused heading and its break when its whole text is cut, deleted or typed over", () => {
     const current = heading("{INT. OFFICE - DAY}", { pageBreakBefore: true });
     const state = run(stateOf([heading("Before"), current, heading("After")]), toggleSceneFocus);
