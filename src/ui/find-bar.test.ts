@@ -58,6 +58,11 @@ afterEach(() => {
   for (const view of views) view.destroy();
   views = [];
   document.body.replaceChildren();
+  document.body.removeAttribute("class");
+  for (const side of ["clientWidth", "clientHeight"]) {
+    Reflect.deleteProperty(document.documentElement, side);
+  }
+  vi.restoreAllMocks();
 });
 
 describe("the find bar's Esc", () => {
@@ -278,5 +283,58 @@ describe("the find bar", () => {
     expect(bar.hidden).toBe(true);
     const pressed = pressEscape(view.dom);
     expect(escapesPassedOn).toEqual([pressed]);
+  });
+});
+
+describe("the find bar's current match", () => {
+  const WINDOW = { width: 1000, height: 700 };
+  const STATUS_BAR_TOP = 670;
+  const MATCH_HEIGHT = 16;
+
+  function centringMatchesEndingAt(): { endAt(bottom: number): boolean } {
+    const statusBar = document.createElement("footer");
+    statusBar.id = "statusbar";
+    document.body.append(statusBar);
+    for (const [side, value] of [
+      ["clientWidth", WINDOW.width],
+      ["clientHeight", WINDOW.height],
+    ] as const) {
+      Object.defineProperty(document.documentElement, side, { configurable: true, value });
+    }
+    let matchBottom = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this === statusBar) return new DOMRect(0, STATUS_BAR_TOP, WINDOW.width, 30);
+      if (this.classList.contains("find-current")) {
+        return new DOMRect(100, matchBottom - MATCH_HEIGHT, 40, MATCH_HEIGHT);
+      }
+      return new DOMRect(0, 0, WINDOW.width, 48);
+    });
+    const centred = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const { query } = finding();
+    return {
+      endAt(bottom) {
+        matchBottom = bottom;
+        centred.mockClear();
+        query.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+        );
+        return centred.mock.calls.length > 0;
+      },
+    };
+  }
+
+  it("is centred once it reaches below the status bar's top", () => {
+    const matches = centringMatchesEndingAt();
+    expect(matches.endAt(STATUS_BAR_TOP)).toBe(false);
+    expect(matches.endAt(STATUS_BAR_TOP + 1)).toBe(true);
+  });
+
+  it("is centred in focus mode only past the window's bottom, the status bar hidden", () => {
+    document.body.classList.add("focus");
+    const matches = centringMatchesEndingAt();
+    expect(matches.endAt(WINDOW.height)).toBe(false);
+    expect(matches.endAt(WINDOW.height + 1)).toBe(true);
   });
 });

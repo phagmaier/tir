@@ -12,6 +12,7 @@ import {
   inMountedEditors,
   type LaidOutEditor,
   laidOutEditor,
+  STATUS_BAR_HEIGHT,
   WINDOW,
 } from "./fixtures/mounted-editor.ts";
 import { placeOf } from "./fixtures/popups.ts";
@@ -75,6 +76,13 @@ describe("bringing the caret into view", () => {
 
   it("counts a caret reaching the status bar's top as below it", () => {
     expect(revealing(laidOutEditor(SCRIPT), caretAt(400, FLOOR - 16))).toEqual([[0, 5]]);
+  });
+
+  it("scrolls a caret up to 5 px above the window's bottom in focus mode, which hides the status bar", () => {
+    document.body.classList.add("focus");
+    const m = laidOutEditor(SCRIPT, { bars: { top: 0, left: 0 } });
+    expect(revealing(m, caretAt(400, FLOOR - 16))).toEqual([]);
+    expect(revealing(m, caretAt(400, WINDOW.height - 16))).toEqual([[0, 5]]);
   });
 
   it("scrolls a caret under the top bar down to 5 px below it, but not one just at its edge", () => {
@@ -295,7 +303,7 @@ describe("zoom", () => {
     m.frameAt(-1000);
     m.caretAt(caretAt(400, 800));
     m.editor.setZoom(2);
-    const middle = (BARS.top + 100 - BARS.bottom) / 2;
+    const middle = (BARS.top + 100 - STATUS_BAR_HEIGHT) / 2;
     expect(m.scrolls).toEqual([[0, middle + 1000]]);
   });
 

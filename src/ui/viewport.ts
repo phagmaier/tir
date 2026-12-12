@@ -5,7 +5,10 @@ import { PITCH_PX, PX_PER_INCH } from "./projection.ts";
 export interface Covered {
   readonly top: number;
   readonly left: number;
-  readonly bottom: number;
+}
+
+export interface Edges extends Covered {
+  readonly floor: number;
 }
 
 interface Box {
@@ -15,8 +18,15 @@ interface Box {
   readonly bottom: number;
 }
 
-const NOTHING_COVERED: Covered = { top: 0, left: 0, bottom: 0 };
+const NOTHING_COVERED: Covered = { top: 0, left: 0 };
 const REVEAL_MARGIN_PX = 5;
+
+export function scriptFloor(): number {
+  const bar = document.body.classList.contains("focus")
+    ? null
+    : document.getElementById("statusbar");
+  return bar?.getBoundingClientRect().top ?? document.documentElement.clientHeight;
+}
 
 function outOfSightBy(start: number, end: number, min: number, max: number): number {
   if (start < min) return start - min - REVEAL_MARGIN_PX;
@@ -66,8 +76,8 @@ export class Viewport {
     return this.scale;
   }
 
-  edges(): Covered {
-    return { ...this.covered, top: this.topEdge() };
+  edges(): Edges {
+    return { top: this.topEdge(), left: this.covered.left, floor: scriptFloor() };
   }
 
   sizeFrame(): void {
@@ -78,7 +88,7 @@ export class Viewport {
   revealCaret(view: EditorView): void {
     const caret = caretBox(view);
     const dx = this.acrossBy(caret);
-    const dy = outOfSightBy(caret.top, caret.bottom, this.topEdge(), this.floor());
+    const dy = outOfSightBy(caret.top, caret.bottom, this.topEdge(), scriptFloor());
     if (dx || dy) scrollBy(dx, dy);
   }
 
@@ -92,7 +102,7 @@ export class Viewport {
     const top = this.frame.getBoundingClientRect().top;
     const caret = caretBox(view);
     const { clientWidth } = document.documentElement;
-    const floor = this.floor();
+    const floor = scriptFloor();
     const topEdge = this.topEdge();
     const seen = caret.top >= topEdge && caret.bottom <= floor;
     const anchor = seen ? caret.top : (topEdge + floor) / 2;
@@ -102,7 +112,7 @@ export class Viewport {
     this.applyScale();
     let dy = (anchor - top) * (ratio - 1);
     if (seen) {
-      const nextFloor = this.floor();
+      const nextFloor = scriptFloor();
       const scaledCaretBottom = anchor + (caret.bottom - caret.top) * ratio;
       dy += outOfSightBy(anchor, scaledCaretBottom, topEdge, nextFloor);
     }
@@ -112,10 +122,6 @@ export class Viewport {
 
   keepInPlace(scrolledTo: number, pagesGoneAbove: number): void {
     scrollTo(scrollX, scrolledTo - pagesGoneAbove * PITCH_PX * this.scale);
-  }
-
-  private floor(): number {
-    return document.documentElement.clientHeight - this.covered.bottom;
   }
 
   private topEdge(): number {

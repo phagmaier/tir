@@ -24,8 +24,8 @@ import {
   withKeys,
 } from "./key-records.ts";
 import { spellingMenu } from "./spelling.ts";
-import { scriptFloor } from "./status-bar.ts";
 import type { Toast } from "./toast.ts";
+import { scriptFloor } from "./viewport.ts";
 
 function iconButton(name: IconName, title: string, label: string): HTMLButtonElement {
   const dom = button("find-icon-button");

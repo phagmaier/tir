@@ -319,7 +319,7 @@ export class Desk {
 
   private show(next: Settings, was: Settings | null): void {
     const { body } = document;
-    const { topbar, sidebar, statusBar, pages } = this.parts;
+    const { topbar, sidebar, pages } = this.parts;
     this.shown = next;
     if (next.theme !== was?.theme) {
       body.dataset.theme = next.theme;
@@ -342,7 +342,6 @@ export class Desk {
       this.editor.setCovered({
         top: next.focus ? 0 : topbar.offsetHeight,
         left: next.focus || next.sidebarCollapsed ? 0 : sidebar.offsetWidth,
-        bottom: next.focus ? 0 : statusBar.offsetHeight,
       });
       const open = !next.sidebarCollapsed;
       this.toggle.setAttribute("aria-pressed", String(open));

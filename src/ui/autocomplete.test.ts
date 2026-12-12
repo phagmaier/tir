@@ -279,6 +279,24 @@ describe("the autocomplete popup", () => {
       expect(fitsAbove.list.style.top).toBe(`${-20}px`);
     });
 
+    it("below the line down to the window's bottom in focus mode, which hides the status bar", () => {
+      document.body.classList.add("focus");
+      const lineTop = (205 + 221 - ROW_PX) / 2;
+      const fitsBelow = writing([...SPEECHES, cue("|")], {
+        statusBarTop: 340,
+        windowHeight: lineTop + ROW_PX + 4 + 120,
+      });
+      typeIn(fitsBelow.view, "ma");
+      expect(fitsBelow.list.style.top).toBe(`${lineTop + ROW_PX + 4 - 20}px`);
+      document.body.replaceChildren();
+      const fitsAbove = writing([...SPEECHES, cue("|")], {
+        statusBarTop: 340,
+        windowHeight: lineTop + ROW_PX + 4 + 119,
+      });
+      typeIn(fitsAbove.view, "ma");
+      expect(fitsAbove.list.style.top).toBe(`${lineTop - 4 - 120 - 20}px`);
+    });
+
     it("left of the caret's column when the window ends first, but never past its left edge", () => {
       const { view, list, relayout } = writing([...SPEECHES, cue("|")], { windowWidth: 400 });
       typeIn(view, "ma");

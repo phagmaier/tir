@@ -7,8 +7,9 @@ import type { Covered } from "../viewport.ts";
 import { readNoSelectionBack } from "./selection.ts";
 
 export const WINDOW = { width: 1000, height: 700 } as const;
-export const BARS: Covered = { top: 40, left: 0, bottom: 30 };
-export const FLOOR = WINDOW.height - BARS.bottom;
+export const BARS: Covered = { top: 40, left: 0 };
+export const STATUS_BAR_HEIGHT = 30;
+export const FLOOR = WINDOW.height - STATUS_BAR_HEIGHT;
 
 export interface Box {
   readonly left: number;
@@ -35,6 +36,7 @@ export function inMountedEditors(): void {
     for (const editor of editors) editor.view.destroy();
     editors = [];
     document.body.replaceChildren();
+    document.body.removeAttribute("class");
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     for (const side of ["clientWidth", "clientHeight"]) {
@@ -68,6 +70,11 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
     configurable: true,
     get: clientHeight,
   });
+  const statusBar = document.createElement("footer");
+  statusBar.id = "statusbar";
+  statusBar.getBoundingClientRect = () =>
+    new DOMRect(0, clientHeight() - STATUS_BAR_HEIGHT, WINDOW.width, STATUS_BAR_HEIGHT);
+  document.body.append(statusBar);
   scrollTo(0, 0);
   let given: { projection: Projection; zoom: () => number; script: HTMLElement } | undefined;
   const editorOptions: EditorOptions = {

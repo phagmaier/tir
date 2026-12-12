@@ -8,6 +8,7 @@ export interface PopupLayout {
   readonly frame: { readonly left: number; readonly top: number };
   readonly list: { readonly width: number; readonly height: number };
   readonly windowWidth: number;
+  readonly windowHeight: number;
   readonly statusBarTop: number;
 }
 
@@ -18,6 +19,7 @@ const LAYOUT: PopupLayout = {
   frame: { left: 10, top: 20 },
   list: { width: 200, height: 120 },
   windowWidth: 1000,
+  windowHeight: 830,
   statusBarTop: 800,
 };
 
@@ -28,7 +30,10 @@ export function inLaidOutFrames(): void {
     for (const view of views) view.destroy();
     views = [];
     document.body.replaceChildren();
-    Reflect.deleteProperty(document.documentElement, "clientWidth");
+    document.body.removeAttribute("class");
+    for (const side of ["clientWidth", "clientHeight"]) {
+      Reflect.deleteProperty(document.documentElement, side);
+    }
     vi.restoreAllMocks();
   });
 }
@@ -73,6 +78,10 @@ export function laidOutFrame(
   statusBar.getBoundingClientRect = () => rect(0, current.statusBarTop);
   Object.defineProperty(document.documentElement, "clientWidth", {
     get: () => current.windowWidth,
+    configurable: true,
+  });
+  Object.defineProperty(document.documentElement, "clientHeight", {
+    get: () => current.windowHeight,
     configurable: true,
   });
   return {

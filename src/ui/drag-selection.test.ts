@@ -9,13 +9,14 @@ import { readNoSelectionBack } from "./fixtures/selection.ts";
 import { ROW_PX } from "./projection.ts";
 
 const WINDOW = { width: 800, height: 600 };
-const BARS = { top: 40, left: 0, bottom: 30 };
+const BARS = { top: 40, left: 0 };
+const STATUS_BAR_HEIGHT = 30;
 const SCRIPT = { left: 100, top: 50, width: 600, height: 4000 };
 const TEXT = "x".repeat(3000);
 const LAST = TEXT.length + 1;
 const SECOND_ELEMENT = LAST + 1;
 const START = { x: 300, y: 100 };
-const FLOOR = WINDOW.height - BARS.bottom - 1;
+const FLOOR = WINDOW.height - STATUS_BAR_HEIGHT - 1;
 const BELOW_THE_FLOOR = 590;
 const STEP_AT_FULL_PRESSURE = 22;
 
@@ -74,6 +75,12 @@ function dragging({
   ] as const) {
     Object.defineProperty(document.documentElement, side, { configurable: true, value });
   }
+  let statusBarTop = WINDOW.height - STATUS_BAR_HEIGHT;
+  const statusBar = document.createElement("footer");
+  statusBar.id = "statusbar";
+  statusBar.getBoundingClientRect = () =>
+    new DOMRect(0, statusBarTop, WINDOW.width, STATUS_BAR_HEIGHT);
+  document.body.append(statusBar);
   scrollTo(0, 0);
   const editor = mountEditor(document.body, elements, topOverlay ? { topOverlay } : {});
   editors.push(editor);
@@ -112,6 +119,9 @@ function dragging({
     view,
     asked,
     scriptAt,
+    statusBarAt(top: number) {
+      statusBarTop = top;
+    },
     select,
     press: (x = START.x, y = START.y, init: MouseEventInit = {}) =>
       mouse("mousedown", x, y, { button: 0, buttons: 1, detail: 1, ...init }),
@@ -197,7 +207,7 @@ describe("a drag held past the script's visible edges (brief, cross-page selecti
 
   it("splits a short view of the script between the two bands", () => {
     const drag = dragging();
-    drag.editor.setCovered({ ...BARS, bottom: WINDOW.height - 1 - 80 });
+    drag.statusBarAt(81);
     drag.press(START.x, 60);
     drag.move(START.x, 70);
     const revealed = scrolled();
@@ -207,7 +217,7 @@ describe("a drag held past the script's visible edges (brief, cross-page selecti
 
   it("leaves the page still when the bars leave no script in view", () => {
     const drag = dragging();
-    drag.editor.setCovered({ ...BARS, bottom: WINDOW.height - 1 - BARS.top });
+    drag.statusBarAt(BARS.top + 1);
     drag.press();
     drag.move(START.x, 300);
     const revealed = scrolled();

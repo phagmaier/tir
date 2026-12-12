@@ -1,7 +1,7 @@
 import type { EditorView } from "prosemirror-view";
 import { el } from "./dom.ts";
 import { ROW_PX } from "./projection.ts";
-import { scriptFloor } from "./status-bar.ts";
+import { scriptFloor } from "./viewport.ts";
 
 const GAP_FROM_THE_LINE_PX = 4;
 const WINDOW_MARGIN_PX = 4;

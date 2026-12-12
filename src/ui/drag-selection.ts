@@ -2,7 +2,7 @@ import type { Node } from "prosemirror-model";
 import { Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { ROW_PX } from "./projection.ts";
-import type { Covered } from "./viewport.ts";
+import type { Edges } from "./viewport.ts";
 
 const POINTER = "pointer";
 
@@ -26,7 +26,7 @@ interface Pointer {
 }
 
 interface Dragging {
-  readonly covered: () => Covered;
+  readonly edges: () => Edges;
   keepsClickSelection: boolean;
   press: Press | undefined;
 }
@@ -36,8 +36,8 @@ export interface DragSelection {
   cancel(): void;
 }
 
-export function dragSelection(covered: () => Covered): DragSelection {
-  const dragging: Dragging = { covered, keepsClickSelection: false, press: undefined };
+export function dragSelection(edges: () => Edges): DragSelection {
+  const dragging: Dragging = { edges, keepsClickSelection: false, press: undefined };
   const keepsClickSelection = () => dragging.keepsClickSelection;
   const plugin = new Plugin({
     props: {
@@ -201,7 +201,7 @@ class Press {
       this.cancel();
       return;
     }
-    const pressure = this.edgeScroll ? edgePressure(this.pointer, this.dragging.covered()) : 0;
+    const pressure = this.edgeScroll ? edgePressure(this.pointer, this.dragging.edges()) : 0;
     const before = scrollY;
     if (pressure) {
       const elapsed = this.lastFrame
@@ -223,7 +223,7 @@ class Press {
     this.seenX = across;
     this.seenY = down;
     const { view, doc, pointer } = this;
-    const area = visibleScript(view, this.dragging.covered());
+    const area = visibleScript(view, this.dragging.edges());
     if (!area) return;
     const hit = view.posAtCoords({
       left: clamp(pointer.x, area.left, area.right),
@@ -240,19 +240,19 @@ class Press {
 const clamp = (value: number, least: number, most: number): number =>
   Math.min(most, Math.max(least, value));
 
-function visibleScript(view: EditorView, covered: Covered) {
-  const { clientWidth, clientHeight } = document.documentElement;
+function visibleScript(view: EditorView, edges: Edges) {
+  const { clientWidth } = document.documentElement;
   const script = view.dom.getBoundingClientRect();
-  const left = Math.max(covered.left, script.left);
+  const left = Math.max(edges.left, script.left);
   const right = Math.min(clientWidth, script.right) - 1;
-  const top = Math.max(covered.top, script.top);
-  const bottom = Math.min(clientHeight - covered.bottom, script.bottom) - 1;
+  const top = Math.max(edges.top, script.top);
+  const bottom = Math.min(edges.floor, script.bottom) - 1;
   return left > right || top > bottom ? undefined : { left, right, top, bottom };
 }
 
-function edgePressure(pointer: Pointer, covered: Covered): number {
-  const { top } = covered;
-  const bottom = document.documentElement.clientHeight - covered.bottom - 1;
+function edgePressure(pointer: Pointer, edges: Edges): number {
+  const { top } = edges;
+  const bottom = edges.floor - 1;
   const band = Math.min(EDGE_BAND_PX, (bottom - top) / 2);
   let pressure = 0;
   if (band > 0) {

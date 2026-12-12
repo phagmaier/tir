@@ -169,7 +169,6 @@ function desk(settings: Settings = DEFAULT_SETTINGS): DeskInWindow {
   document.body.style.visibility = "visible";
   Object.defineProperty(topbar, "offsetHeight", { value: 48 });
   Object.defineProperty(sidebar, "offsetWidth", { value: 260 });
-  Object.defineProperty(statusBar, "offsetHeight", { value: 30 });
   pages.getBoundingClientRect = () =>
     new DOMRect(0, document.body.classList.contains("focus") ? 40 : 88, 816, 1056);
   const covered: Covered[] = [];
@@ -245,8 +244,8 @@ describe("the desk's keys in the window", () => {
 
 describe("the desk's settings on screen (brief, Look)", () => {
   const ENTERED = "Focus mode · Ctrl+Shift+F or Esc to leave";
-  const BARS_SHOWN = { top: 48, left: 260, bottom: 30 };
-  const NOTHING_COVERED = { top: 0, left: 0, bottom: 0 };
+  const BARS_SHOWN = { top: 48, left: 260 };
+  const NOTHING_COVERED = { top: 0, left: 0 };
 
   function control(root: HTMLElement, selector: string): HTMLButtonElement {
     return root.querySelector(selector) as HTMLButtonElement;
