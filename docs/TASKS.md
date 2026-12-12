@@ -4,8 +4,8 @@ Rules: [refactoring](refactoring.md).
 
 ## Status
 
-- Next: T150
-- Last done: T149 (`c02fe80`)
+- Next: T151
+- Last done: T150 (`de5d394`)
 - Last review: `a736aa8`
 - The first scheduled [Nightly](development.md#continuous-integration) passed at `06d8dc7` (started 04:18 UTC on 2026-12-12, not 11:23: GitHub runs schedules late). That commit predates T145, so check the next one: it is the first to run the Rust tests with T145's `TempDir` on GitHub's runner, which uses `$XDG_RUNTIME_DIR` only if that is a folder. If tests fail creating `tir-test-*` folders there, set `TIR_TEST_DIR` in `nightly.yml`.
 - Outside Tir: the writer will delete T123's disposable repository `tir-t123-trial` on GitHub; its deploy key is already removed.
@@ -64,15 +64,9 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 Convert every comment under `tools/` ([Comments](refactoring.md#comments)) and share what the tools repeat. `tools/trial/` carries none already.
 
-- [ ] T150 — Split and convert `tools/inspector.ts`; the trial kit's two lenient checks
-  - Files: `tools/inspector.ts`, its importers, `tools/trial/display.ts`, `tools/trial/trial.ts`
-  - Change: separate the Hyprland window helpers, finding a trial's processes, and the inspector's `Page`. Convert the comments. `display.ts` `closeTirWindowOf` reports any `wmctrl` failure as no window to close: let a failure show as itself. `trial.ts` `otherMachineFile` accepts `.`, which then fails writing a folder: refuse it.
-  - Done when: no comment is left; the two failures say what went wrong; a `flow surfaces` run from HEAD's kit and one from the new kit have no differences; [development](development.md) names the modules its drivers import.
-
 - [ ] T151 — One launch for a tool's trial, on the kit's display or Hyprland
-  - Depends on: T150
   - Files: `tools/trial/launch.ts`, `tools/trial/main.ts`, `tools/editor-checking.ts`, `docs/development.md`
-  - Change: keep the Hyprland launch that T064, T065 and T139 each wrote in `/tmp`, sharing `launch.ts`'s environment, wait and close. Convert `editor-checking.ts`'s comments and split its one long `check` by surface.
+  - Change: keep the Hyprland launch that T064, T065 and T139 each wrote in `/tmp`, sharing `launch.ts`'s environment, wait and close. `tools/hyprland.ts` `sendKey`, `focusWindow` and `closeWindow` haven't been run on Hyprland since T150 moved them: this task's runs are their first. It and `trial/display.ts` each name the window title "Tir"; keep one if close comes to use both. Convert `editor-checking.ts`'s comments and split its one long `check` by surface.
   - Done when: one documented command launches an isolated trial that `editor-timing`, `editor-placement` and `editor-checking` can attach to on Hyprland, and one closes it; `editor-checking` passes there; no comment is left in `editor-checking.ts`.
 
 - [ ] T152 — Convert `tools/editor-timing/` and `tools/editor-placement.ts`
