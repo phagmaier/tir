@@ -59,7 +59,7 @@ Each task: reproduce with a failing test first. If you can't reproduce it, recor
 
 ## M10 — Editor surface
 
-The riskiest milestone, saved for last. Typing probes and WebKitGTK checks apply to every task here.
+The riskiest milestone, saved for last. WebKitGTK checks apply to every task here; typing probes only when a task changes the typing or page-layout code ([refactoring checks](refactoring.md#checks)).
 
 - [ ] T140 — Interface test scaffolding
   - Files: `src/ui/fixtures/mounted-editor.ts`, `popups.ts`, `keys.ts`, `waits.ts`, `src/core/fixtures/scripts.ts`, and the tests named below
