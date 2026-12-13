@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T165
-- Last done: T164 (`4ac6462`)
+- Next: T166
+- Last done: T165 (`aa72789`)
 - Last review: `da69706`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168.
@@ -14,8 +14,9 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Since T162 the status is one button, `.status`, holding `.status-icon` and `.status-label`, with `data-saved` (the save state, which the tools wait on) and `data-tone` (empty, `warn` or `danger`). `backup.ts` `indicator()` picks glyph, label and tone: Not saved over everything, then a backup problem, then Saving…. The label reserves the width of the one a save swaps in (`data-widest`) and hides from 520 px down. With “Backup paused” beside a three-digit count nothing overlaps at any width; in that worst case the page controls sit left of centre from about 795 px down. The panel's heading icon is secondary, warning or danger, as the design system says; the study's is accent when healthy, for T170 to settle. [Extending a trial](development.md#extending-a-trial) says how to reach Offline, Backup failing, Backup paused and Not saved.
 - `popover.ts` `placeAboveOrUnder` opens the fold menus and the backup panel above a control in the window's lower half and under one in the upper half.
 - Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter).
-- Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. `fitTopBar` adds `.measuring`, which gives the project and draft names a set width, and folds the format buttons when either side needs more than its column, from about 914 px down. The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
-- Since T164 the centre group is `.history`, `.tools-rule` and `.formats`: 215 px with the four format buttons, 155 px folded, when the rule goes. [fold-menu.css](../src/ui/fold-menu.css) holds what the Format menu and the element picker share: the `.fold` button's base, `.fold-menu`, its rows and their key caps, which the shortcut sheet's `kbd` shares. [top-bar.css](../src/ui/top-bar.css) and [status-bar.css](../src/ui/status-bar.css) add only each button's own box. `placeAboveOrUnder` returns the room on the side it chose, and a fold menu takes that less 8 px as its `max-height`. A menu row's text starts with its face, so the kit's `clickOn` finds Bold as `"BBold"`.
+- Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. `fitTopBar` adds `.measuring`, which gives the project and draft names a set width, and folds the format buttons when either side needs more than its column: from about 914 px down, and from 1053 to about 1170 px while the labels show (T173). The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
+- Since T164 the centre group is `.history`, `.tools-rule` and `.formats`: 215 px with the four format buttons, 155 px folded, when the rule goes. [fold-menu.css](../src/ui/fold-menu.css) holds what the Format menu and the element picker share: the `.fold` button's base, `.fold-menu`, its rows and their key caps, which the shortcut sheet's `kbd` shares. [top-bar.css](../src/ui/top-bar.css) and [status-bar.css](../src/ui/status-bar.css) add only each button's own box. A menu row's text starts with its face, so the kit's `clickOn` finds Bold as `"BBold"`.
+- Since T165 [export-menu.ts](../src/ui/export-menu.ts) holds the Export button, its menu and the PDF options (`.export-dialog`). It and the Projects row menu share [action-menu.css](../src/ui/action-menu.css), and it and the fold menus share `popover.ts` `placeWithinWindow`, which keeps a menu inside the window and caps its height. Opening Export calls the draft menu's `dismiss`, which also cancels a delete still looking up its backup. The trial flows export through `exportMenu` and `pdfOptions` in [drafts.ts](../tools/trial/flows/drafts.ts).
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
 ## Rules for every task
@@ -39,17 +40,17 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## M15 — Writing header and desk
 
-- [ ] T165 — Export has its own button
-  - Spec: [brief → Elements and keys, Projects](brief.md#projects); [design system → Writing header](redesign/design-system.md#writing-header); study `?view=export#writing` and `?view=draft#writing`
-  - Files: `src/ui/draft-menu.ts`, `draft-menu.css`, `top-bar.ts`, `main.ts`, `drafts.ts`, tools that use `.draft-menu`; `README.md`
-  - Change: an Export button in the header's right group opening PDF, Final Draft and Fountain with today's dialogs, warnings and toasts. The draft menu keeps drafts with dates, Fork, Rename and Delete draft. At 520 px the right group's column is 162 px and its four controls take 134 px, so with Export it needs 168 px: make room for the last 6 px there. Two README steps export from the draft menu: “Start writing” and “Recover an older draft”.
-  - Done when: all three exports run from the button by pointer and keyboard, including from the title page and after a failed save; PDF options, the Fountain loss warning, PDF refusal, Downloads naming and no-overwrite behave as before; every draft action still works from the draft menu; the `drafts` and `pdf` runs show no change under `files/` or in `history.txt`; draft-menu and drafts tests pass.
-
 - [ ] T166 — Desk, paper surround and scene list
   - Spec: [design system → Scene list](redesign/design-system.md#scene-list); [brief → Scene sidebar, Look](brief.md#scene-sidebar); [architecture → The editor](architecture.md#the-editor)
   - Files: `src/ui/desk.css`, `sidebar.css`, `sidebar.ts`, `viewport.ts` and their tests
   - Change: restyle the desk and the paper surround; scene rows with index, two-line heading, dimmed time of day kept with its dash, and “p. 3”; dock the list when there is room, otherwise overlay it and dismiss it after a jump. Account for the overlay in keyboard navigation, pointer hit testing and caret reveal. Leave projection, transform zoom, page metrics and script selection alone.
   - Done when: `editor-placement` passes and page placement equals T151; both depth-0 double-clicks, a cross-page drag and Focus mode's top-edge reveal behave as in the [desktop checks](development.md#desktop-ui-checks); the list follows the caret, includes blank headings, exposes the full heading to assistive technology and keeps its preference between docked and overlay; the title page stays reachable; sidebar, desk and viewport tests pass.
+
+- [ ] T173 — The header folds in one direction
+  - Spec: [design system → Writing header](redesign/design-system.md#writing-header)
+  - Files: `src/ui/top-bar.ts`, `top-bar.css` and their tests; `docs/development.md`, where it gives the header's widths
+  - Change: on the kit's display the format buttons fold from about 1170 to 1053 px, while the header's labels take their room, show again from 1052 px, where the labels go, and fold for good from about 914 px. Drop the labels before folding the buttons, so a narrower window never shows more of them.
+  - Done when: narrowing the kit's window from 1440 to 520 px drops the labels, then folds the format buttons, and brings neither back, for short and long names, while the centre group keeps its place; the title page's header still fits; top-bar tests pass.
 
 - [ ] M15-review — Review M15
 
@@ -71,7 +72,7 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
 
 - [ ] T169 — Dialogs, import and toasts
   - Spec: study `?view=import`; [design system → Supporting views](redesign/design-system.md#supporting-views); [brief → Projects](brief.md#projects) · Depends on: T154
-  - Files: `src/ui/dialog.ts`, `import-dialogs.ts`, `import-dialogs.css`, `controls.css`, `toast.ts`, `toast.css`, `projects-screen.ts`, `draft-menu.ts`
+  - Files: `src/ui/dialog.ts`, `import-dialogs.ts`, `import-dialogs.css`, `controls.css`, `toast.ts`, `toast.css`, `projects-screen.ts`, `draft-menu.ts`, `export-menu.ts`
   - Change: dialog headings take Inter as in the study's `dialog h2`. Renaming a project renames its folder, and Projects finds the focused row by folder, so focus lands on the first project instead of the renamed one: find the row by project identity, which a rename keeps.
   - Done when: creation, rename, import choice, import report, export options and destructive confirmations are centred and restyled with destructive actions distinct in text and colour; deletion coverage wording and every refusal read as before; export success shows briefly near the bottom; focus returns to the opener; the `projects` and `drafts` runs show no change under `files/` or in `history.txt`.
 
