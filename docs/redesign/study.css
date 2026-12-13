@@ -227,7 +227,7 @@ footer {
 footer div:last-child { justify-self: end; }
 #element { min-width: 118px; justify-content: space-between; border: 1px solid var(--edge); color: var(--ink); }
 #writing.focus { grid-template-rows: 1fr; }
-.focus :is(header, aside, footer) { display: none; }
+#writing.focus :is(header, aside, footer) { display: none; }
 
 @media (max-width: 1167px) {
   #writing:not(.title-open) :not(#draft) > .label { display: none; }
@@ -259,4 +259,14 @@ footer div:last-child { justify-self: end; }
   footer { display: flex; justify-content: space-between; }
   #element { min-width: auto; }
   #prev, #next { display: none; }
+}
+@media (max-width: 520px) {
+  #writing header { grid-template: 32px 32px / minmax(0, 1fr) auto; align-content: center; gap: 4px 6px; height: 84px; }
+  .lead { grid-column: 1 / -1; }
+  #writing .centre { justify-content: start; }
+  .trail { gap: 0; }
+  .trail [data-icon=keyboard] { width: 32px; padding: 0; }
+  #writing header strong, #draft > svg { display: none; }
+  #draft .label { max-width: none; }
+  footer .backup { min-width: 32px; font-size: 0; }
 }

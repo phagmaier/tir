@@ -110,9 +110,22 @@ export class Viewport {
   }
 
   setCovered(next: Covered, view: EditorView, reason?: "undock"): void {
-    const sidebarReturned = next.left > this.covered.left;
+    const was = this.covered;
+    const sidebarReturned = next.left > was.left;
+    const topBarGrew = was.top > 0 && next.top > was.top;
     this.covered = next;
     if ((sidebarReturned || reason === "undock") && view.hasFocus()) this.revealCaretAcross(view);
+    if (topBarGrew) this.uncoverCaret(view, was.top);
+  }
+
+  rememberPlace(view: EditorView): () => void {
+    const across = scrollX;
+    const { top } = this.frame.getBoundingClientRect();
+    const topEdge = this.covered.top;
+    return () => {
+      scrollTo(across, scrollY + this.frame.getBoundingClientRect().top - top);
+      this.uncoverCaret(view, topEdge);
+    };
   }
 
   zoomTo(next: number, view: EditorView): void {
@@ -149,6 +162,12 @@ export class Viewport {
   private revealCaretAcross(view: EditorView): void {
     const dx = this.acrossBy(caretBox(view));
     if (dx) scrollBy(dx, 0);
+  }
+
+  private uncoverCaret(view: EditorView, topEdgeBefore: number): void {
+    const { top, bottom } = caretBox(view);
+    const dy = top < topEdgeBefore ? 0 : outOfSightBy(top, bottom, this.covered.top, Infinity);
+    if (dy) scrollBy(0, dy);
   }
 
   private acrossBy(caret: Box): number {

@@ -107,6 +107,15 @@
     gap: 0;
   }
 }
+.two-row-bar .bar-left {
+  grid-column: 1 / -1;
+}
+.two-row-bar .draft-label {
+  max-width: none;
+}
+.two-row-bar #back-to-script {
+  justify-self: start;
+}
 .history,
 .formats,
 .tool-buttons {

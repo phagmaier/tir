@@ -104,6 +104,7 @@ const titlePage = new TitlePageView(
   byId("pages"),
   (page) => saver.editTitlePage(page),
   () => editor.view.focus(),
+  () => editor.rememberPlace(),
 );
 const settingsFile = settingsSaver(toast);
 const backup = new BackupWiring(byId("statusbar"), byId("status-work"), {
@@ -227,6 +228,7 @@ const screen = new ProjectsScreen({
   openFolder: () => saver.where?.project.folder ?? null,
   visibilityChanged: () => sync.wake(),
   back: () => writing.back(),
+  rememberPlace: () => editor.rememberPlace(),
   backupOf: (folder) => backup.backupOf(folder),
   backupPanel: backup.panel,
   themeSwitch: desk.newThemeSwitch(),

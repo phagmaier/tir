@@ -15,7 +15,9 @@ import {
   SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
   TAB,
 } from "./fixtures/keys.ts";
+import { inMountedEditors } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { HEADER_CHANGES, movedDown, scriptBehind } from "./fixtures/script-behind.ts";
 import { flush, settled } from "./fixtures/waits.ts";
 import type { Library, Project } from "./library.ts";
 import { FIRST_DRAFT } from "./opening.ts";
@@ -41,6 +43,7 @@ const side: ScreenSide = {
   openFolder: () => null,
   visibilityChanged: () => {},
   back: () => {},
+  rememberPlace: () => () => {},
   backupOf: async () => "none",
   backupPanel: { toggle: () => {}, close: () => {} },
   themeSwitch: document.createElement("button"),
@@ -554,6 +557,27 @@ describe("the screen's Esc and dialogs", () => {
   });
 });
 
+describe("the script behind the screen", () => {
+  inMountedEditors();
+
+  it.each(HEADER_CHANGES)(
+    "comes back where it was on screen, its caret clear, with $name, even when focusing it scrolls",
+    async (change) => {
+      const script = scriptBehind(change);
+      const left = script.place();
+      const screen = new ProjectsScreen({
+        ...side,
+        rememberPlace: () => script.editor.rememberPlace(),
+      });
+      await screen.show({ state: "saved" });
+      script.headerBecomes(change.to);
+      scrollTo(0, 0);
+      screen.hide(() => scrollTo(0, 120));
+      expect(script.place()).toEqual(movedDown(left, change.moved));
+    },
+  );
+});
+
 describe("what the screen shows and asks", () => {
   let screen: ProjectsScreen;
 
@@ -1010,15 +1034,6 @@ describe("what the screen shows and asks", () => {
     picking.resolve(null);
     await settled();
     expect(listings).toBe(before + 1);
-  });
-
-  it("going back focuses the script first, then puts the window's scroll back", async () => {
-    scrollTo(0, 700);
-    await (await showing()).showingDone;
-    scrollTo(0, 0);
-    screen.hide(() => scrollTo(0, 120));
-    expect(scrollY).toBe(700);
-    scrollTo(0, 0);
   });
 
   it("leaves the window's keys to the writing window once it hides", async () => {

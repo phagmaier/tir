@@ -219,6 +219,7 @@ export interface Editor {
   open(elements: readonly Element[]): void;
   setZoom(zoom: number): void;
   setCovered(covered: Covered, reason?: "undock"): void;
+  rememberPlace(): () => void;
 }
 
 const statePlugins = [
@@ -335,5 +336,6 @@ export function mountEditor(
     setCovered(next, reason) {
       viewport.setCovered(next, view, reason);
     },
+    rememberPlace: () => viewport.rememberPlace(view),
   };
 }

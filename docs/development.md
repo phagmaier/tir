@@ -96,7 +96,7 @@ This replaces the kit's working trial with a short draft, takes focus on Hyprlan
 
 For anything else, drive it from a throwaway Node script under `tir-trial/` that imports `TRIAL` from `tools/trial/trial.ts`, `Page` from `tools/inspector.ts`, `dispatch` and `sendKey` from `tools/hyprland.ts`, and `sleep` from `tools/waits.ts`; dev builds expose the editor view as `globalThis.tirView`. `sendKey` takes XKB key names and modifiers (`sendKey(window, "Tab", "SHIFT")`) and reaches the window focused or not; Hyprland cannot send keysyms such as `ISO_Left_Tab`. For a narrow window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })`, then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`. For a picture of the viewport, `page.picture()` returns `Page.snapshotRect`'s PNG.
 
-On the kit's display with a draft open, the writing header drops the Scenes, Projects and Export labels at 1179 px and folds the format buttons at 913 px. The draft menu's branch icon goes at 652 px and the project name at 598 px. The title page has Back to script instead of formatting and drops the labels at 1040 px.
+On the kit's display with a draft open, the writing header drops the Scenes, Projects and Export labels at 1179 px and folds the format buttons at 913 px. The draft menu's branch icon goes at 652 px and the project name at 598 px. The second row comes at 520 px with or without a scrollbar, since it follows `innerWidth`. The title page has Back to script instead of formatting and drops the labels at 1040 px.
 
 ### Before and after a refactor
 

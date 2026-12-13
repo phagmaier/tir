@@ -20,6 +20,7 @@ import {
 } from "./key-records.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
+import { takesTwoRows } from "./top-bar.ts";
 
 export type DeskAction =
   | "zoomIn"
@@ -180,6 +181,7 @@ export class Desk {
   private readonly barsInF6Order: readonly HTMLElement[];
   private toldOfBarKeys = false;
   private narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
+  private twoRows = takesTwoRows();
   private overlayOpen = false;
 
   constructor(editor: Editor, settings: Settings, parts: DeskParts, side: DeskSide) {
@@ -209,9 +211,19 @@ export class Desk {
       else if (this.overlayOpen) this.dismissOverlay();
       else this.showSidebar("overlay");
     });
+    const showRows = () => document.body.classList.toggle("two-row-bar", this.twoRows);
+    showRows();
     window.addEventListener("resize", () => {
+      const rowsChange = takesTwoRows() !== this.twoRows;
+      if (rowsChange) {
+        this.twoRows = !this.twoRows;
+        keepScriptInPlace(parts.pages, showRows);
+      }
       const narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
-      if (narrow === this.narrow) return;
+      if (narrow === this.narrow) {
+        if (rowsChange) this.showSidebar(this.overlayOpen ? "overlay" : undefined);
+        return;
+      }
       this.narrow = narrow;
       const focused = parts.sidebar.contains(document.activeElement);
       if (focused && (narrow || this.shown.sidebarCollapsed)) side.focusScript();

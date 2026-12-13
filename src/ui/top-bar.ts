@@ -5,15 +5,19 @@ export interface TopBarParts {
   readonly right: HTMLElement;
 }
 
+const TWO_ROWS_MAX_WINDOW_WIDTH = 520;
+
+export const takesTwoRows = () => innerWidth <= TWO_ROWS_MAX_WINDOW_WIDTH;
+
 export function topBarCover(bar: HTMLElement): number {
   return getComputedStyle(bar).pointerEvents === "none" ? 0 : bar.offsetHeight;
 }
 
 const titlePageShowsInTheToolsPlace = (tools: HTMLElement) => tools.getClientRects().length === 0;
 
-function sidesFit({ left, right }: TopBarParts): boolean {
+function sidesFitInOneRow({ left, right }: TopBarParts): boolean {
   const column = left.clientWidth;
-  return left.scrollWidth <= column && right.offsetWidth <= column;
+  return !takesTwoRows() && left.scrollWidth <= column && right.offsetWidth <= column;
 }
 
 export function fitTopBar(parts: TopBarParts): void {
@@ -25,9 +29,9 @@ export function fitTopBar(parts: TopBarParts): void {
     bar.classList.remove("hide-labels", "fold-formats");
     bar.classList.add("measuring");
     fittedWidth = bar.offsetWidth;
-    if (!titlePageShowsInTheToolsPlace(tools) && !sidesFit(parts)) {
+    if (!titlePageShowsInTheToolsPlace(tools) && !sidesFitInOneRow(parts)) {
       bar.classList.add("hide-labels");
-      if (!sidesFit(parts)) bar.classList.add("fold-formats");
+      if (!sidesFitInOneRow(parts)) bar.classList.add("fold-formats");
     }
     bar.classList.remove("measuring");
     const folded = bar.classList.contains("fold-formats");

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { button } from "./dom.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import { inMountedEditors } from "./fixtures/mounted-editor.ts";
+import { HEADER_CHANGES, movedDown, scriptBehind } from "./fixtures/script-behind.ts";
 import { TitlePageView } from "./title-page.ts";
 
 const INDEX = readFileSync(join(import.meta.dirname, "..", "..", "index.html"), "utf8");
@@ -29,6 +31,9 @@ interface Shown {
 
 let shown: Shown;
 let focusingTheScriptScrollsTo: readonly [number, number] | null = null;
+let script: ReturnType<typeof scriptBehind> | null = null;
+
+inMountedEditors();
 
 beforeEach(() => {
   const trigger = fromIndex("#title-page-row") as HTMLButtonElement;
@@ -46,6 +51,7 @@ beforeEach(() => {
       scriptFocused.push("script");
       if (focusingTheScriptScrollsTo) scrollTo(...focusingTheScriptScrollsTo);
     },
+    () => script?.editor.rememberPlace() ?? (() => {}),
   );
   const escapesPassedOn = recordEscapesPassedOn();
   shown = { root, trigger, toScript, pages, bar, view, scriptFocused, escapesPassedOn };
@@ -55,6 +61,7 @@ afterEach(() => {
   shown.view.close();
   document.body.replaceChildren();
   focusingTheScriptScrollsTo = null;
+  script = null;
   scrollTo(0, 0);
 });
 
@@ -67,15 +74,35 @@ describe("the title page", () => {
   ])(
     "goes back to where the script was scrolled by %s, even when focusing the script scrolls",
     (_, goBack) => {
-      scrollTo(0, 700);
+      script = scriptBehind({ from: 52, caret: 300 });
+      const left = script.place();
       shown.trigger.click();
       scrollTo(0, 0);
       focusingTheScriptScrollsTo = [0, 40];
       goBack();
       expect(shown.scriptFocused).toEqual(["script"]);
-      expect(scrollY).toBe(700);
+      expect(script.place()).toEqual(left);
     },
   );
+
+  describe.each([
+    ["closed", () => shown.view.close()],
+    ["left for the script", () => shown.toScript.click()],
+  ])("%s", (_, leave) => {
+    it.each(HEADER_CHANGES)(
+      "leaves the script where it was on screen, its caret clear, with $name",
+      (change) => {
+        script = scriptBehind(change);
+        const left = script.place();
+        shown.trigger.click();
+        script.headerBecomes(change.to);
+        scrollTo(0, 0);
+        focusingTheScriptScrollsTo = [0, 40];
+        leave();
+        expect(script.place()).toEqual(movedDown(left, change.moved));
+      },
+    );
+  });
 
   it("opens from its button with focus in the title, the script beneath out of reach", () => {
     const { root, trigger, pages } = shown;

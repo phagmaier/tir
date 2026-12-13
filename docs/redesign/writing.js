@@ -233,7 +233,7 @@ one("#focus").onclick = focusMode;
 writing.onmousemove = event => {
   if (!writing.classList.contains("focus") || event.buttons) return;
   if (event.clientY < 5) writing.classList.add("reveal");
-  if (event.clientY > 52 && !one(":popover-open")) writing.classList.remove("reveal");
+  if (event.clientY > one("#writing header").offsetHeight && !one(":popover-open")) writing.classList.remove("reveal");
 };
 document.addEventListener("keydown", event => {
   if (dialog.open || writing.hidden) return;

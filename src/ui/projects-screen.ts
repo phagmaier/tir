@@ -35,6 +35,7 @@ export interface ScreenSide {
   openFolder(): string | null;
   visibilityChanged(): void;
   back(): void;
+  rememberPlace(): () => void;
   backupOf(folder: string): Promise<Coverage>;
   readonly backupPanel: {
     toggle(anchor: HTMLElement, host: HTMLElement): void;
@@ -173,7 +174,7 @@ export class ProjectsScreen {
   private generation = 0;
   private listed: readonly Row[] = [];
   private questionsAsked = 0;
-  private writingWindowScroll = { x: 0, y: 0 };
+  private returnToPlace = () => {};
   private knownLibraryPlace: string | null = null;
 
   constructor(side: ScreenSide) {
@@ -231,7 +232,7 @@ export class ProjectsScreen {
   async show(saved: SaveStatus): Promise<void> {
     if (this.shownNow) return;
     this.shownNow = true;
-    this.writingWindowScroll = { x: scrollX, y: scrollY };
+    this.returnToPlace = this.side.rememberPlace();
     this.indicator.saved(saved);
     this.forgetLastListing();
     this.root.hidden = false;
@@ -256,7 +257,7 @@ export class ProjectsScreen {
     this.root.hidden = true;
     document.documentElement.classList.remove("projects-shown");
     focusScript?.();
-    scrollTo(this.writingWindowScroll.x, this.writingWindowScroll.y);
+    this.returnToPlace();
     this.side.visibilityChanged();
   }
 

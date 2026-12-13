@@ -23,18 +23,21 @@ export class TitlePageView {
   private readonly render: () => void;
   private readonly stackWhenNarrow: () => void;
   private readonly focusScript: () => void;
+  private readonly rememberPlace: () => () => void;
   private page = newTitlePage();
-  private scriptScroll = { x: 0, y: 0 };
+  private returnToPlace = () => {};
 
   constructor(
     root: HTMLElement,
     pages: HTMLElement,
     change: (page: TitlePage) => void,
     focusScript: () => void,
+    rememberPlace: () => () => void,
   ) {
     this.root = root;
     this.pages = pages;
     this.focusScript = focusScript;
+    this.rememberPlace = rememberPlace;
     this.trigger = required(document, "#title-page-row");
     this.form = required(root, "form");
     this.title = required(this.form, "#tp-title");
@@ -110,7 +113,7 @@ export class TitlePageView {
   }
 
   open(): void {
-    this.scriptScroll = { x: scrollX, y: scrollY };
+    this.returnToPlace = this.rememberPlace();
     this.render();
     this.pages.inert = true;
     this.root.hidden = false;
@@ -129,7 +132,7 @@ export class TitlePageView {
     this.root.hidden = true;
     document.documentElement.classList.remove("title-page-shown");
     this.trigger.setAttribute("aria-pressed", "false");
-    scrollTo(this.scriptScroll.x, this.scriptScroll.y);
+    this.returnToPlace();
     return true;
   }
 
@@ -142,7 +145,7 @@ export class TitlePageView {
   private back(): void {
     this.close();
     this.focusScript();
-    scrollTo(this.scriptScroll.x, this.scriptScroll.y);
+    this.returnToPlace();
   }
 
   private readonly escaped = (event: KeyboardEvent): boolean => {

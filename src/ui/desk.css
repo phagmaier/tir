@@ -55,6 +55,14 @@
     padding: 0 8px;
   }
 }
+body.two-row-bar {
+  --bar-h: 84px;
+}
+body.two-row-bar #topbar {
+  grid-template: var(--h) var(--h) / minmax(0, 1fr) auto;
+  align-content: center;
+  gap: 4px 6px;
+}
 body {
   --docked-width: var(--side-w);
 }

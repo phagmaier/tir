@@ -96,10 +96,8 @@
     display: grid;
   }
 }
-@media (max-width: 520px) {
-  .status-label {
-    display: none;
-  }
+.two-row-bar .status-label {
+  display: none;
 }
 .status-pages .pg.editing {
   color: var(--ink);

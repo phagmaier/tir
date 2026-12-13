@@ -69,12 +69,20 @@ Measured in the study (WCAG contrast ratio, dark then light): text on paper 11.6
 
 ## Writing header
 
-Three columns, `minmax(0, 1fr) auto minmax(0, 1fr)`, so the centre group never moves with the names.
+Above 520 px, one row of three columns, `minmax(0, 1fr) auto minmax(0, 1fr)`, so the centre group never moves with the names. At 520 px and below, [two rows](#two-rows).
 
-- **Left:** Scenes toggle, Projects, project name, draft menu. The toggle sits on the side where the sidebar opens. Under pressure the project name truncates first. The draft name is at most `18ch` wide (about 18 characters) and ends in an ellipsis when longer; it never collapses to an icon and stays visible at every width. Below the study's 720 px the draft menu drops its branch icon (640 px down), then the project name goes (586 px down), so the draft name keeps its room.
+- **Left:** Scenes toggle, Projects, project name, draft menu. The toggle sits on the side where the sidebar opens. Under pressure the project name truncates first. In one row the draft name is at most `18ch` wide (about 18 characters) and ends in an ellipsis when longer; it never collapses to an icon and stays visible at every width. Below the study's 720 px the draft menu drops its branch icon (640 px down), then the project name goes (586 px down), so the draft name keeps its room.
 - **Centre:** Undo and Redo, one rule, then bold, italic, underline and dual dialogue. Show a background only on hover, focus or active formatting. Fold the four formatting actions into one Format menu when they do not fit: the study switches at 1040 px, production measures the room with both names at a set width, so the group never moves with them. The rule goes with the buttons, and Format is as quiet as they are. In a window too short for a fold menu, the menu scrolls and opens at its checked row. Hide script formatting during title editing and show Back to script there.
-- **Right:** Export, Find, Focus, keyboard shortcuts, theme. Export opens PDF, Final Draft and Fountain. Its buttons sit edge to edge from 586 px down, where the column is otherwise too narrow for all five. The theme switch is an icon whose name says what it switches to. Keep the keyboard icon even in a half-width window; Ctrl+/ opens the same sheet.
+- **Right:** Export, Find, Focus, keyboard shortcuts, theme. Export opens PDF, Final Draft and Fountain. Its buttons sit edge to edge from 586 px down, where one row is otherwise too narrow for all five. The theme switch is an icon whose name says what it switches to. Keep the keyboard icon even in a half-width window; Ctrl+/ opens the same sheet.
 - The draft menu holds drafts with dates, then Fork and Rename, then Delete draft. Keep the draft name visible. Drop the Scenes, Projects and Export labels before folding the format buttons. Neither labels nor buttons return as the window narrows. The study drops labels at 1167 px when writing; the app measures the space. At 1040 px and below, hide the labels on the title page too.
+
+### Two rows
+
+At 520 px and below the header is 84 px high: two rows of 32 px controls, 4 px apart. The [status bar](#status-bar) changes at the same width.
+
+- **First row:** Scenes, Projects and the draft menu. The draft name drops its `18ch` limit and ends in an ellipsis only where the row does.
+- **Second row:** Undo, Redo and Format at left, or Back to script during title editing; Export, Find, Focus, keyboard shortcuts and theme at right.
+- The project name stays hidden and Format stays folded even where there is room: nothing returns as the window narrows.
 
 ## Scene list
 

@@ -173,6 +173,23 @@ describe("the top bar fitted to the window", () => {
     expect(document.activeElement).toBe(bold);
   });
 
+  it("stays folded at 520 px of window and below, whatever room the second row has", () => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const { parts } = laidOut({ column: 900 });
+    fitTopBar(parts);
+    const resize = (width: number) => {
+      vi.stubGlobal("innerWidth", width);
+      window.dispatchEvent(new Event("resize"));
+      return [...parts.bar.classList];
+    };
+    expect(resize(521)).toEqual([]);
+    expect(resize(520)).toEqual(["hide-labels", "fold-formats"]);
+    expect(resize(390)).toEqual(["hide-labels", "fold-formats"]);
+    expect(resize(521)).toEqual([]);
+  });
+
   it("fits again before the next frame when the draft menu comes or goes", async () => {
     const { parts, laid, draft } = laidOut({ column: 200 });
     fitTopBar(parts);

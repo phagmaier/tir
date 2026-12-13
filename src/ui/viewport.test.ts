@@ -178,6 +178,31 @@ describe("the bars' cover", () => {
     expect(m.scrolls).toEqual([]);
   });
 
+  it("uncovers a caret that a taller top bar comes down over, whatever has the keys", () => {
+    const m = laidOutEditor(SCRIPT);
+    m.caretAt(caretAt(400, BARS.top));
+    m.editor.setCovered({ top: BARS.top + 32, left: 0 });
+    expect(m.scrolls).toEqual([[0, -32 - 5]]);
+  });
+
+  it("leaves the page still when a taller top bar leaves the caret as it was, in sight or out of it", () => {
+    const tall = { top: BARS.top + 32, left: 0 };
+    for (const top of [BARS.top - 1, tall.top, FLOOR + 100]) {
+      const m = laidOutEditor(SCRIPT);
+      m.caretAt(caretAt(400, top));
+      m.editor.setCovered(tall);
+      m.editor.setCovered(BARS);
+      expect(m.scrolls, `caret at ${top}`).toEqual([]);
+    }
+  });
+
+  it("leaves the page still when the top bar returns after focus mode", () => {
+    const m = laidOutEditor(SCRIPT, { bars: { top: 0, left: 0 } });
+    m.caretAt(caretAt(400, BARS.top - 10));
+    m.editor.setCovered(BARS);
+    expect(m.scrolls).toEqual([]);
+  });
+
   it("measures the sidebar's return against the window's width", () => {
     const m = laidOutEditor(SCRIPT);
     focusedAt(m, 1);

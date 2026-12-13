@@ -150,9 +150,12 @@ interface DeskInWindow {
   readonly zooms: number[];
 }
 
+const inTwoRows = () => document.body.classList.contains("two-row-bar");
+
 function desk(
   settings: Settings = DEFAULT_SETTINGS,
   state = EditorState.create({ schema }),
+  width = 1440,
 ): DeskInWindow {
   const part = (tag: "header" | "aside" | "section" | "div" | "main", id: string) => {
     const dom = el(tag);
@@ -175,10 +178,12 @@ function desk(
   canvas.append(pages);
   document.body.append(topbar, banner, sidebar, canvas, statusBar);
   document.body.style.visibility = "visible";
-  Object.defineProperty(topbar, "offsetHeight", { value: 48 });
+  Object.defineProperty(topbar, "offsetHeight", { get: () => (inTwoRows() ? 80 : 48) });
   Object.defineProperty(sidebar, "offsetWidth", { value: 260 });
-  pages.getBoundingClientRect = () =>
-    new DOMRect(0, document.body.classList.contains("focus") ? 40 : 88, 816, 1056);
+  pages.getBoundingClientRect = () => {
+    const bar = document.body.classList.contains("focus") ? 0 : topbar.offsetHeight;
+    return new DOMRect(0, 40 + bar, 816, 1056);
+  };
   const covered: Covered[] = [];
   const zooms: number[] = [];
   const editor = {
@@ -201,7 +206,7 @@ function desk(
   const toasts: string[] = [];
   const saved: Settings[] = [];
   const calls: string[] = [];
-  vi.stubGlobal("innerWidth", 1440);
+  vi.stubGlobal("innerWidth", width);
   const shown = new Desk(editor, settings, parts, {
     save: (next) => saved.push(next),
     focusScript: () => {
@@ -489,5 +494,64 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(calls).toEqual([]);
     expect(saved).toEqual([]);
     expect(toasts).toEqual([ENTERED]);
+  });
+});
+
+describe("the header's two rows (design system, Two rows)", () => {
+  const TWO_ROWS_COVER = { top: 80, left: 0 };
+
+  it("come at 520 px of window, scrollbar included, and go at 521", () => {
+    const { covered, resize } = desk();
+    resize(521);
+    expect(inTwoRows()).toBe(false);
+    resize(520);
+    expect(inTwoRows()).toBe(true);
+    expect(covered.at(-1)).toEqual(TWO_ROWS_COVER);
+    resize(521);
+    expect(inTwoRows()).toBe(false);
+    expect(covered.at(-1)).toEqual({ top: 48, left: 0 });
+  });
+
+  it("show from the start in a window that narrow", () => {
+    const { covered } = desk(DEFAULT_SETTINGS, undefined, 520);
+    expect(inTwoRows()).toBe(true);
+    expect(covered).toEqual([TWO_ROWS_COVER]);
+  });
+
+  it("leave the script where it was on screen as they come and go", () => {
+    scrollTo(0, 500);
+    const { resize } = desk(DEFAULT_SETTINGS, undefined, 521);
+    resize(520);
+    expect(scrollY).toBe(532);
+    resize(519);
+    expect(scrollY).toBe(532);
+    resize(521);
+    expect(scrollY).toBe(500);
+  });
+
+  it("leave the script alone in focus mode, which hides them", () => {
+    scrollTo(0, 500);
+    const { covered, resize } = desk({ ...DEFAULT_SETTINGS, focus: true }, undefined, 521);
+    resize(520);
+    expect(inTwoRows()).toBe(true);
+    expect(scrollY).toBe(500);
+    expect(covered.at(-1)).toEqual({ top: 0, left: 0 });
+  });
+
+  it("keep Scenes open over the script, with its focus", () => {
+    const { parts, covered, focusedScript, resize } = desk(DEFAULT_SETTINGS, undefined, 521);
+    (parts.barLeft.querySelector(".side-toggle") as HTMLButtonElement).click();
+    const focused = document.activeElement;
+    expect(parts.sidebar.contains(focused)).toBe(true);
+    for (const [width, top] of [
+      [520, 80],
+      [521, 48],
+    ] as const) {
+      resize(width);
+      expect(document.body.classList.contains("sidebar-overlay")).toBe(true);
+      expect(document.activeElement).toBe(focused);
+      expect(covered.at(-1)).toEqual({ top, left: 260 });
+    }
+    expect(focusedScript).toEqual([]);
   });
 });
