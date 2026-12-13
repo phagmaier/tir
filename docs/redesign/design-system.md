@@ -59,7 +59,7 @@ Measured in the study (WCAG contrast ratio, dark then light): text on paper 11.6
 ## Projects
 
 - Feature the open project: cover, name, active draft and page count, draft count and edit date, Resume writing. List the others most recently edited first as rows with a thumbnail, the same details and a separate More button. The whole row opens the project; the row and More are separate keyboard targets.
-- **Layout.** Up to three other projects sit beside the feature. With more, the feature spans the width and the others flow below in three columns, two at 1040 px and below, one at 670 px and below. Without an open project show the same columns with no feature, no Resume and no “Other projects” heading. With a single open project show the feature alone.
+- **Layout.** Above 1040 px, up to three other projects sit beside the feature; with more, the feature spans the width and the others flow below in three columns. At 1040 px and below the others always sit below the feature in two columns, and in one at 670 px and below. Without an open project show the same columns with no feature, no Resume and no “Other projects” heading. With a single open project show the feature alone.
 - Count and name the items as projects: “12 projects”, “No projects yet”.
 - A duplicate name shows its folder on a third line. An unreadable entry keeps its row with a dashed placeholder, the explanation in warning colour with an icon, and a More button that offers deletion only.
 - An empty library shows the heading, both actions, “No projects yet” and where the library lives. A failed listing shows “Tir could not read the library” with the reason and must never look empty.
@@ -68,7 +68,7 @@ Measured in the study (WCAG contrast ratio, dark then light): text on paper 11.6
 
 Three columns, `minmax(0, 1fr) auto minmax(0, 1fr)`, so the centre group never moves with the names.
 
-- **Left:** Scenes toggle, Projects, project name, draft menu. The toggle sits on the side where the sidebar opens. Under pressure the project name truncates first; the draft name truncates at 18 characters and stays visible at every width.
+- **Left:** Scenes toggle, Projects, project name, draft menu. The toggle sits on the side where the sidebar opens. Under pressure the project name truncates first. The draft name is at most `18ch` wide (about 18 characters) and ends in an ellipsis when longer; it never collapses to an icon and stays visible at every width.
 - **Centre:** Undo and Redo, one rule, then bold, italic, underline and dual dialogue. Show a background only on hover, focus or active formatting. Fold the four formatting actions into one Format menu when they do not fit: the study switches at 1040 px, production measures the room. Hide script formatting during title editing and show Back to script there.
 - **Right:** Export, Find, Focus, keyboard shortcuts, theme. Export opens PDF, Final Draft and Fountain. The theme switch is an icon whose name says what it switches to. Keep the keyboard icon at half width; Ctrl+/ opens the same sheet.
 - The draft menu holds drafts with dates, then Fork and Rename, then Delete draft. Labels collapse to icons at 1040 px and below, except the draft name.

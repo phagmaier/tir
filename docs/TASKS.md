@@ -13,7 +13,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 - **Restyle, keep behaviour.** Copy, keys, focus and Escape order, refusals, stored data and page breaks stay as the [brief](brief.md) says unless the task names a change. Follow [refactoring](refactoring.md) for moves.
 - **Compare before and after.** Before editing, run the [trial kit](development.md#before-and-after-a-refactor) flow the task names (`mise run trial prepare`, `display start`, `flow <flow> <run>-before --pictures`), and the same flow after. `mise run trial diff` may differ in `page.txt` and `picture.png` where the task restyles; any difference under `files/` or in `history.txt` is a regression.
-- **Tools follow markup.** The kit's [flows](../tools/trial/flows/), `tools/editor-checking.ts` and the editor tools drive the app by selector (`#elements`, `#element-menu`, `#formats`, `#format-menu`, `.side-toggle`, `#draft`, `.draft-menu`, `#statusbar`, `#projects`). Change them in the same commit as the markup.
+- **Tools follow markup.** The kit's [flows](../tools/trial/flows/), `tools/editor-checking.ts`, the editor tools and the [fixture export driver](development.md#extending-a-trial) drive the app by selector (`#elements`, `#element-menu`, `#formats`, `#format-menu`, `.side-toggle`, `#draft`, `.draft-menu`, `#statusbar`, `#projects`). Change them in the same commit as the markup.
+- T151 to T153 also name finished tooling tasks from before the redesign. Search redesign commits with `git log 5f4472d.. --grep <ID>`.
 - **Measure in WebKitGTK.** Check each "matches the study" item in an [isolated trial](development.md#isolated-native-trial) in both themes: element bounds and computed colours from the page, compared with the study opened at the same width. Chromium and the study show composition only.
 - **Do not port study code.** Its pagination, CSS zoom, sample data, ID selectors and `innerHTML` are throwaway. Reuse the app's builders, command records, key records and messages.
 - When a task changes what the study or these docs show, update them in the same commit.
@@ -34,7 +35,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - [ ] T151 — Record the pre-redesign baseline
   - Spec: [refactoring → Before editing](refactoring.md#before-editing); [development → Before and after a refactor](development.md#before-and-after-a-refactor)
   - Files: none in `src/`
-  - Change: at the current commit, run the kit's `surfaces`, `drafts`, `projects`, `sidebar` and `sync` flows with pictures and `mise run editor-placement "$trial" --fixture spike --zoom 1`, and export a PDF of the long fixture. The kit's folder is temporary: copy the runs to a folder outside Git that survives a reboot.
+  - Change: at the current commit, run the kit's `surfaces`, `drafts`, `projects`, `sidebar` and `sync` flows with pictures. In the kit's launched trial run `mise run editor-placement "$trial" --fixture spike --zoom 1`. Export the spike as a `baseline-pdf` run with the [fixture export driver](development.md#extending-a-trial) and keep the PDF from the trial's `Downloads/` beside it. The kit's folder is temporary: copy the runs to a folder outside Git that survives a reboot.
   - Done when: a `baseline-<flow>` run with pictures exists for each flow; the placement report and the PDF sit beside them; Status notes record the baseline commit, the folder and the commands that regenerate it from a worktree at that commit; known gaps seen during the runs are noted so they are not taken for regressions.
 
 - [ ] T152 — Controls use bundled Inter
