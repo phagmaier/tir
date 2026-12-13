@@ -19,6 +19,7 @@ import {
   PREVIOUS_MATCH,
   PREVIOUS_REGION,
   PROJECTS,
+  REPLACE_MATCH,
   SAVE_NOW,
   SELECT_ALL,
   SHORTCUTS_SHEET,
@@ -62,6 +63,7 @@ const COLUMNS: readonly (readonly Group[])[] = [
       shortcuts: [
         named(FIND_AND_REPLACE),
         together("Next, previous match", NEXT_MATCH, PREVIOUS_MATCH),
+        named(REPLACE_MATCH),
         named(GO_TO_PAGE),
         named(NEXT_MISSPELLING),
         named(NEXT_FORMATTING_FINDING),

@@ -21,6 +21,7 @@ export class TitlePageView {
   private readonly form: HTMLFormElement;
   private readonly title: HTMLTextAreaElement;
   private readonly render: () => void;
+  private readonly stackWhenNarrow: () => void;
   private readonly focusScript: () => void;
   private page = newTitlePage();
   private scriptScroll = { x: 0, y: 0 };
@@ -40,6 +41,12 @@ export class TitlePageView {
     const toggle = required<HTMLInputElement>(this.form, "#tp-show-draft-date");
     const dateField = required<HTMLElement>(root, "#tp-draft-field");
     const preview = required<HTMLElement>(root, ".title-preview");
+    const layout = required<HTMLElement>(root, ".title-layout");
+    this.stackWhenNarrow = () => {
+      const besideTheForm = preview.offsetLeft >= this.form.offsetLeft + this.form.offsetWidth;
+      layout.classList.toggle("stacked", !besideTheForm);
+    };
+    new ResizeObserver(() => requestAnimationFrame(this.stackWhenNarrow)).observe(layout);
     preview.style.cssText = [
       `--paper-width: ${PAGE.widthIn}in`,
       `--paper-height: ${PAGE.heightIn}in`,
@@ -108,6 +115,7 @@ export class TitlePageView {
     this.pages.inert = true;
     this.root.hidden = false;
     document.documentElement.classList.add("title-page-shown");
+    this.stackWhenNarrow();
     this.trigger.setAttribute("aria-pressed", "true");
     this.root.scrollTo(0, 0);
     this.focus();

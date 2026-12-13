@@ -10,6 +10,7 @@ The [study](index.html) is the reference for composition, colour, spacing and ty
 | --- | --- | --- |
 | Projects headings, wordmark | TeX Gyre Adventor Bold | Tracking −0.02em at 25 px and above, −0.01em at 19–21 px. Letters must not touch. Kern the wordmark by hand as the study does. |
 | Controls and text | Inter (variable) | 13 px interface text, 12 px secondary controls, 16 px project name in the writing header. Tabular digits for changing counts. |
+| Title page, sheet and dialog headings | Inter (variable) | 600 at 19 px, tracking −0.02em. |
 | Cover lettering | Newsreader 460 | Tracking −0.02em. Shown only when the face has every character of the name. |
 | Script, title-page preview | Courier Prime with its Cyrillic companion | Existing fonts and metrics, unchanged. |
 
@@ -102,7 +103,8 @@ Saving… shows over every backup state except a problem, which stays in view wh
 
 ## Supporting views
 
-- **Title page.** Pair structured fields with a print preview on the theme's paper and ink, like the script page. Stack them with the fields first at narrow widths. Draft and date start hidden.
+- **Title page.** Pair structured fields with a print preview on the theme's paper and ink, like the script page. Stack them with the fields first at narrow widths. Draft and date start hidden. In the app the preview keeps the page's true size at the writer's zoom, so they sit side by side only where 260 px of fields fit beside it: 1140 px of desk at 100%, which a 1440 px window with Scenes docked has. The fields widen to 340 px beside the preview and stay in place while it scrolls; stacked, they are up to 520 px wide and centred, and a preview wider than the desk scrolls sideways from its left edge.
+- **Keyboard shortcuts.** Three columns, two from 1040 px down and one from 700 px down. Key caps take the frame's colour with text in ink, as Back to script's Esc does; menu rows keep their quieter caps.
 - **Find.** Use an upper-right overlay with count, arrows, match case and whole word. Expand the second row for replacement. Keep the match in view without reflowing the page.
 - **Writing aids.** Show up to five suggestion rows beside the caret, with scrolling and a short key hint. Keep proposed text out of the manuscript until accepted.
 - **Panels and dialogs.** Anchor transient choices to their controls. Centre creation, rename, import, export options and destructive confirmations. Show export success briefly near the bottom. Preserve recovery actions and keep failures visible.

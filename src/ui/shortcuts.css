@@ -1,38 +1,42 @@
 .shortcuts {
-  width: min(880px, calc(100vw - 40px));
-  max-height: calc(100vh - 60px);
+  width: min(1060px, 95vw);
+  max-height: 92vh;
+  padding: 26px 30px;
   overflow-y: auto;
+  line-height: 1.5;
   overscroll-behavior: contain;
-}
-.shortcuts-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
 }
 .shortcuts-head h2 {
   margin: 0;
+  font:
+    600 var(--t-title) / 1.5 "Inter",
+    sans-serif;
+  letter-spacing: -0.02em;
 }
 .shortcuts-close {
-  padding: 6px 10px;
+  position: absolute;
+  top: 22px;
+  right: 24px;
+  height: var(--h);
+  padding: 0 12px;
+  border: 1px solid var(--rule);
   border-radius: var(--r);
-  color: var(--muted);
+  color: var(--ink);
 }
 .shortcuts-close:hover {
-  color: var(--ink);
   background: var(--active);
 }
 .shortcuts-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 0 28px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 36px;
 }
 .shortcuts h3 {
-  margin: 14px 0 6px;
-  color: var(--muted);
-  font-size: var(--t-meta);
-  font-weight: 500;
+  margin: 22px 0 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+  font-weight: 700;
 }
 .shortcuts dl {
   margin: 0;
@@ -41,15 +45,40 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--rule);
-  font-size: var(--t-ui);
-}
-.shortcut:last-child {
-  border-bottom: 0;
+  gap: 8px;
+  min-height: var(--h);
+  color: var(--muted);
 }
 .shortcut dd {
   margin: 0;
   white-space: nowrap;
+}
+.shortcuts kbd,
+#back-to-script kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--frame);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--t-meta);
+  line-height: 1.35;
+}
+@media (max-width: 1040px) {
+  .shortcuts-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+  }
+}
+@media (max-width: 700px) {
+  .shortcuts {
+    padding: 18px;
+  }
+  .shortcuts-close {
+    top: 14px;
+    right: 16px;
+  }
+  .shortcuts-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

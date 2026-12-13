@@ -59,8 +59,7 @@
   border: 0;
   border-top: 1px solid var(--rule);
 }
-.fold-item kbd,
-.shortcuts kbd {
+.fold-item kbd {
   padding: 1px 6px;
   border: 1px solid var(--rule);
   border-radius: var(--r);

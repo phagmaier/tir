@@ -1,11 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import * as commandRecords from "./command-records.ts";
 import { button, el } from "./dom.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
+import * as keyRecords from "./key-records.ts";
 import { ShortcutsSheet } from "./shortcuts.ts";
 
 focusDialogsAsWebKitDoes();
+
+function recordedKeys(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(recordedKeys);
+  if (typeof value !== "object" || value === null) return [];
+  if ("key" in value && typeof value.key === "string") return [value.key];
+  if ("keys" in value && Array.isArray(value.keys)) return value.keys;
+  return Object.values(value).flatMap(recordedKeys);
+}
 
 describe("the keyboard shortcuts sheet", () => {
   afterEach(() => document.body.replaceChildren());
@@ -46,6 +56,15 @@ describe("the keyboard shortcuts sheet", () => {
     ]);
   });
 
+  it("shows every key of every shared record once", () => {
+    new ShortcutsSheet(() => {});
+    const shown = [...document.querySelectorAll(".shortcuts kbd")].map((key) => key.textContent);
+    const recorded = [...Object.values(keyRecords), ...Object.values(commandRecords)]
+      .flatMap(recordedKeys)
+      .map(keyRecords.keyLabel);
+    expect(shown.sort()).toEqual(recorded.sort());
+  });
+
   it("names the undo and redo keys", () => {
     const rowsUnder = sheetRows();
     expect(rowsUnder("Editing").slice(0, 2)).toEqual([
@@ -66,6 +85,7 @@ describe("the keyboard shortcuts sheet", () => {
     expect(rowsUnder("Finding")).toEqual([
       ["Find and replace", ["Ctrl+F"]],
       ["Next, previous match", ["Enter", "Shift+Enter"]],
+      ["Replace this match", ["Enter"]],
       ["Go to page", ["Ctrl+G"]],
       ["Next misspelling and its spellings", ["F7"]],
       ["Next formatting finding", ["F8"]],
