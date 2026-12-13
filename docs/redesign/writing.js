@@ -1,0 +1,283 @@
+const element = one("#element");
+const emphasis = all("#emphasis button");
+const undo = one("[data-icon=undo]");
+const redo = one("[data-icon=redo]");
+const historySteps = [];
+const undone = [];
+const search = one("#search");
+const query = one("#query");
+let line = one(".caret").closest(".ln");
+
+function refresh() {
+  for (const button of emphasis) button.ariaPressed = String(line.classList.contains(button.ariaLabel.toLowerCase()) || (button.dataset.icon === "dual" && !!line.closest(".el-dual")));
+  undo.disabled = !historySteps.length;
+  redo.disabled = !undone.length;
+}
+function change(lines, edit) {
+  const before = lines.map(node => node.cloneNode(true));
+  edit();
+  historySteps.push({lines, before});
+  undone.length = 0;
+  refresh();
+}
+function restore(from, to) {
+  if (!from.length) return;
+  closeSearch();
+  const {lines, before} = from.pop();
+  to.push({lines, before: lines.map(node => node.cloneNode(true))});
+  lines.forEach((node, index) => {
+    node.className = before[index].className;
+    node.replaceChildren(...before[index].childNodes);
+  });
+  clearHits();
+  refresh();
+}
+undo.onclick = () => restore(historySteps, undone);
+redo.onclick = () => restore(undone, historySteps);
+function chooseElement(name) {
+  element.textContent = name + " ⌄";
+  element.ariaLabel = "Element, " + name;
+}
+function activate(node) {
+  line = node;
+  const type = TirProto.ORDER.find(key => line.closest(".el-" + key));
+  chooseElement(TirProto.LABELS[type] || "Dialogue");
+  one(".caret")?.remove();
+  line.insertAdjacentHTML("beforeend", '<span class="caret"></span>');
+  refresh();
+}
+function format(name) {
+  if (name === "Dual dialogue") {
+    const pair = one(".el-dual");
+    pair.scrollIntoView({block:"center"});
+    activate(pair.querySelector(".ln"));
+    return;
+  }
+  change([line], () => line.classList.toggle(name.toLowerCase()));
+}
+for (const button of emphasis) button.onclick = () => format(button.ariaLabel);
+showMenu(one("#format"), formats, format);
+showMenu(element, elements, chooseElement);
+refresh();
+
+let activeHit = 0;
+function clearHits() {
+  for (const hit of all(".hit")) {
+    const parent = hit.parentNode;
+    hit.replaceWith(hit.textContent);
+    parent.normalize();
+  }
+}
+function find(index = 0) {
+  clearHits();
+  const re = TirProto.findRegex({open:true, q:query.value, matchCase:one("#case").ariaPressed === "true", whole:one("#word").ariaPressed === "true"});
+  if (re) {
+    for (const row of all(".ln")) {
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      for (const text of nodes) {
+        const parts = [];
+        let start = 0;
+        for (const match of text.data.matchAll(re)) {
+          const hit = document.createElement("span");
+          hit.className = "hit";
+          hit.textContent = match[0];
+          parts.push(text.data.slice(start,match.index), hit);
+          start = match.index + match[0].length;
+        }
+        if (parts.length) text.replaceWith(...parts, text.data.slice(start));
+      }
+    }
+  }
+  const hits = all(".hit");
+  const count = hits.length;
+  activeHit = count ? (index + count) % count : 0;
+  one("#count").textContent = !re ? "" : count ? (activeHit+1) + " of " + count : "No matches";
+  for (const button of all("#up,#down,#replace,#replace-all")) button.disabled = !count;
+  if (count) {
+    hits[activeHit].classList.add("cur");
+    hits[activeHit].scrollIntoView({block:"center"});
+  }
+}
+function openSearch() {
+  if (writing.classList.contains("title-open")) titlePage(false);
+  if (narrow.matches) scenes(false);
+  search.hidden = false;
+  query.focus();
+  query.select();
+  find();
+}
+function closeSearch() {
+  search.hidden = true;
+  clearHits();
+}
+one("[data-icon=find]").onclick = openSearch;
+one("#close-search").onclick = closeSearch;
+query.oninput = () => find();
+one("#down").onclick = () => find(activeHit + 1);
+one("#up").onclick = () => find(activeHit - 1);
+for (const toggle of all("#case,#word")) toggle.onclick = () => {
+  toggle.ariaPressed = String(toggle.ariaPressed !== "true");
+  find();
+};
+one("#expand").onclick = event => {
+  const row = one("#replacement").parentNode;
+  row.hidden = !row.hidden;
+  event.currentTarget.setAttribute("aria-expanded", String(!row.hidden));
+  (row.hidden ? query : one("#replacement")).focus();
+};
+function replaceHits(every) {
+  const hits = all(every ? ".hit" : ".hit.cur");
+  if (!hits.length) return;
+  change([...new Set(hits.map(hit => hit.closest(".ln")))], () => {
+    for (const hit of hits) hit.replaceWith(one("#replacement").value);
+  });
+  find(every ? 0 : activeHit);
+}
+one("#replace").onclick = () => replaceHits(false);
+one("#replace-all").onclick = () => replaceHits(true);
+query.onkeydown = event => {
+  if (event.key === "Enter") find(activeHit + (event.shiftKey ? -1 : 1));
+};
+one("#replacement").onkeydown = event => {
+  if (event.key === "Enter") replaceHits(false);
+};
+
+function suggest(anchor, heading, items, choose) {
+  anchor.scrollIntoView({block:"center"});
+  panel.className = "suggestions";
+  panel.innerHTML = `<small>${heading}</small><div></div><small>↑ ↓ Choose　Enter Accept　Esc Close</small>`;
+  const list = one("#panel div");
+  for (const item of items) {
+    const button = document.createElement("button");
+    button.textContent = item;
+    button.onclick = () => {
+      panel.hidePopover();
+      choose(item);
+    };
+    list.append(button);
+  }
+  place(panel, anchor.querySelector(".caret") ?? anchor);
+  list.firstChild.focus({preventScroll:true});
+}
+function spelling() {
+  const word = one(".sp");
+  if (!word) return toast("No spelling findings");
+  suggest(word,"Spelling", ["receive","receiver","Add to dictionary"], value => {
+    change([word.closest(".ln")], () => word.replaceWith(value === "Add to dictionary" ? word.textContent : value));
+  });
+}
+function complete() {
+  const last = all(".el-scene .ln").at(-1);
+  activate(last);
+  suggest(last,"Time of day", ["NIGHT","DAY","CONTINUOUS","LATER","MORNING","EVENING"], value => {
+    change([last], () => last.textContent = last.textContent.replace(/ - [^-]*$/, " - " + value));
+    activate(last);
+  });
+}
+pages.onclick = event => {
+  const row = event.target.closest(".ln");
+  if (!row) return;
+  activate(row);
+  if (event.target.closest(".sp")) spelling();
+  else if (row === all(".el-scene .ln").at(-1)) complete();
+};
+let issue = 0;
+function nextFinding() {
+  const marks = all(".mark");
+  const mark = marks[issue++ % marks.length];
+  mark?.scrollIntoView({block:"center"});
+  mark?.focus({preventScroll:true});
+}
+one("#issues").hidden = !sample.findings.length;
+one("#issues").onclick = nextFinding;
+
+one("#page").onclick = () => {
+  const field = document.createElement("input");
+  field.type = "number";
+  field.ariaLabel = "Go to page";
+  field.min = 1;
+  field.max = sheets.length;
+  field.value = current + 1;
+  const readout = one("#page");
+  readout.hidden = true;
+  readout.after(field);
+  field.onblur = () => {
+    readout.hidden = false;
+    field.remove();
+  };
+  field.onkeydown = event => {
+    if (event.key === "Enter" && field.value && field.checkValidity()) {
+      go(field.value - 1);
+      field.blur();
+    }
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      field.blur();
+    }
+  };
+  field.select();
+};
+
+function focusMode() {
+  writing.classList.toggle("focus");
+  writing.classList.remove("reveal");
+}
+one("#focus").onclick = focusMode;
+writing.onmousemove = event => {
+  if (!writing.classList.contains("focus") || event.buttons) return;
+  if (event.clientY < 5) writing.classList.add("reveal");
+  if (event.clientY > 52 && !one(":popover-open")) writing.classList.remove("reveal");
+};
+document.addEventListener("keydown", event => {
+  if (dialog.open || writing.hidden) return;
+  const popup = one(":popover-open");
+  if (popup) {
+    const buttons = [...popup.querySelectorAll("button:enabled")];
+    if (["ArrowUp","ArrowDown"].includes(event.key) && buttons.length) {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length].focus();
+    }
+    return;
+  }
+  const title = writing.classList.contains("title-open");
+  if (event.key === "Escape") {
+    if (!search.hidden) closeSearch();
+    else if (title) titlePage(false);
+    else if (writing.classList.contains("focus")) focusMode();
+    else if (narrow.matches) scenes(false);
+    return;
+  }
+  if (event.ctrlKey && event.key === "/") {
+    event.preventDefault();
+    shortcuts();
+    return;
+  }
+  if ((event.target.matches("input,textarea") && event.target.offsetWidth) || title) return;
+  const key = event.key.toLowerCase();
+  const commands = {f:openSearch, g:() => one("#page").click(), b:() => format("Bold"), i:() => format("Italic"),
+    u:() => format("Underline"), z:() => (event.shiftKey ? redo : undo).click(), y:() => redo.click(),
+    o:() => location.hash = "projects", s:() => toast("Preview only · No files written")};
+  let command = event.ctrlKey && Object.hasOwn(commands, key) ? commands[key] : null;
+  if (event.ctrlKey && event.shiftKey && key === "f") command = focusMode;
+  if (event.ctrlKey && event.altKey && key === "d") command = () => format("Dual dialogue");
+  if (key === "f7") command = spelling;
+  if (key === "f8") command = nextFinding;
+  if (command) {
+    event.preventDefault();
+    command();
+  }
+});
+
+if (options.get("theme") === "light") theme(true);
+const views = {
+  keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding,
+  backup:() => backup(one("main:not([hidden]) .backup")),
+  find:() => { query.value = "Mara"; openSearch(); },
+  draft:() => one("#draft").click(),
+  import:() => one(".actions [data-icon=import]").click()
+};
+const view = options.get("view");
+if (Object.hasOwn(views,view)) window.addEventListener("load", () => requestAnimationFrame(views[view]));

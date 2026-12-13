@@ -1,0 +1,186 @@
+const options = new URLSearchParams(location.search);
+const dialog = one("dialog");
+const panel = one("#panel");
+const notice = one("#notice");
+let noticeTimer;
+function toast(message) {
+  clearTimeout(noticeTimer);
+  notice.textContent = message;
+  notice.hidden = false;
+  noticeTimer = setTimeout(() => notice.hidden = true, 3200);
+}
+
+function modal(title, body, action, confirm, kind = "") {
+  dialog.className = kind;
+  dialog.innerHTML = `<form method="dialog">
+    <h2 id="dialog-heading"></h2>${body}
+    <div class="dialog-actions"><button type="button">${action ? "Cancel" : "Close"}</button>
+    ${action ? '<button class="primary"></button>' : ""}</div></form>`;
+  one("#dialog-heading").textContent = title;
+  one(".dialog-actions button").onclick = () => dialog.close();
+  if (action) one("dialog .primary").textContent = action;
+  one("dialog form").onsubmit = event => {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    dialog.close();
+    confirm?.(data);
+  };
+  dialog.showModal();
+}
+
+const formats = [["Bold","Ctrl+B"],["Italic","Ctrl+I"],["Underline","Ctrl+U"],["Dual dialogue","Ctrl+Alt+D"]];
+const elements = TirProto.ORDER.map(key => [TirProto.LABELS[key], "Ctrl+" + TirProto.KEYS[key]]);
+const bindings = {
+  Elements: [...elements, ["New element","Enter"],["Change empty element","Tab"]],
+  Format: [...formats, ["Centre","Ctrl+E"],["Page break","Ctrl+Enter"]],
+  Editing: [["Undo","Ctrl+Z"],["Redo","Ctrl+Shift+Z / Ctrl+Y"],["Cut, copy, paste","Ctrl+X / Ctrl+C / Ctrl+V"],
+    ["Select all","Ctrl+A"],["Accept suggestion","Enter / Tab"],["Dismiss suggestion","Esc"]],
+  Finding: [["Find and replace","Ctrl+F"],["Next, previous","Enter / Shift+Enter"],["Go to page","Ctrl+G"],
+    ["Next spelling","F7"],["Next formatting issue","F8"]],
+  Window: [["Projects","Ctrl+O"],["Save now","Ctrl+S"],["Zoom in, out","Ctrl+= / Ctrl+−"],
+    ["Focus mode","Ctrl+Shift+F"],["Cycle regions","F6 / Shift+F6"],["Back to script","Esc"],["Keyboard shortcuts","Ctrl+/"]]
+};
+
+function shortcuts() {
+  const group = name => `<h3>${name}</h3>` + bindings[name].map(([label, keys]) =>
+    `<div class="binding"><span>${label}</span><kbd>${keys}</kbd></div>`).join("");
+  modal("Keyboard shortcuts", `<div class="columns">
+    <div>${group("Elements")}</div><div>${group("Format")}${group("Editing")}</div>
+    <div>${group("Finding")}${group("Window")}</div></div>`, null, null, "shortcuts");
+}
+one('[data-icon="keyboard"]').onclick = shortcuts;
+
+const states = {
+  saved: ["cloudok", "Saved", "Backed up", "All changes have reached GitHub."],
+  saving: ["clock", "Saving…", "Saving locally", "Backup follows after a few quiet minutes."],
+  pending: ["pending", "Saved", "Backup pending", "Two local changes are waiting to be backed up."],
+  sending: ["pending", "Saved", "Backing up…", "Sending your changes to GitHub."],
+  offline: ["cloudoff", "Offline", "Saved locally", "Two changes are waiting. Tir will retry when GitHub is reachable."],
+  paused: ["alert", "Backup paused", "Backup paused", "Move the unrecognised file out of your library before resuming."],
+  failed: ["alert", "Backup failed", "Backup failed", "GitHub rejected the connection. Your local copy is saved."],
+  unsaved: ["alert", "Not saved", "Changes are not saved", "The draft changed on disk. Export Final Draft to preserve your work, then import it as a new draft."],
+  incoming: ["cloudoff", "Update waiting", "Update waiting", "Load the changes from your other computer when you’re ready."],
+  off: ["cloudoff", "Saved", "No backup connected", "Your work is saved on this machine only."]
+};
+let status;
+function setStatus(value) {
+  status = Object.hasOwn(states, value) ? value : "saved";
+  const [mark, label, heading, detail] = states[status];
+  for (const button of all(".backup")) {
+    button.innerHTML = icon(mark) + label;
+    button.dataset.state = status;
+    button.title = heading + ". " + detail;
+    button.ariaLabel = label + ". " + button.title;
+    button.onclick = () => backup(button);
+  }
+  one("#incoming").hidden = status !== "incoming";
+}
+setStatus(options.get("status"));
+one("#incoming button").onclick = () => setStatus("saved");
+
+function backup(button) {
+  const [mark, label, heading, detail] = states[status];
+  const action = {off: "Connect a repository…", paused: "Resume backup", unsaved: "Export Final Draft",
+    incoming: "Load", sending: "Backing up…", saving: "Saving…"}[status] || "Back up now";
+  panel.className = "backup-details";
+  panel.innerHTML = `<h2>${icon(mark)} ${heading}</h2><p>${detail}</p>
+    <dl><dt>On this machine</dt><dd>${["unsaved","saving"].includes(status) ? label : "Saved"}</dd>
+    ${status === "off" ? "" : '<dt>Last backup</dt><dd>2 minutes ago</dd><dt>Repository</dt><dd>writer/screenplays · private</dd>'}
+    <dt>Library</dt><dd>~/Screenplays</dd></dl>
+    <div class="dialog-actions">${status === "off" ? "" : '<button id="change">Change repository…</button>'}
+    <button class="primary">${action}</button></div>`;
+  const run = one("#panel .primary");
+  run.disabled = ["sending","saving"].includes(status);
+  if (one("#change")) one("#change").onclick = connect;
+  run.onclick = () => {
+    panel.hidePopover();
+    if (status === "off") connect();
+    else if (status === "unsaved") exportSample("fdx");
+    else if (status === "offline") toast("Offline. Tir will retry automatically.");
+    else {
+      setStatus("saved");
+      toast("Preview only · No remote contacted");
+    }
+  };
+  place(panel, button);
+}
+function connect() {
+  panel.hidePopover();
+  modal("Connect a repository", '<p>Use a private GitHub repository. This preview uses sample data only.</p><label>Repository<input readonly value="github.com/writer/screenplays"></label>',
+    "Review backup…", () => modal("Open backup?", "<p>Open writer/screenplays in a separate empty folder and restart Tir. The current library will stay intact.</p><p>~/Screenplays copy</p>",
+      "Open backup", () => toast("Preview only · No files downloaded")));
+}
+
+function nameDialog(title, label, value, submit, done) {
+  modal(title, '<label id="name-field"><span></span><input name="name" required pattern=".*\\S.*"></label>', submit, data => done(data.get("name").trim()));
+  one("#name-field span").textContent = label;
+  const input = one("#name-field input");
+  input.value = value;
+  input.select();
+}
+
+function remove(kind, name) {
+  modal("Delete " + name + "?", "<p>This removes the " + kind + " from this machine. You can’t undo this in Tir.</p><p>A matching backup was found on GitHub.</p>",
+    "Delete " + kind, () => toast("Preview only · Nothing deleted"), "destructive");
+}
+for (const article of all("article")) {
+  showMenu(article.querySelector(".more"), ["Rename…", "Delete project…"], choice => {
+    const name = article.querySelector("h2,h3").textContent;
+    if (choice === "Rename…") nameDialog("Rename project","Project name",name,"Rename", value => rename(article,value));
+    else remove("project", name);
+  });
+}
+one(".actions [data-icon=plus]").onclick = () =>
+  nameDialog("New project","Project name","Untitled Screenplay","Create", name => toast("Preview only · " + name));
+one(".actions [data-icon=import]").onclick = () =>
+  modal("Import screenplay", `<p>Sample file · Harbor.fdx</p>
+    <label><input type="radio" name="where" checked> New project</label>
+    <label><input type="radio" name="where"> Add a draft to the open project</label>`,
+    "Import", () => modal("Import report", "<p>Harbor.fdx · Sample import</p><p>Page 3 · Unsupported text colour was removed. The original file is unchanged.</p>"));
+
+const draftName = one("#draft .label");
+function exportSample(extension) {
+  toast("Preview only · Downloads/" + lettering.textContent.replaceAll(" ", "-") + "." + extension);
+}
+showMenu(one("#draft"), () => [
+  ["✓ " + draftName.textContent, "Today"], ["First draft", "Nov 12"],
+  "Fork this draft…", "Rename…", "Export PDF…", "Export Final Draft", "Export Fountain", "Delete draft…"
+], name => {
+  if (name === "Export PDF…") modal("Export PDF", '<p>Print the active draft on white paper.</p><label><input type="checkbox" checked> Include the title page</label>', "Export PDF", () => exportSample("pdf"));
+  else if (name === "Export Final Draft") exportSample("fdx");
+  else if (name === "Export Fountain") modal("Export Fountain?", "<p>Some formatting in this sample may change. Use Final Draft to keep editable formatting.</p>", "Export Fountain", () => exportSample("fountain"));
+  else if (name === "Delete draft…") remove("draft",draftName.textContent);
+  else if (name === "Rename…" || name === "Fork this draft…") {
+    const fork = name.startsWith("Fork");
+    nameDialog(fork ? "Fork this draft" : "Rename draft", "Draft name", fork ? "" : draftName.textContent, fork ? "Fork" : "Rename", value => {
+      draftName.textContent = value;
+      one("#belongs").textContent = value;
+    });
+  } else if (name === "First draft") toast("Preview only · Sample draft stays open");
+});
+
+const fields = one("#fields");
+function updateTitle() {
+  const include = fields.elements.include.checked;
+  fields.elements.date.parentElement.hidden = !include;
+  for (const target of all("[data-field]")) {
+    const key = target.dataset.field;
+    target.textContent = key === "date" && !include ? "" : fields.elements[key].value;
+  }
+}
+fields.oninput = updateTitle;
+fields.onsubmit = event => event.preventDefault();
+function titlePage(open) {
+  writing.classList.toggle("title-open", open);
+  one("#title-page").hidden = !open;
+  one("#return").hidden = !open;
+  if (open) {
+    closeSearch();
+    if (narrow.matches) scenes(false);
+    one("#belongs").textContent = draftName.textContent;
+    updateTitle();
+    fields.elements.title.focus();
+  }
+}
+one("aside [data-icon=file]").onclick = () => titlePage(true);
+one("#return").onclick = () => titlePage(false);

@@ -1,4 +1,8 @@
 const icons = {
+  dual: '<path d="M3.2 3h2.6M1.8 5.8h5.4M1.8 8.4h5.4M1.8 11h3.6M10.2 3h2.6M8.8 5.8h5.4M8.8 8.4h5.4M8.8 11h3.6"/>',
+  cloudoff: '<path d="M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z"/><path d="m2.5 2.5 11 11"/>',
+  clock: '<circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/>',
+  pending: '<path d="M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z"/><path d="M8 7v2l1.5.7"/>',
   "cloudok": "<path d=\"M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z\"/><path d=\"m6.4 9.7 1.2 1.2 2.3-2.5\"/>",
   "import": "<path d=\"M8 2.5v7.5M5 7l3 3 3-3M3 11.5v2h10v-2\"/>",
   "plus": "<path d=\"M8 3.5v9M3.5 8h9\"/>",
@@ -77,41 +81,37 @@ rename(featured, one(".description h2").textContent);
 new ResizeObserver(fitTitle).observe(cover);
 document.fonts.ready.then(fitTitle);
 
+function place(popup, trigger) {
+  popup.showPopover();
+  const box = trigger.getBoundingClientRect();
+  const x = Math.min(box.left, innerWidth - popup.offsetWidth - 8);
+  const above = box.bottom + popup.offsetHeight + 12 > innerHeight;
+  popup.style.left = Math.max(8, x) + "px";
+  popup.style.top = Math.max(8, above ? box.top - popup.offsetHeight - 6 : box.bottom + 6) + "px";
+}
+
 function showMenu(trigger, labels, choose) {
   trigger.onclick = () => {
     menu.replaceChildren();
-    for (const label of labels) {
+    for (const row of typeof labels === "function" ? labels() : labels) {
+      const [label, hint] = Array.isArray(row) ? row : [row];
       const item = document.createElement("button");
       item.textContent = label;
-      if (label === "Delete…") item.className = "danger";
+      if (hint) {
+        const detail = document.createElement("small");
+        detail.textContent = hint;
+        item.append(detail);
+      }
+      if (label.startsWith("Delete")) item.className = "danger";
       item.onclick = () => {
         menu.hidePopover();
         choose?.(label);
       };
       menu.append(item);
     }
-    menu.showPopover();
-    const box = trigger.getBoundingClientRect();
-    menu.style.left = Math.max(8, Math.min(box.left, innerWidth - menu.offsetWidth - 8)) + "px";
-    menu.style.top = (box.bottom + menu.offsetHeight + 8 < innerHeight
-      ? box.bottom + 4 : box.top - menu.offsetHeight - 4) + "px";
+    place(menu, trigger);
   };
 }
-for (const article of all("article")) {
-  showMenu(article.querySelector(".more"), ["Rename…", "Delete…"], label => {
-    if (label !== "Rename…") return;
-    const name = prompt("Project name in this preview", article.querySelector("h2,h3").textContent);
-    if (name?.trim()) rename(article, name.trim());
-  });
-}
-showMenu(one("#draft"), ["✓ Rewrite", "First draft", "Fork this draft…", "Rename…",
-  "Export PDF…", "Export Fountain", "Export Final Draft", "Delete…"]);
-showMenu(one("#format"), ["Bold", "Italic", "Underline", "Dual dialogue"]);
-const element = one("#element");
-showMenu(element, Object.values(TirProto.LABELS), name => {
-  element.textContent = name + " ⌄";
-  element.ariaLabel = "Element, " + name;
-});
 
 const narrow = matchMedia("(max-width: 1127px)");
 function scenes(open) {
@@ -124,8 +124,10 @@ scenes(!narrow.matches);
 
 for (const scene of sample.scenes) {
   const link = document.createElement("button");
-  link.innerHTML = `<span>${scene.n}</span>${scene.heading}<span>${scene.page}</span>`;
+  link.innerHTML = `<span>${scene.n}</span><span class="slug">${scene.heading.replace(/( - [^-]+)$/, "<em>$1</em>")}</span><span>${scene.page}</span>`;
+  link.title = scene.heading;
   link.onclick = () => {
+    titlePage(false);
     one("[aria-current]")?.removeAttribute("aria-current");
     link.setAttribute("aria-current", "location");
     one(`[data-i="${scene.i}"]`).scrollIntoView({block: "center"});
@@ -149,7 +151,7 @@ function go(index) {
 }
 one("#prev").onclick = () => go(current - 1);
 one("#next").onclick = () => go(current + 1);
-one("#page").onclick = () => go(Number(prompt("Go to page", current + 1)) - 1);
+
 pages.onscroll = showPage;
 
 const levels = [50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200];
@@ -166,14 +168,8 @@ one('[data-icon="minus"]').onclick = () => zoom(-1);
 one('[data-icon="plus"]').onclick = () => zoom(1);
 zoom(0);
 
-one("#focus").onclick = () => writing.classList.add("focus");
-document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || menu.matches(":popover-open")) return;
-  if (writing.classList.contains("focus")) writing.classList.remove("focus");
-  else if (narrow.matches) scenes(false);
-});
-
 function navigate() {
+  one("#panel").hidePopover();
   menu.hidePopover();
   writing.hidden = location.hash !== "#writing";
   one("#projects").hidden = !writing.hidden;

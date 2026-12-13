@@ -1,6 +1,6 @@
 # 08 · Supporting interfaces
 
-Take one group at a time. Use the [earlier references](../../prototype/index.html) for surfaces still absent from the study. Retain the existing behaviour and use the agreed visual treatment.
+Take one group at a time. Review each [interactive example](../review.html) and the [supporting views](../design-system.md#supporting-views) before implementing it. The earlier references still cover the empty library. Retain the existing behaviour and use the agreed visual treatment.
 
 | Group | Starting points in src/ui | Check |
 | --- | --- | --- |

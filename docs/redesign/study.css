@@ -135,11 +135,11 @@ article { position: relative; display: grid; min-width: 0; }
 .others h2 { padding-bottom: 12px; font: 700 19px/1.2 var(--display); border-bottom: 1px solid var(--edge); }
 .others article { grid-template-columns: 72px 1fr auto; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--rule); }
 .others h3 { font: 700 21px/1.2 var(--display); letter-spacing: -.035em; margin-bottom: 6px; overflow-wrap: anywhere; }
-#writing { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+#writing { height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
 header strong { font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tools { margin: 0 auto; }
 header a span:first-child, #prev, #next { font-size: 21px; line-height: 1; }
-.desk { display: flex; min-height: 0; position: relative; background: var(--desk); }
+.desk { display: flex; min-width: 0; min-height: 0; position: relative; background: var(--desk); }
 aside {
   width: 280px;
   flex: none;

@@ -6,12 +6,13 @@
   <title>Tir design study</title>
   <link rel="stylesheet" href="../prototype/page.css">
   <link rel="stylesheet" href="study.css">
+  <link rel="stylesheet" href="panels.css">
 </head>
 <body>
   <main id="projects">
     <header>
       <b class="wordmark">Tir</b>
-      <button class="backup" data-icon="cloudok">Saved · Backed up</button>
+      <button class="backup"></button>
       <button class="theme"></button>
     </header>
     <div class="collection">
@@ -59,12 +60,19 @@
       <div class="tools">
         <button data-icon="undo" aria-label="Undo"></button>
         <button data-icon="redo" aria-label="Redo" disabled></button>
+        <div id="emphasis">
+          <button aria-label="Bold" title="Bold · Ctrl+B"><b>B</b></button>
+          <button aria-label="Italic" title="Italic · Ctrl+I"><i>I</i></button>
+          <button aria-label="Underline" title="Underline · Ctrl+U"><u>U</u></button>
+          <button aria-label="Dual dialogue" title="Dual dialogue · Ctrl+Alt+D" data-icon="dual"></button>
+        </div>
         <button id="format">Format ⌄</button>
       </div>
+      <button id="return" hidden>Back to script <kbd>Esc</kbd></button>
       <button id="scenes" data-icon="sidebar" aria-label="Scenes"><span class="label">Scenes</span></button>
       <button data-icon="find" aria-label="Find and replace"></button>
       <button id="focus" data-icon="focus" aria-label="Focus mode"></button>
-      <button data-icon="keyboard" aria-label="Keyboard shortcuts"></button>
+      <button data-icon="keyboard" title="Keyboard shortcuts · Ctrl+/" aria-label="Keyboard shortcuts"></button>
       <button class="theme"></button>
     </header>
     <div class="desk">
@@ -73,7 +81,42 @@
         <h2>Scenes <span id="total"></span></h2>
         <nav></nav>
       </aside>
+      <section id="title-page" hidden>
+        <form id="fields">
+          <h2>Title page</h2>
+          <p id="belongs"></p>
+          <label>Title<input name="title" value="Salt Line"></label>
+          <label>Credit<input name="credit" value="Written by"></label>
+          <label>Authors<textarea name="authors" rows="2">Robin West</textarea></label>
+          <label>Source <small>optional</small><textarea name="source" rows="2" placeholder="Based on the novel by …"></textarea></label>
+          <label>Contact<textarea name="contact" rows="3">Robin West
+robin@example.com</textarea></label>
+          <label><input type="checkbox" name="include"> Show draft and date</label>
+          <label hidden>Draft and date<input name="date" value="Rewrite"></label>
+        </form>
+        <div id="preview" aria-label="Print preview">
+          <div><strong data-field="title"></strong><p data-field="credit"></p><p data-field="authors"></p><p data-field="source"></p></div>
+          <span data-field="contact"></span><span data-field="date"></span>
+        </div>
+      </section>
       <section id="pages" aria-label="Sample screenplay"></section>
+      <div id="search" role="search" hidden>
+        <div>
+          <button id="expand" aria-label="Show replacement" aria-expanded="false">›</button>
+          <input id="query" aria-label="Find" placeholder="Find">
+          <output id="count"></output>
+          <button id="up" aria-label="Previous match">↑</button>
+          <button id="down" aria-label="Next match">↓</button>
+          <button id="case" aria-label="Match case" title="Match case" aria-pressed="false">Aa</button>
+          <button id="word" aria-label="Whole word" title="Whole word" aria-pressed="false">Word</button>
+          <button id="close-search" aria-label="Close find">×</button>
+        </div>
+        <div hidden>
+          <input id="replacement" aria-label="Replace with" placeholder="Replace with">
+          <button id="replace">Replace</button><button id="replace-all">Replace all</button>
+        </div>
+      </div>
+      <div id="incoming" hidden>Changes are available from your other computer.<button class="primary">Load</button></div>
     </div>
     <footer>
       <div>
@@ -88,13 +131,18 @@
       </div>
       <div>
         <button id="issues" data-icon="alert" title="Next formatting finding"></button>
-        <button class="backup" data-icon="cloudok" aria-label="Saved · Backed up">Saved<span class="label"> · Backed up</span></button>
+        <button class="backup"></button>
         <button id="element" aria-label="Element, Action">Action ⌄</button>
       </div>
     </footer>
   </main>
   <div id="menu" popover></div>
+  <div id="panel" popover></div>
+  <dialog aria-labelledby="dialog-heading"></dialog>
+  <div id="notice" role="status" hidden></div>
   <script src="../prototype/script.js"></script>
   <script src="study.js"></script>
+  <script src="panels.js"></script>
+  <script src="writing.js"></script>
 </body>
 </html>
