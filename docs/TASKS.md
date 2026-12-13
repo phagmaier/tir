@@ -4,11 +4,13 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T154
-- Last done: T153 (`faebeae`)
+- Next: T155
+- Last done: T154 (`9dfc029`)
 - Last review: `aabe72e`
 - Notes for the next session: the interface font is bundled Inter; headings and the header's project name keep Newsreader until T158 and T163 restyle them, and Adventor is declared but unused until T158. After T160, remind the writer to try the element picker in the status bar with real writing.
-- Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--ghost`, `--hit*`, `--tip-*`, `--mark-halo`) derive from the palette as in the study's `panels.css`. Interim until their tasks: the formatting count is amber (`--warn`) until T162; the Projects “Open” tag shares `--active` with a hovered row until T158; the backup panel's static fills use `--active`.
+- Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--ghost`, `--hit*`, `--tip-*`, `--mark-halo`) derive from the palette as in the study's `panels.css`. Interim until their tasks: the formatting count is amber (`--warn`) until T162; the Projects “Open” tag shares `--active` with a hovered row until T158.
+- Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, and placeholders use secondary text.
+- For both themes, run each flow twice: `mise run trial flow <flow> <run>` and `… <run> --light`. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 - Pre-redesign baseline (T151): commit `e824141`, whose `src/` and `src-tauri/` equal `7ad4a5e`, in `~/.local/share/tir-redesign-baseline/e824141/`. It holds `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`; `Salt-Line.pdf` from the `pdf` run; `placement.txt` (`editor-placement --fixture spike --zoom 1`: 120 pages, 4,200 lines, no misses); `pristine/`, the kit's pristine copy the runs started from; and `kit.log`. To compare, copy a run into `/tmp/tir-trial/runs/` and `mise run trial diff baseline-<flow> <run>`.
 - To regenerate it, run the following from the repository with a new `out`, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
 
@@ -53,12 +55,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M12 — Foundations
-
-- [ ] T154 — Popovers, dialogs and fields follow the theme
-  - Spec: [design system → Palette, Shape and controls, Supporting views](redesign/design-system.md#palette) · Depends on: T153
-  - Files: `src/ui/popover.css`, `controls.css`, `draft-menu.css`, `row-menu.css`, `import-dialogs.css`, `backup-panel.css`, `sync-banner.css`, `toast.css`, `shortcuts.css`, `find-bar.css`, `autocomplete.css`, `title-page.css`
-  - Change: T153 already put their colours on palette tokens. Replace the remaining literal colours (dialog shadow and backdrop, autocomplete, finding tooltip, banner and toast shadows, the backup panel's tinted notes) with tokens in `theme.css`, give static panel fills something other than the selected background, and check fields, scrollbars and focus rings in both themes. Confirm the title-page preview follows the theme's paper and ink. Colours only; layouts change in M16.
-  - Done when: `grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(' src/ui/*.css` finds literal colours only in `theme.css`, and any exception is listed in Status notes with its reason; `surfaces` and `drafts` pictures show each menu, dialog, banner and toast readable in both themes; a focus ring is visible on a button, field, menu item and row; the title-page preview changes with the theme.
 
 - [ ] T155 — Selection, matches and marks on the page
   - Spec: [design system → Palette](redesign/design-system.md#palette); study view `?view=marks#writing` · Depends on: T153
@@ -164,6 +160,7 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
 - [ ] T169 — Dialogs, import and toasts
   - Spec: study `?view=import`; [design system → Supporting views](redesign/design-system.md#supporting-views); [brief → Projects](brief.md#projects) · Depends on: T154
   - Files: `src/ui/dialog.ts`, `import-dialogs.ts`, `import-dialogs.css`, `controls.css`, `toast.ts`, `toast.css`, `projects-screen.ts`, `draft-menu.ts`
+  - Decide with the writer: placeholders use secondary text since T154, which in dark is only 1.6:1 against typed text, and the connect dialog's placeholder is a full repository address that can pass for one typed in.
   - Done when: creation, rename, import choice, import report, export options and destructive confirmations are centred and restyled with destructive actions distinct in text and colour; deletion coverage wording and every refusal read as before; export success shows briefly near the bottom; focus returns to the opener; the `projects` and `drafts` runs show no change under `files/` or in `history.txt`.
 
 - [ ] T170 — Backup panel, Load banner and handover
