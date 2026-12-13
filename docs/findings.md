@@ -168,6 +168,7 @@ Native WebKitGTK 2.54 observations. Chromium alone misses these cases; see [desk
 - Character boxes round to whole pixels: a cue centred at 262.8 px reads 262. At 150% snapping can shift boxes about 1.2 px; a misplaced tab or fallback glyph can miss by most of a cell. `coordsAtPos` measures the font centred on the line, not the line box.
 - A tab off the paragraph's grid needed a separate span at `tab-size: 0` to consume one cell. CSS capitals expand `ß` to `SS`, shifting later text. `innerText` applies CSS capitals, omits generated breaks and includes a final line feed for ProseMirror's trailing break.
 - A trailing line feed alone opens no row; a zero-width space after it does. At a page split [projection](../src/ui/projection.ts) shows only the last typed line break in discarded whitespace. Noneditable break widgets trapped Left. Emphasis and Find can split a grapheme across decorations.
+- Media queries in WebKitGTK measured the window without its 12 px vertical scrollbar: `(max-width: 670px)` began to match at a 682 px `innerWidth`. Straddle a breakpoint 12 px up when measuring it.
 
 ### Selection and input
 

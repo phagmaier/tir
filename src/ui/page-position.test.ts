@@ -70,6 +70,10 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
   const button = status.querySelector("button.pg") as HTMLButtonElement;
   const form = status.querySelector(".pg.editing") as HTMLElement;
   const field = status.querySelector("input.pg-field") as HTMLInputElement;
+  const step = (name: string) =>
+    status.querySelector(`button[aria-label="${name}"]`) as HTMLButtonElement;
+  const previous = step("Previous page");
+  const next = step("Next page");
   const caretIn = (index: number, offset = 0) =>
     view.dispatch(
       view.state.tr.setSelection(
@@ -81,10 +85,14 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
     projection,
     heard,
     scrolled,
+    status,
     button,
     form,
     field,
+    previous,
+    next,
     caretIn,
+    unavailable: () => [previous, next].map((dom) => dom.getAttribute("aria-disabled") === "true"),
     shown: () => [
       button.querySelector(".pg-long")?.textContent,
       button.querySelector(".pg-compact")?.textContent,
@@ -219,6 +227,100 @@ describe("Go to page", () => {
     position.view.updateState(EditorState.create({ doc, plugins }));
     position.go("2");
     expect(position.scrolled).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the previous and next page arrows", () => {
+  it("stand either side of the page position, named in tooltips and to assistive technology", () => {
+    const position = positioned(THREE_PAGES);
+    const shown = [...position.status.children].filter((dom) => !(dom as HTMLElement).hidden);
+    expect(shown).toEqual([position.previous, position.button, position.next]);
+    expect([position.previous, position.next].map((dom) => dom.title)).toEqual([
+      "Previous page",
+      "Next page",
+    ]);
+  });
+
+  it("go to the start of the page before and after the one shown, as Go to page does", () => {
+    const position = positioned(THREE_PAGES, { zoom: 2 });
+    const head = () => position.view.state.selection.head;
+    const { doc } = position.view.state;
+    position.next.click();
+    expect(head()).toBe(textStart(doc, 2));
+    expect(position.scrolled).toHaveBeenLastCalledWith(0, 2 * 1086);
+    expect(position.shown()[0]).toBe("Page 2 of 3");
+    expect(document.activeElement).toBe(position.view.dom);
+    position.next.click();
+    expect(head()).toBe(textStart(doc, 4));
+    position.previous.click();
+    expect(head()).toBe(textStart(doc, 2));
+    expect(position.shown()[0]).toBe("Page 2 of 3");
+    expect(position.heard).toEqual(["script", "script", "script"]);
+  });
+
+  it("start from the page scrolled to, not the caret's", () => {
+    const position = positioned(THREE_PAGES);
+    position.scroll(1500);
+    expect(position.shown()[0]).toBe("Page 2 of 3");
+    position.next.click();
+    expect(position.shown()[0]).toBe("Page 3 of 3");
+  });
+
+  it("are unavailable at the first and last page, where they do nothing", () => {
+    const position = positioned(THREE_PAGES);
+    expect(position.unavailable()).toEqual([true, false]);
+    position.previous.click();
+    expect(position.scrolled).not.toHaveBeenCalled();
+    expect(position.heard).toEqual([]);
+    position.caretIn(2);
+    expect(position.unavailable()).toEqual([false, false]);
+    position.caretIn(5, 1);
+    expect(position.unavailable()).toEqual([false, true]);
+    const { head } = position.view.state.selection;
+    position.next.click();
+    expect(position.scrolled).not.toHaveBeenCalled();
+    expect(position.view.state.selection.head).toBe(head);
+  });
+
+  it("are both unavailable on a single page, and Next comes back as the script grows past it", () => {
+    const position = positioned(THREE_PAGES.slice(0, 2));
+    expect(position.unavailable()).toEqual([true, true]);
+    const { tr, doc } = position.view.state;
+    const headingOnItsOwnPage = stateOf(THREE_PAGES).doc.child(2);
+    position.view.dispatch(tr.insert(doc.content.size, headingOnItsOwnPage));
+    expect(position.shown()[0]).toBe("Page 1 of 2");
+    expect(position.unavailable()).toEqual([true, false]);
+  });
+
+  it("keep typing focus in the script when pressed with the pointer", () => {
+    const position = positioned(THREE_PAGES);
+    for (const arrow of [position.previous, position.next]) {
+      const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      arrow.dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+    }
+  });
+
+  it("close the page field", () => {
+    const position = positioned(THREE_PAGES);
+    position.button.click();
+    position.next.click();
+    expect(position.form.hidden).toBe(true);
+    expect(position.button.hidden).toBe(false);
+    expect(document.activeElement).toBe(position.view.dom);
+  });
+
+  it("show the page gone to where the caret was already there and the window can't scroll further", async () => {
+    const position = positioned(THREE_PAGES);
+    position.caretIn(2);
+    await painted();
+    position.scroll(4000 - VIEWPORT_HEIGHT);
+    expect(position.shown()[0]).toBe("Page 3 of 3");
+    position.previous.click();
+    position.scroll(4000 - VIEWPORT_HEIGHT - 1);
+    expect(position.shown()[0]).toBe("Page 2 of 3");
+    position.previous.click();
+    expect(position.shown()[0]).toBe("Page 1 of 3");
   });
 });
 

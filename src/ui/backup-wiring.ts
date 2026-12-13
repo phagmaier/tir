@@ -36,7 +36,7 @@ export class BackupWiring {
   private saved: SaveStatus = { state: "saved" };
   private savesHeard = 0;
 
-  constructor(statusBar: HTMLElement, statusRight: HTMLElement, side: BackupWiringSide) {
+  constructor(statusBar: HTMLElement, statusWork: HTMLElement, side: BackupWiringSide) {
     this.side = side;
     this.panel = new BackupPanel(statusBar, {
       status: () => this.shown,
@@ -49,7 +49,7 @@ export class BackupWiring {
       toast: side.toast,
       focusScript: side.focusWritingWindow,
     });
-    this.indicator = statusIndicator(statusRight, (anchor) => {
+    this.indicator = statusIndicator(statusWork, (anchor) => {
       if (!side.closing()) this.panel.toggle(anchor);
     });
   }

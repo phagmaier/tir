@@ -60,8 +60,8 @@ function wired(rust: Record<string, (args: unknown) => unknown> = {}) {
     return answer(args);
   });
   const statusBar = document.createElement("footer");
-  const statusRight = document.createElement("div");
-  statusBar.append(statusRight);
+  const statusWork = document.createElement("div");
+  statusBar.append(statusWork);
   document.body.append(statusBar);
   const side: BackupWiringSide = {
     saver,
@@ -78,10 +78,10 @@ function wired(rust: Record<string, (args: unknown) => unknown> = {}) {
     backupOnScreen: (status) => onScreen.push(status),
     heard: (status) => heard.push(`sync heard ${status.version}`),
   };
-  const backup = new BackupWiring(statusBar, statusRight, side);
-  const indicator = statusRight.querySelector("button.status") as HTMLButtonElement;
-  const label = () => statusRight.querySelector(".backup-label")?.textContent;
-  const savedState = () => (statusRight.querySelector(".saved") as HTMLElement).dataset.state;
+  const backup = new BackupWiring(statusBar, statusWork, side);
+  const indicator = statusWork.querySelector("button.status") as HTMLButtonElement;
+  const label = () => statusWork.querySelector(".backup-label")?.textContent;
+  const savedState = () => (statusWork.querySelector(".saved") as HTMLElement).dataset.state;
   return { backup, heard, onScreen, savedOnScreen, state, saver, indicator, label, savedState };
 }
 

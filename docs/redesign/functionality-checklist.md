@@ -23,7 +23,7 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 
 - [ ] Collapse and reopen Scenes from the toggle at the left of the header. Follow the caret, include blank headings, expose full scene names and starting pages, jump to scenes and preserve the sidebar preference.
 - [ ] Edit title, credit, authors, source, contact and optional draft/date with the live preview. Return to the script with Escape. Keep title fields independent from script history.
-- [ ] Check Go to Page (Ctrl+G), scrolling versus caret movement, zoom from 50% through 200%, unclipped controls and horizontal scrolling. Keep page starts and PDF output independent of theme and zoom.
+- [ ] Check Go to Page (Ctrl+G), the previous and next page arrows, scrolling versus caret movement, zoom from 50% through 200%, unclipped controls and horizontal scrolling. Keep page starts and PDF output independent of theme and zoom.
 - [ ] Toggle Focus (Ctrl+Shift+F). Reveal the toolbar at the top edge without moving the page or interrupting drag selection. Retain keyboard access to hidden regions.
 - [ ] Find (Ctrl+F) with match count, previous/next, match case and whole word. Tell a selection, a match, the current match and a spelling underline apart on one page in both themes. Replace one and undo Replace all in one step. Escape returns to the match.
 - [ ] Check autocomplete acceptance and dismissal, F7 spelling choices and dictionary addition, F8 formatting findings and suppression. Verify keyboard announcements and caret visibility. Keep marks out of exports.

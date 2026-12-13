@@ -64,7 +64,7 @@ Each Scene Heading, including an empty one, contributes a scene. Scene numbers h
 
 ## Page position
 
-Page status follows the caret on edits or caret movement, and the viewport on scroll. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. Zoom preserves breaks. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
+Page status follows the caret on edits or caret movement, and the viewport on scroll. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. The arrows beside the page number go to the page before or after the one shown in the same way, and are unavailable at the first and last page. Zoom preserves breaks. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
 
 ## Find and replace
 

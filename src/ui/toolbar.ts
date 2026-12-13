@@ -3,7 +3,7 @@ import type { EditorView } from "prosemirror-view";
 import { ELEMENT_TYPES, type ElementType } from "../core/model.ts";
 import { ELEMENTS, FORMATS, type Format, type FormatId, HISTORY } from "./command-records.ts";
 import { setElementType } from "./commands.ts";
-import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
+import { button, el, icon, keepFocusInTheScript, markAvailable } from "./dom.ts";
 import { elementTypeOf } from "./editor-model.ts";
 import { FoldMenu } from "./fold-menu.ts";
 import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, withKeys } from "./key-records.ts";
@@ -36,11 +36,6 @@ function toolButton(title: string, ...keys: readonly ProseMirrorKey[]): HTMLButt
   dom.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(...keys));
   keepFocusInTheScript(dom);
   return dom;
-}
-
-function markAvailable(dom: HTMLElement, available: boolean): void {
-  if (available) dom.removeAttribute("aria-disabled");
-  else dom.setAttribute("aria-disabled", "true");
 }
 
 function typeWhereTheSelectionStarts(state: EditorState): ElementType | undefined {

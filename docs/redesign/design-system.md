@@ -79,7 +79,7 @@ Title page above Scenes. Each row shows the scene index, the heading on up to tw
 
 ## Status bar
 
-Zoom at left, page controls centred, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero.
+Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. From 670 px down the arrows hide and the page number, which still opens Go to Page, shortens to “118 / 120”.
 
 Use one clickable status in the writing footer and Projects header. Keep the healthy state muted, without a success toast or pulsing indicator. Give the button an accessible name and tooltip spelling out both local and remote state. The panel shows both states, last successful backup when known, queued work, repository, library and applicable actions; its heading icon takes the state's colour.
 

@@ -83,9 +83,9 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
     elementPicker(byId("element-picker"), () => writing.toggleShortcuts()),
     formatToolbar(byId("formats"), () => writing.toggleShortcuts()),
     sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
-    pagePosition(byId("status-right"), projection, zoom, () => titlePage.close()),
+    pagePosition(byId("status-pages"), projection, zoom, () => titlePage.close()),
     formattingCheck({
-      bar: byId("status-right"),
+      bar: byId("status-work"),
       script,
       projection,
       zoom,
@@ -105,7 +105,7 @@ const titlePage = new TitlePageView(
   () => editor.view.focus(),
 );
 const settingsFile = settingsSaver(toast);
-const backup = new BackupWiring(byId("statusbar"), byId("status-right"), {
+const backup = new BackupWiring(byId("statusbar"), byId("status-work"), {
   saver,
   toast,
   tell,

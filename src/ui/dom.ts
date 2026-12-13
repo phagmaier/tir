@@ -20,11 +20,13 @@ const ICONS = {
   info: '<circle cx="8" cy="8" r="5.6"/><path d="M8 7.5v3M8 5.3v.1"/>',
   keyboard:
     '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
+  left: '<path d="M9.5 4.5 6 8l3.5 3.5"/>',
   minus: '<path d="M3.5 8h9"/>',
   moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
   query: '<circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/>',
   redo: '<path d="m10.2 3.5 3 3-3 3"/><path d="M13.2 6.5H6.5a3.5 3.5 0 0 0 0 7h2"/>',
+  right: '<path d="M6.5 4.5 10 8l-3.5 3.5"/>',
   sidebar: '<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2"/><path d="M6.2 2.6v10.8"/>',
   spin: '<path d="M8 2.6a5.4 5.4 0 1 1-5.4 5.4"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
@@ -69,6 +71,11 @@ export function keepFocusInTheScript(
   options?: AddEventListenerOptions,
 ): void {
   control.addEventListener("mousedown", preventFocusChange, options);
+}
+
+export function markAvailable(control: HTMLElement, available: boolean): void {
+  if (available) control.removeAttribute("aria-disabled");
+  else control.setAttribute("aria-disabled", "true");
 }
 
 export function afterNextPaint(draw: () => void): void {

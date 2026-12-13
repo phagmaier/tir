@@ -1,13 +1,22 @@
 import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { button, el } from "./dom.ts";
+import { button, el, icon, keepFocusInTheScript, markAvailable } from "./dom.ts";
 import { jumpTo } from "./jump.ts";
 import { ariaKeyShortcuts, GO_TO_PAGE, withKeys } from "./key-records.ts";
 import { PITCH_PX, type Projection } from "./projection.ts";
 
 const PAGE_NUMBER = /^\s*\d+\s*$/;
 const READ_THIS_FAR_DOWN_THE_WINDOW = 0.4;
+
+function pageStep(name: string, face: "left" | "right"): HTMLButtonElement {
+  const dom = button("pg-step");
+  dom.title = name;
+  dom.setAttribute("aria-label", name);
+  dom.innerHTML = icon(face, 16);
+  keepFocusInTheScript(dom);
+  return dom;
+}
 
 export function pagePosition(
   dom: HTMLElement,
@@ -30,7 +39,9 @@ export function pagePosition(
   field.setAttribute("aria-label", "Go to page");
   const total = document.createTextNode("");
   form.append("Page ", field, total);
-  dom.append(position, form);
+  const toPrevious = pageStep("Previous page", "left");
+  const toNext = pageStep("Next page", "right");
+  dom.append(toPrevious, position, form, toNext);
 
   let page = 0;
   let count = 0;
@@ -39,9 +50,22 @@ export function pagePosition(
     if (n === page && m === count) return;
     long.textContent = `Page ${n} of ${m}`;
     compact.textContent = `${n} / ${m}`;
-    if (m !== count) total.data = ` of ${m}`;
+    if (m !== count) {
+      total.data = ` of ${m}`;
+      long.dataset.widest = `Page ${m} of ${m}`;
+      compact.dataset.widest = `${m} / ${m}`;
+    }
     page = n;
     count = m;
+    markAvailable(toPrevious, page > 1);
+    markAvailable(toNext, page < count);
+  };
+  let caretMovedThisFrame: number | undefined;
+  const followCaret = (view: EditorView) => {
+    show(projection.pageAt(view.state.selection.head));
+    caretMovedThisFrame ??= requestAnimationFrame(() => {
+      caretMovedThisFrame = undefined;
+    });
   };
 
   const open = () => {
@@ -56,25 +80,39 @@ export function pagePosition(
     form.hidden = true;
     position.hidden = false;
   };
-  const go = (view: EditorView) => {
-    if (!PAGE_NUMBER.test(field.value)) {
-      field.select();
+  const goTo = (view: EditorView, n: number) => {
+    const start = projection.map.pageStart(n);
+    close();
+    if (!start) {
+      view.focus();
       return;
     }
-    const { map } = projection;
-    const start = map.pageStart(Math.min(Math.max(Number(field.value), 1), map.pageCount));
-    close();
-    if (start) jumpTo(view, projection, start, zoom());
-    else view.focus();
+    jumpTo(view, projection, start, zoom());
+    followCaret(view);
+  };
+  const goToTyped = (view: EditorView) => {
+    if (PAGE_NUMBER.test(field.value)) {
+      goTo(view, Math.min(Math.max(Number(field.value), 1), projection.map.pageCount));
+    } else {
+      field.select();
+    }
   };
 
   let editor: EditorView | undefined;
+  const stepBy = (by: 1 | -1) => {
+    const target = page + by;
+    if (!editor || target < 1 || target > count) return;
+    showScript();
+    goTo(editor, target);
+  };
+  toPrevious.addEventListener("click", () => stepBy(-1));
+  toNext.addEventListener("click", () => stepBy(1));
   position.addEventListener("click", open);
   field.addEventListener("keydown", (event) => {
     if (!editor) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      go(editor);
+      goToTyped(editor);
     } else if (event.key === "Escape") {
       event.preventDefault();
       close();
@@ -99,7 +137,6 @@ export function pagePosition(
       editor = view;
       show(projection.pageAt(view.state.selection.head));
       let lastY = scrollY;
-      let caretMovedThisFrame: number | undefined;
       const onScroll = () => {
         const y = scrollY;
         const scrolledOnlyAcross = y === lastY;
@@ -129,14 +166,12 @@ export function pagePosition(
           const neitherScriptNorCaretMoved =
             next.state.doc === previous.doc && next.state.selection.eq(previous.selection);
           if (neitherScriptNorCaretMoved) return;
-          show(projection.pageAt(next.state.selection.head));
-          caretMovedThisFrame ??= requestAnimationFrame(() => {
-            caretMovedThisFrame = undefined;
-          });
+          followCaret(next);
         },
         destroy() {
           window.removeEventListener("scroll", onScroll);
           if (caretMovedThisFrame !== undefined) cancelAnimationFrame(caretMovedThisFrame);
+          caretMovedThisFrame = undefined;
           editor = undefined;
         },
       };

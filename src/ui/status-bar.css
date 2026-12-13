@@ -1,15 +1,19 @@
 .status-left,
-.status-right {
+.status-pages,
+.status-right,
+.status-work,
+.zoom {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
-.status-left {
-  margin-right: auto;
+.status-right {
+  justify-self: end;
 }
 .theme-switch,
 .zoom-step,
-.status-right .pg,
+.pg-step,
+.status-pages .pg,
 .formatting-count,
 .status {
   height: 32px;
@@ -21,21 +25,18 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.status-right [hidden] {
+.status-pages [hidden] {
   display: none;
 }
-.zoom {
-  display: flex;
-  align-items: center;
-}
 .theme-switch,
-.zoom-step {
+.zoom-step,
+.pg-step {
   width: 32px;
   padding: 0;
   justify-content: center;
 }
 .zoom-shown {
-  min-width: 44px;
+  min-width: 36px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -44,7 +45,8 @@
 }
 .theme-switch:hover,
 .zoom-step:hover,
-.status-right .pg:hover,
+.pg-step:hover,
+.status-pages .pg:hover,
 .formatting-count:hover,
 .status[aria-haspopup]:hover {
   color: var(--ink);
@@ -53,36 +55,71 @@
 .formatting-count.has-findings:hover {
   color: var(--warn);
 }
+.pg-step[aria-disabled="true"],
+.pg-step[aria-disabled="true"]:hover {
+  color: var(--muted);
+  background: none;
+  opacity: 0.5;
+  cursor: default;
+}
+.pg-long,
+.pg-compact {
+  display: grid;
+  justify-items: center;
+}
+.pg [data-widest]::after {
+  content: attr(data-widest);
+  height: 0;
+  visibility: hidden;
+}
 .pg-compact {
   display: none;
 }
-@media (max-width: 720px) {
-  .pg-long,
+@media (max-width: 1040px) {
+  .status-left,
+  .status-pages,
+  .status-right,
+  .status-work,
+  .zoom {
+    gap: 1px;
+  }
+}
+@media (max-width: 780px) {
   .backup-label,
   .status .dot {
     display: none;
   }
+}
+@media (max-width: 670px) {
+  #statusbar {
+    display: flex;
+    justify-content: space-between;
+  }
+  .status-right {
+    min-width: 0;
+  }
+  .pg-step,
+  .pg-long {
+    display: none;
+  }
   .pg-compact {
-    display: inline;
+    display: grid;
   }
 }
-.status-right .pg.editing {
+.status-pages .pg.editing {
   color: var(--ink);
 }
 .pg-field {
   width: 5ch;
-  height: 20px;
+  height: 24px;
   padding: 0 4px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
   background: var(--desk);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
   text-align: center;
-}
-.pg-field:focus-visible {
-  outline: none;
 }
 
 .sep {

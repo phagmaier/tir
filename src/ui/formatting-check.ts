@@ -77,14 +77,13 @@ function writingAtOpening(projection: Projection, state: EditorState): Writing {
 }
 
 function findingCount(bar: HTMLElement): { counter: HTMLButtonElement; count: Text } {
-  const divider = el("span", "sep");
   const counter = button("formatting-count");
   counter.title = `Formatting findings · ${keyLabel(NEXT_FORMATTING_FINDING.key)} next`;
   counter.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(NEXT_FORMATTING_FINDING.key));
   counter.innerHTML = icon("alert", 15);
   const count = document.createTextNode("");
   counter.append(count);
-  bar.append(divider, counter);
+  bar.append(counter);
   keepFocusInTheScript(counter);
   return { counter, count };
 }
