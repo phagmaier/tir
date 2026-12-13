@@ -160,7 +160,7 @@ console.log(await compareWithStudy({
 }));
 ```
 
-`studyOptions` are the study's address options, such as `view`, `status` and `library`. The app is measured as it stands and reloaded at the end, so call this last. In the writing window the app is 12 px narrower than the study, whose window has no scrollbar, and [its media queries are too](findings.md#placement-and-text).
+`studyOptions` are the study's address options, such as `view`, `status` and `library`. The app is measured as it stands, then reloaded with the theme it had, also when a selector matches nothing, so call this last. In the writing window the app is 12 px narrower than the study, whose window has no scrollbar, and [its media queries are too](findings.md#placement-and-text).
 
 #### The redesign baseline
 

@@ -383,10 +383,11 @@ describe("a fold menu's rows", () => {
 
   it("end with the keyboard shortcuts, which close the menu and open from its button, to give focus back there", () => {
     const { view, trigger, menu, shortcuts } = opened(elementPicker);
-    shortcuts.mockImplementation(() => expect(document.activeElement).toBe(trigger));
+    const focusedAsTheyOpen: (Element | null)[] = [];
+    shortcuts.mockImplementation(() => focusedAsTheyOpen.push(document.activeElement));
     (menu.lastElementChild as HTMLButtonElement).click();
     expect(menu.hidden).toBe(true);
-    expect(shortcuts).toHaveBeenCalledOnce();
+    expect(focusedAsTheyOpen).toEqual([trigger]);
     view.destroy();
   });
 

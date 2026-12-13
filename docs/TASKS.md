@@ -4,13 +4,13 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: M14-review
+- Next: T163
 - Last done: T162 (`5339c5b`)
 - Last review: `bdcb27d`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168.
 - Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, and placeholders use secondary text (the writer's choice; the connect dialog shows its example address in the help line, not as a placeholder, so an empty field looks empty).
-- Since T161 the status bar is a `1fr auto 1fr` grid of `#status-left` (the theme switch until T163, then zoom), `#status-pages` and `.status-right`, which holds `#status-work` (formatting count and status) and `#element-picker`. Where the right column needs more than its share, the page controls move left instead of overlapping. From 670 px down it is a flex row, as in the study. The picker stays 118 px wide for every element, and shrinks with an ellipsis from about 520 px down.
+- Since T161 the status bar is a `1fr auto 1fr` grid of `#status-left` (the theme switch and zoom; T163 moves the switch to the header), `#status-pages` and `.status-right`, which holds `#status-work` (formatting count and status) and `#element-picker`. Where the right column needs more than its share, the page controls move left instead of overlapping. From 670 px down it is a flex row, as in the study. The picker stays 118 px wide for every element, and shrinks with an ellipsis from about 520 px down.
 - Since T162 the status is one button, `.status`, holding `.status-icon` and `.status-label`, with `data-saved` (the save state, which the tools wait on) and `data-tone` (empty, `warn` or `danger`). `backup.ts` `indicator()` picks glyph, label and tone: Not saved over everything, then a backup problem, then Saving…. The label reserves the width of the one a save swaps in (`data-widest`) and hides from 520 px down. With “Backup paused” beside a three-digit count nothing overlaps at any width; in that worst case the page controls sit left of centre from about 795 px down. The panel's heading icon is secondary, warning or danger, as the design system says; the study's is accent when healthy, for T170 to settle. [Extending a trial](development.md#extending-a-trial) says how to reach Offline, Backup failing, Backup paused and Not saved.
 - `popover.ts` `placeAboveOrUnder` opens the fold menus and the backup panel above a control in the window's lower half and under one in the upper half. `surfaces` folds the format buttons at 520 px: a header change can move that point.
 - Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter). `desk.newThemeSwitch()` gives T163 a switch that stays in step with the one on Projects.
@@ -35,22 +35,18 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The app draws find matches with `.find-hit` or `::highlight(tir-find-hit)` ([script.css](../src/ui/script.css)); `::highlight` accepts only colour, background and text decoration.
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
-## M14 — Status bar
-
-- [ ] M14-review — Review M14
-
 ## M15 — Writing header and desk
 
 - [ ] T163 — Header in three fixed columns
   - Spec: [design system → Writing header](redesign/design-system.md#writing-header); study at 1440, 1040 and 720 px · Depends on: T160
   - Files: `index.html`, `src/ui/top-bar.ts`, `top-bar.css`, `main.ts`, `desk.ts`, `sidebar.ts`, `status-bar.css`, `writing-window.ts`, tools that use `.side-toggle`, `.theme-switch`, `#title` or `#topbar`
-  - Change: lay the header out as left, centre and right columns, 52 px high with 32 px targets. Put the Scenes toggle at the left end, then Projects, the project name and the draft menu. Move the theme switch to the right as an icon and keep the keyboard icon. Collapse labels when narrow but never the draft name. Keep Projects separate from the display name `writing-window.ts` reads.
+  - Change: lay the header out as left, centre and right columns, 52 px high with 32 px targets. Put the Scenes toggle at the left end, then Projects, the project name and the draft menu. Move the theme switch to the right as an icon and keep the keyboard icon. Collapse labels when narrow but never the draft name. Keep Projects separate from the display name `writing-window.ts` reads. Move `.sep`, which only the header's divider uses, from `status-bar.css` to `top-bar.css`.
   - Done when: the centre group's left edge is the same for a 9-character and a 55-character project name at 1440, 1040 and 720 px; nothing overlaps at those widths with a 26-character draft name, and the draft name is visible at each; the Scenes toggle opens and closes the sidebar and keeps its saved preference; every header control keeps its accessible name when its label collapses; top-bar, sidebar and writing-window tests pass.
 
 - [ ] T164 — Formatting controls fold into Format
   - Spec: [design system → Writing header](redesign/design-system.md#writing-header); [checklist → Writing and shortcuts](redesign/functionality-checklist.md#writing-and-shortcuts) · Depends on: T163
-  - Files: `src/ui/toolbar.ts`, `top-bar.ts`, `top-bar.css`, `fold-menu.ts`, `shortcuts.ts`
-  - Change: Undo and Redo, one rule, then bold, italic, underline and dual dialogue as direct buttons with a background only on hover, focus or active formatting. Fold the four into one Format menu when the measured room is too small. Hide script formatting during title editing.
+  - Files: `src/ui/toolbar.ts`, `top-bar.ts`, `top-bar.css`, `status-bar.css`, `fold-menu.ts`, `shortcuts.ts`
+  - Change: Undo and Redo, one rule, then bold, italic, underline and dual dialogue as direct buttons with a background only on hover, focus or active formatting. Fold the four into one Format menu when the measured room is too small. Hide script formatting during title editing. Give the menu rules the element picker shares (`.fold-menu`, `.fold-item` and what follows them in `top-bar.css`) their own stylesheet, so the picker no longer needs `status-bar.css` to undo the header's sizes. The fold menus have no height limit: in a window too short for the element menu's nine rows, let the menu scroll.
   - Done when: pressed states follow the caret and a selection across paragraphs; the four controls and their shortcuts work direct and from the Format menu; Undo and Redo disable without a step and keep typing focus; the fold happens by measurement with long names, not at a fixed width; toolbar, top-bar and shortcuts tests and `mise run editor-checking` pass.
 
 - [ ] T165 — Export has its own button
@@ -92,6 +88,7 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
 - [ ] T170 — Backup panel, Load banner and handover
   - Spec: study `?view=backup` with each `?status=`; [brief → Saving and backup, Open an existing backup](brief.md#saving-and-backup) · Depends on: T162
   - Files: `src/ui/backup-panel.ts`, `backup-panel.css`, `backup-wiring.ts`, `sync-banner.ts`, `sync-banner.css`, `handover.ts`
+  - Change: restyle the panel, the Load banner and the handover as the study shows them. When backup is healthy the panel's heading icon is secondary in the app, as the design system says, and accent in the study: show the writer both, then make the app, the study and the design system agree. Move `.spin` and its keyframes, which only the panel uses, from `status-bar.css` to `backup-panel.css`.
   - Done when: the panel opens above the footer status and below the Projects header status with both states, last backup, queued work, repository, library and the applicable actions; Back up now, Resume backup, connect, change repository and Review backup behave as before with isolated fixtures; the Load banner appears and leaves with focus handled; the `sync` and `surfaces` runs show no change under `files/` or in `history.txt`; backup-panel, backup-wiring, sync-banner and handover tests pass.
 
 - [ ] T172 — An inaccessible library says so
@@ -106,8 +103,8 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks)
-  - Files: `docs/redesign/functionality-checklist.md`, `README.md`, `docs/tir-editor.png`, `docs/brief.md`, `tools/trial/study.ts`, `docs/development.md`
-  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md` once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples.
+  - Files: `docs/redesign/functionality-checklist.md`, `README.md`, `docs/tir-editor.png`, `docs/brief.md`, `tools/trial/study.ts`, `docs/development.md`, `docs/TASKS.md`
+  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples.
   - Done when: every checklist box is ticked or listed in the brief's known limits; page starts and PDF output equal T151; captures at 1440, 900 and 720 px in both themes, with long names, a tall library, three-digit page counts and several zoom levels, are measured against the study; a release trial loads fonts and covers; `mise run check` passes; the README's screenshot and text and the brief's Look section describe what shipped.
 
 - [ ] M17-review — Review M17

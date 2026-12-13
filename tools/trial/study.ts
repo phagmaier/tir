@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Theme } from "../../src/core/settings.ts";
 import { load, navigate, Page, usingPage } from "../inspector.ts";
 import { sleep } from "../waits.ts";
+import { changeSettings, puttingSettingsBack } from "../window-settings.ts";
 import { KIT, TRIAL } from "./trial.ts";
 import { TirWindow } from "./window.ts";
 
@@ -27,7 +28,7 @@ const PICTURES = join(KIT, "study");
 const HEIGHT = 900;
 const WIDE_ENOUGH_FOR_THE_STUDY_TO_OPEN_AT_100_PERCENT = 1440;
 const THEMES: readonly Theme[] = ["light", "dark"];
-const THEME_SHOWN_MS = 300;
+const LAYOUT_SETTLED_MS = 300;
 const STYLES = [
   "color",
   "background-color",
@@ -67,15 +68,18 @@ async function measure(
     Object.entries(parts).map(([name, selector]) => [name, selector[side]]),
   );
   const measured = new Map<string, Measured>();
-  for (const width of widths) {
-    await window.resize(page, width, HEIGHT);
-    window.pointAt(1, 1);
-    await sleep(THEME_SHOWN_MS);
-    const shown = await page.evaluate<string>(partsShown(selectors));
-    measured.set(`${width} ${theme}`, JSON.parse(shown) as Measured);
-    writeFileSync(join(PICTURES, `${width}-${theme}-${side}.png`), await page.picture());
+  try {
+    for (const width of widths) {
+      await window.resize(page, width, HEIGHT);
+      window.pointAt(1, 1);
+      await sleep(LAYOUT_SETTLED_MS);
+      const shown = await page.evaluate<string>(partsShown(selectors));
+      measured.set(`${width} ${theme}`, JSON.parse(shown) as Measured);
+      writeFileSync(join(PICTURES, `${width}-${theme}-${side}.png`), await page.picture());
+    }
+  } finally {
+    await window.resize(page, WIDE_ENOUGH_FOR_THE_STUDY_TO_OPEN_AT_100_PERCENT, HEIGHT);
   }
-  await window.resize(page, WIDE_ENOUGH_FOR_THE_STUDY_TO_OPEN_AT_100_PERCENT, HEIGHT);
   return measured;
 }
 
@@ -98,22 +102,27 @@ export async function compareWithStudy(comparison: Comparison): Promise<string> 
   const window = new TirWindow();
   const app = new Map<string, Measured>();
   const study = new Map<string, Measured>();
-  await usingPage(Page.open(TRIAL), async (page) => {
-    for (const theme of THEMES) {
-      await page.evaluate(`(tirDesk.set({ theme: ${JSON.stringify(theme)} }), true)`);
-      const measured = await measure(page, window, "app", theme, comparison);
-      for (const [view, parts] of measured) app.set(view, parts);
+  await puttingSettingsBack(TRIAL, async () => {
+    await usingPage(Page.open(TRIAL), async (page) => {
+      for (const theme of THEMES) {
+        await changeSettings(page, { theme });
+        const measured = await measure(page, window, "app", theme, comparison);
+        for (const [view, parts] of measured) app.set(view, parts);
+      }
+    });
+    try {
+      for (const theme of THEMES) {
+        const path = studyPath(comparison, theme);
+        const loaded = `location.href.endsWith(${JSON.stringify(path)}) && document.readyState === "complete" && document.fonts.ready.then(() => true)`;
+        await usingPage(navigate(TRIAL, path, loaded), async (page) => {
+          const measured = await measure(page, window, "study", theme, comparison);
+          for (const [view, parts] of measured) study.set(view, parts);
+        });
+      }
+    } finally {
+      (await load(TRIAL, "")).close();
     }
   });
-  for (const theme of THEMES) {
-    const path = studyPath(comparison, theme);
-    const loaded = `location.href.endsWith(${JSON.stringify(path)}) && document.readyState === "complete" && document.fonts.ready.then(() => true)`;
-    await usingPage(navigate(TRIAL, path, loaded), async (page) => {
-      const measured = await measure(page, window, "study", theme, comparison);
-      for (const [view, parts] of measured) study.set(view, parts);
-    });
-  }
-  (await load(TRIAL, "")).close();
   const report = [...app].flatMap(([view, parts]) => [
     "",
     `== ${view}`,

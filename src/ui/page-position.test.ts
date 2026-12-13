@@ -97,6 +97,10 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
       button.querySelector(".pg-long")?.textContent,
       button.querySelector(".pg-compact")?.textContent,
     ],
+    widest: () =>
+      [".pg-long", ".pg-compact"].map(
+        (part) => (button.querySelector(part) as HTMLElement).dataset.widest,
+      ),
     pressCtrlG: () => pressKey({ key: "g", ctrlKey: true }, view.dom),
     press: (key: string) => pressKey({ key }, field),
     go(page: string) {
@@ -120,6 +124,16 @@ describe("the page position", () => {
     expect(position.shown()).toEqual(["Page 1 of 3", "1 / 3"]);
     position.caretIn(4);
     expect(position.shown()).toEqual(["Page 3 of 3", "3 / 3"]);
+  });
+
+  it("names its widest text, the last page's, for the bar to keep that room as the page changes", () => {
+    const position = positioned(THREE_PAGES.slice(0, 2));
+    expect(position.widest()).toEqual(["Page 1 of 1", "1 / 1"]);
+    const { tr, doc } = position.view.state;
+    const headingOnItsOwnPage = stateOf(THREE_PAGES).doc.child(2);
+    position.view.dispatch(tr.insert(doc.content.size, headingOnItsOwnPage));
+    expect(position.shown()).toEqual(["Page 1 of 2", "1 / 2"]);
+    expect(position.widest()).toEqual(["Page 2 of 2", "2 / 2"]);
   });
 });
 

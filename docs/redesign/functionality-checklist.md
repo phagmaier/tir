@@ -20,6 +20,7 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 - [ ] Verify drag selection across pages, both depth-0 double clicks, offscreen Copy, Cut, middle click and internal and external paste. Check undo boundaries.
 - [ ] Open the complete keyboard map from its button and Ctrl+/. Check Elements, Format, Editing, Finding and Window against the shared records. Restore focus on close.
 - [ ] Cycle regions with F6 and Shift+F6. Escape closes the innermost overlay first. Keep active, disabled, focused and warning states distinguishable in both themes. Keep the draft name visible and the centre controls in place at every width and name length. Guard shortcuts and buttons together while an operation is pending.
+  - T160: `editor-checking` reached the status bar with F6 on Hyprland.
 
 ## Navigation and writing aids
 
