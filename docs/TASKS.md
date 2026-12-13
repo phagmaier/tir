@@ -4,11 +4,11 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T167
-- Last done: M15-review (`ecfa920`)
+- Next: T168
+- Last done: T167 (`618eae4`)
 - Last review: `ecfa920`
-- Notes for the next session: the title form and dialog headings still use Newsreader; the interface font is bundled Inter. The title page replaces the header's `#tools` with `#back-to-script`. Escape on that button now returns to the script; on other header controls it returns to the title form. Keep the script mounted and preserve its scroll position when stacking the form and preview. The header below 520 px is a separate finding (T174).
-- `#title-page` uses `--docked-width` from `desk.css`; Scenes overlays it below 1140 px. Check the form with the dock both shown and hidden, and at more than 100% zoom. See the [breakpoint finding](findings.md#placement-and-text).
+- Notes for the next session: dialog headings other than the shortcut sheet's still use Newsreader (T169); the interface font is bundled Inter. The header below 520 px is a separate finding (T174).
+- In WebKitGTK, Tab from the last control of a modal dialog leaves it for the page body, then the dialog, then comes back; the shortcut sheet, whose only control is Close, shows this. It predates the redesign.
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
 ## Rules for UI tasks
@@ -32,12 +32,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 Each UI task restyles to the study's view and the [supporting views](redesign/design-system.md#supporting-views), keeps behaviour, and checks both themes, keyboard-only use and a short window.
 
-- [ ] T167 — Title page and shortcut sheet
-  - Spec: study `?view=title#writing`, `?view=keys#writing`; [brief → Title page](brief.md#title-page) · Depends on: T154
-  - Files: `src/ui/title-page.ts`, `title-page.css`, `shortcuts.ts`, `shortcuts.css`
-  - Change: the form's heading takes Inter as in the study. The sheet's key caps take their look from `.fold-item kbd, .shortcuts kbd` in `fold-menu.css`: give the sheet its own rule in `shortcuts.css` if the two come to differ.
-  - Done when: fields and preview sit side by side and stack with fields first when narrow; Escape returns to the script and title fields stay out of script history; the sheet lists every binding from the shared records in its groups, opens from the button and Ctrl+/ and returns focus on close; title-page and shortcuts tests pass.
-
 - [ ] T168 — Find bar and writing aids
   - Spec: study `?view=find`, `complete`, `spelling`, `issue` on `#writing`; [brief → Find and replace, Autocomplete, Spell check, Formatting check](brief.md#find-and-replace) · Depends on: T155
   - Files: `src/ui/find-bar.ts`, `find-bar.css`, `list-popup.ts`, `autocomplete.ts`, `autocomplete.css`, `theme.css`, `spelling-menu.ts`, `formatting-check.ts`
@@ -46,8 +40,8 @@ Each UI task restyles to the study's view and the [supporting views](redesign/de
 
 - [ ] T169 — Dialogs, import and toasts
   - Spec: study `?view=import`; [design system → Supporting views](redesign/design-system.md#supporting-views); [brief → Projects](brief.md#projects) · Depends on: T154
-  - Files: `src/ui/dialog.ts`, `import-dialogs.ts`, `import-dialogs.css`, `controls.css`, `toast.ts`, `toast.css`, `projects-screen.ts`, `draft-menu.ts`, `export-menu.ts`
-  - Change: dialog headings take Inter as in the study's `dialog h2`. Renaming a project renames its folder, and Projects finds the focused row by folder, so focus lands on the first project instead of the renamed one: find the row by project identity, which a rename keeps.
+  - Files: `src/ui/dialog.ts`, `import-dialogs.ts`, `import-dialogs.css`, `controls.css`, `title-page.css`, `shortcuts.css`, `toast.ts`, `toast.css`, `projects-screen.ts`, `draft-menu.ts`, `export-menu.ts`
+  - Change: dialog headings take Inter as in the study's `dialog h2`; the title form and the shortcut sheet already repeat that rule in `title-page.css` and `shortcuts.css`, so make it the `.dialog h2` rule and keep one copy. The title form also overrides the shared `.field` labels (ink, 13 px, 1.5 line height, 5 px below): move that to `controls.css` if dialogs take the study's labels, and give fields the study's `7px 9px` padding and 1.5 line height there too, 1.5 px taller than now. Renaming a project renames its folder, and Projects finds the focused row by folder, so focus lands on the first project instead of the renamed one: find the row by project identity, which a rename keeps.
   - Done when: creation, rename, import choice, import report, export options and destructive confirmations are centred and restyled with destructive actions distinct in text and colour; deletion coverage wording and every refusal read as before; export success shows briefly near the bottom; focus returns to the opener; the `projects` and `drafts` runs show no change under `files/` or in `history.txt`.
 
 - [ ] T170 — Backup panel, Load banner and handover
