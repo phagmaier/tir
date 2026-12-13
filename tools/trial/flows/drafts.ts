@@ -9,7 +9,7 @@ const DRAFT_DIALOG_SHOWN_MS = 10_000;
 const DRAFT_DIALOG_SETTLE_MS = 200;
 const CONTACT_FOUNTAIN_CANNOT_KEEP = "Ada Shaw\n\nada@example.test";
 
-async function draftMenu(driver: Driver, action: string): Promise<void> {
+export async function draftMenu(driver: Driver, action: string): Promise<void> {
   await driver.clickOn("#draft");
   await driver.until(
     "the draft menu",
@@ -19,7 +19,7 @@ async function draftMenu(driver: Driver, action: string): Promise<void> {
   await driver.clickOn(".draft-menu .draft-action", action);
 }
 
-async function draftDialog(driver: Driver): Promise<void> {
+export async function draftDialog(driver: Driver): Promise<void> {
   await driver.until("the draft dialog", opened(".draft-dialog"), DRAFT_DIALOG_SHOWN_MS);
   await sleep(DRAFT_DIALOG_SETTLE_MS);
 }

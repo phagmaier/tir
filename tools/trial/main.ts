@@ -5,6 +5,7 @@ import { Run, runFolder } from "./capture.ts";
 import { startDisplay, stopDisplay } from "./display.ts";
 import { drafts } from "./flows/drafts.ts";
 import { type Flow, runFlow } from "./flows/flow.ts";
+import { pdf } from "./flows/pdf.ts";
 import { projects } from "./flows/projects.ts";
 import { sidebar } from "./flows/sidebar.ts";
 import { surfaces } from "./flows/surfaces.ts";
@@ -15,6 +16,7 @@ import { GIT_WITHOUT_CONFIG, prepare, pushFromOtherMachine, RUNS, reset, TRIAL }
 
 const FLOWS: ReadonlyMap<string, Flow> = new Map([
   ["drafts", drafts],
+  ["pdf", pdf],
   ["projects", projects],
   ["sidebar", sidebar],
   ["surfaces", surfaces],

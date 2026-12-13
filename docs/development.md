@@ -113,7 +113,7 @@ mise run trial diff before after
 Use `mise run trial <command>` from the repository root:
 
 - `prepare` replaces the pristine trial using the current core. It opens Salt Line (two drafts with identities) beside Tide Line (v1), with Fountain copies and an empty [local remote](#backup-trial) for `git@github.com:you/screenplays.git`. Prepare once before editing.
-- `flow <flow> <run> [--pictures]` resets from that copy, prepares the scenario, launches on the private display, drives it, closes and records the files saved on close. Choose [drafts](../tools/trial/flows/drafts.ts) for draft actions and exports, [projects](../tools/trial/flows/projects.ts) for library changes and imports, [sidebar](../tools/trial/flows/sidebar.ts) for scene navigation, [surfaces](../tools/trial/flows/surfaces.ts) for the writing window, menus and backup panel, or [sync](../tools/trial/flows/sync.ts) for incoming changes. `--pictures` captures every step instead of selected steps. A failure keeps the partial run; use a new name.
+- `flow <flow> <run> [--pictures]` resets from that copy, prepares the scenario, launches on the private display, drives it, closes and records the files saved on close. Choose [drafts](../tools/trial/flows/drafts.ts) for draft actions and exports, [pdf](../tools/trial/flows/pdf.ts) for the 120-page spike exported from a project, [projects](../tools/trial/flows/projects.ts) for library changes and imports, [sidebar](../tools/trial/flows/sidebar.ts) for scene navigation, [surfaces](../tools/trial/flows/surfaces.ts) for the writing window, menus and backup panel, or [sync](../tools/trial/flows/sync.ts) for incoming changes. `--pictures` captures every step instead of selected steps. A failure keeps the partial run; use a new name. A run's `files/Downloads/*.pdf.txt` is each exported PDF with dates, streams, lengths and cross-references normalised; the PDF itself stays in the trial's `Downloads/` until the next reset or flow, and its bytes change with every export's creation date.
 - `diff <before> <after>` compares run folders without global or system Git config or external diff. Exit 0 means identical, 1 different, 2 for a missing run.
 
 #### Manual runs
@@ -142,29 +142,7 @@ For a one-off, put a Node driver under `tir-trial/` and import by absolute path:
 - A resize can fail to apply: `Driver.resize` waits up to 5 s for the page's `innerWidth` and `innerHeight` to match and throws otherwise, so a throwaway driver checks them the same way and retries.
 - After `other` pushes, Tir hears of it only when it asks GitHub, and it ignores `glance_at_github` within 30 s of its last ask: `glanceUntil(page, description, condition)` asks every 3 s until the condition holds, about 30 s after the last ask.
 - Exports go to the trial's `Downloads/`. After one, or after a native dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
-- `?fixture=<name>`, which `editor-placement --fixture` loads, opens an unplaced script with no draft menu, so it cannot be exported. To export a [development fixture](../src/ui/development.ts), save it as Salt Line's First Draft before launch. With the kit prepared and its display running, run this driver as `mise exec -- node "$kit/spike-pdf.ts" <run>`, where `$kit` is `tir-trial/` and `$repo` the absolute checkout path:
-
-  ```ts
-  import { devScript } from "$repo/src/ui/development.ts";
-  import { opened } from "$repo/tools/trial/flows/conditions.ts";
-  import { runFlow, withSaltLineFirstDraft } from "$repo/tools/trial/flows/flow.ts";
-
-  const menu = `!!document.querySelector(".draft-menu .draft-action")?.getClientRects().length`;
-  console.log(await runFlow({
-    prepare: () => withSaltLineFirstDraft(devScript("spike")),
-    async drive(driver) {
-      await driver.clickOn("#draft");
-      await driver.until("the draft menu", menu, 5_000);
-      await driver.clickOn(".draft-menu .draft-action", "Export PDF");
-      await driver.until("the draft dialog", opened(".draft-dialog"), 10_000);
-      await driver.key("Return");
-      await driver.idle();
-      await driver.step("pdf");
-    },
-  }, process.argv[2] as string, "chosen steps"));
-  ```
-
-  The spike exports 121 pages: the title page and 120 (2026-12-12). The run's `files/Downloads/Salt-Line.pdf.txt` is the PDF with dates, streams, lengths and cross-references normalised, so two runs compare with `trial diff`. The PDF itself stays in the trial's `Downloads/` until the next reset or flow; its bytes change with every export's creation date.
+- `?fixture=<name>`, which `editor-placement --fixture` loads, opens an unplaced script with no draft menu, so it cannot be exported. To export another [development fixture](../src/ui/development.ts), copy the [pdf flow](../tools/trial/flows/pdf.ts), which saves one as Salt Line's First Draft before launch.
 
 ### Core comparisons
 
