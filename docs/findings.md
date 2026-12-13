@@ -202,7 +202,7 @@ Why apparently redundant guards survived individual mutations:
 ### Focus and accessibility
 
 - Pressing a disabled button's content fired `pointerdown` and `pointerup` but no `mousedown`, `mouseup` or `click`, yet took focus from the editor. Cancelling `pointerdown` retained focus without losing enabled clicks.
-- `showModal()` focused the first focusable control or the `autofocus` control. Closing restored prior focus before `close` fired.
+- `showModal()` focused the first focusable control or the `autofocus` control. Closing restored prior focus before `close` fired. Tab from the last control left the modal dialog for the page body, and a second Tab focused the dialog itself; the shortcut sheet, whose only control is Close, shows this.
 - `aria-controls` and `aria-activedescendant` exposed an external popup's selected option once it existed. A live region alone did not announce inline spelling in Orca 51.1. The [ATK notification](../src-tauri/src/accessibility.rs) uses `gint` politeness (1 for polite); gtk-rs 0.18 had no `AtkLive` binding.
 
 ### Typing baseline

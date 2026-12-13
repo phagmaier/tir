@@ -62,7 +62,7 @@ async function measure(
   window: TirWindow,
   side: Side,
   theme: Theme,
-  { parts, widths }: Comparison,
+  { parts, widths, studyOptions }: Comparison,
 ): Promise<Map<string, Measured>> {
   const selectors = Object.fromEntries(
     Object.entries(parts).map(([name, selector]) => [name, selector[side]]),
@@ -75,7 +75,8 @@ async function measure(
       await sleep(LAYOUT_SETTLED_MS);
       const shown = await page.evaluate<string>(partsShown(selectors));
       measured.set(`${width} ${theme}`, JSON.parse(shown) as Measured);
-      writeFileSync(join(PICTURES, `${width}-${theme}-${side}.png`), await page.picture());
+      const picture = [...Object.values(studyOptions ?? {}), width, theme, side].join("-");
+      writeFileSync(join(PICTURES, `${picture}.png`), await page.picture());
     }
   } finally {
     await window.resize(page, WIDE_ENOUGH_FOR_THE_STUDY_TO_OPEN_AT_100_PERCENT, HEIGHT);
