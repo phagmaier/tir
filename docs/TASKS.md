@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T170
-- Last done: T169 (`02e04b9`)
+- Next: T174
+- Last done: T170 (`e08e75e`)
 - Last review: `ecfa920`
 
 ## Rules for UI tasks
@@ -28,12 +28,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 ## M16 — Supporting interfaces
 
 Each UI task restyles to the study's view and the [supporting views](redesign/design-system.md#supporting-views), keeps behaviour, and checks both themes, keyboard-only use and a short window.
-
-- [ ] T170 — Backup panel, Load banner and handover
-  - Spec: study `?view=backup` with each `?status=`; [brief → Saving and backup, Open an existing backup](brief.md#saving-and-backup) · Depends on: T162
-  - Files: `src/ui/backup-panel.ts`, `backup-panel.css`, `backup-wiring.ts`, `sync-banner.ts`, `sync-banner.css`, `handover.ts`
-  - Change: restyle the panel, the Load banner and the handover as the study shows them. When backup is healthy the panel's heading icon is secondary in the app, as the design system says, and accent in the study: show the writer both, then make the app, the study and the design system agree. Move `.spin` and its keyframes, which only the panel uses, from `status-bar.css` to `backup-panel.css`.
-  - Done when: the panel opens above the footer status and below the Projects header status with both states, last backup, queued work, repository, library and the applicable actions; Back up now, Resume backup, connect, change repository and Review backup behave as before with isolated fixtures; the Load banner appears and leaves with focus handled; the `sync` and `surfaces` runs show no change under `files/` or in `history.txt`; backup-panel, backup-wiring, sync-banner and handover tests pass.
 
 - [ ] T174 — Keep the writing header usable below 520 px
   - Spec: [design system → Writing header](redesign/design-system.md#writing-header); [brief → Elements and keys, Look](brief.md#elements-and-keys)
