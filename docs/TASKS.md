@@ -4,9 +4,9 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: M16-review
-- Last done: T174 (`90488a1`)
-- Last review: `ecfa920`
+- Next: T175
+- Last done: M16-review (`cf8a168`)
+- Last review: `cf8a168`
 
 ## Rules for UI tasks
 
@@ -25,12 +25,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The app draws find matches with `.find-hit` or `::highlight(tir-find-hit)` ([script.css](../src/ui/script.css)); `::highlight` accepts only colour, background and text decoration.
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
-## M16 — Supporting interfaces
-
-Each UI task restyles to the study's view and the [supporting views](redesign/design-system.md#supporting-views), keeps behaviour, and checks both themes, keyboard-only use and a short window.
-
-- [ ] M16-review — Review M16
-
 ## M17 — Finish
 
 - [ ] T175 — Arrow, Page, Home and End keys on a bar control leave the script alone
@@ -39,10 +33,16 @@ Each UI task restyles to the study's view and the [supporting views](redesign/de
   - Change: after a click in the script, WebKitGTK acts on End or Down pressed on the footer status as if the script had the keys, and focus moves there. End on a scene row in the Scenes overlay moves the caret and closes the overlay. Confirm both first, and find which other bar controls do the same.
   - Done when: in WebKitGTK, with focus on a header, Scenes or status bar control, these keys never move the script's caret, selection or focus, while menus, fields and the scene list keep the keys they handle; a test covers each kind of control.
 
+- [ ] T176 — The text field, the Fork button and the header shown in Focus mode have one rule each
+  - Spec: [design system → Supporting views](redesign/design-system.md#supporting-views); [refactoring](refactoring.md) · Found by the M16 review
+  - Files: `src/ui/controls.css`, `draft-menu.css`, `draft-menu.ts`, `find-bar.css`, `import-dialogs.css`, `desk.css`, `sync-banner.css`
+  - Change: M16 gave four copies of the text field's look the same new values (`.field input, .field textarea` in `controls.css`, `.draft-fork input`, `.find-bar input`, `.import-target select`): keep the shared declarations once, in `controls.css`. `.draft-submit` repeats `.btn.primary`'s fill and hover. `desk.css` and `sync-banner.css` each spell out `body.focus #topbar:is(:focus-within, .revealed, :has(…))`, and T168 had to change both. Keep what each place adds of its own, and mind the order `app.css` imports them in.
+  - Done when: each look is written once; a one-off driver reads equal bounds and computed styles before and after, in both themes, for the four fields, Fork at rest and under the pointer, and the Load banner with the header faded and shown in Focus mode; the `surfaces`, `drafts` and `projects` runs show no change under `files/` or in `history.txt`.
+
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks)
   - Files: `docs/redesign/functionality-checklist.md`, `README.md`, `docs/tir-editor.png`, `docs/brief.md`, `tools/trial/study.ts`, `docs/development.md`, `docs/TASKS.md`
-  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples.
+  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples. Ask the writer whether to fix or list as known limits what the M16 trials noted under their lines: at 390 and 520 px wide and 300 px high the title page opens with Title cut off at the status bar; in Focus mode at 390 × 400 px with Replace open the Load banner's foot passes the window's; at 390 × 300 px with Replace open the Find bar goes below the window's foot; F8 announces nothing for a finding.
   - Done when: every checklist box is ticked or listed in the brief's known limits; page starts and PDF output equal T151; captures at 1440, 900 and 720 px in both themes, with long names, a tall library, three-digit page counts and several zoom levels, are measured against the study; a release trial loads fonts and covers; `mise run check` passes; the README's screenshot and text and the brief's Look section describe what shipped.
 
 - [ ] M17-review — Review M17
