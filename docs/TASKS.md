@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T151
-- Last done: none
+- Next: T152
+- Last done: T151 (`de6535b`)
 - Last review: `aabe72e`
 - Notes for the next session: production code is unchanged since `7ad4a5e`; everything after it is docs and the study. After T160, remind the writer to try the element picker in the status bar with real writing.
 - Pre-redesign baseline (T151): commit `e824141`, whose `src/` and `src-tauri/` equal `7ad4a5e`, in `~/.local/share/tir-redesign-baseline/e824141/`. It holds `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`; `Salt-Line.pdf` from the `pdf` run; `placement.txt` (`editor-placement --fixture spike --zoom 1`: 120 pages, 4,200 lines, no misses); `pristine/`, the kit's pristine copy the runs started from; and `kit.log`. To compare, copy a run into `/tmp/tir-trial/runs/` and `mise run trial diff baseline-<flow> <run>`.
@@ -51,12 +51,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M12 — Foundations
-
-- [ ] T151 — Record the pre-redesign baseline
-  - Spec: [refactoring → Before editing](refactoring.md#before-editing); [development → Before and after a refactor](development.md#before-and-after-a-refactor)
-  - Files: none in `src/`
-  - Change: at the current commit, run the kit's `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync` flows with pictures, copying the exported PDF from the trial's `Downloads/` after the `pdf` run. In the kit's launched trial run `mise run editor-placement "$trial" --fixture spike --zoom 1`. The kit's folder is temporary: copy the runs to a folder outside Git that survives a reboot.
-  - Done when: a `baseline-<flow>` run with pictures exists for each flow; the placement report and the PDF sit beside them; Status notes record the baseline commit, the folder and the commands that regenerate it from a worktree at that commit; known gaps seen during the runs are noted so they are not taken for regressions.
 
 - [ ] T152 — Controls use bundled Inter
   - Spec: [design system → Type](redesign/design-system.md#type)
