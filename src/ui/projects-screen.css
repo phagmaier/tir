@@ -30,12 +30,6 @@
 .projects-bar .bar-right > .sep {
   display: none;
 }
-.projects-bar :is(.status, .theme-switch) {
-  height: 32px;
-}
-.projects-bar .theme-switch {
-  width: 32px;
-}
 .projects-bar .theme-switch svg {
   width: 16px;
   height: 16px;

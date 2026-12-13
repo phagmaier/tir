@@ -4,12 +4,15 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T160
-- Last done: M13-review (`bdcb27d`)
+- Next: T161
+- Last done: T160 (`PENDING`)
 - Last review: `bdcb27d`
-- Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token. After T160, remind the writer to try the element picker in the status bar with real writing.
+- Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token. T160 asked the writer to try the element picker in the status bar with real writing: ask how it went before T163 builds on it.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162.
 - Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, except the page field until T161, and placeholders use secondary text (the writer's choice; the connect dialog shows its example address in the help line, not as a placeholder, so an empty field looks empty).
+- Since T160 the status bar is a flex row of `#status-left`, `#status-right` and `#element-picker`; the left one's auto margin pushes the others right. T161's columns need a centre mount and a right column holding the last two. The picker stays 118 px wide for every element, and shrinks with an ellipsis where the bar runs out of room, from about 510 px down.
+- `popover.ts` `placeAboveOrUnder` opens the fold menus and the backup panel above a control in the window's lower half and under one in the upper half. `surfaces` folds the format buttons at 520 px: a header change can move that point.
+- T160's trial converted a selection across two elements to all eight by menu and by key, and one element from both depth-0 double-clicks: evidence for the [checklist](redesign/functionality-checklist.md#writing-and-shortcuts)'s element line in T171.
 - T155's trial told a selection, matches, the current match and a misspelling apart on one page in both themes: evidence for that line of the [checklist](redesign/functionality-checklist.md#navigation-and-writing-aids) in T171.
 - Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter). `desk.newThemeSwitch()` gives T163 a switch that stays in step with the one on Projects.
 - T159's trial measured Projects with twelve projects and an unreadable entry, with none open, with one, empty and failed, against the study at 1440, 900 and 720 px in both themes, with Cyrillic, Greek, duplicate and 68-letter names, and opened the backup panel from the empty list: evidence for the first line of the [checklist](redesign/functionality-checklist.md#projects-and-drafts)'s Projects section in T171. `tirScreen.relist()` shows each state from one launch after the driver changes the library's folders or its permissions.
@@ -20,7 +23,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 - **Restyle, keep behaviour.** Copy, keys, focus and Escape order, refusals, stored data and page breaks stay as the [brief](brief.md) says unless the task names a change. Follow [refactoring](refactoring.md) for moves.
 - **Compare before and after.** What the app looked like before the redesign, and quirks that are not regressions, are in [the redesign baseline](development.md#the-redesign-baseline). Before editing, run the [trial kit](development.md#before-and-after-a-refactor) flow the task names (`mise run trial prepare`, `display start`, `flow <flow> <run>-before --pictures`), and the same flow after. If it names none, use the one listed there for the area, such as `surfaces` for the writing window. `mise run trial diff` may differ in `page.txt` and `picture.png` where the task restyles; any difference under `files/` or in `history.txt` is a regression.
-- **Tools follow markup.** The kit's [flows](../tools/trial/flows/), `tools/editor-checking.ts` and the editor tools drive the app by selector and by visible text, such as `#elements`, `.draft-menu` and the status label “Backed up”. Search `tools/` for every id, class and label the task changes, and update them in the same commit.
+- **Tools follow markup.** The kit's [flows](../tools/trial/flows/), `tools/editor-checking.ts` and the editor tools drive the app by selector and by visible text, such as `#element-picker`, `.draft-menu` and the status label “Backed up”. Search `tools/` for every id, class and label the task changes, and update them in the same commit.
 - T151 to T153 also name finished tooling tasks from before the redesign. Search redesign commits with `git log 5f4472d.. --grep <ID>`.
 - **Measure in WebKitGTK.** Check each "matches the study" item in an [isolated trial](development.md#isolated-native-trial) in both themes: element bounds and computed colours from the page, compared with the study opened at the same width. For the selection and find highlights, also sample the picture's pixels: WebKit can paint them differently from their computed style ([findings](findings.md#selection-and-input)). Chromium and the study show composition only.
 - **Do not port study code.** Its pagination, CSS zoom, sample data, ID selectors and `innerHTML` are throwaway. Reuse the app's builders, command records, key records and messages.
@@ -38,12 +41,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M14 — Status bar
-
-- [ ] T160 — Element picker in the status bar
-  - Spec: [design system → Status bar](redesign/design-system.md#status-bar); [brief → Elements and keys](brief.md#elements-and-keys) · Depends on: T153
-  - Files: `index.html`, `src/ui/main.ts`, `toolbar.ts`, `fold-menu.ts`, `status-bar.css`, `top-bar.ts`, `top-bar.css`, tools that use `#elements` or `#element-menu`
-  - Change: move the element control to the right end of the status bar as one picker that opens upwards; give `fold-menu.ts` upward placement while header menus still open downwards; remove the element group from the header and its folds. The footer becomes 42 px high with 32 px targets, as in the study.
-  - Done when: the picker shows the caret's element and lists all eight with their shortcuts, staying inside a 600 px high window; converting by menu and by Ctrl+1 to Ctrl+7 and Ctrl+0 keeps the selection and typing focus; F6 still reaches the status bar; toolbar and top-bar tests and `mise run editor-checking` pass; the report tells the writer this placement is ready to try with real writing before T163 builds on it.
 
 - [ ] T161 — Zoom and page controls
   - Spec: [design system → Status bar](redesign/design-system.md#status-bar); [brief → Page position](brief.md#page-position) · Depends on: T160

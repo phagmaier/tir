@@ -12,7 +12,7 @@ import {
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import { errorMessage } from "./messages.ts";
-import { leftInWindow, Popover } from "./popover.ts";
+import { leftInWindow, Popover, placeAboveOrUnder } from "./popover.ts";
 import type { SaveStatus } from "./saving.ts";
 import type { Toast } from "./toast.ts";
 
@@ -54,15 +54,8 @@ const LABELS: Readonly<Record<Action, string>> = {
 const TAKES_FOCUS_WHILE_ITS_BUTTON_WAITS = -1;
 
 function placeByIndicator(pop: HTMLElement, indicator: HTMLElement): void {
-  const { right, top, bottom } = indicator.getBoundingClientRect();
-  const { clientHeight } = document.documentElement;
-  if (top > clientHeight / 2) {
-    pop.style.top = "";
-    pop.style.bottom = `${clientHeight - top + 8}px`;
-  } else {
-    pop.style.bottom = "";
-    pop.style.top = `${bottom + 8}px`;
-  }
+  placeAboveOrUnder(pop, indicator, 8);
+  const { right } = indicator.getBoundingClientRect();
   pop.style.left = `${leftInWindow(pop, right - pop.offsetWidth, 12)}px`;
 }
 

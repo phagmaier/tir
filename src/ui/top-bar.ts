@@ -20,14 +20,7 @@ export function toolsStart(
   return Math.max(first, Math.min(pageCentre - widths.tools / 2, last));
 }
 
-const FOLDS_IN_THE_ORDER_GIVEN_UP = [
-  "fold-names",
-  "fold-draft",
-  "fold-tight",
-  "fold-formats",
-  "fold-elements",
-  "fold-title",
-] as const;
+const FOLDS_IN_THE_ORDER_GIVEN_UP = ["fold-draft", "fold-formats", "fold-title"] as const;
 
 const LEAST_GAP_BETWEEN_PARTS_PX = 16;
 

@@ -40,7 +40,7 @@ import { workerChecker } from "./spell-checker.ts";
 import { SyncWiring } from "./sync-wiring.ts";
 import { TitlePageView } from "./title-page.ts";
 import { toaster } from "./toast.ts";
-import { elementToolbar, formatToolbar, historyToolbar } from "./toolbar.ts";
+import { elementPicker, formatToolbar, historyToolbar } from "./toolbar.ts";
 import { fitTopBar, topBarCover } from "./top-bar.ts";
 import { WritingWindow } from "./writing-window.ts";
 
@@ -80,7 +80,7 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
   topOverlay: () => topBarCover(topbar),
   plugins: (projection, zoom, script) => [
     historyToolbar(byId("history")),
-    elementToolbar(byId("elements"), () => writing.toggleShortcuts()),
+    elementPicker(byId("element-picker"), () => writing.toggleShortcuts()),
     formatToolbar(byId("formats"), () => writing.toggleShortcuts()),
     sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
     pagePosition(byId("status-right"), projection, zoom, () => titlePage.close()),

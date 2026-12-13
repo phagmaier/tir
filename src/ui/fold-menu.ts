@@ -1,9 +1,15 @@
 import type { EditorState } from "prosemirror-state";
 import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
 import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, SHORTCUTS_SHEET } from "./key-records.ts";
-import { leftInWindow, moveFocusAmong, Popover, UP_DOWN_HOME_AND_END } from "./popover.ts";
+import {
+  leftInWindow,
+  moveFocusAmong,
+  Popover,
+  placeAboveOrUnder,
+  UP_DOWN_HOME_AND_END,
+} from "./popover.ts";
 
-const GAP_UNDER_FOLD_PX = 6;
+const GAP_PX = 6;
 const WINDOW_MARGIN_PX = 8;
 
 export interface FoldItem {
@@ -27,10 +33,10 @@ export interface FoldMenuOptions {
 
 const clickedByKey = (event: MouseEvent) => event.detail === 0;
 
-function placeUnderFold(menu: HTMLElement, trigger: HTMLElement): void {
-  const { left, bottom } = trigger.getBoundingClientRect();
+function placeByTrigger(menu: HTMLElement, trigger: HTMLElement): void {
+  placeAboveOrUnder(menu, trigger, GAP_PX);
+  const { left } = trigger.getBoundingClientRect();
   menu.style.left = `${leftInWindow(menu, left, WINDOW_MARGIN_PX)}px`;
-  menu.style.top = `${bottom + GAP_UNDER_FOLD_PX}px`;
 }
 
 export class FoldMenu {
@@ -40,11 +46,9 @@ export class FoldMenu {
   private readonly popover = new Popover(this.menu, {
     closesOn: ["pointerdown", "focusin"],
     onResize: "close",
-    place: placeUnderFold,
+    place: placeByTrigger,
     escape: () => {
-      const inMenu = this.menu.contains(document.activeElement);
-      this.popover.close(inMenu);
-      if (!inMenu) this.options.toScript();
+      if (!this.closeGivingBackFocus()) this.options.toScript();
     },
   });
   private readonly options: FoldMenuOptions;
@@ -93,6 +97,12 @@ export class FoldMenu {
     if (next.doc !== previous.doc || !next.selection.eq(previous.selection)) this.close();
   }
 
+  private closeGivingBackFocus(): boolean {
+    const hadFocus = this.menu.contains(document.activeElement);
+    this.popover.close(hadFocus);
+    return hadFocus;
+  }
+
   private open(): HTMLButtonElement[] {
     const rows = this.options.items().map((item) => this.itemRow(item));
     const rule = el("hr");
@@ -136,7 +146,7 @@ export class FoldMenu {
     row.append(check, face, label, el("kbd", "", keyLabel(item.key)));
     row.addEventListener("click", () => {
       if (item.whyUnavailable) return;
-      this.close();
+      this.closeGivingBackFocus();
       item.run();
     });
     return row;

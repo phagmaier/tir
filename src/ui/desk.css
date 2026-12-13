@@ -32,13 +32,18 @@
   height: var(--status-h);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 8px;
+  gap: 6px;
+  padding: 0 16px;
   background: var(--frame);
   border-top: 1px solid var(--rule);
   color: var(--muted);
   font-size: var(--t-meta);
   white-space: nowrap;
+}
+@media (max-width: 1040px) {
+  #statusbar {
+    padding: 0 8px;
+  }
 }
 #canvas {
   padding: var(--bar-h) 0 var(--status-h) var(--side-w);
@@ -88,7 +93,8 @@ body.focus :is(#topbar, #sidebar, #statusbar) {
 }
 body.focus #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"])),
 body.focus #topbar:has(.find-bar:not([hidden]):hover),
-body.focus :is(#sidebar, #statusbar):focus-within {
+body.focus :is(#sidebar, #statusbar):focus-within,
+body.focus #statusbar:has([aria-expanded="true"]) {
   opacity: 1;
   pointer-events: auto;
 }

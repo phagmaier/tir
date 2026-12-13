@@ -6,6 +6,7 @@ import { connectBackup, loadFromTheBanner } from "./steps.ts";
 
 const WIDE = { width: 1440, height: 900 };
 const NARROW = { width: 600, height: 700 };
+const FORMATS_FOLDED = { width: 520, height: 700 };
 const POPUP_SHOWN_MS = 10_000;
 const SPELL_CHECKED_MS = 30_000;
 
@@ -103,11 +104,12 @@ async function scriptPopups(driver: Driver): Promise<void> {
 async function narrowWindow(driver: Driver): Promise<void> {
   await driver.resize(NARROW.width, NARROW.height);
   await driver.step("narrow window", { picture: true });
-  await driver.clickOn("#elements .fold");
+  await driver.clickOn("#element-picker .fold");
   await driver.until("the element menu", shown("#element-menu"), POPUP_SHOWN_MS);
   await driver.step("element menu", { picture: true });
   await driver.key("Escape");
   await driver.idle();
+  await driver.resize(FORMATS_FOLDED.width, FORMATS_FOLDED.height);
   await driver.clickOn("#formats .fold");
   await driver.until("the format menu", shown("#format-menu"), POPUP_SHOWN_MS);
   await driver.step("format menu", { picture: true });

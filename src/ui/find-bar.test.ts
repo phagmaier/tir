@@ -11,7 +11,7 @@ import { findBar } from "./find-bar.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { clearWindow, STATUS_BAR_HEIGHT, stubWindow, WINDOW } from "./fixtures/window.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
-import { elementToolbar } from "./toolbar.ts";
+import { elementPicker } from "./toolbar.ts";
 
 const SCRIPT = [action("|Rain on the harbour. More rain."), cue("MARA"), dialogue("Rain.")];
 
@@ -28,15 +28,14 @@ let views: EditorView[] = [];
 
 function finding(state: EditorState = stateOf(SCRIPT)): Finding {
   const topbar = document.createElement("header");
-  const elements = document.createElement("div");
-  topbar.append(elements);
+  const picker = document.createElement("div");
   const mount = document.createElement("div");
   const outside = document.createElement("button");
-  document.body.append(topbar, mount, outside);
+  document.body.append(topbar, mount, outside, picker);
   const found = findBar(topbar, () => {});
-  const toolbar = elementToolbar(elements, () => {});
+  const elements = elementPicker(picker, () => {});
   const view = new EditorView(mount, {
-    state: state.reconfigure({ plugins: [...state.plugins, toolbar, found.plugin] }),
+    state: state.reconfigure({ plugins: [...state.plugins, elements, found.plugin] }),
   });
   views.push(view);
   const escapesPassedOn = recordEscapesPassedOn();
@@ -104,7 +103,7 @@ describe("the find bar's Esc", () => {
     expect(bar.hidden).toBe(false);
   });
 
-  it("is a fold menu's opened over the bar with focus in the script", () => {
+  it("is the element menu's while it is open with focus in the script", () => {
     const { view, bar } = finding();
     view.focus();
     const fold = document.querySelector(".fold") as HTMLButtonElement;

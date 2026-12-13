@@ -54,7 +54,7 @@
 html.title-page-shown #title-page-status {
   display: flex;
 }
-html.title-page-shown #tools {
+html.title-page-shown :is(#tools, #element-picker) {
   display: none;
 }
 html.title-page-shown #pages {

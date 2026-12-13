@@ -84,24 +84,13 @@ export function historyToolbar(dom: HTMLElement): Plugin {
   });
 }
 
-export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
-  const buttons = new Map<ElementType, HTMLButtonElement>();
+export function elementPicker(dom: HTMLElement, shortcuts: () => void): Plugin {
   let editor: EditorView | undefined;
   const change = (type: ElementType) => {
     if (!editor?.editable) return;
     setElementType(type)(editor.state, editor.dispatch);
     editor.focus();
   };
-  const row = el("span", "tool-buttons");
-  for (const type of ELEMENT_TYPES) {
-    const { name, shortName, key } = ELEMENTS[type];
-    const button = toolButton(withKeys(name, key), key);
-    button.setAttribute("aria-pressed", "false");
-    button.append(el("span", "full", name), el("span", "short", shortName));
-    button.addEventListener("click", () => change(type));
-    buttons.set(type, button);
-    row.append(button);
-  }
   const keyLabels = ELEMENT_TYPES.map((type) => keyLabel(ELEMENTS[type].key));
   const [firstWritingKey] = keyLabels;
   const [lastWritingKey, generalKey] = keyLabels.slice(-2);
@@ -122,13 +111,11 @@ export function elementToolbar(dom: HTMLElement, shortcuts: () => void): Plugin 
     shortcuts,
     toScript: () => editor?.focus(),
   });
-  dom.append(row, menu.trigger);
+  dom.append(menu.trigger);
 
   const show = (state: EditorState) => {
     const type = typeWhereTheSelectionStarts(state);
     if (type === shown) return;
-    if (shown) buttons.get(shown)?.setAttribute("aria-pressed", "false");
-    if (type) buttons.get(type)?.setAttribute("aria-pressed", "true");
     menu.showChoice(type && ELEMENTS[type].name);
     shown = type;
   };

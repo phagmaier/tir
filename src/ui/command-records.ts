@@ -26,19 +26,18 @@ type KeyBindings = Readonly<Record<ProseMirrorKey, Command>>;
 
 interface ElementRecord {
   readonly name: string;
-  readonly shortName: string;
   readonly key: ProseMirrorKey;
 }
 
 export const ELEMENTS: Readonly<Record<ElementType, ElementRecord>> = {
-  sceneHeading: { name: "Scene Heading", shortName: "Scene", key: "Mod-1" },
-  action: { name: "Action", shortName: "Action", key: "Mod-2" },
-  character: { name: "Character", shortName: "Character", key: "Mod-3" },
-  parenthetical: { name: "Parenthetical", shortName: "Paren", key: "Mod-4" },
-  dialogue: { name: "Dialogue", shortName: "Dialogue", key: "Mod-5" },
-  transition: { name: "Transition", shortName: "Transition", key: "Mod-6" },
-  shot: { name: "Shot", shortName: "Shot", key: "Mod-7" },
-  general: { name: "General", shortName: "General", key: "Mod-0" },
+  sceneHeading: { name: "Scene Heading", key: "Mod-1" },
+  action: { name: "Action", key: "Mod-2" },
+  character: { name: "Character", key: "Mod-3" },
+  parenthetical: { name: "Parenthetical", key: "Mod-4" },
+  dialogue: { name: "Dialogue", key: "Mod-5" },
+  transition: { name: "Transition", key: "Mod-6" },
+  shot: { name: "Shot", key: "Mod-7" },
+  general: { name: "General", key: "Mod-0" },
 };
 
 interface KeyedCommand {

@@ -86,18 +86,11 @@ function laidOut({
 }
 
 describe("the top bar fitted to the window", () => {
-  const EVERY_FOLD = [
-    "fold-names",
-    "fold-draft",
-    "fold-tight",
-    "fold-formats",
-    "fold-elements",
-    "fold-title",
-  ];
+  const EVERY_FOLD = ["fold-draft", "fold-formats", "fold-title"];
   const eachFoldSavesAHundred = (folds: number) => 1000 - 100 * folds;
 
-  it.each([0, 1, 2, 3, 4, 5, 6])(
-    "gives up, as the window narrows, the elements' long names, the draft's name, the buttons' padding, the format buttons, the element buttons, then more of the title: %i of them",
+  it.each([0, 1, 2, 3])(
+    "gives up, as the window narrows, the draft's name, the format buttons, then more of the title: %i of them",
     (folds) => {
       const { parts } = laidOut({ barWidth: 1232 - 100 * folds, tools: eachFoldSavesAHundred });
       fitTopBar(parts);
@@ -153,7 +146,7 @@ describe("the top bar fitted to the window", () => {
     fitTopBar(parts);
     laid.barWidth = 1032;
     window.dispatchEvent(new Event("resize"));
-    expect([...parts.bar.classList]).toEqual(["fold-names", "fold-draft"]);
+    expect([...parts.bar.classList]).toEqual(["fold-draft", "fold-formats"]);
   });
 
   it.each<[string, (parts: ReturnType<typeof laidOut>["parts"]) => void]>([
@@ -174,7 +167,7 @@ describe("the top bar fitted to the window", () => {
     laid.barWidth = 1132;
     change(parts);
     await Promise.resolve();
-    expect([...parts.bar.classList]).toEqual(["fold-names"]);
+    expect([...parts.bar.classList]).toEqual(["fold-draft"]);
   });
 
   it("fits again once the fonts, which set the widths, have loaded", async () => {
@@ -183,7 +176,7 @@ describe("the top bar fitted to the window", () => {
     laid.barWidth = 1132;
     fontsLoaded();
     await Promise.resolve();
-    expect([...parts.bar.classList]).toEqual(["fold-names"]);
+    expect([...parts.bar.classList]).toEqual(["fold-draft"]);
   });
 });
 

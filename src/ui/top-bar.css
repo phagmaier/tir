@@ -83,7 +83,6 @@
   text-overflow: ellipsis;
 }
 .history,
-.elements,
 .formats,
 .tool-buttons {
   display: flex;
@@ -92,12 +91,6 @@
 .history .tool-buttons,
 .formats .tool-buttons {
   gap: 2px;
-}
-.elements .tool-buttons {
-  gap: 1px;
-  padding: 2px;
-  border-radius: calc(var(--r) + 2px);
-  box-shadow: inset 0 0 0 1px var(--rule);
 }
 .tools-rule,
 .tool-rule {
@@ -121,16 +114,14 @@
   align-items: center;
   justify-content: center;
 }
-.elements .tool-buttons button {
-  height: calc(var(--h) - 4px);
-  padding: 0 8px;
-  font-weight: 500;
-}
 .fold {
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0 8px;
+}
+.formats .fold {
+  display: none;
   box-shadow: inset 0 0 0 1px var(--rule);
 }
 .history-step:hover,
@@ -138,13 +129,6 @@
 .fold:hover,
 .fold[aria-expanded="true"] {
   color: var(--ink);
-  background: var(--active);
-}
-.elements .tool-buttons button:hover {
-  color: var(--ink);
-}
-.elements .tool-buttons button[aria-pressed="true"] {
-  color: var(--accent);
   background: var(--active);
 }
 .formats .tool-buttons button[aria-pressed="true"] {
@@ -169,30 +153,16 @@
   color: var(--muted);
   background: none;
 }
-.elements .short {
-  display: none;
-}
-.fold-names .elements .full {
-  display: none;
-}
-.fold-names .elements .short {
-  display: inline;
-}
 .fold-draft .draft-label {
   display: none;
 }
 .fold-draft .title {
   max-width: 160px;
 }
-.fold-tight .elements .tool-buttons button {
-  padding: 0 5px;
-}
-.fold-formats .formats .tool-buttons,
-.fold-elements .elements .tool-buttons {
+.fold-formats .formats .tool-buttons {
   display: none;
 }
-.fold-formats .formats .fold,
-.fold-elements .elements .fold {
+.fold-formats .formats .fold {
   display: inline-flex;
 }
 #topbar.fold-title {
@@ -219,6 +189,7 @@
 .fold-menu {
   width: 300px;
   padding: 6px;
+  font-size: var(--t-ui);
 }
 .fold-item {
   display: grid;

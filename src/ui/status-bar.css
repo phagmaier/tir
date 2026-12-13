@@ -4,12 +4,15 @@
   align-items: center;
   gap: 4px;
 }
+.status-left {
+  margin-right: auto;
+}
 .theme-switch,
 .zoom-step,
 .status-right .pg,
 .formatting-count,
 .status {
-  height: 22px;
+  height: 32px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -27,7 +30,7 @@
 }
 .theme-switch,
 .zoom-step {
-  width: 22px;
+  width: 32px;
   padding: 0;
   justify-content: center;
 }
@@ -88,6 +91,26 @@
   height: 14px;
   margin: 0 4px;
   background: var(--rule);
+}
+.element-picker {
+  min-width: 0;
+}
+.element-picker .fold {
+  justify-content: space-between;
+  gap: 3px;
+  width: 118px;
+  max-width: 100%;
+  height: 32px;
+  padding-right: 4px;
+  border: 1px solid var(--edge);
+}
+.element-picker .fold-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.element-picker svg {
+  flex: none;
 }
 .status .saved {
   display: grid;
