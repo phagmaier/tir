@@ -1,5 +1,6 @@
 import {
   type Action,
+  ago,
   type BackupStatus,
   type Checked,
   checkedNote,
@@ -12,8 +13,8 @@ import {
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import { errorMessage } from "./messages.ts";
-import { leftInWindow, Popover, placeAboveOrUnder } from "./popover.ts";
-import type { SaveStatus } from "./saving.ts";
+import { Popover, placeWithinWindow } from "./popover.ts";
+import type { SaveState, SaveStatus } from "./saving.ts";
 import type { Toast } from "./toast.ts";
 
 export interface BackupSide {
@@ -51,13 +52,24 @@ const LABELS: Readonly<Record<Action, string>> = {
   change: "Change repository…",
 };
 
+const ON_THIS_MACHINE: Readonly<Record<SaveState, string>> = {
+  saved: "Saved",
+  saving: "Saving…",
+  failed: "Not saved",
+};
+
 const TAKES_FOCUS_WHILE_ITS_BUTTON_WAITS = -1;
 
-function placeByIndicator(pop: HTMLElement, indicator: HTMLElement): void {
-  placeAboveOrUnder(pop, indicator, 8);
-  const { right } = indicator.getBoundingClientRect();
-  pop.style.left = `${leftInWindow(pop, right - pop.offsetWidth, 12)}px`;
-}
+const ARROW_KEY_PX = 40;
+
+const SCROLLED_TO: Readonly<Record<string, (pop: HTMLElement) => number>> = {
+  ArrowUp: (pop) => pop.scrollTop - ARROW_KEY_PX,
+  ArrowDown: (pop) => pop.scrollTop + ARROW_KEY_PX,
+  PageUp: (pop) => pop.scrollTop - pop.clientHeight / 2,
+  PageDown: (pop) => pop.scrollTop + pop.clientHeight / 2,
+  Home: () => 0,
+  End: (pop) => pop.scrollHeight,
+};
 
 export class BackupPanel {
   private readonly side: BackupSide;
@@ -87,11 +99,12 @@ export class BackupPanel {
     this.popover = new Popover(this.pop, {
       closesOn: ["click", "focusin"],
       onResize: "place",
-      place: placeByIndicator,
+      place: placeWithinWindow,
       closedFromOutside: () => {
         if (document.activeElement === document.body) this.side.focusScript();
       },
     });
+    this.pop.addEventListener("keydown", (event) => this.scrollByKey(event));
     statusBar.append(this.pop);
     void side.place().then((place) => {
       this.place = place;
@@ -159,7 +172,15 @@ export class BackupPanel {
     if (this.pop.parentElement !== host) host.append(this.pop);
     this.render();
     this.popover.open(anchor);
-    this.pop.querySelector<HTMLButtonElement>(".bp-actions button:enabled")?.focus();
+    this.pop.querySelector<HTMLButtonElement>(".actions button:enabled")?.focus();
+    this.pop.scrollTop = 0;
+  }
+
+  private scrollByKey(event: KeyboardEvent): void {
+    const scrolledTo = SCROLLED_TO[event.key];
+    if (!scrolledTo) return;
+    event.preventDefault();
+    this.pop.scrollTop = scrolledTo(this.pop);
   }
 
   update(): void {
@@ -173,34 +194,30 @@ export class BackupPanel {
 
   private render(): void {
     const status = this.side.status();
-    const view = panel(status, this.side.saved(), Date.now());
-    const head = el("div", "bp-h");
+    const saved = this.side.saved();
+    const now = Date.now();
+    const view = panel(status, saved, now);
+    const heading = el("h2", "", view.heading);
     const mark = el("span", `bp-ic${view.tone ? ` ${view.tone}` : ""}`);
-    mark.innerHTML = icon(view.icon, 18);
-    const words = el("div");
-    words.append(el("b", "", view.heading), el("span", "bp-text", view.text));
-    head.append(mark, words);
-    const parts: Node[] = [head];
+    mark.innerHTML = icon(view.icon, 16);
+    heading.prepend(mark);
+    const parts: Node[] = [heading, el("p", "", view.text)];
     if (view.note) {
-      const extra = el("div", "note");
-      const text = el("span");
-      text.append(...written(view.note));
-      extra.append(text);
+      const extra = el("p");
+      extra.append(...written(view.note));
       parts.push(extra);
     }
-    const rows = el("dl", "bp-dl");
+    const rows = el("dl");
+    const row = (name: string, value: string) =>
+      rows.append(el("dt", "", name), el("dd", "", value));
+    row("On this machine", ON_THIS_MACHINE[saved.state]);
     if (status.remote) {
-      const name = el("dd", "", repository(status.remote));
-      if (status.private) name.append(el("small", "", "private"));
-      rows.append(el("dt", "", "Repository"), name);
+      if (status.backedUp !== null) row("Last backup", ago(status.backedUp, now));
+      row("Repository", `${repository(status.remote)}${status.private ? " ·\u00a0private" : ""}`);
     }
-    rows.append(
-      el("dt", "", "Library"),
-      el("dd", "", this.place),
-      el("dt", "", "Saving"),
-      el("dd", "", "Automatic, a moment after you stop typing"),
-    );
-    const actions = el("div", "bp-actions");
+    row("Library", this.place);
+    row("Saving", "Automatic, a moment after you stop typing");
+    const actions = el("div", "actions");
     for (const action of view.actions) {
       const quiet = action === "change";
       const dom = button(`btn ${quiet ? "quiet" : "primary"}`, LABELS[action]);

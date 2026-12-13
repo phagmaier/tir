@@ -5,7 +5,7 @@ import { BackupPanel, type BackupSide } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
-import { clearWindow } from "./fixtures/window.ts";
+import { clearWindow, stubWindow } from "./fixtures/window.ts";
 import type { SaveStatus } from "./saving.ts";
 
 focusDialogsAsWebKitDoes();
@@ -254,30 +254,70 @@ describe("the backup panel", () => {
     expect(document.activeElement).toBe(indicator);
   });
 
-  it("opens above an indicator in the window's lower half, below one in its upper half, inside the window", () => {
+  it("opens above an indicator in the window's lower half, below one in its upper half, no taller than the room there", () => {
+    stubWindow(() => ({ width: 1000, height: 800 }));
     const { panel, indicator, pop } = panelBy();
-    Object.defineProperty(document.documentElement, "clientWidth", {
-      value: 1000,
-      configurable: true,
-    });
-    Object.defineProperty(document.documentElement, "clientHeight", {
-      value: 800,
-      configurable: true,
-    });
     Object.defineProperty(pop, "offsetWidth", { value: 300 });
-    const at = (box: { right: number; top: number; bottom: number }) => {
-      indicator.getBoundingClientRect = () => ({ ...box, left: 0, width: 0, height: 0 }) as DOMRect;
+    const at = (left: number, top: number) => {
+      indicator.getBoundingClientRect = () => new DOMRect(left, top, 80, 32);
     };
-    at({ right: 900, top: 770, bottom: 790 });
+    const placed = () => {
+      const { top, bottom, left, maxHeight } = pop.style;
+      return { top, bottom, left, maxHeight };
+    };
+    at(900, 763);
     panel.toggle(indicator);
-    expect([pop.style.top, pop.style.bottom, pop.style.left]).toEqual(["", "38px", "600px"]);
+    expect(placed()).toEqual({ top: "", bottom: "43px", left: "692px", maxHeight: "749px" });
     panel.close(false);
-    at({ right: 100, top: 10, bottom: 30 });
+    at(600, 10);
     panel.toggle(indicator);
-    expect([pop.style.top, pop.style.bottom, pop.style.left]).toEqual(["38px", "", "12px"]);
-    at({ right: 5000, top: 10, bottom: 50 });
+    expect(placed()).toEqual({ top: "48px", bottom: "", left: "600px", maxHeight: "744px" });
+    at(-5, 10);
     window.dispatchEvent(new Event("resize"));
-    expect([pop.style.top, pop.style.left]).toEqual(["58px", "688px"]);
+    expect(placed()).toEqual({ top: "48px", bottom: "", left: "8px", maxHeight: "744px" });
+  });
+
+  describe("its rows", () => {
+    function rows(status: BackupStatus, saved?: SaveStatus) {
+      const { panel, indicator, pop } = panelBy(status, saved);
+      panel.toggle(indicator);
+      return [...pop.querySelectorAll("dt")].map((name) => [
+        name.textContent,
+        name.nextElementSibling?.textContent,
+      ]);
+    }
+
+    it("show both states, with the last backup even while backing up fails", () => {
+      const failing: BackupStatus = { ...UP_TO_DATE, state: "failing", reason: "No access." };
+      for (const status of [UP_TO_DATE, failing]) {
+        expect(rows(status)).toEqual([
+          ["On this machine", "Saved"],
+          ["Last backup", "just now"],
+          ["Repository", "github.com/you/screenplays ·\u00a0private"],
+          ["Library", "~/Screenplays"],
+          ["Saving", "Automatic, a moment after you stop typing"],
+        ]);
+      }
+    });
+
+    it("name a save under way and one that failed, whatever the backup's state", () => {
+      expect(rows(UP_TO_DATE, { state: "saving" })).toContainEqual(["On this machine", "Saving…"]);
+      expect(rows(UP_TO_DATE, { state: "failed", problem: "No space left." })).toContainEqual([
+        "On this machine",
+        "Not saved",
+      ]);
+    });
+
+    it("leave out what is not there: a repository, a first backup, a checked privacy", () => {
+      expect(rows(NOT_CONNECTED).map(([name]) => name)).toEqual([
+        "On this machine",
+        "Library",
+        "Saving",
+      ]);
+      const unchecked = rows({ ...UP_TO_DATE, backedUp: null, private: false });
+      expect(unchecked.map(([name]) => name)).not.toContain("Last backup");
+      expect(unchecked).toContainEqual(["Repository", "github.com/you/screenplays"]);
+    });
   });
 
   it("closes on a click outside it, giving the script focus when the click left none", () => {
@@ -321,6 +361,31 @@ describe("the backup panel", () => {
     await flush();
     expect(document.activeElement?.textContent).toBe("Back up now");
     expect((document.activeElement as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("scrolls by key, keeping the keys from the script, and opens at its top again", () => {
+    const { panel, indicator, pop } = panelBy();
+    Object.defineProperty(pop, "scrollHeight", { value: 600 });
+    Object.defineProperty(pop, "clientHeight", { value: 300 });
+    panel.toggle(indicator);
+    const pressed = (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      find(pop, ".actions button").dispatchEvent(event);
+      return { top: pop.scrollTop, kept: event.defaultPrevented };
+    };
+
+    expect(pressed("PageDown")).toEqual({ top: 150, kept: true });
+    expect(pressed("PageUp")).toEqual({ top: 0, kept: true });
+    expect(pressed("ArrowDown")).toEqual({ top: 40, kept: true });
+    expect(pressed("ArrowUp")).toEqual({ top: 0, kept: true });
+    expect(pressed("End")).toEqual({ top: 600, kept: true });
+    expect(pressed("Enter")).toEqual({ top: 600, kept: false });
+    expect(pressed("Home")).toEqual({ top: 0, kept: true });
+
+    pressed("End");
+    panel.close(true);
+    panel.toggle(indicator);
+    expect(pop.scrollTop).toBe(0);
   });
 
   it("goes in the host given, by another bar's indicator", () => {

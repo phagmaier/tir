@@ -45,7 +45,7 @@ footer input { width: 66px; }
 #menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--rule); }
 #menu .danger { color: var(--danger); }
 #incoming, #notice { position: absolute; z-index: 3; padding: 8px 14px; left: 50%; transform: translateX(-50%); }
-#incoming { top: 12px; display: flex; align-items: center; gap: 16px; max-width: 86vw; width: max-content; }
+#incoming { top: calc(anchor(--search bottom, 4px) + 8px); display: flex; align-items: center; gap: 16px; max-width: 86vw; width: max-content; }
 #notice { position: fixed; bottom: 54px; width: max-content; max-width: max(50%, min(480px, 100% - 32px)); overflow-wrap: anywhere; }
 #panel h2, dialog h2, #fields h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 #panel h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
@@ -118,7 +118,7 @@ kbd { padding: 2px 6px; border: 1px solid var(--rule); background: var(--frame);
 #preview span { bottom: 9%; max-width: 37%; }
 [data-field=contact] { left: 12%; }
 [data-field=date] { right: 12%; text-align: right; }
-#search { position: absolute; top: 10px; right: 16px; padding: 6px; max-width: calc(100% - 32px); z-index: 2; }
+#search { anchor-name: --search; position: absolute; top: 10px; right: 16px; padding: 6px; max-width: calc(100% - 32px); z-index: 2; }
 #search div { display: flex; gap: 3px; align-items: center; }
 #search div + div { margin: 5px 0 0 35px; }
 #search input { min-width: 0; flex: 1; width: 176px; }

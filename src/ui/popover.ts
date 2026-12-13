@@ -85,7 +85,7 @@ export class Popover {
   };
 }
 
-export function placeAboveOrUnder(popover: HTMLElement, anchor: HTMLElement, gap: number): number {
+function placeAboveOrUnder(popover: HTMLElement, anchor: HTMLElement, gap: number): number {
   const { top, bottom } = anchor.getBoundingClientRect();
   const { clientHeight } = document.documentElement;
   const above = top > clientHeight / 2;

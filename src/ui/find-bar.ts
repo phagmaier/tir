@@ -58,6 +58,8 @@ function field(label: string): HTMLInputElement {
 
 const undoKey = keydownHandler(undoKeys);
 
+const loadBanner = () => document.getElementById("sync-banner");
+
 const SEARCH_ONCE_TYPING_PAUSES_MS = 150;
 const GAP_BELOW_THE_MATCH_PX = 4;
 
@@ -163,6 +165,8 @@ export function findBar(
     revealedMatchStart = null;
     cancelPendingSearch();
     releaseEscape(escaped);
+    const banner = loadBanner();
+    if (banner) layoutMoved.unobserve(banner);
   };
   const shut = () => {
     if (bar.hidden) return;
@@ -184,6 +188,8 @@ export function findBar(
     if (bar.hidden) {
       bar.hidden = false;
       takeEscape(escaped);
+      const banner = loadBanner();
+      if (banner) layoutMoved.observe(banner);
     }
     query.focus();
     query.select();
@@ -191,15 +197,16 @@ export function findBar(
   };
   const currentMatch = (view: EditorView) =>
     view.dom.querySelector(".find-current")?.getBoundingClientRect();
-  const isUnderTheBar = ({ top, bottom, left, right }: DOMRect, across = 0) => {
-    const covered = bar.getBoundingClientRect();
-    return (
-      top < covered.bottom &&
-      bottom > covered.top &&
-      left - across < covered.right &&
-      right - across > covered.left
+  const barAndBanner = () =>
+    [bar, loadBanner()].flatMap((dom) => dom?.getBoundingClientRect() ?? []);
+  const isUnderTheBar = ({ top, bottom, left, right }: DOMRect, across = 0) =>
+    barAndBanner().some(
+      (covered) =>
+        top < covered.bottom &&
+        bottom > covered.top &&
+        left - across < covered.right &&
+        right - across > covered.left,
     );
-  };
   const moveTheBarOffTheMatch = (view: EditorView) => {
     putTheBarInItsPlace();
     const match = currentMatch(view);
@@ -216,11 +223,15 @@ export function findBar(
     const { clientWidth } = document.documentElement;
     const across = outOfSightBy(left, right, scriptLeftEdge(), clientWidth);
     const hidden = isUnderTheBar(match, across) || top < scriptCeiling() || bottom > floor;
-    const toTheMiddleBelowTheBar = (top + bottom - bar.getBoundingClientRect().bottom - floor) / 2;
+    const lowest = Math.max(...barAndBanner().map((covered) => covered.bottom));
+    const toTheMiddleBelowTheBar = (top + bottom - lowest - floor) / 2;
     const down = hidden ? toTheMiddleBelowTheBar : 0;
     if (across || down) scrollBy(across, down);
     moveTheBarOffTheMatch(view);
   };
+  const layoutMoved = new ResizeObserver(() => {
+    if (editor) moveTheBarOffTheMatch(editor);
+  });
   const show = (view: EditorView) => {
     const status = findStatus(view.state);
     const text = countText(status);
@@ -289,15 +300,14 @@ export function findBar(
       editor = view;
       hide();
       show(view);
-      const scriptMoved = new ResizeObserver(() => moveTheBarOffTheMatch(view));
       const pages = scriptFrame(view).parentElement as HTMLElement;
       const canvas = pages.parentElement as HTMLElement;
-      scriptMoved.observe(pages);
-      scriptMoved.observe(canvas, { box: "border-box" });
+      layoutMoved.observe(pages);
+      layoutMoved.observe(canvas, { box: "border-box" });
       return {
         update: show,
         destroy() {
-          scriptMoved.disconnect();
+          layoutMoved.disconnect();
           editor = undefined;
         },
       };

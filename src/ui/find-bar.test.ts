@@ -299,6 +299,10 @@ describe("the find bar's current match", () => {
     ) {
       if (this.classList.contains("find-current")) return match;
       if (this.id === "sidebar") return new DOMRect(0, 52, 280, 600);
+      if (this.id === "sync-banner") {
+        const findBar = document.querySelector(".find-bar") as HTMLElement;
+        return new DOMRect(200, findBar.getBoundingClientRect().bottom + 8, 500, 50);
+      }
       if (!this.classList.contains("find-bar")) return new DOMRect();
       const { left, top, width, height } = this.querySelector('[aria-expanded="true"]')
         ? BAR_EXPANDED
@@ -433,30 +437,90 @@ describe("the find bar's current match", () => {
     expect(matches.barTop()).toBe(BAR.top);
   });
 
-  it("has the bar follow as zoom, Focus mode or the sidebar moves the script, without moving the page", () => {
-    const observed: [string, string | undefined][] = [];
-    let scriptMoved = () => {};
+  function observing() {
+    const observed = new Map<string, string | undefined>();
+    const named = (element: Element) => element.id || element.localName;
+    let moved = () => {};
     vi.stubGlobal(
       "ResizeObserver",
       class {
         constructor(changed: () => void) {
-          scriptMoved = changed;
+          moved = changed;
         }
         observe(element: Element, options?: ResizeObserverOptions) {
-          observed.push([element.id || element.localName, options?.box]);
+          observed.set(named(element), options?.box);
         }
-        disconnect() {}
+        unobserve(element: Element) {
+          observed.delete(named(element));
+        }
+        disconnect() {
+          observed.clear();
+        }
       },
     );
+    return { observed, layoutMoved: () => moved() };
+  }
+
+  it("has the bar follow as zoom, Focus mode or the sidebar moves the script, without moving the page", () => {
+    const { observed, layoutMoved } = observing();
     const matches = revealing(0);
-    expect(observed).toEqual([
+    expect([...observed]).toEqual([
       ["pages", undefined],
       ["main", "border-box"],
     ]);
     matches.at(600, 80);
-    expect(matches.movedTo(600, 110, scriptMoved)).toEqual([]);
+    expect(matches.movedTo(600, 110, layoutMoved)).toEqual([]);
     expect(matches.barTop()).toBe(BAR.top);
-    expect(matches.movedTo(600, 70, scriptMoved)).toEqual([]);
+    expect(matches.movedTo(600, 70, layoutMoved)).toEqual([]);
     expect(matches.barTop()).toBe(90);
+  });
+
+  describe("with the Load banner under the bar", () => {
+    const BANNER_BOTTOM = BAR.bottom + 8 + 50;
+
+    function offerToLoad() {
+      const banner = document.createElement("div");
+      banner.id = "sync-banner";
+      document.body.append(banner);
+    }
+
+    it("goes to the middle below the banner from under it, and stays put beside and below it", () => {
+      offerToLoad();
+      const matches = revealing();
+      expect(matches.at(300, BANNER_BOTTOM)).toEqual([]);
+      expect(matches.at(150, BANNER_BOTTOM - 1)).toEqual([]);
+      expect(matches.at(300, BANNER_BOTTOM - 1)).toEqual([
+        toTheMiddleBelow(new DOMRect(0, 0, 0, BANNER_BOTTOM), BANNER_BOTTOM - 1, STATUS_BAR_TOP),
+      ]);
+    });
+
+    it("has the bar move to just below it, with the banner, while the page can't scroll it clear", () => {
+      offerToLoad();
+      const matches = revealing(0);
+      matches.at(300, 130);
+      expect([matches.shownAt(), matches.barTop()]).toEqual([130, 150]);
+    });
+
+    it("has the bar make way as the banner shows over it, and go back as it leaves", () => {
+      const { layoutMoved } = observing();
+      offerToLoad();
+      const matches = revealing(0);
+      matches.at(300, 300);
+      expect(matches.barTop()).toBe(BAR.top);
+      expect(matches.movedTo(300, 130, layoutMoved)).toEqual([]);
+      expect(matches.barTop()).toBe(150);
+      document.getElementById("sync-banner")?.remove();
+      layoutMoved();
+      expect(matches.barTop()).toBe(BAR.top);
+    });
+
+    it("watches the banner only while Find is open, and the script all along", () => {
+      const { observed } = observing();
+      offerToLoad();
+      const matches = revealing();
+      expect([...observed.keys()]).toEqual(["pages", "main", "sync-banner"]);
+      matches.close();
+      expect([...observed.keys()]).toEqual(["pages", "main"]);
+    });
   });
 });
