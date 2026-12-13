@@ -20,8 +20,8 @@
   color: var(--muted);
 }
 .shortcuts-close:hover {
-  color: var(--fg);
-  background: var(--hover);
+  color: var(--ink);
+  background: var(--active);
 }
 .shortcuts-columns {
   display: grid;

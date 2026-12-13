@@ -1,67 +1,65 @@
 :root {
-  --status: #0c0f14;
-}
-body {
   --t-meta: 12px;
   --t-ui: 13px;
   --t-lead: 15px;
   --t-title: 20px;
   --t-display: 32px;
-  --r: 6px;
-  --r-pop: 10px;
+  --r: 4px;
+  --r-pop: 8px;
   --h: 28px;
   --bar-h: 48px;
   --side-w: 280px;
   --status-h: 30px;
 
-  --canvas: #07090c;
-  --chrome: #11151b;
-  --track: rgba(160, 180, 210, 0.05);
-  --rule: rgba(160, 180, 210, 0.1);
-  --hover: rgba(160, 180, 210, 0.08);
-  --press: rgba(160, 180, 210, 0.13);
-  --fg: #ebe6da;
-  --muted: #9da4af;
-  --faint: #6f7783;
-  --accent: #d4b278;
-  --accent-soft: rgba(212, 178, 120, 0.15);
-  --on-accent: #16120b;
-  --ring: #d4b278;
-  --warn: #f08a6e;
-  --danger: #f08a6e;
-  --ok: #9cc7a2;
-  --mark: #f08a6e;
-  --mark-halo: rgba(240, 138, 110, 0.25);
-  --pop-bg: #1b2029;
-  --pop-fg: #ebe6da;
-  --pop-border: rgba(160, 180, 210, 0.14);
-  --pop-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-  --field: #0d1116;
-}
-body[data-theme="dark"] {
-  --paper: #141920;
-  --ink: #d9d3c5;
-  --sheet-shadow:
-    0 0 0 1px rgba(160, 180, 210, 0.09), 0 2px 4px rgba(0, 0, 0, 0.4),
-    0 28px 64px rgba(0, 0, 0, 0.6);
-  --ghost: #6f7782;
-  --spell: #f08a6e;
-  --caret: #d4b278;
-  --hit: rgba(212, 178, 120, 0.3);
-  --hit-cur: #d4b278;
-  --hit-cur-fg: #16120b;
-  --hit-ring: #d4b278;
-  --tip-bg: #252c37;
-  --tip-fg: #ebe6da;
-  --tip-border: rgba(160, 180, 210, 0.16);
-}
-body[data-theme="light"] {
-  --paper: #fdfcf8;
-  --ink: #141414;
-  --sheet-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 24px 56px rgba(0, 0, 0, 0.55);
+  --pop-shadow: 0 10px 36px #0003;
+  --sheet-shadow: 0 0 0 1px var(--rule);
+  --caret: var(--accent);
+  --spell: var(--mark);
   --ghost: #a8a8a8;
-  --hit: #ffe58a;
-  --hit-cur: #ffbf3c;
-  --hit-cur-fg: #141414;
-  --hit-ring: #e09a00;
+  --hit: var(--match);
+  --hit-cur: var(--accent);
+  --hit-cur-fg: var(--on-accent);
+  --hit-ring: var(--accent);
+  --mark-halo: color-mix(in srgb, var(--mark) 25%, transparent);
+  --tip-bg: var(--rail);
+  --tip-fg: var(--ink);
+  --tip-border: var(--rule);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --frame: #1d1e21;
+  --desk: #16171a;
+  --rail: #202125;
+  --paper: #27282c;
+  --ink: #e3e4e6;
+  --muted: #b4b7bf;
+  --rule: #41434a;
+  --edge: #777b85;
+  --accent: #a6b9ff;
+  --on-accent: #161d30;
+  --active: #2e3549;
+  --select: #535b76;
+  --match: #3e4252;
+  --mark: #e0ab97;
+  --warn: #e6b450;
+  --danger: #ff9897;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --frame: #e7e7e3;
+  --desk: #d6d7d5;
+  --rail: #e2e3e0;
+  --paper: #f9f8f4;
+  --ink: #25272c;
+  --muted: #54575f;
+  --rule: #bfc1c2;
+  --edge: #737781;
+  --accent: #2948a5;
+  --on-accent: #f3f2ee;
+  --active: #c5d0ea;
+  --select: #bbc3dc;
+  --match: #d4d8e6;
+  --mark: #813d2e;
+  --warn: #7a5200;
+  --danger: #9e262b;
 }

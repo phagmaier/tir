@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   padding: 0 8px;
-  background: var(--chrome);
+  background: var(--frame);
   border-bottom: 1px solid var(--rule);
 }
 #sidebar {
@@ -20,7 +20,7 @@
   width: var(--side-w);
   display: flex;
   flex-direction: column;
-  background: var(--chrome);
+  background: var(--rail);
   border-right: 1px solid var(--rule);
 }
 #statusbar {
@@ -34,7 +34,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 8px;
-  background: var(--status);
+  background: var(--frame);
   border-top: 1px solid var(--rule);
   color: var(--muted);
   font-size: var(--t-meta);
@@ -52,15 +52,15 @@ html {
 html::-webkit-scrollbar {
   width: 12px;
   height: 12px;
-  background: var(--status);
+  background: var(--frame);
 }
 html::-webkit-scrollbar-thumb {
-  background: #686f79;
-  border: 2px solid var(--status);
+  background: var(--edge);
+  border: 2px solid var(--frame);
   border-radius: 6px;
 }
 html::-webkit-scrollbar-corner {
-  background: var(--status);
+  background: var(--frame);
 }
 
 body.sidebar-collapsed #sidebar {

@@ -12,9 +12,9 @@
   gap: 14px;
   padding: 8px 8px 8px 16px;
   border-radius: var(--r-pop);
-  background: var(--pop-bg);
-  color: var(--pop-fg);
-  border: 1px solid var(--pop-border);
+  background: var(--rail);
+  color: var(--ink);
+  border: 1px solid var(--rule);
   font-size: var(--t-ui);
   line-height: 1.4;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);

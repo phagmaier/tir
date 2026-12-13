@@ -78,7 +78,7 @@ Tir's private clipboard type preserves typed case, element types, emphasis and w
 
 ## Look
 
-The [approved design study](redesign/index.html) is the implementation target. Light and Dark change the entire window, including Projects, paper, the title-page preview, panels and menus. In the bars, red marks only a failed local save or a destructive action, amber marks backup problems, and the formatting count stays muted. The shipped Ink & Brass design still uses a dark frame with a paper switch. See the [redesign notes](redesign/README.md) and [task list](TASKS.md) for the transition and the study's [review index](redesign/review.html) for supporting views.
+The [approved design study](redesign/index.html) is the implementation target. Light and Dark change the entire window, including Projects, paper, the title-page preview, panels and menus. In the bars, red marks only a failed local save or a destructive action, amber marks backup problems, and the formatting count stays muted. The shipped app already switches the whole window between the palette's two themes; the layouts are still the pre-redesign ones. See the [redesign notes](redesign/README.md) and [task list](TASKS.md) for the transition and the study's [review index](redesign/review.html) for supporting views.
 
 Tools overlay the page where space allows. Focus mode hides all three bars. The pointer at the top edge reveals the toolbar without moving the page or stealing focus, except during drag-selection. Keep it visible while hovered, focused or hosting an open menu. Its Focus mode button exits the mode.
 

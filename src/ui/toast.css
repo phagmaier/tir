@@ -9,10 +9,10 @@
   overflow-wrap: anywhere;
   margin: 0 auto;
   padding: 8px 14px;
-  border-radius: 18px;
-  background: var(--pop-bg);
-  color: var(--pop-fg);
-  border: 1px solid var(--pop-border);
+  border-radius: var(--r-pop);
+  background: var(--rail);
+  color: var(--ink);
+  border: 1px solid var(--rule);
   font-size: var(--t-ui);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
   pointer-events: none;

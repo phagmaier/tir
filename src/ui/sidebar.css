@@ -7,7 +7,7 @@
   font-weight: 500;
 }
 .scenes-head span + span {
-  color: var(--faint);
+  color: var(--muted);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -32,18 +32,18 @@
   text-align: left;
 }
 .scene:hover {
-  color: var(--fg);
-  background: var(--hover);
+  color: var(--ink);
+  background: var(--active);
 }
 html:not(.title-page-shown) .scene[aria-current] {
-  color: var(--fg);
-  background: var(--hover);
+  color: var(--ink);
+  background: var(--active);
   box-shadow: inset 2px 0 0 var(--accent);
 }
 .scene .no,
 .scenes .scene .pg {
   flex: none;
-  color: var(--faint);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .scene .no {

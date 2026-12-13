@@ -28,10 +28,10 @@ const ELSEWHERE = script([...OPENING, { type: "action", text: "Someone else wrot
 
 async function statusBar(driver: Driver): Promise<void> {
   await driver.step("writing window", { picture: true });
-  await driver.clickOn("#statusbar .paper");
+  await driver.clickOn("#statusbar .theme-switch");
   await driver.idle();
-  await driver.step("white paper", { picture: true });
-  await driver.clickOn("#statusbar .paper");
+  await driver.step("light theme", { picture: true });
+  await driver.clickOn("#statusbar .theme-switch");
   await driver.idle();
   await driver.clickOn('#statusbar .zoom-step[aria-label="Zoom in"]');
   await driver.idle();

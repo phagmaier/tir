@@ -2,7 +2,7 @@
   position: fixed;
   z-index: 20;
   inset: 0;
-  background: var(--canvas);
+  background: var(--frame);
 }
 #projects[hidden] {
   display: none;
@@ -16,7 +16,7 @@
   align-items: center;
   gap: 16px;
   padding: 0 8px;
-  background: var(--chrome);
+  background: var(--frame);
   border-bottom: 1px solid var(--rule);
 }
 .projects-bar .brand {
@@ -73,7 +73,7 @@
   overflow: hidden;
   border: 1px solid var(--rule);
   border-radius: var(--r-pop);
-  background: var(--chrome);
+  background: var(--rail);
 }
 .prow {
   display: grid;
@@ -87,7 +87,7 @@
   border-top: 0;
 }
 .prow:hover {
-  background: var(--hover);
+  background: var(--active);
 }
 .prow .open {
   display: block;
@@ -125,7 +125,7 @@
 .tag {
   padding: 2px 7px;
   border-radius: var(--r);
-  background: var(--accent-soft);
+  background: var(--active);
   color: var(--accent);
   font:
     500 var(--t-meta) "Inter",
@@ -143,8 +143,8 @@
 }
 .more:hover,
 .more[aria-expanded="true"] {
-  background: var(--hover);
-  color: var(--fg);
+  background: var(--active);
+  color: var(--ink);
 }
 .empty {
   padding: 70px 20px;

@@ -286,17 +286,20 @@ describe("the desk's settings on screen (brief, Look)", () => {
     ]);
   });
 
-  it("switches between dark and white paper, saving the theme and naming the paper shown", () => {
+  it("switches the window between dark and light themes, saving the theme and naming the one it switches to", () => {
     const { parts, saved } = desk();
-    const paper = control(parts.statusLeft, ".paper");
-    expect(document.body.dataset.theme).toBe("dark");
-    expect(paper.textContent).toBe("Dark paper");
-    paper.click();
-    expect(document.body.dataset.theme).toBe("light");
-    expect(paper.textContent).toBe("White paper");
-    paper.click();
-    expect(document.body.dataset.theme).toBe("dark");
-    expect(paper.textContent).toBe("Dark paper");
+    const root = document.documentElement;
+    const themeSwitch = control(parts.statusLeft, ".theme-switch");
+    expect(root.dataset.theme).toBe("dark");
+    expect(themeSwitch.getAttribute("aria-label")).toBe("Switch to light theme");
+    expect(themeSwitch.title).toBe("Switch to light theme");
+    themeSwitch.click();
+    expect(root.dataset.theme).toBe("light");
+    expect(themeSwitch.getAttribute("aria-label")).toBe("Switch to dark theme");
+    expect(themeSwitch.title).toBe("Switch to dark theme");
+    themeSwitch.click();
+    expect(root.dataset.theme).toBe("dark");
+    expect(themeSwitch.getAttribute("aria-label")).toBe("Switch to light theme");
     expect(saved).toEqual([{ ...DEFAULT_SETTINGS, theme: "light" }, DEFAULT_SETTINGS]);
   });
 

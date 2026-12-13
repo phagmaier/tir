@@ -7,7 +7,7 @@
 .import-file,
 .import-choices > div,
 .import-omissions {
-  border: 1px solid var(--pop-border);
+  border: 1px solid var(--rule);
   border-radius: var(--r-pop);
 }
 .import-file,
@@ -19,7 +19,7 @@
 .import-file {
   padding: 10px 12px;
   margin-bottom: 14px;
-  background: var(--field);
+  background: var(--desk);
 }
 .import-file small,
 .import-choices small {
@@ -34,7 +34,7 @@
 }
 .import-choices > div:has(input:checked) {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--active);
 }
 .import-choices label {
   display: flex;
@@ -56,15 +56,14 @@
   width: calc(100% - 48px);
   margin: 0 12px 10px 36px;
   padding: 6px 8px;
-  border: 1px solid var(--pop-border);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
-  background: var(--field);
-  color: var(--fg);
+  background: var(--desk);
+  color: var(--ink);
   font: inherit;
-  color-scheme: dark;
 }
 .import-choices select:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
 }
 .import-note {
   color: var(--muted);

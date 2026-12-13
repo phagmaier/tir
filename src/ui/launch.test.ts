@@ -110,6 +110,24 @@ describe("launching", () => {
     expect(args[2]).toEqual(["backup_at_launch", { within: 3000 }]);
   });
 
+  it("shows the saved theme before waiting for GitHub", async () => {
+    let shownWhileWaiting: string | undefined;
+    rust({
+      read_settings: () =>
+        writeSettings({ ...DEFAULT_SETTINGS, theme: "light", project: SALT_LINE }),
+      backup_at_launch: () => {
+        shownWhileWaiting = document.documentElement.dataset.theme;
+        return {};
+      },
+    });
+    try {
+      await launch();
+      expect(shownWhileWaiting).toBe("light");
+    } finally {
+      delete document.documentElement.dataset.theme;
+    }
+  });
+
   it("brings in what GitHub has ahead before opening, letting the draft on screen go", async () => {
     const changes = [{ path: "Tide Line/project.json", before: null, after: "c".repeat(40) }];
     const { args } = rust({

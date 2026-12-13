@@ -1,10 +1,10 @@
 .pop {
   position: fixed;
   z-index: 40;
-  border: 1px solid var(--pop-border);
+  border: 1px solid var(--rule);
   border-radius: var(--r-pop);
-  background: var(--pop-bg);
-  color: var(--pop-fg);
+  background: var(--rail);
+  color: var(--ink);
   box-shadow: var(--pop-shadow);
   animation: pop-in 0.14s ease-out;
 }

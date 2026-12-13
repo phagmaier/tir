@@ -12,8 +12,8 @@
 }
 #title-page-row:hover,
 #title-page-row[aria-pressed="true"] {
-  color: var(--fg);
-  background: var(--hover);
+  color: var(--ink);
+  background: var(--active);
 }
 #title-page-row[aria-pressed="true"] {
   box-shadow: inset 2px 0 0 var(--accent);
@@ -32,7 +32,7 @@
   white-space: nowrap;
 }
 #title-page-status strong {
-  color: var(--fg);
+  color: var(--ink);
   font-weight: 550;
 }
 .title-status-draft {
@@ -93,7 +93,7 @@ body.focus #title-page {
   padding: 20px 20px 18px;
   border: 1px solid var(--rule);
   border-radius: var(--r-pop);
-  background: var(--chrome);
+  background: var(--rail);
 }
 .title-form h2 {
   margin: 0;
@@ -163,7 +163,7 @@ body.focus #title-page {
   margin-top: var(--row-height);
 }
 .title-preview .title-placeholder {
-  color: var(--faint);
+  color: var(--muted);
 }
 .title-preview [data-print="contact"],
 .title-preview [data-print="draftDate"] {

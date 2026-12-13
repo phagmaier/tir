@@ -5,14 +5,14 @@
   gap: 7px;
   height: 32px;
   padding: 0 14px;
-  border: 1px solid var(--pop-border);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
-  color: var(--fg);
+  color: var(--ink);
   font-weight: 500;
   white-space: nowrap;
 }
 .btn:hover {
-  background: var(--hover);
+  background: var(--active);
 }
 .btn.primary {
   border-color: var(--accent);
@@ -25,17 +25,17 @@
 .btn.danger {
   border-color: var(--danger);
   background: var(--danger);
-  color: #1a0d09;
+  color: var(--on-accent);
 }
 .btn.quiet {
   border-color: transparent;
   color: var(--muted);
 }
 .btn.quiet:hover {
-  color: var(--fg);
+  color: var(--ink);
 }
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: default;
 }
 .field {
@@ -56,25 +56,25 @@
 .field textarea {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--pop-border);
+  border: 1px solid var(--edge);
   border-radius: var(--r);
-  background: var(--field);
-  color: var(--fg);
+  background: var(--desk);
+  color: var(--ink);
   font: inherit;
 }
 .field input:focus,
 .field textarea:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--active);
 }
 .dialog {
   width: min(480px, calc(100vw - 40px));
   padding: 22px 24px 20px;
-  border: 1px solid var(--pop-border);
+  border: 1px solid var(--rule);
   border-radius: var(--r-pop);
-  background: var(--pop-bg);
-  color: var(--pop-fg);
+  background: var(--rail);
+  color: var(--ink);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 }
 .dialog::backdrop {

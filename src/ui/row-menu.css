@@ -10,7 +10,7 @@
   text-align: left;
 }
 .row-menu .item:hover {
-  background: var(--hover);
+  background: var(--active);
 }
 .row-menu .danger {
   color: var(--danger);
