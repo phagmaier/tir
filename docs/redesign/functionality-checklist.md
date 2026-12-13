@@ -4,11 +4,11 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 
 ## Projects and drafts
 
-- [ ] Launch reopens the active draft. Verify missing, unreadable and empty library states, duplicate names, long names, a single project and a long list. Keep errors and folder labels readable.
+- [ ] Launch reopens the active draft. Verify missing, unreadable and empty library states, no open project, duplicate names, long names, names in Cyrillic and Greek, a single project and a list long enough to flow below the feature. Keep errors and folder labels readable.
 - [ ] Create, open, rename and delete via pointer and keyboard. Preserve backup-specific deletion warnings and refusal to remove unrelated files. Keep focus through refresh and page counting.
 - [ ] Return to the same draft with selection, scroll and history intact. Switch drafts with fresh history. Fork with the title page, rename and delete a draft, and protect the last draft.
-- [ ] Import Fountain and FDX as a project or draft. Keep source files unchanged and show warnings with locations. Covers follow project identity through rename, fork and restore.
-- [ ] Export PDF with and without title page, FDX and Fountain. Check printed breaks, Fountain loss warnings, PDF refusal, Downloads naming, no overwrite and confirmation. Export the draft on screen even after a failed save.
+- [ ] Import Fountain and FDX as a project or draft. Keep source files unchanged and show warnings with locations. Covers follow project identity through rename, fork and restore, and match the [test vectors](README.md#automatic-covers). Lettering is omitted when it does not fit or the cover face lacks a character.
+- [ ] Export PDF with and without title page, FDX and Fountain from the header's Export button, by pointer and keyboard, including from the title page. The draft menu no longer lists exports. Check printed breaks, Fountain loss warnings, PDF refusal, Downloads naming, no overwrite and confirmation. Export the draft on screen even after a failed save.
 
 ## Writing and shortcuts
 
@@ -17,20 +17,20 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 - [ ] Exercise all eight element conversions (Ctrl+1 through Ctrl+7 and Ctrl+0), Enter, Tab, Shift+Tab, Backspace, parentheticals, printed capitals and stored case. Keep the current element visible.
 - [ ] Verify drag selection across pages, both depth-0 double clicks, offscreen Copy, Cut, middle click and internal and external paste. Check undo boundaries.
 - [ ] Open the complete keyboard map from its button and Ctrl+/. Check Elements, Format, Editing, Finding and Window against the shared records. Restore focus on close.
-- [ ] Cycle regions with F6 and Shift+F6. Escape closes the innermost overlay first. Keep active, disabled, focused and warning states distinguishable in both themes. Guard shortcuts and buttons together while an operation is pending.
+- [ ] Cycle regions with F6 and Shift+F6. Escape closes the innermost overlay first. Keep active, disabled, focused and warning states distinguishable in both themes. Keep the draft name visible and the centre controls in place at every width and name length. Guard shortcuts and buttons together while an operation is pending.
 
 ## Navigation and writing aids
 
-- [ ] Collapse and reopen Scenes. Follow the caret, include blank headings, expose full scene names and starting pages, jump to scenes and preserve the sidebar preference.
+- [ ] Collapse and reopen Scenes from the toggle at the left of the header. Follow the caret, include blank headings, expose full scene names and starting pages, jump to scenes and preserve the sidebar preference.
 - [ ] Edit title, credit, authors, source, contact and optional draft/date with the live preview. Return to the script with Escape. Keep title fields independent from script history.
 - [ ] Check Go to Page (Ctrl+G), scrolling versus caret movement, zoom from 50% through 200%, unclipped controls and horizontal scrolling. Keep page starts and PDF output independent of theme and zoom.
 - [ ] Toggle Focus (Ctrl+Shift+F). Reveal the toolbar at the top edge without moving the page or interrupting drag selection. Retain keyboard access to hidden regions.
-- [ ] Find (Ctrl+F) with match count, previous/next, match case and whole word. Replace one and undo Replace all in one step. Escape returns to the match.
+- [ ] Find (Ctrl+F) with match count, previous/next, match case and whole word. Tell a selection, a match, the current match and a spelling underline apart on one page in both themes. Replace one and undo Replace all in one step. Escape returns to the match.
 - [ ] Check autocomplete acceptance and dismissal, F7 spelling choices and dictionary addition, F8 formatting findings and suppression. Verify keyboard announcements and caret visibility. Keep marks out of exports.
 
 ## Saving, backup and recovery
 
 - [ ] Exercise autosave, Ctrl+S, save before switching or closing, failures, conflict recovery via FDX and the close warning. Never show a successful backup for newer unsaved work.
-- [ ] Open backup from both views, including empty Projects. Verify local save state independently of disconnected, pending, sending, up to date, offline with queued work, incoming, updating, diverged, paused and failed backup states.
+- [ ] Open backup from both views, including empty Projects. Check every row of the [status table](design-system.md#status-bar): only a failed local save is red, only backup problems are amber, and the formatting count stays muted. Verify local save state independently of disconnected, pending, sending, up to date, offline with queued work, incoming, updating, diverged, paused and failed backup states.
 - [ ] Check last successful backup, repository and library details. Exercise Back up now, Resume backup, connect, change repository and Review backup using isolated fixtures. Preserve destination checks, cancellation, failure handling and restart confirmation.
 - [ ] Verify incoming changes to a clean draft, the Load action when work is held, save before loading, remote deletion and preserved divergent copies. Check keyboard focus when the banner disappears.

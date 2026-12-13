@@ -11,69 +11,51 @@
 <body>
   <main id="projects">
     <header>
-      <b class="wordmark">Tir</b>
+      <b class="wordmark">T<span>i</span>r</b>
       <button class="backup"></button>
       <button class="theme"></button>
     </header>
     <div class="collection">
       <div class="heading">
         <h1>Projects</h1>
-        <span>3 screenplays</span>
+        <span id="tally"></span>
         <div class="actions">
           <button data-icon="import">Import…</button>
           <button data-icon="plus">New project</button>
         </div>
       </div>
-      <div class="books">
-        <article class="featured">
-          <div class="cover road"></div>
-          <div class="description">
-            <span>Open now</span>
-            <h2>Salt Line</h2>
-            <div>Rewrite · <span class="length"></span></div>
-            <div>2 drafts · Edited today</div>
-            <a href="#writing">Resume writing <span aria-hidden="true">→</span></a>
-          </div>
-          <button class="more" data-icon="dots" aria-label="More for Salt Line"></button>
-        </article>
-        <section class="others">
-          <h2>Other projects</h2>
-          <article>
-            <div class="cover tide"></div>
-            <div><h3>Low Tide</h3>Second draft · 12 pages<br>3 drafts · Yesterday</div>
-            <button class="more" data-icon="dots" aria-label="More for Low Tide"></button>
-          </article>
-          <article>
-            <div class="cover after"></div>
-            <div><h3>Afterimage</h3>First draft · 24 pages<br>1 draft · Nov 19</div>
-            <button class="more" data-icon="dots" aria-label="More for Afterimage"></button>
-          </article>
-        </section>
-      </div>
+      <div class="books"></div>
     </div>
   </main>
   <main id="writing" hidden>
     <header>
-      <a href="#projects" aria-label="Projects"><span aria-hidden="true">‹</span><span class="label">Projects</span></a>
-      <strong>Salt Line</strong>
-      <button id="draft" data-icon="branch" aria-label="Drafts and exports"><span class="label">Rewrite</span>⌄</button>
-      <div class="tools">
-        <button data-icon="undo" aria-label="Undo"></button>
-        <button data-icon="redo" aria-label="Redo" disabled></button>
-        <div id="emphasis">
-          <button aria-label="Bold" title="Bold · Ctrl+B"><b>B</b></button>
-          <button aria-label="Italic" title="Italic · Ctrl+I"><i>I</i></button>
-          <button aria-label="Underline" title="Underline · Ctrl+U"><u>U</u></button>
-          <button aria-label="Dual dialogue" title="Dual dialogue · Ctrl+Alt+D" data-icon="dual"></button>
-        </div>
-        <button id="format">Format ⌄</button>
+      <div class="lead">
+        <button id="scenes" data-icon="sidebar" aria-label="Scenes"><span class="label">Scenes</span></button>
+        <a href="#projects" aria-label="Projects"><span aria-hidden="true">‹</span><span class="label">Projects</span></a>
+        <strong>Salt Line</strong>
+        <button id="draft" data-icon="branch"><span class="label">Rewrite</span>⌄</button>
       </div>
-      <button id="return" hidden>Back to script <kbd>Esc</kbd></button>
-      <button id="scenes" data-icon="sidebar" aria-label="Scenes"><span class="label">Scenes</span></button>
-      <button data-icon="find" aria-label="Find and replace"></button>
-      <button id="focus" data-icon="focus" aria-label="Focus mode"></button>
-      <button data-icon="keyboard" title="Keyboard shortcuts · Ctrl+/" aria-label="Keyboard shortcuts"></button>
-      <button class="theme"></button>
+      <div class="centre">
+        <div class="tools">
+          <button data-icon="undo" aria-label="Undo"></button>
+          <button data-icon="redo" aria-label="Redo" disabled></button>
+          <div id="emphasis">
+            <button aria-label="Bold" title="Bold · Ctrl+B"><b>B</b></button>
+            <button aria-label="Italic" title="Italic · Ctrl+I"><i>I</i></button>
+            <button aria-label="Underline" title="Underline · Ctrl+U"><u>U</u></button>
+            <button aria-label="Dual dialogue" title="Dual dialogue · Ctrl+Alt+D" data-icon="dual"></button>
+          </div>
+          <button id="format">Format ⌄</button>
+        </div>
+        <button id="return" hidden>Back to script <kbd>Esc</kbd></button>
+      </div>
+      <div class="trail">
+        <button id="export" data-icon="export" aria-label="Export"><span class="label">Export</span></button>
+        <button data-icon="find" aria-label="Find and replace"></button>
+        <button id="focus" data-icon="focus" aria-label="Focus mode"></button>
+        <button data-icon="keyboard" title="Keyboard shortcuts · Ctrl+/" aria-label="Keyboard shortcuts"></button>
+        <button class="theme"></button>
+      </div>
     </header>
     <div class="desk">
       <aside>
@@ -130,7 +112,7 @@ robin@example.com</textarea></label>
         <button id="next" aria-label="Next page">›</button>
       </div>
       <div>
-        <button id="issues" data-icon="alert" title="Next formatting finding"></button>
+        <button id="issues" data-icon="findings" title="Next formatting finding · F8"></button>
         <button class="backup"></button>
         <button id="element" aria-label="Element, Action">Action ⌄</button>
       </div>

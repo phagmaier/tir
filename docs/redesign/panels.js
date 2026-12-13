@@ -1,4 +1,3 @@
-const options = new URLSearchParams(location.search);
 const dialog = one("dialog");
 const panel = one("#panel");
 const notice = one("#notice");
@@ -58,9 +57,9 @@ const states = {
   offline: ["cloudoff", "Offline", "Saved locally", "Two changes are waiting. Tir will retry when GitHub is reachable."],
   paused: ["alert", "Backup paused", "Backup paused", "Move the unrecognised file out of your library before resuming."],
   failed: ["alert", "Backup failed", "Backup failed", "GitHub rejected the connection. Your local copy is saved."],
-  unsaved: ["alert", "Not saved", "Changes are not saved", "The draft changed on disk. Export Final Draft to preserve your work, then import it as a new draft."],
-  incoming: ["cloudoff", "Update waiting", "Update waiting", "Load the changes from your other computer when you’re ready."],
-  off: ["cloudoff", "Saved", "No backup connected", "Your work is saved on this machine only."]
+  unsaved: ["unsaved", "Not saved", "Changes are not saved", "The draft changed on disk. Export Final Draft to preserve your work, then import it as a new draft."],
+  incoming: ["incoming", "Update waiting", "Update waiting", "Load the changes from your other computer when you’re ready."],
+  off: ["cloudoff", "Saved locally", "No backup connected", "Your work is saved on this machine only."]
 };
 let status;
 function setStatus(value) {
@@ -83,6 +82,7 @@ function backup(button) {
   const action = {off: "Connect a repository…", paused: "Resume backup", unsaved: "Export Final Draft",
     incoming: "Load", sending: "Backing up…", saving: "Saving…"}[status] || "Back up now";
   panel.className = "backup-details";
+  panel.dataset.state = status;
   panel.innerHTML = `<h2>${icon(mark)} ${heading}</h2><p>${detail}</p>
     <dl><dt>On this machine</dt><dd>${["unsaved","saving"].includes(status) ? label : "Saved"}</dd>
     ${status === "off" ? "" : '<dt>Last backup</dt><dd>2 minutes ago</dd><dt>Repository</dt><dd>writer/screenplays · private</dd>'}
@@ -123,13 +123,19 @@ function remove(kind, name) {
   modal("Delete " + name + "?", "<p>This removes the " + kind + " from this machine. You can’t undo this in Tir.</p><p>A matching backup was found on GitHub.</p>",
     "Delete " + kind, () => toast("Preview only · Nothing deleted"), "destructive");
 }
-for (const article of all("article")) {
-  showMenu(article.querySelector(".more"), ["Rename…", "Delete project…"], choice => {
-    const name = article.querySelector("h2,h3").textContent;
-    if (choice === "Rename…") nameDialog("Rename project","Project name",name,"Rename", value => rename(article,value));
-    else remove("project", name);
+one(".books").onclick = event => {
+  const more = event.target.closest(".more");
+  if (!more) return;
+  const project = more.project;
+  openMenu(more, project.problem ? ["Delete folder…"] : ["Rename…", "-", "Delete project…"], choice => {
+    if (choice === "Rename…") nameDialog("Rename project", "Project name", project.name, "Rename", value => {
+      project.name = value;
+      renderProjects();
+    });
+    else remove(project.problem ? "folder" : "project", project.name);
   });
-}
+};
+renderProjects();
 one(".actions [data-icon=plus]").onclick = () =>
   nameDialog("New project","Project name","Untitled Screenplay","Create", name => toast("Preview only · " + name));
 one(".actions [data-icon=import]").onclick = () =>
@@ -140,22 +146,27 @@ one(".actions [data-icon=import]").onclick = () =>
 
 const draftName = one("#draft .label");
 function exportSample(extension) {
-  toast("Preview only · Downloads/" + lettering.textContent.replaceAll(" ", "-") + "." + extension);
+  toast("Preview only · Downloads/" + (opened()?.name ?? "Salt Line").replaceAll(" ", "-") + "." + extension);
 }
-showMenu(one("#draft"), () => [
-  ["✓ " + draftName.textContent, "Today"], ["First draft", "Nov 12"],
-  "Fork this draft…", "Rename…", "Export PDF…", "Export Final Draft", "Export Fountain", "Delete draft…"
-], name => {
+function nameDraft(name) {
+  draftName.textContent = name;
+  one("#draft").title = one("#draft").ariaLabel = "Drafts, " + name;
+  one("#belongs").textContent = name;
+}
+nameDraft(draftName.textContent);
+showMenu(one("#export"), ["Export PDF…", "Export Final Draft", "Export Fountain"], name => {
   if (name === "Export PDF…") modal("Export PDF", '<p>Print the active draft on white paper.</p><label><input type="checkbox" checked> Include the title page</label>', "Export PDF", () => exportSample("pdf"));
   else if (name === "Export Final Draft") exportSample("fdx");
-  else if (name === "Export Fountain") modal("Export Fountain?", "<p>Some formatting in this sample may change. Use Final Draft to keep editable formatting.</p>", "Export Fountain", () => exportSample("fountain"));
-  else if (name === "Delete draft…") remove("draft",draftName.textContent);
+  else modal("Export Fountain?", "<p>Some formatting in this sample may change. Use Final Draft to keep editable formatting.</p>", "Export Fountain", () => exportSample("fountain"));
+});
+showMenu(one("#draft"), () => [
+  ["✓ " + draftName.textContent, "Today"], ["First draft", "Nov 12"], "-",
+  "Fork this draft…", "Rename…", "-", "Delete draft…"
+], name => {
+  if (name === "Delete draft…") remove("draft", draftName.textContent);
   else if (name === "Rename…" || name === "Fork this draft…") {
     const fork = name.startsWith("Fork");
-    nameDialog(fork ? "Fork this draft" : "Rename draft", "Draft name", fork ? "" : draftName.textContent, fork ? "Fork" : "Rename", value => {
-      draftName.textContent = value;
-      one("#belongs").textContent = value;
-    });
+    nameDialog(fork ? "Fork this draft" : "Rename draft", "Draft name", fork ? "" : draftName.textContent, fork ? "Fork" : "Rename", nameDraft);
   } else if (name === "First draft") toast("Preview only · Sample draft stays open");
 });
 
@@ -177,7 +188,6 @@ function titlePage(open) {
   if (open) {
     closeSearch();
     if (narrow.matches) scenes(false);
-    one("#belongs").textContent = draftName.textContent;
     updateTitle();
     fields.elements.title.focus();
   }

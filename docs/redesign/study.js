@@ -1,36 +1,40 @@
+const cloud = '<path d="M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z"/>';
 const icons = {
   dual: '<path d="M3.2 3h2.6M1.8 5.8h5.4M1.8 8.4h5.4M1.8 11h3.6M10.2 3h2.6M8.8 5.8h5.4M8.8 8.4h5.4M8.8 11h3.6"/>',
-  cloudoff: '<path d="M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z"/><path d="m2.5 2.5 11 11"/>',
+  cloudoff: cloud + '<path d="m2.5 2.5 11 11"/>',
   clock: '<circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/>',
-  pending: '<path d="M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z"/><path d="M8 7v2l1.5.7"/>',
-  "cloudok": "<path d=\"M4.6 12.6h6.7a2.9 2.9 0 0 0 .3-5.8 4 4 0 0 0-7.7.9 2.5 2.5 0 0 0 .7 4.9Z\"/><path d=\"m6.4 9.7 1.2 1.2 2.3-2.5\"/>",
-  "import": "<path d=\"M8 2.5v7.5M5 7l3 3 3-3M3 11.5v2h10v-2\"/>",
-  "plus": "<path d=\"M8 3.5v9M3.5 8h9\"/>",
-  "dots": "<circle cx=\"3.5\" cy=\"8\" r=\".9\" fill=\"currentColor\"/><circle cx=\"8\" cy=\"8\" r=\".9\" fill=\"currentColor\"/><circle cx=\"12.5\" cy=\"8\" r=\".9\" fill=\"currentColor\"/>",
-  "branch": "<circle cx=\"4.5\" cy=\"3.5\" r=\"1.4\"/><circle cx=\"4.5\" cy=\"12.5\" r=\"1.4\"/><circle cx=\"11.5\" cy=\"5\" r=\"1.4\"/><path d=\"M4.5 4.9v6.2M11.5 6.4c0 2.6-2.2 3.1-4.2 3.5-1.6.3-2.8 1-2.8 1.2\"/>",
-  "undo": "<path d=\"M5.8 3.5 2.8 6.5l3 3\"/><path d=\"M2.8 6.5h6.7a3.5 3.5 0 0 1 0 7H7.5\"/>",
-  "redo": "<path d=\"m10.2 3.5 3 3-3 3\"/><path d=\"M13.2 6.5H6.5a3.5 3.5 0 0 0 0 7h2\"/>",
-  "sidebar": "<rect x=\"1.8\" y=\"2.6\" width=\"12.4\" height=\"10.8\" rx=\"2\"/><path d=\"M6.2 2.6v10.8\"/>",
-  "find": "<circle cx=\"7\" cy=\"7\" r=\"4.3\"/><path d=\"m10.3 10.3 3.4 3.4\"/>",
-  "focus": "<path d=\"M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10\"/>",
-  "keyboard": "<rect x=\"1.5\" y=\"3.8\" width=\"13\" height=\"8.6\" rx=\"1.6\"/><path d=\"M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2\"/>",
-  "file": "<path d=\"M4 2h5l3 3v9H4Z\"/><path d=\"M9 2v3h3\"/>",
-  "minus": "<path d=\"M3.5 8h9\"/>",
-  "alert": "<path d=\"M8 2.3 14.2 13H1.8L8 2.3Z\"/><path d=\"M8 6.4v3M8 11.2v.1\"/>",
-  "sun": "<circle cx=\"8\" cy=\"8\" r=\"2.8\"/><path d=\"M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1\"/>",
-  "moon": "<path d=\"M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z\"/>"
+  pending: cloud + '<path d="M8 7v2l1.5.7"/>',
+  cloudok: cloud + '<path d="m6.4 9.7 1.2 1.2 2.3-2.5"/>',
+  incoming: cloud + '<path d="M8 7.2v3.4M6.6 9.3 8 10.7l1.4-1.4"/>',
+  unsaved: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.9v3.6M8 10.9v.1"/>',
+  findings: '<path d="M2.5 4h7.5M2.5 8h5M2.5 12h7.5"/><circle cx="12.6" cy="8" r="1.3" fill="currentColor"/>',
+  import: '<path d="M8 2.5v7.5M5 7l3 3 3-3M3 11.5v2h10v-2"/>',
+  export: '<path d="M8 10V2.5M5 5.5l3-3 3 3M3 11.5v2h10v-2"/>',
+  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+  dots: '<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>',
+  branch: '<circle cx="4.5" cy="3.5" r="1.4"/><circle cx="4.5" cy="12.5" r="1.4"/><circle cx="11.5" cy="5" r="1.4"/><path d="M4.5 4.9v6.2M11.5 6.4c0 2.6-2.2 3.1-4.2 3.5-1.6.3-2.8 1-2.8 1.2"/>',
+  undo: '<path d="M5.8 3.5 2.8 6.5l3 3"/><path d="M2.8 6.5h6.7a3.5 3.5 0 0 1 0 7H7.5"/>',
+  redo: '<path d="m10.2 3.5 3 3-3 3"/><path d="M13.2 6.5H6.5a3.5 3.5 0 0 0 0 7h2"/>',
+  sidebar: '<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2"/><path d="M6.2 2.6v10.8"/>',
+  find: '<circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.4 3.4"/>',
+  focus: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
+  keyboard: '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
+  file: '<path d="M4 2h5l3 3v9H4Z"/><path d="M9 2v3h3"/>',
+  minus: '<path d="M3.5 8h9"/>',
+  alert: '<path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/>',
+  sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+  moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>'
 };
 
 const one = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
+const options = new URLSearchParams(location.search);
 const writing = one("#writing");
 const pages = one("#pages");
 const menu = one("#menu");
 const sample = TirProto.layout(TirProto.parse(TirProto.SAMPLE));
 TirProto.renderPages(pages, sample, {cur: 1});
-one(".length").textContent = sample.pages.length + " pages";
 one("#total").textContent = sample.scenes.length;
-one("#issues").textContent = sample.findings.length;
 one("#issues").ariaLabel = sample.findings.length + " formatting findings";
 
 function icon(name) {
@@ -40,26 +44,72 @@ for (const button of all("[data-icon]")) {
   button.insertAdjacentHTML("afterbegin", icon(button.dataset.icon));
   if (button.ariaLabel && !button.title) button.title = button.ariaLabel;
 }
+one("#issues").append(sample.findings.length);
 
 function theme(light) {
   document.documentElement.classList.toggle("light", light);
   for (const button of all(".theme")) {
-    const label = light ? "Dark" : "Light";
-    button.innerHTML = icon(light ? "moon" : "sun") + '<span class="label">' + label + '</span>';
-    button.ariaLabel = "Switch to " + label.toLowerCase() + " mode";
+    button.innerHTML = icon(light ? "moon" : "sun");
+    button.title = button.ariaLabel = "Switch to " + (light ? "dark" : "light") + " theme";
     button.onclick = () => theme(!light);
   }
 }
 theme(false);
 
-const featured = one(".featured");
-const cover = one(".featured .cover");
-const lettering = document.createElement("span");
-lettering.ariaHidden = "true";
-cover.append(lettering);
+const COVERS = ["road", "lighthouse", "cinema"];
+function coverScore(cover, id) {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(cover + "\n" + id)) hash = Math.imul(hash ^ byte, 0x01000193);
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35);
+  return (hash ^ (hash >>> 16)) >>> 0;
+}
+function coverFor(id) {
+  return COVERS.reduce((best, cover) => coverScore(cover, id) > coverScore(best, id) ? cover : best);
+}
 
+const shelf = [
+  {id: "legacy:Salt Line", name: "Salt Line", draft: "Rewrite", pages: sample.pages.length, drafts: 2, edited: "Edited today"},
+  {id: "33358e2bc04f4524355f01db4b0f1270", name: "Low Tide", draft: "Second draft", pages: 12, drafts: 3, edited: "Yesterday"},
+  {id: "893a6f755534a0bcd81440915c7f5cdc", name: "Afterimage", draft: "First draft", pages: 24, drafts: 1, edited: "Nov 19"},
+  {id: "eaf36c98b91893b7f79bd5184a23d377", name: "Солярис: возвращение", draft: "First draft", pages: 96, drafts: 1, edited: "Nov 14"},
+  {id: "52aa40118ce83370129386fcc80a2d57", name: "The Unbearable Lightness of Being a Night Ferry Captain", draft: "Polish", pages: 108, drafts: 4, edited: "Nov 9"},
+  {id: "911af7aa209e00b49f3d6fd2afa92564", name: "Untitled Screenplay", draft: "First draft", pages: 1, drafts: 1, edited: "Nov 2", folder: "Untitled Screenplay"},
+  {id: "09aacd172903c37654d533b94ebcb2b8", name: "Untitled Screenplay", draft: "First draft", drafts: 1, edited: "Oct 30", folder: "Untitled Screenplay 2"},
+  {id: "8b9bda71368928332d9e910b5795a6a7", name: "Harbor", draft: "Table read", pages: 101, drafts: 2, edited: "Oct 21"},
+  {id: "48ddbd63d8eef947148656033b145cc2", name: "Κάθαρσις", draft: "First draft", pages: 44, drafts: 1, edited: "Oct 3"},
+  {id: "e526372ce84fd06c83719a7abf49a05d", name: "Last Light", draft: "Second draft", pages: 117, drafts: 2, edited: "Sep 18"},
+  {id: "d61c3c0eba537efb8bd9c2fb66e1d82c", name: "Winterreise", draft: "First draft", pages: 9, drafts: 1, edited: "Aug 30"},
+  {id: "24db11216549ee55172c33cf3def2f3f", name: "Nine", draft: "Shooting", pages: 92, drafts: 6, edited: "Jul 7"},
+  {name: "Old Notes", problem: "Tir can’t open it. Its project file is damaged: draft 2 has no name."}
+];
+const libraries = {
+  many: {projects: shelf, open: 0},
+  closed: {projects: shelf.slice(0, 7), open: -1},
+  single: {projects: shelf.slice(0, 1), open: 0},
+  empty: {projects: [], open: -1},
+  failed: {projects: [], open: -1, error: "The folder ~/Screenplays could not be read: permission denied."}
+};
+const library = libraries[options.get("library")] ?? {projects: shelf.slice(0, 3), open: 0};
+const opened = () => library.projects[library.open];
+
+const probe = document.createElement("canvas").getContext("2d");
+function lettered(text) {
+  return [...text].every(character => {
+    probe.font = "32px Newsreader, monospace";
+    const first = probe.measureText(character).width;
+    probe.font = "32px Newsreader, sans-serif";
+    return first === probe.measureText(character).width;
+  });
+}
 function fitTitle() {
-  lettering.hidden = false;
+  const lettering = one(".featured .cover span");
+  if (!lettering) return;
+  const cover = lettering.parentElement;
+  lettering.hidden = !lettered(lettering.textContent);
+  if (lettering.hidden) return;
   for (const size of [10, 8, 7, 6]) {
     lettering.style.fontSize = size + "cqw";
     if (lettering.offsetHeight <= cover.offsetHeight * .22) return;
@@ -67,18 +117,97 @@ function fitTitle() {
   lettering.hidden = true;
 }
 
-function rename(article, name) {
-  article.querySelector("h2,h3").textContent = name;
-  const more = article.querySelector(".more");
-  more.title = more.ariaLabel = "More for " + name;
-  if (article === featured) {
-    one("header strong").textContent = name;
-    lettering.textContent = name;
+function node(tag, className, text) {
+  const made = document.createElement(tag);
+  if (className) made.className = className;
+  if (text !== undefined) made.textContent = text;
+  return made;
+}
+function details(project) {
+  const lines = [];
+  if (project.problem) return lines;
+  lines.push(project.draft + (project.pages ? " · " + project.pages + (project.pages === 1 ? " page" : " pages") : ""));
+  lines.push(project.drafts + (project.drafts === 1 ? " draft" : " drafts") + " · " + project.edited);
+  if (project.folder) lines.push("Folder “" + project.folder + "”");
+  return lines;
+}
+function moreButton(project) {
+  const more = node("button", "more");
+  more.project = project;
+  more.innerHTML = icon("dots");
+  more.title = more.ariaLabel = "More for " + project.name + (project.folder ? ", folder “" + project.folder + "”" : "");
+  return more;
+}
+function feature(project) {
+  const article = node("article", "featured");
+  const cover = node("div", "cover " + coverFor(project.id));
+  const lettering = node("span", "", project.name);
+  lettering.ariaHidden = "true";
+  cover.append(lettering);
+  const description = node("div", "description");
+  const resume = node("a");
+  resume.href = "#writing";
+  resume.innerHTML = 'Resume writing <span aria-hidden="true">→</span>';
+  description.append(node("span", "", "Open now"), node("h2", "", project.name),
+    ...details(project).map(line => node("div", "", line)), resume);
+  article.append(cover, description, moreButton(project));
+  return article;
+}
+function row(project) {
+  const article = node("article", project.problem ? "unreadable" : "");
+  const text = node("div");
+  const heading = node("h3");
+  if (project.problem) {
+    const cover = node("div", "cover");
+    cover.innerHTML = icon("file");
+    heading.textContent = project.name;
+    const problem = node("div", "problem");
+    problem.innerHTML = icon("alert");
+    problem.append(node("span", "", project.problem));
+    text.append(heading, problem);
+    article.append(cover, text, moreButton(project));
+    return article;
+  }
+  const open = node("button", "open", project.name);
+  open.onclick = () => toast("Preview only · Only " + (opened()?.name ?? "the featured project") + " opens");
+  heading.append(open);
+  text.append(heading);
+  for (const line of details(project)) text.append(node("div", "", line));
+  article.append(node("div", "cover " + coverFor(project.id)), text, moreButton(project));
+  return article;
+}
+const coverWatch = new ResizeObserver(fitTitle);
+function renderProjects() {
+  const books = one(".books");
+  const {projects, open, error} = library;
+  const listed = projects.filter(project => !project.problem).length;
+  one("#tally").textContent = listed ? listed + (listed === 1 ? " project" : " projects") : "";
+  const rest = projects.filter((_, index) => index !== open);
+  books.className = "books" + (open < 0 ? " plain" : rest.length > 3 ? " below" : "");
+  books.replaceChildren();
+  if (error || !projects.length) {
+    const notice = node("div", "notice" + (error ? " failed" : ""));
+    const heading = node("h2", "", error ? "Tir could not read the library" : "No projects yet");
+    if (error) heading.insertAdjacentHTML("afterbegin", icon("alert"));
+    notice.append(heading, node("p", "", error ?? "Start a new script, or bring one in from a Fountain or Final Draft file."));
+    if (!error) notice.insertAdjacentHTML("beforeend", "<p>Your library lives in <code>~/Screenplays</code>.</p>");
+    books.append(notice);
+    return;
+  }
+  if (open >= 0) books.append(feature(projects[open]));
+  if (rest.length) {
+    const others = node("section", "others");
+    if (open >= 0) others.append(node("h2", "", "Other projects"));
+    others.append(...rest.map(row));
+    books.append(others);
+  }
+  if (open >= 0) {
+    one("#writing header strong").textContent = projects[open].name;
+    coverWatch.disconnect();
+    coverWatch.observe(one(".featured .cover"));
     fitTitle();
   }
 }
-rename(featured, one(".description h2").textContent);
-new ResizeObserver(fitTitle).observe(cover);
 document.fonts.ready.then(fitTitle);
 
 function place(popup, trigger) {
@@ -90,27 +219,26 @@ function place(popup, trigger) {
   popup.style.top = Math.max(8, above ? box.top - popup.offsetHeight - 6 : box.bottom + 6) + "px";
 }
 
-function showMenu(trigger, labels, choose) {
-  trigger.onclick = () => {
-    menu.replaceChildren();
-    for (const row of typeof labels === "function" ? labels() : labels) {
-      const [label, hint] = Array.isArray(row) ? row : [row];
-      const item = document.createElement("button");
-      item.textContent = label;
-      if (hint) {
-        const detail = document.createElement("small");
-        detail.textContent = hint;
-        item.append(detail);
-      }
-      if (label.startsWith("Delete")) item.className = "danger";
-      item.onclick = () => {
-        menu.hidePopover();
-        choose?.(label);
-      };
-      menu.append(item);
+function openMenu(trigger, labels, choose) {
+  menu.replaceChildren();
+  for (const entry of typeof labels === "function" ? labels() : labels) {
+    if (entry === "-") {
+      menu.append(node("hr"));
+      continue;
     }
-    place(menu, trigger);
-  };
+    const [label, hint] = Array.isArray(entry) ? entry : [entry];
+    const item = node("button", label.startsWith("Delete") ? "danger" : "", label);
+    if (hint) item.append(node("small", "", hint));
+    item.onclick = () => {
+      menu.hidePopover();
+      choose?.(label);
+    };
+    menu.append(item);
+  }
+  place(menu, trigger);
+}
+function showMenu(trigger, labels, choose) {
+  trigger.onclick = () => openMenu(trigger, labels, choose);
 }
 
 const narrow = matchMedia("(max-width: 1127px)");
@@ -124,7 +252,8 @@ scenes(!narrow.matches);
 
 for (const scene of sample.scenes) {
   const link = document.createElement("button");
-  link.innerHTML = `<span>${scene.n}</span><span class="slug">${scene.heading.replace(/( - [^-]+)$/, "<em>$1</em>")}</span><span>${scene.page}</span>`;
+  const heading = scene.heading.replace(/ - ([^-]+)$/, " <em>- $1</em>");
+  link.innerHTML = `<span>${scene.n}</span><span class="slug">${heading}</span><span>p.\u00a0${scene.page}</span>`;
   link.title = scene.heading;
   link.onclick = () => {
     titlePage(false);
@@ -160,12 +289,12 @@ function zoom(step) {
   level += step;
   one("#scale").textContent = levels[level] + "%";
   one('[data-icon="minus"]').disabled = level === 0;
-  one('[data-icon="plus"]').disabled = level === levels.length - 1;
+  one('footer [data-icon="plus"]').disabled = level === levels.length - 1;
   for (const sheet of sheets) sheet.style.zoom = levels[level] / 100;
   if (step) go(current);
 }
 one('[data-icon="minus"]').onclick = () => zoom(-1);
-one('[data-icon="plus"]').onclick = () => zoom(1);
+one('footer [data-icon="plus"]').onclick = () => zoom(1);
 zoom(0);
 
 function navigate() {

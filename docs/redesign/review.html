@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="study.css">
   <style>
     main { margin: 7vh auto; padding: 0 24px; max-width: 980px; }
-    h1 { font: 700 40px/1.2 var(--display); letter-spacing: -.045em; }
+    h1 { font: 700 40px/1.2 var(--display); letter-spacing: -.02em; }
     p { max-width: 62ch; font-size: 14px; }
     section { margin-top: 38px; display: grid; gap: 32px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
     h2 { font-size: 16px; margin-bottom: 10px; }
@@ -30,13 +30,21 @@
         <a href="index.html?view=complete#writing">Autocomplete</a>
         <a href="index.html?view=spelling#writing">Spelling suggestions</a>
         <a href="index.html?view=issue#writing">Formatting finding</a>
+        <a href="index.html?view=marks#writing">Selection, matches and marks</a>
+        <a href="index.html?view=marks&amp;theme=light#writing">Selection, matches and marks, light</a>
       </div>
       <div>
         <h2>Projects and drafts</h2>
         <a href="index.html">Projects</a>
         <a href="index.html?theme=light">Light theme</a>
         <a href="index.html?view=import">Import and report</a>
-        <a href="index.html?view=draft#writing">Drafts and exports</a>
+        <a href="index.html?library=many">Long library</a>
+        <a href="index.html?library=closed">No open project</a>
+        <a href="index.html?library=single">Single project</a>
+        <a href="index.html?library=empty">Empty library</a>
+        <a href="index.html?library=failed">Unreadable library</a>
+        <a href="index.html?view=draft#writing">Drafts</a>
+        <a href="index.html?view=export#writing">Export</a>
         <a href="index.html?view=title#writing">Title page</a>
         <a href="index.html?view=backup&amp;status=off">Connect a repository</a>
         <a href="index.html?view=backup">Projects backup panel</a>
@@ -44,6 +52,7 @@
       <div>
         <h2>Saving and backup</h2>
         <a href="index.html?view=backup#writing">Backed up</a>
+        <a href="index.html?status=off&amp;view=backup#writing">Saved locally, no repository</a>
         <a href="index.html?status=pending&amp;view=backup#writing">Backup pending</a>
         <a href="index.html?status=offline&amp;view=backup#writing">Offline</a>
         <a href="index.html?status=incoming#writing">Incoming changes</a>

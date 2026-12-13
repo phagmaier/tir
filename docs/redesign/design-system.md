@@ -1,10 +1,21 @@
 # Tir visual design
 
-Use [study.css](study.css) for colours, spacing and type. At 1440 × 900 the Projects header is 60 px high and the content is 1152 px wide. The featured cover is about 337 × 421 px. The writing header is 52 px, the sidebar 280 px and the footer 42 px. At 720 px the other projects move below the feature and Scenes overlays the desk. Preserve the writer's zoom across resizes.
+The [study](index.html) is the reference for composition, colour, spacing and type; its values live in [study.css](study.css) and [panels.css](panels.css). At 1440 × 900 the Projects header is 60 px high and the content is 1152 px wide. The featured cover is about 337 × 421 px. The writing header is 52 px, the sidebar 280 px and the footer 42 px. Preserve the writer's zoom across resizes.
 
-Use TeX Gyre Adventor for Projects headings, Inter for controls, Newsreader for cover lettering and Courier Prime with its Cyrillic companion for scripts. The study uses installed Adventor and Inter. During implementation confirm font availability in the packaged environment and check redistribution terms before bundling any new font. Keep the existing screenplay fonts and metrics.
+**Protect the printed page.** At 100% a Letter sheet measures 816 × 1056 CSS px with 16 px rows. Keep the [shared layout engine](../architecture.md#the-editor), ProseMirror projection and transform-based zoom. Never port the study's approximate pagination, CSS zoom, browser wrapping or sample script to the app. Keep PDF output black on white.
 
-**Protect the printed page.** At 100% a Letter sheet measures 816 × 1056 CSS px with 16 px rows. The draft design's variable paper height, browser wrapping, automatic heading bold and text-size zoom would change what writers see. Keep the [shared layout engine](../architecture.md#the-editor), ProseMirror projection and transform-based zoom. Never port the study's approximate pagination, CSS zoom or sample script to the app. Keep PDF output black on white.
+## Type
+
+| Use | Face | Rules |
+| --- | --- | --- |
+| Projects headings, wordmark | TeX Gyre Adventor Bold | Tracking −0.02em at 25 px and above, −0.01em at 19–21 px. Letters must not touch. Kern the wordmark by hand as the study does. |
+| Controls and text | Inter (variable) | 13 px interface text, 12 px secondary controls, 16 px project name in the writing header. Tabular digits for changing counts. |
+| Cover lettering | Newsreader 460 | Tracking −0.02em. Shown only when the face has every character of the name. |
+| Script, title-page preview | Courier Prime with its Cyrillic companion | Existing fonts and metrics, unchanged. |
+
+- **Names outside Latin.** Adventor and Newsreader have no Cyrillic or Greek. A heading falls back to Inter Bold through the font list `"TeX Gyre Adventor", Inter, sans-serif`. A cover never falls back: omit the lettering instead, as for a name that does not fit. Decide coverage from the bundled font's character set, not from what the webview draws.
+- **Bundle every face.** Ship `texgyreadventor-bold.otf` (nixpkgs `gyre-fonts`, GUST Font License, the LPPL 1.3c terms) and `InterVariable.ttf` (nixpkgs `inter`, OFL 1.1) in [src/ui/fonts](../../src/ui/fonts/) with their licence texts, and install those licences from `flake.nix` beside the existing `OFL-*.txt`. Remove IBM Plex Sans when nothing uses it. The app must not depend on installed fonts; the study still does.
+- The study's Italic button uses an installed serif. In the app draw it with bundled Courier Prime Italic.
 
 ## Palette
 
@@ -13,48 +24,81 @@ Use TeX Gyre Adventor for Projects headings, Inter for controls, Newsreader for 
 | Frame | `#1d1e21` | `#e7e7e3` |
 | Desk | `#16171a` | `#d6d7d5` |
 | Sidebar | `#202125` | `#e2e3e0` |
-| Paper | `#27282c` | `#eeeee9` |
+| Paper | `#27282c` | `#f9f8f4` |
 | Text | `#e3e4e6` | `#25272c` |
 | Secondary text | `#b4b7bf` | `#54575f` |
 | Divider | `#41434a` | `#bfc1c2` |
 | Control border | `#777b85` | `#737781` |
 | Accent | `#a6b9ff` | `#2948a5` |
 | Text on accent | `#161d30` | `#f3f2ee` |
-| Selected background | `#2e3549` | `#d8dfed` |
-| Warning | `#e0ab97` | `#813d2e` |
+| Selected background | `#2e3549` | `#c5d0ea` |
+| Selection on paper | `#535b76` | `#bbc3dc` |
+| Find match | `#3e4252` | `#d4d8e6` |
+| Advisory mark | `#e0ab97` | `#813d2e` |
+| Warning | `#e6b450` | `#7a5200` |
+| Danger | `#ff9897` | `#9e262b` |
 
-## Controls
+Each colour has one job:
 
-The [study](index.html) uses 13 px interface text, 12 px secondary controls and a 16 px project name in the writing header. Icons sit in a minimum 32 px target with a visible 2 px focus outline. Use tabular digits for changing counts. Reserve the filled accent for Resume writing on the populated Projects screen.
+- **Accent** marks the primary action, focus, the caret, the current scene stripe and the current find match (solid accent, text on accent). Reserve the filled accent button for Resume writing on Projects and the confirming button of a dialog or panel.
+- **Selected background** is for hover, pressed and current controls in the frame and sidebar, never on paper.
+- **Selection on paper** fills selected script text. **Find match** fills the other matches and adds a 2 px accent underline, so a match inside a selection still shows. The app may draw matches with `::highlight`, which accepts only colour, background and text decoration: use an underline there.
+- **Advisory mark** is for marks on the page that never print: spelling underlines and the formatting margin mark. It does not appear in the bars.
+- **Warning** is for backup problems and unreadable projects, always with text. **Danger** is for a failed local save and destructive actions only. The formatting count in the status bar stays in secondary text with its own glyph.
+- Disabled controls use 50% opacity.
 
-Keep local save and remote backup distinguishable in both themes. Pair warnings with text. Preserve keyboard access and meaningful accessible names when labels collapse. Verify visible focus, text contrast and unclipped menus with actual content in the native window.
+Measured in the study (WCAG contrast ratio, dark then light): text on paper 11.6 and 14.1; secondary text on frame 8.3 and 5.8; paper against desk 1.22 and 1.36; selected background against frame 1.37 and 1.25; selection against paper 2.19 and 1.65; warning on frame 8.7 and 5.6; danger on frame 8.1 and 6.1; disabled control on frame 3.1 and 2.1. Re-measure in the native window before changing a value.
 
-## Writing controls
+## Shape and controls
 
-Keep Undo and Redo visible. Separate them from the bold, italic, underline and dual dialogue buttons with one rule. Show the background only on hover, focus or active formatting. Collapse the four formatting actions together into Format when space is tight. The study switches at 1040 px. Production should measure available room with actual project and draft names. Keep the keyboard icon in the normal header even at half width. Use Ctrl+/ and the icon to open the same grouped shortcut sheet.
+- Controls and fields have a 4 px radius. Menus, panels, dialogs, banners and toasts have 8 px. Covers, the featured card and sheets are square.
+- Icons sit in a minimum 32 px target with a visible 2 px accent focus outline.
+- Preserve keyboard access and meaningful accessible names when labels collapse. Verify visible focus, text contrast and unclipped menus with actual content in the native window.
+- Distinguish destructive actions in text as well as colour.
 
-Keep scene numbers, starting pages and time of day secondary. Preserve the left stripe on the current scene. The draft menu groups drafts with dates, fork and rename, exports and finally Delete draft. Distinguish destructive actions in text as well as colour.
+## Projects
 
-## Saving and backup
+- Feature the open project: cover, name, active draft and page count, draft count and edit date, Resume writing. List the others most recently edited first as rows with a thumbnail, the same details and a separate More button. The whole row opens the project; the row and More are separate keyboard targets.
+- **Layout.** Up to three other projects sit beside the feature. With more, the feature spans the width and the others flow below in three columns, two at 1040 px and below, one at 670 px and below. Without an open project show the same columns with no feature, no Resume and no “Other projects” heading. With a single open project show the feature alone.
+- Count and name the items as projects: “12 projects”, “No projects yet”.
+- A duplicate name shows its folder on a third line. An unreadable entry keeps its row with a dashed placeholder, the explanation in warning colour with an icon, and a More button that offers deletion only.
+- An empty library shows the heading, both actions, “No projects yet” and where the library lives. A failed listing shows “Tir could not read the library” with the reason and must never look empty.
 
-Use one clickable status in the writing footer and Projects header. Keep the healthy state muted, without a success toast or pulsing indicator. The text and icon together convey status. Give the button an accessible name and tooltip spelling out both local and remote state. The panel shows both states, last successful backup when known, queued work, repository, library and applicable actions.
+## Writing header
 
-| State | Compact presentation |
-| --- | --- |
-| Saved and backed up | Checked cloud and Saved |
-| Local write | Clock and Saving… |
-| Saved with work pending or sending | Cloud with clock and Saved |
-| No repository | Slashed cloud and Saved, explain local-only storage in the panel |
-| Offline | Slashed cloud and Offline, with queued changes in the panel |
-| Incoming work | Update waiting and the existing Load banner when appropriate |
-| Paused or failing | Amber warning and the specific backup problem |
-| Failed local write | Persistent red Not saved, taking priority over every remote state |
+Three columns, `minmax(0, 1fr) auto minmax(0, 1fr)`, so the centre group never moves with the names.
 
-Keep the existing retry, conflict, connect and handover logic. Show the actual state from the application. The study's example timestamps, repository and recovery messages are fixtures.
+- **Left:** Scenes toggle, Projects, project name, draft menu. The toggle sits on the side where the sidebar opens. Under pressure the project name truncates first; the draft name truncates at 18 characters and stays visible at every width.
+- **Centre:** Undo and Redo, one rule, then bold, italic, underline and dual dialogue. Show a background only on hover, focus or active formatting. Fold the four formatting actions into one Format menu when they do not fit: the study switches at 1040 px, production measures the room. Hide script formatting during title editing and show Back to script there.
+- **Right:** Export, Find, Focus, keyboard shortcuts, theme. Export opens PDF, Final Draft and Fountain. The theme switch is an icon whose name says what it switches to. Keep the keyboard icon at half width; Ctrl+/ opens the same sheet.
+- The draft menu holds drafts with dates, then Fork and Rename, then Delete draft. Labels collapse to icons at 1040 px and below, except the draft name.
+
+## Scene list
+
+Title page above Scenes. Each row shows the scene index, the heading on up to two lines and the starting page as “p. 3”. Dim the time of day and keep its dash with it on one line (`white-space: nowrap`; a no-break space after a hyphen still allows a break). Keep the left stripe on the current scene. Dock the list when there is room, otherwise overlay it and dismiss it after a jump.
+
+## Status bar
+
+Zoom at left, page controls centred, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero.
+
+Use one clickable status in the writing footer and Projects header. Keep the healthy state muted, without a success toast or pulsing indicator. Give the button an accessible name and tooltip spelling out both local and remote state. The panel shows both states, last successful backup when known, queued work, repository, library and applicable actions; its heading icon takes the state's colour.
+
+| State | Glyph | Label | Colour |
+| --- | --- | --- | --- |
+| Saved and backed up | Cloud with check | Saved | Secondary |
+| Local write | Clock | Saving… | Secondary |
+| Saved with work pending or sending | Cloud with clock | Saved | Secondary |
+| No repository | Slashed cloud | Saved locally | Secondary |
+| Offline | Slashed cloud | Offline | Secondary |
+| Incoming work | Cloud with down arrow | Update waiting, plus the Load banner when appropriate | Secondary |
+| Paused or failing | Triangle | The specific backup problem | Warning |
+| Failed local write | Circle with exclamation | Not saved, bold, above every remote state | Danger |
+
+Keep the existing retry, conflict, connect and handover logic. Show the actual state from the application. The study's timestamps, repository and recovery messages are fixtures.
 
 ## Supporting views
 
-- **Title page.** Pair structured fields with a white print preview. Stack them with the fields first at narrow widths. Draft and date start hidden.
+- **Title page.** Pair structured fields with a print preview on the theme's paper and ink, like the script page. Stack them with the fields first at narrow widths. Draft and date start hidden.
 - **Find.** Use an upper-right overlay with count, arrows, match case and whole word. Expand the second row for replacement. Keep the match in view without reflowing the page.
-- **Writing aids.** Show up to five suggestion rows beside the caret, with scrolling and a short key hint. Keep proposed text out of the manuscript until accepted. Use subtle spelling underlines and margin marks. Hide the formatting count at zero.
+- **Writing aids.** Show up to five suggestion rows beside the caret, with scrolling and a short key hint. Keep proposed text out of the manuscript until accepted.
 - **Panels and dialogs.** Anchor transient choices to their controls. Centre creation, rename, import, export options and destructive confirmations. Show export success briefly near the bottom. Preserve recovery actions and keep failures visible.

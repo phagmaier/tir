@@ -271,9 +271,24 @@ document.addEventListener("keydown", event => {
   }
 });
 
+function marks() {
+  query.value = "the";
+  openSearch();
+  const word = one(".sp");
+  const rows = all(".ln").filter(row => row.textContent.trim());
+  const at = rows.indexOf(word.closest(".ln"));
+  for (const row of rows.slice(Math.max(0, at - 4), Math.max(2, at - 2))) {
+    const chosen = node("span", "sel");
+    chosen.append(...row.childNodes);
+    row.append(chosen);
+  }
+  word.scrollIntoView({block: "center"});
+}
+
 if (options.get("theme") === "light") theme(true);
 const views = {
-  keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding,
+  keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks,
+  export:() => one("#export").click(),
   backup:() => backup(one("main:not([hidden]) .backup")),
   find:() => { query.value = "Mara"; openSearch(); },
   draft:() => one("#draft").click(),
