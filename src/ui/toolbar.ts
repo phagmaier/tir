@@ -202,8 +202,9 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
       show(view.state);
       return {
         update(view, previous) {
-          menu.closeAsTheScriptMoves(view.state, previous);
           const storedMarksChanged = view.state.storedMarks !== previous.storedMarks;
+          if (storedMarksChanged) menu.close();
+          else menu.closeAsTheScriptMoves(view.state, previous);
           if (
             view.state.doc !== previous.doc ||
             view.state.selection !== previous.selection ||

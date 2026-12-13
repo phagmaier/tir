@@ -96,11 +96,10 @@ export class Viewport {
     if (dx || dy) scrollBy(dx, dy);
   }
 
-  setCovered(next: Covered, view: EditorView): void {
+  setCovered(next: Covered, view: EditorView, reason?: "undock"): void {
     const sidebarReturned = next.left > this.covered.left;
-    const sidebarUndocked = this.covered.left > 0 && next.left === 0;
     this.covered = next;
-    if ((sidebarReturned || sidebarUndocked) && view.hasFocus()) this.revealCaretAcross(view);
+    if ((sidebarReturned || reason === "undock") && view.hasFocus()) this.revealCaretAcross(view);
   }
 
   zoomTo(next: number, view: EditorView): void {

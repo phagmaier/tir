@@ -41,7 +41,10 @@ export class Popover {
       document.addEventListener(outside, this.closeFromOutside, true);
     }
     takeEscape(this.escaped);
-    if (this.ways.onResize !== "stay") addEventListener("resize", this.resized);
+    if (this.ways.onResize !== "stay") {
+      addEventListener("resize", this.resized);
+      anchor.addEventListener("refit", this.resized);
+    }
   }
 
   close(refocus: boolean): void {
@@ -55,6 +58,7 @@ export class Popover {
     }
     releaseEscape(this.escaped);
     removeEventListener("resize", this.resized);
+    anchor.removeEventListener("refit", this.resized);
     if (refocus) (this.ways.refocus ?? keepScroll)(anchor);
   }
 
@@ -76,7 +80,7 @@ export class Popover {
   };
 
   private readonly resized = () => {
-    if (this.ways.onResize === "close") this.close(false);
+    if (this.ways.onResize === "close") this.close(this.element.contains(document.activeElement));
     else this.place();
   };
 }

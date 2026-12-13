@@ -165,8 +165,16 @@ describe("the bars' cover", () => {
     const m = laidOutEditor(SCRIPT, { zoom: 2, bars: { ...BARS, left: 280 } });
     focusedAt(m, 1);
     m.caretAt(caretAt(WINDOW.width + 100, 300));
-    m.editor.setCovered(BARS);
+    m.editor.setCovered(BARS, "undock");
     expect(m.scrolls).toEqual([[106, 0]]);
+  });
+
+  it("preserves a horizontal pan away from the caret when the writer hides the dock", () => {
+    const m = laidOutEditor(SCRIPT, { zoom: 2, bars: { ...BARS, left: 280 } });
+    focusedAt(m, 1);
+    m.caretAt(caretAt(WINDOW.width + 100, 300));
+    m.editor.setCovered(BARS);
+    expect(m.scrolls).toEqual([]);
   });
 
   it("measures the sidebar's return against the window's width", () => {

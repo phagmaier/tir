@@ -20,6 +20,8 @@ export function fitTopBar(parts: TopBarParts): void {
   const { bar, left, tools } = parts;
   let fittedWidth: number;
   const arrange = () => {
+    const active = document.activeElement;
+    const wasFolded = bar.classList.contains("fold-formats");
     bar.classList.remove("hide-labels", "fold-formats");
     bar.classList.add("measuring");
     fittedWidth = bar.offsetWidth;
@@ -28,13 +30,28 @@ export function fitTopBar(parts: TopBarParts): void {
       if (!sidesFit(parts)) bar.classList.add("fold-formats");
     }
     bar.classList.remove("measuring");
+    const folded = bar.classList.contains("fold-formats");
+    if (
+      folded !== wasFolded &&
+      tools.contains(active) &&
+      active?.closest(".formats, #format-menu")
+    ) {
+      tools.querySelector<HTMLElement>(folded ? ".formats .fold" : ".format")?.focus();
+    }
+  };
+  const refit = () => {
+    const previousWidth = fittedWidth;
+    arrange();
+    if (fittedWidth !== previousWidth) {
+      bar.querySelector('[aria-expanded="true"]')?.dispatchEvent(new Event("refit"));
+    }
   };
   arrange();
   addEventListener("resize", arrange);
   new ResizeObserver(() => {
-    if (bar.offsetWidth !== fittedWidth) arrange();
+    if (bar.offsetWidth !== fittedWidth) refit();
   }).observe(bar, { box: "border-box" });
-  const changedBeforeTheNextFrame = new MutationObserver(arrange);
+  const changedBeforeTheNextFrame = new MutationObserver(refit);
   changedBeforeTheNextFrame.observe(left, {
     subtree: true,
     attributes: true,
@@ -45,5 +62,5 @@ export function fitTopBar(parts: TopBarParts): void {
     attributeFilter: ["class"],
   });
   const fontsThatSetTheWidthsLoaded = document.fonts.ready;
-  void fontsThatSetTheWidthsLoaded.then(arrange);
+  void fontsThatSetTheWidthsLoaded.then(refit);
 }

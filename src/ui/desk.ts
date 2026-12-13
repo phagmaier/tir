@@ -207,21 +207,22 @@ export class Desk {
     this.toggle.addEventListener("click", () => {
       if (!this.narrow) this.set({ sidebarCollapsed: !this.shown.sidebarCollapsed });
       else if (this.overlayOpen) this.dismissOverlay();
-      else this.showSidebar(true);
+      else this.showSidebar("overlay");
     });
     window.addEventListener("resize", () => {
       const narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
       if (narrow === this.narrow) return;
       this.narrow = narrow;
       const focused = parts.sidebar.contains(document.activeElement);
-      this.showSidebar(false);
       if (focused && (narrow || this.shown.sidebarCollapsed)) side.focusScript();
+      const docked = !this.shown.focus && !this.shown.sidebarCollapsed;
+      this.showSidebar(narrow && (focused || docked) ? "undock" : undefined);
     });
     parts.sidebar.addEventListener(
       "click",
       (event) => {
         if (this.overlayOpen && event.target instanceof Element && event.target.closest("button")) {
-          this.showSidebar(false);
+          this.showSidebar();
         }
       },
       true,
@@ -346,7 +347,7 @@ export class Desk {
   }
 
   private readonly dismissOverlay = (): boolean => {
-    this.showSidebar(false);
+    this.showSidebar();
     this.side.focusScript();
     return true;
   };
@@ -354,11 +355,12 @@ export class Desk {
   private readonly outsideSidebar = (event: Event): void => {
     const { target } = event;
     if (!(target instanceof Node) || this.parts.sidebar.contains(target)) return;
-    if (event.type === "focusin") this.showSidebar(false);
+    if (event.type === "focusin") this.showSidebar();
     else if (!this.toggle.contains(target)) this.dismissOverlay();
   };
 
-  private showSidebar(overlay: boolean): void {
+  private showSidebar(mode?: "overlay" | "undock"): void {
+    const overlay = mode === "overlay";
     const { sidebar, topbar } = this.parts;
     const { focus, sidebarCollapsed } = this.shown;
     const open = this.narrow ? overlay : !sidebarCollapsed;
@@ -379,10 +381,13 @@ export class Desk {
         document.removeEventListener("focusin", this.outsideSidebar);
       }
     }
-    this.editor.setCovered({
-      top: focus ? 0 : topbar.offsetHeight,
-      left: open && (!focus || overlay) ? sidebar.offsetWidth : 0,
-    });
+    this.editor.setCovered(
+      {
+        top: focus ? 0 : topbar.offsetHeight,
+        left: open && (!focus || overlay) ? sidebar.offsetWidth : 0,
+      },
+      mode === "undock" ? mode : undefined,
+    );
   }
 
   set(change: Partial<Settings>): void {
@@ -420,7 +425,7 @@ export class Desk {
       if (next.focus !== was?.focus) topbar.classList.remove("revealed");
       const moveBars = () => {
         body.classList.toggle("focus", next.focus);
-        this.showSidebar(false);
+        this.showSidebar();
       };
       if (was) keepScriptInPlace(pages, moveBars);
       else moveBars();

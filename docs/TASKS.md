@@ -78,6 +78,12 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
   - Change: when Tir may not look inside the library folder (`chmod 000`), `attempt` takes the incoming-work journals it cannot look for as unfinished, so Projects gives “Tir must finish bringing in changes…” as the reason. Keep refusing, but say the folder could not be read and why. A journal Tir can see keeps today's wording.
   - Done when: listing a library without permission gives the permission error as its reason; a library with either journal, or with an unreadable `.git`, is still refused before anything is read or written; the Rust tests for `library::` and `backup::` pass.
 
+- [ ] T174 — Keep the writing header usable below 520 px
+  - Spec: [design system → Writing header](redesign/design-system.md#writing-header); [brief → Elements and keys, Look](brief.md#elements-and-keys)
+  - Files: `src/ui/top-bar.ts`, `top-bar.css`, `desk.css`, `title-page.css`, the study and the design system
+  - Change: with the kit's Salt Line at 390 × 700 px, Draft ends at 152 px but Undo starts at 111.5 px, and the theme switch starts at 400.5 px outside the 378 px client area. At 480 px the switch is still clipped. Show the writer a compact layout before changing the approved header. Preserve the draft name, keyboard access and the measured folding order above it.
+  - Done when: at 390, 480 and 520 px in both themes, in the script and on the title page, every header action is reachable by pointer and keyboard without overlap or clipping, with short and long names. Opening Scenes, a header menu or Focus mode keeps the page and caret usable. Check the transition up to 720 px with and without a vertical scrollbar.
+
 - [ ] M16-review — Review M16
 
 ## M17 — Finish

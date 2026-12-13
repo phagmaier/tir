@@ -135,6 +135,23 @@ describe("the top bar fitted to the window", () => {
     },
   );
 
+  it("keeps focus on visible formatting controls as they fold and unfold", () => {
+    const { parts, laid } = laidOut({ column: 240 });
+    const formats = el("div", "formats");
+    const bold = el("button", "format");
+    const fold = el("button", "fold");
+    formats.append(bold, fold);
+    parts.tools.append(formats);
+    fitTopBar(parts);
+    bold.focus();
+    laid.column = 190;
+    window.dispatchEvent(new Event("resize"));
+    expect(document.activeElement).toBe(fold);
+    laid.column = 240;
+    window.dispatchEvent(new Event("resize"));
+    expect(document.activeElement).toBe(bold);
+  });
+
   it("fits again before the next frame when the draft menu comes or goes", async () => {
     const { parts, laid, draft } = laidOut({ column: 200 });
     fitTopBar(parts);

@@ -180,7 +180,7 @@ article { position: relative; display: grid; min-width: 0; }
 .lead { min-width: 0; }
 .lead > :is(a, #scenes), .trail > * { flex: none; }
 .trail { justify-content: end; }
-header strong { flex: 0 3 auto; min-width: 5ch; font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+header strong { flex: 1 0 5ch; min-width: 5ch; max-width: max-content; font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #draft { flex: 0 1 auto; min-width: 76px; }
 #draft .label { min-width: 0; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
 header a span:first-child, #prev, #next { font-size: 21px; line-height: 1; }

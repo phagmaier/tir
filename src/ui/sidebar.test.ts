@@ -392,13 +392,46 @@ describe("the scene sidebar", () => {
     sidebar.caretAt(pos);
     expect(sidebar.list.scrollTop).toBe(0);
     sidebar.insertText("THE FAR END OF THE ", pos);
-    Object.defineProperty(sidebar.row(2), "offsetHeight", { value: 46 });
+    Object.defineProperty(sidebar.row(2), "offsetHeight", {
+      get: () => (sidebar.row(2).title.includes("FAR END") ? 46 : 35),
+    });
     await painted();
     expect(sidebar.list.scrollTop).toBe(11);
     sidebar.list.scrollTop = 100;
     sidebar.insertText("DARK ", pos);
     await painted();
     expect(sidebar.list.scrollTop).toBe(100);
+  });
+
+  it("keeps the current scene visible when earlier headings wrap past the list edge", async () => {
+    const sidebar = sidebarOver(SIX_SCENES);
+    sidebar.measure({ rowHeight: 35, listHeight: 105 });
+    sidebar.caretAt(textStart(sidebar.state().doc, 4));
+    Object.defineProperty(sidebar.row(3).parentElement, "offsetTop", {
+      get: () => (sidebar.row(1).title.includes("LIGHTHOUSE") ? 110 : 70),
+    });
+    sidebar.rewrite(
+      [
+        heading("INT. LIGHTHOUSE KEEPER'S ROOM 1 - DAY"),
+        action("Dust."),
+        heading("INT. LIGHTHOUSE KEEPER'S ROOM 2 - DAY"),
+        ...SIX_SCENES.slice(3),
+      ],
+      4,
+    );
+    await painted();
+    expect(sidebar.current()).toEqual([3]);
+    expect(sidebar.list.scrollTop).toBe(40);
+  });
+
+  it("leaves a partly scrolled row alone when an earlier edit does not move it", async () => {
+    const sidebar = sidebarOver(SIX_SCENES);
+    sidebar.measure({ rowHeight: 35, listHeight: 70 });
+    sidebar.caretAt(textStart(sidebar.state().doc, 2));
+    sidebar.list.scrollTop = 40;
+    sidebar.insertText("A", textStart(sidebar.state().doc, 0));
+    await painted();
+    expect(sidebar.list.scrollTop).toBe(40);
   });
 
   it("leaves a list the writer scrolled while the caret stays in one scene", () => {

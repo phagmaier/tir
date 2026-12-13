@@ -31,6 +31,7 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
   - T165: with Export in the header nothing overlapped from 1440 to 520 px for short and long names, nor at 520 px with the title page open, and the Export menu stayed inside the window. F6 then Tab reached Export; Tab in its menu went on to Find, and Escape closed the menu, then returned to the script.
   - T173: across 51 widths from 1440 to 520 px in both themes, with one-letter names and with a 56-character project and 27-character draft, the writing header dropped the labels, then folded the format buttons. Neither returned. The centre group and Back to script stayed centred, the draft name stayed visible and no controls overlapped.
   - T173: at 1175 × 1300 px with a one-page draft, zooming from 100% to 120% and back hid and restored the labels with no window resize event. The draft menu opened aligned with its button each time.
+  - M15 review: with the menus already open, Draft and Export stayed aligned through that zoom change. At 910 × 1300 px zooming back closed Format and focused Bold as the direct buttons returned. At 720 px Ctrl+B closed the pointer-opened Format menu and left the keys in the script; resizing to 750 px with a menu row focused returned focus to Format. A long draft kept its 18ch until the project reached 5ch. At 390 px Draft overlapped Undo and the theme switch was offscreen (T174).
 
 ## Navigation and writing aids
 
@@ -38,8 +39,10 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
   - T163: the toggle at the left of the header closed and reopened the list, and `settings.json` kept each choice.
   - T166: in both themes the dock followed Ctrl+End, editing a heading and Ctrl+Home while collapsed. At 720 and 390 px the overlay left the paper in place. A two-line row kept its full accessible name; Tab then Enter jumped to a blank scene on page 2. A click jumped back. Both jumps uncovered the caret. Title page opened from the overlay, Escape returned, F6 left the list and Shift+F6 skipped it when closed. Widening restored both docked choices.
   - T166: a heading wrapping at the foot of the list stayed in view. At 200% the caret stayed visible when narrowing from 1440 to 720 px. A single page at 110% stayed undocked at 1134 × 1310 px and docked at 1140 × 1310 px.
+  - M15 review: at 200% with keyboard focus on a scene row, narrowing from 1440 to 720 px returned focus to the script with the caret 5 px inside the right edge, also in Focus mode. Manually closing the dock kept a 480 px horizontal pan in both themes. With scene 18 at the foot of the list, wrapping scene 1 kept scene 18 in view. With scene 18 scrolled 5 px past the top, a one-letter edit to scene 1 left the list still.
 - [ ] Edit title, credit, authors, source, contact and optional draft/date with the live preview. Return to the script with Escape. Keep title fields independent from script history.
   - T163: Back to script in the header returned to the script from 1440 to 520 px.
+  - M15 review: Escape on Back to script closed the title page and focused the script.
 - [ ] Check Go to Page (Ctrl+G), the previous and next page arrows, scrolling versus caret movement, zoom from 50% through 200%, unclipped controls and horizontal scrolling. Keep page starts and PDF output independent of theme and zoom.
   - T161: Go to Page against the arrows on 120 pages, scrolling versus the caret, page breaks and the writer's zoom at every step from 50% to 200%, and the horizontal scrollbar below the bar at 1440, 1040 and 720 px. Not PDF output.
 - [ ] Toggle Focus (Ctrl+Shift+F). Reveal the toolbar at the top edge without moving the page or interrupting drag selection. Retain keyboard access to hidden regions.

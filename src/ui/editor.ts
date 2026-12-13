@@ -218,7 +218,7 @@ export interface Editor {
   readonly view: EditorView;
   open(elements: readonly Element[]): void;
   setZoom(zoom: number): void;
-  setCovered(covered: Covered): void;
+  setCovered(covered: Covered, reason?: "undock"): void;
 }
 
 const statePlugins = [
@@ -331,8 +331,8 @@ export function mountEditor(
       viewport.zoomTo(next, view);
       placePopups(view);
     },
-    setCovered(next) {
-      viewport.setCovered(next, view);
+    setCovered(next, reason) {
+      viewport.setCovered(next, view, reason);
     },
   };
 }

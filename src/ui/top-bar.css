@@ -52,8 +52,9 @@
   color: var(--accent);
 }
 .title {
-  flex: 0 3 auto;
+  flex: 1 0 5ch;
   min-width: 5ch;
+  max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--t-project);

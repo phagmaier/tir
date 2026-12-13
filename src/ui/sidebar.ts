@@ -63,14 +63,14 @@ class SceneList {
     if (scenes === this.shown) return;
     if (scenes.length !== this.shown.length) this.count.textContent = String(scenes.length);
     while (this.rows.length > scenes.length) this.rows.pop()?.button.parentElement?.remove();
+    let follow: boolean | undefined;
     scenes.forEach((scene, i) => {
-      this.showScene(i, scene, this.shown[i]);
+      const before = this.shown[i];
+      if (before?.heading === scene.heading && before.page === scene.page) return;
+      if (i <= this.current) follow ??= this.currentFullyVisible();
+      this.showScene(i, scene, before);
     });
-    const before = this.shown[this.current];
-    const after = scenes[this.current];
-    if (before && after && (before.heading !== after.heading || before.page !== after.page)) {
-      this.keepCurrentInView(true);
-    }
+    if (follow) this.keepCurrentInView();
     this.shown = scenes;
   }
 
@@ -86,9 +86,7 @@ class SceneList {
       row.button.title = scene.heading;
     }
     if (before?.page !== scene.page) row.page.data = `p. ${scene.page}`;
-    if (before?.heading !== scene.heading || before?.page !== scene.page) {
-      row.button.setAttribute("aria-label", sceneLabel(index + 1, scene));
-    }
+    row.button.setAttribute("aria-label", sceneLabel(index + 1, scene));
   }
 
   private addRow(): Row {
@@ -108,13 +106,20 @@ class SceneList {
     this.keepCurrentInView();
   }
 
-  private keepCurrentInView(onlyIfClipped = false): void {
+  private currentFullyVisible(): boolean {
+    const row = this.rows[this.current];
+    if (!row) return false;
+    const top = (row.button.parentElement as HTMLElement).offsetTop;
+    const { scrollTop, clientHeight } = this.list;
+    return top >= scrollTop && top + row.button.offsetHeight <= scrollTop + clientHeight;
+  }
+
+  private keepCurrentInView(): void {
     const row = this.rows[this.current];
     if (!row) return;
     const top = (row.button.parentElement as HTMLElement).offsetTop;
     const bottom = top + row.button.offsetHeight;
     const { scrollTop, clientHeight } = this.list;
-    if (onlyIfClipped && (bottom <= scrollTop || top >= scrollTop + clientHeight)) return;
     if (top < scrollTop) this.list.scrollTop = top;
     else if (bottom > scrollTop + clientHeight) this.list.scrollTop = bottom - clientHeight;
   }

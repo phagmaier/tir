@@ -63,6 +63,7 @@ describe("the title page", () => {
     ["Esc", () => pressEscape(document.activeElement as Element)],
     ["its button", () => shown.trigger.click()],
     ["Back to script in the header", () => shown.toScript.click()],
+    ["Esc on Back to script", () => pressEscape(shown.toScript)],
   ])(
     "goes back to where the script was scrolled by %s, even when focusing the script scrolls",
     (_, goBack) => {

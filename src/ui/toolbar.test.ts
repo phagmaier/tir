@@ -197,6 +197,15 @@ describe("a fold menu", () => {
     view.destroy();
   });
 
+  it("returns keyboard focus to the picker when resizing closes the menu", () => {
+    const { view, trigger, menu } = inEditor();
+    byKey(trigger);
+    window.dispatchEvent(new Event("resize"));
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    view.destroy();
+  });
+
   it("changes the element and gives focus to the script when a row is chosen", () => {
     const { view, trigger, menu } = inEditor();
     byKey(trigger);
@@ -667,6 +676,27 @@ describe("the top bar", () => {
         ["button", "Dual dialogue"],
       ],
     );
+    view.destroy();
+  });
+
+  it("dismisses the pointer menu when Ctrl+B changes the format for the next letter", () => {
+    const { view, group } = mountedOn(
+      (group) => formatToolbar(group, () => {}),
+      stateOf([action("Rain|")]),
+    );
+    view.focus();
+    const trigger = group.querySelector(".fold") as HTMLButtonElement;
+    const open = () => trigger.dispatchEvent(new MouseEvent("click", { detail: 1 }));
+    open();
+    const menu = group.nextElementSibling as HTMLElement;
+    expect(menu.hidden).toBe(false);
+    const bold = schema.marks.bold as NonNullable<typeof schema.marks.bold>;
+    view.dispatch(view.state.tr.addStoredMark(bold.create()));
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(view.dom);
+    open();
+    expect(menu.querySelector("[aria-checked=true] .fold-label")?.textContent).toBe("Bold");
+    pressEscape();
     view.destroy();
   });
 

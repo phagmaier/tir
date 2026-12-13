@@ -17,6 +17,7 @@ export class TitlePageView {
   private readonly root: HTMLElement;
   private readonly pages: HTMLElement;
   private readonly trigger: HTMLButtonElement;
+  private readonly backButton: HTMLButtonElement;
   private readonly form: HTMLFormElement;
   private readonly title: HTMLTextAreaElement;
   private readonly render: () => void;
@@ -89,7 +90,8 @@ export class TitlePageView {
       if (root.hidden) this.open();
       else this.back();
     });
-    required(document, "#back-to-script").addEventListener("click", () => this.back());
+    this.backButton = required(document, "#back-to-script");
+    this.backButton.addEventListener("click", () => this.back());
   }
 
   load(page: TitlePage): void {
@@ -136,7 +138,8 @@ export class TitlePageView {
   }
 
   private readonly escaped = (event: KeyboardEvent): boolean => {
-    if (this.form.closest("[inert]") || !inOrBlankSpace(this.root, event.target)) return false;
+    if (this.form.closest("[inert]")) return false;
+    if (event.target !== this.backButton && !inOrBlankSpace(this.root, event.target)) return false;
     this.back();
     return true;
   };
