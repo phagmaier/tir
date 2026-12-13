@@ -23,12 +23,6 @@ export function withSaltLineFirstDraft(script: Script): void {
   setFileTimes(join(TRIAL, LIBRARY, SALT_LINE.folder));
 }
 
-function drive(flow: Flow, run: Run, pictures: Pictures): Promise<void> {
-  return usingPage(Page.open(TRIAL), async (page) =>
-    flow.drive(await Driver.start(page, run, pictures)),
-  );
-}
-
 async function closeAfterFailing(): Promise<void> {
   try {
     console.log(await close());
@@ -37,21 +31,34 @@ async function closeAfterFailing(): Promise<void> {
   }
 }
 
-export async function runFlow(
-  flow: Flow,
+export interface TrialRun {
+  readonly page: Page;
+  readonly run: Run;
+  readonly driver: Driver;
+}
+
+export interface TrialStart {
+  readonly pictures: Pictures;
+  readonly theme: Theme;
+  readonly prepare?: (() => void) | undefined;
+}
+
+export async function runInTrial(
   name: string,
-  pictures: Pictures,
-  theme: Theme,
+  { pictures, theme, prepare }: TrialStart,
+  use: (trial: TrialRun) => Promise<void>,
 ): Promise<string> {
   const folder = runFolder(name);
   if (existsSync(folder)) throw new Error(`Run ${name} already exists: name a new run.`);
   reset();
   if (theme !== DEFAULT_SETTINGS.theme) setTrialTheme(TRIAL, theme);
-  flow.prepare?.();
+  prepare?.();
   console.log(await launch(KIT_DISPLAY));
   const run = Run.open(name);
   try {
-    await drive(flow, run, pictures);
+    await usingPage(Page.open(TRIAL), async (page) =>
+      use({ page, run, driver: await Driver.start(page, run, pictures) }),
+    );
   } catch (failure) {
     await closeAfterFailing();
     throw failure;
@@ -59,4 +66,15 @@ export async function runFlow(
   console.log(await close());
   await run.filesOnly("closed");
   return `Run ${name} is in ${folder}.`;
+}
+
+export function runFlow(
+  flow: Flow,
+  name: string,
+  pictures: Pictures,
+  theme: Theme,
+): Promise<string> {
+  return runInTrial(name, { pictures, theme, prepare: flow.prepare }, ({ driver }) =>
+    flow.drive(driver),
+  );
 }
