@@ -157,7 +157,7 @@ For a one-off, put a Node driver under `tir-trial/` and import by absolute path:
 ```ts
 console.log(await compareWithStudy({
   screen: "writing",
-  studyOptions: { status: "offline" },
+  studyOptions: { view: "backup", status: "offline" },
   widths: [1440, 1040, 720],
   parts: { picker: { app: "#element-picker .fold", study: "#element" } },
 }));
@@ -177,7 +177,7 @@ To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff 
 
 **Differences finished tasks already made.** `page.txt` and the pictures differ at every step, so compare `files/`, `history.txt`, `notes.txt` and the exports. Expect these there:
 
-- `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 914 px down. In `notes.txt`, the top bar's first control reads `Scenes`.
+- `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 914 px down, under a header that takes two rows at that width. In `notes.txt`, the top bar's first control reads `Scenes`.
 - In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, and after the import report's **Done** it is on **Import…**, which opened it.
 - In `sidebar`, the focused scene rows in `notes.txt` show the page with its “p. ” prefix.
 

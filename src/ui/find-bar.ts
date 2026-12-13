@@ -165,6 +165,7 @@ export function findBar(
     revealedMatchStart = null;
     cancelPendingSearch();
     releaseEscape(escaped);
+    removeEventListener("scroll", followTheMatchWhileMoved);
     const banner = loadBanner();
     if (banner) layoutMoved.unobserve(banner);
   };
@@ -188,6 +189,7 @@ export function findBar(
     if (bar.hidden) {
       bar.hidden = false;
       takeEscape(escaped);
+      addEventListener("scroll", followTheMatchWhileMoved, { passive: true });
       const banner = loadBanner();
       if (banner) layoutMoved.observe(banner);
     }
@@ -213,6 +215,9 @@ export function findBar(
     if (match && isUnderTheBar(match)) {
       bar.style.top = `${match.bottom + GAP_BELOW_THE_MATCH_PX}px`;
     }
+  };
+  const followTheMatchWhileMoved = () => {
+    if (editor && bar.style.top) moveTheBarOffTheMatch(editor);
   };
   const revealTheMatchIfHidden = (view: EditorView) => {
     putTheBarInItsPlace();

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { button } from "./dom.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { inMountedEditors } from "./fixtures/mounted-editor.ts";
@@ -59,6 +59,7 @@ beforeEach(() => {
 
 afterEach(() => {
   shown.view.close();
+  vi.restoreAllMocks();
   document.body.replaceChildren();
   focusingTheScriptScrollsTo = null;
   script = null;
@@ -169,6 +170,32 @@ describe("the title page", () => {
     expect(pressed.defaultPrevented).toBe(false);
     expect(escapesPassedOn).toEqual([pressed]);
     expect(scriptFocused).toEqual([]);
+  });
+
+  it("opens stacked where the page has wrapped under the fields, and side by side where it starts past them", () => {
+    const { root, trigger } = shown;
+    const layout = root.querySelector(".title-layout") as HTMLElement;
+    let pageStartsAt = 32 + 260;
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(".title-preview") ? pageStartsAt : 32;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches("form") ? 260 : 0;
+    });
+    trigger.click();
+    expect(layout.classList.contains("stacked")).toBe(false);
+    trigger.click();
+    pageStartsAt -= 1;
+    trigger.click();
+    expect(layout.classList.contains("stacked")).toBe(true);
+    trigger.click();
+    pageStartsAt += 1;
+    trigger.click();
+    expect(layout.classList.contains("stacked")).toBe(false);
   });
 
   it("goes back to the script when its button is pressed again", () => {

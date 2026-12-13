@@ -273,6 +273,23 @@ describe("the autocomplete popup", () => {
       expect(list.style.maxHeight).toBe("");
     });
 
+    it("without its title and key hint with less than 130 px of room, and with them again given more", () => {
+      const below = 100 + ROW_PX + 4;
+      const { view, list, relayout } = writing([...SPEECHES, cue("|")], {
+        coords: { left: 300, top: 100, bottom: 116 },
+        list: { width: 200, height: 200 },
+        statusBarTop: below + 130,
+      });
+      typeIn(view, "ma");
+      expect([list.style.maxHeight, list.classList.contains("short")]).toEqual(["130px", false]);
+      relayout({ statusBarTop: below + 129 });
+      placePopup(view);
+      expect([list.style.maxHeight, list.classList.contains("short")]).toEqual(["129px", true]);
+      relayout({ statusBarTop: 800 });
+      placePopup(view);
+      expect([list.style.maxHeight, list.classList.contains("short")]).toEqual(["", false]);
+    });
+
     it("no higher than the top bar's foot", () => {
       const { view, list } = writing([...SPEECHES, cue("|")], {
         coords: { left: 300, top: 160, bottom: 176 },

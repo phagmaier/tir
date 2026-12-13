@@ -125,11 +125,9 @@ export class ShortcutsSheet {
     title.id = "shortcuts-title";
     const close = button("shortcuts-close", "Close");
     close.addEventListener("click", () => this.dialog.close());
-    const head = el("div", "shortcuts-head");
-    head.append(title, close);
     const columns = el("div", "shortcuts-columns");
     columns.append(...COLUMNS.map(groupColumn));
-    this.dialog.element.append(head, columns);
+    this.dialog.element.append(title, close, columns);
     document.body.append(this.dialog.element);
   }
 

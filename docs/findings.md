@@ -169,6 +169,7 @@ Native WebKitGTK 2.54 observations. Chromium alone misses these cases; see [desk
 - A tab off the paragraph's grid needed a separate span at `tab-size: 0` to consume one cell. CSS capitals expand `ß` to `SS`, shifting later text. `innerText` applies CSS capitals, omits generated breaks and includes a final line feed for ProseMirror's trailing break.
 - A trailing line feed alone opens no row; a zero-width space after it does. At a page split [projection](../src/ui/projection.ts) shows only the last typed line break in discarded whitespace. Noneditable break widgets trapped Left. Emphasis and Find can split a grapheme across decorations.
 - Media queries in WebKitGTK measured the window without its 12 px vertical scrollbar: `(max-width: 670px)` began to match at a 682 px `innerWidth`. Straddle a breakpoint 12 px up when measuring it.
+- CSS anchor positioning works on fixed elements: `top: calc(anchor(--find-bar bottom, <fallback>) + 8px)` kept the Load banner 8 px below the Find bar as the bar moved, and took the fallback while the bar was hidden (T170, T174).
 - Docking Scenes from a media query oscillated at 1134 × 1310 px with one page at 110%: docking added a horizontal scrollbar, which brought the vertical one back, changing the available width from 1134 to 1122 px and undocking Scenes. Use `innerWidth` and reserve the 12 px even without a scrollbar.
 
 ### Selection and input

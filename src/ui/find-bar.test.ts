@@ -475,6 +475,25 @@ describe("the find bar's current match", () => {
     expect(matches.barTop()).toBe(90);
   });
 
+  it("has the moved bar follow as the writer scrolls, and go back once the match is clear of its place", () => {
+    const scrolled = () => window.dispatchEvent(new Event("scroll"));
+    const matches = revealing(0);
+    matches.at(600, 80);
+    expect(matches.barTop()).toBe(100);
+    expect(matches.movedTo(600, 70, scrolled)).toEqual([]);
+    expect(matches.barTop()).toBe(90);
+    matches.movedTo(600, 40, scrolled);
+    expect(matches.barTop()).toBe(BAR.top);
+  });
+
+  it("leaves the bar in its place when the writer scrolls a match under it", () => {
+    const scrolled = () => window.dispatchEvent(new Event("scroll"));
+    const matches = revealing(0);
+    matches.at(600, 300);
+    matches.movedTo(600, 80, scrolled);
+    expect(matches.barTop()).toBe(BAR.top);
+  });
+
   describe("with the Load banner under the bar", () => {
     const BANNER_BOTTOM = BAR.bottom + 8 + 50;
 
