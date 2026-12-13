@@ -5,7 +5,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 ## Status
 
 - Next: T161
-- Last done: T160 (`PENDING`)
+- Last done: T160 (`5ae8211`)
 - Last review: `bdcb27d`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token. T160 asked the writer to try the element picker in the status bar with real writing: ask how it went before T163 builds on it.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162.
