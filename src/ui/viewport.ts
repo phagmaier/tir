@@ -1,6 +1,7 @@
 import type { EditorView } from "prosemirror-view";
 import { PAGE } from "../core/format.ts";
 import { PX_PER_INCH } from "./projection.ts";
+import { topBarCover } from "./top-bar.ts";
 
 export interface Covered {
   readonly top: number;
@@ -32,7 +33,19 @@ export function scriptFloor(): number {
   return bar?.getBoundingClientRect().top ?? document.documentElement.clientHeight;
 }
 
-function outOfSightBy(start: number, end: number, min: number, max: number): number {
+export function scriptCeiling(): number {
+  const bar = document.getElementById("topbar");
+  return bar ? topBarCover(bar) : 0;
+}
+
+export function scriptLeftEdge(): number {
+  const sidebar = document.body.classList.contains("focus")
+    ? null
+    : document.getElementById("sidebar");
+  return sidebar?.getBoundingClientRect().right ?? 0;
+}
+
+export function outOfSightBy(start: number, end: number, min: number, max: number): number {
   if (start < min) return start - min - REVEAL_MARGIN_PX;
   if (end >= max) return end - max + REVEAL_MARGIN_PX;
   return 0;

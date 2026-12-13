@@ -27,7 +27,13 @@ import {
 } from "./key-records.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
-import { scriptFloor } from "./viewport.ts";
+import {
+  outOfSightBy,
+  scriptCeiling,
+  scriptFloor,
+  scriptFrame,
+  scriptLeftEdge,
+} from "./viewport.ts";
 
 function iconButton(name: IconName, title: string, label: string): HTMLButtonElement {
   const dom = button("find-icon-button");
@@ -43,6 +49,7 @@ const keyedIconButton = (name: IconName, record: NamedKey): HTMLButtonElement =>
 function field(label: string): HTMLInputElement {
   const dom = el("input");
   dom.type = "text";
+  dom.placeholder = label;
   dom.autocomplete = "off";
   dom.spellcheck = false;
   dom.setAttribute("aria-label", label);
@@ -52,6 +59,7 @@ function field(label: string): HTMLInputElement {
 const undoKey = keydownHandler(undoKeys);
 
 const SEARCH_ONCE_TYPING_PAUSES_MS = 150;
+const GAP_BELOW_THE_MATCH_PX = 4;
 
 function countText(status: FindStatus | null): string {
   if (!status) return "";
@@ -68,13 +76,15 @@ export function findBar(
   bar.hidden = true;
   bar.setAttribute("role", "search");
   bar.setAttribute("aria-label", "Find and replace");
+  const expand = iconButton("right", "", "Replacement");
+  expand.classList.add("find-expand");
   const query = field("Find");
   const count = el("span", "find-count");
   count.setAttribute("role", "status");
   const previous = keyedIconButton("up", PREVIOUS_MATCH);
   const next = keyedIconButton("down", NEXT_MATCH);
   const toggle = (text: string, label: string) => {
-    const dom = button("find-toggle", text);
+    const dom = button("", text);
     dom.title = label;
     dom.setAttribute("aria-label", label);
     dom.setAttribute("aria-pressed", "false");
@@ -89,25 +99,29 @@ export function findBar(
   const wholeWord = toggle("Word", "Whole word");
   const close = iconButton("close", "Close · Esc", "Close find");
   const replacement = field("Replace with");
-  const replace = button("find-action", "Replace");
+  const replace = button("", "Replace");
   replace.title = withKeys(REPLACE_MATCH.name, REPLACE_MATCH.key);
-  const replaceEvery = button("find-action", "Replace all");
+  const replaceEvery = button("", "Replace all");
   replaceEvery.title = "Replace every match";
-  const rowIcon = (name: IconName) => {
-    const dom = el("span", "find-icon");
-    dom.innerHTML = icon(name, 15);
-    return dom;
-  };
   const row = (...children: HTMLElement[]) => {
     const dom = el("div", "find-row");
     dom.append(...children);
     return dom;
   };
+  const replacementRow = row(replacement, replace, replaceEvery);
+  replacementRow.id = "find-replacement";
+  expand.setAttribute("aria-controls", replacementRow.id);
   bar.append(
-    row(rowIcon("query"), query, count, previous, next, matchCase, wholeWord, close),
-    row(rowIcon("swap"), replacement, replace, replaceEvery),
+    row(expand, query, count, previous, next, matchCase, wholeWord, close),
+    replacementRow,
   );
   parent.append(bar);
+  const showReplacement = (shown: boolean) => {
+    replacementRow.hidden = !shown;
+    expand.title = `${shown ? "Hide" : "Show"} replacement`;
+    expand.setAttribute("aria-expanded", String(shown));
+  };
+  showReplacement(false);
 
   let editor: EditorView | undefined;
   let revealedMatchStart: number | null = null;
@@ -140,8 +154,12 @@ export function findBar(
   };
   const changeScriptIfEditable = (command: Command) =>
     !!editor?.editable && actRevealingTheMatch(command);
+  const putTheBarInItsPlace = () => {
+    bar.style.top = "";
+  };
   const hide = () => {
     bar.hidden = true;
+    putTheBarInItsPlace();
     revealedMatchStart = null;
     cancelPendingSearch();
     releaseEscape(escaped);
@@ -171,31 +189,56 @@ export function findBar(
     query.select();
     search();
   };
-  const centreTheMatchIfHidden = (view: EditorView) => {
-    const hit = view.dom.querySelector(".find-current");
-    if (!hit) return;
-    const { top, bottom, left, right } = hit.getBoundingClientRect();
-    if (
-      top < bar.getBoundingClientRect().bottom ||
-      bottom > scriptFloor() ||
-      left < 0 ||
-      right > document.documentElement.clientWidth
-    ) {
-      hit.scrollIntoView({ block: "center", inline: "nearest" });
+  const currentMatch = (view: EditorView) =>
+    view.dom.querySelector(".find-current")?.getBoundingClientRect();
+  const isUnderTheBar = ({ top, bottom, left, right }: DOMRect, across = 0) => {
+    const covered = bar.getBoundingClientRect();
+    return (
+      top < covered.bottom &&
+      bottom > covered.top &&
+      left - across < covered.right &&
+      right - across > covered.left
+    );
+  };
+  const moveTheBarOffTheMatch = (view: EditorView) => {
+    putTheBarInItsPlace();
+    const match = currentMatch(view);
+    if (match && isUnderTheBar(match)) {
+      bar.style.top = `${match.bottom + GAP_BELOW_THE_MATCH_PX}px`;
     }
+  };
+  const revealTheMatchIfHidden = (view: EditorView) => {
+    putTheBarInItsPlace();
+    const match = currentMatch(view);
+    if (!match) return;
+    const { top, bottom, left, right } = match;
+    const floor = scriptFloor();
+    const { clientWidth } = document.documentElement;
+    const across = outOfSightBy(left, right, scriptLeftEdge(), clientWidth);
+    const hidden = isUnderTheBar(match, across) || top < scriptCeiling() || bottom > floor;
+    const toTheMiddleBelowTheBar = (top + bottom - bar.getBoundingClientRect().bottom - floor) / 2;
+    const down = hidden ? toTheMiddleBelowTheBar : 0;
+    if (across || down) scrollBy(across, down);
+    moveTheBarOffTheMatch(view);
   };
   const show = (view: EditorView) => {
     const status = findStatus(view.state);
     const text = countText(status);
     if (count.textContent !== text) count.textContent = text;
     const at = status && status.current >= 0 ? view.state.selection.from : null;
-    if (at !== null && at !== revealedMatchStart && !bar.hidden) centreTheMatchIfHidden(view);
+    if (at !== null && at !== revealedMatchStart && !bar.hidden) revealTheMatchIfHidden(view);
     revealedMatchStart = at;
   };
 
   const searchBeforeAClickInTheScriptMovesItsCaret = () => {
     if (pending) search();
   };
+  expand.addEventListener("click", () => {
+    const shown = !!replacementRow.hidden;
+    showReplacement(shown);
+    (shown ? replacement : query).focus();
+    if (editor) (shown ? revealTheMatchIfHidden : moveTheBarOffTheMatch)(editor);
+  });
   query.addEventListener("input", searchSoon);
   query.addEventListener("blur", searchBeforeAClickInTheScriptMovesItsCaret);
   previous.addEventListener("click", () => actRevealingTheMatch(findPrevious));
@@ -246,9 +289,15 @@ export function findBar(
       editor = view;
       hide();
       show(view);
+      const scriptMoved = new ResizeObserver(() => moveTheBarOffTheMatch(view));
+      const pages = scriptFrame(view).parentElement as HTMLElement;
+      const canvas = pages.parentElement as HTMLElement;
+      scriptMoved.observe(pages);
+      scriptMoved.observe(canvas, { box: "border-box" });
       return {
         update: show,
         destroy() {
+          scriptMoved.disconnect();
           editor = undefined;
         },
       };

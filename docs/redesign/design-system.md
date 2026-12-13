@@ -52,7 +52,7 @@ Measured in the study (WCAG contrast ratio, dark then light): text on paper 11.6
 
 ## Shape and controls
 
-- Controls and fields have a 4 px radius. Menus, panels, dialogs, banners and toasts have 8 px. Covers, the featured card and sheets are square.
+- Controls and fields have a 4 px radius. Menus, panels, dialogs, banners, toasts and the formatting tooltip have 8 px. Covers, the featured card and sheets are square.
 - Icons sit in a minimum 32 px target with a visible 2 px accent focus outline.
 - Preserve keyboard access and meaningful accessible names when labels collapse. Verify visible focus, text contrast and unclipped menus with actual content in the native window.
 - Distinguish destructive actions in text as well as colour.
@@ -105,6 +105,6 @@ Saving… shows over every backup state except a problem, which stays in view wh
 
 - **Title page.** Pair structured fields with a print preview on the theme's paper and ink, like the script page. Stack them with the fields first at narrow widths. Draft and date start hidden. In the app the preview keeps the page's true size at the writer's zoom, so they sit side by side only where 260 px of fields fit beside it: 1140 px of desk at 100%, which a 1440 px window with Scenes docked has. The fields widen to 340 px beside the preview and stay in place while it scrolls; stacked, they are up to 520 px wide and centred, and a preview wider than the desk scrolls sideways from its left edge.
 - **Keyboard shortcuts.** Three columns, two from 1040 px down and one from 700 px down. Key caps take the frame's colour with text in ink, as Back to script's Esc does; menu rows keep their quieter caps.
-- **Find.** Use an upper-right overlay with count, arrows, match case and whole word. Expand the second row for replacement. Keep the match in view without reflowing the page.
-- **Writing aids.** Show up to five suggestion rows beside the caret, with scrolling and a short key hint. Keep proposed text out of the manuscript until accepted.
+- **Find.** Use an upper-right overlay with count, arrows, match case and whole word. The button before the query expands the second row for replacement and moves typing there; the row stays as the writer left it. The bar keeps one width, so a changing count moves nothing. Keep the match in view without reflowing the page: scroll only when the match is out of sight or under the bar, to the middle of the space below the bar. Where the page is at its top and the match is still under the bar, as on page 1 at low zoom or in Focus mode, the bar moves to 4 px below the match instead; it returns for the next match clear of its place, when the script moves clear of it and when Find closes.
+- **Writing aids.** Show up to five 32 px suggestion rows beside the caret, with scrolling and a short key hint. The highlighted row has the selected background and an accent stripe, and stays in view as the arrow keys move. Where the popup fits neither below nor above its line, it takes the side with more room and shows fewer rows; with less than 130 px it drops its title and key hint. Long names wrap in a narrow window. Keep proposed text out of the manuscript until accepted. A formatting finding's tooltip opens just below its line, so the flagged text and the caret stay in view.
 - **Panels and dialogs.** Anchor transient choices to their controls. Centre creation, rename, import, export options and destructive confirmations. Show export success briefly near the bottom. Preserve recovery actions and keep failures visible.

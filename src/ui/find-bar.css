@@ -1,11 +1,14 @@
 .find-bar {
-  top: calc(var(--bar-h) + 8px);
+  top: calc(var(--bar-h) + 10px);
   right: 16px;
-  width: min(430px, calc(100% - 32px));
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  width: min(470px, calc(100% - 32px));
+  padding: 6px;
+}
+@media (max-width: 700px) {
+  .find-bar {
+    right: 4px;
+    width: min(470px, calc(100% - 8px));
+  }
 }
 html.title-page-shown .find-bar {
   display: none;
@@ -16,72 +19,59 @@ body.focus .find-bar::before {
   left: 0;
   right: 0;
   bottom: 100%;
-  height: 9px;
+  height: 11px;
 }
 .find-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
-.find-icon {
-  flex: none;
-  width: 26px;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
+.find-row + .find-row {
+  margin: 5px 0 0 35px;
+}
+.find-row[hidden] {
+  display: none;
 }
 .find-bar input {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 7px 9px;
   border: 1px solid var(--edge);
   border-radius: var(--r);
   background: var(--desk);
   color: var(--ink);
   font: inherit;
+  line-height: 1.5;
 }
 .find-count {
+  flex: none;
   min-width: 52px;
+  padding: 0 4px;
   color: var(--muted);
   font-size: var(--t-meta);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
 }
-.find-icon-button {
+.find-bar button {
   flex: none;
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r);
-  color: var(--muted);
-}
-.find-toggle {
-  flex: none;
-  height: 28px;
+  min-width: var(--h);
+  height: var(--h);
   padding: 0 8px;
   border-radius: var(--r);
-  color: var(--muted);
-  font-size: var(--t-meta);
 }
-.find-icon-button:hover,
-.find-toggle:hover {
+.find-bar .find-icon-button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.find-expand[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.find-bar button:is(:hover, [aria-expanded="true"]) {
   background: var(--active);
-  color: var(--ink);
 }
-.find-toggle[aria-pressed="true"] {
+.find-bar button[aria-pressed="true"] {
   color: var(--accent);
-  background: var(--active);
-}
-.find-action {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  font-size: var(--t-meta);
-}
-.find-action:hover {
   background: var(--active);
 }

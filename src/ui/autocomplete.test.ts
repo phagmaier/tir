@@ -9,6 +9,7 @@ import { apply, elementStart, show, stateOf, type } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import {
   chosenOf,
+  drawnRows,
   inLaidOutFrames,
   laidOutFrame,
   type PopupLayout,
@@ -44,9 +45,9 @@ function writing(elements: readonly Element[], layout: Partial<PopupLayout> = {}
 const typeIn = (view: EditorView, text: string) => view.dispatch(view.state.tr.insertText(text));
 
 const rowsOf = (list: HTMLElement) =>
-  [...list.children].map((row) => [
+  drawnRows(list).map((row) => [
     row.className,
-    [...row.children].map((part) => part.textContent),
+    [...row.childNodes].map((part) => part.textContent),
     row.getAttribute("role"),
     row.getAttribute("aria-selected"),
   ]);
@@ -254,13 +255,33 @@ describe("the autocomplete popup", () => {
       expect(list.style.top).toBe(`${lineTop - 4 - 120 - 20}px`);
     });
 
-    it("below the line, past the status bar, when it does not fit above either", () => {
-      const { view, list } = writing([...SPEECHES, cue("|")], {
+    it("on the side with more room when neither holds it, no taller than that", () => {
+      const { view, list, relayout } = writing([...SPEECHES, cue("|")], {
         coords: { left: 300, top: 100, bottom: 116 },
-        statusBarTop: 200,
+        statusBarTop: 225,
       });
       typeIn(view, "ma");
       expect(list.style.top).toBe(`${100 + ROW_PX + 4 - 20}px`);
+      expect(list.style.maxHeight).toBe(`${225 - (100 + ROW_PX + 4)}px`);
+      relayout({ statusBarTop: 200 });
+      placePopup(view);
+      expect(list.style.top).toBe("-20px");
+      expect(list.style.maxHeight).toBe("96px");
+      relayout({ statusBarTop: 800 });
+      placePopup(view);
+      expect(list.style.top).toBe(`${100 + ROW_PX + 4 - 20}px`);
+      expect(list.style.maxHeight).toBe("");
+    });
+
+    it("no higher than the top bar's foot", () => {
+      const { view, list } = writing([...SPEECHES, cue("|")], {
+        coords: { left: 300, top: 160, bottom: 176 },
+        statusBarTop: 240,
+        topBarHeight: 52,
+      });
+      typeIn(view, "ma");
+      expect(list.style.top).toBe(`${52 - 20}px`);
+      expect(list.style.maxHeight).toBe(`${160 - 4 - 52}px`);
     });
 
     it("above the line when it just fits, and below when it just does not", () => {
@@ -308,6 +329,34 @@ describe("the autocomplete popup", () => {
       placePopup(view);
       expect(list.style.left).toBe("-10px");
     });
+  });
+
+  it("keeps the highlighted row in view as the arrows pass the rows shown, scrolling no further than that", () => {
+    const { view, list } = writing([heading("INT. HOUSE -|")]);
+    const scroller = list.querySelector(".completion-options") as HTMLElement;
+    const ROW = 32;
+    Object.defineProperty(scroller, "clientHeight", { get: () => 5 * ROW });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(ROW);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return [...scroller.children].indexOf(this) * ROW;
+    });
+    typeIn(view, " ");
+    const rows = list.querySelectorAll('[role="option"]').length;
+    expect(rows).toBe(9);
+    const scrolledAfter = (key: string, times: number) => {
+      for (let i = 0; i < times; i++) press(view, key);
+      return scroller.scrollTop / ROW;
+    };
+    expect(scroller.scrollTop).toBe(0);
+    expect(scrolledAfter("ArrowDown", 4)).toBe(0);
+    expect(scrolledAfter("ArrowDown", 1)).toBe(1);
+    expect(scrolledAfter("ArrowDown", 3)).toBe(4);
+    expect(scrolledAfter("ArrowUp", 4)).toBe(4);
+    expect(scrolledAfter("ArrowUp", 1)).toBe(3);
+    expect(scrolledAfter("ArrowDown", 6)).toBe(0);
+    expect(scrolledAfter("ArrowUp", 1)).toBe(4);
   });
 
   it("puts the ghost at the caret in the script's own coordinates, which the zoom scales", () => {

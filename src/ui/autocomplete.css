@@ -9,39 +9,57 @@
   z-index: 5;
   display: flex;
   flex-direction: column;
-  min-width: 2.2in;
-  padding: 5px;
+  width: max-content;
+  min-width: 210px;
+  max-width: calc(100vw - 20px);
+  padding: 6px;
   border-radius: var(--r-pop);
   background: var(--rail);
   color: var(--ink);
   border: 1px solid var(--rule);
   box-shadow: var(--pop-shadow);
   font:
-    var(--t-ui) / 1.3 "Inter",
+    var(--t-ui) / 1.5 "Inter",
     system-ui,
     sans-serif;
-  white-space: nowrap;
 }
 .completion[hidden] {
   display: none;
 }
-.completion-title {
-  padding: 4px 8px 6px;
+.completion-title,
+.completion-keys {
+  flex: none;
+  padding: 4px 8px;
   color: var(--muted);
   font-size: var(--t-meta);
 }
+.completion.short :is(.completion-title, .completion-keys) {
+  display: none;
+}
+.completion-options {
+  position: relative;
+  max-height: calc(5 * var(--h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .completion-option {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 5px 8px;
+  min-height: var(--h);
+  padding: 0 8px;
   border-radius: var(--r);
   font-family: "Courier Prime", "Courier Prime Cyrillic", monospace;
-  font-size: var(--t-ui);
+  font-size: var(--t-lead);
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
-.completion-option[aria-selected="true"] {
+.completion-option:is(:hover, [aria-selected="true"]) {
   background: var(--active);
+}
+.completion-option[aria-selected="true"] {
+  box-shadow: inset 2px 0 var(--accent);
 }
 .completion-option i {
   font:
@@ -49,18 +67,13 @@
     system-ui,
     sans-serif;
   color: var(--muted);
-  align-self: center;
-}
-.completion-keys {
-  padding: 6px 8px 3px;
-  color: var(--muted);
-  font-size: var(--t-meta);
+  white-space: nowrap;
 }
 .completion-option.spelling-add {
   font-family: inherit;
   font-size: inherit;
 }
 .spelling-none {
-  padding: 5px 8px;
+  padding: 6px 8px;
   color: var(--muted);
 }

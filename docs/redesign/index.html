@@ -84,7 +84,7 @@ robin@example.com</textarea></label>
       <section id="pages" aria-label="Sample screenplay"></section>
       <div id="search" role="search" hidden>
         <div>
-          <button id="expand" aria-label="Show replacement" aria-expanded="false">›</button>
+          <button id="expand" aria-label="Replacement" aria-controls="replacement-row" aria-expanded="false">›</button>
           <input id="query" aria-label="Find" placeholder="Find">
           <output id="count"></output>
           <button id="up" aria-label="Previous match">↑</button>
@@ -93,7 +93,7 @@ robin@example.com</textarea></label>
           <button id="word" aria-label="Whole word" title="Whole word" aria-pressed="false">Word</button>
           <button id="close-search" aria-label="Close find">×</button>
         </div>
-        <div hidden>
+        <div id="replacement-row" hidden>
           <input id="replacement" aria-label="Replace with" placeholder="Replace with">
           <button id="replace">Replace</button><button id="replace-all">Replace all</button>
         </div>

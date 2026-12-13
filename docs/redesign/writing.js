@@ -171,6 +171,11 @@ function spelling() {
 function complete() {
   const last = all(".el-scene .ln").at(-1);
   activate(last);
+  const ghost = node("span", "ghost", "NIGHT");
+  last.append(ghost);
+  panel.onbeforetoggle = event => {
+    if (event.newState === "closed") ghost.remove();
+  };
   suggest(last,"Time of day", ["NIGHT","DAY","CONTINUOUS","LATER","MORNING","EVENING"], value => {
     change([last], () => last.textContent = last.textContent.replace(/ - [^-]*$/, " - " + value));
     activate(last);

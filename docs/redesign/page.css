@@ -61,11 +61,11 @@
   cursor: help; z-index: 2;
 }
 .mark .tip {
-  display: none; position: absolute; left: 20px; top: -9px; width: 270px;
-  padding: 8px 10px; border-radius: 7px;
+  display: none; position: absolute; left: 20px; top: calc(var(--line) - 3px); width: 270px;
+  padding: 8px 10px; border-radius: var(--r-pop);
   background: var(--tip-bg, #1e1e1e); color: var(--tip-fg, #eee); border: 1px solid var(--tip-border, transparent);
-  font: 12.5px/1.45 var(--ui-font, system-ui, sans-serif); white-space: normal;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+  font: 13px/1.45 Inter, sans-serif; white-space: normal;
+  box-shadow: 0 10px 36px #0003;
 }
 .mark:hover .tip, .mark:focus .tip, .el.cur .mark .tip { display: block; }
 .mlabel {

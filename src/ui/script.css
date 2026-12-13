@@ -133,7 +133,7 @@
   width: 270px;
   padding: 8px 10px;
   border: 1px solid var(--tip-border);
-  border-radius: var(--r);
+  border-radius: var(--r-pop);
   background: var(--tip-bg);
   color: var(--tip-fg);
   font:

@@ -29,9 +29,12 @@ let views: EditorView[] = [];
 function finding(state: EditorState = stateOf(SCRIPT)): Finding {
   const topbar = document.createElement("header");
   const picker = document.createElement("div");
-  const mount = document.createElement("div");
+  const canvas = document.createElement("main");
+  canvas.innerHTML =
+    '<div id="pages"><div class="script-frame"><div class="script"></div></div></div>';
+  const mount = canvas.querySelector(".script") as HTMLElement;
   const outside = document.createElement("button");
-  document.body.append(topbar, mount, outside, picker);
+  document.body.append(topbar, canvas, outside, picker);
   const found = findBar(topbar, () => {});
   const elements = elementPicker(picker, () => {});
   const view = new EditorView(mount, {
@@ -58,6 +61,7 @@ afterEach(() => {
   for (const view of views) view.destroy();
   views = [];
   clearWindow();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -244,6 +248,33 @@ describe("the find bar", () => {
     expect(inField.defaultPrevented).toBe(false);
   });
 
+  it("opens for Replace from its first button, typing next in the replacement, and closes back to the query", () => {
+    const { bar, query } = finding();
+    const expand = bar.querySelector("button") as HTMLButtonElement;
+    const replacement = control(bar, "Replace with");
+    const replacementRow = control(bar, "Replace all").parentElement as HTMLElement;
+    expect(replacementRow.contains(replacement)).toBe(true);
+    expect([replacementRow.hidden, expand.getAttribute("aria-expanded")]).toEqual([true, "false"]);
+    expand.click();
+    expect([replacementRow.hidden, expand.getAttribute("aria-expanded")]).toEqual([false, "true"]);
+    expect(document.activeElement).toBe(replacement);
+    expand.click();
+    expect([replacementRow.hidden, expand.getAttribute("aria-expanded")]).toEqual([true, "false"]);
+    expect(document.activeElement).toBe(query);
+  });
+
+  it("names that button the same open or closed, for the row it controls, and says in its tooltip what it does", () => {
+    const { bar } = finding();
+    const expand = bar.querySelector("button") as HTMLButtonElement;
+    const replacementRow = control(bar, "Replace all").parentElement as HTMLElement;
+    const named = () => [expand.getAttribute("aria-label"), expand.title];
+    expect(expand.getAttribute("aria-controls")).toBe(replacementRow.id);
+    expect(document.getElementById(replacementRow.id)).toBe(replacementRow);
+    expect(named()).toEqual(["Replacement", "Show replacement"]);
+    expand.click();
+    expect(named()).toEqual(["Replacement", "Hide replacement"]);
+  });
+
   it("closes with the script it searched when another opens", () => {
     const { view, bar, escapesPassedOn } = finding();
     view.updateState(EditorState.create({ doc: view.state.doc, plugins: view.state.plugins }));
@@ -255,41 +286,177 @@ describe("the find bar", () => {
 
 describe("the find bar's current match", () => {
   const STATUS_BAR_TOP = WINDOW.height - STATUS_BAR_HEIGHT;
-  const MATCH_HEIGHT = 16;
+  const TOP_BAR_HEIGHT = 52;
+  const BAR = new DOMRect(500, 62, 480, 48);
+  const BAR_EXPANDED = new DOMRect(500, 62, 480, 88);
+  const IN_SIGHT = new DOMRect(100, 300, 40, 16);
 
-  function centringMatchesEndingAt(): { endAt(bottom: number): boolean } {
+  function revealing(pageAbove = Number.POSITIVE_INFINITY) {
     stubWindow();
-    let matchBottom = 0;
+    let match = IN_SIGHT;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      if (this.classList.contains("find-current")) {
-        return new DOMRect(100, matchBottom - MATCH_HEIGHT, 40, MATCH_HEIGHT);
-      }
-      return new DOMRect(0, 0, WINDOW.width, 48);
+      if (this.classList.contains("find-current")) return match;
+      if (this.id === "sidebar") return new DOMRect(0, 52, 280, 600);
+      if (!this.classList.contains("find-bar")) return new DOMRect();
+      const { left, top, width, height } = this.querySelector('[aria-expanded="true"]')
+        ? BAR_EXPANDED
+        : BAR;
+      const movedTo = Number.parseFloat((this as HTMLElement).style.top);
+      return new DOMRect(left, Number.isNaN(movedTo) ? top : movedTo, width, height);
     });
-    const centred = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
-    const { query } = finding();
+    const scroll = (x: number, y: number) => {
+      const down = Math.max(y, -pageAbove);
+      match = new DOMRect(match.left - x, match.top - down, match.width, match.height);
+    };
+    const scrollBy = vi
+      .spyOn(window, "scrollBy")
+      .mockImplementation(scroll as typeof window.scrollBy);
+    const { topbar, bar, query } = finding();
+    topbar.id = "topbar";
+    Object.defineProperty(topbar, "offsetHeight", { value: TOP_BAR_HEIGHT });
+    const scrolledBy = (act: () => void) => {
+      scrollBy.mockClear();
+      act();
+      return scrollBy.mock.calls;
+    };
     return {
-      endAt(bottom) {
-        matchBottom = bottom;
-        centred.mockClear();
-        pressKey({ key: "Enter" }, query);
-        return centred.mock.calls.length > 0;
+      at(left: number, top: number, width = 40) {
+        match = new DOMRect(left, top, width, 16);
+        return scrolledBy(() => pressKey({ key: "Enter" }, query));
       },
+      expanding: () => scrolledBy(() => bar.querySelector<HTMLElement>(".find-expand")?.click()),
+      movedTo(left: number, top: number, scriptMoved: () => void) {
+        match = new DOMRect(left, top, 40, 16);
+        return scrolledBy(scriptMoved);
+      },
+      close: () => pressEscape(query),
+      barTop: () => bar.getBoundingClientRect().top,
+      shownAt: () => match.top,
     };
   }
 
-  it("is centred once it reaches below the status bar's top", () => {
-    const matches = centringMatchesEndingAt();
-    expect(matches.endAt(STATUS_BAR_TOP)).toBe(false);
-    expect(matches.endAt(STATUS_BAR_TOP + 1)).toBe(true);
+  const toTheMiddleBelow = (bar: DOMRect, top: number, floor: number) => [
+    0,
+    (top + top + 16 - bar.bottom - floor) / 2,
+  ];
+
+  it("goes to the middle below the bar once it reaches below the status bar's top", () => {
+    const matches = revealing();
+    expect(matches.at(100, STATUS_BAR_TOP - 16)).toEqual([]);
+    expect(matches.at(100, STATUS_BAR_TOP - 15)).toEqual([
+      toTheMiddleBelow(BAR, STATUS_BAR_TOP - 15, STATUS_BAR_TOP),
+    ]);
   });
 
-  it("is centred in focus mode only past the window's bottom, the status bar hidden", () => {
+  it("goes there in focus mode only past the window's bottom, the status bar hidden", () => {
     document.body.classList.add("focus");
-    const matches = centringMatchesEndingAt();
-    expect(matches.endAt(WINDOW.height)).toBe(false);
-    expect(matches.endAt(WINDOW.height + 1)).toBe(true);
+    const matches = revealing();
+    expect(matches.at(100, WINDOW.height - 16)).toEqual([]);
+    expect(matches.at(100, WINDOW.height - 15)).toHaveLength(1);
+  });
+
+  it("goes there from under the bar, and stays put beside it", () => {
+    const matches = revealing();
+    expect(matches.at(BAR.left - 40, 80)).toEqual([]);
+    expect(matches.at(BAR.left - 39, 80)).toEqual([toTheMiddleBelow(BAR, 80, STATUS_BAR_TOP)]);
+    expect(matches.at(600, BAR.bottom)).toEqual([]);
+    expect(matches.at(600, BAR.bottom - 1)).toHaveLength(1);
+  });
+
+  it("goes there from under the top bar, beside the find bar too", () => {
+    const matches = revealing();
+    expect(matches.at(100, TOP_BAR_HEIGHT)).toEqual([]);
+    expect(matches.at(100, TOP_BAR_HEIGHT - 1)).toEqual([
+      toTheMiddleBelow(BAR, TOP_BAR_HEIGHT - 1, STATUS_BAR_TOP),
+    ]);
+  });
+
+  it("goes there when the bar opens over it for Replace", () => {
+    const matches = revealing();
+    expect(matches.at(600, BAR.bottom)).toEqual([]);
+    expect(matches.expanding()).toEqual([
+      toTheMiddleBelow(BAR_EXPANDED, BAR.bottom, STATUS_BAR_TOP),
+    ]);
+  });
+
+  it("stays put when the bar opens for Replace beside it", () => {
+    const matches = revealing();
+    matches.at(100, BAR.bottom);
+    expect(matches.expanding()).toEqual([]);
+  });
+
+  it("scrolls across to the window's edge or the sidebar's, the sidebar hidden in focus mode", () => {
+    const sidebar = document.createElement("aside");
+    sidebar.id = "sidebar";
+    const matches = revealing();
+    document.body.append(sidebar);
+    expect(matches.at(WINDOW.width - 10, 300)).toEqual([[30 + 5, 0]]);
+    expect(matches.at(270, 300)).toEqual([[-10 - 5, 0]]);
+    document.body.classList.add("focus");
+    expect(matches.at(269, 300)).toEqual([]);
+    expect(matches.at(-10, 300)).toEqual([[-10 - 5, 0]]);
+  });
+
+  it("has the bar move to just below it while the page can't scroll it clear, and back for one that's clear", () => {
+    const matches = revealing(0);
+    matches.at(600, 80);
+    expect([matches.shownAt(), matches.barTop()]).toEqual([80, 100]);
+    matches.at(600, 90);
+    expect([matches.shownAt(), matches.barTop()]).toEqual([90, 110]);
+    matches.at(600, BAR.bottom);
+    expect(matches.barTop()).toBe(BAR.top);
+    matches.at(600, 80);
+    matches.at(100, 80);
+    expect(matches.barTop()).toBe(BAR.top);
+  });
+
+  it("leaves the bar in place where scrolling clears it, however little the page has above", () => {
+    const matches = revealing(30);
+    matches.at(600, 80);
+    expect([matches.shownAt(), matches.barTop()]).toEqual([BAR.bottom, BAR.top]);
+    matches.at(600, 79);
+    expect([matches.shownAt(), matches.barTop()]).toEqual([109, 129]);
+  });
+
+  it("has the bar move as it opens for Replace over it, and back as it closes to one row or for good", () => {
+    const matches = revealing(0);
+    matches.at(600, BAR.bottom);
+    matches.expanding();
+    expect(matches.barTop()).toBe(BAR.bottom + 16 + 4);
+    expect(matches.expanding()).toEqual([]);
+    expect(matches.barTop()).toBe(BAR.top);
+    matches.at(600, 80);
+    expect(matches.barTop()).toBe(100);
+    matches.close();
+    expect(matches.barTop()).toBe(BAR.top);
+  });
+
+  it("has the bar follow as zoom, Focus mode or the sidebar moves the script, without moving the page", () => {
+    const observed: [string, string | undefined][] = [];
+    let scriptMoved = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(changed: () => void) {
+          scriptMoved = changed;
+        }
+        observe(element: Element, options?: ResizeObserverOptions) {
+          observed.push([element.id || element.localName, options?.box]);
+        }
+        disconnect() {}
+      },
+    );
+    const matches = revealing(0);
+    expect(observed).toEqual([
+      ["pages", undefined],
+      ["main", "border-box"],
+    ]);
+    matches.at(600, 80);
+    expect(matches.movedTo(600, 110, scriptMoved)).toEqual([]);
+    expect(matches.barTop()).toBe(BAR.top);
+    expect(matches.movedTo(600, 70, scriptMoved)).toEqual([]);
+    expect(matches.barTop()).toBe(90);
   });
 });

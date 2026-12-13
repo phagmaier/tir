@@ -314,6 +314,7 @@ export function mountEditor(
       dispatchTransaction,
     },
   );
+  addEventListener("resize", () => requestAnimationFrame(() => placePopups(view)));
   return {
     view,
     open(elements) {

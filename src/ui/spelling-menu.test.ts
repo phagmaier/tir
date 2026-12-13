@@ -6,6 +6,7 @@ import type { Element } from "../core/model.ts";
 import { show, stateOf } from "./editor-harness.ts";
 import {
   chosenOf,
+  drawnRows,
   inLaidOutFrames,
   laidOutFrame,
   type PopupLayout,
@@ -57,7 +58,7 @@ function checking(
 }
 
 const rowsOf = (list: HTMLElement) =>
-  [...list.children].map((row) => [
+  drawnRows(list).map((row) => [
     row.className,
     row.textContent,
     row.getAttribute("role"),
@@ -235,13 +236,14 @@ describe("the spelling menu", () => {
       expect(list.style.top).toBe(`${lineTop - 4 - 120 - 20}px`);
     });
 
-    it("below the line when it does not fit above either", () => {
+    it("on the side with more room when neither holds it, no taller than that", () => {
       const { list, open } = checking(RECIEVES, {
         coords: { left: 300, top: 100, bottom: 116 },
-        statusBarTop: 200,
+        statusBarTop: 225,
       });
       open(RECIEVES_AT.from, RECIEVES_AT.to, ["receives"]);
       expect(list.style.top).toBe(`${100 + ROW_PX + 4 - 20}px`);
+      expect(list.style.maxHeight).toBe(`${225 - (100 + ROW_PX + 4)}px`);
     });
 
     it("above the line when it just fits, and below when it just does not", () => {

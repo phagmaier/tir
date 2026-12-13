@@ -108,7 +108,7 @@ body.focus :is(#topbar, #sidebar, #statusbar) {
   opacity: 0;
   pointer-events: none;
 }
-body.focus #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"])),
+body.focus #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"]:not(.find-expand))),
 body.focus #topbar:has(.find-bar:not([hidden]):hover),
 body.focus :is(#sidebar, #statusbar):focus-within,
 body.focus #statusbar:has([aria-expanded="true"]) {

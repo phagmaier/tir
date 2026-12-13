@@ -1,10 +1,11 @@
 import type { EditorView } from "prosemirror-view";
 import { el, keepFocusInTheScript } from "./dom.ts";
 import { ROW_PX } from "./projection.ts";
-import { scriptFloor, scriptFrame, scriptOf } from "./viewport.ts";
+import { scriptCeiling, scriptFloor, scriptFrame, scriptOf } from "./viewport.ts";
 
 const GAP_FROM_THE_LINE_PX = 4;
 const WINDOW_MARGIN_PX = 4;
+const ROOM_FOR_TWO_ROWS_WITH_TITLE_AND_KEYS_PX = 130;
 
 export interface ListOption {
   readonly option: string;
@@ -53,6 +54,9 @@ export function lineAt(view: EditorView, pos: number, side: -1 | 1): LineAt {
 
 export class ListPopup {
   private readonly list: HTMLElement;
+  private readonly title = el("div", "completion-title");
+  private readonly scroller = el("div", "completion-options");
+  private readonly keys = el("div", "completion-keys");
   private readonly editable: HTMLElement;
   private readonly optionIdPrefix: string;
   private drawn = 0;
@@ -67,6 +71,8 @@ export class ListPopup {
     this.list.id = id;
     this.list.setAttribute("role", "listbox");
     if (label) this.list.setAttribute("aria-label", label);
+    this.scroller.setAttribute("role", "presentation");
+    this.list.append(this.title, this.scroller, this.keys);
     this.hide();
     keepFocusInTheScript(this.list);
     this.list.addEventListener("click", (event) => {
@@ -91,26 +97,52 @@ export class ListPopup {
       if (aside) row.append(el("i", "", aside));
       return row;
     };
-    this.list.replaceChildren(
-      line("completion-title", title),
+    this.title.textContent = title;
+    this.scroller.replaceChildren(
       ...rows.map((row) => ("note" in row ? line(row.className, row.note) : drawOption(row))),
-      line("completion-keys", keysHint),
     );
+    this.keys.textContent = keysHint;
     this.editable.setAttribute("aria-controls", this.list.id);
     this.editable.setAttribute("aria-activedescendant", optionId(chosen));
     this.list.hidden = false;
+    this.scrollToTheChosen();
   }
 
   place(caretLine: LineAt): void {
+    const { style, classList } = this.list;
+    const scrolledTo = this.scroller.scrollTop;
+    style.maxHeight = "";
+    classList.remove("short");
     const { offsetWidth: width, offsetHeight: height } = this.list;
     const below = caretLine.top + caretLine.height + GAP_FROM_THE_LINE_PX;
-    const above = caretLine.top - GAP_FROM_THE_LINE_PX - height;
-    const runsPastTheFloor = below + height > scriptFloor();
-    const y = runsPastTheFloor && above >= 0 ? above : below;
+    const above = caretLine.top - GAP_FROM_THE_LINE_PX;
+    const roomBelow = scriptFloor() - below;
+    const roomAbove = above - scriptCeiling();
+    const goesAbove = height > roomBelow && roomAbove > roomBelow;
+    const room = goesAbove ? roomAbove : roomBelow;
+    if (height > room) {
+      classList.toggle("short", room < ROOM_FOR_TWO_ROWS_WITH_TITLE_AND_KEYS_PX);
+      style.maxHeight = `${Math.max(0, room)}px`;
+      this.scroller.scrollTop = scrolledTo;
+      this.scrollToTheChosen();
+    }
+    const y = goesAbove ? above - this.list.offsetHeight : below;
     const rightmost = document.documentElement.clientWidth - width - WINDOW_MARGIN_PX;
     const x = Math.max(0, Math.min(caretLine.left, rightmost));
-    this.list.style.top = `${y - caretLine.frame.top}px`;
-    this.list.style.left = `${x - caretLine.frame.left}px`;
+    style.top = `${y - caretLine.frame.top}px`;
+    style.left = `${x - caretLine.frame.left}px`;
+  }
+
+  private scrollToTheChosen(): void {
+    const { scroller } = this;
+    const chosen = scroller.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!chosen) return;
+    const top = chosen.offsetTop;
+    const bottom = top + chosen.offsetHeight;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (bottom > scroller.scrollTop + scroller.clientHeight) {
+      scroller.scrollTop = bottom - scroller.clientHeight;
+    }
   }
 
   hide(): void {

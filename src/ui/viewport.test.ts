@@ -14,6 +14,7 @@ import {
   laidOutEditor,
 } from "./fixtures/mounted-editor.ts";
 import { placeOf } from "./fixtures/popups.ts";
+import { painted } from "./fixtures/waits.ts";
 import { BARS, STATUS_BAR_HEIGHT, WINDOW } from "./fixtures/window.ts";
 import { PX_PER_INCH } from "./projection.ts";
 import { openSpellingMenu } from "./spelling.ts";
@@ -342,5 +343,17 @@ describe("zoom", () => {
     m.caretAt(caretAt(600, 200));
     m.editor.setZoom(1);
     expect(placeOf(menu)).not.toEqual(menuWas);
+  });
+
+  it("moves them as the window changes size too, once the layout has followed it", async () => {
+    const m = laidOutEditor(SCRIPT);
+    const list = document.getElementById("completion") as HTMLElement;
+    focusedAt(m, textStart(m.view.state.doc, LAST));
+    m.view.dispatch(m.view.state.tr.insertText("ma"));
+    const listWas = placeOf(list);
+    window.dispatchEvent(new Event("resize"));
+    m.caretAt(caretAt(500, 400));
+    await painted();
+    expect(placeOf(list)).not.toEqual(listWas);
   });
 });
