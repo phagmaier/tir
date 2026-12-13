@@ -45,7 +45,7 @@ function choice(title: string, detail: string) {
 
 function pickedFile(source: ScriptImport): HTMLElement {
   const file = el("div", "import-file");
-  file.innerHTML = icon("file", 18);
+  file.innerHTML = icon("file", 15);
   const fileName = el("div", "", source.fileName);
   fileName.append(el("small", "", source.format === "fdx" ? "Final Draft file" : "Fountain file"));
   file.append(fileName);
@@ -68,8 +68,11 @@ function addingChoice(source: ScriptImport, open: string | null) {
     target.append(option);
   });
   target.value = importTarget(source.targets, open);
+  const field = el("div", "import-target");
+  field.innerHTML = icon("down", 14);
+  field.prepend(target);
   const card = el("div");
-  card.append(label, target);
+  card.append(label, field);
   return { card, radio, target };
 }
 
@@ -96,7 +99,7 @@ export function askWhereItGoes(
   }
 
   const note = el("div", "import-note");
-  note.innerHTML = icon("info", 16);
+  note.innerHTML = icon("info", 15);
   note.append(
     "Tir makes its own copy in your library. The file you picked is never changed, moved or deleted.",
   );
@@ -104,7 +107,6 @@ export function askWhereItGoes(
     title: "Import a script",
     content: [pickedFile(source), choices, note],
     confirm: "Import",
-    className: "import-dialog",
     focus: () => create.radio,
     submitted: () => {
       dialog.close();
@@ -168,7 +170,6 @@ export function reportImport(
     ],
     confirm: "Open it",
     dismiss: "Done",
-    className: "import-dialog",
     focus: ({ confirm }) => confirm,
     submitted: () => {
       dialog.close();

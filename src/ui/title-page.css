@@ -52,7 +52,6 @@ body.focus #title-page {
   margin-inline: auto;
 }
 .title-form {
-  --field-gap: 0px;
   position: sticky;
   top: 32px;
   display: flex;
@@ -66,13 +65,6 @@ body.focus #title-page {
   flex-shrink: 1;
   max-width: 520px;
 }
-.title-form h2 {
-  margin: 0;
-  font:
-    600 var(--t-title) / 1.5 "Inter",
-    sans-serif;
-  letter-spacing: -0.02em;
-}
 .title-note {
   margin: -13px 0 6px;
   color: var(--muted);
@@ -83,24 +75,10 @@ body.focus #title-page {
 .title-form [hidden] {
   display: none;
 }
-.title-form .field {
-  gap: 5px;
-}
-.title-form .field > label,
-.title-toggle {
-  line-height: 1.5;
-}
-.title-form .field > label {
-  color: var(--ink);
-  font-size: var(--t-ui);
-  font-weight: 400;
-  letter-spacing: 0;
-}
 .title-form .help,
 .title-optional {
   color: var(--muted);
   font-size: var(--t-meta);
-  font-weight: 400;
 }
 .title-optional {
   margin-left: 4px;
@@ -113,6 +91,7 @@ body.focus #title-page {
   display: flex;
   align-items: center;
   gap: 9px;
+  line-height: 1.5;
   cursor: pointer;
 }
 .title-toggle input,

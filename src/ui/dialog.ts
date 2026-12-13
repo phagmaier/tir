@@ -12,7 +12,6 @@ interface Asking {
   readonly confirm: string;
   readonly tone?: "primary" | "danger";
   readonly dismiss?: string;
-  readonly className?: string;
   readonly describedBy?: string;
   readonly focus?: (asked: Asked) => HTMLElement;
   submitted(): void;
@@ -51,10 +50,9 @@ export class Dialog {
     confirm: confirmLabel,
     tone = "primary",
     dismiss: dismissLabel = "Cancel",
-    className = "",
     submitted,
   }: Asking): Asked {
-    const form = el("form", className);
+    const form = el("form");
     const heading = el("h2", "", title);
     heading.id = this.titleId;
     const dismiss = button("btn quiet", dismissLabel);

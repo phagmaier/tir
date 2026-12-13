@@ -1,17 +1,6 @@
 .shortcuts {
   width: min(1060px, 95vw);
-  max-height: 92vh;
   padding: 26px 30px;
-  overflow-y: auto;
-  line-height: 1.5;
-  overscroll-behavior: contain;
-}
-.shortcuts-head h2 {
-  margin: 0;
-  font:
-    600 var(--t-title) / 1.5 "Inter",
-    sans-serif;
-  letter-spacing: -0.02em;
 }
 .shortcuts-close {
   position: absolute;

@@ -1,11 +1,11 @@
 #toast {
   position: fixed;
-  z-index: 50;
-  top: 18px;
+  z-index: 4;
+  bottom: calc(var(--status-h) + 12px);
   left: 0;
   right: 0;
   width: max-content;
-  max-width: calc(100vw - 32px);
+  max-width: max(50%, min(480px, 100% - 32px));
   overflow-wrap: anywhere;
   margin: 0 auto;
   padding: 8px 14px;
@@ -14,6 +14,7 @@
   color: var(--ink);
   border: 1px solid var(--rule);
   font-size: var(--t-ui);
+  line-height: 1.5;
   box-shadow: var(--pop-shadow);
   pointer-events: none;
   opacity: 0;
@@ -26,6 +27,12 @@
   opacity: 1;
   visibility: visible;
   transition: opacity 0.25s;
+}
+body.sidebar-overlay #toast {
+  z-index: 12;
+}
+html.projects-shown #toast {
+  z-index: 21;
 }
 @media (prefers-reduced-motion: reduce) {
   body.settled #topbar,

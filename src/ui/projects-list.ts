@@ -1,7 +1,7 @@
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import type { ProjectInfo } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
-import { draftName } from "../core/project-file.ts";
+import { draftName, projectIdentity } from "../core/project-file.ts";
 import { type Coverage, deletionNote } from "./backup.ts";
 import type { Library, Project } from "./library.ts";
 import { counted } from "./messages.ts";
@@ -61,6 +61,18 @@ export function rows(library: Library, open: string | null): Row[] {
   const all = [...projects, ...unreadable];
   const shared = repeated(all.map((row) => row.name));
   return all.map((row, i) => (row.project && shared[i] ? { ...row, showFolder: true } : row));
+}
+
+const rowAt = (rows: readonly Row[], folder: string) => rows.find((row) => row.folder === folder);
+
+const identityOf = ({ project, folder }: Row) => project && projectIdentity(project.info, folder);
+
+export function folderNow(folder: string, before: readonly Row[], now: readonly Row[]): string {
+  const was = rowAt(before, folder);
+  const identity = was && identityOf(was);
+  if (!identity || rowAt(now, folder)) return folder;
+  const moved = now.find((row) => identityOf(row) === identity && !rowAt(before, row.folder));
+  return moved?.folder ?? folder;
 }
 
 export function repeated(names: readonly string[]): boolean[] {

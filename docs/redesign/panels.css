@@ -46,7 +46,7 @@ footer input { width: 66px; }
 #menu .danger { color: var(--danger); }
 #incoming, #notice { position: absolute; z-index: 3; padding: 8px 14px; left: 50%; transform: translateX(-50%); }
 #incoming { top: 12px; display: flex; align-items: center; gap: 16px; max-width: 86vw; width: max-content; }
-#notice { position: fixed; bottom: 54px; overflow-wrap: anywhere; }
+#notice { position: fixed; bottom: 54px; width: max-content; max-width: max(50%, min(480px, 100% - 32px)); overflow-wrap: anywhere; }
 #panel h2, dialog h2, #fields h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 #panel h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 #panel h2 svg { color: var(--accent); }

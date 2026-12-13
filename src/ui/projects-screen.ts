@@ -14,6 +14,7 @@ import {
   activeDraftName,
   deletion,
   draftsText,
+  folderNow,
   moreLabel,
   type PageCounter,
   pagesText,
@@ -170,6 +171,7 @@ export class ProjectsScreen {
   private actionUnderWay = false;
   private relistPending = false;
   private generation = 0;
+  private listed: readonly Row[] = [];
   private questionsAsked = 0;
   private writingWindowScroll = { x: 0, y: 0 };
   private knownLibraryPlace: string | null = null;
@@ -284,6 +286,7 @@ export class ProjectsScreen {
   private forgetLastListing(): void {
     this.count.textContent = "";
     this.body.replaceChildren();
+    this.listed = [];
   }
 
   private readonly onKey = (event: KeyboardEvent) => {
@@ -361,12 +364,14 @@ export class ProjectsScreen {
     const focused = document.activeElement;
     const toCount = this.render(listing, list);
     const keptFocus = focused !== this.root && this.root.contains(focused);
-    if (!keptFocus) this.controlInPlaceOf(focused)?.focus(scrolling);
+    if (!keptFocus) this.controlInPlaceOf(focused, list)?.focus(scrolling);
+    this.listed = list;
     void this.countPages(generation, toCount);
   }
 
-  private controlInPlaceOf(focused: Element | null): HTMLElement | null {
-    const folder = focused?.closest<HTMLElement>(".prow")?.dataset.folder ?? "";
+  private controlInPlaceOf(focused: Element | null, list: readonly Row[]): HTMLElement | null {
+    const listedFolder = focused?.closest<HTMLElement>(".prow")?.dataset.folder ?? "";
+    const folder = folderNow(listedFolder, this.listed, list);
     const control = focused?.matches(".more") ? ".more" : ":is(.open, .more)";
     return (
       this.body.querySelector<HTMLElement>(

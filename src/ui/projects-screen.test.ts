@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { emptyTitlePage } from "../core/model.ts";
-import { newProject } from "../core/project-file.ts";
+import { newProject, withProjectIdentities } from "../core/project-file.ts";
 import { type Coverage, deletionNote, NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
@@ -17,7 +17,7 @@ import {
 } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { flush, settled } from "./fixtures/waits.ts";
-import type { Library } from "./library.ts";
+import type { Library, Project } from "./library.ts";
 import { FIRST_DRAFT } from "./opening.ts";
 import type { Projects, ScriptImport } from "./projects.ts";
 import { PageCounter, type Row } from "./projects-list.ts";
@@ -758,6 +758,47 @@ describe("what the screen shows and asks", () => {
     screen.relist();
     await settled();
     expect(document.activeElement).toBe(rowOf("Tide Line").querySelector(".more"));
+    screen.relist();
+    await settled();
+    expect(document.activeElement).toBe(rowOf("Salt Line").querySelector(".open"));
+  });
+
+  const identified = withProjectIdentities(newProject("Anchor", FIRST_DRAFT), "Anchor");
+  const renamedTo = (folder: string, was: Project): Project => ({
+    ...was,
+    folder,
+    info: { ...withProjectIdentities(was.info, was.folder), name: folder },
+  });
+  const anchor = listedProject("Anchor", { info: identified });
+  const anchorCopy = listedProject("Anchor copy", { info: identified });
+
+  it.each([
+    ["a project with an identity", anchor, []],
+    ["an older project without one", tide, []],
+    ["a project whose folder the writer copied", anchor, [anchorCopy]],
+  ])("keeps focus on %s when a rename moves its folder", async (_, was, copies) => {
+    const listings = [was, renamedTo("Zephyr", was)].map(
+      (each): Library => ({ names: [], projects: [salt, ...copies, each], unreadable: [] }),
+    );
+    const { dialog } = await showing({ listing: async () => listings.shift() as Library });
+    await settled();
+    (rowOf(was.folder).querySelector(".more") as HTMLButtonElement).click();
+    button(document.querySelector('[role="menu"]') as HTMLElement, "Rename…").click();
+    (dialog().querySelector("input") as HTMLInputElement).value = "Zephyr";
+    (dialog().querySelector("form") as HTMLFormElement).requestSubmit();
+    await settled();
+    expect(rowOf(was.folder)).toBeNull();
+    expect(document.activeElement).toBe(rowOf("Zephyr").querySelector(".more"));
+  });
+
+  it("tells a project from its copied folder when listed again, and focuses the first project once it is gone", async () => {
+    const both = { names: [], projects: [salt, anchor, anchorCopy], unreadable: [] };
+    const listings = [both, both, { ...both, projects: [salt, anchor] }];
+    await (await showing({ listing: async () => listings.shift() as Library })).showingDone;
+    (rowOf("Anchor copy").querySelector(".more") as HTMLButtonElement).focus();
+    screen.relist();
+    await settled();
+    expect(document.activeElement).toBe(rowOf("Anchor copy").querySelector(".more"));
     screen.relist();
     await settled();
     expect(document.activeElement).toBe(rowOf("Salt Line").querySelector(".open"));
