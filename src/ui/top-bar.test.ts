@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { el } from "./dom.ts";
+import { flush } from "./fixtures/waits.ts";
+import { clearWindow, stubWindow } from "./fixtures/window.ts";
+import { Popover, placeWithinWindow } from "./popover.ts";
 import { fitTopBar, topBarCover } from "./top-bar.ts";
 
 afterEach(() => {
-  document.body.replaceChildren();
+  clearWindow();
   document.documentElement.className = "";
 });
 
@@ -93,8 +96,17 @@ describe("the top bar fitted to the window", () => {
     expect([...parts.bar.classList]).toEqual(["hide-labels", "fold-formats"]);
   });
 
-  it("refits when a scrollbar takes space without resizing the window", () => {
-    const { parts, laid } = laidOut({ column: 240 });
+  it("aligns a menu opened before or during a scrollbar refit without a window resize", async () => {
+    const { parts, laid, draft } = laidOut({ column: 240 });
+    stubWindow();
+    draft.getBoundingClientRect = () =>
+      new DOMRect(parts.bar.classList.contains("hide-labels") ? 165 : 272, 10, 120, 32);
+    const menu = new Popover(el("div"), {
+      closesOn: [],
+      onResize: "place",
+      place: placeWithinWindow,
+    });
+    draft.after(menu.element);
     let resized = () => {};
     vi.stubGlobal(
       "ResizeObserver",
@@ -106,15 +118,24 @@ describe("the top bar fitted to the window", () => {
       },
     );
     onTestFinished(() => {
+      menu.close(false);
       vi.unstubAllGlobals();
     });
     fitTopBar(parts);
+    menu.open(draft);
+    await flush();
+    expect(menu.element.style.left).toBe("272px");
     laid.column -= 6;
     resized();
-    expect([...parts.bar.classList]).toEqual(["hide-labels"]);
+    expect(menu.element.style.left).toBe("165px");
+
+    menu.close(false);
+    await flush();
     laid.column += 6;
+    menu.open(draft);
+    await flush();
     resized();
-    expect([...parts.bar.classList]).toEqual([]);
+    expect(menu.element.style.left).toBe("272px");
   });
 
   it.each([10, 900])(
