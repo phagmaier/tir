@@ -149,11 +149,15 @@ export function newProject(name: string, draftName: string): ProjectInfo {
   return { name, drafts: [{ name: draftName, file }], activeDraft: file };
 }
 
+export function projectIdentity(project: ProjectInfo, folder: string): string {
+  return project.id ?? `legacy:${folder}`;
+}
+
 export function withProjectIdentities(project: ProjectInfo, folder: string): ProjectInfo {
   if (project.id !== undefined) return project;
   return {
     ...project,
-    id: `legacy:${folder}`,
+    id: projectIdentity(project, folder),
     drafts: project.drafts.map((draft) => ({
       ...draft,
       id: `legacy:${draftPath(folder, draft.file)}`,

@@ -25,6 +25,8 @@
   --tip-bg: var(--rail);
   --tip-fg: var(--ink);
   --tip-border: var(--rule);
+  --cover-ink: #fff9e9;
+  --cover-ink-shadow: 0 1px 5px #0004;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;

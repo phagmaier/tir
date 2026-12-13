@@ -106,14 +106,14 @@ article { position: relative; display: grid; min-width: 0; }
 .more { position: relative; z-index: 1; }
 .more:hover { color: var(--accent); background: var(--desk); }
 .cover { position: relative; aspect-ratio: 4/5; background: var(--rail) center / cover; container-type: inline-size; }
-.cover.road { background-image: url("covers/road.webp"); }
-.cover.lighthouse { background-image: url("covers/lighthouse.webp"); }
-.cover.cinema { background-image: url("covers/cinema.webp"); }
-.cover.desert { background-image: url("covers/desert.webp"); }
-.cover.bridge { background-image: url("covers/bridge.webp"); }
-.cover.mountain { background-image: url("covers/mountain.webp"); }
-.cover.fairground { background-image: url("covers/fairground.webp"); }
-.cover.forest { background-image: url("covers/forest.webp"); }
+.cover.road { background-image: url("../../src/ui/covers/road.webp"); }
+.cover.lighthouse { background-image: url("../../src/ui/covers/lighthouse.webp"); }
+.cover.cinema { background-image: url("../../src/ui/covers/cinema.webp"); }
+.cover.desert { background-image: url("../../src/ui/covers/desert.webp"); }
+.cover.bridge { background-image: url("../../src/ui/covers/bridge.webp"); }
+.cover.mountain { background-image: url("../../src/ui/covers/mountain.webp"); }
+.cover.fairground { background-image: url("../../src/ui/covers/fairground.webp"); }
+.cover.forest { background-image: url("../../src/ui/covers/forest.webp"); }
 .cover span {
   position: absolute;
   top: 16%;

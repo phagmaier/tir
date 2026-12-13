@@ -1,4 +1,5 @@
 import type { BackupStatus, Coverage } from "./backup.ts";
+import { blankCover, thumbnailOf } from "./cover.ts";
 import { deskKey } from "./desk.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
@@ -384,7 +385,9 @@ export class ProjectsScreen {
       line.append(why);
     }
     const open = project ? button("open") : el("div", "open");
-    open.append(title, line);
+    const text = el("div");
+    text.append(title, line);
+    open.append(project ? thumbnailOf(project) : blankCover(), text);
     if (project) {
       open.addEventListener("click", () => {
         if (row.open) {

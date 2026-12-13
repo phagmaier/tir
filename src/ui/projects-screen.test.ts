@@ -134,6 +134,33 @@ describe("a project's menu", () => {
   });
 });
 
+describe("a row's cover", () => {
+  it("is the artwork of the project's identity, or blank for an entry Tir can't open, beside a usable row", async () => {
+    const opened: string[] = [];
+    const projects = {
+      open: async ({ folder }: typeof project) => opened.push(folder),
+    } as unknown as Projects;
+    const broken = { folder: "Broken Reel", error: "It is damaged.", version: "broken" };
+    const screen = new ProjectsScreen({
+      ...side,
+      projects,
+      list: async () => ({ ...library, unreadable: [broken] }),
+    });
+    await screen.show({ state: "saved" });
+    const covers = [...document.querySelectorAll<HTMLElement>(".prow .open > .cover")];
+    expect(covers.map((cover) => cover.style.backgroundImage)).toEqual([
+      expect.stringContaining("/thumbnails/road.webp"),
+      "",
+    ]);
+    expect(covers.map((cover) => cover.getAttribute("aria-hidden"))).toEqual(["true", "true"]);
+    covers[0]?.click();
+    await settled();
+    expect(opened).toEqual(["Salt Line"]);
+    screen.hide();
+    document.body.replaceChildren();
+  });
+});
+
 const source: ScriptImport = {
   script: {
     elements: [heading("INT. HARBOUR - NIGHT"), action("Rain."), cue("MARA"), dialogue("Go.")],

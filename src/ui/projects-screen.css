@@ -90,7 +90,10 @@
   background: var(--active);
 }
 .prow .open {
-  display: block;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
   min-width: 0;
   text-align: left;
 }

@@ -1,0 +1,22 @@
+.cover {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  background: var(--desk) center / cover;
+  container-type: inline-size;
+}
+.cover .lettering {
+  position: absolute;
+  top: 16%;
+  left: 8%;
+  width: 84%;
+  transform: translateY(-50%);
+  color: var(--cover-ink);
+  font:
+    460 calc(var(--lettering-size) * 1cqw) / 1.03 "Newsreader",
+    serif;
+  letter-spacing: -0.02em;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: var(--cover-ink-shadow);
+  overflow-wrap: anywhere;
+}
