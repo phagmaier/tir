@@ -8,6 +8,26 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Last done: none
 - Last review: `aabe72e`
 - Notes for the next session: production code is unchanged since `7ad4a5e`; everything after it is docs and the study. After T160, remind the writer to try the element picker in the status bar with real writing.
+- Pre-redesign baseline (T151): commit `e824141`, whose `src/` and `src-tauri/` equal `7ad4a5e`, in `~/.local/share/tir-redesign-baseline/e824141/`. It holds `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`; `Salt-Line.pdf` from the `pdf` run; `placement.txt` (`editor-placement --fixture spike --zoom 1`: 120 pages, 4,200 lines, no misses); `pristine/`, the kit's pristine copy the runs started from; and `kit.log`. To compare, copy a run into `/tmp/tir-trial/runs/` and `mise run trial diff baseline-<flow> <run>`.
+- To regenerate it, run the following from the repository with a new `out`, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
+
+  ```sh
+  out=~/.local/share/tir-redesign-baseline/<name> && mkdir -p "$out/runs"
+  git worktree add ../tir-e824141 e824141 && cd ../tir-e824141
+  mise trust && mise install && mise run install
+  mise run trial prepare && mise run trial display start
+  for flow in surfaces drafts pdf projects sidebar sync; do
+    mise run trial flow "$flow" "baseline-$flow" --pictures
+    [ "$flow" = pdf ] && cp /tmp/tir-trial/trial/Downloads/Salt-Line.pdf "$out/"
+  done
+  trial=$(mise run trial reset) && mise run trial launch &&
+    mise run editor-placement "$trial" --fixture spike --zoom 1 > "$out/placement.txt"; mise run trial close
+  mise run trial display stop
+  cp -a /tmp/tir-trial/runs/baseline-* "$out/runs/" && cp -a /tmp/tir-trial/pristine "$out/"
+  cd - && git worktree remove --force ../tir-e824141
+  ```
+
+- Already in the baseline, so not regressions: in `surfaces` 13 the character autocomplete covers the right end of the formatting finding's tooltip; at 600 px (`surfaces` 14) the paper is wider than the desk and is cut off at the window's right edge, tooltip too; a formatting finding's tooltip covers the line below its element (`drafts` 09–16, `sidebar` 04–05); the pointer stays where the last click landed, so pictures show its hover, such as scene 4 in the sidebar in `pdf` 02, and moving controls under it changes that; `dev.log` on `:77` warns `MESA-EGL: … Could not get DRI3 device`, since Xvfb has no DRI3.
 
 ## Rules for every task
 
