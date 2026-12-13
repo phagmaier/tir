@@ -124,6 +124,14 @@ describe("the keyboard shortcuts sheet's window", () => {
     expect(toScript).toEqual(["script"]);
   });
 
+  it("returns to the script when the scene that opened it can no longer take focus", () => {
+    const from = button("scene", "INT. STATION - NIGHT");
+    const { toScript } = sheet(from);
+    from.focus = () => {};
+    pressEscape();
+    expect(toScript).toEqual(["script"]);
+  });
+
   it("gives focus back to the script when what had it has gone", () => {
     const from = button("", "Gone");
     const { toScript } = sheet(from);

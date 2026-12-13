@@ -18,6 +18,8 @@ button.open:hover { background: transparent; }
 [data-icon=keyboard] svg { height: 21px; width: 21px; }
 nav .slug { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .slug em { color: var(--muted); font-style: normal; opacity: .86; white-space: nowrap; }
+.light .slug em { opacity: .93; }
+.light nav button:is(:hover, [aria-current]) .slug em { opacity: 1; }
 nav [aria-current] .slug { color: var(--ink); }
 .bold { font-weight: 700; }
 .italic { font-style: italic; }

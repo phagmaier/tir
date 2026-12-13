@@ -114,9 +114,9 @@ export class ShortcutsSheet {
         this.returnTo = null;
         if (back instanceof HTMLElement && back.isConnected && !back.closest(".script-editor")) {
           back.focus({ preventScroll: true });
-        } else {
-          toScript();
+          if (document.activeElement === back) return;
         }
+        toScript();
       },
     });
     const title = el("h2", "", SHORTCUTS_SHEET.name);

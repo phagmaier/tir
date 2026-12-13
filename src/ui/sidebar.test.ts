@@ -168,15 +168,15 @@ describe("the scene sidebar", () => {
       {
         number: "1",
         heading: "INT. HALL - DAY",
-        page: "1",
+        page: "p. 1",
         title: "INT. HALL - DAY",
         label: "Scene 1: INT. HALL - DAY, page 1",
       },
-      { number: "2", heading: "", page: "2", title: "", label: "Scene 2, page 2" },
+      { number: "2", heading: "", page: "p. 2", title: "", label: "Scene 2, page 2" },
       {
         number: "3",
         heading: "EXT. PIER - NIGHT",
-        page: "2",
+        page: "p. 2",
         title: "EXT. PIER - NIGHT",
         label: "Scene 3: EXT. PIER - NIGHT, page 2",
       },
@@ -185,6 +185,18 @@ describe("the scene sidebar", () => {
     expect(row.type).toBe("button");
     expect(row.className).toBe("scene");
     expect([...row.children].map((part) => part.className)).toEqual(["no", "hd", "pg"]);
+  });
+
+  it("keeps only the final dash and time together, including after a heading changes", async () => {
+    const sidebar = sidebarOver([heading("|INT. NORTH-WEST WING - OFFICE - LATE NIGHT")]);
+    expect(sidebar.row(1).querySelector(".hd .time")?.textContent).toBe("- LATE NIGHT");
+    expect(sidebar.row(1).getAttribute("aria-label")).toBe(
+      "Scene 1: INT. NORTH-WEST WING - OFFICE - LATE NIGHT, page 1",
+    );
+    sidebar.rewrite([heading("INT. NORTH-WEST WING")]);
+    await painted();
+    expect(sidebar.row(1).querySelector(".hd .time")?.textContent).toBeFalsy();
+    expect(sidebar.rows()[0]?.heading).toBe("INT. NORTH-WEST WING");
   });
 
   it("shows an empty list for a script with no scene heading", () => {
@@ -214,7 +226,7 @@ describe("the scene sidebar", () => {
     expect(sidebar.rows()[2]).toEqual({
       number: "3",
       heading: "BIG EXT. PIER - NIGHT",
-      page: "2",
+      page: "p. 2",
       title: "BIG EXT. PIER - NIGHT",
       label: "Scene 3: BIG EXT. PIER - NIGHT, page 2",
     });
@@ -259,28 +271,28 @@ describe("the scene sidebar", () => {
       {
         number: "1",
         heading: "INT. HALL - DAY",
-        page: "1",
+        page: "p. 1",
         title: "INT. HALL - DAY",
         label: "Scene 1: INT. HALL - DAY, page 1",
       },
       {
         number: "2",
         heading: "INT. CELLAR - DAY",
-        page: "1",
+        page: "p. 1",
         title: "INT. CELLAR - DAY",
         label: "Scene 2: INT. CELLAR - DAY, page 1",
       },
       {
         number: "3",
         heading: "EXT. PIER - NIGHT",
-        page: "1",
+        page: "p. 1",
         title: "EXT. PIER - NIGHT",
         label: "Scene 3: EXT. PIER - NIGHT, page 1",
       },
       {
         number: "4",
         heading: "EXT. ROAD - DAWN",
-        page: "1",
+        page: "p. 1",
         title: "EXT. ROAD - DAWN",
         label: "Scene 4: EXT. ROAD - DAWN, page 1",
       },
@@ -371,6 +383,22 @@ describe("the scene sidebar", () => {
     expect(sidebar.list.scrollTop).toBe(50);
     sidebar.caretAt(textStart(sidebar.state().doc, 2));
     expect(sidebar.list.scrollTop).toBe(20);
+  });
+
+  it("keeps the current row in view as an edit wraps the heading onto a second line", async () => {
+    const sidebar = sidebarOver(SIX_SCENES);
+    sidebar.measure({ rowHeight: 35, listHeight: 70 });
+    const pos = textStart(sidebar.state().doc, 2);
+    sidebar.caretAt(pos);
+    expect(sidebar.list.scrollTop).toBe(0);
+    sidebar.insertText("THE FAR END OF THE ", pos);
+    Object.defineProperty(sidebar.row(2), "offsetHeight", { value: 46 });
+    await painted();
+    expect(sidebar.list.scrollTop).toBe(11);
+    sidebar.list.scrollTop = 100;
+    sidebar.insertText("DARK ", pos);
+    await painted();
+    expect(sidebar.list.scrollTop).toBe(100);
   });
 
   it("leaves a list the writer scrolled while the caret stays in one scene", () => {

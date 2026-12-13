@@ -15,6 +15,7 @@
   --pop-shadow: 0 10px 36px #0003;
   --backdrop: #090c1366;
   --sheet-shadow: 0 0 0 1px var(--rule);
+  --sidebar-shadow: 10px 0 20px #0002;
   --caret: var(--accent);
   --spell: var(--mark);
   --ghost: #a8a8a8;

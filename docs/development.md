@@ -176,6 +176,7 @@ To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff 
 
 - `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 914 px down. In `notes.txt`, the top bar's first control reads `Scenes`.
 - In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, and after the import report's **Done** it is on **Import…**, which opened it.
+- In `sidebar`, the focused scene rows in `notes.txt` show the page with its “p. ” prefix.
 
 **Already in the baseline, so not regressions:**
 

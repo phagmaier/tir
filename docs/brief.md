@@ -62,6 +62,8 @@ Deletion is not undoable in Tir. Distinguish a matching backup, a different vers
 
 Each Scene Heading, including an empty one, contributes a scene. Scene numbers here are navigation only, not production numbers. The sidebar shows the starting page and follows the caret's scene. Collapse it entirely, not to a rail.
 
+Show Title page above the scene list. Show up to two lines of each heading, keeping the full heading accessible. Keep the time of day with its dash. Remember whether the writer wants the sidebar docked. In a narrow window start with it closed; Scenes opens it over the page. Dismiss it on a jump, Escape or moving outside it, without changing the docked preference.
+
 ## Page position
 
 Page status follows the caret on edits or caret movement, and the viewport on scroll. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. The arrows beside the page number go to the page before or after the one shown in the same way, and are unavailable at the first and last page. Zoom preserves breaks. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
@@ -78,7 +80,7 @@ Tir's private clipboard type preserves typed case, element types, emphasis and w
 
 ## Look
 
-The [approved design study](redesign/index.html) is the implementation target. Light and Dark change the entire window, including Projects, paper, the title-page preview, panels and menus. In the bars, red marks only a failed local save or a destructive action, amber marks backup problems, and the formatting count stays muted. The shipped app already switches the whole window between the palette's two themes; Projects has its new layout, and the writing window has its new header layout and status bar. See the [redesign notes](redesign/README.md) and [task list](TASKS.md) for the transition and the study's [review index](redesign/review.html) for supporting views.
+The [approved design study](redesign/index.html) is the implementation target. Light and Dark change the entire window, including Projects, paper, the title-page preview, panels and menus. In the bars, red marks only a failed local save or a destructive action, amber marks backup problems, and the formatting count stays muted. The shipped app already switches the whole window between the palette's two themes; Projects has its new layout, and the writing window has its new header, scene list, desk and status bar. See the [redesign notes](redesign/README.md) and [task list](TASKS.md) for the transition and the study's [review index](redesign/review.html) for supporting views.
 
 Tools overlay the page where space allows. Focus mode hides all three bars. The pointer at the top edge reveals the toolbar without moving the page or stealing focus, except during drag-selection. Keep it visible while hovered, focused or hosting an open menu. Its Focus mode button exits the mode.
 

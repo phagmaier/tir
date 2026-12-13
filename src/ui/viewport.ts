@@ -98,8 +98,9 @@ export class Viewport {
 
   setCovered(next: Covered, view: EditorView): void {
     const sidebarReturned = next.left > this.covered.left;
+    const sidebarUndocked = this.covered.left > 0 && next.left === 0;
     this.covered = next;
-    if (sidebarReturned && view.hasFocus()) this.revealCaretAcross(view);
+    if ((sidebarReturned || sidebarUndocked) && view.hasFocus()) this.revealCaretAcross(view);
   }
 
   zoomTo(next: number, view: EditorView): void {

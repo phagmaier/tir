@@ -77,6 +77,10 @@ Three columns, `minmax(0, 1fr) auto minmax(0, 1fr)`, so the centre group never m
 
 Title page above Scenes. Each row shows the scene index, the heading on up to two lines and the starting page as “p. 3”. Dim the time of day and keep its dash with it on one line (`white-space: nowrap`; a no-break space after a hyphen still allows a break). Keep the left stripe on the current scene. Dock the list when there is room, otherwise overlay it and dismiss it after a jump.
 
+Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. On a hovered or current row in Light use full opacity: the contrast against the selected background is 4.68:1, down to 3.61:1 at 86%.
+
+The study docks from 1128 px: 280 px for the list, 816 px for the paper at 100% and 16 px either side. The app docks from a window width of 1140 px to [reserve the scrollbar](../findings.md#placement-and-text), independent of zoom.
+
 ## Status bar
 
 Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. From 670 px down the arrows hide and the page number, which still opens Go to Page, shortens to “118 / 120”. From 520 px down the status keeps its glyph and drops its label.

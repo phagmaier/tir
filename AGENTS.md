@@ -36,5 +36,6 @@ Run affected tests and callers' tests once from the root ([test helpers](docs/de
 
 ## Gotchas
 
+- Use `innerWidth` for breakpoints that can add or remove window scrollbars. WebKitGTK [can oscillate across a media query](docs/findings.md#placement-and-text).
 - Run [timeout-sensitive Rust tests](docs/development.md#rust) and the full check without competing checks or busy agents.
 - Never run `pnpm exec` in a temporary copy sharing `node_modules`: it can reinstall the original tree's dependencies against the temporary store.

@@ -161,6 +161,14 @@ describe("the bars' cover", () => {
     expect(m.scrolls).toEqual([]);
   });
 
+  it("reveals a zoomed caret beyond the right edge when the window gets too narrow to dock", () => {
+    const m = laidOutEditor(SCRIPT, { zoom: 2, bars: { ...BARS, left: 280 } });
+    focusedAt(m, 1);
+    m.caretAt(caretAt(WINDOW.width + 100, 300));
+    m.editor.setCovered(BARS);
+    expect(m.scrolls).toEqual([[106, 0]]);
+  });
+
   it("measures the sidebar's return against the window's width", () => {
     const m = laidOutEditor(SCRIPT);
     focusedAt(m, 1);

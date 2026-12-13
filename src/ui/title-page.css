@@ -2,24 +2,22 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  margin: 8px 8px 0;
-  padding: 0 10px;
+  align-self: flex-start;
+  gap: 6px;
+  height: var(--h);
+  margin: 0 10px;
+  padding: 0 8px;
   border-radius: var(--r);
   color: var(--muted);
   text-align: left;
 }
-#title-page-row:hover,
-#title-page-row[aria-pressed="true"] {
+#title-page-row:hover {
   color: var(--ink);
   background: var(--active);
 }
 #title-page-row[aria-pressed="true"] {
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-#title-page-row[aria-pressed="true"] .title-page-icon {
   color: var(--accent);
+  background: var(--active);
 }
 html:not(.title-page-shown) #back-to-script {
   display: none;
@@ -39,11 +37,8 @@ html.title-page-shown #pages {
 }
 #title-page {
   position: fixed;
-  inset: var(--bar-h) 0 var(--status-h) var(--side-w);
+  inset: var(--bar-h) 0 var(--status-h) var(--docked-width);
   overflow: auto;
-}
-body.sidebar-collapsed #title-page {
-  left: 0;
 }
 body.focus #title-page {
   inset: 0;

@@ -1,6 +1,7 @@
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { Editor } from "./editor.ts";
+import { releaseEscape, takeEscape } from "./escape.ts";
 import {
   ariaKeyShortcuts,
   BACK_TO_THE_SCRIPT,
@@ -52,6 +53,7 @@ export function deskKey(
 }
 
 const REVEAL_EDGE = 8;
+const MIN_DOCKED_WINDOW_WIDTH = 280 + 816 + 2 * 16 + 12;
 
 export interface TopBarPointer {
   readonly y: number;
@@ -161,6 +163,11 @@ function fadeBarsFromNextFrame(): void {
   requestAnimationFrame(() => document.body.classList.add("settled"));
 }
 
+function regionTarget(region: HTMLElement): HTMLElement | undefined {
+  const current = region.querySelector(".scene[aria-current]");
+  return reachable(current) ? current : [...region.querySelectorAll(FOCUSABLE)].find(reachable);
+}
+
 export class Desk {
   private shown: Settings;
   private readonly editor: Editor;
@@ -172,6 +179,8 @@ export class Desk {
   private readonly focusButton: HTMLButtonElement;
   private readonly barsInF6Order: readonly HTMLElement[];
   private toldOfBarKeys = false;
+  private narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
+  private overlayOpen = false;
 
   constructor(editor: Editor, settings: Settings, parts: DeskParts, side: DeskSide) {
     this.editor = editor;
@@ -194,8 +203,28 @@ export class Desk {
     this.toggle = buttonKeepingTheCaret(editor, "bar-button side-toggle", scenes, "");
     this.toggle.append(el("span", "bar-label", "Scenes"));
     this.toggle.setAttribute("aria-label", "Scenes");
-    this.toggle.addEventListener("click", () =>
-      this.set({ sidebarCollapsed: !this.shown.sidebarCollapsed }),
+    this.toggle.setAttribute("aria-controls", parts.sidebar.id);
+    this.toggle.addEventListener("click", () => {
+      if (!this.narrow) this.set({ sidebarCollapsed: !this.shown.sidebarCollapsed });
+      else if (this.overlayOpen) this.dismissOverlay();
+      else this.showSidebar(true);
+    });
+    window.addEventListener("resize", () => {
+      const narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
+      if (narrow === this.narrow) return;
+      this.narrow = narrow;
+      const focused = parts.sidebar.contains(document.activeElement);
+      this.showSidebar(false);
+      if (focused && (narrow || this.shown.sidebarCollapsed)) side.focusScript();
+    });
+    parts.sidebar.addEventListener(
+      "click",
+      (event) => {
+        if (this.overlayOpen && event.target instanceof Element && event.target.closest("button")) {
+          this.showSidebar(false);
+        }
+      },
+      true,
     );
     parts.barLeft.prepend(this.toggle);
 
@@ -302,10 +331,7 @@ export class Desk {
         return true;
       }
       const region = regions[next] as HTMLElement;
-      const current = region.querySelector(".scene[aria-current]");
-      const target = reachable(current)
-        ? current
-        : [...region.querySelectorAll(FOCUSABLE)].find(reachable);
+      const target = regionTarget(region);
       if (!target) continue;
       target.focus();
       if (!this.toldOfBarKeys) {
@@ -317,6 +343,46 @@ export class Desk {
       return true;
     }
     return true;
+  }
+
+  private readonly dismissOverlay = (): boolean => {
+    this.showSidebar(false);
+    this.side.focusScript();
+    return true;
+  };
+
+  private readonly outsideSidebar = (event: Event): void => {
+    const { target } = event;
+    if (!(target instanceof Node) || this.parts.sidebar.contains(target)) return;
+    if (event.type === "focusin") this.showSidebar(false);
+    else if (!this.toggle.contains(target)) this.dismissOverlay();
+  };
+
+  private showSidebar(overlay: boolean): void {
+    const { sidebar, topbar } = this.parts;
+    const { focus, sidebarCollapsed } = this.shown;
+    const open = this.narrow ? overlay : !sidebarCollapsed;
+    document.body.classList.toggle("sidebar-collapsed", !open);
+    document.body.classList.toggle("sidebar-overlay", overlay);
+    this.toggle.setAttribute("aria-pressed", String(open));
+    this.toggle.title = `${open ? "Hide" : "Show"} the sidebar`;
+    if (overlay !== this.overlayOpen) {
+      this.overlayOpen = overlay;
+      if (overlay) {
+        takeEscape(this.dismissOverlay);
+        document.addEventListener("pointerdown", this.outsideSidebar, true);
+        document.addEventListener("focusin", this.outsideSidebar);
+        regionTarget(sidebar)?.focus();
+      } else {
+        releaseEscape(this.dismissOverlay);
+        document.removeEventListener("pointerdown", this.outsideSidebar, true);
+        document.removeEventListener("focusin", this.outsideSidebar);
+      }
+    }
+    this.editor.setCovered({
+      top: focus ? 0 : topbar.offsetHeight,
+      left: open && (!focus || overlay) ? sidebar.offsetWidth : 0,
+    });
   }
 
   set(change: Partial<Settings>): void {
@@ -337,7 +403,7 @@ export class Desk {
 
   private show(next: Settings, was: Settings | null): void {
     const { body } = document;
-    const { topbar, sidebar, pages } = this.parts;
+    const { topbar, pages } = this.parts;
     this.shown = next;
     if (next.theme !== was?.theme) {
       showTheme(next.theme);
@@ -348,21 +414,16 @@ export class Desk {
         this.side.enteredFocusMode();
         const active = document.activeElement;
         if (this.barsInF6Order.some((bar) => bar.contains(active))) this.side.focusScript();
+      } else if (this.overlayOpen) {
+        this.side.focusScript();
       }
       if (next.focus !== was?.focus) topbar.classList.remove("revealed");
       const moveBars = () => {
         body.classList.toggle("focus", next.focus);
-        body.classList.toggle("sidebar-collapsed", next.sidebarCollapsed);
+        this.showSidebar(false);
       };
       if (was) keepScriptInPlace(pages, moveBars);
       else moveBars();
-      this.editor.setCovered({
-        top: next.focus ? 0 : topbar.offsetHeight,
-        left: next.focus || next.sidebarCollapsed ? 0 : sidebar.offsetWidth,
-      });
-      const open = !next.sidebarCollapsed;
-      this.toggle.setAttribute("aria-pressed", String(open));
-      this.toggle.title = `${open ? "Hide" : "Show"} the sidebar`;
       this.focusButton.setAttribute("aria-pressed", String(next.focus));
       if (next.focus && !was?.focus) {
         this.side.toast(

@@ -2,10 +2,10 @@
   position: fixed;
   z-index: 10;
   top: calc(var(--bar-h) + 10px);
-  left: var(--side-w);
+  left: var(--docked-width);
   right: 0;
   width: max-content;
-  max-width: calc(100% - var(--side-w) - 32px);
+  max-width: calc(100% - var(--docked-width) - 32px);
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -28,14 +28,8 @@
 #sync-banner .btn {
   flex: none;
 }
-body.sidebar-collapsed #sync-banner {
-  left: 0;
-  max-width: calc(100% - 32px);
-}
 body.focus #sync-banner {
   top: 10px;
-  left: 0;
-  max-width: calc(100% - 32px);
 }
 html.projects-shown #sync-banner {
   visibility: hidden;

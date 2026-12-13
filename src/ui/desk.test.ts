@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { EditorState } from "prosemirror-state";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
 import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
@@ -139,6 +139,7 @@ describe("the top bar in focus mode (brief, Look)", () => {
 });
 
 interface DeskInWindow {
+  resize(width: number): void;
   readonly desk: Desk;
   readonly parts: DeskParts;
   readonly focusedScript: string[];
@@ -200,6 +201,7 @@ function desk(
   const toasts: string[] = [];
   const saved: Settings[] = [];
   const calls: string[] = [];
+  vi.stubGlobal("innerWidth", 1440);
   const shown = new Desk(editor, settings, parts, {
     save: (next) => saved.push(next),
     focusScript: () => {
@@ -211,10 +213,24 @@ function desk(
     shortcuts: () => {},
     toast: (text) => toasts.push(text),
   });
-  return { desk: shown, parts, focusedScript, toasts, saved, calls, covered, zooms };
+  return {
+    desk: shown,
+    parts,
+    focusedScript,
+    toasts,
+    saved,
+    calls,
+    covered,
+    zooms,
+    resize(width: number) {
+      vi.stubGlobal("innerWidth", width);
+      window.dispatchEvent(new Event("resize"));
+    },
+  };
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
   document.body.className = "";
   scrollTo(0, 0);
@@ -342,6 +358,34 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(toasts).toEqual([]);
   });
 
+  it.each([false, true])(
+    "keeps the docked preference (collapsed: %s) through overlay navigation",
+    (sidebarCollapsed) => {
+      const { parts, saved, covered, focusedScript, resize } = desk({
+        ...DEFAULT_SETTINGS,
+        sidebarCollapsed,
+      });
+      resize(1134);
+      const toggle = control(parts.barLeft, ".side-toggle");
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+      expect(covered.at(-1)?.left).toBe(0);
+      toggle.click();
+      expect(parts.sidebar.contains(document.activeElement)).toBe(true);
+      expect(covered.at(-1)).toEqual(BARS_SHOWN);
+      expect(pressEscape().defaultPrevented).toBe(true);
+      expect(focusedScript).toEqual(["script"]);
+      expect(covered.at(-1)?.left).toBe(0);
+      toggle.click();
+      control(parts.sidebar, ".scene").click();
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+      expect(covered.at(-1)?.left).toBe(0);
+      resize(1140);
+      expect(toggle.getAttribute("aria-pressed")).toBe(String(!sidebarCollapsed));
+      expect(covered.at(-1)?.left).toBe(sidebarCollapsed ? 0 : BARS_SHOWN.left);
+      expect(saved).toEqual([]);
+    },
+  );
+
   it("saves nothing when a change leaves every setting as it was", () => {
     const { desk: shown, saved } = desk();
     shown.set({});
@@ -373,6 +417,21 @@ describe("the desk's settings on screen (brief, Look)", () => {
     const { desk: shown, calls } = desk();
     shown.set({ focus: true });
     expect(calls).toEqual(["enteredFocusMode"]);
+  });
+
+  it("returns the keys to the script when leaving focus mode closes the scene overlay", () => {
+    const {
+      desk: shown,
+      parts,
+      resize,
+      focusedScript,
+    } = desk({ ...DEFAULT_SETTINGS, focus: true });
+    resize(720);
+    control(parts.barLeft, ".side-toggle").click();
+    expect(parts.sidebar.contains(document.activeElement)).toBe(true);
+    shown.set({ focus: false });
+    expect(focusedScript).toEqual(["script"]);
+    expect(control(parts.barLeft, ".side-toggle").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("leaving focus mode brings the bars back and hides the revealed top bar", () => {

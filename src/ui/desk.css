@@ -22,6 +22,8 @@
   width: var(--side-w);
   display: flex;
   flex-direction: column;
+  padding: 12px 0;
+  color: var(--muted);
   background: var(--rail);
   border-right: 1px solid var(--rule);
 }
@@ -53,11 +55,17 @@
     padding: 0 8px;
   }
 }
+body {
+  --docked-width: var(--side-w);
+}
+body:is(.sidebar-collapsed, .sidebar-overlay, .focus) {
+  --docked-width: 0px;
+}
 #canvas {
-  padding: var(--bar-h) 0 var(--status-h) var(--side-w);
+  padding: var(--bar-h) 0 var(--status-h) var(--docked-width);
 }
 #pages {
-  padding: 40px 16px 72px;
+  padding: 24px 16px;
 }
 html {
   overscroll-behavior: none;
@@ -79,8 +87,9 @@ html::-webkit-scrollbar-corner {
 body.sidebar-collapsed #sidebar {
   display: none;
 }
-body.sidebar-collapsed #canvas {
-  padding-left: 0;
+body.sidebar-overlay #sidebar {
+  z-index: 11;
+  box-shadow: var(--sidebar-shadow);
 }
 html.projects-shown,
 html.title-page-shown {

@@ -8,13 +8,16 @@ import type { Projection } from "./projection.ts";
 interface Row {
   readonly button: HTMLButtonElement;
   readonly heading: Text;
+  readonly time: Text;
   readonly page: Text;
 }
 
 function sceneRow(number: number): { readonly item: HTMLLIElement; readonly row: Row } {
-  const row = { button: button("scene"), heading: new Text(), page: new Text() };
+  const row = { button: button("scene"), heading: new Text(), time: new Text(), page: new Text() };
   const heading = el("span", "hd");
-  heading.append(row.heading);
+  const time = el("span", "time");
+  time.append(row.time);
+  heading.append(row.heading, time);
   const page = el("span", "pg");
   page.append(row.page);
   row.button.append(el("span", "no", String(number)), heading, page);
@@ -63,16 +66,26 @@ class SceneList {
     scenes.forEach((scene, i) => {
       this.showScene(i, scene, this.shown[i]);
     });
+    const before = this.shown[this.current];
+    const after = scenes[this.current];
+    if (before && after && (before.heading !== after.heading || before.page !== after.page)) {
+      this.keepCurrentInView(true);
+    }
     this.shown = scenes;
   }
 
   private showScene(index: number, scene: Scene, before: Scene | undefined): void {
     const row = this.rows[index] ?? this.addRow();
     if (before?.heading !== scene.heading) {
-      row.heading.data = scene.heading;
+      const dash = scene.heading.lastIndexOf(" - ");
+      const split = dash < 0 ? scene.heading.length : dash + 1;
+      const place = scene.heading.slice(0, split);
+      const time = scene.heading.slice(split);
+      if (row.heading.data !== place) row.heading.data = place;
+      if (row.time.data !== time) row.time.data = time;
       row.button.title = scene.heading;
     }
-    if (before?.page !== scene.page) row.page.data = String(scene.page);
+    if (before?.page !== scene.page) row.page.data = `p. ${scene.page}`;
     if (before?.heading !== scene.heading || before?.page !== scene.page) {
       row.button.setAttribute("aria-label", sceneLabel(index + 1, scene));
     }
@@ -95,15 +108,15 @@ class SceneList {
     this.keepCurrentInView();
   }
 
-  private keepCurrentInView(): void {
+  private keepCurrentInView(onlyIfClipped = false): void {
     const row = this.rows[this.current];
     if (!row) return;
     const top = (row.button.parentElement as HTMLElement).offsetTop;
     const bottom = top + row.button.offsetHeight;
-    if (top < this.list.scrollTop) this.list.scrollTop = top;
-    else if (bottom > this.list.scrollTop + this.list.clientHeight) {
-      this.list.scrollTop = bottom - this.list.clientHeight;
-    }
+    const { scrollTop, clientHeight } = this.list;
+    if (onlyIfClipped && (bottom <= scrollTop || top >= scrollTop + clientHeight)) return;
+    if (top < scrollTop) this.list.scrollTop = top;
+    else if (bottom > scrollTop + clientHeight) this.list.scrollTop = bottom - clientHeight;
   }
 }
 
