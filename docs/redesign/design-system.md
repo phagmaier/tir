@@ -28,6 +28,7 @@ The [study](index.html) is the reference for composition, colour, spacing and ty
 | Paper | `#27282c` | `#f9f8f4` |
 | Text | `#e3e4e6` | `#25272c` |
 | Secondary text | `#b4b7bf` | `#54575f` |
+| Suggested text | `#8e9199` | `#6e717a` |
 | Divider | `#41434a` | `#bfc1c2` |
 | Control border | `#777b85` | `#737781` |
 | Accent | `#a6b9ff` | `#2948a5` |
@@ -44,6 +45,7 @@ Each colour has one job:
 - **Accent** marks the primary action, focus, the caret, the current scene stripe and the current find match (solid accent, text on accent). With focus in the script the current match is the selection, so it shows in selection colour inside its 1 px accent ring. Reserve the filled accent button for Resume writing on Projects and the confirming button of a dialog or panel.
 - **Selected background** is for hover, pressed and current controls in the frame and sidebar, never on paper.
 - **Selection on paper** fills selected script text. **Find match** fills the other matches and adds a 2 px accent underline, so a match inside a selection still shows. The app may draw matches with `::highlight`, which accepts only colour, background and text decoration: use an underline there. Underlines on the page run through descenders, as the PDF draws them, and a match on a misspelling keeps the spelling underline.
+- **Suggested text** is the rest of the highlighted suggestion, drawn after the caret and not part of the script until accepted. On paper it is 4.67:1 in Dark and 4.59:1 in Light, equally legible in both and quieter than secondary text (7.3:1 and 6.8:1) and typed text (11.6:1 and 14.1:1).
 - **Advisory mark** is for marks on the page that never print: spelling underlines and the formatting margin mark. It does not appear in the bars.
 - **Warning** is for backup problems and unreadable projects, always with text. **Danger** is for a failed local save and destructive actions only. The formatting count in the status bar stays in secondary text with its own glyph.
 - Disabled controls use 50% opacity.

@@ -18,7 +18,6 @@
   --sidebar-shadow: 10px 0 20px #0002;
   --caret: var(--accent);
   --spell: var(--mark);
-  --ghost: #a8a8a8;
   --hit: var(--match);
   --hit-cur: var(--accent);
   --hit-cur-fg: var(--on-accent);
@@ -38,6 +37,7 @@
   --paper: #27282c;
   --ink: #e3e4e6;
   --muted: #b4b7bf;
+  --ghost: #8e9199;
   --rule: #41434a;
   --edge: #777b85;
   --accent: #a6b9ff;
@@ -57,6 +57,7 @@
   --paper: #f9f8f4;
   --ink: #25272c;
   --muted: #54575f;
+  --ghost: #6e717a;
   --rule: #bfc1c2;
   --edge: #737781;
   --accent: #2948a5;

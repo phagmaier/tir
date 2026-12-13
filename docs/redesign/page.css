@@ -49,7 +49,7 @@
   background: var(--caret, #141414); animation: caret-blink 1.1s steps(1) infinite;
 }
 @keyframes caret-blink { 50% { opacity: 0; } }
-.ghost { color: var(--ghost, #a8a8a8); }
+.ghost { color: var(--ghost); }
 .sp { text-decoration: underline wavy var(--spell, #d0342c); text-decoration-skip-ink: none; text-underline-offset: 3px; }
 .hit { background: var(--hit, #ffe58a); color: var(--hit-fg, inherit); border-radius: 1px; }
 .hit.cur { background: var(--hit-cur, #ffbf3c); color: var(--hit-cur-fg, inherit); box-shadow: 0 0 0 1px var(--hit-ring, #e09a00); }
