@@ -1,12 +1,12 @@
 import type { BackupStatus, Coverage } from "./backup.ts";
-import { blankCover, largeCoverOf, thumbnailOf } from "./cover.ts";
+import { largeCoverOf, thumbnailOf, unreadableCover } from "./cover.ts";
 import { deskKey } from "./desk.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { askWhereItGoes, reportImport } from "./import-dialogs.ts";
 import type { Library, Project } from "./library.ts";
-import { errorMessage } from "./messages.ts";
+import { COULD_NOT_READ_LIBRARY, errorMessage } from "./messages.ts";
 import { FIRST_DRAFT } from "./opening.ts";
 import { moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Projects, ScriptImport } from "./projects.ts";
@@ -114,7 +114,33 @@ function detailsOf(row: Row, project: Project, now: number): Details {
 function problemOf(row: Row): HTMLElement {
   const dom = el("div", "problem");
   dom.innerHTML = icon("alert", 16);
-  dom.append(el("span", "", `Tir can't open it. ${row.problem ?? ""}`));
+  dom.append(el("span", "", `Tir can’t open it. ${row.problem ?? ""}`));
+  return dom;
+}
+
+function notice(heading: string, text: string): HTMLElement {
+  const dom = el("div", "notice");
+  dom.append(el("h2", "", heading), el("p", "", text));
+  return dom;
+}
+
+function unreadableLibrary(reason: string): HTMLElement {
+  const dom = notice(COULD_NOT_READ_LIBRARY, reason);
+  dom.classList.add("failed");
+  dom.firstElementChild?.insertAdjacentHTML("afterbegin", icon("alert", 22));
+  return dom;
+}
+
+function emptyLibrary(place: string | null): HTMLElement {
+  const dom = notice(
+    "No projects yet",
+    "Start a new script, or bring one in from a Fountain or Final Draft file.",
+  );
+  if (place) {
+    const where = el("p", "", "Your library lives in ");
+    where.append(el("code", "", place), ".");
+    dom.append(where);
+  }
   return dom;
 }
 
@@ -137,7 +163,6 @@ export class ProjectsScreen {
   private readonly root: HTMLElement;
   private readonly scroller: HTMLElement;
   private readonly count: HTMLElement;
-  private readonly acts: HTMLElement;
   private readonly body: HTMLElement;
   private readonly menu: HTMLElement;
   private readonly rowMenu: Popover;
@@ -167,9 +192,9 @@ export class ProjectsScreen {
 
     const head = el("div", "projects-head");
     this.count = el("span", "count");
-    this.acts = el("div", "acts");
-    this.acts.append(...this.actions());
-    head.append(el("h1", "", "Projects"), this.count, this.acts);
+    const acts = el("div", "acts");
+    acts.append(...this.actions());
+    head.append(el("h1", "", "Projects"), this.count, acts);
     this.body = el("div");
     const wrap = el("div", "projects-wrap");
     wrap.append(head, this.body);
@@ -342,7 +367,7 @@ export class ProjectsScreen {
         `.prow[data-folder="${CSS.escape(folder ?? "")}"] :is(.open, .more)`,
       ) ??
       this.body.querySelector<HTMLElement>(".prow .open") ??
-      this.root.querySelector<HTMLElement>("[data-create]:not([hidden] *)");
+      this.root.querySelector<HTMLElement>("[data-create]");
     focus?.focus({ preventScroll: focusing === "sameRow" });
     void this.countPages(generation, toCount);
   }
@@ -364,15 +389,13 @@ export class ProjectsScreen {
     this.rowMenu.close(false);
     if (listing.kind === "failed") {
       this.count.textContent = "";
-      this.acts.hidden = false;
-      this.body.replaceChildren(this.unreadableLibrary(listing.error));
+      this.body.replaceChildren(unreadableLibrary(listing.error));
       return [];
     }
     const { length: count } = listing.library.projects;
     this.count.textContent = count === 0 ? "" : projectsText(count);
-    this.acts.hidden = list.length === 0;
     if (list.length === 0) {
-      this.body.replaceChildren(this.emptyLibrary());
+      this.body.replaceChildren(emptyLibrary(this.knownLibraryPlace));
       return [];
     }
     return this.renderProjects(list);
@@ -395,29 +418,6 @@ export class ProjectsScreen {
     }
     this.body.replaceChildren(books);
     return entries.flatMap(({ pages }) => pages ?? []);
-  }
-
-  private unreadableLibrary(error: string): HTMLElement {
-    const box = el("div", "empty");
-    box.append(el("h2", "", "Tir could not read the library"), el("p", "", error));
-    return box;
-  }
-
-  private emptyLibrary(): HTMLElement {
-    const box = el("div", "empty");
-    const where = this.knownLibraryPlace ? ` Your library lives in ${this.knownLibraryPlace}.` : "";
-    const acts = el("div", "acts");
-    acts.append(...this.actions());
-    box.append(
-      el("h2", "", "No screenplays yet"),
-      el(
-        "p",
-        "",
-        `Start a new script, or bring one in from a Fountain or Final Draft file.${where}`,
-      ),
-      acts,
-    );
-    return box;
   }
 
   private entryFor(row: Row, index: number, now: number): Entry {
@@ -466,7 +466,7 @@ export class ProjectsScreen {
     const dom = article(row);
     const text = el("div");
     text.append(el("h3", "", row.name), problemOf(row));
-    dom.append(blankCover(), text, this.moreButton(row));
+    dom.append(unreadableCover(), text, this.moreButton(row));
     return dom;
   }
 

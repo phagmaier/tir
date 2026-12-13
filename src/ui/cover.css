@@ -4,6 +4,13 @@
   background: var(--desk) center / cover;
   container-type: inline-size;
 }
+.cover.unreadable {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--edge);
+  background: none;
+  color: var(--muted);
+}
 .cover .lettering {
   position: absolute;
   top: 16%;

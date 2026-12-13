@@ -63,7 +63,7 @@ async function listed(driver: Driver): Promise<void> {
   await driver.idle();
   await driver.until(
     "the project list",
-    `!!document.querySelector("#projects .books, #projects .empty")`,
+    `!!document.querySelector("#projects .books, #projects .notice")`,
     LIST_SHOWN_MS,
   );
   await sleep(LIST_SETTLE_MS);
@@ -270,7 +270,7 @@ async function deleteEveryProject(driver: Driver): Promise<void> {
 }
 
 async function newProjectFromTheEmptyLibrary(driver: Driver): Promise<void> {
-  await driver.clickOn("#projects .empty button", "New project");
+  await driver.clickOn("#projects .acts button", "New project");
   await dialogOpen(driver);
   await driver.key("Return");
   await driver.idle();

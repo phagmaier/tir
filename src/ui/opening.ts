@@ -2,7 +2,7 @@ import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script, type TitlePage } from "../core/model.ts";
 import { PROJECTS, type PressedKeys, pressed, SAVE_NOW } from "./key-records.ts";
 import type { Library, Project } from "./library.ts";
-import { errorMessage } from "./messages.ts";
+import { COULD_NOT_READ_LIBRARY, errorMessage } from "./messages.ts";
 import type { Place } from "./saving.ts";
 
 export const FIRST_DRAFT = "First Draft";
@@ -44,7 +44,7 @@ export async function openAtLaunch(
   try {
     library = await reader.list();
   } catch (error) {
-    const problem = { title: "Tir could not read the library", message: errorMessage(error) };
+    const problem = { title: COULD_NOT_READ_LIBRARY, message: errorMessage(error) };
     return { opening: null, problem };
   }
   const lost = library.unreadable.find((folder) => folder.folder === last);

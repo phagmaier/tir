@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newProject } from "../core/project-file.ts";
-import { blankCover, largeCoverOf, thumbnailOf } from "./cover.ts";
+import { largeCoverOf, thumbnailOf, unreadableCover } from "./cover.ts";
 import { forgetFonts, loadFontsWith } from "./fixtures/fonts.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { flush } from "./fixtures/waits.ts";
@@ -47,7 +47,7 @@ describe("a project's cover", () => {
 
   it.each([
     ["with artwork", thumbnailOf(named("Salt Line"))],
-    ["left blank", blankCover()],
+    ["in place of one", unreadableCover()],
   ])("is hidden from assistive technology %s", (_, cover) => {
     expect(cover.getAttribute("aria-hidden")).toBe("true");
     expect(cover.textContent).toBe("");

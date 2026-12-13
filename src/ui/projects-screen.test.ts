@@ -155,7 +155,7 @@ describe("a project's menu", () => {
 });
 
 describe("a project's cover on the screen", () => {
-  it("is the artwork of the project's identity, large for the open project, or blank for an entry Tir can't open", async () => {
+  it("is the artwork of the project's identity, large for the open project, or a file icon for an entry Tir can't open", async () => {
     const broken = { folder: "Broken Reel", error: "It is damaged.", version: "broken" };
     const screen = new ProjectsScreen({
       ...side,
@@ -177,6 +177,11 @@ describe("a project's cover on the screen", () => {
       "true",
       "true",
       "true",
+    ]);
+    expect(covers.map((cover) => cover.querySelector("svg") !== null)).toEqual([
+      false,
+      false,
+      true,
     ]);
     screen.hide();
     document.body.replaceChildren();
@@ -641,7 +646,7 @@ describe("what the screen shows and asks", () => {
       "Open nowSalt LineRewrite · 2 pages2 drafts · Mar 1, 2025Resume writing→",
       "Tide LineFirst Draft1 draftFolder “Tide Line”",
       "Tide LineFirst Draft · 1 page1 draftFolder “Tide Line 2”",
-      "Broken ReelTir can't open it. The project file is damaged.",
+      "Broken ReelTir can’t open it. The project file is damaged.",
     ]);
     expect(
       [...document.querySelectorAll(".prow .more")].map((more) => more.getAttribute("aria-label")),
@@ -743,7 +748,7 @@ describe("what the screen shows and asks", () => {
     const broken = rowOf("Broken Reel");
     expect(broken.querySelector(".open")).toBeNull();
     expect(broken.querySelector(".problem")?.textContent).toBe(
-      "Tir can't open it. The project file is damaged.",
+      "Tir can’t open it. The project file is damaged.",
     );
     broken.click();
     (rowOf("Broken Reel").querySelector(".more") as HTMLButtonElement).click();
@@ -775,44 +780,60 @@ describe("what the screen shows and asks", () => {
     await settled();
   });
 
-  it("with no project, says where the library lives and offers its actions there alone", async () => {
-    const empty: Library = { names: [], projects: [], unreadable: [] };
-    await (await showing({ listing: async () => empty })).showingDone;
+  const emptyLibrary: Library = { names: [], projects: [], unreadable: [] };
+  const noticeLines = () =>
+    [...document.querySelectorAll(".notice > *")].map((line) => line.textContent);
+  const projectsActions = () =>
+    [...document.querySelectorAll("#projects .acts button")].map((action) => action.textContent);
+
+  it("with no project, says so and where the library lives, under the same two actions", async () => {
+    await (await showing({ listing: async () => emptyLibrary })).showingDone;
     expect(document.querySelector(".projects-head .count")?.textContent).toBe("");
-    expect((document.querySelector(".projects-head .acts") as HTMLElement).hidden).toBe(true);
-    expect(document.querySelector(".empty")?.textContent).toBe(
-      "No screenplays yetStart a new script, or bring one in from a Fountain or Final Draft file. Your library lives in ~/Screenplays.Import…New project",
-    );
+    expect(noticeLines()).toEqual([
+      "No projects yet",
+      "Start a new script, or bring one in from a Fountain or Final Draft file.",
+      "Your library lives in ~/Screenplays.",
+    ]);
+    expect(projectsActions()).toEqual(["Import…", "New project"]);
     expect(document.activeElement?.textContent).toBe("New project");
-    screen.hide();
-    document.body.replaceChildren();
-    await (await showing({ listing: async () => empty, libraryPlace: async () => "" })).showingDone;
-    expect(document.querySelector(".empty p")?.textContent).toBe(
-      "Start a new script, or bring one in from a Fountain or Final Draft file.",
-    );
   });
 
-  it("with no project, leaves out where the library lives when Tir cannot say", async () => {
-    const empty: Library = { names: [], projects: [], unreadable: [] };
-    const libraryPlace = async (): Promise<string> => {
-      throw new Error("No home folder");
-    };
-    await (await showing({ listing: async () => empty, libraryPlace })).showingDone;
-    expect(document.querySelector(".empty p")?.textContent).toBe(
+  it.each([
+    ["does not know", async () => ""],
+    ["cannot say", () => Promise.reject(new Error("No home folder"))],
+  ])("with no project, leaves out where the library lives when Tir %s", async (_, libraryPlace) => {
+    await (await showing({ listing: async () => emptyLibrary, libraryPlace })).showingDone;
+    expect(noticeLines()).toEqual([
+      "No projects yet",
       "Start a new script, or bring one in from a Fountain or Final Draft file.",
-    );
+    ]);
   });
 
-  it("says why the library could not be read", async () => {
+  it("says why the library could not be read, with a warning icon, and never that it is empty", async () => {
     const listing = async (): Promise<Library> => {
       throw new Error("Permission denied (os error 13)");
     };
     await (await showing({ listing })).showingDone;
     expect(document.querySelector(".projects-head .count")?.textContent).toBe("");
-    expect((document.querySelector(".projects-head .acts") as HTMLElement).hidden).toBe(false);
-    expect(document.querySelector(".empty")?.textContent).toBe(
-      "Tir could not read the libraryPermission denied (os error 13)",
-    );
+    expect(noticeLines()).toEqual([
+      "Tir could not read the library",
+      "Permission denied (os error 13)",
+    ]);
+    expect(document.querySelector(".notice.failed h2 svg")).not.toBeNull();
+    expect(projectsActions()).toEqual(["Import…", "New project"]);
+    expect(document.activeElement?.textContent).toBe("New project");
+  });
+
+  it("with only entries it cannot read, lists them and counts no projects", async () => {
+    const listing = async (): Promise<Library> => ({
+      names: ["Broken Reel"],
+      projects: [],
+      unreadable: [broken],
+    });
+    await (await showing({ listing, open: null })).showingDone;
+    expect(foldersIn(".others .prow")).toEqual(["Broken Reel"]);
+    expect(document.querySelector(".projects-head .count")?.textContent).toBe("");
+    expect(document.querySelector(".notice")).toBeNull();
   });
 
   it("shows no row of its last showing, and holds focus off the script, until the library is listed again", async () => {

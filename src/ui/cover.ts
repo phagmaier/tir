@@ -2,16 +2,16 @@ import { COVERS, type Cover, coverFor } from "../core/covers.ts";
 import { projectIdentity } from "../core/project-file.ts";
 import { LARGE_ARTWORK, THUMBNAIL_ARTWORK } from "./cover-artwork.ts";
 import { coverFaceHolds } from "./cover-face.ts";
-import { el } from "./dom.ts";
+import { el, icon } from "./dom.ts";
 import type { Project } from "./library.ts";
 
 const COVER_FACE = '460 16px "Newsreader"';
 const LETTERING_SIZES_AS_PERCENT_OF_WIDTH = [10, 8, 7, 6];
 const LETTERING_SHARE_OF_HEIGHT = 0.22;
 
-export function blankCover(): HTMLElement {
-  const dom = el("div", "cover");
-  dom.setAttribute("aria-hidden", "true");
+export function unreadableCover(): HTMLElement {
+  const dom = coverFrame("cover unreadable");
+  dom.innerHTML = icon("file", 16);
   return dom;
 }
 
@@ -25,11 +25,17 @@ export function largeCoverOf(project: Project): HTMLElement {
   return dom;
 }
 
+function coverFrame(className = "cover"): HTMLElement {
+  const dom = el("div", className);
+  dom.setAttribute("aria-hidden", "true");
+  return dom;
+}
+
 function coverWith(
   artwork: Readonly<Record<Cover, string>>,
   { info, folder }: Project,
 ): HTMLElement {
-  const dom = blankCover();
+  const dom = coverFrame();
   const file = artwork[coverFor(projectIdentity(info, folder), COVERS)];
   dom.style.backgroundImage = `url("${file}")`;
   return dom;
