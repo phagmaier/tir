@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T156
-- Last done: M12-review (`89ed94c`)
+- Next: T157
+- Last done: T156 (`46c3329`)
 - Last review: `89ed94c`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T158 (Projects), T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them, and Adventor is declared but unused until T158. After T160, remind the writer to try the element picker in the status bar with real writing.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162; the Projects “Open” tag shares `--active` with a hovered row until T158.
@@ -36,16 +36,10 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## M13 — Projects
 
-- [ ] T156 — Assign a cover to each project
-  - Spec: [redesign → Automatic covers](redesign/README.md#automatic-covers)
-  - Files: new `src/core/covers.ts` and test; `src/core/project-file.ts` for identities
-  - Change: a pure function from a project identity and the ordered cover keys to a key, as specified, and the list of eight keys. Encode UTF-8 without `TextEncoder`.
-  - Done when: the five test vectors pass, including the scores and both choices; a tie takes the earlier key; a seeded property test shows that appending a key moves only projects that now choose it; a `legacy:<folder>` identity and a 32-hex identity both work; both TypeScript configs pass.
-
 - [ ] T157 — Cover artwork and lettering
-  - Spec: [redesign → Automatic covers](redesign/README.md#automatic-covers); [design system → Type](redesign/design-system.md#type) · Depends on: T156
+  - Spec: [redesign → Automatic covers](redesign/README.md#automatic-covers); [design system → Type](redesign/design-system.md#type)
   - Files: move the eight WebPs from `docs/redesign/covers/` to `src/ui/covers/` and update the links in `study.css` and the redesign README, leaving `source/` where it is; new cover component and styles in `src/ui/`; `src-tauri/tauri.conf.json` (`img-src 'self'` only); `src/ui/projects-screen.ts` rows
-  - Change: a presentation component that draws a project's cover as a thumbnail or large with lettering. Show the thumbnail in today's Projects rows, taking each identity from `withProjectIdentities(info, folder)`, since a version 1 project has none of its own. Decide lettering coverage from the bundled Newsreader's character set (`@cantoo/fontkit` can read it in a test).
+  - Change: a presentation component that draws a project's cover as a thumbnail or large with lettering. Show the thumbnail in today's Projects rows, choosing it with `coverFor(identity, COVERS)` from [covers.ts](../src/core/covers.ts) and taking each identity from `withProjectIdentities(info, folder)`, since a version 1 project has none of its own. Decide lettering coverage from the bundled Newsreader's character set (`@cantoo/fontkit` can read it in a test).
   - Done when: all eight covers load from bundled assets in the dev trial and in a [release trial](development.md#isolated-native-trial) under the stricter policy; tests cover lettering for a short name, a wrapped name, a name too long (omitted) and Cyrillic and Greek names (omitted); decorative parts are hidden from assistive technology; a missing asset leaves a plain placeholder and a usable row; the `projects` runs show no change under `files/` or in `history.txt`.
 
 - [ ] T158 — Projects features the open project
