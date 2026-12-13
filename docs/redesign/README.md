@@ -1,42 +1,19 @@
 # Tir redesign
 
-**Approved direction, in implementation.** Work from the [task list](../TASKS.md). The [product brief](../brief.md) governs behaviour, the [design system](design-system.md) governs appearance and the [functionality checklist](functionality-checklist.md) is the acceptance list.
+The [design system](design-system.md) describes the approved appearance and where the app differs from the study. Use the [product brief](../brief.md) for behaviour, the [task list](../TASKS.md) for open work and the [functionality checklist](functionality-checklist.md) for acceptance.
 
-Open [Projects](index.html) or [the writing window](index.html#writing) directly from this checkout, or pick a state from the [review index](review.html). Reload to reset; after editing the study's CSS, reload again, because a browser that is already open keeps the old stylesheet. The study uses installed TeX Gyre Adventor and Inter.
+Open [Projects](index.html), [the writing window](index.html#writing) or a sample state from the [review index](review.html) directly from this checkout. The study needs TeX Gyre Adventor and Inter installed. Reload to reset or pick up CSS changes.
 
-The study demonstrates composition and selected interactions. Emphasis affects a sample line, dual dialogue jumps to an example, and the element picker previews its label. Only the featured project opens. It does not implement real editing, file operations, saving, recovery or backup, and a visible control there does not establish that a command works.
-
-## What changes
-
-| Surface | Implementation target | Behaviour to retain |
-| --- | --- | --- |
-| Projects | Feature the open project once with the only filled action, Resume writing. Import and New project sit beside the heading. Follow the [layout and state rules](design-system.md#projects). | Launch still reopens the active draft. Returning to it preserves caret, scroll and undo. Opening another draft resets history. |
-| Other projects | Illustrated rows, most recently edited first, with active draft, page count when available, draft count, edit date and a separate More button. | Open the whole row by pointer or keyboard. Keep rename, delete, duplicate folder labels and unreadable entries with their explanations. Preserve focus across relists. |
-| Writing header | [Three fixed columns, two rows at 520 px and below](design-system.md#writing-header): Scenes, Projects, project name and draft menu; Undo, Redo and formatting; Export, Find, Focus, shortcuts and theme. | Keep draft dates, switch, fork, rename, delete and all three exports. Keep disabled history states and script focus. |
-| Scene list | [Rows](design-system.md#scene-list) with index, two-line heading and “p. 3”. Dock with enough room, otherwise overlay and dismiss after a jump. | Follow the caret. Retain the full accessible heading, empty scenes, complete collapse and the saved sidebar preference. Keep title fields and live preview. |
-| Status bar | [Zoom, page controls, findings, status, element](design-system.md#status-bar). Open the picker upwards. | Preserve 50–200% page zoom, Go to Page, F8, the backup panel and selection across element conversion. Keep all eight choices and shortcuts. |
-| Both views | Switch the whole window between Dark and Light using the existing theme setting. Follow the [colour roles](design-system.md#palette). | Distinguish local saving, saved and failed from backup state. Keep failure text visible and the backup panel accessible even with no projects. |
+Only the featured project opens. Emphasis affects a sample line, dual dialogue jumps to an example and the element picker changes its label. The study simulates file operations and backup; check actual editing, saving and recovery in the app.
 
 ## Automatic covers
 
-Each project takes one cover from a fixed, ordered list of keys: `road`, `lighthouse`, `cinema`, `desert`, `bridge`, `mountain`, `fairground`, `forest`, matching the [text-free WebPs](../../src/ui/covers/). With eight covers, 34% of three-project libraries show a repeat; with three it was 78%.
+Use [local, text-free artwork](../../src/ui/covers/) on Projects only. Eight covers reduce the chance of a repeat in a three-project library from 78% with three covers to 34%. No per-script generation, uploads, network calls or changes to exported files. Projects must work even if an asset fails to load.
 
-- **Assignment.** For a project identity `id` and each cover `key`, hash the UTF-8 bytes of `key + "\n" + id` with 32-bit FNV-1a (offset `0x811c9dc5`, prime `0x01000193`), then finish with MurmurHash3's `fmix32` (`h ^= h >>> 16; h *= 0x85ebca6b; h ^= h >>> 13; h *= 0xc2b2ae35; h ^= h >>> 16`, unsigned 32-bit). The project takes the key with the highest score; on a tie, the earlier key. `coverFor` in [covers.ts](../../src/core/covers.ts) implements this; the study's, in [study.js](study.js), agrees with it.
-- **Growing the set.** Append a new key to `COVERS`, add its WebP and [smaller copies](#artwork-provenance), and import the copies in [cover-artwork.ts](../../src/ui/cover-artwork.ts). Only projects whose highest score is now the new key change cover, about one in *n* + 1. Never rename, reorder or remove a key.
-- **Identity.** Use the project `id`; for older manifests use the in-memory `legacy:<folder>` identity from [project-file.ts](../../src/core/project-file.ts). No read-time migration, manifest field, settings change or library file.
-- Creation and import as a new project get a cover automatically. Import into an existing project, fork, switch, rename, reorder and backup restore keep the identity and so the artwork. Duplicate names can have different covers.
-- **Lettering.** On the large cover, render the project name as plain text centred in the sky: fit it to a text area 22% of the cover's height, centred 16% down, trying 10, 8, 7 and 6% of the cover's width as the font size. Omit the lettering if it still overflows or if [the cover face lacks a character](design-system.md#type). Always keep the full project name beside the cover. Thumbnails use just the artwork, from their own small files. Hide decorative content from assistive technology.
-- Ship local assets. No per-script generation, uploads, network calls or export changes. Keep Projects usable if an asset fails to load.
-
-Test vectors: scores in list order, then the choice from the first three keys alone and from all eight.
-
-| Identity | Scores | First three | All eight |
-| --- | --- | --- | --- |
-| `legacy:Salt Line` | 3491292783, 3007144925, 2904637740, 825912992, 2708419486, 856482158, 1533067442, 1988509360 | `road` | `road` |
-| `legacy:Солярис` | 3747933203, 622073203, 559702867, 1607397636, 3024778457, 3984293089, 1501439512, 1144671240 | `road` | `mountain` |
-| `0123456789abcdef0123456789abcdef` | 1533127694, 1209042777, 1390464862, 1055513437, 2317189316, 1515803333, 3564928011, 936581612 | `road` | `fairground` |
-| `ffffffffffffffffffffffffffffffff` | 754908201, 1949505545, 1544503315, 430696181, 3117061823, 1495963176, 3953589871, 4052065842 | `lighthouse` | `forest` |
-| `legacy:Tide Line` | 1893230579, 2963362705, 3430185538, 3262615243, 1838568319, 3233838186, 2023201490, 2414231621 | `cinema` | `cinema` |
+- **Identity.** Use the project `id` or, for older manifests, the in-memory `legacy:<folder>` [identity](../../src/core/project-file.ts). No read-time migration or new stored data. Creating or importing a new project assigns a cover. Importing a draft, forking, switching, renaming, reordering or restoring from backup keeps it. Duplicate names can have different covers.
+- **Assignment.** [Cover selection](../../src/core/covers.ts) scores each key against that identity. Highest wins; earlier key breaks ties. Keep the [study](study.js) in agreement with the [test vectors](../../src/core/covers.test.ts), including non-ASCII identities.
+- **Growing the set.** Append to `COVERS`; never rename, reorder or remove keys. Only projects that prefer the new cover change, about 1 in *n* + 1 for *n* existing covers. Add the WebP and [smaller copies](#artwork-provenance), import the copies in [cover-artwork.ts](../../src/ui/cover-artwork.ts) and add the original to the [study styles](study.css).
+- **Lettering.** Centre the project name as plain text 16% down the large cover in an area 84% wide and 22% high. Try 10, 8, 7 and 6% of the cover width as the font size. Omit the lettering if it still overflows or [the face lacks a character](design-system.md#type). Keep the full name beside the cover. Thumbnails have no lettering. Hide the decorative cover from assistive technology.
 
 ## Artwork provenance
 

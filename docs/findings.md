@@ -1,6 +1,6 @@
 # Tir: technical findings
 
-Evidence that is expensive to reconstruct from code. Read the affected section only. [Product limits and open verification](brief.md#known-limits-and-verification-gaps) are separate from these observations.
+Evidence that is expensive to reconstruct from code. Dated measurements apply to the builds and inputs tested, not necessarily the current build. See [product limits and open verification](brief.md#known-limits-and-verification-gaps).
 
 ## Final Draft's default screenplay format
 
@@ -44,7 +44,7 @@ With no files named, `mise run parity` reads the PDFs directly in the ignored `c
 - [A Real Pain](https://assets.debut.disney.com/documents/A%20REAL%20PAIN_Shooting%20Script%20FINAL%20copy.pdf), [After the Hunt](https://amazonmgmstudiosguilds.com/app/uploads/2025/08/After_The_Hunt_Screenplay_FIN.pdf), and [Superman](https://www.superman.com/script/supermanscript.pdf).
 - A24 awards PDFs: `https://a24awards.com/assets/<name>-screenplay.pdf`, with `Babygirl`, `Heretic`, `Queer` and `Sing-Sing`.
 
-On 2026-11-29, starting each page on Final Draft's first script line (reseeding), 582/605 page ends matched after ambiguity exclusions. Paginating from page 1 without reseeding, only 270/722 page starts matched. Use the first comparison to isolate local layout differences, not to claim [page parity](brief.md#page-parity).
+On 2026-11-29, starting each page on Final Draft's first script line (reseeding), 582/605 page ends matched after ambiguity exclusions. Paginating from page 1 without reseeding, only 270/722 page starts matched. [The diagnostic](../tools/parity/compare.ts) compares element and offset, not whole lines. Use reseeding to isolate local layout differences, not to claim [page parity](brief.md#page-parity).
 
 ### Reading screenplay PDFs
 
@@ -98,7 +98,7 @@ Fitting Starc's US Letter template to Tir's physical edges (Courier Prime 12, si
 
 Starc split Action and speech after `. ! ? : ; …` but not a comma in the controls. The shortest split fragment was two lines; a one-line speech before a separate parenthetical was possible. `(MORE)` used row 53 **inside** the body and the cue repeated on the next page's first row. The plain feature ran 124 pages to Tir's 121: already on page 1 Starc moved a speech Tir split using rows 52–54 and `(MORE)` below.
 
-[Reconstructed](../tools/parity/rebuild.ts) page starts from page 1, excluding repeated cues, compared by source position, not whole lines. **Fountain confounds four inputs:** Starc lost dual dialogue via FDX, so After the Hunt, Babygirl, Heretic and Queer went via Fountain. Their 5/13/2/1 dual cues produced 11/35/5/1 column starts; types and lines could change before pagination.
+The comparison used [reconstructed](../tools/parity/rebuild.ts) page starts from page 1, excluding repeated cues. **Fountain confounds four inputs:** Starc lost dual dialogue via FDX, so After the Hunt, Babygirl, Heretic and Queer went via Fountain. Their 5/13/2/1 dual cues produced 11/35/5/1 column starts; types and lines could change before pagination.
 
 | Input | Pages: Final Draft / Tir / Starc | Same-number starts matching Final Draft: Tir / Starc | First Tir–Starc difference |
 | --- | --- | --- | --- |
@@ -153,8 +153,6 @@ No high-level outline or page-label API was found in the PDF library, so Tir wri
 
 The bundled dictionary is SCOWL US English Hunspell release `2026.02.25`, size 60, accents stripped. Keep its [notice](../src/ui/dictionary/README_en_US.txt) with the data. The small checker supports this dictionary's directives, not arbitrary Hunspell dictionaries. A same-file comparison with Hunspell 1.7.5 accepted all 109,922 enumerated words; 54 of 4.42 million candidate forms differed in case handling.
 
-Keep dictionary and suggestion work in the worker when available. Vite must not inline the small `.aff` file as a `data:` URL: the release CSP disallows that fetch. Keep `?url&no-inline` on both [dictionary imports](../src/ui/dictionary.ts).
-
 SCOWL's compound rules build only ordinals such as `21st`, so the checker leaves words holding a digit unchecked and skips `COMPOUNDMIN` and `COMPOUNDRULE`; it finds words itself, so it skips `WORDCHARS`. Generating two rounds of single edits grows quadratically, to about a tenth of a second at ten letters. Tir tries the second round only up to that length and with fewer than three suggestions so far. This limit does not apply to comparing known names and words. Repeated candidates cost a lookup each, less than remembering every string tried.
 
 ## Editor
@@ -169,7 +167,7 @@ Native WebKitGTK 2.54 observations. Chromium alone misses these cases; see [desk
 - A tab off the paragraph's grid needed a separate span at `tab-size: 0` to consume one cell. CSS capitals expand `ß` to `SS`, shifting later text. `innerText` applies CSS capitals, omits generated breaks and includes a final line feed for ProseMirror's trailing break.
 - A trailing line feed alone opens no row; a zero-width space after it does. At a page split [projection](../src/ui/projection.ts) shows only the last typed line break in discarded whitespace. Noneditable break widgets trapped Left. Emphasis and Find can split a grapheme across decorations.
 - Media queries in WebKitGTK measured the window without its 12 px vertical scrollbar: `(max-width: 670px)` began to match at a 682 px `innerWidth`. Straddle a breakpoint 12 px up when measuring it.
-- CSS anchor positioning works on fixed elements: `top: calc(anchor(--find-bar bottom, <fallback>) + 8px)` kept the Load banner 8 px below the Find bar as the bar moved, and took the fallback while the bar was hidden (T170, T174).
+- CSS anchor positioning worked on fixed elements: `top: calc(anchor(--find-bar bottom, <fallback>) + 8px)` kept the Load banner 8 px below the Find bar as the bar moved, and took the fallback while the bar was hidden.
 - Docking Scenes from a media query oscillated at 1134 × 1310 px with one page at 110%: docking added a horizontal scrollbar, which brought the vertical one back, changing the available width from 1134 to 1122 px and undocking Scenes. Use `innerWidth` and reserve the 12 px even without a scrollbar.
 
 ### Selection and input
@@ -177,8 +175,10 @@ Native WebKitGTK 2.54 observations. Chromium alone misses these cases; see [desk
 - Focus can restore the old selection and scroll despite `preventScroll`. A correct ProseMirror selection doesn't prove `document.activeElement` or `getSelection()` followed it. At a line break the native endpoint disambiguates the caret's row; native Up/Down can skip a line across a page gap.
 - ProseMirror View 1.44's double-click `getWordAt` can return a collapsed depth-0 `TextSelection` when the click misses text. Between elements WebKitGTK 2.54.2 targeted the **next** element's start in `beforeinput`; below the last it targeted that element's end. With [caret normalisation](../src/ui/selection-reach.ts), only the root transaction carried the gap. The DOM and subsequent keys saw [the preceding element's end](../src/ui/editor.test.ts) in both cases.
 - Shift+click, Shift+arrows and Shift+double-click moved a gap endpoint into text via `TextSelection.between`. Only code produced a range ending at a gap. Typing over one from text end to the following gap starts a new element of the same type despite covering no text. A depth-0 `AllSelection` from whole-script Select All is reachable and distinct.
-- WebKitGTK gives a key no handler cancels to the frame's selection, not to the focused element. With the caret in the script and focus on a button in a bar (by F6, Tab or `focus()`), Arrow, Home and End, alone or with Ctrl or Shift, moved the DOM caret and brought focus to the script, which scrolled to the caret and closed the Scenes overlay; ProseMirror then put back its own selection, so the state's caret stayed. Ctrl+A brought focus there too. A typed character, Backspace and Delete edited the script with focus still on the button. Page keys and Alt+Down only scrolled the window, or the scene list from a scene row. Nothing reached the script before the first click in it, with the selection in a field such as Find's, with no DOM selection, or with the pages inert under the title page; behind a modal dialog the keys scrolled the window. Cancelling `keydown` stopped every arrow, Page, Home and End key, which are all that `Desk` cancels: Ctrl+A, typed characters, Backspace and Delete still reach the script (T175, 2026-12-13).
+- **Focus on a button does not isolate the script** (2026-12-13). With a script caret and focus on a bar button via F6, Tab or `focus()`, uncancelled arrows, Home and End, alone or with Ctrl or Shift, moved the DOM caret, focused and scrolled the script and closed the Scenes overlay. ProseMirror restored its selection, so the state's caret stayed put. Ctrl+A also focused the script. Typing, Backspace and Delete edited it **without moving focus**. Page keys and Alt+Down only scrolled the window, or the scene list from a scene row.
+- Nothing reached the script before the first click in it, with a selection in a field such as Find's, with no DOM selection, or with the pages inert under the title page. Behind a modal dialog the keys scrolled the window. Cancelling `keydown` stopped every arrow, Page, Home and End key; [the bar handler](architecture.md#keys-and-redraws) covers those keys, not Ctrl+A, typing, Backspace or Delete.
 - WebKit dispatches `copy` and `cut` even for a collapsed selection.
+- [Find](../src/ui/find.ts) draws the current match with `.find-current` and other matches with `::highlight(tir-find-hit)` or the `.find-hit` fallback. For the Custom Highlight use text colour, background colour and text decoration, not the fallback's box shadow or radius. Check painted pixels as well as computed styles, especially where selection or spelling overlaps a match.
 - WebKit draws an opaque `::selection` background as the translucent colour that would give it over white: on dark paper `#535b76` came out `#19213d`, and on light paper `#bbc3dc` came out `#b9c0d8`. A background with any transparency is drawn as given, so [script.css](../src/ui/script.css) mixes the selection colour at 99.8%. Over a Custom Highlight the selection hid its background but not its underline (2026-12-12).
 - A Custom Highlight's underline replaced the text's own underline and took its offset and `text-decoration-skip-ink` from the text, not the highlight: a find match on a misspelling lost the squiggle until `.misspelled::highlight(…)` drew it again, and the match underline broke around descenders until the script turned skip-ink off (2026-12-12).
 - ProseMirror View 1.44 skips `handleKeyDown` during composition. A dead key can report key code 229 **before** native composition replaces a cross-element selection. Shift+Tab gave `key` “Unidentified”, `code` “Tab”, `keyCode` 9; Shift+Enter kept `key` “Enter”.
@@ -221,7 +221,7 @@ On disposable VFAT (Linux 7.3.6), case-only `rename` returned success without ch
 
 `renameat2` can return `EINVAL` for a flag the filesystem lacks; Tir also treats `ENOSYS` (no such call) and `EOPNOTSUPP` as unsupported. For **library moves** without `RENAME_NOREPLACE`, a folder moves over an empty one Tir has just made, and a file moves once its new name is checked free, which is not atomic. [Export](architecture.md#writing-files) must never use that fallback.
 
-Git checkout times are not edit times; [draft dates](../src-tauri/src/git/dates.rs) can use earlier author times for unchanged files. Git can still write tracking refs and reflogs by path until a push finishes, even if the library directory moves.
+Git checkout times are not edit times; see [draft listing](architecture.md#library-on-disk). Git can still write tracking refs and reflogs by path until a push finishes, even if the library directory moves.
 
 Git 2.56 observations:
 
@@ -250,7 +250,8 @@ Isolation pitfalls: overriding `HOME` alone did not isolate OpenSSH, and the hos
 
 - **Closing:** Tauri's JS close listener can outlive a page reload, and JS `destroy` requires a capability Tir does not grant. Use the [Rust-side handshake](../src-tauri/src/closing.rs). With the native backup-open confirmation showing, GTK ignored the window manager's close request for the main window (Xvfb with Openbox, 2026-12-07). A session exit or kill can still interrupt it.
 - **Threads:** A synchronous Tauri command runs on the GTK main thread, as `announce_spelling` needs for widget access. Invoke blocking picker calls off that thread; plugin permissions govern JS commands, not native calls. An `async` command shares Tauri's runtime threads, so backup work that may wait minutes for GitHub goes to `spawn_blocking`.
-- **Dialogs:** rfd 0.17.2's GTK backend passes a message dialog's body to GTK as a printf format and every dialog string as a C string. Tir [doubles `%` in the body and shows NUL as U+FFFD](../src-tauri/src/dialogs/message.rs). A `Gtk-CRITICAL` during path entry did not prevent the picker completing; check the result. On Hyprland, `wtype`'s named keys did not arrive in a GTK file dialog; use `tools/hyprland.ts` `sendKey`. `hyprctl dispatch` exits 0 with only a warning when its window is gone, so `dispatch` there takes nothing but `ok` as done.
+- **Dialogs:** rfd 0.17.2's GTK backend passes a message dialog's body to GTK as a printf format and every dialog string as a C string. Tir [doubles `%` in the body and shows NUL as U+FFFD](../src-tauri/src/dialogs/message.rs). A `Gtk-CRITICAL` during path entry did not prevent the picker completing; check the result.
+- **Hyprland:** `wtype`'s named keys did not arrive in a GTK file dialog; use [sendKey](../tools/hyprland.ts). `hyprctl dispatch` exited 0 with only a warning when its window was gone, so `dispatch` accepts only `ok`.
 - **Remote inspector:** WebKitGTK's inspector reaches the page only through `Target.sendMessageToTarget`, and answers in `Target.dispatchMessageFromTarget` events. `Runtime.evaluate` returns a promise only as a reference, to pass to `Runtime.awaitPromise`. While one connection is open, the next is not told the page's target, so close each before opening another.
 - **PDF transfer:** Tauri's JSON IPC carries bytes as a list of numbers and the header must be ASCII. `exportPdf` sends the PDF as the raw request body and its name percent-encoded in `tir-name`.
 - **Images:** WebKitGTK reduces a large image without filtering it first. At a device pixel ratio of 1 a 1121 px cover drawn 72 px wide had jagged edges as a background, an `img`, with `image-rendering: high-quality` and on a canvas with high-quality smoothing (Xvfb, 2026-12-12). At 337 px thin lines suffered: the bridge cover's evenly weighted cables came out alternately dark and faint; drawn from a 674 px file they matched each other. Ship a file at about twice the drawn size.

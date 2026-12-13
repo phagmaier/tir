@@ -6,6 +6,8 @@ Tir is a local-first desktop editor for feature-film spec screenplays, built for
 
 ![Tir’s dark-paper editor with a sample screenplay, scene list, draft selector, and formatting toolbar.](docs/tir-editor.png)
 
+*Earlier layout. In the current editor, choose the element at the bottom right and Export at the top right.*
+
 ## Install
 
 **System requirements:** x86-64 NixOS, a graphical desktop session, and Nix with `nix-command` and `flakes` enabled. You don’t need to set up a separate Node or Rust toolchain.

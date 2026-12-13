@@ -6,11 +6,11 @@
 
 On x86-64 NixOS enable `nix-command`, `flakes` and `programs.nix-ld.enable = true` for mise's prebuilt tools. Put `mise`, `git` and `gh` (for CI status) on `PATH`, then follow [checkout setup](../AGENTS.md#setup-and-ui). The [release install](../README.md#install) doesn't need mise.
 
-[mise.toml](../mise.toml) pins Node, pnpm and Rust. `mise run dev` and `mise run check` enter `nix develop`; run direct native builds in that shell. `mise run fmt` applies Biome's safe fixes and `cargo fmt` without it. For blank windows or EGL/DRI errors, compare the GTK/WebKitGTK stack pinned by `flake.lock` with the host graphics driver.
+[mise.toml](../mise.toml) pins Node, pnpm and Rust. `mise run dev` and `mise run check` enter `nix develop`. The shell supplies native libraries, not Rust: direct `cargo` commands below assume mise's shims on `PATH`. `mise run fmt` applies Biome's safe fixes and `cargo fmt` without the Nix shell. For blank windows or EGL/DRI errors, compare the GTK/WebKitGTK stack pinned by `flake.lock` with the host graphics driver.
 
 Update the lock in the first session of each month, or sooner for a WebKitGTK security release. Keep one prepared isolated trial and capture `mise run trial flow surfaces <before> --pictures` before `nix flake update nixpkgs`; repeat with `<after>` and compare with `mise run trial diff <before> <after>`. Run `nix build --no-link .#tir` and `mise run check` with the new lock. If the fetch hash changes, commit the new `pnpmDeps` hash with the lock. Release only once both checks pass and every native difference is explained by the GTK or WebKitGTK change; otherwise keep the previous lock and record why in [Desktop stack](findings.md#desktop-stack).
 
-Nix's Git flake cannot see untracked files. Install dependencies separately in a trial worktree. If the [release build](../AGENTS.md#invariants) misses a new source file, check whether Git tracks it.
+Nix's Git flake cannot see untracked files. If the [release build](../AGENTS.md#invariants) misses a new source file, check whether Git tracks it. Install dependencies separately in each worktree. Never run `pnpm exec` in a temporary tree sharing `node_modules`: it can reinstall the original tree's dependencies against the temporary store.
 
 ## Test helpers
 
@@ -26,6 +26,13 @@ Use the [focused commands](../AGENTS.md#checks). Happy DOM tests assert outcomes
 - Use [tool fixtures](../tools/fixtures/) for process environments and a stand-in `hyprctl`. Load kit modules through [inAnEmptyKit](../tools/trial/fixtures/empty-kit.ts) to isolate them from the real `tir-trial/`.
 
 ### Rust
+
+For lint and formatting, run from the root:
+
+```sh
+nix develop --command cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+nix develop --command cargo fmt --manifest-path src-tauri/Cargo.toml --check
+```
 
 Run `backup::`, `github::tests::stops_a_request_that_outlasts_its_time`, `git::dates` and whole-crate checks without competing checks or busy agents. The respective limits are 10 s per `wait_until`, under 900 ms for cancellation and 2 s per date query including setup. Keep `backup::` in full checks: it exercises combination, journalling and publication together.
 
@@ -96,8 +103,6 @@ This replaces the kit's working trial with a short draft, takes focus on Hyprlan
 
 For anything else, drive it from a throwaway Node script under `tir-trial/` that imports `TRIAL` from `tools/trial/trial.ts`, `Page` from `tools/inspector.ts`, `dispatch` and `sendKey` from `tools/hyprland.ts`, and `sleep` from `tools/waits.ts`; dev builds expose the editor view as `globalThis.tirView`. `sendKey` takes XKB key names and modifiers (`sendKey(window, "Tab", "SHIFT")`) and reaches the window focused or not; Hyprland cannot send keysyms such as `ISO_Left_Tab`. For a narrow window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })`, then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`. For a picture of the viewport, `page.picture()` returns `Page.snapshotRect`'s PNG.
 
-On the kit's display with a draft open, the writing header drops the Scenes, Projects and Export labels at 1179 px and folds the format buttons at 913 px. The draft menu's branch icon goes at 652 px and the project name at 598 px. The second row comes at 520 px with or without a scrollbar, since it follows `innerWidth`. The title page has Back to script instead of formatting and drops the labels at 1040 px.
-
 ### Before and after a refactor
 
 The [trial kit](../tools/trial/main.ts) shares `tir-trial/` in the temporary folder and display `:77`. Don't run two kits at once. Pick new run names; `prepare` replaces the pristine copy and `reset` replaces the working trial. For example, for writing-window changes:
@@ -114,7 +119,7 @@ mise run trial diff before after
 
 Use `mise run trial <command>` from the repository root:
 
-- `prepare` replaces the pristine trial using the current core. It opens Salt Line (two drafts with identities) beside Tide Line (v1), with Fountain copies and an empty [local remote](#backup-trial) for `git@github.com:you/screenplays.git`. Prepare once before editing.
+- `prepare` builds the pristine copy with Salt Line (two drafts with identities) selected, Tide Line (v1), Fountain copies and an empty [local remote](#backup-trial) for `git@github.com:you/screenplays.git`. It doesn't launch Tir.
 - `flow <flow> <run> [--pictures] [--light]` resets from that copy, prepares the scenario, launches on the private display, drives it, closes and records the files saved on close. Choose [drafts](../tools/trial/flows/drafts.ts) for draft actions and exports, [pdf](../tools/trial/flows/pdf.ts) for the 120-page spike exported from a project, [projects](../tools/trial/flows/projects.ts) for library changes and imports, [sidebar](../tools/trial/flows/sidebar.ts) for scene navigation, [surfaces](../tools/trial/flows/surfaces.ts) for the writing window, menus and backup panel, or [sync](../tools/trial/flows/sync.ts) for incoming changes. `--pictures` captures every step instead of selected steps; `--light` starts in the light theme instead of dark, so `surfaces` step 02, `light theme`, shows dark. A failure keeps the partial run; use a new name. A run's `files/Downloads/*.pdf.txt` is each exported PDF with dates, streams, lengths and cross-references normalised; the PDF itself stays in the trial's `Downloads/` until the next reset or flow, and its bytes change with every export's creation date.
 - `diff <before> <after>` compares run folders without global or system Git config or external diff. Exit 0 means identical, 1 different, 2 for a missing run.
 
@@ -132,7 +137,13 @@ Use `mise run trial <command>` from the repository root:
 
 Register reusable flows in [FLOWS](../tools/trial/main.ts). `inspector.ts` `navigate` keeps its own poll rather than `waitFor` because it returns the page it opened; `load` focuses the Hyprland window only afterwards, so failing to focus it does not look like a page still loading. [Driver](../tools/trial/flows/driver.ts) handles trusted input, resizing, native dialogs, deterministic identities, captures and focus notes. Reuse [steps](../tools/trial/flows/steps.ts) and [wait conditions](../tools/trial/flows/conditions.ts).
 
-For a one-off, put a Node driver under `tir-trial/` that imports [oneOff](../tools/trial/one-off.ts) by absolute path, and run `mise exec -- node <driver> <run>` from the root on the running private display. `oneOff(run, { theme, prepare }, use)` resets, runs `prepare` on the fresh trial (such as `flow.ts` `withSaltLineFirstDraft`), launches and gives `use` the `driver`, the `page`, the `run`, and `check`, `log` and `picture`. It fails the run for a false `check`, a thrown error or a page error, closes Tir either way and records the files saved on close. `check` and `log` lines go to the run's `notes.txt`, so `trial diff` compares them. Like a flow, it refuses a run name that exists. Capture with `driver.step` after each step, Escape and F6. Import the [other-machine helpers](../tools/trial/trial.ts), [until](../tools/inspector.ts) and [waitFor](../tools/waits.ts) the same way when the driver needs them.
+For a one-off, run `mise run trial prepare` and `mise run trial display start` if needed. Put a Node driver under `tir-trial/`, **outside** `trial/` (reset deletes it). Import [oneOff](../tools/trial/one-off.ts) by absolute path and run `mise exec -- node <driver> <run>` from the root.
+
+- `oneOff(run, { theme, prepare }, use)` needs a new run name. It resets, calls `prepare` on the fresh trial and launches Tir. Keep Salt Line open at startup: `Driver.start` waits for that title. To change its script use [withSaltLineFirstDraft](../tools/trial/flows/flow.ts).
+- `use` receives `{ driver, page, run, check, log, picture }`. `check` and `log` write to `notes.txt` for `trial diff`. Use `driver.step` after actions, Escape and F6; for a toast use `picture(name)` while visible, since `step` waits for it to disappear.
+- A false `check` or collected page error fails the run without skipping the final file snapshot. If the driver throws, the harness tries to close Tir but skips that snapshot.
+
+#### Trial pitfalls
 
 - For kit changes, run the baseline from a sibling of `tools/` (`mkdir tools-head && git archive HEAD tools | tar -x -C tools-head --strip-components=1`, then `mise exec -- node tools-head/trial/main.ts flow <flow> <run>`). Relative imports and `WORKING_TREE` still resolve to the repository. Delete `tools-head` before committing.
 - Capture before editing: Vite serves the working tree live. For a missed baseline, use a separate HEAD worktree with its own dependencies, not a stash of the active tree. Keep it outside `tir-trial/trial`, which `reset` deletes.
@@ -140,14 +151,14 @@ For a one-off, put a Node driver under `tir-trial/` that imports [oneOff](../too
 - On the kit's display, [TirWindow](../tools/trial/window.ts) sends trusted keys, typing and clicks: `window.xdo("key", "ctrl+g")` passes its arguments to `xdotool`, and `window.pointAt(x, y)` takes CSS pixels. Create it while Tir shows, since it finds the window by its title. Otherwise drive the page through `Page.evaluate`: `element.click()`, a `KeyboardEvent` `keydown` dispatched on `document.activeElement` for a key such as F6 or Escape (it reaches Tir's key handlers but not default actions such as Tab's focus move or typed text), an `input` event after setting a field, edits through `globalThis.tirView`, and `import("/src/ui/<module>.ts")` to call a module directly, such as `pdf-export.ts` `makePdf`; `performance.getEntriesByType("resource")` lists the worker modules that loaded. Two PDFs made in the page differ in their timestamp.
 - `clickOn` scrolls its target only as far as the nearest window edge, where the header or status bar can cover it and take the click: for a paragraph of the script, call `scrollIntoView({ block: "center" })` in the page first, and check `document.activeElement` afterwards.
 - Projects' **Import…** opens the native file chooser, which the inspector cannot reach: have the driver replace `tirScreen.side.projects.side.pick` with an async function returning `{ name, text }`, a `.fountain` or `.fdx` name and its text.
-- A new draft or project takes a random identity (`library.ts` `newId`, 16 bytes from `crypto.getRandomValues`), so runs that fork, create or import differ in their files. Before the first step, have the driver replace `crypto.getRandomValues` for a `Uint8Array` of 16 bytes only, filling it from a counter. A constant, or replacing every call, breaks Tauri's IPC callbacks, which draw their ids from it too.
-- When only command code changes and the page does not, `commands` replaces panel captures. A change to a command's name or arguments changes `tools/trial/commands.ts` with it, so take the "before" run with HEAD's copy (`git archive HEAD src tools`).
-- A resize can fail to apply: `TirWindow.resize` waits up to 5 s for the page's `innerWidth` and `innerHeight` to match and throws otherwise.
+- `Driver.start` already makes project and draft identities deterministic for flows and one-offs. Keep the counter limited to 16-byte `Uint8Array` requests: replacing every random draw breaks Tauri IPC callbacks.
+- For command name or argument changes, capture `commands` before editing either the app or `tools/trial/commands.ts`.
+- `TirWindow.resize` waits up to 5 s for `innerWidth` and `innerHeight` to match. When probing [header folding](../src/ui/top-bar.ts), vary scrollbar presence: [media queries exclude its width](findings.md#placement-and-text), but the two-row breakpoint uses `innerWidth`.
 - `tirScreen.relist()` shows each state of Projects from one launch, after the driver changes the library's folders or their permissions.
 - After `other` pushes, Tir hears of it only when it asks GitHub, and it ignores `glance_at_github` within 30 s of its last ask: `glanceUntil(page, description, condition)` asks every 3 s until the condition holds, about 30 s after the last ask.
 - For backup states the kit's flows don't reach, set `remote.origin.receivepack` and `remote.origin.uploadpack` in the trial's `gitconfig` (`git config --file`) to `echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :` for Offline, or to `echo 'remote: Repository not found.' >&2; exit 1; :` for Backup failing, then choose **Back up now**; unset both to recover. `chmod 555` on the open project's `drafts` folder fails the next save, and `other notes.txt` pauses backup. A failed save, and a draft changed on both machines when **Load** brings it in, each raise a native message that takes every click until dismissed: `driver.nativeDialog()`, then Return.
 - Desk's icon buttons (Scenes, zoom, Find, Focus, Keyboard shortcuts and the theme switch) cancel `mousedown` to keep the caret ([desk.ts](../src/ui/desk.ts) `buttonKeepingTheCaret`), so after a click focus stays in the script, and closing the shortcut sheet returns it there. To test focus returning to a button, reach it with F6 and Tab.
-- Exports go to the trial's `Downloads/`. After one, or after a native dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
+- After an export or native dialog, use `await driver.idle()` before the next click. The draft action can still hold the window.
 - `?fixture=<name>`, which `editor-placement --fixture` loads, opens an unplaced script with no draft menu or Export button, so it cannot be exported. To export another [development fixture](../src/ui/development.ts), copy the [pdf flow](../tools/trial/flows/pdf.ts), which saves one as Salt Line's First Draft before launch.
 - To measure painted colours, save `page.picture()`: on `:77` its pixels are CSS pixels, so `getBoundingClientRect()` boxes index it directly. Crop and sample it with ImageMagick from the flake's nixpkgs: `nix shell --inputs-from . nixpkgs#imagemagick --command magick shot.png -crop 60x12+860+640 -format %c histogram:info:-` counts a region's colours, and `-format '%[hex:p{870,645}]' info:-` reads one pixel.
 
@@ -164,11 +175,11 @@ console.log(await compareWithStudy({
 }));
 ```
 
-`studyOptions` are the study's address options, such as `view`, `status` and `library`. The app is measured as it stands, then reloaded with the theme it had, also when a selector matches nothing, so call this last. In the writing window the app is 12 px narrower than the study, whose window has no scrollbar, and [its media queries are too](findings.md#placement-and-text).
+`studyOptions` such as `view`, `status` and `library` set up the study only. Put Tir in the matching state first. Call this last: after navigating to the study it reloads Tir, even if a study selector fails. A missing selector throws; a matched element with no boxes reports `hidden`. The kit's 12 px vertical scrollbar reduces [available width and media-query width](findings.md#placement-and-text) in the script, not in the study.
 
 #### The redesign baseline
 
-The kit's flows and the editor's placement before the redesign (T151), kept outside the repository in `~/.local/share/tir-redesign-baseline/e824141/`. The folder is named after its commit, whose `src/` and `src-tauri/` equal `7ad4a5e`. It holds:
+For T171 compare against `~/.local/share/tir-redesign-baseline/e824141/` (T151, before the redesign). T151–T153 also name older tooling tasks; use `git log 5f4472d.. --grep T151` for the redesign.
 
 - `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`, and `Salt-Line.pdf` from the `pdf` run
 - `placement.txt`: `editor-placement --fixture spike --zoom 1`, 120 pages, 4,200 lines, no misses
@@ -176,7 +187,7 @@ The kit's flows and the editor's placement before the redesign (T151), kept outs
 
 To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff baseline-<flow> <run>`.
 
-**Differences finished tasks already made.** `page.txt` and the pictures differ at every step, so compare `files/`, `history.txt`, `notes.txt` and the exports. Expect these there:
+**Expected differences.** Compare `files/`, `history.txt`, `notes.txt` and the exports, not `page.txt` or pictures:
 
 - `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 914 px down, under a header that takes two rows at that width. In `notes.txt`, the top bar's first control reads `Scenes`.
 - In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, and after the import report's **Done** it is on **Import…**, which opened it.
@@ -190,27 +201,43 @@ To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff 
 - The pointer stays where the last click landed, so pictures show its hover, such as scene 4 in the sidebar in `pdf` 02; moving controls under it changes that.
 - `dev.log` on `:77` warns `MESA-EGL: … Could not get DRI3 device`, since Xvfb has no DRI3.
 
-If the folder is lost, regenerate it from the repository, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
+If the folder is lost, regenerate the captures in a fresh worktree. Move aside any `baseline-*` in `/tmp/tir-trial/runs/` first. Copy the PDF immediately: the next flow's reset deletes it.
 
 ```sh
-out=~/.local/share/tir-redesign-baseline/e824141 && mkdir -p "$out/runs"
-git worktree add ../tir-e824141 e824141 && cd ../tir-e824141
-mise trust && mise install && mise run install
-mise run trial prepare && mise run trial display start
-for flow in surfaces drafts pdf projects sidebar sync; do
-  mise run trial flow "$flow" "baseline-$flow" --pictures
-  [ "$flow" = pdf ] && cp /tmp/tir-trial/trial/Downloads/Salt-Line.pdf "$out/"
-done
-trial=$(mise run trial reset) && mise run trial launch &&
-  mise run editor-placement "$trial" --fixture spike --zoom 1 > "$out/placement.txt"; mise run trial close
-mise run trial display stop
-cp -a /tmp/tir-trial/runs/baseline-* "$out/runs/" && cp -a /tmp/tir-trial/pristine "$out/"
-cd - && git worktree remove --force ../tir-e824141
+(
+  set -e
+  export TMPDIR=/tmp
+  out=~/.local/share/tir-redesign-baseline/e824141
+  mkdir -p "$out/runs"
+  git worktree add ../tir-e824141 e824141
+  cd ../tir-e824141
+  mise trust
+  mise install
+  mise run install
+  mise run trial prepare
+  mise run trial display start
+  trap 'mise run trial display stop' EXIT
+  for flow in surfaces drafts pdf projects sidebar sync; do
+    mise run trial flow "$flow" "baseline-$flow" --pictures
+    if [ "$flow" = pdf ]; then cp /tmp/tir-trial/trial/Downloads/Salt-Line.pdf "$out/"; fi
+  done
+  trial=$(mise run trial reset)
+  mise run trial launch
+  trap 'mise run trial close; mise run trial display stop' EXIT
+  mise run editor-placement "$trial" --fixture spike --zoom 1 > "$out/placement.txt"
+  cp -a /tmp/tir-trial/runs/baseline-* "$out/runs/"
+  cp -a /tmp/tir-trial/pristine "$out/"
+)
 ```
+
+After a successful run, `git worktree remove ../tir-e824141` from the original checkout.
 
 ### Core comparisons
 
-For a pure `src/core/` refactor, compare outputs instead of launching Tir. Extract `git archive HEAD src tools tsconfig.json vite.config.ts package.json` into a temporary folder and link `node_modules` (and `calibration` for layout) into it. From the **repository root**, run `mise exec -- node script.ts <root>` against each tree. Hash the outputs over the same seeded inputs, including values earlier versions wrote (such as conflict-copy identities) before removing a seemingly unreachable guard. For PDF, fix `globalThis.Date` first. Size the probe to finish in seconds and give the reviewer the script and result. Copy new tests to the temporary tree and run `mise exec -- pnpm exec vitest run --root <folder> <file>` from the repository root.
+For a pure `src/core/` refactor, compare outputs instead of launching Tir. Extract `git archive HEAD src tools tsconfig.json vite.config.ts package.json` into a temporary folder and link `node_modules` (and `calibration` for layout) into it. Run both commands from the **original repository root**, [never the linked copy](#setting-up-a-machine):
+
+- `mise exec -- node script.ts <root>` against each tree. Hash outputs for the same seeded inputs, including values earlier versions wrote (such as conflict-copy identities). For PDF, fix `globalThis.Date` first. Size the probe to finish in seconds and give the reviewer the script and result.
+- `mise exec -- pnpm exec vitest run --root <folder> <file>` after copying new tests into the temporary tree.
 
 ## Desktop UI checks
 
