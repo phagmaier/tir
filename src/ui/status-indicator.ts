@@ -1,16 +1,15 @@
-import { type BackupStatus, type Icon, indicator, NOT_CONNECTED } from "./backup.ts";
+import {
+  type BackupStatus,
+  type Icon,
+  type IndicatorView,
+  indicator,
+  NOT_CONNECTED,
+} from "./backup.ts";
 import { afterNextPaint, button, el, icon } from "./dom.ts";
-import type { SaveState, SaveStatus } from "./saving.ts";
-
-const LABELS: Readonly<Record<SaveState, string>> = {
-  saved: "Saved",
-  saving: "Saving…",
-  failed: "Not saved",
-};
+import type { SaveStatus } from "./saving.ts";
 
 const AGEING_MS = 60_000;
 const ICON_SIZE = 16;
-const SPINNER_SIZE = 15;
 
 export interface StatusIndicator {
   readonly element: HTMLElement;
@@ -19,27 +18,28 @@ export interface StatusIndicator {
   backup(status: BackupStatus): void;
 }
 
+function spokenName({ label, title }: IndicatorView): string {
+  const word = label.replace(/…$/, "");
+  return title.includes(word) ? title : `${word}. ${title}`;
+}
+
+function labelASaveSwapsIn(backup: BackupStatus, saved: SaveStatus, now: number): string | null {
+  if (saved.state === "failed") return null;
+  return indicator(backup, { state: saved.state === "saving" ? "saved" : "saving" }, now).label;
+}
+
 export function statusIndicator(
   bar: HTMLElement,
   open: (anchor: HTMLElement) => void,
 ): StatusIndicator {
-  const rule = el("span", "sep");
   const dom = button("status");
   dom.setAttribute("aria-haspopup", "dialog");
   dom.setAttribute("aria-expanded", "false");
   dom.addEventListener("click", () => open(dom));
-  const saved = el("span", "saved");
-  for (const [state, label] of Object.entries(LABELS)) {
-    const span = el("span", "", label);
-    span.dataset.state = state;
-    saved.append(span);
-  }
-  const dot = el("span", "dot", "·");
-  dot.setAttribute("aria-hidden", "true");
-  const mark = el("span", "backup-icon");
-  const label = el("span", "backup-label");
-  dom.append(saved, dot, mark, label);
-  bar.append(rule, dom);
+  const mark = el("span", "status-icon");
+  const label = el("span", "status-label");
+  dom.append(mark, label);
+  bar.append(dom);
 
   let state: { saved: SaveStatus; backup: BackupStatus } = {
     saved: { state: "saved" },
@@ -49,15 +49,20 @@ export function statusIndicator(
   let waiting = false;
   const show = () => {
     waiting = false;
-    saved.dataset.state = state.saved.state;
-    const shown = indicator(state.backup, state.saved, Date.now());
-    dom.classList.toggle("warn", shown.warn || state.saved.state === "failed");
+    const now = Date.now();
+    const shown = indicator(state.backup, state.saved, now);
+    if (dom.dataset.saved !== state.saved.state) dom.dataset.saved = state.saved.state;
+    if (dom.dataset.tone !== shown.tone) dom.dataset.tone = shown.tone;
     if (shown.icon !== shownIcon) {
-      mark.innerHTML = icon(shown.icon, shown.icon === "spin" ? SPINNER_SIZE : ICON_SIZE);
+      mark.innerHTML = icon(shown.icon, ICON_SIZE);
       shownIcon = shown.icon;
     }
     if (label.textContent !== shown.label) label.textContent = shown.label;
+    const swappedIn = labelASaveSwapsIn(state.backup, state.saved, now);
+    if (swappedIn === null || swappedIn === shown.label) delete label.dataset.widest;
+    else label.dataset.widest = swappedIn;
     dom.title = shown.title;
+    dom.setAttribute("aria-label", spokenName(shown));
   };
   show();
   setInterval(() => {

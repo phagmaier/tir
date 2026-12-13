@@ -45,6 +45,9 @@
 .bp-ic.warn {
   color: var(--warn);
 }
+.bp-ic.danger {
+  color: var(--danger);
+}
 .bp-h b {
   display: block;
   margin-bottom: 2px;

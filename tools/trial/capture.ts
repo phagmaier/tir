@@ -90,7 +90,7 @@ function pageState(panels: readonly string[]): Promise<string> {
           animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
       );
     const passing =
-      document.querySelector("#toast.show, .saved[data-state=saving]") ||
+      document.querySelector("#toast.show, .status[data-saved=saving]") ||
       [...document.querySelectorAll(".spin")].some((spinner) => spinner.checkVisibility());
     if (!running && !passing) setTimeout(describe, 100);
     else if (performance.now() > deadline) settled.reject(new Error("The page did not settle."));

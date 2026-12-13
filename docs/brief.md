@@ -10,7 +10,7 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 - **Project**: one screenplay, with one or more independent **drafts**. Each draft has its own title page. The **active draft** is the one the project reopens.
 - **Fork**: copy the active draft as it stands, including its title page, into a new active draft. Neither draft changes the other afterward.
 - **Element**: one typed paragraph of the script, such as a Scene Heading or Dialogue.
-- **Saved**: the `.tir` draft and its generated Fountain copy are written locally. **Backed up**: the work has reached GitHub. The status bar reports these separately.
+- **Saved**: the `.tir` draft and its generated Fountain copy are written locally. **Backed up**: the work has reached GitHub. One status reports both: its label says where the draft stands, and its glyph, tooltip and panel where the backup does.
 
 ## Elements and keys
 

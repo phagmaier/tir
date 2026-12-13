@@ -8,6 +8,8 @@ const ICONS = {
   check: '<path d="m3.5 8.5 3 3 6-7"/>',
   clock: '<circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/>',
   close: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>',
+  cloudclock: `${CLOUD}<path d="M8 7v2l1.5.7"/>`,
+  clouddown: `${CLOUD}<path d="M8 7.2v3.4M6.6 9.3 8 10.7l1.4-1.4"/>`,
   cloudok: `${CLOUD}<path d="m6.4 9.7 1.2 1.2 2.3-2.5"/>`,
   cloudoff: `${CLOUD}<path d="m2.5 2.5 11 11"/>`,
   dots: '<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>',
@@ -15,6 +17,8 @@ const ICONS = {
   dual: '<path d="M3.2 3h2.6M1.8 5.8h5.4M1.8 8.4h5.4M1.8 11h3.6M10.2 3h2.6M8.8 5.8h5.4M8.8 8.4h5.4M8.8 11h3.6"/>',
   file: '<path d="M4 2h5l3 3v9H4Z"/><path d="M9 2v3h3"/>',
   find: '<circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.4 3.4"/>',
+  findings:
+    '<path d="M2.5 4h7.5M2.5 8h5M2.5 12h7.5"/><circle cx="12.6" cy="8" r="1.3" fill="currentColor"/>',
   focus: '<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>',
   import: '<path d="M8 2.5v7.5M5 7l3 3 3-3M3 11.5v2h10v-2"/>',
   info: '<circle cx="8" cy="8" r="5.6"/><path d="M8 7.5v3M8 5.3v.1"/>',
@@ -32,6 +36,7 @@ const ICONS = {
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
   swap: '<path d="M3 5.5h9l-2.5-2.5M13 10.5H4l2.5 2.5"/>',
   undo: '<path d="M5.8 3.5 2.8 6.5l3 3"/><path d="M2.8 6.5h6.7a3.5 3.5 0 0 1 0 7H7.5"/>',
+  unsaved: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.9v3.6M8 10.9v.1"/>',
   up: '<path d="M4.5 9.5 8 6l3.5 3.5"/>',
 };
 

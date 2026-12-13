@@ -181,10 +181,10 @@ export function suggestionsShown(): boolean {
 }
 
 export function countSaves(): void {
-  const saved = document.querySelector(".saved") as HTMLElement;
+  const status = document.querySelector("#statusbar .status") as HTMLElement;
   new MutationObserver(() => {
-    if (saved.dataset.state === "saved") savesFinished++;
-  }).observe(saved, { attributes: true, attributeFilter: ["data-state"] });
+    if (status.dataset.saved === "saved") savesFinished++;
+  }).observe(status, { attributes: true, attributeFilter: ["data-saved"] });
 }
 
 export function finishedSaves(): number {

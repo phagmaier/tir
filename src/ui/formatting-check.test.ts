@@ -100,6 +100,7 @@ describe("the formatting check's marks", () => {
     const check = checking(FINDINGS_ON_TWO_PAGES);
     expect(check.count()).toBe("2");
     expect(check.counter.getAttribute("aria-label")).toBe("2 formatting findings · Next finding");
+    expect(check.counter.hidden).toBe(false);
     expect(check.marks()).toEqual([
       { top: "160px", explained: EMPTY },
       { top: "1214px", explained: CUE_ALONE },
@@ -154,6 +155,19 @@ describe("the formatting check's marks", () => {
     const check = checking([heading("|")]);
     expect(check.count()).toBe("0");
     expect(check.marks()).toEqual([]);
+  });
+
+  it("hides the count while there is no finding, and shows it again with the first", () => {
+    vi.useFakeTimers();
+    const check = checking([heading("INT. LAMP ROOM - NIGHT"), action("The lamp turns.|")]);
+    expect(check.counter.hidden).toBe(true);
+    const end = check.view.state.doc.content.size;
+    check.view.dispatch(
+      check.view.state.tr.insert(end, schema.node("element", { type: "action" })),
+    );
+    vi.advanceTimersByTime(150);
+    expect(check.count()).toBe("1");
+    expect(check.counter.hidden).toBe(false);
   });
 
   it("marks neither the empty scene nor the empty element being written until the caret leaves it", () => {

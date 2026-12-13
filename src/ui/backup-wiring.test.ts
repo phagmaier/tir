@@ -80,17 +80,16 @@ function wired(rust: Record<string, (args: unknown) => unknown> = {}) {
   };
   const backup = new BackupWiring(statusBar, statusWork, side);
   const indicator = statusWork.querySelector("button.status") as HTMLButtonElement;
-  const label = () => statusWork.querySelector(".backup-label")?.textContent;
-  const savedState = () => (statusWork.querySelector(".saved") as HTMLElement).dataset.state;
-  return { backup, heard, onScreen, savedOnScreen, state, saver, indicator, label, savedState };
+  const savedState = () => indicator.dataset.saved;
+  return { backup, heard, onScreen, savedOnScreen, state, saver, indicator, savedState };
 }
 
 describe("backup's status in the window", () => {
   it("shows on the indicator, the Projects screen and the panel, then reaches sync", async () => {
-    const { backup, heard, onScreen, label } = wired();
+    const { backup, heard, onScreen, indicator } = wired();
     backup.heard(backedUp(1));
     await painted();
-    expect(label()).toBe("Backed up");
+    expect(indicator.title).toContain("Backed up to GitHub");
     expect(onScreen).toEqual([backedUp(1)]);
     expect(backup.status).toEqual(backedUp(1));
     expect(heard).toContain("sync heard 1");

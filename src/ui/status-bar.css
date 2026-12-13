@@ -25,7 +25,8 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.status-pages [hidden] {
+.status-pages [hidden],
+.formatting-count[hidden] {
   display: none;
 }
 .theme-switch,
@@ -40,9 +41,6 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.formatting-count.has-findings {
-  color: var(--warn);
-}
 .theme-switch:hover,
 .zoom-step:hover,
 .pg-step:hover,
@@ -51,9 +49,6 @@
 .status[aria-haspopup]:hover {
   color: var(--ink);
   background: var(--active);
-}
-.formatting-count.has-findings:hover {
-  color: var(--warn);
 }
 .pg-step[aria-disabled="true"],
 .pg-step[aria-disabled="true"]:hover {
@@ -67,7 +62,11 @@
   display: grid;
   justify-items: center;
 }
-.pg [data-widest]::after {
+.status-label {
+  display: grid;
+}
+.pg [data-widest]::after,
+.status-label[data-widest]::after {
   content: attr(data-widest);
   height: 0;
   visibility: hidden;
@@ -84,12 +83,6 @@
     gap: 1px;
   }
 }
-@media (max-width: 780px) {
-  .backup-label,
-  .status .dot {
-    display: none;
-  }
-}
 @media (max-width: 670px) {
   #statusbar {
     display: flex;
@@ -104,6 +97,11 @@
   }
   .pg-compact {
     display: grid;
+  }
+}
+@media (max-width: 520px) {
+  .status-label {
+    display: none;
   }
 }
 .status-pages .pg.editing {
@@ -149,32 +147,17 @@
 .element-picker svg {
   flex: none;
 }
-.status .saved {
-  display: grid;
-  justify-items: end;
-}
-.saved > span {
-  grid-area: 1 / 1;
-  visibility: hidden;
-}
-.saved[data-state="saved"] > [data-state="saved"],
-.saved[data-state="saving"] > [data-state="saving"],
-.saved[data-state="failed"] > [data-state="failed"] {
-  visibility: visible;
-}
-.status.warn,
-.status.warn[aria-haspopup]:hover {
+.status[data-tone="warn"],
+.status[data-tone="warn"][aria-haspopup]:hover {
   color: var(--warn);
 }
-.status .dot {
-  opacity: 0.5;
+.status[data-tone="danger"],
+.status[data-tone="danger"][aria-haspopup]:hover {
+  color: var(--danger);
+  font-weight: 600;
 }
-.status .backup-icon {
+.status-icon {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
 }
 .spin {
   animation: spin 0.9s linear infinite;

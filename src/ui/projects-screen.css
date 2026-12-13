@@ -27,9 +27,6 @@
 .projects-bar .bar-right {
   gap: 6px;
 }
-.projects-bar .bar-right > .sep {
-  display: none;
-}
 .projects-bar .theme-switch svg {
   width: 16px;
   height: 16px;

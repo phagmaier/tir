@@ -176,7 +176,7 @@ export class BackupPanel {
     const view = panel(status, this.side.saved(), Date.now());
     const head = el("div", "bp-h");
     const mark = el("span", `bp-ic${view.tone ? ` ${view.tone}` : ""}`);
-    mark.innerHTML = icon(view.icon, view.icon === "spin" ? 17 : 18);
+    mark.innerHTML = icon(view.icon, 18);
     const words = el("div");
     words.append(el("b", "", view.heading), el("span", "bp-text", view.text));
     head.append(mark, words);

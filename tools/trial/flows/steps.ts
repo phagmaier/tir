@@ -53,7 +53,7 @@ export async function connectBackup(driver: Driver): Promise<void> {
   await driver.idle();
   await driver.until(
     "the backup",
-    `document.querySelector("#statusbar .status")?.textContent.includes("Backed up")`,
+    `document.querySelector("#statusbar .status")?.title.includes("Backed up to GitHub")`,
     SYNCED_MS,
   );
   await openBackupPanel(driver);

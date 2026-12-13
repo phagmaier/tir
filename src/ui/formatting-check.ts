@@ -78,9 +78,10 @@ function writingAtOpening(projection: Projection, state: EditorState): Writing {
 
 function findingCount(bar: HTMLElement): { counter: HTMLButtonElement; count: Text } {
   const counter = button("formatting-count");
+  counter.hidden = true;
   counter.title = `Formatting findings · ${keyLabel(NEXT_FORMATTING_FINDING.key)} next`;
   counter.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(NEXT_FORMATTING_FINDING.key));
-  counter.innerHTML = icon("alert", 15);
+  counter.innerHTML = icon("findings", 16);
   const count = document.createTextNode("");
   counter.append(count);
   bar.append(counter);
@@ -125,7 +126,7 @@ export function formattingCheck({
         const total = String(findings.length);
         if (count.data !== total) {
           count.data = total;
-          counter.classList.toggle("has-findings", findings.length > 0);
+          counter.hidden = findings.length === 0;
           counter.setAttribute(
             "aria-label",
             `${total} formatting ${findings.length === 1 ? "finding" : "findings"} · Next finding`,

@@ -93,22 +93,33 @@ export type Checked =
 
 export type Coverage = "none" | "all" | "older" | "unknown";
 
-export type Icon = "cloudok" | "cloudoff" | "alert" | "spin" | "check";
+export type Icon =
+  | "cloudok"
+  | "cloudclock"
+  | "clouddown"
+  | "cloudoff"
+  | "clock"
+  | "alert"
+  | "unsaved"
+  | "spin"
+  | "check";
 
 export type Words = readonly (string | { readonly code: string })[];
 
 export const EXAMPLE_ADDRESS = "git@github.com:you/screenplays.git";
 
+type BackupTone = "" | "warn";
+
+export type Tone = BackupTone | "danger";
+
 export interface IndicatorView {
   readonly icon: Icon;
   readonly label: string;
-  readonly warn: boolean;
+  readonly tone: Tone;
   readonly title: string;
 }
 
 export type Action = "connect" | "backUpNow" | "resume" | "change";
-
-type Tone = "" | "warn";
 
 export interface PanelView {
   readonly tone: Tone;
@@ -121,7 +132,7 @@ export interface PanelView {
 }
 
 export interface Note {
-  readonly tone: Tone;
+  readonly tone: BackupTone;
   readonly icon: Icon;
   readonly words: Words;
 }
@@ -132,7 +143,7 @@ export interface Notice {
 }
 
 interface StateCopy {
-  readonly tone: Tone;
+  readonly tone: BackupTone;
   readonly icon: Icon;
   readonly label: string;
   readonly sentence: string;
@@ -191,7 +202,7 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
       return {
         tone: "",
         icon: "cloudoff",
-        label: "Not backed up",
+        label: "Saved locally",
         sentence: "No GitHub repository is connected yet.",
         heading: "Not backed up to GitHub",
         text: "Your work is saved on this machine only.",
@@ -200,8 +211,8 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
     case "pushing":
       return {
         tone: "",
-        icon: "spin",
-        label: "Backing up…",
+        icon: "cloudclock",
+        label: "Saved",
         sentence: "Backing up to GitHub.",
         heading: "Backing up…",
         text: "Sending your changes to GitHub.",
@@ -211,8 +222,8 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
     case "updating":
       return {
         tone: "",
-        icon: "spin",
-        label: "Updating from GitHub…",
+        icon: "clouddown",
+        label: "Updating…",
         sentence: BRINGING_IN,
         heading: "Updating from GitHub…",
         text: BRINGING_IN,
@@ -222,7 +233,7 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
     case "behind":
       return {
         tone: "",
-        icon: "cloudoff",
+        icon: "clouddown",
         label: "Update waiting",
         sentence:
           "GitHub has changes from your other computer. Tir brings them in when nothing here is at risk.",
@@ -236,7 +247,7 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
       return {
         tone: "",
         icon: "cloudoff",
-        label: waiting === 0 ? "Offline" : `Offline, ${waiting} waiting`,
+        label: "Offline",
         sentence:
           waiting === 0
             ? "Tir can’t reach GitHub and will try again."
@@ -262,7 +273,7 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
     case "diverged":
       return {
         tone: "",
-        icon: "cloudoff",
+        icon: "clouddown",
         label: "Update waiting",
         sentence: BOTH_HAVE_CHANGES,
         heading: "Update waiting",
@@ -289,7 +300,7 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
 function backedUpCopy(backup: BackupStatus, saved: SaveState, now: number): StateCopy {
   const when = backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`;
   const pending = {
-    label: "Backup pending",
+    label: "Saved",
     sentence: `Changes not yet backed up.${when ? ` Last backed up to GitHub${when}.` : ""}`,
     actions: BACK_UP,
   };
@@ -297,7 +308,7 @@ function backedUpCopy(backup: BackupStatus, saved: SaveState, now: number): Stat
     return {
       ...pending,
       tone: "",
-      icon: "spin",
+      icon: "clock",
       heading: "Saving…",
       text: "Writing your changes to this machine. A backup follows after a few quiet minutes.",
     };
@@ -306,7 +317,7 @@ function backedUpCopy(backup: BackupStatus, saved: SaveState, now: number): Stat
     return {
       ...pending,
       tone: "",
-      icon: "cloudoff",
+      icon: "cloudclock",
       heading: "Backup pending",
       text: "The latest changes are not yet backed up to GitHub.",
     };
@@ -314,7 +325,7 @@ function backedUpCopy(backup: BackupStatus, saved: SaveState, now: number): Stat
   return {
     tone: "",
     icon: "cloudok",
-    label: "Backed up",
+    label: "Saved",
     sentence: `Backed up to GitHub${when}.`,
     heading: "Backed up",
     text: `Pushed to GitHub${when}. This machine has everything your other computer has backed up. Tir backs up again after a few quiet minutes, and when you close it.`,
@@ -336,13 +347,14 @@ function savedSentence(saved: SaveStatus, backup: BackupStatus): string {
 
 export function indicator(backup: BackupStatus, saved: SaveStatus, now: number): IndicatorView {
   const { tone, icon, label, sentence } = stateCopy(backup, saved.state, now);
-  const warn = tone === "warn";
-  return {
-    icon: saved.state === "saving" && !warn ? "spin" : icon,
-    label,
-    warn,
-    title: `${savedSentence(saved, backup)} ${sentence}`,
-  };
+  const title = `${savedSentence(saved, backup)} ${sentence}`;
+  if (saved.state === "failed") {
+    return { icon: "unsaved", label: "Not saved", tone: "danger", title };
+  }
+  if (saved.state === "saving" && tone !== "warn") {
+    return { icon: "clock", label: "Saving…", tone, title };
+  }
+  return { icon, label, tone, title };
 }
 
 export function panel(backup: BackupStatus, saved: SaveStatus, now: number): PanelView {
@@ -359,8 +371,8 @@ export function panel(backup: BackupStatus, saved: SaveStatus, now: number): Pan
   if (saved.state !== "failed") return view;
   return {
     ...view,
-    tone: "warn",
-    icon: "alert",
+    tone: "danger",
+    icon: "unsaved",
     heading: "Latest edits are not saved",
     text: `${saved.problem} ${copy.sentence}`,
   };

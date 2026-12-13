@@ -79,7 +79,7 @@ Title page above Scenes. Each row shows the scene index, the heading on up to tw
 
 ## Status bar
 
-Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. From 670 px down the arrows hide and the page number, which still opens Go to Page, shortens to “118 / 120”.
+Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. From 670 px down the arrows hide and the page number, which still opens Go to Page, shortens to “118 / 120”. From 520 px down the status keeps its glyph and drops its label.
 
 Use one clickable status in the writing footer and Projects header. Keep the healthy state muted, without a success toast or pulsing indicator. Give the button an accessible name and tooltip spelling out both local and remote state. The panel shows both states, last successful backup when known, queued work, repository, library and applicable actions; its heading icon takes the state's colour.
 
@@ -90,11 +90,11 @@ Use one clickable status in the writing footer and Projects header. Keep the hea
 | Saved with work pending or sending | Cloud with clock | Saved | Secondary |
 | No repository | Slashed cloud | Saved locally | Secondary |
 | Offline | Slashed cloud | Offline | Secondary |
-| Incoming work | Cloud with down arrow | Update waiting, plus the Load banner when appropriate | Secondary |
+| Incoming work | Cloud with down arrow | Update waiting, plus the Load banner when appropriate; Updating… while Tir brings it in | Secondary |
 | Paused or failing | Triangle | The specific backup problem | Warning |
 | Failed local write | Circle with exclamation | Not saved, bold, above every remote state | Danger |
 
-Keep the existing retry, conflict, connect and handover logic. Show the actual state from the application. The study's timestamps, repository and recovery messages are fixtures.
+Saving… shows over every backup state except a problem, which stays in view while Tir writes. The label keeps the width of the one a save swaps in, so saving moves nothing beside it. Keep the existing retry, conflict, connect and handover logic. Show the actual state from the application. The study's timestamps, repository and recovery messages are fixtures.
 
 ## Supporting views
 

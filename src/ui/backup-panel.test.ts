@@ -6,6 +6,7 @@ import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
 import { clearWindow } from "./fixtures/window.ts";
+import type { SaveStatus } from "./saving.ts";
 
 focusDialogsAsWebKitDoes();
 
@@ -23,7 +24,7 @@ function press(button: HTMLButtonElement) {
   if (button.disabled) document.body.focus();
 }
 
-function panelBy(status: BackupStatus = NOT_CONNECTED) {
+function panelBy(status: BackupStatus = NOT_CONNECTED, saved: SaveStatus = { state: "saved" }) {
   const statusBar = document.createElement("div");
   const indicator = document.createElement("button");
   const elsewhere = document.createElement("button");
@@ -36,7 +37,7 @@ function panelBy(status: BackupStatus = NOT_CONNECTED) {
   const checks: string[] = [];
   const side: BackupSide = {
     status: () => status,
-    saved: () => ({ state: "saved" }),
+    saved: () => saved,
     place: async () => "~/Screenplays",
     backUpNow: () => backUp.promise,
     connect: (address) => {
@@ -227,6 +228,20 @@ describe("the backup panel", () => {
     expect(escaped.defaultPrevented).toBe(true);
     expect(escapesPassedOn).toEqual([]);
     expect(pressEscape(indicator).defaultPrevented).toBe(false);
+  });
+
+  it("colours its heading icon for a backup problem and for a failed save, and not otherwise", () => {
+    const headingIcon = (status: BackupStatus, saved?: SaveStatus) => {
+      const { panel, indicator, pop } = panelBy(status, saved);
+      panel.toggle(indicator);
+      return find<HTMLElement>(pop, ".bp-ic").className;
+    };
+    const problem = { ...NOT_CONNECTED, problem: "Tir could not find git." };
+    expect(headingIcon(NOT_CONNECTED)).toBe("bp-ic");
+    expect(headingIcon(problem)).toBe("bp-ic warn");
+    expect(headingIcon(problem, { state: "failed", problem: "No space left." })).toBe(
+      "bp-ic danger",
+    );
   });
 
   it("closes when its indicator is pressed again, with focus on the indicator", () => {
