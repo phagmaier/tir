@@ -732,7 +732,7 @@ describe("autocomplete", () => {
     });
   });
 
-  test("prototype piece 5's heading: after ' - ', times of day, the script's most used first", () => {
+  test("after ' - ' in a heading, times of day, the script's most used first", () => {
     const sample = devScript("sample").elements;
     const typing = [...sample.slice(0, -1), heading("INT. HALCYON - WHEELHOUSE -|")];
     expect(popupOf(type(stateOf(typing), " "))).toEqual({

@@ -145,12 +145,30 @@ For a one-off, put a Node driver under `tir-trial/` and import by absolute path:
 - `?fixture=<name>`, which `editor-placement --fixture` loads, opens an unplaced script with no draft menu, so it cannot be exported. To export another [development fixture](../src/ui/development.ts), copy the [pdf flow](../tools/trial/flows/pdf.ts), which saves one as Salt Line's First Draft before launch.
 - To measure painted colours, save `page.picture()`: on `:77` its pixels are CSS pixels, so `getBoundingClientRect()` boxes index it directly. Crop and sample it with ImageMagick from the flake's nixpkgs: `nix shell --inputs-from . nixpkgs#imagemagick --command magick shot.png -crop 60x12+860+640 -format %c histogram:info:-` counts a region's colours, and `-format '%[hex:p{870,645}]' info:-` reads one pixel.
 
-#### Regenerating the redesign baseline
+#### The redesign baseline
 
-The [pre-redesign baseline](TASKS.md#status) lives outside the repository. To regenerate it, run the following from the repository with a new `out`, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
+The kit's flows and the editor's placement before the redesign (T151), kept outside the repository in `~/.local/share/tir-redesign-baseline/e824141/`. The folder is named after its commit, whose `src/` and `src-tauri/` equal `7ad4a5e`. It holds:
+
+- `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`, and `Salt-Line.pdf` from the `pdf` run
+- `placement.txt`: `editor-placement --fixture spike --zoom 1`, 120 pages, 4,200 lines, no misses
+- `pristine/`, the kit's pristine copy the runs started from, and `kit.log`, the terminal output of the run that made them
+
+To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff baseline-<flow> <run>`.
+
+**Differences finished tasks already made.** Since T152, `page.txt` differs in `#tools`' margin, popover positions and, at 600 px (`surfaces` 14–16), the top bar's `fold-title`: Inter's wider labels need every fold there. Since T153 it also has `data-theme` on `<html>` and the icon-only `.theme-switch`, and `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added.
+
+**Already in the baseline, so not regressions:**
+
+- In `surfaces` 13 the character autocomplete covers the right end of the formatting finding's tooltip.
+- At 600 px (`surfaces` 14) the paper is wider than the desk and is cut off at the window's right edge, tooltip too.
+- A formatting finding's tooltip covers the line below its element (`drafts` 09–16, `sidebar` 04–05).
+- The pointer stays where the last click landed, so pictures show its hover, such as scene 4 in the sidebar in `pdf` 02; moving controls under it changes that.
+- `dev.log` on `:77` warns `MESA-EGL: … Could not get DRI3 device`, since Xvfb has no DRI3.
+
+If the folder is lost, regenerate it from the repository, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
 
 ```sh
-out=~/.local/share/tir-redesign-baseline/<name> && mkdir -p "$out/runs"
+out=~/.local/share/tir-redesign-baseline/e824141 && mkdir -p "$out/runs"
 git worktree add ../tir-e824141 e824141 && cd ../tir-e824141
 mise trust && mise install && mise run install
 mise run trial prepare && mise run trial display start

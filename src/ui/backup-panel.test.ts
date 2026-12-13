@@ -494,6 +494,14 @@ describe("the connect dialog's Esc", () => {
 });
 
 describe("the connect dialog", () => {
+  it("starts with an empty address field, its example in the help the field names", () => {
+    const { dialog } = opened();
+    const address = find<HTMLInputElement>(dialog, "#connect-address");
+    expect([address.value, address.placeholder]).toEqual(["", ""]);
+    const help = find(dialog, `#${address.getAttribute("aria-describedby")}`);
+    expect(help.textContent).toContain("such as git@github.com:you/screenplays.git");
+  });
+
   it("asks for the address when the writer checks without one, with focus back in its field", () => {
     const { dialog, checks } = opened();
     const address = find<HTMLInputElement>(dialog, "#connect-address");

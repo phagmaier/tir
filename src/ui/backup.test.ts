@@ -52,7 +52,7 @@ describe("the repository's name", () => {
 });
 
 describe("the indicator", () => {
-  it("says each state as prototype piece 5 does", () => {
+  it("gives each state its icon, label and full wording", () => {
     expect(indicator(backedUp, SAVED, NOW)).toEqual({
       icon: "cloudok",
       label: "Backed up",
@@ -124,6 +124,7 @@ describe("the backup panel", () => {
       actions: ["connect"],
     });
     expect(panel(backedUp, SAVED, NOW)).toMatchObject({
+      tone: "",
       heading: "Backed up",
       text: "Pushed to GitHub 3 minutes ago. This machine has everything your other computer has backed up. Tir backs up again after a few quiet minutes, and when you close it.",
       actions: ["backUpNow", "change"],

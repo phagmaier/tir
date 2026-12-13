@@ -2,7 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { newTitlePage, type ProjectInfo, type Script } from "../../src/core/model.ts";
 import { copyOf, writeProject } from "../../src/core/project-file.ts";
-import { DEFAULT_SETTINGS, type Theme, writeSettings } from "../../src/core/settings.ts";
+import {
+  DEFAULT_SETTINGS,
+  readSettings,
+  type Theme,
+  writeSettings,
+} from "../../src/core/settings.ts";
 import { draftTexts } from "../../src/ui/draft-texts.ts";
 
 export const LIBRARY = "Screenplays";
@@ -71,6 +76,5 @@ export function writeTrialSettings(trial: string, project: string): void {
 
 export function setTrialTheme(trial: string, theme: Theme): void {
   const file = join(trial, SETTINGS);
-  const settings = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-  writeFileSync(file, `${JSON.stringify({ ...settings, theme }, null, 2)}\n`);
+  writeFileSync(file, writeSettings({ ...readSettings(readFileSync(file, "utf8")), theme }));
 }

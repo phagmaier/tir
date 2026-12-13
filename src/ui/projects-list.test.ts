@@ -95,7 +95,7 @@ describe("the list", () => {
     ]);
   });
 
-  it("says when a project was edited as the prototype does", () => {
+  it("says when a project was edited, relative to now for two days and then by date", () => {
     const now = localTime(27, 15, 30);
     const aheadOfThisClock = now + 5_000;
     expect(whenEdited(now - 30_000, now)).toBe("Just now");
