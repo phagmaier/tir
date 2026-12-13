@@ -4,21 +4,11 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: M15-review
-- Last done: T173 (`dd2f0a6`)
-- Last review: `da69706`
-- Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token.
-- Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168.
-- Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, and placeholders use secondary text (the writer's choice; the connect dialog shows its example address in the help line, not as a placeholder, so an empty field looks empty).
-- Since T161 the status bar is a `1fr auto 1fr` grid of `#status-left` (zoom), `#status-pages` and `.status-right`, which holds `#status-work` (formatting count and status) and `#element-picker`. Where the right column needs more than its share, the page controls move left instead of overlapping. From 670 px down it is a flex row, as in the study. The picker stays 118 px wide for every element, and shrinks with an ellipsis from about 520 px down.
-- Since T162 the status is one button, `.status`, holding `.status-icon` and `.status-label`, with `data-saved` (the save state, which the tools wait on) and `data-tone` (empty, `warn` or `danger`). `backup.ts` `indicator()` picks glyph, label and tone: Not saved over everything, then a backup problem, then Saving…. The label reserves the width of the one a save swaps in (`data-widest`) and hides from 520 px down. With “Backup paused” beside a three-digit count nothing overlaps at any width; in that worst case the page controls sit left of centre from about 795 px down. The panel's heading icon is secondary, warning or danger, as the design system says; the study's is accent when healthy, for T170 to settle. [Extending a trial](development.md#extending-a-trial) says how to reach Offline, Backup failing, Backup paused and Not saved.
-- `popover.ts` `placeAboveOrUnder` opens the fold menus and the backup panel above a control in the window's lower half and under one in the upper half.
-- Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter).
-- Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
-- Since T164 the centre group is `.history`, `.tools-rule` and `.formats`: 215 px with the four format buttons, 155 px folded, when the rule goes. [fold-menu.css](../src/ui/fold-menu.css) holds what the Format menu and the element picker share: the `.fold` button's base, `.fold-menu`, its rows and their key caps, which the shortcut sheet's `kbd` shares. [top-bar.css](../src/ui/top-bar.css) and [status-bar.css](../src/ui/status-bar.css) add only each button's own box. A menu row's text starts with its face, so the kit's `clickOn` finds Bold as `"BBold"`.
-- Since T165 [export-menu.ts](../src/ui/export-menu.ts) holds the Export button, its menu and the PDF options (`.export-dialog`). It and the Projects row menu share [action-menu.css](../src/ui/action-menu.css), and it and the fold menus share `popover.ts` `placeWithinWindow`, which keeps a menu inside the window and caps its height. Opening Export calls the draft menu's `dismiss`, which also cancels a delete still looking up its backup. The trial flows export through `exportMenu` and `pdfOptions` in [drafts.ts](../tools/trial/flows/drafts.ts).
-- Since T166 Scenes docks from 1140 px `innerWidth`. Below that, the toggle opens a temporary overlay. The [breakpoint finding](findings.md#placement-and-text) explains the 12 px difference from the study.
-- Since T173 `fitTopBar` drops labels before folding Format. See [measured widths](development.md#scripted-hyprland-check) and [when it refits](architecture.md#keys-and-redraws).
+- Next: T167
+- Last done: M15-review (`ecfa920`)
+- Last review: `ecfa920`
+- Notes for the next session: the title form and dialog headings still use Newsreader; the interface font is bundled Inter. The title page replaces the header's `#tools` with `#back-to-script`. Escape on that button now returns to the script; on other header controls it returns to the title form. Keep the script mounted and preserve its scroll position when stacking the form and preview. The header below 520 px is a separate finding (T174).
+- `#title-page` uses `--docked-width` from `desk.css`; Scenes overlays it below 1140 px. Check the form with the dock both shown and hidden, and at more than 100% zoom. See the [breakpoint finding](findings.md#placement-and-text).
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
 ## Rules for every task
@@ -39,10 +29,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Exports have no key bindings ([command records](../src/ui/command-records.ts)), so moving them out of the draft menu changes no shortcut.
 - The app draws find matches with `.find-hit` or `::highlight(tir-find-hit)` ([script.css](../src/ui/script.css)); `::highlight` accepts only colour, background and text decoration.
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
-
-## M15 — Writing header and desk
-
-- [ ] M15-review — Review M15
 
 ## M16 — Supporting interfaces
 
