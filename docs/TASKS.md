@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T166
-- Last done: T165 (`aa72789`)
+- Next: T173
+- Last done: T166 (`02ce07c`)
 - Last review: `da69706`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168.
@@ -17,6 +17,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. `fitTopBar` adds `.measuring`, which gives the project and draft names a set width, and folds the format buttons when either side needs more than its column: from about 914 px down, and from 1053 to about 1170 px while the labels show (T173). The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
 - Since T164 the centre group is `.history`, `.tools-rule` and `.formats`: 215 px with the four format buttons, 155 px folded, when the rule goes. [fold-menu.css](../src/ui/fold-menu.css) holds what the Format menu and the element picker share: the `.fold` button's base, `.fold-menu`, its rows and their key caps, which the shortcut sheet's `kbd` shares. [top-bar.css](../src/ui/top-bar.css) and [status-bar.css](../src/ui/status-bar.css) add only each button's own box. A menu row's text starts with its face, so the kit's `clickOn` finds Bold as `"BBold"`.
 - Since T165 [export-menu.ts](../src/ui/export-menu.ts) holds the Export button, its menu and the PDF options (`.export-dialog`). It and the Projects row menu share [action-menu.css](../src/ui/action-menu.css), and it and the fold menus share `popover.ts` `placeWithinWindow`, which keeps a menu inside the window and caps its height. Opening Export calls the draft menu's `dismiss`, which also cancels a delete still looking up its backup. The trial flows export through `exportMenu` and `pdfOptions` in [drafts.ts](../tools/trial/flows/drafts.ts).
+- Since T166 Scenes docks from 1140 px `innerWidth`. Below that, the toggle opens a temporary overlay. For T173 check the header on both sides of this width: it shares the window's scrollbar, not the sidebar's space. The [breakpoint finding](findings.md#placement-and-text) explains the 12 px difference from the study.
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
 ## Rules for every task
@@ -39,12 +40,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M15 — Writing header and desk
-
-- [ ] T166 — Desk, paper surround and scene list
-  - Spec: [design system → Scene list](redesign/design-system.md#scene-list); [brief → Scene sidebar, Look](brief.md#scene-sidebar); [architecture → The editor](architecture.md#the-editor)
-  - Files: `src/ui/desk.css`, `sidebar.css`, `sidebar.ts`, `viewport.ts` and their tests
-  - Change: restyle the desk and the paper surround; scene rows with index, two-line heading, dimmed time of day kept with its dash, and “p. 3”; dock the list when there is room, otherwise overlay it and dismiss it after a jump. Account for the overlay in keyboard navigation, pointer hit testing and caret reveal. Leave projection, transform zoom, page metrics and script selection alone.
-  - Done when: `editor-placement` passes and page placement equals T151; both depth-0 double-clicks, a cross-page drag and Focus mode's top-edge reveal behave as in the [desktop checks](development.md#desktop-ui-checks); the list follows the caret, includes blank headings, exposes the full heading to assistive technology and keeps its preference between docked and overlay; the title page stays reachable; sidebar, desk and viewport tests pass.
 
 - [ ] T173 — The header folds in one direction
   - Spec: [design system → Writing header](redesign/design-system.md#writing-header)
