@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T164
-- Last done: T163 (`3a94182`)
+- Next: T165
+- Last done: T164 (`4ac6462`)
 - Last review: `da69706`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168.
@@ -14,7 +14,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Since T162 the status is one button, `.status`, holding `.status-icon` and `.status-label`, with `data-saved` (the save state, which the tools wait on) and `data-tone` (empty, `warn` or `danger`). `backup.ts` `indicator()` picks glyph, label and tone: Not saved over everything, then a backup problem, then Saving…. The label reserves the width of the one a save swaps in (`data-widest`) and hides from 520 px down. With “Backup paused” beside a three-digit count nothing overlaps at any width; in that worst case the page controls sit left of centre from about 795 px down. The panel's heading icon is secondary, warning or danger, as the design system says; the study's is accent when healthy, for T170 to settle. [Extending a trial](development.md#extending-a-trial) says how to reach Offline, Backup failing, Backup paused and Not saved.
 - `popover.ts` `placeAboveOrUnder` opens the fold menus and the backup panel above a control in the window's lower half and under one in the upper half.
 - Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter).
-- Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. `fitTopBar` adds `.measuring`, which gives the project and draft names a set width, and folds the format buttons when either side needs more than its column, from about 927 px down. The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
+- Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. `fitTopBar` adds `.measuring`, which gives the project and draft names a set width, and folds the format buttons when either side needs more than its column, from about 914 px down. The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
+- Since T164 the centre group is `.history`, `.tools-rule` and `.formats`: 215 px with the four format buttons, 155 px folded, when the rule goes. [fold-menu.css](../src/ui/fold-menu.css) holds what the Format menu and the element picker share: the `.fold` button's base, `.fold-menu`, its rows and their key caps, which the shortcut sheet's `kbd` shares. [top-bar.css](../src/ui/top-bar.css) and [status-bar.css](../src/ui/status-bar.css) add only each button's own box. `placeAboveOrUnder` returns the room on the side it chose, and a fold menu takes that less 8 px as its `max-height`. A menu row's text starts with its face, so the kit's `clickOn` finds Bold as `"BBold"`.
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
 ## Rules for every task
@@ -38,16 +39,10 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## M15 — Writing header and desk
 
-- [ ] T164 — Formatting controls fold into Format
-  - Spec: [design system → Writing header](redesign/design-system.md#writing-header); [checklist → Writing and shortcuts](redesign/functionality-checklist.md#writing-and-shortcuts)
-  - Files: `src/ui/toolbar.ts`, `top-bar.ts`, `top-bar.css`, `status-bar.css`, `fold-menu.ts`, `shortcuts.ts`
-  - Change: Undo and Redo, one rule, then bold, italic, underline and dual dialogue as direct buttons with a background only on hover, focus or active formatting. The fold by measured room and the Back to script button that replaces the tools during title editing are done (T163). Give the menu rules the element picker shares (`.fold-menu`, `.fold-item` and what follows them in `top-bar.css`) their own stylesheet, so the picker no longer needs `status-bar.css` to undo the header's sizes. The fold menus have no height limit: in a window too short for the element menu's nine rows, let the menu scroll.
-  - Done when: pressed states follow the caret and a selection across paragraphs; the four controls and their shortcuts work direct and from the Format menu; Undo and Redo disable without a step and keep typing focus; the fold still happens by measurement and at the same width for any names; toolbar, top-bar and shortcuts tests and `mise run editor-checking` pass.
-
 - [ ] T165 — Export has its own button
   - Spec: [brief → Elements and keys, Projects](brief.md#projects); [design system → Writing header](redesign/design-system.md#writing-header); study `?view=export#writing` and `?view=draft#writing`
   - Files: `src/ui/draft-menu.ts`, `draft-menu.css`, `top-bar.ts`, `main.ts`, `drafts.ts`, tools that use `.draft-menu`; `README.md`
-  - Change: an Export button in the header's right group opening PDF, Final Draft and Fountain with today's dialogs, warnings and toasts. The draft menu keeps drafts with dates, Fork, Rename and Delete draft. At 520 px the right group's column is 160 px and its four controls take 134 px, so with Export it needs 168 px: make room for the last 8 px there. Two README steps export from the draft menu: “Start writing” and “Recover an older draft”.
+  - Change: an Export button in the header's right group opening PDF, Final Draft and Fountain with today's dialogs, warnings and toasts. The draft menu keeps drafts with dates, Fork, Rename and Delete draft. At 520 px the right group's column is 162 px and its four controls take 134 px, so with Export it needs 168 px: make room for the last 6 px there. Two README steps export from the draft menu: “Start writing” and “Recover an older draft”.
   - Done when: all three exports run from the button by pointer and keyboard, including from the title page and after a failed save; PDF options, the Fountain loss warning, PDF refusal, Downloads naming and no-overwrite behave as before; every draft action still works from the draft menu; the `drafts` and `pdf` runs show no change under `files/` or in `history.txt`; draft-menu and drafts tests pass.
 
 - [ ] T166 — Desk, paper surround and scene list
@@ -65,7 +60,7 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
 - [ ] T167 — Title page and shortcut sheet
   - Spec: study `?view=title#writing`, `?view=keys#writing`; [brief → Title page](brief.md#title-page) · Depends on: T154
   - Files: `src/ui/title-page.ts`, `title-page.css`, `shortcuts.ts`, `shortcuts.css`
-  - Change: the form's heading takes Inter as in the study.
+  - Change: the form's heading takes Inter as in the study. The sheet's key caps take their look from `.fold-item kbd, .shortcuts kbd` in `fold-menu.css`: give the sheet its own rule in `shortcuts.css` if the two come to differ.
   - Done when: fields and preview sit side by side and stack with fields first when narrow; Escape returns to the script and title fields stay out of script history; the sheet lists every binding from the shared records in its groups, opens from the button and Ctrl+/ and returns focus on close; title-page and shortcuts tests pass.
 
 - [ ] T168 — Find bar and writing aids
