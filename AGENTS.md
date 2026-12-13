@@ -3,6 +3,7 @@
 Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations.
 
 - Before work, run `gh run list --branch main --limit 1 --workflow checks.yml` and repeat for `nightly.yml` and `stable.yml`. Address [CI failures](docs/development.md#continuous-integration) first.
+- For planned work, read [Status](docs/TASKS.md#status) and the rules below it, then the named task.
 - [Product decisions](docs/brief.md) govern behaviour. Ask before changing writing, compatibility or recovery beyond the request. Show consequential visual changes before replacing an approved design.
 - Read the relevant [architecture](docs/architecture.md) section for boundaries and write order, [findings](docs/findings.md) for layout, interchange, filesystem, Git or WebKit evidence. For refactors, [capture baselines before editing](docs/refactoring.md).
 
@@ -12,7 +13,7 @@ From the root of a trusted checkout on a [configured machine](docs/development.m
 
 **Never test against the writer's library, settings, install profile or GitHub remote.** Run `mise run dev` only via an [isolated trial](docs/development.md#isolated-native-trial). Use original fixtures and local bare repositories. Keep third-party scripts and calibration inputs out of Git.
 
-Check native behaviour in [WebKitGTK](docs/development.md#desktop-ui-checks), including both depth-0 double-click positions for selection changes. Chromium and [approved references](docs/prototype/index.html) show composition only.
+Check native behaviour in [WebKitGTK](docs/development.md#desktop-ui-checks), including both depth-0 double-click positions for selection changes. Chromium, the [redesign study](docs/redesign/review.html) and [earlier references](docs/prototype/index.html) show composition only.
 
 ## Checks
 
