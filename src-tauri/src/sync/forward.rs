@@ -142,7 +142,7 @@ impl Incoming {
 
 const FORWARD_JOURNAL: &str = "tir-forward.json";
 
-fn forward_journal(root: &Path) -> PathBuf {
+pub(super) fn forward_journal(root: &Path) -> PathBuf {
     root.join(".git").join(FORWARD_JOURNAL)
 }
 

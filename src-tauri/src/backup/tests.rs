@@ -3633,7 +3633,8 @@ fn either_journal_counts_as_unfinished_when_tir_cannot_look_for_it() {
     let unfinished = (
         sync::forward::forwarding(&root),
         sync::combine::combining(&root),
+        sync::unfinished(&root),
     );
     fs::set_permissions(&repository, fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(unfinished, (true, true));
+    assert_eq!(unfinished, (true, true, true));
 }

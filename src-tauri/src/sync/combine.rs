@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 const JOURNAL: &str = "tir-combine.json";
 
-fn journal(root: &Path) -> PathBuf {
+pub(super) fn journal(root: &Path) -> PathBuf {
     root.join(".git").join(JOURNAL)
 }
 

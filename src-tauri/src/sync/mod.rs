@@ -67,11 +67,24 @@ fn refusing(error: git::Error) -> Halt<git::Error> {
 }
 
 pub(crate) fn unfinished(root: &Path) -> bool {
-    forward::forwarding(root) || combine::combining(root)
+    look_for_unfinished(root).unwrap_or(true)
+}
+
+pub(crate) fn look_for_unfinished(root: &Path) -> io::Result<bool> {
+    Ok(look_for_journal(&forward::forward_journal(root))?
+        || look_for_journal(&combine::journal(root))?)
 }
 
 fn journal_kept(path: &Path) -> bool {
-    !fs::symlink_metadata(path).is_err_and(|error| absent(&error))
+    look_for_journal(path).unwrap_or(true)
+}
+
+fn look_for_journal(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if absent(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 fn absent(error: &io::Error) -> bool {

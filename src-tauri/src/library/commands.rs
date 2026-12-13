@@ -5,6 +5,8 @@ use crate::backup::Backup;
 use crate::error::Error;
 use crate::git::Git;
 use crate::paths::Paths;
+use std::fs;
+use std::io;
 use std::path::Path;
 use tauri::ipc::{CommandArg, CommandItem, InvokeError};
 use tauri::{Runtime, State};
@@ -15,12 +17,25 @@ fn attempt<T>(
 ) -> Result<T, Error> {
     let _one_at_a_time = library.handle.one_at_a_time();
     let root = library.handle.checked_root()?;
-    if crate::sync::unfinished(root) {
-        return Err(Error::Other(
+    match crate::sync::look_for_unfinished(root) {
+        Ok(false) => command(root),
+        Ok(true) => Err(Error::Other(
             "Tir must finish bringing in changes before opening or editing this library.".into(),
-        ));
+        )),
+        Err(error) => Err(could_not_look(root, &error).into()),
     }
-    command(root)
+}
+
+fn could_not_look(root: &Path, error: &io::Error) -> io::Error {
+    let reason = if fs::symlink_metadata(root.join(".git")).is_err() {
+        format!("The library folder could not be read ({error}).")
+    } else {
+        format!(
+            "Tir could not check the library's git repository for unfinished incoming changes \
+             ({error})."
+        )
+    };
+    io::Error::new(error.kind(), reason)
 }
 
 #[derive(Clone, Copy)]
@@ -271,7 +286,7 @@ mod tests {
     use crate::files::Identity;
     use crate::library::fixtures::*;
     use crate::test_support::{TempDir, anonymous, github, pull, recorded, sandboxed, setup};
-    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
     #[test]
@@ -339,5 +354,67 @@ mod tests {
             Err(Error::Changed(_))
         ));
         assert_eq!(fs::read_dir(&trial.root).unwrap().count(), 0);
+    }
+
+    fn attempted(trial: &Trial) -> Result<(), Error> {
+        let mut library = Library::new(Some(trial.root.clone()), None);
+        library.hold(Identity::of(&fs::metadata(&trial.root).unwrap()));
+        attempt(&library, |_| Ok(()))
+    }
+
+    fn refusal_without_permission(trial: &Trial, folder: &Path, mode: u32) -> String {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+        let result = attempted(trial);
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        let error = result.unwrap_err();
+        assert!(
+            matches!(&error, Error::Io(error) if error.kind() == io::ErrorKind::PermissionDenied),
+            "{error}"
+        );
+        error.to_string()
+    }
+
+    #[test]
+    fn a_library_folder_tir_may_not_look_inside_is_refused_with_the_reason() {
+        let trial = Trial::new();
+        for mode in [0o000, 0o600] {
+            assert_eq!(
+                refusal_without_permission(&trial, &trial.root, mode),
+                "The library folder could not be read (Permission denied (os error 13))."
+            );
+        }
+        attempted(&trial).unwrap();
+    }
+
+    #[test]
+    fn a_library_whose_repository_tir_may_not_look_inside_is_refused_with_the_reason() {
+        let trial = Trial::new();
+        let repository = trial.root.join(".git");
+        fs::create_dir(&repository).unwrap();
+        for mode in [0o000, 0o600] {
+            assert_eq!(
+                refusal_without_permission(&trial, &repository, mode),
+                "Tir could not check the library's git repository for unfinished incoming \
+                 changes (Permission denied (os error 13))."
+            );
+        }
+        attempted(&trial).unwrap();
+    }
+
+    #[test]
+    fn a_library_with_either_journal_is_refused_until_its_changes_are_in() {
+        let trial = Trial::new();
+        let repository = trial.root.join(".git");
+        fs::create_dir(&repository).unwrap();
+        for journal in ["tir-forward.json", "tir-combine.json"] {
+            let journal = repository.join(journal);
+            fs::write(&journal, "").unwrap();
+            assert_eq!(
+                attempted(&trial).unwrap_err().to_string(),
+                "Tir must finish bringing in changes before opening or editing this library."
+            );
+            fs::remove_file(journal).unwrap();
+        }
+        attempted(&trial).unwrap();
     }
 }
