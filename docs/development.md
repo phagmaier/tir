@@ -143,6 +143,27 @@ For a one-off, put a Node driver under `tir-trial/` and import by absolute path:
 - After `other` pushes, Tir hears of it only when it asks GitHub, and it ignores `glance_at_github` within 30 s of its last ask: `glanceUntil(page, description, condition)` asks every 3 s until the condition holds, about 30 s after the last ask.
 - Exports go to the trial's `Downloads/`. After one, or after a native dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
 - `?fixture=<name>`, which `editor-placement --fixture` loads, opens an unplaced script with no draft menu, so it cannot be exported. To export another [development fixture](../src/ui/development.ts), copy the [pdf flow](../tools/trial/flows/pdf.ts), which saves one as Salt Line's First Draft before launch.
+- To measure painted colours, save `page.picture()`: on `:77` its pixels are CSS pixels, so `getBoundingClientRect()` boxes index it directly. Crop and sample it with ImageMagick from the flake's nixpkgs: `nix shell --inputs-from . nixpkgs#imagemagick --command magick shot.png -crop 60x12+860+640 -format %c histogram:info:-` counts a region's colours, and `-format '%[hex:p{870,645}]' info:-` reads one pixel.
+
+#### Regenerating the redesign baseline
+
+The [pre-redesign baseline](TASKS.md#status) lives outside the repository. To regenerate it, run the following from the repository with a new `out`, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
+
+```sh
+out=~/.local/share/tir-redesign-baseline/<name> && mkdir -p "$out/runs"
+git worktree add ../tir-e824141 e824141 && cd ../tir-e824141
+mise trust && mise install && mise run install
+mise run trial prepare && mise run trial display start
+for flow in surfaces drafts pdf projects sidebar sync; do
+  mise run trial flow "$flow" "baseline-$flow" --pictures
+  [ "$flow" = pdf ] && cp /tmp/tir-trial/trial/Downloads/Salt-Line.pdf "$out/"
+done
+trial=$(mise run trial reset) && mise run trial launch &&
+  mise run editor-placement "$trial" --fixture spike --zoom 1 > "$out/placement.txt"; mise run trial close
+mise run trial display stop
+cp -a /tmp/tir-trial/runs/baseline-* "$out/runs/" && cp -a /tmp/tir-trial/pristine "$out/"
+cd - && git worktree remove --force ../tir-e824141
+```
 
 ### Core comparisons
 

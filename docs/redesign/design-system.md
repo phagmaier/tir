@@ -40,7 +40,7 @@ The [study](index.html) is the reference for composition, colour, spacing and ty
 
 Each colour has one job:
 
-- **Accent** marks the primary action, focus, the caret, the current scene stripe and the current find match (solid accent, text on accent). Reserve the filled accent button for Resume writing on Projects and the confirming button of a dialog or panel.
+- **Accent** marks the primary action, focus, the caret, the current scene stripe and the current find match (solid accent, text on accent). With focus in the script the current match is the selection, so it shows in selection colour inside its 1 px accent ring. Reserve the filled accent button for Resume writing on Projects and the confirming button of a dialog or panel.
 - **Selected background** is for hover, pressed and current controls in the frame and sidebar, never on paper.
 - **Selection on paper** fills selected script text. **Find match** fills the other matches and adds a 2 px accent underline, so a match inside a selection still shows. The app may draw matches with `::highlight`, which accepts only colour, background and text decoration: use an underline there. Underlines on the page run through descenders, as the PDF draws them, and a match on a misspelling keeps the spelling underline.
 - **Advisory mark** is for marks on the page that never print: spelling underlines and the formatting margin mark. It does not appear in the bars.
