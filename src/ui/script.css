@@ -81,7 +81,7 @@
   box-shadow: 0 0 0 1px var(--hit-ring);
 }
 .script-editor .misspelled {
-  text-decoration: underline wavy var(--spell, #d0342c);
+  text-decoration: underline wavy var(--spell);
   text-decoration-skip-ink: none;
   text-underline-offset: 3px;
 }
@@ -123,17 +123,17 @@
   top: calc(var(--row-height) - 3px);
   width: 270px;
   padding: 8px 10px;
-  border: 1px solid var(--tip-border, transparent);
+  border: 1px solid var(--tip-border);
   border-radius: var(--r);
-  background: var(--tip-bg, #1e1e1e);
-  color: var(--tip-fg, #eee);
+  background: var(--tip-bg);
+  color: var(--tip-fg);
   font:
     var(--t-ui) / 1.45 "Inter",
     system-ui,
     sans-serif;
   white-space: pre-line;
   overflow-wrap: anywhere;
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--pop-shadow);
   pointer-events: none;
   scale: calc(1 / var(--desk-zoom, 1));
   transform-origin: top left;

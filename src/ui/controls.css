@@ -62,12 +62,6 @@
   color: var(--ink);
   font: inherit;
 }
-.field input:focus,
-.field textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--active);
-}
 .dialog {
   width: min(480px, calc(100vw - 40px));
   padding: 22px 24px 20px;
@@ -75,10 +69,10 @@
   border-radius: var(--r-pop);
   background: var(--rail);
   color: var(--ink);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--pop-shadow);
 }
 .dialog::backdrop {
-  background: rgba(4, 6, 9, 0.62);
+  background: var(--backdrop);
 }
 .dialog h2 {
   margin: 0 0 6px;

@@ -14,7 +14,7 @@
   color: var(--ink);
   border: 1px solid var(--rule);
   font-size: var(--t-ui);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--pop-shadow);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;

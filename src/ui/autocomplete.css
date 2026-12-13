@@ -15,7 +15,7 @@
   background: var(--rail);
   color: var(--ink);
   border: 1px solid var(--rule);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--pop-shadow);
   font:
     var(--t-ui) / 1.3 "Inter",
     system-ui,
@@ -27,8 +27,8 @@
 }
 .completion-title {
   padding: 4px 8px 6px;
+  color: var(--muted);
   font-size: var(--t-meta);
-  opacity: 0.6;
 }
 .completion-option {
   display: flex;
@@ -48,13 +48,13 @@
     normal var(--t-meta) "Inter",
     system-ui,
     sans-serif;
-  opacity: 0.6;
+  color: var(--muted);
   align-self: center;
 }
 .completion-keys {
   padding: 6px 8px 3px;
+  color: var(--muted);
   font-size: var(--t-meta);
-  opacity: 0.55;
 }
 .completion-option.spelling-add {
   font-family: inherit;
@@ -62,5 +62,5 @@
 }
 .spelling-none {
   padding: 5px 8px;
-  opacity: 0.6;
+  color: var(--muted);
 }

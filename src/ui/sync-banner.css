@@ -17,7 +17,7 @@
   border: 1px solid var(--rule);
   font-size: var(--t-ui);
   line-height: 1.4;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--pop-shadow);
 }
 #sync-banner[hidden] {
   display: none;

@@ -12,6 +12,7 @@
   --status-h: 30px;
 
   --pop-shadow: 0 10px 36px #0003;
+  --backdrop: #090c1366;
   --sheet-shadow: 0 0 0 1px var(--rule);
   --caret: var(--accent);
   --spell: var(--mark);

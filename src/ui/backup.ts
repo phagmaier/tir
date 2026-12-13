@@ -106,7 +106,7 @@ export interface IndicatorView {
 
 export type Action = "connect" | "backUpNow" | "resume" | "change";
 
-type Tone = "" | "ok" | "warn";
+type Tone = "" | "warn";
 
 export interface PanelView {
   readonly tone: Tone;
@@ -310,7 +310,7 @@ function backedUpCopy(backup: BackupStatus, saved: SaveState, now: number): Stat
     };
   }
   return {
-    tone: "ok",
+    tone: "",
     icon: "cloudok",
     label: "Backed up",
     sentence: `Backed up to GitHub${when}.`,
@@ -372,7 +372,7 @@ export function checkedNote(
   switch (checked.result) {
     case "connected":
       return {
-        tone: "ok",
+        tone: "",
         icon: "check",
         words: [
           `Connected. The first backup will hold ${counted(library.projects, "project")} and ${counted(library.drafts, "draft")}.`,

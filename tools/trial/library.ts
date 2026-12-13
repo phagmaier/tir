@@ -1,8 +1,8 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { newTitlePage, type ProjectInfo, type Script } from "../../src/core/model.ts";
 import { copyOf, writeProject } from "../../src/core/project-file.ts";
-import { DEFAULT_SETTINGS, writeSettings } from "../../src/core/settings.ts";
+import { DEFAULT_SETTINGS, type Theme, writeSettings } from "../../src/core/settings.ts";
 import { draftTexts } from "../../src/ui/draft-texts.ts";
 
 export const LIBRARY = "Screenplays";
@@ -67,4 +67,10 @@ export function writeProjectFolder(library: string, project: TrialProject): void
 
 export function writeTrialSettings(trial: string, project: string): void {
   writeFileSync(join(trial, SETTINGS), writeSettings({ ...DEFAULT_SETTINGS, project }));
+}
+
+export function setTrialTheme(trial: string, theme: Theme): void {
+  const file = join(trial, SETTINGS);
+  const settings = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  writeFileSync(file, `${JSON.stringify({ ...settings, theme }, null, 2)}\n`);
 }
