@@ -6,6 +6,7 @@ import { action, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
+import { pressKey } from "./fixtures/keys.ts";
 import { pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
 import { PITCH_PX, Projection, ROW_PX } from "./projection.ts";
@@ -383,6 +384,25 @@ describe("the scene sidebar", () => {
     expect(sidebar.list.scrollTop).toBe(50);
     sidebar.caretAt(textStart(sidebar.state().doc, 2));
     expect(sidebar.list.scrollTop).toBe(20);
+  });
+
+  it("scrolls by key from a scene row, keeping the keys from the script", () => {
+    const sidebar = sidebarOver(SIX_SCENES);
+    Object.defineProperty(sidebar.list, "scrollHeight", { value: 600 });
+    Object.defineProperty(sidebar.list, "clientHeight", { value: 300 });
+    const pressed = (key: string, on: HTMLElement = sidebar.row(2)) => {
+      const event = pressKey({ key }, on);
+      return { top: sidebar.list.scrollTop, kept: event.defaultPrevented };
+    };
+
+    expect(pressed("PageDown")).toEqual({ top: 150, kept: true });
+    expect(pressed("PageUp")).toEqual({ top: 0, kept: true });
+    expect(pressed("ArrowDown")).toEqual({ top: 40, kept: true });
+    expect(pressed("ArrowUp")).toEqual({ top: 0, kept: true });
+    expect(pressed("End")).toEqual({ top: 600, kept: true });
+    expect(pressed("Enter")).toEqual({ top: 600, kept: false });
+    expect(pressed("Home")).toEqual({ top: 0, kept: true });
+    expect(pressed("End", sidebar.titlePageRow)).toEqual({ top: 0, kept: false });
   });
 
   it("keeps the current row in view as an edit wraps the heading onto a second line", async () => {

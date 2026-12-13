@@ -10,6 +10,7 @@ import { run, stateOf, type } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
 import { pressEscape, pressKey } from "./fixtures/keys.ts";
 import { openSpellingMenu } from "./spelling.ts";
+import { statusIndicator } from "./status-indicator.ts";
 import type { Covered } from "./viewport.ts";
 
 function keys(combo: string) {
@@ -24,8 +25,19 @@ function keys(combo: string) {
   };
 }
 
-const writing = { focus: false, escTaken: false, inBar: false };
-const focused = { focus: true, escTaken: false, inBar: false };
+const writing = { focus: false, escTaken: false, inBar: false, inField: false };
+const focused = { focus: true, escTaken: false, inBar: false, inField: false };
+
+const CARET_AND_SCROLL_KEYS = [
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+];
 
 describe("the window's keys (brief, Elements and keys)", () => {
   it("zoom with Ctrl+= or Ctrl++, which Ctrl+Shift+= and the keypad's plus type, and Ctrl+−", () => {
@@ -64,6 +76,31 @@ describe("the window's keys (brief, Elements and keys)", () => {
     expect(deskKey(keys("Escape"), { ...writing, inBar: true })).toBe("toScript");
     expect(deskKey(keys("Escape"), { ...focused, inBar: true })).toBe("toScript");
     expect(deskKey(keys("Shift-Escape"), { ...writing, inBar: true })).toBeNull();
+  });
+
+  it("keep arrow, Page, Home and End keys on a bar's control in the bar, with any modifier", () => {
+    const combos = [
+      ...CARET_AND_SCROLL_KEYS,
+      "Ctrl-End",
+      "Ctrl-Shift-Home",
+      "Shift-ArrowDown",
+      "Alt-ArrowDown",
+      "Ctrl-ArrowRight",
+    ];
+    for (const combo of combos) {
+      expect(deskKey(keys(combo), { ...writing, inBar: true }), combo).toBe("keepInBar");
+      expect(deskKey(keys(combo), { ...focused, inBar: true }), combo).toBe("keepInBar");
+    }
+  });
+
+  it("leave those keys to the script and to a field in a bar, and Enter, Space and Tab to a bar's control", () => {
+    for (const combo of CARET_AND_SCROLL_KEYS) {
+      expect(deskKey(keys(combo), writing), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...writing, inBar: true, inField: true }), combo).toBeNull();
+    }
+    for (const combo of ["Enter", " ", "Tab", "Shift-Tab"]) {
+      expect(deskKey(keys(combo), { ...writing, inBar: true }), combo).toBeNull();
+    }
   });
 
   it("take no key with Super, no Esc with Ctrl, no Ctrl+− with Shift, and no typed F or −", () => {
@@ -270,6 +307,55 @@ describe("the desk's keys in the window", () => {
     pressKey({ key: "F6" });
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     expect(toasts).toHaveLength(1);
+  });
+});
+
+describe("arrow, Page, Home and End keys on a bar (brief, Elements and keys)", () => {
+  it.each([
+    ["a header button", ({ barRight }: DeskParts) => barRight.querySelector("button")],
+    ["a scene row", ({ sidebar }: DeskParts) => sidebar.querySelector(".scene")],
+    ["a zoom button", ({ statusLeft }: DeskParts) => statusLeft.querySelector("button")],
+    ["the save status", ({ statusBar }: DeskParts) => statusIndicator(statusBar, () => {}).element],
+  ] as const)("stay on %s instead of reaching the script", (_, control) => {
+    const { parts, focusedScript } = desk();
+    const dom = control(parts) as HTMLButtonElement;
+    dom.focus();
+    for (const key of CARET_AND_SCROLL_KEYS) {
+      expect(pressKey({ key }).defaultPrevented, key).toBe(true);
+    }
+    expect(pressKey({ key: "End", ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(pressKey({ key: "ArrowDown", shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(dom);
+    expect(focusedScript).toEqual([]);
+  });
+
+  it("still reach a menu or panel in the bar, which hears them after the desk", () => {
+    const { parts } = desk();
+    const heard: string[] = [];
+    parts.topbar.addEventListener("keydown", (event) => heard.push(event.key));
+    (parts.barRight.querySelector("button") as HTMLButtonElement).focus();
+    pressKey({ key: "ArrowDown" });
+    pressKey({ key: "End" });
+    expect(heard).toEqual(["ArrowDown", "End"]);
+  });
+
+  it("stay with a field in a bar and with the script", () => {
+    const { parts } = desk();
+    const field = el("input");
+    parts.statusBar.append(field);
+    field.focus();
+    for (const key of CARET_AND_SCROLL_KEYS) {
+      expect(pressKey({ key }).defaultPrevented, key).toBe(false);
+      expect(pressKey({ key }, parts.pages).defaultPrevented, key).toBe(false);
+    }
+  });
+
+  it("leave Enter, Space and Tab to a bar's button", () => {
+    const { parts } = desk();
+    (parts.statusLeft.querySelector("button") as HTMLButtonElement).focus();
+    for (const key of ["Enter", " ", "Tab"]) {
+      expect(pressKey({ key }).defaultPrevented, key).toBe(false);
+    }
   });
 });
 

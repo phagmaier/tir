@@ -8,6 +8,7 @@ import {
   FIND_AND_REPLACE,
   FOCUS_MODE,
   keyLabel,
+  movesACaretOrScrolls,
   type NamedKey,
   NEXT_REGION,
   PREVIOUS_REGION,
@@ -30,17 +31,19 @@ export type DeskAction =
   | "shortcuts"
   | "nextRegion"
   | "previousRegion"
+  | "keepInBar"
   | "toScript";
 
 export interface DeskKeyState {
   readonly focus: boolean;
   readonly escTaken: boolean;
   readonly inBar: boolean;
+  readonly inField: boolean;
 }
 
 export function deskKey(
   event: PressedKeys,
-  { focus, escTaken, inBar }: DeskKeyState,
+  { focus, escTaken, inBar, inField }: DeskKeyState,
 ): DeskAction | null {
   if (pressed(event, ZOOM_IN)) return "zoomIn";
   if (pressed(event, ZOOM_OUT)) return "zoomOut";
@@ -48,6 +51,7 @@ export function deskKey(
   if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
   if (pressed(event, NEXT_REGION)) return "nextRegion";
   if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
+  if (inBar && !inField && movesACaretOrScrolls(event)) return "keepInBar";
   if (!pressed(event, BACK_TO_THE_SCRIPT) || escTaken) return null;
   if (inBar) return "toScript";
   return focus ? "leaveFocus" : null;
@@ -120,6 +124,10 @@ function nameThemeSwitch(dom: HTMLButtonElement, theme: Theme): void {
 
 function isField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
+}
+
+function takesCaretKeys(target: EventTarget | null): boolean {
+  return isField(target) || target instanceof HTMLSelectElement;
 }
 
 function closeFieldAsAClickElsewhereWould(editor: Editor): void {
@@ -298,15 +306,17 @@ export class Desk {
     if (event.isComposing) return;
     const { target } = event;
     const { state } = this.editor.view;
+    const inField = takesCaretKeys(target);
     const escTaken = !!suggestionMenu(state) || isField(target);
     const inBar = target instanceof Node && this.barsInF6Order.some((bar) => bar.contains(target));
-    const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar });
+    const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar, inField });
     if (!action) return;
     if (action === "nextRegion" || action === "previousRegion") {
       if (this.moveFocusRound(action === "nextRegion" ? 1 : -1)) event.preventDefault();
       return;
     }
     event.preventDefault();
+    if (action === "keepInBar") return;
     const { zoom, focus } = this.shown;
     if (action === "zoomIn") this.set({ zoom: zoomIn(zoom) });
     else if (action === "zoomOut") this.set({ zoom: zoomOut(zoom) });

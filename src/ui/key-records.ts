@@ -63,6 +63,20 @@ export function pressed(event: PressedKeys, { key, shifted }: KeyRecord): boolea
 export const pressedUntaken = (event: KeyboardEvent, record: KeyRecord): boolean =>
   !event.defaultPrevented && !event.isComposing && pressed(event, record);
 
+const CARET_AND_SCROLL_KEYS: ReadonlySet<string> = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+]);
+
+export const movesACaretOrScrolls = ({ key }: Pick<KeyboardEvent, "key">): boolean =>
+  CARET_AND_SCROLL_KEYS.has(key);
+
 export const ZOOM_IN: NamedKey = { name: "Zoom in", key: "Mod-=", shifted: "+" };
 export const ZOOM_OUT: NamedKey = { name: "Zoom out", key: "Mod--" };
 export const FOCUS_MODE: NamedKey = { name: "Focus mode", key: "Mod-Shift-f" };

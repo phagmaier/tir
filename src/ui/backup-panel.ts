@@ -15,6 +15,7 @@ import { button, el, icon } from "./dom.ts";
 import { errorMessage } from "./messages.ts";
 import { Popover, placeWithinWindow } from "./popover.ts";
 import type { SaveState, SaveStatus } from "./saving.ts";
+import { scrollByKey } from "./scroll-by-key.ts";
 import type { Toast } from "./toast.ts";
 
 export interface BackupSide {
@@ -60,17 +61,6 @@ const ON_THIS_MACHINE: Readonly<Record<SaveState, string>> = {
 
 const TAKES_FOCUS_WHILE_ITS_BUTTON_WAITS = -1;
 
-const ARROW_KEY_PX = 40;
-
-const SCROLLED_TO: Readonly<Record<string, (pop: HTMLElement) => number>> = {
-  ArrowUp: (pop) => pop.scrollTop - ARROW_KEY_PX,
-  ArrowDown: (pop) => pop.scrollTop + ARROW_KEY_PX,
-  PageUp: (pop) => pop.scrollTop - pop.clientHeight / 2,
-  PageDown: (pop) => pop.scrollTop + pop.clientHeight / 2,
-  Home: () => 0,
-  End: (pop) => pop.scrollHeight,
-};
-
 export class BackupPanel {
   private readonly side: BackupSide;
   private readonly pop = el("div", "pop backup-panel");
@@ -104,7 +94,7 @@ export class BackupPanel {
         if (document.activeElement === document.body) this.side.focusScript();
       },
     });
-    this.pop.addEventListener("keydown", (event) => this.scrollByKey(event));
+    this.pop.addEventListener("keydown", (event) => scrollByKey(this.pop, event));
     statusBar.append(this.pop);
     void side.place().then((place) => {
       this.place = place;
@@ -174,13 +164,6 @@ export class BackupPanel {
     this.popover.open(anchor);
     this.pop.querySelector<HTMLButtonElement>(".actions button:enabled")?.focus();
     this.pop.scrollTop = 0;
-  }
-
-  private scrollByKey(event: KeyboardEvent): void {
-    const scrolledTo = SCROLLED_TO[event.key];
-    if (!scrolledTo) return;
-    event.preventDefault();
-    this.pop.scrollTop = scrolledTo(this.pop);
   }
 
   update(): void {

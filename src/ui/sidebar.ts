@@ -4,6 +4,7 @@ import type { Scene } from "../core/script-map.ts";
 import { afterNextPaint, button, el } from "./dom.ts";
 import { jumpTo } from "./jump.ts";
 import type { Projection } from "./projection.ts";
+import { scrollByKey } from "./scroll-by-key.ts";
 
 interface Row {
   readonly button: HTMLButtonElement;
@@ -52,6 +53,7 @@ class SceneList {
       const pressed = sceneButtonOf(event);
       if (pressed) pick(this.rows.findIndex((row) => row.button === pressed));
     });
+    this.list.addEventListener("keydown", (event) => scrollByKey(this.list, event));
     new ResizeObserver(() => this.keepCurrentInView()).observe(this.list);
   }
 
