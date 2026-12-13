@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T174
-- Last done: T170 (`e08e75e`)
+- Next: M16-review
+- Last done: T174 (`90488a1`)
 - Last review: `ecfa920`
 
 ## Rules for UI tasks
@@ -29,15 +29,15 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 Each UI task restyles to the study's view and the [supporting views](redesign/design-system.md#supporting-views), keeps behaviour, and checks both themes, keyboard-only use and a short window.
 
-- [ ] T174 — Keep the writing header usable below 520 px
-  - Spec: [design system → Writing header](redesign/design-system.md#writing-header); [brief → Elements and keys, Look](brief.md#elements-and-keys)
-  - Files: `src/ui/top-bar.ts`, `top-bar.css`, `desk.css`, `title-page.css`, the study and the design system
-  - Change: with the kit's Salt Line at 390 × 700 px, Draft ends at 152 px but Undo starts at 111.5 px, and the theme switch starts at 400.5 px outside the 378 px client area. At 480 px the switch is still clipped. Show the writer a compact layout before changing the approved header. Preserve the draft name, keyboard access and the measured folding order above it.
-  - Done when: at 390, 480 and 520 px in both themes, in the script and on the title page, every header action is reachable by pointer and keyboard without overlap or clipping, with short and long names. Opening Scenes, a header menu or Focus mode keeps the page and caret usable. Check the transition up to 720 px with and without a vertical scrollbar.
-
 - [ ] M16-review — Review M16
 
 ## M17 — Finish
+
+- [ ] T175 — Arrow, Page, Home and End keys on a bar control leave the script alone
+  - Spec: [brief → Elements and keys](brief.md#elements-and-keys) · Seen in the T170 and T174 trials, not yet reproduced by a test
+  - Files: `src/ui/desk.ts`, `key-records.ts`, `sidebar.ts`, `status-indicator.ts` and their tests; `backup-panel.ts` `scrollByKey` is the panel's own answer
+  - Change: after a click in the script, WebKitGTK acts on End or Down pressed on the footer status as if the script had the keys, and focus moves there. End on a scene row in the Scenes overlay moves the caret and closes the overlay. Confirm both first, and find which other bar controls do the same.
+  - Done when: in WebKitGTK, with focus on a header, Scenes or status bar control, these keys never move the script's caret, selection or focus, while menus, fields and the scene list keep the keys they handle; a test covers each kind of control.
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks)
