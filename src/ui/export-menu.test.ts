@@ -1,0 +1,215 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import { button } from "./dom.ts";
+import type { DraftExport } from "./drafts.ts";
+import { ExportMenu } from "./export-menu.ts";
+import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
+import {
+  pressEscape,
+  pressKey,
+  recordEscapesPassedOn,
+  SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
+  TAB,
+} from "./fixtures/keys.ts";
+import { listedProject } from "./fixtures/projects.ts";
+import { clearWindow } from "./fixtures/window.ts";
+import type { Place } from "./saving.ts";
+
+focusDialogsAsWebKitDoes();
+
+const FIRST = "First Draft.tir";
+const ON_SCREEN: Place = { project: listedProject("Salt Line", { files: [FIRST] }), file: FIRST };
+
+function exportMenu() {
+  const trigger = button();
+  const elsewhere = button("elsewhere", "Elsewhere");
+  document.body.append(trigger, elsewhere);
+  const runs: DraftExport[] = [];
+  let place: Place | null = ON_SCREEN;
+  let draftMenuDismissals = 0;
+  const exports = new ExportMenu(trigger, {
+    place: () => place,
+    exportDraft: (action) => runs.push(action),
+    dismissDraftMenu: () => draftMenuDismissals++,
+  });
+  exports.setPlace(place);
+  return {
+    trigger,
+    elsewhere,
+    menu: document.getElementById("export-menu") as HTMLElement,
+    exports,
+    runs,
+    escapesPassedOn: recordEscapesPassedOn(),
+    draftMenuDismissals: () => draftMenuDismissals,
+    holdTheDraft() {
+      place = null;
+    },
+  };
+}
+
+function item(within: ParentNode, label: string): HTMLButtonElement {
+  const found = [...within.querySelectorAll("button")].find((dom) => dom.textContent === label);
+  if (!found) throw new Error(`No ${label}`);
+  return found;
+}
+
+const dialog = () => document.querySelector(".export-dialog") as HTMLDialogElement;
+const submit = () => (dialog().querySelector("form") as HTMLFormElement).requestSubmit();
+const focused = () => document.activeElement?.textContent;
+
+afterEach(() => {
+  for (const open of document.querySelectorAll("dialog")) open.close();
+  clearWindow();
+});
+
+describe("the Export menu", () => {
+  it("opens on its button with focus on the first of its three formats", () => {
+    const { trigger, menu } = exportMenu();
+    expect(menu.hidden).toBe(true);
+    trigger.click();
+    expect(menu.hidden).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect([...menu.querySelectorAll("[role=menuitem]")].map((dom) => dom.textContent)).toEqual([
+      "Export PDF…",
+      "Export Final Draft",
+      "Export Fountain",
+    ]);
+    expect(focused()).toBe("Export PDF…");
+  });
+
+  it("goes round its formats with Down, Up, Home and End", () => {
+    const { trigger } = exportMenu();
+    trigger.click();
+    expect(pressKey({ key: "ArrowDown" }).defaultPrevented).toBe(true);
+    expect(focused()).toBe("Export Final Draft");
+    pressKey({ key: "End" });
+    expect(focused()).toBe("Export Fountain");
+    pressKey({ key: "ArrowDown" });
+    expect(focused()).toBe("Export PDF…");
+    pressKey({ key: "ArrowUp" });
+    expect(focused()).toBe("Export Fountain");
+    pressKey({ key: "Home" });
+    expect(focused()).toBe("Export PDF…");
+  });
+
+  it("exports Final Draft and Fountain files at once", () => {
+    const { trigger, menu, runs } = exportMenu();
+    trigger.click();
+    item(menu, "Export Final Draft").click();
+    expect(menu.hidden).toBe(true);
+    trigger.click();
+    item(menu, "Export Fountain").click();
+    expect(menu.hidden).toBe(true);
+    expect(runs).toEqual([{ kind: "exportFdx" }, { kind: "exportFountain" }]);
+  });
+
+  it("closes on Esc with focus back on its button, and the window's keys never see that Esc", () => {
+    const { trigger, menu, escapesPassedOn } = exportMenu();
+    trigger.click();
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(menu.hidden).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    expect(escapesPassedOn).toEqual([]);
+  });
+
+  it("closes when its button is pressed again", () => {
+    const { trigger, menu } = exportMenu();
+    trigger.click();
+    trigger.click();
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("closes on a click or focus outside it, leaving focus there", () => {
+    const { trigger, elsewhere, menu } = exportMenu();
+    trigger.click();
+    elsewhere.click();
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).not.toBe(trigger);
+    trigger.click();
+    elsewhere.focus();
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("closes on Tab, which goes on from its button, and on Shift+Tab, which stays there", () => {
+    const { trigger, menu } = exportMenu();
+    trigger.click();
+    expect(pressKey(TAB).defaultPrevented).toBe(false);
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    trigger.click();
+    expect(pressKey(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT).defaultPrevented).toBe(true);
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("dismisses the draft menu as it opens, so a delete still being checked asks nothing over it", () => {
+    const { trigger, draftMenuDismissals } = exportMenu();
+    expect(draftMenuDismissals()).toBe(0);
+    trigger.click();
+    expect(draftMenuDismissals()).toBe(1);
+    expect(focused()).toBe("Export PDF…");
+  });
+
+  it("stays closed while the window holds the draft, as during another draft action", () => {
+    const { trigger, menu, holdTheDraft } = exportMenu();
+    holdTheDraft();
+    trigger.click();
+    expect(menu.hidden).toBe(true);
+  });
+
+  it("shows its button only with a draft to export, and closes when the draft changes", () => {
+    const { trigger, menu, exports } = exportMenu();
+    expect(trigger.hidden).toBe(false);
+    trigger.click();
+    exports.setPlace(null);
+    expect(menu.hidden).toBe(true);
+    expect(trigger.hidden).toBe(true);
+  });
+});
+
+describe("the PDF options", () => {
+  it("include the title page unless the writer unticks it", () => {
+    const { trigger, menu, runs, exports } = exportMenu();
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    expect(menu.hidden).toBe(true);
+    expect(exports.dialogOpen).toBe(true);
+    const note = document.getElementById(dialog().getAttribute("aria-describedby") ?? "");
+    expect(note?.textContent).toBe("“First Draft”, page for page as Tir shows it, on white paper.");
+    expect(focused()).toBe("Export");
+    const titlePage = dialog().querySelector("input[type=checkbox]") as HTMLInputElement;
+    expect(titlePage.checked).toBe(true);
+    titlePage.checked = false;
+    submit();
+    expect(exports.dialogOpen).toBe(false);
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    submit();
+    expect(runs).toEqual([
+      { kind: "exportPdf", titlePage: false },
+      { kind: "exportPdf", titlePage: true },
+    ]);
+  });
+
+  it("close on Esc alone, exporting nothing, with focus back on the Export button", () => {
+    const { trigger, menu, runs, escapesPassedOn } = exportMenu();
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    expect(pressEscape(dialog().querySelector("button")).defaultPrevented).toBe(true);
+    expect(dialog().open).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+    expect(escapesPassedOn).toEqual([]);
+    expect(runs).toEqual([]);
+  });
+
+  it("close when the draft on screen changes", () => {
+    const { trigger, menu, exports } = exportMenu();
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    exports.setPlace(ON_SCREEN);
+    expect(dialog().open).toBe(false);
+  });
+});

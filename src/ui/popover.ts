@@ -96,6 +96,16 @@ export function leftInWindow(popover: HTMLElement, wanted: number, margin: numbe
   return Math.max(margin, Math.min(wanted, rightmost));
 }
 
+const GAP_PX = 6;
+const WINDOW_MARGIN_PX = 8;
+
+export function placeWithinWindow(popover: HTMLElement, anchor: HTMLElement): void {
+  const room = placeAboveOrUnder(popover, anchor, GAP_PX);
+  popover.style.maxHeight = `${Math.max(0, room - WINDOW_MARGIN_PX)}px`;
+  const { left } = anchor.getBoundingClientRect();
+  popover.style.left = `${leftInWindow(popover, left, WINDOW_MARGIN_PX)}px`;
+}
+
 type Step = (at: number, count: number) => number;
 
 export const UP_AND_DOWN: Readonly<Record<string, Step>> = {

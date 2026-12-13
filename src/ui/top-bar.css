@@ -25,6 +25,9 @@
   color: var(--muted);
   white-space: nowrap;
 }
+.bar-button[hidden] {
+  display: none;
+}
 .bar-button > svg {
   flex: none;
 }
@@ -39,7 +42,7 @@
 }
 .bar-button:hover,
 .bar-icon:hover,
-#draft[aria-expanded="true"],
+.bar-button[aria-expanded="true"],
 .side-toggle[aria-pressed="true"] {
   color: var(--ink);
   background: var(--active);
@@ -60,9 +63,6 @@
 #draft {
   flex: 0 1 auto;
   min-width: 76px;
-}
-#draft[hidden] {
-  display: none;
 }
 .draft-label {
   min-width: 0;
@@ -98,6 +98,9 @@
 @media (max-width: 586px) {
   .title {
     display: none;
+  }
+  #bar-right {
+    gap: 0;
   }
 }
 .history,

@@ -200,7 +200,7 @@ export class ProjectsScreen {
     this.scroller.append(wrap);
     this.scroller.addEventListener("scroll", () => this.rowMenu.close(false), { passive: true });
 
-    this.menu = el("div", "pop row-menu");
+    this.menu = el("div", "pop action-menu");
     this.menu.setAttribute("role", "menu");
     this.rowMenu = new Popover(this.menu, {
       closesOn: ["click"],

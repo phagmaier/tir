@@ -99,14 +99,14 @@ body.focus #title-page {
   resize: vertical;
 }
 .title-toggle,
-.draft-toggle {
+.export-toggle {
   display: flex;
   align-items: center;
   gap: 9px;
   cursor: pointer;
 }
 .title-toggle input,
-.draft-toggle input {
+.export-toggle input {
   width: 15px;
   height: 15px;
   margin: 0;

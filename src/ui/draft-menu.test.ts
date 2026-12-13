@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
 import { DraftMenu } from "./draft-menu.ts";
-import type { DraftChange, DraftExport } from "./drafts.ts";
+import type { DraftChange } from "./drafts.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
@@ -23,7 +23,7 @@ interface Opened {
   readonly trigger: HTMLButtonElement;
   readonly menu: HTMLElement;
   readonly draftMenu: DraftMenu;
-  readonly runs: (DraftChange | DraftExport)[];
+  readonly runs: DraftChange[];
   readonly escapesPassedOn: KeyboardEvent[];
   readonly coverage: PromiseWithResolvers<Coverage>;
   movePlace(place: Place | null): void;
@@ -40,7 +40,7 @@ function draftMenu(
   const trigger = button();
   const elsewhere = button("elsewhere", "Elsewhere");
   document.body.append(trigger, elsewhere);
-  const runs: (DraftChange | DraftExport)[] = [];
+  const runs: DraftChange[] = [];
   const coverage = Promise.withResolvers<Coverage>();
   const shown = project(drafts);
   let place: Place | null = { project: shown, file: FIRST };
@@ -48,7 +48,6 @@ function draftMenu(
     place: () => place,
     list,
     changeDraft: (action) => runs.push(action),
-    exportDraft: (action) => runs.push(action),
     backupOf: () => coverage.promise,
   });
   draftMenu.setPlace(place);
@@ -152,7 +151,7 @@ describe("the draft menu", () => {
     expect(document.activeElement?.textContent).toMatch(/^Fork this draft…/);
     pressKey({ key: "ArrowUp" });
     pressKey({ key: "ArrowUp" });
-    expect(document.activeElement?.textContent).toBe("Export Final Draft");
+    expect(document.activeElement?.textContent).toBe("Rename…");
     pressKey({ key: "ArrowDown" });
     expect(document.activeElement?.textContent).toContain("First Draft");
   });
@@ -220,16 +219,6 @@ describe("the draft menu", () => {
     form.requestSubmit();
     expect(menu.hidden).toBe(true);
     expect(runs).toEqual([{ kind: "fork", name: "Night Shoot" }]);
-  });
-
-  it("exports Fountain and Final Draft files at once", () => {
-    const { trigger, menu, runs } = draftMenu();
-    trigger.click();
-    item(menu, "Export Fountain").click();
-    expect(menu.hidden).toBe(true);
-    trigger.click();
-    item(menu, "Export Final Draft").click();
-    expect(runs).toEqual([{ kind: "exportFountain" }, { kind: "exportFdx" }]);
   });
 
   it("takes no Esc while a composition is under way", () => {
@@ -375,27 +364,10 @@ describe("the draft menu's dialogs", () => {
     }
   });
 
-  it.each([
-    ["Rename…", "rename"],
-    ["Export PDF…", "PDF"],
-  ])("%s: Esc closes the dialog, which the menu leaves for", (label) => {
-    const { trigger, menu, escapesPassedOn } = draftMenu();
-    trigger.click();
-    item(menu, label).click();
-    expect(menu.hidden).toBe(true);
-    expect(
-      document.activeElement === trigger || openDialog().contains(document.activeElement),
-    ).toBe(true);
-    const escaped = pressEscape(openDialog().querySelector("button"));
-    expect(openDialog().open).toBe(false);
-    expect(escaped.defaultPrevented).toBe(true);
-    expect(escapesPassedOn).toEqual([]);
-  });
-
   it("delete: Esc closes the dialog", async () => {
     const { trigger, menu, coverage, escapesPassedOn } = draftMenu();
     trigger.click();
-    item(menu, "Delete…").click();
+    item(menu, "Delete draft…").click();
     coverage.resolve("all");
     await flush();
     pressEscape(openDialog().querySelector("button"));
@@ -406,7 +378,7 @@ describe("the draft menu's dialogs", () => {
   it("rename after delete is described by nothing", async () => {
     const { trigger, menu, coverage } = draftMenu();
     trigger.click();
-    item(menu, "Delete…").click();
+    item(menu, "Delete draft…").click();
     coverage.resolve("none");
     await flush();
     item(openDialog(), "Cancel").click();
@@ -418,7 +390,7 @@ describe("the draft menu's dialogs", () => {
   it("delete: says how much GitHub holds, and deletes once confirmed", async () => {
     const { trigger, menu, runs, coverage } = draftMenu();
     trigger.click();
-    item(menu, "Delete…").click();
+    item(menu, "Delete draft…").click();
     expect(menu.hidden).toBe(true);
     expect(openDialog().open).toBe(false);
     coverage.resolve("none");
@@ -438,7 +410,7 @@ describe("the draft menu's dialogs", () => {
   it("delete: asks nothing once another draft has taken the screen", async () => {
     const { trigger, menu, coverage, movePlace } = draftMenu();
     trigger.click();
-    item(menu, "Delete…").click();
+    item(menu, "Delete draft…").click();
     movePlace({ project: project([FIRST, SECOND]), file: SECOND });
     coverage.resolve("none");
     await flush();
@@ -448,31 +420,21 @@ describe("the draft menu's dialogs", () => {
   it("delete: asks nothing once the menu has opened again meanwhile", async () => {
     const { trigger, menu, coverage } = draftMenu();
     trigger.click();
-    item(menu, "Delete…").click();
+    item(menu, "Delete draft…").click();
     trigger.click();
     coverage.resolve("none");
     await flush();
     expect(openDialog().open).toBe(false);
   });
 
-  it("export PDF: includes the title page unless the writer unticks it", () => {
-    const { trigger, menu, runs } = draftMenu();
+  it("delete: asks nothing once the menu is dismissed meanwhile, as when Export opens", async () => {
+    const { trigger, menu, coverage, draftMenu: drafts } = draftMenu();
     trigger.click();
-    item(menu, "Export PDF…").click();
-    const dialog = openDialog();
-    expect(dialog.getAttribute("aria-describedby")).toBe("draft-pdf-note");
-    const titlePage = dialog.querySelector("input[type=checkbox]") as HTMLInputElement;
-    expect(titlePage.checked).toBe(true);
-    titlePage.checked = false;
-    (dialog.querySelector("form") as HTMLFormElement).requestSubmit();
-    expect(dialog.open).toBe(false);
-    trigger.click();
-    item(menu, "Export PDF…").click();
-    (openDialog().querySelector("form") as HTMLFormElement).requestSubmit();
-    expect(runs).toEqual([
-      { kind: "exportPdf", titlePage: false },
-      { kind: "exportPdf", titlePage: true },
-    ]);
+    item(menu, "Delete draft…").click();
+    drafts.dismiss();
+    coverage.resolve("none");
+    await flush();
+    expect(openDialog().open).toBe(false);
   });
 
   it("closes, with the menu, when the draft on screen changes", () => {

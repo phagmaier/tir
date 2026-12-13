@@ -1,6 +1,6 @@
 .draft-menu {
   top: var(--draft-menu-top);
-  width: min(300px, calc(100% - 16px));
+  width: min(320px, calc(100% - 16px));
   max-height: calc(100% - var(--draft-menu-top) - 8px);
   overflow-y: auto;
   overscroll-behavior: contain;

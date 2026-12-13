@@ -1,16 +1,7 @@
 import type { EditorState } from "prosemirror-state";
 import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
 import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, SHORTCUTS_SHEET } from "./key-records.ts";
-import {
-  leftInWindow,
-  moveFocusAmong,
-  Popover,
-  placeAboveOrUnder,
-  UP_DOWN_HOME_AND_END,
-} from "./popover.ts";
-
-const GAP_PX = 6;
-const WINDOW_MARGIN_PX = 8;
+import { moveFocusAmong, Popover, placeWithinWindow, UP_DOWN_HOME_AND_END } from "./popover.ts";
 
 export interface FoldItem {
   readonly label: string;
@@ -33,13 +24,6 @@ export interface FoldMenuOptions {
 
 const clickedByKey = (event: MouseEvent) => event.detail === 0;
 
-function placeByTrigger(menu: HTMLElement, trigger: HTMLElement): void {
-  const room = placeAboveOrUnder(menu, trigger, GAP_PX);
-  menu.style.maxHeight = `${Math.max(0, room - WINDOW_MARGIN_PX)}px`;
-  const { left } = trigger.getBoundingClientRect();
-  menu.style.left = `${leftInWindow(menu, left, WINDOW_MARGIN_PX)}px`;
-}
-
 export class FoldMenu {
   readonly trigger = button("fold");
   private readonly shownName: HTMLElement;
@@ -47,7 +31,7 @@ export class FoldMenu {
   private readonly popover = new Popover(this.menu, {
     closesOn: ["pointerdown", "focusin"],
     onResize: "close",
-    place: placeByTrigger,
+    place: placeWithinWindow,
     escape: () => {
       if (!this.closeGivingBackFocus()) this.options.toScript();
     },

@@ -14,7 +14,7 @@ export const RETRY_MS = 5000;
 export class DraftChanged extends Error {}
 
 const KEEP_WHAT_IS_ON_SCREEN =
-  "Saving again cannot fix this. To keep what is on screen, first choose Export Final Draft in the draft menu. Then close Tir without saving and open it again to see the draft as it is now; Import… on the Projects screen can add the exported script to the project as a new draft.";
+  "Saving again cannot fix this. To keep what is on screen, first choose Export Final Draft in the Export menu. Then close Tir without saving and open it again to see the draft as it is now; Import… on the Projects screen can add the exported script to the project as a new draft.";
 
 const TRIES_AGAIN = "Tir tries again in a moment.";
 

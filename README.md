@@ -26,7 +26,7 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 
 1. In **Projects**, choose **New project** or **Import…** (Fountain or FDX). **Ctrl+O** returns to Projects.
 2. Use **Enter** and **Tab** to move between screenplay elements, the scene list to jump, and **Ctrl+/** to see shortcuts.
-3. Open the draft menu next to the project name to fork the draft, including its title page, or export to PDF, FDX or Fountain. Exports go to your Downloads folder, named after the project: `Salt-Line.pdf`, then `Salt-Line_2.pdf`. They never overwrite, and the highest number is the newest.
+3. Open the draft menu next to the project name to fork the draft, including its title page. Choose **Export** at the top right for a PDF, Final Draft (FDX) or Fountain file. Exports go to your Downloads folder, named after the project: `Salt-Line.pdf`, then `Salt-Line_2.pdf`. They never overwrite, and the highest number is the newest.
 
 ### Where your scripts live
 
@@ -71,7 +71,7 @@ mkdir -- "$recovery/Screenplays" &&
     XDG_CACHE_HOME="$recovery/cache" tir
 ```
 
-Open the recovered project and select the draft in Tir; the `.tir` keeps details the Fountain copy may lose. In the recovery window’s draft menu, choose **Export Final Draft**; with these settings the file goes to `$recovery/Downloads`. In the normal window, use **Projects** → **Import…** to add the FDX file as a new draft or project without overwriting anything. Keep the recovery directory until you’ve checked the imported draft.
+Open the recovered project and select the draft in Tir; the `.tir` keeps details the Fountain copy may lose. In the recovery window, choose **Export** → **Export Final Draft**; with these settings the file goes to `$recovery/Downloads`. In the normal window, use **Projects** → **Import…** to add the FDX file as a new draft or project without overwriting anything. Keep the recovery directory until you’ve checked the imported draft.
 
 ## Known limits
 

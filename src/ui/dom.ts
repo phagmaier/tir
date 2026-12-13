@@ -15,6 +15,7 @@ const ICONS = {
   dots: '<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>',
   down: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
   dual: '<path d="M3.2 3h2.6M1.8 5.8h5.4M1.8 8.4h5.4M1.8 11h3.6M10.2 3h2.6M8.8 5.8h5.4M8.8 8.4h5.4M8.8 11h3.6"/>',
+  export: '<path d="M8 10V2.5M5 5.5l3-3 3 3M3 11.5v2h10v-2"/>',
   file: '<path d="M4 2h5l3 3v9H4Z"/><path d="M9 2v3h3"/>',
   find: '<circle cx="7" cy="7" r="4.3"/><path d="m10.3 10.3 3.4 3.4"/>',
   findings:

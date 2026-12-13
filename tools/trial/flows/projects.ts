@@ -81,7 +81,7 @@ async function dialogOpen(driver: Driver): Promise<void> {
 
 async function rowMenu(driver: Driver, folder: string): Promise<void> {
   await driver.clickOn(`${row(folder)} .more`);
-  await driver.until("the row menu", shown("#projects .row-menu"), ROW_MENU_SHOWN_MS);
+  await driver.until("the row menu", shown("#projects .action-menu"), ROW_MENU_SHOWN_MS);
 }
 
 async function rename(driver: Driver, folder: string, name: string): Promise<void> {
@@ -101,7 +101,7 @@ async function deleteProject(
 ): Promise<void> {
   await rowMenu(driver, folder);
   const items = await driver.json<number>(
-    `document.querySelectorAll("#projects .row-menu button").length`,
+    `document.querySelectorAll("#projects .action-menu button").length`,
   );
   if (items > 1) await driver.key("Down");
   await driver.key("Return");

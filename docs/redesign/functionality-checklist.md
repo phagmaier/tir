@@ -10,6 +10,7 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 - [ ] Return to the same draft with selection, scroll and history intact. Switch drafts with fresh history. Fork with the title page, rename and delete a draft, and protect the last draft.
 - [ ] Import Fountain and FDX as a project or draft. Keep source files unchanged and show warnings with locations. Covers follow project identity through rename, fork and restore, and match the [test vectors](README.md#automatic-covers). Lettering is omitted when it does not fit or the cover face lacks a character.
 - [ ] Export PDF with and without title page, FDX and Fountain from the header's Export button, by pointer and keyboard, including from the title page. The draft menu no longer lists exports. Check printed breaks, Fountain loss warnings, PDF refusal, Downloads naming, no overwrite and confirmation. Export the draft on screen even after a failed save.
+  - T165: all three formats exported from the Export button by pointer and by keyboard, from the script and from the title page, with the title just typed in the file and a toast naming it; Final Draft also from focus mode. With the drafts folder read-only all three exported by pointer, and Final Draft by keyboard; the Final Draft and Fountain files held the unsaved words. Each export took the next number and left earlier files unchanged. PDF with and without the title page, the Fountain warning declined and accepted, and a PDF refused for an unsupported character, writing nothing. Both themes. Not printed breaks.
 
 ## Writing and shortcuts
 
@@ -25,6 +26,7 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
   - T160: `editor-checking` reached the status bar with F6 on Hyprland.
   - T163: the centre group kept its left edge for 9- and 55-character project names with a 26-character draft name, the draft name showed and nothing overlapped at 1440, 1040, 900, 720, 600 and 520 px. F6 then Tab went through every header control in order, and Escape returned to the script.
   - T164: the format buttons folded at 914 px on the kit's display for one-letter names and for a 58-character project name with a 26-character draft name. With keyboard focus a format button and Format showed the active background inside the accent outline; a disabled button stayed at half opacity with no background under the pointer. In a window 300 px high the element menu stayed inside the window, opened at its checked row and scrolled to both ends with End and Home. Both themes.
+  - T165: with Export in the header nothing overlapped from 1440 to 520 px for short and long names, nor at 520 px with the title page open, and the Export menu stayed inside the window. F6 then Tab reached Export; Tab in its menu went on to Find, and Escape closed the menu, then returned to the script.
 
 ## Navigation and writing aids
 

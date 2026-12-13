@@ -41,6 +41,7 @@ function windowWith() {
     screenShown: false,
     screenDialog: false,
     menuDialog: false,
+    exportDialog: false,
     panelDialog: false,
     shortcutsOpen: false,
     saved: true,
@@ -103,6 +104,13 @@ function windowWith() {
       dismiss: log("draft menu dismissed"),
       get dialogOpen() {
         return state.menuDialog;
+      },
+    },
+    exportMenu: {
+      setPlace: (place: Place | null) => heard.push(`export menu at ${place?.file ?? "nothing"}`),
+      dismiss: log("export menu dismissed"),
+      get dialogOpen() {
+        return state.exportDialog;
       },
     },
     projects: { idle: async () => heard.push("projects idle") },
@@ -197,6 +205,7 @@ describe("the script on screen", () => {
       "saver opened Salt Line/First Draft.tir",
       "title page loads",
       "draft menu at First Draft.tir",
+      "export menu at First Draft.tir",
       "title page names First Draft",
       "settings project Salt Line",
     ]);
@@ -214,6 +223,7 @@ describe("the script on screen", () => {
       "saver shows nothing",
       "title page loads",
       "draft menu at nothing",
+      "export menu at nothing",
       "title page names First Draft",
     ]);
     expect(title.textContent).toBe("Station");
@@ -227,6 +237,7 @@ describe("the script on screen", () => {
     writing.focusAtLaunch();
     expect(heard).toEqual([
       "draft menu dismissed",
+      "export menu dismissed",
       "backup panel closes false",
       "title page closes",
       'screen shows, saved {"state":"saved"}',
@@ -246,6 +257,7 @@ describe("the script on screen", () => {
       "saver opened Tide Line/Rewrite.tir",
       "title page loads",
       "draft menu at Rewrite.tir",
+      "export menu at Rewrite.tir",
       "title page names Rewrite",
       "settings project Tide Line",
       "sync changed",
@@ -283,10 +295,11 @@ describe("the script on screen", () => {
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     writing.markNotRebound(onSalt);
     writing.closeScript();
-    expect(heard.slice(-5)).toEqual([
+    expect(heard.slice(-6)).toEqual([
       `editor opens ${JSON.stringify([{ type: "sceneHeading", text: "" }])}`,
       "saver shows nothing",
       "draft menu at nothing",
+      "export menu at nothing",
       "title page names First Draft",
       "settings project null",
     ]);
@@ -304,6 +317,7 @@ describe("the script on screen", () => {
     expect(heard).toEqual([
       "saver moved to Tide Line/Rewrite.tir",
       "draft menu at Rewrite.tir",
+      "export menu at Rewrite.tir",
       "title page names Rewrite",
       "settings project Tide Line",
     ]);
@@ -362,7 +376,13 @@ describe("what holds the window", () => {
   it("counts each dialog as open", () => {
     const { writing, state } = windowWith();
     expect(writing.dialogOpen()).toBe(false);
-    for (const dialog of ["screenDialog", "menuDialog", "panelDialog", "shortcutsOpen"] as const) {
+    for (const dialog of [
+      "screenDialog",
+      "menuDialog",
+      "exportDialog",
+      "panelDialog",
+      "shortcutsOpen",
+    ] as const) {
       state[dialog] = true;
       expect(writing.dialogOpen()).toBe(true);
       expect(writing.busy()).toBe(true);
@@ -444,6 +464,7 @@ describe("what holds the window", () => {
     writing.closingChanged(true);
     expect(heard).toEqual([
       "draft menu dismissed",
+      "export menu dismissed",
       "backup panel closes false",
       "title page editable false",
       "screen editable false",
@@ -547,6 +568,7 @@ describe("draft actions", () => {
       "sync woken",
       "saver moved to Salt Line/Rewrite.tir",
       "draft menu at Rewrite.tir",
+      "export menu at Rewrite.tir",
       "title page names Rewrite",
       "tell: Rename draft: Not synced.",
       "editor focus",

@@ -2,6 +2,7 @@ import { BackupWiring } from "./backup-wiring.ts";
 import { Desk } from "./desk.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import { mountEditor } from "./editor.ts";
+import { ExportMenu } from "./export-menu.ts";
 import { findBar } from "./find-bar.ts";
 import { formattingCheck } from "./formatting-check.ts";
 import { backupOpener, closer } from "./handover.ts";
@@ -188,8 +189,12 @@ const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
   place: () => writing.draftPlace(),
   list: listLibrary,
   changeDraft: (action) => writing.changeDraft(action),
-  exportDraft: (action) => writing.exportDraft(action),
   backupOf: (folder, file) => backup.backupOf(folder, file),
+});
+const exportMenu = new ExportMenu(byId("export") as HTMLButtonElement, {
+  place: () => writing.draftPlace(),
+  exportDraft: (action) => writing.exportDraft(action),
+  dismissDraftMenu: () => draftMenu.dismiss(),
 });
 const projects = new Projects(
   saver,
@@ -237,6 +242,7 @@ const writing = new WritingWindow(
     saver,
     desk,
     draftMenu,
+    exportMenu,
     projects,
     screen,
     backupPanel: backup.panel,

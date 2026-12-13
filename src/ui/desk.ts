@@ -220,10 +220,9 @@ export class Desk {
       SHORTCUTS_SHEET,
     );
     keys.addEventListener("click", () => side.shortcuts());
-    parts.barRight.prepend(finding);
     const themeSwitch = buttonKeepingTheCaret(editor, THEME_SWITCH, "", "");
     this.wireThemeSwitch(themeSwitch);
-    parts.barRight.append(this.focusButton, keys, themeSwitch);
+    parts.barRight.append(finding, this.focusButton, keys, themeSwitch);
 
     document.addEventListener("keydown", (event) => this.key(event), true);
     document.addEventListener("pointermove", (event) => this.revealTopBar(event));

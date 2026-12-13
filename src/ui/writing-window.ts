@@ -12,6 +12,7 @@ import {
   exportDraft,
 } from "./drafts.ts";
 import type { Editor } from "./editor.ts";
+import type { ExportMenu } from "./export-menu.ts";
 import type { Tell } from "./ipc.ts";
 import { ariaKeyShortcuts, PROJECTS, withKeys } from "./key-records.ts";
 import { couldNotSave } from "./messages.ts";
@@ -31,6 +32,7 @@ export interface WritingWindowParts {
   readonly saver: Saver;
   readonly desk: Desk;
   readonly draftMenu: DraftMenu;
+  readonly exportMenu: ExportMenu;
   readonly projects: Projects;
   readonly screen: ProjectsScreen;
   readonly backupPanel: BackupPanel;
@@ -78,11 +80,12 @@ export class WritingWindow {
   }
 
   dialogOpen(): boolean {
-    const { screen, draftMenu, backupPanel, shortcuts } = this.parts;
+    const { screen, draftMenu, exportMenu, backupPanel, shortcuts } = this.parts;
     return (
       this.openingBackup ||
       screen.dialogOpen ||
       draftMenu.dialogOpen ||
+      exportMenu.dialogOpen ||
       backupPanel.dialogOpen ||
       shortcuts.open
     );
@@ -143,10 +146,11 @@ export class WritingWindow {
   }
 
   closingChanged(closing: boolean): void {
-    const { draftMenu, backupPanel, screen } = this.parts;
+    const { draftMenu, exportMenu, backupPanel, screen } = this.parts;
     this.closing = closing;
     if (closing) {
       draftMenu.dismiss();
+      exportMenu.dismiss();
       backupPanel.close(false);
     }
     this.setEditable();
@@ -277,6 +281,7 @@ export class WritingWindow {
 
   private showDraft(place: Place | null): void {
     this.parts.draftMenu.setPlace(place);
+    this.parts.exportMenu.setPlace(place);
     const name = place ? draftName(place.project.info, place.file) : undefined;
     this.parts.titlePage.nameDraft(name ?? FIRST_DRAFT);
   }
@@ -319,9 +324,10 @@ export class WritingWindow {
   }
 
   private openProjects(): void {
-    const { shortcuts, draftMenu, backupPanel, titlePage, screen } = this.parts;
+    const { shortcuts, draftMenu, exportMenu, backupPanel, titlePage, screen } = this.parts;
     if (shortcuts.open) shortcuts.toggle();
     draftMenu.dismiss();
+    exportMenu.dismiss();
     backupPanel.close(false);
     titlePage.close();
     void screen.show(this.side.lastSaved());

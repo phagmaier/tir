@@ -2,7 +2,7 @@ import { draftName } from "../core/project-file.ts";
 import { type Coverage, deletionNote } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
-import type { DraftChange, DraftExport } from "./drafts.ts";
+import type { DraftChange } from "./drafts.ts";
 import type { Library } from "./library.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
@@ -11,7 +11,6 @@ interface DraftMenuSide {
   place(): Place | null;
   list(): Promise<Library>;
   changeDraft(action: DraftChange): void;
-  exportDraft(action: DraftExport): void;
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
 
@@ -147,19 +146,7 @@ export class DraftMenu {
     fork.addEventListener("click", () => this.showFork(fork, active));
     const rename = button("draft-action", "Rename…");
     rename.addEventListener("click", () => this.askRename(active));
-    const exportPdf = button("draft-action", "Export PDF…");
-    exportPdf.addEventListener("click", () => this.askPdf(active));
-    const exportFountain = button("draft-action", "Export Fountain");
-    exportFountain.addEventListener("click", () => {
-      this.dismiss();
-      this.side.exportDraft({ kind: "exportFountain" });
-    });
-    const exportFdx = button("draft-action", "Export Final Draft");
-    exportFdx.addEventListener("click", () => {
-      this.dismiss();
-      this.side.exportDraft({ kind: "exportFdx" });
-    });
-    const remove = button("draft-action danger", "Delete…");
+    const remove = button("draft-action danger", "Delete draft…");
     remove.disabled = rows.length === 1;
     if (remove.disabled) remove.append(el("small", "", "A project needs at least one draft"));
     remove.addEventListener("click", () => void this.askDelete(project.folder, file, active));
@@ -170,9 +157,7 @@ export class DraftMenu {
       el("hr"),
       fork,
       rename,
-      exportPdf,
-      exportFountain,
-      exportFdx,
+      el("hr"),
       remove,
     );
     this.popover.open(this.trigger);
@@ -277,27 +262,5 @@ export class DraftMenu {
       },
     });
     input.select();
-  }
-
-  private askPdf(active: string): void {
-    this.dismiss();
-    const note = el("p", "", `“${active}”, page for page as Tir shows it, on white paper.`);
-    note.id = "draft-pdf-note";
-    const titlePage = el("input");
-    titlePage.type = "checkbox";
-    titlePage.checked = true;
-    const toggle = el("label", "draft-toggle");
-    toggle.append(titlePage, "Include the title page");
-    this.dialog.ask({
-      title: "Export PDF",
-      content: [note, toggle],
-      confirm: "Export",
-      describedBy: note.id,
-      focus: ({ confirm }) => confirm,
-      submitted: () => {
-        this.dialog.close();
-        this.side.exportDraft({ kind: "exportPdf", titlePage: titlePage.checked });
-      },
-    });
   }
 }
