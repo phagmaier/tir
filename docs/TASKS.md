@@ -5,7 +5,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 ## Status
 
 - Next: T168
-- Last done: T167 (`618eae4`)
+- Last done: T172 (`9299974`)
 - Last review: `ecfa920`
 
 ## Rules for UI tasks
@@ -46,12 +46,6 @@ Each UI task restyles to the study's view and the [supporting views](redesign/de
   - Files: `src/ui/backup-panel.ts`, `backup-panel.css`, `backup-wiring.ts`, `sync-banner.ts`, `sync-banner.css`, `handover.ts`
   - Change: restyle the panel, the Load banner and the handover as the study shows them. When backup is healthy the panel's heading icon is secondary in the app, as the design system says, and accent in the study: show the writer both, then make the app, the study and the design system agree. Move `.spin` and its keyframes, which only the panel uses, from `status-bar.css` to `backup-panel.css`.
   - Done when: the panel opens above the footer status and below the Projects header status with both states, last backup, queued work, repository, library and the applicable actions; Back up now, Resume backup, connect, change repository and Review backup behave as before with isolated fixtures; the Load banner appears and leaves with focus handled; the `sync` and `surfaces` runs show no change under `files/` or in `history.txt`; backup-panel, backup-wiring, sync-banner and handover tests pass.
-
-- [ ] T172 — An inaccessible library says so
-  - Spec: [brief → Projects](brief.md#projects); [design system → Projects](redesign/design-system.md#projects)
-  - Files: `src-tauri/src/library/commands.rs`, `src-tauri/src/sync/mod.rs` and their tests
-  - Change: when Tir may not look inside the library folder (`chmod 000`), `attempt` takes the incoming-work journals it cannot look for as unfinished, so Projects gives “Tir must finish bringing in changes…” as the reason. Keep refusing, but say the folder could not be read and why. A journal Tir can see keeps today's wording.
-  - Done when: listing a library without permission gives the permission error as its reason; a library with either journal, or with an unreadable `.git`, is still refused before anything is read or written; the Rust tests for `library::` and `backup::` pass.
 
 - [ ] T174 — Keep the writing header usable below 520 px
   - Spec: [design system → Writing header](redesign/design-system.md#writing-header); [brief → Elements and keys, Look](brief.md#elements-and-keys)
