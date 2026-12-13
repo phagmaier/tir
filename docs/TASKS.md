@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T173
-- Last done: T166 (`02ce07c`)
+- Next: M15-review
+- Last done: T173 (`dd2f0a6`)
 - Last review: `da69706`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168.
@@ -14,10 +14,11 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Since T162 the status is one button, `.status`, holding `.status-icon` and `.status-label`, with `data-saved` (the save state, which the tools wait on) and `data-tone` (empty, `warn` or `danger`). `backup.ts` `indicator()` picks glyph, label and tone: Not saved over everything, then a backup problem, then Saving…. The label reserves the width of the one a save swaps in (`data-widest`) and hides from 520 px down. With “Backup paused” beside a three-digit count nothing overlaps at any width; in that worst case the page controls sit left of centre from about 795 px down. The panel's heading icon is secondary, warning or danger, as the design system says; the study's is accent when healthy, for T170 to settle. [Extending a trial](development.md#extending-a-trial) says how to reach Offline, Backup failing, Backup paused and Not saved.
 - `popover.ts` `placeAboveOrUnder` opens the fold menus and the backup panel above a control in the window's lower half and under one in the upper half.
 - Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter).
-- Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. `fitTopBar` adds `.measuring`, which gives the project and draft names a set width, and folds the format buttons when either side needs more than its column: from about 914 px down, and from 1053 to about 1170 px while the labels show (T173). The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
+- Since T163 the header is a grid of `.bar-left`, then `#tools` or, while the title page shows, `#back-to-script`, then `.bar-right`. Labelled controls are `.bar-button` with a `.bar-label`, icon ones `.bar-icon`. The Scenes toggle keeps `aria-pressed`: `aria-expanded="true"` in the header keeps it revealed in focus mode.
 - Since T164 the centre group is `.history`, `.tools-rule` and `.formats`: 215 px with the four format buttons, 155 px folded, when the rule goes. [fold-menu.css](../src/ui/fold-menu.css) holds what the Format menu and the element picker share: the `.fold` button's base, `.fold-menu`, its rows and their key caps, which the shortcut sheet's `kbd` shares. [top-bar.css](../src/ui/top-bar.css) and [status-bar.css](../src/ui/status-bar.css) add only each button's own box. A menu row's text starts with its face, so the kit's `clickOn` finds Bold as `"BBold"`.
 - Since T165 [export-menu.ts](../src/ui/export-menu.ts) holds the Export button, its menu and the PDF options (`.export-dialog`). It and the Projects row menu share [action-menu.css](../src/ui/action-menu.css), and it and the fold menus share `popover.ts` `placeWithinWindow`, which keeps a menu inside the window and caps its height. Opening Export calls the draft menu's `dismiss`, which also cancels a delete still looking up its backup. The trial flows export through `exportMenu` and `pdfOptions` in [drafts.ts](../tools/trial/flows/drafts.ts).
-- Since T166 Scenes docks from 1140 px `innerWidth`. Below that, the toggle opens a temporary overlay. For T173 check the header on both sides of this width: it shares the window's scrollbar, not the sidebar's space. The [breakpoint finding](findings.md#placement-and-text) explains the 12 px difference from the study.
+- Since T166 Scenes docks from 1140 px `innerWidth`. Below that, the toggle opens a temporary overlay. The [breakpoint finding](findings.md#placement-and-text) explains the 12 px difference from the study.
+- Since T173 `fitTopBar` drops labels before folding Format. See [measured widths](development.md#scripted-hyprland-check) and [when it refits](architecture.md#keys-and-redraws).
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
 ## Rules for every task
@@ -40,12 +41,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M15 — Writing header and desk
-
-- [ ] T173 — The header folds in one direction
-  - Spec: [design system → Writing header](redesign/design-system.md#writing-header)
-  - Files: `src/ui/top-bar.ts`, `top-bar.css` and their tests; `docs/development.md`, where it gives the header's widths
-  - Change: on the kit's display the format buttons fold from about 1170 to 1053 px, while the header's labels take their room, show again from 1052 px, where the labels go, and fold for good from about 914 px. Drop the labels before folding the buttons, so a narrower window never shows more of them.
-  - Done when: narrowing the kit's window from 1440 to 520 px drops the labels, then folds the format buttons, and brings neither back, for short and long names, while the centre group keeps its place; the title page's header still fits; top-bar tests pass.
 
 - [ ] M15-review — Review M15
 
