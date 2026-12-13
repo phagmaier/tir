@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T161
-- Last done: T160 (`5ae8211`)
+- Next: T162
+- Last done: T161 (`f9fd65f`)
 - Last review: `bdcb27d`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token. T160 asked the writer to try the element picker in the status bar with real writing: ask how it went before T163 builds on it.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162.
@@ -13,6 +13,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Since T161 the status bar is a `1fr auto 1fr` grid of `#status-left` (the theme switch until T163, then zoom), `#status-pages` and `.status-right`, which holds `#status-work` (formatting count and status) and `#element-picker`. Where the right column needs more than its share, the page controls move left instead of overlapping. From 670 px down it is a flex row, as in the study. The picker stays 118 px wide for every element, and shrinks with an ellipsis from about 520 px down. The backup label hides from 780 px down, which is what “Updating from GitHub…” beside a three-digit count needs: T162's single label can move that point. T162 hides the count at zero, and `.formatting-count` sets `display`, so `[hidden]` alone won't hide it.
 - `popover.ts` `placeAboveOrUnder` opens the fold menus and the backup panel above a control in the window's lower half and under one in the upper half. `surfaces` folds the format buttons at 520 px: a header change can move that point.
 - T160's trial converted a selection across two elements to all eight by menu and by key, and one element from both depth-0 double-clicks: evidence for the [checklist](redesign/functionality-checklist.md#writing-and-shortcuts)'s element line in T171.
+- T161's trial checked Go to Page against the arrows on 120 pages, scrolling versus the caret, page breaks and the writer's zoom at every step from 50% to 200%, and the horizontal scrollbar below the bar at 1440, 1040 and 720 px: evidence for the [checklist](redesign/functionality-checklist.md#navigation-and-writing-aids)'s Go to Page line in T171. PDF output was not part of it.
 - T155's trial told a selection, matches, the current match and a misspelling apart on one page in both themes: evidence for that line of the [checklist](redesign/functionality-checklist.md#navigation-and-writing-aids) in T171.
 - Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter). `desk.newThemeSwitch()` gives T163 a switch that stays in step with the one on Projects.
 - T159's trial measured Projects with twelve projects and an unreadable entry, with none open, with one, empty and failed, against the study at 1440, 900 and 720 px in both themes, with Cyrillic, Greek, duplicate and 68-letter names, and opened the backup panel from the empty list: evidence for the first line of the [checklist](redesign/functionality-checklist.md#projects-and-drafts)'s Projects section in T171. `tirScreen.relist()` shows each state from one launch after the driver changes the library's folders or its permissions.
@@ -41,12 +42,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M14 — Status bar
-
-- [ ] T161 — Zoom and page controls
-  - Spec: [design system → Status bar](redesign/design-system.md#status-bar); [brief → Page position](brief.md#page-position) · Depends on: T160
-  - Files: `src/ui/desk.ts`, `page-position.ts`, `main.ts`, `status-bar.css`, tools that use `.zoom-step` or `button.pg`
-  - Change: zoom at the left; the page readout centred between previous and next arrows that reuse the Go to Page jump and disable at the ends. Give the page field the shared focus outline.
-  - Done when: zoom steps from 50% to 200% keep page breaks and the writer's zoom across a resize; the arrows move caret and viewport like Go to Page; “Page 118 of 120” and the longest element label fit at 720 px without overlap; the horizontal scrollbar appears only when needed, below the bar; page-position, desk and viewport tests pass.
 
 - [ ] T162 — One compact save and backup status
   - Spec: [design system → Status bar](redesign/design-system.md#status-bar); [brief → Saving and backup](brief.md#saving-and-backup); study `?status=` views · Depends on: T160
