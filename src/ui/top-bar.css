@@ -48,13 +48,6 @@
 .side-toggle[aria-pressed="true"] svg {
   color: var(--accent);
 }
-.sep {
-  flex: none;
-  width: 1px;
-  height: 14px;
-  margin: 0 4px;
-  background: var(--rule);
-}
 .title {
   flex: 0 3 auto;
   min-width: 5ch;

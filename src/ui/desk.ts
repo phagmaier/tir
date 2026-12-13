@@ -220,9 +220,7 @@ export class Desk {
       SHORTCUTS_SHEET,
     );
     keys.addEventListener("click", () => side.shortcuts());
-    const rule = el("span", "sep");
-    rule.setAttribute("aria-hidden", "true");
-    parts.barRight.prepend(rule, finding);
+    parts.barRight.prepend(finding);
     const themeSwitch = buttonKeepingTheCaret(editor, THEME_SWITCH, "", "");
     this.wireThemeSwitch(themeSwitch);
     parts.barRight.append(this.focusButton, keys, themeSwitch);
