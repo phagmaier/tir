@@ -1,7 +1,7 @@
 /* PROTOTYPE, throwaway. An original sample script, a rough paginator and a
-   page renderer, for the look prototype only. This is not Tir's layout
-   engine: indents and widths follow docs/findings.md, but the page-break
-   rules here are approximations, and 54 lines per page is not yet settled. */
+   page renderer for the design study in docs/redesign/. This is not Tir's
+   layout engine: indents and widths follow docs/findings.md, but the
+   page-break rules here are approximations. */
 (function () {
   'use strict';
 

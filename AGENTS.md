@@ -13,7 +13,7 @@ From the root of a trusted checkout on a [configured machine](docs/development.m
 
 **Never test against the writer's library, settings, install profile or GitHub remote.** Run `mise run dev` only via an [isolated trial](docs/development.md#isolated-native-trial). Use original fixtures and local bare repositories. Keep third-party scripts and calibration inputs out of Git.
 
-Check native behaviour in [WebKitGTK](docs/development.md#desktop-ui-checks), including both depth-0 double-click positions for selection changes. Chromium, the [redesign study](docs/redesign/review.html) and [earlier references](docs/prototype/index.html) show composition only.
+Check native behaviour in [WebKitGTK](docs/development.md#desktop-ui-checks), including both depth-0 double-click positions for selection changes. Chromium and the [redesign study](docs/redesign/review.html) show composition only.
 
 ## Checks
 
