@@ -4,14 +4,15 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T159
-- Last done: T158 (`e038c64`)
+- Next: M13-review
+- Last done: T159 (`19a431c`)
 - Last review: `89ed94c`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token. After T160, remind the writer to try the element picker in the status bar with real writing.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162.
 - Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, except the page field until T161, and placeholders use secondary text (the writer's choice; the connect dialog shows its example address in the help line, not as a placeholder, so an empty field looks empty).
 - T155's trial told a selection, matches, the current match and a misspelling apart on one page in both themes: evidence for that line of the [checklist](redesign/functionality-checklist.md#navigation-and-writing-aids) in T171.
-- Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter). The empty and failed states keep the old `.empty` box, with only its heading restyled, until T159. `desk.newThemeSwitch()` gives T163 a switch that stays in step with the one on Projects.
+- Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter). `desk.newThemeSwitch()` gives T163 a switch that stays in step with the one on Projects.
+- T159's trial measured Projects with twelve projects and an unreadable entry, with none open, with one, empty and failed, against the study at 1440, 900 and 720 px in both themes, with Cyrillic, Greek, duplicate and 68-letter names, and opened the backup panel from the empty list: evidence for the first line of the [checklist](redesign/functionality-checklist.md#projects-and-drafts)'s Projects section in T171. `tirScreen.relist()` shows each state from one launch after the driver changes the library's folders or its permissions.
 - To compare with the study in the same engine, navigate the trial's page to `http://localhost:1420/docs/redesign/index.html` with any `?library=`, measure there, then `load(TRIAL, "")` to return to the app.
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
@@ -37,12 +38,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M13 — Projects
-
-- [ ] T159 — Projects states beyond the usual list
-  - Spec: [design system → Projects](redesign/design-system.md#projects); study `?library=closed`, `single`, `empty`, `failed`, `many`; [checklist → Projects and drafts](redesign/functionality-checklist.md#projects-and-drafts) · Depends on: T158
-  - Files: `src/ui/projects-screen.ts`, `projects-list.ts`, `projects-screen.css`, `messages.ts` and their tests
-  - Change: no open project, a single project, the empty library, a failed listing, unreadable entries, duplicate folder labels, long names and names outside Latin. The empty library reads “No projects yet”. An unreadable entry has a plain `blankCover()` today; give it the dashed border and file icon.
-  - Done when: each state matches its study view in both themes; a failed listing shows its reason and never the empty state; the backup panel opens from an empty Projects; rename and delete dialogs, their backup warnings and the refusal to remove unrelated files are unchanged; the `projects` runs show no change under `files/` or in `history.txt`.
 
 - [ ] M13-review — Review M13
 
@@ -122,6 +117,12 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
   - Spec: study `?view=backup` with each `?status=`; [brief → Saving and backup, Open an existing backup](brief.md#saving-and-backup) · Depends on: T162
   - Files: `src/ui/backup-panel.ts`, `backup-panel.css`, `backup-wiring.ts`, `sync-banner.ts`, `sync-banner.css`, `handover.ts`
   - Done when: the panel opens above the footer status and below the Projects header status with both states, last backup, queued work, repository, library and the applicable actions; Back up now, Resume backup, connect, change repository and Review backup behave as before with isolated fixtures; the Load banner appears and leaves with focus handled; the `sync` and `surfaces` runs show no change under `files/` or in `history.txt`; backup-panel, backup-wiring, sync-banner and handover tests pass.
+
+- [ ] T172 — An inaccessible library says so
+  - Spec: [brief → Projects](brief.md#projects); [design system → Projects](redesign/design-system.md#projects)
+  - Files: `src-tauri/src/library/commands.rs`, `src-tauri/src/sync/mod.rs` and their tests
+  - Change: when Tir may not look inside the library folder (`chmod 000`), `attempt` takes the incoming-work journals it cannot look for as unfinished, so Projects gives “Tir must finish bringing in changes…” as the reason. Keep refusing, but say the folder could not be read and why. A journal Tir can see keeps today's wording.
+  - Done when: listing a library without permission gives the permission error as its reason; a library with either journal, or with an unreadable `.git`, is still refused before anything is read or written; the Rust tests for `library::` and `backup::` pass.
 
 - [ ] M16-review — Review M16
 
