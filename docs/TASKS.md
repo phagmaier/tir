@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T175
-- Last done: M16-review (`cf8a168`)
+- Next: T176
+- Last done: T175 (`d1d69bb`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -27,17 +27,17 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## M17 — Finish
 
-- [ ] T175 — Arrow, Page, Home and End keys on a bar control leave the script alone
-  - Spec: [brief → Elements and keys](brief.md#elements-and-keys) · Seen in the T170 and T174 trials, not yet reproduced by a test
-  - Files: `src/ui/desk.ts`, `key-records.ts`, `sidebar.ts`, `status-indicator.ts` and their tests; `backup-panel.ts` `scrollByKey` is the panel's own answer
-  - Change: after a click in the script, WebKitGTK acts on End or Down pressed on the footer status as if the script had the keys, and focus moves there. End on a scene row in the Scenes overlay moves the caret and closes the overlay. Confirm both first, and find which other bar controls do the same.
-  - Done when: in WebKitGTK, with focus on a header, Scenes or status bar control, these keys never move the script's caret, selection or focus, while menus, fields and the scene list keep the keys they handle; a test covers each kind of control.
-
 - [ ] T176 — The text field, the Fork button and the header shown in Focus mode have one rule each
   - Spec: [design system → Supporting views](redesign/design-system.md#supporting-views); [refactoring](refactoring.md) · Found by the M16 review
   - Files: `src/ui/controls.css`, `draft-menu.css`, `draft-menu.ts`, `find-bar.css`, `import-dialogs.css`, `desk.css`, `sync-banner.css`
   - Change: M16 gave four copies of the text field's look the same new values (`.field input, .field textarea` in `controls.css`, `.draft-fork input`, `.find-bar input`, `.import-target select`): keep the shared declarations once, in `controls.css`. `.draft-submit` repeats `.btn.primary`'s fill and hover. `desk.css` and `sync-banner.css` each spell out `body.focus #topbar:is(:focus-within, .revealed, :has(…))`, and T168 had to change both. Keep what each place adds of its own, and mind the order `app.css` imports them in.
   - Done when: each look is written once; a one-off driver reads equal bounds and computed styles before and after, in both themes, for the four fields, Fork at rest and under the pointer, and the Load banner with the header faded and shown in Focus mode; the `surfaces`, `drafts` and `projects` runs show no change under `files/` or in `history.txt`.
+
+- [ ] T177 — Typed keys on a bar's button leave the script alone
+  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T175
+  - Files: `src/ui/desk.ts` (`deskKey`'s `keepInBar`), `key-records.ts`, `desk.test.ts`; `clipboard.ts` if paste or cut reach the script
+  - Change: with the caret in the script and focus on a header, Scenes or status bar button (F6, then Tab), WebKitGTK types a character into the script and Backspace and Delete remove one, with focus still on the button; Ctrl+A brings focus to the script. The rows of the open draft menu and the backup panel's buttons do the same. T175 cancels only the arrow, Page, Home and End keys. Ask the writer first whether these keys should do nothing there, or return to the script and act. Then check Ctrl+V, Ctrl+X and Ctrl+Z with text on the clipboard, a selection and a step to undo: with none they did nothing. Behind the shortcut sheet and the other modal dialogs the arrow, Page, Home and End keys scroll the script; ask whether to stop that too.
+  - Done when: in WebKitGTK, with focus on a button in a bar, a menu or the backup panel, no key changes the script's text, selection or focus except as the writer chose; Enter, Space, Tab, Escape and every shortcut in the sheet still work from there; a test covers a bar's button, a menu row and a panel button.
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks)
