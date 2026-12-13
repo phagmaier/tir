@@ -49,7 +49,7 @@ footer input { width: 66px; }
 #notice { position: fixed; bottom: 54px; width: max-content; max-width: max(50%, min(480px, 100% - 32px)); overflow-wrap: anywhere; }
 #panel h2, dialog h2, #fields h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 #panel h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-#panel h2 svg { color: var(--accent); }
+#panel h2 svg { color: var(--muted); }
 #panel.backup-details { padding: 20px; width: min(360px, 96vw); }
 #panel dl { border-block: 1px solid var(--rule); padding-block: 14px; display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; font-size: 12px; }
 #panel dd { margin: 0; text-align: right; }
