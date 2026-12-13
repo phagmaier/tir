@@ -4,9 +4,9 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: M13-review
-- Last done: T159 (`19a431c`)
-- Last review: `89ed94c`
+- Next: T160
+- Last done: M13-review (`bdcb27d`)
+- Last review: `bdcb27d`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token. After T160, remind the writer to try the element picker in the status bar with real writing.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162.
 - Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, except the page field until T161, and placeholders use secondary text (the writer's choice; the connect dialog shows its example address in the help line, not as a placeholder, so an empty field looks empty).
@@ -37,10 +37,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - `src/core/` compiles without `TextEncoder` ([core tsconfig](../src/core/tsconfig.json)).
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
-## M13 — Projects
-
-- [ ] M13-review — Review M13
-
 ## M14 — Status bar
 
 - [ ] T160 — Element picker in the status bar
@@ -57,8 +53,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 - [ ] T162 — One compact save and backup status
   - Spec: [design system → Status bar](redesign/design-system.md#status-bar); [brief → Saving and backup](brief.md#saving-and-backup); study `?status=` views · Depends on: T160
-  - Files: `src/ui/status-indicator.ts`, `backup.ts`, `formatting-check.ts`, `backup-panel.ts`, `backup-panel.css`, `status-bar.css`, `projects-screen.ts` and their tests; tools that read `.formatting-count` or wait for the status label “Backed up” (`tools/trial/flows/steps.ts`); `README.md`
-  - Change: present `indicator()`'s states with the table's glyph, label and colour in the writing footer and the Projects header. Keep the full local and remote wording in the accessible name and tooltip. Mute the formatting count, give it its own glyph and hide it at zero. Colour the panel's heading icon by state. Where the README explains **Saved** and **Backed up**, describe the new labels.
+  - Files: `src/ui/status-indicator.ts`, `backup.ts`, `formatting-check.ts`, `backup-panel.ts`, `backup-panel.css`, `status-bar.css`, `projects-screen.ts`, `projects-screen.css` and their tests; tools that read `.formatting-count` or wait for the status label “Backed up” (`tools/trial/flows/steps.ts`); `README.md`
+  - Change: present `indicator()`'s states with the table's glyph, label and colour in the writing footer and the Projects header. Keep the full local and remote wording in the accessible name and tooltip. Mute the formatting count, give it its own glyph and hide it at zero. The study's footer has no separators: drop the `.sep` that `status-indicator.ts` and `formatting-check.ts` create, with the rule in `projects-screen.css` that hides one. Colour the panel's heading icon by state. Where the README explains **Saved** and **Backed up**, describe the new labels.
   - Done when: every row of the table appears from a real state in the [backup trial](development.md#backup-trial) fixtures; a failed local save shows red Not saved over any remote state; only backup problems are amber; F8 still steps through findings; status-indicator, backup-panel, sync-banner and formatting-check tests pass.
 
 - [ ] M14-review — Review M14
@@ -110,7 +106,7 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
 - [ ] T169 — Dialogs, import and toasts
   - Spec: study `?view=import`; [design system → Supporting views](redesign/design-system.md#supporting-views); [brief → Projects](brief.md#projects) · Depends on: T154
   - Files: `src/ui/dialog.ts`, `import-dialogs.ts`, `import-dialogs.css`, `controls.css`, `toast.ts`, `toast.css`, `projects-screen.ts`, `draft-menu.ts`
-  - Change: dialog headings take Inter as in the study's `dialog h2`.
+  - Change: dialog headings take Inter as in the study's `dialog h2`. Renaming a project renames its folder, and Projects finds the focused row by folder, so focus lands on the first project instead of the renamed one: find the row by project identity, which a rename keeps.
   - Done when: creation, rename, import choice, import report, export options and destructive confirmations are centred and restyled with destructive actions distinct in text and colour; deletion coverage wording and every refusal read as before; export success shows briefly near the bottom; focus returns to the opener; the `projects` and `drafts` runs show no change under `files/` or in `history.txt`.
 
 - [ ] T170 — Backup panel, Load banner and handover
