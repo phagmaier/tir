@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T162
-- Last done: T161 (`f9fd65f`)
+- Next: M14-review
+- Last done: T162 (`5339c5b`)
 - Last review: `bdcb27d`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168.
