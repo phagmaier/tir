@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T157
-- Last done: T156 (`46c3329`)
+- Next: T158
+- Last done: T157 (`208fe91`)
 - Last review: `89ed94c`
 - Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T158 (Projects), T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them, and Adventor is declared but unused until T158. After T160, remind the writer to try the element picker in the status bar with real writing.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162; the Projects “Open” tag shares `--active` with a hovered row until T158.
@@ -36,22 +36,16 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## M13 — Projects
 
-- [ ] T157 — Cover artwork and lettering
-  - Spec: [redesign → Automatic covers](redesign/README.md#automatic-covers); [design system → Type](redesign/design-system.md#type)
-  - Files: move the eight WebPs from `docs/redesign/covers/` to `src/ui/covers/` and update the links in `study.css` and the redesign README, leaving `source/` where it is; new cover component and styles in `src/ui/`; `src-tauri/tauri.conf.json` (`img-src 'self'` only); `src/ui/projects-screen.ts` rows
-  - Change: a presentation component that draws a project's cover as a thumbnail or large with lettering. Show the thumbnail in today's Projects rows, choosing it with `coverFor(identity, COVERS)` from [covers.ts](../src/core/covers.ts) and taking each identity from `withProjectIdentities(info, folder)`, since a version 1 project has none of its own. Decide lettering coverage from the bundled Newsreader's character set (`@cantoo/fontkit` can read it in a test).
-  - Done when: all eight covers load from bundled assets in the dev trial and in a [release trial](development.md#isolated-native-trial) under the stricter policy; tests cover lettering for a short name, a wrapped name, a name too long (omitted) and Cyrillic and Greek names (omitted); decorative parts are hidden from assistive technology; a missing asset leaves a plain placeholder and a usable row; the `projects` runs show no change under `files/` or in `history.txt`.
-
 - [ ] T158 — Projects features the open project
   - Spec: [design system → Projects](redesign/design-system.md#projects); [brief → Projects](brief.md#projects); study `index.html` and `?library=many` · Depends on: T153, T157
-  - Files: `src/ui/projects-screen.ts`, `projects-list.ts`, `projects-screen.css`, `row-menu.css` and their tests; `desk.ts` and `main.ts` for the theme; `fonts.css`, `theme.css`; `tools/trial/flows/projects.ts`
-  - Change: the Projects header (wordmark, status, theme icon), the heading with its tally as “12 projects” and its actions, the featured project with Resume writing, the other rows, and the beside or below layout. Only the Desk switches the theme today, from a status bar that Projects hides: let the Projects icon change the same setting, so both icons always agree. Define the heading font list once as a token, as the study's `--display` does. Keep the editor mounted, the listing generation check, pending-action guards and focus restoration.
+  - Files: `src/ui/projects-screen.ts`, `projects-list.ts`, `projects-screen.css`, `cover.css`, `row-menu.css` and their tests; `desk.ts` and `main.ts` for the theme; `fonts.css`, `theme.css`; `tools/trial/flows/projects.ts`
+  - Change: the Projects header (wordmark, status, theme icon), the heading with its tally as “12 projects” and its actions, the featured project with Resume writing, the other rows, and the beside or below layout. Only the Desk switches the theme today, from a status bar that Projects hides: let the Projects icon change the same setting, so both icons always agree. Define the heading font list once as a token, as the study's `--display` does. Keep the editor mounted, the listing generation check, pending-action guards and focus restoration. Draw the feature with `largeCoverOf` from [cover.ts](../src/ui/cover.ts), which fits the lettering itself; a stretching grid or flex row breaks its 4:5 shape, so align it to the start. At a device pixel ratio of 1 its edges are slightly rough at 337 px ([findings](findings.md#desktop-stack)): compare with the study, and add a file at about 674 px if it shows.
   - Done when: header, feature, cover and column bounds match the study at 1440, 900 and 720 px for three and for twelve projects; the theme switched on Projects holds in the writing window, its icon and after a restart; Resume writing returns to the draft with caret, scroll and undo intact and opening another project starts fresh history; Tab reaches a row and then its More button, and Enter opens the row; focus survives a relist and page counting; projects-screen, projects-list and projects tests pass.
 
 - [ ] T159 — Projects states beyond the usual list
   - Spec: [design system → Projects](redesign/design-system.md#projects); study `?library=closed`, `single`, `empty`, `failed`, `many`; [checklist → Projects and drafts](redesign/functionality-checklist.md#projects-and-drafts) · Depends on: T158
   - Files: `src/ui/projects-screen.ts`, `projects-list.ts`, `projects-screen.css`, `messages.ts` and their tests
-  - Change: no open project, a single project, the empty library, a failed listing, unreadable entries, duplicate folder labels, long names and names outside Latin. The empty library reads “No projects yet”.
+  - Change: no open project, a single project, the empty library, a failed listing, unreadable entries, duplicate folder labels, long names and names outside Latin. The empty library reads “No projects yet”. An unreadable entry has a plain `blankCover()` today; give it the dashed border and file icon.
   - Done when: each state matches its study view in both themes; a failed listing shows its reason and never the empty state; the backup panel opens from an empty Projects; rename and delete dialogs, their backup warnings and the refusal to remove unrelated files are unchanged; the `projects` runs show no change under `files/` or in `history.txt`.
 
 - [ ] M13-review — Review M13
