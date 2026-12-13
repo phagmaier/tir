@@ -94,7 +94,7 @@
           gappsWrapperArgs+=(--unset WEBKIT_INSPECTOR_SERVER --unset WEBKIT_INSPECTOR_HTTP_SERVER)
         '';
         postInstall = ''
-          install -Dm644 -t "$out/share/licenses/tir" src/ui/fonts/OFL-*.txt src/ui/dictionary/README_en_US.txt
+          install -Dm644 -t "$out/share/licenses/tir" src/ui/fonts/*.txt src/ui/dictionary/README_en_US.txt
           install -Dm644 src-tauri/icons/icon.svg "$out/share/icons/hicolor/scalable/apps/tir.svg"
           install -Dm644 src-tauri/icons/128x128.png "$out/share/icons/hicolor/128x128/apps/tir.png"
         '';

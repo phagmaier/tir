@@ -128,7 +128,7 @@
   background: var(--tip-bg, #1e1e1e);
   color: var(--tip-fg, #eee);
   font:
-    var(--t-ui) / 1.45 "IBM Plex Sans",
+    var(--t-ui) / 1.45 "Inter",
     system-ui,
     sans-serif;
   white-space: pre-line;

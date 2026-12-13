@@ -17,7 +17,7 @@
   border: 1px solid var(--pop-border);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
   font:
-    var(--t-ui) / 1.3 "IBM Plex Sans",
+    var(--t-ui) / 1.3 "Inter",
     system-ui,
     sans-serif;
   white-space: nowrap;
@@ -45,7 +45,7 @@
 }
 .completion-option i {
   font:
-    normal var(--t-meta) "IBM Plex Sans",
+    normal var(--t-meta) "Inter",
     system-ui,
     sans-serif;
   opacity: 0.6;

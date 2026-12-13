@@ -14,7 +14,7 @@ The [study](index.html) is the reference for composition, colour, spacing and ty
 | Script, title-page preview | Courier Prime with its Cyrillic companion | Existing fonts and metrics, unchanged. |
 
 - **Names outside Latin.** Adventor and Newsreader have no Cyrillic or Greek. A heading falls back to Inter Bold through the font list `"TeX Gyre Adventor", Inter, sans-serif`. A cover never falls back: omit the lettering instead, as for a name that does not fit. Decide coverage from the bundled font's character set, not from what the webview draws.
-- **Bundle every face.** Ship `texgyreadventor-bold.otf` (nixpkgs `gyre-fonts`, GUST Font License, the LPPL 1.3c terms) and `InterVariable.ttf` (nixpkgs `inter`, OFL 1.1) in [src/ui/fonts](../../src/ui/fonts/) with their licence texts, and install those licences from `flake.nix` beside the existing `OFL-*.txt`. Remove IBM Plex Sans when nothing uses it. The app must not depend on installed fonts; the study still does.
+- **Bundle every face.** Ship `texgyreadventor-bold.otf` (nixpkgs `gyre-fonts`, GUST Font License, the LPPL 1.3c terms) and `InterVariable.ttf` (nixpkgs `inter`, OFL 1.1) in [src/ui/fonts](../../src/ui/fonts/) with their licence texts; `flake.nix` installs every licence there. The app must not depend on installed fonts; the study still does.
 - The study's Italic button uses an installed serif. In the app draw it with bundled Courier Prime Italic.
 
 ## Palette
