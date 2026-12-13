@@ -7,7 +7,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - Next: T151
 - Last done: none
 - Last review: `aabe72e`
-- Notes for the next session: production code is unchanged since `7ad4a5e`; everything after it is docs and the study.
+- Notes for the next session: production code is unchanged since `7ad4a5e`; everything after it is docs and the study. After T160, remind the writer to try the element picker in the status bar with real writing.
 
 ## Rules for every task
 
@@ -22,7 +22,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 - The palette's contrast ratios in the [design system](redesign/design-system.md#palette) were measured in the study in both themes (2026-12-12).
 - TeX Gyre Adventor Bold and Newsreader have no Cyrillic or Greek (`fc-query` language lists). Inter has both.
-- Cover scores in the [test vectors](redesign/README.md#automatic-covers) agree between the study's JavaScript and an independent Python implementation. Over 30,000 identities the choice is even to within a point for three and eight covers, and appending a fourth moved 25%, all to the new cover. Plain FNV-1a without the final mix was uneven at eight.
+- Cover scores in the [test vectors](redesign/README.md#automatic-covers) agree between the study's JavaScript and an independent Python implementation. Over 30,000 identities the choice is even to within a point for three and eight covers, and appending a fourth moved 25%, all to the new cover. The vectors were recomputed in both languages for the eight shipped keys. Plain FNV-1a without the final mix was uneven at eight.
 - A no-break space after a hyphen does not stop a line break (UAX 14 LB12a); the scene list needs `white-space: nowrap` on the time of day.
 - Exports have no key bindings ([command records](../src/ui/command-records.ts)), so moving them out of the draft menu changes no shortcut.
 - The app draws find matches with `.find-hit` or `::highlight(tir-find-hit)` ([script.css](../src/ui/script.css)); `::highlight` accepts only colour, background and text decoration.
@@ -69,14 +69,14 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - [ ] T156 — Assign a cover to each project
   - Spec: [redesign → Automatic covers](redesign/README.md#automatic-covers)
   - Files: new `src/core/covers.ts` and test; `src/core/project-file.ts` for identities
-  - Change: a pure function from a project identity and the ordered cover keys to a key, as specified. Encode UTF-8 without `TextEncoder`.
-  - Done when: the four test vectors pass, including the scores; a tie takes the earlier key; a seeded property test shows that appending a key moves only projects that now choose it; a `legacy:<folder>` identity and a 32-hex identity both work; both TypeScript configs pass.
+  - Change: a pure function from a project identity and the ordered cover keys to a key, as specified, and the list of eight keys. Encode UTF-8 without `TextEncoder`.
+  - Done when: the five test vectors pass, including the scores and both choices; a tie takes the earlier key; a seeded property test shows that appending a key moves only projects that now choose it; a `legacy:<folder>` identity and a 32-hex identity both work; both TypeScript configs pass.
 
 - [ ] T157 — Cover artwork and lettering
   - Spec: [redesign → Automatic covers](redesign/README.md#automatic-covers); [design system → Type](redesign/design-system.md#type) · Depends on: T156
-  - Files: move `docs/redesign/covers/` to `src/ui/covers/` and update the study's links; new cover component and styles in `src/ui/`; `src-tauri/tauri.conf.json` (`img-src 'self'` only); `src/ui/projects-screen.ts` rows
+  - Files: move the eight WebPs from `docs/redesign/covers/` to `src/ui/covers/` and update the study's links, leaving `source/` where it is; new cover component and styles in `src/ui/`; `src-tauri/tauri.conf.json` (`img-src 'self'` only); `src/ui/projects-screen.ts` rows
   - Change: a presentation component that draws a project's cover as a thumbnail or large with lettering. Show the thumbnail in today's Projects rows. Decide lettering coverage from the bundled Newsreader's character set (`@cantoo/fontkit` can read it in a test).
-  - Done when: thumbnails load from bundled assets in the dev trial and in a [release trial](development.md#isolated-native-trial) under the stricter policy; tests cover lettering for a short name, a wrapped name, a name too long (omitted) and a Cyrillic name (omitted); decorative parts are hidden from assistive technology; a missing asset leaves a plain placeholder and a usable row; the `projects` runs show no change under `files/` or in `history.txt`.
+  - Done when: all eight covers load from bundled assets in the dev trial and in a [release trial](development.md#isolated-native-trial) under the stricter policy; tests cover lettering for a short name, a wrapped name, a name too long (omitted) and a Cyrillic name (omitted); decorative parts are hidden from assistive technology; a missing asset leaves a plain placeholder and a usable row; the `projects` runs show no change under `files/` or in `history.txt`.
 
 - [ ] T158 — Projects features the open project
   - Spec: [design system → Projects](redesign/design-system.md#projects); [brief → Projects](brief.md#projects); study `index.html` and `?library=many` · Depends on: T153, T157
@@ -175,11 +175,5 @@ Each task restyles to the study's view and the [supporting views](redesign/desig
   - Files: `docs/redesign/functionality-checklist.md`, `README.md`, `docs/tir-editor.png`, `docs/brief.md`
   - Change: reconcile every checklist box with evidence from earlier tasks and exercise what is uncovered in the isolated WebKitGTK trial with T151's samples.
   - Done when: every checklist box is ticked or listed in the brief's known limits; page starts and PDF output equal T151; captures at 1440, 900 and 720 px in both themes, with long names, a tall library, three-digit page counts and several zoom levels, are measured against the study; a release trial loads fonts and covers; `mise run check` passes; the README screenshot and the brief's Look section describe what shipped.
-
-- [ ] T172 — More covers
-  - Blocked: the writer supplies five more text-free 4:5 covers and records where the first three originals came from in [artwork provenance](redesign/README.md#artwork-provenance).
-  - Spec: [redesign → Automatic covers](redesign/README.md#automatic-covers) · Depends on: T157
-  - Change: append each new key and WebP; never reorder.
-  - Done when: the cover list has about eight keys; the test vectors still pass with a new row per added key; the release trial loads every cover.
 
 - [ ] M17-review — Review M17

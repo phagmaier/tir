@@ -109,6 +109,11 @@ article { position: relative; display: grid; min-width: 0; }
 .cover.road { background-image: url("covers/road.webp"); }
 .cover.lighthouse { background-image: url("covers/lighthouse.webp"); }
 .cover.cinema { background-image: url("covers/cinema.webp"); }
+.cover.desert { background-image: url("covers/desert.webp"); }
+.cover.bridge { background-image: url("covers/bridge.webp"); }
+.cover.mountain { background-image: url("covers/mountain.webp"); }
+.cover.fairground { background-image: url("covers/fairground.webp"); }
+.cover.forest { background-image: url("covers/forest.webp"); }
 .cover span {
   position: absolute;
   top: 16%;
