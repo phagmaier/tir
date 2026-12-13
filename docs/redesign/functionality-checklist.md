@@ -29,6 +29,7 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
   - T163: the centre group kept its left edge for 9- and 55-character project names with a 26-character draft name, the draft name showed and nothing overlapped at 1440, 1040, 900, 720, 600 and 520 px. F6 then Tab went through every header control in order, and Escape returned to the script.
   - T164: the format buttons folded at 914 px on the kit's display for one-letter names and for a 58-character project name with a 26-character draft name. With keyboard focus a format button and Format showed the active background inside the accent outline; a disabled button stayed at half opacity with no background under the pointer. In a window 300 px high the element menu stayed inside the window, opened at its checked row and scrolled to both ends with End and Home. Both themes.
   - T165: with Export in the header nothing overlapped from 1440 to 520 px for short and long names, nor at 520 px with the title page open, and the Export menu stayed inside the window. F6 then Tab reached Export; Tab in its menu went on to Find, and Escape closed the menu, then returned to the script.
+  - T173: across 51 widths from 1440 to 520 px in both themes, with one-letter names and with a 56-character project and 27-character draft, the writing header dropped the labels, then folded the format buttons. Neither returned. The centre group and Back to script stayed centred, the draft name stayed visible and no controls overlapped.
 
 ## Navigation and writing aids
 

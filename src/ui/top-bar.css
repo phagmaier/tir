@@ -81,6 +81,9 @@
   flex: none;
   width: 18ch;
 }
+.hide-labels .bar-label {
+  display: none;
+}
 @media (max-width: 1040px) {
   .bar-left,
   .bar-right {

@@ -11,23 +11,29 @@ export function topBarCover(bar: HTMLElement): number {
 
 const titlePageShowsInTheToolsPlace = (tools: HTMLElement) => tools.getClientRects().length === 0;
 
-function sidesFitWhateverTheNames({ bar, left, right }: TopBarParts): boolean {
-  bar.classList.add("measuring");
+function sidesFit({ left, right }: TopBarParts): boolean {
   const column = left.clientWidth;
-  const fit = left.scrollWidth <= column && right.offsetWidth <= column;
-  bar.classList.remove("measuring");
-  return fit;
+  return left.scrollWidth <= column && right.offsetWidth <= column;
 }
 
 export function fitTopBar(parts: TopBarParts): void {
   const { bar, left, tools } = parts;
+  let fittedWidth: number;
   const arrange = () => {
-    if (titlePageShowsInTheToolsPlace(tools)) return;
-    bar.classList.remove("fold-formats");
-    bar.classList.toggle("fold-formats", !sidesFitWhateverTheNames(parts));
+    bar.classList.remove("hide-labels", "fold-formats");
+    bar.classList.add("measuring");
+    fittedWidth = bar.offsetWidth;
+    if (!titlePageShowsInTheToolsPlace(tools) && !sidesFit(parts)) {
+      bar.classList.add("hide-labels");
+      if (!sidesFit(parts)) bar.classList.add("fold-formats");
+    }
+    bar.classList.remove("measuring");
   };
   arrange();
   addEventListener("resize", arrange);
+  new ResizeObserver(() => {
+    if (bar.offsetWidth !== fittedWidth) arrange();
+  }).observe(bar, { box: "border-box" });
   const changedBeforeTheNextFrame = new MutationObserver(arrange);
   changedBeforeTheNextFrame.observe(left, {
     subtree: true,

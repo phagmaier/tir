@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { el } from "./dom.ts";
 import { fitTopBar, topBarCover } from "./top-bar.ts";
 
@@ -33,10 +33,14 @@ function laidOut({ column, controls = 80, names = 400, right: rightWidth = 100 }
   bar.append(left, tools, right);
   document.body.append(bar);
   const laid = { column, toolsShown: true };
+  widthOf(bar, "offsetWidth", () => laid.column * 2 + 215);
   const namesWidth = () => (bar.classList.contains("measuring") ? NAMES_SET_WIDTH : names);
+  const labels = () => !bar.classList.contains("hide-labels");
   widthOf(left, "clientWidth", () => laid.column);
-  widthOf(left, "scrollWidth", () => Math.max(laid.column, controls + namesWidth()));
-  widthOf(right, "offsetWidth", () => rightWidth);
+  widthOf(left, "scrollWidth", () =>
+    Math.max(laid.column, controls + namesWidth() + (labels() ? 40 : 0)),
+  );
+  widthOf(right, "offsetWidth", () => rightWidth + (labels() ? 20 : 0));
   tools.getClientRects = () => (laid.toolsShown ? [{}] : []) as unknown as DOMRectList;
   let fontsLoaded = () => {};
   Object.defineProperty(document, "fonts", {
@@ -51,7 +55,7 @@ function laidOut({ column, controls = 80, names = 400, right: rightWidth = 100 }
 
 describe("the top bar fitted to the window", () => {
   it("keeps the format buttons while each side has room, however long the names are", () => {
-    const { parts } = laidOut({ column: 200, names: 900 });
+    const { parts } = laidOut({ column: 240, names: 900 });
     fitTopBar(parts);
     expect([...parts.bar.classList]).toEqual([]);
   });
@@ -59,46 +63,85 @@ describe("the top bar fitted to the window", () => {
   it("folds them when the left controls and a set width for the names need more than their column", () => {
     const { parts } = laidOut({ column: 199, names: 10 });
     fitTopBar(parts);
-    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
+    expect([...parts.bar.classList]).toEqual(["hide-labels", "fold-formats"]);
+  });
+
+  it("drops labels instead of folding formats when only the right side is crowded", () => {
+    const { parts } = laidOut({ column: 240, right: 230 });
+    fitTopBar(parts);
+    expect([...parts.bar.classList]).toEqual(["hide-labels"]);
   });
 
   it("folds them when the right controls need more than their column", () => {
     const { parts } = laidOut({ column: 200, right: 201 });
     fitTopBar(parts);
-    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
+    expect([...parts.bar.classList]).toEqual(["hide-labels", "fold-formats"]);
   });
 
-  it("leaves the bar as it is while the title page shows its own button in the tools' place", () => {
-    const { parts, laid } = laidOut({ column: 199 });
-    laid.toolsShown = false;
+  it("clears the script fit on the title page and fits again on return", async () => {
+    const { parts, laid } = laidOut({ column: 220 });
     fitTopBar(parts);
+    expect([...parts.bar.classList]).toEqual(["hide-labels"]);
+    laid.toolsShown = false;
+    document.documentElement.classList.add("title-page-shown");
+    await Promise.resolve();
+    expect([...parts.bar.classList]).toEqual([]);
+    laid.column = 190;
+    laid.toolsShown = true;
+    document.documentElement.classList.remove("title-page-shown");
+    await Promise.resolve();
+    expect([...parts.bar.classList]).toEqual(["hide-labels", "fold-formats"]);
+  });
+
+  it("refits when a scrollbar takes space without resizing the window", () => {
+    const { parts, laid } = laidOut({ column: 240 });
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    fitTopBar(parts);
+    laid.column -= 6;
+    resized();
+    expect([...parts.bar.classList]).toEqual(["hide-labels"]);
+    laid.column += 6;
+    resized();
     expect([...parts.bar.classList]).toEqual([]);
   });
 
-  it("folds and unfolds as the window resizes", () => {
-    const { parts, laid } = laidOut({ column: 200 });
+  it.each([10, 900])(
+    "drops labels before formats and restores them in reverse for names %i px wide",
+    (names) => {
+      const { parts, laid } = laidOut({ column: 240, names });
+      fitTopBar(parts);
+      const resize = (width: number) => {
+        laid.column = width;
+        window.dispatchEvent(new Event("resize"));
+        return [...parts.bar.classList];
+      };
+      expect(resize(239)).toEqual(["hide-labels"]);
+      expect(resize(200)).toEqual(["hide-labels"]);
+      expect(resize(199)).toEqual(["hide-labels", "fold-formats"]);
+      expect(resize(200)).toEqual(["hide-labels"]);
+      expect(resize(240)).toEqual([]);
+    },
+  );
+
+  it("fits again before the next frame when the draft menu comes or goes", async () => {
+    const { parts, laid, draft } = laidOut({ column: 200 });
     fitTopBar(parts);
     laid.column = 199;
-    window.dispatchEvent(new Event("resize"));
-    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
-    laid.column = 200;
-    window.dispatchEvent(new Event("resize"));
-    expect([...parts.bar.classList]).toEqual([]);
-  });
-
-  it.each<[string, (shown: ReturnType<typeof laidOut>) => void]>([
-    ["the draft menu comes or goes", ({ draft }) => draft.toggleAttribute("hidden")],
-    [
-      "the document's classes change, as for the title page",
-      () => document.documentElement.classList.add("title-page-shown"),
-    ],
-  ])("fits again before the next frame when %s", async (_what, change) => {
-    const shown = laidOut({ column: 200 });
-    fitTopBar(shown.parts);
-    shown.laid.column = 199;
-    change(shown);
+    draft.toggleAttribute("hidden");
     await Promise.resolve();
-    expect([...shown.parts.bar.classList]).toEqual(["fold-formats"]);
+    expect([...parts.bar.classList]).toEqual(["hide-labels", "fold-formats"]);
   });
 
   it("fits again once the fonts, which set the widths, have loaded", async () => {
@@ -107,7 +150,7 @@ describe("the top bar fitted to the window", () => {
     laid.column = 199;
     fontsLoaded();
     await Promise.resolve();
-    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
+    expect([...parts.bar.classList]).toEqual(["hide-labels", "fold-formats"]);
   });
 });
 
