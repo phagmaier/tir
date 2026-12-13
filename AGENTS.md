@@ -4,7 +4,7 @@ Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in 
 
 - Before work, run `gh run list --branch main --limit 1 --workflow checks.yml` and repeat for `nightly.yml` and `stable.yml`. Address [CI failures](docs/development.md#continuous-integration) first.
 - For planned work, read [Status](docs/TASKS.md#status) and the rules below it, then the named task.
-- [Product decisions](docs/brief.md) govern behaviour. Ask before changing writing, compatibility or recovery beyond the request. Show consequential visual changes before replacing an approved design.
+- [Product decisions](docs/brief.md) govern behaviour. Ask before changing writing, compatibility or recovery beyond the request. Show consequential visual changes before replacing an approved design; choose placement yourself.
 - Read the relevant [architecture](docs/architecture.md) section for boundaries and write order, [findings](docs/findings.md) for layout, interchange, filesystem, Git or WebKit evidence. For refactors, [capture baselines before editing](docs/refactoring.md).
 
 ## Setup and UI

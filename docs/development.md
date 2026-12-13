@@ -128,22 +128,38 @@ Use `mise run trial <command>` from the repository root:
 
 #### Extending a trial
 
-Register reusable flows in [FLOWS](../tools/trial/main.ts). `inspector.ts` `load` keeps its own poll rather than `waitFor`: it returns the page it opened, and failing to focus the Hyprland window must not look like a page still loading. [Driver](../tools/trial/flows/driver.ts) handles trusted input, resizing, native dialogs, deterministic identities, captures and focus notes. Reuse [steps](../tools/trial/flows/steps.ts) and [wait conditions](../tools/trial/flows/conditions.ts).
+Register reusable flows in [FLOWS](../tools/trial/main.ts). `inspector.ts` `navigate` keeps its own poll rather than `waitFor` because it returns the page it opened; `load` focuses the Hyprland window only afterwards, so failing to focus it does not look like a page still loading. [Driver](../tools/trial/flows/driver.ts) handles trusted input, resizing, native dialogs, deterministic identities, captures and focus notes. Reuse [steps](../tools/trial/flows/steps.ts) and [wait conditions](../tools/trial/flows/conditions.ts).
 
-For a one-off, put a Node driver under `tir-trial/` and import by absolute path: [Run](../tools/trial/capture.ts), [TRIAL and other-machine helpers](../tools/trial/trial.ts), [Page and until](../tools/inspector.ts) and [waitFor](../tools/waits.ts). On the running private display, reset, launch, run `mise exec -- node <driver> <run>` from the root and close even on failure. Capture after each step, Escape and F6. To record close-time writes, have the driver call [close](../tools/trial/launch.ts) then `Run.filesOnly`.
+For a one-off, put a Node driver under `tir-trial/` and import by absolute path: [Run](../tools/trial/capture.ts), [TRIAL and other-machine helpers](../tools/trial/trial.ts), [Page and until](../tools/inspector.ts), [TirWindow](../tools/trial/window.ts) for trusted input and resizing, and [waitFor](../tools/waits.ts). On the running private display, reset, launch, run `mise exec -- node <driver> <run>` from the root and close even on failure. Capture after each step, Escape and F6. To record close-time writes, have the driver call [close](../tools/trial/launch.ts) then `Run.filesOnly`.
 
 - For kit changes, run the baseline from a sibling of `tools/` (`mkdir tools-head && git archive HEAD tools | tar -x -C tools-head --strip-components=1`, then `mise exec -- node tools-head/trial/main.ts flow <flow> <run>`). Relative imports and `WORKING_TREE` still resolve to the repository. Delete `tools-head` before committing.
 - Capture before editing: Vite serves the working tree live. For a missed baseline, use a separate HEAD worktree with its own dependencies, not a stash of the active tree. Keep it outside `tir-trial/trial`, which `reset` deletes.
 - For Rust-only changes, keep a copy of the old debug binary (`nix develop --command cargo build --manifest-path src-tauri/Cargo.toml --locked --bin tir`). Run each binary in [launch's environment](../tools/trial/launch.ts) with one `mise exec -- pnpm exec vite` serving both. Start Vite outside the trial environment so `reset` doesn't see it as a trial process.
-- On the kit's display, `xdotool` from the dev shell (`nix develop --command sh -c 'command -v xdotool'`, with `DISPLAY=:77`; `Driver` takes the same package from the flake's nixpkgs) sends trusted keys, typing and clicks: find the window with `search --name '^Tir$'`, and `mousemove --window <id> <x> <y>` takes CSS pixels. Otherwise drive the page through `Page.evaluate`: `element.click()`, a `KeyboardEvent` `keydown` dispatched on `document.activeElement` for a key such as F6 or Escape (it reaches Tir's key handlers but not default actions such as Tab's focus move or typed text), an `input` event after setting a field, edits through `globalThis.tirView`, and `import("/src/ui/<module>.ts")` to call a module directly, such as `pdf-export.ts` `makePdf`; `performance.getEntriesByType("resource")` lists the worker modules that loaded. Two PDFs made in the page differ in their timestamp.
+- On the kit's display, `TirWindow` sends trusted keys, typing and clicks: `window.xdo("key", "ctrl+g")` passes its arguments to `xdotool`, and `window.pointAt(x, y)` takes CSS pixels. Create it while Tir shows, since it finds the window by its title. Otherwise drive the page through `Page.evaluate`: `element.click()`, a `KeyboardEvent` `keydown` dispatched on `document.activeElement` for a key such as F6 or Escape (it reaches Tir's key handlers but not default actions such as Tab's focus move or typed text), an `input` event after setting a field, edits through `globalThis.tirView`, and `import("/src/ui/<module>.ts")` to call a module directly, such as `pdf-export.ts` `makePdf`; `performance.getEntriesByType("resource")` lists the worker modules that loaded. Two PDFs made in the page differ in their timestamp.
 - Projects' **Import…** opens the native file chooser, which the inspector cannot reach: have the driver replace `tirScreen.side.projects.side.pick` with an async function returning `{ name, text }`, a `.fountain` or `.fdx` name and its text.
 - A new draft or project takes a random identity (`library.ts` `newId`, 16 bytes from `crypto.getRandomValues`), so runs that fork, create or import differ in their files. Before the first step, have the driver replace `crypto.getRandomValues` for a `Uint8Array` of 16 bytes only, filling it from a counter. A constant, or replacing every call, breaks Tauri's IPC callbacks, which draw their ids from it too.
 - When only command code changes and the page does not, `commands` replaces panel captures. A change to a command's name or arguments changes `tools/trial/commands.ts` with it, so take the "before" run with HEAD's copy (`git archive HEAD src tools`).
-- A resize can fail to apply: `Driver.resize` waits up to 5 s for the page's `innerWidth` and `innerHeight` to match and throws otherwise, so a throwaway driver checks them the same way and retries.
+- A resize can fail to apply: `TirWindow.resize` waits up to 5 s for the page's `innerWidth` and `innerHeight` to match and throws otherwise.
+- `tirScreen.relist()` shows each state of Projects from one launch, after the driver changes the library's folders or their permissions.
 - After `other` pushes, Tir hears of it only when it asks GitHub, and it ignores `glance_at_github` within 30 s of its last ask: `glanceUntil(page, description, condition)` asks every 3 s until the condition holds, about 30 s after the last ask.
 - Exports go to the trial's `Downloads/`. After one, or after a native dialog closes, wait until no element is `inert` before the next click: the draft action can still hold the window.
 - `?fixture=<name>`, which `editor-placement --fixture` loads, opens an unplaced script with no draft menu, so it cannot be exported. To export another [development fixture](../src/ui/development.ts), copy the [pdf flow](../tools/trial/flows/pdf.ts), which saves one as Salt Line's First Draft before launch.
 - To measure painted colours, save `page.picture()`: on `:77` its pixels are CSS pixels, so `getBoundingClientRect()` boxes index it directly. Crop and sample it with ImageMagick from the flake's nixpkgs: `nix shell --inputs-from . nixpkgs#imagemagick --command magick shot.png -crop 60x12+860+640 -format %c histogram:info:-` counts a region's colours, and `-format '%[hex:p{870,645}]' info:-` reads one pixel.
+
+#### Comparing with the study
+
+[compareWithStudy](../tools/trial/study.ts) measures the app and the redesign study in the same WebKitGTK window, in both themes at each width, and lists the bounds and styles that match (`=`) or differ (`!`). It saves a picture of each in `tir-trial/study/`. With the display, a reset trial and Tir running, and the driver's own page closed:
+
+```ts
+console.log(await compareWithStudy({
+  screen: "writing",
+  studyOptions: { status: "offline" },
+  widths: [1440, 1040, 720],
+  parts: { picker: { app: "#element-picker .fold", study: "#element" } },
+}));
+```
+
+`studyOptions` are the study's address options, such as `view`, `status` and `library`. The app is measured as it stands and reloaded at the end, so call this last. In the writing window the app is 12 px narrower than the study, whose window has no scrollbar, and [its media queries are too](findings.md#placement-and-text).
 
 #### The redesign baseline
 
@@ -155,7 +171,10 @@ The kit's flows and the editor's placement before the redesign (T151), kept outs
 
 To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff baseline-<flow> <run>`.
 
-**Differences finished tasks already made.** Since T152, `page.txt` differs in `#tools`' margin and popover positions. Since T153 it also has `data-theme` on `<html>` and the icon-only `.theme-switch`, and `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Since T158 the `#projects` markup differs, and the `projects` run's `notes.txt` has focus on “Resume writing” instead of the open project's row. Since M13's review, focus after the import report's **Done** is on **Import…**, which opened it. Since T160 the element picker is in the status bar instead of `#tools`, so every `page.txt` differs there, the status bar is 42 px high, and `surfaces` 14 and 15 fold only the draft's name; step 16 narrows the window to 520 px, where the format buttons fold. Since T161 every `page.txt` also differs in the status bar, whose page number sits between arrows in its own centre column.
+**Differences finished tasks already made.** `page.txt` and the pictures differ at every step, so compare `files/`, `history.txt`, `notes.txt` and the exports. Expect these there:
+
+- `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px, where the format buttons fold.
+- In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, and after the import report's **Done** it is on **Import…**, which opened it.
 
 **Already in the baseline, so not regressions:**
 
