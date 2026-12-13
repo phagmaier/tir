@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T168
-- Last done: T172 (`9299974`)
+- Next: T169
+- Last done: T168 (`22a8f8c`)
 - Last review: `ecfa920`
 
 ## Rules for UI tasks
@@ -28,12 +28,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 ## M16 — Supporting interfaces
 
 Each UI task restyles to the study's view and the [supporting views](redesign/design-system.md#supporting-views), keeps behaviour, and checks both themes, keyboard-only use and a short window.
-
-- [ ] T168 — Find bar and writing aids
-  - Spec: study `?view=find`, `complete`, `spelling`, `issue` on `#writing`; [brief → Find and replace, Autocomplete, Spell check, Formatting check](brief.md#find-and-replace) · Depends on: T155
-  - Files: `src/ui/find-bar.ts`, `find-bar.css`, `list-popup.ts`, `autocomplete.ts`, `autocomplete.css`, `theme.css`, `spelling-menu.ts`, `formatting-check.ts`
-  - Change: give the suggestion drawn in the script (`--ghost`) a colour for each theme. One `#a8a8a8` serves both since T153: on dark paper it rose from 3.9:1 to 6.2:1, closer to typed text (11.6:1), and on light paper it is 2.2:1. Show the writer the choice in both themes before settling it, and add it to the design system.
-  - Done when: the bar overlays the upper right, expands for Replace and keeps the current match in view without reflowing the page; Replace all is one undo step and Escape returns to the match; suggestions show up to five rows with the key hint and stay on screen near the window's edges; F7 and F8 and their announcements work; the [scripted Hyprland check](development.md#scripted-hyprland-check) passes.
 
 - [ ] T169 — Dialogs, import and toasts
   - Spec: study `?view=import`; [design system → Supporting views](redesign/design-system.md#supporting-views); [brief → Projects](brief.md#projects) · Depends on: T154
