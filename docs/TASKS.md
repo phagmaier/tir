@@ -4,10 +4,11 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T153
-- Last done: T152 (`d3bda69`)
+- Next: T154
+- Last done: T153 (`faebeae`)
 - Last review: `aabe72e`
 - Notes for the next session: the interface font is bundled Inter; headings and the header's project name keep Newsreader until T158 and T163 restyle them, and Adventor is declared but unused until T158. After T160, remind the writer to try the element picker in the status bar with real writing.
+- Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--ghost`, `--hit*`, `--tip-*`, `--mark-halo`) derive from the palette as in the study's `panels.css`. Interim until their tasks: the formatting count is amber (`--warn`) until T162; the Projects “Open” tag shares `--active` with a hovered row until T158; the backup panel's static fills use `--active`.
 - Pre-redesign baseline (T151): commit `e824141`, whose `src/` and `src-tauri/` equal `7ad4a5e`, in `~/.local/share/tir-redesign-baseline/e824141/`. It holds `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`; `Salt-Line.pdf` from the `pdf` run; `placement.txt` (`editor-placement --fixture spike --zoom 1`: 120 pages, 4,200 lines, no misses); `pristine/`, the kit's pristine copy the runs started from; and `kit.log`. To compare, copy a run into `/tmp/tir-trial/runs/` and `mise run trial diff baseline-<flow> <run>`.
 - To regenerate it, run the following from the repository with a new `out`, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
 
@@ -27,7 +28,7 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
   cd - && git worktree remove --force ../tir-e824141
   ```
 
-- Since T152, `page.txt` against the baseline also differs in `#tools`' margin, popover positions and, at 600 px (`surfaces` 14–16), the top bar's `fold-title`: Inter's wider labels need every fold there.
+- Since T152, `page.txt` against the baseline also differs in `#tools`' margin, popover positions and, at 600 px (`surfaces` 14–16), the top bar's `fold-title`: Inter's wider labels need every fold there. Since T153 it also has `data-theme` on `<html>` and the icon-only `.theme-switch`, and `surfaces` step 02 is `light theme`: copy the baseline run and rename its `02-white paper` before `trial diff`, or that step's `files/` shows as removed and added.
 - Already in the baseline, so not regressions: in `surfaces` 13 the character autocomplete covers the right end of the formatting finding's tooltip; at 600 px (`surfaces` 14) the paper is wider than the desk and is cut off at the window's right edge, tooltip too; a formatting finding's tooltip covers the line below its element (`drafts` 09–16, `sidebar` 04–05); the pointer stays where the last click landed, so pictures show its hover, such as scene 4 in the sidebar in `pdf` 02, and moving controls under it changes that; `dev.log` on `:77` warns `MESA-EGL: … Could not get DRI3 device`, since Xvfb has no DRI3.
 
 ## Rules for every task
@@ -53,22 +54,16 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## M12 — Foundations
 
-- [ ] T153 — Light and Dark change the whole window
-  - Spec: [design system → Palette, Shape and controls](redesign/design-system.md#palette); [brief → Look](brief.md#look) · Depends on: T151
-  - Files: `src/ui/theme.css`, `base.css`, `controls.css`, `desk.css`, `top-bar.css`, `sidebar.css`, `status-bar.css`, `projects-screen.css`, `desk.ts`
-  - Change: replace the Ink & Brass tokens with the palette for both themes, driven by the existing `theme` setting, across frame, desk, sidebar, paper, bars and Projects. Apply the radii and disabled opacity. Rename the switch to “Switch to light theme” or “Switch to dark theme”; it stays in the status bar until T163.
-  - Done when: both themes restyle Projects and the writing window and survive a restart; computed colours in WebKitGTK equal the palette for frame, desk, sidebar, paper, text and accent in both themes; `editor-placement` passes and matches T151; the `surfaces` before and after runs differ only in page markup and pictures; desk and settings-file tests pass.
-
 - [ ] T154 — Popovers, dialogs and fields follow the theme
   - Spec: [design system → Palette, Shape and controls, Supporting views](redesign/design-system.md#palette) · Depends on: T153
   - Files: `src/ui/popover.css`, `controls.css`, `draft-menu.css`, `row-menu.css`, `import-dialogs.css`, `backup-panel.css`, `sync-banner.css`, `toast.css`, `shortcuts.css`, `find-bar.css`, `autocomplete.css`, `title-page.css`
-  - Change: move every floating surface, field, scrollbar, focus ring, banner and toast onto the tokens. Draw the title-page preview on the theme's paper and ink. Colours only; layouts change in M16.
+  - Change: T153 already put their colours on palette tokens. Replace the remaining literal colours (dialog shadow and backdrop, autocomplete, finding tooltip, banner and toast shadows, the backup panel's tinted notes) with tokens in `theme.css`, give static panel fills something other than the selected background, and check fields, scrollbars and focus rings in both themes. Confirm the title-page preview follows the theme's paper and ink. Colours only; layouts change in M16.
   - Done when: `grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(' src/ui/*.css` finds literal colours only in `theme.css`, and any exception is listed in Status notes with its reason; `surfaces` and `drafts` pictures show each menu, dialog, banner and toast readable in both themes; a focus ring is visible on a button, field, menu item and row; the title-page preview changes with the theme.
 
 - [ ] T155 — Selection, matches and marks on the page
   - Spec: [design system → Palette](redesign/design-system.md#palette); study view `?view=marks#writing` · Depends on: T153
   - Files: `src/ui/script.css`, `theme.css`, `find-bar.css`, the formatting margin mark's styles
-  - Change: selection on paper, find match with its underline, the solid current match, the spelling underline and the margin mark, as the palette assigns them.
+  - Change: selection on paper, find match with its underline, the solid current match, the spelling underline and the margin mark, as the palette assigns them. `theme.css` already maps `--hit`, `--hit-cur`, `--spell`, `--mark-halo` and `--tip-*` onto the palette; `--select` is defined but unused.
   - Done when: in WebKitGTK, in both themes, one page with a selection, matches, the current match and a misspelling shows each distinctly and their computed fills equal the palette; a match inside a selection still shows; find, spell-check and formatting-check tests pass; the [scripted Hyprland check](development.md#scripted-hyprland-check) passes.
 
 - [ ] M12-review — Review M12
