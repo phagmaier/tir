@@ -10,7 +10,6 @@
 .status-right {
   justify-self: end;
 }
-.theme-switch,
 .zoom-step,
 .pg-step,
 .status-pages .pg,
@@ -29,7 +28,6 @@
 .formatting-count[hidden] {
   display: none;
 }
-.theme-switch,
 .zoom-step,
 .pg-step {
   width: 32px;
@@ -41,7 +39,6 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.theme-switch:hover,
 .zoom-step:hover,
 .pg-step:hover,
 .status-pages .pg:hover,
@@ -119,14 +116,6 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-
-.sep {
-  flex: none;
-  width: 1px;
-  height: 14px;
-  margin: 0 4px;
-  background: var(--rule);
-}
 .element-picker {
   min-width: 0;
 }
@@ -135,7 +124,6 @@
   gap: 3px;
   width: 118px;
   max-width: 100%;
-  height: 32px;
   padding-right: 4px;
   border: 1px solid var(--edge);
 }

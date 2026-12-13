@@ -183,7 +183,6 @@ fitTopBar({
   left: byId("bar-left"),
   tools: byId("tools"),
   right: byId("bar-right"),
-  sidebar: byId("sidebar"),
 });
 const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
   place: () => writing.draftPlace(),
@@ -233,6 +232,7 @@ const writing = new WritingWindow(
     editor,
     titlePage,
     title,
+    toProjects: byId("to-projects"),
     regions: [topbar, byId("sidebar"), byId("canvas"), byId("statusbar")],
     saver,
     desk,

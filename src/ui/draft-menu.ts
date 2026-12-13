@@ -15,7 +15,7 @@ interface DraftMenuSide {
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
 
-const draftIcon = (name: IconName) => icon(name, 14, "draft-icon");
+const draftIcon = (name: IconName) => icon(name, 14);
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const OLD_DATE = new Intl.DateTimeFormat("en-US", {
@@ -73,7 +73,7 @@ export class DraftMenu {
     this.trigger = trigger;
     this.side = side;
     trigger.hidden = true;
-    trigger.innerHTML = draftIcon("branch") + draftIcon("down");
+    trigger.innerHTML = icon("branch", 16, "draft-branch") + draftIcon("down");
     trigger.insertBefore(this.label, trigger.lastChild);
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", "draft-menu");

@@ -1,78 +1,42 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { el } from "./dom.ts";
-import { fitTopBar, toolsStart, topBarCover } from "./top-bar.ts";
-
-describe("toolsStart", () => {
-  const widths = { left: 300, tools: 600, right: 100 };
-
-  it("centres the tools on the page's centre when both sides leave room", () => {
-    expect(toolsStart(widths, { room: 1400, pageCentre: 840, leastGap: 16 })).toBe(540);
-  });
-
-  it("stops a gap short of the title when the page's centre is further left", () => {
-    expect(toolsStart(widths, { room: 1400, pageCentre: 500, leastGap: 16 })).toBe(316);
-  });
-
-  it("stops a gap short of the right end when the page's centre is further right", () => {
-    expect(toolsStart(widths, { room: 1400, pageCentre: 1200, leastGap: 16 })).toBe(684);
-  });
-
-  it("fits exactly when the parts and two gaps fill the room", () => {
-    expect(toolsStart(widths, { room: 1032, pageCentre: 516, leastGap: 16 })).toBe(316);
-  });
-
-  it("is null when the parts and their gaps are wider than the room", () => {
-    expect(toolsStart(widths, { room: 1031, pageCentre: 516, leastGap: 16 })).toBeNull();
-  });
-});
+import { fitTopBar, topBarCover } from "./top-bar.ts";
 
 afterEach(() => {
   document.body.replaceChildren();
-  document.body.className = "";
+  document.documentElement.className = "";
 });
 
-const widthOf = (dom: HTMLElement, width: () => number) =>
-  Object.defineProperty(dom, "offsetWidth", { get: width, configurable: true });
+const widthOf = (
+  dom: HTMLElement,
+  property: "clientWidth" | "offsetWidth" | "scrollWidth",
+  width: () => number,
+) => Object.defineProperty(dom, property, { get: width, configurable: true });
 
 interface Laid {
-  readonly barWidth: number;
-  readonly windowWidth?: number;
-  readonly left?: number;
-  readonly tools?: (folds: number) => number;
+  readonly column: number;
+  readonly controls?: number;
+  readonly names?: number;
   readonly right?: number;
-  readonly sidebar?: number;
 }
 
-function laidOut({
-  barWidth,
-  windowWidth = barWidth,
-  left: leftWidth = 100,
-  tools: toolsWidth = () => 400,
-  right: rightWidth = 100,
-  sidebar: sidebarWidth = 0,
-}: Laid) {
+const NAMES_SET_WIDTH = 120;
+
+function laidOut({ column, controls = 80, names = 400, right: rightWidth = 100 }: Laid) {
   const bar = el("div");
   const left = el("div");
+  const draft = el("button");
   const tools = el("div");
   const right = el("div");
-  const sidebar = el("div");
+  left.append(draft);
   bar.append(left, tools, right);
-  bar.style.padding = "0px";
-  document.body.append(bar, sidebar);
-  const laid = { barWidth, toolsShown: true };
-  Object.defineProperty(bar, "clientWidth", { get: () => laid.barWidth, configurable: true });
-  Object.defineProperty(document.documentElement, "clientWidth", {
-    get: () => windowWidth,
-    configurable: true,
-  });
-  onTestFinished(() => {
-    Reflect.deleteProperty(document.documentElement, "clientWidth");
-  });
-  widthOf(left, () => leftWidth);
-  widthOf(tools, () => toolsWidth(bar.classList.length));
-  widthOf(right, () => rightWidth);
-  widthOf(sidebar, () => sidebarWidth);
+  document.body.append(bar);
+  const laid = { column, toolsShown: true };
+  const namesWidth = () => (bar.classList.contains("measuring") ? NAMES_SET_WIDTH : names);
+  widthOf(left, "clientWidth", () => laid.column);
+  widthOf(left, "scrollWidth", () => Math.max(laid.column, controls + namesWidth()));
+  widthOf(right, "offsetWidth", () => rightWidth);
   tools.getClientRects = () => (laid.toolsShown ? [{}] : []) as unknown as DOMRectList;
   let fontsLoaded = () => {};
   Object.defineProperty(document, "fonts", {
@@ -82,101 +46,68 @@ function laidOut({
   onTestFinished(() => {
     Reflect.deleteProperty(document, "fonts");
   });
-  return { parts: { bar, left, tools, right, sidebar }, laid, fontsLoaded: () => fontsLoaded() };
+  return { parts: { bar, left, tools, right }, draft, laid, fontsLoaded: () => fontsLoaded() };
 }
 
 describe("the top bar fitted to the window", () => {
-  const EVERY_FOLD = ["fold-draft", "fold-formats", "fold-title"];
-  const eachFoldSavesAHundred = (folds: number) => 1000 - 100 * folds;
-
-  it.each([0, 1, 2, 3])(
-    "gives up, as the window narrows, the draft's name, the format buttons, then more of the title: %i of them",
-    (folds) => {
-      const { parts } = laidOut({ barWidth: 1232 - 100 * folds, tools: eachFoldSavesAHundred });
-      fitTopBar(parts);
-      expect([...parts.bar.classList]).toEqual(EVERY_FOLD.slice(0, folds));
-      expect(parts.tools.style.marginLeft).toBe("16px");
-    },
-  );
-
-  it("puts the tools straight after the title when even every fold leaves no room", () => {
-    const { parts } = laidOut({ barWidth: 600, tools: eachFoldSavesAHundred });
+  it("keeps the format buttons while each side has room, however long the names are", () => {
+    const { parts } = laidOut({ column: 200, names: 900 });
     fitTopBar(parts);
-    expect([...parts.bar.classList]).toEqual(EVERY_FOLD);
-    expect(parts.tools.style.marginLeft).toBe("0px");
+    expect([...parts.bar.classList]).toEqual([]);
   });
 
-  it("centres the tools on the page, which centres in what the sidebar leaves", () => {
-    const { parts } = laidOut({ barWidth: 1400, sidebar: 200 });
+  it("folds them when the left controls and a set width for the names need more than their column", () => {
+    const { parts } = laidOut({ column: 199, names: 10 });
     fitTopBar(parts);
-    expect(parts.tools.style.marginLeft).toBe("500px");
+    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
   });
 
-  it("centres them on the whole window in focus mode", () => {
-    const { parts } = laidOut({ barWidth: 1400, sidebar: 200 });
-    document.body.classList.add("focus");
+  it("folds them when the right controls need more than their column", () => {
+    const { parts } = laidOut({ column: 200, right: 201 });
     fitTopBar(parts);
-    expect(parts.tools.style.marginLeft).toBe("400px");
+    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
   });
 
-  it("places the tools from the inner edge of the bar's left padding", () => {
-    const { parts } = laidOut({ barWidth: 1400, sidebar: 200 });
-    parts.bar.style.paddingLeft = "20px";
-    fitTopBar(parts);
-    expect(parts.tools.style.marginLeft).toBe("480px");
-  });
-
-  it("keeps them a gap short of the right part, inside the bar's right padding", () => {
-    const { parts } = laidOut({ barWidth: 1400, sidebar: 200 });
-    parts.bar.style.paddingRight = "700px";
-    fitTopBar(parts);
-    expect(parts.tools.style.marginLeft).toBe("84px");
-  });
-
-  it("leaves the bar as it is while the title page shows its own line in the tools' place", () => {
-    const { parts, laid } = laidOut({ barWidth: 600, tools: eachFoldSavesAHundred });
+  it("leaves the bar as it is while the title page shows its own button in the tools' place", () => {
+    const { parts, laid } = laidOut({ column: 199 });
     laid.toolsShown = false;
     fitTopBar(parts);
     expect([...parts.bar.classList]).toEqual([]);
-    expect(parts.tools.style.marginLeft).toBe("");
   });
 
-  it("fits again when the window resizes", () => {
-    const { parts, laid } = laidOut({ barWidth: 1232, tools: eachFoldSavesAHundred });
+  it("folds and unfolds as the window resizes", () => {
+    const { parts, laid } = laidOut({ column: 200 });
     fitTopBar(parts);
-    laid.barWidth = 1032;
+    laid.column = 199;
     window.dispatchEvent(new Event("resize"));
-    expect([...parts.bar.classList]).toEqual(["fold-draft", "fold-formats"]);
+    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
+    laid.column = 200;
+    window.dispatchEvent(new Event("resize"));
+    expect([...parts.bar.classList]).toEqual([]);
   });
 
-  it.each<[string, (parts: ReturnType<typeof laidOut>["parts"]) => void]>([
-    ["the title changes", ({ left }) => left.append("Salt Line")],
-    ["a part of the title hides", ({ left }) => left.setAttribute("hidden", "")],
-    ["a tool's text changes", ({ tools }) => tools.append("Scene")],
-    ["focus mode starts", () => document.body.classList.add("focus")],
+  it.each<[string, (shown: ReturnType<typeof laidOut>) => void]>([
+    ["the draft menu comes or goes", ({ draft }) => draft.toggleAttribute("hidden")],
     [
       "the document's classes change, as for the title page",
       () => document.documentElement.classList.add("title-page-shown"),
     ],
   ])("fits again before the next frame when %s", async (_what, change) => {
-    const { parts, laid } = laidOut({ barWidth: 1232, tools: eachFoldSavesAHundred });
-    onTestFinished(() => {
-      document.documentElement.className = "";
-    });
-    fitTopBar(parts);
-    laid.barWidth = 1132;
-    change(parts);
+    const shown = laidOut({ column: 200 });
+    fitTopBar(shown.parts);
+    shown.laid.column = 199;
+    change(shown);
     await Promise.resolve();
-    expect([...parts.bar.classList]).toEqual(["fold-draft"]);
+    expect([...shown.parts.bar.classList]).toEqual(["fold-formats"]);
   });
 
   it("fits again once the fonts, which set the widths, have loaded", async () => {
-    const { parts, laid, fontsLoaded } = laidOut({ barWidth: 1232, tools: eachFoldSavesAHundred });
+    const { parts, laid, fontsLoaded } = laidOut({ column: 200 });
     fitTopBar(parts);
-    laid.barWidth = 1132;
+    laid.column = 199;
     fontsLoaded();
     await Promise.resolve();
-    expect([...parts.bar.classList]).toEqual(["fold-draft"]);
+    expect([...parts.bar.classList]).toEqual(["fold-formats"]);
   });
 });
 

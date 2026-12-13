@@ -19,6 +19,7 @@ function fromIndex(selector: string): Element {
 interface Shown {
   readonly root: HTMLElement;
   readonly trigger: HTMLButtonElement;
+  readonly toScript: HTMLButtonElement;
   readonly pages: HTMLElement;
   readonly bar: HTMLButtonElement;
   readonly view: TitlePageView;
@@ -31,10 +32,11 @@ let focusingTheScriptScrollsTo: readonly [number, number] | null = null;
 
 beforeEach(() => {
   const trigger = fromIndex("#title-page-row") as HTMLButtonElement;
+  const toScript = fromIndex("#back-to-script") as HTMLButtonElement;
   const root = fromIndex("#title-page") as HTMLElement;
   const pages = document.createElement("div");
   const bar = button("bar-button", "In a bar");
-  document.body.append(bar, trigger, pages, root);
+  document.body.append(bar, toScript, trigger, pages, root);
   const scriptFocused: string[] = [];
   const view = new TitlePageView(
     root,
@@ -46,7 +48,7 @@ beforeEach(() => {
     },
   );
   const escapesPassedOn = recordEscapesPassedOn();
-  shown = { root, trigger, pages, bar, view, scriptFocused, escapesPassedOn };
+  shown = { root, trigger, toScript, pages, bar, view, scriptFocused, escapesPassedOn };
 });
 
 afterEach(() => {
@@ -60,6 +62,7 @@ describe("the title page", () => {
   it.each([
     ["Esc", () => pressEscape(document.activeElement as Element)],
     ["its button", () => shown.trigger.click()],
+    ["Back to script in the header", () => shown.toScript.click()],
   ])(
     "goes back to where the script was scrolled by %s, even when focusing the script scrolls",
     (_, goBack) => {

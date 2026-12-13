@@ -21,11 +21,14 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 - [ ] Open the complete keyboard map from its button and Ctrl+/. Check Elements, Format, Editing, Finding and Window against the shared records. Restore focus on close.
 - [ ] Cycle regions with F6 and Shift+F6. Escape closes the innermost overlay first. Keep active, disabled, focused and warning states distinguishable in both themes. Keep the draft name visible and the centre controls in place at every width and name length. Guard shortcuts and buttons together while an operation is pending.
   - T160: `editor-checking` reached the status bar with F6 on Hyprland.
+  - T163: the centre group kept its left edge for 9- and 55-character project names with a 26-character draft name, the draft name showed and nothing overlapped at 1440, 1040, 900, 720, 600 and 520 px. F6 then Tab went through every header control in order, and Escape returned to the script.
 
 ## Navigation and writing aids
 
 - [ ] Collapse and reopen Scenes from the toggle at the left of the header. Follow the caret, include blank headings, expose full scene names and starting pages, jump to scenes and preserve the sidebar preference.
+  - T163: the toggle at the left of the header closed and reopened the list, and `settings.json` kept each choice.
 - [ ] Edit title, credit, authors, source, contact and optional draft/date with the live preview. Return to the script with Escape. Keep title fields independent from script history.
+  - T163: Back to script in the header returned to the script from 1440 to 520 px.
 - [ ] Check Go to Page (Ctrl+G), the previous and next page arrows, scrolling versus caret movement, zoom from 50% through 200%, unclipped controls and horizontal scrolling. Keep page starts and PDF output independent of theme and zoom.
   - T161: Go to Page against the arrows on 120 pages, scrolling versus the caret, page breaks and the writer's zoom at every step from 50% to 200%, and the horizontal scrollbar below the bar at 1440, 1040 and 720 px. Not PDF output.
 - [ ] Toggle Focus (Ctrl+Shift+F). Reveal the toolbar at the top edge without moving the page or interrupting drag selection. Retain keyboard access to hidden regions.

@@ -21,38 +21,15 @@
 #title-page-row[aria-pressed="true"] .title-page-icon {
   color: var(--accent);
 }
-#title-page-status {
+html:not(.title-page-shown) #back-to-script {
   display: none;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  margin: 0 16px;
-  color: var(--muted);
-  font-size: var(--t-ui);
-  white-space: nowrap;
 }
-#title-page-status strong {
-  color: var(--ink);
-  font-weight: 550;
-}
-.title-status-draft {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#title-page-status kbd {
+#back-to-script kbd {
   padding: 1px 6px;
   border: 1px solid var(--rule);
   border-radius: var(--r);
   font: inherit;
   font-size: var(--t-meta);
-}
-@media (max-width: 680px) {
-  .title-status-return {
-    display: none;
-  }
-}
-html.title-page-shown #title-page-status {
-  display: flex;
 }
 html.title-page-shown :is(#tools, #element-picker) {
   display: none;

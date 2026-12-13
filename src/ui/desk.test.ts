@@ -289,7 +289,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
   it("switches the window between dark and light themes, saving the theme and naming the one it switches to", () => {
     const { parts, saved } = desk();
     const root = document.documentElement;
-    const themeSwitch = control(parts.statusLeft, ".theme-switch");
+    const themeSwitch = control(parts.barRight, ".theme-switch");
     expect(root.dataset.theme).toBe("dark");
     expect(themeSwitch.getAttribute("aria-label")).toBe("Switch to light theme");
     expect(themeSwitch.title).toBe("Switch to light theme");
@@ -305,7 +305,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
 
   it("gives out a second theme switch that always agrees with its own", () => {
     const { desk: shown, parts, saved } = desk({ ...DEFAULT_SETTINGS, theme: "light" });
-    const own = control(parts.statusLeft, ".theme-switch");
+    const own = control(parts.barRight, ".theme-switch");
     const other = shown.newThemeSwitch();
     const names = () => [own, other].map((dom) => [dom.title, dom.getAttribute("aria-label")]);
     const both = (name: string) => [
@@ -325,7 +325,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
 
   it("hides and shows the sidebar, uncovering its width for the script, without focus mode", () => {
     const { parts, saved, calls, covered, toasts } = desk();
-    const toggle = control(parts.barLeft, "[aria-label='Scene sidebar']");
+    const toggle = control(parts.barLeft, "[aria-label='Scenes']");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(toggle.title).toBe("Hide the sidebar");
     toggle.click();
@@ -395,7 +395,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
     const { parts, saved, calls, covered, toasts, desk: shown } = desk();
     shown.set({ focus: true });
     revealTopBarAtTheEdge();
-    control(parts.barLeft, "[aria-label='Scene sidebar']").click();
+    control(parts.barLeft, "[aria-label='Scenes']").click();
     expect(document.body.classList.contains("sidebar-collapsed")).toBe(true);
     expect(parts.topbar.classList.contains("revealed")).toBe(true);
     expect(covered.at(-1)).toEqual(NOTHING_COVERED);

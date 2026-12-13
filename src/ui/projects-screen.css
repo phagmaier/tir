@@ -24,13 +24,6 @@
 .wordmark span {
   margin: 0 -0.03em 0 0.02em;
 }
-.projects-bar .bar-right {
-  gap: 6px;
-}
-.projects-bar .theme-switch svg {
-  width: 16px;
-  height: 16px;
-}
 .projects-scroll {
   position: absolute;
   inset: var(--projects-bar-h) 0 0;
@@ -208,9 +201,6 @@
   column-gap: 32px;
 }
 @media (max-width: 1040px) {
-  .projects-bar .bar-right {
-    gap: 2px;
-  }
   .books {
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;

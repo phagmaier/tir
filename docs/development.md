@@ -94,7 +94,7 @@ trial=$(mise run editor-checking --prepare) &&
 
 This replaces the kit's working trial with a short draft, takes focus on Hyprland and checks Find, formatting and spelling with real keys. It fails if the check or close fails. Prepare afresh each run: the check changes the draft. To [measure the editor](#measuring-the-editor) in the same window, run the probes after `editor-checking` but before `close`; timing loads its own fixtures. For the kit's two projects instead, run `mise run trial prepare` then `trial=$(mise run trial reset)`.
 
-For anything else, drive it from a throwaway Node script under `tir-trial/` that imports `TRIAL` from `tools/trial/trial.ts`, `Page` from `tools/inspector.ts`, `dispatch` and `sendKey` from `tools/hyprland.ts`, and `sleep` from `tools/waits.ts`; dev builds expose the editor view as `globalThis.tirView`. `sendKey` takes XKB key names and modifiers (`sendKey(window, "Tab", "SHIFT")`) and reaches the window focused or not; Hyprland cannot send keysyms such as `ISO_Left_Tab`. For a narrow window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })`, then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`; on the kit's display the draft's name folds at 600 px, the format buttons at 520 px and the title at 480 px. For a picture of the viewport, `page.picture()` returns `Page.snapshotRect`'s PNG.
+For anything else, drive it from a throwaway Node script under `tir-trial/` that imports `TRIAL` from `tools/trial/trial.ts`, `Page` from `tools/inspector.ts`, `dispatch` and `sendKey` from `tools/hyprland.ts`, and `sleep` from `tools/waits.ts`; dev builds expose the editor view as `globalThis.tirView`. `sendKey` takes XKB key names and modifiers (`sendKey(window, "Tab", "SHIFT")`) and reaches the window focused or not; Hyprland cannot send keysyms such as `ISO_Left_Tab`. For a narrow window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })`, then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`; on the kit's display the header's labels go at 1052 px, the format buttons fold below about 927 px, the draft menu's branch icon goes at 652 px and the project name at 598 px. For a picture of the viewport, `page.picture()` returns `Page.snapshotRect`'s PNG.
 
 ### Before and after a refactor
 
@@ -174,7 +174,7 @@ To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff 
 
 **Differences finished tasks already made.** `page.txt` and the pictures differ at every step, so compare `files/`, `history.txt`, `notes.txt` and the exports. Expect these there:
 
-- `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px, where the format buttons fold.
+- `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 927 px down. In `notes.txt`, the top bar's first control reads `Scenes`.
 - In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, and after the import report's **Done** it is on **Import…**, which opened it.
 
 **Already in the baseline, so not regressions:**

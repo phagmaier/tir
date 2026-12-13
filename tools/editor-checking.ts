@@ -137,7 +137,7 @@ async function f6CyclesWithFindOpen(page: Page): Promise<void> {
   await sendKey(window, "f", "CTRL");
   await until(page, "Find reopened", FIND_FOCUSED);
   const sidebarOpen = await page.evaluate<boolean>(
-    `document.querySelector('[aria-label="Scene sidebar"]')?.getAttribute('aria-pressed') === 'true'`,
+    `document.querySelector('[aria-label="Scenes"]')?.getAttribute('aria-pressed') === 'true'`,
   );
   if (sidebarOpen) {
     await sendKey(window, "F6");

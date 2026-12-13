@@ -2,12 +2,13 @@
   --t-meta: 12px;
   --t-ui: 13px;
   --t-lead: 15px;
+  --t-project: 16px;
   --t-title: 20px;
   --display: "TeX Gyre Adventor", "Inter", sans-serif;
   --r: 4px;
   --r-pop: 8px;
-  --h: 28px;
-  --bar-h: 48px;
+  --h: 32px;
+  --bar-h: 52px;
   --side-w: 280px;
   --status-h: 42px;
 

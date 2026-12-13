@@ -47,10 +47,11 @@ function windowWith() {
     editable: true,
   };
   const doc = { size: 1 };
-  const title = document.createElement("button");
+  const title = document.createElement("strong");
+  const toProjects = document.createElement("button");
   const regions = [document.createElement("header"), document.createElement("main")];
   const script = document.createElement("textarea");
-  document.body.append(title, ...regions, script);
+  document.body.append(title, toProjects, ...regions, script);
   const saver = {
     where: onSalt as Place | null,
     failure: "The disk is full." as string | null,
@@ -91,6 +92,7 @@ function windowWith() {
       setEditable: (on: boolean) => heard.push(`title page editable ${on}`),
     },
     title,
+    toProjects,
     regions,
     saver,
     desk: {
@@ -173,7 +175,18 @@ function windowWith() {
     wakeSync: log("sync woken"),
   });
   const clear = () => heard.splice(0);
-  return { writing, heard, state, saver, title, regions, script, clear, leftBehind };
+  return {
+    writing,
+    heard,
+    state,
+    saver,
+    title,
+    toProjects,
+    regions,
+    script,
+    clear,
+    leftBehind,
+  };
 }
 
 describe("the script on screen", () => {
@@ -188,6 +201,7 @@ describe("the script on screen", () => {
       "settings project Salt Line",
     ]);
     expect(title.textContent).toBe("Salt Line");
+    expect(title.title).toBe("Salt Line");
     clear();
     writing.focusAtLaunch();
     expect(heard).toEqual(["editor focus"]);
@@ -277,6 +291,7 @@ describe("the script on screen", () => {
       "settings project null",
     ]);
     expect(title.textContent).toBe("");
+    expect(title.title).toBe("");
     expect(writing.placeNotRebound).toBeNull();
     expect(writing.back()).toBe(false);
   });
@@ -293,6 +308,7 @@ describe("the script on screen", () => {
       "settings project Tide Line",
     ]);
     expect(title.textContent).toBe("Tide Line");
+    expect(title.title).toBe("Tide Line");
     expect(writing.placeNotRebound).toBeNull();
   });
 
@@ -378,25 +394,25 @@ describe("what holds the window", () => {
     expect(state.shortcutsOpen).toBe(false);
   });
 
-  it("opens the Projects screen from the title or Ctrl+O only when nothing holds the window", () => {
-    const { writing, heard, state, title } = windowWith();
+  it("opens the Projects screen from its button or Ctrl+O only when nothing holds the window", () => {
+    const { writing, heard, state, toProjects } = windowWith();
     state.panelDialog = true;
-    title.click();
+    toProjects.click();
     writing.fileKey("open");
     expect(heard).toEqual([]);
     state.panelDialog = false;
     state.shortcutsOpen = true;
-    title.click();
+    toProjects.click();
     expect(heard).toEqual([]);
     state.shortcutsOpen = false;
-    title.click();
+    toProjects.click();
     expect(heard.at(-1)).toBe('screen shows, saved {"state":"saved"}');
   });
 
-  it("names Ctrl+O in the title's tooltip and to assistive technology", () => {
-    const { title } = windowWith();
-    expect(title.title).toBe("Projects · Ctrl+O");
-    expect(title.getAttribute("aria-keyshortcuts")).toBe("Control+O");
+  it("names Ctrl+O in the Projects button's tooltip and to assistive technology", () => {
+    const { toProjects } = windowWith();
+    expect(toProjects.title).toBe("Projects · Ctrl+O");
+    expect(toProjects.getAttribute("aria-keyshortcuts")).toBe("Control+O");
   });
 
   it("closes the keyboard shortcuts when sync opens the Projects screen over them", () => {

@@ -102,13 +102,15 @@ const SWITCH_FROM: Readonly<Record<Theme, { icon: IconName; name: string }>> = {
   light: { icon: "moon", name: "Switch to dark theme" },
 };
 
+const THEME_SWITCH = "bar-icon theme-switch";
+
 export function showTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
 }
 
 function nameThemeSwitch(dom: HTMLButtonElement, theme: Theme): void {
   const { icon: shown, name } = SWITCH_FROM[theme];
-  dom.innerHTML = icon(shown, 14);
+  dom.innerHTML = icon(shown, 16);
   dom.title = name;
   dom.setAttribute("aria-label", name);
 }
@@ -178,8 +180,6 @@ export class Desk {
     this.barsInF6Order = [parts.topbar, parts.banner, parts.sidebar, parts.statusBar];
     this.shown = settings;
 
-    const themeSwitch = buttonKeepingTheCaret(editor, "theme-switch", "", "");
-    this.wireThemeSwitch(themeSwitch);
     const out = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("minus", 14), ZOOM_OUT);
     out.addEventListener("click", () => this.set({ zoom: zoomOut(this.shown.zoom) }));
     const into = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("plus", 14), ZOOM_IN);
@@ -188,10 +188,12 @@ export class Desk {
     shown.append(this.zoomShown);
     const zoom = el("span", "zoom");
     zoom.append(out, shown, into);
-    parts.statusLeft.append(themeSwitch, zoom);
+    parts.statusLeft.append(zoom);
 
-    this.toggle = buttonKeepingTheCaret(editor, "side-toggle", icon("sidebar", 16), "");
-    this.toggle.setAttribute("aria-label", "Scene sidebar");
+    const scenes = icon("sidebar", 16);
+    this.toggle = buttonKeepingTheCaret(editor, "bar-button side-toggle", scenes, "");
+    this.toggle.append(el("span", "bar-label", "Scenes"));
+    this.toggle.setAttribute("aria-label", "Scenes");
     this.toggle.addEventListener("click", () =>
       this.set({ sidebarCollapsed: !this.shown.sidebarCollapsed }),
     );
@@ -200,28 +202,30 @@ export class Desk {
     const finding = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
-      icon("find", 15),
+      icon("find", 16),
       FIND_AND_REPLACE,
     );
     finding.addEventListener("click", () => side.find());
     this.focusButton = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
-      icon("focus", 15),
+      icon("focus", 16),
       FOCUS_MODE,
     );
     this.focusButton.addEventListener("click", () => this.set({ focus: !this.shown.focus }));
     const keys = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
-      icon("keyboard", 16),
+      icon("keyboard", 21),
       SHORTCUTS_SHEET,
     );
     keys.addEventListener("click", () => side.shortcuts());
     const rule = el("span", "sep");
     rule.setAttribute("aria-hidden", "true");
     parts.barRight.prepend(rule, finding);
-    parts.barRight.append(this.focusButton, keys);
+    const themeSwitch = buttonKeepingTheCaret(editor, THEME_SWITCH, "", "");
+    this.wireThemeSwitch(themeSwitch);
+    parts.barRight.append(this.focusButton, keys, themeSwitch);
 
     document.addEventListener("keydown", (event) => this.key(event), true);
     document.addEventListener("pointermove", (event) => this.revealTopBar(event));
@@ -238,7 +242,7 @@ export class Desk {
   }
 
   newThemeSwitch(): HTMLButtonElement {
-    const dom = button("theme-switch");
+    const dom = button(THEME_SWITCH);
     this.wireThemeSwitch(dom);
     return dom;
   }

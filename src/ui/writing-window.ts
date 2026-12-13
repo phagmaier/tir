@@ -26,6 +26,7 @@ export interface WritingWindowParts {
   readonly editor: Editor;
   readonly titlePage: TitlePageView;
   readonly title: HTMLElement;
+  readonly toProjects: HTMLElement;
   readonly regions: readonly HTMLElement[];
   readonly saver: Saver;
   readonly desk: Desk;
@@ -59,9 +60,9 @@ export class WritingWindow {
   constructor(parts: WritingWindowParts, side: WritingWindowSide) {
     this.parts = parts;
     this.side = side;
-    parts.title.title = withKeys(PROJECTS.name, PROJECTS.key);
-    parts.title.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(PROJECTS.key));
-    parts.title.addEventListener("click", () => this.showProjects());
+    parts.toProjects.title = withKeys(PROJECTS.name, PROJECTS.key);
+    parts.toProjects.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(PROJECTS.key));
+    parts.toProjects.addEventListener("click", () => this.showProjects());
   }
 
   get isClosing(): boolean {
@@ -257,15 +258,21 @@ export class WritingWindow {
   }
 
   private showScript({ script, place, name }: Opening): void {
-    const { saver, editor, titlePage, title, desk } = this.parts;
+    const { saver, editor, titlePage, desk } = this.parts;
     const doc = editor.view.state.doc;
     if (place) saver.showOpened(place, script, doc);
     else saver.show(null, script.titlePage, doc);
     this.notRebound = null;
     titlePage.load(script.titlePage);
-    title.textContent = name;
+    this.showProjectName(name);
     this.showDraft(place);
     if (place) desk.set({ project: place.project.folder });
+  }
+
+  private showProjectName(name: string): void {
+    const { title } = this.parts;
+    title.textContent = name;
+    title.title = name;
   }
 
   private showDraft(place: Place | null): void {
@@ -275,7 +282,7 @@ export class WritingWindow {
   }
 
   named(place: Place): void {
-    this.parts.title.textContent = place.project.info.name;
+    this.showProjectName(place.project.info.name);
     this.showDraft(place);
     this.parts.desk.set({ project: place.project.folder });
   }
@@ -291,12 +298,12 @@ export class WritingWindow {
   }
 
   closeScript(): void {
-    const { editor, saver, title, desk } = this.parts;
+    const { editor, saver, desk } = this.parts;
     const empty = emptyScript();
     editor.open(empty.elements);
     saver.show(null, empty.titlePage, editor.view.state.doc);
     this.notRebound = null;
-    title.textContent = "";
+    this.showProjectName("");
     this.showDraft(null);
     desk.set({ project: null });
     this.scriptOpen = false;

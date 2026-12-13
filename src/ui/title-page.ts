@@ -89,6 +89,7 @@ export class TitlePageView {
       if (root.hidden) this.open();
       else this.back();
     });
+    required(document, "#back-to-script").addEventListener("click", () => this.back());
   }
 
   load(page: TitlePage): void {
