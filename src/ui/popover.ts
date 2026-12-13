@@ -81,12 +81,14 @@ export class Popover {
   };
 }
 
-export function placeAboveOrUnder(popover: HTMLElement, anchor: HTMLElement, gap: number): void {
+export function placeAboveOrUnder(popover: HTMLElement, anchor: HTMLElement, gap: number): number {
   const { top, bottom } = anchor.getBoundingClientRect();
   const { clientHeight } = document.documentElement;
   const above = top > clientHeight / 2;
   popover.style.top = above ? "" : `${bottom + gap}px`;
   popover.style.bottom = above ? `${clientHeight - top + gap}px` : "";
+  const roomOnThatSide = above ? top - gap : clientHeight - bottom - gap;
+  return roomOnThatSide;
 }
 
 export function leftInWindow(popover: HTMLElement, wanted: number, margin: number): number {

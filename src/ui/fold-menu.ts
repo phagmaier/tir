@@ -34,7 +34,8 @@ export interface FoldMenuOptions {
 const clickedByKey = (event: MouseEvent) => event.detail === 0;
 
 function placeByTrigger(menu: HTMLElement, trigger: HTMLElement): void {
-  placeAboveOrUnder(menu, trigger, GAP_PX);
+  const room = placeAboveOrUnder(menu, trigger, GAP_PX);
+  menu.style.maxHeight = `${Math.max(0, room - WINDOW_MARGIN_PX)}px`;
   const { left } = trigger.getBoundingClientRect();
   menu.style.left = `${leftInWindow(menu, left, WINDOW_MARGIN_PX)}px`;
 }
@@ -109,6 +110,7 @@ export class FoldMenu {
     rule.setAttribute("role", "separator");
     this.menu.replaceChildren(...rows, rule, this.shortcutsRow());
     this.popover.open(this.trigger);
+    scrollToShow(this.menu, rows.find(isChecked));
     return rows;
   }
 
@@ -153,6 +155,12 @@ export class FoldMenu {
   }
 }
 
+const isChecked = (row: HTMLElement) => row.getAttribute("aria-checked") === "true";
+
+function scrollToShow(menu: HTMLElement, row: HTMLElement | undefined): void {
+  if (row) menu.scrollTop = row.offsetTop + row.offsetHeight - menu.clientHeight;
+}
+
 function focusTheCheckedRow(rows: readonly HTMLButtonElement[]): void {
-  (rows.find((row) => row.getAttribute("aria-checked") === "true") ?? rows[0])?.focus();
+  (rows.find(isChecked) ?? rows[0])?.focus();
 }

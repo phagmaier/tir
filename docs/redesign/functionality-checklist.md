@@ -14,7 +14,9 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 ## Writing and shortcuts
 
 - [ ] Keep Undo and Redo visible, correctly disabled and scoped to the script. Verify typing immediately after pointer activation, active formatting at the caret and selection across multiple paragraphs.
+  - T164: Undo and Redo were disabled with nothing to take back, each took a click, and a letter typed straight after landed at the caret. Bold was pressed with the caret inside bold text and for a selection across two paragraphs that held some, and not after the bold text or for a selection across two paragraphs that held none. Both themes.
 - [ ] Exercise bold, italic and underline (Ctrl+B, Ctrl+I, Ctrl+U) and dual dialogue (Ctrl+Alt+D) via controls and shortcuts. Preserve Centre (Ctrl+E) and forced break (Ctrl+Enter), including refusal to split paired dialogue.
+  - T164: bold, italic, underline and dual dialogue each went on and off by button, by key, and from the Format menu by pointer and by Enter, with typing focus left in the script, in both themes. Dual dialogue was disabled, with its reason, outside a speech next to another. Not Centre or the forced break.
 - [ ] Exercise all eight element conversions (Ctrl+1 through Ctrl+7 and Ctrl+0), Enter, Tab, Shift+Tab, Backspace, parentheticals, printed capitals and stored case. Keep the current element visible.
   - T160: a selection across two elements converted to all eight by menu and by key, and one element from both depth-0 double-clicks.
 - [ ] Verify drag selection across pages, both depth-0 double clicks, offscreen Copy, Cut, middle click and internal and external paste. Check undo boundaries.
@@ -22,6 +24,7 @@ Use the [product brief](../brief.md) for expected behaviour, [command definition
 - [ ] Cycle regions with F6 and Shift+F6. Escape closes the innermost overlay first. Keep active, disabled, focused and warning states distinguishable in both themes. Keep the draft name visible and the centre controls in place at every width and name length. Guard shortcuts and buttons together while an operation is pending.
   - T160: `editor-checking` reached the status bar with F6 on Hyprland.
   - T163: the centre group kept its left edge for 9- and 55-character project names with a 26-character draft name, the draft name showed and nothing overlapped at 1440, 1040, 900, 720, 600 and 520 px. F6 then Tab went through every header control in order, and Escape returned to the script.
+  - T164: the format buttons folded at 914 px on the kit's display for one-letter names and for a 58-character project name with a 26-character draft name. With keyboard focus a format button and Format showed the active background inside the accent outline; a disabled button stayed at half opacity with no background under the pointer. In a window 300 px high the element menu stayed inside the window, opened at its checked row and scrolled to both ends with End and Home. Both themes.
 
 ## Navigation and writing aids
 

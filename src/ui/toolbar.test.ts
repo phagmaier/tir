@@ -2,7 +2,7 @@
 import { undoDepth } from "prosemirror-history";
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { belowTheLastElement, show, stateOf } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
@@ -128,6 +128,24 @@ describe("a fold menu", () => {
     expect(openedAt(300, 563)).toEqual(["300px", "", "43px"]);
     expect(openedAt(2, 8)).toEqual(["8px", "46px", ""]);
     expect(openedAt(990, 563)).toEqual(["792px", "", "43px"]);
+    view.destroy();
+  });
+
+  it("is no taller than the window leaves on its side of the button, so a short window scrolls it", () => {
+    const { view, trigger, menu } = inEditor();
+    let height = 300;
+    stubWindow(() => ({ width: 1000, height }));
+    const tallestAt = (top: number) => {
+      trigger.getBoundingClientRect = () => new DOMRect(300, top, 100, 32);
+      byPointer(trigger);
+      const { maxHeight } = menu.style;
+      byPointer(trigger);
+      return maxHeight;
+    };
+    expect(tallestAt(8)).toBe("246px");
+    expect(tallestAt(263)).toBe("249px");
+    height = 44;
+    expect(tallestAt(8)).toBe("0px");
     view.destroy();
   });
 
@@ -346,6 +364,27 @@ describe("a fold menu's rows", () => {
       ["hr", "separator", null, ""],
       ["button", "menuitem", null, ""],
     ]);
+    view.destroy();
+  });
+
+  it("scroll to the checked one where a short window cuts the menu off", () => {
+    const rowHeight = 34;
+    const menuHeight = 100;
+    const laidOut = [
+      vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return [...(this.parentElement?.children ?? [])].indexOf(this) * rowHeight;
+      }),
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(rowHeight),
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(menuHeight),
+    ];
+    onTestFinished(() => {
+      for (const measure of laidOut) measure.mockRestore();
+    });
+    const { view, menu } = opened(elementPicker, stateOf([cue("MARA"), dialogue("Go|")]));
+    const rowsAboveDialogue = 4;
+    expect(menu.scrollTop).toBe((rowsAboveDialogue + 1) * rowHeight - menuHeight);
     view.destroy();
   });
 
@@ -614,14 +653,20 @@ describe("the top bar", () => {
     }
   });
 
-  it("sets the speech's format apart from the three styles", () => {
+  it("shows the four formats as one row of buttons, with no rule among them", () => {
     const { view, group } = mountedOn(
       (group) => formatToolbar(group, () => {}),
       EditorState.create({ schema }),
     );
-    const rule = group.querySelector(".tool-buttons .tool-rule") as HTMLElement;
-    expect(rule.previousElementSibling?.getAttribute("aria-label")).toBe("Underline");
-    expect(rule.nextElementSibling?.getAttribute("aria-label")).toBe("Dual dialogue");
+    const row = group.querySelector(".tool-buttons") as HTMLElement;
+    expect([...row.children].map((dom) => [dom.localName, dom.getAttribute("aria-label")])).toEqual(
+      [
+        ["button", "Bold"],
+        ["button", "Italic"],
+        ["button", "Underline"],
+        ["button", "Dual dialogue"],
+      ],
+    );
     view.destroy();
   });
 

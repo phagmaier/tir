@@ -10,7 +10,7 @@ import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, withKeys } from "./key
 
 const FACES = {
   bold: '<span class="format-letter" style="font-weight: 700">B</span>',
-  italic: '<span class="format-letter" style="font-style: italic">I</span>',
+  italic: '<span class="format-letter" style="font: italic 600 18px/1 Newsreader, serif">I</span>',
   underline: '<span class="format-letter" style="text-decoration: underline">U</span>',
   dual: icon("dual", 16),
 } satisfies Partial<Record<FormatId, string>>;
@@ -19,7 +19,6 @@ type BarFormatId = keyof typeof FACES;
 const BAR_FORMATS = FORMATS.filter(
   (format): format is Format & { id: BarFormatId } => format.id in FACES,
 );
-const SPEECH_FORMAT: BarFormatId = "dual";
 
 const HINTS: Readonly<
   Partial<Record<BarFormatId, { readonly can: string; readonly cannot: string }>>
@@ -145,7 +144,6 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
   };
   const row = el("span", "tool-buttons");
   for (const format of BAR_FORMATS) {
-    if (format.id === SPEECH_FORMAT) row.append(el("span", "tool-rule"));
     const button = toolButton(formatTitle(format, true), format.key);
     button.classList.add("format");
     button.innerHTML = FACES[format.id];

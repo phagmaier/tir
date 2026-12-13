@@ -1,0 +1,72 @@
+.fold {
+  display: inline-flex;
+  align-items: center;
+  height: var(--h);
+  border-radius: var(--r);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fold:hover,
+.fold[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--active);
+}
+.fold-menu {
+  width: 300px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: var(--t-ui);
+}
+.fold-item {
+  display: grid;
+  grid-template-columns: 16px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  text-align: left;
+}
+.fold-item:hover {
+  background: var(--active);
+}
+.fold-item[aria-checked="true"] {
+  color: var(--accent);
+}
+.fold-item[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.fold-item[aria-disabled="true"]:hover {
+  background: none;
+}
+.fold-check,
+.fold-face {
+  display: flex;
+  justify-content: center;
+}
+.fold-face {
+  color: var(--muted);
+}
+.fold-note {
+  display: block;
+  color: var(--muted);
+  font-size: var(--t-meta);
+}
+.fold-menu hr {
+  margin: 6px 4px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.fold-item kbd,
+.shortcuts kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--t-meta);
+  line-height: 1.5;
+  white-space: nowrap;
+}

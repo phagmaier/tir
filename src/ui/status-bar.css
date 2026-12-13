@@ -124,13 +124,13 @@
   gap: 3px;
   width: 118px;
   max-width: 100%;
-  padding-right: 4px;
+  padding: 0 4px 0 8px;
   border: 1px solid var(--edge);
 }
 .element-picker .fold-name {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 400;
+  color: var(--ink);
 }
 .element-picker svg {
   flex: none;
