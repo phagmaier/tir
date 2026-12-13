@@ -97,6 +97,8 @@ export type Icon = "cloudok" | "cloudoff" | "alert" | "spin" | "check";
 
 export type Words = readonly (string | { readonly code: string })[];
 
+export const EXAMPLE_ADDRESS = "git@github.com:you/screenplays.git";
+
 export interface IndicatorView {
   readonly icon: Icon;
   readonly label: string;
@@ -381,7 +383,7 @@ export function checkedNote(
     case "notGitHub":
       return warn([
         "That isn’t a GitHub repository’s address. Copy it from the repository’s Code button on GitHub, such as ",
-        { code: "git@github.com:you/screenplays.git" },
+        { code: EXAMPLE_ADDRESS },
         ".",
       ]);
     case "offline":

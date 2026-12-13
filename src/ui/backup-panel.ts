@@ -3,6 +3,7 @@ import {
   type BackupStatus,
   type Checked,
   checkedNote,
+  EXAMPLE_ADDRESS,
   type Note,
   panel,
   repository,
@@ -116,16 +117,18 @@ export class BackupPanel {
     const field = el("div", "field");
     this.address.id = "connect-address";
     this.address.type = "text";
-    this.address.placeholder = "git@github.com:you/screenplays.git";
     this.address.spellcheck = false;
     this.address.autocomplete = "off";
     this.address.setAttribute("aria-describedby", "connect-help");
     const label = el("label", "", "Repository address");
     label.htmlFor = this.address.id;
-    const help = el(
-      "span",
-      "help",
-      "Paste the address of a new, empty private repository or an existing Tir backup.",
+    const help = el("span", "help");
+    help.append(
+      ...written([
+        "Paste the address of a new, empty private repository or an existing Tir backup, such as ",
+        { code: EXAMPLE_ADDRESS },
+        ".",
+      ]),
     );
     help.id = "connect-help";
     field.append(label, this.address, help);
