@@ -4,12 +4,13 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T155
-- Last done: T154 (`9dfc029`)
+- Next: M12-review
+- Last done: T155 (`1cf16d0`)
 - Last review: `aabe72e`
 - Notes for the next session: the interface font is bundled Inter; headings and the header's project name keep Newsreader until T158 and T163 restyle them, and Adventor is declared but unused until T158. After T160, remind the writer to try the element picker in the status bar with real writing.
 - Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--ghost`, `--hit*`, `--tip-*`, `--mark-halo`) derive from the palette as in the study's `panels.css`. Interim until their tasks: the formatting count is amber (`--warn`) until T162; the Projects “Open” tag shares `--active` with a hovered row until T158.
 - Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, and placeholders use secondary text (the writer's choice; the connect dialog shows its example address in the help line, not as a placeholder, so an empty field looks empty).
+- Since T155 the page follows the palette's marks. Script selection is `--select` mixed at 99.8%, since WebKit lightens an opaque `::selection` ([findings](findings.md#selection-and-input)). Find matches draw a 2 px accent underline that shows through a selection; a match on a misspelling keeps the squiggle. With focus in the script, the current match is the selection and shows in selection colour with its 1 px accent ring; script underlines run through descenders. Both were the writer's choice. T155's trial showed a selection, matches, the current match and a misspelling apart in both themes, which is evidence for that checklist line in T171.
 - For both themes, run each flow twice: `mise run trial flow <flow> <run>` and `… <run> --light`. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 - Pre-redesign baseline (T151): commit `e824141`, whose `src/` and `src-tauri/` equal `7ad4a5e`, in `~/.local/share/tir-redesign-baseline/e824141/`. It holds `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`; `Salt-Line.pdf` from the `pdf` run; `placement.txt` (`editor-placement --fixture spike --zoom 1`: 120 pages, 4,200 lines, no misses); `pristine/`, the kit's pristine copy the runs started from; and `kit.log`. To compare, copy a run into `/tmp/tir-trial/runs/` and `mise run trial diff baseline-<flow> <run>`.
 - To regenerate it, run the following from the repository with a new `out`, after moving aside any `baseline-*` in `/tmp/tir-trial/runs/`. The PDF is copied straight after the `pdf` flow because the next flow's reset deletes it. A `pdf` run made this way matched the stored one with no differences; the worktree's first launch builds Rust within launch's wait.
@@ -55,12 +56,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M12 — Foundations
-
-- [ ] T155 — Selection, matches and marks on the page
-  - Spec: [design system → Palette](redesign/design-system.md#palette); study view `?view=marks#writing` · Depends on: T153
-  - Files: `src/ui/script.css`, `theme.css`, `find-bar.css`, the formatting margin mark's styles
-  - Change: selection on paper, find match with its underline, the solid current match, the spelling underline and the margin mark, as the palette assigns them. `theme.css` already maps `--hit`, `--hit-cur`, `--spell`, `--mark-halo` and `--tip-*` onto the palette; `--select` is defined but unused.
-  - Done when: in WebKitGTK, in both themes, one page with a selection, matches, the current match and a misspelling shows each distinctly and their computed fills equal the palette; a match inside a selection still shows; find, spell-check and formatting-check tests pass; the [scripted Hyprland check](development.md#scripted-hyprland-check) passes.
 
 - [ ] M12-review — Review M12
   - Range: `aabe72e`..HEAD
