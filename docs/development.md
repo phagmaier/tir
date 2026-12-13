@@ -155,7 +155,7 @@ The kit's flows and the editor's placement before the redesign (T151), kept outs
 
 To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff baseline-<flow> <run>`.
 
-**Differences finished tasks already made.** Since T152, `page.txt` differs in `#tools`' margin, popover positions and, at 600 px (`surfaces` 14–16), the top bar's `fold-title`: Inter's wider labels need every fold there. Since T153 it also has `data-theme` on `<html>` and the icon-only `.theme-switch`, and `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Since T158 the `#projects` markup differs, and the `projects` run's `notes.txt` has focus on “Resume writing” instead of the open project's row.
+**Differences finished tasks already made.** Since T152, `page.txt` differs in `#tools`' margin, popover positions and, at 600 px (`surfaces` 14–16), the top bar's `fold-title`: Inter's wider labels need every fold there. Since T153 it also has `data-theme` on `<html>` and the icon-only `.theme-switch`, and `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Since T158 the `#projects` markup differs, and the `projects` run's `notes.txt` has focus on “Resume writing” instead of the open project's row. Since M13's review, focus after the import report's **Done** is on **Import…**, which opened it.
 
 **Already in the baseline, so not regressions:**
 

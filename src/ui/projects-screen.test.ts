@@ -235,7 +235,7 @@ describe("the screen's Esc and dialogs", () => {
     document.body.replaceChildren();
   });
 
-  async function shown() {
+  async function shown(listed = library) {
     const backs: string[] = [];
     const listings: string[] = [];
     const opening = Promise.withResolvers<boolean>();
@@ -263,7 +263,7 @@ describe("the screen's Esc and dialogs", () => {
       projects,
       list: async () => {
         listings.push("listed");
-        return library;
+        return listed;
       },
       back: () => {
         backs.push("back");
@@ -334,6 +334,21 @@ describe("the screen's Esc and dialogs", () => {
     expect(panel.hidden).toBe(true);
     expect(backs).toEqual([]);
     expect(screen.shown).toBe(true);
+  });
+
+  it("opens the backup panel with no projects, and leaves focus in it when listed again", async () => {
+    const { listings } = await shown({ names: [], projects: [], unreadable: [] });
+    (document.querySelector("#projects .bar-right button") as HTMLButtonElement).click();
+    const panel = document.querySelector("#projects #backup") as HTMLElement;
+    expect(panel.hidden).toBe(false);
+    const inside = panel.querySelector("button") as HTMLButtonElement;
+    inside.focus();
+    const before = listings.length;
+    screen.relist();
+    await settled();
+    expect(listings).toHaveLength(before + 1);
+    expect(panel.hidden).toBe(false);
+    expect(document.activeElement).toBe(inside);
   });
 
   it("while an action is under way, Esc does not go back and no row's menu opens", async () => {
@@ -648,14 +663,15 @@ describe("what the screen shows and asks", () => {
       "Tide LineFirst Draft · 1 page1 draftFolder “Tide Line 2”",
       "Broken ReelTir can’t open it. The project file is damaged.",
     ]);
-    expect(
-      [...document.querySelectorAll(".prow .more")].map((more) => more.getAttribute("aria-label")),
-    ).toEqual([
+    const mores = [...document.querySelectorAll<HTMLElement>(".prow .more")];
+    const names = [
       "More for Salt Line",
       "More for Tide Line, folder “Tide Line”",
       "More for Tide Line, folder “Tide Line 2”",
       "More for Broken Reel",
-    ]);
+    ];
+    expect(mores.map((more) => more.getAttribute("aria-label"))).toEqual(names);
+    expect(mores.map((more) => more.title)).toEqual(names);
     expect(document.activeElement).toBe(rowOf("Salt Line").querySelector(".open"));
   });
 
@@ -722,7 +738,7 @@ describe("what the screen shows and asks", () => {
 
   it.each([
     ["a project's row", "Tide Line", ".open", ".open"],
-    ["a row's More button", "Tide Line", ".more", ".open"],
+    ["a row's More button", "Tide Line", ".more", ".more"],
     ["the More button of an entry Tir cannot read", "Broken Reel", ".more", ".more"],
   ])("keeps focus in the same entry when listed again from %s", async (_, folder, from, to) => {
     await (await showing()).showingDone;
@@ -732,6 +748,42 @@ describe("what the screen shows and asks", () => {
     await settled();
     expect(rowOf(folder)).not.toBe(before);
     expect(document.activeElement).toBe(rowOf(folder).querySelector(to));
+  });
+
+  it("focuses the More button of a project Tir can no longer read, and the first project once it is gone", async () => {
+    const unreadable = [{ folder: "Tide Line", error: "It is damaged.", version: "damaged" }];
+    const listings = [shelf, { ...shelf, projects: [salt], unreadable }, library];
+    await (await showing({ listing: async () => listings.shift() as Library })).showingDone;
+    (rowOf("Tide Line").querySelector(".open") as HTMLButtonElement).focus();
+    screen.relist();
+    await settled();
+    expect(document.activeElement).toBe(rowOf("Tide Line").querySelector(".more"));
+    screen.relist();
+    await settled();
+    expect(document.activeElement).toBe(rowOf("Salt Line").querySelector(".open"));
+  });
+
+  it.each([
+    ["Tir's theme switch", () => side.themeSwitch],
+    ["an action beside the heading", () => button(document, "Import…")],
+  ])("leaves focus on %s when listed again", async (_, control) => {
+    await (await showing()).showingDone;
+    const before = rowOf("Salt Line");
+    control().focus();
+    screen.relist();
+    await settled();
+    expect(rowOf("Salt Line")).not.toBe(before);
+    expect(document.activeElement).toBe(control());
+  });
+
+  it("closes a row's menu when listed again, with focus on its More button", async () => {
+    await (await showing()).showingDone;
+    (rowOf("Tide Line").querySelector(".more") as HTMLButtonElement).click();
+    expect(document.activeElement?.textContent).toBe("Rename…");
+    screen.relist();
+    await settled();
+    expect((document.querySelector('[role="menu"]') as HTMLElement).hidden).toBe(true);
+    expect(document.activeElement).toBe(rowOf("Tide Line").querySelector(".more"));
   });
 
   it("puts Tir's theme switch after the status in its bar", async () => {

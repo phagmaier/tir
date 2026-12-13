@@ -52,8 +52,6 @@ type Listing =
   | { readonly kind: "listed"; readonly library: Library }
   | { readonly kind: "failed"; readonly error: string };
 
-type FocusAfterListing = "openProject" | "sameRow";
-
 interface PagesToCount {
   readonly project: Project;
   readonly dom: HTMLElement;
@@ -240,7 +238,7 @@ export class ProjectsScreen {
     addEventListener("keydown", this.onKey, true);
     takeEscape(this.escaped);
     this.side.visibilityChanged();
-    await this.refresh("openProject");
+    await this.refresh({ preventScroll: false });
   }
 
   hide(focusScript?: () => void): void {
@@ -275,7 +273,7 @@ export class ProjectsScreen {
   relist(): void {
     if (!this.shownNow) return;
     this.relistPending = this.actionUnderWay || this.dialog.open;
-    if (!this.relistPending) void this.refresh("sameRow");
+    if (!this.relistPending) void this.refresh();
   }
 
   setEditable(on: boolean): void {
@@ -347,29 +345,36 @@ export class ProjectsScreen {
       const result = await action();
       if (this.shownNow) {
         this.relistPending = false;
-        await this.refresh("sameRow");
+        await this.refresh();
       }
       return result;
     });
   }
 
-  private async refresh(focusing: FocusAfterListing): Promise<void> {
+  private async refresh(scrolling: FocusOptions = { preventScroll: true }): Promise<void> {
     const generation = ++this.generation;
-    const was = document.activeElement?.closest<HTMLElement>(".prow")?.dataset.folder;
     await this.side.settleReportingFailure();
     const listing = await this.listing();
     if (generation !== this.generation) return;
     const list = listing.kind === "listed" ? rows(listing.library, this.side.openFolder()) : [];
+    this.rowMenu.close(true);
+    const focused = document.activeElement;
     const toCount = this.render(listing, list);
-    const folder = focusing === "openProject" ? list.find((row) => row.open)?.folder : was;
-    const focus =
+    const keptFocus = focused !== this.root && this.root.contains(focused);
+    if (!keptFocus) this.controlInPlaceOf(focused)?.focus(scrolling);
+    void this.countPages(generation, toCount);
+  }
+
+  private controlInPlaceOf(focused: Element | null): HTMLElement | null {
+    const folder = focused?.closest<HTMLElement>(".prow")?.dataset.folder ?? "";
+    const control = focused?.matches(".more") ? ".more" : ":is(.open, .more)";
+    return (
       this.body.querySelector<HTMLElement>(
-        `.prow[data-folder="${CSS.escape(folder ?? "")}"] :is(.open, .more)`,
+        `.prow[data-folder="${CSS.escape(folder)}"] ${control}`,
       ) ??
       this.body.querySelector<HTMLElement>(".prow .open") ??
-      this.root.querySelector<HTMLElement>("[data-create]");
-    focus?.focus({ preventScroll: focusing === "sameRow" });
-    void this.countPages(generation, toCount);
+      this.root.querySelector<HTMLElement>("[data-create]")
+    );
   }
 
   private async listing(): Promise<Listing> {
@@ -386,7 +391,6 @@ export class ProjectsScreen {
   }
 
   private render(listing: Listing, list: readonly Row[]): PagesToCount[] {
-    this.rowMenu.close(false);
     if (listing.kind === "failed") {
       this.count.textContent = "";
       this.body.replaceChildren(unreadableLibrary(listing.error));
@@ -473,7 +477,8 @@ export class ProjectsScreen {
   private moreButton(row: Row): HTMLButtonElement {
     const more = button("more");
     more.innerHTML = icon("dots", 16);
-    more.setAttribute("aria-label", moreLabel(row));
+    more.title = moreLabel(row);
+    more.setAttribute("aria-label", more.title);
     more.setAttribute("aria-haspopup", "menu");
     more.setAttribute("aria-expanded", "false");
     more.addEventListener("click", () => this.openMenu(row, more));

@@ -173,6 +173,7 @@
   text-underline-offset: 3px;
 }
 .others h2 {
+  grid-column: 1 / -1;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--edge);
   font: 700 19px / 1.2 var(--display);
@@ -214,9 +215,6 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: 32px;
-}
-.others h2 {
-  grid-column: 1 / -1;
 }
 @media (max-width: 1040px) {
   .projects-bar .bar-right {
