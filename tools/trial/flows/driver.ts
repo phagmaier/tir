@@ -1,12 +1,9 @@
-import { execFileSync } from "node:child_process";
-import { join } from "node:path";
-import { TIR_WINDOW_TITLE } from "../../hyprland.ts";
 import { type Page, until } from "../../inspector.ts";
 import { sleep } from "../../waits.ts";
 import type { Run } from "../capture.ts";
-import { DISPLAY, fromFlakeNixpkgs } from "../display.ts";
 import { SALT_LINE } from "../library.ts";
 import { glanceUntil } from "../trial.ts";
+import { TirWindow } from "../window.ts";
 
 const OPEN_PROJECT = SALT_LINE.info.name;
 const OPEN_PROJECT_SHOWN_MS = 30_000;
@@ -23,8 +20,6 @@ const NATIVE_DIALOG_SETTLE_MS = 700;
 const ACTIVE_WINDOW_POLL_MS = 100;
 const FOCUS_TEXT_SHOWN = 40;
 const CLICK_INSET_PX = 12;
-const RESIZED_MS = 5_000;
-const RESIZE_SETTLE_MS = 500;
 
 const WINDOW_BUSY = [
   "#topbar[inert]",
@@ -75,20 +70,16 @@ export class Driver {
   private readonly page: Page;
   private readonly run: Run;
   private readonly pictures: Pictures;
-  private readonly xdotool: string;
-  private readonly window: string;
+  private readonly window = new TirWindow();
 
-  private constructor(page: Page, run: Run, pictures: Pictures, xdotool: string) {
+  private constructor(page: Page, run: Run, pictures: Pictures) {
     this.page = page;
     this.run = run;
     this.pictures = pictures;
-    this.xdotool = xdotool;
-    this.window = this.xdo("search", "--name", `^${TIR_WINDOW_TITLE}$`).split("\n").at(-1) ?? "";
   }
 
   static async start(page: Page, run: Run, pictures: Pictures): Promise<Driver> {
-    const { xdotool } = fromFlakeNixpkgs(["xdotool"]);
-    const driver = new Driver(page, run, pictures, join(xdotool, "bin", "xdotool"));
+    const driver = new Driver(page, run, pictures);
     await driver.until(
       `${OPEN_PROJECT} to open`,
       `document.getElementById("title").textContent === ${JSON.stringify(OPEN_PROJECT)}`,
@@ -96,13 +87,6 @@ export class Driver {
     );
     await page.evaluate(COUNTED_IDENTITIES);
     return driver;
-  }
-
-  private xdo(...args: string[]): string {
-    return execFileSync(this.xdotool, args, {
-      env: { ...process.env, DISPLAY },
-      encoding: "utf8",
-    }).trim();
   }
 
   until(description: string, condition: string, ms?: number): Promise<void> {
@@ -113,14 +97,8 @@ export class Driver {
     return glanceUntil(this.page, description, condition);
   }
 
-  async resize(width: number, height: number): Promise<void> {
-    this.xdo("windowsize", this.window, String(width), String(height));
-    await this.until(
-      `a ${width} by ${height} window`,
-      `innerWidth === ${width} && innerHeight === ${height}`,
-      RESIZED_MS,
-    );
-    await sleep(RESIZE_SETTLE_MS);
+  resize(width: number, height: number): Promise<void> {
+    return this.window.resize(this.page, width, height);
   }
 
   evaluate<T>(expression: string): Promise<T> {
@@ -133,13 +111,13 @@ export class Driver {
 
   async key(...keys: string[]): Promise<void> {
     for (const key of keys) {
-      this.xdo("key", "--clearmodifiers", key);
+      this.window.xdo("key", "--clearmodifiers", key);
       await sleep(KEY_GAP_MS);
     }
   }
 
   async type(text: string): Promise<void> {
-    this.xdo("type", "--delay", String(TYPED_KEY_DELAY_MS), text);
+    this.window.xdo("type", "--delay", String(TYPED_KEY_DELAY_MS), text);
     await sleep(TYPED_SETTLE_MS);
   }
 
@@ -152,14 +130,9 @@ export class Driver {
       clickPointIn(selector, text ?? null),
     );
     if (!point) throw new Error(`Nothing to click: ${selector} ${text ?? ""}`);
-    this.xdo(
-      "mousemove",
-      "--window",
-      this.window,
-      ...[point.x, point.y].map(Math.round).map(String),
-    );
+    this.window.pointAt(point.x, point.y);
     await sleep(POINTER_SETTLE_MS);
-    this.xdo("click", "1");
+    this.window.xdo("click", "1");
     await sleep(CLICK_SETTLE_MS);
   }
 
@@ -182,7 +155,7 @@ export class Driver {
 
   private activeWindowIfAny(): string | undefined {
     try {
-      return this.xdo("getactivewindow");
+      return this.window.xdo("getactivewindow");
     } catch {
       return undefined;
     }
@@ -192,7 +165,7 @@ export class Driver {
     const deadline = Date.now() + NATIVE_DIALOG_MS;
     while (Date.now() < deadline) {
       const active = this.activeWindowIfAny();
-      if (active && active !== this.window) {
+      if (active && active !== this.window.id) {
         await sleep(NATIVE_DIALOG_SETTLE_MS);
         return;
       }

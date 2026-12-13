@@ -163,25 +163,29 @@ export async function usingPage<T>(
   }
 }
 
-export async function load(trial: string, query: string): Promise<Page> {
+export async function navigate(trial: string, path: string, loaded: string): Promise<Page> {
   const leaving = await Page.open(trial);
-  leaving.navigateWithoutReply(APP + query);
+  leaving.navigateWithoutReply(APP + path);
   await sleep(NAVIGATION_MS);
   leaving.close();
-  const loaded = `!!globalThis.tirView && location.search === ${JSON.stringify(query)}`;
   for (let poll = 0; poll < LOAD_POLLS; poll++) {
     await sleep(LOAD_POLL_MS);
     const page = await Page.openWhen(trial, loaded);
-    if (!page) continue;
-    try {
-      if (page.hyprland) await focusWindow(page.hyprland);
-    } catch (error) {
-      page.close();
-      throw error;
-    }
-    return page;
+    if (page) return page;
   }
-  throw new Error(`The app did not load ${query} with tirView (is it the dev build?).`);
+  throw new Error(`The trial did not load ${APP}${path} (is it the dev build?).`);
+}
+
+export async function load(trial: string, query: string): Promise<Page> {
+  const loaded = `!!globalThis.tirView && location.search === ${JSON.stringify(query)}`;
+  const page = await navigate(trial, query, loaded);
+  try {
+    if (page.hyprland) await focusWindow(page.hyprland);
+  } catch (error) {
+    page.close();
+    throw error;
+  }
+  return page;
 }
 
 export function until(
