@@ -4,8 +4,8 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T169
-- Last done: T168 (`22a8f8c`)
+- Next: T170
+- Last done: T169 (`02e04b9`)
 - Last review: `ecfa920`
 
 ## Rules for UI tasks
@@ -28,12 +28,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 ## M16 — Supporting interfaces
 
 Each UI task restyles to the study's view and the [supporting views](redesign/design-system.md#supporting-views), keeps behaviour, and checks both themes, keyboard-only use and a short window.
-
-- [ ] T169 — Dialogs, import and toasts
-  - Spec: study `?view=import`; [design system → Supporting views](redesign/design-system.md#supporting-views); [brief → Projects](brief.md#projects) · Depends on: T154
-  - Files: `src/ui/dialog.ts`, `import-dialogs.ts`, `import-dialogs.css`, `controls.css`, `title-page.css`, `shortcuts.css`, `toast.ts`, `toast.css`, `projects-screen.ts`, `draft-menu.ts`, `export-menu.ts`
-  - Change: dialog headings take Inter as in the study's `dialog h2`; the title form and the shortcut sheet already repeat that rule in `title-page.css` and `shortcuts.css`, so make it the `.dialog h2` rule and keep one copy. The title form also overrides the shared `.field` labels (ink, 13 px, 1.5 line height, 5 px below): move that to `controls.css` if dialogs take the study's labels, and give fields the study's `7px 9px` padding and 1.5 line height there too, 1.5 px taller than now. Renaming a project renames its folder, and Projects finds the focused row by folder, so focus lands on the first project instead of the renamed one: find the row by project identity, which a rename keeps.
-  - Done when: creation, rename, import choice, import report, export options and destructive confirmations are centred and restyled with destructive actions distinct in text and colour; deletion coverage wording and every refusal read as before; export success shows briefly near the bottom; focus returns to the opener; the `projects` and `drafts` runs show no change under `files/` or in `history.txt`.
 
 - [ ] T170 — Backup panel, Load banner and handover
   - Spec: study `?view=backup` with each `?status=`; [brief → Saving and backup, Open an existing backup](brief.md#saving-and-backup) · Depends on: T162
