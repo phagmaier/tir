@@ -48,14 +48,14 @@ export async function connectBackup(driver: Driver): Promise<void> {
     `document.querySelector("dialog.connect-dialog .btn.primary")?.textContent === "Done"`,
     SYNCED_MS,
   );
-  await driver.step("connected", { picture: true });
-  await driver.key("Return");
-  await driver.idle();
   await driver.until(
     "the backup",
     `document.querySelector("#statusbar .status")?.title.includes("Backed up to GitHub")`,
     SYNCED_MS,
   );
+  await driver.step("connected", { picture: true });
+  await driver.key("Return");
+  await driver.idle();
   await openBackupPanel(driver);
   await driver.step("backup panel when backed up", { picture: true });
   await driver.key("Escape");
