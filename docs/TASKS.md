@@ -4,13 +4,15 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 
 ## Status
 
-- Next: T158
-- Last done: T157 (`208fe91`)
+- Next: T159
+- Last done: T158 (`e038c64`)
 - Last review: `89ed94c`
-- Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T158 (Projects), T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them, and Adventor is declared but unused until T158. After T160, remind the writer to try the element picker in the status bar with real writing.
-- Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162; the Projects “Open” tag shares `--active` with a hovered row until T158.
+- Notes for the next session: the interface font is bundled Inter; headings keep Newsreader until T163 (project name), T167 (title-page form) and T169 (dialogs) restyle them. Projects headings use the `--display` token. After T160, remind the writer to try the element picker in the status bar with real writing.
+- Since T153 the palette lives in [theme.css](../src/ui/theme.css) under the study's names on `:root[data-theme]` (`data-theme` is on `<html>`, applied by `launch()` as soon as settings are read). Every stylesheet already uses palette tokens; the component tokens there (`--pop-shadow`, `--sheet-shadow`, `--caret`, `--spell`, `--hit*`, `--tip-*`, `--mark-halo`) follow the study's `panels.css`; `--ghost` is one grey for both themes until T168. Interim until their tasks: the formatting count is amber (`--warn`) until T162.
 - Since T154 no literal colour is left outside `theme.css`. Menus, dialogs, banners, toasts, autocomplete and the finding tooltip share `--pop-shadow`; dialog backdrops use `--backdrop`; static fills inside panels use `--desk`. Fields take the shared `:focus-visible` outline, except the page field until T161, and placeholders use secondary text (the writer's choice; the connect dialog shows its example address in the help line, not as a placeholder, so an empty field looks empty).
 - T155's trial told a selection, matches, the current match and a misspelling apart on one page in both themes: evidence for that line of the [checklist](redesign/functionality-checklist.md#navigation-and-writing-aids) in T171.
+- Since T158 [projects-screen.css](../src/ui/projects-screen.css) holds the study's Projects values, with the featured and other projects both `.prow[data-folder]`, opened by `.open`. Its `.open::after` makes the whole card or row clickable, so nothing between it and `.prow` may be positioned, transformed or filtered (`.btn.primary:hover` has a filter). The empty and failed states keep the old `.empty` box, with only its heading restyled, until T159. `desk.newThemeSwitch()` gives T163 a switch that stays in step with the one on Projects.
+- To compare with the study in the same engine, navigate the trial's page to `http://localhost:1420/docs/redesign/index.html` with any `?library=`, measure there, then `load(TRIAL, "")` to return to the app.
 - For both themes, run each flow twice, under two names: `mise run trial flow <flow> <run>` and `mise run trial flow <flow> <run>-light --light`. Every step records `settings.json`, so compare a light run only with a light run. `capture` waits for toasts to leave, and `drafts` and `projects` picture their dialogs only after they close, so check toasts and open dialogs with a one-off driver (see [extending a trial](development.md#extending-a-trial)).
 
 ## Rules for every task
@@ -35,12 +37,6 @@ Spec: [brief](brief.md) for behaviour, [redesign notes](redesign/README.md) and 
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M13 — Projects
-
-- [ ] T158 — Projects features the open project
-  - Spec: [design system → Projects](redesign/design-system.md#projects); [brief → Projects](brief.md#projects); study `index.html` and `?library=many` · Depends on: T153, T157
-  - Files: `src/ui/projects-screen.ts`, `projects-list.ts`, `projects-screen.css`, `cover.css`, `row-menu.css` and their tests; `desk.ts` and `main.ts` for the theme; `fonts.css`, `theme.css`; `tools/trial/flows/projects.ts`
-  - Change: the Projects header (wordmark, status, theme icon), the heading with its tally as “12 projects” and its actions, the featured project with Resume writing, the other rows, and the beside or below layout. Only the Desk switches the theme today, from a status bar that Projects hides: let the Projects icon change the same setting, so both icons always agree. Define the heading font list once as a token, as the study's `--display` does. Keep the editor mounted, the listing generation check, pending-action guards and focus restoration. Draw the feature with `largeCoverOf` from [cover.ts](../src/ui/cover.ts), which fits the lettering itself; a stretching grid or flex row breaks its 4:5 shape, so align it to the start. At a device pixel ratio of 1 its edges are slightly rough at 337 px ([findings](findings.md#desktop-stack)): compare with the study, and add a file at about 674 px if it shows.
-  - Done when: header, feature, cover and column bounds match the study at 1440, 900 and 720 px for three and for twelve projects; the theme switched on Projects holds in the writing window, its icon and after a restart; Resume writing returns to the draft with caret, scroll and undo intact and opening another project starts fresh history; Tab reaches a row and then its More button, and Enter opens the row; focus survives a relist and page counting; projects-screen, projects-list and projects tests pass.
 
 - [ ] T159 — Projects states beyond the usual list
   - Spec: [design system → Projects](redesign/design-system.md#projects); study `?library=closed`, `single`, `empty`, `failed`, `many`; [checklist → Projects and drafts](redesign/functionality-checklist.md#projects-and-drafts) · Depends on: T158
