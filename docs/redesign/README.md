@@ -2,7 +2,7 @@
 
 **Approved direction, in implementation.** Work from the [task list](../TASKS.md). The [product brief](../brief.md) governs behaviour, the [design system](design-system.md) governs appearance and the [functionality checklist](functionality-checklist.md) is the acceptance list.
 
-Open [Projects](index.html) or [the writing window](index.html#writing) directly from this checkout, or pick a state from the [review index](review.html). Reload to reset; after editing the study's CSS, reload again, because a browser that is already open keeps the old stylesheet. The study uses installed TeX Gyre Adventor and Inter, and borrows its sample-page renderer, script and fonts from [`../prototype/`](../prototype/), the remains of the earlier references it superseded.
+Open [Projects](index.html) or [the writing window](index.html#writing) directly from this checkout, or pick a state from the [review index](review.html). Reload to reset; after editing the study's CSS, reload again, because a browser that is already open keeps the old stylesheet. The study uses installed TeX Gyre Adventor and Inter.
 
 The study demonstrates composition and selected interactions. Emphasis affects a sample line, dual dialogue jumps to an example, and the element picker previews its label. Only the featured project opens. It does not implement real editing, file operations, saving, recovery or backup, and a visible control there does not establish that a command works.
 
