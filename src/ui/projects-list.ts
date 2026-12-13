@@ -90,7 +90,7 @@ export function whenEdited(time: number, now: number): string {
 
 export const pagesText = (n: number) => counted(n, "page");
 export const draftsText = (n: number) => counted(n, "draft");
-export const screenplaysText = (n: number) => counted(n, "screenplay");
+export const projectsText = (n: number) => counted(n, "project");
 
 export const inFolder = (folder: string) => `folder “${folder}”`;
 

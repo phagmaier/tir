@@ -63,7 +63,7 @@ async function listed(driver: Driver): Promise<void> {
   await driver.idle();
   await driver.until(
     "the project list",
-    `!!document.querySelector("#projects .plist, #projects .empty")`,
+    `!!document.querySelector("#projects .books, #projects .empty")`,
     LIST_SHOWN_MS,
   );
   await sleep(LIST_SETTLE_MS);

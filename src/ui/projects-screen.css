@@ -2,6 +2,7 @@
   position: fixed;
   z-index: 20;
   inset: 0;
+  --projects-bar-h: 60px;
   background: var(--frame);
 }
 #projects[hidden] {
@@ -11,132 +12,103 @@
   outline: none;
 }
 .projects-bar {
-  height: var(--bar-h);
+  height: var(--projects-bar-h);
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 8px;
-  background: var(--frame);
+  padding-inline: max(24px, (100% - 1152px) / 2);
   border-bottom: 1px solid var(--rule);
 }
-.projects-bar .brand {
-  padding: 0 8px;
-  font:
-    500 var(--t-title) "Newsreader",
-    Georgia,
-    serif;
-  letter-spacing: 0.01em;
+.wordmark {
+  font: 700 27px / 1 var(--display);
+}
+.wordmark span {
+  margin: 0 -0.03em 0 0.02em;
+}
+.projects-bar .bar-right {
+  gap: 6px;
 }
 .projects-bar .bar-right > .sep {
   display: none;
 }
+.projects-bar :is(.status, .theme-switch) {
+  height: 32px;
+}
+.projects-bar .theme-switch {
+  width: 32px;
+}
+.projects-bar .theme-switch svg {
+  width: 16px;
+  height: 16px;
+}
 .projects-scroll {
   position: absolute;
-  inset: var(--bar-h) 0 0;
+  inset: var(--projects-bar-h) 0 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
 .projects-wrap {
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 44px 40px 140px;
+  width: min(1152px, 100% - 48px);
+  margin: clamp(30px, 6vh, 60px) auto;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.projects-wrap :is(h1, h2, h3) {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .projects-head {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: baseline;
   gap: 16px;
-  margin-bottom: 26px;
+  margin-bottom: 36px;
 }
 .projects-head h1 {
-  margin: 0;
-  font:
-    500 var(--t-display) / 1.1 "Newsreader",
-    Georgia,
-    serif;
+  font: 700 clamp(34px, 4vw, 56px) / 1 var(--display);
+  letter-spacing: -0.02em;
 }
-.projects-head .count {
-  padding-bottom: 4px;
-  color: var(--muted);
+.projects-wrap .acts {
+  display: flex;
+  gap: 10px;
+}
+.projects-wrap .acts[hidden] {
+  display: none;
+}
+.projects-wrap .acts .btn {
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  font-weight: 400;
 }
 .projects-head .acts {
-  display: flex;
-  gap: 8px;
+  align-self: end;
   margin-left: auto;
 }
-.projects-head .acts[hidden] {
-  display: none;
+.books {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(24px, 4vw, 56px);
 }
-#projects svg {
-  flex: none;
-}
-.plist {
-  overflow: hidden;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-pop);
-  background: var(--rail);
+.books:is(.below, .plain) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
 }
 .prow {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 16px;
-  padding: 16px 14px 16px 20px;
-  border-top: 1px solid var(--rule);
-}
-.prow:first-child {
-  border-top: 0;
-}
-.prow:hover {
-  background: var(--active);
-}
-.prow .open {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  align-items: center;
-  gap: 16px;
   min-width: 0;
-  text-align: left;
+  overflow-wrap: anywhere;
 }
-.prow .t {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font:
-    500 var(--t-title) / 1.25 "Newsreader",
-    Georgia,
-    serif;
-}
-.prow .m {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: var(--t-ui);
-}
-.prow .m span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.prow .m [hidden] {
-  display: none;
-}
-.prow .m .warn {
-  color: var(--warn);
-}
-.tag {
-  padding: 2px 7px;
-  border-radius: var(--r);
-  background: var(--active);
-  color: var(--accent);
-  font:
-    500 var(--t-meta) "Inter",
-    system-ui,
-    sans-serif;
-  letter-spacing: 0.02em;
+.prow .open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .more {
+  position: relative;
+  z-index: 1;
   width: 32px;
   height: 32px;
   display: grid;
@@ -146,8 +118,162 @@
 }
 .more:hover,
 .more[aria-expanded="true"] {
+  background: var(--desk);
+  color: var(--accent);
+}
+.featured {
+  grid-template-columns: 0.9fr 1fr;
   background: var(--active);
-  color: var(--ink);
+}
+.featured .cover {
+  align-self: start;
+}
+.below .featured {
+  grid-template-columns: 337px minmax(0, 1fr);
+}
+.featured .more {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.description {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 40px clamp(18px, 2.6vw, 38px);
+}
+.description h2 {
+  margin: 6px 0 10px;
+  font: 700 clamp(25px, 3vw, 42px) / 1.12 var(--display);
+  letter-spacing: -0.02em;
+}
+.description .details {
+  display: grid;
+  gap: 4px;
+}
+.others .open {
+  letter-spacing: inherit;
+  text-align: inherit;
+}
+.featured .open {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin-top: 20px;
+  padding: 0 16px;
+  border-radius: var(--r);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.featured .open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.others h2 {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+  font: 700 19px / 1.2 var(--display);
+  letter-spacing: -0.01em;
+}
+.others .prow {
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 8px 16px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.others .prow:hover,
+.others .prow:has(.open:focus-visible) {
+  background: var(--active);
+}
+.others h3 {
+  margin-bottom: 6px;
+  font: 700 21px / 1.2 var(--display);
+  letter-spacing: -0.01em;
+}
+.others .open:focus-visible {
+  outline: none;
+}
+.others .open:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.others .problem {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+  color: var(--warn);
+}
+.others .problem svg {
+  margin-top: 2px;
+}
+:is(.below, .plain) .others {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 32px;
+}
+.others h2 {
+  grid-column: 1 / -1;
+}
+@media (max-width: 1040px) {
+  .projects-bar .bar-right {
+    gap: 2px;
+  }
+  .books {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .featured,
+  .below .featured {
+    grid-template-columns: min(40%, 310px) minmax(0, 1fr);
+  }
+  .others,
+  :is(.below, .plain) .others {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .others .prow {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .others h3 {
+    font-size: 18px;
+  }
+}
+@media (max-width: 670px) {
+  .projects-wrap {
+    width: calc(100% - 28px);
+  }
+  .projects-head {
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .projects-head .acts {
+    margin-left: 0;
+  }
+  .description {
+    padding: 36px 12px 16px;
+  }
+  .featured .open {
+    gap: 6px;
+    min-height: 36px;
+    margin-top: 8px;
+    padding: 0 8px;
+  }
+  .others,
+  :is(.below, .plain) .others {
+    display: block;
+  }
+}
+#projects svg {
+  flex: none;
 }
 .empty {
   padding: 70px 20px;
@@ -156,11 +282,9 @@
   text-align: center;
 }
 .empty h2 {
-  margin: 0 0 8px;
-  font:
-    500 var(--t-title) "Newsreader",
-    Georgia,
-    serif;
+  margin-bottom: 8px;
+  font: 700 25px / 1.2 var(--display);
+  letter-spacing: -0.02em;
 }
 .empty p {
   max-width: 30em;
@@ -169,7 +293,5 @@
   line-height: 1.5;
 }
 .empty .acts {
-  display: flex;
   justify-content: center;
-  gap: 8px;
 }

@@ -303,6 +303,26 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(saved).toEqual([{ ...DEFAULT_SETTINGS, theme: "light" }, DEFAULT_SETTINGS]);
   });
 
+  it("gives out a second theme switch that always agrees with its own", () => {
+    const { desk: shown, parts, saved } = desk({ ...DEFAULT_SETTINGS, theme: "light" });
+    const own = control(parts.statusLeft, ".theme-switch");
+    const other = shown.newThemeSwitch();
+    const names = () => [own, other].map((dom) => [dom.title, dom.getAttribute("aria-label")]);
+    const both = (name: string) => [
+      [name, name],
+      [name, name],
+    ];
+    expect(names()).toEqual(both("Switch to dark theme"));
+    other.click();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(names()).toEqual(both("Switch to light theme"));
+    expect(other.innerHTML).toBe(own.innerHTML);
+    own.click();
+    expect(names()).toEqual(both("Switch to dark theme"));
+    expect(other.innerHTML).toBe(own.innerHTML);
+    expect(saved.map(({ theme }) => theme)).toEqual(["dark", "light"]);
+  });
+
   it("hides and shows the sidebar, uncovering its width for the script, without focus mode", () => {
     const { parts, saved, calls, covered, toasts } = desk();
     const toggle = control(parts.barLeft, "[aria-label='Scene sidebar']");

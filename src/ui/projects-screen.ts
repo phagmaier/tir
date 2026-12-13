@@ -1,8 +1,8 @@
 import type { BackupStatus, Coverage } from "./backup.ts";
-import { blankCover, thumbnailOf } from "./cover.ts";
+import { blankCover, largeCoverOf, thumbnailOf } from "./cover.ts";
 import { deskKey } from "./desk.ts";
 import { Dialog } from "./dialog.ts";
-import { button, el, type IconName, icon } from "./dom.ts";
+import { button, el, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { askWhereItGoes, reportImport } from "./import-dialogs.ts";
 import type { Library, Project } from "./library.ts";
@@ -17,9 +17,9 @@ import {
   moreLabel,
   type PageCounter,
   pagesText,
+  projectsText,
   type Row,
   rows,
-  screenplaysText,
   whenEdited,
 } from "./projects-list.ts";
 import type { SaveStatus } from "./saving.ts";
@@ -39,9 +39,14 @@ export interface ScreenSide {
     toggle(anchor: HTMLElement, host: HTMLElement): void;
     close(refocus: boolean): void;
   };
+  readonly themeSwitch: HTMLButtonElement;
 }
 
 const NEW_PROJECT_TITLE = "Untitled Screenplay";
+const MOST_BESIDE_THE_OPEN_PROJECT = 3;
+const BETWEEN_DETAILS = " · ";
+const MENU_GAP_PX = 6;
+const MENU_MARGIN_PX = 12;
 
 type Listing =
   | { readonly kind: "listed"; readonly library: Library }
@@ -52,6 +57,16 @@ type FocusAfterListing = "openProject" | "sameRow";
 interface PagesToCount {
   readonly project: Project;
   readonly dom: HTMLElement;
+}
+
+interface Details {
+  readonly dom: HTMLElement;
+  readonly pages: PagesToCount;
+}
+
+interface Entry {
+  readonly dom: HTMLElement;
+  readonly pages: PagesToCount | null;
 }
 
 interface Field {
@@ -70,18 +85,51 @@ interface Question {
 
 const placeUnknown = () => "";
 
-function rowDetail(text: string, mark?: IconName): HTMLSpanElement {
-  const dom = el("span");
-  if (mark) dom.innerHTML = icon(mark, 13);
-  dom.append(text);
+function article(row: Row, className = "prow"): HTMLElement {
+  const dom = el("article", className);
+  dom.dataset.folder = row.folder;
   return dom;
 }
 
+function wordmark(): HTMLElement {
+  const dom = el("span", "wordmark", "T");
+  dom.append(el("span", "", "i"), "r");
+  return dom;
+}
+
+function detailsOf(row: Row, project: Project, now: number): Details {
+  const { info } = project;
+  const pages = el("span");
+  pages.hidden = true;
+  const draft = el("div", "", activeDraftName(info));
+  draft.append(pages);
+  const drafts = [draftsText(info.drafts.length)];
+  if (row.edited !== null) drafts.push(whenEdited(row.edited, now));
+  const dom = el("div", "details");
+  dom.append(draft, el("div", "", drafts.join(BETWEEN_DETAILS)));
+  if (row.showFolder) dom.append(el("div", "", `Folder “${row.folder}”`));
+  return { dom, pages: { project, dom: pages } };
+}
+
+function problemOf(row: Row): HTMLElement {
+  const dom = el("div", "problem");
+  dom.innerHTML = icon("alert", 16);
+  dom.append(el("span", "", `Tir can't open it. ${row.problem ?? ""}`));
+  return dom;
+}
+
+function describeBy(control: HTMLElement, ...described: readonly HTMLElement[]): void {
+  control.setAttribute("aria-describedby", described.map(({ id }) => id).join(" "));
+}
+
 function placeBesideMore(menu: HTMLElement, more: HTMLElement): void {
-  const { right, bottom } = more.getBoundingClientRect();
-  const width = menu.offsetWidth;
-  menu.style.top = `${bottom + 6}px`;
-  menu.style.left = `${Math.min(innerWidth - width - 12, right - width)}px`;
+  const { top, right, bottom } = more.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = menu;
+  const below = bottom + MENU_GAP_PX;
+  const fitsBelow = below + height + MENU_MARGIN_PX <= innerHeight;
+  const above = Math.max(MENU_MARGIN_PX, top - height - MENU_GAP_PX);
+  menu.style.top = `${fitsBelow ? below : above}px`;
+  menu.style.left = `${Math.min(innerWidth - width - MENU_MARGIN_PX, right - width)}px`;
 }
 
 export class ProjectsScreen {
@@ -113,8 +161,9 @@ export class ProjectsScreen {
 
     const bar = el("header", "projects-bar");
     const right = el("div", "bar-right");
-    bar.append(el("span", "brand", "Tir"), right);
+    bar.append(wordmark(), right);
     this.indicator = statusIndicator(right, (anchor) => side.backupPanel.toggle(anchor, this.root));
+    right.append(side.themeSwitch);
 
     const head = el("div", "projects-head");
     this.count = el("span", "count");
@@ -243,12 +292,12 @@ export class ProjectsScreen {
 
   private actions(): HTMLButtonElement[] {
     const imports = button("btn");
-    imports.innerHTML = icon("import", 15);
+    imports.innerHTML = icon("import", 16);
     imports.append("Import…");
     imports.title = "Import a Fountain or Final Draft file";
     imports.addEventListener("click", () => void this.importScript());
-    const create = button("btn primary");
-    create.innerHTML = icon("plus", 15);
+    const create = button("btn");
+    create.innerHTML = icon("plus", 16);
     create.append("New project");
     create.dataset.create = "";
     create.addEventListener("click", () => this.newProject());
@@ -290,7 +339,7 @@ export class ProjectsScreen {
     const folder = focusing === "openProject" ? list.find((row) => row.open)?.folder : was;
     const focus =
       this.body.querySelector<HTMLElement>(
-        `.prow[data-folder="${CSS.escape(folder ?? "")}"] .open`,
+        `.prow[data-folder="${CSS.escape(folder ?? "")}"] :is(.open, .more)`,
       ) ??
       this.body.querySelector<HTMLElement>(".prow .open") ??
       this.root.querySelector<HTMLElement>("[data-create]:not([hidden] *)");
@@ -319,22 +368,33 @@ export class ProjectsScreen {
       this.body.replaceChildren(this.unreadableLibrary(listing.error));
       return [];
     }
-    this.count.textContent = screenplaysText(listing.library.projects.length);
+    const { length: count } = listing.library.projects;
+    this.count.textContent = count === 0 ? "" : projectsText(count);
     this.acts.hidden = list.length === 0;
     if (list.length === 0) {
       this.body.replaceChildren(this.emptyLibrary());
       return [];
     }
+    return this.renderProjects(list);
+  }
+
+  private renderProjects(list: readonly Row[]): PagesToCount[] {
     const now = Date.now();
-    const plist = el("div", "plist");
-    const toCount: PagesToCount[] = [];
-    for (const row of list) {
-      const { dom, pages } = this.row(row, now);
-      plist.append(dom);
-      if (pages) toCount.push(pages);
+    const entries = list.map((row, index) => ({ row, ...this.entryFor(row, index, now) }));
+    const featured = entries.find(({ row }) => row.open);
+    const others = entries.filter((entry) => entry !== featured);
+    const books = el("div", "books");
+    if (!featured) books.classList.add("plain");
+    else if (others.length > MOST_BESIDE_THE_OPEN_PROJECT) books.classList.add("below");
+    if (featured) books.append(featured.dom);
+    if (others.length > 0) {
+      const section = el("section", "others");
+      if (featured) section.append(el("h2", "", "Other projects"));
+      section.append(...others.map(({ dom }) => dom));
+      books.append(section);
     }
-    this.body.replaceChildren(plist);
-    return toCount;
+    this.body.replaceChildren(books);
+    return entries.flatMap(({ pages }) => pages ?? []);
   }
 
   private unreadableLibrary(error: string): HTMLElement {
@@ -360,49 +420,64 @@ export class ProjectsScreen {
     return box;
   }
 
-  private row(row: Row, now: number): { dom: HTMLElement; pages: PagesToCount | null } {
-    const { project, name } = row;
-    const dom = el("div", "prow");
-    dom.dataset.folder = row.folder;
-    const title = el("div", "t", name);
-    if (row.open) title.append(el("span", "tag", "Open"));
-    const line = el("div", "m");
-    let pages: PagesToCount | null = null;
-    if (project) {
-      const { info } = project;
-      pages = { project, dom: el("span") };
-      pages.dom.hidden = true;
-      line.append(
-        rowDetail(activeDraftName(info), "branch"),
-        pages.dom,
-        rowDetail(draftsText(info.drafts.length)),
-      );
-      if (row.edited !== null) line.append(rowDetail(whenEdited(row.edited, now), "clock"));
-      if (row.showFolder) line.append(rowDetail(`Folder “${row.folder}”`));
-    } else {
-      const why = rowDetail(`Tir can't open it. ${row.problem ?? ""}`, "alert");
-      why.className = "warn";
-      line.append(why);
-    }
-    const open = project ? button("open") : el("div", "open");
+  private entryFor(row: Row, index: number, now: number): Entry {
+    const { project } = row;
+    if (!project) return { dom: this.unreadableRowFor(row), pages: null };
+    const details = detailsOf(row, project, now);
+    details.dom.id = `project-details-${index}`;
+    const dom = row.open
+      ? this.featureFor(row, project, details.dom)
+      : this.rowFor(row, project, details.dom);
+    return { dom, pages: details.pages };
+  }
+
+  private featureFor(row: Row, project: Project, details: HTMLElement): HTMLElement {
+    const dom = article(row, "prow featured");
+    const name = el("h2", "", row.name);
+    name.id = "open-project-name";
+    const resume = button("open", "Resume writing");
+    const arrow = el("span", "", "→");
+    arrow.setAttribute("aria-hidden", "true");
+    resume.append(arrow);
+    describeBy(resume, name, details);
+    resume.addEventListener("click", () => {
+      if (!this.actionUnderWay) this.side.back();
+    });
+    const description = el("div", "description");
+    description.append(el("span", "", "Open now"), name, details, resume);
+    dom.append(largeCoverOf(project), description, this.moreButton(row));
+    return dom;
+  }
+
+  private rowFor(row: Row, project: Project, details: HTMLElement): HTMLElement {
+    const dom = article(row);
+    const open = button("open", row.name);
+    describeBy(open, details);
+    open.addEventListener("click", () => void this.act(() => this.side.projects.open(project)));
+    const name = el("h3");
+    name.append(open);
     const text = el("div");
-    text.append(title, line);
-    open.append(project ? thumbnailOf(project) : blankCover(), text);
-    if (project) {
-      open.addEventListener("click", () => {
-        if (row.open) {
-          if (!this.actionUnderWay) this.side.back();
-        } else void this.act(() => this.side.projects.open(project));
-      });
-    }
+    text.append(name, details);
+    dom.append(thumbnailOf(project), text, this.moreButton(row));
+    return dom;
+  }
+
+  private unreadableRowFor(row: Row): HTMLElement {
+    const dom = article(row);
+    const text = el("div");
+    text.append(el("h3", "", row.name), problemOf(row));
+    dom.append(blankCover(), text, this.moreButton(row));
+    return dom;
+  }
+
+  private moreButton(row: Row): HTMLButtonElement {
     const more = button("more");
     more.innerHTML = icon("dots", 16);
     more.setAttribute("aria-label", moreLabel(row));
     more.setAttribute("aria-haspopup", "menu");
     more.setAttribute("aria-expanded", "false");
     more.addEventListener("click", () => this.openMenu(row, more));
-    dom.append(open, more);
-    return { dom, pages };
+    return more;
   }
 
   private async countPages(generation: number, toCount: readonly PagesToCount[]): Promise<void> {
@@ -410,7 +485,7 @@ export class ProjectsScreen {
       const pages = await this.side.pages.count(project);
       if (generation !== this.generation) return;
       if (pages === null) continue;
-      dom.textContent = pagesText(pages);
+      dom.textContent = `${BETWEEN_DETAILS}${pagesText(pages)}`;
       dom.hidden = false;
     }
   }

@@ -225,6 +225,7 @@ const screen = new ProjectsScreen({
   back: () => writing.back(),
   backupOf: (folder) => backup.backupOf(folder),
   backupPanel: backup.panel,
+  themeSwitch: desk.newThemeSwitch(),
 });
 screen.backup(backup.status);
 const writing = new WritingWindow(

@@ -106,6 +106,13 @@ export function showTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
 }
 
+function nameThemeSwitch(dom: HTMLButtonElement, theme: Theme): void {
+  const { icon: shown, name } = SWITCH_FROM[theme];
+  dom.innerHTML = icon(shown, 14);
+  dom.title = name;
+  dom.setAttribute("aria-label", name);
+}
+
 function isField(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 }
@@ -157,7 +164,7 @@ export class Desk {
   private readonly editor: Editor;
   private readonly parts: DeskParts;
   private readonly side: DeskSide;
-  private readonly themeSwitch: HTMLButtonElement;
+  private readonly themeSwitches: HTMLButtonElement[] = [];
   private readonly zoomShown = document.createTextNode("");
   private readonly toggle: HTMLButtonElement;
   private readonly focusButton: HTMLButtonElement;
@@ -171,10 +178,8 @@ export class Desk {
     this.barsInF6Order = [parts.topbar, parts.banner, parts.sidebar, parts.statusBar];
     this.shown = settings;
 
-    this.themeSwitch = buttonKeepingTheCaret(editor, "theme-switch", "", "");
-    this.themeSwitch.addEventListener("click", () =>
-      this.set({ theme: this.shown.theme === "dark" ? "light" : "dark" }),
-    );
+    const themeSwitch = buttonKeepingTheCaret(editor, "theme-switch", "", "");
+    this.wireThemeSwitch(themeSwitch);
     const out = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("minus", 14), ZOOM_OUT);
     out.addEventListener("click", () => this.set({ zoom: zoomOut(this.shown.zoom) }));
     const into = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("plus", 14), ZOOM_IN);
@@ -183,7 +188,7 @@ export class Desk {
     shown.append(this.zoomShown);
     const zoom = el("span", "zoom");
     zoom.append(out, shown, into);
-    parts.statusLeft.append(this.themeSwitch, zoom);
+    parts.statusLeft.append(themeSwitch, zoom);
 
     this.toggle = buttonKeepingTheCaret(editor, "side-toggle", icon("sidebar", 16), "");
     this.toggle.setAttribute("aria-label", "Scene sidebar");
@@ -230,6 +235,20 @@ export class Desk {
 
   get settings(): Settings {
     return this.shown;
+  }
+
+  newThemeSwitch(): HTMLButtonElement {
+    const dom = button("theme-switch");
+    this.wireThemeSwitch(dom);
+    return dom;
+  }
+
+  private wireThemeSwitch(dom: HTMLButtonElement): void {
+    dom.addEventListener("click", () =>
+      this.set({ theme: this.shown.theme === "dark" ? "light" : "dark" }),
+    );
+    nameThemeSwitch(dom, this.shown.theme);
+    this.themeSwitches.push(dom);
   }
 
   private key(event: KeyboardEvent): void {
@@ -321,10 +340,7 @@ export class Desk {
     this.shown = next;
     if (next.theme !== was?.theme) {
       showTheme(next.theme);
-      const { icon: shown, name } = SWITCH_FROM[next.theme];
-      this.themeSwitch.innerHTML = icon(shown, 14);
-      this.themeSwitch.title = name;
-      this.themeSwitch.setAttribute("aria-label", name);
+      for (const dom of this.themeSwitches) nameThemeSwitch(dom, next.theme);
     }
     if (next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed) {
       if (next.focus && was && !was.focus) {

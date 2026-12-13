@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newProject } from "../core/project-file.ts";
 import { blankCover, largeCoverOf, thumbnailOf } from "./cover.ts";
+import { forgetFonts, loadFontsWith } from "./fixtures/fonts.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { flush } from "./fixtures/waits.ts";
 import { FIRST_DRAFT } from "./opening.ts";
@@ -12,15 +13,10 @@ let loadFace: () => Promise<unknown[]>;
 
 beforeEach(() => {
   loadFace = async () => [{}];
-  Object.defineProperty(document, "fonts", {
-    value: { load: () => loadFace() },
-    configurable: true,
-  });
+  loadFontsWith(() => loadFace());
 });
 
-afterEach(() => {
-  Reflect.deleteProperty(document, "fonts");
-});
+afterEach(forgetFonts);
 
 describe("a project's cover", () => {
   it.each([
@@ -39,7 +35,7 @@ describe("a project's cover", () => {
       expect(thumbnailOf(project).style.backgroundImage).toContain(
         `/covers/thumbnails/${key}.webp`,
       );
-      expect(largeCoverOf(project).style.backgroundImage).toContain(`/covers/${key}.webp`);
+      expect(largeCoverOf(project).style.backgroundImage).toContain(`/covers/featured/${key}.webp`);
     },
   );
 

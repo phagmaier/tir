@@ -7,6 +7,7 @@ import { newProject } from "../core/project-file.ts";
 import { type Coverage, deletionNote, NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
+import { loadFontsWith } from "./fixtures/fonts.ts";
 import {
   pressEscape,
   pressKey,
@@ -23,6 +24,7 @@ import { PageCounter, type Row } from "./projects-list.ts";
 import { ProjectsScreen, type ScreenSide } from "./projects-screen.ts";
 
 focusDialogsAsWebKitDoes();
+loadFontsWith(async () => []);
 
 const project = listedProject("Salt Line");
 const { info } = project;
@@ -41,6 +43,7 @@ const side: ScreenSide = {
   back: () => {},
   backupOf: async () => "none",
   backupPanel: { toggle: () => {}, close: () => {} },
+  themeSwitch: document.createElement("button"),
 };
 
 const button = (within: ParentNode, label: string) =>
@@ -77,6 +80,23 @@ describe("a project's menu", () => {
     more.getBoundingClientRect = () => new DOMRect(990, 40, 30, 30);
     more.click();
     expect(menu.style.left).toBe(`${innerWidth - 160 - 12}px`);
+  });
+
+  it("opens above its More button when the window has no room below it", async () => {
+    const { more, menu } = await openMenu();
+    more.click();
+    Object.defineProperty(menu, "offsetHeight", { configurable: true, value: 76 });
+    more.getBoundingClientRect = () => new DOMRect(470, innerHeight - 100, 32, 32);
+    more.click();
+    expect(menu.style.top).toBe(`${innerHeight - 100 - 76 - 6}px`);
+    more.click();
+    more.getBoundingClientRect = () => new DOMRect(470, innerHeight - 130, 32, 32);
+    more.click();
+    expect(menu.style.top).toBe(`${innerHeight - 98 + 6}px`);
+    more.click();
+    Object.defineProperty(menu, "offsetHeight", { configurable: true, value: innerHeight });
+    more.click();
+    expect(menu.style.top).toBe("12px");
   });
 
   it("stays where it opened as the window resizes", async () => {
@@ -134,28 +154,30 @@ describe("a project's menu", () => {
   });
 });
 
-describe("a row's cover", () => {
-  it("is the artwork of the project's identity, or blank for an entry Tir can't open, beside a usable row", async () => {
-    const opened: string[] = [];
-    const projects = {
-      open: async ({ folder }: typeof project) => opened.push(folder),
-    } as unknown as Projects;
+describe("a project's cover on the screen", () => {
+  it("is the artwork of the project's identity, large for the open project, or blank for an entry Tir can't open", async () => {
     const broken = { folder: "Broken Reel", error: "It is damaged.", version: "broken" };
     const screen = new ProjectsScreen({
       ...side,
-      projects,
-      list: async () => ({ ...library, unreadable: [broken] }),
+      openFolder: () => "Salt Line",
+      list: async () => ({
+        ...library,
+        projects: [project, listedProject("Tide Line")],
+        unreadable: [broken],
+      }),
     });
     await screen.show({ state: "saved" });
-    const covers = [...document.querySelectorAll<HTMLElement>(".prow .open > .cover")];
+    const covers = [...document.querySelectorAll<HTMLElement>(".prow .cover")];
     expect(covers.map((cover) => cover.style.backgroundImage)).toEqual([
-      expect.stringContaining("/thumbnails/road.webp"),
+      expect.stringContaining("/covers/featured/road.webp"),
+      expect.stringContaining("/thumbnails/cinema.webp"),
       "",
     ]);
-    expect(covers.map((cover) => cover.getAttribute("aria-hidden"))).toEqual(["true", "true"]);
-    covers[0]?.click();
-    await settled();
-    expect(opened).toEqual(["Salt Line"]);
+    expect(covers.map((cover) => cover.getAttribute("aria-hidden"))).toEqual([
+      "true",
+      "true",
+      "true",
+    ]);
     screen.hide();
     document.body.replaceChildren();
   });
@@ -606,17 +628,19 @@ describe("what the screen shows and asks", () => {
 
   const rowOf = (folder: string) =>
     document.querySelector(`.prow[data-folder="${folder}"]`) as HTMLElement;
+  const foldersIn = (selector: string) =>
+    [...document.querySelectorAll<HTMLElement>(selector)].map((row) => row.dataset.folder);
   const menuItems = () =>
     [...document.querySelectorAll('[role="menu"] button')].map((item) => item.textContent);
 
   it("lists each project with its active draft, pages, drafts and last edit, and a shared name with its folder", async () => {
     await (await showing()).showingDone;
     await settled();
-    expect(document.querySelector(".projects-head .count")?.textContent).toBe("3 screenplays");
+    expect(document.querySelector(".projects-head .count")?.textContent).toBe("3 projects");
     expect([...document.querySelectorAll(".prow")].map((row) => row.textContent)).toEqual([
-      "Salt LineOpenRewrite2 pages2 draftsMar 1, 2025",
+      "Open nowSalt LineRewrite · 2 pages2 drafts · Mar 1, 2025Resume writing→",
       "Tide LineFirst Draft1 draftFolder “Tide Line”",
-      "Tide LineFirst Draft1 page1 draftFolder “Tide Line 2”",
+      "Tide LineFirst Draft · 1 page1 draftFolder “Tide Line 2”",
       "Broken ReelTir can't open it. The project file is damaged.",
     ]);
     expect(
@@ -630,25 +654,98 @@ describe("what the screen shows and asks", () => {
     expect(document.activeElement).toBe(rowOf("Salt Line").querySelector(".open"));
   });
 
-  it("at first focuses the open project's row, wherever it is listed", async () => {
+  it("features the open project first, wherever the list has it, and at first focuses Resume writing", async () => {
     await (await showing({ open: "Tide Line 2" })).showingDone;
+    expect(foldersIn(".featured")).toEqual(["Tide Line 2"]);
+    expect(foldersIn(".others .prow")).toEqual(["Salt Line", "Tide Line", "Broken Reel"]);
     expect(document.activeElement).toBe(rowOf("Tide Line 2").querySelector(".open"));
+    expect(document.activeElement?.textContent).toMatch(/^Resume writing/);
   });
 
-  it("counts one screenplay as one", async () => {
+  it("without an open project lists every project alike, with nothing to resume", async () => {
+    await (await showing({ open: null })).showingDone;
+    expect(foldersIn(".featured")).toEqual([]);
+    expect(foldersIn(".others .prow")).toEqual([
+      "Salt Line",
+      "Tide Line",
+      "Tide Line 2",
+      "Broken Reel",
+    ]);
+    expect(document.querySelector(".others h2")).toBeNull();
+    expect(document.querySelector("#projects")?.textContent).not.toContain("Resume writing");
+    expect(document.activeElement).toBe(rowOf("Salt Line").querySelector(".open"));
+  });
+
+  it("features a single open project alone, counted as one", async () => {
     await (await showing({ listing: async () => library })).showingDone;
-    expect(document.querySelector(".projects-head .count")?.textContent).toBe("1 screenplay");
+    expect(document.querySelector(".projects-head .count")?.textContent).toBe("1 project");
+    expect(foldersIn(".featured")).toEqual(["Salt Line"]);
+    expect(document.querySelector(".others")).toBeNull();
+  });
+
+  it.each([
+    ["beside the open project up to three others", 3, "Salt Line", "books"],
+    ["below it when there are more", 4, "Salt Line", "books below"],
+    ["in columns alone when none is open", 4, null, "books plain"],
+  ])("lays out %s", async (_, others, open, layout) => {
+    const projects = [
+      salt,
+      ...["A", "B", "C", "D"].slice(0, others).map((it) => listedProject(it)),
+    ];
+    const names = projects.map(({ folder }) => folder);
+    await (await showing({ open, listing: async () => ({ names, projects, unreadable: [] }) }))
+      .showingDone;
+    expect(document.querySelector(".books")?.className).toBe(layout);
+  });
+
+  it("describes what opens a project with its details, so two of the same name differ", async () => {
+    await (await showing()).showingDone;
+    await settled();
+    const described = (folder: string) =>
+      rowOf(folder)
+        .querySelector(".open")
+        ?.getAttribute("aria-describedby")
+        ?.split(" ")
+        .map((id) => document.getElementById(id)?.textContent);
+    expect(described("Salt Line")).toEqual([
+      "Salt Line",
+      "Rewrite · 2 pages2 drafts · Mar 1, 2025",
+    ]);
+    expect(described("Tide Line")).toEqual(["First Draft1 draftFolder “Tide Line”"]);
+    expect(described("Tide Line 2")).toEqual(["First Draft · 1 page1 draftFolder “Tide Line 2”"]);
+  });
+
+  it.each([
+    ["a project's row", "Tide Line", ".open", ".open"],
+    ["a row's More button", "Tide Line", ".more", ".open"],
+    ["the More button of an entry Tir cannot read", "Broken Reel", ".more", ".more"],
+  ])("keeps focus in the same entry when listed again from %s", async (_, folder, from, to) => {
+    await (await showing()).showingDone;
+    const before = rowOf(folder);
+    (before.querySelector(from) as HTMLButtonElement).focus();
+    screen.relist();
+    await settled();
+    expect(rowOf(folder)).not.toBe(before);
+    expect(document.activeElement).toBe(rowOf(folder).querySelector(to));
+  });
+
+  it("puts Tir's theme switch after the status in its bar", async () => {
+    await (await showing()).showingDone;
+    const controls = [...document.querySelectorAll("#projects > header button")];
+    expect(controls[0]?.className).toContain("status");
+    expect(controls[1]).toBe(side.themeSwitch);
+    expect(controls).toHaveLength(2);
   });
 
   it("a folder Tir cannot read opens nothing, and its menu only deletes", async () => {
     const { asked } = await showing();
     await settled();
-    const open = rowOf("Broken Reel").querySelector(".open") as HTMLElement;
-    expect(open.tagName).toBe("DIV");
-    expect(open.querySelector(".m .warn")?.textContent).toBe(
+    const broken = rowOf("Broken Reel");
+    expect(broken.querySelector(".open")).toBeNull();
+    expect(broken.querySelector(".problem")?.textContent).toBe(
       "Tir can't open it. The project file is damaged.",
     );
-    open.click();
+    broken.click();
     (rowOf("Broken Reel").querySelector(".more") as HTMLButtonElement).click();
     expect(menuItems()).toEqual(["Delete…"]);
     (rowOf("Salt Line").querySelector(".more") as HTMLButtonElement).click();
@@ -657,7 +754,7 @@ describe("what the screen shows and asks", () => {
     expect(asked).toEqual([]);
   });
 
-  it("goes back from the open project's row and opens another's", async () => {
+  it("goes back to the open project from Resume writing and opens another from its row", async () => {
     const { asked, backs } = await showing();
     await settled();
     (rowOf("Salt Line").querySelector(".open") as HTMLButtonElement).click();
@@ -667,10 +764,21 @@ describe("what the screen shows and asks", () => {
     expect(asked).toEqual([["open", tideAgain]]);
   });
 
+  it("does not go back from Resume writing while another project is opening", async () => {
+    const opening = Promise.withResolvers<boolean>();
+    const { backs } = await showing({ opened: opening.promise });
+    await settled();
+    (rowOf("Tide Line").querySelector(".open") as HTMLButtonElement).click();
+    (rowOf("Salt Line").querySelector(".open") as HTMLButtonElement).click();
+    expect(backs).toEqual([]);
+    opening.resolve(true);
+    await settled();
+  });
+
   it("with no project, says where the library lives and offers its actions there alone", async () => {
     const empty: Library = { names: [], projects: [], unreadable: [] };
     await (await showing({ listing: async () => empty })).showingDone;
-    expect(document.querySelector(".projects-head .count")?.textContent).toBe("0 screenplays");
+    expect(document.querySelector(".projects-head .count")?.textContent).toBe("");
     expect((document.querySelector(".projects-head .acts") as HTMLElement).hidden).toBe(true);
     expect(document.querySelector(".empty")?.textContent).toBe(
       "No screenplays yetStart a new script, or bring one in from a Fountain or Final Draft file. Your library lives in ~/Screenplays.Import…New project",

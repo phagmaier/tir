@@ -1,11 +1,12 @@
 .row-menu {
-  width: 180px;
-  padding: 5px;
+  width: 220px;
+  padding: 6px;
 }
 .row-menu .item {
   display: block;
   width: 100%;
-  padding: 8px 10px;
+  height: 32px;
+  padding: 0 8px;
   border-radius: var(--r);
   text-align: left;
 }
