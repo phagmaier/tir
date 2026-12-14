@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T176
-- Last done: T175 (`d1d69bb`)
+- Next: T177
+- Last done: T176 (`e62062f`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -23,12 +23,6 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M17 — Finish
-
-- [ ] T176 — The text field, the Fork button and the header shown in Focus mode have one rule each
-  - Spec: [design system → Supporting views](redesign/design-system.md#supporting-views); [refactoring](refactoring.md) · Found by the M16 review
-  - Files: `src/ui/controls.css`, `draft-menu.css`, `draft-menu.ts`, `find-bar.css`, `import-dialogs.css`, `desk.css`, `sync-banner.css`
-  - Change: share the field declarations for `.field input, .field textarea`, `.draft-fork input`, `.find-bar input` and `.import-target select` in `controls.css`. `.draft-submit` repeats `.btn.primary`'s fill and hover. `desk.css` and `sync-banner.css` repeat the Focus header reveal condition. Preserve local differences and check `app.css` import order.
-  - Done when: each look is written once; a one-off driver reads equal bounds and computed styles before and after, in both themes, for the four fields, Fork at rest and under the pointer, and the Load banner with the header faded and shown in Focus mode; the `surfaces`, `drafts` and `projects` runs show no change under `files/` or in `history.txt`.
 
 - [ ] T177 — Typed keys on a bar's button leave the script alone
   - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T175

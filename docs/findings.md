@@ -168,6 +168,7 @@ Native WebKitGTK 2.54 observations. Chromium alone misses these cases; see [desk
 - A trailing line feed alone opens no row; a zero-width space after it does. At a page split [projection](../src/ui/projection.ts) shows only the last typed line break in discarded whitespace. Noneditable break widgets trapped Left. Emphasis and Find can split a grapheme across decorations.
 - Media queries in WebKitGTK measured the window without its 12 px vertical scrollbar: `(max-width: 670px)` began to match at a 682 px `innerWidth`. Straddle a breakpoint 12 px up when measuring it.
 - CSS anchor positioning worked on fixed elements: `top: calc(anchor(--find-bar bottom, <fallback>) + 8px)` kept the Load banner 8 px below the Find bar as the bar moved, and took the fallback while the bar was hidden.
+- The dev server serves nested CSS rules as written; `vite build` lowers them to flat selectors, splitting a parent list around `:has()`. For [desk.css](../src/ui/desk.css)'s `&#topbar ~ #sync-banner`, the built selectors matched in the same states as the nested rule. Read the built rule from `mise exec -- pnpm exec vite build --outDir <temporary folder>` when nesting under a selector list.
 - Docking Scenes from a media query oscillated at 1134 × 1310 px with one page at 110%: docking added a horizontal scrollbar, which brought the vertical one back, changing the available width from 1134 to 1122 px and undocking Scenes. Use `innerWidth` and reserve the 12 px even without a scrollbar.
 
 ### Selection and input
