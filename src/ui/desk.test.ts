@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { EditorState } from "prosemirror-state";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
 import { NOT_CONNECTED } from "./backup.ts";
@@ -781,13 +781,108 @@ describe("a key whose text is a control character types nothing in a field (brie
       expect(refusesInput(field, "insertLineBreak", null), where).toBe(false);
       expect(refusesInput(field, "deleteByCut", null), where).toBe(false);
       expect(refusesInput(field, "deleteContentForward", null), where).toBe(false);
-      expect(refusesInput(field, "insertFromPaste", "a\u007fb"), where).toBe(false);
+      expect(refusesInput(field, "insertFromPaste", "a\tb\nc"), where).toBe(false);
     }
   });
 
   it("leaves the script to its own rule", () => {
     const { script } = desk();
     expect(refusesInput(script.dom, "insertText", "\u007f")).toBe(false);
+    expect(refusesInput(script.dom, "insertFromPaste", "a\u007fb")).toBe(false);
+  });
+});
+
+describe("a paste into a field loses its control characters (brief, Storage)", () => {
+  function pasting(field: HTMLInputElement | HTMLTextAreaElement, held: string, pasted: string) {
+    const from = held.search(/[|{]/);
+    const to = held.includes("}") ? held.indexOf("}") - 1 : from;
+    field.value = held.replace(/[|{}]/g, "");
+    field.setSelectionRange(from, to);
+    const inputs: string[] = [];
+    const hear = (event: Event) => {
+      const { inputType, data } = event as InputEvent;
+      inputs.push(`${inputType} ${JSON.stringify(data)} bubbles ${event.bubbles}`);
+    };
+    document.addEventListener("input", hear);
+    onTestFinished(() => document.removeEventListener("input", hear));
+    const refused = refusesInput(field, "insertFromPaste", pasted);
+    return {
+      refused,
+      value: field.value,
+      caret: [field.selectionStart, field.selectionEnd],
+      inputs,
+    };
+  }
+
+  function fields(parts: DeskParts) {
+    const inABar = el("input");
+    parts.topbar.append(inABar);
+    const onTheTitlePage = el("textarea");
+    const inADialog = el("input");
+    const dialog = el("dialog");
+    dialog.append(inADialog);
+    document.body.append(onTheTitlePage, dialog);
+    return { inABar, onTheTitlePage, inADialog };
+  }
+
+  it("puts the rest in at the caret, tells the field's listeners once, wherever the field is", () => {
+    for (const [where, field] of Object.entries(fields(desk().parts))) {
+      expect(pasting(field, "ab|cd", "P\u007fS\u0000"), where).toEqual({
+        refused: true,
+        value: "abPScd",
+        caret: [4, 4],
+        inputs: ['insertFromPaste "PS" bubbles true'],
+      });
+    }
+  });
+
+  it("puts it over a selection", () => {
+    const { inABar } = fields(desk().parts);
+    expect(pasting(inABar, "a{bc}d", "X\u001bY")).toMatchObject({ value: "aXYd", caret: [3, 3] });
+  });
+
+  it("keeps tabs and line breaks where the field has lines", () => {
+    const { onTheTitlePage } = fields(desk().parts);
+    expect(pasting(onTheTitlePage, "x|y", "L1\u007f\nL2\tT\r\nL3\rL4\n")).toMatchObject({
+      value: "xL1\nL2\tT\nL3\nL4\ny",
+      caret: [15, 15],
+    });
+  });
+
+  it("drops the line breaks at the end and makes each other one a space in a one-line field, as WebKitGTK's own paste does", () => {
+    const { inABar } = fields(desk().parts);
+    expect(pasting(inABar, "x|y", "\nL1\u007f\nL2\tT\r\nL3\rL4\r\n\n")).toMatchObject({
+      value: "x L1 L2\tT L3 L4y",
+      caret: [15, 15],
+      inputs: ['insertFromPaste " L1 L2\\tT L3 L4" bubbles true'],
+    });
+  });
+
+  it("leaves the field as it was when nothing else was pasted, selection and all", () => {
+    const { inABar, onTheTitlePage } = fields(desk().parts);
+    const untouched = { refused: true, value: "abcd", caret: [1, 3], inputs: [] };
+    expect(pasting(inABar, "a{bc}d", "\u007f\u0000")).toEqual(untouched);
+    expect(pasting(inABar, "a{bc}d", "\u007f\r\n")).toEqual(untouched);
+    expect(pasting(onTheTitlePage, "a{bc}d", "\u001b")).toEqual(untouched);
+  });
+
+  it("gives a field without a caret none of such a paste", () => {
+    const { inADialog } = fields(desk().parts);
+    inADialog.type = "number";
+    inADialog.value = "12";
+    expect(refusesInput(inADialog, "insertFromPaste", "3\u007f4")).toBe(true);
+    expect(inADialog.value).toBe("12");
+  });
+
+  it("leaves a paste without one to the field", () => {
+    for (const [where, field] of Object.entries(fields(desk().parts))) {
+      expect(pasting(field, "ab|", "plain\ttext\n"), where).toEqual({
+        refused: false,
+        value: "ab",
+        caret: [2, 2],
+        inputs: [],
+      });
+    }
   });
 });
 

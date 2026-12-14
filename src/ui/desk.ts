@@ -139,7 +139,9 @@ function nameThemeSwitch(dom: HTMLButtonElement, theme: Theme): void {
   dom.setAttribute("aria-label", name);
 }
 
-function isField(target: EventTarget | null): boolean {
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+function isField(target: EventTarget | null): target is Field {
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 }
 
@@ -147,10 +149,34 @@ function takesCaretKeys(target: EventTarget | null): boolean {
   return isField(target) || target instanceof HTMLSelectElement;
 }
 
-function refuseAControlCharacterTypedInAField(event: InputEvent): void {
-  const { data } = event;
-  if (event.inputType !== "insertText" || !data || !isField(event.target)) return;
-  if (withoutControlCharacters(data) !== data) event.preventDefault();
+const LINE_BREAK = /\r\n?|\n/g;
+const LINE_BREAKS_AT_THE_END = /[\r\n]+$/;
+
+function asWebKitGtkPastes(field: Field, text: string): string {
+  return field instanceof HTMLInputElement
+    ? text.replace(LINE_BREAKS_AT_THE_END, "").replace(LINE_BREAK, " ")
+    : text.replace(LINE_BREAK, "\n");
+}
+
+function pasteWhatIsLeft(field: Field, text: string): void {
+  const pasted = asWebKitGtkPastes(field, text);
+  const { selectionStart: from, selectionEnd: to } = field;
+  if (pasted === "" || from === null || to === null) return;
+  field.setRangeText(pasted, from, to);
+  field.setSelectionRange(from + pasted.length, from + pasted.length);
+  field.dispatchEvent(
+    new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: pasted }),
+  );
+}
+
+function keepControlCharactersOutOfAField(event: InputEvent): void {
+  const { data, inputType, target } = event;
+  if (!data || !isField(target)) return;
+  if (inputType !== "insertText" && inputType !== "insertFromPaste") return;
+  const clean = withoutControlCharacters(data);
+  if (clean === data) return;
+  event.preventDefault();
+  if (inputType === "insertFromPaste") pasteWhatIsLeft(target, clean);
 }
 
 function closeFieldAsAClickElsewhereWould(editor: Editor): void {
@@ -319,7 +345,7 @@ export class Desk {
     parts.barRight.append(finding, this.focusButton, keys, themeSwitch);
 
     document.addEventListener("keydown", (event) => this.key(event), true);
-    document.addEventListener("beforeinput", refuseAControlCharacterTypedInAField, true);
+    document.addEventListener("beforeinput", keepControlCharactersOutOfAField, true);
     document.addEventListener("pointermove", (event) => this.revealTopBar(event));
     document.addEventListener("pointerout", (event) => {
       if (!event.relatedTarget) parts.topbar.classList.remove("revealed");
