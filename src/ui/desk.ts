@@ -8,6 +8,7 @@ import {
   ariaKeyShortcuts,
   BACK_TO_THE_SCRIPT,
   beginsAComposition,
+  cancelsAComposition,
   FIND_AND_REPLACE,
   FOCUS_MODE,
   GO_TO_PAGE,
@@ -21,6 +22,7 @@ import {
   type PressedKeys,
   pressed,
   SHORTCUTS_SHEET,
+  takesBackAComposedKey,
   typesText,
   withKeys,
   ZOOM_IN,
@@ -227,18 +229,31 @@ function dropTheKeysALostCompositionWasFor(begunBy: KeyboardEvent): void {
   const forget = () => {
     removeEventListener("keydown", drop, true);
     removeEventListener("pointerdown", forget, true);
+    releaseEscape(cancelBeforeAnythingOpenCloses);
+  };
+  const cancelBeforeAnythingOpenCloses = () => {
+    forget();
+    return true;
   };
   const drop = (event: KeyboardEvent) => {
     if (holdsAModifier(event)) return;
-    if (!typesText(event)) {
-      forget();
+    const takesAKeyBack = takesBackAComposedKey(event);
+    const typesAKey = typesText(event);
+    if (takesAKeyBack || typesAKey || cancelsAComposition(event)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    if (takesAKeyBack && typed.length > 0) {
+      typed.pop();
       return;
     }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    typed.push(event.key);
-    if (!lostCompositionTakesAnotherKey(begunBy, typed)) forget();
+    if (typesAKey) {
+      typed.push(event.key);
+      if (lostCompositionTakesAnotherKey(begunBy, typed)) return;
+    }
+    forget();
   };
+  takeEscape(cancelBeforeAnythingOpenCloses);
   addEventListener("keydown", drop, true);
   addEventListener("pointerdown", forget, true);
 }

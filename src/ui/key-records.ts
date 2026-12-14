@@ -97,11 +97,26 @@ export const lostCompositionTakesAnotherKey = (
   typed: readonly string[],
 ): boolean => LOST_COMPOSITION_TAKES_ANOTHER_KEY.get(begunBy.key)?.(typed) ?? false;
 
+const heldForAShortcut = ({ ctrlKey, altKey, metaKey }: PressedKeys): boolean =>
+  ctrlKey || altKey || metaKey;
+
 export const typesText = (event: PressedKeys): boolean =>
-  !event.ctrlKey &&
-  !event.altKey &&
-  !event.metaKey &&
-  (beginsAComposition(event) || [...event.key].length === 1);
+  !heldForAShortcut(event) && (beginsAComposition(event) || [...event.key].length === 1);
+
+export const takesBackAComposedKey = (event: PressedKeys): boolean =>
+  !heldForAShortcut(event) && event.key === "Backspace";
+
+const KEYS_THAT_CANCEL_A_COMPOSITION: ReadonlySet<string> = new Set([
+  "Escape",
+  "Enter",
+  "Tab",
+  "Delete",
+  ...CARET_AND_SCROLL_KEYS,
+]);
+
+export const cancelsAComposition = (event: PressedKeys & Pick<KeyboardEvent, "code">): boolean =>
+  !heldForAShortcut(event) &&
+  (KEYS_THAT_CANCEL_A_COMPOSITION.has(event.key) || event.code === "Tab");
 
 const DELETING_KEYS: ReadonlySet<string> = new Set(["Backspace", "Delete"]);
 
