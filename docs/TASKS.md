@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T179
-- Last done: T178 (`4e04173`)
+- Next: T180
+- Last done: T179 (`560f2f2`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -24,19 +24,20 @@
 
 ## M17 — Finish
 
-- [ ] T179 — Shift+Delete with nothing selected types nothing
-  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T177
-  - Files: `src/ui/clipboard.ts` (`put`, `handleTextInput`), `editor.ts` (`directInput`), `command-records.ts` (`screenplayKeys`), `clipboard.test.ts`, `docs/findings.md`
-  - Evidence (WebKitGTK, kit display, 2026-12-13): with a caret in the script, Shift+Delete fired `cut` twice, then `keypress` with `key` “Delete” and character code 127, then `beforeinput` `insertText`: the script gained U+007F before the caret, as one undo step. With a range selected it cut once and typed nothing. T177 routes the key from a bar's button to the script, so it does the same there.
-  - Change: keep the control character out of the script, where the fix also covers any other key whose `keypress` carries one. Check Shift+Backspace, Ctrl+Insert, Shift+Insert, Insert and Escape at a caret for the same fault, and whether a saved draft or an export can hold U+007F from earlier presses; ask the writer before changing how stored text is read.
-  - Done when: in WebKitGTK, Shift+Delete at a caret leaves the script's text and undo steps unchanged and over a range still cuts once; no key in the list above adds a control character; a test fails without the fix; findings say what WebKitGTK sent.
-
 - [ ] T180 — Find and Go to page open from a bar's button
   - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [architecture → Keys and redraws](architecture.md#keys-and-redraws) · Found by T177
   - Files: `src/ui/desk.ts` (`deskKey`), `find-bar.ts` and `page-position.ts` (both bind their key only as an editor plugin key), `key-records.ts` (`FIND_AND_REPLACE`, `GO_TO_PAGE`), `desk.test.ts`, `docs/brief.md`
   - Evidence (WebKitGTK, 2026-12-13): with focus on Projects in the header after a click in the script, Ctrl+F and Ctrl+G did nothing, though Find's button and the page position name those keys. F7 from the same button found the next misspelling and focused the script; zoom, Focus mode and the shortcut sheet worked.
   - Change: from a bar's button with nothing open, Ctrl+F and Ctrl+G act as they do in the script. Decide from what the code already does whether an open menu or the backup panel keeps them out as it keeps editing keys; the Find bar's own Ctrl+F already focuses its field. Record F8's behaviour from a button with a finding present.
   - Done when: in WebKitGTK, Ctrl+F on a header, Scenes and status bar button opens Find with focus in its field, and Ctrl+G opens Go to page; both still work in the script and Ctrl+F in the Find bar as before; a test covers a bar's button; the brief names the rule.
+
+- [ ] T181 — Control characters already in a draft
+  - Blocked: the writer decides whether Tir removes control characters other than tabs and line breaks when it opens a draft, imports or pastes, or leaves stored text as it is.
+  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T179
+  - Files: `src/core/draft-file.ts` (`readDraft`), `src/core/clipping.ts` (`clippingFromFountain`), `src/core/fountain/read.ts`, `src/core/fdx/read.ts`, `src/core/pdf-preflight.ts`
+  - Evidence (2026-12-13): before T179, Shift+Delete at a caret typed U+007F. An Action holding one came back unchanged from `writeDraft` and `readDraft`, `writeFountain` and `readFountain`, `writeFdx` and `readFdx`, and from `clippingFromFountain`, which reads pasted plain text. `writePdf` refused it: “Page 1, in “Rain”: The invisible character U+007F would not print as it shows.” How the editor draws one and whether layout gives it a cell were not measured.
+  - Change: as the writer answers. If stored text stays as it is, add it to the brief's known limits, with the PDF message as the way to find one.
+  - Done when: the brief says what happens to a control character in opened, imported and pasted text; a test covers each route the answer changes.
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
