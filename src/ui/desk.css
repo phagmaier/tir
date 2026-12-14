@@ -122,6 +122,9 @@ body.focus :is(#sidebar, #statusbar):focus-within,
 body.focus #statusbar:has([aria-expanded="true"]) {
   opacity: 1;
   pointer-events: auto;
+  &#topbar ~ #sync-banner {
+    --above: var(--bar-h);
+  }
 }
 body.focus #canvas {
   padding: 0;

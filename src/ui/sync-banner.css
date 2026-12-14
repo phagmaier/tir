@@ -38,8 +38,3 @@ body.focus #sync-banner {
 html.projects-shown #sync-banner {
   visibility: hidden;
 }
-body.focus
-  #topbar:is(:focus-within, .revealed, :has([aria-expanded="true"]:not(.find-expand)))
-  ~ #sync-banner {
-  --above: var(--bar-h);
-}

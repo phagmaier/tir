@@ -196,7 +196,7 @@ export class DraftMenu {
       `Copies “${active}” as it is now. The original stays unchanged.`,
     );
     note.id = "draft-fork-note";
-    field.append(input, button("draft-submit", "Fork", "submit"));
+    field.append(input, button("btn primary", "Fork", "submit"));
     form.append(field, note);
     form.addEventListener("submit", (event) => {
       event.preventDefault();

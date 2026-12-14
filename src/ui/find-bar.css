@@ -36,13 +36,6 @@ body.focus .find-bar::before {
 .find-bar input {
   flex: 1;
   min-width: 0;
-  padding: 7px 9px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--desk);
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.5;
 }
 .find-count {
   flex: none;

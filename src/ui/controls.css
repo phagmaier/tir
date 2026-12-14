@@ -48,8 +48,10 @@
   line-height: 1.5;
 }
 .field input,
-.field textarea {
-  width: 100%;
+.field textarea,
+.draft-fork input,
+.find-bar input,
+.import-target select {
   padding: 7px 9px;
   border: 1px solid var(--edge);
   border-radius: var(--r);
@@ -57,6 +59,10 @@
   color: var(--ink);
   font: inherit;
   line-height: 1.5;
+}
+.field input,
+.field textarea {
+  width: 100%;
 }
 .dialog {
   width: min(420px, 94vw);

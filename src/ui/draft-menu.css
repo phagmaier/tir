@@ -74,23 +74,12 @@
 .draft-fork input {
   flex: 1;
   min-width: 0;
-  padding: 7px 9px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--desk);
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.5;
 }
-.draft-submit {
+.draft-fork .btn {
+  height: auto;
   padding: 0 12px;
-  border-radius: var(--r);
-  background: var(--accent);
-  color: var(--on-accent);
+  border: 0;
   font-weight: 600;
-}
-.draft-submit:hover {
-  filter: brightness(1.06);
 }
 .draft-note {
   padding: 2px 10px 8px;

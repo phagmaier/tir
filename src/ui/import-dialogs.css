@@ -53,13 +53,7 @@
 }
 .import-target select {
   width: 100%;
-  padding: 7px 30px 7px 9px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--desk);
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.5;
+  padding-right: 30px;
   appearance: none;
 }
 .import-target:has(:disabled) {
