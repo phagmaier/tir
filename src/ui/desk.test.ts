@@ -972,6 +972,40 @@ describe("the desk's settings on screen (brief, Look)", () => {
     ]);
   });
 
+  it("marks the zoom step that can go no further without disabling it, and clears the mark one step in", () => {
+    const { parts, saved } = desk({ ...DEFAULT_SETTINGS, zoom: 0.6 });
+    const zoomIn = control(parts.statusLeft, "[aria-label='Zoom in']");
+    const zoomOut = control(parts.statusLeft, "[aria-label='Zoom out']");
+    const shown = parts.statusLeft.querySelector(".zoom-shown") as HTMLElement;
+    const marked = () => [zoomOut, zoomIn].map((step) => step.getAttribute("aria-disabled"));
+    expect(marked()).toEqual([null, null]);
+    zoomOut.focus();
+    zoomOut.click();
+    expect([shown.textContent, marked()]).toEqual(["50%", ["true", null]]);
+    expect([zoomOut.disabled, document.activeElement]).toEqual([false, zoomOut]);
+    zoomOut.click();
+    expect([shown.textContent, saved]).toEqual(["50%", [{ ...DEFAULT_SETTINGS, zoom: 0.5 }]]);
+    pressKey({ key: "=", ctrlKey: true });
+    expect([shown.textContent, marked()]).toEqual(["60%", [null, null]]);
+
+    for (let step = 0; step < 8; step++) zoomIn.click();
+    expect([shown.textContent, marked()]).toEqual(["175%", [null, null]]);
+    pressKey({ key: "=", ctrlKey: true });
+    expect([shown.textContent, marked()]).toEqual(["200%", [null, "true"]]);
+    expect(zoomIn.disabled).toBe(false);
+    const savedAtTheLimit = saved.length;
+    zoomIn.click();
+    expect([shown.textContent, saved.length]).toEqual(["200%", savedAtTheLimit]);
+    zoomOut.click();
+    expect([shown.textContent, marked()]).toEqual(["175%", [null, null]]);
+  });
+
+  it("marks a zoom step when the window opens at its limit", () => {
+    const { parts } = desk({ ...DEFAULT_SETTINGS, zoom: 2 });
+    const steps = [...parts.statusLeft.querySelectorAll(".zoom-step")];
+    expect(steps.map((step) => step.getAttribute("aria-disabled"))).toEqual([null, "true"]);
+  });
+
   it("switches the window between dark and light themes, saving the theme and naming the one it switches to", () => {
     const { parts, saved } = desk();
     const root = document.documentElement;

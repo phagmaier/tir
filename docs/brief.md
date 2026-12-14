@@ -69,7 +69,7 @@ Show Title page above the scene list. Show up to two lines of each heading, keep
 
 ## Page position
 
-Page status follows the caret on edits or caret movement, and the viewport on scroll. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. The arrows beside the page number go to the page before or after the one shown in the same way, and are unavailable at the first and last page. Zoom preserves breaks. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
+Page status follows the caret on edits or caret movement, and the viewport on scroll. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. The arrows beside the page number go to the page before or after the one shown in the same way, and are unavailable at the first and last page. Zoom preserves breaks; Zoom out is unavailable at 50% and Zoom in at 200%. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
 
 ## Find and replace
 

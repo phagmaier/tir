@@ -47,8 +47,8 @@
   color: var(--ink);
   background: var(--active);
 }
-.pg-step[aria-disabled="true"],
-.pg-step[aria-disabled="true"]:hover {
+:is(.zoom-step, .pg-step)[aria-disabled="true"],
+:is(.zoom-step, .pg-step)[aria-disabled="true"]:hover {
   color: var(--muted);
   background: none;
   opacity: 0.5;

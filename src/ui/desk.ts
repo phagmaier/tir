@@ -1,7 +1,7 @@
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
 import { editsTheScriptFromAButton } from "./command-records.ts";
-import { button, el, type IconName, icon } from "./dom.ts";
+import { button, el, type IconName, icon, markAvailable } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import {
@@ -254,6 +254,8 @@ export class Desk {
   private readonly side: DeskSide;
   private readonly themeSwitches: HTMLButtonElement[] = [];
   private readonly zoomShown = document.createTextNode("");
+  private readonly zoomOutStep: HTMLButtonElement;
+  private readonly zoomInStep: HTMLButtonElement;
   private readonly toggle: HTMLButtonElement;
   private readonly focusButton: HTMLButtonElement;
   private readonly barsInF6Order: readonly HTMLElement[];
@@ -271,8 +273,10 @@ export class Desk {
 
     const out = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("minus", 14), ZOOM_OUT);
     out.addEventListener("click", () => this.set({ zoom: zoomOut(this.shown.zoom) }));
+    this.zoomOutStep = out;
     const into = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("plus", 14), ZOOM_IN);
     into.addEventListener("click", () => this.set({ zoom: zoomIn(this.shown.zoom) }));
+    this.zoomInStep = into;
     const shown = el("span", "zoom-shown");
     shown.append(this.zoomShown);
     const zoom = el("span", "zoom");
@@ -556,6 +560,8 @@ export class Desk {
       body.style.setProperty("--desk-zoom", String(next.zoom));
       this.editor.setZoom(next.zoom);
       this.zoomShown.data = `${Math.round(next.zoom * 100)}%`;
+      markAvailable(this.zoomOutStep, zoomOut(next.zoom) < next.zoom);
+      markAvailable(this.zoomInStep, zoomIn(next.zoom) > next.zoom);
     }
   }
 }
