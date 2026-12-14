@@ -4,9 +4,9 @@
 
 ## Status
 
-- Next: M19-review
-- Last done: T188 (`df78c49`)
-- Last review: `db062b9`
+- Next: none; no task is planned.
+- Last done: M19-review (`c5b5fd0`)
+- Last review: `c5b5fd0`
 
 ## Rules for UI tasks
 
@@ -21,7 +21,3 @@
 
 - The [palette](redesign/design-system.md#palette) contrast ratios were measured in the study in both themes.
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
-
-## M19 — Correcting a Compose sequence from a bar button
-
-- [ ] M19-review — Review M19
