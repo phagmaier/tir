@@ -1,6 +1,6 @@
 # Tir: product decisions
 
-Tir is a local desktop editor for feature-film spec screenplays. The editor shows pages as they print, not source markup. Custom templates, production revisions, locked pages, outlining, notes, scene reordering, draft comparison and live collaboration are out of scope.
+Tir is a local desktop editor for feature-film spec screenplays. The editor shows pages as they print, not source markup. Custom templates, production revisions, locked pages, outlining and live collaboration are out of scope. [Planned changes](#planned-changes) are separate from current behaviour.
 
 Use [architecture](architecture.md) for implementation boundaries and [technical findings](findings.md) for evidence, not as additional specs.
 
@@ -95,7 +95,7 @@ Export the editor's pages, black on white, using embedded Courier Prime and its 
 
 ## Page parity
 
-The target is matching every page start from page 1 in Final Draft's default US Letter feature screenplay template at Normal spacing. This is separate from Tir's editor/PDF agreement and is [not verified](#known-limits-and-verification-gaps).
+The target is matching every page start from page 1 in Final Draft's default US Letter feature screenplay template at Normal spacing. This is separate from Tir's editor/PDF agreement.
 
 ## Saving and backup
 
@@ -107,7 +107,7 @@ Check for incoming work before opening the last draft, but do not wait indefinit
 
 Combine divergent draft edits as whole files. An edit beats deletion and the dictionary keeps all words. For different edits to the same draft file, the remote keeps its name; the local copy becomes `<Draft> (from <hostname>, <Mon D>)`. If already open, the local copy stays on screen with its editing state unless the writer chose **Load**, which opens the remote version. Keep independently created projects at the same path and report duplicates once. Join history with an ordinary two-parent commit, never conflict markers, rebase or force-push.
 
-Pause with a reason for foreign files, newer formats or unreadable data. No in-app history browser: [recover into a separate library](../README.md#recover-an-older-draft).
+Pause with a reason for foreign files, newer formats or unreadable data. For recovery outside Tir, [recover into a separate library](../README.md#recover-an-older-draft).
 
 ## Storage
 
@@ -119,9 +119,83 @@ When a private repository holds work the library lacks, offer **Review backup…
 
 Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
+## Planned changes
+
+These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
+
+### Submission PDFs
+
+Offer one choice per export. Start on **Standard** each time. Never edit the saved title page to make a submission copy.
+
+| Choice | First sheet | PDF document properties |
+|---|---|---|
+| Standard | Full title page as previewed | Title and authors when supplied |
+| Title only | Title in its usual place, nothing else | Title if supplied, no author |
+| No title page | Script page 1 | Neither title nor author |
+
+Explain that the last two omit writer details from the title page and document properties, **not** from the script, scene bookmarks or filename. Leave script pages, numbering, Downloads naming and no-overwrite behaviour alone. Only check fields included in this export.
+
+Warn before writing if the included title is blank, the standard page has “Written by” but no writer, or text in different title fields overlaps. Report unresolved formatting findings for the whole script, including those temporarily hidden while writing. Collect warnings in one place with a way to go back or export anyway. Do not turn them into print failures or add a second confirmation to a clean export. Keep [existing print refusals](#pdf-export) mandatory.
+
+### Export feedback
+
+A PDF problem should take the writer to the relevant text, speech or title field. Keep page and field names and the reason visible. Select the actual occurrence, even for an invisible character or a repeated word. Never act on a stale result after the draft changes. Going to a problem writes nothing; export again after editing.
+
+After a successful PDF, FDX or Fountain export, offer **Show in folder** for the file actually written, including its number. Keep it reachable by keyboard after the toast disappears. A missing file or unavailable file manager is not a failed export.
+
+### Returning to a draft
+
+Remember each draft's insertion point and view on this machine, including when the writer scrolled away from the caret. Restore them after switching away or restarting. Restore a caret, not a selection that typing could replace. Follow a rename, distinguish duplicate names, and never give a different draft or library the old position. If the text changed, use a safe nearby position only when the location is clear; otherwise start at the beginning. Never change the script, its edit date or backup just to remember a place. Keep [same-draft Resume and undo rules](#projects).
+
+### Scene jumps
+
+Filter Scenes by displayed heading, including location and time, without renumbering or moving the caret until a choice. Support a direct jump by scene number, including blank headings, distinct from [Go to page](#page-position). Offer previous and next scene from the keyboard without wrapping. **Go back** returns to the insertion point and view before a deliberate scene or page jump, not before every scroll or arrow key. Keep this history within the open draft and separate from Undo.
+
+### Earlier versions
+
+From the draft menu, browse dated versions of this draft available in local history, including while offline. A saved edit is not necessarily a recorded version. Distinguish no versions from history that could not be read. Never imply an unavailable version is recoverable.
+
+Preview the script and title page read-only without switching drafts. Restore the chosen version as a **new, named, independent draft** using the native draft, not an interchange round trip. Keep the original, save any current edits first, and never roll the whole library back. Cancelling or failing to read history leaves the current work in place. Keep the [separate-library procedure](../README.md#recover-an-older-draft) for recovery beyond this flow.
+
+### Writing and reading
+
+- **Typewriter scrolling** is optional. While typing, keep the writing line near the middle of the usable height where possible. Do not fight manual scrolling, selection, Find or navigation. No extra printed space or change to breaks.
+- **Manual page breaks** have a quiet non-printing indicator explaining how to remove the break. Automatic breaks do not. The mark is not a formatting problem.
+- **Reading mode** is read-only, unlike [Focus mode](#look). Hide caret, writing aids and editing controls. Allow selection, copy, Find without replacement, scene jumps and page-by-page reading. Provide a visible way out. Return to the previous writing mode, position and undo history without turning a reading action into an edit.
+
+### Dialogue review
+
+Pick a character from the current draft and read their speeches in order with scene, page and nearby context. Group cue extensions such as `(V.O.)` and `(CONT’D)` under the speaker, but don't guess that similar names are aliases. Show both participants of dual dialogue in context. A page continuation is not another speech. Jump to the original line and return without losing the review position.
+
+### Projects and small windows
+
+Use **Duplicate draft…** for the existing fork action. Make clear which copy opens and that the original stays independent. Search Projects by name without changing the active draft or the unfiltered order. Distinguish no matches from an empty or unreadable library.
+
+In short windows keep the focused title field, Find controls, current match and incoming work reachable. If they cannot fit at once, let the writer get to each without losing the query or dismissing the update. Never reflow the script to make room.
+
+### Sizing the workspace
+
+Make the zoom value offer **100%**, **Fit width** and **Fit page**. Fit the available desk, not the entire window. Manual zoom returns to a fixed scale. Preserve existing zoom limits and fixed zoom on resize. Resize the docked Scenes pane by pointer or keyboard, with a reset to its original width. A narrow overlay must not overwrite the preferred docked width. Offer larger interface text independently of paper zoom. Keep size preferences local; none changes printing.
+
+### Private annotations
+
+Bookmark a place and jump back to it. Attach, edit and remove a private note on a passage. Keep both per draft and outside pagination, script search, clipboard text and all exports, including the generated Fountain copy. Keep the association through edits, Undo and scene moves; never silently attach a note to unrelated text. Make detached notes recoverable.
+
+Decide where annotations live and what travels with a duplicated, restored or backed-up draft **before** changing storage. Private means absent from shared script output; it must be clear to the writer whether another machine receives them.
+
+### Comparing and moving scenes
+
+Compare two drafts of one project read-only. Identify added, removed, changed and moved scenes with enough text to check the result. Flag ambiguous matches rather than guessing from a repeated heading. No automatic merge.
+
+Move a scene from its heading up to, but not including, the next heading. Leave text before the first heading in place. Keep typed text, formatting, paired dialogue, manual breaks and annotations with their scene. Choose a destination without having to drag. A move is one undo step.
+
+### Reading aloud
+
+Read the screenplay aloud locally, starting at the writer's position. Include authored content, not page furniture, private notes or generated continuations. Provide pause, resume and stop. Stop on leaving the draft or closing. No network service, transmission of script text or saved audio. If local speech is unavailable, explain why and leave the editor usable.
+
 ## Known limits and verification gaps
 
-- **Interchange:** Desktop Final Draft editing and exact pagination are unverified; see [separate checks](findings.md#final-draft-verification). Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
+- **Interchange:** Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
 - **Installed UI:** v1.0.0 received isolated WebKitGTK smoke checks on X11 at 1440 and 900 px and on nested Wayland at narrow width. The redesign's [checks](redesign/functionality-checklist.md) ran in dev builds, most on a private X11 display driven by script and a few on Hyprland; its release build was compared with the dev build on that display, for fonts and covers only. Orca/AT-SPI covered suggestions and inline spelling, and an AT-SPI listener the formatting explanations, not a broad accessibility audit or a human listening check.
 - **Small windows:** Three layouts overflow, all in the two-row header's range of 520 px wide or less. At 300 px high the header leaves 174 px, and the title page opens with its Title field cut off at the status bar; at 390 px wide, typing in it brought it into view. In Focus mode at 390 × 400 px with Replace open, the incoming-change banner reaches up to 20 px below the window for matches at the top of the script. At 390 × 300 px with Replace open and Load waiting there is no room for a match, and Find extends below the window until Escape.
 - **Compose on a bar button:** Tir keeps a sequence out as far as [GTK was measured to go on composing](findings.md#selection-and-input): with GTK's own table in an `en_US` locale, for keys that type ASCII, `´`, `¯` or `¸`. Keys can still reach the script after a second dead key in the sequence, from a sequence of more than two keys typed with other keys or added by the writer's own Compose file or another input method, and from the optional third key after a pair that already has a character, such as `(`, `c`, `)`. A Compose file or input method that ends a measured sequence sooner loses the next letter instead. Return to the script before starting Compose.

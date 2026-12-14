@@ -21,7 +21,7 @@ The reference is US Letter with 1 in top and bottom margins, 0.5 in header/foote
 
 ### FDX import structure
 
-The root's `Content` contains typed `Paragraph` elements with `Text` runs. Dual dialogue uses a `DualDialogue` inside a paragraph. `ScriptNote` can be anchored among runs or unanchored; `RevisionID="0"` is unrevised. Final Draft run `Style` appears to replace, not supplement, `FontSpec` style; inferred from [example files](https://github.com/NoJuanNobody/scriptcraft/blob/fce1d3c57a1964742d989d6488df638fc97f089d/docs/fdx-format.md), not tested in Final Draft.
+The root's `Content` contains typed `Paragraph` elements with `Text` runs. Dual dialogue uses a `DualDialogue` inside a paragraph. `ScriptNote` can be anchored among runs or unanchored; `RevisionID="0"` is unrevised. In [example files](https://github.com/NoJuanNobody/scriptcraft/blob/fce1d3c57a1964742d989d6488df638fc97f089d/docs/fdx-format.md), run `Style` appears to replace, not supplement, `FontSpec` style.
 
 `TitlePage/Content` is positioned text, not named fields. Field inference is ambiguous. The v1 and v5 samples use left/right indents of 1.00/7.50 in (1.25/−1.25 on right-aligned rows), not Tir's 1.50/7.50. Both match Tir's `SpaceBefore`, `Spacing` and `Leading`. Expect **title page indents**, not **title page spacing**, even without deliberate customisation. [Import tests](../src/core/fdx/read.test.ts) distinguish visible losses from differences on blank rows.
 
@@ -50,15 +50,7 @@ On 2026-11-29, starting each page on Final Draft's first script line (reseeding)
 
 Extraction cannot distinguish split Action from two paragraphs, authored from layout breaks, or empty elements from spacing. Shots at page starts, images and custom templates muddy reconstruction. Final Draft prints a scene's `CONTINUED:` and `(CONTINUED)` in the margins, two rows outside the page's lines. The diagnostic retains ambiguous `(CONT’D)` suffixes on new cues but drops cues repeated at page breaks. Read extraction warnings before changing layout to fit a PDF.
 
-### Final Draft verification
-
-Two independent gaps remain. **Final Draft → Tir** needs an FDX and matching PDF from the same revision, app version and default US Letter feature template at Normal spacing. Only the FDX distinguishes authored breaks from layout. Compare every page start and the page count from page 1 without reseeding. **Tir → Final Draft** needs opening and editing Tir's export there, including title fields, types, emphasis, dual dialogue, breaks and settings. Neither Tir's own round trip nor another reader verifies this.
-
-No qualifying public pair found (2026-12-12). The three FDX sample repositories had no matching PDF. Closest candidates:
-
-- [Jumpcut's public corpus](https://github.com/SimonGZ/jumpcut/tree/f33f0549812220188bdbd2dcdde2643244e7f8c7/tests/fixtures/corpus/public): Big Fish, its numbered variant, Little Women and Mostly Genius have Final Draft 11 PDFs, but the FDX and embedded PDF fonts are Courier Prime, not Courier Final Draft.
-- [The War Is Over](https://github.com/regosen/Phil-Ochs-screenplay/tree/1379263af2a6f1682679f54e9a7630dfcf2f2214): the tip changed the FDX without the PDF. Checked both PDF revisions. Final Draft 13, Letter, Normal, but both print outline material. The 47-page revision has 46 Outline 1 and 53 Summary paragraphs with Arial `HiddenText` defaults. Not a clean default screenplay comparison.
-- [ScreenQt](https://github.com/jwitz544/screenqt/tree/00ac6a9ff840bfb489af3cfb247fd778a54d2586/qa/FinalDraftCompare) and [Sketches](https://github.com/ms-liz-zhang/Sketches/tree/31332ea98d9ccef5a8a6b4c0452c97ac67283e28): Microsoft Print to PDF doesn't establish the exporting app or settings. ScreenQt's FDX also declares a DOCTYPE, refused by design. Other candidates identified Word, Fade In, ReportLab, Method Storyteller, betterfountain/PDFKit or jsPDF, or lacked creator evidence.
+For a direct [page comparison](brief.md#page-parity), use an FDX and PDF from the same revision, app version and template. Take authored breaks from the FDX. Compare every page start and the page count from page 1 without reseeding.
 
 ## FDX interoperability
 
