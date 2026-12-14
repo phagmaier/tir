@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T190
-- Last done: T189 (`fb1343a`)
+- Next: T191
+- Last done: T190 (`f22ee5a`)
 - Last review: `c5b5fd0`
-- Next session: the `drafts` flow now fills in every title field before it exports, and `lantern` in `src/core/pdf.test.ts` is a script with all of them.
+- Next session: `askPdf` in `src/ui/export-menu.ts` builds the PDF options from `choices.ts`, which the import dialog shares. `lantern` in `src/core/pdf.test.ts` has every title field filled in.
 
 ## Working through the list
 
@@ -33,22 +33,16 @@
 
 ## M20 — Submission PDFs
 
-- [ ] T190 — Export a title-only submission copy
-  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Title page](brief.md#title-page)
-  - Files: `src/core/pdf.ts`, `src/ui/export-menu.ts`, `drafts.ts`, `pdf-export.ts`, `pdf.worker.ts`, their tests, `tools/trial/flows/{drafts,pdf}.ts`
-  - Change: replace the boolean throughout with one three-way choice. Use the same included fields for print checks, drawing and properties. Replace the checkbox with labelled choices and explain what stays identifiable. Update the study, trial selector and all option callers together.
-  - Done when: test the three rows of the spec table on one script with all fields populated, including metadata and bookmark destinations. An unprintable contact blocks only Standard. The worker and fallback agree. In `drafts` choose each by keyboard and pointer, cancel without writing, and reopen on Standard. The `pdf` spike still exports the same script pages.
-
 - [ ] T191 — Warn about an unfinished title page
-  - Spec: [Submission PDFs](brief.md#submission-pdfs) · Depends on: T190
+  - Spec: [Submission PDFs](brief.md#submission-pdfs)
   - Files: `src/ui/export-menu.ts`, `drafts.ts`, `writing-window.ts`, `src/core/model.ts`, `tools/trial/flows/drafts.ts`
-  - Change: show non-blocking warnings in the existing PDF options for the selected output. Use the on-screen draft, even after a save failure. Keep confirmation tied to the checked content.
+  - Change: show non-blocking warnings in the existing PDF options for the selected output. Use the on-screen draft, even after a save failure. Share `exportedTitlePage` with printing so the two can't disagree, but move it from `src/core/pdf.ts` to `model.ts` first: importing `pdf.ts` would load the PDF libraries with the window. Keep confirmation tied to the checked content.
   - Done when: a blank or whitespace title and an orphaned “Written by” are explained, including the untouched new-draft case; Title only ignores credit and No title page ignores both. Changing the choice refreshes the warnings. Cancelling writes nothing; proceeding writes exactly one file. A clean export needs no extra confirmation.
 
 - [ ] T192 — Warn when title fields collide
   - Spec: [Submission PDFs](brief.md#submission-pdfs), [Title page](brief.md#title-page) · Depends on: T191
   - Files: `src/core/pdf.ts`, `pdf-preflight.ts`, `format.ts`, `src/ui/title-page.ts`, `export-menu.ts`, `index.html`
-  - Change: use the actual title line positions and cell widths, not character limits or a second layout. Name both overlapping fields. Remove the title form's unconditional promise that the layout always prints correctly.
+  - Change: use the actual title line positions and cell widths of the fields `exportedTitlePage` keeps, not character limits or a second layout. Name both overlapping fields. Remove the title form's unconditional promise that the layout always prints correctly.
   - Done when: test long Contact against visible Draft and date, multiline centre text reaching the footer, touching but non-overlapping lines and hidden fields. The warning agrees with the preview in WebKitGTK; overlap alone allows export, text off the paper still refuses it.
 
 - [ ] T193 — Report unresolved formatting findings before export
