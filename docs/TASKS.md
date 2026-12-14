@@ -26,17 +26,17 @@
 
 - [ ] T180 — Find and Go to page open from a bar's button
   - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [architecture → Keys and redraws](architecture.md#keys-and-redraws) · Found by T177
-  - Files: `src/ui/desk.ts` (`deskKey`), `find-bar.ts` and `page-position.ts` (both bind their key only as an editor plugin key), `key-records.ts` (`FIND_AND_REPLACE`, `GO_TO_PAGE`), `desk.test.ts`, `docs/brief.md`
+  - Files: `src/ui/desk.ts` (`deskKey`), `find-bar.ts` and `page-position.ts` (both bind their key only as an editor plugin key), `key-records.ts` (`FIND_AND_REPLACE`, `GO_TO_PAGE`), `desk.test.ts`, `docs/brief.md`, `docs/redesign/functionality-checklist.md`
   - Evidence (WebKitGTK, 2026-12-13): with focus on Projects in the header after a click in the script, Ctrl+F and Ctrl+G did nothing, though Find's button and the page position name those keys. F7 from the same button found the next misspelling and focused the script; zoom, Focus mode and the shortcut sheet worked.
   - Change: from a bar's button with nothing open, Ctrl+F and Ctrl+G act as they do in the script. Decide from what the code already does whether an open menu or the backup panel keeps them out as it keeps editing keys; the Find bar's own Ctrl+F already focuses its field. Record F8's behaviour from a button with a finding present.
-  - Done when: in WebKitGTK, Ctrl+F on a header, Scenes and status bar button opens Find with focus in its field, and Ctrl+G opens Go to page; both still work in the script and Ctrl+F in the Find bar as before; a test covers a bar's button; the brief names the rule.
+  - Done when: in WebKitGTK, Ctrl+F on a header, Scenes and status bar button opens Find with focus in its field, and Ctrl+G opens Go to page; both still work in the script and Ctrl+F in the Find bar as before; a test covers a bar's button; the brief names the rule; the checklist records what the trial covered.
 
 - [ ] T182 — Shift+Delete with nothing selected types nothing in a field
   - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T181
-  - Files: `src/ui/find-bar.ts`, `title-page.ts`, `dialog.ts`, `desk.ts`, the fields' tests, `docs/brief.md`, `docs/findings.md`
+  - Files: `src/ui/find-bar.ts`, `title-page.ts`, `dialog.ts`, `desk.ts`, the fields' tests, `docs/brief.md`, `docs/findings.md`, `docs/redesign/functionality-checklist.md`
   - Evidence (WebKitGTK, kit display, 2026-12-13): with `ab` typed and the caret after it, Shift+Delete left U+0061 U+0062 U+007F in Find's field and at the end of the title page's Title. T179 stopped this in the script only. Replace inserts its field's value into the script (`find.ts`), past the readers that drop these characters. A title field's one is dropped when the draft is next opened.
   - Change: no key types a control character in any field, such as Find and Replace, Go to page, the title page and draft and project names. Choose one place that covers them all rather than each field. Check what Clear and Alt+Shift+Delete send in a field.
-  - Done when: in WebKitGTK, Shift+Delete at a caret in Find's field, a title page field and Rename draft leaves the value unchanged and over a selection still cuts; Replace cannot put a control character into the script; a test fails without the fix; the brief's rule covers fields; findings say what a field received.
+  - Done when: in WebKitGTK, Shift+Delete at a caret in Find's field, a title page field and Rename draft leaves the value unchanged and over a selection still cuts; Replace cannot put a control character into the script; a test fails without the fix; the brief's rule covers fields; findings say what a field received; the checklist records what the trial covered.
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
