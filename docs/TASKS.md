@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T187
-- Last done: M17-review (`31afad5`)
+- Next: M18-review
+- Last done: T187 (`99b9adf`)
 - Last review: `31afad5`
 
 ## Rules for UI tasks
@@ -23,12 +23,5 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M18 — Compose from a bar button
-
-- [ ] T187 — A longer Compose sequence begun on a bar button leaves no stray text
-  - Spec: [Elements and keys](brief.md#elements-and-keys), [known limits](brief.md#known-limits-and-verification-gaps), [WebKitGTK key events](findings.md#selection-and-input)
-  - Files: `src/ui/desk.ts`, `src/ui/key-records.ts`, `src/ui/desk.test.ts`, [checklist](redesign/functionality-checklist.md)
-  - Problem: in the kit's Salt Line, press Ctrl+End, F6 to Scenes, then `driver.key("Multi_key", "minus", "minus", "minus")`. The script gains `-`, where starting in the script gives `—`. WebKitGTK sends bare keys after Compose on a button. Desk drops exactly two, so the third can replace a selection.
-  - Change: keep the whole sequence out without swallowing the next ordinary letter after a shorter sequence. Don't increase the fixed count or assume a typing speed. If the sequence boundary cannot be determined, ask the writer before changing the key rule.
-  - Done when: a regression test covers both lengths; in WebKitGTK from Scenes at a caret and over a range, the three hyphens, `Multi_key quotedbl u` and `dead_acute e` return focus to the script without changing text, selection or undo history, and the next ordinary letter lands once. All three still compose in the script. Record the results in the checklist and retire the limit.
 
 - [ ] M18-review — Review M18
