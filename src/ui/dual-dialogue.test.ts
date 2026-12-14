@@ -63,12 +63,12 @@ const changedAt = (before: readonly Element[], now: readonly Element[]) =>
   before.flatMap((element, i) => (isDeepStrictEqual(element, now[i]) ? [] : [i]));
 
 const sideBySide = (elements: readonly Element[]) =>
-  toBlocks(elements).flatMap((block) =>
-    block.kind === "dual" ? [`${block.left.cue} beside ${block.right.cue}`] : [],
-  );
+  toBlocks(elements).filter((block) => block.kind === "dual");
 
-const keepsEveryPair = (before: readonly Element[], now: readonly Element[]) =>
-  sideBySide(before).every((pair) => sideBySide(now).includes(pair));
+function keepsEveryPair(before: readonly Element[], now: readonly Element[]): boolean {
+  const pairs = sideBySide(now);
+  return sideBySide(before).every((pair) => pairs.some((other) => isDeepStrictEqual(pair, other)));
+}
 
 function cueOfSpeechHolding(script: readonly Element[], index: number): number | undefined {
   for (let i = index; i >= 0; i--) {
@@ -98,7 +98,7 @@ describe("in every script of up to four elements, wherever the caret", () => {
       const onThePage =
         was.dual ||
         (keepsEveryPair(before, now) &&
-          toBlocks(now).some((block) => block.kind === "dual" && block.right.cue === changedCue));
+          sideBySide(now).some((pair) => pair.right.cue === changedCue));
       if (changed.length > 1 || !isDeepStrictEqual(now[changedCue], expected) || !onThePage) {
         wrong.push(before);
       }
@@ -134,8 +134,7 @@ describe("in every script of up to four elements, wherever the caret", () => {
         const now = before.with(at, { ...element, dual: true });
         const pairsTheSpeech = sideBySide(now).some(
           (pair) =>
-            !sideBySide(before).includes(pair) &&
-            (pair.startsWith(`${speech} beside `) || pair.endsWith(` beside ${speech}`)),
+            pair.right.cue === at && (pair.left.cue === speech || pair.right.cue === speech),
         );
         return pairsTheSpeech && keepsEveryPair(before, now);
       });
@@ -143,7 +142,7 @@ describe("in every script of up to four elements, wherever the caret", () => {
     expect(wrong.map(({ before }) => before)).toEqual([]);
   });
 
-  it("Page break adds a break exactly where the page sets the same speeches side by side with it, and says where it cannot", () => {
+  it("Page break can move a pair at its first cue but cannot separate any element of either speech", () => {
     const wrong: Element[][] = [];
     for (const { before, state, caretIn } of cases) {
       const was = before[caretIn] as Element;

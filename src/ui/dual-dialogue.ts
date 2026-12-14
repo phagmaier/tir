@@ -29,11 +29,14 @@ function cueDirectlyAfterSpeech(doc: Node, cue: number): number | undefined {
 
 const isMarked = (doc: Node, cue: number) => !!doc.child(cue).attrs.dual;
 
+function hasBreakAfterCue(doc: Node, cue: number, through: number): boolean {
+  for (let i = cue + 1; i <= through; i++) if (doc.child(i).attrs.pageBreakBefore) return true;
+  return false;
+}
+
 function cueOfUnbrokenSpeechBefore(doc: Node, cue: number): number | undefined {
   const before = cueOfSpeechBefore(doc, cue);
-  if (before === undefined) return undefined;
-  for (let i = before + 1; i <= cue; i++) if (doc.child(i).attrs.pageBreakBefore) return undefined;
-  return before;
+  return before !== undefined && !hasBreakAfterCue(doc, before, cue) ? before : undefined;
 }
 
 function markedPartnerBefore(doc: Node, cue: number): number | undefined {
@@ -55,7 +58,9 @@ function pageSetsBesideSpeechBefore(doc: Node, cue: number): boolean {
 export function breakWouldPartSpeechesSideBySide(doc: Node, index: number): boolean {
   const cue = cueOfSpeechHolding(doc, index);
   if (cue === undefined) return false;
-  const right = cue === index ? cue : cueDirectlyAfterSpeech(doc, cue);
+  if (pageSetsBesideSpeechBefore(doc, cue)) return !hasBreakAfterCue(doc, cue, index);
+  if (cue === index) return false;
+  const right = cueDirectlyAfterSpeech(doc, cue);
   return right !== undefined && pageSetsBesideSpeechBefore(doc, right);
 }
 
