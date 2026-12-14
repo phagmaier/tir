@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T177
-- Last done: T176 (`e62062f`)
+- Next: T178
+- Last done: T177 (`7d367ff`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -24,23 +24,27 @@
 
 ## M17 — Finish
 
-- [ ] T177 — Editing keys on a bar's button return to the script; an open menu or the backup panel keeps them out
-  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T175
-  - Files: `src/ui/desk.ts` (`deskKey`, `key`), `key-records.ts`, `desk.test.ts`, `docs/brief.md`; `clipboard.ts` if paste or cut need routing; `draft-menu.ts`, `export-menu.ts` and `backup-panel.ts` for keys inside an open popup
-  - Decided 2026-12-13: the writer left both of T175's questions to the agent. **Don't ask again**; these are the answers.
-    - **A bar's button with nothing open** (header, Scenes, status bar, Load banner): a key that edits the script moves focus to the script, then acts there exactly once, so the change shows at the caret. This covers typed characters, Backspace, Delete, Ctrl+A, Ctrl+V, Ctrl+X and the editor's own shortcuts in [command-records.ts](../src/ui/command-records.ts): elements, Bold, Italic, Underline, Centre, dual dialogue, forced page break, Undo, Redo, Ctrl+Backspace and Ctrl+Delete.
-    - **Why not "do nothing":** closing a menu puts focus on its button ([popover.ts](../src/ui/popover.ts) `keepScroll`), so a writer who exports by pointer and resumes typing is on a bar's button. Swallowing their words is worse than moving focus.
-    - **Inside an open draft or Export menu or the backup panel** (focus on a row or button): the same keys do nothing to the script's text, selection, focus or scroll. The popup owns the keyboard until Escape or a choice closes it.
-    - **Unchanged:** Space and Enter press the button. Tab, Escape, F6 and the window's shortcuts (zoom, Focus mode, shortcut sheet, Find and the rest handled outside the editor) work as now. Arrow, Page, Home and End keys keep T175's rule. Fields keep every key. Ctrl+C may go on copying the script's selection: it changes nothing.
-  - Change: first record what each key does today from a bar's button with clipboard text, a selection and an undo step, since typing, Backspace and Delete already edit the script without moving focus and Ctrl+A already moves it. Route each key so it is applied once, not natively and again by the editor. Check a dead key or composition begun on the button lands in the script whole or not at all. Update the brief's sentence on keys on a bar's button.
-  - Done when: in WebKitGTK, from a header, Scenes and status bar button with nothing open, each key above leaves focus in the script and edits once at the caret or selection (one typed letter, one paste, one undo step); from a draft menu row, an Export menu row and a backup panel button the same keys change nothing in the script; Enter, Space, Tab, Escape, F6, the T175 keys and the window's shortcuts behave as before in both places; a test covers a bar's button, a menu row and a panel button; the brief says what shipped.
-
 - [ ] T178 — Keys never reach the script behind a modal dialog
   - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input): behind a modal dialog the keys scrolled the window · Found by T175
-  - Files: `src/ui/dialog.ts` (`Dialog`, used by `backup-panel.ts`, `draft-menu.ts`, `export-menu.ts`, `projects-screen.ts` and `shortcuts.ts`), `scroll-by-key.ts`, `key-records.ts` (`movesACaretOrScrolls`), a new `dialog.test.ts`, `docs/brief.md`
+  - Files: `src/ui/dialog.ts` (`Dialog`, used by `backup-panel.ts`, `draft-menu.ts`, `export-menu.ts`, `projects-screen.ts` and `shortcuts.ts`), `scroll-by-key.ts`, `key-records.ts` (`movesACaretOrScrolls`), `command-records.ts` (`editsTheScriptFromAButton`, T177's list of typed and editing keys, GTK's Shift+Insert and Ctrl+Shift+V included), a new `dialog.test.ts`, `docs/brief.md`
+  - From T177: `Desk` handles keys only inside the F6 bars, and dialogs sit outside them. On a button, WebKitGTK sends the native action of a typed or editing key to the script's selection, so cancel the `keydown`. A dead key or Compose there reports `key` “Dead” or “Compose” and composes nothing. To check a key, press it with `driver.key` (`xdotool` names such as `ctrl+shift+v`, `dead_acute`, `Multi_key`) and compare the script's `doc.toJSON()`, selection, `document.activeElement` and `scrollY` before and after.
   - Decided 2026-12-13 with T177, also left to the agent. **Don't ask again.** While a modal dialog is open, including the shortcut sheet, arrow, Page, Home and End keys never scroll the window or the script behind it. A field, a radio group and a select keep them. Anywhere else in the dialog they scroll the dialog itself when it is taller than its box, as the backup panel does with `scrollByKey`, and otherwise do nothing.
   - Change: handle the keys once in `Dialog` rather than in each owner. Also try typing, Backspace, Delete, Ctrl+A, Ctrl+V, Ctrl+X and Ctrl+Z on a dialog's button with a script caret, clipboard text and an undo step: cancel any that reach the script. Add the rule to the brief.
   - Done when: in WebKitGTK, with the shortcut sheet, rename draft, export options, connect, new project and import dialogs each open and focus on a button, the eight keys alone and with Ctrl or Shift leave `scrollY` and the script's text, selection and focus unchanged; arrows still move in a dialog's field, the import choices and the import target; in a window too short for the shortcut sheet the keys scroll the sheet; no typed or editing key changes the script; a test covers `Dialog` cancelling the keys outside a field and scrolling an overflowing dialog.
+
+- [ ] T179 — Shift+Delete with nothing selected types nothing
+  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T177
+  - Files: `src/ui/clipboard.ts` (`put`, `handleTextInput`), `editor.ts` (`directInput`), `command-records.ts` (`screenplayKeys`), `clipboard.test.ts`, `docs/findings.md`
+  - Evidence (WebKitGTK, kit display, 2026-12-13): with a caret in the script, Shift+Delete fired `cut` twice, then `keypress` with `key` “Delete” and character code 127, then `beforeinput` `insertText`: the script gained U+007F before the caret, as one undo step. With a range selected it cut once and typed nothing. T177 routes the key from a bar's button to the script, so it does the same there.
+  - Change: keep the control character out of the script, where the fix also covers any other key whose `keypress` carries one. Check Shift+Backspace, Ctrl+Insert, Shift+Insert, Insert and Escape at a caret for the same fault, and whether a saved draft or an export can hold U+007F from earlier presses; ask the writer before changing how stored text is read.
+  - Done when: in WebKitGTK, Shift+Delete at a caret leaves the script's text and undo steps unchanged and over a range still cuts once; no key in the list above adds a control character; a test fails without the fix; findings say what WebKitGTK sent.
+
+- [ ] T180 — Find and Go to page open from a bar's button
+  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [architecture → Keys and redraws](architecture.md#keys-and-redraws) · Found by T177
+  - Files: `src/ui/desk.ts` (`deskKey`), `find-bar.ts` and `page-position.ts` (both bind their key only as an editor plugin key), `key-records.ts` (`FIND_AND_REPLACE`, `GO_TO_PAGE`), `desk.test.ts`, `docs/brief.md`
+  - Evidence (WebKitGTK, 2026-12-13): with focus on Projects in the header after a click in the script, Ctrl+F and Ctrl+G did nothing, though Find's button and the page position name those keys. F7 from the same button found the next misspelling and focused the script; zoom, Focus mode and the shortcut sheet worked.
+  - Change: from a bar's button with nothing open, Ctrl+F and Ctrl+G act as they do in the script. Decide from what the code already does whether an open menu or the backup panel keeps them out as it keeps editing keys; the Find bar's own Ctrl+F already focuses its field. Record F8's behaviour from a button with a finding present.
+  - Done when: in WebKitGTK, Ctrl+F on a header, Scenes and status bar button opens Find with focus in its field, and Ctrl+G opens Go to page; both still work in the script and Ctrl+F in the Find bar as before; a test covers a bar's button; the brief names the rule.
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
