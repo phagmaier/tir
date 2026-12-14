@@ -4,9 +4,7 @@ Tir is a local-first desktop editor for feature-film spec screenplays, built for
 
 [Install](#install) · [Start writing](#start-writing) · [Known limits](#known-limits) · [Development](#development)
 
-![Tir’s dark-paper editor with a sample screenplay, scene list, draft selector, and formatting toolbar.](docs/tir-editor.png)
-
-*Earlier layout. In the current editor, choose the element at the bottom right and Export at the top right.*
+![Tir in its dark theme: a sample screenplay on the page with the scene list beside it, the draft, formatting and Export controls in the header, and zoom, page, save status and the element picker in the status bar.](docs/tir-editor.png)
 
 ## Install
 
@@ -27,7 +25,7 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 ## Start writing
 
 1. In **Projects**, choose **New project** or **Import…** (Fountain or FDX). **Ctrl+O** returns to Projects.
-2. Use **Enter** and **Tab** to move between screenplay elements, **Scenes** to navigate the script or open its title page, and **Ctrl+/** to see shortcuts. In a narrow window the scene list opens over the page and closes after a jump. Widen the window to restore your sidebar preference.
+2. Use **Enter** and **Tab** to move between screenplay elements or pick one at the bottom right, **Scenes** to navigate the script or open its title page, and **Ctrl+/** to see shortcuts. In a narrow window the scene list opens over the page and closes after a jump. Widen the window to restore your sidebar preference.
 3. Open the draft menu next to the project name to fork the draft, including its title page. Choose **Export** at the top right for a PDF, Final Draft (FDX) or Fountain file. Exports go to your Downloads folder, named after the project: `Salt-Line.pdf`, then `Salt-Line_2.pdf`. They never overwrite, and the highest number is the newest.
 
 ### Where your scripts live

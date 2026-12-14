@@ -151,36 +151,24 @@ For a one-off, run `mise run trial prepare` and `mise run trial display start` i
 - On the kit's display, [TirWindow](../tools/trial/window.ts) sends trusted keys, typing and clicks: `window.xdo("key", "ctrl+g")` passes its arguments to `xdotool`, and `window.pointAt(x, y)` takes CSS pixels. Create it while Tir shows, since it finds the window by its title. Otherwise drive the page through `Page.evaluate`: `element.click()`, a `KeyboardEvent` `keydown` dispatched on `document.activeElement` for a key such as F6 or Escape (it reaches Tir's key handlers but not default actions such as Tab's focus move or typed text), an `input` event after setting a field, edits through `globalThis.tirView`, and `import("/src/ui/<module>.ts")` to call a module directly, such as `pdf-export.ts` `makePdf`; `performance.getEntriesByType("resource")` lists the worker modules that loaded. Two PDFs made in the page differ in their timestamp.
 - To show a key does on a button what it does in the script, press it from both, each time from the same text and selection: undo back to one resting `doc.toJSON()` between presses, and wait 600 ms after an edit so the next one is its own undo step. Undo restores the selection the undone edit began with, so compare selections only between presses that started alike. `driver.key("dead_acute", "e")` and `driver.key("Multi_key", "quotedbl", "u")` compose in the script on the kit's display.
 - `clickOn` scrolls its target only as far as the nearest window edge, where the header or status bar can cover it and take the click: for a paragraph of the script, call `scrollIntoView({ block: "center" })` in the page first, and check `document.activeElement` afterwards.
-- Projects' **Import…** opens the native file chooser, which the inspector cannot reach: have the driver replace `tirScreen.side.projects.side.pick` with an async function returning `{ name, text }`, a `.fountain` or `.fdx` name and its text.
+- Projects' **Import…** opens the native file chooser, which the inspector cannot reach: have the driver replace `tirScreen.side.projects.side.pick` with an async function returning `{ name, text }`, a `.fountain` or `.fdx` name and its text. On the kit's display the chooser itself takes keys: after `driver.nativeDialog()`, Ctrl+L, the file's path and Return.
+- To record or fail a native command, wrap `globalThis.fetch` in the page: Tauri posts each to `ipc://localhost/<command>` with its arguments in the body, and assigning to `__TAURI_INTERNALS__.invoke` intercepts nothing. Fail one by returning a `Response` with the header `Tauri-Response: error` and a JSON body; a rejected fetch makes Tauri fall back to `postMessage` for the rest of the run.
+- For a middle click into the script, offer the selection as `xclip -selection primary -t 'text/plain;charset=utf-8'`: the default `UTF8_STRING` [is not pasted there](findings.md#selection-and-input).
+- A launch that ends in a native message and no window, as a library folder without permissions does, leaves `launch` waiting ten minutes: dismiss the message with `xdotool key Return`.
 - `Driver.start` already makes project and draft identities deterministic for flows and one-offs. Keep the counter limited to 16-byte `Uint8Array` requests: replacing every random draw breaks Tauri IPC callbacks.
 - For command name or argument changes, capture `commands` before editing either the app or `tools/trial/commands.ts`.
 - `TirWindow.resize` waits up to 5 s for `innerWidth` and `innerHeight` to match. When probing [header folding](../src/ui/top-bar.ts), vary scrollbar presence: [media queries exclude its width](findings.md#placement-and-text), but the two-row breakpoint uses `innerWidth`.
 - `tirScreen.relist()` shows each state of Projects from one launch, after the driver changes the library's folders or their permissions.
 - After `other` pushes, Tir hears of it only when it asks GitHub, and it ignores `glance_at_github` within 30 s of its last ask: `glanceUntil(page, description, condition)` asks every 3 s until the condition holds, about 30 s after the last ask.
-- For backup states the kit's flows don't reach, set `remote.origin.receivepack` and `remote.origin.uploadpack` in the trial's `gitconfig` (`git config --file`) to `echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :` for Offline, or to `echo 'remote: Repository not found.' >&2; exit 1; :` for Backup failing, then choose **Back up now**; unset both to recover. `chmod 555` on the open project's `drafts` folder fails the next save, and `other notes.txt` pauses backup. A failed save, and a draft changed on both machines when **Load** brings it in, each raise a native message that takes every click until dismissed: `driver.nativeDialog()`, then Return.
+- For backup states the kit's flows don't reach, set `remote.origin.receivepack` and `remote.origin.uploadpack` in the trial's `gitconfig` (`git config --file`) to `echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :` for Offline, or to `echo 'remote: Repository not found.' >&2; exit 1; :` for Backup failing, then choose **Back up now**; unset both to recover. `chmod 555` on the open project's `drafts` folder fails the next save, the same on the library's `.git` gives Not backed up at the next **Back up now**, and `other notes.txt` pauses backup. A failed save, and a draft changed on both machines when **Load** brings it in, each raise a native message that takes every click until dismissed: `driver.nativeDialog()`, then Return.
 - Desk's icon buttons (Scenes, zoom, Find, Focus, Keyboard shortcuts and the theme switch) cancel `mousedown` to keep the caret ([desk.ts](../src/ui/desk.ts) `buttonKeepingTheCaret`), so after a click focus stays in the script, and closing the shortcut sheet returns it there. To test focus returning to a button, reach it with F6 and Tab.
 - After an export or native dialog, use `await driver.idle()` before the next click. The draft action can still hold the window.
 - `?fixture=<name>`, which `editor-placement --fixture` loads, opens an unplaced script with no draft menu or Export button, so it cannot be exported. To export another [development fixture](../src/ui/development.ts), copy the [pdf flow](../tools/trial/flows/pdf.ts), which saves one as Salt Line's First Draft before launch.
 - To measure painted colours, save `page.picture()`: on `:77` its pixels are CSS pixels, so `getBoundingClientRect()` boxes index it directly. Crop and sample it with ImageMagick from the flake's nixpkgs: `nix shell --inputs-from . nixpkgs#imagemagick --command magick shot.png -crop 60x12+860+640 -format %c histogram:info:-` counts a region's colours, and `-format '%[hex:p{870,645}]' info:-` reads one pixel.
 
-#### Comparing with the study
-
-[compareWithStudy](../tools/trial/study.ts) measures the app and the redesign study in the same WebKitGTK window, in both themes at each width, and lists the bounds and styles that match (`=`) or differ (`!`). It saves a picture of each in `tir-trial/study/`, named by the study options, width, theme and side, such as `backup-offline-1440-dark-app.png`. With the display, a reset trial and Tir running, and the driver's own page closed:
-
-```ts
-console.log(await compareWithStudy({
-  screen: "writing",
-  studyOptions: { view: "backup", status: "offline" },
-  widths: [1440, 1040, 720],
-  parts: { picker: { app: "#element-picker .fold", study: "#element" } },
-}));
-```
-
-`studyOptions` such as `view`, `status` and `library` set up the study only. Put Tir in the matching state first. Call this last: after navigating to the study it reloads Tir, even if a study selector fails. A missing selector throws; a matched element with no boxes reports `hidden`. The kit's 12 px vertical scrollbar reduces [available width and media-query width](findings.md#placement-and-text) in the script, not in the study.
-
 #### The redesign baseline
 
-For T171 compare against `~/.local/share/tir-redesign-baseline/e824141/` (T151, before the redesign). T151–T153 also name older tooling tasks; use `git log 5f4472d.. --grep T151` for the redesign.
+T171 compared the redesign against `~/.local/share/tir-redesign-baseline/e824141/` (T151, before it): `files/`, `history.txt` and the exports of all six runs matched, the PDF in all but its two dates, and placement exactly. T151–T153 also name older tooling tasks; use `git log 5f4472d.. --grep T151` for the redesign.
 
 - `runs/baseline-<flow>` with pictures for `surfaces`, `drafts`, `pdf`, `projects`, `sidebar` and `sync`, and `Salt-Line.pdf` from the `pdf` run
 - `placement.txt`: `editor-placement --fixture spike --zoom 1`, 120 pages, 4,200 lines, no misses
@@ -190,9 +178,10 @@ To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff 
 
 **Expected differences.** Compare `files/`, `history.txt`, `notes.txt` and the exports, not `page.txt` or pictures:
 
-- `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 914 px down, under a header that takes two rows at that width. In `notes.txt`, the top bar's first control reads `Scenes`.
-- In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, and after the import report's **Done** it is on **Import…**, which opened it.
+- `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 914 px down, under a header that takes two rows at that width. In `notes.txt`, the top bar's first control reads `Scenes` with class `bar-button`.
+- In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, after a rename it is on that project's **More**, and after the import report's **Done** it is on **Import…**, which opened it.
 - In `sidebar`, the focused scene rows in `notes.txt` show the page with its “p. ” prefix.
+- Wherever `notes.txt` names them, the status button reads the one label on show (`Saved`, `Update waiting`) instead of every label, Draft has class `bar-button`, a listed project's button holds only its name, and an empty library's **New project** has class `btn` without `primary`.
 
 **Already in the baseline, so not regressions:**
 

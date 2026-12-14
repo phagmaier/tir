@@ -163,7 +163,7 @@ export async function usingPage<T>(
   }
 }
 
-export async function navigate(trial: string, path: string, loaded: string): Promise<Page> {
+async function navigate(trial: string, path: string, loaded: string): Promise<Page> {
   const leaving = await Page.open(trial);
   leaving.navigateWithoutReply(APP + path);
   await sleep(NAVIGATION_MS);
