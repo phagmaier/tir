@@ -81,8 +81,6 @@ const KEYS_A_BUTTON_KEEPS = [
   "CapsLock",
   "F7",
   "F8",
-  "Ctrl-f",
-  "Ctrl-g",
   "Ctrl-s",
   "Ctrl-o",
   "Alt-x",
@@ -199,6 +197,30 @@ describe("the window's keys (brief, Elements and keys)", () => {
     for (const combo of KEYS_A_BUTTON_KEEPS) {
       expect(deskKey(keys(combo), onABar), combo).toBeNull();
       expect(deskKey(keys(combo), inAPopup), combo).toBeNull();
+    }
+  });
+
+  it("open Find and Go to page from a bar's button, in focus mode and with Caps Lock on too", () => {
+    for (const on of [onABar, { ...focused, inBar: true }]) {
+      expect(deskKey(keys("Ctrl-f"), on)).toBe("find");
+      expect(deskKey(keys("Ctrl-F"), on)).toBe("find");
+      expect(deskKey(keys("Ctrl-g"), on)).toBe("goToPage");
+      expect(deskKey(keys("Ctrl-G"), on)).toBe("goToPage");
+    }
+  });
+
+  it("leave those two to the script, a field, and a menu, the backup panel or Find while open", () => {
+    for (const combo of ["Ctrl-f", "Ctrl-g"]) {
+      expect(deskKey(keys(combo), writing), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...onABar, inField: true }), combo).toBeNull();
+      expect(deskKey(keys(combo), inAPopup), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...inAPopup, inField: true }), combo).toBeNull();
+    }
+  });
+
+  it("open neither with Alt, Super or, for Go to page, Shift", () => {
+    for (const combo of ["Ctrl-Alt-f", "Ctrl-Super-f", "Alt-g", "Ctrl-Shift-G", "Ctrl-Super-g"]) {
+      expect(deskKey(keys(combo), onABar), combo).toBeNull();
     }
   });
 
@@ -376,7 +398,8 @@ function desk(
       calls.push("focusScript");
     },
     enteredFocusMode: () => calls.push("enteredFocusMode"),
-    find: () => {},
+    find: () => calls.push("find"),
+    goToPage: () => calls.push("goToPage"),
     shortcuts: () => {},
     toast: (text) => toasts.push(text),
   });
@@ -635,6 +658,83 @@ describe("typing and editing keys on a bar's button (brief, Elements and keys)",
     expect(pressKey({ key: "e", isComposing: true }).defaultPrevented).toBe(false);
     expect(focusedScript).toEqual([]);
     expect(script.heard).toEqual([]);
+  });
+});
+
+const CTRL_F: KeyboardEventInit = { key: "f", code: "KeyF", keyCode: 70, ctrlKey: true };
+const CTRL_G: KeyboardEventInit = { key: "g", code: "KeyG", keyCode: 71, ctrlKey: true };
+
+describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () => {
+  it.each(BAR_BUTTONS)(
+    "open Find and Go to page from %s, once each, without a key reaching the script",
+    (_, control) => {
+      const { parts, calls, script } = desk();
+      (control(parts) as HTMLButtonElement).focus();
+      expect(pressKey(CTRL_F).defaultPrevented).toBe(true);
+      expect(calls).toEqual(["find"]);
+      expect(pressKey(CTRL_G).defaultPrevented).toBe(true);
+      expect(calls).toEqual(["find", "goToPage"]);
+      expect(script.heard).toEqual([]);
+    },
+  );
+
+  it("open them from a bar in focus mode, which stays on", () => {
+    const { desk: shown, parts, calls } = desk({ ...DEFAULT_SETTINGS, focus: true });
+    (parts.barRight.querySelector("button") as HTMLButtonElement).focus();
+    pressKey(CTRL_F);
+    pressKey(CTRL_G);
+    expect(calls).toEqual(["find", "goToPage"]);
+    expect(shown.settings.focus).toBe(true);
+  });
+
+  it("are the script's own from the script, and a field's in a bar", () => {
+    const { parts, calls, script } = desk();
+    const field = el("input");
+    parts.statusBar.append(field);
+    for (const target of [script.dom, field]) {
+      expect(pressKey(CTRL_F, target).defaultPrevented).toBe(false);
+      expect(pressKey(CTRL_G, target).defaultPrevented).toBe(false);
+    }
+    expect(calls).toEqual([]);
+    expect(script.heard.map(({ key }) => key)).toEqual(["f", "g"]);
+  });
+
+  it("open nothing from an Export menu row, its button while the menu is open, or the backup panel", () => {
+    const { parts, calls } = desk();
+    const trigger = openExportMenu(parts);
+    const row = document.activeElement;
+    const pressBothOn = (target: EventTarget | null) => {
+      expect(pressKey(CTRL_F, target).defaultPrevented).toBe(false);
+      expect(pressKey(CTRL_G, target).defaultPrevented).toBe(false);
+    };
+    pressBothOn(row);
+    pressBothOn(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    pressBothOn(focusInOpenBackupPanel(parts));
+    expect(calls).toEqual([]);
+  });
+
+  it("leave Ctrl+F on Find's buttons to Find, which takes it back to its field", () => {
+    const { parts, calls } = desk();
+    const find = el("div", "pop find-bar");
+    const matchCase = button("", "Aa");
+    find.append(matchCase);
+    parts.topbar.append(find);
+    const heard: string[] = [];
+    find.addEventListener("keydown", (event) => heard.push(event.key));
+    matchCase.focus();
+    pressKey(CTRL_F);
+    pressKey(CTRL_G);
+    expect(heard).toEqual(["f", "g"]);
+    expect(calls).toEqual([]);
+  });
+
+  it("open them from the Export button again once its menu has closed", () => {
+    const { parts, calls } = desk();
+    openExportMenu(parts);
+    pressEscape();
+    pressKey(CTRL_F);
+    expect(calls).toEqual(["find"]);
   });
 });
 

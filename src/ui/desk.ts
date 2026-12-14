@@ -8,6 +8,7 @@ import {
   BACK_TO_THE_SCRIPT,
   FIND_AND_REPLACE,
   FOCUS_MODE,
+  GO_TO_PAGE,
   holdsAModifier,
   keyLabel,
   keysItsCompositionTakes,
@@ -34,6 +35,8 @@ export type DeskAction =
   | "focus"
   | "leaveFocus"
   | "shortcuts"
+  | "find"
+  | "goToPage"
   | "nextRegion"
   | "previousRegion"
   | "keepInBar"
@@ -61,6 +64,8 @@ export function deskKey(
   if (inBar && !inField) {
     if (movesACaretOrScrolls(event)) return "keepInBar";
     if (editsTheScriptFromAButton(event)) return inPopup ? "keepInBar" : "typeInScript";
+    if (!inPopup && pressed(event, FIND_AND_REPLACE)) return "find";
+    if (!inPopup && pressed(event, GO_TO_PAGE)) return "goToPage";
   }
   if (!pressed(event, BACK_TO_THE_SCRIPT) || escTaken) return null;
   if (inBar) return "toScript";
@@ -98,6 +103,7 @@ export interface DeskSide {
   focusScript(): void;
   enteredFocusMode(): void;
   find(): void;
+  goToPage(): void;
   shortcuts(): void;
   readonly toast: Toast;
 }
@@ -359,6 +365,8 @@ export class Desk {
     else if (action === "zoomOut") this.set({ zoom: zoomOut(zoom) });
     else if (action === "toScript") this.side.focusScript();
     else if (action === "shortcuts") this.side.shortcuts();
+    else if (action === "find") this.side.find();
+    else if (action === "goToPage") this.side.goToPage();
     else this.set({ focus: action === "focus" && !focus });
   }
 

@@ -51,7 +51,7 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
   const initial = stateOf(elements);
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
-  const plugin = pagePosition(
+  const { plugin, open } = pagePosition(
     status,
     projection,
     () => zoom,
@@ -91,6 +91,7 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
     field,
     previous,
     next,
+    open,
     caretIn,
     unavailable: () => [previous, next].map((dom) => dom.getAttribute("aria-disabled") === "true"),
     shown: () => [
@@ -153,6 +154,10 @@ describe("Go to page", () => {
   it.each([
     ["Ctrl+G", (position: ReturnType<typeof positioned>) => position.pressCtrlG()],
     ["a click", (position: ReturnType<typeof positioned>) => position.button.click()],
+    [
+      "the desk, for Ctrl+G on a bar's button,",
+      (position: ReturnType<typeof positioned>) => position.open(),
+    ],
   ])("%s turns the page number into a field holding it, selected", (_name, open) => {
     const position = positioned(THREE_PAGES);
     position.caretIn(2);

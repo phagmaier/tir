@@ -76,28 +76,33 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck({
     ),
 });
 const scriptAtLaunch = launched.opening?.script ?? emptyScript();
+let goToPage = (): void => {};
 const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
   zoom: launched.settings.zoom,
   topOverlay: () => topBarCover(topbar),
-  plugins: (projection, zoom, script) => [
-    historyToolbar(byId("history")),
-    elementPicker(byId("element-picker"), () => writing.toggleShortcuts()),
-    formatToolbar(byId("formats"), () => writing.toggleShortcuts()),
-    sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
-    pagePosition(byId("status-pages"), projection, zoom, () => titlePage.close()),
-    formattingCheck({
-      bar: byId("status-work"),
-      script,
-      projection,
-      zoom,
-      showScript: () => titlePage.close(),
-      canNavigate: () => writing.canNavigate(),
-      toast,
-    }),
-    checkSpelling,
-    find.plugin,
-    savingPlugin(saver),
-  ],
+  plugins: (projection, zoom, script) => {
+    const pages = pagePosition(byId("status-pages"), projection, zoom, () => titlePage.close());
+    goToPage = pages.open;
+    return [
+      historyToolbar(byId("history")),
+      elementPicker(byId("element-picker"), () => writing.toggleShortcuts()),
+      formatToolbar(byId("formats"), () => writing.toggleShortcuts()),
+      sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
+      pages.plugin,
+      formattingCheck({
+        bar: byId("status-work"),
+        script,
+        projection,
+        zoom,
+        showScript: () => titlePage.close(),
+        canNavigate: () => writing.canNavigate(),
+        toast,
+      }),
+      checkSpelling,
+      find.plugin,
+      savingPlugin(saver),
+    ];
+  },
 });
 const titlePage = new TitlePageView(
   byId("title-page"),
@@ -176,6 +181,7 @@ const desk = new Desk(
       titlePage.close();
       find.open();
     },
+    goToPage: () => goToPage(),
     shortcuts: () => writing.toggleShortcuts(),
     toast,
   },

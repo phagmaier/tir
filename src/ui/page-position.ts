@@ -23,7 +23,7 @@ export function pagePosition(
   projection: Projection,
   zoom: () => number,
   showScript: () => void,
-): Plugin {
+): { readonly plugin: Plugin; open(): void } {
   const position = button("pg");
   position.title = withKeys(GO_TO_PAGE.name, GO_TO_PAGE.key);
   position.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(GO_TO_PAGE.key));
@@ -124,7 +124,7 @@ export function pagePosition(
     if (focusStayedInTheWindow) close();
   });
 
-  return new Plugin({
+  const plugin = new Plugin({
     props: {
       handleKeyDown: keydownHandler({
         [GO_TO_PAGE.key]: () => {
@@ -177,4 +177,5 @@ export function pagePosition(
       };
     },
   });
+  return { plugin, open };
 }
