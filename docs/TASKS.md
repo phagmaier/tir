@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T184
-- Last done: T183 (`c414622`)
+- Next: T171
+- Last done: T184 (`5f1dde3`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -23,12 +23,6 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M17 — Finish
-
-- [ ] T184 — A paste into a field loses its control characters
-  - Spec: [storage](brief.md#storage); [keys that type a control character](findings.md#selection-and-input); [architecture](architecture.md)
-  - Files: `src/ui/desk.ts`, `src/ui/desk.test.ts`, `docs/brief.md`, `docs/architecture.md`, `docs/findings.md`, `docs/redesign/functionality-checklist.md`
-  - Change: the writer chose on 2026-12-13 that a paste into any input or textarea drops control characters as a paste into the script does, keeping tabs and line breaks. Do it from Desk's one listener so a new field needs nothing of its own.
-  - Done when: a test fails without it; in the isolated trial a clipboard holding P, U+007F, S pasted by Ctrl+V into Find, Replace, Go to page, a title field, Rename draft and Rename project leaves PS, or nothing where the field takes digits only, with one `input` event and typing going on; a paste without control characters is unchanged; `surfaces` and `drafts` show no difference.
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
