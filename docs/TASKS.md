@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T171
-- Last done: T182 (`c9fc595`)
+- Next: T184
+- Last done: T183 (`c414622`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -24,10 +24,16 @@
 
 ## M17 — Finish
 
+- [ ] T184 — A paste into a field loses its control characters
+  - Spec: [storage](brief.md#storage); [keys that type a control character](findings.md#selection-and-input); [architecture](architecture.md)
+  - Files: `src/ui/desk.ts`, `src/ui/desk.test.ts`, `docs/brief.md`, `docs/architecture.md`, `docs/findings.md`, `docs/redesign/functionality-checklist.md`
+  - Change: the writer chose on 2026-12-13 that a paste into any input or textarea drops control characters as a paste into the script does, keeping tabs and line breaks. Do it from Desk's one listener so a new field needs nothing of its own.
+  - Done when: a test fails without it; in the isolated trial a clipboard holding P, U+007F, S pasted by Ctrl+V into Find, Replace, Go to page, a title field, Rename draft and Rename project leaves PS, or nothing where the field takes digits only, with one `input` event and typing going on; a paste without control characters is unchanged; `surfaces` and `drafts` show no difference.
+
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
   - Files: `docs/redesign/functionality-checklist.md`, `README.md`, `docs/tir-editor.png`, `docs/brief.md`, `tools/trial/study.ts`, `docs/development.md`, `docs/TASKS.md`
-  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples. Ask the writer whether to fix or list as known limits what the M16 trials noted under their lines: at 390 and 520 px wide and 300 px high the title page opens with Title cut off at the status bar; in Focus mode at 390 × 400 px with Replace open the Load banner's foot passes the window's; at 390 × 300 px with Replace open the Find bar goes below the window's foot; F8 announces nothing for a finding. Ask too whether F7 and F8 should stay as T180 found them: from a row of an open menu they act and close it, while Ctrl+F and Ctrl+G are kept out there as editing keys are. Ask as well whether a paste should lose its control characters in a field: T182 stopped keys typing one and made Replace drop them, but a pasted U+007F stayed in Replace's field, and a paste into a title field or a name was not tried.
+  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples. The writer chose on 2026-12-13 to list as known limits in the brief what the M16 trials noted under their lines: at 390 and 520 px wide and 300 px high the title page opens with Title cut off at the status bar; in Focus mode at 390 × 400 px with Replace open the Load banner's foot passes the window's; at 390 × 300 px with Replace open the Find bar goes below the window's foot. They also chose to keep F7 and F8 as T180 found them, acting from a row of an open menu and closing it: say so in the brief beside the rule for Ctrl+F and Ctrl+G.
   - Done when: every checklist box is ticked or listed in the brief's known limits; page starts and PDF output equal T151; captures at 1440, 900 and 720 px in both themes, with long names, a tall library, three-digit page counts and several zoom levels, are measured against the study; a release trial loads fonts and covers; `mise run check` passes; the README's screenshot and text and the brief's Look section describe what shipped.
 
 - [ ] M17-review — Review M17
