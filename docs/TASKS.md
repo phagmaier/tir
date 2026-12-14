@@ -5,7 +5,7 @@
 ## Status
 
 - Next: T180
-- Last done: T179 (`560f2f2`)
+- Last done: T181 (`dcb4e7a`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -31,13 +31,12 @@
   - Change: from a bar's button with nothing open, Ctrl+F and Ctrl+G act as they do in the script. Decide from what the code already does whether an open menu or the backup panel keeps them out as it keeps editing keys; the Find bar's own Ctrl+F already focuses its field. Record F8's behaviour from a button with a finding present.
   - Done when: in WebKitGTK, Ctrl+F on a header, Scenes and status bar button opens Find with focus in its field, and Ctrl+G opens Go to page; both still work in the script and Ctrl+F in the Find bar as before; a test covers a bar's button; the brief names the rule.
 
-- [ ] T181 — Control characters already in a draft
-  - Blocked: the writer decides whether Tir removes control characters other than tabs and line breaks when it opens a draft, imports or pastes, or leaves stored text as it is.
-  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T179
-  - Files: `src/core/draft-file.ts` (`readDraft`), `src/core/clipping.ts` (`clippingFromFountain`), `src/core/fountain/read.ts`, `src/core/fdx/read.ts`, `src/core/pdf-preflight.ts`
-  - Evidence (2026-12-13): before T179, Shift+Delete at a caret typed U+007F. An Action holding one came back unchanged from `writeDraft` and `readDraft`, `writeFountain` and `readFountain`, `writeFdx` and `readFdx`, and from `clippingFromFountain`, which reads pasted plain text. `writePdf` refused it: “Page 1, in “Rain”: The invisible character U+007F would not print as it shows.” How the editor draws one and whether layout gives it a cell were not measured.
-  - Change: as the writer answers. If stored text stays as it is, add it to the brief's known limits, with the PDF message as the way to find one.
-  - Done when: the brief says what happens to a control character in opened, imported and pasted text; a test covers each route the answer changes.
+- [ ] T182 — Shift+Delete with nothing selected types nothing in a field
+  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T181
+  - Files: `src/ui/find-bar.ts`, `title-page.ts`, `dialog.ts`, `desk.ts`, the fields' tests, `docs/brief.md`, `docs/findings.md`
+  - Evidence (WebKitGTK, kit display, 2026-12-13): with `ab` typed and the caret after it, Shift+Delete left U+0061 U+0062 U+007F in Find's field and at the end of the title page's Title. T179 stopped this in the script only. Replace inserts its field's value into the script (`find.ts`), past the readers that drop these characters. A title field's one is dropped when the draft is next opened.
+  - Change: no key types a control character in any field, such as Find and Replace, Go to page, the title page and draft and project names. Choose one place that covers them all rather than each field. Check what Clear and Alt+Shift+Delete send in a field.
+  - Done when: in WebKitGTK, Shift+Delete at a caret in Find's field, a title page field and Rename draft leaves the value unchanged and over a selection still cuts; Replace cannot put a control character into the script; a test fails without the fix; the brief's rule covers fields; findings say what a field received.
 
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
