@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T178
-- Last done: T177 (`7d367ff`)
+- Next: T179
+- Last done: T178 (`4e04173`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -23,14 +23,6 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M17 — Finish
-
-- [ ] T178 — Keys never reach the script behind a modal dialog
-  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input): behind a modal dialog the keys scrolled the window · Found by T175
-  - Files: `src/ui/dialog.ts` (`Dialog`, used by `backup-panel.ts`, `draft-menu.ts`, `export-menu.ts`, `projects-screen.ts` and `shortcuts.ts`), `scroll-by-key.ts`, `key-records.ts` (`movesACaretOrScrolls`), `command-records.ts` (`editsTheScriptFromAButton`, T177's list of typed and editing keys, GTK's Shift+Insert and Ctrl+Shift+V included), a new `dialog.test.ts`, `docs/brief.md`
-  - From T177: `Desk` handles keys only inside the F6 bars, and dialogs sit outside them. On a button, WebKitGTK sends the native action of a typed or editing key to the script's selection, so cancel the `keydown`. A dead key or Compose there reports `key` “Dead” or “Compose” and composes nothing. To check a key, press it with `driver.key` (`xdotool` names such as `ctrl+shift+v`, `dead_acute`, `Multi_key`) and compare the script's `doc.toJSON()`, selection, `document.activeElement` and `scrollY` before and after.
-  - Decided 2026-12-13 with T177, also left to the agent. **Don't ask again.** While a modal dialog is open, including the shortcut sheet, arrow, Page, Home and End keys never scroll the window or the script behind it. A field, a radio group and a select keep them. Anywhere else in the dialog they scroll the dialog itself when it is taller than its box, as the backup panel does with `scrollByKey`, and otherwise do nothing.
-  - Change: handle the keys once in `Dialog` rather than in each owner. Also try typing, Backspace, Delete, Ctrl+A, Ctrl+V, Ctrl+X and Ctrl+Z on a dialog's button with a script caret, clipboard text and an undo step: cancel any that reach the script. Add the rule to the brief.
-  - Done when: in WebKitGTK, with the shortcut sheet, rename draft, export options, connect, new project and import dialogs each open and focus on a button, the eight keys alone and with Ctrl or Shift leave `scrollY` and the script's text, selection and focus unchanged; arrows still move in a dialog's field, the import choices and the import target; in a window too short for the shortcut sheet the keys scroll the sheet; no typed or editing key changes the script; a test covers `Dialog` cancelling the keys outside a field and scrolling an overflowing dialog.
 
 - [ ] T179 — Shift+Delete with nothing selected types nothing
   - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T177
