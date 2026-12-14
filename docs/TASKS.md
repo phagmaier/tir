@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T171
-- Last done: T184 (`5f1dde3`)
+- Next: T185
+- Last done: T171 (`42e3390`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -23,12 +23,6 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 
 ## M17 — Finish
-
-- [ ] T171 — Final review of the redesign
-  - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
-  - Files: `docs/redesign/functionality-checklist.md`, `README.md`, `docs/tir-editor.png`, `docs/brief.md`, `tools/trial/study.ts`, `docs/development.md`, `docs/TASKS.md`
-  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples. The writer chose on 2026-12-13 to list as known limits in the brief what the M16 trials noted under their lines: at 390 and 520 px wide and 300 px high the title page opens with Title cut off at the status bar; in Focus mode at 390 × 400 px with Replace open the Load banner's foot passes the window's; at 390 × 300 px with Replace open the Find bar goes below the window's foot. They also chose to keep F7 and F8 as T180 found them, acting from a row of an open menu and closing it: say so in the brief beside the rule for Ctrl+F and Ctrl+G.
-  - Done when: every checklist box is ticked or listed in the brief's known limits; page starts and PDF output equal T151; captures at 1440, 900 and 720 px in both themes, with long names, a tall library, three-digit page counts and several zoom levels, are measured against the study; a release trial loads fonts and covers; `mise run check` passes; the README's screenshot and text and the brief's Look section describe what shipped.
 
 - [ ] T185 — Zoom buttons show when they can go no further
   - Spec: [status bar](redesign/design-system.md#status-bar); the [study](redesign/study.js) disables Zoom out at 50% and Zoom in at 200%
