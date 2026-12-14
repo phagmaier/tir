@@ -14,7 +14,7 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 
 ## Elements and keys
 
-- Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor.
+- Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor. No key types a control character: Shift+Delete with nothing selected does nothing.
 - Headings, cues, transitions and shots display in capitals without changing stored text. Parentheticals retain parentheses. A lone parenthesis counts as typed text for Tab and Backspace but as blank for paste.
 - Dual dialogue sets the caret's speech beside the next speech, or beside the one before when the next cannot pair, never parting a pair. Where the caret's cue or the next is already marked dual, it clears that mark instead. If import or editing leaves a third speech marked after a pair, it prints unpaired but the mark can still be cleared. A forced break cannot split a pair.
 - The caret never rests between elements. Where a double-click in the page's margin misses text, it goes to the end of the element above, or with none above to the start of the first element, and typing, Enter, Tab, paste and every shortcut act there.

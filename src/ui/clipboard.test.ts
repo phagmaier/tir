@@ -566,6 +566,24 @@ describe("Backspace, Delete and typing over a selection across elements remove w
   });
 });
 
+describe("a key whose text is a control character types nothing", () => {
+  test.each<[string, string, Element[]]>([
+    [
+      "Shift+Delete at a caret, typed by WebKitGTK as U+007F",
+      "\u007f",
+      [action("Rain| falls."), cue("MARA")],
+    ],
+    [
+      "Clear over a selection across elements, typed from its keypress as U+000B",
+      "\u000b",
+      [action("Rain f{alls."), cue("MA}RA")],
+    ],
+  ])("%s", (_name, text, script) => {
+    const state = stateOf(script);
+    expect(type(state, text)).toBe(state);
+  });
+});
+
 function transfer() {
   const data = new Map<string, string>();
   return {

@@ -67,6 +67,14 @@ test("a word typed where a double-click leaves the caret below the last element 
   expect(show(view.state)).toEqual([action("The bell rings."), cue("MARAGust|")]);
 });
 
+test("Shift+Delete at a caret, which WebKitGTK sends as typed U+007F, is cancelled and leaves the script and its undo steps alone", () => {
+  mounted = mountEditor(document.body, [action("The bell rings.")]);
+  const { view } = mounted;
+  const before = view.state;
+  typeAsWebKitGtkAims(mounted, "\u007f", atTheCaret(mounted));
+  expect(view.state).toBe(before);
+});
+
 test("the script tells assistive technology that F6 and Shift+F6 leave it for the bars", () => {
   mounted = mountEditor(document.body, [action("The bell rings.")]);
   expect(mounted.view.dom.getAttribute("aria-keyshortcuts")).toBe("F6 Shift+F6");

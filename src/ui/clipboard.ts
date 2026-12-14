@@ -40,6 +40,8 @@ function put(view: EditorView, event: ClipboardEvent): boolean {
 
 const COMPOSITION_START = 229;
 
+const holdsAControlCharacter = (text: string): boolean => /\p{Cc}/u.test(text);
+
 export const clipboard = new Plugin({
   view(view) {
     function start(event: DragEvent) {
@@ -72,6 +74,7 @@ export const clipboard = new Plugin({
   },
   props: {
     handleTextInput(view, from, to, text) {
+      if (holdsAControlCharacter(text)) return true;
       const { selection } = view.state;
       if (from !== selection.from || to !== selection.to) return false;
       const tr = clearAcross(view.state)?.insertText(text);
