@@ -4,8 +4,8 @@
 
 ## Status
 
-- Next: T182
-- Last done: T180 (`128f513`)
+- Next: T171
+- Last done: T182 (`c9fc595`)
 - Last review: `cf8a168`
 
 ## Rules for UI tasks
@@ -24,17 +24,10 @@
 
 ## M17 — Finish
 
-- [ ] T182 — Shift+Delete with nothing selected types nothing in a field
-  - Spec: [brief → Elements and keys](brief.md#elements-and-keys); [findings → Selection and input](findings.md#selection-and-input) · Found by T181
-  - Files: `src/ui/find-bar.ts`, `title-page.ts`, `dialog.ts`, `desk.ts`, the fields' tests, `docs/brief.md`, `docs/findings.md`, `docs/redesign/functionality-checklist.md`
-  - Evidence (WebKitGTK, kit display, 2026-12-13): with `ab` typed and the caret after it, Shift+Delete left U+0061 U+0062 U+007F in Find's field and at the end of the title page's Title. T179 stopped this in the script only. Replace inserts its field's value into the script (`find.ts`), past the readers that drop these characters. A title field's one is dropped when the draft is next opened.
-  - Change: no key types a control character in any field, such as Find and Replace, Go to page, the title page and draft and project names. Choose one place that covers them all rather than each field. Check what Clear and Alt+Shift+Delete send in a field.
-  - Done when: in WebKitGTK, Shift+Delete at a caret in Find's field, a title page field and Rename draft leaves the value unchanged and over a selection still cuts; Replace cannot put a control character into the script; a test fails without the fix; the brief's rule covers fields; findings say what a field received; the checklist records what the trial covered.
-
 - [ ] T171 — Final review of the redesign
   - Spec: [functionality checklist](redesign/functionality-checklist.md); [desktop checks](development.md#desktop-ui-checks); [T151 baseline and expected differences](development.md#the-redesign-baseline)
   - Files: `docs/redesign/functionality-checklist.md`, `README.md`, `docs/tir-editor.png`, `docs/brief.md`, `tools/trial/study.ts`, `docs/development.md`, `docs/TASKS.md`
-  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples. Ask the writer whether to fix or list as known limits what the M16 trials noted under their lines: at 390 and 520 px wide and 300 px high the title page opens with Title cut off at the status bar; in Focus mode at 390 × 400 px with Replace open the Load banner's foot passes the window's; at 390 × 300 px with Replace open the Find bar goes below the window's foot; F8 announces nothing for a finding. Ask too whether F7 and F8 should stay as T180 found them: from a row of an open menu they act and close it, while Ctrl+F and Ctrl+G are kept out there as editing keys are.
+  - Change: reconcile every checklist box with the evidence under it, and delete `study.ts` with its section of `development.md`, and the link to it in the rules above, once the last comparison is done. Exercise what is uncovered in the isolated WebKitGTK trial with T151's samples. Ask the writer whether to fix or list as known limits what the M16 trials noted under their lines: at 390 and 520 px wide and 300 px high the title page opens with Title cut off at the status bar; in Focus mode at 390 × 400 px with Replace open the Load banner's foot passes the window's; at 390 × 300 px with Replace open the Find bar goes below the window's foot; F8 announces nothing for a finding. Ask too whether F7 and F8 should stay as T180 found them: from a row of an open menu they act and close it, while Ctrl+F and Ctrl+G are kept out there as editing keys are. Ask as well whether a paste should lose its control characters in a field: T182 stopped keys typing one and made Replace drop them, but a pasted U+007F stayed in Replace's field, and a paste into a title field or a name was not tried.
   - Done when: every checklist box is ticked or listed in the brief's known limits; page starts and PDF output equal T151; captures at 1440, 900 and 720 px in both themes, with long names, a tall library, three-digit page counts and several zoom levels, are measured against the study; a release trial loads fonts and covers; `mise run check` passes; the README's screenshot and text and the brief's Look section describe what shipped.
 
 - [ ] M17-review — Review M17
