@@ -965,6 +965,13 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
     afterAClick.dom.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     pressKey({ key: "e" }, afterAClick.dom);
     expect(heardBy(afterAClick)).toEqual(["e"]);
+    document.body.replaceChildren();
+    const afterAClickInALongerSequence = compositionLostOnAButton("Compose");
+    pressKey({ key: "-" }, afterAClickInALongerSequence.dom);
+    pressKey({ key: "-" }, afterAClickInALongerSequence.dom);
+    afterAClickInALongerSequence.dom.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    pressKey({ key: "-" }, afterAClickInALongerSequence.dom);
+    expect(heardBy(afterAClickInALongerSequence)).toEqual(["-"]);
   });
 
   it("stays out of the script in an open menu, letter and all", () => {
