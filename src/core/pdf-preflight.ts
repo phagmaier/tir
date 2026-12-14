@@ -1,27 +1,23 @@
+import { type Column, capitals, LINES_PER_INCH, PAGE, PAGINATION, speechAt } from "./format.ts";
 import {
-  CHARS_PER_INCH,
-  type Column,
-  capitals,
-  LINES_PER_INCH,
-  PAGE,
-  PAGINATION,
-  speechAt,
-} from "./format.ts";
-import { graphemeCount } from "./layout.ts";
-import { type Element, TITLE_FIELD_NAMES, type TitleField, type TitlePage } from "./model.ts";
+  type Element,
+  TITLE_FIELD_NAMES,
+  TITLE_FIELDS,
+  type TitleField,
+  type TitlePage,
+} from "./model.ts";
 import { NoteList, quotedOpening } from "./note-list.ts";
 import type { Page, PageLine } from "./paginate.ts";
+import { type TitleLine, titlePageLines, widthIn } from "./title-layout.ts";
 
 export interface Unprintable {
   readonly at: number;
   readonly grapheme: string;
 }
 
-export interface TitleLine {
-  readonly field: TitleField;
-  readonly text: string;
-  readonly xIn: number;
-  readonly topIn: number;
+interface Extent {
+  readonly from: number;
+  readonly to: number;
 }
 
 interface UnprintableWord {
@@ -29,6 +25,8 @@ interface UnprintableWord {
   readonly graphemes: Set<string>;
 }
 
+const LINE_IN = 1 / LINES_PER_INCH;
+const TOUCHING_IN = 1e-6;
 const CHARACTERS_NAMED = 3;
 const UNNAMED_SPEAKER = "a speaker with no name";
 const INVISIBLE = /[\p{C}\p{Z}]|^\p{M}/u;
@@ -90,13 +88,55 @@ export function titlePageWarnings(page: TitlePage | null): string[] {
     const credit = quotedOpening(page.credit);
     warnings.push(`${TITLE_FIELD_NAMES.authors} is blank, so no name prints under “${credit}”.`);
   }
+  for (const [first, second] of overlappingFields(titlePageLines(page))) {
+    warnings.push(
+      `${TITLE_FIELD_NAMES[first]} overlaps ${TITLE_FIELD_NAMES[second]}, so they print over each other.`,
+    );
+  }
   return warnings;
 }
 
-function runsOffPaper({ text, xIn, topIn }: TitleLine): boolean {
-  const rightIn = xIn + graphemeCount(text) / CHARS_PER_INCH;
-  const lowestTopIn = PAGE.heightIn - 1 / LINES_PER_INCH;
-  return xIn < 0 || rightIn > PAGE.widthIn || topIn < 0 || topIn > lowestTopIn;
+function overlappingFields(lines: readonly TitleLine[]): [TitleField, TitleField][] {
+  const fields = TITLE_FIELDS.map((field) => ({
+    field,
+    lines: lines.filter((line) => line.field === field && isOnPaperRow(line)),
+  }));
+  return fields.flatMap((first, i) =>
+    fields
+      .slice(i + 1)
+      .filter((second) => first.lines.some((a) => second.lines.some((b) => linesOverlap(a, b))))
+      .map((second): [TitleField, TitleField] => [first.field, second.field]),
+  );
+}
+
+function linesOverlap(a: TitleLine, b: TitleLine): boolean {
+  if (!extentsOverlap(rowOf(a), rowOf(b))) return false;
+  const words = wordsOf(b);
+  return wordsOf(a).some((word) => words.some((other) => extentsOverlap(word, other)));
+}
+
+function extentsOverlap(a: Extent, b: Extent): boolean {
+  return a.from + TOUCHING_IN < b.to && b.from + TOUCHING_IN < a.to;
+}
+
+function rowOf({ topIn }: TitleLine): Extent {
+  return { from: topIn, to: topIn + LINE_IN };
+}
+
+function wordsOf({ text, xIn }: TitleLine): Extent[] {
+  return [...text.matchAll(/\S+/g)].map(({ index, 0: word }) => {
+    const from = xIn + widthIn(text.slice(0, index));
+    return { from, to: from + widthIn(word) };
+  });
+}
+
+function runsOffPaper(line: TitleLine): boolean {
+  const rightIn = line.xIn + widthIn(line.text);
+  return line.xIn < 0 || rightIn > PAGE.widthIn || !isOnPaperRow(line);
+}
+
+function isOnPaperRow({ topIn }: TitleLine): boolean {
+  return topIn >= 0 && topIn <= PAGE.heightIn - LINE_IN;
 }
 
 function isPastFoot(line: PageLine): boolean {

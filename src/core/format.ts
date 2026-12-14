@@ -10,6 +10,8 @@ export const PAGE = {
   headerIn: 0.5,
 } as const;
 
+export const TEXT_RIGHT_IN = PAGE.widthIn - PAGE.rightMarginIn;
+
 export const TITLE_PAGE = {
   centreTopIn: 3.5,
 } as const;

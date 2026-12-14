@@ -26,7 +26,7 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 
 1. In **Projects**, choose **New project** or **Import…** (Fountain or FDX). **Ctrl+O** returns to Projects.
 2. Use **Enter** and **Tab** to move between screenplay elements or pick one at the bottom right, **Scenes** to navigate the script or open its title page, and **Ctrl+/** to see shortcuts. In a narrow window the scene list opens over the page and closes after a jump. Widen the window to restore your sidebar preference.
-3. Open the draft menu next to the project name to fork the draft, including its title page. Choose **Export** at the top right for a PDF, Final Draft (FDX) or Fountain file. A PDF can carry the full title page, its title alone or no title page; its options warn you if the title or the writer’s name is missing, and still let you export. Exports go to your Downloads folder, named after the project: `Salt-Line.pdf`, then `Salt-Line_2.pdf`. They never overwrite, and the highest number is the newest.
+3. Open the draft menu next to the project name to fork the draft, including its title page. Choose **Export** at the top right for a PDF, Final Draft (FDX) or Fountain file. A PDF can carry the full title page, its title alone or no title page; its options warn you if the title or the writer’s name is missing or text on the title page overlaps, and still let you export. Exports go to your Downloads folder, named after the project: `Salt-Line.pdf`, then `Salt-Line_2.pdf`. They never overwrite, and the highest number is the newest.
 
 ### Where your scripts live
 

@@ -10,28 +10,27 @@ import {
 } from "@cantoo/pdf-lib";
 import {
   CELL_PT,
-  CENTRED_TITLE_FIELDS,
   CHARS_PER_INCH,
   FONT_SIZE_PT,
   LINE_PT,
   LINES_PER_INCH,
   PAGE,
   POINTS_PER_INCH,
-  TITLE_PAGE,
+  TEXT_RIGHT_IN,
 } from "./format.ts";
-import { cellStarts, expandTitleTabs, graphemeCount } from "./layout.ts";
+import { cellStarts, graphemeCount } from "./layout.ts";
 import {
   type Element,
   exportedTitlePage,
   type Script,
   type Span,
-  type TitleField,
   type TitlePage,
   type TitlePageChoice,
 } from "./model.ts";
 import { type Page, type PageLine, pageLabel, paginate } from "./paginate.ts";
-import { Misprints, type TitleLine, type Unprintable } from "./pdf-preflight.ts";
+import { Misprints, type Unprintable } from "./pdf-preflight.ts";
 import { ScriptMap } from "./script-map.ts";
+import { titlePageLines } from "./title-layout.ts";
 
 export type FontFace = "regular" | "bold" | "italic" | "boldItalic";
 const FAMILIES_IN_FALLBACK_ORDER = ["courierPrime", "cyrillic"] as const;
@@ -44,13 +43,10 @@ export interface PdfOptions {
 
 const PAGE_HEIGHT_PT = PAGE.heightIn * POINTS_PER_INCH;
 const PAGE_SIZE: [number, number] = [PAGE.widthIn * POINTS_PER_INCH, PAGE_HEIGHT_PT];
-const TEXT_LEFT_IN = PAGE.leftMarginIn;
-const TEXT_RIGHT_IN = PAGE.widthIn - PAGE.rightMarginIn;
 const BLACK = rgb(0, 0, 0);
 const SPACE = 0x20;
 const PLAIN = /^[\x20-\x7e]*$/;
 const PRINTS_UNLIKE_SCREEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\p{M}]/u;
-const CENTRED_BELOW_TITLE = CENTRED_TITLE_FIELDS.filter((field) => field !== "title");
 
 const SUBSET_TAGS: Readonly<Record<FontFamily, Readonly<Record<FontFace, string>>>> = {
   courierPrime: { regular: "TIRAAA", bold: "TIRAAB", italic: "TIRAAC", boldItalic: "TIRAAD" },
@@ -393,57 +389,6 @@ function titlePageText(page: TitlePage, fonts: FallbackFonts, misprints: Misprin
       ...UNSTYLED,
     };
   });
-}
-
-function titlePageLines(page: TitlePage): TitleLine[] {
-  const lines = centredLines(page);
-  if (page.contact.trim()) lines.push(...footLines(page, "contact", () => TEXT_LEFT_IN));
-  if (page.showDraftDate) {
-    lines.push(...footLines(page, "draftDate", (text) => TEXT_RIGHT_IN - widthIn(text)));
-  }
-  return lines;
-}
-
-function centredLines(page: TitlePage): TitleLine[] {
-  const fields: [TitleField, string][] = [
-    ["title", page.title.trim() ? page.title.toUpperCase() : ""],
-  ];
-  for (const field of CENTRED_BELOW_TITLE) {
-    if (page[field].trim()) fields.push([field, page[field]]);
-  }
-  const lines: TitleLine[] = [];
-  let row = 0;
-  fields.forEach(([field, text], i) => {
-    if (i > 0) row++;
-    for (const line of fieldLines(text)) {
-      const indentIn = Math.max(0, (TEXT_RIGHT_IN - TEXT_LEFT_IN - widthIn(line)) / 2);
-      const topIn = TITLE_PAGE.centreTopIn + row / LINES_PER_INCH;
-      lines.push({ field, text: line, xIn: TEXT_LEFT_IN + indentIn, topIn });
-      row++;
-    }
-  });
-  return lines;
-}
-
-function footLines(page: TitlePage, field: TitleField, xIn: (text: string) => number): TitleLine[] {
-  const texts = fieldLines(page[field]);
-  const bottomIn = PAGE.heightIn - PAGE.bottomMarginIn;
-  return texts.map((text, k) => ({
-    field,
-    text,
-    xIn: xIn(text),
-    topIn: bottomIn - (texts.length - k) / LINES_PER_INCH,
-  }));
-}
-
-function fieldLines(text: string): string[] {
-  const lines = expandTitleTabs(text).split("\n");
-  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
-  return lines;
-}
-
-function widthIn(text: string): number {
-  return graphemeCount(text) / CHARS_PER_INCH;
 }
 
 function outline(

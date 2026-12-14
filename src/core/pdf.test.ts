@@ -890,6 +890,17 @@ describe("writePdf", () => {
     },
   );
 
+  it("prints title page fields that overlap, each in its own place", async () => {
+    const contact = "C".repeat(55);
+    const draftDate = "Second draft";
+    const titlePage = { ...emptyTitlePage(), contact, draftDate, showDraftDate: true };
+    const [page] = await drawn(await writePdf({ titlePage, elements: [] }, fonts, standard));
+    expect(page?.texts).toHaveLength(2);
+    expect(page?.texts[0]?.x).toBeCloseTo(inches(MARGINS.left), 3);
+    expect(page?.texts[1]?.x).toBeCloseTo(endingAt(MARGINS.right, draftDate), 3);
+    for (const { y } of page?.texts ?? []) expect(y).toBeCloseTo(rowAboveFootY(1), 3);
+  });
+
   describe("a title page line off the paper", () => {
     const LOWEST_ROW = (PAPER_HEIGHT_IN - TITLE_TOP_IN) * ROWS_PER_INCH - 1;
     const CREDIT_FIRST_ROW = 2;

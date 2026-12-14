@@ -118,7 +118,7 @@ To switch manually, edit `library` while Tir is closed; use an absolute or `~/` 
 
 ## PDF
 
-`pdf.ts` draws the same `paginate.ts` result the editor projects. Match title metrics, grid and fonts; do not split glyphs at style boundaries. `pdf-preflight.ts` reports unsupported text, script lines past the page foot and title lines off the paper. Finish PDF generation before writing the file. See [font findings](findings.md#courier-prime).
+`pdf.ts` draws the same `paginate.ts` result the editor projects. Match title metrics, grid and fonts; do not split glyphs at style boundaries. `title-layout.ts` places the title page's lines, for printing and for the export options' warnings, without loading the PDF libraries with the window. `pdf-preflight.ts` refuses unsupported text, script lines past the page foot and title lines off the paper, and gives the options their title page warnings. Finish PDF generation before writing the file. See [font findings](findings.md#courier-prime).
 
 ## The editor
 
