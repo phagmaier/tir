@@ -8,7 +8,7 @@ import {
   speechAt,
 } from "./format.ts";
 import { graphemeCount } from "./layout.ts";
-import { type Element, TITLE_FIELD_NAMES, type TitleField } from "./model.ts";
+import { type Element, TITLE_FIELD_NAMES, type TitleField, type TitlePage } from "./model.ts";
 import { NoteList, quotedOpening } from "./note-list.ts";
 import type { Page, PageLine } from "./paginate.ts";
 
@@ -76,6 +76,21 @@ export class Misprints {
       });
     }
   }
+}
+
+export function titlePageWarnings(page: TitlePage | null): string[] {
+  if (!page) return [];
+  const warnings: string[] = [];
+  if (!page.title.trim()) {
+    warnings.push(
+      `${TITLE_FIELD_NAMES.title} is blank. The “TITLE” in the preview is a placeholder and does not print.`,
+    );
+  }
+  if (page.credit.trim() && !page.authors.trim()) {
+    const credit = quotedOpening(page.credit);
+    warnings.push(`${TITLE_FIELD_NAMES.authors} is blank, so no name prints under “${credit}”.`);
+  }
+  return warnings;
 }
 
 function runsOffPaper({ text, xIn, topIn }: TitleLine): boolean {

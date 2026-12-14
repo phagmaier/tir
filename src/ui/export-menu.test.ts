@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import { newTitlePage, type Script } from "../core/model.ts";
 import { button } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
 import { ExportMenu } from "./export-menu.ts";
@@ -19,16 +20,28 @@ focusDialogsAsWebKitDoes();
 
 const FIRST = "First Draft.tir";
 const ON_SCREEN: Place = { project: listedProject("Salt Line", { files: [FIRST] }), file: FIRST };
+const FINISHED: Script = {
+  titlePage: { ...newTitlePage(), title: "Salt Line", authors: "Mara Ellison" },
+  elements: [{ type: "sceneHeading", text: "EXT. HARBOUR - DAY" }],
+};
+const UNTOUCHED: Script = {
+  titlePage: newTitlePage(),
+  elements: [{ type: "sceneHeading", text: "" }],
+};
+const BLANK_TITLE = /^Title is blank/;
+const NO_AUTHOR = /^Author\(s\) is blank/;
 
-function exportMenu() {
+function exportMenu(opened = FINISHED) {
   const trigger = button();
   const elsewhere = button("elsewhere", "Elsewhere");
   document.body.append(trigger, elsewhere);
   const runs: DraftExport[] = [];
   let place: Place | null = ON_SCREEN;
+  let onScreen = opened;
   let draftMenuDismissals = 0;
   const exports = new ExportMenu(trigger, {
     place: () => place,
+    snapshot: () => onScreen,
     exportDraft: (action) => runs.push(action),
     dismissDraftMenu: () => draftMenuDismissals++,
   });
@@ -44,6 +57,9 @@ function exportMenu() {
     holdTheDraft() {
       place = null;
     },
+    change(script: Script) {
+      onScreen = script;
+    },
   };
 }
 
@@ -57,7 +73,12 @@ const dialog = () => document.querySelector(".export-dialog") as HTMLDialogEleme
 const submit = () => (dialog().querySelector("form") as HTMLFormElement).requestSubmit();
 const focused = () => document.activeElement?.textContent;
 const describing = (dom: HTMLElement) =>
-  document.getElementById(dom.getAttribute("aria-describedby") ?? "")?.textContent;
+  (dom.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join("");
+const warnings = () =>
+  [...dialog().querySelectorAll("#export-pdf-warnings > *")].map((dom) => dom.textContent);
 const choices = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=radio]")];
 const labelOf = (choice?: HTMLInputElement) =>
   choice?.closest("label")?.querySelector("b")?.textContent;
@@ -223,10 +244,52 @@ describe("the PDF options", () => {
     ask();
     submit();
     expect(runs).toEqual([
-      { kind: "exportPdf", titlePage: "titleOnly" },
-      { kind: "exportPdf", titlePage: "none" },
-      { kind: "exportPdf", titlePage: "standard" },
+      { kind: "exportPdf", script: FINISHED, titlePage: "titleOnly" },
+      { kind: "exportPdf", script: FINISHED, titlePage: "none" },
+      { kind: "exportPdf", script: FINISHED, titlePage: "standard" },
     ]);
+  });
+
+  it("warn of what the chosen title page lacks, as the dialog opens and as the choice changes", () => {
+    const { trigger, menu } = exportMenu(UNTOUCHED);
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    const both = [expect.stringMatching(BLANK_TITLE), expect.stringMatching(NO_AUTHOR)];
+    expect(warnings()).toEqual(both);
+    expect(describing(dialog())).toContain(warnings().join(""));
+    expect(focused()).toBe("Export");
+    choose("Title only");
+    expect(warnings()).toEqual([expect.stringMatching(BLANK_TITLE)]);
+    choose("No title page");
+    expect(warnings()).toEqual([]);
+    choose("Standard");
+    expect(warnings()).toEqual(both);
+  });
+
+  it("export once despite warnings, and nothing when cancelled", () => {
+    const { trigger, menu, runs, exports } = exportMenu(UNTOUCHED);
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    item(dialog(), "Cancel").click();
+    expect(runs).toEqual([]);
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    submit();
+    expect(exports.dialogOpen).toBe(false);
+    expect(runs).toEqual([{ kind: "exportPdf", script: UNTOUCHED, titlePage: "standard" }]);
+  });
+
+  it("export the script they checked, and check the one on screen each time they open", () => {
+    const { trigger, menu, runs, change } = exportMenu(FINISHED);
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    expect(warnings()).toEqual([]);
+    change(UNTOUCHED);
+    submit();
+    expect(runs).toEqual([{ kind: "exportPdf", script: FINISHED, titlePage: "standard" }]);
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    expect(warnings()).toHaveLength(2);
   });
 
   it("close on Esc alone, exporting nothing, with focus back on the Export button", () => {

@@ -166,6 +166,22 @@ async function exportFountainWithLosses(driver: Driver): Promise<void> {
   await driver.step("fountain losses accepted");
 }
 
+async function exportUnfinishedTitlePage(driver: Driver): Promise<void> {
+  await editTitlePage(driver, { title: " ", authors: "" });
+  await pdfOptions(driver);
+  await driver.step("pdf options with a blank title and no author", { picture: true });
+  await driver.clickOn(TITLE_PAGE_LABEL, "Title only");
+  await driver.step("pdf options with a blank title, Title only", { picture: true });
+  await driver.clickOn(TITLE_PAGE_LABEL, "No title page");
+  await driver.step("pdf options with a blank title, No title page", { picture: true });
+  await driver.clickOn(TITLE_PAGE_LABEL, "Standard");
+  await driver.clickOn(".export-dialog button[type=submit]");
+  await driver.idle();
+  await driver.step("pdf despite warnings");
+  const { title, authors } = EVERY_TITLE_FIELD;
+  await editTitlePage(driver, { title, authors });
+}
+
 export const drafts: Flow = {
   async drive(driver) {
     await driver.step("start");
@@ -174,6 +190,7 @@ export const drafts: Flow = {
     await switchToTheOpenDraft(driver);
     await exportEveryFormat(driver);
     await exportFountainWithLosses(driver);
+    await exportUnfinishedTitlePage(driver);
     await save(driver, { picture: true });
   },
 };

@@ -154,13 +154,32 @@ function nameDraft(name) {
   one("#belongs").textContent = name;
 }
 nameDraft(draftName.textContent);
-showMenu(one("#export"), ["Export PDF…", "Export Final Draft", "Export Fountain"], name => {
-  if (name === "Export PDF…") modal("Export PDF", `<p>Print the active draft on white paper.</p>
-    <label><input type="radio" name="title-page" checked> Standard<small>The full title page, as its preview shows it.</small></label>
-    <label><input type="radio" name="title-page"> Title only<small>The title in its usual place, and nothing else.</small></label>
-    <label><input type="radio" name="title-page"> No title page<small>Opens on page 1 of the script.</small></label>
+function titlePageWarnings(choice) {
+  const [title, credit, authors] = ["title", "credit", "authors"].map(name => fields.elements[name].value.trim());
+  const warnings = [];
+  if (choice !== "none" && !title) warnings.push("Title is blank. The “TITLE” in the preview is a placeholder and does not print.");
+  if (choice === "standard" && credit && !authors) warnings.push(`Author(s) is blank, so no name prints under “${credit}”.`);
+  return warnings;
+}
+function exportPdf() {
+  modal("Export PDF", `<p>Print the active draft on white paper.</p>
+    <label><input type="radio" name="title-page" value="standard" checked> Standard<small>The full title page, as its preview shows it.</small></label>
+    <label><input type="radio" name="title-page" value="titleOnly"> Title only<small>The title in its usual place, and nothing else.</small></label>
+    <label><input type="radio" name="title-page" value="none"> No title page<small>Opens on page 1 of the script.</small></label>
+    <div class="warnings" role="status"></div>
     <p>Title only and No title page leave the writers’ details out of the title page and the PDF’s properties, but not out of the script, its scene bookmarks or the file name.</p>`,
     "Export PDF", () => exportSample("pdf"));
+  const warn = choice => one("dialog .warnings").replaceChildren(...titlePageWarnings(choice).map(text => {
+    const warning = document.createElement("div");
+    warning.innerHTML = icon("alert") + "<span></span>";
+    warning.lastChild.textContent = text;
+    return warning;
+  }));
+  warn("standard");
+  one("dialog form").onchange = event => warn(event.target.value);
+}
+showMenu(one("#export"), ["Export PDF…", "Export Final Draft", "Export Fountain"], name => {
+  if (name === "Export PDF…") exportPdf();
   else if (name === "Export Final Draft") exportSample("fdx");
   else modal("Export Fountain?", "<p>Some formatting in this sample may change. Use Final Draft to keep editable formatting.</p>", "Export Fountain", () => exportSample("fountain"));
 });

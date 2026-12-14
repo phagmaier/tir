@@ -202,6 +202,7 @@ const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
 });
 const exportMenu = new ExportMenu(byId("export") as HTMLButtonElement, {
   place: () => writing.draftPlace(),
+  snapshot: () => saver.snapshot(),
   exportDraft: (action) => writing.exportDraft(action),
   dismissDraftMenu: () => draftMenu.dismiss(),
 });

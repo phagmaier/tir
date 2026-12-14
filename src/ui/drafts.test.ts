@@ -298,14 +298,18 @@ describe("draft actions", () => {
     );
   });
 
-  it("exports a PDF of the draft on screen, with the title page as chosen, even if saving fails", async () => {
+  it("exports a PDF of the script its options checked, with the title page as chosen, even if saving fails", async () => {
     const { exportAs, edit, fail, pdfs, saver } = desk();
     const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
     fail.save = true;
     edit("EXT. FLOODED HARBOUR - NIGHT");
     saver.editTitlePage(revised);
+    const checked = saver.snapshot();
+    edit("INT. TIDE STATION - MORNING");
     const choices = ["standard", "titleOnly", "none"] as const;
-    for (const titlePage of choices) await exportAs({ kind: "exportPdf", titlePage });
+    for (const titlePage of choices) {
+      await exportAs({ kind: "exportPdf", script: checked, titlePage });
+    }
     const script = { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") };
     expect(pdfs).toEqual(
       choices.map((choice) => ({ name: "Salt-Line", script, options: { titlePage: choice } })),

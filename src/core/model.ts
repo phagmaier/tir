@@ -78,6 +78,19 @@ export function sameTitlePage(a: TitlePage, b: TitlePage): boolean {
   );
 }
 
+export type TitlePageChoice = "standard" | "titleOnly" | "none";
+
+export function exportedTitlePage(page: TitlePage, choice: TitlePageChoice): TitlePage | null {
+  switch (choice) {
+    case "standard":
+      return page;
+    case "titleOnly":
+      return { ...emptyTitlePage(), title: page.title };
+    case "none":
+      return null;
+  }
+}
+
 export interface DraftInfo {
   readonly name: string;
   readonly file: string;

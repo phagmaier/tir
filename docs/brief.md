@@ -101,6 +101,8 @@ Export the editor's pages, black on white, using embedded Courier Prime and its 
 
 Explain that the last two omit writer details from the title page and document properties, **not** from the script, scene bookmarks or filename. The choice leaves script pages, numbering, Downloads naming and no-overwrite behaviour alone.
 
+Warn in the options if the chosen title page would print without a title, or if Standard's credit, such as “Written by”, has no author. The warnings follow the choice and never block: **Export** goes ahead without asking again, and Cancel goes back. Check the draft on screen, saved or not, and export exactly the content checked. With nothing to warn about, say nothing.
+
 Refuse export, writing nothing, if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. Check only the title fields the choice includes. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
 
 ## Page parity
@@ -135,7 +137,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Submission PDFs
 
-The [title page choices](#pdf-export) are in place. Warn before writing if the included title is blank, the Standard page has “Written by” but no writer, or text in different title fields overlaps. Report unresolved formatting findings for the whole script, including those temporarily hidden while writing. Collect warnings in one place with a way to go back or export anyway. Do not turn them into print failures or add a second confirmation to a clean export. Keep [existing print refusals](#pdf-export) mandatory.
+The [title page choices and the warnings about a missing title or author](#pdf-export) are in place. Also warn there when text in different title fields overlaps, and report unresolved formatting findings for the whole script, including those temporarily hidden while writing. Keep all warnings in that one place with a way to go back or export anyway. Do not turn them into print failures or add a second confirmation to a clean export. Keep [existing print refusals](#pdf-export) mandatory.
 
 ### Export feedback
 

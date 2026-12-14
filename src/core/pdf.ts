@@ -22,11 +22,12 @@ import {
 import { cellStarts, expandTitleTabs, graphemeCount } from "./layout.ts";
 import {
   type Element,
-  emptyTitlePage,
+  exportedTitlePage,
   type Script,
   type Span,
   type TitleField,
   type TitlePage,
+  type TitlePageChoice,
 } from "./model.ts";
 import { type Page, type PageLine, pageLabel, paginate } from "./paginate.ts";
 import { Misprints, type TitleLine, type Unprintable } from "./pdf-preflight.ts";
@@ -36,8 +37,6 @@ export type FontFace = "regular" | "bold" | "italic" | "boldItalic";
 const FAMILIES_IN_FALLBACK_ORDER = ["courierPrime", "cyrillic"] as const;
 export type FontFamily = (typeof FAMILIES_IN_FALLBACK_ORDER)[number];
 export type PdfFonts = Readonly<Record<FontFamily, Readonly<Record<FontFace, Uint8Array>>>>;
-
-export type TitlePageChoice = "standard" | "titleOnly" | "none";
 
 export interface PdfOptions {
   readonly titlePage: TitlePageChoice;
@@ -122,17 +121,6 @@ export async function writePdf(
   outline(doc, script.elements, pages, pdfPages);
   if (titlePage) labelPages(doc);
   return doc.save();
-}
-
-function exportedTitlePage(page: TitlePage, choice: TitlePageChoice): TitlePage | null {
-  switch (choice) {
-    case "standard":
-      return page;
-    case "titleOnly":
-      return { ...emptyTitlePage(), title: page.title };
-    case "none":
-      return null;
-  }
 }
 
 function setAndCheck(

@@ -21,6 +21,7 @@ import {
   TAB,
 } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { emptyScript } from "./opening.ts";
 import { openSpellingMenu } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
 import type { Covered } from "./viewport.ts";
@@ -529,6 +530,7 @@ function openExportMenu({ barRight }: DeskParts): HTMLButtonElement {
   const place = { project: listedProject("Salt Line", { files: [file] }), file };
   new ExportMenu(trigger, {
     place: () => place,
+    snapshot: emptyScript,
     exportDraft: () => {},
     dismissDraftMenu: () => {},
   }).setPlace(place);

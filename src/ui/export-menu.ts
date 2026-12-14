@@ -1,4 +1,5 @@
-import type { TitlePageChoice } from "../core/pdf.ts";
+import { exportedTitlePage, type Script, type TitlePageChoice } from "../core/model.ts";
+import { titlePageWarnings } from "../core/pdf-preflight.ts";
 import { draftName } from "../core/project-file.ts";
 import { choice, choiceGroup } from "./choices.ts";
 import { Dialog } from "./dialog.ts";
@@ -18,8 +19,16 @@ const STAYS_IDENTIFIABLE =
 
 interface ExportMenuSide {
   place(): Place | null;
+  snapshot(): Script;
   exportDraft(action: DraftExport): void;
   dismissDraftMenu(): void;
+}
+
+function warningLine(text: string): HTMLElement {
+  const line = el("div");
+  line.innerHTML = icon("alert", 15);
+  line.append(el("span", "", text));
+  return line;
 }
 
 export class ExportMenu {
@@ -104,16 +113,26 @@ export class ExportMenu {
   private askPdf(): void {
     const place = this.side.place();
     if (!place) return;
+    const script = this.side.snapshot();
     const name = draftName(place.project.info, place.file) ?? place.file;
     const note = el("p", "", `“${name}”, page for page as Tir shows it, on white paper.`);
     note.id = "export-pdf-note";
     let titlePage: TitlePageChoice = "standard";
+    const warnings = el("div", "export-warnings");
+    warnings.id = "export-pdf-warnings";
+    warnings.setAttribute("role", "status");
+    const warn = () => {
+      const texts = titlePageWarnings(exportedTitlePage(script.titlePage, titlePage));
+      warnings.replaceChildren(...texts.map(warningLine));
+    };
+    warn();
     const choices = choiceGroup("Title page");
     for (const [value, title, detail] of TITLE_PAGES) {
       const { label, radio } = choice("export-title-page", title, detail);
       radio.checked = value === titlePage;
       radio.addEventListener("change", () => {
         titlePage = value;
+        warn();
       });
       choices.append(label);
     }
@@ -122,13 +141,13 @@ export class ExportMenu {
     choices.setAttribute("aria-describedby", identifiable.id);
     this.dialog.ask({
       title: "Export PDF",
-      content: [note, choices, identifiable],
+      content: [note, choices, warnings, identifiable],
       confirm: "Export",
-      describedBy: note.id,
+      describedBy: `${note.id} ${warnings.id}`,
       focus: ({ confirm }) => confirm,
       submitted: () => {
         this.dialog.close();
-        this.side.exportDraft({ kind: "exportPdf", titlePage });
+        this.side.exportDraft({ kind: "exportPdf", script, titlePage });
       },
     });
   }

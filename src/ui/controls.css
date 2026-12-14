@@ -121,6 +121,16 @@
 .choices b {
   font-weight: 400;
 }
+.export-warnings div {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 16px;
+}
+.export-warnings svg {
+  flex: none;
+  margin-top: 2px;
+}
 :is(.dialog, .backup-panel) .actions {
   display: flex;
   justify-content: flex-end;

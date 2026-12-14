@@ -21,7 +21,7 @@ export type DraftChange =
 export type DraftExport =
   | { readonly kind: "exportFountain" }
   | { readonly kind: "exportFdx" }
-  | ({ readonly kind: "exportPdf" } & PdfOptions);
+  | ({ readonly kind: "exportPdf"; readonly script: Script } & PdfOptions);
 
 export type DraftOutcome =
   | { readonly kind: "opened"; readonly opening: Opening }
@@ -125,11 +125,10 @@ export async function exportDraft(
   const { info } = place.project;
   const name = draftName(info, place.file) ?? place.file;
   const fileName = exportName(info.name);
-  const script = saver.snapshot();
   const written = async (): Promise<string | null> => {
     switch (action.kind) {
       case "exportFountain": {
-        const { fountain, losses } = fountainExport(script);
+        const { fountain, losses } = fountainExport(saver.snapshot());
         if (
           losses &&
           !(await side.ask(`Fountain cannot hold all of “${name}”`, losses, "Export Fountain"))
@@ -139,9 +138,11 @@ export async function exportDraft(
         return side.exportFountain(fileName, fountain);
       }
       case "exportFdx":
-        return side.exportFdx(fileName, writeFdx(script));
-      case "exportPdf":
-        return side.exportPdf(fileName, await side.pdf(script, { titlePage: action.titlePage }));
+        return side.exportFdx(fileName, writeFdx(saver.snapshot()));
+      case "exportPdf": {
+        const { script, titlePage } = action;
+        return side.exportPdf(fileName, await side.pdf(script, { titlePage }));
+      }
     }
   };
   try {
