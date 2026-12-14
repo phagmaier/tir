@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T189
-- Last done: M19-review (`c5b5fd0`)
+- Next: T190
+- Last done: T189 (`fb1343a`)
 - Last review: `c5b5fd0`
-- Next session: T189 uses the existing checkbox. No dialog redesign or new export option until T190.
+- Next session: the `drafts` flow now fills in every title field before it exports, and `lantern` in `src/core/pdf.test.ts` is a script with all of them.
 
 ## Working through the list
 
@@ -33,15 +33,8 @@
 
 ## M20 — Submission PDFs
 
-- [ ] T189 — Omitting the title page also omits its document properties
-  - Spec: [Submission PDFs](brief.md#submission-pdfs), [PDF export](brief.md#pdf-export), [PDF architecture](architecture.md#pdf)
-  - Files: `src/core/pdf.ts`, `src/core/pdf.test.ts`, `src/ui/pdf-export.test.ts`, `tools/trial/flows/drafts.ts`
-  - Problem: `writePdf` calls `describe` with the full title page even when `titlePage: false`. The test “names the title and writers for the viewer, and Tir as the maker” explicitly expects both properties with the page off.
-  - Change: omit title and author for that option. Preserve standard metadata, creator and language. Retarget the positive test to a standard PDF and read back the negative case. Leave the checkbox and its default alone.
-  - Done when: from the same script with a distinctive multiline title and two writers, read back both PDFs. Standard retains the page and properties; the unchecked export has neither property nor any title-page text, starts at script page 1 and keeps scene destinations and script breaks. Exercise the actual unchecked export in an isolated `drafts` trial with populated fields (the kit's default has no writers). No changes to the saved draft or other formats.
-
 - [ ] T190 — Export a title-only submission copy
-  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Title page](brief.md#title-page) · Depends on: T189
+  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Title page](brief.md#title-page)
   - Files: `src/core/pdf.ts`, `src/ui/export-menu.ts`, `drafts.ts`, `pdf-export.ts`, `pdf.worker.ts`, their tests, `tools/trial/flows/{drafts,pdf}.ts`
   - Change: replace the boolean throughout with one three-way choice. Use the same included fields for print checks, drawing and properties. Replace the checkbox with labelled choices and explain what stays identifiable. Update the study, trial selector and all option callers together.
   - Done when: test the three rows of the spec table on one script with all fields populated, including metadata and bookmark destinations. An unprintable contact blocks only Standard. The worker and fallback agree. In `drafts` choose each by keyboard and pointer, cancel without writing, and reopen on Standard. The `pdf` spike still exports the same script pages.
