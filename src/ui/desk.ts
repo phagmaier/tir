@@ -231,7 +231,8 @@ function dropTheKeysALostCompositionWasFor(begunBy: KeyboardEvent): void {
     removeEventListener("pointerdown", forget, true);
     releaseEscape(cancelBeforeAnythingOpenCloses);
   };
-  const cancelBeforeAnythingOpenCloses = () => {
+  const cancelBeforeAnythingOpenCloses = (pressedEscape: KeyboardEvent) => {
+    if (!cancelsAComposition(pressedEscape)) return false;
     forget();
     return true;
   };

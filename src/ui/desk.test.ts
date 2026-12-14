@@ -1040,7 +1040,7 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
     },
   );
 
-  it("cancels the sequence with Escape before Find or anything else open takes that Escape", () => {
+  function escapesTakenByWhatWasOpenBeforeTheSequence(): KeyboardEvent[] {
     const taken: KeyboardEvent[] = [];
     const openBeforeTheSequence = (event: KeyboardEvent) => {
       taken.push(event);
@@ -1048,6 +1048,11 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
     };
     takeEscape(openBeforeTheSequence);
     onTestFinished(() => releaseEscape(openBeforeTheSequence));
+    return taken;
+  }
+
+  it("cancels the sequence with Escape before Find or anything else open takes that Escape", () => {
+    const taken = escapesTakenByWhatWasOpenBeforeTheSequence();
     const cancelled = compositionLostOnAButton("Compose");
     pressKey({ key: "-" }, cancelled.dom);
     expect(pressEscape(cancelled.dom).defaultPrevented).toBe(true);
@@ -1060,6 +1065,44 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
     for (const key of ["'", "e"]) pressKey({ key }, finished.dom);
     pressEscape(finished.dom);
     expect(taken).toHaveLength(2);
+  });
+
+  it.each(["Ctrl-Escape", "Alt-Escape"])(
+    "lets %s close what is open at once, as any held key acts, and drops nothing after it",
+    (combo) => {
+      const taken = escapesTakenByWhatWasOpenBeforeTheSequence();
+      const script = compositionLostOnAButton("Compose");
+      pressKey({ key: "-" }, script.dom);
+      pressKey(keys(combo), script.dom);
+      expect(taken).toHaveLength(1);
+      expect(pressKey({ key: "e" }, script.dom).defaultPrevented).toBe(false);
+      pressEscape(script.dom);
+      expect(taken).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    ["a key that still acts", (script: ScriptHearingKeys) => pressKey({ key: "F6" }, script.dom)],
+    [
+      "a Backspace with no key to take back",
+      (script: ScriptHearingKeys) => pressKey({ key: "Backspace" }, script.dom),
+    ],
+    [
+      "a cancelling key other than Escape",
+      (script: ScriptHearingKeys) => pressKey({ key: "Enter" }, script.dom),
+    ],
+    [
+      "a click",
+      (script: ScriptHearingKeys) =>
+        script.dom.dispatchEvent(new Event("pointerdown", { bubbles: true })),
+    ],
+  ])("gives the next Escape to what is open once the sequence has ended at %s", (_, end) => {
+    const taken = escapesTakenByWhatWasOpenBeforeTheSequence();
+    const script = compositionLostOnAButton("Compose");
+    end(script);
+    expect(taken).toEqual([]);
+    pressEscape(script.dom);
+    expect(taken).toHaveLength(1);
   });
 
   it("leaves alone a second Compose, which arrives unidentified and composes in the script", () => {
