@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T192
-- Last done: T191 (`a0eb725`)
+- Next: T193
+- Last done: T192 (`1f81021`)
 - Last review: `c5b5fd0`
-- Next session: the PDF options list what `titlePageWarnings` in `src/core/pdf-preflight.ts` returns. `titlePageLines`, which places the title fields, is still in `src/core/pdf.ts`; move it out before the window uses it, since `pdf.ts` loads the PDF libraries.
+- Next session: the PDF options show `titlePageWarnings` for the `script` snapshot they export (`export-menu.ts` `warn`); a count of findings belongs in the same list. `checkFormatting` in `src/core/formatting-check.ts` gives whole-draft findings from elements alone, and `whileWriting` applies the caret suppression the export count must skip.
 
 ## Working through the list
 
@@ -32,12 +32,6 @@
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
 ## M20 — Submission PDFs
-
-- [ ] T192 — Warn when title fields collide
-  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Title page](brief.md#title-page)
-  - Files: `src/core/pdf.ts`, `pdf-preflight.ts`, `format.ts`, `src/ui/title-page.ts`, `export-menu.ts`, `index.html`
-  - Change: use the actual title line positions and cell widths of the fields `exportedTitlePage` keeps, not character limits or a second layout. Name both overlapping fields. Remove the title form's unconditional promise that the layout always prints correctly.
-  - Done when: test long Contact against visible Draft and date, multiline centre text reaching the footer, touching but non-overlapping lines and hidden fields. The warning agrees with the preview in WebKitGTK; overlap alone allows export, text off the paper still refuses it.
 
 - [ ] T193 — Report unresolved formatting findings before export
   - Spec: [Submission PDFs](brief.md#submission-pdfs), [Formatting check](brief.md#formatting-check)
