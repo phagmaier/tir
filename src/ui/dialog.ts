@@ -1,5 +1,8 @@
+import { editsTheScriptFromAButton } from "./command-records.ts";
 import { button, el } from "./dom.ts";
 import { type EscapeTaker, releaseEscape, takeEscape } from "./escape.ts";
+import { movesACaretOrScrolls } from "./key-records.ts";
+import { scrollByKey } from "./scroll-by-key.ts";
 
 interface DialogWays {
   held?(): boolean;
@@ -23,6 +26,26 @@ interface Asked {
   readonly confirm: HTMLButtonElement;
 }
 
+const modals: HTMLDialogElement[] = [];
+
+function keepKeysInDialog(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.isComposing) return;
+  const dialog = modals.findLast((modal) => modal.open);
+  if (!dialog) return;
+  const { target, key } = event;
+  if (target instanceof Element && target.matches("select, textarea, input[type=radio]")) return;
+  if (target instanceof HTMLInputElement && target.type !== "checkbox") {
+    const page = key === "PageUp" || key === "PageDown";
+    const line = event.ctrlKey && (key === "ArrowUp" || key === "ArrowDown");
+    if (!event.shiftKey && (page || line)) event.preventDefault();
+    return;
+  }
+  if (movesACaretOrScrolls(event)) {
+    event.preventDefault();
+    scrollByKey(dialog, event);
+  } else if (editsTheScriptFromAButton(event)) event.preventDefault();
+}
+
 export class Dialog {
   readonly element: HTMLDialogElement;
   private readonly titleId: string;
@@ -35,7 +58,9 @@ export class Dialog {
     this.element.setAttribute("aria-labelledby", titleId);
     this.element.addEventListener("click", this.closeFromBackdrop);
     this.element.addEventListener("close", () => {
-      if (!this.element.open) releaseEscape(this.escaped);
+      modals.splice(modals.indexOf(this.element), 1);
+      if (modals.length === 0) removeEventListener("keydown", keepKeysInDialog);
+      if (!this.open) releaseEscape(this.escaped);
       ways.closed?.();
     });
   }
@@ -78,7 +103,11 @@ export class Dialog {
   }
 
   showModal(focus?: HTMLElement): void {
-    this.element.showModal();
+    if (!this.open) {
+      this.element.showModal();
+      modals.push(this.element);
+      if (modals.length === 1) addEventListener("keydown", keepKeysInDialog);
+    }
     focus?.focus();
     takeEscape(this.escaped);
   }

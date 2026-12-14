@@ -36,4 +36,5 @@ From the root, run affected tests and callers' tests once ([test helpers](docs/d
 ## Gotchas
 
 - Use `innerWidth` for breakpoints that can add or remove window scrollbars. WebKitGTK [can oscillate across a media query](docs/findings.md#placement-and-text).
+- Don't assume one modal: Delete draft can finish checking backup and open over the shortcut sheet. Test keys on the front dialog and [after Tab reaches the body](docs/findings.md#selection-and-input).
 - Run [timeout-sensitive Rust tests](docs/development.md#rust) and the full check without competing checks or busy agents.
