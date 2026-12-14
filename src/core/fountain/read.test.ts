@@ -725,6 +725,17 @@ describe("files", () => {
     expect(elements("\uFEFFRain.\rWind.")).toEqual([{ type: "action", text: "Rain.\nWind." }]);
   });
 
+  it("drops control characters from the title page and the script", () => {
+    const read = readFountain(
+      "Title: Salt\u007f Line\n\n\u007fINT. LAMP ROOM - NIGHT\n\nRain\u0000 *fa\u007flls*.\u000c\n",
+    );
+    expect(read.script.titlePage.title).toBe("Salt Line");
+    expect(read.script.elements).toEqual([
+      { type: "sceneHeading", text: "INT. LAMP ROOM - NIGHT" },
+      { type: "action", text: "Rain falls.", italic: [[5, 10]] },
+    ]);
+  });
+
   it("reads a file of unclosed note and boneyard openers in one pass", () => {
     const source = "[[ /* \n".repeat(75_000);
     const started = performance.now();

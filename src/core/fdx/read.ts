@@ -17,6 +17,7 @@ import {
   type TitleField,
   type TitlePage,
 } from "../model.ts";
+import { withoutControlCharacters } from "../styled-text.ts";
 import {
   ALL_CAPS,
   DIALOGUE_BREAKS,
@@ -112,7 +113,7 @@ function parse(source: string): Node {
   parser.on("closetag", () => stack.pop());
   const text = (value: string) => {
     const node = stack.at(-1);
-    if (node?.name === "Text") node.text = (node.text ?? "") + value;
+    if (node?.name === "Text") node.text = (node.text ?? "") + withoutControlCharacters(value);
   };
   parser.on("text", text);
   parser.on("cdata", text);

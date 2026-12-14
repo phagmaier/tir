@@ -1,4 +1,4 @@
-import { type Span, STYLES, type Style } from "./model.ts";
+import { normaliseSpans, type Span, STYLES, type Style } from "./model.ts";
 
 export type StyledText = { readonly text: string } & { readonly [S in Style]?: readonly Span[] };
 
@@ -24,4 +24,31 @@ function styleSurrogatePairsByFirstUnit(text: string, sets: Uint8Array): void {
   for (const { index } of text.matchAll(/[\u{10000}-\u{10FFFF}]/gu)) {
     sets[index + 1] = sets[index] as number;
   }
+}
+
+const CONTROL_CHARACTER = /[^\P{Cc}\t\n\r]/u;
+const EVERY_CONTROL_CHARACTER = new RegExp(CONTROL_CHARACTER, "gu");
+
+export const withoutControlCharacters = (text: string): string =>
+  text.replace(EVERY_CONTROL_CHARACTER, "");
+
+export function styledWithoutControlCharacters<T extends StyledText>(styled: T): T {
+  const { text } = styled;
+  if (!CONTROL_CHARACTER.test(text)) return styled;
+  const keptBefore = new Uint32Array(text.length + 1);
+  for (let at = 0; at < text.length; at++) {
+    const kept = CONTROL_CHARACTER.test(text[at] as string) ? 0 : 1;
+    keptBefore[at + 1] = (keptBefore[at] as number) + kept;
+  }
+  const clean: Record<string, unknown> = { ...styled, text: withoutControlCharacters(text) };
+  for (const style of STYLES) {
+    const spans = normaliseSpans(
+      (styled[style] ?? []).map(
+        ([start, end]): Span => [keptBefore[start] as number, keptBefore[end] as number],
+      ),
+    );
+    if (spans.length > 0) clean[style] = spans;
+    else delete clean[style];
+  }
+  return clean as T;
 }

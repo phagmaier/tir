@@ -134,6 +134,44 @@ describe("readDraft", () => {
     expect(readDraft(writeDraft(everyFormat))).toEqual({ ok: true, script: everyFormat });
   });
 
+  it("drops control characters but keeps tabs and line breaks, with styles on the same letters", () => {
+    const held: Script = {
+      titlePage: {
+        ...small.titlePage,
+        title: "Salt\u007f Line",
+        contact: "1 Quay Rd\r\n\u0000Port",
+      },
+      elements: [
+        {
+          type: "action",
+          text: "The \u007fgate\u000b is\tlocked.\nRain.\u0085",
+          bold: [[4, 10]],
+          italic: [[9, 10]],
+        },
+        { type: "character", text: "\u007f" },
+        {
+          type: "dialogue",
+          text: "Li\u007fght it.",
+          underline: [
+            [0, 2],
+            [3, 6],
+          ],
+        },
+      ],
+    };
+    expect(readDraft(writeDraft(held))).toEqual({
+      ok: true,
+      script: {
+        titlePage: { ...small.titlePage, title: "Salt Line", contact: "1 Quay Rd\r\nPort" },
+        elements: [
+          { type: "action", text: "The gate is\tlocked.\nRain.", bold: [[4, 8]] },
+          { type: "character", text: "" },
+          { type: "dialogue", text: "Light it.", underline: [[0, 5]] },
+        ],
+      },
+    });
+  });
+
   it("puts spans it reads in canonical form", () => {
     const text = withElement({
       type: "action",

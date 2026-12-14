@@ -64,6 +64,15 @@ ${script(
 )}`;
 
 describe("Final Draft import", () => {
+  it("drops control characters, with styles on the same letters", () => {
+    const held = script(
+      '<Paragraph Type="Action"><Text>Rain&#127; </Text><Text Style="Bold">fa\u0085lls</Text><Text><![CDATA[.\u007f]]></Text></Paragraph>',
+    );
+    expect(readFdx(held).script.elements).toEqual([
+      { type: "action", text: "Rain falls.", bold: [[5, 10]] },
+    ]);
+  });
+
   it("preserves all eight screenplay types, combined emphasis, explicit layout, and both speakers", () => {
     expect(readFdx(finalDraft).script.elements).toEqual([
       { type: "sceneHeading", text: "Ext. Pump House - Night" },

@@ -40,7 +40,7 @@ Query [Git dates](../src-tauri/src/git/dates.rs) *after* releasing the library m
 
 `draft-file.ts` writes `tir-draft` v1. Store line breaks as `\n` and styles as end-exclusive UTF-16 ranges in typed text, not printed cells. `editor-model.ts` must preserve even a boundary inside a surrogate pair. Fountain and FDX export [the first unit's styles](../src/core/styled-text.ts) for both units. PDF rounds boundaries inside a cell up to its end.
 
-For both drafts and manifests, preserve field order and one element or draft entry per line for Git diffs. Refuse unreadable data rather than rewriting it. Bump the version if old readers could misinterpret a change. Update Rust's [sync validator](../src-tauri/src/sync/format.rs) alongside both readers; keep the exported version constants for the [cross-language agreement check](../src/ui/sync.test.ts).
+For both drafts and manifests, preserve field order and one element or draft entry per line for Git diffs. Refuse unreadable data rather than rewriting it. The draft, Fountain and FDX readers, and so both clipboard types, drop control characters with [styled-text.ts](../src/core/styled-text.ts), which moves style ranges with the text; writers leave text as it is. Bump the version if old readers could misinterpret a change. Update Rust's [sync validator](../src-tauri/src/sync/format.rs) alongside both readers; keep the exported version constants for the [cross-language agreement check](../src/ui/sync.test.ts).
 
 ## Writing files
 

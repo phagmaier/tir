@@ -16,6 +16,7 @@ import {
   type TitlePage,
   titlePageWith,
 } from "../model.ts";
+import { withoutControlCharacters } from "../styled-text.ts";
 import { parseInline, plainOffsets } from "./inline.ts";
 import {
   centredText,
@@ -178,7 +179,8 @@ const [NEWLINE, BACKSLASH, BONEYARD_START, NOTE_START] = [
 const WORD_START = /^[*_"\p{Ps}\p{Pi}]*[\p{L}\p{N}]/u;
 
 function tokenise(source: string, budget: Budget): Tokens {
-  const scanner = new LineScanner(source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"), budget);
+  const lineFeeds = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const scanner = new LineScanner(withoutControlCharacters(lineFeeds), budget);
   const lines: Line[] = [];
   let carried: Omission[] = [];
   for (let line = scanner.next(); line; line = scanner.next()) {

@@ -80,6 +80,19 @@ describe("text from another application is read as Fountain", () => {
   });
 });
 
+describe("control characters never arrive with a paste", () => {
+  test("text from another application loses them", () => {
+    expect(clippingFromFountain("Rain\u007f falls.\u000c")).toEqual(
+      textPiece(action("Rain falls.")),
+    );
+  });
+
+  test("a clipping loses them, with styles on the same letters", () => {
+    const copied = writeClipping(textPiece(action("Rain\u007f falls.", { bold: [[6, 11]] })));
+    expect(readClipping(copied)).toEqual(textPiece(action("Rain falls.", { bold: [[5, 10]] })));
+  });
+});
+
 describe("a copy gives other applications Fountain", () => {
   test.each<[string, Clipping, string]>([
     [

@@ -14,7 +14,7 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 
 ## Elements and keys
 
-- Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor. No key types a control character: Shift+Delete with nothing selected does nothing.
+- Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor. In the script no key types a control character: Shift+Delete with nothing selected does nothing.
 - Headings, cues, transitions and shots display in capitals without changing stored text. Parentheticals retain parentheses. A lone parenthesis counts as typed text for Tab and Backspace but as blank for paste.
 - Dual dialogue sets the caret's speech beside the next speech, or beside the one before when the next cannot pair, never parting a pair. Where the caret's cue or the next is already marked dual, it clears that mark instead. If import or editing leaves a third speech marked after a pair, it prints unpaired but the mark can still be cleared. A forced break cannot split a pair.
 - The caret never rests between elements. Where a double-click in the page's margin misses text, it goes to the end of the element above, or with none above to the start of the first element, and typing, Enter, Tab, paste and every shortcut act there.
@@ -108,7 +108,7 @@ Pause with a reason for foreign files, newer formats or unreadable data. No in-a
 
 ## Storage
 
-The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. Opening an older draft refreshes an out-of-date Fountain copy without rewriting the draft, so the next backup can include the refreshed copy without edits. Settings are per machine, outside the backup. If a settings save fails, tell the writer, and again only when a save fails after one has succeeded. Closing and opening a backup still go ahead, though opening into a separate folder stops if Tir cannot save the new library setting.
+The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative; generated Fountain is a readable copy, not a second editable master. A draft Tir opens, a file it imports and text pasted into the script lose their control characters, which are invisible and cannot print, in the script and on the title page; tabs, line feeds and carriage returns stay, and emphasis stays on the same letters. Opening alone does not rewrite the draft: its file keeps them until an edit is saved, while the Fountain copy is refreshed without them. Opening an older draft refreshes an out-of-date Fountain copy without rewriting the draft, so the next backup can include the refreshed copy without edits. Settings are per machine, outside the backup. If a settings save fails, tell the writer, and again only when a save fails after one has succeeded. Closing and opening a backup still go ahead, though opening into a separate folder stops if Tir cannot save the new library setting.
 
 ## Open an existing backup
 

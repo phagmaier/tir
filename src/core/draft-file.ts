@@ -13,6 +13,7 @@ import {
   type TitlePage,
   titlePageWith,
 } from "./model.ts";
+import { styledWithoutControlCharacters, withoutControlCharacters } from "./styled-text.ts";
 
 const DRAFT_FORMAT = "tir-draft";
 export const DRAFT_VERSION = 1;
@@ -75,7 +76,7 @@ function readTitlePage(data: unknown): TitlePage {
     const value = data[key];
     if (typeof value !== "string")
       throw DRAFT_FILE.damaged(`the title page's "${key}" is missing or not text`);
-    return value;
+    return withoutControlCharacters(value);
   };
   if (typeof data.showDraftDate !== "boolean") {
     throw DRAFT_FILE.damaged(`the title page's "showDraftDate" is missing or not true or false`);
@@ -120,7 +121,7 @@ function readElement(data: unknown, number: number): Element {
   if (element.dual && type !== "character") {
     throw DRAFT_FILE.damaged(`${where} is marked as dual dialogue but is not a character cue`);
   }
-  return element;
+  return styledWithoutControlCharacters(element);
 }
 
 function readSpans(data: unknown, length: number, what: string): Span[] {
