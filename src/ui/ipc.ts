@@ -61,7 +61,7 @@ interface Commands {
   >;
   read_dictionary: Signature<NoArgs, string>;
   add_to_dictionary: Signature<{ word: string }, void>;
-  announce_spelling: Signature<{ message: string }, void>;
+  announce: Signature<{ message: string }, void>;
   backup_status: Signature<NoArgs, BackupStatus>;
   back_up_now: Signature<NoArgs, BackupStatus | null>;
   connect_repository: Signature<{ address: string }, Checked>;

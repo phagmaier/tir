@@ -27,6 +27,7 @@ export interface FormattingCheckOptions {
   readonly showScript: () => void;
   readonly canNavigate: () => boolean;
   readonly toast: Toast;
+  readonly announce: (text: string) => void;
 }
 
 const NO_ELEMENT = -1;
@@ -97,6 +98,7 @@ export function formattingCheck({
   showScript,
   canNavigate,
   toast,
+  announce,
 }: FormattingCheckOptions): Plugin {
   const { counter, count } = findingCount(bar);
   let go: (() => boolean) | undefined;
@@ -186,10 +188,13 @@ export function formattingCheck({
             break;
           }
         }
+        const mark = next === undefined ? undefined : marks.get(next);
         const spot = next === undefined ? undefined : projection.map.firstSpot(next);
-        if (spot) {
+        if (mark && spot) {
+          const explainedBeforeTheCaretHidesIt = mark.getAttribute("aria-label");
           showScript();
           jumpTo(view, projection, spot, zoom());
+          announce(`Formatting finding: ${explainedBeforeTheCaretHidesIt}`);
         } else {
           toast("No formatting findings");
         }

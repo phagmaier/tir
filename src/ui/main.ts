@@ -63,6 +63,10 @@ const saver = new Saver(
 );
 const shortcuts = new ShortcutsSheet(() => writing.focusWritingWindow());
 const find = findBar(topbar, toast);
+const announce = (message: string) =>
+  void call("announce", { message }).catch((error) =>
+    console.error("Tir could not announce a finding:", error),
+  );
 const { plugin: checkSpelling, refreshDictionary } = spellCheck({
   checker: workerChecker(),
   dictionary: { read: readDictionary, add: addToDictionary },
@@ -70,10 +74,7 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck({
   showScript: () => titlePage.close(),
   toast,
   report: (heading, message) => void tell(heading, message),
-  announce: (message) =>
-    void call("announce_spelling", { message }).catch((error) =>
-      console.error("Tir could not announce the spelling finding:", error),
-    ),
+  announce,
 });
 const scriptAtLaunch = launched.opening?.script ?? emptyScript();
 let goToPage = (): void => {};
@@ -97,6 +98,7 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
         showScript: () => titlePage.close(),
         canNavigate: () => writing.canNavigate(),
         toast,
+        announce,
       }),
       checkSpelling,
       find.plugin,

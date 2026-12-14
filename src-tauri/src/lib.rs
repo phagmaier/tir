@@ -176,7 +176,7 @@ pub fn run() {
             library::commands::delete_draft,
             library::commands::read_dictionary,
             library::commands::add_to_dictionary,
-            accessibility::announce_spelling,
+            accessibility::announce,
             backup_status,
             back_up_now,
             connect_repository,

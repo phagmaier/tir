@@ -46,6 +46,7 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
   const initial = stateOf(elements);
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
+  const spoken: string[] = [];
   const plugin = formattingCheck({
     bar,
     script,
@@ -54,6 +55,7 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
     showScript: () => heard.push("script"),
     canNavigate: () => canNavigate,
     toast: (text) => heard.push(`toast: ${text}`),
+    announce: (text) => spoken.push(text),
   });
   const view: EditorView = new EditorView(mount, {
     state: initial.reconfigure({ plugins: [...initial.plugins, plugin] }),
@@ -70,6 +72,7 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
   return {
     view,
     heard,
+    spoken,
     scrolled,
     counter,
     layer,
@@ -229,11 +232,60 @@ describe("F8", () => {
     expect(check.heard).toEqual(["script"]);
   });
 
+  it("speaks the explanation of the finding it lands on, once a press, and again when round at it", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    check.pressF8();
+    expect(check.spoken).toEqual([`Formatting finding: ${EMPTY}`]);
+    check.pressF8();
+    check.pressF8();
+    expect(check.spoken).toEqual([
+      `Formatting finding: ${EMPTY}`,
+      `Formatting finding: ${CUE_ALONE}`,
+      `Formatting finding: ${EMPTY}`,
+    ]);
+  });
+
+  it("speaks every explanation of an element with two findings", () => {
+    const check = checking([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("CLIFF"),
+      heading("EXT. SHORE - DAY"),
+      action("Wind."),
+    ]);
+    check.pressF8();
+    expect(check.spoken).toEqual([
+      "Formatting finding: Start a scene heading with INT., EXT., INT./EXT., EXT./INT., I/E. or EST., then a space. This scene has nothing under its heading.",
+    ]);
+  });
+
+  it("speaks why it stopped in an empty scene, whose mark hides once the caret is there", () => {
+    const check = checking([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("EXT. CLIFF - DAY"),
+      heading("EXT. SHORE - DAY"),
+      action("Wind."),
+    ]);
+    check.pressF8();
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.marks()).toEqual([]);
+    expect(check.spoken).toEqual(["Formatting finding: This scene has nothing under its heading."]);
+  });
+
+  it("speaks the finding the count goes to when pressed", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    check.counter.click();
+    expect(check.elementAtCaret()).toBe(2);
+    expect(check.spoken).toEqual([`Formatting finding: ${EMPTY}`]);
+  });
+
   it("leaves the key alone while the script can't be navigated", () => {
     const check = checking(FINDINGS_ON_TWO_PAGES, { canNavigate: false });
     expect(check.pressF8().defaultPrevented).toBe(false);
     expect(check.view.state.selection.head).toBe(1);
     expect(check.heard).toEqual([]);
+    expect(check.spoken).toEqual([]);
   });
 
   it.each([
@@ -270,5 +322,6 @@ describe("F8", () => {
     const check = checking(NO_FINDINGS);
     expect(check.pressF8().defaultPrevented).toBe(true);
     expect(check.heard).toEqual(["toast: No formatting findings"]);
+    expect(check.spoken).toEqual([]);
   });
 });

@@ -32,7 +32,7 @@ Learn names and locations from the draft; suggest cue extensions, scene prefixes
 
 Findings are advisory and never print. Check for missing cues or dialogue, unsupported scene prefixes, stray blanks, empty scenes and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`. Only `INT./EXT.` and `EXT./INT.` also allow a space after the slash.
 
-Suppress the blank element being written and the empty-scene finding while the caret is anywhere in that scene: no mark, count or F8 stop for either. Other stray blanks still count. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding.
+Suppress the blank element being written and the empty-scene finding while the caret is anywhere in that scene: no mark, count or F8 stop for either. Other stray blanks still count. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding. F8 and the formatting count announce the explanations of the finding they land on, that hidden one included, without taking focus from the script.
 
 ## Spell check
 

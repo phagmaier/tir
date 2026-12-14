@@ -65,7 +65,8 @@ For [T171](../TASKS.md), reconcile each box with the native evidence beneath it.
 - [ ] Check autocomplete acceptance and dismissal, F7 spelling choices and dictionary addition, F8 formatting findings and suppression. Verify keyboard announcements and caret visibility. Keep marks out of exports.
   - T168, T174: cue, time and transition suggestions showed five rows, fewer in short windows. They fit at top, middle and foot from 1440 to 390 px, including two-row headers at 390, 480 and 520 px wide and 700 and 300 px high. Highlight stayed in view past row five. Wheel scrolled rows, not paper; click accepted row nine. Long location wrapped at 390 px. Zoom and resize kept the popup with its line.
   - T168: F7 showed five of seven rows, Up reached Add to dictionary, Enter applied a spelling and one Undo reversed it. An accessibility listener received “Misspelling: recieve. Press F7 for suggestions.” once, politely. Not dictionary addition, suppression or Orca speech.
-  - **T168 limit:** F8 visited three findings with caret and tooltip visible, matching the study in both themes. No live announcement: the explanation was only the mark's label and focus stayed in the script.
+  - T168: F8 visited three findings with caret and tooltip visible, matching the study in both themes.
+  - T183, Dark: with four findings on three elements, an accessibility listener received each explanation once per F8, politely, from the frame named Tir: a cue without dialogue, both explanations of a heading without its prefix in an empty scene, and the empty last scene's, whose mark hid as the caret landed. Back round at the cue it spoke again, as did a click on the count. Focus stayed in the script. Arrows onto a finding spoke nothing. The caret reaching “recieve” still spoke the misspelling. Not Orca speech.
 
 ## Saving, backup and recovery
 

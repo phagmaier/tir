@@ -5,8 +5,8 @@ Subsystem boundaries, write order and failure handling. See [product decisions](
 ## Repository layout
 
 - `src/core/` owns the logical script, shared layout, file formats, checks, combination plans and the choice of project covers. Keep [its dependency boundary](../AGENTS.md#invariants) intact.
-- [src/ui/main.ts](../src/ui/main.ts) assembles the editor, saver and window. `WritingWindow` gates draft actions, sync and closing. The page prepares draft, manifest and settings text and decides what to announce about spelling.
-- [src-tauri/src/lib.rs](../src-tauri/src/lib.rs) owns launch, command registration and shutdown. Rust controls paths, locks, native dialogs, disk writes and Git. It checks the library setting independently and relays spelling announcements through GTK.
+- [src/ui/main.ts](../src/ui/main.ts) assembles the editor, saver and window. `WritingWindow` gates draft actions, sync and closing. The page prepares draft, manifest and settings text and decides what to announce about spelling and formatting findings.
+- [src-tauri/src/lib.rs](../src-tauri/src/lib.rs) owns launch, command registration and shutdown. Rust controls paths, locks, native dialogs, disk writes and Git. It checks the library setting independently and relays announcements through GTK.
 
 ## Conventions
 
