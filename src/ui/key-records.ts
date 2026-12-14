@@ -77,6 +77,37 @@ const CARET_AND_SCROLL_KEYS: ReadonlySet<string> = new Set([
 export const movesACaretOrScrolls = ({ key }: Pick<KeyboardEvent, "key">): boolean =>
   CARET_AND_SCROLL_KEYS.has(key);
 
+const KEYS_TYPED_AFTER_A_COMPOSING_KEY: ReadonlyMap<string, number> = new Map([
+  ["Dead", 1],
+  ["Compose", 2],
+]);
+
+export const keysItsCompositionTakes = ({ key }: Pick<KeyboardEvent, "key">): number =>
+  KEYS_TYPED_AFTER_A_COMPOSING_KEY.get(key) ?? 0;
+
+export const typesText = (event: PressedKeys): boolean =>
+  !event.ctrlKey &&
+  !event.altKey &&
+  !event.metaKey &&
+  (keysItsCompositionTakes(event) > 0 || [...event.key].length === 1);
+
+const DELETING_KEYS: ReadonlySet<string> = new Set(["Backspace", "Delete"]);
+
+export const deletesText = ({ key, altKey, metaKey }: PressedKeys): boolean =>
+  !altKey && !metaKey && DELETING_KEYS.has(key);
+
+const MODIFIER_KEYS: ReadonlySet<string> = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "AltGraph",
+  "Meta",
+  "CapsLock",
+]);
+
+export const holdsAModifier = ({ key }: Pick<KeyboardEvent, "key">): boolean =>
+  MODIFIER_KEYS.has(key);
+
 export const ZOOM_IN: NamedKey = { name: "Zoom in", key: "Mod-=", shifted: "+" };
 export const ZOOM_OUT: NamedKey = { name: "Zoom out", key: "Mod--" };
 export const FOCUS_MODE: NamedKey = { name: "Focus mode", key: "Mod-Shift-f" };
@@ -96,9 +127,12 @@ export const NEXT_MISSPELLING: NamedKey = { name: "Next misspelling and its spel
 export const NEXT_FORMATTING_FINDING: NamedKey = { name: "Next formatting finding", key: "F8" };
 
 export const SELECT_ALL: NamedKey = { name: "Select the whole script", key: "Mod-a" };
+export const CUT: ProseMirrorKey = "Mod-x";
+export const PASTE: ProseMirrorKey = "Mod-v";
+export const PASTE_KEYS_GTK_ADDS: readonly ProseMirrorKey[] = ["Shift-Insert", "Mod-Shift-v"];
 export const CUT_COPY_PASTE: KeyGroup = {
   name: "Cut, copy, paste",
-  keys: ["Mod-x", "Mod-c", "Mod-v"],
+  keys: [CUT, "Mod-c", PASTE],
 };
 export const SUGGESTION_KEYS: readonly KeyGroup[] = [
   { name: "Accept a suggestion", keys: ["Enter", "Tab"] },

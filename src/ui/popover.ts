@@ -13,6 +13,11 @@ interface PopoverWays {
 
 const keepScroll = (anchor: HTMLElement) => anchor.focus({ preventScroll: true });
 
+const OPEN_POPUP_OR_ITS_BUTTON = ".pop, [aria-expanded='true']";
+
+export const inAnOpenPopup = (target: Element): boolean =>
+  target.closest(OPEN_POPUP_OR_ITS_BUTTON) !== null;
+
 export class Popover {
   readonly element: HTMLElement;
   private readonly ways: PopoverWays;

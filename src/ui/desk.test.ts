@@ -3,12 +3,17 @@ import { EditorState } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
+import { NOT_CONNECTED } from "./backup.ts";
+import { BackupPanel } from "./backup-panel.ts";
+import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
 import { button, el } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { run, stateOf, type } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
+import { ExportMenu } from "./export-menu.ts";
 import { pressEscape, pressKey } from "./fixtures/keys.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import { openSpellingMenu } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
 import type { Covered } from "./viewport.ts";
@@ -25,8 +30,66 @@ function keys(combo: string) {
   };
 }
 
-const writing = { focus: false, escTaken: false, inBar: false, inField: false };
-const focused = { focus: true, escTaken: false, inBar: false, inField: false };
+const writing = { focus: false, escTaken: false, inBar: false, inField: false, inPopup: false };
+const focused = { focus: true, escTaken: false, inBar: false, inField: false, inPopup: false };
+const onABar = { ...writing, inBar: true };
+const inAPopup = { ...onABar, inPopup: true };
+
+const KEYS_THAT_EDIT_THE_SCRIPT = [
+  "x",
+  "Shift-X",
+  "é",
+  "(",
+  "Dead",
+  "Compose",
+  "Backspace",
+  "Delete",
+  "Shift-Backspace",
+  "Ctrl-Backspace",
+  "Ctrl-Delete",
+  "Shift-Delete",
+  "Ctrl-a",
+  "Ctrl-v",
+  "Shift-Insert",
+  "Ctrl-Shift-V",
+  "Ctrl-x",
+  "Ctrl-z",
+  "Ctrl-Shift-Z",
+  "Ctrl-y",
+  "Ctrl-b",
+  "Ctrl-i",
+  "Ctrl-u",
+  "Ctrl-e",
+  "Ctrl-Alt-d",
+  "Ctrl-Enter",
+  "Ctrl-1",
+  "Ctrl-7",
+  "Ctrl-0",
+];
+
+const KEYS_A_BUTTON_KEEPS = [
+  "Enter",
+  " ",
+  "Shift- ",
+  "Tab",
+  "Shift-Unidentified",
+  "Ctrl-c",
+  "Ctrl-Insert",
+  "Insert",
+  "Shift",
+  "Control",
+  "CapsLock",
+  "F7",
+  "F8",
+  "Ctrl-f",
+  "Ctrl-g",
+  "Ctrl-s",
+  "Ctrl-o",
+  "Alt-x",
+  "Super-x",
+  "Ctrl-Super-z",
+  "Alt-Backspace",
+];
 
 const CARET_AND_SCROLL_KEYS = [
   "ArrowUp",
@@ -100,6 +163,42 @@ describe("the window's keys (brief, Elements and keys)", () => {
     }
     for (const combo of ["Enter", " ", "Tab", "Shift-Tab"]) {
       expect(deskKey(keys(combo), { ...writing, inBar: true }), combo).toBeNull();
+    }
+  });
+
+  it("send typing and the keys that edit the script from a bar's button to the script", () => {
+    for (const combo of KEYS_THAT_EDIT_THE_SCRIPT) {
+      expect(deskKey(keys(combo), onABar), combo).toBe("typeInScript");
+      expect(deskKey(keys(combo), { ...focused, inBar: true }), combo).toBe("typeInScript");
+    }
+  });
+
+  it("send every key the script binds, bar the Enter and Tab a button keeps", () => {
+    const bound = [...Object.keys(screenplayKeys), ...Object.keys(undoKeys)];
+    const kept = bound.filter(
+      (key) => deskKey(keys(key.replace("Mod", "Ctrl")), onABar) !== "typeInScript",
+    );
+    expect(kept).toEqual(["Enter", "Tab", "Shift-Tab"]);
+  });
+
+  it("keep those keys from the script while a menu, the backup panel or Find has them", () => {
+    for (const combo of KEYS_THAT_EDIT_THE_SCRIPT) {
+      expect(deskKey(keys(combo), inAPopup), combo).toBe("keepInBar");
+    }
+  });
+
+  it("leave those keys to a field in a bar or a popup, and to the script", () => {
+    for (const combo of KEYS_THAT_EDIT_THE_SCRIPT) {
+      expect(deskKey(keys(combo), { ...onABar, inField: true }), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...inAPopup, inField: true }), combo).toBeNull();
+      expect(deskKey(keys(combo), writing), combo).toBeNull();
+    }
+  });
+
+  it("leave a button its Enter, Space and Tab, and Ctrl+C and the keys that edit nothing alone", () => {
+    for (const combo of KEYS_A_BUTTON_KEEPS) {
+      expect(deskKey(keys(combo), onABar), combo).toBeNull();
+      expect(deskKey(keys(combo), inAPopup), combo).toBeNull();
     }
   });
 
@@ -185,6 +284,14 @@ interface DeskInWindow {
   readonly calls: string[];
   readonly covered: Covered[];
   readonly zooms: number[];
+  readonly script: ScriptHearingKeys;
+}
+
+interface ScriptHearingKeys {
+  readonly dom: HTMLElement;
+  readonly heard: KeyboardEvent[];
+  readonly takes: Set<string>;
+  editable: boolean;
 }
 
 const inTwoRows = () => document.body.classList.contains("two-row-bar");
@@ -223,8 +330,26 @@ function desk(
   };
   const covered: Covered[] = [];
   const zooms: number[] = [];
+  const script: ScriptHearingKeys = {
+    dom: el("div", "script"),
+    heard: [],
+    takes: new Set(),
+    editable: true,
+  };
+  pages.append(script.dom);
+  script.dom.addEventListener("keydown", (event) => {
+    script.heard.push(event);
+    if (script.takes.has(event.key)) event.preventDefault();
+  });
   const editor = {
-    view: { state, focus: () => {} },
+    view: {
+      state,
+      focus: () => {},
+      dom: script.dom,
+      get editable() {
+        return script.editable;
+      },
+    },
     setCovered: (box: Covered) => covered.push(box),
     setZoom: (zoom: number) => zooms.push(zoom),
   } as unknown as Editor;
@@ -264,6 +389,7 @@ function desk(
     calls,
     covered,
     zooms,
+    script,
     resize(width: number) {
       vi.stubGlobal("innerWidth", width);
       window.dispatchEvent(new Event("resize"));
@@ -356,6 +482,211 @@ describe("arrow, Page, Home and End keys on a bar (brief, Elements and keys)", (
     for (const key of ["Enter", " ", "Tab"]) {
       expect(pressKey({ key }).defaultPrevented, key).toBe(false);
     }
+  });
+});
+
+const BAR_BUTTONS = [
+  ["a header button", ({ barRight }: DeskParts) => barRight.querySelector("button")],
+  ["a scene row", ({ sidebar }: DeskParts) => sidebar.querySelector(".scene")],
+  ["a zoom button", ({ statusLeft }: DeskParts) => statusLeft.querySelector("button")],
+  ["the save status", ({ statusBar }: DeskParts) => statusIndicator(statusBar, () => {}).element],
+] as const;
+
+function openExportMenu({ barRight }: DeskParts): HTMLButtonElement {
+  const trigger = button();
+  barRight.append(trigger);
+  const file = "First Draft.tir";
+  const place = { project: listedProject("Salt Line", { files: [file] }), file };
+  new ExportMenu(trigger, {
+    place: () => place,
+    exportDraft: () => {},
+    dismissDraftMenu: () => {},
+  }).setPlace(place);
+  trigger.click();
+  return trigger;
+}
+
+function focusInOpenBackupPanel({ statusBar }: DeskParts): HTMLButtonElement {
+  const indicator = button();
+  statusBar.append(indicator);
+  new BackupPanel(statusBar, {
+    status: () => NOT_CONNECTED,
+    saved: () => ({ state: "saved" }),
+    place: async () => "~/Screenplays",
+    backUpNow: async () => null,
+    connect: async () => ({ result: "holds" }),
+    openBackup: async () => false,
+    library: async () => ({ projects: 0, drafts: 0 }),
+    toast: () => {},
+    focusScript: () => {},
+  }).toggle(indicator);
+  const inPanel = statusBar.querySelector("#backup button") as HTMLButtonElement;
+  inPanel.focus();
+  return inPanel;
+}
+
+const CTRL_Z: KeyboardEventInit = { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true };
+
+describe("typing and editing keys on a bar's button (brief, Elements and keys)", () => {
+  it.each(BAR_BUTTONS)(
+    "go from %s to the script, which hears each once and leaves a letter to be typed",
+    (_, control) => {
+      const { parts, focusedScript, script } = desk();
+      (control(parts) as HTMLButtonElement).focus();
+      const typed = pressKey({ key: "x", code: "KeyX", keyCode: 88 });
+      expect(focusedScript).toEqual(["script"]);
+      expect(script.heard.map(({ key, code, keyCode }) => [key, code, keyCode])).toEqual([
+        ["x", "KeyX", 88],
+      ]);
+      expect(typed.defaultPrevented).toBe(false);
+    },
+  );
+
+  it("are cancelled on the button when the script's own bindings take them, so they act once", () => {
+    const { parts, focusedScript, script } = desk();
+    script.takes.add("z");
+    (parts.barRight.querySelector("button") as HTMLButtonElement).focus();
+    const undo = pressKey(CTRL_Z);
+    expect(undo.defaultPrevented).toBe(true);
+    expect(focusedScript).toEqual(["script"]);
+    expect(script.heard).toHaveLength(1);
+    expect(script.heard[0]).toMatchObject({ ...CTRL_Z, shiftKey: false, altKey: false });
+  });
+
+  it("reach the script once from the script itself", () => {
+    const { focusedScript, script } = desk();
+    pressKey(CTRL_Z, script.dom);
+    expect(focusedScript).toEqual([]);
+    expect(script.heard).toHaveLength(1);
+  });
+
+  it("stay out of the script on an Export menu row and on its button while the menu is open", () => {
+    const { parts, focusedScript, script } = desk();
+    const trigger = openExportMenu(parts);
+    expect(document.activeElement?.textContent).toBe("Export PDF…");
+    for (const target of [document.activeElement, trigger]) {
+      for (const init of [
+        { key: "x" },
+        { key: "Backspace" },
+        { key: "v", ctrlKey: true },
+        CTRL_Z,
+      ]) {
+        expect(pressKey(init, target).defaultPrevented, init.key).toBe(true);
+      }
+      expect(pressKey({ key: "c", ctrlKey: true }, target).defaultPrevented).toBe(false);
+    }
+    expect(focusedScript).toEqual([]);
+    expect(script.heard).toEqual([]);
+    expect(document.activeElement?.textContent).toBe("Export PDF…");
+  });
+
+  it("still reach Find's buttons, which undo the script themselves", () => {
+    const { parts, focusedScript, script } = desk();
+    const find = el("div", "pop find-bar");
+    const matchCase = button("", "Aa");
+    find.append(matchCase);
+    parts.topbar.append(find);
+    const heard: string[] = [];
+    find.addEventListener("keydown", (event) => heard.push(event.key));
+    matchCase.focus();
+    expect(pressKey(CTRL_Z).defaultPrevented).toBe(true);
+    expect(pressKey({ key: "x" }).defaultPrevented).toBe(true);
+    expect(heard).toEqual(["z", "x"]);
+    expect(focusedScript).toEqual([]);
+    expect(script.heard).toEqual([]);
+  });
+
+  it("go to the script from the Export button again once its menu has closed", () => {
+    const { parts, script } = desk();
+    const trigger = openExportMenu(parts);
+    pressEscape();
+    expect(document.activeElement).toBe(trigger);
+    pressKey({ key: "x" });
+    expect(script.heard.map(({ key }) => key)).toEqual(["x"]);
+  });
+
+  it("stay out of the script on a backup panel button", () => {
+    const { parts, focusedScript, script } = desk();
+    const inPanel = focusInOpenBackupPanel(parts);
+    expect(inPanel.textContent).toBe("Connect a repository…");
+    for (const init of [{ key: "x" }, { key: "Delete" }, { key: "a", ctrlKey: true }, CTRL_Z]) {
+      expect(pressKey(init).defaultPrevented, init.key).toBe(true);
+    }
+    expect(focusedScript).toEqual([]);
+    expect(script.heard).toEqual([]);
+    expect(document.activeElement).toBe(inPanel);
+  });
+
+  it("stay on the button while the script cannot be edited or lies under the title page", () => {
+    const { parts, focusedScript, script } = desk();
+    (parts.barRight.querySelector("button") as HTMLButtonElement).focus();
+    script.editable = false;
+    expect(pressKey({ key: "x" }).defaultPrevented).toBe(false);
+    script.editable = true;
+    parts.pages.inert = true;
+    expect(pressKey(CTRL_Z).defaultPrevented).toBe(false);
+    expect(focusedScript).toEqual([]);
+    expect(script.heard).toEqual([]);
+  });
+
+  it("leave a composition under way to finish where it began", () => {
+    const { parts, focusedScript, script } = desk();
+    (parts.barRight.querySelector("button") as HTMLButtonElement).focus();
+    expect(pressKey({ key: "e", isComposing: true }).defaultPrevented).toBe(false);
+    expect(focusedScript).toEqual([]);
+    expect(script.heard).toEqual([]);
+  });
+});
+
+describe("a dead or Compose key on a bar's button, which WebKitGTK does not compose there (findings, Selection and input)", () => {
+  function compositionLostOnAButton(key: string) {
+    const shown = desk();
+    (shown.parts.barRight.querySelector("button") as HTMLButtonElement).focus();
+    expect(pressKey({ key }).defaultPrevented).toBe(true);
+    expect(shown.focusedScript).toEqual(["script"]);
+    expect(shown.script.heard).toEqual([]);
+    return shown.script;
+  }
+  const heardBy = (script: ScriptHearingKeys) => script.heard.map(({ key }) => key);
+
+  it("returns to the script and drops the letter a dead key's accent was for, with Shift held or not", () => {
+    const script = compositionLostOnAButton("Dead");
+    expect(pressKey({ key: "Shift" }, script.dom).defaultPrevented).toBe(false);
+    expect(pressKey({ key: "E", shiftKey: true }, script.dom).defaultPrevented).toBe(true);
+    expect(heardBy(script)).toEqual(["Shift"]);
+    expect(pressKey({ key: "e" }, script.dom).defaultPrevented).toBe(false);
+    expect(heardBy(script)).toEqual(["Shift", "e"]);
+  });
+
+  it("drops the two keys a Compose sequence usually takes", () => {
+    const script = compositionLostOnAButton("Compose");
+    expect(pressKey({ key: "'" }, script.dom).defaultPrevented).toBe(true);
+    expect(pressKey({ key: "e" }, script.dom).defaultPrevented).toBe(true);
+    pressKey({ key: "e" }, script.dom);
+    expect(heardBy(script)).toEqual(["e"]);
+  });
+
+  it("drops nothing once another key or a click comes first", () => {
+    const afterAKey = compositionLostOnAButton("Compose");
+    pressKey({ key: "'" }, afterAKey.dom);
+    pressKey({ key: "F6" }, afterAKey.dom);
+    pressKey({ key: "e" }, afterAKey.dom);
+    expect(heardBy(afterAKey)).toEqual(["F6", "e"]);
+    document.body.replaceChildren();
+    const afterAClick = compositionLostOnAButton("Dead");
+    afterAClick.dom.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    pressKey({ key: "e" }, afterAClick.dom);
+    expect(heardBy(afterAClick)).toEqual(["e"]);
+  });
+
+  it("stays out of the script in an open menu, letter and all", () => {
+    const { parts, focusedScript, script } = desk();
+    openExportMenu(parts);
+    for (const key of ["Dead", "e", "Compose", "'", "e"]) {
+      expect(pressKey({ key }).defaultPrevented, key).toBe(true);
+    }
+    expect(focusedScript).toEqual([]);
+    expect(script.heard).toEqual([]);
   });
 });
 

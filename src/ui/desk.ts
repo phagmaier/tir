@@ -1,4 +1,5 @@
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
+import { editsTheScriptFromAButton } from "./command-records.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
@@ -7,7 +8,9 @@ import {
   BACK_TO_THE_SCRIPT,
   FIND_AND_REPLACE,
   FOCUS_MODE,
+  holdsAModifier,
   keyLabel,
+  keysItsCompositionTakes,
   movesACaretOrScrolls,
   type NamedKey,
   NEXT_REGION,
@@ -15,10 +18,12 @@ import {
   type PressedKeys,
   pressed,
   SHORTCUTS_SHEET,
+  typesText,
   withKeys,
   ZOOM_IN,
   ZOOM_OUT,
 } from "./key-records.ts";
+import { inAnOpenPopup } from "./popover.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
 import { takesTwoRows } from "./top-bar.ts";
@@ -32,6 +37,7 @@ export type DeskAction =
   | "nextRegion"
   | "previousRegion"
   | "keepInBar"
+  | "typeInScript"
   | "toScript";
 
 export interface DeskKeyState {
@@ -39,11 +45,12 @@ export interface DeskKeyState {
   readonly escTaken: boolean;
   readonly inBar: boolean;
   readonly inField: boolean;
+  readonly inPopup: boolean;
 }
 
 export function deskKey(
   event: PressedKeys,
-  { focus, escTaken, inBar, inField }: DeskKeyState,
+  { focus, escTaken, inBar, inField, inPopup }: DeskKeyState,
 ): DeskAction | null {
   if (pressed(event, ZOOM_IN)) return "zoomIn";
   if (pressed(event, ZOOM_OUT)) return "zoomOut";
@@ -51,7 +58,10 @@ export function deskKey(
   if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
   if (pressed(event, NEXT_REGION)) return "nextRegion";
   if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
-  if (inBar && !inField && movesACaretOrScrolls(event)) return "keepInBar";
+  if (inBar && !inField) {
+    if (movesACaretOrScrolls(event)) return "keepInBar";
+    if (editsTheScriptFromAButton(event)) return inPopup ? "keepInBar" : "typeInScript";
+  }
   if (!pressed(event, BACK_TO_THE_SCRIPT) || escTaken) return null;
   if (inBar) return "toScript";
   return focus ? "leaveFocus" : null;
@@ -170,6 +180,27 @@ function keepScriptInPlace(pages: HTMLElement, moveBars: () => void): void {
 
 function fadeBarsFromNextFrame(): void {
   requestAnimationFrame(() => document.body.classList.add("settled"));
+}
+
+function dropTheKeysALostCompositionWasFor(count: number): void {
+  let left = count;
+  const forget = () => {
+    removeEventListener("keydown", drop, true);
+    removeEventListener("pointerdown", forget, true);
+  };
+  const drop = (event: KeyboardEvent) => {
+    if (holdsAModifier(event)) return;
+    if (!typesText(event)) {
+      forget();
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    left--;
+    if (left === 0) forget();
+  };
+  addEventListener("keydown", drop, true);
+  addEventListener("pointerdown", forget, true);
 }
 
 function regionTarget(region: HTMLElement): HTMLElement | undefined {
@@ -308,9 +339,15 @@ export class Desk {
     const { state } = this.editor.view;
     const inField = takesCaretKeys(target);
     const escTaken = !!suggestionMenu(state) || isField(target);
-    const inBar = target instanceof Node && this.barsInF6Order.some((bar) => bar.contains(target));
-    const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar, inField });
+    const inBar =
+      target instanceof Element && this.barsInF6Order.some((bar) => bar.contains(target));
+    const inPopup = inBar && inAnOpenPopup(target);
+    const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar, inField, inPopup });
     if (!action) return;
+    if (action === "typeInScript") {
+      this.typeInScript(event);
+      return;
+    }
     if (action === "nextRegion" || action === "previousRegion") {
       if (this.moveFocusRound(action === "nextRegion" ? 1 : -1)) event.preventDefault();
       return;
@@ -323,6 +360,21 @@ export class Desk {
     else if (action === "toScript") this.side.focusScript();
     else if (action === "shortcuts") this.side.shortcuts();
     else this.set({ focus: action === "focus" && !focus });
+  }
+
+  private typeInScript(event: KeyboardEvent): void {
+    const { view } = this.editor;
+    if (!view.editable || view.dom.closest("[inert]")) return;
+    this.side.focusScript();
+    const lostToComposition = keysItsCompositionTakes(event);
+    if (lostToComposition > 0) {
+      event.preventDefault();
+      dropTheKeysALostCompositionWasFor(lostToComposition);
+      return;
+    }
+    const relayed = new KeyboardEvent(event.type, event);
+    view.dom.dispatchEvent(relayed);
+    if (relayed.defaultPrevented) event.preventDefault();
   }
 
   private revealTopBar(event: PointerEvent): void {

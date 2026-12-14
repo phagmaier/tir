@@ -314,7 +314,13 @@ export class ProjectsScreen {
   };
 
   private windowKey(event: KeyboardEvent) {
-    return deskKey(event, { focus: true, escTaken: false, inBar: false, inField: false });
+    return deskKey(event, {
+      focus: true,
+      escTaken: false,
+      inBar: false,
+      inField: false,
+      inPopup: false,
+    });
   }
 
   private actions(): HTMLButtonElement[] {

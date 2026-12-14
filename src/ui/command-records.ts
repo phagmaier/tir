@@ -19,7 +19,17 @@ import {
 } from "./commands.ts";
 import { inDual, toggleDual } from "./dual-dialogue.ts";
 import { schema } from "./editor-model.ts";
-import type { ProseMirrorKey } from "./key-records.ts";
+import {
+  CUT,
+  deletesText,
+  PASTE,
+  PASTE_KEYS_GTK_ADDS,
+  type PressedKeys,
+  type ProseMirrorKey,
+  pressed,
+  SELECT_ALL,
+  typesText,
+} from "./key-records.ts";
 import { asOwnStep } from "./undo.ts";
 
 type KeyBindings = Readonly<Record<ProseMirrorKey, Command>>;
@@ -125,3 +135,21 @@ export const screenplayKeys: KeyBindings = {
 export const undoKeys: KeyBindings = Object.fromEntries(
   HISTORY.flatMap(({ keys, command }) => keys.map((key) => [key, command])),
 );
+
+const SHORTCUTS_CHANGING_THE_SCRIPT: readonly ProseMirrorKey[] = [
+  SELECT_ALL.key,
+  CUT,
+  PASTE,
+  ...PASTE_KEYS_GTK_ADDS,
+  ...FORMATS.map(({ key }) => key),
+  ...Object.values(ELEMENTS).map(({ key }) => key),
+  ...HISTORY.flatMap(({ keys }) => keys),
+];
+
+const PRESSES_A_BUTTON = " ";
+
+export const editsTheScriptFromAButton = (event: PressedKeys): boolean =>
+  event.key !== PRESSES_A_BUTTON &&
+  (typesText(event) ||
+    deletesText(event) ||
+    SHORTCUTS_CHANGING_THE_SCRIPT.some((key) => pressed(event, { key })));
