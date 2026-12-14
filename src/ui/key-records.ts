@@ -1,3 +1,5 @@
+import { composeSequenceTakesAnotherKey } from "./compose-sequences.ts";
+
 export type ProseMirrorKey = string;
 
 export type PressedKeys = Pick<
@@ -77,19 +79,29 @@ const CARET_AND_SCROLL_KEYS: ReadonlySet<string> = new Set([
 export const movesACaretOrScrolls = ({ key }: Pick<KeyboardEvent, "key">): boolean =>
   CARET_AND_SCROLL_KEYS.has(key);
 
-const KEYS_TYPED_AFTER_A_COMPOSING_KEY: ReadonlyMap<string, number> = new Map([
-  ["Dead", 1],
-  ["Compose", 2],
+const KEYS_AFTER_A_DEAD_KEY = 1;
+
+const LOST_COMPOSITION_TAKES_ANOTHER_KEY: ReadonlyMap<
+  string,
+  (typed: readonly string[]) => boolean
+> = new Map([
+  ["Dead", (typed: readonly string[]) => typed.length < KEYS_AFTER_A_DEAD_KEY],
+  ["Compose", composeSequenceTakesAnotherKey],
 ]);
 
-export const keysItsCompositionTakes = ({ key }: Pick<KeyboardEvent, "key">): number =>
-  KEYS_TYPED_AFTER_A_COMPOSING_KEY.get(key) ?? 0;
+export const beginsAComposition = ({ key }: Pick<KeyboardEvent, "key">): boolean =>
+  LOST_COMPOSITION_TAKES_ANOTHER_KEY.has(key);
+
+export const lostCompositionTakesAnotherKey = (
+  begunBy: Pick<KeyboardEvent, "key">,
+  typed: readonly string[],
+): boolean => LOST_COMPOSITION_TAKES_ANOTHER_KEY.get(begunBy.key)?.(typed) ?? false;
 
 export const typesText = (event: PressedKeys): boolean =>
   !event.ctrlKey &&
   !event.altKey &&
   !event.metaKey &&
-  (keysItsCompositionTakes(event) > 0 || [...event.key].length === 1);
+  (beginsAComposition(event) || [...event.key].length === 1);
 
 const DELETING_KEYS: ReadonlySet<string> = new Set(["Backspace", "Delete"]);
 

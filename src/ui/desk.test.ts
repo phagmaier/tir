@@ -906,12 +906,52 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
     expect(heardBy(script)).toEqual(["Shift", "e"]);
   });
 
-  it("drops the two keys a Compose sequence usually takes", () => {
+  it("drops the two keys a Compose sequence usually takes, then types the next key, a hyphen included", () => {
+    for (const [first, second, next] of [
+      ["'", "e", "e"],
+      ['"', "u", "-"],
+      ["-", ">", "-"],
+      ["(", "c", ")"],
+    ] as const) {
+      const script = compositionLostOnAButton("Compose");
+      expect(pressKey({ key: first }, script.dom).defaultPrevented).toBe(true);
+      expect(pressKey({ key: second }, script.dom).defaultPrevented).toBe(true);
+      expect(pressKey({ key: next }, script.dom).defaultPrevented).toBe(false);
+      expect(heardBy(script)).toEqual([next]);
+      document.body.replaceChildren();
+    }
+  });
+
+  it("drops every key of a sequence GTK goes on composing past two, then types the next key", () => {
+    for (const sequence of [
+      ["-", "-", "-"],
+      ["-", "-", "."],
+      ["'", '"', "u"],
+      ["(", "1", "0", ")"],
+      ["(", "5", "0"],
+    ]) {
+      const script = compositionLostOnAButton("Compose");
+      for (const key of sequence) {
+        expect(pressKey({ key }, script.dom).defaultPrevented, sequence.join("")).toBe(true);
+      }
+      expect(pressKey({ key: "-" }, script.dom).defaultPrevented, sequence.join("")).toBe(false);
+      expect(heardBy(script)).toEqual(["-"]);
+      document.body.replaceChildren();
+    }
+  });
+
+  it("does not count Shift held for a key of the sequence", () => {
     const script = compositionLostOnAButton("Compose");
-    expect(pressKey({ key: "'" }, script.dom).defaultPrevented).toBe(true);
-    expect(pressKey({ key: "e" }, script.dom).defaultPrevented).toBe(true);
-    pressKey({ key: "e" }, script.dom);
-    expect(heardBy(script)).toEqual(["e"]);
+    for (const key of ["'", "Shift", '"', "u", "x"]) {
+      pressKey({ key, shiftKey: key === '"' }, script.dom);
+    }
+    expect(heardBy(script)).toEqual(["Shift", "x"]);
+  });
+
+  it("ends a longer sequence early at a key that is not text", () => {
+    const script = compositionLostOnAButton("Compose");
+    for (const key of ["-", "-", "Backspace", "-"]) pressKey({ key }, script.dom);
+    expect(heardBy(script)).toEqual(["Backspace", "-"]);
   });
 
   it("drops nothing once another key or a click comes first", () => {

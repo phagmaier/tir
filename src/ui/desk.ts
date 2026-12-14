@@ -7,12 +7,13 @@ import { releaseEscape, takeEscape } from "./escape.ts";
 import {
   ariaKeyShortcuts,
   BACK_TO_THE_SCRIPT,
+  beginsAComposition,
   FIND_AND_REPLACE,
   FOCUS_MODE,
   GO_TO_PAGE,
   holdsAModifier,
   keyLabel,
-  keysItsCompositionTakes,
+  lostCompositionTakesAnotherKey,
   movesACaretOrScrolls,
   type NamedKey,
   NEXT_REGION,
@@ -221,8 +222,8 @@ function fadeBarsFromNextFrame(): void {
   requestAnimationFrame(() => document.body.classList.add("settled"));
 }
 
-function dropTheKeysALostCompositionWasFor(count: number): void {
-  let left = count;
+function dropTheKeysALostCompositionWasFor(begunBy: KeyboardEvent): void {
+  const typed: string[] = [];
   const forget = () => {
     removeEventListener("keydown", drop, true);
     removeEventListener("pointerdown", forget, true);
@@ -235,8 +236,8 @@ function dropTheKeysALostCompositionWasFor(count: number): void {
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    left--;
-    if (left === 0) forget();
+    typed.push(event.key);
+    if (!lostCompositionTakesAnotherKey(begunBy, typed)) forget();
   };
   addEventListener("keydown", drop, true);
   addEventListener("pointerdown", forget, true);
@@ -412,10 +413,9 @@ export class Desk {
     const { view } = this.editor;
     if (!view.editable || view.dom.closest("[inert]")) return;
     this.side.focusScript();
-    const lostToComposition = keysItsCompositionTakes(event);
-    if (lostToComposition > 0) {
+    if (beginsAComposition(event)) {
       event.preventDefault();
-      dropTheKeysALostCompositionWasFor(lostToComposition);
+      dropTheKeysALostCompositionWasFor(event);
       return;
     }
     const relayed = new KeyboardEvent(event.type, event);
