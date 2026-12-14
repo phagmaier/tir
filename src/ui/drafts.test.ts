@@ -304,20 +304,12 @@ describe("draft actions", () => {
     fail.save = true;
     edit("EXT. FLOODED HARBOUR - NIGHT");
     saver.editTitlePage(revised);
-    await exportAs({ kind: "exportPdf", titlePage: true });
-    await exportAs({ kind: "exportPdf", titlePage: false });
-    expect(pdfs).toEqual([
-      {
-        name: "Salt-Line",
-        script: { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") },
-        options: { titlePage: true },
-      },
-      {
-        name: "Salt-Line",
-        script: { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") },
-        options: { titlePage: false },
-      },
-    ]);
+    const choices = ["standard", "titleOnly", "none"] as const;
+    for (const titlePage of choices) await exportAs({ kind: "exportPdf", titlePage });
+    const script = { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") };
+    expect(pdfs).toEqual(
+      choices.map((choice) => ({ name: "Salt-Line", script, options: { titlePage: choice } })),
+    );
   });
 
   it("neither switches nor deletes when the other draft cannot be read", async () => {

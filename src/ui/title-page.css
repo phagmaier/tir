@@ -86,16 +86,14 @@ body.focus #title-page {
 .title-form textarea {
   resize: vertical;
 }
-.title-toggle,
-.export-toggle {
+.title-toggle {
   display: flex;
   align-items: center;
   gap: 9px;
   line-height: 1.5;
   cursor: pointer;
 }
-.title-toggle input,
-.export-toggle input {
+.title-toggle input {
   width: 15px;
   height: 15px;
   margin: 0;

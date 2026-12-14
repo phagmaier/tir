@@ -15,31 +15,10 @@
   flex: none;
   margin-top: 2px;
 }
-:is(.import-file, .import-choices) small {
+.import-file small {
   display: block;
   color: var(--muted);
   font-size: var(--t-meta);
-}
-.import-choices {
-  display: grid;
-  gap: 16px;
-  margin-top: 16px;
-}
-.import-choices label {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  cursor: pointer;
-}
-.import-choices input[type="radio"] {
-  flex: none;
-  width: 15px;
-  height: 15px;
-  margin: 2px 0 0;
-  accent-color: var(--accent);
-}
-.import-choices b {
-  font-weight: 400;
 }
 .import-target {
   position: relative;

@@ -56,6 +56,16 @@ function item(within: ParentNode, label: string): HTMLButtonElement {
 const dialog = () => document.querySelector(".export-dialog") as HTMLDialogElement;
 const submit = () => (dialog().querySelector("form") as HTMLFormElement).requestSubmit();
 const focused = () => document.activeElement?.textContent;
+const describing = (dom: HTMLElement) =>
+  document.getElementById(dom.getAttribute("aria-describedby") ?? "")?.textContent;
+const choices = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=radio]")];
+const labelOf = (choice?: HTMLInputElement) =>
+  choice?.closest("label")?.querySelector("b")?.textContent;
+const chosen = () => labelOf(choices().find((choice) => choice.checked));
+const choose = (label: string) =>
+  choices()
+    .find((choice) => labelOf(choice) === label)
+    ?.click();
 
 afterEach(() => {
   for (const open of document.querySelectorAll("dialog")) open.close();
@@ -171,26 +181,51 @@ describe("the Export menu", () => {
 });
 
 describe("the PDF options", () => {
-  it("include the title page unless the writer unticks it", () => {
-    const { trigger, menu, runs, exports } = exportMenu();
+  it("offer three title pages, say what the last two leave in, and open on Export", () => {
+    const { trigger, menu, exports } = exportMenu();
     trigger.click();
     item(menu, "Export PDF…").click();
     expect(menu.hidden).toBe(true);
     expect(exports.dialogOpen).toBe(true);
-    const note = document.getElementById(dialog().getAttribute("aria-describedby") ?? "");
-    expect(note?.textContent).toBe("“First Draft”, page for page as Tir shows it, on white paper.");
+    expect(describing(dialog())).toBe(
+      "“First Draft”, page for page as Tir shows it, on white paper.",
+    );
+    const group = dialog().querySelector("[role=radiogroup]") as HTMLElement;
+    expect(group.getAttribute("aria-label")).toBe("Title page");
+    expect([...group.querySelectorAll("label b")].map((dom) => dom.textContent)).toEqual([
+      "Standard",
+      "Title only",
+      "No title page",
+    ]);
+    expect(describing(group)).toMatch(
+      /not out of the script, its scene bookmarks or the file name/,
+    );
     expect(focused()).toBe("Export");
-    const titlePage = dialog().querySelector("input[type=checkbox]") as HTMLInputElement;
-    expect(titlePage.checked).toBe(true);
-    titlePage.checked = false;
-    submit();
-    expect(exports.dialogOpen).toBe(false);
-    trigger.click();
-    item(menu, "Export PDF…").click();
+  });
+
+  it("export the title page chosen, and start on Standard each time", () => {
+    const { trigger, menu, runs, exports } = exportMenu();
+    const ask = () => {
+      trigger.click();
+      item(menu, "Export PDF…").click();
+      expect(chosen()).toBe("Standard");
+    };
+    for (const label of ["Title only", "No title page"]) {
+      ask();
+      choose(label);
+      expect(chosen()).toBe(label);
+      submit();
+      expect(exports.dialogOpen).toBe(false);
+    }
+    ask();
+    choose("Title only");
+    item(dialog(), "Cancel").click();
+    ask();
     submit();
     expect(runs).toEqual([
-      { kind: "exportPdf", titlePage: false },
-      { kind: "exportPdf", titlePage: true },
+      { kind: "exportPdf", titlePage: "titleOnly" },
+      { kind: "exportPdf", titlePage: "none" },
+      { kind: "exportPdf", titlePage: "standard" },
     ]);
   });
 

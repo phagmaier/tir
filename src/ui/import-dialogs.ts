@@ -2,6 +2,7 @@ import type { LeftOutKind } from "../core/import-report.ts";
 import { type ImportSummary, importSummary } from "../core/import-summary.ts";
 import type { TitleField } from "../core/model.ts";
 import { draftName } from "../core/project-file.ts";
+import { choice, choiceGroup } from "./choices.ts";
 import type { Dialog } from "./dialog.ts";
 import { el, icon } from "./dom.ts";
 import { counted } from "./messages.ts";
@@ -23,6 +24,8 @@ const LEFT_OUT: Record<LeftOutKind, string> = {
   formatting: "Formatting",
 };
 
+const DESTINATION = "import-destination";
+
 const TITLE_PAGE: Record<TitleField, string> = {
   title: "Title",
   credit: "Credit",
@@ -31,17 +34,6 @@ const TITLE_PAGE: Record<TitleField, string> = {
   contact: "Contact",
   draftDate: "Draft date",
 };
-
-function choice(title: string, detail: string) {
-  const radio = el("input");
-  radio.type = "radio";
-  radio.name = "import-destination";
-  const label = el("label");
-  const text = el("span");
-  text.append(el("b", "", title), el("small", "", detail));
-  label.append(radio, text);
-  return { label, radio };
-}
 
 function pickedFile(source: ScriptImport): HTMLElement {
   const file = el("div", "import-file");
@@ -54,6 +46,7 @@ function pickedFile(source: ScriptImport): HTMLElement {
 
 function addingChoice(source: ScriptImport, open: string | null) {
   const { label, radio } = choice(
+    DESTINATION,
     "As a new draft of a project",
     `Draft name: “${source.draftName}”`,
   );
@@ -82,10 +75,8 @@ export function askWhereItGoes(
   open: string | null,
   chosen: (folder: string | null) => void,
 ): void {
-  const choices = el("div", "import-choices");
-  choices.setAttribute("role", "radiogroup");
-  choices.setAttribute("aria-label", "Where it goes");
-  const create = choice("As a new project", `“${source.projectName}”`);
+  const choices = choiceGroup("Where it goes");
+  const create = choice(DESTINATION, "As a new project", `“${source.projectName}”`);
   create.radio.checked = true;
   const newProjectCard = el("div");
   newProjectCard.append(create.label);

@@ -517,7 +517,7 @@ describe("the screen's Esc and dialogs", () => {
     expect(document.activeElement).toBe(create);
     expect(target.disabled).toBe(true);
     (draft as HTMLInputElement).checked = true;
-    dialog.querySelector(".import-choices")?.dispatchEvent(new Event("change"));
+    dialog.querySelector(".choices")?.dispatchEvent(new Event("change"));
     expect(target.disabled).toBe(false);
     expect(target.value).toBe("Salt Line");
     (dialog.querySelector("form") as HTMLFormElement).requestSubmit();
@@ -1195,9 +1195,7 @@ describe("what the screen shows and asks", () => {
     button(document, "Import…").click();
     await settled();
     expect(dialog().querySelector(".import-file")?.textContent).toBe("Harbour.fdxFinal Draft file");
-    expect(dialog().querySelector(".import-choices")?.textContent).toBe(
-      "As a new project“Harbour”",
-    );
+    expect(dialog().querySelector(".choices")?.textContent).toBe("As a new project“Harbour”");
     expect(dialog().querySelector("select")).toBeNull();
     (dialog().querySelector("form") as HTMLFormElement).requestSubmit();
     await settled();
@@ -1217,7 +1215,7 @@ describe("what the screen shows and asks", () => {
     await settled();
     button(document, "Import…").click();
     await settled();
-    expect(dialog().querySelector(".import-choices")?.textContent).toBe(
+    expect(dialog().querySelector(".choices")?.textContent).toBe(
       "As a new project“Harbour”As a new draft of a projectDraft name: “Harbour”Tide Line (folder “Tide Line”)Tide Line (folder “Tide Line 2”)Salt Line",
     );
     const target = dialog().querySelector("select") as HTMLSelectElement;

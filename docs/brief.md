@@ -91,7 +91,17 @@ Tools overlay the page where space allows. Focus mode hides all three bars. The 
 
 ## PDF export
 
-Export the editor's pages, black on white, using embedded Courier Prime and its Cyrillic companion. The title page is included by default, with its title and authors as document properties; leaving it out leaves those properties out too. Bookmarks follow scenes. Refuse export, writing nothing, if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
+Export the editor's pages, black on white, using embedded Courier Prime and its Cyrillic companion. Bookmarks follow scenes. Offer one title page choice per export, starting on **Standard** each time. Never edit the saved title page to make a submission copy.
+
+| Choice | First sheet | PDF document properties |
+|---|---|---|
+| Standard | Full title page as previewed | Title and authors when supplied |
+| Title only | Title in its usual place, nothing else | Title if supplied, no author |
+| No title page | Script page 1 | Neither title nor author |
+
+Explain that the last two omit writer details from the title page and document properties, **not** from the script, scene bookmarks or filename. The choice leaves script pages, numbering, Downloads naming and no-overwrite behaviour alone.
+
+Refuse export, writing nothing, if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. Check only the title fields the choice includes. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
 
 ## Page parity
 
@@ -125,17 +135,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Submission PDFs
 
-Offer one choice per export. Start on **Standard** each time. Never edit the saved title page to make a submission copy.
-
-| Choice | First sheet | PDF document properties |
-|---|---|---|
-| Standard | Full title page as previewed | Title and authors when supplied |
-| Title only | Title in its usual place, nothing else | Title if supplied, no author |
-| No title page | Script page 1 | Neither title nor author |
-
-Explain that the last two omit writer details from the title page and document properties, **not** from the script, scene bookmarks or filename. Leave script pages, numbering, Downloads naming and no-overwrite behaviour alone. Only check fields included in this export.
-
-Warn before writing if the included title is blank, the standard page has “Written by” but no writer, or text in different title fields overlaps. Report unresolved formatting findings for the whole script, including those temporarily hidden while writing. Collect warnings in one place with a way to go back or export anyway. Do not turn them into print failures or add a second confirmation to a clean export. Keep [existing print refusals](#pdf-export) mandatory.
+The [title page choices](#pdf-export) are in place. Warn before writing if the included title is blank, the Standard page has “Written by” but no writer, or text in different title fields overlaps. Report unresolved formatting findings for the whole script, including those temporarily hidden while writing. Collect warnings in one place with a way to go back or export anyway. Do not turn them into print failures or add a second confirmation to a clean export. Keep [existing print refusals](#pdf-export) mandatory.
 
 ### Export feedback
 

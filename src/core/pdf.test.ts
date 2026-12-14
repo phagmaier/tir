@@ -279,8 +279,9 @@ const lantern: Script = {
     authors: "Mara Ellison\nTomás Ruiz",
   },
 };
-const noTitlePage = { titlePage: false };
-const withTitlePage = { titlePage: true };
+const standard: PdfOptions = { titlePage: "standard" };
+const titleOnly: PdfOptions = { titlePage: "titleOnly" };
+const noTitlePage: PdfOptions = { titlePage: "none" };
 
 const SIGN = "The sign reads «Жить», and Сергей waits.";
 const signAction = el("action", SIGN.replace("й", `и${BREVE}`), {
@@ -449,7 +450,7 @@ describe("writePdf", () => {
   });
 
   it("puts the title page first, outside the page numbering", async () => {
-    const { pdf, pages } = await readBack(await writePdf(salt, fonts, withTitlePage));
+    const { pdf, pages } = await readBack(await writePdf(salt, fonts, standard));
     expect(pages).toHaveLength(3);
     expect(await pdf.getPageLabels()).toEqual(["Title page", "1", "2"]);
     expect(pages[1]?.[0]?.text).toBe("EXT. HARBOUR WALL - NIGHT");
@@ -459,12 +460,14 @@ describe("writePdf", () => {
       baselineBelow(PAGE_NUMBER_TOP_IN),
     );
 
+    const titled = await readBack(await writePdf(salt, fonts, titleOnly));
+    expect(await titled.pdf.getPageLabels()).toEqual(["Title page", "1", "2"]);
     const without = await readBack(await writePdf(salt, fonts, noTitlePage));
     expect(await without.pdf.getPageLabels()).toBeNull();
   });
 
   it("sets the title page where its preview shows it", async () => {
-    const { pages } = await readBack(await writePdf(salt, fonts, withTitlePage));
+    const { pages } = await readBack(await writePdf(salt, fonts, standard));
     const page = pages[0] ?? [];
     const centred = (text: string, row: number) =>
       expectAt(lineAt(page, text), centredIn(MARGINS, text), titleRowY(row));
@@ -491,9 +494,7 @@ describe("writePdf", () => {
       contact: "mara@example.com\n",
       draftDate: "Second draft",
     };
-    const { pages } = await readBack(
-      await writePdf({ titlePage, elements: [] }, fonts, withTitlePage),
-    );
+    const { pages } = await readBack(await writePdf({ titlePage, elements: [] }, fonts, standard));
     const page = pages[0] ?? [];
     expect(page.map((line) => line.text)).toEqual([
       "SALT LINE",
@@ -509,7 +510,7 @@ describe("writePdf", () => {
   it("keeps an empty title's place and centres title page lines as typed, spaces included", async () => {
     const credit = "  Written by";
     const titlePage = { ...emptyTitlePage(), credit };
-    const [page] = await drawn(await writePdf({ titlePage, elements: [] }, fonts, withTitlePage));
+    const [page] = await drawn(await writePdf({ titlePage, elements: [] }, fonts, standard));
     expect(page?.texts).toHaveLength(1);
     expect(page?.texts[0]?.x).toBeCloseTo(centredIn(MARGINS, credit), 3);
     expect(page?.texts[0]?.y).toBeCloseTo(titleRowY(2), 3);
@@ -517,13 +518,13 @@ describe("writePdf", () => {
 
   it("starts a title page line wider than the margins at the left margin, as the preview does", async () => {
     const titlePage = { ...emptyTitlePage(), title: "W".repeat(65) };
-    const [page] = await drawn(await writePdf({ titlePage, elements: [] }, fonts, withTitlePage));
+    const [page] = await drawn(await writePdf({ titlePage, elements: [] }, fonts, standard));
     expect(page?.texts[0]?.x).toBeCloseTo(inches(MARGINS.left), 3);
   });
 
   it("aligns pasted title-page tabs on eight-character stops", async () => {
     const titlePage = { ...newTitlePage(), title: "a\tB" };
-    const bytes = await writePdf({ titlePage, elements: [] }, fonts, withTitlePage);
+    const bytes = await writePdf({ titlePage, elements: [] }, fonts, standard);
     const items = await pageItems(bytes, 1);
     const expanded = `${"A".padEnd(8)}B`;
     const start = centredIn(MARGINS, expanded);
@@ -542,7 +543,7 @@ describe("writePdf", () => {
       el("action", "Dark."),
       el("sceneHeading", "EXT. TOMÁS’S BOAT - DAY", { pageBreakBefore: true }),
     ];
-    const bytes = await writePdf({ titlePage: newTitlePage(), elements }, fonts, withTitlePage);
+    const bytes = await writePdf({ titlePage: newTitlePage(), elements }, fonts, standard);
     const { pdf } = await readBack(bytes);
     const opensAt = { kind: "XYZ", left: null };
     const firstScriptPage = 1;
@@ -553,39 +554,56 @@ describe("writePdf", () => {
     ]);
 
     const none = await readBack(
-      await writePdf({ titlePage: newTitlePage(), elements: [el("action", "x")] }, fonts, {
-        titlePage: false,
-      }),
+      await writePdf(
+        { titlePage: newTitlePage(), elements: [el("action", "x")] },
+        fonts,
+        noTitlePage,
+      ),
     );
     expect(await none.pdf.getOutline()).toBeNull();
   });
 
-  it("names the title and writers for the viewer, and Tir as the maker", async () => {
-    const { pdf } = await readBack(await writePdf(lantern, fonts, withTitlePage));
-    expect(await propertiesOf(pdf)).toMatchObject({
+  it("puts on the first sheet and in the properties only what the choice names, and prints the same script after it", async () => {
+    const exported = async (options: PdfOptions) => {
+      const { pdf, pages } = await readBack(await writePdf(lantern, fonts, options));
+      return { pages, properties: await propertiesOf(pdf), bookmarks: await bookmarksOf(pdf) };
+    };
+    const full = await exported(standard);
+    const titled = await exported(titleOnly);
+    const untitled = await exported(noTitlePage);
+
+    const made = { Creator: "Tir", Language: "en-US" };
+    expect(full.properties).toMatchObject({
+      ...made,
       Title: "The Drowned Lantern Part One",
       Author: "Mara Ellison, Tomás Ruiz",
-      Creator: "Tir",
-      Language: "en-US",
     });
-  });
+    expect(titled.properties).toMatchObject({ ...made, Title: "The Drowned Lantern Part One" });
+    expect(titled.properties).not.toHaveProperty("Author");
+    expect(untitled.properties).toMatchObject(made);
+    expect(untitled.properties).not.toHaveProperty("Title");
+    expect(untitled.properties).not.toHaveProperty("Author");
 
-  it("omits the title and writers from the properties when the title page is left out, and keeps the script as it was", async () => {
-    const standard = await readBack(await writePdf(lantern, fonts, withTitlePage));
-    const { pdf, pages } = await readBack(await writePdf(lantern, fonts, noTitlePage));
-    const properties = await propertiesOf(pdf);
-    expect(properties).not.toHaveProperty("Title");
-    expect(properties).not.toHaveProperty("Author");
-    expect(properties).toMatchObject({ Creator: "Tir", Language: "en-US" });
-
-    expect(standard.pages[0]?.[0]?.text).toBe("THE DROWNED LANTERN");
-    expect(pages[0]?.[0]?.text).toBe("EXT. HARBOUR WALL - NIGHT");
-    expect(pages).toEqual(standard.pages.slice(1));
-    const opensAtTop = { kind: "XYZ", left: null, top: rowTopY(0) };
-    expect(await bookmarksOf(pdf)).toEqual([
-      { ...opensAtTop, title: "EXT. HARBOUR WALL - NIGHT", page: 0 },
-      { ...opensAtTop, title: "INT. HARBOUR OFFICE - CONTINUOUS", page: 1 },
+    const [fullSheet = [], ...scriptPages] = full.pages;
+    const [titleSheet, ...afterTitle] = titled.pages;
+    expect(fullSheet.map((line) => line.text)).toContain("mara@example.com");
+    expect(titleSheet).toEqual([
+      lineAt(fullSheet, "THE DROWNED LANTERN"),
+      lineAt(fullSheet, "PART ONE"),
     ]);
+    expect(scriptPages[0]?.[0]?.text).toBe("EXT. HARBOUR WALL - NIGHT");
+    expect(scriptPages).toHaveLength(2);
+    expect(afterTitle).toEqual(scriptPages);
+    expect(untitled.pages).toEqual(scriptPages);
+
+    const opensAtTop = { kind: "XYZ", left: null, top: rowTopY(0) };
+    const bookmarksFrom = (firstScriptPage: number) => [
+      { ...opensAtTop, title: "EXT. HARBOUR WALL - NIGHT", page: firstScriptPage },
+      { ...opensAtTop, title: "INT. HARBOUR OFFICE - CONTINUOUS", page: firstScriptPage + 1 },
+    ];
+    expect(full.bookmarks).toEqual(bookmarksFrom(1));
+    expect(titled.bookmarks).toEqual(bookmarksFrom(1));
+    expect(untitled.bookmarks).toEqual(bookmarksFrom(0));
   });
 
   it("prints accented Latin as Courier Prime's own letters, typed whole or pasted as a letter and a mark", async () => {
@@ -601,7 +619,7 @@ describe("writePdf", () => {
       el("character", `jose${ACUTE}`),
       el("dialogue", "Ça va, señor? Øresund, Łódź, Șiret."),
     ];
-    const bytes = await writePdf({ titlePage, elements }, fonts, withTitlePage);
+    const bytes = await writePdf({ titlePage, elements }, fonts, standard);
     const { pages } = await readBack(bytes);
     const [title = [], one = []] = pages;
     expectAt(lineAt(title, "CAFÉ NOIR"), centredIn(MARGINS, "CAFÉ NOIR"), titleRowY(0));
@@ -634,7 +652,7 @@ describe("writePdf", () => {
       el("character", "анна"),
       el("dialogue", "Привет! Ґанок, Ўладзімір, Ђорђе."),
     ];
-    const bytes = await writePdf({ titlePage, elements }, fonts, withTitlePage);
+    const bytes = await writePdf({ titlePage, elements }, fonts, standard);
     const { pages } = await readBack(bytes);
     const [title = [], one = []] = pages;
     expectAt(lineAt(title, "СОЛЬ"), centredIn(MARGINS, "СОЛЬ"), titleRowY(0));
@@ -706,7 +724,7 @@ describe("writePdf", () => {
     };
 
     it("makes no PDF, and names each character once with where it is and how many more places hold it", async () => {
-      const refusal = await refusalOf(script, withTitlePage);
+      const refusal = await refusalOf(script, standard);
       expect(refusal).toMatch(
         /Title page, Contact: Courier Prime, the script’s font, has no “✓” \(U\+2713\)\./,
       );
@@ -715,28 +733,36 @@ describe("writePdf", () => {
     });
 
     it("refuses a letter and accent that compose into no letter the fonts hold", async () => {
-      const refusal = await refusalOf(script, withTitlePage);
+      const refusal = await refusalOf(script, standard);
       expect(refusal).toMatch(/Page 1, in “за\u0301мок”.*“а\u0301” \(U\+0430 U\+0301\)/);
       expect(refusal).toMatch(/Page 1, in “замо\u0301к\.”.*“о\u0301” \(U\+043E U\+0301\)/);
     });
 
     it("refuses a letter only in a face whose font lacks it", async () => {
-      const refusal = await refusalOf(script, withTitlePage);
+      const refusal = await refusalOf(script, standard);
       expect(refusal).toMatch(/Page 1, in “Өскемен\.”.*“Ө” \(U\+04E8\)/);
       expect(refusal.match(/U\+04E8/g)).toHaveLength(1);
     });
 
     it("names an invisible character by its code point alone", async () => {
-      const refusal = await refusalOf(script, withTitlePage);
+      const refusal = await refusalOf(script, standard);
       expect(refusal).toMatch(
         /Page 2, in “hos\u00adpital”: The invisible character U\+00AD would not print as it shows\./,
       );
     });
 
-    it("checks the title page only when it is exported", async () => {
-      const untitled = await refusalOf(script, noTitlePage);
-      expect(untitled).not.toMatch(/Title page/);
-      expect(untitled).toMatch(/Page 1/);
+    it("checks only the title page fields the choice prints", async () => {
+      const titled = (fields: Partial<TitlePage>) => ({
+        ...lantern,
+        titlePage: { ...lantern.titlePage, ...fields },
+      });
+      const contact = titled({ contact: "mara@example.com ✓" });
+      expect(await refusalOf(contact, standard)).toMatch(/Title page, Contact: .*“✓”/);
+      expect(await refusalOf(contact, titleOnly)).toBe("");
+      expect(await refusalOf(contact, noTitlePage)).toBe("");
+      const title = titled({ title: "The Drowned Lantern ✓" });
+      expect(await refusalOf(title, titleOnly)).toMatch(/Title page, Title: .*“✓”/);
+      expect(await refusalOf(title, noTitlePage)).toBe("");
     });
   });
 
@@ -874,11 +900,11 @@ describe("writePdf", () => {
     const offPaper = (field: string) =>
       new RegExp(`Title page, ${field}: a line runs off the paper\\. Shorten it\\.`);
     const expectPrints = (script: Script) =>
-      expect(writePdf(script, fonts, withTitlePage)).resolves.toBeInstanceOf(Uint8Array);
+      expect(writePdf(script, fonts, standard)).resolves.toBeInstanceOf(Uint8Array);
 
     it("makes no PDF when a line runs past the paper's right edge", async () => {
       const past = titled({ contact: "x".repeat(PAPER_EDGE_CELLS + 1) });
-      expect(await refusalOf(past, withTitlePage)).toMatch(offPaper("Contact"));
+      expect(await refusalOf(past, standard)).toMatch(offPaper("Contact"));
       await expectPrints(titled({ contact: "x".repeat(PAPER_EDGE_CELLS) }));
     });
 
@@ -886,7 +912,7 @@ describe("writePdf", () => {
       const cellsToLeftEdge = MARGINS.right * CELLS_PER_INCH;
       const draftDate = (cells: number) =>
         titled({ draftDate: "y".repeat(cells), showDraftDate: true });
-      expect(await refusalOf(draftDate(cellsToLeftEdge + 1), withTitlePage)).toMatch(
+      expect(await refusalOf(draftDate(cellsToLeftEdge + 1), standard)).toMatch(
         offPaper("Draft and date"),
       );
       await expectPrints(draftDate(cellsToLeftEdge));
@@ -895,20 +921,20 @@ describe("writePdf", () => {
     it("makes no PDF when a line falls below the paper's last row", async () => {
       const credit = (count: number) => titled({ credit: numberedLines(count) });
       const fitting = LOWEST_ROW - CREDIT_FIRST_ROW + 1;
-      expect(await refusalOf(credit(fitting + 1), withTitlePage)).toMatch(offPaper("Credit"));
+      expect(await refusalOf(credit(fitting + 1), standard)).toMatch(offPaper("Credit"));
       await expectPrints(credit(fitting));
     });
 
     it("makes no PDF when a line rises above the paper's top edge", async () => {
       const contact = (count: number) => titled({ contact: numberedLines(count) });
       const fitting = BOTTOM_MARGIN_FROM_TOP_IN * ROWS_PER_INCH;
-      expect(await refusalOf(contact(fitting + 1), withTitlePage)).toMatch(offPaper("Contact"));
+      expect(await refusalOf(contact(fitting + 1), standard)).toMatch(offPaper("Contact"));
       await expectPrints(contact(fitting));
     });
 
     it("notes a field once however many of its lines run off", async () => {
       const wide = "x".repeat(PAPER_EDGE_CELLS + 1);
-      const refusal = await refusalOf(titled({ contact: `${wide}\n${wide}` }), withTitlePage);
+      const refusal = await refusalOf(titled({ contact: `${wide}\n${wide}` }), standard);
       expect(refusal.match(/a line runs off the paper/g)).toHaveLength(1);
     });
   });

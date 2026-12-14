@@ -20,7 +20,14 @@ import {
   TITLE_PAGE,
 } from "./format.ts";
 import { cellStarts, expandTitleTabs, graphemeCount } from "./layout.ts";
-import type { Element, Script, Span, TitleField, TitlePage } from "./model.ts";
+import {
+  type Element,
+  emptyTitlePage,
+  type Script,
+  type Span,
+  type TitleField,
+  type TitlePage,
+} from "./model.ts";
 import { type Page, type PageLine, pageLabel, paginate } from "./paginate.ts";
 import { Misprints, type TitleLine, type Unprintable } from "./pdf-preflight.ts";
 import { ScriptMap } from "./script-map.ts";
@@ -30,8 +37,10 @@ const FAMILIES_IN_FALLBACK_ORDER = ["courierPrime", "cyrillic"] as const;
 export type FontFamily = (typeof FAMILIES_IN_FALLBACK_ORDER)[number];
 export type PdfFonts = Readonly<Record<FontFamily, Readonly<Record<FontFace, Uint8Array>>>>;
 
+export type TitlePageChoice = "standard" | "titleOnly" | "none";
+
 export interface PdfOptions {
-  readonly titlePage: boolean;
+  readonly titlePage: TitlePageChoice;
 }
 
 const PAGE_HEIGHT_PT = PAGE.heightIn * POINTS_PER_INCH;
@@ -98,33 +107,43 @@ export async function writePdf(
 ): Promise<Uint8Array> {
   const pages = paginate(script.elements);
   const fontsOf = parsedFonts(fonts);
-  const set = setAndCheck(script, pages, fontsOf, options);
+  const titlePage = exportedTitlePage(script.titlePage, options.titlePage);
+  const set = setAndCheck(titlePage, script.elements, pages, fontsOf);
 
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  if (options.titlePage) nameTitleAndAuthors(doc, script.titlePage);
+  if (titlePage) nameTitleAndAuthors(doc, titlePage);
   doc.setCreator("Tir");
   doc.setLanguage("en-US");
   const pen = new Pen(doc, fonts, fontsOf);
-  if (options.titlePage) await pen.drawPage(set.title);
+  if (titlePage) await pen.drawPage(set.title);
   const pdfPages: PDFPage[] = [];
   for (const placed of set.body) pdfPages.push(await pen.drawPage(placed));
   outline(doc, script.elements, pages, pdfPages);
-  if (options.titlePage) labelPages(doc);
+  if (titlePage) labelPages(doc);
   return doc.save();
 }
 
+function exportedTitlePage(page: TitlePage, choice: TitlePageChoice): TitlePage | null {
+  switch (choice) {
+    case "standard":
+      return page;
+    case "titleOnly":
+      return { ...emptyTitlePage(), title: page.title };
+    case "none":
+      return null;
+  }
+}
+
 function setAndCheck(
-  script: Script,
+  titlePage: TitlePage | null,
+  elements: readonly Element[],
   pages: readonly Page[],
   fontsOf: FontsOfFace,
-  options: PdfOptions,
 ): SetScript {
   const misprints = new Misprints();
-  const title = options.titlePage
-    ? titlePageText(script.titlePage, fontsOf("regular"), misprints)
-    : [];
-  const body = pages.map((page) => pageText(page, script.elements, fontsOf, misprints));
+  const title = titlePage ? titlePageText(titlePage, fontsOf("regular"), misprints) : [];
+  const body = pages.map((page) => pageText(page, elements, fontsOf, misprints));
   if (misprints.found) throw new Error(misprints.message());
   return { title, body };
 }

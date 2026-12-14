@@ -155,7 +155,12 @@ function nameDraft(name) {
 }
 nameDraft(draftName.textContent);
 showMenu(one("#export"), ["Export PDF…", "Export Final Draft", "Export Fountain"], name => {
-  if (name === "Export PDF…") modal("Export PDF", '<p>Print the active draft on white paper.</p><label><input type="checkbox" checked> Include the title page</label>', "Export PDF", () => exportSample("pdf"));
+  if (name === "Export PDF…") modal("Export PDF", `<p>Print the active draft on white paper.</p>
+    <label><input type="radio" name="title-page" checked> Standard<small>The full title page, as its preview shows it.</small></label>
+    <label><input type="radio" name="title-page"> Title only<small>The title in its usual place, and nothing else.</small></label>
+    <label><input type="radio" name="title-page"> No title page<small>Opens on page 1 of the script.</small></label>
+    <p>Title only and No title page leave the writers’ details out of the title page and the PDF’s properties, but not out of the script, its scene bookmarks or the file name.</p>`,
+    "Export PDF", () => exportSample("pdf"));
   else if (name === "Export Final Draft") exportSample("fdx");
   else modal("Export Fountain?", "<p>Some formatting in this sample may change. Use Final Draft to keep editable formatting.</p>", "Export Fountain", () => exportSample("fountain"));
 });

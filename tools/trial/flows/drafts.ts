@@ -14,6 +14,13 @@ const EVERY_TITLE_FIELD: TitlePage = {
   title: "The Drowned Lantern\nPart One",
   authors: "Mara Ellison\nTomás Ruiz",
 };
+const TITLE_PAGE_LABEL = ".export-dialog .choices label";
+const EXPORT_BUTTON_TO_TITLE_PAGES = ["shift+Tab", "shift+Tab"];
+const TITLE_PAGES = [
+  { name: "Standard", keys: ["Down", "Up"], clicks: ["Title only", "Standard"] },
+  { name: "Title only", keys: ["Down"], clicks: ["Title only"] },
+  { name: "No title page", keys: ["Down", "Down"], clicks: ["No title page"] },
+];
 const CONTACT_FOUNTAIN_CANNOT_KEEP = "Ada Shaw\n\nada@example.test";
 
 async function draftMenu(driver: Driver, action: string): Promise<void> {
@@ -92,21 +99,44 @@ async function editTitlePage(driver: Driver, fields: Partial<TitlePage>): Promis
   );
 }
 
+async function exportEveryTitlePage(driver: Driver): Promise<void> {
+  for (const { name, keys, clicks } of TITLE_PAGES) {
+    await pdfOptions(driver);
+    await driver.key(...EXPORT_BUTTON_TO_TITLE_PAGES, ...keys, "Return");
+    await driver.idle();
+    await driver.step(`pdf by keyboard, ${name}`);
+
+    await pdfOptions(driver);
+    for (const label of clicks) await driver.clickOn(TITLE_PAGE_LABEL, label);
+    await driver.clickOn(".export-dialog button[type=submit]");
+    await driver.idle();
+    await driver.step(`pdf by pointer, ${name}`);
+  }
+}
+
+async function cancelPdf(driver: Driver): Promise<void> {
+  await pdfOptions(driver);
+  await driver.clickOn(TITLE_PAGE_LABEL, "Title only");
+  await driver.step("pdf options on Title only", { picture: true });
+  await driver.key("Escape");
+  await driver.idle();
+  await driver.step("pdf dismissed");
+
+  await pdfOptions(driver);
+  await driver.step("pdf options reopened", { picture: true });
+  await driver.clickOn(TITLE_PAGE_LABEL, "Title only");
+  await driver.clickOn(".export-dialog button", "Cancel");
+  await driver.idle();
+  await driver.step("pdf cancelled");
+}
+
 async function exportEveryFormat(driver: Driver): Promise<void> {
   await editTitlePage(driver, EVERY_TITLE_FIELD);
   await driver.focusScript();
   await driver.type("Typed before exports ");
 
-  await pdfOptions(driver);
-  await driver.key("Return");
-  await driver.idle();
-  await driver.step("pdf with title page");
-
-  await pdfOptions(driver);
-  await driver.clickOn(".export-dialog input[type=checkbox]");
-  await driver.clickOn(".export-dialog button[type=submit]");
-  await driver.idle();
-  await driver.step("pdf without title page");
+  await exportEveryTitlePage(driver);
+  await cancelPdf(driver);
 
   await exportMenu(driver, "Export Fountain");
   await driver.idle();

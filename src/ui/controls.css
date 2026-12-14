@@ -92,8 +92,34 @@
   margin: 13px 0;
   color: var(--muted);
 }
-.dialog :is(.field, .export-toggle) {
+.dialog .field {
   margin-top: 16px;
+}
+.choices {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.choices label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+.choices input[type="radio"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.choices small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--t-meta);
+}
+.choices b {
+  font-weight: 400;
 }
 :is(.dialog, .backup-panel) .actions {
   display: flex;

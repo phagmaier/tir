@@ -1,9 +1,20 @@
+import type { TitlePageChoice } from "../core/pdf.ts";
 import { draftName } from "../core/project-file.ts";
+import { choice, choiceGroup } from "./choices.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
 import { moveFocusAmong, Popover, placeWithinWindow, UP_DOWN_HOME_AND_END } from "./popover.ts";
 import type { Place } from "./saving.ts";
+
+const TITLE_PAGES: readonly (readonly [TitlePageChoice, string, string])[] = [
+  ["standard", "Standard", "The full title page, as its preview shows it."],
+  ["titleOnly", "Title only", "The title in its usual place, and nothing else."],
+  ["none", "No title page", "Opens on page 1 of the script."],
+];
+const STAYS_IDENTIFIABLE =
+  "Title only and No title page leave the writers’ details out of the title page and the PDF’s " +
+  "properties, but not out of the script, its scene bookmarks or the file name.";
 
 interface ExportMenuSide {
   place(): Place | null;
@@ -96,20 +107,28 @@ export class ExportMenu {
     const name = draftName(place.project.info, place.file) ?? place.file;
     const note = el("p", "", `“${name}”, page for page as Tir shows it, on white paper.`);
     note.id = "export-pdf-note";
-    const titlePage = el("input");
-    titlePage.type = "checkbox";
-    titlePage.checked = true;
-    const toggle = el("label", "export-toggle");
-    toggle.append(titlePage, "Include the title page");
+    let titlePage: TitlePageChoice = "standard";
+    const choices = choiceGroup("Title page");
+    for (const [value, title, detail] of TITLE_PAGES) {
+      const { label, radio } = choice("export-title-page", title, detail);
+      radio.checked = value === titlePage;
+      radio.addEventListener("change", () => {
+        titlePage = value;
+      });
+      choices.append(label);
+    }
+    const identifiable = el("p", "", STAYS_IDENTIFIABLE);
+    identifiable.id = "export-pdf-identifiable";
+    choices.setAttribute("aria-describedby", identifiable.id);
     this.dialog.ask({
       title: "Export PDF",
-      content: [note, toggle],
+      content: [note, choices, identifiable],
       confirm: "Export",
       describedBy: note.id,
       focus: ({ confirm }) => confirm,
       submitted: () => {
         this.dialog.close();
-        this.side.exportDraft({ kind: "exportPdf", titlePage: titlePage.checked });
+        this.side.exportDraft({ kind: "exportPdf", titlePage });
       },
     });
   }
