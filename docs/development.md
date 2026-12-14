@@ -180,6 +180,7 @@ To compare, copy a run into `/tmp/tir-trial/runs/` and run `mise run trial diff 
 
 - `surfaces` step 02 is `light theme`: rename `02-white paper` in the copied baseline run before `trial diff`, or that step's `files/` shows as removed and added. Step 16 narrows the window to 520 px and opens the Format menu, which now shows from about 914 px down, under a header that takes two rows at that width. In `notes.txt`, the top bar's first control reads `Scenes` with class `bar-button`.
 - In the `projects` run's `notes.txt`, focus is on “Resume writing” instead of the open project's row, after a rename it is on that project's **More**, and after the import report's **Done** it is on **Import…**, which opened it.
+- `drafts` fills in every title field before its exports, so from step 09 the second draft, its Fountain copy and the exports hold them where the baseline has only “Written by”.
 - In `sidebar`, the focused scene rows in `notes.txt` show the page with its “p. ” prefix.
 - Wherever `notes.txt` names them, the status button reads the one label on show (`Saved`, `Update waiting`) instead of every label, Draft has class `bar-button`, a listed project's button holds only its name, and an empty library's **New project** has class `btn` without `primary`.
 

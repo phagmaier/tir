@@ -142,6 +142,22 @@ async function readBack(bytes: Uint8Array) {
   return { pdf, pages };
 }
 
+type ReadPdf = Awaited<ReturnType<typeof readBack>>["pdf"];
+
+async function propertiesOf(pdf: ReadPdf): Promise<Record<string, unknown>> {
+  return (await pdf.getMetadata()).info as Record<string, unknown>;
+}
+
+async function bookmarksOf(pdf: ReadPdf) {
+  return Promise.all(
+    ((await pdf.getOutline()) ?? []).map(async (item) => {
+      const [page, kind, left, top] = item.dest as [object, { name: string }, null, number];
+      const index = await pdf.getPageIndex(page as never);
+      return { title: item.title, page: index, kind: kind.name, left, top };
+    }),
+  );
+}
+
 async function pageItems(bytes: Uint8Array, number: number): Promise<TextItem[]> {
   const pdf = await getDocumentProxy(new Uint8Array(bytes));
   return (await (await pdf.getPage(number)).getTextContent()).items as TextItem[];
@@ -255,6 +271,14 @@ function pastTheFoot(firstLine: string): Script {
 }
 
 const salt: Script = everyFormat;
+const lantern: Script = {
+  ...salt,
+  titlePage: {
+    ...salt.titlePage,
+    title: "The Drowned Lantern\nPart One",
+    authors: "Mara Ellison\nTomás Ruiz",
+  },
+};
 const noTitlePage = { titlePage: false };
 const withTitlePage = { titlePage: true };
 
@@ -520,23 +544,12 @@ describe("writePdf", () => {
     ];
     const bytes = await writePdf({ titlePage: newTitlePage(), elements }, fonts, withTitlePage);
     const { pdf } = await readBack(bytes);
-    const outline = (await pdf.getOutline()) ?? [];
-    expect(outline.map((item) => item.title)).toEqual([
-      "INT. LAMP ROOM - NIGHT",
-      "Scene 2",
-      "EXT. TOMÁS’S BOAT - DAY",
-    ]);
-    const places = await Promise.all(
-      outline.map(async (item) => {
-        const [page, kind, left, top] = item.dest as [object, { name: string }, null, number];
-        return { page: await pdf.getPageIndex(page as never), kind: kind.name, left, top };
-      }),
-    );
+    const opensAt = { kind: "XYZ", left: null };
     const firstScriptPage = 1;
-    expect(places).toEqual([
-      { page: firstScriptPage, kind: "XYZ", left: null, top: rowTopY(0) },
-      { page: firstScriptPage, kind: "XYZ", left: null, top: rowTopY(5) },
-      { page: firstScriptPage + 1, kind: "XYZ", left: null, top: rowTopY(0) },
+    expect(await bookmarksOf(pdf)).toEqual([
+      { ...opensAt, title: "INT. LAMP ROOM - NIGHT", page: firstScriptPage, top: rowTopY(0) },
+      { ...opensAt, title: "Scene 2", page: firstScriptPage, top: rowTopY(5) },
+      { ...opensAt, title: "EXT. TOMÁS’S BOAT - DAY", page: firstScriptPage + 1, top: rowTopY(0) },
     ]);
 
     const none = await readBack(
@@ -548,19 +561,31 @@ describe("writePdf", () => {
   });
 
   it("names the title and writers for the viewer, and Tir as the maker", async () => {
-    const titlePage = {
-      ...newTitlePage(),
-      title: "Salt Line\nPart One",
-      authors: "Mara Ellison\nTomás Ruiz",
-    };
-    const { pdf } = await readBack(
-      await writePdf({ titlePage, elements: [] }, fonts, { titlePage: false }),
-    );
-    const { info } = (await pdf.getMetadata()) as { info: Record<string, unknown> };
-    expect(info.Title).toBe("Salt Line Part One");
-    expect(info.Author).toBe("Mara Ellison, Tomás Ruiz");
-    expect(info.Creator).toBe("Tir");
-    expect(info.Language).toBe("en-US");
+    const { pdf } = await readBack(await writePdf(lantern, fonts, withTitlePage));
+    expect(await propertiesOf(pdf)).toMatchObject({
+      Title: "The Drowned Lantern Part One",
+      Author: "Mara Ellison, Tomás Ruiz",
+      Creator: "Tir",
+      Language: "en-US",
+    });
+  });
+
+  it("omits the title and writers from the properties when the title page is left out, and keeps the script as it was", async () => {
+    const standard = await readBack(await writePdf(lantern, fonts, withTitlePage));
+    const { pdf, pages } = await readBack(await writePdf(lantern, fonts, noTitlePage));
+    const properties = await propertiesOf(pdf);
+    expect(properties).not.toHaveProperty("Title");
+    expect(properties).not.toHaveProperty("Author");
+    expect(properties).toMatchObject({ Creator: "Tir", Language: "en-US" });
+
+    expect(standard.pages[0]?.[0]?.text).toBe("THE DROWNED LANTERN");
+    expect(pages[0]?.[0]?.text).toBe("EXT. HARBOUR WALL - NIGHT");
+    expect(pages).toEqual(standard.pages.slice(1));
+    const opensAtTop = { kind: "XYZ", left: null, top: rowTopY(0) };
+    expect(await bookmarksOf(pdf)).toEqual([
+      { ...opensAtTop, title: "EXT. HARBOUR WALL - NIGHT", page: 0 },
+      { ...opensAtTop, title: "INT. HARBOUR OFFICE - CONTINUOUS", page: 1 },
+    ]);
   });
 
   it("prints accented Latin as Courier Prime's own letters, typed whole or pasted as a letter and a mark", async () => {

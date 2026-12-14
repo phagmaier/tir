@@ -1,3 +1,5 @@
+import { everyFormat } from "../../../src/core/fixtures/scripts.ts";
+import type { TitlePage } from "../../../src/core/model.ts";
 import { sleep } from "../../waits.ts";
 import { opened, shown } from "./conditions.ts";
 import type { Driver } from "./driver.ts";
@@ -7,6 +9,11 @@ import { save } from "./steps.ts";
 const MENU_SHOWN_MS = 5_000;
 const DIALOG_SHOWN_MS = 10_000;
 const DIALOG_SETTLE_MS = 200;
+const EVERY_TITLE_FIELD: TitlePage = {
+  ...everyFormat.titlePage,
+  title: "The Drowned Lantern\nPart One",
+  authors: "Mara Ellison\nTomás Ruiz",
+};
 const CONTACT_FOUNTAIN_CANNOT_KEEP = "Ada Shaw\n\nada@example.test";
 
 async function draftMenu(driver: Driver, action: string): Promise<void> {
@@ -79,7 +86,14 @@ async function switchToTheOpenDraft(driver: Driver): Promise<void> {
   await driver.step("switched back to the same draft");
 }
 
+async function editTitlePage(driver: Driver, fields: Partial<TitlePage>): Promise<void> {
+  await driver.evaluate(
+    `(tirSaver.editTitlePage({ ...tirSaver.snapshot().titlePage, ...${JSON.stringify(fields)} }), true)`,
+  );
+}
+
 async function exportEveryFormat(driver: Driver): Promise<void> {
+  await editTitlePage(driver, EVERY_TITLE_FIELD);
   await driver.focusScript();
   await driver.type("Typed before exports ");
 
@@ -108,9 +122,7 @@ async function exportEveryFormat(driver: Driver): Promise<void> {
 }
 
 async function exportFountainWithLosses(driver: Driver): Promise<void> {
-  await driver.evaluate(
-    `(tirSaver.editTitlePage({ ...tirSaver.snapshot().titlePage, contact: ${JSON.stringify(CONTACT_FOUNTAIN_CANNOT_KEEP)} }), true)`,
-  );
+  await editTitlePage(driver, { contact: CONTACT_FOUNTAIN_CANNOT_KEEP });
   await exportMenu(driver, "Export Fountain");
   await driver.nativeDialog();
   await driver.key("Escape");

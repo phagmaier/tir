@@ -102,7 +102,9 @@ export async function writePdf(
 
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  describe(doc, script.titlePage);
+  if (options.titlePage) nameTitleAndAuthors(doc, script.titlePage);
+  doc.setCreator("Tir");
+  doc.setLanguage("en-US");
   const pen = new Pen(doc, fonts, fontsOf);
   if (options.titlePage) await pen.drawPage(set.title);
   const pdfPages: PDFPage[] = [];
@@ -317,7 +319,7 @@ function underlinePt(metrics: Font): { centreDropPt: number; thicknessPt: number
   return { centreDropPt: topEdgeDropPt + thicknessPt / 2, thicknessPt };
 }
 
-function describe(doc: PDFDocument, titlePage: TitlePage): void {
+function nameTitleAndAuthors(doc: PDFDocument, titlePage: TitlePage): void {
   const oneLine = (text: string, joiner: string) =>
     text
       .split("\n")
@@ -328,8 +330,6 @@ function describe(doc: PDFDocument, titlePage: TitlePage): void {
   if (title) doc.setTitle(title, { showInWindowTitleBar: true });
   const authors = oneLine(titlePage.authors, ", ");
   if (authors) doc.setAuthor(authors);
-  doc.setCreator("Tir");
-  doc.setLanguage("en-US");
 }
 
 function runsOf(line: PageLine, element: Element | undefined): Run[] {

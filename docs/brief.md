@@ -91,7 +91,7 @@ Tools overlay the page where space allows. Focus mode hides all three bars. The 
 
 ## PDF export
 
-Export the editor's pages, black on white, using embedded Courier Prime and its Cyrillic companion. The title page is included by default; bookmarks follow scenes. Refuse export, writing nothing, if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
+Export the editor's pages, black on white, using embedded Courier Prime and its Cyrillic companion. The title page is included by default, with its title and authors as document properties; leaving it out leaves those properties out too. Bookmarks follow scenes. Refuse export, writing nothing, if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
 
 ## Page parity
 
