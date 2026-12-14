@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T191
-- Last done: T190 (`f22ee5a`)
+- Next: T192
+- Last done: T191 (`a0eb725`)
 - Last review: `c5b5fd0`
-- Next session: `askPdf` in `src/ui/export-menu.ts` builds the PDF options from `choices.ts`, which the import dialog shares. `lantern` in `src/core/pdf.test.ts` has every title field filled in.
+- Next session: the PDF options list what `titlePageWarnings` in `src/core/pdf-preflight.ts` returns. `titlePageLines`, which places the title fields, is still in `src/core/pdf.ts`; move it out before the window uses it, since `pdf.ts` loads the PDF libraries.
 
 ## Working through the list
 
@@ -33,20 +33,14 @@
 
 ## M20 — Submission PDFs
 
-- [ ] T191 — Warn about an unfinished title page
-  - Spec: [Submission PDFs](brief.md#submission-pdfs)
-  - Files: `src/ui/export-menu.ts`, `drafts.ts`, `writing-window.ts`, `src/core/model.ts`, `tools/trial/flows/drafts.ts`
-  - Change: show non-blocking warnings in the existing PDF options for the selected output. Use the on-screen draft, even after a save failure. Share `exportedTitlePage` with printing so the two can't disagree, but move it from `src/core/pdf.ts` to `model.ts` first: importing `pdf.ts` would load the PDF libraries with the window. Keep confirmation tied to the checked content.
-  - Done when: a blank or whitespace title and an orphaned “Written by” are explained, including the untouched new-draft case; Title only ignores credit and No title page ignores both. Changing the choice refreshes the warnings. Cancelling writes nothing; proceeding writes exactly one file. A clean export needs no extra confirmation.
-
 - [ ] T192 — Warn when title fields collide
-  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Title page](brief.md#title-page) · Depends on: T191
+  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Title page](brief.md#title-page)
   - Files: `src/core/pdf.ts`, `pdf-preflight.ts`, `format.ts`, `src/ui/title-page.ts`, `export-menu.ts`, `index.html`
   - Change: use the actual title line positions and cell widths of the fields `exportedTitlePage` keeps, not character limits or a second layout. Name both overlapping fields. Remove the title form's unconditional promise that the layout always prints correctly.
   - Done when: test long Contact against visible Draft and date, multiline centre text reaching the footer, touching but non-overlapping lines and hidden fields. The warning agrees with the preview in WebKitGTK; overlap alone allows export, text off the paper still refuses it.
 
 - [ ] T193 — Report unresolved formatting findings before export
-  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Formatting check](brief.md#formatting-check) · Depends on: T191
+  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Formatting check](brief.md#formatting-check)
   - Files: `src/core/formatting-check.ts`, `src/ui/formatting-check.ts`, `export-menu.ts`, `drafts.ts`
   - Change: include a whole-draft count with the other advisories. Reuse the existing checks before caret suppression. Do not alter the writing count, F8 or printed output.
   - Done when: a blank at the caret and the current empty scene count for export but stay suppressed while writing; moving the caret alone cannot change the export count. A clean script has no warning. With a warning and an unprintable character, continuing still writes nothing.
