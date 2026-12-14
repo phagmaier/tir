@@ -1,4 +1,5 @@
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
+import { withoutControlCharacters } from "../core/styled-text.ts";
 import { editsTheScriptFromAButton } from "./command-records.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { Editor } from "./editor.ts";
@@ -144,6 +145,12 @@ function isField(target: EventTarget | null): boolean {
 
 function takesCaretKeys(target: EventTarget | null): boolean {
   return isField(target) || target instanceof HTMLSelectElement;
+}
+
+function refuseAControlCharacterTypedInAField(event: InputEvent): void {
+  const { data } = event;
+  if (event.inputType !== "insertText" || !data || !isField(event.target)) return;
+  if (withoutControlCharacters(data) !== data) event.preventDefault();
 }
 
 function closeFieldAsAClickElsewhereWould(editor: Editor): void {
@@ -312,6 +319,7 @@ export class Desk {
     parts.barRight.append(finding, this.focusButton, keys, themeSwitch);
 
     document.addEventListener("keydown", (event) => this.key(event), true);
+    document.addEventListener("beforeinput", refuseAControlCharacterTypedInAField, true);
     document.addEventListener("pointermove", (event) => this.revealTopBar(event));
     document.addEventListener("pointerout", (event) => {
       if (!event.relatedTarget) parts.topbar.classList.remove("revealed");

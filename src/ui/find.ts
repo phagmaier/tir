@@ -12,6 +12,7 @@ import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 import { type Finder, type FindQuery, finder } from "../core/find.ts";
 import { displayedText } from "../core/format.ts";
 import type { Span } from "../core/model.ts";
+import { withoutControlCharacters } from "../core/styled-text.ts";
 import { elementTypeOf, schema } from "./editor-model.ts";
 import { changedElements, MANY_STEPS, positionsOf } from "./projection.ts";
 import { ownStep } from "./undo.ts";
@@ -185,7 +186,8 @@ function step(
   return true;
 }
 
-export function replaceMatch(text: string): Command {
+export function replaceMatch(replacement: string): Command {
+  const text = withoutControlCharacters(replacement);
   return (state, dispatch) => {
     const found = key.getState(state);
     if (!found?.matches.length) return false;
@@ -201,7 +203,8 @@ export function replaceMatch(text: string): Command {
   };
 }
 
-export function replaceAll(text: string): Command {
+export function replaceAll(replacement: string): Command {
+  const text = withoutControlCharacters(replacement);
   return (state, dispatch) => {
     const found = key.getState(state);
     if (!found?.matches.length) return false;

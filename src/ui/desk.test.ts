@@ -738,6 +738,59 @@ describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () =>
   });
 });
 
+function refusesInput(target: HTMLElement, inputType: string, data: string | null): boolean {
+  const event = new InputEvent("beforeinput", {
+    inputType,
+    data,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+describe("a key whose text is a control character types nothing in a field (brief, Elements and keys)", () => {
+  function fields(parts: DeskParts) {
+    const inABar = el("input");
+    parts.topbar.append(inABar);
+    const onTheTitlePage = el("textarea");
+    document.body.append(onTheTitlePage);
+    const inADialog = el("input");
+    const dialog = el("dialog");
+    dialog.append(inADialog);
+    document.body.append(dialog);
+    return [
+      ["a bar's field", inABar],
+      ["a title page field", onTheTitlePage],
+      ["a dialog's field", inADialog],
+    ] as const;
+  }
+
+  it("refuses Shift+Delete at a caret, typed by WebKitGTK as U+007F, wherever the field is", () => {
+    for (const [where, field] of fields(desk().parts)) {
+      expect(refusesInput(field, "insertText", "\u007f"), where).toBe(true);
+      expect(refusesInput(field, "insertText", "a\u000bb"), where).toBe(true);
+    }
+  });
+
+  it("types letters, a tab and a line break, and leaves deleting, cutting and pasting alone", () => {
+    for (const [where, field] of fields(desk().parts)) {
+      expect(refusesInput(field, "insertText", "é"), where).toBe(false);
+      expect(refusesInput(field, "insertText", "\t"), where).toBe(false);
+      expect(refusesInput(field, "insertText", "\n"), where).toBe(false);
+      expect(refusesInput(field, "insertLineBreak", null), where).toBe(false);
+      expect(refusesInput(field, "deleteByCut", null), where).toBe(false);
+      expect(refusesInput(field, "deleteContentForward", null), where).toBe(false);
+      expect(refusesInput(field, "insertFromPaste", "a\u007fb"), where).toBe(false);
+    }
+  });
+
+  it("leaves the script to its own rule", () => {
+    const { script } = desk();
+    expect(refusesInput(script.dom, "insertText", "\u007f")).toBe(false);
+  });
+});
+
 describe("a dead or Compose key on a bar's button, which WebKitGTK does not compose there (findings, Selection and input)", () => {
   function compositionLostOnAButton(key: string) {
     const shown = desk();

@@ -218,6 +218,14 @@ describe("next, previous and Replace", () => {
     expect(text(state)).toBe("Ellis. Ellison. {Ellis}.");
   });
 
+  it("Replace and Replace all leave a control character in the replacement out of the script", () => {
+    const once = run(found, replaceMatch("Ma\u007fra"));
+    expect(text(once)).toBe("Ellis. Mara. {Ellis}.");
+    expect(text(run(found, replaceAll("\u000bMa\u007fra\u0000")))).toBe("Mara. {Mara}. Mara.");
+    expect(text(run(found, replaceMatch("\u007f")))).toBe("Ellis. . {Ellis}.");
+    expect(text(run(found, replaceMatch("Ma\tra")))).toBe("Ellis. Ma\tra. {Ellis}.");
+  });
+
   it("with no matches, nothing moves", () => {
     const none = run(stateOf([action("Rain.|")]), findAndSelect(query("snow")));
     expect(findStatus(none)).toEqual({ count: 0, current: -1 });
