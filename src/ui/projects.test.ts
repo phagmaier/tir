@@ -449,8 +449,18 @@ describe("the screen's actions", () => {
       expect(shown[0]?.place).toEqual(place);
     });
 
+    it("uses Untitled when removing controls leaves no name for either import choice", async () => {
+      const picked = { name: "\u007f \u0080.fountain", text: "EXT. PIER - DAY\n" };
+      const { projects } = saltLineOnScreenBesideTideLine({ picked });
+      expect(await projects.pickScript()).toMatchObject({
+        fileName: picked.name,
+        projectName: "Untitled",
+        draftName: "Untitled",
+      });
+    });
+
     it("adds an independent draft to the open project without activating it until Open it", async () => {
-      const picked = { name: "night.shoot.FOUNTAIN", text: "INT. STATION - NIGHT\n" };
+      const picked = { name: "night.sh\u007foot.FOUNTAIN", text: "INT. STATION - NIGHT\n" };
       const { drafts, shown, projects, saver, salt } = saltLineOnScreenBesideTideLine({ picked });
       const before = drafts["Salt Line/First Draft.tir"];
       const source = await projects.pickScript();
@@ -508,7 +518,7 @@ describe("the screen's actions", () => {
 
     it("opens a Final Draft file as a project, preserving the screenplay and reporting the old number", async () => {
       const picked = {
-        name: "pump.house.FDX",
+        name: "pump.h\u007fouse.FDX",
         text: `<FinalDraft DocumentType="Script"><Content>
           <Paragraph Type="Scene Heading" Number="7A"><Text>EXT. PUMP HOUSE - NIGHT</Text></Paragraph>
           <Paragraph Type="General"><Text Style="Bold">Water rises.</Text></Paragraph>

@@ -3,6 +3,7 @@ import { readFdx } from "../core/fdx/read.ts";
 import { readFountainImport } from "../core/fountain/read.ts";
 import type { ScriptRead } from "../core/import-report.ts";
 import type { DraftInfo, Script } from "../core/model.ts";
+import { withoutControlCharacters } from "../core/styled-text.ts";
 import type { DraftTexts } from "./draft-texts.ts";
 import type { ChangedProject, Library, Project } from "./library.ts";
 import { couldNotSave, errorMessage, sentence } from "./messages.ts";
@@ -182,7 +183,7 @@ export class Projects {
         throw new Error("Choose a Fountain (.fountain) or Final Draft (.fdx) file.");
       }
       const read = format === "fdx" ? readFdx(picked.text) : readFountainImport(picked.text);
-      const stem = name.slice(0, dot).trim() || UNTITLED;
+      const stem = withoutControlCharacters(name.slice(0, dot)).trim() || UNTITLED;
       return {
         ...read,
         format,
