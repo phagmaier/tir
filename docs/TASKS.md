@@ -2,7 +2,7 @@
 
 ## Status
 
-- Next: [T203](#m23--recover-an-earlier-version-outline), after detailing M23
+- Next: [T203](#m23--recover-an-earlier-version)
 - Last done: M22-review (`c3ecd0d`)
 - Last review: `c3ecd0d`
 
@@ -28,24 +28,47 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
-## M23 — Recover an earlier version (outline)
+## M23 — Recover an earlier version
 
-Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history.
+Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
 
 - [ ] T203 — Establish which versions belong to this draft
-  - Files: `src-tauri/src/git/{dates,coverage,tree}.rs`, `src-tauri/src/sync/{moves,format}.rs`, [findings](findings.md)
-  - Bounded investigation with original histories: rename, reused path after deletion, legacy identity upgrade, both sides of a merge and missing objects. Record a safe, bounded lookup rule, how uncertain matches are excluded and fixtures to reuse. No changes to recording or sync.
+  - Spec: [Earlier versions](brief.md#earlier-versions), [names aren't identities](architecture.md#library-on-disk), [Git boundary](architecture.md#backup)
+  - Files: `src-tauri/src/git/{dates,coverage,tree,runner,config}.rs`, `src-tauri/src/sync/{moves,format}.rs`, `src/core/combine*.ts`, [findings](findings.md)
+  - Change: bounded investigation with original histories: rename, reused path after deletion, legacy identity upgrade, both sides of a merge and missing objects. Record a safe, bounded lookup rule, how uncertain matches are excluded and fixtures to reuse. No changes to recording or sync.
+  - Done when: findings give the rule with evidence from each named history, the Git behaviour it relies on, measured cost behind its bound, the exclusions and fixtures. Later M23 tasks match it.
+
+- [ ] T231 — Look up a draft's recorded versions
+  - Spec: [Earlier versions](brief.md#earlier-versions), [draft history](findings.md#draft-history), [Git boundary](architecture.md#backup) · Depends on: T203
+  - Files: a new `src-tauri/src/git/versions.rs`, `src-tauri/src/git/{runner,tree}.rs`, `src-tauri/src/sync/{format,moves}.rs` for the shared manifest reader and `anchored`, `src-tauri/src/library/`, `src-tauri/src/lib.rs`, their tests
+  - Change: implement the [lookup rule](findings.md#draft-history) as a native command. It takes only the open draft's folder and file, refuses a draft its manifest on disk doesn't list, and returns dated versions newest first with how the list ends. Keep each version's commit, path and blob in a session record that later calls name by index; accept no revision, object or path from the page. Bound it by a commit cap and run it outside the library mutex as date queries are. Pin `GIT_GRAFT_FILE` to a missing path in the [runner](../src-tauri/src/git/runner.rs). Recording and sync are otherwise unchanged.
+  - Done when: Rust tests build the findings' histories with its fixtures and list exactly the expected versions: draft and folder renames, the legacy upgrade with renames, reused paths (v2, v1, within one recording), both sides of a merge with a conflict copy, copied folders (separately and with a rename), a byte match in another project, and unrecorded renames and new drafts.
+  - Done when: missing draft and manifest blobs, a missing tree, a shallow boundary, a grafts file, the cap, an unborn `HEAD` and a refused configuration each end the list as the findings say. No test fetches, checks out or writes the library. A save completes while Git is held mid-listing.
+
 - [ ] T204 — List recorded versions by date in the draft menu
-  - Files: `src-tauri/src/{git,library}/`, `src-tauri/src/lib.rs`, `src/ui/{ipc,draft-menu}.ts` · Depends on: T203
-  - Read local history without checkout, network or arbitrary revision/path input. Prove the right draft, offline results, no history, incomplete history and read failure. Keep saves responsive; discard late results after a switch.
+  - Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup) · Depends on: T231
+  - Files: `src/ui/{ipc,draft-menu,messages,writing-window}.ts`, `src/ui/draft-menu.css`, the [design system](redesign/design-system.md) and study if the menu changes, their tests
+  - Change: a draft menu item lists the active draft's versions by date and time, newest first, from T231's command, including offline. Say plainly when there are none yet, when history could not be read, and when older history wasn't searched or couldn't be attributed; never imply that an unlisted version can be recovered. Discard a result that arrives after a draft switch, **Load**, catch-up or close. Show the design before building it.
+  - Done when: tests show a list, none yet, could not read and each incomplete ending, and drop a late result after a switch. F6, Tab, pointer and Escape reach and leave the list without changing the menu's Escape order.
+  - Done when: in an isolated WebKitGTK trial without network, a draft renamed after several recordings lists versions from before and after the rename, and the `drafts` and `surfaces` flows differ only by the new item.
+
 - [ ] T205 — Preview a version without activating it
-  - Files: `src/core/draft-file.ts`, `src/ui/{draft-menu,writing-window,title-page,projection}.ts` · Depends on: T204
-  - Read the exact listed revision. Check title fields, styled text, dual dialogue and breaks. Reject unreadable or newer drafts. Escape preserves current selection, scroll, undo, active draft and save fingerprint.
+  - Spec: [Earlier versions](brief.md#earlier-versions), [the draft file](architecture.md#the-draft-file), [Title page](brief.md#title-page) · Depends on: T204
+  - Files: `src/core/draft-file.ts`, `src/ui/{draft-menu,writing-window,title-page,projection,ipc}.ts`, T231's module and `lib.rs` for reading, their tests
+  - Change: choosing a listed version reads exactly its recorded blob by session index and shows its script and title page read-only with its date, laid out by the one engine. Refuse unreadable or newer drafts with the reader's reason. Closing the preview, including by Escape, returns to the current draft with its selection, scroll, undo, active draft and save fingerprint unchanged; the preview never saves, records or switches drafts. Show the design before building it.
+  - Done when: tests preview versions with title fields, styled text, dual dialogue and forced breaks, and they paginate as a normal open of the same bytes. A damaged and a newer-format version explain and leave the current draft. Escape restores selection, scroll and undo, with no save, `open_draft` fingerprint or active draft change.
+  - Done when: in WebKitGTK, keyboard and pointer open and close a preview, and typing or pasting changes nothing in it.
+
 - [ ] T206 — Restore the preview as an independent draft
-  - Files: `src/ui/{drafts,library,saving,writing-window,sync-wiring}.ts`, [recovery instructions](../README.md#recover-an-older-draft) · Depends on: T205
-  - Use normal new-draft publication with a fresh identity. Verify reopen, generated copy and independence. Exercise cancellation, failed current save, duplicate submit, stale project and write failure. No overwrites, reset or automatic replacement of an open edit.
+  - Spec: [Earlier versions](brief.md#earlier-versions), [Terms](brief.md#terms), [writing files](architecture.md#writing-files), [saving and opening](architecture.md#saving-and-opening) · Depends on: T205
+  - Files: `src/ui/{drafts,library,saving,writing-window,sync-wiring,draft-menu}.ts`, [recovery instructions](../README.md#recover-an-older-draft), their tests
+  - Change: from the preview, restore asks for a name, as Fork does, then saves current edits and publishes the version's script and title page as a new active draft through Fork's path with a fresh identity. The original keeps its bytes, place and history; nothing resets the library or replaces an open edit. If the current draft can't be saved, don't restore. The README offers this first and keeps the separate-library procedure for anything beyond it.
+  - Done when: tests restore and reopen the new draft with the same script and title page, a generated Fountain copy and a fresh identity, and editing either draft leaves the other unchanged. The original's version list is unchanged apart from new recordings.
+  - Done when: cancelling, a failed current save, a double submit, a project changed elsewhere and a write failure each leave the library as it was or report what was written, with no overwrite. In WebKitGTK the restored draft opens, saves and appears in the draft menu.
+
 - [ ] M23-review — Review M23
-  - Follow a renamed draft through preview, restore, close and offline reopen; compare original files and history with the expected new-draft writes.
+  - Range: `c3ecd0d`..HEAD
+  - Follow a renamed draft through listing, preview, restore, close and offline reopen; compare original files and history with the expected new-draft writes.
 
 ## M24 — Writing and reading passes (outline)
 
