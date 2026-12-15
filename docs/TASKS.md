@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T230
-- Last done: T195 (`fbb706e`)
+- Next: T196
+- Last done: T230 (`a290bf1`)
 - Last review: `2d9a43e`
-- Next session: T230 can reuse T195's route to a title field: `TitlePageView.select` opens the title page with the field focused and the range selected, and `WritingWindow.goTo` checks `Saver.stillShows` first. A textarea scrolls to its selection only when focus moves into it, [not on `setSelectionRange`](findings.md#selection-and-input).
+- Next session: For T196's toast, `#toast` keeps its text after it hides: a driver checks `#toast.show` for one showing now. `tools/trial/flows/drafts.ts` picks Export menu rows by text and Shift+Tabs past the options' warning buttons to the title page choices; a new row or focusable control there changes that path.
 
 ## Working through the list
 
@@ -34,13 +34,6 @@
 ## M21 — Act on export results
 
 Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
-
-- [ ] T230 — Go from the PDF options' warnings to the field or finding
-  - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [Formatting check](brief.md#formatting-check) · Depends on: T195
-  - Files: `src/core/{pdf-preflight,formatting-check}.ts`, `src/ui/{export-menu,formatting-check,title-page,writing-window}.ts`, their tests
-  - Problem: `titlePageWarnings` returns sentences and the options make the formatting line from a bare count. The warnings are one `role="status"` region rebuilt on each choice, so a screen reader repeats lines that did not change.
-  - Change: return the field pairs and finding locations and derive the text from them. A title warning goes to its first named field; the formatting line goes to the first finding in the script, announcing its explanation as F8 does, including one hidden while writing. Going closes the options without exporting. Rebuild only the lines that change.
-  - Done when: each warning kind reaches its target by keyboard and pointer in WebKitGTK and writes no file. Changing the choice keeps unchanged lines as the same nodes. Export and Cancel behave as before, and a stale result goes nowhere.
 
 - [ ] T196 — Show the numbered export in its folder
   - Spec: [Export feedback](brief.md#export-feedback), [file access](architecture.md#file-access)
