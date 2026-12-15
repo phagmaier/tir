@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T196
-- Last done: T230 (`a290bf1`)
+- Next: T229
+- Last done: T196 (`64fcd12`)
 - Last review: `2d9a43e`
-- Next session: For T196's toast, `#toast` keeps its text after it hides: a driver checks `#toast.show` for one showing now. `tools/trial/flows/drafts.ts` picks Export menu rows by text and Shift+Tabs past the options' warning buttons to the title page choices; a new row or focusable control there changes that path.
+- Next session: For T229, both menus open only when `writing.draftPlace()` returns a place, and what they confirm runs through `runDraftAction`. The Export menu's Show in folder row changes nothing and is not a draft action, so it needs no new guard.
 
 ## Working through the list
 
@@ -33,13 +33,7 @@
 
 ## M21 — Act on export results
 
-Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
-
-- [ ] T196 — Show the numbered export in its folder
-  - Spec: [Export feedback](brief.md#export-feedback), [file access](architecture.md#file-access)
-  - Files: `src-tauri/src/{export,lib}.rs`, `src/ui/{ipc,drafts,export-menu,toast,main}.ts`, `src/ui/toast.css` or `desk.css`
-  - Change: Rust remembers the file each export actually wrote and reveals only that, never a path from the page. Offer **Show in folder** with the success toast and keep it reachable from the Export menu after the toast goes. Choose the reveal route (the desktop's file manager interface, or the folder through the desktop's handler) and justify any new dependency in the commit.
-  - Done when: the second export of each format shows the numbered file. A cancelled Fountain export offers nothing new. A removed file or a missing handler explains itself without calling the export failed. Rust tests cover the remembered target; the script's own files are never opened.
+Spec: [Projects](brief.md#projects) for exports and Show in folder, [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
 
 - [ ] T229 — A confirmed draft action never silently does nothing
   - Spec: [Saving and backup](brief.md#saving-and-backup), [exclusion](architecture.md#saving-and-opening)
