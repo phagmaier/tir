@@ -45,7 +45,7 @@
 
 ## M21 — Act on export results (outline)
 
-Spec: [Export feedback](brief.md#export-feedback), [Submission PDFs](brief.md#submission-pdfs), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
+Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
 
 - [ ] T194 — Jump from a PDF refusal to unprintable script text
   - Files: `src/core/pdf{,-preflight}.ts`, `src/ui/pdf.worker.ts`, `pdf-export.ts`, `drafts.ts`, `jump.ts`

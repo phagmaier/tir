@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
 import { getDocumentProxy } from "unpdf";
 import { afterEach, expect, it, vi } from "vitest";
 import { el, everyFormat } from "../core/fixtures/scripts.ts";
 import { newTitlePage } from "../core/model.ts";
 import type { PdfOptions } from "../core/pdf.ts";
+import { servingFonts } from "./fixtures/fonts.ts";
 import { FailingWorker, inProcessWorker } from "./fixtures/workers.ts";
 import { makePdf } from "./pdf-export.ts";
 
@@ -13,13 +12,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-const servingFonts = () =>
-  vi.stubGlobal(
-    "fetch",
-    async (url: string) =>
-      new Response(readFileSync(new URL(`./fonts/${basename(url)}`, import.meta.url))),
-  );
 
 it("makes the PDF in its worker, and ends the worker once it answers", async () => {
   servingFonts();

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { readFdx } from "../core/fdx/read.ts";
+import { checkFormatting } from "../core/formatting-check.ts";
 import { readFountain } from "../core/fountain/read.ts";
 import { newTitlePage, type ProjectInfo, type Script } from "../core/model.ts";
-import type { PdfOptions } from "../core/pdf.ts";
+import { type PdfOptions, writePdf } from "../core/pdf.ts";
 import {
   newProject,
   withActiveDraft,
@@ -21,9 +22,11 @@ import {
   exportDraft,
 } from "./drafts.ts";
 import { scriptState } from "./editor.ts";
+import { servingFonts } from "./fixtures/fonts.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import type { Project } from "./library.ts";
 import { openAtLaunch } from "./opening.ts";
+import { scriptFonts } from "./pdf-fonts.ts";
 import { Saver } from "./saving.ts";
 
 const FIRST = "First Draft.tir";
@@ -70,6 +73,7 @@ function desk() {
   const asked: string[] = [];
   const toasts: string[] = [];
   const answer = { yes: true };
+  const printing = { faithfully: false };
   const tell = async (title: string, message: string) => {
     messages.push(`${title}: ${message}`);
   };
@@ -126,7 +130,10 @@ function desk() {
       exports.push({ name, text });
       return `~/Downloads/${name}.fdx`;
     },
-    pdf: async (script, options) => pdfNamingWhatMadeIt(script, options),
+    pdf: async (script, options) =>
+      printing.faithfully
+        ? writePdf(script, await scriptFonts(), options)
+        : pdfNamingWhatMadeIt(script, options),
     exportPdf: async (name, bytes) => {
       const { script, options } = JSON.parse(new TextDecoder().decode(bytes));
       pdfs.push({ name, script, options });
@@ -144,6 +151,7 @@ function desk() {
     asked,
     exports,
     pdfs,
+    printing,
     toasts,
     fail,
     files,
@@ -189,7 +197,10 @@ function contents(files: Map<string, string>, file: string) {
 
 describe("draft actions", () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it("forks the unsaved scene and title page, then keeps changes to each draft separate", async () => {
     const { act, edit, files, reopen, saver } = desk();
@@ -314,6 +325,25 @@ describe("draft actions", () => {
     expect(pdfs).toEqual(
       choices.map((choice) => ({ name: "Salt-Line", script, options: { titlePage: choice } })),
     );
+  });
+
+  it("writes no PDF it cannot print faithfully, though its options only warned of formatting", async () => {
+    const { exportAs, messages, pdfs, printing, toasts } = desk();
+    servingFonts();
+    printing.faithfully = true;
+    const script: Script = {
+      titlePage,
+      elements: [
+        ...scene("EXT. HARBOUR - DAY"),
+        { type: "character", text: "MARA" },
+        { type: "action", text: "A sign reads Ζωή." },
+      ],
+    };
+    expect(checkFormatting(script.elements)).toEqual([{ kind: "cueWithoutDialogue", index: 1 }]);
+    await exportAs({ kind: "exportPdf", script, titlePage: "standard" });
+    expect(pdfs).toEqual([]);
+    expect(toasts).toEqual([]);
+    expect(messages).toEqual([expect.stringContaining("has no “Ζ” (U+0396)")]);
   });
 
   it("neither switches nor deletes when the other draft cannot be read", async () => {

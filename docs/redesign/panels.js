@@ -161,6 +161,10 @@ function titlePageWarnings(choice) {
   if (choice === "standard" && credit && !authors) warnings.push(`Author(s) is blank, so no name prints under “${credit}”.`);
   return warnings;
 }
+function formattingWarnings() {
+  const count = sample.findings.length;
+  return count ? [`The script has ${count} formatting finding${count === 1 ? "" : "s"}, including any hidden where you are writing.`] : [];
+}
 function exportPdf() {
   modal("Export PDF", `<p>Print the active draft on white paper.</p>
     <label><input type="radio" name="title-page" value="standard" checked> Standard<small>The full title page, as its preview shows it.</small></label>
@@ -169,7 +173,7 @@ function exportPdf() {
     <div class="warnings" role="status"></div>
     <p>Title only and No title page leave the writers’ details out of the title page and the PDF’s properties, but not out of the script, its scene bookmarks or the file name.</p>`,
     "Export PDF", () => exportSample("pdf"));
-  const warn = choice => one("dialog .warnings").replaceChildren(...titlePageWarnings(choice).map(text => {
+  const warn = choice => one("dialog .warnings").replaceChildren(...[...titlePageWarnings(choice), ...formattingWarnings()].map(text => {
     const warning = document.createElement("div");
     warning.innerHTML = icon("alert") + "<span></span>";
     warning.lastChild.textContent = text;

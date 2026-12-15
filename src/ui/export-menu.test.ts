@@ -22,7 +22,10 @@ const FIRST = "First Draft.tir";
 const ON_SCREEN: Place = { project: listedProject("Salt Line", { files: [FIRST] }), file: FIRST };
 const FINISHED: Script = {
   titlePage: { ...newTitlePage(), title: "Salt Line", authors: "Mara Ellison" },
-  elements: [{ type: "sceneHeading", text: "EXT. HARBOUR - DAY" }],
+  elements: [
+    { type: "sceneHeading", text: "EXT. HARBOUR - DAY" },
+    { type: "action", text: "Gulls wheel over the boats." },
+  ],
 };
 const UNTOUCHED: Script = {
   titlePage: newTitlePage(),
@@ -30,6 +33,8 @@ const UNTOUCHED: Script = {
 };
 const BLANK_TITLE = /^Title is blank/;
 const NO_AUTHOR = /^Author\(s\) is blank/;
+const ONE_FINDING =
+  "The script has 1 formatting finding, including any hidden where you are writing.";
 
 function exportMenu(opened = FINISHED) {
   const trigger = button();
@@ -250,20 +255,24 @@ describe("the PDF options", () => {
     ]);
   });
 
-  it("warn of what the chosen title page lacks, as the dialog opens and as the choice changes", () => {
+  it("warn of what the chosen title page lacks as the choice changes, then of formatting for any choice", () => {
     const { trigger, menu } = exportMenu(UNTOUCHED);
     trigger.click();
     item(menu, "Export PDF…").click();
-    const both = [expect.stringMatching(BLANK_TITLE), expect.stringMatching(NO_AUTHOR)];
-    expect(warnings()).toEqual(both);
+    const standard = [
+      expect.stringMatching(BLANK_TITLE),
+      expect.stringMatching(NO_AUTHOR),
+      ONE_FINDING,
+    ];
+    expect(warnings()).toEqual(standard);
     expect(describing(dialog())).toContain(warnings().join(""));
     expect(focused()).toBe("Export");
     choose("Title only");
-    expect(warnings()).toEqual([expect.stringMatching(BLANK_TITLE)]);
+    expect(warnings()).toEqual([expect.stringMatching(BLANK_TITLE), ONE_FINDING]);
     choose("No title page");
-    expect(warnings()).toEqual([]);
+    expect(warnings()).toEqual([ONE_FINDING]);
     choose("Standard");
-    expect(warnings()).toEqual(both);
+    expect(warnings()).toEqual(standard);
   });
 
   it("export once despite warnings, and nothing when cancelled", () => {
@@ -289,7 +298,7 @@ describe("the PDF options", () => {
     expect(runs).toEqual([{ kind: "exportPdf", script: FINISHED, titlePage: "standard" }]);
     trigger.click();
     item(menu, "Export PDF…").click();
-    expect(warnings()).toHaveLength(2);
+    expect(warnings()).toHaveLength(3);
   });
 
   it("close on Esc alone, exporting nothing, with focus back on the Export button", () => {

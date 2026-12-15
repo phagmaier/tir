@@ -1,10 +1,17 @@
-import { exportedTitlePage, type Script, type TitlePageChoice } from "../core/model.ts";
+import { checkFormatting } from "../core/formatting-check.ts";
+import {
+  type Element,
+  exportedTitlePage,
+  type Script,
+  type TitlePageChoice,
+} from "../core/model.ts";
 import { titlePageWarnings } from "../core/pdf-preflight.ts";
 import { draftName } from "../core/project-file.ts";
 import { choice, choiceGroup } from "./choices.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
+import { counted } from "./messages.ts";
 import { moveFocusAmong, Popover, placeWithinWindow, UP_DOWN_HOME_AND_END } from "./popover.ts";
 import type { Place } from "./saving.ts";
 
@@ -22,6 +29,13 @@ interface ExportMenuSide {
   snapshot(): Script;
   exportDraft(action: DraftExport): void;
   dismissDraftMenu(): void;
+}
+
+function formattingWarnings(elements: readonly Element[]): string[] {
+  const findings = checkFormatting(elements).length;
+  if (findings === 0) return [];
+  const total = counted(findings, "formatting finding");
+  return [`The script has ${total}, including any hidden where you are writing.`];
 }
 
 function warningLine(text: string): HTMLElement {
@@ -121,9 +135,10 @@ export class ExportMenu {
     const warnings = el("div", "export-warnings");
     warnings.id = "export-pdf-warnings";
     warnings.setAttribute("role", "status");
+    const formatting = formattingWarnings(script.elements);
     const warn = () => {
       const texts = titlePageWarnings(exportedTitlePage(script.titlePage, titlePage));
-      warnings.replaceChildren(...texts.map(warningLine));
+      warnings.replaceChildren(...[...texts, ...formatting].map(warningLine));
     };
     warn();
     const choices = choiceGroup("Title page");

@@ -4,10 +4,13 @@ import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
-import type { Element } from "../core/model.ts";
+import { type Element, newTitlePage } from "../core/model.ts";
+import { button } from "./dom.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
-import { schema } from "./editor-model.ts";
+import { fromDocument, schema } from "./editor-model.ts";
+import { ExportMenu } from "./export-menu.ts";
 import { pressKey } from "./fixtures/keys.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import { formattingCheck } from "./formatting-check.ts";
 import { Projection } from "./projection.ts";
 
@@ -92,6 +95,30 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
     },
     elementAtCaret: () => view.state.selection.$head.index(0),
     pressF8: (init: KeyboardEventInit = {}) => pressKey({ key: "F8", ...init }, window),
+  };
+}
+
+function pdfOptionsOn(view: EditorView): () => (string | null)[] {
+  const trigger = button();
+  document.body.append(trigger);
+  const file = "First Draft.tir";
+  const place = { project: listedProject("Salt Line", { files: [file] }), file };
+  const titlePage = { ...newTitlePage(), title: "Salt Line", authors: "Mara Ellison" };
+  new ExportMenu(trigger, {
+    place: () => place,
+    snapshot: () => ({ titlePage, elements: fromDocument(view.state.doc) }),
+    exportDraft: () => {},
+    dismissDraftMenu: () => {},
+  }).setPlace(place);
+  const press = (within: ParentNode, label: string) =>
+    [...within.querySelectorAll("button")].find((dom) => dom.textContent === label)?.click();
+  return () => {
+    trigger.click();
+    press(document, "Export PDF…");
+    const dialog = document.querySelector(".export-dialog") as HTMLDialogElement;
+    const warnings = [...dialog.querySelectorAll("#export-pdf-warnings > *")];
+    press(dialog, "Cancel");
+    return warnings.map((warning) => warning.textContent);
   };
 }
 
@@ -206,6 +233,39 @@ describe("the formatting check's marks", () => {
     expect(check.marks()).toHaveLength(2);
     vi.advanceTimersByTime(1);
     expect(check.marks()).toEqual([{ top: "1214px", explained: CUE_ALONE }]);
+  });
+});
+
+describe("the PDF options", () => {
+  it("count the blank and the empty scene hidden at the caret, wherever the caret goes", () => {
+    vi.useFakeTimers();
+    const check = checking([
+      heading("INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      cue("MARA"),
+      heading("EXT. CLIFF - DAY|"),
+    ]);
+    const end = elementStart(check.view.state.doc, 4);
+    const { tr } = check.view.state;
+    tr.insert(end, schema.node("element", { type: "action" }));
+    check.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end + 1)));
+    vi.advanceTimersByTime(150);
+    const pdfWarnings = pdfOptionsOn(check.view);
+    const everyFinding = [
+      "The script has 3 formatting findings, including any hidden where you are writing.",
+    ];
+    expect(check.count()).toBe("1");
+    expect(pdfWarnings()).toEqual(everyFinding);
+    check.caretIn(1);
+    expect(check.count()).toBe("3");
+    expect(pdfWarnings()).toEqual(everyFinding);
+    check.caretIn(4);
+    expect(check.count()).toBe("2");
+    expect(pdfWarnings()).toEqual(everyFinding);
+  });
+
+  it("say nothing of a clean script", () => {
+    expect(pdfOptionsOn(checking(NO_FINDINGS).view)()).toEqual([]);
   });
 });
 

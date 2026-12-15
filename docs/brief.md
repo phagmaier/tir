@@ -33,7 +33,7 @@ Learn names and locations from the draft; suggest cue extensions, scene prefixes
 
 Findings are advisory and never print. Check for missing cues or dialogue, unsupported scene prefixes, stray blanks, empty scenes and near-duplicate cue names. Accept `INT.`, `EXT.`, `INT./EXT.`, `EXT./INT.`, `I/E.` and `EST.`. Only `INT./EXT.` and `EXT./INT.` also allow a space after the slash.
 
-Suppress the blank element being written and the empty-scene finding while the caret is anywhere in that scene: no mark, count or F8 stop for either. Other stray blanks still count. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding. F8 and the formatting count announce the explanations of the finding they land on, that hidden one included, without taking focus from the script.
+Suppress the blank element being written and the empty-scene finding while the caret is anywhere in that scene: no mark, count or F8 stop for either. Other stray blanks still count. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding. F8 and the formatting count announce the explanations of the finding they land on, that hidden one included, without taking focus from the script. The [PDF options](#pdf-export) count every finding in the script, suppressed or not.
 
 ## Spell check
 
@@ -101,9 +101,9 @@ Export the editor's pages, black on white, using embedded Courier Prime and its 
 
 Explain that the last two omit writer details from the title page and document properties, **not** from the script, scene bookmarks or filename. The choice leaves script pages, numbering, Downloads naming and no-overwrite behaviour alone.
 
-Warn in the options if the chosen title page would print without a title, if Standard's credit, such as “Written by”, has no author, or if printed text in two of its fields overlaps. Name both fields. Text that only touches, or sits in the other field's blank space, does not overlap. The warnings follow the choice and never block: **Export** goes ahead without asking again, and Cancel goes back. Check the draft on screen, saved or not, and export exactly the content checked. With nothing to warn about, say nothing.
+Warn in the options if the chosen title page would print without a title, if Standard's credit, such as “Written by”, has no author, or if printed text in two of its fields overlaps. Name both fields. Text that only touches, or sits in the other field's blank space, does not overlap. These warnings follow the choice. After them, for any choice, give the number of [formatting findings](#formatting-check) in the whole script, including those hidden while writing; moving the caret does not change it. Keep every warning in the options. None blocks or prints: **Export** goes ahead without asking again, and Cancel goes back. Check the draft on screen, saved or not, and export exactly the content checked. With nothing to warn about, say nothing.
 
-Refuse export, writing nothing, if Tir cannot faithfully print the draft, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. Check only the title fields the choice includes. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
+Refuse export, writing nothing, if Tir cannot faithfully print the draft, whatever the options warned, including unsupported glyphs or shaping, overlong dual dialogue and title fields outside the paper. Check only the title fields the choice includes. The [font and shaping notes](findings.md#courier-prime) explain the coverage; do not silently substitute or clip.
 
 ## Page parity
 
@@ -134,10 +134,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
-
-### Submission PDFs
-
-The [title page choices and the warnings about the title page](#pdf-export) are in place. Also report there unresolved formatting findings for the whole script, including those temporarily hidden while writing. Keep all warnings in that one place with a way to go back or export anyway. Do not turn them into print failures or add a second confirmation to a clean export. Keep [existing print refusals](#pdf-export) mandatory.
 
 ### Export feedback
 
