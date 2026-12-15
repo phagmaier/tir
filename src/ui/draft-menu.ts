@@ -97,8 +97,7 @@ export class DraftMenu {
   }
 
   setPlace(place: Place | null): void {
-    this.dismiss();
-    if (this.dialog.open) this.dialog.close();
+    this.withdraw();
     const name = place ? draftName(place.project.info, place.file) : undefined;
     this.trigger.hidden = name === undefined;
     this.trigger.title = name ?? "";
@@ -108,6 +107,11 @@ export class DraftMenu {
   dismiss(): void {
     this.confirmation++;
     this.popover.close(true);
+  }
+
+  withdraw(): void {
+    this.dismiss();
+    if (this.dialog.open) this.dialog.close();
   }
 
   get dialogOpen(): boolean {

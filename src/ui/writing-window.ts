@@ -111,9 +111,17 @@ export class WritingWindow {
   }
 
   draftPlace(): Place | null {
-    return this.closing || this.draftAction || this.parts.screen.shown
-      ? null
-      : this.parts.saver.where;
+    return this.declinesDraftActions() ? null : this.parts.saver.where;
+  }
+
+  private declinesDraftActions(): boolean {
+    return (
+      !!this.draftAction ||
+      this.closing ||
+      this.openingBackup ||
+      this.syncing ||
+      this.parts.screen.shown
+    );
   }
 
   mayOpenBackup(): boolean {
@@ -157,11 +165,10 @@ export class WritingWindow {
   }
 
   closingChanged(closing: boolean): void {
-    const { draftMenu, exportMenu, backupPanel, screen } = this.parts;
+    const { backupPanel, screen } = this.parts;
     this.closing = closing;
     if (closing) {
-      draftMenu.dismiss();
-      exportMenu.dismiss();
+      this.withdrawDraftActions();
       backupPanel.close(false);
     }
     this.setEditable();
@@ -178,6 +185,12 @@ export class WritingWindow {
 
   syncingChanged(on: boolean): void {
     this.syncing = on;
+    if (on) this.withdrawDraftActions();
+  }
+
+  private withdrawDraftActions(): void {
+    this.parts.draftMenu.withdraw();
+    this.parts.exportMenu.withdraw();
   }
 
   hold(on: boolean): void {
@@ -207,10 +220,8 @@ export class WritingWindow {
   }
 
   private runDraftAction(run: () => Promise<Outcome | null>): void {
-    const { screen, regions } = this.parts;
-    if (this.draftAction || this.closing || this.openingBackup || screen.shown || this.syncing) {
-      return;
-    }
+    if (this.declinesDraftActions()) return;
+    const { regions } = this.parts;
     for (const region of regions) region.inert = true;
     this.draftAction = run()
       .catch((error: unknown) => {

@@ -165,13 +165,17 @@ export class ExportMenu {
   }
 
   setPlace(place: Place | null): void {
-    this.dismiss();
-    if (this.dialog.open) this.dialog.close();
+    this.withdraw();
     this.trigger.hidden = place === null;
   }
 
   dismiss(): void {
     this.popover.close(true);
+  }
+
+  withdraw(): void {
+    this.dismiss();
+    if (this.dialog.open) this.dialog.close();
   }
 
   get dialogOpen(): boolean {

@@ -8,7 +8,11 @@ import {
   type ScriptRange,
   type TitleRange,
 } from "../core/pdf-preflight.ts";
+import type { Coverage } from "./backup.ts";
+import { button } from "./dom.ts";
+import { DraftMenu } from "./draft-menu.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
+import { ExportMenu } from "./export-menu.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { settled } from "./fixtures/waits.ts";
 import type { Opening } from "./opening.ts";
@@ -39,7 +43,7 @@ const tideOpening: Opening = {
   name: "Tide",
 };
 
-function windowWith() {
+function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "exportMenu">> = {}) {
   const heard: string[] = [];
   const log = (step: string) => () => {
     heard.push(step);
@@ -128,6 +132,7 @@ function windowWith() {
     draftMenu: {
       setPlace: (place: Place | null) => heard.push(`draft menu at ${place?.file ?? "nothing"}`),
       dismiss: log("draft menu dismissed"),
+      withdraw: log("draft menu withdrawn"),
       get dialogOpen() {
         return state.menuDialog;
       },
@@ -135,6 +140,7 @@ function windowWith() {
     exportMenu: {
       setPlace: (place: Place | null) => heard.push(`export menu at ${place?.file ?? "nothing"}`),
       dismiss: log("export menu dismissed"),
+      withdraw: log("export menu withdrawn"),
       get dialogOpen() {
         return state.exportDialog;
       },
@@ -174,6 +180,7 @@ function windowWith() {
         state.shortcutsOpen = !state.shortcutsOpen;
       },
     },
+    ...menus,
   };
   const leftBehind = {
     rename: "Not synced." as string | null,
@@ -228,6 +235,52 @@ function windowWith() {
     script,
     clear,
     leftBehind,
+  };
+}
+
+function windowWithMenus() {
+  const draftButton = button();
+  const exportButton = button();
+  document.body.append(draftButton, exportButton);
+  const backupChecked = Promise.withResolvers<Coverage>();
+  let shown: WritingWindow | null = null;
+  const draftMenu = new DraftMenu(draftButton, {
+    place: () => shown?.draftPlace() ?? null,
+    list: async () => ({ names: [], projects: [], unreadable: [] }),
+    changeDraft: (action) => shown?.changeDraft(action),
+    backupOf: () => backupChecked.promise,
+  });
+  const exportMenu = new ExportMenu(exportButton, {
+    place: () => shown?.draftPlace() ?? null,
+    snapshot: () => station,
+    exportDraft: (action) => shown?.exportDraft(action),
+    goTo: (place, checked) => shown?.goToWarning(place, checked),
+    dismissDraftMenu: () => draftMenu.dismiss(),
+    showExport: async () => undefined,
+    toast: () => undefined,
+    tell: async () => undefined,
+  });
+  const opened = windowWith({ draftMenu, exportMenu });
+  shown = opened.writing;
+  draftMenu.setPlace(onSalt);
+  exportMenu.setPlace(onSalt);
+  const labelled = (label: string) => {
+    const found = [...document.querySelectorAll("button")].find((dom) =>
+      dom.textContent?.startsWith(label),
+    );
+    if (!found) throw new Error(`No ${label}`);
+    return found;
+  };
+  const dialog = (kind: "draft" | "export") =>
+    document.querySelector(`.${kind}-dialog`) as HTMLDialogElement;
+  return {
+    ...opened,
+    draftButton,
+    exportButton,
+    backupChecked,
+    labelled,
+    dialog,
+    menuShown: (id: "draft-menu" | "export-menu") => !document.getElementById(id)?.hidden,
   };
 }
 
@@ -497,8 +550,8 @@ describe("what holds the window", () => {
     const { writing, heard, state } = windowWith();
     writing.closingChanged(true);
     expect(heard).toEqual([
-      "draft menu dismissed",
-      "export menu dismissed",
+      "draft menu withdrawn",
+      "export menu withdrawn",
       "backup panel closes false",
       "title page editable false",
       "screen editable false",
@@ -567,6 +620,56 @@ describe("what holds the window", () => {
     state.panelDialog = true;
     writing.hold(false);
     expect(heard).not.toContain("editor focus");
+  });
+});
+
+describe("the draft and Export menus", () => {
+  it.each([
+    ["changes come in", (writing: WritingWindow, on: boolean) => writing.syncingChanged(on)],
+    ["a close is pending", (writing: WritingWindow, on: boolean) => writing.closingChanged(on)],
+  ])("offer nothing to confirm while %s, and everything again after", async (_, during) => {
+    const opened = windowWithMenus();
+    const { writing, regions, draftButton, exportButton, labelled, dialog, menuShown } = opened;
+
+    draftButton.click();
+    expect(menuShown("draft-menu")).toBe(true);
+    during(writing, true);
+    expect(menuShown("draft-menu")).toBe(false);
+    draftButton.click();
+    expect(menuShown("draft-menu")).toBe(false);
+    exportButton.click();
+    expect(menuShown("export-menu")).toBe(false);
+    during(writing, false);
+
+    draftButton.click();
+    labelled("Rename…").click();
+    expect(dialog("draft").open).toBe(true);
+    during(writing, true);
+    expect(dialog("draft").open).toBe(false);
+    during(writing, false);
+
+    exportButton.click();
+    labelled("Export PDF…").click();
+    expect(dialog("export").open).toBe(true);
+    during(writing, true);
+    expect(dialog("export").open).toBe(false);
+    during(writing, false);
+
+    draftButton.click();
+    labelled("Delete draft…").click();
+    during(writing, true);
+    opened.backupChecked.resolve("none");
+    await settled();
+    expect(dialog("draft").open).toBe(false);
+    during(writing, false);
+
+    draftButton.click();
+    expect(menuShown("draft-menu")).toBe(true);
+    exportButton.click();
+    labelled("Export PDF…").click();
+    (dialog("export").querySelector("form") as HTMLFormElement).requestSubmit();
+    expect(regions.every((region) => region.inert)).toBe(true);
+    await settled();
   });
 });
 
@@ -746,31 +849,33 @@ describe("draft actions", () => {
     expect(heard).toEqual(["sync woken", "editor focus"]);
   });
 
-  it("wait for none while one runs, Tir closes, a backup opens, Projects shows or changes come in", async () => {
+  it("are neither offered nor started while one runs, Tir closes, a backup opens, Projects shows or changes come in", async () => {
     const { writing, regions, state } = windowWith();
     const starts = () => {
+      const offered = writing.draftPlace() !== null;
       writing.changeDraft({ kind: "rename", name: "Rewrite" });
       const started = regions[0]?.inert ?? false;
       for (const region of regions) region.inert = false;
-      return started;
+      return { offered, started };
     };
+    const NEITHER = { offered: false, started: false };
     writing.changeDraft({ kind: "rename", name: "Rewrite" });
     for (const region of regions) region.inert = false;
-    expect(starts()).toBe(false);
+    expect(starts()).toEqual(NEITHER);
     await settled();
     writing.closingChanged(true);
-    expect(starts()).toBe(false);
+    expect(starts()).toEqual(NEITHER);
     writing.closingChanged(false);
     writing.openingBackupChanged(true);
-    expect(starts()).toBe(false);
+    expect(starts()).toEqual(NEITHER);
     writing.openingBackupChanged(false);
     state.screenShown = true;
-    expect(starts()).toBe(false);
+    expect(starts()).toEqual(NEITHER);
     state.screenShown = false;
     writing.syncingChanged(true);
-    expect(starts()).toBe(false);
+    expect(starts()).toEqual(NEITHER);
     writing.syncingChanged(false);
-    expect(starts()).toBe(true);
+    expect(starts()).toEqual({ offered: true, started: true });
   });
 
   it("are waited for, and then the Projects screen's work, before Tir is idle", async () => {
