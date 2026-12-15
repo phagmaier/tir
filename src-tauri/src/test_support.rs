@@ -13,7 +13,8 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LIBRARY: &str = "Screenplays";
 
@@ -307,8 +308,13 @@ pub(crate) fn missing(dir: &TempDir) -> Git {
     sandboxed(dir).with_program(dir.0.join("no-git-here"))
 }
 
+static WRAPPERS: AtomicUsize = AtomicUsize::new(0);
+
 pub(crate) fn wrapped(dir: &TempDir, script: &str) -> Git {
-    let program = dir.0.join("wrapped-git");
+    let program = dir.0.join(format!(
+        "wrapped-git-{}",
+        WRAPPERS.fetch_add(1, Ordering::Relaxed)
+    ));
     write_executable_outside_this_process(
         &program,
         &format!("#!/bin/sh\n{script}\nexec git \"$@\"\n"),
@@ -361,6 +367,17 @@ fn failing_when(dir: &TempDir, argument: &str, condition: &str) -> Git {
              done"
         ),
     )
+}
+
+pub(crate) fn wait_until(what: &str, mut ready: impl FnMut() -> bool) -> Instant {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if ready() {
+            return Instant::now();
+        }
+        assert!(Instant::now() < deadline, "{what} never came");
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 pub(crate) fn setup(dir: &TempDir, git: Git) -> Setup {

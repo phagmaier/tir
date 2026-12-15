@@ -26,6 +26,8 @@ const UNATTENDED_SETTINGS: &[&str] = &[
     "core.excludesFile=/dev/null",
     "-c",
     "http.followRedirects=false",
+    "-c",
+    "advice.graftFileDeprecated=false",
 ];
 
 pub(super) struct Ran {
@@ -48,6 +50,7 @@ impl Git {
             .env("LC_ALL", "C")
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_NO_REPLACE_OBJECTS", "1")
+            .env("GIT_GRAFT_FILE", "/dev/null")
             .env("GIT_NO_LAZY_FETCH", "1")
             .env("GIT_ATTR_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -85,7 +88,7 @@ impl Git {
     pub(super) fn run(&self, root: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
         let mut command = self.command_in(root)?;
         command.args(args);
-        output(command, LOCAL)
+        output(command, self.limit(LOCAL)?)
     }
 
     pub(super) fn run_with_input(
@@ -96,7 +99,7 @@ impl Git {
     ) -> Result<Vec<u8>, Error> {
         let mut command = self.command_in(root)?;
         command.args(args).stdin(Stdio::piped());
-        let ran = exec_with_input(command, input, LOCAL)?;
+        let ran = exec_with_input(command, input, self.limit(LOCAL)?)?;
         if ran.status.success() {
             Ok(ran.stdout)
         } else {
@@ -109,6 +112,16 @@ impl Git {
         let mut command = self.command_in(root).ok()?;
         command.args(args);
         output(command, deadline.checked_duration_since(Instant::now())?).ok()
+    }
+
+    pub(super) fn limit(&self, longest: Duration) -> Result<Duration, Error> {
+        let Some(deadline) = self.deadline else {
+            return Ok(longest);
+        };
+        match deadline.checked_duration_since(Instant::now()) {
+            Some(left) if !left.is_zero() => Ok(left.min(longest)),
+            _ => Err(Error::TimedOut),
+        }
     }
 
     pub(super) fn command_in(&self, root: &Path) -> Result<Command, Error> {

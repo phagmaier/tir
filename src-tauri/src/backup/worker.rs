@@ -1,7 +1,7 @@
 use super::report::{Publish, Report, Tips};
 use super::{
     Backup, COULD_NOT_CONNECT, COULD_NOT_READ, INBOUND_UNFINISHED, Setup, State, Status, commit,
-    failed, held_root, owned, prepare, sentence, untouched, usable,
+    failed, held_root, owned, prepare, untouched, usable,
 };
 use crate::git::transfer::Pushed;
 use crate::git::tree::{MissingDraft, Standing};
@@ -469,7 +469,7 @@ impl Worker {
     fn check_failed(&mut self, root: &Path, now: Instant, error: &git::Error) {
         self.back_off(now);
         let offline = git::transfer::unreachable(error);
-        let reason = sentence(error);
+        let reason = error.sentence();
         self.update_if_settled(root, |status| {
             if status.state != State::Paused {
                 status.state = if offline {

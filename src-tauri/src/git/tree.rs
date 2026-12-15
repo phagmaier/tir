@@ -384,19 +384,33 @@ impl Git {
         root: &Path,
         ids: impl IntoIterator<Item = &'a str>,
     ) -> Result<HashMap<String, Vec<u8>>, Error> {
-        let mut input = Vec::new();
-        for id in ids {
-            if !object_id(id) {
-                return Err(Error::Io(format!("“{id}” is not a blob")));
-            }
-            input.extend_from_slice(id.as_bytes());
-            input.push(b'\n');
-        }
+        let input = batch_input(ids)?;
         if input.is_empty() {
             return Ok(HashMap::new());
         }
         let read = self.run_with_input(root, &["cat-file", "--batch"], input)?;
         batch_blobs(&read).ok_or_else(|| Error::Io("Git returned incomplete files.".into()))
+    }
+
+    pub(super) fn present_blobs<'a>(
+        &self,
+        root: &Path,
+        ids: impl IntoIterator<Item = &'a str>,
+    ) -> Result<HashSet<String>, Error> {
+        let input = batch_input(ids)?;
+        if input.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let checked = self.run_with_input(root, &["cat-file", "--batch-check"], input)?;
+        Ok(checked
+            .split(|&byte| byte == b'\n')
+            .filter_map(|line| {
+                let line = std::str::from_utf8(line).ok()?;
+                let mut fields = line.split(' ');
+                let id = fields.next().filter(|id| object_id(id))?;
+                (fields.next() == Some("blob")).then(|| id.to_owned())
+            })
+            .collect())
     }
 
     pub(crate) fn missing_drafts(
@@ -483,6 +497,18 @@ impl ManifestOfAnyVersion {
             })
         })
     }
+}
+
+fn batch_input<'a>(ids: impl IntoIterator<Item = &'a str>) -> Result<Vec<u8>, Error> {
+    let mut input = Vec::new();
+    for id in ids {
+        if !object_id(id) {
+            return Err(Error::Io(format!("“{id}” is not a blob")));
+        }
+        input.extend_from_slice(id.as_bytes());
+        input.push(b'\n');
+    }
+    Ok(input)
 }
 
 fn batch_blobs(mut read: &[u8]) -> Option<HashMap<String, Vec<u8>>> {

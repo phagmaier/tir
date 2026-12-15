@@ -1,17 +1,22 @@
 use super::tree::{RawChange, is_file_mode};
-use super::{Error, Git, git_dir, object_id, paths};
+use super::{Error, Git, git_dir, io_failure, object_id, paths};
 use crate::library::names;
 use crate::sync::format::{LEGACY, Manifest, object};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::cmp::Reverse;
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::path::Path;
+use std::time::{Duration, Instant};
+use std::{fs, io};
 
 const MANIFESTS: &str = ":(glob)*/project.json";
 
 const DRAFTS: &str = ":(glob)*/drafts/*.tir";
+
+const CAP: usize = 10_000;
+
+const DEADLINE: Duration = Duration::from_secs(10);
 
 pub(crate) struct OpenDraft {
     pub(crate) folder: String,
@@ -40,7 +45,11 @@ pub(crate) struct Version {
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Limit {
     UncertainStart,
+    OlderNotSearched,
     Uncertain,
+    Unreadable,
+    ShallowBoundary,
+    MissingDraftBytes,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,19 +68,37 @@ impl Place {
 
 enum Start {
     Nothing,
-    Uncertain,
+    Limited(Limit),
     At(Place),
 }
 
 enum Followed {
     To(Place),
     Begins,
-    Uncertain,
+    Limited(Limit),
+}
+
+struct Parent {
+    at: Option<usize>,
+    place: Place,
 }
 
 enum Slot {
     Placed(Place),
     Conflicted,
+}
+
+#[derive(Clone)]
+enum Held {
+    Blob(String),
+    Absent,
+    BeyondCap,
+}
+
+enum Base {
+    At(usize),
+    Unrelated,
+    Unknown(Limit),
 }
 
 struct Ends {
@@ -141,6 +168,101 @@ impl Commit {
     }
 }
 
+struct Graph {
+    commits: Vec<Commit>,
+    parents: Vec<Vec<Option<usize>>>,
+    shallow: Vec<bool>,
+    order: Vec<usize>,
+    rank: Vec<usize>,
+}
+
+impl Graph {
+    fn new(commits: Vec<Commit>, shallow: &HashSet<String>) -> Self {
+        let index: HashMap<&str, usize> = commits
+            .iter()
+            .enumerate()
+            .map(|(at, commit)| (commit.id.as_str(), at))
+            .collect();
+        let parents: Vec<Vec<Option<usize>>> = commits
+            .iter()
+            .map(|commit| {
+                commit
+                    .parents
+                    .iter()
+                    .map(|parent| index.get(parent.as_str()).copied())
+                    .collect()
+            })
+            .collect();
+        let order = children_first(&parents);
+        let mut rank = vec![0; commits.len()];
+        for (position, &at) in order.iter().enumerate() {
+            rank[at] = position;
+        }
+        let shallow = commits
+            .iter()
+            .map(|commit| shallow.contains(&commit.id))
+            .collect();
+        Graph {
+            commits,
+            parents,
+            shallow,
+            order,
+            rank,
+        }
+    }
+
+    fn history_of(&self, path: &str) -> Vec<Held> {
+        let mut held = vec![Held::Absent; self.commits.len()];
+        for &at in self.order.iter().rev() {
+            held[at] = match self.commits[at].diff.0.get(path) {
+                Some(ends) => ends.after.clone().map_or(Held::Absent, Held::Blob),
+                None => match self.parents[at].first() {
+                    None => Held::Absent,
+                    Some(Some(parent)) => held[*parent].clone(),
+                    Some(None) => Held::BeyondCap,
+                },
+            };
+        }
+        held
+    }
+
+    fn merge_base(&self, first: usize, second: usize) -> Base {
+        let (mine, my_edge) = self.ancestry(first);
+        let (theirs, their_edge) = self.ancestry(second);
+        let common = (0..self.commits.len())
+            .filter(|&at| mine[at] && theirs[at])
+            .min_by_key(|&at| self.rank[at]);
+        match (common, my_edge.or(their_edge)) {
+            (Some(base), _) => Base::At(base),
+            (None, Some(edge)) => Base::Unknown(edge),
+            (None, None) => Base::Unrelated,
+        }
+    }
+
+    fn ancestry(&self, from: usize) -> (Vec<bool>, Option<Limit>) {
+        let mut seen = vec![false; self.commits.len()];
+        let mut edge = None;
+        let mut waiting = vec![from];
+        seen[from] = true;
+        while let Some(at) = waiting.pop() {
+            if self.shallow[at] {
+                edge = edge.or(Some(Limit::ShallowBoundary));
+            }
+            for parent in &self.parents[at] {
+                match *parent {
+                    Some(parent) if !seen[parent] => {
+                        seen[parent] = true;
+                        waiting.push(parent);
+                    }
+                    Some(_) => {}
+                    None => edge = Some(Limit::OlderNotSearched),
+                }
+            }
+        }
+        (seen, edge)
+    }
+}
+
 #[derive(Default)]
 struct Manifests(HashMap<String, Option<Map<String, Value>>>);
 
@@ -170,6 +292,11 @@ impl Manifests {
 
 impl Git {
     pub(crate) fn versions(&self, root: &Path, draft: &OpenDraft) -> Result<Found, Error> {
+        self.until(Instant::now() + DEADLINE)
+            .versions_within(root, draft, CAP)
+    }
+
+    fn versions_within(&self, root: &Path, draft: &OpenDraft, cap: usize) -> Result<Found, Error> {
         if !git_dir(root)? {
             return Ok(Found::default());
         }
@@ -179,30 +306,34 @@ impl Git {
         let mut manifests = Manifests::default();
         let start = match self.start(root, &head, draft, &mut manifests)? {
             Start::Nothing => return Ok(Found::default()),
-            Start::Uncertain => {
+            Start::Limited(limit) => {
                 return Ok(Found {
                     versions: Vec::new(),
-                    limits: BTreeSet::from([Limit::UncertainStart]),
+                    limits: BTreeSet::from([limit]),
                 });
             }
             Start::At(place) => place,
         };
-        let commits = self.walk(root, &head)?;
+        let commits = self.walk(root, &head, cap)?;
         let second = self.second_parents(root, &commits)?;
         let named = commits
             .iter()
             .flat_map(|commit| commit.diff.blobs())
             .chain(second.values().flat_map(Diff::blobs));
         manifests.read_more(self, root, named)?;
-        Lookup {
+        let graph = Graph::new(commits, &shallow_boundary(root)?);
+        let found = Lookup {
             git: self,
             root,
             draft,
+            graph: &graph,
+            second: &second,
             manifests,
-            second,
+            histories: HashMap::new(),
             limits: BTreeSet::new(),
         }
-        .follow(&head, start, commits)
+        .follow(&head, start)?;
+        self.without_missing_bytes(root, found)
     }
 
     fn start(
@@ -218,16 +349,20 @@ impl Git {
             .filter_map(|(path, blob)| Some((recorded_manifest(path)?, blob.as_str())))
             .collect();
         manifests.read_more(self, root, recorded.iter().map(|(_, blob)| *blob))?;
-        let holding: Vec<(&str, &str)> = recorded
-            .into_iter()
-            .filter(|(folder, blob)| {
-                manifests
-                    .get(blob)
-                    .is_some_and(|manifest| manifest.holds(folder, &draft.project))
-            })
-            .collect();
+        let mut holding = Vec::new();
+        let mut unreadable = Vec::new();
+        for &(folder, blob) in &recorded {
+            match manifests.get(blob) {
+                Some(manifest) if manifest.holds(folder, &draft.project) => {
+                    holding.push((folder, blob));
+                }
+                Some(_) => {}
+                None => unreadable.push(folder),
+            }
+        }
         let chosen = match holding.iter().find(|(folder, _)| *folder == draft.folder) {
             Some(same) => *same,
+            None if !unreadable.is_empty() => return Ok(Start::Limited(Limit::Unreadable)),
             None => match holding.as_slice() {
                 [] if !draft.project_elsewhere => return Ok(Start::Nothing),
                 [(folder, blob)]
@@ -237,7 +372,7 @@ impl Git {
                 {
                     (*folder, *blob)
                 }
-                _ => return Ok(Start::Uncertain),
+                _ => return Ok(Start::Limited(Limit::UncertainStart)),
             },
         };
         let (folder, blob) = chosen;
@@ -255,11 +390,13 @@ impl Git {
         }))
     }
 
-    fn walk(&self, root: &Path, head: &str) -> Result<Vec<Commit>, Error> {
+    fn walk(&self, root: &Path, head: &str, cap: usize) -> Result<Vec<Commit>, Error> {
+        let most = format!("--max-count={cap}");
         let log = self.run(
             root,
             &[
                 "log",
+                &most,
                 "--full-history",
                 "--sparse",
                 "--diff-merges=first-parent",
@@ -312,67 +449,84 @@ impl Git {
         )?;
         merge_diffs(&compared).ok_or_else(unreadable_history)
     }
+
+    fn without_missing_bytes(&self, root: &Path, mut found: Found) -> Result<Found, Error> {
+        let present = self.present_blobs(
+            root,
+            found.versions.iter().map(|version| version.blob.as_str()),
+        )?;
+        let listed = found.versions.len();
+        found
+            .versions
+            .retain(|version| present.contains(&version.blob));
+        if found.versions.len() < listed {
+            found.limits.insert(Limit::MissingDraftBytes);
+        }
+        Ok(found)
+    }
 }
 
 struct Lookup<'a> {
     git: &'a Git,
     root: &'a Path,
     draft: &'a OpenDraft,
+    graph: &'a Graph,
+    second: &'a HashMap<String, Diff>,
     manifests: Manifests,
-    second: HashMap<String, Diff>,
+    histories: HashMap<String, Vec<Held>>,
     limits: BTreeSet<Limit>,
 }
 
 impl Lookup<'_> {
-    fn follow(mut self, head: &str, start: Place, commits: Vec<Commit>) -> Result<Found, Error> {
-        let index: HashMap<&str, usize> = commits
-            .iter()
-            .enumerate()
-            .map(|(at, commit)| (commit.id.as_str(), at))
-            .collect();
-        let order = children_first(&commits, &index);
-        let mut slots = HashMap::new();
-        if let Some(&at) = index.get(head) {
-            slots.insert(at, Slot::Placed(start));
+    fn follow(mut self, head: &str, start: Place) -> Result<Found, Error> {
+        let graph = self.graph;
+        let mut slots: Vec<Option<Slot>> = Vec::new();
+        slots.resize_with(graph.commits.len(), || None);
+        if let Some(at) = graph.commits.iter().position(|commit| commit.id == head) {
+            slots[at] = Some(Slot::Placed(start));
         }
-        let mut followed: Vec<Vec<(usize, Place)>> = Vec::new();
-        followed.resize_with(commits.len(), Vec::new);
-        for &at in &order {
-            let place = match slots.get(&at) {
-                Some(Slot::Placed(place)) => place.clone(),
-                _ => continue,
+        let mut followed: Vec<Vec<Parent>> = Vec::new();
+        followed.resize_with(graph.commits.len(), Vec::new);
+        for &at in &graph.order {
+            let Some(Slot::Placed(place)) = &slots[at] else {
+                continue;
             };
-            let commit = &commits[at];
-            let placed = self.parents(commit, &place, &index)?;
-            for (parent, parent_place) in &placed {
-                match slots.entry(*parent) {
-                    Entry::Vacant(slot) => {
-                        slot.insert(Slot::Placed(parent_place.clone()));
-                    }
-                    Entry::Occupied(mut slot) => {
-                        if !matches!(slot.get(), Slot::Placed(held) if held == parent_place) {
-                            slot.insert(Slot::Conflicted);
-                            self.limits.insert(Limit::Uncertain);
-                        }
+            if graph.shallow[at] {
+                self.limits.insert(Limit::ShallowBoundary);
+            }
+            let parents = self.parents(at, &place.clone())?;
+            for parent in &parents {
+                let Some(earlier) = parent.at else {
+                    self.limits.insert(Limit::OlderNotSearched);
+                    continue;
+                };
+                match &slots[earlier] {
+                    None => slots[earlier] = Some(Slot::Placed(parent.place.clone())),
+                    Some(Slot::Placed(held)) if *held == parent.place => {}
+                    Some(_) => {
+                        slots[earlier] = Some(Slot::Conflicted);
+                        self.limits.insert(Limit::Uncertain);
                     }
                 }
             }
-            followed[at] = placed;
+            followed[at] = parents;
         }
         let mut versions: Vec<(usize, Version)> = Vec::new();
-        for (position, &at) in order.iter().enumerate() {
-            let Some(Slot::Placed(place)) = slots.get(&at) else {
+        for (position, &at) in graph.order.iter().enumerate() {
+            let Some(Slot::Placed(place)) = &slots[at] else {
                 continue;
             };
-            let Some(blob) = &place.draft else {
+            let Some(blob) = place.draft.as_ref().filter(|_| !graph.shallow[at]) else {
                 continue;
             };
-            let kept = followed[at].iter().any(|(parent, parent_place)| {
-                matches!(slots.get(parent), Some(Slot::Placed(_)))
-                    && parent_place.draft.as_ref() == Some(blob)
+            let kept = followed[at].iter().any(|parent| {
+                parent.place.draft.as_ref() == Some(blob)
+                    && parent
+                        .at
+                        .is_none_or(|earlier| matches!(slots[earlier], Some(Slot::Placed(_))))
             });
             if !kept {
-                let commit = &commits[at];
+                let commit = &graph.commits[at];
                 versions.push((
                     position,
                     Version {
@@ -391,40 +545,33 @@ impl Lookup<'_> {
         })
     }
 
-    fn parents(
-        &mut self,
-        commit: &Commit,
-        place: &Place,
-        index: &HashMap<&str, usize>,
-    ) -> Result<Vec<(usize, Place)>, Error> {
+    fn parents(&mut self, at: usize, place: &Place) -> Result<Vec<Parent>, Error> {
+        let graph = self.graph;
+        let commit = &graph.commits[at];
         if commit.parents.len() > 2 {
             self.limits.insert(Limit::Uncertain);
         }
         let unchanged = Diff::default();
         let mut placed = Vec::new();
-        for (nth, parent) in commit.parents.iter().take(2).enumerate() {
+        for (nth, &earlier) in graph.parents[at].iter().take(2).enumerate() {
             let diff = match nth {
                 0 => &commit.diff,
                 _ => self.second.get(&commit.id).unwrap_or(&unchanged),
             };
             match self.parent_place(place, diff, &commit.id)? {
-                Followed::To(parent_place) => {
-                    if let Some(&at) = index.get(parent.as_str()) {
-                        placed.push((at, parent_place));
-                    }
-                }
+                Followed::To(place) => placed.push(Parent { at: earlier, place }),
                 Followed::Begins => {}
-                Followed::Uncertain => {
-                    self.limits.insert(Limit::Uncertain);
+                Followed::Limited(limit) => {
+                    self.limits.insert(limit);
                 }
             }
         }
-        if let [(_, first), (_, second)] = placed.as_slice()
+        if let [first, second] = placed.as_slice()
             && self.legacy()
-            && self.made_apart(&commit.parents[0], first, &commit.parents[1], second)?
+            && let Some(limit) = self.made_apart(first, second)
         {
             placed.clear();
-            self.limits.insert(Limit::Uncertain);
+            self.limits.insert(limit);
         }
         Ok(placed)
     }
@@ -440,10 +587,12 @@ impl Lookup<'_> {
                 ..place.clone()
             }));
         };
-        if let Some(before) = &manifest.before
-            && self.holds(before, &place.folder)
-        {
-            return self.found_in(&place.folder, before, diff, place, commit);
+        if let Some(before) = &manifest.before {
+            match self.holds(before, &place.folder) {
+                Some(true) => return self.found_in(&place.folder, before, diff, place, commit),
+                Some(false) => {}
+                None => return Ok(Followed::Limited(Limit::Unreadable)),
+            }
         }
         let explicit = self
             .manifests
@@ -458,20 +607,24 @@ impl Lookup<'_> {
             if folder == place.folder {
                 continue;
             }
-            if let Some(before) = &ends.before
-                && self.holds(before, folder)
-            {
-                held_before.push((folder, before));
+            if let Some(before) = &ends.before {
+                match self.holds(before, folder) {
+                    Some(true) => held_before.push((folder, before)),
+                    Some(false) => {}
+                    None => return Ok(Followed::Limited(Limit::Unreadable)),
+                }
             }
-            held_after |= ends
-                .after
-                .as_ref()
-                .is_some_and(|after| self.holds(after, folder));
+            if let Some(after) = &ends.after {
+                match self.holds(after, folder) {
+                    Some(held) => held_after |= held,
+                    None => return Ok(Followed::Limited(Limit::Unreadable)),
+                }
+            }
         }
         match held_before.as_slice() {
             [] => Ok(Followed::Begins),
             [(folder, before)] if !held_after => self.found_in(folder, before, diff, place, commit),
-            _ => Ok(Followed::Uncertain),
+            _ => Ok(Followed::Limited(Limit::Uncertain)),
         }
     }
 
@@ -504,78 +657,90 @@ impl Lookup<'_> {
         }))
     }
 
-    fn holds(&self, manifest: &str, folder: &str) -> bool {
+    fn holds(&self, manifest: &str, folder: &str) -> Option<bool> {
         self.manifests
             .get(manifest)
-            .is_some_and(|read| read.holds(folder, &self.draft.project))
+            .map(|read| read.holds(folder, &self.draft.project))
     }
 
     fn legacy(&self) -> bool {
         self.draft.project.starts_with(LEGACY) || self.draft.draft.starts_with(LEGACY)
     }
 
-    fn made_apart(
-        &self,
-        first: &str,
-        first_place: &Place,
-        second: &str,
-        second_place: &Place,
-    ) -> Result<bool, Error> {
-        let Some(base) = self.git.merge_base(self.root, first, second)? else {
-            return Ok(true);
+    fn made_apart(&mut self, first: &Parent, second: &Parent) -> Option<Limit> {
+        let (Some(mine), Some(theirs)) = (first.at, second.at) else {
+            return Some(Limit::OlderNotSearched);
         };
-        let folders: BTreeSet<&str> = [&first_place.folder, &second_place.folder]
+        let base = match self.graph.merge_base(mine, theirs) {
+            Base::At(base) => base,
+            Base::Unrelated => return Some(Limit::Uncertain),
+            Base::Unknown(limit) => return Some(limit),
+        };
+        let folders: BTreeSet<&str> = [&first.place.folder, &second.place.folder]
             .into_iter()
             .map(String::as_str)
             .collect();
+        let mut unsure = None;
         for folder in folders {
-            let Some(blob) = self
-                .git
-                .file_at(self.root, &base, &names::manifest_path(folder))?
-            else {
-                continue;
-            };
-            let bytes = self.git.blob(self.root, &blob)?;
-            let shared = object(&bytes).ok().is_some_and(|data| {
-                Manifest::read(&data).is_ok_and(|manifest| {
-                    manifest.holds(folder, &self.draft.project)
-                        && manifest.file_of(folder, &self.draft.draft).is_some()
-                })
-            });
-            if shared {
-                return Ok(false);
+            match self.held_at(base, &names::manifest_path(folder)) {
+                Held::Blob(blob) => match self.manifests.get(&blob) {
+                    Some(manifest)
+                        if manifest.holds(folder, &self.draft.project)
+                            && manifest.file_of(folder, &self.draft.draft).is_some() =>
+                    {
+                        return None;
+                    }
+                    Some(_) => {}
+                    None => unsure = Some(Limit::Unreadable),
+                },
+                Held::Absent => {}
+                Held::BeyondCap => unsure = unsure.or(Some(Limit::OlderNotSearched)),
             }
         }
-        Ok(true)
+        Some(unsure.unwrap_or(Limit::Uncertain))
+    }
+
+    fn held_at(&mut self, at: usize, path: &str) -> Held {
+        let graph = self.graph;
+        self.histories
+            .entry(path.to_owned())
+            .or_insert_with(|| graph.history_of(path))[at]
+            .clone()
     }
 }
 
-fn children_first(commits: &[Commit], index: &HashMap<&str, usize>) -> Vec<usize> {
-    let mut children = vec![0_usize; commits.len()];
-    for commit in commits {
-        for parent in &commit.parents {
-            if let Some(&at) = index.get(parent.as_str()) {
-                children[at] += 1;
-            }
-        }
+fn children_first(parents: &[Vec<Option<usize>>]) -> Vec<usize> {
+    let mut children = vec![0_usize; parents.len()];
+    for &parent in parents.iter().flatten().flatten() {
+        children[parent] += 1;
     }
-    let mut ready: BinaryHeap<Reverse<usize>> = (0..commits.len())
+    let mut ready: BinaryHeap<Reverse<usize>> = (0..parents.len())
         .filter(|&at| children[at] == 0)
         .map(Reverse)
         .collect();
-    let mut order = Vec::with_capacity(commits.len());
+    let mut order = Vec::with_capacity(parents.len());
     while let Some(Reverse(at)) = ready.pop() {
         order.push(at);
-        for parent in &commits[at].parents {
-            if let Some(&parent) = index.get(parent.as_str()) {
-                children[parent] -= 1;
-                if children[parent] == 0 {
-                    ready.push(Reverse(parent));
-                }
+        for &parent in parents[at].iter().flatten() {
+            children[parent] -= 1;
+            if children[parent] == 0 {
+                ready.push(Reverse(parent));
             }
         }
     }
     order
+}
+
+fn shallow_boundary(root: &Path) -> Result<HashSet<String>, Error> {
+    match fs::read_to_string(root.join(".git/shallow")) {
+        Ok(listed) => Ok(listed
+            .lines()
+            .filter(|id| object_id(id))
+            .map(str::to_owned)
+            .collect()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(HashSet::new()),
+        Err(error) => Err(io_failure(error)),
+    }
 }
 
 fn walked(log: &[u8]) -> Option<Vec<Commit>> {
@@ -621,16 +786,15 @@ fn file_blob(mode: &[u8], id: &[u8]) -> Option<String> {
 }
 
 fn unreadable_history() -> Error {
-    Error::Io("Git returned history Tir could not read.".into())
+    Error::Damaged("Git returned history Tir could not read.".into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::library::versions::draft_on_disk;
-    use crate::test_support::{TempDir, elsewhere, elsewhere_with, initialised, snapshot};
+    use crate::test_support::{TempDir, elsewhere, elsewhere_with, initialised, snapshot, wrapped};
     use serde_json::json;
-    use std::fs;
     use std::path::PathBuf;
 
     const COMPLETE: &[Limit] = &[];
@@ -691,6 +855,17 @@ mod tests {
             self
         }
 
+        fn file(&self, path: &str, text: &str) -> &Self {
+            fs::write(self.root.join(path), text).unwrap();
+            self
+        }
+
+        fn lose(&self, object: &str) {
+            let id = elsewhere(&self.dir, &self.root, &["rev-parse", object]);
+            let (fan, rest) = id.split_at(2);
+            fs::remove_file(self.root.join(".git/objects").join(fan).join(rest)).unwrap();
+        }
+
         fn copy(&self, from: &str, to: &str) -> &Self {
             let status = std::process::Command::new("cp")
                 .arg("-R")
@@ -727,10 +902,15 @@ mod tests {
             commit
         }
 
-        fn found(&self, folder: &str, file: &str) -> Found {
+        fn looked_up(
+            &self,
+            folder: &str,
+            file: &str,
+            look: impl FnOnce(&OpenDraft) -> Result<Found, Error>,
+        ) -> Result<Found, Error> {
             let before = snapshot(&self.root);
             let open = draft_on_disk(&self.root, folder, file).unwrap();
-            let found = self.git.versions(&self.root, &open).unwrap();
+            let found = look(&open);
             assert_eq!(
                 snapshot(&self.root),
                 before,
@@ -739,17 +919,30 @@ mod tests {
             found
         }
 
-        fn listed(&self, folder: &str, file: &str) -> (Vec<String>, Vec<Limit>) {
-            let found = self.found(folder, file);
-            let texts = found
-                .versions
-                .iter()
-                .map(|version| {
-                    String::from_utf8(self.git.blob(&self.root, &version.blob).unwrap()).unwrap()
-                })
-                .collect();
-            (texts, found.limits.into_iter().collect())
+        fn found(&self, folder: &str, file: &str) -> Found {
+            self.looked_up(folder, file, |open| self.git.versions(&self.root, open))
+                .unwrap()
         }
+
+        fn listed(&self, folder: &str, file: &str) -> (Vec<String>, Vec<Limit>) {
+            texts(&self.git, &self.root, self.found(folder, file))
+        }
+
+        fn listed_within(&self, folder: &str, file: &str, cap: usize) -> (Vec<String>, Vec<Limit>) {
+            let found = self.looked_up(folder, file, |open| {
+                self.git.versions_within(&self.root, open, cap)
+            });
+            texts(&self.git, &self.root, found.unwrap())
+        }
+    }
+
+    fn texts(git: &Git, root: &Path, found: Found) -> (Vec<String>, Vec<Limit>) {
+        let texts = found
+            .versions
+            .iter()
+            .map(|version| String::from_utf8(git.blob(root, &version.blob).unwrap()).unwrap())
+            .collect();
+        (texts, found.limits.into_iter().collect())
     }
 
     fn listing(texts: &[&str], limits: &[Limit]) -> (Vec<String>, Vec<Limit>) {
@@ -1394,5 +1587,324 @@ mod tests {
             .collect();
         assert_eq!(commits, [laptop.as_str(), desk.as_str()]);
         assert_eq!(found.limits, BTreeSet::from([Limit::Uncertain]));
+    }
+
+    const OLDER_NOT_SEARCHED: &[Limit] = &[Limit::OlderNotSearched];
+
+    const UNREADABLE: &[Limit] = &[Limit::Unreadable];
+
+    #[test]
+    fn a_cap_lists_the_newest_versions_and_says_older_history_was_not_searched() {
+        let mut history = History::new();
+        history
+            .project(
+                "Low Tide",
+                by_id("Low Tide", "low", &[(FIRST, "low-first")]),
+            )
+            .draft("Low Tide", FIRST, "low");
+        history.next();
+        history.project("Salt Line", salt_line(&[(FIRST, "first")]));
+        for text in ["one", "two"] {
+            history.draft("Salt Line", FIRST, text);
+            history.next();
+        }
+        history.file("dictionary.txt", "Mara\n");
+        history.next();
+        history.draft("Salt Line", FIRST, "three");
+        history.next();
+        let capped = |cap| history.listed_within("Salt Line", FIRST, cap);
+        assert_eq!(capped(2), listing(&["three"], OLDER_NOT_SEARCHED));
+        assert_eq!(capped(3), listing(&["three", "two"], OLDER_NOT_SEARCHED));
+        assert_eq!(capped(4), listing(&["three", "two", "one"], COMPLETE));
+    }
+
+    fn edited_on_two_computers(base: Value, sides: Value) -> History {
+        let mut history = History::new();
+        history
+            .project("Salt Line", base)
+            .draft("Salt Line", FIRST, "base");
+        let base = history.next();
+        history
+            .project("Salt Line", sides)
+            .draft("Salt Line", FIRST, "laptop-edit");
+        let laptop = history.merge(&[&base]);
+        history.draft("Salt Line", FIRST, "desk-edit");
+        let desk = history.merge(&[&base]);
+        history.draft("Salt Line", FIRST, "laptop-edit");
+        history.merge(&[&desk, &laptop]);
+        history
+    }
+
+    fn listed_in_shallow_clone(history: &History, depth: &str) -> (Vec<String>, Vec<Limit>) {
+        let url = format!("file://{}", history.root.display());
+        elsewhere(
+            &history.dir,
+            &history.dir.0,
+            &["clone", "-q", "--depth", depth, &url, "shallow"],
+        );
+        let clone = history.dir.0.join("shallow");
+        let open = draft_on_disk(&clone, "Salt Line", FIRST).unwrap();
+        let found = history.git.versions(&clone, &open).unwrap();
+        texts(&history.git, &clone, found)
+    }
+
+    #[test]
+    fn a_merge_whose_second_parent_is_beyond_the_cap_still_compares_its_bytes() {
+        let explicit = || salt_line(&[(FIRST, "first")]);
+        let history = edited_on_two_computers(explicit(), explicit());
+        assert_eq!(
+            history.listed_within("Salt Line", FIRST, 2),
+            listing(&["desk-edit"], OLDER_NOT_SEARCHED)
+        );
+    }
+
+    #[test]
+    fn a_legacy_merge_whose_base_is_out_of_reach_follows_neither_side() {
+        let legacy = || by_path("Salt Line", &[FIRST]);
+        let both_sides = listing(&["desk-edit", "laptop-edit", "base"], COMPLETE);
+        let history = edited_on_two_computers(legacy(), legacy());
+        assert_eq!(
+            history.listed_within("Salt Line", FIRST, 3),
+            listing(&["laptop-edit"], OLDER_NOT_SEARCHED)
+        );
+        assert_eq!(history.listed_within("Salt Line", FIRST, 4), both_sides);
+        assert_eq!(
+            listed_in_shallow_clone(&history, "2"),
+            listing(&["laptop-edit"], &[Limit::ShallowBoundary])
+        );
+        let renamed = by_path("Salt Line Revised", &[FIRST]);
+        let history = edited_on_two_computers(legacy(), renamed);
+        assert_eq!(history.listed("Salt Line", FIRST), both_sides);
+        history.lose("HEAD~2:Salt Line/project.json");
+        assert_eq!(
+            history.listed("Salt Line", FIRST),
+            listing(&["laptop-edit"], UNREADABLE)
+        );
+    }
+
+    #[test]
+    fn an_unreadable_project_file_elsewhere_stops_a_folder_move_recorded_or_not() {
+        let low_tide = |name| by_id(name, "low", &[(FIRST, "low-first")]);
+        let mut recorded = four_recordings();
+        recorded
+            .project("Low Tide", low_tide("Low Tide"))
+            .draft("Low Tide", FIRST, "low");
+        recorded.next();
+        recorded
+            .rename("Salt Line", "Tide Line")
+            .project("Tide Line", by_id("Tide Line", "salt", &[(FIRST, "first")]))
+            .project("Low Tide", low_tide("Low Water"));
+        recorded.next();
+        recorded.lose("HEAD~1:Low Tide/project.json");
+        assert_eq!(
+            recorded.listed("Tide Line", FIRST),
+            listing(&["four"], UNREADABLE)
+        );
+
+        let mut unrecorded = four_recordings();
+        unrecorded
+            .project("Low Tide", low_tide("Low Tide"))
+            .file("Low Tide/project.json", "{\n")
+            .draft("Low Tide", FIRST, "low");
+        unrecorded.next();
+        unrecorded
+            .rename("Salt Line", "Tide Line")
+            .project("Tide Line", by_id("Tide Line", "salt", &[(FIRST, "first")]));
+        assert_eq!(
+            unrecorded.listed("Tide Line", FIRST),
+            listing(&[], UNREADABLE)
+        );
+    }
+
+    #[test]
+    fn checks_legacy_merges_without_asking_git_about_each_one() {
+        let calls = |merges: usize| {
+            let mut history = History::new();
+            history
+                .project("Salt Line", by_path("Salt Line", &[FIRST]))
+                .draft("Salt Line", FIRST, "base");
+            let mut tip = history.next();
+            for merge in 0..merges {
+                history.draft("Salt Line", FIRST, &format!("laptop-{merge}"));
+                let laptop = history.merge(&[&tip]);
+                history.draft("Salt Line", FIRST, &format!("desk-{merge}"));
+                let desk = history.merge(&[&tip]);
+                history.draft("Salt Line", FIRST, &format!("laptop-{merge}"));
+                tip = history.merge(&[&desk, &laptop]);
+            }
+            let log = history.dir.0.join("calls");
+            let counting = wrapped(&history.dir, &format!("echo \"$*\" >> '{}'", log.display()));
+            let found = history
+                .looked_up("Salt Line", FIRST, |open| {
+                    counting.versions(&history.root, open)
+                })
+                .unwrap();
+            assert_eq!(found.versions.len(), 1 + 2 * merges);
+            assert_eq!(found.limits, BTreeSet::new());
+            fs::read_to_string(&log).unwrap().lines().count()
+        };
+        assert_eq!(calls(4), calls(1));
+    }
+
+    #[test]
+    fn lists_no_version_whose_draft_bytes_are_missing() {
+        let history = four_recordings();
+        history.lose("HEAD~3:Salt Line/drafts/First Draft.tir");
+        assert_eq!(
+            history.listed("Salt Line", FIRST),
+            listing(&["four", "three", "two"], &[Limit::MissingDraftBytes])
+        );
+    }
+
+    #[test]
+    fn a_missing_project_file_ends_the_list_where_it_was_replaced() {
+        let mut history = History::new();
+        history.project("Salt Line", salt_line(&[(FIRST, "first")]));
+        for text in ["one", "two"] {
+            history.draft("Salt Line", FIRST, text);
+            history.next();
+        }
+        history
+            .remove("Salt Line/drafts/First Draft.tir")
+            .project("Salt Line", salt_line(&[("Polish.tir", "first")]))
+            .draft("Salt Line", "Polish.tir", "two");
+        let renamed = history.next();
+        history.draft("Salt Line", "Polish.tir", "three");
+        history.next();
+        history.lose("HEAD~2:Salt Line/project.json");
+        assert_eq!(
+            history.listed("Salt Line", "Polish.tir"),
+            listing(&["three", "two"], UNREADABLE)
+        );
+        assert_eq!(
+            history.found("Salt Line", "Polish.tir").versions[1].commit,
+            renamed
+        );
+    }
+
+    #[test]
+    fn a_damaged_or_newer_project_file_ends_the_list_after_it() {
+        let mut newer = salt_line(&[(FIRST, "first")]);
+        newer["version"] = json!(3);
+        for unreadable in ["{\n".to_owned(), format!("{newer:#}\n")] {
+            let mut history = History::new();
+            history
+                .project("Salt Line", salt_line(&[(FIRST, "first")]))
+                .draft("Salt Line", FIRST, "one");
+            history.next();
+            history
+                .file("Salt Line/project.json", &unreadable)
+                .draft("Salt Line", FIRST, "two");
+            history.next();
+            history
+                .project("Salt Line", salt_line(&[(FIRST, "first")]))
+                .draft("Salt Line", FIRST, "three");
+            history.next();
+            assert_eq!(
+                history.listed("Salt Line", FIRST),
+                listing(&["three"], UNREADABLE),
+                "{unreadable}"
+            );
+            history.file("Salt Line/project.json", &unreadable);
+            history.next();
+            history.project("Salt Line", salt_line(&[(FIRST, "first")]));
+            assert_eq!(
+                history.listed("Salt Line", FIRST),
+                listing(&[], UNREADABLE),
+                "{unreadable}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_tree_means_history_could_not_be_read() {
+        let history = four_recordings();
+        history.lose("HEAD~2^{tree}");
+        let looked = history.looked_up("Salt Line", FIRST, |open| {
+            history.git.versions(&history.root, open)
+        });
+        assert!(matches!(looked, Err(Error::Failed { .. })), "{looked:?}");
+    }
+
+    #[test]
+    fn a_shallow_clone_lists_nothing_from_its_boundary_and_says_so() {
+        assert_eq!(
+            listed_in_shallow_clone(&four_recordings(), "2"),
+            listing(&["four"], &[Limit::ShallowBoundary])
+        );
+    }
+
+    #[test]
+    fn a_grafts_file_changes_nothing() {
+        let history = four_recordings();
+        let parent = elsewhere(&history.dir, &history.root, &["rev-parse", "HEAD~1"]);
+        fs::create_dir_all(history.root.join(".git/info")).unwrap();
+        fs::write(history.root.join(".git/info/grafts"), format!("{parent}\n")).unwrap();
+        assert_eq!(
+            elsewhere(
+                &history.dir,
+                &history.root,
+                &["rev-list", "--count", "HEAD"]
+            ),
+            "2"
+        );
+        assert_eq!(
+            history.listed("Salt Line", FIRST),
+            listing(&["four", "three", "two", "one"], COMPLETE)
+        );
+    }
+
+    #[test]
+    fn a_failed_walk_or_a_refused_configuration_reads_nothing() {
+        let history = four_recordings();
+        let failing = wrapped(
+            &history.dir,
+            "for arg; do\n\
+             \tif [ \"$arg\" = log ]; then git \"$@\"; echo 'fatal: unable to read tree' >&2; exit 128; fi\n\
+             done",
+        );
+        assert_eq!(
+            history.looked_up("Salt Line", FIRST, |open| failing
+                .versions(&history.root, open)),
+            Err(Error::Failed {
+                code: Some(128),
+                message: "unable to read tree".into()
+            })
+        );
+        elsewhere(
+            &history.dir,
+            &history.root,
+            &["config", "core.pager", "cat"],
+        );
+        let refused = history.looked_up("Salt Line", FIRST, |open| {
+            history.git.versions(&history.root, open)
+        });
+        assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
+    }
+
+    #[test]
+    fn stops_at_one_deadline_for_the_whole_lookup() {
+        let history = four_recordings();
+        let release = history.dir.0.join("release");
+        let held = format!(
+            "for arg; do\n\
+             \tif [ \"$arg\" = log ]; then while [ ! -e '{}' ]; do sleep 0.02; done; fi\n\
+             done",
+            release.display()
+        );
+        for script in [held.as_str(), "sleep 0.1"] {
+            let git = wrapped(&history.dir, script);
+            let started = Instant::now();
+            let looked = history.looked_up("Salt Line", FIRST, |open| {
+                git.until(Instant::now() + Duration::from_millis(500))
+                    .versions_within(&history.root, open, CAP)
+            });
+            assert_eq!(looked, Err(Error::TimedOut));
+            assert!(started.elapsed() < Duration::from_secs(5));
+        }
+        assert_eq!(
+            history.listed("Salt Line", FIRST),
+            listing(&["four", "three", "two", "one"], COMPLETE)
+        );
     }
 }

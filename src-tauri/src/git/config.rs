@@ -26,7 +26,7 @@ impl Git {
             .args(["config", "--no-includes", "--null", "--file"])
             .arg(&file)
             .arg("--list");
-        for entry in paths(&output(command, QUICK)?) {
+        for entry in paths(&output(command, self.limit(QUICK)?)?) {
             let (key, value) = config_entry(entry);
             if !local_setting(key, value) {
                 let (section, rest) = key.split_once('.').unwrap_or((key, ""));

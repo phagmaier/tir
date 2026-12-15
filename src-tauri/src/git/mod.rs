@@ -14,6 +14,7 @@ use runner::none_on_exit_one;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 use std::{fmt, io};
 
 pub(crate) const REMOTE: &str = "origin";
@@ -54,6 +55,7 @@ pub(crate) struct Git {
     program: PathBuf,
     sandbox: Option<PathBuf>,
     folder_lock: Option<Arc<File>>,
+    deadline: Option<Instant>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -82,6 +84,21 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+impl Error {
+    pub(crate) fn sentence(&self) -> String {
+        let text = self.to_string();
+        let mut chars = text.chars();
+        let mut sentence: String = match chars.next() {
+            Some(first) => first.to_uppercase().chain(chars).collect(),
+            None => return text,
+        };
+        if !sentence.ends_with(['.', '!', '?', '…']) {
+            sentence.push('.');
+        }
+        sentence
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub(crate) enum Repository {
     None,
@@ -106,6 +123,7 @@ impl Git {
             program: "git".into(),
             sandbox: None,
             folder_lock: None,
+            deadline: None,
         }
     }
 
@@ -114,12 +132,20 @@ impl Git {
             program: "git".into(),
             sandbox: Some(config),
             folder_lock: None,
+            deadline: None,
         }
     }
 
     pub(crate) fn holding(&self, folder_lock: File) -> Self {
         Git {
             folder_lock: Some(Arc::new(folder_lock)),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn until(&self, deadline: Instant) -> Self {
+        Git {
+            deadline: Some(deadline),
             ..self.clone()
         }
     }

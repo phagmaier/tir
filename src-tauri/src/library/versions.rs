@@ -39,7 +39,13 @@ impl Library {
         let (root, open) = attempt(self, |root| {
             Ok((root.to_owned(), draft_on_disk(root, folder, file)?))
         })?;
-        let found = git.versions(&root, &open)?;
+        let found = git.versions(&root, &open).map_err(|error| {
+            Error::Other(format!(
+                "Tir could not read the library's history, so it can't look up this draft's \
+                 versions. {}",
+                error.sentence()
+            ))
+        })?;
         Ok(self.record(found))
     }
 
@@ -144,8 +150,10 @@ mod tests {
     use super::*;
     use crate::test_support::{
         FEBRUARY, FEBRUARY_DATE, JANUARY, JANUARY_DATE, TempDir, commit_dated, draft_fixture, edit,
-        initialised, library_in, recorded, sandboxed,
+        elsewhere, failing_while, initialised, library_in, recorded, sandboxed, wait_until,
+        wrapped,
     };
+    use std::thread;
 
     const FIRST: &str = "First Draft.tir";
 
@@ -208,5 +216,74 @@ mod tests {
         refused("Salt Line", "Stray.tir");
         fs::write(root.join("Salt Line/project.json"), "{").unwrap();
         refused("Salt Line", FIRST);
+    }
+
+    #[test]
+    fn says_plainly_that_history_could_not_be_read() {
+        let dir = TempDir::new();
+        let (_, root) = recorded(&dir);
+        let library = Library::new(Some(root.clone()), None);
+        let armed = dir.0.join("armed");
+        fs::write(&armed, "").unwrap();
+        let failing = failing_while(&dir, &armed, "log");
+        let could_not_read =
+            "Tir could not read the library's history, so it can't look up this draft's versions.";
+        assert_eq!(
+            library
+                .list_versions(&failing, "Salt Line", FIRST)
+                .unwrap_err()
+                .to_string(),
+            format!("{could_not_read} Could not read.")
+        );
+        elsewhere(&dir, &root, &["config", "core.pager", "cat"]);
+        let refused = library
+            .list_versions(&sandboxed(&dir), "Salt Line", FIRST)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.starts_with(&format!(
+                "{could_not_read} The library's Git configuration has a setting Tir does not \
+                 allow, core.pager."
+            )),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_save_completes_while_git_is_held_mid_listing() {
+        let dir = TempDir::new();
+        let (_, root) = recorded(&dir);
+        let listing = dir.0.join("listing");
+        let release = dir.0.join("release");
+        let held = wrapped(
+            &dir,
+            &format!(
+                "for arg; do\n\
+                 \tif [ \"$arg\" = log ]; then\n\
+                 \t\t: > '{}'\n\
+                 \t\twhile [ ! -e '{}' ]; do sleep 0.02; done\n\
+                 \tfi\n\
+                 done",
+                listing.display(),
+                release.display()
+            ),
+        );
+        let library = Library::new(Some(root.clone()), None);
+        let saved = draft_fixture("Saved mid-listing", 1);
+        thread::scope(|threads| {
+            let lookup = threads.spawn(|| library.list_versions(&held, "Salt Line", FIRST));
+            wait_until("the listing", || listing.exists());
+            attempt(&library, |root| {
+                library.save(root, "Salt Line", FIRST, &saved, "INT.\n")
+            })
+            .unwrap();
+            fs::write(&release, "").unwrap();
+            let listed = lookup.join().unwrap().unwrap();
+            assert_eq!(listed.versions.len(), 1);
+        });
+        assert_eq!(
+            fs::read_to_string(root.join("Salt Line/drafts/First Draft.tir")).unwrap(),
+            saved
+        );
     }
 }

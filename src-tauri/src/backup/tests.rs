@@ -9,7 +9,7 @@ use crate::test_support::{
     TempDir, after_each_write, anonymous, draft_fixture, edit, elsewhere, entries_starting_with,
     failing_at, failing_once, failing_while, github_with, laptop, library_in, manifest_by_id,
     manifest_by_path, missing, names_in, project_fixture, push_files, recorded, recorded_in,
-    sandboxed, setup, snapshot_where, stopping_after_write, wrapped,
+    sandboxed, setup, snapshot_where, stopping_after_write, wait_until, wrapped,
 };
 use std::ffi::OsStr;
 use std::fs;
@@ -899,17 +899,6 @@ fn on_github(dir: &TempDir, bare: &Path) -> usize {
 
 fn fully_backed_up(status: &Status) -> bool {
     status.state == State::BackedUp && !status.pending && status.waiting == 0
-}
-
-fn wait_until(what: &str, mut ready: impl FnMut() -> bool) -> Instant {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        if ready() {
-            return Instant::now();
-        }
-        assert!(Instant::now() < deadline, "{what} never came");
-        thread::sleep(Duration::from_millis(20));
-    }
 }
 
 #[test]

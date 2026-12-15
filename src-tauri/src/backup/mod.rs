@@ -560,7 +560,7 @@ const COULD_NOT_CONNECT: &str = "Tir could not connect the repository.";
 const COULD_NOT_OPEN: &str = "Tir could not open the backup.";
 
 fn unreached(error: &git::Error) -> Checked {
-    let reason = sentence(error);
+    let reason = error.sentence();
     match error {
         _ if git::transfer::unreachable(error) => Checked::Offline { reason },
         git::Error::Missing => Checked::Problem {
@@ -654,20 +654,7 @@ fn failed(what: &'static str) -> impl Fn(git::Error) -> String + Copy {
 fn failure(what: &str, error: &git::Error) -> String {
     match error {
         git::Error::Missing => NO_GIT.into(),
-        git::Error::Refused(_) => sentence(error),
-        _ => format!("{what} {}", sentence(error)),
+        git::Error::Refused(_) => error.sentence(),
+        _ => format!("{what} {}", error.sentence()),
     }
-}
-
-fn sentence(error: &git::Error) -> String {
-    let text = error.to_string();
-    let mut chars = text.chars();
-    let mut sentence: String = match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => return text,
-    };
-    if !sentence.ends_with(['.', '!', '?', '…']) {
-        sentence.push('.');
-    }
-    sentence
 }
