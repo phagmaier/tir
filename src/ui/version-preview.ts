@@ -2,20 +2,36 @@ import type { EditorView } from "prosemirror-view";
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { PAGE } from "../core/format.ts";
 import type { Script } from "../core/model.ts";
-import type { ChosenVersion } from "./draft-menu.ts";
+import { draftName } from "../core/project-file.ts";
+import { button, el } from "./dom.ts";
+import { type ChosenVersion, nameInput, submittedName } from "./draft-menu.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { pressed, SELECT_ALL } from "./key-records.ts";
-import { errorMessage } from "./messages.ts";
+import { errorMessage, restoredName } from "./messages.ts";
 import { readOnlyScript } from "./paper.ts";
 import { GUTTER_PX } from "./projection.ts";
+import type { Place } from "./saving.ts";
 import { inOrBlankSpace, titlePrint } from "./title-page.ts";
 
 export const COULD_NOT_SHOW = "Tir could not show this version";
 
 export interface PreviewedVersion {
   readonly label: string;
+  readonly date: number;
   readonly script: Script;
 }
+
+export interface VersionPreviewSide {
+  place(): Place | null;
+  restore(name: string, script: Script): void;
+}
+
+interface RestoreStep {
+  readonly form: HTMLFormElement;
+  readonly field: HTMLInputElement;
+}
+
+const RESTORE_NOTE_ID = "version-restore-note";
 
 export type ReadVersion = (listing: number, index: number) => Promise<string>;
 
@@ -41,12 +57,18 @@ function required<T extends Element>(root: ParentNode, selector: string): T {
 export class VersionPreview {
   private readonly root: HTMLElement;
   private readonly pages: HTMLElement;
+  private readonly caption: HTMLElement;
   private readonly heading: HTMLElement;
   private readonly sheets: HTMLElement;
   private readonly backButton: HTMLButtonElement;
+  private readonly restoreButton: HTMLButtonElement;
   private readonly focusScript: () => void;
   private readonly rememberPlace: () => () => void;
+  private readonly side: VersionPreviewSide;
   private view: EditorView | null = null;
+  private shownVersion: PreviewedVersion | null = null;
+  private step: RestoreStep | null = null;
+  private editable = true;
   private returnToPlace = () => {};
 
   constructor(
@@ -54,25 +76,32 @@ export class VersionPreview {
     pages: HTMLElement,
     focusScript: () => void,
     rememberPlace: () => () => void,
+    side: VersionPreviewSide,
   ) {
     this.root = root;
     this.pages = pages;
     this.focusScript = focusScript;
     this.rememberPlace = rememberPlace;
+    this.side = side;
+    this.caption = required(root, ".version-caption");
     this.heading = required(root, "#version-heading");
     this.sheets = required(root, ".version-pages");
+    this.restoreButton = required(root, "#version-restore");
+    this.restoreButton.addEventListener("click", () => this.openStep());
     const layout = required<HTMLElement>(root, ".version-layout");
     layout.style.cssText = `--paper-width: ${PAGE.widthIn}in; --sheet-gap: ${GUTTER_PX}px`;
     this.backButton = required(document, "#back-to-script");
     this.backButton.addEventListener("click", () => this.back());
     root.addEventListener("keydown", (event) => {
-      if (!this.view || !pressed(event, SELECT_ALL)) return;
+      if (!this.view || event.target instanceof HTMLInputElement) return;
+      if (!pressed(event, SELECT_ALL)) return;
       event.preventDefault();
       getSelection()?.selectAllChildren(this.view.dom);
     });
   }
 
-  open({ label, script }: PreviewedVersion): void {
+  open(version: PreviewedVersion): void {
+    const { label, script } = version;
     const print = titlePrint();
     print.show(script.titlePage);
     const { frame, view } = readOnlyScript(script.elements);
@@ -83,8 +112,10 @@ export class VersionPreview {
       document.documentElement.classList.add("version-shown");
       takeEscape(this.escaped);
     }
+    this.closeStep(null);
     this.view?.destroy();
     this.view = view;
+    this.shownVersion = version;
     this.heading.textContent = label;
     this.sheets.replaceChildren(print.dom, frame);
     this.root.scrollTo(0, 0);
@@ -94,8 +125,10 @@ export class VersionPreview {
   close(): boolean {
     if (this.root.hidden) return false;
     releaseEscape(this.escaped);
+    this.closeStep(null);
     this.view?.destroy();
     this.view = null;
+    this.shownVersion = null;
     this.sheets.replaceChildren();
     this.pages.inert = false;
     this.root.hidden = true;
@@ -106,8 +139,70 @@ export class VersionPreview {
 
   focus(): boolean {
     if (this.root.hidden) return false;
-    this.root.focus({ preventScroll: true });
+    if (this.step) this.step.field.focus();
+    else this.root.focus({ preventScroll: true });
     return true;
+  }
+
+  withdraw(): void {
+    this.closeStep(this.root);
+  }
+
+  setEditable(on: boolean): void {
+    this.editable = on;
+    this.restoreButton.disabled = !on;
+    if (this.step) this.step.form.inert = !on;
+  }
+
+  private openStep(): void {
+    const version = this.shownVersion;
+    const place = this.side.place();
+    if (!version || !place || this.step || !this.editable) return;
+    const draft = draftName(place.project.info, place.file) ?? place.file;
+    const form = el("form", "version-restore");
+    const row = el("div", "version-restore-field");
+    const field = nameInput();
+    field.placeholder = "New draft’s name";
+    field.setAttribute("aria-label", "Name for the new draft");
+    field.setAttribute("aria-describedby", RESTORE_NOTE_ID);
+    field.value = restoredName(draft, version.date, new Date());
+    const cancel = button("btn quiet", "Cancel");
+    cancel.addEventListener("click", () => {
+      this.closeStep(null);
+      this.restoreButton.focus({ preventScroll: true });
+    });
+    row.append(field, cancel, button("btn primary", "Restore", "submit"));
+    const named = el("span", "", draft);
+    named.dataset.titleDraft = "";
+    const note = el("p", "version-restore-note");
+    note.id = RESTORE_NOTE_ID;
+    note.append(
+      "Copies this version into a new draft and opens it. “",
+      named,
+      "” stays as you left it.",
+    );
+    form.append(row, note);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!this.editable || !this.side.place()) return;
+      const name = submittedName(field);
+      if (name) this.side.restore(name, version.script);
+    });
+    this.step = { form, field };
+    this.restoreButton.hidden = true;
+    this.caption.append(form);
+    field.focus();
+    field.select();
+  }
+
+  private closeStep(refocus: HTMLElement | null): void {
+    const step = this.step;
+    if (!step) return;
+    const hadFocus = step.form.contains(document.activeElement);
+    this.step = null;
+    step.form.remove();
+    this.restoreButton.hidden = false;
+    if (hadFocus) refocus?.focus({ preventScroll: true });
   }
 
   private back(): void {
@@ -117,9 +212,10 @@ export class VersionPreview {
   }
 
   private readonly escaped = (event: KeyboardEvent): boolean => {
-    if (this.root.closest("[inert]")) return false;
     if (event.target !== this.backButton && !inOrBlankSpace(this.root, event.target)) return false;
-    this.back();
+    if (!this.editable || this.root.closest("[inert]")) return true;
+    if (this.step) this.closeStep(this.restoreButton);
+    else this.back();
     return true;
   };
 }

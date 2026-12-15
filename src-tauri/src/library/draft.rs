@@ -1,5 +1,7 @@
 use super::names::{copy_of, draft_entry, drafts_dir, project_dir, regular_file};
-use super::project::{ManifestChange, publish_manifest, publish_project, unchanged};
+use super::project::{
+    ManifestChange, may_have_published, publish_manifest, publish_project, unchanged,
+};
 use super::{
     Checked, DRAFT, Library, PROJECT, already_in_library, fingerprint, set_aside_and_check, taken,
 };
@@ -92,11 +94,19 @@ pub(super) fn create_draft(
     let written = files::replace(&file, text.as_bytes())
         .and_then(|()| files::replace(&copy_file, copy.as_bytes()));
     if let Err(error) = written {
-        let _ = fs::remove_file(&copy_file);
-        let _ = fs::remove_file(&file);
+        remove_new_draft(&file, &copy_file);
         return Err(error.into());
     }
-    publish_project(&folders.dir, change)
+    publish_project(&folders.dir, change).inspect_err(|_| {
+        if !may_have_published(&folders.dir, change) {
+            remove_new_draft(&file, &copy_file);
+        }
+    })
+}
+
+fn remove_new_draft(file: &Path, copy: &Path) {
+    let _ = fs::remove_file(copy);
+    let _ = fs::remove_file(file);
 }
 
 pub(super) fn read_draft(root: &Path, folder: &str, draft: &str) -> Result<String, Error> {
@@ -1260,6 +1270,60 @@ mod tests {
         assert!(create_draft(&trial.root, "Salt Line", &long, REWRITE, "", SALT_TO_TIDE).is_err());
         assert!(rename_in_salt_line(&trial.root, "First Draft.tir", &long, SALT_TO_TIDE).is_err());
         trial.assert_salt_line_untouched();
+    }
+
+    #[test]
+    fn a_new_draft_whose_project_changes_as_it_is_published_leaves_no_files() {
+        let trial = Trial::new();
+        let manifest = trial.root.join("Salt Line").join(PROJECT);
+        let error = racing(
+            pull_when_tir_commits(manifest.clone(), manifest, LOW),
+            || {
+                create_draft(
+                    &trial.root,
+                    "Salt Line",
+                    "Polish.tir",
+                    REWRITE,
+                    REWRITE_COPY,
+                    SALT_TO_TIDE,
+                )
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(error, Error::Changed(_)), "{error}");
+        assert_eq!(
+            trial.names("Salt Line/drafts"),
+            ["First Draft.fountain", "First Draft.tir"]
+        );
+        assert_eq!(trial.read("Salt Line/project.json"), LOW);
+    }
+
+    #[test]
+    fn a_new_draft_stays_when_the_project_published_for_it_names_it() {
+        let trial = Trial::new();
+        let manifest = trial.root.join("Salt Line").join(PROJECT);
+        let error = refusing_renames(the_second_rename_to(manifest.clone()), || {
+            racing(
+                pull_when_tir_commits(manifest.clone(), manifest, LOW),
+                || {
+                    create_draft(
+                        &trial.root,
+                        "Salt Line",
+                        "Polish.tir",
+                        REWRITE,
+                        REWRITE_COPY,
+                        SALT_TO_TIDE,
+                    )
+                },
+            )
+        })
+        .unwrap_err();
+        let kept = format!("{PROJECT}.{}-0.tmp", std::process::id());
+        assert!(error.to_string().contains(&kept), "{error}");
+        assert_eq!(trial.read("Salt Line/project.json"), TIDE);
+        assert_eq!(trial.read(&format!("Salt Line/{kept}")), LOW);
+        assert_eq!(trial.read("Salt Line/drafts/Polish.tir"), REWRITE);
+        assert_eq!(trial.read("Salt Line/drafts/Polish.fountain"), REWRITE_COPY);
     }
 
     #[test]

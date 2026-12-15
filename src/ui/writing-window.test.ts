@@ -9,9 +9,11 @@ import {
   type TitleRange,
 } from "../core/pdf-preflight.ts";
 import type { Caret, Restored, ScriptPlace } from "../core/places.ts";
+import { withActiveDraft, withNewDraft } from "../core/project-file.ts";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
 import { DraftMenu, EARLIER_VERSIONS, type VersionList } from "./draft-menu.ts";
+import { draftTexts } from "./draft-texts.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { ExportMenu } from "./export-menu.ts";
 import { listedProject } from "./fixtures/projects.ts";
@@ -68,6 +70,7 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
     editable: true,
     unchanged: true,
     chosen: null as RefusedPlace | null,
+    previewed: null as PreviewedVersion | null,
   };
   const doc = { size: 1 };
   const title = document.createElement("strong");
@@ -151,10 +154,13 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
       setEditable: (on: boolean) => heard.push(`title page editable ${on}`),
     },
     preview: {
-      open: ({ label, script }: PreviewedVersion) => {
-        heard.push(`preview shows ${label}: ${script.titlePage.title}`);
+      open: (version: PreviewedVersion) => {
+        heard.push(`preview shows ${version.label}: ${version.script.titlePage.title}`);
         state.previewShown = true;
+        state.previewed = version;
       },
+      withdraw: log("preview withdrawn"),
+      setEditable: (on: boolean) => heard.push(`preview editable ${on}`),
       close: () => {
         if (!state.previewShown) return false;
         heard.push("preview closes");
@@ -236,7 +242,15 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
     rename: "Not synced." as string | null,
     delete: "Left behind." as string | null,
   };
-  const drafts: Pick<DraftChangeSide, "read" | "activate" | "rename" | "remove" | "tell"> = {
+  const created: string[] = [];
+  const drafts: DraftChangeSide = {
+    texts: async (script) => draftTexts(script),
+    create: async (from, name, made) => {
+      heard.push(`creates ${name}`);
+      created.push(made.draft);
+      const added = withNewDraft(from.info, { name }, from.files);
+      return { ...from, info: withActiveDraft(added.project, added.file) };
+    },
     read: async () => writeDraft(station),
     activate: async (from) => from,
     rename: async (from) => ({ project: from, file: REWRITE, warning: leftBehind.rename }),
@@ -264,7 +278,7 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
     toast: (text) => heard.push(`toast: ${text}`),
   };
   const writing = new WritingWindow(parts as unknown as WritingWindowParts, {
-    drafts: drafts as DraftChangeSide,
+    drafts,
     exports: exports as DraftExportSide,
     tell: async (heading, message) => {
       heard.push(`tell: ${heading}: ${message}`);
@@ -291,6 +305,7 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
     script,
     clear,
     leftBehind,
+    created,
   };
 }
 
@@ -740,8 +755,10 @@ describe("what holds the window", () => {
     expect(heard).toEqual([
       "draft menu withdrawn",
       "export menu withdrawn",
+      "preview withdrawn",
       "backup panel closes false",
       "title page editable false",
+      "preview editable false",
       "screen editable false",
     ]);
     expect(state.editable).toBe(false);
@@ -750,7 +767,12 @@ describe("what holds the window", () => {
     expect(writing.draftPlace()).toBeNull();
     heard.splice(0);
     writing.closingChanged(false);
-    expect(heard).toEqual(["title page editable true", "screen editable true", "sync woken"]);
+    expect(heard).toEqual([
+      "title page editable true",
+      "preview editable true",
+      "screen editable true",
+      "sync woken",
+    ]);
     expect(state.editable).toBe(true);
     expect(writing.draftPlace()).toBe(onSalt);
   });
@@ -758,7 +780,11 @@ describe("what holds the window", () => {
   it("keeps the Projects screen still while a backup opens, even once closing ends", () => {
     const { writing, heard, state } = windowWith();
     writing.openingBackupChanged(true);
-    expect(heard).toEqual(["title page editable false", "screen editable false"]);
+    expect(heard).toEqual([
+      "title page editable false",
+      "preview editable false",
+      "screen editable false",
+    ]);
     expect(state.editable).toBe(false);
     writing.closingChanged(true);
     heard.splice(0);
@@ -768,11 +794,21 @@ describe("what holds the window", () => {
     writing.closingChanged(true);
     heard.splice(0);
     writing.openingBackupChanged(false);
-    expect(heard).toEqual(["title page editable false", "screen editable false", "sync woken"]);
+    expect(heard).toEqual([
+      "title page editable false",
+      "preview editable false",
+      "screen editable false",
+      "sync woken",
+    ]);
     writing.closingChanged(false);
     heard.splice(0);
     writing.openingBackupChanged(false);
-    expect(heard).toEqual(["title page editable true", "screen editable true", "sync woken"]);
+    expect(heard).toEqual([
+      "title page editable true",
+      "preview editable true",
+      "screen editable true",
+      "sync woken",
+    ]);
   });
 
   it("opens a backup only while its dialog is open and Tir is not closing", async () => {
@@ -797,7 +833,12 @@ describe("what holds the window", () => {
     writing.hold(true);
     script.focus();
     writing.hold(false);
-    expect(heard).toEqual(["title page editable false", "title page editable true"]);
+    expect(heard).toEqual([
+      "title page editable false",
+      "preview editable false",
+      "title page editable true",
+      "preview editable true",
+    ]);
   });
 
   it("leaves focus to the Projects screen or a dialog after a hold", () => {
@@ -1143,7 +1184,8 @@ describe("draft actions", () => {
 });
 
 const DECEMBER = "Dec 14, 3:42\u202fPM";
-const chosen = { listing: 7, index: 2, label: DECEMBER };
+const DECEMBER_DATE = new Date(2026, 11, 14, 15, 42).getTime();
+const chosen = { listing: 7, index: 2, label: DECEMBER, date: DECEMBER_DATE };
 const CHANGED_LISTING =
   "Tir has looked up this draft's versions again since this list was made. Choose from the newer list.";
 
@@ -1173,7 +1215,12 @@ describe("a version preview (brief, Earlier versions)", () => {
     await settled();
     expect(state.titlePageShown).toBe(false);
     heard.splice(0);
-    writing.previewVersion({ listing: 7, index: 0, label: "Dec 15, 9:41\u202fAM" });
+    writing.previewVersion({
+      listing: 7,
+      index: 0,
+      label: "Dec 15, 9:41\u202fAM",
+      date: DECEMBER_DATE + 86_400_000,
+    });
     await settled();
     expect(heard).toEqual([
       "reads version 0 of listing 7",
@@ -1292,3 +1339,59 @@ function readDraftError(text: string): string {
   expect(read.error).toMatch(/^The draft file is damaged: it is not complete JSON/);
   return read.error;
 }
+
+describe("restoring a version (brief, Earlier versions)", () => {
+  const early: Script = {
+    titlePage: { ...station.titlePage, title: "Early" },
+    elements: [{ type: "action", text: "Rain on the glass." }],
+  };
+
+  it("saves the draft first, then opens the version as a new draft in place of the preview, once however often it is asked", async () => {
+    const { writing, heard, state, places, regions, created, clear } = windowWith();
+    writing.open({ script: station, place: onSalt, name: "Salt Line" });
+    clear();
+    state.previewShown = true;
+    writing.changeDraft({ kind: "restore", name: "Early", script: early });
+    expect(regions.every((region) => region.inert)).toBe(true);
+    expect(writing.draftPlace()).toBeNull();
+    writing.changeDraft({ kind: "restore", name: "Early", script: early });
+    await settled();
+    expect(created).toEqual([writeDraft(early)]);
+    expect(places.kept).toEqual(["Salt Line/First Draft.tir at 0:5 in INT. STATION - NIGHT"]);
+    expect(state.previewShown).toBe(false);
+    expect(heard.slice(0, 3)).toEqual(["saver settles", "creates Early", "sync woken"]);
+    expect(heard).toContain("preview closes");
+    expect(heard.indexOf("preview closes")).toBeLessThan(
+      heard.indexOf(`editor opens ${JSON.stringify(early.elements)}`),
+    );
+    expect(heard).toContain("saver opened Salt Line/Early.tir");
+    expect(heard).toContain("draft menu at Early.tir");
+    expect(heard).not.toContain("preview focus");
+  });
+
+  it("keeps the preview, with focus back in it, when the draft on screen can't be saved", async () => {
+    const { writing, heard, state, created } = windowWith();
+    state.previewShown = true;
+    state.saved = false;
+    writing.changeDraft({ kind: "restore", name: "Early", script: early });
+    await settled();
+    expect(created).toEqual([]);
+    expect(state.previewShown).toBe(true);
+    expect(heard).toEqual([
+      "saver settles",
+      "draft tells Tir could not save “First Draft”",
+      "sync woken",
+      "preview focus",
+    ]);
+  });
+
+  it("withdraws the naming step as changes come in, as the draft menu is", () => {
+    const { writing, heard } = windowWith();
+    writing.syncingChanged(true);
+    expect(heard).toEqual(["draft menu withdrawn", "export menu withdrawn", "preview withdrawn"]);
+    expect(writing.draftPlace()).toBeNull();
+    heard.splice(0);
+    writing.syncingChanged(false);
+    expect(heard).toEqual([]);
+  });
+});

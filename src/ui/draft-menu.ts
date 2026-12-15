@@ -4,7 +4,7 @@ import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { DraftChange } from "./drafts.ts";
 import type { Library } from "./library.ts";
-import { DATE_UNKNOWN, errorMessage, knownDate, recordedAt, sentence } from "./messages.ts";
+import { DATE_UNKNOWN, dayOf, errorMessage, knownDate, recordedAt, sentence } from "./messages.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
 
@@ -30,6 +30,7 @@ export interface ChosenVersion {
   readonly listing: number;
   readonly index: number;
   readonly label: string;
+  readonly date: number;
 }
 
 interface DraftMenuSide {
@@ -118,7 +119,7 @@ function versionList(
     } else {
       row.textContent = label;
     }
-    row.addEventListener("click", () => choose({ listing, index, label }));
+    row.addEventListener("click", () => choose({ listing, index, label, date }));
     const item = el("li");
     item.append(row);
     items.append(item);
@@ -183,16 +184,9 @@ interface ShownVersions {
   readonly section: HTMLElement;
 }
 
-const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const OLD_DATE = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
 const DISCLOSURE_TAKING_TAB_AND_TYPING = "group";
 
-function nameInput(): HTMLInputElement {
+export function nameInput(): HTMLInputElement {
   const dom = el("input");
   dom.required = true;
   dom.autocomplete = "off";
@@ -201,7 +195,7 @@ function nameInput(): HTMLInputElement {
   return dom;
 }
 
-function submittedName(input: HTMLInputElement): string {
+export function submittedName(input: HTMLInputElement): string {
   const name = input.value.trim();
   if (!name) {
     input.setCustomValidity("Enter a draft name.");
@@ -362,8 +356,7 @@ export class DraftMenu {
       const date = new Date(edited);
       if (!Number.isFinite(date.getTime())) continue;
       const age = now.getTime() - edited;
-      const format = date.getFullYear() === now.getFullYear() ? SHORT_DATE : OLD_DATE;
-      row.time.textContent = age >= 0 && age < 60_000 ? "Now" : format.format(date);
+      row.time.textContent = age >= 0 && age < 60_000 ? "Now" : dayOf(date, now);
     }
   }
 

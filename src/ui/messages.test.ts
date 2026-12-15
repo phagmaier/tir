@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DATE_UNKNOWN, errorMessage, recordedAt, sentence } from "./messages.ts";
+import { DATE_UNKNOWN, errorMessage, recordedAt, restoredName, sentence } from "./messages.ts";
 
 describe("errorMessage", () => {
   it("passes on a command's rejection, which Tauri gives as the Rust side's text", () => {
@@ -49,4 +49,21 @@ describe("recordedAt", () => {
       expect(recordedAt(date, now, "second")).toBe(DATE_UNKNOWN);
     },
   );
+});
+
+describe("restoredName", () => {
+  const now = new Date(2026, 11, 15, 10, 0);
+  const at = (year: number) => new Date(year, 11, 14, 15, 42, 7).getTime();
+
+  it("names a restored version after its draft and the day it was recorded", () => {
+    expect(restoredName("First Draft", at(2026), now)).toBe("First Draft (from Dec 14)");
+  });
+
+  it("adds the year to a day in another year", () => {
+    expect(restoredName("First Draft", at(2025), now)).toBe("First Draft (from Dec 14, 2025)");
+  });
+
+  it("says only that it was restored when the date is unknown", () => {
+    expect(restoredName("First Draft", 1e13 * 1000, now)).toBe("First Draft (restored)");
+  });
 });

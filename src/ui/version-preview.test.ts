@@ -13,9 +13,11 @@ import { button, el } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
+import { listedProject } from "./fixtures/projects.ts";
 import { HEADER_CHANGES, movedDown, scriptBehind } from "./fixtures/script-behind.ts";
 import { readNoSelectionBack } from "./fixtures/selection.ts";
 import { readOnlyScript } from "./paper.ts";
+import type { Place } from "./saving.ts";
 import { VersionPreview, versionScript } from "./version-preview.ts";
 
 const INDEX = readFileSync(join(import.meta.dirname, "..", "..", "index.html"), "utf8");
@@ -29,6 +31,13 @@ function fromIndex(selector: string): HTMLElement {
 }
 
 const LABEL = "Dec 14, 3:42\u202fPM";
+const DATE = new Date(new Date().getFullYear(), 11, 14, 15, 42).getTime();
+const LATER = new Date(new Date().getFullYear(), 11, 15, 9, 41).getTime();
+const FIRST_DRAFT = "First Draft.tir";
+const ON_FIRST_DRAFT: Place = {
+  project: listedProject("Salt Line", { files: [FIRST_DRAFT, "Second Draft.tir"] }),
+  file: FIRST_DRAFT,
+};
 const SHORT_END = 18;
 const SHORT: Script = {
   titlePage: { ...newTitlePage(), title: "Salt Line" },
@@ -43,9 +52,11 @@ interface Shown {
   readonly scriptFocused: string[];
   readonly placesKept: string[];
   readonly escapesPassedOn: KeyboardEvent[];
+  readonly restored: { readonly name: string; readonly script: Script }[];
 }
 
 let shown: Shown;
+let draftPlace: Place | null = ON_FIRST_DRAFT;
 let focusingTheScriptScrollsTo: readonly [number, number] | null = null;
 let script: ReturnType<typeof scriptBehind> | null = null;
 
@@ -61,6 +72,7 @@ beforeEach(() => {
   document.body.append(toScript, canvas);
   const scriptFocused: string[] = [];
   const placesKept: string[] = [];
+  const restored: Shown["restored"] = [];
   const preview = new VersionPreview(
     root,
     pages,
@@ -72,15 +84,20 @@ beforeEach(() => {
       placesKept.push("kept");
       return script?.editor.rememberPlace() ?? (() => {});
     },
+    {
+      place: () => draftPlace,
+      restore: (name, version) => restored.push({ name, script: version }),
+    },
   );
   const escapesPassedOn = recordEscapesPassedOn();
-  shown = { root, toScript, pages, preview, scriptFocused, placesKept, escapesPassedOn };
+  shown = { root, toScript, pages, preview, scriptFocused, placesKept, escapesPassedOn, restored };
 });
 
 afterEach(() => {
   shown.preview.close();
   focusingTheScriptScrollsTo = null;
   script = null;
+  draftPlace = ON_FIRST_DRAFT;
 });
 
 const shownScript = () => shown.root.querySelector(".version-pages .script-editor") as HTMLElement;
@@ -104,13 +121,13 @@ describe("a version preview", () => {
           asked.push([listing, index]);
           return bytes;
         },
-        { listing: 3, index: 1, label: LABEL },
+        { listing: 3, index: 1, label: LABEL, date: DATE },
       );
       const opened = readDraft(bytes);
       if (!read.ok || !opened.ok) throw new Error("The bytes did not read");
       expect(asked).toEqual([[3, 1]]);
       const { frame, script: paper } = laidOutEditor(opened.script.elements);
-      shown.preview.open({ label: LABEL, script: read.script });
+      shown.preview.open({ label: LABEL, date: DATE, script: read.script });
       const shownFrame = shown.root.querySelector(".version-pages > .script-frame") as HTMLElement;
       const shownPaper = shownFrame.querySelector(".script") as HTMLElement;
       expect(shownPaper.getAttribute("style")).toBe(paper.getAttribute("style"));
@@ -131,23 +148,25 @@ describe("a version preview", () => {
       titlePage: SHORT.titlePage,
       elements: [{ type: "montage", text: "" } as unknown as ScriptElement],
     };
-    expect(() => preview.open({ label: LABEL, script: unbuildable })).toThrow();
+    expect(() => preview.open({ label: LABEL, date: DATE, script: unbuildable })).toThrow();
     expect(root.hidden).toBe(true);
     expect(pages.inert).toBe(false);
     expect(document.documentElement.classList.contains("version-shown")).toBe(false);
     expect(placesKept).toEqual([]);
     const passedOn = pressEscape(document.body);
     expect(escapesPassedOn).toEqual([passedOn]);
-    preview.open({ label: LABEL, script: SHORT });
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
     const text = shownScript().innerHTML;
-    expect(() => preview.open({ label: "Dec 15, 9:41\u202fAM", script: unbuildable })).toThrow();
+    expect(() =>
+      preview.open({ label: "Dec 15, 9:41\u202fAM", date: LATER, script: unbuildable }),
+    ).toThrow();
     expect(root.querySelector("#version-heading")?.textContent).toBe(LABEL);
     expect(shownScript().innerHTML).toBe(text);
     expect(root.querySelectorAll(".script-editor")).toHaveLength(1);
   });
 
   it("prints the version's title page above its script, as the title page shows it", () => {
-    shown.preview.open({ label: LABEL, script: everyFormat });
+    shown.preview.open({ label: LABEL, date: DATE, script: everyFormat });
     expect(printed()).toEqual([
       "SALT LINE",
       "Written by",
@@ -158,13 +177,13 @@ describe("a version preview", () => {
     ]);
     const sheets = shown.root.querySelector(".version-pages")?.children ?? [];
     expect([...sheets].map((sheet) => sheet.className)).toEqual(["title-preview", "script-frame"]);
-    shown.preview.open({ label: LABEL, script: SHORT });
+    shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
     expect(printed()).toEqual(["SALT LINE", "Written by"]);
   });
 
   it("opens over the script with focus on itself, named by its version, the script beneath out of reach", () => {
     const { root, pages, preview } = shown;
-    preview.open({ label: LABEL, script: SHORT });
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
     expect(root.hidden).toBe(false);
     expect(pages.inert).toBe(true);
     expect(document.documentElement.classList.contains("version-shown")).toBe(true);
@@ -182,10 +201,10 @@ describe("a version preview", () => {
 
   it("shows another version in its place, keeping the place in the script to go back to", () => {
     const { root, preview, placesKept } = shown;
-    preview.open({ label: LABEL, script: SHORT });
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
     const first = shownScript();
     root.scrollTop = 500;
-    preview.open({ label: "Dec 15, 9:41\u202fAM", script: everyFormat });
+    preview.open({ label: "Dec 15, 9:41\u202fAM", date: LATER, script: everyFormat });
     expect(placesKept).toEqual(["kept"]);
     expect(first.isConnected).toBe(false);
     expect(root.querySelectorAll(".script-editor")).toHaveLength(1);
@@ -205,7 +224,7 @@ describe("a version preview", () => {
       script = scriptBehind({ from: 52, caret: 300 });
       const left = script.place();
       const { state } = script.editor.view;
-      shown.preview.open({ label: LABEL, script: SHORT });
+      shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
       shown.preview.focus();
       scrollTo(0, 0);
       focusingTheScriptScrollsTo = [0, 40];
@@ -227,7 +246,7 @@ describe("a version preview", () => {
       (change) => {
         script = scriptBehind(change);
         const left = script.place();
-        shown.preview.open({ label: LABEL, script: SHORT });
+        shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
         script.headerBecomes(change.to);
         scrollTo(0, 0);
         focusingTheScriptScrollsTo = [0, 40];
@@ -237,23 +256,48 @@ describe("a version preview", () => {
     );
   });
 
-  it("leaves an Esc elsewhere, or under a dialog, to whatever has it", () => {
+  it("leaves an Esc elsewhere, or in a dialog over it while held, to whatever has it", () => {
     const { root, preview, escapesPassedOn } = shown;
     const field = el("input");
-    document.body.append(field);
-    preview.open({ label: LABEL, script: SHORT });
+    const dialog = el("dialog");
+    const inDialog = button("", "Cancel");
+    dialog.append(inDialog);
+    document.body.append(field, dialog);
+    const form = openStep();
+    nameField().value = "Night Shoot";
     const fromField = pressEscape(field);
-    expect(root.hidden).toBe(false);
-    expect(escapesPassedOn).toEqual([fromField]);
+    dialog.showModal();
+    onTestFinished(() => dialog.close());
     (root.parentElement as HTMLElement).inert = true;
-    const underDialog = pressEscape(root);
+    inDialog.focus();
+    const whileActing = pressEscape(inDialog);
+    preview.setEditable(false);
+    const whileHeld = pressEscape(inDialog);
+    expect(escapesPassedOn).toEqual([fromField, whileActing, whileHeld]);
     expect(root.hidden).toBe(false);
-    expect(escapesPassedOn).toEqual([fromField, underDialog]);
+    expect(step()).toBe(form);
+    expect(nameField().value).toBe("Night Shoot");
+  });
+
+  it.each([
+    ["Esc on it", () => shown.root],
+    ["Esc on Back to script", () => shown.toScript],
+    ["Esc in blank space", () => document.body],
+  ])("holds an Esc while a draft action runs, taking it but staying: %s", (_, at) => {
+    const { root, preview, escapesPassedOn } = shown;
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
+    (root.parentElement as HTMLElement).inert = true;
+    pressEscape(at());
+    expect(root.hidden).toBe(false);
+    expect(escapesPassedOn).toEqual([]);
+    (root.parentElement as HTMLElement).inert = false;
+    pressEscape(at());
+    expect(root.hidden).toBe(true);
   });
 
   it("takes an Esc only after anything that took it later, as a menu opened over it", () => {
     const { root, preview } = shown;
-    preview.open({ label: LABEL, script: SHORT });
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
     const menu = () => true;
     takeEscape(menu);
     pressEscape(root);
@@ -266,12 +310,201 @@ describe("a version preview", () => {
   it("leaves Back to script, which the title page shares, alone while it is closed", () => {
     const { toScript, scriptFocused, preview } = shown;
     script = scriptBehind({ from: 52, caret: 300 });
-    preview.open({ label: LABEL, script: SHORT });
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
     preview.close();
     scrollTo(0, 0);
     toScript.click();
     expect(scriptFocused).toEqual([]);
     expect([scrollX, scrollY]).toEqual([0, 0]);
+  });
+});
+
+const restoreButton = () => shown.root.querySelector("#version-restore") as HTMLButtonElement;
+const step = () => shown.root.querySelector<HTMLFormElement>("form.version-restore");
+const nameField = () => step()?.querySelector("input") as HTMLInputElement;
+const stepButton = (label: string) =>
+  [...(step()?.querySelectorAll("button") ?? [])].find(
+    (dom) => dom.textContent === label,
+  ) as HTMLButtonElement;
+
+function openStep(): HTMLFormElement {
+  shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
+  restoreButton().click();
+  return step() as HTMLFormElement;
+}
+
+describe("restoring a version as a new draft (brief, Earlier versions)", () => {
+  it("offers to, beside the version's date, and asks for a name ready to type over", () => {
+    shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
+    const caption = shown.root.querySelector(".version-caption") as HTMLElement;
+    expect(restoreButton().parentElement).toBe(caption);
+    expect(restoreButton().previousElementSibling?.id).toBe("version-heading");
+    expect(restoreButton().textContent?.trim()).toBe("Restore as new draft…");
+    expect(restoreButton().className).toBe("btn");
+    expect(step()).toBeNull();
+    restoreButton().click();
+    const form = step() as HTMLFormElement;
+    expect(form.parentElement).toBe(caption);
+    expect(form.previousElementSibling?.id).toBe("version-note");
+    expect(restoreButton().hidden).toBe(true);
+    const field = nameField();
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("First Draft (from Dec 14)");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+    expect(field.getAttribute("aria-label")).toBe("Name for the new draft");
+    expect(field.placeholder).toBe("New draft’s name");
+    const note = form.querySelector(`#${field.getAttribute("aria-describedby")}`);
+    expect(note?.textContent).toBe(
+      "Copies this version into a new draft and opens it. “First Draft” stays as you left it.",
+    );
+    expect(note?.querySelector("[data-title-draft]")?.textContent).toBe("First Draft");
+    expect(
+      [...form.querySelectorAll("input, button")].map((dom) =>
+        dom instanceof HTMLButtonElement
+          ? `${dom.type} ${dom.className}: ${dom.textContent}`
+          : "field",
+      ),
+    ).toEqual(["field", "button btn quiet: Cancel", "submit btn primary: Restore"]);
+  });
+
+  it("restores under the name given, and asks for one when none is", () => {
+    const form = openStep();
+    const field = nameField();
+    field.value = "  ";
+    form.requestSubmit();
+    expect(field.validationMessage).toBe("Enter a draft name.");
+    expect(shown.restored).toEqual([]);
+    field.value = " Night Shoot ";
+    field.dispatchEvent(new Event("input"));
+    expect(field.validationMessage).toBe("");
+    form.requestSubmit();
+    expect(shown.restored).toEqual([{ name: "Night Shoot", script: SHORT }]);
+    expect(step()).toBe(form);
+  });
+
+  it("closes the step on Esc, back to its button, and leaves on the next Esc", () => {
+    openStep();
+    pressEscape(nameField());
+    expect(step()).toBeNull();
+    expect(restoreButton().hidden).toBe(false);
+    expect(document.activeElement).toBe(restoreButton());
+    expect(shown.root.hidden).toBe(false);
+    pressEscape(restoreButton());
+    expect(shown.root.hidden).toBe(true);
+    expect(shown.escapesPassedOn).toEqual([]);
+    expect(shown.restored).toEqual([]);
+  });
+
+  it("closes the step by Cancel, back to its button", () => {
+    openStep();
+    stepButton("Cancel").focus();
+    stepButton("Cancel").click();
+    expect(step()).toBeNull();
+    expect(document.activeElement).toBe(restoreButton());
+    expect(shown.root.hidden).toBe(false);
+  });
+
+  it("closes only the step on an Esc from Back to script, leaving focus there", () => {
+    openStep();
+    shown.toScript.focus();
+    pressEscape(shown.toScript);
+    expect(step()).toBeNull();
+    expect(document.activeElement).toBe(shown.toScript);
+    expect(shown.root.hidden).toBe(false);
+  });
+
+  it("leaves Ctrl+A in the name to the field", () => {
+    onTestFinished(readNoSelectionBack());
+    openStep();
+    getSelection()?.removeAllRanges();
+    expect(pressKey({ key: "a", ctrlKey: true }, nameField()).defaultPrevented).toBe(false);
+    expect(getSelection()?.anchorNode ?? null).toBeNull();
+  });
+
+  it("names a version from another year by its year", () => {
+    shown.preview.open({
+      label: LABEL,
+      date: new Date(2019, 11, 14, 15, 42).getTime(),
+      script: SHORT,
+    });
+    restoreButton().click();
+    expect(nameField().value).toBe("First Draft (from Dec 14, 2019)");
+  });
+
+  it("opens no step, and restores from none, while the draft can't be changed", () => {
+    const form = openStep();
+    draftPlace = null;
+    form.requestSubmit();
+    expect(shown.restored).toEqual([]);
+    stepButton("Cancel").click();
+    restoreButton().click();
+    expect(step()).toBeNull();
+    expect(restoreButton().hidden).toBe(false);
+  });
+
+  it("drops an open step when another version takes its place, or when it closes", () => {
+    openStep();
+    shown.preview.open({ label: "Dec 15, 9:41\u202fAM", date: LATER, script: everyFormat });
+    expect(step()).toBeNull();
+    expect(restoreButton().hidden).toBe(false);
+    restoreButton().click();
+    shown.preview.close();
+    expect(step()).toBeNull();
+    shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
+    expect(step()).toBeNull();
+    expect(restoreButton().hidden).toBe(false);
+  });
+
+  it("withdraws the step, putting focus on the preview if the step had it", () => {
+    openStep();
+    shown.preview.withdraw();
+    expect(step()).toBeNull();
+    expect(restoreButton().hidden).toBe(false);
+    expect(document.activeElement).toBe(shown.root);
+    expect(shown.root.hidden).toBe(false);
+    shown.preview.withdraw();
+    expect(shown.root.hidden).toBe(false);
+  });
+
+  it("puts focus back in an open step", () => {
+    openStep();
+    shown.toScript.focus();
+    expect(shown.preview.focus()).toBe(true);
+    expect(document.activeElement).toBe(nameField());
+  });
+
+  it("locks the step and its button while Tir holds the window, holding an Esc there", () => {
+    const form = openStep();
+    shown.preview.setEditable(false);
+    expect(form.inert).toBe(true);
+    expect(restoreButton().disabled).toBe(true);
+    pressEscape(shown.root);
+    expect(step()).toBe(form);
+    expect(shown.root.hidden).toBe(false);
+    expect(shown.escapesPassedOn).toEqual([]);
+    form.requestSubmit();
+    expect(shown.restored).toEqual([]);
+    shown.preview.setEditable(true);
+    expect(form.inert).toBe(false);
+    expect(restoreButton().disabled).toBe(false);
+    pressEscape(nameField());
+    expect(step()).toBeNull();
+    shown.preview.setEditable(false);
+    restoreButton().click();
+    expect(step()).toBeNull();
+    pressEscape(shown.root);
+    expect(shown.root.hidden).toBe(false);
+    shown.preview.setEditable(true);
+    restoreButton().click();
+    expect(step()).not.toBeNull();
+  });
+
+  it("holds an Esc in the step while a draft action runs", () => {
+    const form = openStep();
+    (shown.root.parentElement as HTMLElement).inert = true;
+    pressEscape(nameField());
+    expect(step()).toBe(form);
+    expect(shown.escapesPassedOn).toEqual([]);
   });
 });
 
@@ -292,7 +525,7 @@ describe("a version preview's text", () => {
   it("is selected alone by Ctrl+A", () => {
     onTestFinished(readNoSelectionBack());
     const { preview } = shown;
-    preview.open({ label: LABEL, script: SHORT });
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
     preview.focus();
     expect(pressKey({ key: "a", ctrlKey: true }).defaultPrevented).toBe(true);
     const selection = getSelection() as Selection;
@@ -467,7 +700,7 @@ describe("a version preview, over the script", () => {
   it("lets no key, paste or cut reach either the script or the version, from the version or from a bar", () => {
     const { view, barButton } = deskOverAMountedScript();
     const { root, preview } = shown;
-    preview.open({ label: LABEL, script: SHORT });
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
     const before = view.state;
     const versionText = shownScript().innerHTML;
     const tryEverything = (focus: () => void, at: () => EventTarget) => {
@@ -504,7 +737,7 @@ describe("a version preview, over the script", () => {
 
   it("sends Find, Go to page, Go to scene, scene jumps and Go back from it to the script", () => {
     const { asked } = deskOverAMountedScript();
-    shown.preview.open({ label: LABEL, script: SHORT });
+    shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
     for (const init of [
       { key: "f", ctrlKey: true },
       { key: "g", ctrlKey: true },
@@ -526,9 +759,32 @@ describe("a version preview, over the script", () => {
     ]);
   });
 
+  it("leaves its naming field the keys a field keeps, reaching neither the script nor a jump", () => {
+    const { view, asked } = deskOverAMountedScript();
+    shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
+    restoreButton().click();
+    const before = view.state;
+    for (const init of [
+      { key: "f", ctrlKey: true },
+      { key: "g", ctrlKey: true },
+      { key: "G", ctrlKey: true, shiftKey: true },
+      { key: "ArrowUp", altKey: true },
+      { key: "ArrowDown", altKey: true },
+      { key: "ArrowLeft", altKey: true },
+      ...KEYS_THAT_WOULD_EDIT.map(([, key]) => key),
+    ]) {
+      nameField().focus();
+      pressKey(init, nameField());
+    }
+    expect(asked).toEqual([]);
+    expect(view.state).toBe(before);
+    expect(shown.root.hidden).toBe(false);
+    expect(step()).not.toBeNull();
+  });
+
   it("lets the same keys from a bar reach the script once it has gone", () => {
     const { view, barButton } = deskOverAMountedScript();
-    shown.preview.open({ label: LABEL, script: SHORT });
+    shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
     shown.preview.close();
     const before = view.state;
     barButton.focus();

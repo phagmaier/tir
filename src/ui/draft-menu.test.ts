@@ -912,7 +912,7 @@ describe("the draft menu's earlier versions", () => {
     expect(opened.previewed).toEqual([]);
   });
 
-  it("previews the version clicked, by its listing, place and label, closing the menu", async () => {
+  it("previews the version clicked, by its listing, place, label and date, closing the menu", async () => {
     const opened = draftMenu();
     expandVersions(opened);
     opened.lookups[0]?.answer.resolve({ ...listed([...TWO, 1e13 * 1000]), listing: 4 });
@@ -921,12 +921,17 @@ describe("the draft menu's earlier versions", () => {
     const rows = versionRows(opened.menu);
     rows[1]?.querySelector("time")?.click();
     expect(opened.menu.hidden).toBe(true);
-    expect(opened.previewed).toEqual([{ listing: 4, index: 1, label: labels[1] }]);
+    expect(opened.previewed).toEqual([{ listing: 4, index: 1, label: labels[1], date: TWO[1] }]);
     opened.trigger.click();
     expandVersions(opened);
     opened.lookups[1]?.answer.resolve({ ...listed([...TWO, 1e13 * 1000]), listing: 5 });
     await flush();
     versionRows(opened.menu)[2]?.click();
-    expect(opened.previewed.at(-1)).toEqual({ listing: 5, index: 2, label: DATE_UNKNOWN });
+    expect(opened.previewed.at(-1)).toEqual({
+      listing: 5,
+      index: 2,
+      label: DATE_UNKNOWN,
+      date: 1e13 * 1000,
+    });
   });
 });

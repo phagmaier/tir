@@ -39,7 +39,7 @@ export interface WritingWindowParts {
   readonly editor: Editor;
   readonly findings: Pick<FormattingCheck, "goTo">;
   readonly titlePage: TitlePageView;
-  readonly preview: Pick<VersionPreview, "open" | "close" | "focus">;
+  readonly preview: Pick<VersionPreview, "open" | "close" | "focus" | "withdraw" | "setEditable">;
   readonly title: HTMLElement;
   readonly toProjects: HTMLElement;
   readonly regions: readonly HTMLElement[];
@@ -229,6 +229,7 @@ export class WritingWindow {
   private withdrawDraftActions(): void {
     this.parts.draftMenu.withdraw();
     this.parts.exportMenu.withdraw();
+    this.parts.preview.withdraw();
   }
 
   hold(on: boolean): void {
@@ -242,6 +243,7 @@ export class WritingWindow {
     const on = !this.closing && !this.holding && !this.openingBackup;
     this.parts.editor.view.setProps({ editable: () => on });
     this.parts.titlePage.setEditable(on);
+    this.parts.preview.setEditable(on);
   }
 
   changeDraft(action: DraftChange): void {
@@ -264,7 +266,8 @@ export class WritingWindow {
         await this.side.tell(COULD_NOT_SHOW, read.error);
         return null;
       }
-      return { kind: "preview", version: { label: chosen.label, script: read.script } };
+      const { label, date } = chosen;
+      return { kind: "preview", version: { label, date, script: read.script } };
     });
   }
 

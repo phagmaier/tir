@@ -50,3 +50,19 @@ export function recordedAt(date: number, now: Date, precision: Precision = "minu
   const year = when.getFullYear() === now.getFullYear() ? "thisYear" : "otherYear";
   return RECORDED[year][precision].format(when);
 }
+
+const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const DAY_IN_ANOTHER_YEAR = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
+export function dayOf(when: Date, now: Date): string {
+  return (when.getFullYear() === now.getFullYear() ? DAY : DAY_IN_ANOTHER_YEAR).format(when);
+}
+
+export function restoredName(draft: string, date: number, now: Date): string {
+  const when = knownDate(date);
+  return when ? `${draft} (from ${dayOf(when, now)})` : `${draft} (restored)`;
+}

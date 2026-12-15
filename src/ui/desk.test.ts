@@ -261,6 +261,21 @@ describe("the window's keys (brief, Elements and keys)", () => {
     }
   });
 
+  it("leave the keys that leave a version preview to a field inside it, as to any field", () => {
+    for (const on of [inAPreview, { ...inAPreview, focus: true }]) {
+      for (const combo of [
+        "Ctrl-f",
+        "Ctrl-g",
+        "Ctrl-Shift-G",
+        "Alt-ArrowUp",
+        "Alt-ArrowDown",
+        "Alt-ArrowLeft",
+      ]) {
+        expect(deskKey(keys(combo), { ...on, inField: true }), combo).toBeNull();
+      }
+    }
+  });
+
   it("leave a version preview its own caret, scroll and editing keys, which edit nothing there", () => {
     for (const combo of [...CARET_AND_SCROLL_KEYS, ...KEYS_THAT_EDIT_THE_SCRIPT, "Escape"]) {
       expect(deskKey(keys(combo), inAPreview), combo).toBeNull();

@@ -16,14 +16,52 @@ html.version-shown :is(#status-pages, .formatting-count) {
   padding: 24px 16px;
 }
 .version-caption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
   max-width: calc(var(--paper-width) * var(--desk-zoom, 1));
   margin: 0 auto 16px;
   overflow-wrap: anywhere;
+}
+#version-restore[hidden] {
+  visibility: hidden;
+}
+.version-note,
+.version-restore {
+  grid-column: 1 / -1;
 }
 .version-note {
   margin: 0;
   color: var(--muted);
   font-size: var(--t-ui);
+  line-height: 1.5;
+}
+.version-restore {
+  margin-top: 12px;
+}
+.version-restore-field {
+  display: flex;
+  gap: 6px;
+}
+.version-restore-field input {
+  flex: 1;
+  min-width: 0;
+}
+.version-restore-field .btn {
+  height: auto;
+  padding: 0 12px;
+  border: 0;
+  font-weight: 600;
+}
+.version-restore-field .btn.quiet {
+  color: var(--ink);
+  font-weight: 400;
+}
+.version-restore-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--t-meta);
   line-height: 1.5;
 }
 .version-pages {

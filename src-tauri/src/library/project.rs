@@ -367,6 +367,10 @@ pub(super) fn publish_project(dir: &Path, change: ManifestChange<'_>) -> Result<
     Ok(())
 }
 
+pub(super) fn may_have_published(dir: &Path, change: ManifestChange<'_>) -> bool {
+    files::held(&dir.join(PROJECT), |held| held == change.now.as_bytes()).unwrap_or(true)
+}
+
 fn claim_new_project_dir(root: &Path) -> io::Result<PathBuf> {
     claim_hidden(root, "creating", |staged| fs::create_dir(staged))
 }

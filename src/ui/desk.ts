@@ -84,7 +84,7 @@ export function deskKey(
   if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
   if (pressed(event, NEXT_REGION)) return "nextRegion";
   if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
-  const moving = inPreview ? movesInTheScript(event) : null;
+  const moving = inPreview && !inField ? movesInTheScript(event) : null;
   if (moving) return moving;
   if (inBar && !inField) {
     if (!inPopup && pressed(event, PREVIOUS_SCENE)) return "previousScene";

@@ -3,6 +3,7 @@ import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { readFdx } from "../core/fdx/read.ts";
 import { checkFormatting } from "../core/formatting-check.ts";
 import { readFountain } from "../core/fountain/read.ts";
+import { writeFountain } from "../core/fountain/write.ts";
 import { newTitlePage, type ProjectInfo, type Script } from "../core/model.ts";
 import { type PdfOptions, writePdf } from "../core/pdf.ts";
 import type { Refusal } from "../core/pdf-preflight.ts";
@@ -10,7 +11,6 @@ import {
   newProject,
   withActiveDraft,
   withDraftRenamed,
-  withNewDraft,
   withoutDraft,
 } from "../core/project-file.ts";
 import { draftTexts } from "./draft-texts.ts";
@@ -25,10 +25,13 @@ import {
 import { scriptState } from "./editor.ts";
 import { servingFonts } from "./fixtures/fonts.ts";
 import { listedProject } from "./fixtures/projects.ts";
-import type { Project } from "./library.ts";
+import { createActiveDraft, type Project } from "./library.ts";
 import { openAtLaunch } from "./opening.ts";
 import { scriptFonts } from "./pdf-fonts.ts";
 import { Saver } from "./saving.ts";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const FIRST = "First Draft.tir";
 const FORK = "Rewrite.tir";
@@ -50,7 +53,21 @@ function desk() {
   }
   const project = publish(newProject("Salt Line", "First Draft"));
   const doc = (script: Script) => scriptState(script.elements).doc;
-  const fail = { save: false, rename: false, export: false };
+  const fail = {
+    save: false,
+    rename: false,
+    export: false,
+    create: null as { kind: string; message: string } | null,
+  };
+  const copies = new Map<string, string>();
+  invoke.mockReset();
+  invoke.mockImplementation(async (command: string, args: Record<string, string>) => {
+    if (command !== "create_draft") throw new Error(`Unexpected command ${command}`);
+    if (fail.create) throw fail.create;
+    files.set(args.draft as string, args.text as string);
+    copies.set(args.draft as string, args.copy as string);
+    return null;
+  });
   const saver = new Saver(
     {
       texts: async (script) => draftTexts(script),
@@ -87,9 +104,8 @@ function desk() {
       return text;
     },
     create: async (from, name, made) => {
-      const added = withNewDraft(from.info, { name }, [...files.keys()]);
-      files.set(added.file, made.draft);
-      return publish(withActiveDraft(added.project, added.file));
+      shelf = await createActiveDraft(from, name, made);
+      return shelf;
     },
     activate: async (from, file) => publish(withActiveDraft(from.info, file)),
     rename: async (from, file, name) => {
@@ -166,6 +182,7 @@ function desk() {
     shown,
     fail,
     files,
+    copies,
     messages,
     saver,
     edit: (text: string) => saver.changed(doc({ titlePage, elements: scene(text) })),
@@ -253,6 +270,76 @@ describe("draft actions", () => {
     expect(messages[0]).toBe(
       "Tir could not save “First Draft”: Disk full. The draft on screen stays; Tir did not fork “First Draft”.",
     );
+  });
+
+  it("restores a version as a new active draft of its own, saving the draft on screen first, then keeps changes to each separate", async () => {
+    const { act, edit, files, copies, reopen, saver } = desk();
+    const RESTORED = "First Draft (from Dec 14).tir";
+    const version: Script = {
+      titlePage: { ...titlePage, title: "Salt Line (early)", contact: "Ada Shaw" },
+      elements: scene("INT. OLD HARBOUR - DAY"),
+    };
+    edit("EXT. FLOODED HARBOUR - NIGHT");
+    await act({ kind: "restore", name: "First Draft (from Dec 14)", script: version });
+    const unsavedThen = { titlePage, elements: scene("EXT. FLOODED HARBOUR - NIGHT") };
+    expect(contents(files, FIRST)).toEqual({ ok: true, script: unsavedThen });
+    expect(files.get(RESTORED)).toBe(writeDraft(version));
+    expect(copies.get(RESTORED)).toBe(writeFountain(version));
+    const { opening } = await reopen();
+    expect(opening).toMatchObject({ place: { file: RESTORED }, script: version });
+    const drafts = opening?.place?.project.info.drafts ?? [];
+    expect(drafts.map(({ name, file }) => [name, file])).toEqual([
+      ["First Draft", FIRST],
+      ["First Draft (from Dec 14)", RESTORED],
+    ]);
+    const [originalId, restoredId] = drafts.map(({ id }) => id);
+    expect(restoredId).toMatch(/^[0-9a-f]{32}$/);
+    expect(restoredId).not.toBe(originalId);
+
+    edit("INT. TIDE STATION - MORNING");
+    await act({ kind: "switch", file: FIRST });
+    expect(saver.snapshot()).toEqual(unsavedThen);
+    edit("EXT. PIER - NIGHT");
+    await act({ kind: "switch", file: RESTORED });
+    expect(saver.snapshot()).toEqual({
+      titlePage: version.titlePage,
+      elements: scene("INT. TIDE STATION - MORNING"),
+    });
+    expect(contents(files, FIRST)).toEqual({
+      ok: true,
+      script: { titlePage, elements: scene("EXT. PIER - NIGHT") },
+    });
+  });
+
+  it("does not restore if the draft on screen cannot be saved", async () => {
+    const { act, edit, fail, files, messages, saver } = desk();
+    fail.save = true;
+    edit("INT. UNSAVED ROOM - NIGHT");
+    const outcome = await act({ kind: "restore", name: "Early", script: original });
+    expect(outcome).toBeNull();
+    expect([...files.keys()]).toEqual([FIRST]);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(saver.where?.file).toBe(FIRST);
+    expect(saver.snapshot().elements).toEqual(scene("INT. UNSAVED ROOM - NIGHT"));
+    expect(messages).toEqual([
+      "Tir could not save “First Draft”: Disk full. The draft on screen stays; Tir did not restore this version.",
+    ]);
+  });
+
+  it.each([
+    ["the project changed elsewhere", "changed", "“Salt Line” changed since Tir last read it."],
+    ["the draft cannot be written", "other", "Permission denied (os error 13)"],
+  ])("says so and stays on the draft when %s", async (_, kind, message) => {
+    const { act, edit, fail, files, messages, reopen, saver } = desk();
+    fail.create = { kind, message };
+    edit("EXT. FLOODED HARBOUR - NIGHT");
+    const outcome = await act({ kind: "restore", name: "Early", script: original });
+    expect(outcome).toBeNull();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect([...files.keys()]).toEqual([FIRST]);
+    expect(saver.where?.file).toBe(FIRST);
+    expect((await reopen()).opening?.place?.project.info.drafts).toHaveLength(1);
+    expect(messages).toEqual([`Tir could not restore this version: ${message}`]);
   });
 
   it.each([

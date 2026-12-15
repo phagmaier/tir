@@ -142,6 +142,10 @@ const preview = new VersionPreview(
   byId("pages"),
   () => editor.view.focus(),
   () => editor.rememberPlace(),
+  {
+    place: () => writing.draftPlace(),
+    restore: (name, script) => writing.changeDraft({ kind: "restore", name, script }),
+  },
 );
 const settingsFile = settingsSaver(toast);
 const backup = new BackupWiring(byId("statusbar"), byId("status-work"), {

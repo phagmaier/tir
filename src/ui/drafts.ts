@@ -17,6 +17,7 @@ import type { Toast } from "./toast.ts";
 export type DraftChange =
   | { readonly kind: "switch"; readonly file: string }
   | { readonly kind: "fork" | "rename"; readonly name: string }
+  | { readonly kind: "restore"; readonly name: string; readonly script: Script }
   | { readonly kind: "delete" };
 
 export type DraftExport =
@@ -64,7 +65,12 @@ export async function changeDraft(
   if (action.kind === "delete" && info.drafts.length === 1) return null;
 
   const name = draftName(info, file) ?? file;
-  const operation = action.kind === "switch" ? "switch drafts" : `${action.kind} “${name}”`;
+  const operation =
+    action.kind === "switch"
+      ? "switch drafts"
+      : action.kind === "restore"
+        ? "restore this version"
+        : `${action.kind} “${name}”`;
   if (!(await saver.settle())) {
     await side.tell(
       couldNotSave(name),
@@ -87,8 +93,9 @@ export async function changeDraft(
   };
   try {
     switch (action.kind) {
-      case "fork": {
-        const script = saver.snapshot();
+      case "fork":
+      case "restore": {
+        const script = action.kind === "restore" ? action.script : saver.snapshot();
         const next = await side.create(project, action.name, await side.texts(script));
         return { kind: "opened", opening: opening(script, next) };
       }

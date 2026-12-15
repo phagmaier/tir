@@ -50,6 +50,7 @@
 .field input,
 .field textarea,
 .draft-fork input,
+.version-restore input,
 .find-bar input,
 .scenes-filter input,
 .import-target select {
