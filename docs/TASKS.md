@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T231](#m23--recover-an-earlier-version)
-- Last done: T203 (`ee6b350`)
+- Next: [T232](#m23--recover-an-earlier-version)
+- Last done: T231 (`e4ebd56`)
 - Last review: `c3ecd0d`
 
 ## Working through the list
@@ -32,19 +32,12 @@
 
 Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
 
-- [ ] T231 — Look up a draft's recorded versions
-  - Spec: [Earlier versions](brief.md#earlier-versions), [lookup rule](findings.md#lookup-rule), [Git boundary](architecture.md#backup)
-  - Files: a new `src-tauri/src/git/versions.rs`, `src-tauri/src/git/tree.rs`, `src-tauri/src/sync/{format,moves}.rs` for the shared manifest reader and `anchored`, `src-tauri/src/library/`, `src-tauri/src/lib.rs`, their tests
-  - Change: implement steps 1 to 5 of the [lookup rule](findings.md#lookup-rule), with its uncertain limits, as a native command. It takes only the open draft's folder and file, validated as other draft commands validate names, and refuses a draft its manifest on disk doesn't list. It returns dated versions newest first with their limits. Keep each version's commit, path and blob in a session record; a new listing replaces it, and later calls name a version by listing and index, refused once replaced. Accept no revision, object or path from the page. Run outside the library mutex as date queries do. Recording and sync are unchanged.
-  - Done when: Rust tests build the [results](findings.md#results)' histories with its fixtures and list exactly its versions and limits: draft and folder renames, the legacy upgrade, reused paths, a merge with a conflict copy and with a split identity, both computers making a project (explicit and legacy), copied folders, a byte match elsewhere, and unrecorded renames, copies and new drafts.
-  - Done when: the command refuses an unlisted draft and invalid names, and a second listing makes the first's indices stale. No test fetches, checks out or writes the library.
-
 - [ ] T232 — Bound the version lookup and report incomplete history
-  - Spec: [Earlier versions](brief.md#earlier-versions), [lookup rule](findings.md#lookup-rule), [Git boundary](architecture.md#backup) · Depends on: T231
-  - Files: T231's module, `src-tauri/src/git/runner.rs`, their tests
+  - Spec: [Earlier versions](brief.md#earlier-versions), [lookup rule](findings.md#lookup-rule), [Git boundary](architecture.md#backup)
+  - Files: `src-tauri/src/git/versions.rs`, `src-tauri/src/git/runner.rs`, their tests
   - Change: apply step 3's cap and deadline and step 6's remaining limits: older history not searched, unreadable manifests, shallow boundaries and missing draft bytes, with could not read for a failed walk, a passed deadline or a refused configuration. Set `GIT_GRAFT_FILE=/dev/null` in the [runner](../src-tauri/src/git/runner.rs) for every Git call.
   - Done when: tests with missing draft and manifest blobs, a damaged and a newer-format manifest, a missing tree, a shallow boundary, a grafts file, a cap of a few commits, a failing `log` and a refused configuration each give the findings' result. A save completes while Git is held mid-listing, and Git held past a short test deadline gives could not read. Recording, sync and backup tests pass with the runner change.
-  - Notes: T231's [lookup](../src-tauri/src/git/versions.rs) gives each Git call the runner's 60 s limit; put all of them under the one deadline. Its legacy merge check spends up to four Git calls on each merge whose parents both hold a `legacy:` identity, about 4 ms each, so a merge-heavy legacy library could pass 10 s: derive merge bases from the walked graph or batch the base manifests first. `Manifests` stores `None` for missing and unreadable blobs alike, and a parent outside the walk is skipped silently. Extend the tests' `History` builder.
+  - Notes: the [lookup](../src-tauri/src/git/versions.rs) gives each Git call the runner's 60 s limit; put all of them under the one deadline. Its legacy merge check spends up to four Git calls on each merge whose parents both hold a `legacy:` identity, about 4 ms each, so a merge-heavy legacy library could pass 10 s: derive merge bases from the walked graph or batch the base manifests first. `Manifests` stores `None` for missing and unreadable blobs alike, and a parent outside the walk is skipped silently. Extend the tests' `History` builder.
 
 - [ ] T204 — List recorded versions by date in the draft menu
   - Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup) · Depends on: T232
