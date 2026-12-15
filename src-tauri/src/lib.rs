@@ -11,6 +11,7 @@ mod github;
 mod instance;
 mod library;
 mod paths;
+mod reveal;
 mod settings;
 mod sync;
 #[cfg(test)]
@@ -150,6 +151,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(dialogs::import::ImportFolder::default())
         .manage(closing::Closing::default())
+        .manage(export::Exports::default())
         .setup(|app| launch(app.handle()))
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
@@ -192,6 +194,7 @@ pub fn run() {
             export::export_fountain,
             export::export_fdx,
             export::export_pdf,
+            export::show_export,
             dialogs::message::ask,
             dialogs::message::tell,
             closing::hold_close,

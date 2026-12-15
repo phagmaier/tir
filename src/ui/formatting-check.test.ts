@@ -114,6 +114,9 @@ function pdfOptionsOn(
     exportDraft: () => {},
     goTo: (warned) => "finding" in warned && goToFinding(warned.finding),
     dismissDraftMenu: () => {},
+    showExport: async () => {},
+    toast: () => {},
+    tell: async () => {},
   }).setPlace(place);
   const press = (within: ParentNode, label: string) =>
     [...within.querySelectorAll("button")].find((dom) => dom.textContent === label)?.click();

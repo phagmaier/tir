@@ -72,7 +72,7 @@ function desk() {
   const exports: { name: string; text: string }[] = [];
   const pdfs: { name: string; script: Script; options: PdfOptions }[] = [];
   const asked: string[] = [];
-  const toasts: string[] = [];
+  const shown: string[] = [];
   const answer = { yes: true };
   const printing = { faithfully: false };
   const refusals: { name: string; refusal: Refusal }[] = [];
@@ -125,12 +125,12 @@ function desk() {
   const exporter: DraftExportSide = {
     exportFountain: async (name, text) => {
       exports.push({ name, text });
-      return `~/Downloads/${name}.fountain`;
+      return { shown: `~/Downloads/${name}.fountain`, id: exports.length - 1 };
     },
     exportFdx: async (name, text) => {
       if (fail.export) throw new Error("The folder is read-only.");
       exports.push({ name, text });
-      return `~/Downloads/${name}.fdx`;
+      return { shown: `~/Downloads/${name}.fdx`, id: exports.length - 1 };
     },
     pdf: async (script, options) =>
       printing.faithfully
@@ -140,14 +140,17 @@ function desk() {
       if (fail.export) throw new Error("The folder is read-only.");
       const { script, options } = JSON.parse(new TextDecoder().decode(bytes));
       pdfs.push({ name, script, options });
-      return `~/Downloads/${name}.pdf`;
+      return { shown: `~/Downloads/${name}.pdf`, id: pdfs.length - 1 };
     },
+    exported: (exported) => shown.push(exported.shown),
     tell,
     refused: async (name, refusal) => {
       refusals.push({ name, refusal });
       return refusal.listed.find(({ place }) => place)?.place ?? null;
     },
-    toast: (text) => toasts.push(text),
+    toast: () => {
+      throw new Error("Expected exports to say where they went, not toast");
+    },
     ask: async (title, question, yes) => {
       asked.push(`${title} [${yes}]: ${question}`);
       return answer.yes;
@@ -160,7 +163,7 @@ function desk() {
     pdfs,
     printing,
     refusals,
-    toasts,
+    shown,
     fail,
     files,
     messages,
@@ -270,7 +273,7 @@ describe("draft actions", () => {
   ] as const)(
     "exports $format from the draft on screen even if saving fails",
     async ({ kind, extension, read, heading }) => {
-      const { exportAs, asked, edit, exports, fail, files, messages, saver, toasts } = desk();
+      const { exportAs, asked, edit, exports, fail, files, messages, saver, shown } = desk();
       const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
       fail.save = true;
       edit("ext. flooded harbour - night");
@@ -279,7 +282,7 @@ describe("draft actions", () => {
       const [exported] = exports;
       if (!exported) throw new Error("Expected an export");
       expect(exported.name).toBe("Salt-Line");
-      expect(toasts).toEqual([`Exported to ~/Downloads/Salt-Line.${extension}`]);
+      expect(shown).toEqual([`~/Downloads/Salt-Line.${extension}`]);
       expect(read(exported.text)).toEqual({
         script: { titlePage: revised, elements: scene(heading) },
         leftOut: [],
@@ -294,21 +297,21 @@ describe("draft actions", () => {
     ["an FDX", { kind: "exportFdx" }],
     ["a PDF", { kind: "exportPdf", script: { titlePage, elements: [] }, titlePage: "standard" }],
   ])("says why %s could not be written, going nowhere", async (_, action) => {
-    const { exportAs, fail, messages, refusals, toasts } = desk();
+    const { exportAs, fail, messages, refusals, shown } = desk();
     fail.export = true;
     expect(await exportAs(action)).toBeNull();
     expect(messages).toEqual(["Tir could not export “First Draft”: The folder is read-only."]);
     expect(refusals).toEqual([]);
-    expect(toasts).toEqual([]);
+    expect(shown).toEqual([]);
   });
 
   it("says what a Fountain file would leave out, and exports only if the writer goes on", async () => {
-    const { exportAs, answer, asked, exports, saver, toasts } = desk();
+    const { exportAs, answer, asked, exports, saver, shown } = desk();
     saver.editTitlePage({ ...titlePage, contact: "Ada Shaw\n\nada@example.test" });
     answer.yes = false;
     await exportAs({ kind: "exportFountain" });
     expect(exports).toEqual([]);
-    expect(toasts).toEqual([]);
+    expect(shown).toEqual([]);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toMatch(/^Fountain cannot hold all of “First Draft” \[Export Fountain\]: /);
     expect(asked[0]).toContain("• Title page, Contact: an empty line");
@@ -340,7 +343,7 @@ describe("draft actions", () => {
   });
 
   it("writes no PDF it cannot print faithfully, though its options only warned of formatting, and goes where the writer chooses", async () => {
-    const { exportAs, messages, pdfs, printing, refusals, toasts } = desk();
+    const { exportAs, messages, pdfs, printing, refusals, shown } = desk();
     servingFonts();
     printing.faithfully = true;
     const script: Script = {
@@ -358,7 +361,7 @@ describe("draft actions", () => {
       to: 16,
     });
     expect(pdfs).toEqual([]);
-    expect(toasts).toEqual([]);
+    expect(shown).toEqual([]);
     expect(messages).toEqual([]);
     expect(refusals).toEqual([
       {

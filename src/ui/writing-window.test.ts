@@ -191,11 +191,12 @@ function windowWith() {
       heard.push(`draft tells ${title}`);
     },
   };
-  const exports: Pick<DraftExportSide, "exportFdx" | "pdf" | "refused" | "toast"> = {
+  const exports: Pick<DraftExportSide, "exportFdx" | "exported" | "pdf" | "refused" | "toast"> = {
     exportFdx: async (name) => {
       heard.push(`exported ${name}`);
-      return `~/Downloads/${name}.fdx`;
+      return { shown: `~/Downloads/${name}.fdx`, id: 0 };
     },
+    exported: ({ shown }) => heard.push(`exported to ${shown}`),
     pdf: async () => {
       throw new PdfRefusal({ listed: [{ text: "Page 1: …", place: SIGN }], unlisted: 0 });
     },
@@ -627,7 +628,7 @@ describe("draft actions", () => {
     expect(regions.some((region) => region.inert)).toBe(false);
     expect(heard).toEqual([
       "exported Salt-Line",
-      "toast: Exported to ~/Downloads/Salt-Line.fdx",
+      "exported to ~/Downloads/Salt-Line.fdx",
       "sync woken",
       "editor focus",
     ]);

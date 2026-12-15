@@ -1,11 +1,18 @@
+import { button, el } from "./dom.ts";
 import { topBarCover } from "./top-bar.ts";
 
 const SHOWN_MS = 2200;
+const SHOWN_WITH_ACTION_MS = 6000;
 const GAP_PX = 12;
 const OPEN_POPUPS = ":is(.pop, .completion):not([hidden])";
 const BAR_SHOWING = "html.projects-shown .projects-bar, html:not(.projects-shown) #topbar";
 
-export type Toast = (text: string) => void;
+export interface ToastAction {
+  readonly label: string;
+  run(): void;
+}
+
+export type Toast = (text: string, action?: ToastAction) => void;
 
 function keepClearOfPopups(toast: HTMLElement): void {
   toast.style.bottom = "";
@@ -24,14 +31,38 @@ function keepClearOfPopups(toast: HTMLElement): void {
 
 export function toaster(element: HTMLElement): Toast {
   let timer = 0;
+  let shownFor = SHOWN_MS;
+  const hide = () => {
+    clearTimeout(timer);
+    element.classList.remove("show");
+  };
+  const hideLater = () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(hide, shownFor);
+  };
+  const actionButton = ({ label, run }: ToastAction) => {
+    const action = button("btn primary", label);
+    action.tabIndex = -1;
+    action.setAttribute("aria-hidden", "true");
+    action.addEventListener("mousedown", (event) => event.preventDefault());
+    action.addEventListener("pointerenter", () => clearTimeout(timer));
+    action.addEventListener("pointerleave", hideLater);
+    action.addEventListener("click", () => {
+      hide();
+      run();
+    });
+    return action;
+  };
   document.addEventListener("focusin", () => {
     if (element.classList.contains("show")) keepClearOfPopups(element);
   });
-  return (text) => {
-    element.textContent = text;
+  return (text, action) => {
+    if (action) element.replaceChildren(el("span", "", text), actionButton(action));
+    else element.textContent = text;
+    element.classList.toggle("with-action", !!action);
+    shownFor = action ? SHOWN_WITH_ACTION_MS : SHOWN_MS;
     keepClearOfPopups(element);
     element.classList.add("show");
-    clearTimeout(timer);
-    timer = window.setTimeout(() => element.classList.remove("show"), SHOWN_MS);
+    hideLater();
   };
 }

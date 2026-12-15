@@ -2,11 +2,14 @@ use crate::error::Error;
 use crate::files;
 use crate::library::names::is_visible_entry;
 use crate::paths::Paths;
+use crate::{lock, reveal};
 use percent_encoding::percent_decode_str;
+use serde::Serialize;
 use std::borrow::Cow;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::State;
 use tauri::http::HeaderMap;
 use tauri::ipc::{InvokeBody, Request};
@@ -16,32 +19,112 @@ const FDX: &str = "fdx";
 const PDF: &str = "pdf";
 const PDF_NAME_HEADER: &str = "tir-name";
 
+#[derive(Default)]
+pub(crate) struct Exports(Mutex<Vec<PathBuf>>);
+
+#[derive(Debug, PartialEq, Serialize)]
+pub(crate) struct Exported {
+    shown: String,
+    id: usize,
+}
+
 #[tauri::command(async)]
 pub(crate) fn export_fountain(
     paths: State<'_, Paths>,
+    exports: State<'_, Exports>,
     name: String,
     text: String,
-) -> Result<String, Error> {
-    export(&paths, &name, FOUNTAIN, text.as_bytes())
+) -> Result<Exported, Error> {
+    exports.write(&paths, &name, FOUNTAIN, text.as_bytes())
 }
 
 #[tauri::command(async)]
 pub(crate) fn export_fdx(
     paths: State<'_, Paths>,
+    exports: State<'_, Exports>,
     name: String,
     text: String,
-) -> Result<String, Error> {
-    export(&paths, &name, FDX, text.as_bytes())
+) -> Result<Exported, Error> {
+    exports.write(&paths, &name, FDX, text.as_bytes())
 }
 
 #[tauri::command(async)]
-pub(crate) fn export_pdf(paths: State<'_, Paths>, request: Request<'_>) -> Result<String, Error> {
+pub(crate) fn export_pdf(
+    paths: State<'_, Paths>,
+    exports: State<'_, Exports>,
+    request: Request<'_>,
+) -> Result<Exported, Error> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err(Error::Other("The PDF did not arrive as a file.".into()));
     };
     let name = pdf_name(request.headers())
         .ok_or_else(|| Error::Other("The PDF arrived without a name.".into()))?;
-    export(&paths, &name, PDF, bytes)
+    exports.write(&paths, &name, PDF, bytes)
+}
+
+#[tauri::command(async)]
+pub(crate) fn show_export(
+    paths: State<'_, Paths>,
+    exports: State<'_, Exports>,
+    id: usize,
+) -> Result<(), Error> {
+    exports.show(&paths, id, reveal::in_its_folder)
+}
+
+impl Exports {
+    fn write(
+        &self,
+        paths: &Paths,
+        name: &str,
+        extension: &str,
+        bytes: &[u8],
+    ) -> Result<Exported, Error> {
+        let path = export(paths, name, extension, bytes)?;
+        let shown = paths.shown(&path);
+        let mut written = lock(&self.0);
+        written.push(path);
+        Ok(Exported {
+            shown,
+            id: written.len() - 1,
+        })
+    }
+
+    fn show(
+        &self,
+        paths: &Paths,
+        id: usize,
+        reveal: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<(), Error> {
+        let file = lock(&self.0)
+            .get(id)
+            .cloned()
+            .ok_or_else(|| Error::Refused("Tir has no record of that export.".into()))?;
+        let name = files::shown_name(&file);
+        let folder = file
+            .parent()
+            .map(|folder| paths.shown(folder))
+            .unwrap_or_default();
+        match fs::symlink_metadata(&file) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(Error::Other(format!(
+                    "“{name}” is no longer in {folder}. Tir exported it, but it has since been \
+                     moved, renamed or deleted."
+                )));
+            }
+            Err(error) => {
+                return Err(Error::Other(format!(
+                    "Tir exported “{name}” to {folder} but cannot reach it there now ({error})."
+                )));
+            }
+            Ok(_) => {}
+        }
+        reveal(&file).map_err(|reason| {
+            Error::Other(format!(
+                "Tir exported “{name}” to {folder} but could not open a file manager to show it \
+                 ({reason})."
+            ))
+        })
+    }
 }
 
 fn pdf_name(headers: &HeaderMap) -> Option<String> {
@@ -52,7 +135,7 @@ fn pdf_name(headers: &HeaderMap) -> Option<String> {
         .map(Cow::into_owned)
 }
 
-fn export(paths: &Paths, name: &str, extension: &str, bytes: &[u8]) -> Result<String, Error> {
+fn export(paths: &Paths, name: &str, extension: &str, bytes: &[u8]) -> Result<PathBuf, Error> {
     if !is_visible_entry(name) {
         return Err(Error::Refused(format!(
             "“{name}” is not a name Tir gives an export."
@@ -61,13 +144,12 @@ fn export(paths: &Paths, name: &str, extension: &str, bytes: &[u8]) -> Result<St
     let folder = paths
         .downloads()
         .ok_or_else(|| Error::Other("Tir could not find your Downloads folder.".into()))?;
-    let path = write_numbered(folder, name, extension, bytes).map_err(|error| {
+    write_numbered(folder, name, extension, bytes).map_err(|error| {
         Error::Other(format!(
             "“{name}.{extension}” could not be written to {} ({error}).",
             paths.shown(folder)
         ))
-    })?;
-    Ok(paths.shown(&path))
+    })
 }
 
 fn write_numbered(folder: &Path, name: &str, extension: &str, bytes: &[u8]) -> io::Result<PathBuf> {
@@ -125,7 +207,10 @@ fn number_of(entry: &str, name: &str, extension: &str) -> Option<u64> {
 mod tests {
     use super::*;
     use crate::test_support::{TempDir, names_in, racing};
+    use std::cell::RefCell;
     use tauri::http::HeaderValue;
+
+    const NO_FILE_MANAGER: &str = "No application is registered as handling this file";
 
     fn with_downloads(names: &[&str]) -> (TempDir, PathBuf) {
         let dir = TempDir::new();
@@ -148,21 +233,131 @@ mod tests {
         files::shown_name(&path)
     }
 
+    fn revealing(
+        exports: &Exports,
+        paths: &Paths,
+        id: usize,
+        answer: Result<(), String>,
+    ) -> (Result<(), Error>, Vec<PathBuf>) {
+        let asked = RefCell::new(Vec::new());
+        let result = exports.show(paths, id, |file| {
+            asked.borrow_mut().push(file.to_path_buf());
+            answer
+        });
+        (result, asked.into_inner())
+    }
+
     #[test]
     fn exports_byte_for_byte_to_the_downloads_folder_and_says_where() {
         let (dir, downloads) = with_downloads(&[]);
+        let paths = Paths::at_home(&dir.0);
+        let exports = Exports::default();
         let not_utf8_pdf = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n";
-        let shown = export(&Paths::at_home(&dir.0), "Salt-Line", PDF, not_utf8_pdf).unwrap();
-        assert_eq!(shown, "~/Downloads/Salt-Line.pdf");
+        let first = exports
+            .write(&paths, "Salt-Line", PDF, not_utf8_pdf)
+            .unwrap();
+        assert_eq!(
+            first,
+            Exported {
+                shown: "~/Downloads/Salt-Line.pdf".into(),
+                id: 0
+            }
+        );
         assert_eq!(
             fs::read(downloads.join("Salt-Line.pdf")).unwrap(),
             not_utf8_pdf
         );
-        let again = export(&Paths::at_home(&dir.0), "Salt-Line", PDF, b"%PDF-1.7\n").unwrap();
-        assert_eq!(again, "~/Downloads/Salt-Line_2.pdf");
+        let again = exports
+            .write(&paths, "Salt-Line", PDF, b"%PDF-1.7\n")
+            .unwrap();
+        assert_eq!(
+            again,
+            Exported {
+                shown: "~/Downloads/Salt-Line_2.pdf".into(),
+                id: 1
+            }
+        );
         assert_eq!(
             fs::read(downloads.join("Salt-Line.pdf")).unwrap(),
             not_utf8_pdf
+        );
+    }
+
+    #[test]
+    fn shows_each_file_an_export_wrote_by_its_number_and_no_other() {
+        let (dir, downloads) = with_downloads(&["Salt-Line.fdx"]);
+        let paths = Paths::at_home(&dir.0);
+        let exports = Exports::default();
+        let mut written = Vec::new();
+        for extension in [PDF, FDX, FOUNTAIN] {
+            for _ in 0..2 {
+                written.push(exports.write(&paths, "Salt-Line", extension, b"x").unwrap());
+            }
+        }
+        let mut shown = Vec::new();
+        for exported in &written {
+            let (result, asked) = revealing(&exports, &paths, exported.id, Ok(()));
+            result.unwrap();
+            shown.extend(asked);
+        }
+        let numbered = [
+            "Salt-Line.pdf",
+            "Salt-Line_2.pdf",
+            "Salt-Line_2.fdx",
+            "Salt-Line_3.fdx",
+            "Salt-Line.fountain",
+            "Salt-Line_2.fountain",
+        ];
+        assert_eq!(shown, numbered.map(|name| downloads.join(name)));
+    }
+
+    #[test]
+    fn remembers_nothing_for_an_export_that_wrote_nothing() {
+        let dir = TempDir::new();
+        let paths = Paths::at_home(&dir.0);
+        let exports = Exports::default();
+        let pdf = exports
+            .write(&paths, "Salt-Line", PDF, b"%PDF-1.7\n")
+            .unwrap();
+        assert!(exports.write(&paths, "../Salt-Line", FDX, b"x").is_err());
+        let unmounted = Paths::at_home(&dir.0.join("unmounted"));
+        assert!(exports.write(&unmounted, "Salt-Line", FDX, b"x").is_err());
+        let fdx = exports.write(&paths, "Salt-Line", FDX, b"x").unwrap();
+        assert_eq!((pdf.id, fdx.id), (0, 1));
+        let (result, asked) = revealing(&exports, &paths, 2, Ok(()));
+        assert!(matches!(result, Err(Error::Refused(_))));
+        assert!(asked.is_empty());
+    }
+
+    #[test]
+    fn explains_a_removed_export_without_asking_the_desktop_or_calling_the_export_failed() {
+        let (dir, downloads) = with_downloads(&[]);
+        let paths = Paths::at_home(&dir.0);
+        let exports = Exports::default();
+        let exported = exports
+            .write(&paths, "Salt-Line", PDF, b"%PDF-1.7\n")
+            .unwrap();
+        fs::rename(downloads.join("Salt-Line.pdf"), downloads.join("Kept.pdf")).unwrap();
+        let (result, asked) = revealing(&exports, &paths, exported.id, Ok(()));
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "“Salt-Line.pdf” is no longer in ~/Downloads. Tir exported it, but it has since been \
+             moved, renamed or deleted."
+        );
+        assert!(asked.is_empty());
+    }
+
+    #[test]
+    fn explains_a_desktop_that_cannot_show_the_export_without_calling_the_export_failed() {
+        let dir = TempDir::new();
+        let paths = Paths::at_home(&dir.0);
+        let exports = Exports::default();
+        let exported = exports.write(&paths, "Salt-Line", FDX, b"x").unwrap();
+        let (result, _) = revealing(&exports, &paths, exported.id, Err(NO_FILE_MANAGER.into()));
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "Tir exported “Salt-Line.fdx” to ~/Downloads but could not open a file manager to \
+             show it (No application is registered as handling this file)."
         );
     }
 

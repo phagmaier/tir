@@ -209,6 +209,9 @@ const exportMenu = new ExportMenu(byId("export") as HTMLButtonElement, {
   exportDraft: (action) => writing.exportDraft(action),
   goTo: (place, checked) => writing.goToWarning(place, checked),
   dismissDraftMenu: () => draftMenu.dismiss(),
+  showExport: (id) => call("show_export", { id }),
+  toast,
+  tell,
 });
 const projects = new Projects(
   saver,
@@ -279,6 +282,7 @@ const writing = new WritingWindow(
       exportFdx: (name, text) => call("export_fdx", { name, text }),
       pdf: makePdf,
       exportPdf,
+      exported: (exported) => exportMenu.exported(exported),
       tell,
       refused: (name, refusal) => exportMenu.showRefusal(name, refusal),
       toast,

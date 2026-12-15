@@ -4,7 +4,7 @@ import { newTitlePage, type Script } from "../core/model.ts";
 import { REFUSAL_REASON, type Refusal } from "../core/pdf-preflight.ts";
 import { button } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
-import { ExportMenu, type WarnedPlace } from "./export-menu.ts";
+import { ExportMenu, SHOW_IN_FOLDER, type WarnedPlace } from "./export-menu.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import {
   pressEscape,
@@ -14,8 +14,11 @@ import {
   TAB,
 } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { settled } from "./fixtures/waits.ts";
 import { clearWindow } from "./fixtures/window.ts";
+import { CommandError } from "./ipc.ts";
 import type { Place } from "./saving.ts";
+import type { ToastAction } from "./toast.ts";
 
 focusDialogsAsWebKitDoes();
 
@@ -46,12 +49,24 @@ function exportMenu(opened = FINISHED) {
   let place: Place | null = ON_SCREEN;
   let onScreen = opened;
   let draftMenuDismissals = 0;
+  const toasts: { text: string; action: ToastAction | undefined }[] = [];
+  const shownInFolder: number[] = [];
+  const told: string[] = [];
+  const desktop = { refusal: "" };
   const exports = new ExportMenu(trigger, {
     place: () => place,
     snapshot: () => onScreen,
     exportDraft: (action) => runs.push(action),
     goTo: (place, checked) => went.push({ place, checked }),
     dismissDraftMenu: () => draftMenuDismissals++,
+    showExport: async (id) => {
+      shownInFolder.push(id);
+      if (desktop.refusal) throw new CommandError("other", desktop.refusal);
+    },
+    toast: (text, action) => toasts.push({ text, action }),
+    tell: async (title, message) => {
+      told.push(`${title}: ${message}`);
+    },
   });
   exports.setPlace(place);
   return {
@@ -61,6 +76,10 @@ function exportMenu(opened = FINISHED) {
     exports,
     runs,
     went,
+    toasts,
+    shownInFolder,
+    told,
+    desktop,
     escapesPassedOn: recordEscapesPassedOn(),
     draftMenuDismissals: () => draftMenuDismissals,
     holdTheDraft() {
@@ -209,6 +228,61 @@ describe("the Export menu", () => {
     exports.setPlace(null);
     expect(menu.hidden).toBe(true);
     expect(trigger.hidden).toBe(true);
+  });
+});
+
+describe("an export's Show in folder", () => {
+  const PDF = { shown: "~/Downloads/Salt-Line_2.pdf", id: 4 };
+  const FDX = { shown: "~/Downloads/Salt-Line_3.fdx", id: 5 };
+  const rows = (menu: HTMLElement) =>
+    [...menu.querySelectorAll("[role=menuitem]")].map((dom) => dom.textContent);
+
+  it("comes with the toast that names the file written, and shows that file", async () => {
+    const { exports, toasts, shownInFolder } = exportMenu();
+    exports.exported(PDF);
+    exports.exported(FDX);
+    expect(toasts.map(({ text, action }) => [text, action?.label])).toEqual([
+      ["Exported to ~/Downloads/Salt-Line_2.pdf", SHOW_IN_FOLDER],
+      ["Exported to ~/Downloads/Salt-Line_3.fdx", SHOW_IN_FOLDER],
+    ]);
+    toasts[0]?.action?.run();
+    toasts[1]?.action?.run();
+    await settled();
+    expect(shownInFolder).toEqual([PDF.id, FDX.id]);
+  });
+
+  it("stays in the menu after the formats once there is an export, for the latest one", async () => {
+    const { trigger, menu, exports, shownInFolder } = exportMenu();
+    exports.exported(PDF);
+    exports.exported(FDX);
+    trigger.click();
+    expect(rows(menu)).toEqual([
+      "Export PDF…",
+      "Export Final Draft",
+      "Export Fountain",
+      SHOW_IN_FOLDER,
+    ]);
+    expect(menu.querySelectorAll("hr")).toHaveLength(1);
+    expect(item(menu, SHOW_IN_FOLDER).title).toBe(FDX.shown);
+    expect(item(menu, SHOW_IN_FOLDER).getAttribute("aria-label")).toBe(
+      "Show in folder, Salt-Line_3.fdx",
+    );
+    pressKey({ key: "End" });
+    expect(focused()).toBe(SHOW_IN_FOLDER);
+    (document.activeElement as HTMLElement).click();
+    expect(menu.hidden).toBe(true);
+    await settled();
+    expect(shownInFolder).toEqual([FDX.id]);
+  });
+
+  it("explains a file it cannot show without calling the export failed", async () => {
+    const { exports, toasts, told, desktop } = exportMenu();
+    exports.exported(PDF);
+    desktop.refusal =
+      "“Salt-Line_2.pdf” is no longer in ~/Downloads. Tir exported it, but it has since been moved, renamed or deleted.";
+    toasts[0]?.action?.run();
+    await settled();
+    expect(told).toEqual([`${SHOW_IN_FOLDER}: ${desktop.refusal}`]);
   });
 });
 

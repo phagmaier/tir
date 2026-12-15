@@ -7,7 +7,7 @@ import type { PdfOptions } from "../core/pdf.ts";
 import { PdfRefusal, type Refusal, type RefusedPlace } from "../core/pdf-preflight.ts";
 import { draftName, withoutDraft } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
-import type { Tell } from "./ipc.ts";
+import type { Exported, Tell } from "./ipc.ts";
 import type { Project } from "./library.ts";
 import { couldNotSave, errorMessage } from "./messages.ts";
 import type { Opening } from "./opening.ts";
@@ -40,10 +40,11 @@ export interface DraftChangeSide {
 }
 
 export interface DraftExportSide {
-  exportFountain(name: string, text: string): Promise<string>;
-  exportFdx(name: string, text: string): Promise<string>;
+  exportFountain(name: string, text: string): Promise<Exported>;
+  exportFdx(name: string, text: string): Promise<Exported>;
   pdf(script: Script, options: PdfOptions): Promise<Uint8Array>;
-  exportPdf(name: string, bytes: Uint8Array): Promise<string>;
+  exportPdf(name: string, bytes: Uint8Array): Promise<Exported>;
+  exported(exported: Exported): void;
   readonly tell: Tell;
   refused(name: string, refusal: Refusal): Promise<RefusedPlace | null>;
   readonly toast: Toast;
@@ -127,7 +128,7 @@ export async function exportDraft(
   const { info } = place.project;
   const name = draftName(info, place.file) ?? place.file;
   const fileName = exportName(info.name);
-  const written = async (): Promise<string | null> => {
+  const written = async (): Promise<Exported | null> => {
     switch (action.kind) {
       case "exportFountain": {
         const { fountain, losses } = fountainExport(saver.snapshot());
@@ -148,8 +149,8 @@ export async function exportDraft(
     }
   };
   try {
-    const place = await written();
-    if (place !== null) side.toast(`Exported to ${place}`);
+    const exported = await written();
+    if (exported) side.exported(exported);
   } catch (error) {
     if (error instanceof PdfRefusal) return side.refused(name, error.refusal);
     await side.tell(`Tir could not export “${name}”`, errorMessage(error));

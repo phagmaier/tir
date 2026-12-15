@@ -30,7 +30,8 @@ soup3 = "0.5"
 # Linux calls the standard library lacks: renames that never replace or that
 # exchange two files, and holding and stopping Git's child processes.
 libc = "0.2"
-# Emits the native accessibility announcement; already in the build through Tauri.
+# Emits the native accessibility announcement, and through its GIO asks the file
+# manager to show an export; already in the build through Tauri.
 gtk = "0.18"
 
 [lints.rust]

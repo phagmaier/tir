@@ -20,9 +20,11 @@ import { choice, choiceGroup } from "./choices.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
-import { counted } from "./messages.ts";
+import type { Exported, Tell } from "./ipc.ts";
+import { counted, errorMessage } from "./messages.ts";
 import { moveFocusAmong, Popover, placeWithinWindow, UP_DOWN_HOME_AND_END } from "./popover.ts";
 import type { Place } from "./saving.ts";
+import type { Toast } from "./toast.ts";
 
 const TITLE_PAGES: readonly (readonly [TitlePageChoice, string, string])[] = [
   ["standard", "Standard", "The full title page, as its preview shows it."],
@@ -32,6 +34,7 @@ const TITLE_PAGES: readonly (readonly [TitlePageChoice, string, string])[] = [
 const STAYS_IDENTIFIABLE =
   "Title only and No title page leave the writers’ details out of the title page and the PDF’s " +
   "properties, but not out of the script, its scene bookmarks or the file name.";
+export const SHOW_IN_FOLDER = "Show in folder";
 
 export interface FindingPlace {
   readonly finding: number;
@@ -50,6 +53,9 @@ interface ExportMenuSide {
   exportDraft(action: DraftExport): void;
   goTo(place: WarnedPlace, checked: Script): void;
   dismissDraftMenu(): void;
+  showExport(id: number): Promise<void>;
+  readonly toast: Toast;
+  readonly tell: Tell;
 }
 
 function titleWarnings(page: TitlePage | null): Warning[] {
@@ -114,7 +120,11 @@ export class ExportMenu {
     },
   });
   private afterClosing: (() => void) | null = null;
-  private readonly items: readonly HTMLButtonElement[];
+  private readonly items: HTMLButtonElement[];
+  private readonly showLatest = this.item(SHOW_IN_FOLDER, () => {
+    if (this.latest) this.show(this.latest);
+  });
+  private latest: Exported | null = null;
   private readonly trigger: HTMLButtonElement;
   private readonly side: ExportMenuSide;
 
@@ -166,6 +176,27 @@ export class ExportMenu {
 
   get dialogOpen(): boolean {
     return this.dialog.open;
+  }
+
+  exported(exported: Exported): void {
+    if (!this.latest) {
+      this.menu.append(el("hr"), this.showLatest);
+      this.items.push(this.showLatest);
+    }
+    this.latest = exported;
+    this.showLatest.title = exported.shown;
+    const file = exported.shown.slice(exported.shown.lastIndexOf("/") + 1);
+    this.showLatest.setAttribute("aria-label", `${SHOW_IN_FOLDER}, ${file}`);
+    this.side.toast(`Exported to ${exported.shown}`, {
+      label: SHOW_IN_FOLDER,
+      run: () => this.show(exported),
+    });
+  }
+
+  private show({ id }: Exported): void {
+    this.side
+      .showExport(id)
+      .catch((error: unknown) => this.side.tell(SHOW_IN_FOLDER, errorMessage(error)));
   }
 
   showRefusal(name: string, refusal: Refusal): Promise<RefusedPlace | null> {

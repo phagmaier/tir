@@ -28,6 +28,18 @@
   visibility: visible;
   transition: opacity 0.25s;
 }
+#toast.with-action {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#toast .btn {
+  flex: none;
+  padding: 0 8px;
+  border: 0;
+  font-weight: 600;
+  pointer-events: auto;
+}
 body.sidebar-overlay #toast {
   z-index: 12;
 }

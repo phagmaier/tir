@@ -55,6 +55,8 @@ Export the draft on screen even if saving failed. Explicit Fountain export warns
 
 Exports go straight to the machine's Downloads folder, with no Save dialog, and a toast names the file. The name is the project's, not the draft's, with hyphens for spaces: `Salt-Line.pdf`. Never replace a file: later exports of a format are `Salt-Line_2.pdf`, `Salt-Line_3.pdf`, each one past the highest number there, so the highest stays the newest even after older ones are deleted. The underscore keeps numbered exports of *Aliens* apart from the script *Aliens 2*.
 
+The toast offers **Show in folder** for the file actually written, number included, and the Export menu keeps it for the latest export after the toast goes. It selects the file in the desktop's file manager, or opens its folder, and never opens the file. A file moved away since, or a desktop that cannot show it, is explained as such, never as a failed export.
+
 Fountain export uses printed capitals, including cue extensions, without changing stored text or warning about case alone. A plain cue needs an uppercase or titlecase letter and no lowercase letter in the name before the extension; text without capitals is not inferred to be a cue. Unchanged glyphs such as `ß` remain unchanged.
 
 Explicit exports and generated copies add markers where other readers may misclassify a cue or Action: `@` for transition-like cues or title-field-shaped cues at the start of a script with no title page, and `!` for multiline Action starting with a cue-like line whose letters have no case. A standalone Transition `CUT TO:` stays plain. These extra markers are not added to clipboard fragments.
@@ -134,10 +136,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
-
-### Export feedback
-
-After a successful PDF, FDX or Fountain export, offer **Show in folder** for the file actually written, including its number. Keep it reachable by keyboard after the toast disappears. A missing file or unavailable file manager is not a failed export.
 
 ### Returning to a draft
 

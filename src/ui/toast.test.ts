@@ -34,6 +34,60 @@ it("shows a newer toast for its whole moment", () => {
   expect(element.classList.contains("show")).toBe(false);
 });
 
+describe("a toast with an action", () => {
+  const SHOW = "Show in folder";
+
+  function withAction() {
+    const element = document.createElement("div");
+    document.body.append(element);
+    const toast = toaster(element);
+    const runs: string[] = [];
+    toast("Exported to ~/Downloads/Salt-Line_2.pdf", { label: SHOW, run: () => runs.push(SHOW) });
+    const action = element.querySelector("button") as HTMLButtonElement;
+    return { element, toast, runs, action, shown: () => element.classList.contains("show") };
+  }
+
+  it("shows its words and a button that runs it and hides the toast", () => {
+    const { element, runs, action, shown } = withAction();
+    expect(element.textContent).toBe(`Exported to ~/Downloads/Salt-Line_2.pdf${SHOW}`);
+    expect(action.textContent).toBe(SHOW);
+    action.click();
+    expect(runs).toEqual([SHOW]);
+    expect(shown()).toBe(false);
+  });
+
+  it("leaves focus where it was when clicked, since the keyboard reaches it elsewhere", () => {
+    const { action } = withAction();
+    expect(action.tabIndex).toBe(-1);
+    expect(action.getAttribute("aria-hidden")).toBe("true");
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    action.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it("stays long enough to reach, and while the pointer rests on its button", () => {
+    const { action, shown } = withAction();
+    vi.advanceTimersByTime(5999);
+    action.dispatchEvent(new PointerEvent("pointerenter"));
+    vi.advanceTimersByTime(60_000);
+    expect(shown()).toBe(true);
+    action.dispatchEvent(new PointerEvent("pointerleave"));
+    vi.advanceTimersByTime(5999);
+    expect(shown()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(shown()).toBe(false);
+  });
+
+  it("is gone from the next toast without one, which shows for the usual moment", () => {
+    const { element, toast, shown } = withAction();
+    toast("No misspellings");
+    expect(element.textContent).toBe("No misspellings");
+    expect(element.classList.contains("with-action")).toBe(false);
+    vi.advanceTimersByTime(2200);
+    expect(shown()).toBe(false);
+  });
+});
+
 describe("where a toast shows", () => {
   const NEAR_THE_BOTTOM = new DOMRect(200, 800, 300, 40);
 

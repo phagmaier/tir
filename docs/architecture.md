@@ -52,7 +52,7 @@ For both drafts and manifests, preserve field order and one element or draft ent
 
 ## File access
 
-Rust keeps picker paths, chooses each export's folder and number, and accepts names, not arbitrary filesystem targets. Keep release capabilities and CSP narrow: no general filesystem or dialog IPC, devtools, inspector or harness globals. Guard dynamic imports of `src/ui/development.ts` directly with `import.meta.env.DEV` or a value derived in place; hiding the check in a function can retain the module in release builds.
+Rust keeps picker paths, chooses each export's folder and number, and accepts names, not arbitrary filesystem targets. It remembers each file an export wrote; `show_export` takes that record's index, never a path, and [reveal.rs](../src-tauri/src/reveal.rs) asks the file manager (`org.freedesktop.FileManager1.ShowItems`) to select it through GTK's GIO. Only when no file manager answers does it open the folder with the default handler: a slow one would otherwise show two windows. Keep release capabilities and CSP narrow: no general filesystem or dialog IPC, devtools, inspector or harness globals. Guard dynamic imports of `src/ui/development.ts` directly with `import.meta.env.DEV` or a value derived in place; hiding the check in a function can retain the module in release builds.
 
 Claim the settings and available library folders before creating the window (`create: false` in `tauri.conf.json`). These locks exclude another Tir, not external programs. Library commands and backup share `library::Handle`: `one_at_a_time` serializes edits, recording and incoming writes; `checked_root` compares the claimed device and inode. This does not lock the path during a [Git transfer](findings.md#library-on-disk). Do not move a live library.
 

@@ -16,6 +16,11 @@ interface Listed {
 
 type NoArgs = Record<string, never>;
 
+export interface Exported {
+  readonly shown: string;
+  readonly id: number;
+}
+
 interface Signature<Args, Result> {
   args: Args;
   result: Result;
@@ -74,8 +79,9 @@ interface Commands {
   describe_divergence: Signature<NoArgs, Described>;
   combine: Signature<{ plan: Plan }, Combined>;
   open_script: Signature<NoArgs, Opened | null>;
-  export_fountain: Signature<{ name: string; text: string }, string>;
-  export_fdx: Signature<{ name: string; text: string }, string>;
+  export_fountain: Signature<{ name: string; text: string }, Exported>;
+  export_fdx: Signature<{ name: string; text: string }, Exported>;
+  show_export: Signature<{ id: number }, void>;
   ask: Signature<{ title: string; question: string; yes: string }, boolean>;
   tell: Signature<{ title: string; message: string }, void>;
   hold_close: Signature<NoArgs, void>;
@@ -124,8 +130,8 @@ export const tell: Tell = (title, message) => call("tell", { title, message }).c
 export const ask = (title: string, question: string, yes: string): Promise<boolean> =>
   call("ask", { title, question, yes });
 
-export function exportPdf(name: string, bytes: Uint8Array): Promise<string> {
-  return invoke<string>("export_pdf", bytes, {
+export function exportPdf(name: string, bytes: Uint8Array): Promise<Exported> {
+  return invoke<Exported>("export_pdf", bytes, {
     headers: { "tir-name": encodeURIComponent(name) },
   }).catch(typed);
 }
