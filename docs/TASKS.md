@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: [M21-review](#m21--act-on-export-results)
-- Last done: T229 (`848e9de`)
-- Last review: `2d9a43e`
+- Next: [T197](#m22--keep-and-revisit-a-writing-position-outline), after detailing M22
+- Last done: M21-review (`02f6067`)
+- Last review: `02f6067`
 
 ## Working through the list
 
@@ -27,14 +27,6 @@
 - The [palette](redesign/design-system.md#palette) contrast ratios were measured in the study in both themes.
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
-
-## M21 — Act on export results
-
-Spec: [Projects](brief.md#projects) for exports and Show in folder, [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
-
-- [ ] M21-review — Review M21
-  - Check every refusal and warning kind end to end from one draft, stale results and the revealed file after numbered exports. See [export cases](redesign/functionality-checklist.md#exports).
-  - Check that [draft actions](../src/ui/writing-window.ts) are neither offered nor run during another draft action, close, backup opening, sync catch-up or Projects. Both menus must withdraw on pending close or catch-up. Only pending close has native coverage of withdrawal; catch-up has [unit coverage](../src/ui/writing-window.test.ts).
 
 ## M22 — Keep and revisit a writing position (outline)
 
