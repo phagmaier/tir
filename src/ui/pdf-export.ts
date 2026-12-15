@@ -1,11 +1,8 @@
 import type { Script } from "../core/model.ts";
 import type { PdfOptions } from "../core/pdf.ts";
+import { PdfRefusal } from "../core/pdf-preflight.ts";
+import { answerWith, type PdfAnswer, type PdfRequest } from "./pdf-answer.ts";
 import { WorkerCalls } from "./worker-calls.ts";
-
-export interface PdfRequest {
-  readonly script: Script;
-  readonly options: PdfOptions;
-}
 
 export async function makePdf(
   script: Script,
@@ -19,16 +16,18 @@ export async function makePdf(
     "Tir makes the PDF on the interface thread:",
   );
   try {
-    return await pdf.call({ script, options });
+    const answer = await pdf.call({ script, options });
+    if ("refusal" in answer) throw new PdfRefusal(answer.refusal);
+    return answer.bytes;
   } finally {
     pdf.end();
   }
 }
 
-async function pdfOnInterfaceThread({ script, options }: PdfRequest): Promise<Uint8Array> {
+async function pdfOnInterfaceThread({ script, options }: PdfRequest): Promise<PdfAnswer> {
   const [{ writePdf }, { scriptFonts }] = await Promise.all([
     import("../core/pdf.ts"),
     import("./pdf-fonts.ts"),
   ]);
-  return writePdf(script, await scriptFonts(), options);
+  return answerWith(writePdf(script, await scriptFonts(), options));
 }

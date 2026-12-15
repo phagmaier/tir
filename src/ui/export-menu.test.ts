@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { newTitlePage, type Script } from "../core/model.ts";
+import { REFUSAL_REASON, type Refusal } from "../core/pdf-preflight.ts";
 import { button } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
 import { ExportMenu } from "./export-menu.ts";
@@ -320,5 +321,71 @@ describe("the PDF options", () => {
     item(menu, "Export PDF…").click();
     exports.setPlace(ON_SCREEN);
     expect(dialog().open).toBe(false);
+  });
+});
+
+describe("a refused PDF", () => {
+  const SIGN = { element: 1, from: 13, to: 16 };
+  const HYPHEN = { element: 3, from: 7, to: 8 };
+  const REFUSAL: Refusal = {
+    listed: [
+      { text: "Title page, Contact, in “mara✓”: Courier Prime has no “✓”.", place: null },
+      { text: "Page 1, in “Ζωή.”: Courier Prime has no “Ζ”. It is in 1 more place.", place: SIGN },
+      { text: "Page 2, in “hos­pital”: The invisible character U+00AD…", place: HYPHEN },
+    ],
+    unlisted: 2,
+  };
+  const rows = () => [...dialog().querySelectorAll(".export-refusal > *")];
+  const row = (index: number) => rows()[index] as HTMLElement;
+
+  it("lists what the PDF can't print as the message does, with focus on the first it can go to", () => {
+    const { exports } = exportMenu();
+    void exports.showRefusal("First Draft", REFUSAL);
+    expect(dialog().open).toBe(true);
+    expect(dialog().querySelector("h2")?.textContent).toBe("Tir could not export “First Draft”");
+    expect(describing(dialog())).toBe(`${REFUSAL_REASON}:`);
+    expect(rows().map((dom) => dom.textContent)).toEqual([
+      ...REFUSAL.listed.map(({ text }) => text),
+      "…and 2 more.",
+    ]);
+    expect(rows().map((dom) => dom.tagName)).toEqual(["DIV", "BUTTON", "BUTTON", "P"]);
+    expect(document.activeElement).toBe(row(1));
+    expect([...dialog().querySelectorAll(".actions button")].map((dom) => dom.textContent)).toEqual(
+      ["Close"],
+    );
+  });
+
+  it.each([
+    [1, SIGN],
+    [2, HYPHEN],
+  ])("goes to the place of the one chosen, closing", async (index, place) => {
+    const { exports } = exportMenu();
+    const chosen = exports.showRefusal("First Draft", REFUSAL);
+    row(index).click();
+    expect(dialog().open).toBe(false);
+    expect(await chosen).toEqual(place);
+  });
+
+  it("goes nowhere when closed by Esc or Close, or when the draft on screen changes", async () => {
+    const { exports } = exportMenu();
+    const escaped = exports.showRefusal("First Draft", REFUSAL);
+    expect(pressEscape(row(1)).defaultPrevented).toBe(true);
+    expect(await escaped).toBeNull();
+    const closed = exports.showRefusal("First Draft", REFUSAL);
+    item(dialog(), "Close").click();
+    expect(await closed).toBeNull();
+    const replaced = exports.showRefusal("First Draft", REFUSAL);
+    exports.setPlace(ON_SCREEN);
+    expect(await replaced).toBeNull();
+  });
+
+  it("offers Close alone when nothing it lists is in the script", () => {
+    const { exports } = exportMenu();
+    void exports.showRefusal("First Draft", {
+      listed: [REFUSAL.listed[0]],
+      unlisted: 0,
+    } as Refusal);
+    expect(rows().map((dom) => dom.tagName)).toEqual(["DIV"]);
+    expect(focused()).toBe("Close");
   });
 });

@@ -5,6 +5,7 @@ import { checkFormatting } from "../core/formatting-check.ts";
 import { readFountain } from "../core/fountain/read.ts";
 import { newTitlePage, type ProjectInfo, type Script } from "../core/model.ts";
 import { type PdfOptions, writePdf } from "../core/pdf.ts";
+import type { Refusal } from "../core/pdf-preflight.ts";
 import {
   newProject,
   withActiveDraft,
@@ -74,6 +75,7 @@ function desk() {
   const toasts: string[] = [];
   const answer = { yes: true };
   const printing = { faithfully: false };
+  const refusals: { name: string; refusal: Refusal }[] = [];
   const tell = async (title: string, message: string) => {
     messages.push(`${title}: ${message}`);
   };
@@ -140,6 +142,10 @@ function desk() {
       return `~/Downloads/${name}.pdf`;
     },
     tell,
+    refused: async (name, refusal) => {
+      refusals.push({ name, refusal });
+      return refusal.listed.find(({ place }) => place)?.place ?? null;
+    },
     toast: (text) => toasts.push(text),
     ask: async (title, question, yes) => {
       asked.push(`${title} [${yes}]: ${question}`);
@@ -152,6 +158,7 @@ function desk() {
     exports,
     pdfs,
     printing,
+    refusals,
     toasts,
     fail,
     files,
@@ -327,8 +334,8 @@ describe("draft actions", () => {
     );
   });
 
-  it("writes no PDF it cannot print faithfully, though its options only warned of formatting", async () => {
-    const { exportAs, messages, pdfs, printing, toasts } = desk();
+  it("writes no PDF it cannot print faithfully, though its options only warned of formatting, and goes where the writer chooses", async () => {
+    const { exportAs, messages, pdfs, printing, refusals, toasts } = desk();
     servingFonts();
     printing.faithfully = true;
     const script: Script = {
@@ -340,10 +347,28 @@ describe("draft actions", () => {
       ],
     };
     expect(checkFormatting(script.elements)).toEqual([{ kind: "cueWithoutDialogue", index: 1 }]);
-    await exportAs({ kind: "exportPdf", script, titlePage: "standard" });
+    expect(await exportAs({ kind: "exportPdf", script, titlePage: "standard" })).toEqual({
+      element: 2,
+      from: 13,
+      to: 16,
+    });
     expect(pdfs).toEqual([]);
     expect(toasts).toEqual([]);
-    expect(messages).toEqual([expect.stringContaining("has no “Ζ” (U+0396)")]);
+    expect(messages).toEqual([]);
+    expect(refusals).toEqual([
+      {
+        name: "First Draft",
+        refusal: {
+          listed: [
+            {
+              text: expect.stringContaining("has no “Ζ” (U+0396)"),
+              place: { element: 2, from: 13, to: 16 },
+            },
+          ],
+          unlisted: 0,
+        },
+      },
+    ]);
   });
 
   it("neither switches nor deletes when the other draft cannot be read", async () => {

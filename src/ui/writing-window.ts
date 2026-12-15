@@ -1,3 +1,5 @@
+import type { Script } from "../core/model.ts";
+import type { ScriptRange } from "../core/pdf-preflight.ts";
 import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
@@ -38,6 +40,13 @@ export interface WritingWindowParts {
   readonly backupPanel: BackupPanel;
   readonly shortcuts: ShortcutsSheet;
 }
+
+export const CHANGED_SINCE_CHECKED =
+  "The draft has changed since Tir checked it. Export again to find what to change.";
+
+type Outcome =
+  | DraftOutcome
+  | { readonly kind: "goTo"; readonly place: ScriptRange; readonly checked: Script };
 
 export interface WritingWindowSide {
   readonly drafts: DraftChangeSide;
@@ -188,12 +197,14 @@ export class WritingWindow {
 
   exportDraft(action: DraftExport): void {
     this.runDraftAction(async () => {
-      await exportDraft(this.parts.saver, this.side.exports, action);
-      return null;
+      const place = await exportDraft(this.parts.saver, this.side.exports, action);
+      return place && action.kind === "exportPdf"
+        ? { kind: "goTo", place, checked: action.script }
+        : null;
     });
   }
 
-  private runDraftAction(run: () => Promise<DraftOutcome | null>): void {
+  private runDraftAction(run: () => Promise<Outcome | null>): void {
     const { screen, regions } = this.parts;
     if (this.draftAction || this.closing || this.openingBackup || screen.shown || this.syncing) {
       return;
@@ -212,8 +223,12 @@ export class WritingWindow {
       });
   }
 
-  private showOutcome(outcome: DraftOutcome | null): void {
+  private showOutcome(outcome: Outcome | null): void {
     switch (outcome?.kind) {
+      case "goTo":
+        if (this.goTo(outcome.place, outcome.checked)) return;
+        this.side.exports.toast(CHANGED_SINCE_CHECKED);
+        break;
       case "opened":
         this.show(outcome.opening);
         return;
@@ -228,6 +243,13 @@ export class WritingWindow {
         break;
     }
     this.focusScript();
+  }
+
+  private goTo(place: ScriptRange, checked: Script): boolean {
+    const { saver, titlePage, editor } = this.parts;
+    if (!saver.stillShows(checked)) return false;
+    titlePage.close();
+    return editor.select(place);
   }
 
   closeAfterDraftAction(close: () => Promise<void>): void {

@@ -33,6 +33,23 @@ import {
 
 inTemporaryLibrary();
 
+describe("what an export asks of the saver", () => {
+  it("still shows a snapshot until the script or title page changes or another script is shown", () => {
+    const { saver, typed } = editing(harbour);
+    const checked = saver.snapshot();
+    expect(saver.stillShows(checked)).toBe(true);
+    expect(saver.stillShows({ ...checked })).toBe(false);
+    typed("x");
+    expect(saver.stillShows(checked)).toBe(false);
+    const typedOnce = saver.snapshot();
+    saver.editTitlePage({ ...harbour.titlePage, contact: "mara@example.test" });
+    expect(saver.stillShows(typedOnce)).toBe(false);
+    const titled = saver.snapshot();
+    saver.show(salt, harbour.titlePage, scriptState(harbour.elements).doc);
+    expect(saver.stillShows(titled)).toBe(false);
+  });
+});
+
 describe("what sync asks of the saver", () => {
   it("has unsaved edits from the first change until a save takes them, and after one fails, and counts each", async () => {
     const { side, saver, typed } = editing(harbour);

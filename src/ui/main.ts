@@ -275,6 +275,7 @@ const writing = new WritingWindow(
       pdf: makePdf,
       exportPdf,
       tell,
+      refused: (name, refusal) => exportMenu.showRefusal(name, refusal),
       toast,
       ask,
     },

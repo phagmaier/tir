@@ -59,6 +59,7 @@ export class Saver {
   private savedTitlePage!: TitlePage;
   private doc!: Node;
   private savedDoc!: Node;
+  private readonly snapshotDocs = new WeakMap<Script, Node>();
   private checkCopyOf: Script | null = null;
   private scriptsShown = 0;
   private state: SaveState = "saved";
@@ -81,7 +82,13 @@ export class Saver {
   }
 
   snapshot(): Script {
-    return { titlePage: this.titlePage, elements: fromDocument(this.doc) };
+    const script = { titlePage: this.titlePage, elements: fromDocument(this.doc) };
+    this.snapshotDocs.set(script, this.doc);
+    return script;
+  }
+
+  stillShows(script: Script): boolean {
+    return this.snapshotDocs.get(script) === this.doc && script.titlePage === this.titlePage;
   }
 
   get failure(): string | null {

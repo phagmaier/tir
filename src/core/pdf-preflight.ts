@@ -6,13 +6,39 @@ import {
   type TitleField,
   type TitlePage,
 } from "./model.ts";
-import { NoteList, quotedOpening } from "./note-list.ts";
+import { listedText, type Noted, NoteList, quotedOpening } from "./note-list.ts";
 import type { Page, PageLine } from "./paginate.ts";
 import { type TitleLine, titlePageLines, widthIn } from "./title-layout.ts";
 
 export interface Unprintable {
   readonly at: number;
+  readonly end: number;
   readonly grapheme: string;
+}
+
+export interface ScriptRange {
+  readonly element: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+export type Refusal = Noted<ScriptRange>;
+
+export const REFUSAL_REASON =
+  "The PDF would not print the script as Tir shows it. Change the following, then export again";
+
+export function refusalMessage(refusal: Refusal): string {
+  return `${REFUSAL_REASON}:\n\n${listedText(refusal)}`;
+}
+
+export class PdfRefusal extends Error {
+  readonly refusal: Refusal;
+
+  constructor(refusal: Refusal) {
+    super(refusalMessage(refusal));
+    this.name = "PdfRefusal";
+    this.refusal = refusal;
+  }
 }
 
 interface Extent {
@@ -23,6 +49,8 @@ interface Extent {
 interface UnprintableWord {
   readonly end: number;
   readonly graphemes: Set<string>;
+  readonly from: number;
+  to: number;
 }
 
 const LINE_IN = 1 / LINES_PER_INCH;
@@ -32,7 +60,7 @@ const UNNAMED_SPEAKER = "a speaker with no name";
 const INVISIBLE = /[\p{C}\p{Z}]|^\p{M}/u;
 
 export class Misprints {
-  private readonly notes = new NoteList();
+  private readonly notes = new NoteList<ScriptRange>();
   private readonly fieldsOffPaper = new Set<TitleField>();
 
   get found(): boolean {
@@ -54,24 +82,33 @@ export class Misprints {
   }
 
   checkPageLine(page: Page, line: PageLine, unprintable: readonly Unprintable[]): void {
-    this.characters(`Page ${page.number}`, line.text, unprintable);
-  }
-
-  message(): string {
-    return (
-      "The PDF would not print the script as Tir shows it. " +
-      `Change the following, then export again:\n\n${this.notes.listed()}`
+    const element = line.kind === "more" ? null : line.element;
+    this.characters(`Page ${page.number}`, line.text, unprintable, (from, to) =>
+      element === null ? null : { element, from: line.start + from, to: line.start + to },
     );
   }
 
-  private characters(where: string, text: string, unprintable: readonly Unprintable[]): void {
-    for (const [start, { end, graphemes }] of unprintableWords(text, unprintable)) {
+  refusal(): Refusal {
+    return this.notes.noted();
+  }
+
+  private characters(
+    where: string,
+    text: string,
+    unprintable: readonly Unprintable[],
+    placed: (from: number, to: number) => ScriptRange | null = () => null,
+  ): void {
+    for (const [start, { end, graphemes, from, to }] of unprintableWords(text, unprintable)) {
       const unique = [...graphemes];
-      this.notes.addOnce(unique.join("\u0000"), () => {
-        const word = text.slice(start, end).normalize("NFC");
-        const place = !word || word === unique[0] ? where : `${where}, in “${word}”`;
-        return `${place}: ${describeCharacters(unique)}`;
-      });
+      this.notes.addOnce(
+        unique.join("\u0000"),
+        () => {
+          const word = text.slice(start, end).normalize("NFC");
+          const place = !word || word === unique[0] ? where : `${where}, in “${word}”`;
+          return `${place}: ${describeCharacters(unique)}`;
+        },
+        () => placed(from, to),
+      );
     }
   }
 }
@@ -175,10 +212,16 @@ function unprintableWords(
   unprintable: readonly Unprintable[],
 ): Map<number, UnprintableWord> {
   const words = new Map<number, UnprintableWord>();
-  for (const { at, grapheme } of unprintable) {
+  for (const { at, end, grapheme } of unprintable) {
     const start = wordStart(text, at);
-    const word = words.get(start) ?? { end: wordEnd(text, at), graphemes: new Set<string>() };
+    const word = words.get(start) ?? {
+      end: wordEnd(text, at),
+      graphemes: new Set<string>(),
+      from: at,
+      to: end,
+    };
     word.graphemes.add(grapheme);
+    word.to = end;
     words.set(start, word);
   }
   return words;

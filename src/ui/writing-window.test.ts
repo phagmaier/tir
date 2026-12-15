@@ -2,12 +2,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
+import { PdfRefusal, type ScriptRange } from "../core/pdf-preflight.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { settled } from "./fixtures/waits.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
-import { WritingWindow, type WritingWindowParts } from "./writing-window.ts";
+import { CHANGED_SINCE_CHECKED, WritingWindow, type WritingWindowParts } from "./writing-window.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,6 +26,7 @@ const station: Script = {
   titlePage: { ...newTitlePage(), title: "Station" },
   elements: [{ type: "sceneHeading", text: "INT. STATION - NIGHT" }],
 };
+const SIGN: ScriptRange = { element: 0, from: 4, to: 11 };
 const tideOpening: Opening = {
   script: station,
   place: { project: tide, file: REWRITE },
@@ -46,6 +48,8 @@ function windowWith() {
     shortcutsOpen: false,
     saved: true,
     editable: true,
+    unchanged: true,
+    chosen: null as ScriptRange | null,
   };
   const doc = { size: 1 };
   const title = document.createElement("strong");
@@ -58,6 +62,7 @@ function windowWith() {
     failure: "The disk is full." as string | null,
     settle: async () => state.saved,
     snapshot: () => station,
+    stillShows: (script: Script) => script === station && state.unchanged,
     move: (place: Place) => heard.push(`saver moved to ${place.project.folder}/${place.file}`),
     show: (place: Place | null) => heard.push(`saver shows ${place ? place.file : "nothing"}`),
     showOpened: (place: Place) => heard.push(`saver opened ${place.project.folder}/${place.file}`),
@@ -75,6 +80,10 @@ function windowWith() {
         },
       },
       open: (elements: unknown) => heard.push(`editor opens ${JSON.stringify(elements)}`),
+      select: ({ element, from, to }: ScriptRange) => {
+        heard.push(`editor selects ${element}:${from}-${to}`);
+        return true;
+      },
     },
     titlePage: {
       close: () => {
@@ -165,10 +174,17 @@ function windowWith() {
       heard.push(`draft tells ${title}`);
     },
   };
-  const exports: Pick<DraftExportSide, "exportFdx" | "toast"> = {
+  const exports: Pick<DraftExportSide, "exportFdx" | "pdf" | "refused" | "toast"> = {
     exportFdx: async (name) => {
       heard.push(`exported ${name}`);
       return `~/Downloads/${name}.fdx`;
+    },
+    pdf: async () => {
+      throw new PdfRefusal({ listed: [{ text: "Page 1: …", place: SIGN }], unlisted: 0 });
+    },
+    refused: async (name, refusal) => {
+      heard.push(`refused ${name}: ${refusal.listed.map(({ text }) => text).join(" ")}`);
+      return state.chosen;
     },
     toast: (text) => heard.push(`toast: ${text}`),
   };
@@ -598,6 +614,42 @@ describe("draft actions", () => {
       "sync woken",
       "editor focus",
     ]);
+  });
+
+  it("go to what a refused PDF couldn't print once the window is free, from the title page too", async () => {
+    const { writing, heard, regions, state } = windowWith();
+    state.chosen = SIGN;
+    state.titlePageShown = true;
+    writing.exportDraft({ kind: "exportPdf", script: station, titlePage: "standard" });
+    await settled();
+    expect(regions.some((region) => region.inert)).toBe(false);
+    expect(heard).toEqual([
+      "refused First Draft: Page 1: …",
+      "sync woken",
+      "title page closes",
+      "editor selects 0:4-11",
+    ]);
+  });
+
+  it("go nowhere from a refused PDF whose draft has changed, and say so", async () => {
+    const { writing, heard, state } = windowWith();
+    state.chosen = SIGN;
+    state.unchanged = false;
+    writing.exportDraft({ kind: "exportPdf", script: station, titlePage: "standard" });
+    await settled();
+    expect(heard).toEqual([
+      "refused First Draft: Page 1: …",
+      "sync woken",
+      `toast: ${CHANGED_SINCE_CHECKED}`,
+      "editor focus",
+    ]);
+  });
+
+  it("focus the script when a refused PDF's problems are closed without choosing one", async () => {
+    const { writing, heard } = windowWith();
+    writing.exportDraft({ kind: "exportPdf", script: station, titlePage: "standard" });
+    await settled();
+    expect(heard).toEqual(["refused First Draft: Page 1: …", "sync woken", "editor focus"]);
   });
 
   it("focus the script after one that changes nothing", async () => {

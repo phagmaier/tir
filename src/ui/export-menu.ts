@@ -5,7 +5,13 @@ import {
   type Script,
   type TitlePageChoice,
 } from "../core/model.ts";
-import { titlePageWarnings } from "../core/pdf-preflight.ts";
+import { moreNotes } from "../core/note-list.ts";
+import {
+  REFUSAL_REASON,
+  type Refusal,
+  type ScriptRange,
+  titlePageWarnings,
+} from "../core/pdf-preflight.ts";
 import { draftName } from "../core/project-file.ts";
 import { choice, choiceGroup } from "./choices.ts";
 import { Dialog } from "./dialog.ts";
@@ -39,7 +45,10 @@ function formattingWarnings(elements: readonly Element[]): string[] {
 }
 
 function warningLine(text: string): HTMLElement {
-  const line = el("div");
+  return warned(el("div"), text);
+}
+
+function warned<Line extends HTMLElement>(line: Line, text: string): Line {
   line.innerHTML = icon("alert", 15);
   line.append(el("span", "", text));
   return line;
@@ -52,7 +61,10 @@ export class ExportMenu {
     onResize: "place",
     place: placeWithinWindow,
   });
-  private readonly dialog = new Dialog("dialog export-dialog", "export-dialog-title");
+  private readonly dialog = new Dialog("dialog export-dialog", "export-dialog-title", {
+    closed: () => this.refusalClosed?.(),
+  });
+  private refusalClosed: (() => void) | null = null;
   private readonly items: readonly HTMLButtonElement[];
   private readonly trigger: HTMLButtonElement;
   private readonly side: ExportMenuSide;
@@ -105,6 +117,39 @@ export class ExportMenu {
 
   get dialogOpen(): boolean {
     return this.dialog.open;
+  }
+
+  showRefusal(name: string, refusal: Refusal): Promise<ScriptRange | null> {
+    return new Promise((resolve) => {
+      let chosen: ScriptRange | null = null;
+      this.refusalClosed = () => {
+        this.refusalClosed = null;
+        resolve(chosen);
+      };
+      const reason = el("p", "", `${REFUSAL_REASON}:`);
+      reason.id = "export-refusal-reason";
+      const notes = el("div", "export-refusal");
+      for (const { text, place } of refusal.listed) {
+        if (!place) {
+          notes.append(warningLine(text));
+          continue;
+        }
+        const note = warned(button("export-refusal-place"), text);
+        note.insertAdjacentHTML("beforeend", icon("right", 15));
+        note.addEventListener("click", () => {
+          chosen = place;
+          this.dialog.close();
+        });
+        notes.append(note);
+      }
+      if (refusal.unlisted) notes.append(el("p", "", moreNotes(refusal.unlisted)));
+      this.dialog.inform({
+        title: `Tir could not export “${name}”`,
+        content: [reason, notes],
+        describedBy: reason.id,
+        focus: (close) => notes.querySelector("button") ?? close,
+      });
+    });
   }
 
   private open(): void {

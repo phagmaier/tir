@@ -3,44 +3,61 @@ import { shortened } from "./layout.ts";
 const NOTES_LISTED = 6;
 const QUOTED_LENGTH = 30;
 
-interface Note {
+interface Note<Place> {
   readonly text: string;
+  readonly place: Place | null;
   more: number;
 }
 
-export class NoteList {
-  private readonly notes: Note[] = [];
-  private readonly noteByKey = new Map<string, Note>();
+export interface Noted<Place> {
+  readonly listed: readonly { readonly text: string; readonly place: Place | null }[];
+  readonly unlisted: number;
+}
+
+export class NoteList<Place = never> {
+  private readonly notes: Note<Place>[] = [];
+  private readonly noteByKey = new Map<string, Note<Place>>();
 
   get count(): number {
     return this.notes.length;
   }
 
-  add(text: string): void {
-    this.notes.push({ text, more: 0 });
+  add(text: string, place: Place | null = null): void {
+    this.notes.push({ text, place, more: 0 });
   }
 
-  addOnce(key: string, text: () => string): void {
+  addOnce(key: string, text: () => string, place: () => Place | null = () => null): void {
     const seen = this.noteByKey.get(key);
     if (seen) {
       seen.more++;
       return;
     }
-    const note = { text: text(), more: 0 };
+    const note = { text: text(), place: place(), more: 0 };
     this.noteByKey.set(key, note);
     this.notes.push(note);
   }
 
-  listed(): string {
-    const lines = this.notes.slice(0, NOTES_LISTED).map(({ text, more }) => {
+  noted(): Noted<Place> {
+    const listed = this.notes.slice(0, NOTES_LISTED).map(({ text, place, more }) => {
       const also = more ? ` It is in ${more} more ${more === 1 ? "place" : "places"}.` : "";
-      return `• ${text}${also}`;
+      return { text: `${text}${also}`, place };
     });
-    if (this.notes.length > NOTES_LISTED) {
-      lines.push(`…and ${this.notes.length - NOTES_LISTED} more.`);
-    }
-    return lines.join("\n");
+    return { listed, unlisted: Math.max(0, this.notes.length - NOTES_LISTED) };
   }
+
+  listed(): string {
+    return listedText(this.noted());
+  }
+}
+
+export function listedText({ listed, unlisted }: Noted<unknown>): string {
+  const lines = listed.map(({ text }) => `• ${text}`);
+  if (unlisted) lines.push(moreNotes(unlisted));
+  return lines.join("\n");
+}
+
+export function moreNotes(unlisted: number): string {
+  return `…and ${unlisted} more.`;
 }
 
 export function quotedOpening(text: string): string {

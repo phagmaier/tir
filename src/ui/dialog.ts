@@ -20,6 +20,13 @@ interface Asking {
   submitted(): void;
 }
 
+interface Informing {
+  readonly title: string;
+  readonly content: readonly Node[];
+  readonly describedBy?: string;
+  readonly focus?: (close: HTMLButtonElement) => HTMLElement;
+}
+
 interface Asked {
   readonly form: HTMLFormElement;
   readonly dismiss: HTMLButtonElement;
@@ -77,15 +84,9 @@ export class Dialog {
     dismiss: dismissLabel = "Cancel",
     submitted,
   }: Asking): Asked {
-    const form = el("form");
-    const heading = el("h2", "", title);
-    heading.id = this.titleId;
-    const dismiss = button("btn quiet", dismissLabel);
-    dismiss.addEventListener("click", () => this.close());
+    const dismiss = this.closeButton(dismissLabel);
     const confirm = button(`btn ${tone}`, confirmLabel, "submit");
-    const actions = el("div", "actions");
-    actions.append(dismiss, confirm);
-    form.append(heading, ...content, actions);
+    const form = this.titledForm(title, content, [dismiss, confirm]);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       submitted();
@@ -95,11 +96,42 @@ export class Dialog {
 
   ask(asking: Asking): Asked {
     const asked = this.form(asking);
-    if (asking.describedBy) this.element.setAttribute("aria-describedby", asking.describedBy);
-    else this.element.removeAttribute("aria-describedby");
-    this.element.replaceChildren(asked.form);
-    this.showModal(asking.focus?.(asked));
+    this.present(asked.form, asking.describedBy, asking.focus?.(asked));
     return asked;
+  }
+
+  inform({ title, content, describedBy, focus }: Informing): void {
+    const close = this.closeButton("Close");
+    const form = this.titledForm(title, content, [close]);
+    form.addEventListener("submit", (event) => event.preventDefault());
+    this.present(form, describedBy, focus?.(close) ?? close);
+  }
+
+  private closeButton(label: string): HTMLButtonElement {
+    const dismiss = button("btn quiet", label);
+    dismiss.addEventListener("click", () => this.close());
+    return dismiss;
+  }
+
+  private titledForm(
+    title: string,
+    content: readonly Node[],
+    buttons: readonly HTMLButtonElement[],
+  ): HTMLFormElement {
+    const form = el("form");
+    const heading = el("h2", "", title);
+    heading.id = this.titleId;
+    const actions = el("div", "actions");
+    actions.append(...buttons);
+    form.append(heading, ...content, actions);
+    return form;
+  }
+
+  private present(form: HTMLFormElement, describedBy?: string, focus?: HTMLElement): void {
+    if (describedBy) this.element.setAttribute("aria-describedby", describedBy);
+    else this.element.removeAttribute("aria-describedby");
+    this.element.replaceChildren(form);
+    this.showModal(focus);
   }
 
   showModal(focus?: HTMLElement): void {

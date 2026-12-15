@@ -23,6 +23,7 @@ import {
 } from "./model.ts";
 import { type PageLineKind, paginate } from "./paginate.ts";
 import { type FontFace, type PdfFonts, type PdfOptions, writePdf } from "./pdf.ts";
+import { PdfRefusal, type Refusal, refusalMessage } from "./pdf-preflight.ts";
 
 const FONT_FILES: Readonly<Record<FontFace, string>> = {
   regular: "Regular",
@@ -246,6 +247,21 @@ function refusalOf(script: Script, options: PdfOptions): Promise<string> {
     () => "",
     (error: Error) => error.message,
   );
+}
+
+async function refusedOf(
+  elements: readonly Element[],
+  titlePage: TitlePage = newTitlePage(),
+  options: PdfOptions = noTitlePage,
+): Promise<Refusal> {
+  const error = await writePdf({ titlePage, elements }, fonts, options).then(
+    () => null,
+    (refused: unknown) => refused,
+  );
+  expect(error).toBeInstanceOf(PdfRefusal);
+  const { refusal, message } = error as PdfRefusal;
+  expect(message).toBe(refusalMessage(refusal));
+  return refusal;
 }
 
 function underlineOf(bytes: Uint8Array): { thickness: number; centreDrop: number } {
@@ -804,6 +820,98 @@ describe("writePdf", () => {
     expect(refusal).toMatch(
       /Page 1, in “a\u200b\u00adb\.”: The invisible characters U\+200B and U\+00AD would not print as they show\./,
     );
+  });
+
+  describe("placing each refused occurrence in the script", () => {
+    const CHECK = "✓";
+    const at = (element: number, text: string, marker: string, length = marker.length) => {
+      const from = text.indexOf(marker);
+      return { element, from, to: from + length };
+    };
+
+    it("places the occurrence it refuses, not an earlier copy of its word", async () => {
+      const text = `Bob waves. Bob${CHECK} waves back.`;
+      const refusal = await refusedOf([el("sceneHeading", "INT. HALL - DAY"), el("action", text)]);
+      expect(refusal.listed).toEqual([
+        { text: expect.stringMatching(/^Page 1, in “Bob✓”: /), place: at(1, text, CHECK) },
+      ]);
+    });
+
+    it("places an occurrence on a wrapped line by its offset in the element", async () => {
+      const text = `${"The tide comes in. ".repeat(5)}Then the ${CHECK} mark.`;
+      const { listed } = await refusedOf([el("action", text)]);
+      expect(paginate([el("action", text)])[0]?.lines[1]?.start).toBeLessThan(text.indexOf(CHECK));
+      expect(listed.map(({ place }) => place)).toEqual([at(0, text, CHECK)]);
+    });
+
+    it("places an occurrence in a heading shown in capitals", async () => {
+      const text = `ext. pier ${CHECK} - day`;
+      const { listed } = await refusedOf([el("sceneHeading", text)]);
+      expect(listed.map(({ place }) => place)).toEqual([at(0, text, CHECK)]);
+    });
+
+    it("places a zero-width character, and spans a word's refused characters together", async () => {
+      const lone = `Wait${ZERO_WIDTH_SPACE}ing.`;
+      const pair = `a${ZERO_WIDTH_SPACE}${SOFT_HYPHEN}b.`;
+      const { listed } = await refusedOf([el("action", lone), el("action", pair)]);
+      expect(listed.map(({ place }) => place)).toEqual([
+        at(0, lone, ZERO_WIDTH_SPACE),
+        at(1, pair, ZERO_WIDTH_SPACE, 2),
+      ]);
+    });
+
+    it("spans a letter and accent as typed, though they compose into one character", async () => {
+      const text = `The sign says Ω${ACUTE}.`;
+      const { listed } = await refusedOf([el("action", text)]);
+      expect(listed.map(({ place }) => place)).toEqual([at(0, text, "Ω", 2)]);
+    });
+
+    it("places an occurrence in a speech continued on the next page, and in a dual column", async () => {
+      const speech = SPEECH_OVER_PAGE_BREAK.replace("wave 30.", `wave 30${CHECK}.`);
+      const elements = [...untilNearPageFoot(), el("character", "MARA"), el("dialogue", speech)];
+      const pages = paginate(elements);
+      const continued = pages[1]?.lines.find(
+        ({ element, kind }) => element === 26 && kind === "element",
+      );
+      expect(continued?.start).toBeGreaterThan(0);
+      const split = await refusedOf(elements);
+      expect(split.listed).toEqual([
+        { text: expect.stringMatching(/^Page 2, /), place: at(26, speech, CHECK) },
+      ]);
+      const left = `Hi${ZERO_WIDTH_SPACE}.`;
+      const right = `Yo${CHECK}.`;
+      const dual = await refusedOf([
+        el("character", "maya"),
+        el("dialogue", left),
+        el("character", "jo", { dual: true }),
+        el("dialogue", right),
+      ]);
+      expect(dual.listed.map(({ place }) => place)).toEqual([
+        at(1, left, ZERO_WIDTH_SPACE),
+        at(3, right, CHECK),
+      ]);
+    });
+
+    it("places the first occurrence of a note that counts more places", async () => {
+      const first = `Ζ one, Ζ two.`;
+      const { listed } = await refusedOf([el("action", "Calm."), el("action", first)]);
+      expect(listed).toEqual([
+        { text: expect.stringMatching(/It is in 1 more place\.$/), place: at(1, first, "Ζ") },
+      ]);
+    });
+
+    it("gives title page and page foot notes no place in the script, and lists six notes as the message does", async () => {
+      const titled = { ...newTitlePage(), title: "Salt Line", contact: `mara${CHECK}` };
+      const contact = await refusedOf([el("action", "Calm.")], titled, standard);
+      expect(contact.listed).toEqual([
+        { text: expect.stringMatching(/^Title page, Contact, in “mara✓”: /), place: null },
+      ]);
+      const foot = await refusedOf(pastTheFoot("(quietly)").elements);
+      expect(foot.listed.map(({ place }) => place)).toEqual([null]);
+      const many = await refusedOf([el("action", "中文字体测 甲 乙 丙 丁 戊 己 庚")]);
+      expect(many.listed).toHaveLength(6);
+      expect(many.unlisted).toBe(2);
+    });
   });
 
   it("makes no PDF when a line runs past the foot, and quotes the start of its element's first line with text", async () => {

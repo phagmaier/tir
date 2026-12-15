@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { el, everyFormat } from "../core/fixtures/scripts.ts";
 import { newTitlePage } from "../core/model.ts";
 import type { PdfOptions } from "../core/pdf.ts";
+import { PdfRefusal } from "../core/pdf-preflight.ts";
 import { servingFonts } from "./fixtures/fonts.ts";
 import { FailingWorker, inProcessWorker } from "./fixtures/workers.ts";
 import { makePdf } from "./pdf-export.ts";
@@ -49,14 +50,29 @@ it.each<[PdfOptions["titlePage"], RegExp]>([
   },
 );
 
-it("rejects with the reason its worker could not make the PDF, and ends the worker", async () => {
+it("refuses with the same places in its worker and on the interface thread, and ends the worker", async () => {
   servingFonts();
-  const worker = await inProcessWorker(() => import("./pdf.worker.ts"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
   const script = { titlePage: newTitlePage(), elements: [el("action", "A sign reads Ζωή.")] };
-  await expect(
-    makePdf(script, { titlePage: "none" }, () => worker as unknown as Worker),
-  ).rejects.toThrow("has no “Ζ” (U+0396)");
+  const refusedBy = (make: () => Worker) =>
+    makePdf(script, { titlePage: "none" }, make).then(
+      () => null,
+      (error: unknown) => error,
+    );
+  const worker = await inProcessWorker(() => import("./pdf.worker.ts"));
+  const inWorker = await refusedBy(() => worker as unknown as Worker);
   expect(worker.terminated).toBe(true);
+  const failing = new FailingWorker();
+  const here = refusedBy(() => failing as unknown as Worker);
+  failing.fail();
+  const onInterfaceThread = await here;
+  for (const refused of [inWorker, onInterfaceThread]) {
+    expect(refused).toBeInstanceOf(PdfRefusal);
+    expect((refused as PdfRefusal).message).toContain("has no “Ζ” (U+0396)");
+  }
+  const { refusal } = inWorker as PdfRefusal;
+  expect(refusal.listed.map(({ place }) => place)).toEqual([{ element: 0, from: 13, to: 16 }]);
+  expect((onInterfaceThread as PdfRefusal).refusal).toEqual(refusal);
 });
 
 it("makes the PDF on the interface thread when its worker fails", async () => {

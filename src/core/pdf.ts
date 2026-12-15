@@ -28,7 +28,7 @@ import {
   type TitlePageChoice,
 } from "./model.ts";
 import { type Page, type PageLine, pageLabel, paginate } from "./paginate.ts";
-import { Misprints, type Unprintable } from "./pdf-preflight.ts";
+import { Misprints, PdfRefusal, type Unprintable } from "./pdf-preflight.ts";
 import { ScriptMap } from "./script-map.ts";
 import { titlePageLines } from "./title-layout.ts";
 
@@ -55,7 +55,7 @@ const SUBSET_TAGS: Readonly<Record<FontFamily, Readonly<Record<FontFace, string>
 
 type FallbackFonts = Readonly<Record<FontFamily, Font>>;
 type FontsOfFace = (face: FontFace) => FallbackFonts;
-type Refuse = (at: number, grapheme: string) => void;
+type Refuse = (at: number, end: number, grapheme: string) => void;
 
 interface EmbeddedFace {
   readonly font: PDFFont;
@@ -128,7 +128,7 @@ function setAndCheck(
   const misprints = new Misprints();
   const title = titlePage ? titlePageText(titlePage, fontsOf("regular"), misprints) : [];
   const body = pages.map((page) => pageText(page, elements, fontsOf, misprints));
-  if (misprints.found) throw new Error(misprints.message());
+  if (misprints.found) throw new PdfRefusal(misprints.refusal());
   return { title, body };
 }
 
@@ -221,8 +221,11 @@ function pageText(
     const unprintable: Unprintable[] = [];
     for (const run of runsOf(line, elements[line.element])) {
       const xPt = line.x * POINTS_PER_INCH + graphemeCount(line.text.slice(0, run.start)) * CELL_PT;
-      const set = setText(line.text.slice(run.start, run.end), fontsOf(run.face), (at, grapheme) =>
-        unprintable.push({ at: run.start + at, grapheme }),
+      const set = setText(
+        line.text.slice(run.start, run.end),
+        fontsOf(run.face),
+        (at, end, grapheme) =>
+          unprintable.push({ at: run.start + at, end: run.start + end, grapheme }),
       );
       placed.push({ ...set, xPt, topPt, face: run.face, underline: run.underline });
     }
@@ -258,9 +261,10 @@ function setText(text: string, fonts: FallbackFonts, refuse: Refuse): SetText {
   let joined = "";
   for (let i = 0; i + 1 < starts.length; i++) {
     const at = starts[i] as number;
-    const grapheme = composed(spaced.slice(at, starts[i + 1]));
+    const end = starts[i + 1] as number;
+    const grapheme = composed(spaced.slice(at, end));
     const holder = familyHolding(grapheme, fonts);
-    if (!holder) refuse(at, grapheme);
+    if (!holder) refuse(at, end, grapheme);
     const next = holder ?? "courierPrime";
     if (i > 0 && next !== family) {
       pieces.push({ text: joined, family, cell });
@@ -380,7 +384,9 @@ function covers(spans: readonly Span[] | undefined, at: number): boolean {
 function titlePageText(page: TitlePage, fonts: FallbackFonts, misprints: Misprints): Placed[] {
   return titlePageLines(page).map((line) => {
     const unprintable: Unprintable[] = [];
-    const set = setText(line.text, fonts, (at, grapheme) => unprintable.push({ at, grapheme }));
+    const set = setText(line.text, fonts, (at, end, grapheme) =>
+      unprintable.push({ at, end, grapheme }),
+    );
     misprints.checkTitleLine(line, unprintable);
     return {
       ...set,

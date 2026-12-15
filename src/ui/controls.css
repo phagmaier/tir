@@ -131,6 +131,31 @@
   flex: none;
   margin-top: 2px;
 }
+.export-refusal > :is(div, button) {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: calc(100% + 16px);
+  margin: 4px -8px 0;
+  padding: 6px 8px;
+  border-radius: var(--r);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.export-refusal svg {
+  flex: none;
+  margin-top: 2px;
+}
+.export-refusal button:hover {
+  background: var(--active);
+}
+.export-refusal button svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.export-refusal > p {
+  padding-left: 24px;
+}
 :is(.dialog, .backup-panel) .actions {
   display: flex;
   justify-content: flex-end;

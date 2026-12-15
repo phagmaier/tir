@@ -5,6 +5,7 @@ import { EditorState, type Plugin, TextSelection, type Transaction } from "prose
 import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
+import type { ScriptRange } from "../core/pdf-preflight.ts";
 import { autocomplete, placePopup } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
@@ -13,6 +14,7 @@ import { el } from "./dom.ts";
 import { dragSelection, isFromPointer } from "./drag-selection.ts";
 import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
+import { selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
 import { type Block, Projection, type Restyle, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
@@ -220,6 +222,7 @@ export interface Editor {
   setZoom(zoom: number): void;
   setCovered(covered: Covered, reason?: "undock"): void;
   rememberPlace(): () => void;
+  select(range: ScriptRange): boolean;
 }
 
 const statePlugins = [
@@ -337,5 +340,6 @@ export function mountEditor(
       viewport.setCovered(next, view, reason);
     },
     rememberPlace: () => viewport.rememberPlace(view),
+    select: (range) => selectInScript(view, projection, range, viewport.zoom),
   };
 }
