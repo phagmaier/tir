@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T201](#m22--keep-and-revisit-a-writing-position)
-- Last done: T200 (`38c874e`)
+- Next: [T202](#m22--keep-and-revisit-a-writing-position)
+- Last done: T201 (`9fd299b`)
 - Last review: `02f6067`
 
 ## Working through the list
@@ -32,17 +32,12 @@
 
 Spec: [Projects](brief.md#projects), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
 
-- [ ] T201 — Step to the previous or next scene
-  - Spec: [Scene jumps](brief.md#scene-jumps), [Elements and keys](brief.md#elements-and-keys)
-  - Files: `src/ui/{sidebar,jump,key-records,shortcuts,desk}.ts`, `src/core/script-map.ts`, their tests
-  - Change: keys go to the heading of the previous or next scene from the caret's scene, without wrapping, with the sidebar docked, overlaid or closed. Check that they clash with no key record, ProseMirror's base keymap, WebKitGTK's native caret keys or the Hyprland bindings the trials use. Decide whether Previous inside a scene stops at its own heading first, and record it in the brief. List them in the shortcut sheet.
-  - Done when: tests cover a preamble before the first heading, the first and last scenes, two headings on one page and the keys pressed in a field, which leave the script alone. In WebKitGTK they work from the script and from a bar's button as other script keys do.
-
 - [ ] T202 — Go back after a jump
   - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position) · Depends on: T200, T201
   - Files: `src/ui/{jump,viewport,page-position,sidebar,editor,key-records,shortcuts}.ts`, their tests
   - Change: before each scene or page jump (scene row, filtered row, scene number, previous or next scene, Go to page and the page arrows) record the caret and view as `Editor.place()` measures them as a bounded list of stops, and return through `Editor.restore`. **Go back** returns to the latest stop and removes it. Map stops through edits and discard any whose text was removed. A draft switch or **Load** clears them. Scrolling, arrows, a cancelled jump, a jump that lands where it started and Go back itself add none; Undo is untouched.
   - Done when: tests go back through three consecutive scene and page jumps in reverse, each restoring its view. An edit before a stop maps it, and deleting its text discards it. Scrolling, arrows, Escape from Go to page or Go to scene, a refused scene number and Go back add nothing. A draft switch leaves none, and Undo after Go back undoes the last edit. In WebKitGTK it works by keyboard, and the shortcut sheet lists it.
+  - Note: scene rows and Alt+↑/↓ jump through `goTo` in `sidebar.ts`, which the desk also calls for a bar's button; Go to page, Go to scene and the page arrows jump in `page-position.ts`. Alt+↑/↓ at either end move nothing and must add no stop.
 
 - [ ] M22-review — Review M22
   - Range: `02f6067`..HEAD
