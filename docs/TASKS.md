@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T203](#m23--recover-an-earlier-version)
-- Last done: M22-review (`c3ecd0d`)
+- Next: [T231](#m23--recover-an-earlier-version)
+- Last done: T203 (`ee6b350`)
 - Last review: `c3ecd0d`
 
 ## Working through the list
@@ -32,14 +32,8 @@
 
 Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
 
-- [ ] T203 — Establish which versions belong to this draft
-  - Spec: [Earlier versions](brief.md#earlier-versions), [names aren't identities](architecture.md#library-on-disk), [Git boundary](architecture.md#backup)
-  - Files: `src-tauri/src/git/{dates,coverage,tree,runner,config}.rs`, `src-tauri/src/sync/{moves,format}.rs`, `src/core/combine*.ts`, [findings](findings.md)
-  - Change: bounded investigation with original histories: rename, reused path after deletion, legacy identity upgrade, both sides of a merge and missing objects. Record a safe, bounded lookup rule, how uncertain matches are excluded and fixtures to reuse. No changes to recording or sync.
-  - Done when: findings give the rule with evidence from each named history, the Git behaviour it relies on, measured cost behind its bound, the exclusions and fixtures. Later M23 tasks match it.
-
 - [ ] T231 — Look up a draft's recorded versions
-  - Spec: [Earlier versions](brief.md#earlier-versions), [lookup rule](findings.md#lookup-rule), [Git boundary](architecture.md#backup) · Depends on: T203
+  - Spec: [Earlier versions](brief.md#earlier-versions), [lookup rule](findings.md#lookup-rule), [Git boundary](architecture.md#backup)
   - Files: a new `src-tauri/src/git/versions.rs`, `src-tauri/src/git/tree.rs`, `src-tauri/src/sync/{format,moves}.rs` for the shared manifest reader and `anchored`, `src-tauri/src/library/`, `src-tauri/src/lib.rs`, their tests
   - Change: implement steps 1 to 5 of the [lookup rule](findings.md#lookup-rule), with its uncertain limits, as a native command. It takes only the open draft's folder and file, validated as other draft commands validate names, and refuses a draft its manifest on disk doesn't list. It returns dated versions newest first with their limits. Keep each version's commit, path and blob in a session record; a new listing replaces it, and later calls name a version by listing and index, refused once replaced. Accept no revision, object or path from the page. Run outside the library mutex as date queries do. Recording and sync are unchanged.
   - Done when: Rust tests build the [results](findings.md#results)' histories with its fixtures and list exactly its versions and limits: draft and folder renames, the legacy upgrade, reused paths, a merge with a conflict copy and with a split identity, both computers making a project (explicit and legacy), copied folders, a byte match elsewhere, and unrecorded renames, copies and new drafts.
