@@ -473,6 +473,18 @@ describe("the PDF options' warnings", () => {
     changes.disconnect();
   });
 
+  it("go once from the line chosen, and nowhere when the next options close", () => {
+    const { trigger, menu, went } = askPdf();
+    warningLines()[0]?.click();
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    pressEscape(dialog().querySelector("button"));
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    item(dialog(), "Cancel").click();
+    expect(went).toEqual([{ place: BLANK_TITLE_FIELD, checked: UNTOUCHED }]);
+  });
+
   it("go nowhere when the options close by Esc, Cancel, Export or a change of draft", () => {
     const { trigger, menu, went, exports } = askPdf();
     pressEscape(dialog().querySelector("button"));
