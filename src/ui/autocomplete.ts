@@ -306,7 +306,9 @@ class PopupView {
       id: "completion",
       className: "completion",
       optionIdPrefix: "completion",
-      choose: (index) => acceptOption(index)(view.state, view.dispatch),
+      choose: (index) => {
+        if (view.editable) acceptOption(index)(view.state, view.dispatch);
+      },
     });
     scriptOf(view).append(this.ghost);
   }
