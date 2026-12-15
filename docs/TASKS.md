@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T194
-- Last done: M20-review (`2d9a43e`)
+- Next: T195
+- Last done: T194 (`ebbb031`)
 - Last review: `2d9a43e`
-- Next session: T194 is in progress. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
+- Next session: T195 widens T194's path rather than adding one: `Misprints` gives notes a `ScriptRange` through `NoteList`'s places, `makePdf` rethrows the worker's `Refusal` as `PdfRefusal`, `ExportMenu.showRefusal` lists it and `WritingWindow.goTo` checks `Saver.stillShows` before `Editor.select`. Title and page-foot notes still have no place. A selected zero-width space [paints nothing](findings.md#selection-and-input). While the refusal is open the draft action holds, so a close request waits for it, as it did for the native message. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
 
 ## Working through the list
 
@@ -34,13 +34,6 @@
 ## M21 — Act on export results
 
 Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
-
-- [ ] T194 — Jump from a PDF refusal to unprintable script text
-  - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [PDF architecture](architecture.md#pdf)
-  - Files: `src/core/{pdf,pdf-preflight,note-list}.ts`, `src/ui/{pdf.worker,pdf-export,drafts,export-menu,writing-window,saving,main}.ts`, `controls.css`, their tests
-  - Problem: a refusal reaches the writer as sentences in the native `tell` message. `Misprints` keeps only text, and the worker's error path carries a string.
-  - Change: record each listed script note's element and typed range at its first occurrence, from the page line's `start` and the refused cell, never by searching for the word. The worker and the interface-thread fallback answer with bytes or the refusal as data. Show the refusal in Tir's own dialog with the same notes; a note with a place goes there, closing the dialog and selecting that range. Title page and page-foot notes stay text until T195. Going writes nothing; a result whose draft has changed goes nowhere and says so.
-  - Done when: core tests give the exact range for a repeated word (the later, refused occurrence), the second line of a wrapped element, a heading shown in capitals and a zero-width character, with the message text and its six-note cap unchanged. Worker and fallback return the same refusal, and nothing is written. In WebKitGTK, choosing a note by keyboard and by pointer selects the occurrence in the focused script; Escape leaves the caret alone. A changed draft selects nothing.
 
 - [ ] T195 — Go from a refusal to title fields and overlong speeches
   - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [Title page](brief.md#title-page) · Depends on: T194
