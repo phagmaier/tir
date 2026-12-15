@@ -163,7 +163,8 @@ export class VersionPreview {
     const form = el("form", "version-restore");
     const row = el("div", "version-restore-field");
     const field = newDraftNameInput(RESTORE_NOTE_ID);
-    field.value = restoredName(draft, version.date, new Date());
+    const taken = new Set(place.project.info.drafts.map((each) => each.name));
+    field.value = restoredName(draft, version.date, new Date(), taken);
     const cancel = button("btn quiet", "Cancel");
     cancel.addEventListener("click", () => {
       this.closeStep(null);

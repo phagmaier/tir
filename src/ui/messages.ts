@@ -62,7 +62,15 @@ export function dayOf(when: Date, now: Date): string {
   return (when.getFullYear() === now.getFullYear() ? DAY : DAY_IN_ANOTHER_YEAR).format(when);
 }
 
-export function restoredName(draft: string, date: number, now: Date): string {
+export function restoredName(
+  draft: string,
+  date: number,
+  now: Date,
+  taken: ReadonlySet<string> = new Set(),
+): string {
   const when = knownDate(date);
-  return when ? `${draft} (from ${dayOf(when, now)})` : `${draft} (restored)`;
+  if (!when) return `${draft} (restored)`;
+  const byDay = `${draft} (from ${dayOf(when, now)})`;
+  if (!taken.has(byDay)) return byDay;
+  return `${draft} (from ${recordedAt(date, now).replaceAll(" ", " ")})`;
 }

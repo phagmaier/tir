@@ -420,6 +420,17 @@ describe("restoring a version as a new draft (brief, Earlier versions)", () => {
     expect(nameField().value).toBe("First Draft (from Dec 14, 2019)");
   });
 
+  it("names a version by its time too when the project already has a draft of that day", () => {
+    draftPlace = {
+      project: listedProject("Salt Line", {
+        files: [FIRST_DRAFT, "First Draft (from Dec 14).tir"],
+      }),
+      file: FIRST_DRAFT,
+    };
+    openStep();
+    expect(nameField().value).toBe("First Draft (from Dec 14, 3:42 PM)");
+  });
+
   it("opens no step, and restores from none, while the draft can't be changed", () => {
     const form = openStep();
     draftPlace = null;

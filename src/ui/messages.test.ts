@@ -63,6 +63,21 @@ describe("restoredName", () => {
     expect(restoredName("First Draft", at(2025), now)).toBe("First Draft (from Dec 14, 2025)");
   });
 
+  it("adds the time, with plain spaces, when a draft already has the day's name", () => {
+    const taken = new Set(["First Draft (from Dec 14)", "First Draft (from Dec 14, 2025)"]);
+    expect(restoredName("First Draft", at(2026), now, taken)).toBe(
+      "First Draft (from Dec 14, 3:42 PM)",
+    );
+    expect(restoredName("First Draft", at(2025), now, taken)).toBe(
+      "First Draft (from Dec 14, 2025, 3:42 PM)",
+    );
+  });
+
+  it("keeps the day alone when only another draft's restore has it", () => {
+    const taken = new Set(["Second Draft (from Dec 14)"]);
+    expect(restoredName("First Draft", at(2026), now, taken)).toBe("First Draft (from Dec 14)");
+  });
+
   it("says only that it was restored when the date is unknown", () => {
     expect(restoredName("First Draft", 1e13 * 1000, now)).toBe("First Draft (restored)");
   });
