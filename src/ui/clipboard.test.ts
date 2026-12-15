@@ -595,10 +595,11 @@ function transfer() {
 }
 
 describe("the three paths", () => {
-  function clipboardTrial(script: Element[]) {
+  function clipboardTrial(script: Element[], editable = true) {
     let state = stateOf(script);
     const clipboardData = transfer();
     const view = {
+      editable,
       get state() {
         return state;
       },
@@ -638,6 +639,17 @@ describe("the three paths", () => {
       "application/x-tir-clipping":
         '{"format":"tir-clipping","version":1,"openStart":true,"openEnd":true,"elements":[{"type":"character","text":"mar"}]}',
     });
+  });
+
+  test("while Tir holds the script, cut and paste change nothing and leave the clipboard alone", () => {
+    const script = [cue("{mar}a")];
+    const held = clipboardTrial(script, false);
+    held.data.set("text/plain", "Previous");
+    expect(held.cut()).toEqual({ script, prevented: true });
+    expect(Object.fromEntries(held.data)).toEqual({ "text/plain": "Previous" });
+    held.copy();
+    expect(held.data.get("text/plain")).toBe("MAR");
+    expect(held.pasteInto([action("Rain.|")])).toEqual([action("Rain.|")]);
   });
 
   test("a caret leaves cut to WebKit; a bare break suppresses native deletion", () => {

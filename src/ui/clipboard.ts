@@ -28,6 +28,10 @@ function writeTransfer(data: DataTransfer, clipping: Clipping): void {
 }
 
 function put(view: EditorView, event: ClipboardEvent): boolean {
+  if (event.type === "cut" && !view.editable) {
+    event.preventDefault();
+    return true;
+  }
   const data = event.clipboardData;
   if (view.state.selection.empty || !data) return false;
   event.preventDefault();
@@ -119,6 +123,10 @@ export const clipboard = new Plugin({
       },
       paste(view, event) {
         if (middleReleases.has(view)) return true;
+        if (!view.editable) {
+          event.preventDefault();
+          return true;
+        }
         const data = event.clipboardData;
         if (view.composing || !data) return false;
         event.preventDefault();
