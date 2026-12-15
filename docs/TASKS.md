@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T195
-- Last done: T194 (`ebbb031`)
+- Next: T230
+- Last done: T195 (`fbb706e`)
 - Last review: `2d9a43e`
-- Next session: T195 widens [T194's refusal path](architecture.md#pdf) rather than adding one; title and page-foot notes still have no place. A selected zero-width space [paints nothing](findings.md#selection-and-input). While the refusal is open the draft action holds, so a close request waits for it, as it did for the native message. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
+- Next session: T230 can reuse T195's route to a title field: `TitlePageView.select` opens the title page with the field focused and the range selected, and `WritingWindow.goTo` checks `Saver.stillShows` first. A textarea scrolls to its selection only when focus moves into it, [not on `setSelectionRange`](findings.md#selection-and-input).
 
 ## Working through the list
 
@@ -34,12 +34,6 @@
 ## M21 — Act on export results
 
 Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
-
-- [ ] T195 — Go from a refusal to title fields and overlong speeches
-  - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [Title page](brief.md#title-page) · Depends on: T194
-  - Files: `src/core/pdf-preflight.ts`, `src/ui/{export-menu,title-page,writing-window}.ts`, their tests
-  - Change: on T194's path, give title notes their field and, for an unprintable character, its range; give page-foot notes the speech or element. Off-paper and unprintable title text opens the title page with the field focused and the occurrence selected; overlong dual dialogue selects the first cue of the pair, and text past the foot its element.
-  - Done when: tests cover an off-paper field under each title page choice that includes it, an unprintable contact, overlong dual dialogue and text past the foot. In WebKitGTK each note reaches its field or speech by keyboard and pointer, and Escape from the title page returns to the script as before. A result is stale after an edit to the script or title page and after draft replacement. Generic write errors still use the native message.
 
 - [ ] T230 — Go from the PDF options' warnings to the field or finding
   - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [Formatting check](brief.md#formatting-check) · Depends on: T195
