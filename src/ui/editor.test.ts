@@ -3,11 +3,19 @@
 import { undo } from "prosemirror-history";
 import { AllSelection, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
-import { action, cue, dialogue, featureScript, heading } from "../core/fixtures/scripts.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  featureScript,
+  heading,
+  textPiece,
+} from "../core/fixtures/scripts.ts";
 import { PAGE } from "../core/format.ts";
 import type { View } from "../core/places.ts";
 import type { Scene, Spot } from "../core/script-map.ts";
 import { popupOf } from "./autocomplete.ts";
+import { paste } from "./clipping-edits.ts";
 import { setElementType } from "./commands.ts";
 import { type Editor, mountEditor } from "./editor.ts";
 import {
@@ -18,19 +26,24 @@ import {
   textStart,
 } from "./editor-harness.ts";
 import { fromDocument, toNode } from "./editor-model.ts";
-import { pressKey } from "./fixtures/keys.ts";
+import { findBar } from "./find-bar.ts";
+import { pressKey, TAB } from "./fixtures/keys.ts";
 import {
   caretAt,
+  FLOOR,
   IN_SIGHT,
   inMountedEditors,
   type LaidOutEditor,
   laidOutEditor,
   type MountedOptions,
 } from "./fixtures/mounted-editor.ts";
+import { WINDOW } from "./fixtures/window.ts";
 import { pagePosition } from "./page-position.ts";
-import { PX_PER_INCH, spotTop } from "./projection.ts";
+import { PX_PER_INCH, ROW_PX, spotTop } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
+import { formatToolbar } from "./toolbar.ts";
+import type { Covered } from "./viewport.ts";
 
 let mounted: Editor | undefined;
 
@@ -754,5 +767,444 @@ describe("going back after a jump (brief, Page position)", () => {
     expect(undo(m.view.state, m.view.dispatch)).toBe(true);
     expect(m.view.state.doc.eq(original)).toBe(true);
     expect(undo(m.view.state, m.view.dispatch)).toBe(false);
+  });
+});
+
+describe("typewriter scrolling (brief, Look)", () => {
+  const sceneStarts = SCRIPT.flatMap((element, i) => (element.type === "sceneHeading" ? [i] : []));
+  const PAIR_AT = (sceneStarts[20] as number) + 1;
+  const PAIRED = [
+    ...SCRIPT.slice(0, PAIR_AT),
+    cue("MARA"),
+    dialogue("The lamp is out again, and the boats are still beyond the wall."),
+    cue("TEO", { dual: true }),
+    dialogue("Then light it."),
+    ...SCRIPT.slice(PAIR_AT),
+  ];
+  const LEFT_SPEECH = PAIR_AT + 1;
+  const RIGHT_SPEECH = PAIR_AT + 3;
+  const WRAPPED_AT = 70;
+  const UNDO: KeyboardEventInit = { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true };
+  const REDO: KeyboardEventInit = { ...UNDO, key: "Z", shiftKey: true };
+
+  type Mode = "normal" | "Focus mode";
+
+  const MODES: Readonly<Record<Mode, { bars: Covered; pagesTop: number; middle: number }>> = {
+    normal: { bars: { top: BAR, left: 0 }, pagesTop: PAGES_TOP, middle: (BAR + FLOOR) / 2 },
+    "Focus mode": { bars: { top: 0, left: 0 }, pagesTop: 24, middle: WINDOW.height / 2 },
+  };
+
+  function lineBox(m: LaidOutEditor, pos: number) {
+    const $pos = m.view.state.doc.resolve(pos);
+    const line = m.projection.map.lineAt($pos.index(0), $pos.parentOffset) as Spot;
+    const frame = m.frame.getBoundingClientRect();
+    const top = frame.top + m.zoom() * spotTop(line);
+    const left = frame.left + m.zoom() * 2 * PX_PER_INCH;
+    return { left, right: left + 1, top, bottom: top + m.zoom() * ROW_PX };
+  }
+
+  function typewriting(
+    { mode = "normal", zoom = 1, on = true }: { mode?: Mode; zoom?: number; on?: boolean } = {},
+    plugins: MountedOptions["plugins"] = [],
+  ) {
+    if (mode === "Focus mode") document.body.classList.add("focus");
+    const { bars, pagesTop, middle } = MODES[mode];
+    const m = laidOutEditor(PAIRED, { zoom, bars, plugins });
+    m.scrollsAsLaidOut(pagesTop, () => 32 + PAPER * m.zoom());
+    m.view.coordsAtPos = (pos) => lineBox(m, pos);
+    m.editor.setTypewriter(on);
+    m.view.focus();
+    const caretTo = (pos: number) =>
+      m.view.dispatch(m.view.state.tr.setSelection(TextSelection.create(m.view.state.doc, pos)));
+    const lineAtTheTop = () => {
+      const { top } = lineBox(m, m.view.state.selection.head);
+      scrollTo(scrollX, scrollY + top - bars.top - 10);
+      m.scrolls.length = 0;
+    };
+    const offTheMiddle = () => {
+      const { top, bottom } = lineBox(m, m.view.state.selection.head);
+      return Math.abs((top + bottom) / 2 - middle);
+    };
+    return { m, caretTo, lineAtTheTop, offTheMiddle };
+  }
+
+  const typeX = (m: LaidOutEditor) => typeAsWebKitGtkAims(m.editor, "x", atTheCaret(m.editor));
+
+  function deleteBack({ view }: LaidOutEditor): void {
+    const { head } = view.state.selection;
+    const start = view.domAtPos(head - 1);
+    const end = view.domAtPos(head);
+    const event = Object.assign(new Event("beforeinput", { bubbles: true, cancelable: true }), {
+      inputType: "deleteContentBackward",
+      data: null,
+      isComposing: false,
+      getTargetRanges: () => [
+        {
+          startContainer: start.node,
+          startOffset: start.offset,
+          endContainer: end.node,
+          endOffset: end.offset,
+        },
+      ],
+    });
+    view.dom.dispatchEvent(event);
+    if (!event.defaultPrevented) throw new Error("WebKit would have deleted the letter itself");
+  }
+
+  const elementEnd = (m: LaidOutEditor, index: number) =>
+    textStart(m.view.state.doc, index) + m.view.state.doc.child(index).content.size;
+
+  function firstAfterThePair(m: LaidOutEditor, fits: (index: number) => boolean): number {
+    for (let index = RIGHT_SPEECH + 1; index < m.view.state.doc.childCount; index++) {
+      if (fits(index)) return index;
+    }
+    throw new Error("The script has no such element");
+  }
+
+  function places(m: LaidOutEditor): Record<string, number> {
+    const { map } = m.projection;
+    const { doc } = m.view.state;
+    const wrapped = firstAfterThePair(m, (index) => {
+      const first = map.firstSpot(index);
+      const line = map.lineAt(index, WRAPPED_AT);
+      const long = doc.child(index).content.size > WRAPPED_AT + 10;
+      return long && !!first && line?.page === first.page && line.row > first.row;
+    });
+    const split = firstAfterThePair(
+      m,
+      (index) =>
+        (map.lineAt(index, doc.child(index).content.size)?.page ?? 0) >
+        (map.firstSpot(index)?.page ?? 0),
+    );
+    return {
+      "a wrapped line": textStart(doc, wrapped) + WRAPPED_AT,
+      "an element the page splits, on its next page": elementEnd(m, split),
+      "the right column of a dual pair": elementEnd(m, RIGHT_SPEECH),
+      "the end of the script": elementEnd(m, doc.childCount - 1),
+    };
+  }
+
+  it("types where each case means to: a second line, a split element's next page, a right column, the last page", () => {
+    const { m } = typewriting();
+    const at = places(m);
+    const { map } = m.projection;
+    const spotOf = (pos: number) => {
+      const $pos = m.view.state.doc.resolve(pos);
+      return {
+        line: map.lineAt($pos.index(0), $pos.parentOffset) as Spot,
+        first: map.firstSpot($pos.index(0)) as Spot,
+      };
+    };
+    const wrapped = spotOf(at["a wrapped line"] as number);
+    expect(wrapped.line.row).toBeGreaterThan(wrapped.first.row);
+    const split = spotOf(at["an element the page splits, on its next page"] as number);
+    expect(split.line.page).toBeGreaterThan(split.first.page);
+    expect(m.projection.block(RIGHT_SPEECH)?.column).toBe("right");
+    expect(spotOf(at["the end of the script"] as number).line.page).toBe(map.pageCount);
+  });
+
+  describe.each(
+    (["normal", "Focus mode"] as const).flatMap((mode) =>
+      [0.5, 1, 2].map((zoom) => ({ mode, zoom })),
+    ),
+  )("in $mode at $zoom", ({ mode, zoom }) => {
+    it.each([
+      "a wrapped line",
+      "an element the page splits, on its next page",
+      "the right column of a dual pair",
+      "the end of the script",
+    ])("brings the caret's line to the middle of the usable height after typing in %s", (place) => {
+      const t = typewriting({ mode, zoom });
+      t.caretTo(places(t.m)[place] as number);
+      t.lineAtTheTop();
+      expect(t.offTheMiddle()).toBeGreaterThan(zoom * ROW_PX);
+      typeX(t.m);
+      expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);
+    });
+
+    it("leaves the first line where it is, scrolling no higher than the script's top", () => {
+      const t = typewriting({ mode, zoom });
+      const { m } = t;
+      const { top } = lineBox(m, m.view.state.selection.head);
+      typeX(m);
+      expect(m.scrolls).toEqual([]);
+      expect(lineBox(m, m.view.state.selection.head).top).toBe(top);
+      scrollTo(0, 100);
+      typeX(m);
+      expect(m.scrolls).toEqual([[0, -100]]);
+      expect(scrollY).toBe(0);
+    });
+  });
+
+  it("scrolls in whole pixels, and not at all while typing goes on along the middle line", () => {
+    const t = typewriting({ zoom: 1.75 });
+    const { m } = t;
+    t.caretTo(elementEnd(m, RIGHT_SPEECH));
+    t.lineAtTheTop();
+    scrollTo(0, scrollY + 0.3);
+    typeX(m);
+    expect(m.scrolls).toHaveLength(1);
+    expect(Number.isInteger(m.scrolls[0]?.[1])).toBe(true);
+    typeX(m);
+    deleteBack(m);
+    expect(m.scrolls).toHaveLength(1);
+  });
+
+  it.each<[string, (m: LaidOutEditor) => void, number?]>([
+    ["typing", typeX],
+    ["deleting", deleteBack],
+    ["Enter", (m) => pressKey({ key: "Enter" }, m.view.dom)],
+    ["Tab", (m) => pressKey(TAB, m.view.dom)],
+    ["paste", (m) => paste(textPiece(action("Wind")))(m.view.state, m.view.dispatch)],
+    ["an element key", (m) => pressKey({ key: "2", ctrlKey: true }, m.view.dom)],
+    ["Bold at a caret", (m) => pressKey({ key: "b", ctrlKey: true }, m.view.dom)],
+    ["Centre", (m) => pressKey({ key: "e", ctrlKey: true }, m.view.dom)],
+    ["Dual dialogue", (m) => pressKey({ key: "d", ctrlKey: true, altKey: true }, m.view.dom)],
+    ["Page break", (m) => pressKey({ key: "Enter", ctrlKey: true }, m.view.dom), PAIR_AT - 1],
+  ])("centres the caret's line after %s", (_, edit, element = LEFT_SPEECH) => {
+    const t = typewriting();
+    const { m } = t;
+    const { doc } = m.view.state;
+    t.caretTo(elementEnd(m, element));
+    t.lineAtTheTop();
+    edit(m);
+    const changedNothing = m.view.state.doc.eq(doc) && m.view.state.storedMarks === null;
+    expect(changedNothing).toBe(false);
+    expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);
+  });
+
+  it.each([
+    ["Undo", false],
+    ["Redo", true],
+  ] as const)("centres the caret's line after %s", (_, redoing) => {
+    const t = typewriting();
+    const { m } = t;
+    t.caretTo(elementEnd(m, LEFT_SPEECH));
+    const before = m.view.state.doc;
+    typeX(m);
+    const typed = m.view.state.doc;
+    if (redoing) pressKey(UNDO, m.view.dom);
+    t.lineAtTheTop();
+    pressKey(redoing ? REDO : UNDO, m.view.dom);
+    expect(m.view.state.doc.eq(redoing ? typed : before)).toBe(true);
+    expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);
+  });
+
+  it("places an open suggestion list again once the line is in the middle, below it where it has room now", () => {
+    const t = typewriting();
+    const { m } = t;
+    t.caretTo(elementEnd(m, LEFT_SPEECH));
+    pressKey({ key: "Enter" }, m.view.dom);
+    pressKey(TAB, m.view.dom);
+    expect(m.view.state.selection.$head.parent.attrs.type).toBe("character");
+    const list = document.getElementById("completion") as HTMLElement;
+    Object.defineProperty(list, "offsetHeight", { configurable: true, get: () => 200 });
+    const { bottom } = lineBox(m, m.view.state.selection.head);
+    scrollTo(0, scrollY + bottom - (FLOOR - 40));
+    typeAsWebKitGtkAims(m.editor, "m", atTheCaret(m.editor));
+    expect(list.hidden).toBe(false);
+    expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);
+    const line = lineBox(m, m.view.state.selection.head);
+    const listTop = m.frame.getBoundingClientRect().top + Number.parseFloat(list.style.top);
+    expect(listTop).toBeGreaterThan(line.bottom);
+    expect(listTop - line.bottom).toBeLessThan(ROW_PX);
+  });
+
+  it.each<[string, (m: LaidOutEditor) => void]>([
+    ["the script is blurred", (m) => m.view.dom.blur()],
+    ["the script is read-only", (m) => m.view.setProps({ editable: () => false })],
+  ])("leaves the view where it is for an edit made while %s", (_, away) => {
+    const t = typewriting();
+    const { m } = t;
+    t.caretTo(elementEnd(m, LEFT_SPEECH));
+    t.lineAtTheTop();
+    const { doc } = m.view.state;
+    away(m);
+    m.view.dispatch(m.view.state.tr.insertText("x").scrollIntoView());
+    expect(m.view.state.doc.eq(doc)).toBe(false);
+    expect(m.scrolls).toEqual([]);
+  });
+
+  it.each(["Bold", "Dual dialogue"])(
+    "centres the caret's line after its %s button in the header is pressed from the keyboard",
+    (name) => {
+      const header = document.createElement("header");
+      document.body.append(header);
+      const t = typewriting({}, [formatToolbar(header, () => {})]);
+      const { m } = t;
+      t.caretTo(elementEnd(m, LEFT_SPEECH));
+      t.lineAtTheTop();
+      const { doc } = m.view.state;
+      const button = header.querySelector(`button[aria-label="${name}"]`) as HTMLButtonElement;
+      button.focus();
+      button.click();
+      expect(m.view.state.doc.eq(doc) && m.view.state.storedMarks === null).toBe(false);
+      expect(m.view.hasFocus()).toBe(true);
+      expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);
+    },
+  );
+
+  it("with it off, an edit reveals the caret as before, leaving a line in sight where it is", () => {
+    const t = typewriting({ on: false });
+    const { m } = t;
+    t.caretTo(elementEnd(m, LEFT_SPEECH));
+    t.lineAtTheTop();
+    typeX(m);
+    expect(m.scrolls).toEqual([]);
+    scrollTo(0, scrollY + 2000);
+    typeX(m);
+    expect(m.scrolls).toHaveLength(1);
+    expect(lineBox(m, m.view.state.selection.head).top).toBeCloseTo(BAR + 5);
+  });
+
+  it("turned on or off, leaves the view where it is and has room below the pages only while on", () => {
+    const { m } = typewriting({ on: false });
+    scrollTo(0, 3000);
+    expect(m.frame.classList.contains("typewriter")).toBe(false);
+    m.editor.setTypewriter(true);
+    expect(m.frame.classList.contains("typewriter")).toBe(true);
+    m.editor.setTypewriter(false);
+    expect(m.frame.classList.contains("typewriter")).toBe(false);
+    expect([scrollX, scrollY, m.scrolls]).toEqual([0, 3000, []]);
+  });
+
+  describe("leaves the view as it would be with it off, until the next edit", () => {
+    function viewing(on: boolean) {
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      const topbar = document.createElement("header");
+      const sidebar = document.createElement("nav");
+      const status = document.createElement("div");
+      document.body.append(topbar, sidebar, status);
+      const found = findBar(topbar, () => {});
+      const t = typewriting({ on }, ({ projection, zoom, jump }) => [
+        sceneSidebar(sidebar, projection, jump, () => {}).plugin,
+        pagePosition(
+          status,
+          projection,
+          zoom,
+          jump,
+          () => {},
+          () => {},
+        ).plugin,
+        found.plugin,
+      ]);
+      t.caretTo(textStart(t.m.view.state.doc, (sceneStarts[12] as number) + 1) + 3);
+      t.lineAtTheTop();
+      const field = (name: string) =>
+        topbar.querySelector(`input[aria-label="${name}"]`) as HTMLInputElement;
+      const finding = (text: string) => {
+        found.open();
+        const query = field("Find");
+        query.value = text;
+        query.dispatchEvent(new Event("input"));
+        return query;
+      };
+      const button = (text: string) =>
+        [...topbar.querySelectorAll("button")].find(
+          (candidate) => candidate.textContent === text,
+        ) as HTMLButtonElement;
+      return { ...t, field, finding, button };
+    }
+
+    type Viewing = ReturnType<typeof viewing>;
+
+    const farBelow = (m: LaidOutEditor) => elementEnd(m, RIGHT_SPEECH + 40);
+
+    it.each<[string, (v: Viewing) => void]>([
+      ["a manual scroll", () => scrollTo(0, scrollY + 1234)],
+      [
+        "a selection by key",
+        ({ m }) =>
+          m.view.dispatch(
+            m.view.state.tr
+              .setSelection(TextSelection.create(m.view.state.doc, farBelow(m)))
+              .scrollIntoView(),
+          ),
+      ],
+      [
+        "a drag selection",
+        ({ m }) => {
+          const { doc, selection } = m.view.state;
+          const range = TextSelection.create(doc, selection.anchor, farBelow(m));
+          m.view.dispatch(
+            m.view.state.tr.setSelection(range).setMeta("pointer", true).scrollIntoView(),
+          );
+        },
+      ],
+      [
+        "Find next",
+        ({ finding }) => {
+          const query = finding("lamp");
+          pressKey({ key: "Enter" }, query);
+          pressKey({ key: "Enter" }, query);
+        },
+      ],
+      [
+        "Replace, with the script focused",
+        ({ m, field, finding, button }) => {
+          finding("lamp");
+          field("Replace with").value = "lantern";
+          m.view.focus();
+          button("Replace").click();
+        },
+      ],
+      [
+        "Undo and Redo on a Find button",
+        ({ m, field, finding, button }) => {
+          finding("lamp");
+          field("Replace with").value = "lantern";
+          const replace = button("Replace");
+          replace.click();
+          const replaced = m.view.state.doc;
+          replace.focus();
+          scrollTo(0, scrollY + 900);
+          expect(pressKey(UNDO, replace).defaultPrevented).toBe(true);
+          expect(m.view.state.doc.eq(replaced)).toBe(false);
+          expect(pressKey(REDO, replace).defaultPrevented).toBe(true);
+          expect(m.view.state.doc.eq(replaced)).toBe(true);
+        },
+      ],
+      ["a scene jump", ({ m }) => pressKey(ALT_DOWN, m.view.dom)],
+      [
+        "Go back",
+        ({ m }) => {
+          pressKey(ALT_DOWN, m.view.dom);
+          scrollTo(0, scrollY + 700);
+          pressKey(ALT_LEFT, m.view.dom);
+        },
+      ],
+      [
+        "a reopened draft",
+        ({ m }) => {
+          const left = m.editor.place();
+          m.editor.open([action("Rain.")]);
+          m.editor.open(PAIRED, left);
+        },
+      ],
+    ])("after %s", (_, act) => {
+      const seen = (v: Viewing) => {
+        act(v);
+        const { doc, selection } = v.m.view.state;
+        return { x: scrollX, y: scrollY, scrolls: [...v.m.scrolls], doc, selection };
+      };
+      const off = seen(viewing(false));
+      const v = viewing(true);
+      const on = seen(v);
+      expect({ ...on, doc: on.doc.toJSON(), selection: on.selection.toJSON() }).toEqual({
+        ...off,
+        doc: off.doc.toJSON(),
+        selection: off.selection.toJSON(),
+      });
+      v.m.view.focus();
+      typeX(v.m);
+      expect(v.offTheMiddle()).toBeLessThanOrEqual(0.5);
+    });
   });
 });

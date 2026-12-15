@@ -141,6 +141,7 @@ export const holdsAModifier = ({ key }: Pick<KeyboardEvent, "key">): boolean =>
 export const ZOOM_IN: NamedKey = { name: "Zoom in", key: "Mod-=", shifted: "+" };
 export const ZOOM_OUT: NamedKey = { name: "Zoom out", key: "Mod--" };
 export const FOCUS_MODE: NamedKey = { name: "Focus mode", key: "Mod-Shift-f" };
+export const TYPEWRITER_SCROLLING: NamedKey = { name: "Typewriter scrolling", key: "Mod-Shift-t" };
 export const SHORTCUTS_SHEET: NamedKey = { name: "Keyboard shortcuts", key: "Mod-/", shifted: "?" };
 export const NEXT_REGION: KeyRecord = { key: "F6" };
 export const PREVIOUS_REGION: KeyRecord = { key: "Shift-F6" };

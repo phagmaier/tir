@@ -10,6 +10,7 @@ import { autocomplete, placePopup } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
+import { isFormatEdit } from "./commands.ts";
 import { el } from "./dom.ts";
 import { dragSelection, isFromPointer } from "./drag-selection.ts";
 import { schema, toDocument } from "./editor-model.ts";
@@ -151,6 +152,7 @@ export interface Editor {
   restore(place: Restored): void;
   place(): ScriptPlace;
   setZoom(zoom: number): void;
+  setTypewriter(on: boolean): void;
   setCovered(covered: Covered, reason?: "undock"): void;
   rememberPlace(): () => void;
   select(range: ScriptRange): boolean;
@@ -190,6 +192,12 @@ function placePopups(view: EditorView): void {
 
 const SEEN_WITHIN_PX = 1;
 
+function editsAtTheCaret(transactions: readonly Transaction[], changed: boolean): boolean {
+  return (
+    (changed && transactions.some((tr) => tr.scrolledIntoView)) || transactions.some(isFormatEdit)
+  );
+}
+
 export function mountEditor(
   place: HTMLElement,
   elements: readonly Element[],
@@ -209,10 +217,12 @@ export function mountEditor(
   place.append(frame);
   const viewport = new Viewport(frame, script, () => projection.heightPx, zoom, topOverlay);
   const drag = dragSelection(() => viewport.edges());
+  let typewriter = false;
+  let centring = false;
 
   const revealCaret = (view: EditorView) => {
     restyling.finishDue(view);
-    viewport.revealCaret(view);
+    if (!centring) viewport.revealCaret(view);
     return true;
   };
 
@@ -234,8 +244,15 @@ export function mountEditor(
     if (restylesIndexTheNewScript) restyling.unchangedBeforeRedraw(this, restyles);
     restyling.due = changed;
     if (changed) stops.map(changes, next.doc);
-    this.updateState(next);
-    restyling.finishDue(this);
+    centring =
+      typewriter && this.editable && this.hasFocus() && editsAtTheCaret(transactions, changed);
+    try {
+      this.updateState(next);
+      restyling.finishDue(this);
+      if (centring && viewport.centreCaret(this)) placePopups(this);
+    } finally {
+      centring = false;
+    }
   }
 
   const view = new EditorView(
@@ -355,6 +372,10 @@ export function mountEditor(
       drag.cancel();
       viewport.zoomTo(next, view);
       placePopups(view);
+    },
+    setTypewriter(on) {
+      typewriter = on;
+      frame.classList.toggle("typewriter", on);
     },
     setCovered(next, reason) {
       viewport.setCovered(next, view, reason);

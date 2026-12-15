@@ -23,6 +23,7 @@ const settings: Settings = {
   theme: "light",
   focus: true,
   sidebarCollapsed: true,
+  typewriter: false,
   project: null,
   library: null,
   places: [],
@@ -81,6 +82,14 @@ describe("the settings file", () => {
     expect(readSettings(shown)).toEqual({ ...settings, project: "Salt Line 2" });
     expect(writeSettings({ ...settings, project: "Salt Line 2" })).toBe(shown);
     expect(readSettings(shown.replace('"Salt Line 2"', "null")).project).toBeNull();
+  });
+
+  it("keeps typewriter scrolling on across a restart, and reads a file without it as off", () => {
+    expect(readSettings(file).typewriter).toBe(false);
+    const on = file.replace('"collapsed"', '"collapsed",\n  "typewriter": true');
+    expect(readSettings(on)).toEqual({ ...settings, typewriter: true });
+    expect(writeSettings({ ...settings, typewriter: true })).toBe(on);
+    expect(readSettings(on.replace("true\n", '"on"\n')).typewriter).toBe(false);
   });
 
   it("keeps the places drafts were left, and reads a file without them as none", () => {

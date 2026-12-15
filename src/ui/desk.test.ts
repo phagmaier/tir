@@ -134,6 +134,17 @@ describe("the window's keys (brief, Elements and keys)", () => {
     expect(deskKey(keys("Escape"), writing)).toBeNull();
   });
 
+  it("turn typewriter scrolling on and off with Ctrl+Shift+T wherever Ctrl+Shift+F works", () => {
+    const inAField = { ...onABar, inField: true };
+    for (const state of [writing, focused, onABar, inAPopup, inAField, inAPreview]) {
+      expect(deskKey(keys("Ctrl-Shift-T"), state)).toBe("typewriter");
+      expect(deskKey(keys("Ctrl-Shift-F"), state)).toBe("focus");
+    }
+    expect(deskKey(keys("Ctrl-Shift-t"), writing)).toBe("typewriter");
+    expect(deskKey(keys("Ctrl-t"), writing)).toBeNull();
+    expect(deskKey(keys("Ctrl-Alt-T"), writing)).toBeNull();
+  });
+
   it("show the keyboard shortcuts with Ctrl+/, or GNOME's Ctrl+?", () => {
     expect(deskKey(keys("Ctrl-/"), writing)).toBe("shortcuts");
     expect(deskKey(keys("Ctrl-Shift-?"), focused)).toBe("shortcuts");
@@ -387,6 +398,7 @@ interface DeskInWindow {
   readonly calls: string[];
   readonly covered: Covered[];
   readonly zooms: number[];
+  readonly typewriters: boolean[];
   readonly script: ScriptHearingKeys;
 }
 
@@ -435,6 +447,7 @@ function desk(
   };
   const covered: Covered[] = [];
   const zooms: number[] = [];
+  const typewriters: boolean[] = [];
   const script: ScriptHearingKeys = {
     dom: el("div", "script"),
     heard: [],
@@ -457,6 +470,7 @@ function desk(
     },
     setCovered: (box: Covered) => covered.push(box),
     setZoom: (zoom: number) => zooms.push(zoom),
+    setTypewriter: (on: boolean) => typewriters.push(on),
   } as unknown as Editor;
   const parts: DeskParts = {
     topbar,
@@ -500,6 +514,7 @@ function desk(
     calls,
     covered,
     zooms,
+    typewriters,
     script,
     resize(width: number) {
       vi.stubGlobal("innerWidth", width);
@@ -1368,6 +1383,7 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
 
 describe("the desk's settings on screen (brief, Look)", () => {
   const ENTERED = "Focus mode · Ctrl+Shift+F or Esc to leave";
+  const TYPEWRITER_ON = "Typewriter scrolling is on · Ctrl+Shift+T turns it off";
   const BARS_SHOWN = { top: 48, left: 260 };
   const NOTHING_COVERED = { top: 0, left: 0 };
 
@@ -1525,7 +1541,14 @@ describe("the desk's settings on screen (brief, Look)", () => {
   it("saves nothing when a change leaves every setting as it was", () => {
     const { desk: shown, saved } = desk();
     shown.set({});
-    shown.set({ zoom: 1, theme: "dark", focus: false, sidebarCollapsed: false, project: null });
+    shown.set({
+      zoom: 1,
+      theme: "dark",
+      focus: false,
+      sidebarCollapsed: false,
+      typewriter: false,
+      project: null,
+    });
     expect(saved).toEqual([]);
   });
 
@@ -1615,6 +1638,39 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(scrollY).toBe(452);
     shown.set({ focus: false });
     expect(scrollY).toBe(500);
+  });
+
+  it("turns typewriter scrolling on and off by Ctrl+Shift+T in the script, saying which and saving it", () => {
+    const { saved, toasts, typewriters, script } = desk();
+    expect(pressKey(keys("Ctrl-Shift-T"), script.dom).defaultPrevented).toBe(true);
+    expect(typewriters).toEqual([false, true]);
+    expect(toasts).toEqual([TYPEWRITER_ON]);
+    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, typewriter: true }]);
+    pressKey(keys("Ctrl-Shift-t"), script.dom);
+    expect(typewriters).toEqual([false, true, false]);
+    expect(toasts).toEqual([TYPEWRITER_ON, "Typewriter scrolling is off"]);
+    expect(saved.at(-1)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("turns typewriter scrolling on from a bar's button, leaving the keys on the button", () => {
+    const { parts, typewriters, focusedScript, toasts } = desk({
+      ...DEFAULT_SETTINGS,
+      focus: true,
+    });
+    const scene = parts.sidebar.querySelector("button") as HTMLButtonElement;
+    scene.focus();
+    expect(pressKey(keys("Ctrl-Shift-T")).defaultPrevented).toBe(true);
+    expect(typewriters.at(-1)).toBe(true);
+    expect(document.activeElement).toBe(scene);
+    expect(focusedScript).toEqual([]);
+    expect(toasts.at(-1)).toBe(TYPEWRITER_ON);
+  });
+
+  it("opens with typewriter scrolling as the settings left it, saying nothing", () => {
+    const { saved, toasts, typewriters } = desk({ ...DEFAULT_SETTINGS, typewriter: true });
+    expect(typewriters).toEqual([true]);
+    expect(toasts).toEqual([]);
+    expect(saved).toEqual([]);
   });
 
   it("opens in focus mode with the sidebar hidden, showing how to leave, without scrolling or telling the side it entered", () => {

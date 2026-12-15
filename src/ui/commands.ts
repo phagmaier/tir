@@ -9,6 +9,15 @@ import { newStep, ownStep } from "./undo.ts";
 
 const isParenthetical = (node: Node) => elementTypeOf(node) === "parenthetical";
 
+const FORMAT_EDIT = "formatEdit";
+
+export const asFormatEdit =
+  (command: Command): Command =>
+  (state, dispatch, view) =>
+    command(state, dispatch && ((tr) => dispatch(tr.setMeta(FORMAT_EDIT, true))), view);
+
+export const isFormatEdit = (tr: Transaction): boolean => tr.getMeta(FORMAT_EDIT) === true;
+
 function holdsNothingTyped(node: Node): boolean {
   const text = node.textContent;
   return text === "" || (isParenthetical(node) && text === "()");

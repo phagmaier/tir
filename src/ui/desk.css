@@ -75,6 +75,12 @@ body:is(.sidebar-collapsed, .sidebar-overlay, .focus) {
 #pages {
   padding: 24px 16px;
 }
+#pages > .script-frame.typewriter {
+  margin-bottom: calc((100vh - var(--bar-h) - var(--status-h)) / 2);
+}
+body.focus #pages > .script-frame.typewriter {
+  margin-bottom: 50vh;
+}
 html {
   overscroll-behavior: none;
 }

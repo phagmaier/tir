@@ -2,7 +2,7 @@
 
 Use the [study](index.html) for composition, colour, spacing and type: [window](study.css), [panels](panels.css) and [paper](page.css). At 1440 × 900 the Projects header is 60 px high, the content 1152 px wide and the featured cover about 337 × 421 px. The writing header is 52 px, the sidebar 280 px and the footer 42 px.
 
-**Protect the printed page.** At 100% a Letter sheet measures 816 × 1056 CSS px with 16 px rows. Preserve the writer's zoom across resizes. The script uses the [shared layout engine](../architecture.md#the-editor), not the study's approximate pagination. Use transform-based zoom for the script: [CSS zoom drifts on long drafts](../findings.md#placement-and-text). PDF output stays black on white.
+**Protect the printed page.** At 100% a Letter sheet measures 816 × 1056 CSS px with 16 px rows. Preserve the writer's zoom across resizes. The script uses the [shared layout engine](../architecture.md#the-editor), not the study's approximate pagination. Use transform-based zoom for the script: [CSS zoom drifts on long drafts](../findings.md#placement-and-text). PDF output stays black on white. Typewriter scrolling's room below the last page is desk, never paper, and nothing prints differently.
 
 **Widths.** CSS breakpoints use the space available after scrollbars. In WebKitGTK [a 12 px scrollbar](../findings.md#placement-and-text) can make a 670 px rule apply at 682 px. The two-row header, status label and docked scene list use **window width** instead, so adding a scrollbar cannot reverse the layout change.
 

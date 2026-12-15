@@ -114,6 +114,16 @@ export class Viewport {
     if (dx || dy) scrollBy(dx, dy);
   }
 
+  centreCaret(view: EditorView): boolean {
+    const caret = caretBox(view);
+    const middle = (this.covered.top + scriptFloor()) / 2;
+    const dy = Math.max(-scrollY, Math.round((caret.top + caret.bottom) / 2 - middle));
+    const dx = this.acrossBy(caret);
+    if (!dx && !dy) return false;
+    scrollBy(dx, dy);
+    return true;
+  }
+
   setCovered(next: Covered, view: EditorView, reason?: "undock"): void {
     const was = this.covered;
     const sidebarReturned = next.left > was.left;

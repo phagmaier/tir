@@ -235,6 +235,11 @@ function focusMode() {
   writing.classList.remove("reveal");
 }
 one("#focus").onclick = focusMode;
+let typewriter = false;
+function typewriterScrolling() {
+  typewriter = !typewriter;
+  toast(typewriter ? "Typewriter scrolling is on · Ctrl+Shift+T turns it off" : "Typewriter scrolling is off");
+}
 writing.onmousemove = event => {
   if (!writing.classList.contains("focus") || event.buttons) return;
   if (event.clientY < 5) writing.classList.add("reveal");
@@ -272,6 +277,7 @@ document.addEventListener("keydown", event => {
     o:() => location.hash = "projects", s:() => toast("Preview only · No files written")};
   let command = event.ctrlKey && Object.hasOwn(commands, key) ? commands[key] : null;
   if (event.ctrlKey && event.shiftKey && key === "f") command = focusMode;
+  if (event.ctrlKey && event.shiftKey && key === "t") command = typewriterScrolling;
   if (event.ctrlKey && event.shiftKey && key === "g") command = goToScene;
   if (event.ctrlKey && event.altKey && key === "d") command = () => format("Dual dialogue");
   if (key === "f7") command = spelling;

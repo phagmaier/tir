@@ -139,8 +139,8 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
   let editor: EditorView | undefined;
   const apply = (format: Format) => {
     if (!editor?.editable) return;
-    format.command(editor.state, editor.dispatch, editor);
     editor.focus();
+    format.command(editor.state, editor.dispatch, editor);
   };
   const row = el("span", "tool-buttons");
   for (const format of BAR_FORMATS) {

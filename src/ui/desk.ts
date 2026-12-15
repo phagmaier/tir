@@ -26,6 +26,7 @@ import {
   type PressedKeys,
   pressed,
   SHORTCUTS_SHEET,
+  TYPEWRITER_SCROLLING,
   takesBackAComposedKey,
   typesText,
   withKeys,
@@ -42,6 +43,7 @@ export type DeskAction =
   | "zoomOut"
   | "focus"
   | "leaveFocus"
+  | "typewriter"
   | "shortcuts"
   | "find"
   | "goToPage"
@@ -81,6 +83,7 @@ export function deskKey(
   if (pressed(event, ZOOM_IN)) return "zoomIn";
   if (pressed(event, ZOOM_OUT)) return "zoomOut";
   if (pressed(event, FOCUS_MODE)) return "focus";
+  if (pressed(event, TYPEWRITER_SCROLLING)) return "typewriter";
   if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
   if (pressed(event, NEXT_REGION)) return "nextRegion";
   if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
@@ -100,6 +103,11 @@ export function deskKey(
   if (inBar) return "toScript";
   return focus ? "leaveFocus" : null;
 }
+
+const typewriterScrolling = (on: boolean): string =>
+  on
+    ? `${TYPEWRITER_SCROLLING.name} is on · ${keyLabel(TYPEWRITER_SCROLLING.key)} turns it off`
+    : `${TYPEWRITER_SCROLLING.name} is off`;
 
 const REVEAL_EDGE = 8;
 const MIN_DOCKED_WINDOW_WIDTH = 280 + 816 + 2 * 16 + 12;
@@ -467,6 +475,7 @@ export class Desk {
     else if (action === "previousScene") this.side.previousScene();
     else if (action === "nextScene") this.side.nextScene();
     else if (action === "goBack") this.side.goBack();
+    else if (action === "typewriter") this.set({ typewriter: !this.shown.typewriter });
     else this.set({ focus: action === "focus" && !focus });
   }
 
@@ -579,6 +588,7 @@ export class Desk {
       next.theme === was.theme &&
       next.focus === was.focus &&
       next.sidebarCollapsed === was.sidebarCollapsed &&
+      next.typewriter === was.typewriter &&
       next.project === was.project &&
       next.places === was.places
     ) {
@@ -624,6 +634,10 @@ export class Desk {
       this.zoomShown.data = `${Math.round(next.zoom * 100)}%`;
       markAvailable(this.zoomOutStep, zoomOut(next.zoom) < next.zoom);
       markAvailable(this.zoomInStep, zoomIn(next.zoom) > next.zoom);
+    }
+    if (next.typewriter !== was?.typewriter) {
+      this.editor.setTypewriter(next.typewriter);
+      if (was) this.side.toast(typewriterScrolling(next.typewriter));
     }
   }
 }

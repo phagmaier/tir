@@ -8,6 +8,7 @@ export interface Settings {
   readonly theme: Theme;
   readonly focus: boolean;
   readonly sidebarCollapsed: boolean;
+  readonly typewriter: boolean;
   readonly project: string | null;
   readonly library: string | null;
   readonly places: readonly KeptPlace[];
@@ -20,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   focus: false,
   sidebarCollapsed: false,
+  typewriter: false,
   project: null,
   library: null,
   places: [],
@@ -45,7 +47,7 @@ function nearestStep(zoom: number): number {
 export function readSettings(text: string | null): Settings {
   const data = text === null ? null : parseRecord(text);
   if (data?.format !== SETTINGS_FORMAT) return DEFAULT_SETTINGS;
-  const { zoom, theme, focus, sidebar, project, library, places } = data;
+  const { zoom, theme, focus, sidebar, typewriter, project, library, places } = data;
   return {
     zoom:
       typeof zoom === "number" && Number.isFinite(zoom) ? nearestStep(zoom) : DEFAULT_SETTINGS.zoom,
@@ -55,6 +57,7 @@ export function readSettings(text: string | null): Settings {
       sidebar === "collapsed" || sidebar === "open"
         ? sidebar === "collapsed"
         : DEFAULT_SETTINGS.sidebarCollapsed,
+    typewriter: typeof typewriter === "boolean" ? typewriter : DEFAULT_SETTINGS.typewriter,
     project: typeof project === "string" ? project : DEFAULT_SETTINGS.project,
     library: typeof library === "string" ? library : DEFAULT_SETTINGS.library,
     places: readPlaces(places),
@@ -69,6 +72,7 @@ export function writeSettings(settings: Settings): string {
     theme: settings.theme,
     focus: settings.focus,
     sidebar: settings.sidebarCollapsed ? "collapsed" : "open",
+    ...(settings.typewriter ? { typewriter: true } : {}),
     ...(settings.project === null ? {} : { project: settings.project }),
     ...(settings.library === null ? {} : { library: settings.library }),
     ...(settings.places.length === 0 ? {} : { places: settings.places }),

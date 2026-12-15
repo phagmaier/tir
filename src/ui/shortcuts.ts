@@ -28,6 +28,7 @@ import {
   SELECT_ALL,
   SHORTCUTS_SHEET,
   SUGGESTION_KEYS,
+  TYPEWRITER_SCROLLING,
   ZOOM_IN,
   ZOOM_OUT,
 } from "./key-records.ts";
@@ -83,6 +84,7 @@ const COLUMNS: readonly (readonly Group[])[] = [
         named(SAVE_NOW),
         together("Zoom in, zoom out", ZOOM_IN, ZOOM_OUT),
         named(FOCUS_MODE),
+        named(TYPEWRITER_SCROLLING),
         together("Round the bars and the script", NEXT_REGION, PREVIOUS_REGION),
         named(BACK_TO_THE_SCRIPT),
         named(SHORTCUTS_SHEET),
