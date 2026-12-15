@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: M20-review
-- Last done: T193 (`db4b5ef`)
-- Last review: `c5b5fd0`
-- Next session: M20 is complete; the brief's planned Submission PDFs section is retired into [PDF export](brief.md#pdf-export). The options list `titlePageWarnings`, then `formattingWarnings` from `checkFormatting` on the same snapshot (`export-menu.ts`). An untouched new draft is one blank scene heading: the bar hides its finding at the caret, so its options say “1 formatting finding” beside the title and author warnings, as the rule says. The warnings list is one `role="status"` region rebuilt on each choice, so a screen reader may repeat unchanged lines; no screen reader has been run on it.
+- Next: T194
+- Last done: M20-review (`2d9a43e`)
+- Last review: `2d9a43e`
+- Next session: M21 is an outline: detail it with `to-tasks` before T194, keeping T194–T196, T229 and their cases. The M20 review queued T229, a draft action dropped during a catch-up or a pending close, and moved the warnings' screen-reader and structured-results notes into T195. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
 
 ## Working through the list
 
