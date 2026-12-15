@@ -154,13 +154,13 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Writing and reading
 
-- **Typewriter scrolling** is optional. While typing, keep the writing line near the middle of the usable height where possible. Do not fight manual scrolling, selection, Find or navigation. No extra printed space or change to breaks.
-- **Manual page breaks** have a quiet non-printing indicator explaining how to remove the break. Automatic breaks do not. The mark is not a formatting problem.
-- **Reading mode** is read-only, unlike [Focus mode](#look). Hide caret, writing aids and editing controls. Allow selection, copy, Find without replacement, scene jumps and page-by-page reading. Provide a visible way out. Return to the previous writing mode, position and undo history without turning a reading action into an edit.
+- **Typewriter scrolling** is optional: Ctrl+Shift+T turns it on or off, and Tir remembers it on this machine. While typing, keep the writing line near the middle of the usable height where possible; room on the desk below the last page, not paper, lets the end get there. Only edits move the view: do not fight manual scrolling, selection, Find or navigation. No extra printed space or change to breaks.
+- **Manual page breaks** have a quiet non-printing indicator in the top margin of the page they start. Hovering it, or a caret in that page's first element, explains how to remove the break. Automatic breaks do not. The mark is not a formatting problem.
+- **Reading mode** is read-only, unlike [Focus mode](#look). A header button or Ctrl+Shift+R enters it, from Focus mode too, with both bars shown. Hide caret, writing aids and editing controls. Allow selection, copy, Find without replacement, scene jumps and page-by-page reading with the Page keys. Provide a visible way out. Return to the previous writing mode, position and undo history without turning a reading action into an edit; the place read last becomes a **Go back** stop.
 
 ### Dialogue review
 
-Pick a character from the current draft and read their speeches in order with scene, page and nearby context. Group cue extensions such as `(V.O.)` and `(CONT’D)` under the speaker, but don't guess that similar names are aliases. Show both participants of dual dialogue in context. A page continuation is not another speech. Jump to the original line and return without losing the review position.
+**Dialogue** in the Scenes pane lists the draft's speakers. Pick a character from the current draft and read their speeches in order with scene, page and, on request, nearby context. Group cue extensions such as `(V.O.)` and `(CONT’D)` under the speaker, ignoring case, canonical differences and the kind of apostrophe, but don't guess that similar names are aliases. Show both participants of dual dialogue in context. A speech runs from its cue through the Parentheticals and Dialogue below it: a page continuation or a forced break in it is not another speech. Jump to the original line as a Scenes row does, so **Go back** returns from it, and return without losing the review position.
 
 ### Projects and small windows
 
