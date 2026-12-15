@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T200](#m22--keep-and-revisit-a-writing-position)
-- Last done: T199 (`09cee53`)
+- Next: [T201](#m22--keep-and-revisit-a-writing-position)
+- Last done: T200 (`38c874e`)
 - Last review: `02f6067`
 
 ## Working through the list
@@ -32,13 +32,6 @@
 
 Spec: [Projects](brief.md#projects), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
 
-- [ ] T200 — Go directly to a scene number
-  - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position)
-  - Files: `src/ui/{sidebar,jump,page-position,key-records,shortcuts}.ts`, their tests
-  - Change: accept a scene number from the keyboard with the sidebar closed, and jump to that heading's start as a row does. Numbers are the full script's, never filtered positions. Ctrl+G stays Go to page. Choose the placement and show it before building.
-  - Note: the Scenes filter hides rows as `hidden` `li`s in `sidebar.ts`, keeping their numbers. happy-dom still gives hidden elements client rects, so check focus reachability in WebKitGTK.
-  - Done when: tests reach the first, a blank and the last heading, including with a filter active. Zero, too large, non-numeric input and a script without scenes explain or do nothing without moving the caret. In WebKitGTK it works by keyboard and pointer, and the shortcut sheet lists any new key.
-
 - [ ] T201 — Step to the previous or next scene
   - Spec: [Scene jumps](brief.md#scene-jumps), [Elements and keys](brief.md#elements-and-keys)
   - Files: `src/ui/{sidebar,jump,key-records,shortcuts,desk}.ts`, `src/core/script-map.ts`, their tests
@@ -49,7 +42,7 @@ Spec: [Projects](brief.md#projects), [Scene jumps](brief.md#scene-jumps), [setti
   - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position) · Depends on: T200, T201
   - Files: `src/ui/{jump,viewport,page-position,sidebar,editor,key-records,shortcuts}.ts`, their tests
   - Change: before each scene or page jump (scene row, filtered row, scene number, previous or next scene, Go to page and the page arrows) record the caret and view as `Editor.place()` measures them as a bounded list of stops, and return through `Editor.restore`. **Go back** returns to the latest stop and removes it. Map stops through edits and discard any whose text was removed. A draft switch or **Load** clears them. Scrolling, arrows, a cancelled jump, a jump that lands where it started and Go back itself add none; Undo is untouched.
-  - Done when: tests go back through three consecutive scene and page jumps in reverse, each restoring its view. An edit before a stop maps it, and deleting its text discards it. Scrolling, arrows, Escape from Go to page and Go back add nothing. A draft switch leaves none, and Undo after Go back undoes the last edit. In WebKitGTK it works by keyboard, and the shortcut sheet lists it.
+  - Done when: tests go back through three consecutive scene and page jumps in reverse, each restoring its view. An edit before a stop maps it, and deleting its text discards it. Scrolling, arrows, Escape from Go to page or Go to scene, a refused scene number and Go back add nothing. A draft switch leaves none, and Undo after Go back undoes the last edit. In WebKitGTK it works by keyboard, and the shortcut sheet lists it.
 
 - [ ] M22-review — Review M22
   - Range: `02f6067`..HEAD
