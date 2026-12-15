@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T202](#m22--keep-and-revisit-a-writing-position)
-- Last done: T201 (`9fd299b`)
+- Next: [M22-review](#m22--keep-and-revisit-a-writing-position)
+- Last done: T202 (`812a803`)
 - Last review: `02f6067`
 
 ## Working through the list
@@ -31,13 +31,6 @@
 ## M22 — Keep and revisit a writing position
 
 Spec: [Projects](brief.md#projects), [Page position](brief.md#page-position), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
-
-- [ ] T202 — Go back after a jump
-  - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position) · Depends on: T200, T201
-  - Files: `src/ui/{jump,viewport,page-position,sidebar,editor,key-records,shortcuts}.ts`, their tests
-  - Change: before each scene or page jump (scene row, filtered row, scene number, previous or next scene, Go to page and the page arrows) record the caret and view as `Editor.place()` measures them as a bounded list of stops, and return through `Editor.restore`. **Go back** returns to the latest stop and removes it. Map stops through edits and discard any whose text was removed. A draft switch or **Load** clears them. Scrolling, arrows, a cancelled jump, a jump that lands where it started and Go back itself add none; Undo is untouched.
-  - Done when: tests go back through three consecutive scene and page jumps in reverse, each restoring its view. An edit before a stop maps it, and deleting its text discards it. Scrolling, arrows, Escape from Go to page or Go to scene, a refused scene number and Go back add nothing. A draft switch leaves none, and Undo after Go back undoes the last edit. In WebKitGTK it works by keyboard, and the shortcut sheet lists it.
-  - Note: scene rows and Alt+↑/↓ jump through `goTo` in `sidebar.ts`, which the desk also calls for a bar's button; Go to page, Go to scene and the page arrows jump in `page-position.ts`. Alt+↑/↓ at either end move nothing and must add no stop.
 
 - [ ] M22-review — Review M22
   - Range: `02f6067`..HEAD
