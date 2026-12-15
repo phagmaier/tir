@@ -6,14 +6,16 @@ import {
   type TitlePage,
   type TitlePageChoice,
 } from "./model.ts";
-import { titlePageWarnings } from "./pdf-preflight.ts";
+import { titlePageWarnings, titleWarningText } from "./pdf-preflight.ts";
 
 const BLANK_TITLE =
   "Title is blank. The “TITLE” in the preview is a placeholder and does not print.";
 const NO_AUTHOR = "Author(s) is blank, so no name prints under “Written by”.";
 
 const warnings = (page: TitlePage, choice: TitlePageChoice) =>
-  titlePageWarnings(exportedTitlePage(page, choice));
+  titlePageWarnings(exportedTitlePage(page, choice)).map(titleWarningText);
+const places = (page: TitlePage, choice: TitlePageChoice) =>
+  titlePageWarnings(exportedTitlePage(page, choice)).map(({ place }) => place);
 
 it.each<[string, Partial<TitlePage>, Record<TitlePageChoice, string[]>]>([
   [
@@ -53,6 +55,15 @@ it("names the credit as the writer typed it", () => {
   expect(warnings(page, "standard")).toEqual([
     "Author(s) is blank, so no name prints under “Screenplay by”.",
   ]);
+});
+
+it("goes to all of a blank title or author field, spaces and line breaks included", () => {
+  const page = { ...newTitlePage(), title: " \n\t", authors: "" };
+  expect(places(page, "standard")).toEqual([
+    { field: "title", from: 0, to: 3 },
+    { field: "authors", from: 0, to: 0 },
+  ]);
+  expect(places(page, "titleOnly")).toEqual([{ field: "title", from: 0, to: 3 }]);
 });
 
 describe("text of two title fields", () => {
@@ -102,6 +113,28 @@ describe("text of two title fields", () => {
     expect(warnings(titled(fields), "standard")).toEqual(expected);
     expect(warnings(titled(fields), "titleOnly")).toEqual([]);
     expect(warnings(titled(fields), "none")).toEqual([]);
+  });
+
+  it("goes to the lines of the first field named that overlap the second, as typed", () => {
+    const authorLine = "A".repeat(CELLS_BETWEEN_MARGINS);
+    const lastAuthorLine = (AUTHOR_LINES_TO_THE_FOOT - 1) * (authorLine.length + 1);
+    const tabbed = `${"C".repeat(41)}\t${"C".repeat(4)}`;
+    expect(
+      places(
+        titled({
+          ...secondDraft,
+          authors: stacked(AUTHOR_LINES_TO_THE_FOOT, authorLine),
+          contact: "Mara Ellison",
+        }),
+        "standard",
+      ),
+    ).toEqual([
+      { field: "authors", from: lastAuthorLine, to: lastAuthorLine + authorLine.length },
+      { field: "authors", from: lastAuthorLine, to: lastAuthorLine + authorLine.length },
+    ]);
+    expect(
+      places(titled({ ...secondDraft, contact: `Mara Ellison\n${tabbed}\n` }), "standard"),
+    ).toEqual([{ field: "contact", from: 13, to: 13 + tabbed.length }]);
   });
 
   it.each<[string, Partial<TitlePage>]>([

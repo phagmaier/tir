@@ -15,7 +15,7 @@ const EVERY_TITLE_FIELD: TitlePage = {
   authors: "Mara Ellison\nTomás Ruiz",
 };
 const TITLE_PAGE_LABEL = ".export-dialog .choices label";
-const EXPORT_BUTTON_TO_TITLE_PAGES = ["shift+Tab", "shift+Tab"];
+const EXPORT_BUTTON_TO_CANCEL = ["shift+Tab"];
 const TITLE_PAGES = [
   { name: "Standard", keys: ["Down", "Up"], clicks: ["Title only", "Standard"] },
   { name: "Title only", keys: ["Down"], clicks: ["Title only"] },
@@ -99,10 +99,17 @@ async function editTitlePage(driver: Driver, fields: Partial<TitlePage>): Promis
   );
 }
 
+async function exportButtonToTitlePages(driver: Driver): Promise<string[]> {
+  const warnings = await driver.evaluate<number>(
+    `document.querySelectorAll(".export-warnings button").length`,
+  );
+  return [...EXPORT_BUTTON_TO_CANCEL, ...Array<string>(warnings + 1).fill("shift+Tab")];
+}
+
 async function exportEveryTitlePage(driver: Driver): Promise<void> {
   for (const { name, keys, clicks } of TITLE_PAGES) {
     await pdfOptions(driver);
-    await driver.key(...EXPORT_BUTTON_TO_TITLE_PAGES, ...keys, "Return");
+    await driver.key(...(await exportButtonToTitlePages(driver)), ...keys, "Return");
     await driver.idle();
     await driver.step(`pdf by keyboard, ${name}`);
 

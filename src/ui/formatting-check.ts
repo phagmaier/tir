@@ -19,6 +19,11 @@ import {
 import { type Projection, spotTop } from "./projection.ts";
 import type { Toast } from "./toast.ts";
 
+export interface FormattingCheck {
+  readonly plugin: Plugin;
+  goTo(index: number): boolean;
+}
+
 export interface FormattingCheckOptions {
   readonly bar: HTMLElement;
   readonly script: HTMLElement;
@@ -50,6 +55,17 @@ function explanation(finding: Finding, type: ElementType): string {
     case "nearDuplicateName":
       return `“${finding.name}” appears in one cue. Did you mean “${finding.suggested}”?`;
   }
+}
+
+function explanations(findings: readonly Finding[], doc: Node): Map<number, string[]> {
+  const groups = new Map<number, string[]>();
+  for (const finding of findings) {
+    const message = explanation(finding, elementTypeOf(doc.child(finding.index)));
+    const messages = groups.get(finding.index);
+    if (messages) messages.push(message);
+    else groups.set(finding.index, [message]);
+  }
+  return groups;
 }
 
 function caretElementUnlessSelecting({ selection }: EditorState): number {
@@ -99,11 +115,12 @@ export function formattingCheck({
   canNavigate,
   toast,
   announce,
-}: FormattingCheckOptions): Plugin {
+}: FormattingCheckOptions): FormattingCheck {
   const { counter, count } = findingCount(bar);
   let go: (() => boolean) | undefined;
+  let goTo: ((index: number) => boolean) | undefined;
   counter.addEventListener("click", () => go?.());
-  return new Plugin({
+  const plugin = new Plugin({
     view(view) {
       const layer = el("div", "formatting-marks");
       keepFocusInTheScript(layer);
@@ -124,7 +141,6 @@ export function formattingCheck({
       };
       const draw = (findings: readonly Finding[]) => {
         shown = findings;
-        const { doc } = view.state;
         const total = String(findings.length);
         if (count.data !== total) {
           count.data = total;
@@ -134,16 +150,9 @@ export function formattingCheck({
             `${total} formatting ${findings.length === 1 ? "finding" : "findings"} · Next finding`,
           );
         }
-        const groups = new Map<number, string[]>();
-        for (const finding of findings) {
-          const message = explanation(finding, elementTypeOf(doc.child(finding.index)));
-          const messages = groups.get(finding.index);
-          if (messages) messages.push(message);
-          else groups.set(finding.index, [message]);
-        }
         const fragment = document.createDocumentFragment();
         marks.clear();
-        for (const [index, messages] of groups) {
+        for (const [index, messages] of explanations(findings, view.state.doc)) {
           const first = projection.map.firstSpot(index);
           if (!first) continue;
           const mark = el("span", "finding-mark");
@@ -176,6 +185,14 @@ export function formattingCheck({
           draw(findings);
         }
       };
+      const land = (index: number, explainedBeforeTheCaretHidesIt: string): boolean => {
+        const spot = projection.map.firstSpot(index);
+        if (!spot) return false;
+        showScript();
+        jumpTo(view, projection, spot, zoom());
+        announce(`Formatting finding: ${explainedBeforeTheCaretHidesIt}`);
+        return true;
+      };
       go = () => {
         if (!view.editable || !canNavigate()) return false;
         if (waiting) refresh();
@@ -188,17 +205,17 @@ export function formattingCheck({
             break;
           }
         }
-        const mark = next === undefined ? undefined : marks.get(next);
-        const spot = next === undefined ? undefined : projection.map.firstSpot(next);
-        if (mark && spot) {
-          const explainedBeforeTheCaretHidesIt = mark.getAttribute("aria-label");
-          showScript();
-          jumpTo(view, projection, spot, zoom());
-          announce(`Formatting finding: ${explainedBeforeTheCaretHidesIt}`);
-        } else {
+        const explained = next === undefined ? null : marks.get(next)?.getAttribute("aria-label");
+        if (next === undefined || !explained || !land(next, explained)) {
           toast("No formatting findings");
         }
         return true;
+      };
+      goTo = (index) => {
+        if (waiting) refresh();
+        const atIndex = all.filter((finding) => finding.index === index);
+        const explained = explanations(atIndex, view.state.doc).get(index);
+        return !!explained && land(index, explained.join(" "));
       };
       const onKey = (event: KeyboardEvent) => {
         if (pressedUntaken(event, NEXT_FORMATTING_FINDING) && go?.()) event.preventDefault();
@@ -235,8 +252,10 @@ export function formattingCheck({
           window.removeEventListener("keydown", onKey);
           layer.remove();
           go = undefined;
+          goTo = undefined;
         },
       };
     },
   });
+  return { plugin, goTo: (index) => goTo?.(index) ?? false };
 }

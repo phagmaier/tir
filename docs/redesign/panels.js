@@ -174,9 +174,14 @@ function exportPdf() {
     <p>Title only and No title page leave the writers’ details out of the title page and the PDF’s properties, but not out of the script, its scene bookmarks or the file name.</p>`,
     "Export PDF", () => exportSample("pdf"));
   const warn = choice => one("dialog .warnings").replaceChildren(...[...titlePageWarnings(choice), ...formattingWarnings()].map(text => {
-    const warning = document.createElement("div");
-    warning.innerHTML = icon("alert") + "<span></span>";
-    warning.lastChild.textContent = text;
+    const warning = document.createElement("button");
+    warning.type = "button";
+    warning.innerHTML = icon("alert") + "<span></span>" + icon("right");
+    warning.querySelector("span").textContent = text;
+    warning.onclick = () => {
+      dialog.close();
+      toast("Preview only · Goes to the field or finding");
+    };
     return warning;
   }));
   warn("standard");

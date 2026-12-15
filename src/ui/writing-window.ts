@@ -14,7 +14,8 @@ import {
   exportDraft,
 } from "./drafts.ts";
 import type { Editor } from "./editor.ts";
-import type { ExportMenu } from "./export-menu.ts";
+import type { ExportMenu, WarnedPlace } from "./export-menu.ts";
+import type { FormattingCheck } from "./formatting-check.ts";
 import type { Tell } from "./ipc.ts";
 import { ariaKeyShortcuts, PROJECTS, withKeys } from "./key-records.ts";
 import { couldNotSave } from "./messages.ts";
@@ -27,6 +28,7 @@ import type { TitlePageView } from "./title-page.ts";
 
 export interface WritingWindowParts {
   readonly editor: Editor;
+  readonly findings: Pick<FormattingCheck, "goTo">;
   readonly titlePage: TitlePageView;
   readonly title: HTMLElement;
   readonly toProjects: HTMLElement;
@@ -245,12 +247,18 @@ export class WritingWindow {
     this.focusScript();
   }
 
-  private goTo(place: RefusedPlace, checked: Script): boolean {
-    const { saver, titlePage, editor } = this.parts;
+  goToWarning(place: WarnedPlace, checked: Script): void {
+    if (!this.canNavigate() || this.goTo(place, checked)) return;
+    this.side.exports.toast(CHANGED_SINCE_CHECKED);
+    this.focusScript();
+  }
+
+  private goTo(place: RefusedPlace | WarnedPlace, checked: Script): boolean {
+    const { saver, titlePage, editor, findings } = this.parts;
     if (!saver.stillShows(checked)) return false;
     if ("field" in place) return titlePage.select(place);
     titlePage.close();
-    return editor.select(place);
+    return "finding" in place ? findings.goTo(place.finding) : editor.select(place);
   }
 
   closeAfterDraftAction(close: () => Promise<void>): void {

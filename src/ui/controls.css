@@ -121,16 +121,7 @@
 .choices b {
   font-weight: 400;
 }
-.export-warnings div {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin-top: 16px;
-}
-.export-warnings svg {
-  flex: none;
-  margin-top: 2px;
-}
+.export-warnings > button,
 .export-refusal > :is(div, button) {
   display: flex;
   align-items: flex-start;
@@ -142,14 +133,20 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.export-refusal svg {
+.export-warnings > button:first-child {
+  margin-top: 10px;
+}
+.export-warnings > button:last-child {
+  margin-bottom: -6px;
+}
+:is(.export-warnings, .export-refusal) svg {
   flex: none;
   margin-top: 2px;
 }
-.export-refusal button:hover {
+:is(.export-warnings, .export-refusal) button:hover {
   background: var(--active);
 }
-.export-refusal button svg:last-child {
+:is(.export-warnings, .export-refusal) button svg:last-child {
   margin-left: auto;
   color: var(--muted);
 }

@@ -251,6 +251,14 @@ describe("going to a refused title page line or character", () => {
     expect(script.place()).toEqual(left);
   });
 
+  it("focuses a blank field an export warning names, with the caret in it", () => {
+    const { root, view } = shown;
+    expect(view.select({ field: "authors", from: 0, to: 0 })).toBe(true);
+    expect(root.hidden).toBe(false);
+    const field = document.activeElement as HTMLTextAreaElement;
+    expect([field.id, field.selectionStart, field.selectionEnd]).toEqual(["tp-authors", 0, 0]);
+  });
+
   it("goes nowhere when the field no longer holds the range", () => {
     const { root, view } = shown;
     expect(view.select({ field: "title", from: 5, to: 10 })).toBe(false);

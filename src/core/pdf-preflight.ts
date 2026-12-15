@@ -128,36 +128,57 @@ export class Misprints {
   }
 }
 
-export function titlePageWarnings(page: TitlePage | null): string[] {
+export type TitleWarning =
+  | { readonly kind: "untitled"; readonly place: TitleRange }
+  | { readonly kind: "uncredited"; readonly credit: string; readonly place: TitleRange }
+  | {
+      readonly kind: "overlapping";
+      readonly fields: readonly [TitleField, TitleField];
+      readonly place: TitleRange;
+    };
+
+export function titlePageWarnings(page: TitlePage | null): TitleWarning[] {
   if (!page) return [];
-  const warnings: string[] = [];
-  if (!page.title.trim()) {
-    warnings.push(
-      `${TITLE_FIELD_NAMES.title} is blank. The “TITLE” in the preview is a placeholder and does not print.`,
-    );
-  }
+  const warnings: TitleWarning[] = [];
+  if (!page.title.trim()) warnings.push({ kind: "untitled", place: wholeField(page, "title") });
   if (page.credit.trim() && !page.authors.trim()) {
-    const credit = quotedOpening(page.credit);
-    warnings.push(`${TITLE_FIELD_NAMES.authors} is blank, so no name prints under “${credit}”.`);
+    warnings.push({ kind: "uncredited", credit: page.credit, place: wholeField(page, "authors") });
   }
-  for (const [first, second] of overlappingFields(titlePageLines(page))) {
-    warnings.push(
-      `${TITLE_FIELD_NAMES[first]} overlaps ${TITLE_FIELD_NAMES[second]}, so they print over each other.`,
-    );
-  }
+  warnings.push(...overlappingFields(titlePageLines(page)));
   return warnings;
 }
 
-function overlappingFields(lines: readonly TitleLine[]): [TitleField, TitleField][] {
+export function titleWarningText(warning: TitleWarning): string {
+  switch (warning.kind) {
+    case "untitled":
+      return `${TITLE_FIELD_NAMES.title} is blank. The “TITLE” in the preview is a placeholder and does not print.`;
+    case "uncredited":
+      return `${TITLE_FIELD_NAMES.authors} is blank, so no name prints under “${quotedOpening(warning.credit)}”.`;
+    case "overlapping": {
+      const [first, second] = warning.fields;
+      return `${TITLE_FIELD_NAMES[first]} overlaps ${TITLE_FIELD_NAMES[second]}, so they print over each other.`;
+    }
+  }
+}
+
+function wholeField(page: TitlePage, field: TitleField): TitleRange {
+  return { field, from: 0, to: page[field].length };
+}
+
+function overlappingFields(lines: readonly TitleLine[]): TitleWarning[] {
   const fields = TITLE_FIELDS.map((field) => ({
     field,
     lines: lines.filter((line) => line.field === field && isOnPaperRow(line)),
   }));
   return fields.flatMap((first, i) =>
-    fields
-      .slice(i + 1)
-      .filter((second) => first.lines.some((a) => second.lines.some((b) => linesOverlap(a, b))))
-      .map((second): [TitleField, TitleField] => [first.field, second.field]),
+    fields.slice(i + 1).flatMap((second): TitleWarning[] => {
+      const over = first.lines.filter((a) => second.lines.some((b) => linesOverlap(a, b)));
+      const top = over[0];
+      const bottom = over.at(-1);
+      if (!top || !bottom) return [];
+      const place = { field: first.field, from: typedLine(top).from, to: typedLine(bottom).to };
+      return [{ kind: "overlapping", fields: [first.field, second.field], place }];
+    }),
   );
 }
 

@@ -50,7 +50,7 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
   const spoken: string[] = [];
-  const plugin = formattingCheck({
+  const { plugin, goTo } = formattingCheck({
     bar,
     script,
     projection,
@@ -74,6 +74,7 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
   const layer = script.querySelector(".formatting-marks") as HTMLElement;
   return {
     view,
+    goTo,
     heard,
     spoken,
     scrolled,
@@ -98,7 +99,10 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
   };
 }
 
-function pdfOptionsOn(view: EditorView): () => (string | null)[] {
+function pdfOptionsOn(
+  view: EditorView,
+  goToFinding: (index: number) => boolean = () => false,
+): { warnings(): (string | null)[]; goFromFormatting(): void } {
   const trigger = button();
   document.body.append(trigger);
   const file = "First Draft.tir";
@@ -108,17 +112,26 @@ function pdfOptionsOn(view: EditorView): () => (string | null)[] {
     place: () => place,
     snapshot: () => ({ titlePage, elements: fromDocument(view.state.doc) }),
     exportDraft: () => {},
+    goTo: (warned) => "finding" in warned && goToFinding(warned.finding),
     dismissDraftMenu: () => {},
   }).setPlace(place);
   const press = (within: ParentNode, label: string) =>
     [...within.querySelectorAll("button")].find((dom) => dom.textContent === label)?.click();
-  return () => {
+  const ask = () => {
     trigger.click();
     press(document, "Export PDF…");
     const dialog = document.querySelector(".export-dialog") as HTMLDialogElement;
-    const warnings = [...dialog.querySelectorAll("#export-pdf-warnings > *")];
-    press(dialog, "Cancel");
-    return warnings.map((warning) => warning.textContent);
+    return { dialog, lines: [...dialog.querySelectorAll<HTMLElement>("#export-pdf-warnings > *")] };
+  };
+  return {
+    warnings() {
+      const { dialog, lines } = ask();
+      press(dialog, "Cancel");
+      return lines.map((line) => line.textContent);
+    },
+    goFromFormatting() {
+      ask().lines.at(-1)?.click();
+    },
   };
 }
 
@@ -250,7 +263,7 @@ describe("the PDF options", () => {
     tr.insert(end, schema.node("element", { type: "action" }));
     check.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, end + 1)));
     vi.advanceTimersByTime(150);
-    const pdfWarnings = pdfOptionsOn(check.view);
+    const pdfWarnings = pdfOptionsOn(check.view).warnings;
     const everyFinding = [
       "The script has 3 formatting findings, including any hidden where you are writing.",
     ];
@@ -265,7 +278,44 @@ describe("the PDF options", () => {
   });
 
   it("say nothing of a clean script", () => {
-    expect(pdfOptionsOn(checking(NO_FINDINGS).view)()).toEqual([]);
+    expect(pdfOptionsOn(checking(NO_FINDINGS).view).warnings()).toEqual([]);
+  });
+
+  it("go to the script's first finding, speaking it even where the caret hides it", () => {
+    const check = checking([
+      heading("INT. LAMP ROOM - NIGHT|"),
+      heading("EXT. CLIFF - DAY"),
+      action("Wind."),
+      cue("MARA"),
+    ]);
+    const options = pdfOptionsOn(check.view, check.goTo);
+    expect(check.count()).toBe("1");
+    options.goFromFormatting();
+    expect(document.querySelector<HTMLDialogElement>(".export-dialog")?.open).toBe(false);
+    expect(check.view.state.selection.head).toBe(textStart(check.view.state.doc, 0));
+    expect(check.view.hasFocus()).toBe(true);
+    expect(check.heard).toEqual(["script"]);
+    expect(check.spoken).toEqual(["Formatting finding: This scene has nothing under its heading."]);
+    expect(check.count()).toBe("1");
+  });
+
+  it("go to a finding that typing made just before, and speak every finding there", () => {
+    const check = checking([...NO_FINDINGS, heading("EXT. CLIFF - DAY|")]);
+    const start = textStart(check.view.state.doc, 4);
+    check.view.dispatch(check.view.state.tr.delete(start, start + 4));
+    expect(check.goTo(4)).toBe(true);
+    expect(check.elementAtCaret()).toBe(4);
+    expect(check.spoken).toEqual([
+      "Formatting finding: Start a scene heading with INT., EXT., INT./EXT., EXT./INT., I/E. or EST., then a space. This scene has nothing under its heading.",
+    ]);
+  });
+
+  it("go nowhere for an element with no finding", () => {
+    const check = checking(FINDINGS_ON_TWO_PAGES);
+    expect(check.goTo(1)).toBe(false);
+    expect(check.view.state.selection.head).toBe(1);
+    expect(check.heard).toEqual([]);
+    expect(check.spoken).toEqual([]);
   });
 });
 

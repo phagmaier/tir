@@ -78,28 +78,31 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck({
 });
 const scriptAtLaunch = launched.opening?.script ?? emptyScript();
 let goToPage = (): void => {};
+let goToFinding = (_index: number): boolean => false;
 const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
   zoom: launched.settings.zoom,
   topOverlay: () => topBarCover(topbar),
   plugins: (projection, zoom, script) => {
     const pages = pagePosition(byId("status-pages"), projection, zoom, () => titlePage.close());
     goToPage = pages.open;
+    const formatting = formattingCheck({
+      bar: byId("status-work"),
+      script,
+      projection,
+      zoom,
+      showScript: () => titlePage.close(),
+      canNavigate: () => writing.canNavigate(),
+      toast,
+      announce,
+    });
+    goToFinding = formatting.goTo;
     return [
       historyToolbar(byId("history")),
       elementPicker(byId("element-picker"), () => writing.toggleShortcuts()),
       formatToolbar(byId("formats"), () => writing.toggleShortcuts()),
       sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
       pages.plugin,
-      formattingCheck({
-        bar: byId("status-work"),
-        script,
-        projection,
-        zoom,
-        showScript: () => titlePage.close(),
-        canNavigate: () => writing.canNavigate(),
-        toast,
-        announce,
-      }),
+      formatting.plugin,
       checkSpelling,
       find.plugin,
       savingPlugin(saver),
@@ -204,6 +207,7 @@ const exportMenu = new ExportMenu(byId("export") as HTMLButtonElement, {
   place: () => writing.draftPlace(),
   snapshot: () => saver.snapshot(),
   exportDraft: (action) => writing.exportDraft(action),
+  goTo: (place, checked) => writing.goToWarning(place, checked),
   dismissDraftMenu: () => draftMenu.dismiss(),
 });
 const projects = new Projects(
@@ -246,6 +250,7 @@ screen.backup(backup.status);
 const writing = new WritingWindow(
   {
     editor,
+    findings: { goTo: (index) => goToFinding(index) },
     titlePage,
     title,
     toProjects: byId("to-projects"),

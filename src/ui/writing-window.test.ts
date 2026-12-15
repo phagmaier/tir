@@ -112,6 +112,12 @@ function windowWith() {
       nameDraft: (name: string) => heard.push(`title page names ${name}`),
       setEditable: (on: boolean) => heard.push(`title page editable ${on}`),
     },
+    findings: {
+      goTo: (index: number) => {
+        heard.push(`goes to finding ${index}`);
+        return true;
+      },
+    },
     title,
     toProjects,
     regions,
@@ -686,6 +692,43 @@ describe("draft actions", () => {
       `toast: ${CHANGED_SINCE_CHECKED}`,
       "editor focus",
     ]);
+  });
+
+  it.each([
+    ["the script", false],
+    ["the title page", true],
+  ])("go from a PDF option's warning to its title field from %s", (_, shown) => {
+    const { writing, heard, state } = windowWith();
+    state.titlePageShown = shown;
+    writing.goToWarning({ field: "title", from: 0, to: 0 }, station);
+    expect(heard).toEqual(["title page selects title:0-0"]);
+    expect(state.titlePageShown).toBe(true);
+  });
+
+  it("go from the formatting warning to the finding in the script, from the title page too", () => {
+    const { writing, heard, state } = windowWith();
+    state.titlePageShown = true;
+    writing.goToWarning({ finding: 2 }, station);
+    expect(heard).toEqual(["title page closes", "goes to finding 2"]);
+  });
+
+  it.each([
+    ["title field", { field: "title", from: 0, to: 0 } as const],
+    ["finding", { finding: 2 }],
+  ])("go nowhere from a warning's %s once the draft has changed, and say so", (_, place) => {
+    const { writing, heard, state } = windowWith();
+    state.unchanged = false;
+    writing.goToWarning(place, station);
+    expect(heard).toEqual([`toast: ${CHANGED_SINCE_CHECKED}`, "editor focus"]);
+  });
+
+  it("go nowhere from a warning while the window is closing", () => {
+    const { writing, heard, clear } = windowWith();
+    writing.closingChanged(true);
+    clear();
+    writing.goToWarning({ finding: 2 }, station);
+    writing.goToWarning({ field: "title", from: 0, to: 0 }, station);
+    expect(heard).toEqual([]);
   });
 
   it("focus the script when a refused PDF's problems are closed without choosing one", async () => {

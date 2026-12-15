@@ -70,8 +70,11 @@ button.primary:hover { filter: brightness(1.08); }
 .destructive .primary { background: var(--danger); }
 label { display: block; margin-top: 16px; color: var(--ink); }
 label small { margin-left: 4px; }
-.warnings div { display: flex; align-items: flex-start; gap: 9px; margin-top: 16px; }
+.warnings button { width: calc(100% + 16px); min-height: 0; margin: 4px -8px 0; padding: 6px 8px; justify-content: start; align-items: flex-start; gap: 9px; white-space: normal; text-align: left; }
+.warnings button:first-child { margin-top: 10px; }
+.warnings button:last-child { margin-bottom: -6px; }
 .warnings svg { flex: none; margin-top: 2px; }
+.warnings svg:last-child { margin-left: auto; color: var(--muted); }
 input, textarea { font: inherit; color: var(--ink); accent-color: var(--accent); }
 input:not([type=checkbox],[type=radio]), textarea {
   padding: 7px 9px;

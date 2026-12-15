@@ -532,6 +532,7 @@ function openExportMenu({ barRight }: DeskParts): HTMLButtonElement {
     place: () => place,
     snapshot: emptyScript,
     exportDraft: () => {},
+    goTo: () => {},
     dismissDraftMenu: () => {},
   }).setPlace(place);
   trigger.click();

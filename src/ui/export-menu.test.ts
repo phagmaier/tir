@@ -4,7 +4,7 @@ import { newTitlePage, type Script } from "../core/model.ts";
 import { REFUSAL_REASON, type Refusal } from "../core/pdf-preflight.ts";
 import { button } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
-import { ExportMenu } from "./export-menu.ts";
+import { ExportMenu, type WarnedPlace } from "./export-menu.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import {
   pressEscape,
@@ -42,6 +42,7 @@ function exportMenu(opened = FINISHED) {
   const elsewhere = button("elsewhere", "Elsewhere");
   document.body.append(trigger, elsewhere);
   const runs: DraftExport[] = [];
+  const went: { place: WarnedPlace; checked: Script }[] = [];
   let place: Place | null = ON_SCREEN;
   let onScreen = opened;
   let draftMenuDismissals = 0;
@@ -49,6 +50,7 @@ function exportMenu(opened = FINISHED) {
     place: () => place,
     snapshot: () => onScreen,
     exportDraft: (action) => runs.push(action),
+    goTo: (place, checked) => went.push({ place, checked }),
     dismissDraftMenu: () => draftMenuDismissals++,
   });
   exports.setPlace(place);
@@ -58,6 +60,7 @@ function exportMenu(opened = FINISHED) {
     menu: document.getElementById("export-menu") as HTMLElement,
     exports,
     runs,
+    went,
     escapesPassedOn: recordEscapesPassedOn(),
     draftMenuDismissals: () => draftMenuDismissals,
     holdTheDraft() {
@@ -83,10 +86,10 @@ const describing = (dom: HTMLElement) =>
     .split(" ")
     .map((id) => document.getElementById(id)?.textContent)
     .join("");
-const warnings = () =>
-  [...dialog().querySelectorAll("#export-pdf-warnings[role=status] > *")].map(
-    (dom) => dom.textContent,
-  );
+const warningLines = () => [
+  ...dialog().querySelectorAll<HTMLElement>("#export-pdf-warnings[role=status] > *"),
+];
+const warnings = () => warningLines().map((dom) => dom.textContent);
 const choices = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=radio]")];
 const labelOf = (choice?: HTMLInputElement) =>
   choice?.closest("label")?.querySelector("b")?.textContent;
@@ -321,6 +324,94 @@ describe("the PDF options", () => {
     item(menu, "Export PDF…").click();
     exports.setPlace(ON_SCREEN);
     expect(dialog().open).toBe(false);
+  });
+});
+
+describe("the PDF options' warnings", () => {
+  const BLANK_TITLE_FIELD = { field: "title", from: 0, to: 0 } as const;
+  const BLANK_AUTHORS = { field: "authors", from: 0, to: 0 } as const;
+  const FIRST_FINDING = { finding: 0 };
+  const askPdf = (opened = UNTOUCHED) => {
+    const menu = exportMenu(opened);
+    menu.trigger.click();
+    item(menu.menu, "Export PDF…").click();
+    return menu;
+  };
+
+  it("are buttons that keep the line and leave the region announcing only what changes", () => {
+    askPdf();
+    const region = dialog().querySelector("#export-pdf-warnings") as HTMLElement;
+    expect(region.getAttribute("aria-atomic")).toBe("false");
+    expect(warningLines().map((dom) => [dom.tagName, dom.getAttribute("type")])).toEqual([
+      ["BUTTON", "button"],
+      ["BUTTON", "button"],
+      ["BUTTON", "button"],
+    ]);
+    expect(focused()).toBe("Export");
+  });
+
+  it.each([
+    ["the blank title", 0, BLANK_TITLE_FIELD],
+    ["the missing author", 1, BLANK_AUTHORS],
+    ["the formatting findings", 2, FIRST_FINDING],
+  ])("go from %s to its place, closing without exporting", (_, line, place) => {
+    const { runs, went, exports } = askPdf();
+    warningLines()[line]?.click();
+    expect(exports.dialogOpen).toBe(false);
+    expect(runs).toEqual([]);
+    expect(went).toEqual([{ place, checked: UNTOUCHED }]);
+  });
+
+  it("go from the title page chosen, with the script they checked", () => {
+    const { went, change } = askPdf();
+    choose("Title only");
+    change(FINISHED);
+    warningLines()[0]?.click();
+    expect(went).toEqual([{ place: BLANK_TITLE_FIELD, checked: UNTOUCHED }]);
+  });
+
+  it("keep the lines a change of title page leaves, adding and removing only the others", () => {
+    askPdf();
+    const region = dialog().querySelector("#export-pdf-warnings") as HTMLElement;
+    const [title, author, formatting] = warningLines();
+    const changes = new MutationObserver(() => {});
+    changes.observe(region, { childList: true, subtree: true, characterData: true });
+    const changed = () =>
+      changes
+        .takeRecords()
+        .flatMap((record) => [
+          ...[...record.removedNodes].map((node) => `- ${node.textContent}`),
+          ...[...record.addedNodes].map((node) => `+ ${node.textContent}`),
+        ]);
+    choose("Title only");
+    expect(changed()).toEqual([`- ${author?.textContent}`]);
+    expect(warningLines()).toEqual([title, formatting]);
+    choose("No title page");
+    expect(changed()).toEqual([`- ${title?.textContent}`]);
+    choose("Standard");
+    expect(changed().sort()).toEqual([`+ ${author?.textContent}`, `+ ${title?.textContent}`]);
+    expect(warningLines()[2]).toBe(formatting);
+    expect(warnings()).toEqual([
+      expect.stringMatching(BLANK_TITLE),
+      expect.stringMatching(NO_AUTHOR),
+      ONE_FINDING,
+    ]);
+    changes.disconnect();
+  });
+
+  it("go nowhere when the options close by Esc, Cancel, Export or a change of draft", () => {
+    const { trigger, menu, went, exports } = askPdf();
+    pressEscape(dialog().querySelector("button"));
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    item(dialog(), "Cancel").click();
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    submit();
+    trigger.click();
+    item(menu, "Export PDF…").click();
+    exports.setPlace(ON_SCREEN);
+    expect(went).toEqual([]);
   });
 });
 

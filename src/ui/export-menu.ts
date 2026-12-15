@@ -3,6 +3,7 @@ import {
   type Element,
   exportedTitlePage,
   type Script,
+  type TitlePage,
   type TitlePageChoice,
 } from "../core/model.ts";
 import { moreNotes } from "../core/note-list.ts";
@@ -10,7 +11,9 @@ import {
   REFUSAL_REASON,
   type Refusal,
   type RefusedPlace,
+  type TitleRange,
   titlePageWarnings,
+  titleWarningText,
 } from "../core/pdf-preflight.ts";
 import { draftName } from "../core/project-file.ts";
 import { choice, choiceGroup } from "./choices.ts";
@@ -30,18 +33,43 @@ const STAYS_IDENTIFIABLE =
   "Title only and No title page leave the writers’ details out of the title page and the PDF’s " +
   "properties, but not out of the script, its scene bookmarks or the file name.";
 
+export interface FindingPlace {
+  readonly finding: number;
+}
+
+export type WarnedPlace = TitleRange | FindingPlace;
+
+interface Warning {
+  readonly text: string;
+  readonly place: WarnedPlace;
+}
+
 interface ExportMenuSide {
   place(): Place | null;
   snapshot(): Script;
   exportDraft(action: DraftExport): void;
+  goTo(place: WarnedPlace, checked: Script): void;
   dismissDraftMenu(): void;
 }
 
-function formattingWarnings(elements: readonly Element[]): string[] {
-  const findings = checkFormatting(elements).length;
-  if (findings === 0) return [];
-  const total = counted(findings, "formatting finding");
-  return [`The script has ${total}, including any hidden where you are writing.`];
+function titleWarnings(page: TitlePage | null): Warning[] {
+  return titlePageWarnings(page).map((warning) => ({
+    text: titleWarningText(warning),
+    place: warning.place,
+  }));
+}
+
+function formattingWarnings(elements: readonly Element[]): Warning[] {
+  const findings = checkFormatting(elements);
+  const first = findings[0];
+  if (!first) return [];
+  const total = counted(findings.length, "formatting finding");
+  return [
+    {
+      text: `The script has ${total}, including any hidden where you are writing.`,
+      place: { finding: first.index },
+    },
+  ];
 }
 
 function warningLine(text: string): HTMLElement {
@@ -54,6 +82,23 @@ function warned<Line extends HTMLElement>(line: Line, text: string): Line {
   return line;
 }
 
+function goingLine(className: string, text: string, go: () => void): HTMLButtonElement {
+  const line = warned(button(className), text);
+  line.insertAdjacentHTML("beforeend", icon("right", 15));
+  line.addEventListener("click", go);
+  return line;
+}
+
+function showOnly(parent: HTMLElement, lines: readonly HTMLElement[]): void {
+  for (const shown of [...parent.children]) {
+    if (!lines.includes(shown as HTMLElement)) shown.remove();
+  }
+  lines.forEach((line, i) => {
+    const there = parent.children[i] ?? null;
+    if (there !== line) parent.insertBefore(line, there);
+  });
+}
+
 export class ExportMenu {
   private readonly menu = el("div", "pop action-menu");
   private readonly popover = new Popover(this.menu, {
@@ -62,9 +107,13 @@ export class ExportMenu {
     place: placeWithinWindow,
   });
   private readonly dialog = new Dialog("dialog export-dialog", "export-dialog-title", {
-    closed: () => this.refusalClosed?.(),
+    closed: () => {
+      const then = this.afterClosing;
+      this.afterClosing = null;
+      then?.();
+    },
   });
-  private refusalClosed: (() => void) | null = null;
+  private afterClosing: (() => void) | null = null;
   private readonly items: readonly HTMLButtonElement[];
   private readonly trigger: HTMLButtonElement;
   private readonly side: ExportMenuSide;
@@ -122,10 +171,7 @@ export class ExportMenu {
   showRefusal(name: string, refusal: Refusal): Promise<RefusedPlace | null> {
     return new Promise((resolve) => {
       let chosen: RefusedPlace | null = null;
-      this.refusalClosed = () => {
-        this.refusalClosed = null;
-        resolve(chosen);
-      };
+      this.afterClosing = () => resolve(chosen);
       const reason = el("p", "", `${REFUSAL_REASON}:`);
       reason.id = "export-refusal-reason";
       const notes = el("div", "export-refusal");
@@ -134,13 +180,12 @@ export class ExportMenu {
           notes.append(warningLine(text));
           continue;
         }
-        const note = warned(button("export-refusal-place"), text);
-        note.insertAdjacentHTML("beforeend", icon("right", 15));
-        note.addEventListener("click", () => {
-          chosen = place;
-          this.dialog.close();
-        });
-        notes.append(note);
+        notes.append(
+          goingLine("export-refusal-place", text, () => {
+            chosen = place;
+            this.dialog.close();
+          }),
+        );
       }
       if (refusal.unlisted) notes.append(el("p", "", moreNotes(refusal.unlisted)));
       this.dialog.inform({
@@ -180,10 +225,23 @@ export class ExportMenu {
     const warnings = el("div", "export-warnings");
     warnings.id = "export-pdf-warnings";
     warnings.setAttribute("role", "status");
+    warnings.setAttribute("aria-atomic", "false");
     const formatting = formattingWarnings(script.elements);
+    let lines = new Map<string, HTMLButtonElement>();
     const warn = () => {
-      const texts = titlePageWarnings(exportedTitlePage(script.titlePage, titlePage));
-      warnings.replaceChildren(...[...texts, ...formatting].map(warningLine));
+      const page = exportedTitlePage(script.titlePage, titlePage);
+      const shown = [...titleWarnings(page), ...formatting];
+      lines = new Map(
+        shown.map(({ text, place }) => [
+          text,
+          lines.get(text) ??
+            goingLine("", text, () => {
+              this.afterClosing = () => this.side.goTo(place, script);
+              this.dialog.close();
+            }),
+        ]),
+      );
+      showOnly(warnings, [...lines.values()]);
     };
     warn();
     const choices = choiceGroup("Title page");
