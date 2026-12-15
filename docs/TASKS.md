@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T204](#m23--recover-an-earlier-version)
-- Last done: T232 (`b9a5bae`)
+- Next: [T205](#m23--recover-an-earlier-version)
+- Last done: T204 (`186f5f7`)
 - Last review: `c3ecd0d`
 
 ## Working through the list
@@ -32,20 +32,13 @@
 
 Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
 
-- [ ] T204 — List recorded versions by date in the draft menu
-  - Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup)
-  - Files: `src/ui/{ipc,draft-menu,messages,writing-window}.ts`, `src/ui/draft-menu.css`, the [design system](redesign/design-system.md) and study if the menu changes, their tests
-  - Change: a draft menu item lists the active draft's versions by date and time, newest first, from `list_versions`, including offline. It returns `{ listing, versions: [{ date }], limits }`. Request one listing at a time: the last lookup to finish replaces the session record. The list scrolls; it can hold every version in 10,000 recordings. Say plainly when there are none yet, when history could not be read, and when older history wasn't searched, couldn't be read or couldn't be attributed; never imply that an unlisted version can be recovered. Discard a result that arrives after a draft switch, **Load**, catch-up or close. Show the design before building it.
-  - Done when: tests show a list, none yet, could not read and each incomplete ending, and drop a late result after a switch. F6, Tab, pointer and Escape reach and leave the list without changing the menu's Escape order.
-  - Done when: in an isolated WebKitGTK trial without network, a draft renamed after several recordings lists versions from before and after the rename, and the `drafts` and `surfaces` flows differ only by the new item.
-  - Notes: `limits` holds any of `uncertainStart`, `olderNotSearched`, `uncertain`, `unreadable`, `shallowBoundary` and `missingDraftBytes`. Say older history wasn't searched for `olderNotSearched`; couldn't be read for `unreadable`, `shallowBoundary` and `missingDraftBytes`; couldn't be attributed for `uncertain` and `uncertainStart`. Could not read arrives as an `other` error whose message begins “Tir could not read the library's history”, like the folder and file refusals, so show the message. A lookup can take up to 10 s.
-
 - [ ] T205 — Preview a version without activating it
   - Spec: [Earlier versions](brief.md#earlier-versions), [the draft file](architecture.md#the-draft-file), [Title page](brief.md#title-page) · Depends on: T204
   - Files: `src/core/draft-file.ts`, `src/ui/{draft-menu,writing-window,title-page,projection,ipc}.ts`, their tests
   - Change: choosing a listed version reads exactly its recorded blob with `read_version` by listing and index, which refuses a replaced listing as `changed`, and shows its script and title page read-only with its date, laid out by the one engine. Refuse unreadable or newer drafts with the reader's reason. Closing the preview, including by Escape, returns to the current draft with its selection, scroll, undo, active draft and save fingerprint unchanged; the preview never saves, records or switches drafts. Show the design before building it.
   - Done when: tests preview versions with title fields, styled text, dual dialogue and forced breaks, and they paginate as a normal open of the same bytes. A damaged and a newer-format version explain and leave the current draft. Escape restores selection, scroll and undo, with no save, `open_draft` fingerprint or active draft change.
   - Done when: in WebKitGTK, keyboard and pointer open and close a preview, and typing or pasting changes nothing in it.
+  - Notes: `listVersions` in `draft-menu.ts` doesn't keep `found.listing`; keep it with the shown list and pass it to `read_version`, which refuses a replaced listing as `changed`. A row's position in `.version-list` is Rust's index: rows are never reordered or dropped, and an out-of-range date keeps its place as “Date unknown”. The list is one Tab stop of plain rows with no hover; making rows choosable changes that in the design system. Before-runs: reuse `m23-t204-after-surfaces`, `m23-t204-after-surfaces-light`, `m23-t204-after-drafts` and `m23-t204-after-drafts-light` without running `trial prepare`.
 
 - [ ] T206 — Restore the preview as an independent draft
   - Spec: [Earlier versions](brief.md#earlier-versions), [Terms](brief.md#terms), [writing files](architecture.md#writing-files), [saving and opening](architecture.md#saving-and-opening) · Depends on: T205
