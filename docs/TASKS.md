@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: [M22-review](#m22--keep-and-revisit-a-writing-position)
-- Last done: T202 (`812a803`)
-- Last review: `02f6067`
+- Next: [T203](#m23--recover-an-earlier-version-outline), after detailing M23
+- Last done: M22-review (`c3ecd0d`)
+- Last review: `c3ecd0d`
 
 ## Working through the list
 
@@ -27,14 +27,6 @@
 - The [palette](redesign/design-system.md#palette) contrast ratios were measured in the study in both themes.
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
-
-## M22 — Keep and revisit a writing position
-
-Spec: [Projects](brief.md#projects), [Page position](brief.md#page-position), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
-
-- [ ] M22-review — Review M22
-  - Range: `02f6067`..HEAD
-  - Check places through every way a draft opens (launch, Projects, the draft menu, Load, catch-up, rename, fork, delete), stops beside places and filters, and the settings file's size and contents. A moved place relies on `lastListed()`, the latest listing: check it is fresh wherever a draft opens.
 
 ## M23 — Recover an earlier version (outline)
 
