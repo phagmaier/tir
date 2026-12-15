@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T193
-- Last done: T192 (`1f81021`)
+- Next: M20-review
+- Last done: T193 (`db4b5ef`)
 - Last review: `c5b5fd0`
-- Next session: the PDF options show `titlePageWarnings` for the `script` snapshot they export (`export-menu.ts` `warn`); a count of findings belongs in the same list. `checkFormatting` in `src/core/formatting-check.ts` gives whole-draft findings from elements alone, and `whileWriting` applies the caret suppression the export count must skip.
+- Next session: M20 is complete; the brief's planned Submission PDFs section is retired into [PDF export](brief.md#pdf-export). The options list `titlePageWarnings`, then `formattingWarnings` from `checkFormatting` on the same snapshot (`export-menu.ts`). An untouched new draft is one blank scene heading: the bar hides its finding at the caret, so its options say “1 formatting finding” beside the title and author warnings, as the rule says. The warnings list is one `role="status"` region rebuilt on each choice, so a screen reader may repeat unchanged lines; no screen reader has been run on it.
 
 ## Working through the list
 
@@ -32,12 +32,6 @@
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
 ## M20 — Submission PDFs
-
-- [ ] T193 — Report unresolved formatting findings before export
-  - Spec: [Submission PDFs](brief.md#submission-pdfs), [Formatting check](brief.md#formatting-check)
-  - Files: `src/core/formatting-check.ts`, `src/ui/formatting-check.ts`, `export-menu.ts`, `drafts.ts`
-  - Change: include a whole-draft count with the other advisories. Reuse the existing checks before caret suppression. Do not alter the writing count, F8 or printed output.
-  - Done when: a blank at the caret and the current empty scene count for export but stay suppressed while writing; moving the caret alone cannot change the export count. A clean script has no warning. With a warning and an unprintable character, continuing still writes nothing.
 
 - [ ] M20-review — Review M20
   - Range: `c5b5fd0`..HEAD
