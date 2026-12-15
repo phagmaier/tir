@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T232](#m23--recover-an-earlier-version)
-- Last done: T231 (`e4ebd56`)
+- Next: [T204](#m23--recover-an-earlier-version)
+- Last done: T232 (`b9a5bae`)
 - Last review: `c3ecd0d`
 
 ## Working through the list
@@ -32,19 +32,13 @@
 
 Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
 
-- [ ] T232 — Bound the version lookup and report incomplete history
-  - Spec: [Earlier versions](brief.md#earlier-versions), [lookup rule](findings.md#lookup-rule), [Git boundary](architecture.md#backup)
-  - Files: `src-tauri/src/git/versions.rs`, `src-tauri/src/git/runner.rs`, their tests
-  - Change: apply step 3's cap and deadline and step 6's remaining limits: older history not searched, unreadable manifests, shallow boundaries and missing draft bytes, with could not read for a failed walk, a passed deadline or a refused configuration. Set `GIT_GRAFT_FILE=/dev/null` in the [runner](../src-tauri/src/git/runner.rs) for every Git call.
-  - Done when: tests with missing draft and manifest blobs, a damaged and a newer-format manifest, a missing tree, a shallow boundary, a grafts file, a cap of a few commits, a failing `log` and a refused configuration each give the findings' result. A save completes while Git is held mid-listing, and Git held past a short test deadline gives could not read. Recording, sync and backup tests pass with the runner change.
-  - Notes: the [lookup](../src-tauri/src/git/versions.rs) gives each Git call the runner's 60 s limit; put all of them under the one deadline. Its legacy merge check spends up to four Git calls on each merge whose parents both hold a `legacy:` identity, about 4 ms each, so a merge-heavy legacy library could pass 10 s: derive merge bases from the walked graph or batch the base manifests first. `Manifests` stores `None` for missing and unreadable blobs alike, and a parent outside the walk is skipped silently. Extend the tests' `History` builder.
-
 - [ ] T204 — List recorded versions by date in the draft menu
-  - Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup) · Depends on: T232
+  - Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup)
   - Files: `src/ui/{ipc,draft-menu,messages,writing-window}.ts`, `src/ui/draft-menu.css`, the [design system](redesign/design-system.md) and study if the menu changes, their tests
   - Change: a draft menu item lists the active draft's versions by date and time, newest first, from `list_versions`, including offline. It returns `{ listing, versions: [{ date }], limits }`. Request one listing at a time: the last lookup to finish replaces the session record. The list scrolls; it can hold every version in 10,000 recordings. Say plainly when there are none yet, when history could not be read, and when older history wasn't searched, couldn't be read or couldn't be attributed; never imply that an unlisted version can be recovered. Discard a result that arrives after a draft switch, **Load**, catch-up or close. Show the design before building it.
   - Done when: tests show a list, none yet, could not read and each incomplete ending, and drop a late result after a switch. F6, Tab, pointer and Escape reach and leave the list without changing the menu's Escape order.
   - Done when: in an isolated WebKitGTK trial without network, a draft renamed after several recordings lists versions from before and after the rename, and the `drafts` and `surfaces` flows differ only by the new item.
+  - Notes: `limits` holds any of `uncertainStart`, `olderNotSearched`, `uncertain`, `unreadable`, `shallowBoundary` and `missingDraftBytes`. Say older history wasn't searched for `olderNotSearched`; couldn't be read for `unreadable`, `shallowBoundary` and `missingDraftBytes`; couldn't be attributed for `uncertain` and `uncertainStart`. Could not read arrives as an `other` error whose message begins “Tir could not read the library's history”, like the folder and file refusals, so show the message. A lookup can take up to 10 s.
 
 - [ ] T205 — Preview a version without activating it
   - Spec: [Earlier versions](brief.md#earlier-versions), [the draft file](architecture.md#the-draft-file), [Title page](brief.md#title-page) · Depends on: T204
