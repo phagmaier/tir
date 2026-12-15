@@ -134,3 +134,74 @@ describe("page positions", () => {
     }
   });
 });
+
+describe("lines", () => {
+  const TWO_PAGES = [
+    el("sceneHeading", "INT. LAMP ROOM - NIGHT"),
+    el("action", "The lamp turns."),
+    el("sceneHeading", "EXT. CLIFF - DAY", { pageBreakBefore: true }),
+    el("action", "Wind."),
+  ];
+
+  it("finds the first line at or below a row, else the next page's first, else the script's last", () => {
+    const map = mapOf(TWO_PAGES);
+    expect(map.lineFrom(1, 0)).toEqual({ element: 0, offset: 0, page: 1, row: 0 });
+    expect(map.lineFrom(1, 1)).toEqual({ element: 1, offset: 0, page: 1, row: 2 });
+    expect(map.lineFrom(1, 3)).toEqual({ element: 2, offset: 0, page: 2, row: 0 });
+    expect(map.lineFrom(0, 40)).toEqual({ element: 0, offset: 0, page: 1, row: 0 });
+    expect(map.lineFrom(2, 3)).toEqual({ element: 3, offset: 0, page: 2, row: 2 });
+    expect(map.lineFrom(9, 0)).toEqual({ element: 3, offset: 0, page: 2, row: 2 });
+    expect(mapOf([]).lineFrom(1, 0)).toBeUndefined();
+  });
+
+  it("takes the left column's line where dual dialogue sets two on a row", () => {
+    const map = mapOf([
+      el("character", "MARA"),
+      el("dialogue", "Go."),
+      el("character", "TEO", { dual: true }),
+      el("dialogue", "No."),
+    ]);
+    const { row } = map.firstSpot(2) as { row: number };
+    expect(map.firstSpot(0)?.row).toBe(row);
+    expect(map.lineFrom(1, row)?.element).toBe(0);
+    expect(map.lineFrom(1, row + 1)?.element).toBe(1);
+  });
+
+  it("finds the line holding an offset, on whichever page its element continues", () => {
+    const filler = Array.from({ length: 17 }, () =>
+      el("action", "Rain on the glass. ".repeat(4).trim()),
+    );
+    const split = el("action", "The lamp goes out. ".repeat(12).trim());
+    const map = mapOf([...filler, split]);
+    const resumed = map.pageStart(2);
+    expect(resumed?.element).toBe(17);
+    const offset = resumed?.offset as number;
+    expect(map.lineAt(17, offset + 3)).toEqual({ element: 17, offset, page: 2, row: 0 });
+    expect(map.lineAt(17, 0)).toEqual(map.firstSpot(17));
+    expect(map.lineAt(18, 0)).toBeUndefined();
+  });
+
+  it("agrees with the engine's lines in long scripts", () => {
+    for (const elements of [featureScript(60), [...everyFormat.elements]]) {
+      const pages = paginate(elements);
+      const map = new ScriptMap(elements, pages);
+      const misses: unknown[] = [];
+      for (const page of pages) {
+        for (const line of page.lines) {
+          if (line.kind !== "element") continue;
+          const want = {
+            element: line.element,
+            offset: line.start,
+            page: page.number,
+            row: line.row,
+          };
+          for (const offset of new Set([line.start, Math.max(line.start, line.end - 1)])) {
+            const got = map.lineAt(line.element, offset);
+            if (JSON.stringify(got) !== JSON.stringify(want)) misses.push({ offset, got, want });
+          }
+        }
+      }
+      expect(misses).toEqual([]);
+    }
+  });
+});

@@ -1,14 +1,14 @@
 import {
-  type Caret,
   type DraftAt,
   keptPlace,
   placeFor,
-  restoredCaret,
+  type Restored,
+  restoredPlace,
+  type ScriptPlace,
   withPlace,
 } from "../core/places.ts";
 import { draftIdentity, projectIdentity } from "../core/project-file.ts";
 import type { Settings } from "../core/settings.ts";
-import type { ScriptPlace } from "./editor.ts";
 import type { Library } from "./library.ts";
 import type { Place } from "./saving.ts";
 
@@ -42,19 +42,19 @@ export class Places {
     this.side = side;
   }
 
-  keep(place: Place, { texts, caret }: ScriptPlace): void {
+  keep(place: Place, left: ScriptPlace): void {
     const at = draftAt(place);
     if (!at) return;
     const { library, places } = this.side.settings();
-    const next = withPlace(places, keptPlace(library, at, texts, caret));
+    const next = withPlace(places, keptPlace(library, at, left));
     if (next !== places) this.side.save({ places: next });
   }
 
-  caretFor(place: Place, texts: readonly string[]): Caret | null {
+  restoredFor(place: Place, texts: readonly string[]): Restored | null {
     const at = draftAt(place);
     if (!at) return null;
     const { library, places } = this.side.settings();
     const kept = placeFor(places, library, at, heldElsewhere(this.side.listed(), at));
-    return kept ? restoredCaret(texts, kept) : null;
+    return kept ? restoredPlace(texts, kept) : null;
   }
 }

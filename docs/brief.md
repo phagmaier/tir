@@ -47,7 +47,7 @@ Use structured fields and a live print preview, not a free-form page. Place titl
 
 The [approved redesign](redesign/README.md) features the open project with Resume writing and lists the rest by last edit. Give each project an automatic illustrated cover shared by its drafts. Show the project name as live text on the large cover when it fits and the cover face has every character. Tir counts and names these as projects (“12 projects”, “No projects yet”). Covers belong to Projects only and never appear on the title page or in exports.
 
-Reopen the last project on this machine at its active draft. If that project is unavailable, use the first readable manifest in [folder-name order](../src-tauri/src/library/listing.rs), not the most recently edited project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history. Opening another draft, or any draft after a restart, puts a caret, never a selection, where the writer left that draft on this machine and scrolls to its element. The place follows the draft's identity through renames, but not to a copied project folder, a fork or another library. If the text changed, the caret goes to the same element only where its text, or for repeated text its neighbours, still identifies it; otherwise the draft opens at the start. Keeping a place never changes the script, its edit date or backup.
+Reopen the last project on this machine at its active draft. If that project is unavailable, use the first readable manifest in [folder-name order](../src-tauri/src/library/listing.rs), not the most recently edited project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history. Opening another draft, or any draft after a restart, puts a caret, never a selection, where the writer left that draft on this machine and shows the view they left, even with the caret scrolled out of it: the first line fully in view returns as far below the bars as it was, scaled to the current zoom, under the current bars and window width, with the same share of any sideways scroll. The view behind the title page or Projects is the one left. The place follows the draft's identity through renames, but not to a copied project folder, a fork or another library. If the text changed, the caret and the view's first line each go to the same element only where its text, or for repeated text its neighbours, still identifies it. Without the caret's element the draft opens at the start; without the line's, Tir scrolls to the caret. Keeping a place never changes the script, its edit date or backup.
 
 Import Fountain or FDX as a project or an additional draft without modifying the source; report unsupported content or formatting with its location when known. Name a new project from the first line of the title if present. Otherwise, and for an additional draft, use the filename without its extension, dropping [control characters](#storage) and trimming whitespace. Use “Untitled” if nothing remains.
 
@@ -73,7 +73,7 @@ Show Title page above the scene list. Show up to two lines of each heading, keep
 
 ## Page position
 
-Page status follows the caret on edits or caret movement, and the viewport on scroll. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. The arrows beside the page number go to the page before or after the one shown in the same way, and are unavailable at the first and last page. Zoom preserves breaks; Zoom out is unavailable at 50% and Zoom in at 200%. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
+Page status follows the caret on edits or caret movement, and the viewport on scroll or when a draft opens at its view. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. The arrows beside the page number go to the page before or after the one shown in the same way, and are unavailable at the first and last page. Zoom preserves breaks; Zoom out is unavailable at 50% and Zoom in at 200%. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
 
 ## Find and replace
 
@@ -142,10 +142,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
-
-### Returning to a draft
-
-Remember each draft's view with its [insertion point](#projects), including when the writer scrolled away from the caret, and restore it after switching away or restarting. Where the insertion point can't be found, open at the start as now. Keep [same-draft Resume and undo rules](#projects).
 
 ### Scene jumps
 

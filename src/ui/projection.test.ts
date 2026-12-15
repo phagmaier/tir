@@ -21,6 +21,7 @@ import { fromDocument, schema, toDocument } from "./editor-model.ts";
 import {
   type Block,
   changedElements,
+  firstRowFrom,
   GUTTER_PX,
   MANY_STEPS,
   PITCH_PX,
@@ -343,6 +344,21 @@ describe("height", () => {
       toDocument([action("Rain."), action("Wind.", { pageBreakBefore: true })]),
     );
     expect(projection.heightPx).toBe(2 * PITCH_PX - GUTTER_PX);
+  });
+});
+
+describe("rows", () => {
+  it("names the first row starting at or below a height in the script", () => {
+    expect(firstRowFrom(TOP_PX)).toEqual({ page: 1, row: 0 });
+    expect(firstRowFrom(TOP_PX + 0.5)).toEqual({ page: 1, row: 1 });
+    expect(firstRowFrom(TOP_PX + 5 * ROW)).toEqual({ page: 1, row: 5 });
+    expect(firstRowFrom(SHEET_AND_GUTTER + TOP_PX + 2 * ROW)).toEqual({ page: 2, row: 2 });
+  });
+
+  it("starts at the first row from the top margin or above the first sheet, and past the last in the gutter", () => {
+    expect(firstRowFrom(0)).toEqual({ page: 1, row: 0 });
+    expect(firstRowFrom(-24)).toEqual({ page: 1, row: 0 });
+    expect(firstRowFrom(SHEET_AND_GUTTER - 1)).toEqual({ page: 1, row: 62 });
   });
 });
 

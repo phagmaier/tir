@@ -1,8 +1,27 @@
 import { isRecord } from "./json.ts";
 
-export interface Caret {
+export interface TextPoint {
   readonly element: number;
   readonly offset: number;
+}
+
+export type Caret = TextPoint;
+
+export interface View {
+  readonly line: TextPoint;
+  readonly below: number;
+  readonly pan: number;
+}
+
+export interface ScriptPlace {
+  readonly texts: readonly string[];
+  readonly caret: Caret;
+  readonly view?: View;
+}
+
+export interface Restored {
+  readonly caret: Caret;
+  readonly view?: View;
 }
 
 export interface DraftAt {
@@ -12,10 +31,19 @@ export interface DraftAt {
   readonly file: string;
 }
 
-export interface KeptPlace extends DraftAt, Caret {
-  readonly library: string | null;
+interface KeptPoint extends TextPoint {
   readonly digest: string;
   readonly nearby: string;
+}
+
+export interface KeptView extends KeptPoint {
+  readonly below: number;
+  readonly pan: number;
+}
+
+export interface KeptPlace extends DraftAt, KeptPoint {
+  readonly library: string | null;
+  readonly view?: KeptView;
 }
 
 export const MOST_PLACES = 50;
@@ -40,11 +68,17 @@ const nearbyDigest = (texts: readonly string[], element: number) =>
     JSON.stringify([texts[element - 1] ?? null, texts[element], texts[element + 1] ?? null]),
   );
 
+const keptPoint = (texts: readonly string[], { element, offset }: TextPoint): KeptPoint => ({
+  element,
+  offset,
+  digest: ownDigest(texts, element),
+  nearby: nearbyDigest(texts, element),
+});
+
 export function keptPlace(
   library: string | null,
   at: DraftAt,
-  texts: readonly string[],
-  { element, offset }: Caret,
+  { texts, caret, view }: ScriptPlace,
 ): KeptPlace {
   const { project, draft, folder, file } = at;
   return {
@@ -53,26 +87,32 @@ export function keptPlace(
     draft,
     folder,
     file,
-    element,
-    offset,
-    digest: ownDigest(texts, element),
-    nearby: nearbyDigest(texts, element),
+    ...keptPoint(texts, caret),
+    ...(view ? { view: { ...keptPoint(texts, view.line), below: view.below, pan: view.pan } } : {}),
   };
 }
 
-export function restoredCaret(texts: readonly string[], place: KeptPlace): Caret | null {
-  const ownMatches = (element: number) => ownDigest(texts, element) === place.digest;
-  const nearbyMatches = (element: number) => nearbyDigest(texts, element) === place.nearby;
-  const at = (element: number): Caret => ({
+function foundPoint(texts: readonly string[], kept: KeptPoint): TextPoint | null {
+  const ownMatches = (element: number) => ownDigest(texts, element) === kept.digest;
+  const nearbyMatches = (element: number) => nearbyDigest(texts, element) === kept.nearby;
+  const at = (element: number): TextPoint => ({
     element,
-    offset: Math.min(place.offset, texts[element]?.length ?? 0),
+    offset: Math.min(kept.offset, texts[element]?.length ?? 0),
   });
-  if (place.element < texts.length && ownMatches(place.element) && nearbyMatches(place.element)) {
-    return at(place.element);
+  if (kept.element < texts.length && ownMatches(kept.element) && nearbyMatches(kept.element)) {
+    return at(kept.element);
   }
   const owners = texts.flatMap((_, element) => (ownMatches(element) ? [element] : []));
   const [only, ...others] = owners.length === 1 ? owners : owners.filter(nearbyMatches);
   return only !== undefined && others.length === 0 ? at(only) : null;
+}
+
+export function restoredPlace(texts: readonly string[], place: KeptPlace): Restored | null {
+  const caret = foundPoint(texts, place);
+  if (!caret) return null;
+  const { view } = place;
+  const line = view && foundPoint(texts, view);
+  return view && line ? { caret, view: { line, below: view.below, pan: view.pan } } : { caret };
 }
 
 const sameDraft = (place: KeptPlace, library: string | null, at: DraftAt) =>
@@ -104,7 +144,20 @@ const FIELDS = [
   "nearby",
 ] as const satisfies readonly (keyof KeptPlace)[];
 
-const samePlace = (a: KeptPlace, b: KeptPlace) => FIELDS.every((field) => a[field] === b[field]);
+const VIEW_FIELDS = [
+  "element",
+  "offset",
+  "digest",
+  "nearby",
+  "below",
+  "pan",
+] as const satisfies readonly (keyof KeptView)[];
+
+const sameView = (a: KeptView | undefined, b: KeptView | undefined) =>
+  a && b ? VIEW_FIELDS.every((field) => a[field] === b[field]) : a === b;
+
+const samePlace = (a: KeptPlace, b: KeptPlace) =>
+  FIELDS.every((field) => a[field] === b[field]) && sameView(a.view, b.view);
 
 export function withPlace(places: readonly KeptPlace[], kept: KeptPlace): readonly KeptPlace[] {
   if (places[0] && samePlace(places[0], kept)) return places;
@@ -119,13 +172,33 @@ const isName = (value: unknown): value is string => typeof value === "string" &&
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
+const isShare = (value: unknown): value is number =>
+  typeof value === "number" && value >= 0 && value <= 1;
+
+const isDepth = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function readPoint(data: Record<string, unknown>): KeptPoint | null {
+  const { element, offset, digest, nearby } = data;
+  if (!isCount(element) || !isCount(offset) || !isName(digest) || !isName(nearby)) return null;
+  return { element, offset, digest, nearby };
+}
+
+function readView(data: unknown): KeptView | null {
+  if (!isRecord(data) || !isDepth(data.below) || !isShare(data.pan)) return null;
+  const point = readPoint(data);
+  return point && { ...point, below: data.below, pan: data.pan };
+}
+
 function readPlace(data: unknown): KeptPlace | null {
   if (!isRecord(data)) return null;
-  const { library = null, project, draft, folder, file, element, offset, digest, nearby } = data;
+  const { library = null, project, draft, folder, file } = data;
   if (library !== null && typeof library !== "string") return null;
   if (!isName(project) || !isName(draft) || !isName(folder) || !isName(file)) return null;
-  if (!isCount(element) || !isCount(offset) || !isName(digest) || !isName(nearby)) return null;
-  return { library, project, draft, folder, file, element, offset, digest, nearby };
+  const point = readPoint(data);
+  if (!point) return null;
+  const view = readView(data.view);
+  return { library, project, draft, folder, file, ...point, ...(view ? { view } : {}) };
 }
 
 export function readPlaces(data: unknown): readonly KeptPlace[] {

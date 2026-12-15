@@ -22,6 +22,12 @@ export function spotTop({ page, row }: Pick<Spot, "page" | "row">): number {
   return (page - 1) * PITCH_PX + rowTop(row);
 }
 
+export function firstRowFrom(px: number): Pick<Spot, "page" | "row"> {
+  const sheet = Math.floor(Math.max(0, px) / PITCH_PX);
+  const row = Math.ceil((Math.max(0, px) - sheet * PITCH_PX - TOP_MARGIN_PX) / ROW_PX);
+  return { page: sheet + 1, row: Math.max(0, row) };
+}
+
 export interface Block {
   readonly gapPx: number;
   readonly xIn: number;

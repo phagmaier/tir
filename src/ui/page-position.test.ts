@@ -51,7 +51,7 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
   const initial = stateOf(elements);
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
-  const { plugin, open } = pagePosition(
+  const { plugin, open, followView } = pagePosition(
     status,
     projection,
     () => zoom,
@@ -92,6 +92,7 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
     previous,
     next,
     open,
+    followView,
     caretIn,
     unavailable: () => [previous, next].map((dom) => dom.getAttribute("aria-disabled") === "true"),
     shown: () => [
@@ -398,6 +399,19 @@ describe("the page position while scrolling", () => {
     expect(position.shown()[0]).toBe("Page 2 of 3");
     position.view.dispatch(position.view.state.tr.setMeta("decorations only", true));
     expect(position.shown()[0]).toBe("Page 2 of 3");
+  });
+
+  it("follows a view put back after the caret moved in its frame, until the caret moves again", () => {
+    const position = positioned(THREE_PAGES);
+    position.caretIn(4);
+    position.scroll(1500);
+    expect(position.shown()[0]).toBe("Page 3 of 3");
+    position.followView();
+    expect(position.shown()[0]).toBe("Page 2 of 3");
+    window.dispatchEvent(new Event("scroll"));
+    expect(position.shown()[0]).toBe("Page 2 of 3");
+    position.caretIn(5);
+    expect(position.shown()[0]).toBe("Page 3 of 3");
   });
 
   it("lets an edit or a jump win over the scroll it makes in its own frame", async () => {

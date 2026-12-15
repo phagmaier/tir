@@ -23,7 +23,7 @@ export function pagePosition(
   projection: Projection,
   zoom: () => number,
   showScript: () => void,
-): { readonly plugin: Plugin; open(): void } {
+): { readonly plugin: Plugin; open(): void; followView(): void } {
   const position = button("pg");
   position.title = withKeys(GO_TO_PAGE.name, GO_TO_PAGE.key);
   position.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(GO_TO_PAGE.key));
@@ -59,6 +59,18 @@ export function pagePosition(
     count = m;
     markAvailable(toPrevious, page > 1);
     markAvailable(toNext, page < count);
+  };
+  const pageInView = (view: EditorView): number => {
+    const { pageCount } = projection.map;
+    if (scrollY <= 0) return 1;
+    const { clientHeight, scrollHeight } = document.documentElement;
+    if (scrollY + clientHeight >= scrollHeight - 1) return pageCount;
+    const pitch = PITCH_PX * zoom();
+    const halfASheet = pitch / 2;
+    const readAt = Math.min(clientHeight * READ_THIS_FAR_DOWN_THE_WINDOW, halfASheet);
+    const top = view.dom.getBoundingClientRect().top;
+    const page = 1 + Math.floor((readAt - top) / pitch);
+    return Math.max(1, Math.min(page, pageCount));
   };
   let caretMovedThisFrame: number | undefined;
   const followCaret = (view: EditorView) => {
@@ -142,23 +154,7 @@ export function pagePosition(
         const scrolledOnlyAcross = y === lastY;
         if (scrolledOnlyAcross) return;
         lastY = y;
-        if (caretMovedThisFrame !== undefined) return;
-        if (y <= 0) {
-          show(1);
-          return;
-        }
-        const { clientHeight, scrollHeight } = document.documentElement;
-        const { pageCount } = projection.map;
-        if (y + clientHeight >= scrollHeight - 1) {
-          show(pageCount);
-        } else {
-          const pitch = PITCH_PX * zoom();
-          const halfASheet = pitch / 2;
-          const readAt = Math.min(clientHeight * READ_THIS_FAR_DOWN_THE_WINDOW, halfASheet);
-          const top = view.dom.getBoundingClientRect().top;
-          const page = 1 + Math.floor((readAt - top) / pitch);
-          show(Math.max(1, Math.min(page, pageCount)));
-        }
+        if (caretMovedThisFrame === undefined) show(pageInView(view));
       };
       window.addEventListener("scroll", onScroll, { passive: true });
       return {
@@ -177,5 +173,8 @@ export function pagePosition(
       };
     },
   });
-  return { plugin, open };
+  const followView = () => {
+    if (editor) show(pageInView(editor));
+  };
+  return { plugin, open, followView };
 }

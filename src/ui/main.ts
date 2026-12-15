@@ -80,13 +80,16 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck({
 });
 const scriptAtLaunch = launched.opening?.script ?? emptyScript();
 let goToPage = (): void => {};
+let followView = (): void => {};
 let goToFinding = (_index: number): boolean => false;
 const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
   zoom: launched.settings.zoom,
   topOverlay: () => topBarCover(topbar),
+  viewRestored: () => followView(),
   plugins: (projection, zoom, script) => {
     const pages = pagePosition(byId("status-pages"), projection, zoom, () => titlePage.close());
     goToPage = pages.open;
+    followView = pages.followView;
     const formatting = formattingCheck({
       bar: byId("status-work"),
       script,

@@ -6,7 +6,7 @@ import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
-import type { Caret } from "../core/places.ts";
+import type { Caret, Restored, ScriptPlace, View } from "../core/places.ts";
 import { autocomplete, placePopup } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
@@ -17,7 +17,16 @@ import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
 import { jumpTo, selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
-import { type Block, Projection, type Restyle, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
+import {
+  type Block,
+  firstRowFrom,
+  Projection,
+  type Restyle,
+  ROW_PX,
+  SHEET_PX,
+  sameBlock,
+  spotTop,
+} from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
 import { SheetLayer } from "./sheets.ts";
 import { spelling } from "./spelling.ts";
@@ -215,17 +224,13 @@ export interface EditorOptions {
   ) => readonly Plugin[];
   readonly zoom?: number;
   readonly topOverlay?: () => number;
-}
-
-export interface ScriptPlace {
-  readonly texts: readonly string[];
-  readonly caret: Caret;
+  readonly viewRestored?: () => void;
 }
 
 export interface Editor {
   readonly view: EditorView;
-  open(elements: readonly Element[], caret?: Caret | null): void;
-  showCaret(caret: Caret): boolean;
+  open(elements: readonly Element[], place?: Restored | null): void;
+  restore(place: Restored): void;
   place(): ScriptPlace;
   setZoom(zoom: number): void;
   setCovered(covered: Covered, reason?: "undock"): void;
@@ -249,7 +254,7 @@ export function scriptState(elements: readonly Element[]): EditorState {
   return EditorState.create({ schema, doc: toDocument(elements), plugins: statePlugins });
 }
 
-export function scriptPlace({ doc, selection }: EditorState): ScriptPlace {
+export function scriptPlace({ doc, selection }: EditorState): Omit<ScriptPlace, "view"> {
   const texts = doc.children.map((node) => node.textContent);
   const { $head } = selection;
   const index = $head.index(0);
@@ -264,12 +269,19 @@ function placePopups(view: EditorView): void {
   placeSpellingMenu(view);
 }
 
+const SEEN_WITHIN_PX = 1;
+
 const PAPER_STYLE = `--paper-width: ${PAGE.widthIn}in; --paper-height: ${SHEET_PX}px; --row-height: ${ROW_PX}px; --font-size: ${FONT_SIZE_PT}pt; --dual-divider: ${DUAL_SPLIT_IN}in`;
 
 export function mountEditor(
   place: HTMLElement,
   elements: readonly Element[],
-  { plugins = () => [], zoom = 1, topOverlay = () => 0 }: EditorOptions = {},
+  {
+    plugins = () => [],
+    zoom = 1,
+    topOverlay = () => 0,
+    viewRestored = () => {},
+  }: EditorOptions = {},
 ): Editor {
   const state = scriptState(elements);
   const projection = new Projection(state.doc);
@@ -337,16 +349,43 @@ export function mountEditor(
     },
   );
   addEventListener("resize", () => requestAnimationFrame(() => placePopups(view)));
+  const caretPosition = ({ element, offset }: Caret) => {
+    const start = projection.positionOf(element);
+    const length = view.state.doc.maybeChild(element)?.content.size ?? -1;
+    return start === undefined || offset > length ? undefined : start + 1 + offset;
+  };
   const showCaret = ({ element, offset }: Caret) => {
     const spot = projection.map.firstSpot(element);
-    const length = view.state.doc.maybeChild(element)?.content.size ?? -1;
-    if (!spot || offset > length) return false;
-    jumpTo(view, projection, { ...spot, offset }, viewport.zoom);
-    return true;
+    if (spot) jumpTo(view, projection, { ...spot, offset }, viewport.zoom);
   };
+  const restore = ({ caret, view: seen }: Restored) => {
+    const pos = caretPosition(caret);
+    if (pos === undefined) return;
+    const line = seen && projection.map.lineAt(seen.line.element, seen.line.offset);
+    if (!seen || !line) {
+      showCaret(caret);
+      return;
+    }
+    view.focus();
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+    viewport.showFrom(spotTop(line) - seen.below, seen.pan);
+    viewRestored();
+  };
+  const seenView = (): View | undefined => {
+    const top = viewport.seenFrom();
+    const { page, row } = firstRowFrom(top - SEEN_WITHIN_PX / viewport.zoom);
+    const line = projection.map.lineFrom(page, row);
+    if (!line) return undefined;
+    const below = Math.max(0, Math.round(spotTop(line) - top));
+    return { line: { element: line.element, offset: line.offset }, below, pan: viewport.pan() };
+  };
+  let opened = 0;
+  let heldView: View | undefined;
   return {
     view,
-    open(elements, caret) {
+    open(elements, place) {
+      opened++;
+      heldView = undefined;
       view.focus();
       const next = scriptState(elements);
       projection.rebuild(next.doc);
@@ -354,10 +393,13 @@ export function mountEditor(
       view.updateState(next);
       restyling.everyParagraph(view);
       scrollTo(0, 0);
-      if (caret) showCaret(caret);
+      if (place) restore(place);
     },
-    showCaret,
-    place: () => scriptPlace(view.state),
+    restore,
+    place() {
+      const seen = heldView ?? seenView();
+      return { ...scriptPlace(view.state), ...(seen ? { view: seen } : {}) };
+    },
     setZoom(next) {
       if (next === viewport.zoom) return;
       drag.cancel();
@@ -367,7 +409,16 @@ export function mountEditor(
     setCovered(next, reason) {
       viewport.setCovered(next, view, reason);
     },
-    rememberPlace: () => viewport.rememberPlace(view),
+    rememberPlace() {
+      const returnToPlace = viewport.rememberPlace(view);
+      const shown = opened;
+      heldView = seenView();
+      return () => {
+        if (shown !== opened) return;
+        heldView = undefined;
+        returnToPlace();
+      };
+    },
     select: (range) => selectInScript(view, projection, range, viewport.zoom),
   };
 }

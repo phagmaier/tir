@@ -1315,7 +1315,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
   it("saves the places kept in drafts at once, and not again for the same list", () => {
     const { desk: shown, saved } = desk();
     const at = { project: "salt", draft: "first", folder: "Salt Line", file: "First Draft.tir" };
-    const places = [keptPlace(null, at, ["Rain."], { element: 0, offset: 2 })];
+    const places = [keptPlace(null, at, { texts: ["Rain."], caret: { element: 0, offset: 2 } })];
     shown.set({ places });
     shown.set({ places });
     expect(saved).toEqual([{ ...DEFAULT_SETTINGS, places }]);

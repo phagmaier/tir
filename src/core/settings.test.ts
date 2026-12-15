@@ -86,7 +86,11 @@ describe("the settings file", () => {
   it("keeps the places drafts were left, and reads a file without them as none", () => {
     const at = { project: "salt", draft: "first", folder: "Salt Line", file: "First Draft.tir" };
     const places = [
-      keptPlace(null, at, ["INT. HARBOUR OFFICE - NIGHT"], { element: 0, offset: 4 }),
+      keptPlace(null, at, {
+        texts: ["INT. HARBOUR OFFICE - NIGHT"],
+        caret: { element: 0, offset: 4 },
+        view: { line: { element: 0, offset: 0 }, below: 120, pan: 0.5 },
+      }),
     ];
     const left = writeSettings({ ...settings, places });
     expect(readSettings(left)).toEqual({ ...settings, places });

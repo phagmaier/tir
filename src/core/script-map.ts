@@ -25,9 +25,11 @@ export class ScriptMap {
   private readonly firstRow: Int32Array;
   private readonly resumes = new Map<number, Resume[]>();
   private readonly pageStarts: readonly (Spot | undefined)[];
+  private readonly pages: readonly Page[];
 
   constructor(elements: readonly Element[], pages: readonly Page[]) {
     this.pageCount = pages.length;
+    this.pages = pages;
     this.firstPage = new Int32Array(elements.length);
     this.firstRow = new Int32Array(elements.length);
     const lastPage = new Int32Array(elements.length);
@@ -50,6 +52,37 @@ export class ScriptMap {
       }
     }
     return page;
+  }
+
+  lineAt(element: number, offset: number): Spot | undefined {
+    if (!this.firstPage[element]) return undefined;
+    const page = this.pageAt(element, offset);
+    let found: Spot | undefined;
+    for (const line of this.pages[page - 1]?.lines ?? []) {
+      if (line.kind === "element" && line.element === element && line.start <= offset) {
+        found = { element, offset: line.start, page, row: line.row };
+      }
+    }
+    return found;
+  }
+
+  lineFrom(page: number, row: number): Spot | undefined {
+    for (let number = Math.max(page, 1); number <= this.pages.length; number++) {
+      const from = number === page ? row : 0;
+      const line = this.pages[number - 1]?.lines.find(
+        (line) => line.kind === "element" && line.row >= from,
+      );
+      if (line) return { element: line.element, offset: line.start, page: number, row: line.row };
+    }
+    return this.lastLine();
+  }
+
+  private lastLine(): Spot | undefined {
+    for (let number = this.pages.length; number >= 1; number--) {
+      const line = this.pages[number - 1]?.lines.findLast((line) => line.kind === "element");
+      if (line) return { element: line.element, offset: line.start, page: number, row: line.row };
+    }
+    return undefined;
   }
 
   pageStart(number: number): Spot | undefined {

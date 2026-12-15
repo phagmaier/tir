@@ -6,7 +6,8 @@ import {
   MOST_PLACES,
   placeFor,
   readPlaces,
-  restoredCaret,
+  restoredPlace,
+  type View,
   withPlace,
 } from "./places.ts";
 
@@ -27,7 +28,12 @@ const texts = [
 ];
 
 const kept = (caret = { element: 3, offset: 9 }, at = SALT, library: string | null = null) =>
-  keptPlace(library, at, texts, caret);
+  keptPlace(library, at, { texts, caret });
+const restoredCaret = (texts: readonly string[], place: KeptPlace) =>
+  restoredPlace(texts, place)?.caret ?? null;
+const VIEW: View = { line: { element: 1, offset: 4 }, below: 12, pan: 0.25 };
+const keptWithView = (view = VIEW, caret = { element: 3, offset: 9 }) =>
+  keptPlace(null, SALT, { texts, caret, view });
 
 describe("a kept place", () => {
   it("holds the caret and identities but none of the script's text", () => {
@@ -71,12 +77,47 @@ describe("a kept place", () => {
 
   it("starts at the beginning when two elements and their neighbours still match", () => {
     const twice = ["MARA", "Again.", "CUT TO:"];
-    const place = keptPlace(null, SALT, [...twice, ...twice], { element: 1, offset: 3 });
+    const place = keptPlace(null, SALT, {
+      texts: [...twice, ...twice],
+      caret: { element: 1, offset: 3 },
+    });
     expect(restoredCaret(["FADE IN:", ...twice, ...twice], place)).toBeNull();
   });
 
   it("gives no caret for a script with fewer elements than the place names", () => {
     expect(restoredCaret([], kept())).toBeNull();
+  });
+});
+
+describe("a kept view", () => {
+  it("holds the first line seen, how far below the top, and the pan but none of the script's text", () => {
+    const place = keptWithView();
+    expect(place.view).toMatchObject({ element: 1, offset: 4, below: 12, pan: 0.25 });
+    const stored = JSON.stringify(place);
+    for (const word of ["tide", "MARA", "bell"]) expect(stored).not.toContain(word);
+  });
+
+  it("comes back with the caret, following its line's element past text added before it", () => {
+    expect(restoredPlace(texts, keptWithView())).toEqual({
+      caret: { element: 3, offset: 9 },
+      view: VIEW,
+    });
+    const inserted = ["FADE IN:", ...texts];
+    expect(restoredPlace(inserted, keptWithView())).toEqual({
+      caret: { element: 4, offset: 9 },
+      view: { line: { element: 2, offset: 4 }, below: 12, pan: 0.25 },
+    });
+  });
+
+  it("is left out where its line's element changed, or none was kept, and the caret still returns", () => {
+    const edited = texts.with(1, "The bell stops.");
+    expect(restoredPlace(edited, keptWithView())).toEqual({ caret: { element: 3, offset: 9 } });
+    expect(restoredPlace(texts, kept())).toEqual({ caret: { element: 3, offset: 9 } });
+  });
+
+  it("goes with the caret: where the caret's element changed the draft opens at its start", () => {
+    const edited = texts.with(3, "The tide is right tonight.");
+    expect(restoredPlace(edited, keptWithView())).toBeNull();
   });
 });
 
@@ -122,6 +163,19 @@ describe("keeping places", () => {
   it("returns the same list when the latest place is unchanged", () => {
     const places = withPlace([], kept());
     expect(withPlace(places, kept())).toBe(places);
+    const viewed = withPlace([], keptWithView());
+    expect(withPlace(viewed, keptWithView())).toBe(viewed);
+  });
+
+  it("keeps a place again when only its view moved", () => {
+    const places = withPlace([], keptWithView());
+    const panned = keptWithView({ ...VIEW, pan: 0.5 });
+    const scrolled = keptWithView({ ...VIEW, line: { element: 2, offset: 0 } });
+    const nudged = keptWithView({ ...VIEW, below: 3 });
+    expect(withPlace(places, panned)).toEqual([panned]);
+    expect(withPlace(places, scrolled)).toEqual([scrolled]);
+    expect(withPlace(places, nudged)).toEqual([nudged]);
+    expect(withPlace(places, kept())).toEqual([kept()]);
   });
 
   it(`keeps at most ${MOST_PLACES}`, () => {
@@ -138,7 +192,28 @@ describe("reading places", () => {
   const place = kept(undefined, SALT, "~/Scripts");
 
   it("reads back what was kept", () => {
-    expect(readPlaces(JSON.parse(JSON.stringify([place, kept()])))).toEqual([place, kept()]);
+    const viewed = keptWithView();
+    const read = readPlaces(JSON.parse(JSON.stringify([place, kept(), viewed])));
+    expect(read).toEqual([place, kept(), viewed]);
+  });
+
+  it("drops a view it cannot read, keeping its place's caret", () => {
+    const viewed = keptWithView();
+    const view = viewed.view as object;
+    const damaged = [
+      { ...view, pan: 1.5 },
+      { ...view, pan: -0.1 },
+      { ...view, pan: "0.5" },
+      { ...view, below: -1 },
+      { ...view, below: null },
+      { ...view, element: -1 },
+      { ...view, digest: "" },
+      7,
+    ];
+    const { view: _, ...caretOnly } = viewed;
+    for (const each of damaged) {
+      expect(readPlaces([{ ...viewed, view: each }])).toEqual([caretOnly]);
+    }
   });
 
   it("drops a place it cannot read and keeps the rest", () => {

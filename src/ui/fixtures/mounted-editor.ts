@@ -34,6 +34,7 @@ export function inMountedEditors(): void {
     for (const editor of editors) editor.view.destroy();
     editors = [];
     clearWindow();
+    Reflect.deleteProperty(document.documentElement, "scrollWidth");
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     scrollTo(0, 0);
@@ -46,6 +47,8 @@ export interface MountedOptions {
   readonly plugins?: readonly Plugin[];
   readonly bars?: Covered;
   readonly clientHeight?: () => number;
+  readonly clientWidth?: () => number;
+  readonly viewRestored?: () => void;
 }
 
 export function laidOutEditor(elements: readonly Element[], options: MountedOptions = {}) {
@@ -56,7 +59,8 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
     scrollTo(scrollX + x, scrollY + y);
   });
   const clientHeight = options.clientHeight ?? (() => WINDOW.height);
-  stubWindow(() => ({ width: WINDOW.width, height: clientHeight() }));
+  const clientWidth = options.clientWidth ?? (() => WINDOW.width);
+  stubWindow(() => ({ width: clientWidth(), height: clientHeight() }));
   scrollTo(0, 0);
   let given: { projection: Projection; zoom: () => number; script: HTMLElement } | undefined;
   const editorOptions: EditorOptions = {
@@ -66,6 +70,7 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
     },
     ...(options.zoom === undefined ? {} : { zoom: options.zoom }),
     ...(options.topOverlay ? { topOverlay: options.topOverlay } : {}),
+    ...(options.viewRestored ? { viewRestored: options.viewRestored } : {}),
   };
   const editor = mountEditor(document.body, elements, editorOptions);
   editors.push(editor);
@@ -88,6 +93,14 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
     },
     frameAt(top: number) {
       (script.parentElement as HTMLElement).getBoundingClientRect = () => new DOMRect(0, top, 0, 0);
+    },
+    scrollsAsLaidOut(top: number, scrollWidth: () => number) {
+      (script.parentElement as HTMLElement).getBoundingClientRect = () =>
+        new DOMRect(-scrollX, top - scrollY, 0, 0);
+      Object.defineProperty(document.documentElement, "scrollWidth", {
+        configurable: true,
+        get: scrollWidth,
+      });
     },
     paragraphs: () =>
       [...view.dom.children].map((paragraph) => [

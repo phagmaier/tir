@@ -4,6 +4,9 @@ import { undo } from "prosemirror-history";
 import { AllSelection, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { action, cue, dialogue, featureScript, heading } from "../core/fixtures/scripts.ts";
+import { PAGE } from "../core/format.ts";
+import type { View } from "../core/places.ts";
+import type { Spot } from "../core/script-map.ts";
 import { popupOf } from "./autocomplete.ts";
 import { setElementType } from "./commands.ts";
 import { type Editor, mountEditor } from "./editor.ts";
@@ -17,11 +20,13 @@ import {
 import { fromDocument, toNode } from "./editor-model.ts";
 import { pressKey } from "./fixtures/keys.ts";
 import {
+  caretAt,
   IN_SIGHT,
   inMountedEditors,
   type LaidOutEditor,
   laidOutEditor,
 } from "./fixtures/mounted-editor.ts";
+import { PX_PER_INCH, spotTop } from "./projection.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 
 let mounted: Editor | undefined;
@@ -93,6 +98,8 @@ const SPEECH = [
   cue("TEO"),
   dialogue("Late again."),
 ];
+
+const TOP_LINE: View = { line: { element: 0, offset: 0 }, below: 56, pan: 0 };
 
 function caretInto(m: LaidOutEditor, index: number, offset = 0): void {
   const pos = textStart(m.view.state.doc, index) + offset;
@@ -258,23 +265,23 @@ describe("opening a script", () => {
     const m = laidOutEditor(featureScript(12));
     const script = featureScript(40);
     const element = script.length - 2;
-    m.editor.open(script, { element, offset: 3 });
+    m.editor.open(script, { caret: { element, offset: 3 } });
     expect(m.view.state.selection.empty).toBe(true);
     expect(m.view.state.selection.head).toBe(textStart(m.view.state.doc, element) + 3);
     expect(scrollY).toBeGreaterThan(0);
     expect(document.activeElement).toBe(m.view.dom);
     expect(undo(m.view.state, m.view.dispatch)).toBe(false);
     const opened = m.view.state.doc;
-    expect(m.editor.showCaret({ element: 1, offset: 0 })).toBe(true);
+    m.editor.restore({ caret: { element: 1, offset: 0 } });
     expect(m.view.state.doc).toBe(opened);
     expect(m.view.state.selection.head).toBe(textStart(opened, 1));
   });
 
   it("starts at the top when the caret names text the script does not hold", () => {
     const m = laidOutEditor(featureScript(12));
-    m.editor.open(SPEECH, { element: SPEECH.length, offset: 0 });
+    m.editor.open(SPEECH, { caret: { element: SPEECH.length, offset: 0 } });
     expect(show(m.view.state)[0]).toEqual(heading("|INT. LAMP ROOM - NIGHT"));
-    m.editor.open(SPEECH, { element: 1, offset: 17 });
+    m.editor.open(SPEECH, { caret: { element: 1, offset: 17 }, view: TOP_LINE });
     expect(show(m.view.state)[0]).toEqual(heading("|INT. LAMP ROOM - NIGHT"));
     expect(scrollY).toBe(0);
   });
@@ -289,6 +296,7 @@ describe("the place in the script", () => {
     expect(m.editor.place()).toEqual({
       texts: SPEECH.map((element) => element.text),
       caret: { element: 3, offset: 2 },
+      view: TOP_LINE,
     });
   });
 
@@ -296,5 +304,177 @@ describe("the place in the script", () => {
     const m = laidOutEditor(SPEECH);
     m.view.dispatch(m.view.state.tr.setSelection(new AllSelection(m.view.state.doc)));
     expect(m.editor.place().caret).toEqual({ element: SPEECH.length - 1, offset: 11 });
+  });
+});
+
+describe("returning to a view", () => {
+  const SCRIPT = featureScript(40);
+  const BAR = 40;
+  const PAGES_TOP = BAR + 24;
+  const PAPER = PAGE.widthIn * PX_PER_INCH;
+  const BELOW = { element: SCRIPT.length - 3, box: caretAt(400, 5000) };
+  const ABOVE = { element: 2, box: caretAt(400, -5000) };
+
+  interface Across {
+    width: number;
+  }
+
+  function laidOutAcross(sidebar: number, across: Across, viewRestored = () => {}) {
+    const m = laidOutEditor(SCRIPT, {
+      zoom: 1.5,
+      bars: { top: BAR, left: sidebar },
+      clientWidth: () => across.width,
+      viewRestored,
+    });
+    m.scrollsAsLaidOut(PAGES_TOP, () => sidebar + 32 + PAPER * m.zoom());
+    return m;
+  }
+
+  const overflow = () =>
+    document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  const lineTop = (m: LaidOutEditor, spot: Spot) =>
+    m.frame.getBoundingClientRect().top + m.zoom() * spotTop(spot);
+  const showAtTheTop = (m: LaidOutEditor, spot: Spot, pan: number) =>
+    scrollTo(pan * overflow(), PAGES_TOP + m.zoom() * spotTop(spot) - BAR);
+  const middleLine = (m: LaidOutEditor) => m.projection.map.lineFrom(8, 10) as Spot;
+  const lineOf = ({ element, offset }: Spot) => ({ element, offset });
+
+  function leave(m: LaidOutEditor, caret: typeof BELOW, line: Spot) {
+    caretInto(m, caret.element, 2);
+    m.caretAt(caret.box);
+    showAtTheTop(m, line, 0.25);
+    const left = m.editor.place();
+    m.editor.open([action("Rain.")]);
+    return left;
+  }
+
+  describe.each([
+    ["docked", 240],
+    ["closed", 0],
+  ])("with the sidebar %s", (_, sidebar) => {
+    it.each([
+      { caret: "below", at: BELOW, change: "after a zoom change", zoom: 2, width: 1000 },
+      { caret: "above", at: ABOVE, change: "after a zoom change", zoom: 2, width: 1000 },
+      { caret: "below", at: BELOW, change: "in a narrower window", zoom: 1.5, width: 800 },
+      { caret: "above", at: ABOVE, change: "in a narrower window", zoom: 1.5, width: 800 },
+    ])(
+      "puts the first line seen back under the bars with its pan, the caret offscreen $caret, $change",
+      ({ at, zoom, width }) => {
+        const across = { width: 1000 };
+        const m = laidOutAcross(sidebar, across);
+        const line = middleLine(m);
+        const left = leave(m, at, line);
+        expect(left.view).toEqual({ line: lineOf(line), below: 0, pan: 0.25 });
+        m.editor.setZoom(zoom);
+        across.width = width;
+        m.scrolls.length = 0;
+        m.editor.open(SCRIPT, left);
+        expect(m.view.state.selection.empty).toBe(true);
+        expect(m.view.state.selection.head).toBe(textStart(m.view.state.doc, at.element) + 2);
+        expect(lineTop(m, line)).toBeCloseTo(BAR);
+        expect(scrollX).toBeCloseTo(0.25 * overflow());
+        expect(overflow()).toBeGreaterThan(0);
+        expect(m.scrolls).toEqual([]);
+        expect(m.editor.place().view).toEqual(left.view);
+      },
+    );
+  });
+
+  it("returns a draft left at its top to its top", () => {
+    const m = laidOutAcross(0, { width: 1000 });
+    const first = m.projection.map.lineFrom(1, 0) as Spot;
+    const left = m.editor.place();
+    expect(left.view).toEqual({ line: lineOf(first), below: 96 + 24 / 1.5, pan: 0 });
+    m.editor.open([action("Rain.")]);
+    scrollTo(0, 900);
+    m.editor.open(SCRIPT, left);
+    expect([scrollX, scrollY]).toEqual([0, 0]);
+  });
+
+  it("keeps the space between the bars and a page's first line, at the zoom it returns to", () => {
+    const m = laidOutAcross(0, { width: 1000 });
+    const top = m.projection.map.lineFrom(4, 0) as Spot;
+    expect(top.row).toBe(0);
+    showAtTheTop(m, top, 0);
+    scrollTo(0, scrollY - 150 * m.zoom());
+    const left = m.editor.place();
+    expect(left.view).toEqual({ line: lineOf(top), below: 150, pan: 0 });
+    m.editor.open([action("Rain.")]);
+    m.editor.setZoom(2);
+    m.editor.open(SCRIPT, left);
+    expect(lineTop(m, top)).toBeCloseTo(BAR + 300);
+  });
+
+  it("counts a line within a pixel above the bars as seen, as whole-pixel scrolling leaves it", () => {
+    const m = laidOutAcross(0, { width: 1000 });
+    const line = middleLine(m);
+    showAtTheTop(m, line, 0);
+    scrollTo(0, scrollY + 0.6);
+    expect(m.editor.place().view?.line).toEqual(lineOf(line));
+    scrollTo(0, scrollY + 1);
+    expect(m.editor.place().view?.line).not.toEqual(lineOf(line));
+  });
+
+  it("reveals the caret as before where the view's line is gone", () => {
+    const m = laidOutAcross(0, { width: 1000 });
+    const caret = { element: BELOW.element, offset: 2 };
+    m.caretAt(BELOW.box);
+    m.editor.open(SCRIPT, { caret });
+    const revealed = [scrollX, scrollY];
+    m.editor.open([action("Rain.")]);
+    const gone: View = { line: { element: SCRIPT.length, offset: 0 }, below: 0, pan: 0.5 };
+    m.editor.open(SCRIPT, { caret, view: gone });
+    expect([scrollX, scrollY]).toEqual(revealed);
+    expect(m.view.state.selection.head).toBe(textStart(m.view.state.doc, BELOW.element) + 2);
+  });
+
+  it("tells the page position when it put a view back, not when it only revealed the caret", () => {
+    const restored: string[] = [];
+    const m = laidOutAcross(0, { width: 1000 }, () => restored.push("view"));
+    const left = leave(m, BELOW, middleLine(m));
+    m.editor.open(SCRIPT, { caret: left.caret });
+    expect(restored).toEqual([]);
+    m.editor.open(SCRIPT, left);
+    expect(restored).toEqual(["view"]);
+  });
+
+  it("keeps the view behind a title page or Projects, which the draft returns to after a switch", () => {
+    const m = laidOutAcross(240, { width: 1000 });
+    const line = middleLine(m);
+    showAtTheTop(m, line, 0.25);
+    const behind = m.editor.place().view;
+    const returnToPlace = m.editor.rememberPlace();
+    scrollTo(0, 0);
+    const left = m.editor.place();
+    expect(left.view).toEqual(behind);
+    m.editor.open([action("Rain.")]);
+    m.editor.open(SCRIPT, left);
+    expect(lineTop(m, line)).toBeCloseTo(BAR);
+    expect(m.editor.place().view).toEqual(behind);
+    returnToPlace();
+    expect(lineTop(m, line)).toBeCloseTo(BAR);
+  });
+
+  it("leaves the view of a script opened behind Projects where it put it, not where the last script was", () => {
+    const m = laidOutAcross(0, { width: 1000 });
+    const line = middleLine(m);
+    showAtTheTop(m, line, 0);
+    const returnToPlace = m.editor.rememberPlace();
+    const later = m.projection.map.lineFrom(line.page + 2, 0) as Spot;
+    const view: View = { line: lineOf(later), below: 0, pan: 0 };
+    m.editor.open(SCRIPT, { caret: { element: 1, offset: 0 }, view });
+    returnToPlace();
+    expect(lineTop(m, later)).toBeCloseTo(BAR);
+    expect(m.editor.place().view).toEqual(view);
+  });
+
+  it("measures the view again once the title page or Projects goes", () => {
+    const m = laidOutAcross(0, { width: 1000 });
+    const line = middleLine(m);
+    showAtTheTop(m, line, 0);
+    m.editor.rememberPlace()();
+    const below = m.projection.map.lineFrom(line.page + 1, 0) as Spot;
+    showAtTheTop(m, below, 0);
+    expect(m.editor.place().view?.line).toEqual(lineOf(below));
   });
 });

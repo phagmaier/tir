@@ -1,6 +1,6 @@
 import type { Script } from "../core/model.ts";
 import type { RefusedPlace } from "../core/pdf-preflight.ts";
-import type { Caret } from "../core/places.ts";
+import type { Restored } from "../core/places.ts";
 import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
@@ -36,7 +36,7 @@ export interface WritingWindowParts {
   readonly toProjects: HTMLElement;
   readonly regions: readonly HTMLElement[];
   readonly saver: Saver;
-  readonly places: Pick<Places, "keep" | "caretFor">;
+  readonly places: Pick<Places, "keep" | "restoredFor">;
   readonly desk: Desk;
   readonly draftMenu: DraftMenu;
   readonly exportMenu: ExportMenu;
@@ -144,8 +144,8 @@ export class WritingWindow {
       return;
     }
     this.showScript(opening);
-    const caret = this.caretFor(opening);
-    if (caret) editor.showCaret(caret);
+    const restored = this.restoredFor(opening);
+    if (restored) editor.restore(restored);
   }
 
   keepPlace(): void {
@@ -154,16 +154,16 @@ export class WritingWindow {
     if (place && this.scriptOpen) places.keep(place, editor.place());
   }
 
-  private caretFor({ place, script }: Opening): Caret | null {
+  private restoredFor({ place, script }: Opening): Restored | null {
     if (!place) return null;
-    return this.parts.places.caretFor(
+    return this.parts.places.restoredFor(
       place,
       script.elements.map((element) => element.text),
     );
   }
 
   focusAtLaunch(): void {
-    if (this.scriptOpen) this.parts.editor.view.focus();
+    if (this.scriptOpen) this.focusEditorWhereScrolled();
     else this.showProjects();
   }
 
@@ -306,7 +306,7 @@ export class WritingWindow {
     if (leaving !== "deleted") this.keepPlace();
     const keepTitlePage = titlePage.close();
     screen.hide();
-    editor.open(next.script.elements, this.caretFor(next));
+    editor.open(next.script.elements, this.restoredFor(next));
     this.showOpened(next);
     if (keepTitlePage) titlePage.open();
   }
@@ -318,7 +318,7 @@ export class WritingWindow {
       return;
     }
     this.keepPlace();
-    editor.open(next.script.elements, this.caretFor(next));
+    editor.open(next.script.elements, this.restoredFor(next));
     this.showOpened(next);
     screen.focus();
   }

@@ -45,6 +45,11 @@ export function scriptLeftEdge(): number {
   return sidebar?.getBoundingClientRect().right ?? 0;
 }
 
+function horizontalOverflow(): number {
+  const { scrollWidth, clientWidth } = document.documentElement;
+  return scrollWidth - clientWidth;
+}
+
 export function outOfSightBy(start: number, end: number, min: number, max: number): number {
   if (start < min) return start - min - REVEAL_MARGIN_PX;
   if (end >= max) return end - max + REVEAL_MARGIN_PX;
@@ -126,6 +131,20 @@ export class Viewport {
       scrollTo(across, scrollY + this.frame.getBoundingClientRect().top - top);
       this.uncoverCaret(view, topEdge);
     };
+  }
+
+  seenFrom(): number {
+    return (this.topEdge() - this.frame.getBoundingClientRect().top) / this.scale;
+  }
+
+  pan(): number {
+    const overflow = horizontalOverflow();
+    return overflow > 0 ? Math.round((Math.min(scrollX, overflow) / overflow) * 1e4) / 1e4 : 0;
+  }
+
+  showFrom(px: number, pan: number): void {
+    const down = this.frame.getBoundingClientRect().top + px * this.scale - this.topEdge();
+    scrollTo(pan * Math.max(0, horizontalOverflow()), scrollY + down);
   }
 
   zoomTo(next: number, view: EditorView): void {

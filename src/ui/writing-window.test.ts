@@ -8,12 +8,11 @@ import {
   type ScriptRange,
   type TitleRange,
 } from "../core/pdf-preflight.ts";
-import type { Caret } from "../core/places.ts";
+import type { Caret, Restored, ScriptPlace } from "../core/places.ts";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
 import { DraftMenu } from "./draft-menu.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
-import type { ScriptPlace } from "./editor.ts";
 import { ExportMenu } from "./export-menu.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { settled } from "./fixtures/waits.ts";
@@ -40,6 +39,8 @@ const station: Script = {
 const SIGN: ScriptRange = { element: 0, from: 4, to: 11 };
 const CONTACT_MARK: TitleRange = { field: "contact", from: 5, to: 6 };
 const shownCaret = ({ element, offset }: Caret) => `${element}:${offset}`;
+const shownPlace = ({ caret, view }: Restored) =>
+  `${shownCaret(caret)}${view ? ` from ${shownCaret(view.line)} panned ${view.pan}` : ""}`;
 const tideOpening: Opening = {
   script: station,
   place: { project: tide, file: REWRITE },
@@ -83,12 +84,12 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
   const places = {
     kept: [] as string[],
     asked: [] as string[],
-    caret: null as Caret | null,
+    restored: null as Restored | null,
     keep: ({ project, file }: Place, { texts, caret }: ScriptPlace) =>
       places.kept.push(`${project.folder}/${file} at ${shownCaret(caret)} in ${texts.join("|")}`),
-    caretFor: ({ project, file }: Place, texts: readonly string[]) => {
+    restoredFor: ({ project, file }: Place, texts: readonly string[]) => {
       places.asked.push(`${project.folder}/${file} in ${texts.join("|")}`);
-      return places.caret;
+      return places.restored;
     },
   };
   const parts = {
@@ -104,11 +105,11 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
           state.editable = editable();
         },
       },
-      open: (elements: unknown, caret?: Caret | null) =>
+      open: (elements: unknown, place?: Restored | null) =>
         heard.push(
-          `editor opens ${JSON.stringify(elements)}${caret ? ` at ${shownCaret(caret)}` : ""}`,
+          `editor opens ${JSON.stringify(elements)}${place ? ` at ${shownPlace(place)}` : ""}`,
         ),
-      showCaret: (caret: Caret) => heard.push(`editor shows the caret at ${shownCaret(caret)}`),
+      restore: (place: Restored) => heard.push(`editor restores ${shownPlace(place)}`),
       place: (): ScriptPlace => ({
         texts: ["INT. STATION - NIGHT"],
         caret: { element: 0, offset: 5 },
@@ -460,14 +461,32 @@ describe("the script on screen", () => {
 
 describe("the place in each draft", () => {
   const HERE = "Salt Line/First Draft.tir at 0:5 in INT. STATION - NIGHT";
+  const LINE = { element: 0, offset: 4 };
 
   it("opens at launch at the place kept for the draft, keeping none", () => {
     const { writing, heard, places } = windowWith();
-    places.caret = { element: 0, offset: 9 };
+    places.restored = {
+      caret: { element: 0, offset: 9 },
+      view: { line: LINE, below: 8, pan: 0.5 },
+    };
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     expect(places.asked).toEqual(["Salt Line/First Draft.tir in INT. STATION - NIGHT"]);
-    expect(heard).toContain("editor shows the caret at 0:9");
+    expect(heard).toContain("editor restores 0:9 from 0:4 panned 0.5");
     expect(places.kept).toEqual([]);
+  });
+
+  it("focuses the script at launch without moving the view it put back", () => {
+    const { writing, heard, places, script } = windowWith();
+    places.restored = {
+      caret: { element: 0, offset: 9 },
+      view: { line: LINE, below: 8, pan: 0.5 },
+    };
+    writing.open({ script: station, place: onSalt, name: "Salt Line" });
+    scrollTo(30, 2400);
+    script.focus = () => scrollTo(0, 0);
+    writing.focusAtLaunch();
+    expect(heard.at(-1)).toBe("editor focus");
+    expect([scrollX, scrollY]).toEqual([30, 2400]);
   });
 
   it("opens at its start a draft with no place kept, and asks for none for a script outside the library", () => {
@@ -475,18 +494,20 @@ describe("the place in each draft", () => {
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     writing.open({ script: station, place: null, name: "Station" });
     expect(places.asked).toHaveLength(1);
-    expect(heard.some((step) => step.startsWith("editor shows the caret"))).toBe(false);
+    expect(heard.some((step) => step.startsWith("editor restores"))).toBe(false);
   });
 
   it("keeps the place of the draft it leaves, then opens the next at its own", () => {
     const { writing, heard, places, clear } = windowWith();
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     clear();
-    places.caret = { element: 0, offset: 2 };
+    places.restored = { caret: { element: 0, offset: 2 }, view: { line: LINE, below: 8, pan: 0 } };
     writing.show(tideOpening);
     expect(places.kept).toEqual([HERE]);
     expect(places.asked.at(-1)).toBe("Tide Line/Rewrite.tir in INT. STATION - NIGHT");
-    expect(heard).toContain(`editor opens ${JSON.stringify(station.elements)} at 0:2`);
+    expect(heard).toContain(
+      `editor opens ${JSON.stringify(station.elements)} at 0:2 from 0:4 panned 0`,
+    );
   });
 
   it("keeps no place for a draft it deleted", async () => {
@@ -501,7 +522,7 @@ describe("the place in each draft", () => {
   it("keeps and finds the place when changes replace the draft, behind Projects too", () => {
     const { writing, heard, places, state } = windowWith();
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
-    places.caret = { element: 0, offset: 3 };
+    places.restored = { caret: { element: 0, offset: 3 } };
     state.screenShown = true;
     writing.replace(tideOpening);
     state.screenShown = false;

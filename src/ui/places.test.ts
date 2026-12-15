@@ -48,14 +48,41 @@ function placesWith(settings: Settings = DEFAULT_SETTINGS, listed: Library | nul
 }
 
 const at = (project: Project, file: string): Place => ({ project, file });
+const caretIn = (places: Places, place: Place, texts: readonly string[]) =>
+  places.restoredFor(place, texts)?.caret ?? null;
 
 describe("the place kept for each draft", () => {
   it("brings each of two drafts back to where it was left", () => {
     const { places } = placesWith();
     places.keep(at(saltLine, FIRST), { texts: FIRST_TEXT, caret: { element: 1, offset: 4 } });
     places.keep(at(saltLine, SECOND), { texts: SECOND_TEXT, caret: { element: 3, offset: 2 } });
-    expect(places.caretFor(at(saltLine, FIRST), FIRST_TEXT)).toEqual({ element: 1, offset: 4 });
-    expect(places.caretFor(at(saltLine, SECOND), SECOND_TEXT)).toEqual({ element: 3, offset: 2 });
+    expect(caretIn(places, at(saltLine, FIRST), FIRST_TEXT)).toEqual({ element: 1, offset: 4 });
+    expect(caretIn(places, at(saltLine, SECOND), SECOND_TEXT)).toEqual({ element: 3, offset: 2 });
+  });
+
+  it("brings back the view each was left at with its caret, after a restart too", () => {
+    const { places, machine } = placesWith();
+    const first = { line: { element: 2, offset: 0 }, below: 120, pan: 0.5 };
+    const second = { line: { element: 1, offset: 6 }, below: 0, pan: 0 };
+    places.keep(at(saltLine, FIRST), {
+      texts: FIRST_TEXT,
+      caret: { element: 0, offset: 4 },
+      view: first,
+    });
+    places.keep(at(saltLine, SECOND), {
+      texts: SECOND_TEXT,
+      caret: { element: 3, offset: 2 },
+      view: second,
+    });
+    const restarted = placesWith(readSettings(writeSettings(machine.settings))).places;
+    expect(restarted.restoredFor(at(saltLine, FIRST), FIRST_TEXT)).toEqual({
+      caret: { element: 0, offset: 4 },
+      view: first,
+    });
+    expect(restarted.restoredFor(at(saltLine, SECOND), SECOND_TEXT)).toEqual({
+      caret: { element: 3, offset: 2 },
+      view: second,
+    });
   });
 
   it("writes settings only when the place changes", () => {
@@ -73,8 +100,8 @@ describe("the place kept for each draft", () => {
     places.keep(at(saltLine, FIRST), { texts: FIRST_TEXT, caret: { element: 1, offset: 4 } });
     places.keep(at(saltLine, SECOND), { texts: SECOND_TEXT, caret: { element: 3, offset: 2 } });
     const restarted = placesWith(readSettings(writeSettings(machine.settings))).places;
-    expect(restarted.caretFor(at(saltLine, FIRST), FIRST_TEXT)).toEqual({ element: 1, offset: 4 });
-    expect(restarted.caretFor(at(saltLine, SECOND), SECOND_TEXT)).toEqual({
+    expect(caretIn(restarted, at(saltLine, FIRST), FIRST_TEXT)).toEqual({ element: 1, offset: 4 });
+    expect(caretIn(restarted, at(saltLine, SECOND), SECOND_TEXT)).toEqual({
       element: 3,
       offset: 2,
     });
@@ -88,11 +115,11 @@ describe("the place kept for each draft", () => {
     const renamed = listedProject("Salt Coast", { info: polish.project });
     machine.listed = listing(renamed);
     const restarted = placesWith(readSettings(writeSettings(machine.settings)), machine.listed);
-    expect(restarted.places.caretFor(at(renamed, polish.file), SECOND_TEXT)).toEqual({
+    expect(caretIn(restarted.places, at(renamed, polish.file), SECOND_TEXT)).toEqual({
       element: 3,
       offset: 2,
     });
-    expect(restarted.places.caretFor(at(renamed, FIRST), FIRST_TEXT)).toEqual({
+    expect(caretIn(restarted.places, at(renamed, FIRST), FIRST_TEXT)).toEqual({
       element: 1,
       offset: 4,
     });
@@ -104,7 +131,7 @@ describe("the place kept for each draft", () => {
     const upgraded = withProjectIdentities(TIDE_LINE, "Tide Line");
     const renamed = listedProject("Ebb Line", { info: { ...upgraded, name: "Ebb Line" } });
     machine.listed = listing(renamed);
-    expect(places.caretFor(at(renamed, FIRST), FIRST_TEXT)).toEqual({ element: 2, offset: 1 });
+    expect(caretIn(places, at(renamed, FIRST), FIRST_TEXT)).toEqual({ element: 2, offset: 1 });
   });
 
   it("gives a fork, a copied project folder and another library none of the original's place", () => {
@@ -114,26 +141,26 @@ describe("the place kept for each draft", () => {
     const withFork = listedProject("Salt Line", { info: forked.project });
     const copy = listedProject("Salt Line copy", { info: SALT_LINE, files: [FIRST, SECOND] });
     machine.listed = listing(withFork, copy);
-    expect(places.caretFor(at(withFork, forked.file), FIRST_TEXT)).toBeNull();
-    expect(places.caretFor(at(copy, FIRST), FIRST_TEXT)).toBeNull();
-    expect(places.caretFor(at(saltLine, FIRST), FIRST_TEXT)).toEqual({ element: 1, offset: 4 });
+    expect(caretIn(places, at(withFork, forked.file), FIRST_TEXT)).toBeNull();
+    expect(caretIn(places, at(copy, FIRST), FIRST_TEXT)).toBeNull();
+    expect(caretIn(places, at(saltLine, FIRST), FIRST_TEXT)).toEqual({ element: 1, offset: 4 });
     machine.settings = { ...machine.settings, library: "~/Other Scripts" };
-    expect(places.caretFor(at(saltLine, FIRST), FIRST_TEXT)).toBeNull();
+    expect(caretIn(places, at(saltLine, FIRST), FIRST_TEXT)).toBeNull();
   });
 
   it("follows no moved draft until the library has been listed", () => {
     const { places } = placesWith();
     places.keep(at(saltLine, FIRST), { texts: FIRST_TEXT, caret: { element: 1, offset: 4 } });
     const renamed = listedProject("Salt Coast", { info: SALT_LINE, files: [FIRST, SECOND] });
-    expect(places.caretFor(at(renamed, FIRST), FIRST_TEXT)).toBeNull();
+    expect(caretIn(places, at(renamed, FIRST), FIRST_TEXT)).toBeNull();
   });
 
   it("follows a replaced file's text where it still says where the caret was", () => {
     const { places } = placesWith();
     places.keep(at(saltLine, FIRST), { texts: FIRST_TEXT, caret: { element: 1, offset: 4 } });
     const replaced = ["FADE IN:", ...FIRST_TEXT];
-    expect(places.caretFor(at(saltLine, FIRST), replaced)).toEqual({ element: 2, offset: 4 });
+    expect(caretIn(places, at(saltLine, FIRST), replaced)).toEqual({ element: 2, offset: 4 });
     const rewritten = FIRST_TEXT.with(1, "The bell stops.");
-    expect(places.caretFor(at(saltLine, FIRST), rewritten)).toBeNull();
+    expect(caretIn(places, at(saltLine, FIRST), rewritten)).toBeNull();
   });
 });

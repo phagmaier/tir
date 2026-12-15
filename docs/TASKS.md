@@ -30,7 +30,7 @@
 
 ## M22 — Keep and revisit a writing position
 
-Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
+Spec: [Projects](brief.md#projects), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
 
 - [ ] T198 — Restore the view independently of the caret
   - Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Page position](brief.md#page-position), [layout and scrolling](architecture.md#layout-and-scrolling)
