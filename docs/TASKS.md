@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T199](#m22--keep-and-revisit-a-writing-position)
-- Last done: T198 (`f68e434`)
+- Next: [T200](#m22--keep-and-revisit-a-writing-position)
+- Last done: T199 (`09cee53`)
 - Last review: `02f6067`
 
 ## Working through the list
@@ -32,17 +32,11 @@
 
 Spec: [Projects](brief.md#projects), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
 
-- [ ] T199 — Filter Scenes by heading or location
-  - Spec: [Scene jumps](brief.md#scene-jumps), [Scene sidebar](brief.md#scene-sidebar)
-  - Files: `src/ui/{sidebar,desk}.ts`, `src/ui/sidebar.css`, `src/core/{script-map,fixtures/scripts}.ts`, their tests, the [design system](redesign/design-system.md) and study if the Scenes head changes
-  - Change: a filter in the Scenes head matches the displayed heading, location and time of day included, ignoring case and canonical differences. Matching rows keep their scene numbers and pages, and choosing one jumps as a row does now. The caret stays put until a choice. Clearing restores every row and current-scene follow; no matches says so. Escape clears a filter before it leaves Scenes as now. Show the design before building it.
-  - Done when: tests with an original long fixture of repeated locations, different times and empty headings (`featureScript` has no empty headings) filter by location alone and by time alone, keep original numbers and pages, and show empty headings only when cleared. Clearing, no matches and Escape leave the caret and draft untouched.
-  - Done when: in WebKitGTK the field and rows are reachable by F6, Tab and pointer, and a narrow window's overlay closes on choosing a filtered row. The `sidebar` trial differs only by the filter.
-
 - [ ] T200 — Go directly to a scene number
   - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position)
   - Files: `src/ui/{sidebar,jump,page-position,key-records,shortcuts}.ts`, their tests
   - Change: accept a scene number from the keyboard with the sidebar closed, and jump to that heading's start as a row does. Numbers are the full script's, never filtered positions. Ctrl+G stays Go to page. Choose the placement and show it before building.
+  - Note: the Scenes filter hides rows as `hidden` `li`s in `sidebar.ts`, keeping their numbers. happy-dom still gives hidden elements client rects, so check focus reachability in WebKitGTK.
   - Done when: tests reach the first, a blank and the last heading, including with a filter active. Zero, too large, non-numeric input and a script without scenes explain or do nothing without moving the caret. In WebKitGTK it works by keyboard and pointer, and the shortcut sheet lists any new key.
 
 - [ ] T201 — Step to the previous or next scene
