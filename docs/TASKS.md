@@ -2,7 +2,7 @@
 
 ## Status
 
-- Next: [T197](#m22--keep-and-revisit-a-writing-position-outline), after detailing M22
+- Next: [T197](#m22--keep-and-revisit-a-writing-position)
 - Last done: M21-review (`02f6067`)
 - Last review: `02f6067`
 
@@ -28,29 +28,54 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
-## M22 — Keep and revisit a writing position (outline)
+## M22 — Keep and revisit a writing position
 
-Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected.
+Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
 
 - [ ] T197 — Restore the insertion point per draft
-  - Files: `src/core/{settings,project-file}.ts`, `src/ui/{settings-file,writing-window,editor,launch}.ts`
-  - Test two Salt Line drafts at different positions through switches, rename and restart, plus legacy Tide Line, a duplicate and a replaced file. Store no script text. Keep captures off the per-keystroke disk path and flush before close or handover.
+  - Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Projects](brief.md#projects), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk)
+  - Files: `src/core/{settings,project-file}.ts`, a new core module for places, `src/ui/{settings-file,writing-window,editor,launch,main,handover}.ts`, `src-tauri/src/settings.rs`, their tests
+  - Problem: `editor.open` starts every draft at the top, so switching drafts or restarting loses the writer's place.
+  - Change: keep a bounded list of places in `settings.json`, most recently left first. Each names the `library` setting, the project and draft identities from `withProjectIdentities`, the folder and file where it was left, and the caret's element, offset and a digest of nearby text, never the text. Note the caret's head, never a selection, when the writer leaves a draft, goes to Projects, the window loses focus, Tir closes or a backup opens; write settings then, never per keystroke. Opening a draft other than the one on screen, and **Load**, place the caret there: exactly where the digest still matches, else where the digest identifies one element, else at the start. Prefer the recorded location; take an identity found elsewhere only when no other folder holds it. Rust's `open_library` drops the list with `project`. Resume of the same draft keeps its live state and undo.
+  - Done when: core tests round-trip places, default a damaged or overlong list and find no script text in the file. Restoring gives the exact caret for unchanged text, the moved element after an earlier insertion, and the start for an edited caret element, an ambiguous digest, another `library` setting or identity.
+  - Done when: tests switch between two Salt Line drafts left at different positions, then rename one and restart, and each returns to its own place. Legacy Tide Line keeps its place through its rename to v2. A fork and a project folder copied outside Tir don't take the original's place. A file replaced by incoming changes or **Load** follows the digest rule.
+  - Done when: restoring writes no draft, edit date or backup change; close and handover wait for the place's settings write. In WebKitGTK, keyboard and pointer switches and a restart show the caret in its element, and typing lands there.
+
 - [ ] T198 — Restore the view independently of the caret
-  - Files: `src/ui/{viewport,editor,desk,writing-window}.ts` · Depends on: T197
-  - Restore the visible line and horizontal pan even with the caret offscreen. Try a changed window size, zoom, project switch and close over the title page. Don't replace live Resume state with a saved approximation.
+  - Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Page position](brief.md#page-position), [layout and scrolling](architecture.md#layout-and-scrolling) · Depends on: T197
+  - Files: `src/core/settings.ts`, T197's place module, `src/ui/{viewport,editor,desk,writing-window}.ts`, their tests
+  - Change: add the view to T197's place: the first fully visible line as element and offset, and the horizontal pan as a share of the overflow. Restore that line to the top of the usable area under the current bars, zoom and window width, then the pan, without revealing the caret. Where T197's rule can't find the line's element, reveal the caret as T197 does. Resume keeps the live view.
+  - Done when: tests restore the line and pan with the caret offscreen above and below, after a zoom change and in a narrower window, with the sidebar docked and closed. A draft closed over the title page restores the script's view behind it.
+  - Done when: in WebKitGTK with a long draft, switching projects and back and a restart show the same first line within a row and the caret where it was left. Page status follows the view until the caret moves.
+
 - [ ] T199 — Filter Scenes by heading or location
-  - Files: `src/ui/{sidebar,desk}.ts`, `src/ui/sidebar.css`, `src/core/script-map.ts`
-  - Use an original long fixture with repeated locations, different times and empty headings. Keep original scene/page numbers. Clearing, no matches and Escape leave the draft untouched; a narrow overlay closes on selection.
+  - Spec: [Scene jumps](brief.md#scene-jumps), [Scene sidebar](brief.md#scene-sidebar)
+  - Files: `src/ui/{sidebar,desk}.ts`, `src/ui/sidebar.css`, `src/core/{script-map,fixtures/scripts}.ts`, their tests, the [design system](redesign/design-system.md) and study if the Scenes head changes
+  - Change: a filter in the Scenes head matches the displayed heading, location and time of day included, ignoring case and canonical differences. Matching rows keep their scene numbers and pages, and choosing one jumps as a row does now. The caret stays put until a choice. Clearing restores every row and current-scene follow; no matches says so. Escape clears a filter before it leaves Scenes as now. Show the design before building it.
+  - Done when: tests with an original long fixture of repeated locations, different times and empty headings (`featureScript` has no empty headings) filter by location alone and by time alone, keep original numbers and pages, and show empty headings only when cleared. Clearing, no matches and Escape leave the caret and draft untouched.
+  - Done when: in WebKitGTK the field and rows are reachable by F6, Tab and pointer, and a narrow window's overlay closes on choosing a filtered row. The `sidebar` trial differs only by the filter.
+
 - [ ] T200 — Go directly to a scene number
-  - Files: `src/ui/{sidebar,jump,page-position,key-records,shortcuts}.ts`
-  - Use the full script's numbering, not filtered row positions. Check the first, blank and last headings, invalid input and no scenes. Preserve Ctrl+G for pages.
+  - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position)
+  - Files: `src/ui/{sidebar,jump,page-position,key-records,shortcuts}.ts`, their tests
+  - Change: accept a scene number from the keyboard with the sidebar closed, and jump to that heading's start as a row does. Numbers are the full script's, never filtered positions. Ctrl+G stays Go to page. Choose the placement and show it before building.
+  - Done when: tests reach the first, a blank and the last heading, including with a filter active. Zero, too large, non-numeric input and a script without scenes explain or do nothing without moving the caret. In WebKitGTK it works by keyboard and pointer, and the shortcut sheet lists any new key.
+
 - [ ] T201 — Step to the previous or next scene
-  - Files: `src/ui/{sidebar,jump,key-records,shortcuts}.ts`, `src/core/script-map.ts`
-  - Provide discoverable non-conflicting keys, including with the sidebar closed. Exercise a preamble, first and last scenes, two headings on one page and typing in a field.
+  - Spec: [Scene jumps](brief.md#scene-jumps), [Elements and keys](brief.md#elements-and-keys)
+  - Files: `src/ui/{sidebar,jump,key-records,shortcuts,desk}.ts`, `src/core/script-map.ts`, their tests
+  - Change: keys go to the heading of the previous or next scene from the caret's scene, without wrapping, with the sidebar docked, overlaid or closed. Check that they clash with no key record, ProseMirror's base keymap, WebKitGTK's native caret keys or the Hyprland bindings the trials use. Decide whether Previous inside a scene stops at its own heading first, and record it in the brief. List them in the shortcut sheet.
+  - Done when: tests cover a preamble before the first heading, the first and last scenes, two headings on one page and the keys pressed in a field, which leave the script alone. In WebKitGTK they work from the script and from a bar's button as other script keys do.
+
 - [ ] T202 — Go back after a jump
-  - Files: `src/ui/{jump,viewport,page-position,sidebar,editor}.ts`
-  - Return across consecutive scene and page jumps, preserving the prior view. Map through edits or discard invalid targets. Scrolling, cancelled jumps and Back itself must not add stops. Never cross a draft switch or consume Undo.
+  - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position) · Depends on: T198, T200, T201
+  - Files: `src/ui/{jump,viewport,page-position,sidebar,editor,key-records,shortcuts}.ts`, their tests
+  - Change: before each scene or page jump (scene row, filtered row, scene number, previous or next scene, Go to page and the page arrows) record the caret and T198's view as a bounded list of stops. **Go back** returns to the latest stop and removes it. Map stops through edits and discard any whose text was removed. A draft switch or **Load** clears them. Scrolling, arrows, a cancelled jump, a jump that lands where it started and Go back itself add none; Undo is untouched.
+  - Done when: tests go back through three consecutive scene and page jumps in reverse, each restoring its view. An edit before a stop maps it, and deleting its text discards it. Scrolling, arrows, Escape from Go to page and Go back add nothing. A draft switch leaves none, and Undo after Go back undoes the last edit. In WebKitGTK it works by keyboard, and the shortcut sheet lists it.
+
 - [ ] M22-review — Review M22
+  - Range: `02f6067`..HEAD
+  - Check places through every way a draft opens (launch, Projects, the draft menu, Load, catch-up, rename, fork, delete), stops beside places and filters, and the settings file's size and contents.
 
 ## M23 — Recover an earlier version (outline)
 
