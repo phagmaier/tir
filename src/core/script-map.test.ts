@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { el, everyFormat, featureScript } from "./fixtures/scripts.ts";
+import { el, everyFormat, featureScript, revisitedPlaces } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
 import { paginate } from "./paginate.ts";
-import { ScriptMap } from "./script-map.ts";
+import { headingMatcher, ScriptMap } from "./script-map.ts";
 
 const mapOf = (elements: Element[], linesPerPage?: number) =>
   new ScriptMap(elements, paginate(elements, linesPerPage ? { linesPerPage } : {}));
@@ -64,6 +64,53 @@ describe("the scene list", () => {
       el("dialogue", "Here."),
     ]);
     expect([0, 1, 2, 3, 4, 5].map((element) => map.sceneAt(element))).toEqual([-1, 0, 0, 1, 1, 1]);
+  });
+});
+
+describe("filtering scenes by heading", () => {
+  const revisited = mapOf(revisitedPlaces());
+  const numbersMatching = (filter: string) => {
+    const matches = headingMatcher(filter);
+    if (!matches) throw new Error(`no filter in ${JSON.stringify(filter)}`);
+    return revisited.scenes.flatMap((scene, i) => (matches(scene.heading) ? [i + 1] : []));
+  };
+
+  it("finds every scene at a place, whatever its time of day", () => {
+    expect(numbersMatching("kitchen")).toEqual([1, 5, 9, 13, 21, 25, 29, 33]);
+  });
+
+  it("finds every scene at a time of day, wherever it is", () => {
+    expect(numbersMatching("Night")).toEqual([5, 6, 8, 21, 22, 23, 24, 38, 39, 40]);
+  });
+
+  it("needs every word, in any order", () => {
+    expect(numbersMatching("night kitchen")).toEqual([5, 21]);
+    expect(numbersMatching("  kitchen\u00a0 night ")).toEqual([5, 21]);
+    expect(numbersMatching("night kitchen dawn")).toEqual([]);
+  });
+
+  it("matches the displayed heading, including its prefix and dash", () => {
+    expect(numbersMatching("ext. salt")).toEqual([4, 8, 12, 16, 20, 24, 28, 32, 36, 40]);
+    expect(numbersMatching("wall -")).toEqual([2, 6, 10, 14, 18, 22, 26, 30, 34, 38]);
+  });
+
+  it("ignores case, canonical differences and the kind of apostrophe", () => {
+    const matches = (filter: string, heading: string) => headingMatcher(filter)?.(heading);
+    expect(matches("keeper’s", "INT. KEEPER'S KITCHEN - DAY")).toBe(true);
+    expect(matches("CAFE\u0301", "EXT. CAF\u00c9 - DAY")).toBe(true);
+    expect(matches("caf\u00e9", "EXT. CAFE\u0301 - DAY")).toBe(true);
+    expect(matches("straße", "EXT. GROßE STRAßE - DAWN")).toBe(true);
+    expect(matches("cafe", "EXT. CAF\u00c9 - DAY")).toBe(false);
+  });
+
+  it("never matches an empty heading", () => {
+    expect(headingMatcher("-")?.("")).toBe(false);
+    expect(revisited.scenes.filter((scene) => scene.heading === "")).toHaveLength(4);
+  });
+
+  it("filters nothing without a word to find", () => {
+    expect(headingMatcher("")).toBeNull();
+    expect(headingMatcher(" \t\u00a0")).toBeNull();
   });
 });
 

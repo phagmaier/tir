@@ -1,7 +1,8 @@
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import type { Scene } from "../core/script-map.ts";
-import { afterNextPaint, button, el } from "./dom.ts";
+import { headingMatcher, type Scene } from "../core/script-map.ts";
+import { afterNextPaint, button, el, icon } from "./dom.ts";
+import { releaseEscape, takeEscape } from "./escape.ts";
 import { jumpTo } from "./jump.ts";
 import type { Projection } from "./projection.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
@@ -35,17 +36,62 @@ function sceneButtonOf(event: Event): HTMLButtonElement | null {
   return event.target instanceof Element ? event.target.closest("button") : null;
 }
 
+function itemOf(row: Row): HTMLElement {
+  return row.button.parentElement as HTMLElement;
+}
+
+function show(dom: HTMLElement, shown: boolean): void {
+  if (dom.hidden === shown) dom.hidden = !shown;
+}
+
+const FILTER_NAME = "Filter scenes";
+
+class SceneFilter {
+  readonly box = el("div", "scenes-filter");
+  readonly field = el("input");
+  readonly clear = button("scenes-filter-clear");
+
+  constructor() {
+    this.box.innerHTML = icon("find", 14);
+    this.field.type = "text";
+    this.field.placeholder = FILTER_NAME;
+    this.field.spellcheck = false;
+    this.field.autocomplete = "off";
+    this.field.setAttribute("aria-label", FILTER_NAME);
+    this.clear.innerHTML = icon("close", 14);
+    this.clear.tabIndex = -1;
+    this.clear.title = "Clear the filter";
+    this.clear.setAttribute("aria-label", "Clear the filter");
+    this.clear.hidden = true;
+    this.clear.addEventListener("pointerdown", (event) => event.preventDefault());
+    this.box.append(this.field, this.clear);
+  }
+}
+
 class SceneList {
+  private readonly sidebar: HTMLElement;
   private readonly count = el("span", "", "0");
+  private readonly filter = new SceneFilter();
+  private readonly none = el("p", "scenes-none", "No matching scenes");
   private readonly list = el("ol", "scenes");
   private readonly rows: Row[] = [];
   private shown: readonly Scene[] = [];
   private current = -1;
+  private matches: ((heading: string) => boolean) | null = null;
 
   constructor(sidebar: HTMLElement, pick: (index: number) => void) {
+    this.sidebar = sidebar;
     const head = el("div", "scenes-head");
     head.append(el("span", "", "Scenes"), this.count);
-    sidebar.append(head, this.list);
+    this.none.hidden = true;
+    sidebar.append(head, this.filter.box, this.none, this.list);
+    this.filter.field.addEventListener("input", () => this.filterBy(this.filter.field.value));
+    this.filter.clear.addEventListener("click", () => this.clearFilter());
+    sidebar.addEventListener("focusin", () => {
+      if (!this.filter.field.value) return;
+      releaseEscape(this.clearOnEscape);
+      takeEscape(this.clearOnEscape);
+    });
     this.list.addEventListener("pointerdown", (event) => {
       if (sceneButtonOf(event)) event.preventDefault();
     });
@@ -63,7 +109,6 @@ class SceneList {
 
   show(scenes: readonly Scene[]): void {
     if (scenes === this.shown) return;
-    if (scenes.length !== this.shown.length) this.count.textContent = String(scenes.length);
     while (this.rows.length > scenes.length) this.rows.pop()?.button.parentElement?.remove();
     let follow: boolean | undefined;
     scenes.forEach((scene, i) => {
@@ -74,6 +119,53 @@ class SceneList {
     });
     if (follow) this.keepCurrentInView();
     this.shown = scenes;
+    this.showCount();
+  }
+
+  private readonly clearOnEscape = (): boolean => {
+    if (!this.filter.field.value || !this.sidebar.contains(document.activeElement)) return false;
+    this.clearFilter();
+    return true;
+  };
+
+  private clearFilter(): void {
+    this.filter.field.value = "";
+    this.filterBy("");
+  }
+
+  private filterBy(text: string): void {
+    if (text) takeEscape(this.clearOnEscape);
+    else releaseEscape(this.clearOnEscape);
+    show(this.filter.clear, text !== "");
+    const was = this.matches;
+    this.matches = headingMatcher(text);
+    if (!was && !this.matches) return;
+    this.shown.forEach((scene, i) => {
+      this.showMatch(i, scene.heading);
+    });
+    this.showCount();
+    if (this.matches) {
+      this.list.scrollTop = 0;
+      return;
+    }
+    const focused = this.rows.find((row) => row.button === document.activeElement);
+    if (focused) this.keepInView(focused);
+    else this.keepCurrentInView();
+  }
+
+  private showMatch(index: number, heading: string): void {
+    const row = this.rows[index];
+    if (row) show(itemOf(row), !this.matches || this.matches(heading));
+  }
+
+  private showCount(): void {
+    const total = this.shown.length;
+    const matching = this.matches
+      ? this.rows.reduce((sum, row) => sum + (itemOf(row).hidden ? 0 : 1), 0)
+      : total;
+    const text = this.matches ? `${matching} of ${total}` : String(total);
+    if (this.count.textContent !== text) this.count.textContent = text;
+    show(this.none, !!this.matches && matching === 0);
   }
 
   private showScene(index: number, scene: Scene, before: Scene | undefined): void {
@@ -86,6 +178,7 @@ class SceneList {
       if (row.heading.data !== place) row.heading.data = place;
       if (row.time.data !== time) row.time.data = time;
       row.button.title = scene.heading;
+      this.showMatch(index, scene.heading);
     }
     if (before?.page !== scene.page) row.page.data = `p. ${scene.page}`;
     row.button.setAttribute("aria-label", sceneLabel(index + 1, scene));
@@ -111,15 +204,18 @@ class SceneList {
   private currentFullyVisible(): boolean {
     const row = this.rows[this.current];
     if (!row) return false;
-    const top = (row.button.parentElement as HTMLElement).offsetTop;
+    const top = itemOf(row).offsetTop;
     const { scrollTop, clientHeight } = this.list;
     return top >= scrollTop && top + row.button.offsetHeight <= scrollTop + clientHeight;
   }
 
   private keepCurrentInView(): void {
     const row = this.rows[this.current];
-    if (!row) return;
-    const top = (row.button.parentElement as HTMLElement).offsetTop;
+    if (row && !this.matches) this.keepInView(row);
+  }
+
+  private keepInView(row: Row): void {
+    const top = itemOf(row).offsetTop;
     const bottom = top + row.button.offsetHeight;
     const { scrollTop, clientHeight } = this.list;
     if (top < scrollTop) this.list.scrollTop = top;

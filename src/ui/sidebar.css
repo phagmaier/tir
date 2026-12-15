@@ -13,6 +13,39 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
+.scenes-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 10px 8px;
+}
+.scenes-filter > svg {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+.scenes-filter-clear {
+  position: absolute;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r);
+}
+.scenes-filter-clear[hidden] {
+  display: none;
+}
+.scenes-filter-clear:hover {
+  color: var(--ink);
+  background: var(--active);
+}
+.scenes-none {
+  margin: 0 10px;
+  padding: 7px 8px;
+  font-size: var(--t-meta);
+  line-height: 1.35;
+}
 .scenes {
   position: relative;
   flex: 1;

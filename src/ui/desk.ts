@@ -332,9 +332,8 @@ export class Desk {
     parts.sidebar.addEventListener(
       "click",
       (event) => {
-        if (this.overlayOpen && event.target instanceof Element && event.target.closest("button")) {
-          this.showSidebar();
-        }
+        const target = event.target instanceof Element ? event.target : null;
+        if (this.overlayOpen && target?.closest(".scene, #title-page-row")) this.showSidebar();
       },
       true,
     );
@@ -399,7 +398,8 @@ export class Desk {
     const { target } = event;
     const { state } = this.editor.view;
     const inField = takesCaretKeys(target);
-    const escTaken = !!suggestionMenu(state) || isField(target);
+    const escTaken =
+      !!suggestionMenu(state) || (isField(target) && !this.parts.sidebar.contains(target));
     const inBar =
       target instanceof Element && this.barsInF6Order.some((bar) => bar.contains(target));
     const inPopup = inBar && inAnOpenPopup(target);

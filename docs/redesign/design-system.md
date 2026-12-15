@@ -68,6 +68,8 @@ At 520 px and below the header is 84 px high: two rows of 32 px controls, 4 px a
 
 Title page above Scenes. Each row shows the scene index, the heading on up to two lines and the starting page as “p. 3”. Dim the time of day and keep its dash with it on one line (`white-space: nowrap`; a no-break space after a hyphen still allows a break). Keep the left stripe on the current scene. Dock the list when there is room, otherwise overlay it and dismiss it after a jump.
 
+A 32 px filter field sits 8 px above the first row, as wide as the rows, styled as Find's field, with a 14 px secondary magnifier 9 px inside its left edge. Once it holds text a 26 px clear button sits 3 px inside its right edge; Tab skips it. While filtering, the count reads “8 of 40”, and without a match “No matching scenes” takes the rows' place in 12 px secondary text.
+
 Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. On a hovered or current row in Light use full opacity: the contrast against the selected background is 4.68:1, down to 3.61:1 at 86%.
 
 The study docks from 1128 px: 280 px for the list, 816 px for the paper at 100% and 16 px either side. The app docks from a window width of 1140 px to [reserve the scrollbar](../findings.md#placement-and-text), independent of zoom.

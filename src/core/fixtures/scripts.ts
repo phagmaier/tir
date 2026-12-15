@@ -86,6 +86,30 @@ export function seededRandom(seed: number): () => number {
 export const pick = <T>(next: () => number, items: readonly T[]): T =>
   items[Math.floor(next() * items.length)] as T;
 
+const REVISITED_PLACES = [
+  "INT. KEEPER'S KITCHEN",
+  "EXT. HARBOUR WALL",
+  "INT. LAMP ROOM",
+  "EXT. SALT MARSH",
+] as const;
+const REVISITED_TIMES = ["DAY", "NIGHT", "DAWN", "CONTINUOUS"] as const;
+export const REVISITED_SCENES = 40;
+const SCENES_PER_EMPTY_HEADING = 10;
+const FIRST_EMPTY_HEADING = 6;
+
+export function revisitedPlaces(): Element[] {
+  return Array.from({ length: REVISITED_SCENES }, (_, scene) => {
+    const place = REVISITED_PLACES[scene % REVISITED_PLACES.length];
+    const round = Math.floor(scene / REVISITED_PLACES.length);
+    const time = REVISITED_TIMES[round % REVISITED_TIMES.length];
+    const empty = scene % SCENES_PER_EMPTY_HEADING === FIRST_EMPTY_HEADING;
+    return [
+      heading(empty ? "" : `${place} - ${time}`),
+      action("The tide turns against the wall. ".repeat(2 + ((scene * 7) % 19))),
+    ];
+  }).flat();
+}
+
 export function featureScript(scenes: number): Element[] {
   const next = seededRandom(120);
   const words =

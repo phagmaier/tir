@@ -34,4 +34,5 @@ From the root ([test helpers](docs/development.md#test-helpers)). Don't time che
 ## Gotchas
 
 - Use `innerWidth` where scrollbars can [reverse a breakpoint](docs/findings.md#placement-and-text).
+- `controls.css` loads after component styles: override its shared field rule there, not in the component's file.
 - Delete draft can open over Keyboard shortcuts after a backup check. Test the front dialog's keys [even after Tab reaches the body](docs/findings.md#selection-and-input).

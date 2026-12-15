@@ -24,7 +24,8 @@ const icons = {
   alert: '<path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/>',
   right: '<path d="M6.5 4.5 10 8l-3.5 3.5"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
-  moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>'
+  moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
+  close: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>'
 };
 
 const one = selector => document.querySelector(selector);
@@ -266,6 +267,32 @@ for (const scene of sample.scenes) {
   one("nav").append(link);
 }
 one("nav button").setAttribute("aria-current", "location");
+
+const sceneFilter = one("#scene-filter");
+const clearFilter = one("#clear-filter");
+function filterScenes() {
+  const words = sceneFilter.value.toLowerCase().split(/\s+/).filter(Boolean);
+  let shown = 0;
+  for (const row of all("nav button")) {
+    row.hidden = !words.every(word => row.title.toLowerCase().includes(word));
+    if (!row.hidden) shown++;
+  }
+  one("#total").textContent = words.length ? `${shown} of ${sample.scenes.length}` : sample.scenes.length;
+  one("#no-scenes").hidden = !words.length || shown > 0;
+  clearFilter.hidden = !words.length;
+}
+function clearScenes() {
+  sceneFilter.value = "";
+  filterScenes();
+}
+sceneFilter.oninput = filterScenes;
+sceneFilter.onkeydown = event => {
+  if (event.key !== "Escape" || !sceneFilter.value) return;
+  event.stopPropagation();
+  clearScenes();
+};
+clearFilter.onpointerdown = event => event.preventDefault();
+clearFilter.onclick = clearScenes;
 
 const sheets = all(".sheet");
 let current = 0;

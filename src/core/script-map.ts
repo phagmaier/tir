@@ -1,3 +1,4 @@
+import { finder } from "./find.ts";
 import { capitals } from "./format.ts";
 import type { Element } from "./model.ts";
 import type { Page } from "./paginate.ts";
@@ -11,6 +12,16 @@ export interface Spot {
 
 export interface Scene extends Spot {
   readonly heading: string;
+}
+
+const WORDS_APART = /\s+/u;
+
+export function headingMatcher(filter: string): ((heading: string) => boolean) | null {
+  const words = filter
+    .split(WORDS_APART)
+    .flatMap((word) => finder({ text: word, matchCase: false, wholeWord: false }) ?? []);
+  if (words.length === 0) return null;
+  return (heading) => words.every((find) => find("sceneHeading", heading).length > 0);
 }
 
 interface Resume {

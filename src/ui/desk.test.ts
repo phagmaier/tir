@@ -453,6 +453,24 @@ describe("the desk's keys in the window", () => {
     expect(focusedScript).toEqual(["script"]);
   });
 
+  it("Esc in the sidebar's field goes back to the script, as from its buttons", () => {
+    const { parts, focusedScript } = desk();
+    const field = el("input");
+    parts.sidebar.append(field);
+    field.focus();
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(focusedScript).toEqual(["script"]);
+  });
+
+  it("Esc in a field elsewhere in a bar stays with the field", () => {
+    const { parts, focusedScript } = desk();
+    const field = el("input");
+    parts.statusBar.append(field);
+    field.focus();
+    expect(pressEscape().defaultPrevented).toBe(false);
+    expect(focusedScript).toEqual([]);
+  });
+
   it("F6 from the script reaches a bar, and says once how to go round them", () => {
     const { parts, toasts } = desk();
     expect(pressKey({ key: "F6" }).defaultPrevented).toBe(true);
@@ -1289,6 +1307,10 @@ describe("the desk's settings on screen (brief, Look)", () => {
       expect(focusedScript).toEqual(["script"]);
       expect(covered.at(-1)?.left).toBe(0);
       toggle.click();
+      const clear = button("scenes-filter-clear");
+      parts.sidebar.append(clear);
+      clear.click();
+      expect(toggle.getAttribute("aria-pressed")).toBe("true");
       control(parts.sidebar, ".scene").click();
       expect(toggle.getAttribute("aria-pressed")).toBe("false");
       expect(covered.at(-1)?.left).toBe(0);

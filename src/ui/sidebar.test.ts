@@ -2,11 +2,12 @@
 
 import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { action, heading } from "../core/fixtures/scripts.ts";
+import { action, heading, REVISITED_SCENES, revisitedPlaces } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
-import { pressKey } from "./fixtures/keys.ts";
+import { releaseEscape, takeEscape } from "./escape.ts";
+import { pressEscape, pressKey } from "./fixtures/keys.ts";
 import { pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
 import { PITCH_PX, Projection, ROW_PX } from "./projection.ts";
@@ -80,6 +81,9 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   const list = sidebar.querySelector("ol") as HTMLOListElement;
   const buttons = () => [...list.querySelectorAll("button")];
   const row = (number: number) => buttons()[number - 1] as HTMLButtonElement;
+  const field = sidebar.querySelector(".scenes-filter input") as HTMLInputElement;
+  const clearButton = sidebar.querySelector(".scenes-filter button") as HTMLButtonElement;
+  const none = sidebar.querySelector(".scenes-none") as HTMLElement;
   return {
     sidebar,
     titlePageRow,
@@ -137,6 +141,25 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
       });
     },
     resized: () => resized(),
+    field,
+    clearButton,
+    none,
+    filter(text: string) {
+      field.value = text;
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    },
+    shown: () =>
+      buttons().flatMap((button) =>
+        (button.parentElement as HTMLElement).hidden
+          ? []
+          : [
+              {
+                number: button.querySelector(".no")?.textContent,
+                heading: button.querySelector(".hd")?.textContent,
+                page: button.querySelector(".pg")?.textContent,
+              },
+            ],
+      ),
   };
 }
 
@@ -157,12 +180,15 @@ const THREE_SCENES = [
 
 describe("the scene sidebar", () => {
   it("lists each scene's number, heading and starting page after the sidebar's own rows", () => {
-    const { sidebar, titlePageRow, list, count, rows } = sidebarOver(THREE_SCENES);
+    const { sidebar, titlePageRow, list, count, rows, field, none } = sidebarOver(THREE_SCENES);
     expect(sidebar.firstChild).toBe(titlePageRow);
     const head = sidebar.children[1] as HTMLElement;
     expect(head.className).toBe("scenes-head");
     expect(head.textContent).toBe("Scenes3");
-    expect(sidebar.children[2]).toBe(list);
+    expect(sidebar.children[2]?.contains(field)).toBe(true);
+    expect(sidebar.children[3]).toBe(none);
+    expect(none.hidden).toBe(true);
+    expect(sidebar.children[4]).toBe(list);
     expect(list.className).toBe("scenes");
     expect(count()).toBe("3");
     expect(rows()).toEqual([
@@ -479,5 +505,233 @@ describe("the scene sidebar", () => {
     sidebar.measure({ rowHeight: 20, listHeight: 50 });
     sidebar.resized();
     expect(sidebar.list.scrollTop).toBe(50);
+  });
+});
+
+function revisited(): Element[] {
+  const [first, ...rest] = revisitedPlaces();
+  if (!first) throw new Error("no scenes to revisit");
+  return [{ ...first, text: `|${first.text}` }, ...rest];
+}
+
+const KITCHEN = [1, 5, 9, 13, 21, 25, 29, 33];
+const NIGHT = [5, 6, 8, 21, 22, 23, 24, 38, 39, 40];
+const EMPTY_HEADINGS = [7, 17, 27, 37];
+
+describe("filtering the scene sidebar", () => {
+  const numbers = (rows: readonly { number: string | null | undefined }[]) =>
+    rows.map((row) => Number(row.number));
+
+  it("names the field and leaves it empty, every row shown and the clear button hidden", () => {
+    const { field, clearButton, shown, count } = sidebarOver(revisited());
+    expect(field.getAttribute("aria-label")).toBe("Filter scenes");
+    expect(field.placeholder).toBe("Filter scenes");
+    expect(field.value).toBe("");
+    expect(clearButton.hidden).toBe(true);
+    expect(clearButton.getAttribute("aria-label")).toBe("Clear the filter");
+    expect(clearButton.tabIndex).toBe(-1);
+    expect(shown()).toHaveLength(REVISITED_SCENES);
+    expect(count()).toBe(String(REVISITED_SCENES));
+  });
+
+  it("shows only the scenes at a place, with their own numbers and pages", () => {
+    const sidebar = sidebarOver(revisited());
+    const every = sidebar.shown();
+    expect(new Set(every.map(({ page }) => page)).size).toBeGreaterThan(5);
+    sidebar.filter("kitchen");
+    expect(sidebar.shown()).toEqual(KITCHEN.map((number) => every[number - 1]));
+    expect(sidebar.count()).toBe(`${KITCHEN.length} of ${REVISITED_SCENES}`);
+    expect(sidebar.clearButton.hidden).toBe(false);
+  });
+
+  it("shows only the scenes at a time of day, wherever they are", () => {
+    const sidebar = sidebarOver(revisited());
+    const every = sidebar.shown();
+    sidebar.filter("NIGHT");
+    expect(sidebar.shown()).toEqual(NIGHT.map((number) => every[number - 1]));
+    sidebar.filter("night kitchen");
+    expect(numbers(sidebar.shown())).toEqual([5, 21]);
+  });
+
+  it("shows empty headings only once the filter is cleared", () => {
+    const sidebar = sidebarOver(revisited());
+    const empties = () =>
+      numbers(sidebar.shown().filter(({ heading: shown }) => shown === "")).filter(Boolean);
+    expect(empties()).toEqual(EMPTY_HEADINGS);
+    sidebar.filter("-");
+    expect(empties()).toEqual([]);
+    expect(sidebar.shown()).toHaveLength(REVISITED_SCENES - EMPTY_HEADINGS.length);
+    sidebar.filter(" ");
+    expect(empties()).toEqual(EMPTY_HEADINGS);
+    expect(sidebar.count()).toBe(String(REVISITED_SCENES));
+  });
+
+  it("clears a field holding only spaces as it clears a filter", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.field.focus();
+    sidebar.filter("  ");
+    expect(sidebar.clearButton.hidden).toBe(false);
+    expect(pressEscape(sidebar.field).defaultPrevented).toBe(true);
+    expect(sidebar.field.value).toBe("");
+    expect(sidebar.clearButton.hidden).toBe(true);
+    expect(pressEscape(sidebar.field).defaultPrevented).toBe(false);
+  });
+
+  it("says when no scene matches, and stops saying so once one does", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("attic");
+    expect(sidebar.shown()).toEqual([]);
+    expect(sidebar.none.hidden).toBe(false);
+    expect(sidebar.none.textContent).toBe("No matching scenes");
+    expect(sidebar.count()).toBe(`0 of ${REVISITED_SCENES}`);
+    sidebar.filter("lamp");
+    expect(sidebar.none.hidden).toBe(true);
+    sidebar.filter("");
+    expect(sidebar.none.hidden).toBe(true);
+    expect(sidebar.shown()).toHaveLength(REVISITED_SCENES);
+  });
+
+  it("clears with the clear button, keeping focus where it was", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("kitchen");
+    const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+    sidebar.clearButton.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    sidebar.clearButton.click();
+    expect(sidebar.field.value).toBe("");
+    expect(sidebar.shown()).toHaveLength(REVISITED_SCENES);
+    expect(sidebar.clearButton.hidden).toBe(true);
+  });
+
+  it("goes to a filtered scene as a row does, and keeps the filter", () => {
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("kitchen");
+    sidebar.row(21).click();
+    expect(sidebar.heard).toEqual(["script", "editor"]);
+    expect(sidebar.state().selection.head).toBe(textStart(sidebar.state().doc, 40));
+    expect(sidebar.current()).toEqual([21]);
+    expect(numbers(sidebar.shown())).toEqual(KITCHEN);
+  });
+
+  it("leaves the caret and the draft alone while filtering, finding nothing and clearing", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.caretAt(textStart(sidebar.state().doc, 10) + 3);
+    const before = sidebar.state();
+    sidebar.field.focus();
+    sidebar.filter("kitchen");
+    sidebar.filter("attic");
+    expect(pressEscape(sidebar.field).defaultPrevented).toBe(true);
+    sidebar.filter("lamp");
+    sidebar.clearButton.click();
+    expect(sidebar.state()).toBe(before);
+    expect(sidebar.heard).toEqual([]);
+  });
+
+  it("clears with Escape in the field or on a row, then leaves Escape to the window", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.field.focus();
+    sidebar.filter("kitchen");
+    expect(pressEscape(sidebar.field).defaultPrevented).toBe(true);
+    expect(sidebar.field.value).toBe("");
+    expect(sidebar.shown()).toHaveLength(REVISITED_SCENES);
+    expect(document.activeElement).toBe(sidebar.field);
+    expect(pressEscape(sidebar.field).defaultPrevented).toBe(false);
+
+    sidebar.filter("kitchen");
+    sidebar.row(9).focus();
+    expect(pressEscape(sidebar.row(9)).defaultPrevented).toBe(true);
+    expect(sidebar.field.value).toBe("");
+    expect(document.activeElement).toBe(sidebar.row(9));
+  });
+
+  it("keeps a filter through Escape pressed outside the sidebar", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("kitchen");
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+    expect(pressEscape(outside).defaultPrevented).toBe(false);
+    expect(sidebar.field.value).toBe("kitchen");
+  });
+
+  it("clears before a later Escape taker, such as the scene overlay, once the sidebar has focus", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("kitchen");
+    const overlay: string[] = [];
+    const dismiss = () => overlay.push("dismissed") > 0;
+    takeEscape(dismiss);
+    try {
+      sidebar.row(1).focus();
+      pressEscape(sidebar.row(1));
+      expect([sidebar.field.value, overlay]).toEqual(["", []]);
+      pressEscape(sidebar.row(1));
+      expect(overlay).toEqual(["dismissed"]);
+    } finally {
+      releaseEscape(dismiss);
+    }
+  });
+
+  it("stops following the caret while filtering, and follows it again once cleared", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.measure({ rowHeight: 20, listHeight: 50 });
+    sidebar.filter("kitchen");
+    sidebar.list.scrollTop = 0;
+    sidebar.caretAt(textStart(sidebar.state().doc, 2 * 28));
+    expect(sidebar.current()).toEqual([29]);
+    expect(sidebar.list.scrollTop).toBe(0);
+    sidebar.resized();
+    expect(sidebar.list.scrollTop).toBe(0);
+    sidebar.filter("");
+    expect(sidebar.list.scrollTop).toBe(29 * 20 - 50);
+  });
+
+  it("starts the filtered list at its top", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.list.scrollTop = 300;
+    sidebar.filter("salt");
+    expect(sidebar.list.scrollTop).toBe(0);
+  });
+
+  it("keeps the row Escape was pressed on in view as every row returns", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.measure({ rowHeight: 20, listHeight: 50 });
+    sidebar.filter("kitchen");
+    sidebar.row(33).focus();
+    pressEscape(sidebar.row(33));
+    expect(sidebar.list.scrollTop).toBe(33 * 20 - 50);
+  });
+
+  it("filters headings an edit changes once the edit is painted", async () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("kitchen");
+    const edited = revisitedPlaces();
+    edited[0] = heading("INT. ATTIC - DAY");
+    edited[2] = heading("INT. KITCHEN - LATER");
+    sidebar.rewrite(edited);
+    await painted();
+    expect(numbers(sidebar.shown())).toEqual([2, ...KITCHEN.slice(1)]);
+    expect(sidebar.count()).toBe(`${KITCHEN.length} of ${REVISITED_SCENES}`);
+  });
+
+  it("keeps the filter for the next script opened in this window", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("pier");
+    expect(sidebar.none.hidden).toBe(false);
+    sidebar.open(THREE_SCENES);
+    expect(sidebar.field.value).toBe("pier");
+    expect(numbers(sidebar.shown())).toEqual([3]);
+    expect(sidebar.count()).toBe("1 of 3");
+    expect(sidebar.none.hidden).toBe(true);
+  });
+
+  it("changes nothing in the filtered list while the caret moves and types within a scene", async () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("kitchen");
+    sidebar.caretAt(textStart(sidebar.state().doc, 1));
+    const changes = changesIn(sidebar.sidebar);
+    sidebar.insertText("x", textStart(sidebar.state().doc, 1) + 3);
+    await painted();
+    expect(changes()).toEqual([]);
   });
 });
