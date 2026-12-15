@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { action, cue, dialogue, featureScript, heading } from "../core/fixtures/scripts.ts";
 import { PAGE } from "../core/format.ts";
 import type { View } from "../core/places.ts";
-import type { Spot } from "../core/script-map.ts";
+import type { Scene, Spot } from "../core/script-map.ts";
 import { popupOf } from "./autocomplete.ts";
 import { setElementType } from "./commands.ts";
 import { type Editor, mountEditor } from "./editor.ts";
@@ -25,8 +25,11 @@ import {
   inMountedEditors,
   type LaidOutEditor,
   laidOutEditor,
+  type MountedOptions,
 } from "./fixtures/mounted-editor.ts";
+import { pagePosition } from "./page-position.ts";
 import { PX_PER_INCH, spotTop } from "./projection.ts";
+import { sceneSidebar } from "./sidebar.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 
 let mounted: Editor | undefined;
@@ -307,35 +310,41 @@ describe("the place in the script", () => {
   });
 });
 
+const SCRIPT = featureScript(40);
+const BAR = 40;
+const PAGES_TOP = BAR + 24;
+const PAPER = PAGE.widthIn * PX_PER_INCH;
+
+interface Across {
+  width: number;
+}
+
+function laidOutAcross(
+  sidebar: number,
+  across: Across,
+  { viewRestored, plugins }: Pick<MountedOptions, "viewRestored" | "plugins"> = {},
+) {
+  const m = laidOutEditor(SCRIPT, {
+    zoom: 1.5,
+    bars: { top: BAR, left: sidebar },
+    clientWidth: () => across.width,
+    ...(viewRestored ? { viewRestored } : {}),
+    ...(plugins ? { plugins } : {}),
+  });
+  m.scrollsAsLaidOut(PAGES_TOP, () => sidebar + 32 + PAPER * m.zoom());
+  return m;
+}
+
+const overflow = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
+const showAtTheTop = (m: LaidOutEditor, spot: Spot, pan: number) =>
+  scrollTo(pan * overflow(), PAGES_TOP + m.zoom() * spotTop(spot) - BAR);
+
 describe("returning to a view", () => {
-  const SCRIPT = featureScript(40);
-  const BAR = 40;
-  const PAGES_TOP = BAR + 24;
-  const PAPER = PAGE.widthIn * PX_PER_INCH;
   const BELOW = { element: SCRIPT.length - 3, box: caretAt(400, 5000) };
   const ABOVE = { element: 2, box: caretAt(400, -5000) };
 
-  interface Across {
-    width: number;
-  }
-
-  function laidOutAcross(sidebar: number, across: Across, viewRestored = () => {}) {
-    const m = laidOutEditor(SCRIPT, {
-      zoom: 1.5,
-      bars: { top: BAR, left: sidebar },
-      clientWidth: () => across.width,
-      viewRestored,
-    });
-    m.scrollsAsLaidOut(PAGES_TOP, () => sidebar + 32 + PAPER * m.zoom());
-    return m;
-  }
-
-  const overflow = () =>
-    document.documentElement.scrollWidth - document.documentElement.clientWidth;
   const lineTop = (m: LaidOutEditor, spot: Spot) =>
     m.frame.getBoundingClientRect().top + m.zoom() * spotTop(spot);
-  const showAtTheTop = (m: LaidOutEditor, spot: Spot, pan: number) =>
-    scrollTo(pan * overflow(), PAGES_TOP + m.zoom() * spotTop(spot) - BAR);
   const middleLine = (m: LaidOutEditor) => m.projection.map.lineFrom(8, 10) as Spot;
   const lineOf = ({ element, offset }: Spot) => ({ element, offset });
 
@@ -430,7 +439,7 @@ describe("returning to a view", () => {
 
   it("tells the page position when it put a view back, not when it only revealed the caret", () => {
     const restored: string[] = [];
-    const m = laidOutAcross(0, { width: 1000 }, () => restored.push("view"));
+    const m = laidOutAcross(0, { width: 1000 }, { viewRestored: () => restored.push("view") });
     const left = leave(m, BELOW, middleLine(m));
     m.editor.open(SCRIPT, { caret: left.caret });
     expect(restored).toEqual([]);
@@ -476,5 +485,235 @@ describe("returning to a view", () => {
     const below = m.projection.map.lineFrom(line.page + 1, 0) as Spot;
     showAtTheTop(m, below, 0);
     expect(m.editor.place().view?.line).toEqual(lineOf(below));
+  });
+});
+
+const ALT_UP: KeyboardEventInit = { key: "ArrowUp", code: "ArrowUp", keyCode: 38, altKey: true };
+const ALT_DOWN: KeyboardEventInit = {
+  key: "ArrowDown",
+  code: "ArrowDown",
+  keyCode: 40,
+  altKey: true,
+};
+const ALT_LEFT: KeyboardEventInit = {
+  key: "ArrowLeft",
+  code: "ArrowLeft",
+  keyCode: 37,
+  altKey: true,
+};
+
+describe("going back after a jump (brief, Page position)", () => {
+  function jumping() {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+      },
+    );
+    const status = document.createElement("div");
+    const sidebar = document.createElement("nav");
+    const toasts: string[] = [];
+    let pages: ReturnType<typeof pagePosition> | undefined;
+    const m = laidOutAcross(
+      0,
+      { width: 1000 },
+      {
+        plugins: ({ projection, zoom, jump }) => {
+          pages = pagePosition(
+            status,
+            projection,
+            zoom,
+            jump,
+            () => {},
+            (text) => toasts.push(text),
+          );
+          return [sceneSidebar(sidebar, projection, jump, () => {}).plugin, pages.plugin];
+        },
+      },
+    );
+    document.body.append(status, sidebar);
+    if (!pages) throw new Error("no page position");
+    const asked = pages;
+    const field = status.querySelector("input.pg-field") as HTMLInputElement;
+    const enter = (typed: string) => {
+      field.value = typed;
+      pressKey({ key: "Enter" }, field);
+    };
+    return {
+      m,
+      toasts,
+      scene: (number: number) => m.projection.map.scenes[number - 1] as Scene,
+      at() {
+        const { caret, view } = m.editor.place();
+        return { caret, view };
+      },
+      goToPage(typed: string) {
+        asked.open();
+        enter(typed);
+      },
+      askForPage: () => asked.open(),
+      askForScene: () => asked.openScene(),
+      enter,
+      escape: () => pressKey({ key: "Escape" }, field),
+      nextPage: () =>
+        (status.querySelector('button[aria-label="Next page"]') as HTMLButtonElement).click(),
+      previousPage: () =>
+        (status.querySelector('button[aria-label="Previous page"]') as HTMLButtonElement).click(),
+      row: (number: number) =>
+        (sidebar.querySelectorAll("ol button")[number - 1] as HTMLButtonElement).click(),
+      press: (init: KeyboardEventInit) => pressKey(init, m.view.dom),
+      wentBack() {
+        let went = false;
+        m.editor.goBack(() => {
+          went = true;
+        });
+        return went;
+      },
+    };
+  }
+
+  it("goes back through scene and page jumps in reverse, each time to the caret and view the jump left", () => {
+    const j = jumping();
+    const { m } = j;
+    caretInto(m, j.scene(4).element + 2, 2);
+    showAtTheTop(m, m.projection.map.lineFrom(6, 4) as Spot, 0.25);
+    const left = [j.at()];
+    j.press(ALT_DOWN);
+    expect(j.at().caret).toEqual({ element: j.scene(5).element, offset: 0 });
+    scrollTo(scrollX, scrollY + 90);
+    caretInto(m, j.scene(5).element + 1, 3);
+    left.push(j.at());
+    j.goToPage("12");
+    left.push(j.at());
+    j.nextPage();
+    left.push(j.at());
+    j.row(30);
+    expect(j.at().caret).toEqual({ element: j.scene(30).element, offset: 0 });
+    expect(new Set([...left, j.at()].map((place) => JSON.stringify(place))).size).toBe(5);
+    expect(left[0]?.view?.pan).toBe(0.25);
+    for (const expected of left.reverse()) {
+      expect(j.press(ALT_LEFT).defaultPrevented).toBe(true);
+      expect(j.at()).toEqual(expected);
+      expect(m.view.state.selection.empty).toBe(true);
+    }
+    expect(j.press(ALT_LEFT).defaultPrevented).toBe(true);
+    expect(j.at()).toEqual(left.at(-1));
+  });
+
+  it("returns to the very pixel the jump left, not only to the line seen first", () => {
+    const j = jumping();
+    const { m } = j;
+    showAtTheTop(m, m.projection.map.lineFrom(6, 4) as Spot, 0);
+    scrollTo(0, scrollY + 1);
+    const left = scrollY;
+    j.row(20);
+    j.press(ALT_LEFT);
+    expect(scrollY).toBe(left);
+  });
+
+  it("shows the script first, and only when there is a jump to go back from", () => {
+    const j = jumping();
+    const { m } = j;
+    const shown: unknown[] = [];
+    m.editor.goBack(() => shown.push(j.at()));
+    expect(shown).toEqual([]);
+    const before = j.at();
+    j.row(3);
+    const landed = j.at();
+    m.editor.goBack(() => shown.push(j.at()));
+    expect(shown).toEqual([landed]);
+    expect(j.at()).toEqual(before);
+  });
+
+  it("follows the script's text through an edit before a stop, and drops a stop whose text is deleted", () => {
+    const j = jumping();
+    const { m } = j;
+    const kept = j.scene(10).element + 1;
+    const keptText = m.view.state.doc.child(kept).textContent;
+    caretInto(m, kept, 3);
+    j.press(ALT_DOWN);
+    const gone = j.scene(20).element + 1;
+    caretInto(m, gone, 3);
+    j.press(ALT_DOWN);
+    m.view.dispatch(
+      m.view.state.tr.insert(elementStart(m.view.state.doc, 1), toNode(action("Wind."))),
+    );
+    const { doc } = m.view.state;
+    m.view.dispatch(
+      m.view.state.tr.delete(elementStart(doc, gone + 1), elementStart(doc, gone + 2)),
+    );
+    j.press(ALT_LEFT);
+    expect(j.at().caret).toEqual({ element: kept + 1, offset: 3 });
+    expect(m.view.state.doc.child(kept + 1).textContent).toBe(keptText);
+    expect(j.wentBack()).toBe(false);
+  });
+
+  it("adds no stop for Escape from Go to page or Go to scene, or a refused scene number", () => {
+    const j = jumping();
+    j.askForPage();
+    j.escape();
+    j.askForScene();
+    j.escape();
+    j.askForScene();
+    j.enter("0");
+    j.enter("41");
+    j.escape();
+    expect(j.toasts).toEqual(["This draft has 40 scenes", "This draft has 40 scenes"]);
+    expect(j.wentBack()).toBe(false);
+  });
+
+  it("adds no stop for Alt+↑ or Alt+↓ with nowhere to go, or a jump that lands where it started", () => {
+    const j = jumping();
+    const { m } = j;
+    j.press(ALT_UP);
+    const top = j.at();
+    j.askForScene();
+    j.enter("1");
+    expect(j.at()).toEqual(top);
+    caretInto(m, j.scene(40).element + 1, 0);
+    j.press(ALT_DOWN);
+    expect(j.wentBack()).toBe(false);
+  });
+
+  it("adds no stop for scrolling, caret moves or going back, and records a page arrow back as well as forward", () => {
+    const j = jumping();
+    const { m } = j;
+    scrollTo(0, 3000);
+    caretInto(m, j.scene(12).element, 4);
+    expect(j.wentBack()).toBe(false);
+    j.row(14);
+    const landed = j.at();
+    j.previousPage();
+    expect(j.at()).not.toEqual(landed);
+    expect(j.wentBack()).toBe(true);
+    expect(j.at()).toEqual(landed);
+    expect(j.wentBack()).toBe(true);
+    expect(j.at().caret).toEqual({ element: j.scene(12).element, offset: 4 });
+    expect(j.wentBack()).toBe(false);
+  });
+
+  it("leaves no stop after a draft switch or Load opens a script", () => {
+    const j = jumping();
+    const { m } = j;
+    j.row(5);
+    const left = m.editor.place();
+    m.editor.open(SCRIPT);
+    expect(j.wentBack()).toBe(false);
+    j.row(7);
+    m.editor.open(SCRIPT, left);
+    expect(j.wentBack()).toBe(false);
+  });
+
+  it("leaves Undo to the edits: undo after going back undoes the last edit", () => {
+    const j = jumping();
+    const { m } = j;
+    const original = m.view.state.doc;
+    caretInto(m, j.scene(2).element + 1, 0);
+    m.view.dispatch(m.view.state.tr.insertText("Gust. "));
+    j.row(9);
+    j.press(ALT_LEFT);
+    expect(undo(m.view.state, m.view.dispatch)).toBe(true);
+    expect(m.view.state.doc.eq(original)).toBe(true);
+    expect(undo(m.view.state, m.view.dispatch)).toBe(false);
   });
 });

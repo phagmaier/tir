@@ -89,6 +89,7 @@ describe("the keyboard shortcuts sheet", () => {
       ["Go to page", ["Ctrl+G"]],
       ["Go to scene", ["Ctrl+Shift+G"]],
       ["Previous, next scene", ["Alt+↑", "Alt+↓"]],
+      ["Go back", ["Alt+←"]],
       ["Next misspelling and its spellings", ["F7"]],
       ["Next formatting finding", ["F8"]],
     ]);

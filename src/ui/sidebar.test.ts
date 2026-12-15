@@ -10,8 +10,9 @@ import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { pressEscape, pressKey } from "./fixtures/keys.ts";
-import { pluginViewHost } from "./fixtures/views.ts";
+import { type PluginViewHost, pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
+import { jumpTo } from "./jump.ts";
 import { PITCH_PX, Projection, ROW_PX, rowTop, spotTop } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
 
@@ -70,10 +71,10 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   const { plugin } = sceneSidebar(
     sidebar,
     projection,
-    () => zoom,
+    (spot) => jumpTo(host.view, projection, spot, zoom),
     () => heard.push("script"),
   );
-  const host = pluginViewHost(initial, plugin, {
+  const host: PluginViewHost = pluginViewHost(initial, plugin, {
     focus: () => heard.push("editor"),
     beforeSwap(transactions) {
       for (const each of transactions) if (each.docChanged) projection.apply(each);
@@ -769,7 +770,7 @@ describe("the previous and next scene (brief, Page position)", () => {
     const scenes = sceneSidebar(
       sidebar,
       projection,
-      () => zoom,
+      (spot) => jumpTo(view, projection, spot, zoom),
       () => heard.push("script"),
     );
     const view: EditorView = new EditorView(mount, {

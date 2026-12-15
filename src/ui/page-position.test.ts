@@ -5,11 +5,12 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
-import type { Scene } from "../core/script-map.ts";
+import type { Scene, Spot } from "../core/script-map.ts";
 import { stateOf, textStart } from "./editor-harness.ts";
 import { pressKey } from "./fixtures/keys.ts";
 import { painted } from "./fixtures/waits.ts";
 import { clearWindow } from "./fixtures/window.ts";
+import { jumpTo } from "./jump.ts";
 import { pagePosition } from "./page-position.ts";
 import { Projection, rowTop, spotTop } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
@@ -71,10 +72,12 @@ function positioned(
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
   const toasts: string[] = [];
+  const jump = (spot: Spot) => jumpTo(view, projection, spot, zoom);
   const { plugin, open, openScene, followView } = pagePosition(
     status,
     projection,
     () => zoom,
+    jump,
     () => heard.push("script"),
     (text) => toasts.push(text),
   );
@@ -83,14 +86,7 @@ function positioned(
   const scenesList =
     scenesFilteredBy === undefined
       ? []
-      : [
-          sceneSidebar(
-            sidebar,
-            projection,
-            () => zoom,
-            () => {},
-          ).plugin,
-        ];
+      : [sceneSidebar(sidebar, projection, jump, () => {}).plugin];
   const view: EditorView = new EditorView(mount, {
     state: initial.reconfigure({ plugins: [...initial.plugins, ...scenesList, plugin] }),
     dispatchTransaction(tr) {

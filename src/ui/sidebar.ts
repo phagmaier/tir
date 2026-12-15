@@ -4,7 +4,7 @@ import type { EditorView } from "prosemirror-view";
 import { headingMatcher, type Scene } from "../core/script-map.ts";
 import { afterNextPaint, button, el, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
-import { jumpTo } from "./jump.ts";
+import type { Jump } from "./jump.ts";
 import { NEXT_SCENE, PREVIOUS_SCENE } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
@@ -234,14 +234,14 @@ export interface SceneSidebar {
 export function sceneSidebar(
   sidebar: HTMLElement,
   projection: Projection,
-  zoom: () => number,
+  jump: Jump,
   showScript: () => void,
 ): SceneSidebar {
   let editor: EditorView | undefined;
   const goTo = (scene: Scene | undefined) => {
     if (!scene || !editor) return;
     showScript();
-    jumpTo(editor, projection, scene, zoom());
+    jump(scene);
   };
   const list = new SceneList(sidebar, (index) => goTo(projection.map.scenes[index]));
   const caret = () => editor?.state.selection.head ?? 0;

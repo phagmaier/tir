@@ -2,7 +2,7 @@ import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { button, el, icon, keepFocusInTheScript, markAvailable } from "./dom.ts";
-import { jumpTo } from "./jump.ts";
+import type { Jump } from "./jump.ts";
 import { ariaKeyShortcuts, GO_TO_PAGE, GO_TO_SCENE, withKeys } from "./key-records.ts";
 import { PITCH_PX, type Projection } from "./projection.ts";
 import type { Toast } from "./toast.ts";
@@ -28,6 +28,7 @@ export function pagePosition(
   dom: HTMLElement,
   projection: Projection,
   zoom: () => number,
+  jump: Jump,
   showScript: () => void,
   toast: Toast,
 ): { readonly plugin: Plugin; open(): void; openScene(): void; followView(): void } {
@@ -126,7 +127,7 @@ export function pagePosition(
       view.focus();
       return;
     }
-    jumpTo(view, projection, start, zoom());
+    jump(start);
     followCaret(view);
   };
   const goToScene = (view: EditorView, typed: number | undefined) => {
@@ -138,7 +139,7 @@ export function pagePosition(
       return;
     }
     close();
-    jumpTo(view, projection, scene, zoom());
+    jump(scene);
     followCaret(view);
   };
   const goToTyped = (view: EditorView) => {

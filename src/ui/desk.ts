@@ -11,6 +11,7 @@ import {
   cancelsAComposition,
   FIND_AND_REPLACE,
   FOCUS_MODE,
+  GO_BACK,
   GO_TO_PAGE,
   GO_TO_SCENE,
   holdsAModifier,
@@ -47,6 +48,7 @@ export type DeskAction =
   | "goToScene"
   | "previousScene"
   | "nextScene"
+  | "goBack"
   | "nextRegion"
   | "previousRegion"
   | "keepInBar"
@@ -74,6 +76,7 @@ export function deskKey(
   if (inBar && !inField) {
     if (!inPopup && pressed(event, PREVIOUS_SCENE)) return "previousScene";
     if (!inPopup && pressed(event, NEXT_SCENE)) return "nextScene";
+    if (!inPopup && pressed(event, GO_BACK)) return "goBack";
     if (movesACaretOrScrolls(event)) return "keepInBar";
     if (editsTheScriptFromAButton(event)) return inPopup ? "keepInBar" : "typeInScript";
     if (!inPopup && pressed(event, FIND_AND_REPLACE)) return "find";
@@ -120,6 +123,7 @@ export interface DeskSide {
   goToScene(): void;
   previousScene(): void;
   nextScene(): void;
+  goBack(): void;
   shortcuts(): void;
   readonly toast: Toast;
 }
@@ -427,7 +431,9 @@ export class Desk {
     }
     event.preventDefault();
     if (action === "keepInBar") return;
-    if (action === "previousScene" || action === "nextScene") event.stopPropagation();
+    if (action === "previousScene" || action === "nextScene" || action === "goBack") {
+      event.stopPropagation();
+    }
     const { zoom, focus } = this.shown;
     if (action === "zoomIn") this.set({ zoom: zoomIn(zoom) });
     else if (action === "zoomOut") this.set({ zoom: zoomOut(zoom) });
@@ -438,6 +444,7 @@ export class Desk {
     else if (action === "goToScene") this.side.goToScene();
     else if (action === "previousScene") this.side.previousScene();
     else if (action === "nextScene") this.side.nextScene();
+    else if (action === "goBack") this.side.goBack();
     else this.set({ focus: action === "focus" && !focus });
   }
 

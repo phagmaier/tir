@@ -89,11 +89,12 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
   zoom: launched.settings.zoom,
   topOverlay: () => topBarCover(topbar),
   viewRestored: () => followView(),
-  plugins: (projection, zoom, script) => {
+  plugins: (projection, zoom, script, jump) => {
     const pages = pagePosition(
       byId("status-pages"),
       projection,
       zoom,
+      jump,
       () => titlePage.close(),
       toast,
     );
@@ -111,7 +112,7 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       announce,
     });
     goToFinding = formatting.goTo;
-    const scenes = sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close());
+    const scenes = sceneSidebar(byId("sidebar"), projection, jump, () => titlePage.close());
     previousScene = scenes.previousScene;
     nextScene = scenes.nextScene;
     return [
@@ -208,6 +209,7 @@ const desk = new Desk(
     goToScene: () => goToScene(),
     previousScene: () => previousScene(),
     nextScene: () => nextScene(),
+    goBack: () => editor.goBack(() => titlePage.close()),
     shortcuts: () => writing.toggleShortcuts(),
     toast,
   },

@@ -2,6 +2,7 @@ import type { Plugin } from "prosemirror-state";
 import { afterEach, vi } from "vitest";
 import type { Element } from "../../core/model.ts";
 import { type Editor, type EditorOptions, mountEditor } from "../editor.ts";
+import type { Jump } from "../jump.ts";
 import type { Projection } from "../projection.ts";
 import type { Covered } from "../viewport.ts";
 import { readNoSelectionBack } from "./selection.ts";
@@ -41,10 +42,17 @@ export function inMountedEditors(): void {
   });
 }
 
+export interface GivenToPlugins {
+  readonly projection: Projection;
+  readonly zoom: () => number;
+  readonly script: HTMLElement;
+  readonly jump: Jump;
+}
+
 export interface MountedOptions {
   readonly zoom?: number;
   readonly topOverlay?: () => number;
-  readonly plugins?: readonly Plugin[];
+  readonly plugins?: readonly Plugin[] | ((given: GivenToPlugins) => readonly Plugin[]);
   readonly bars?: Covered;
   readonly clientHeight?: () => number;
   readonly clientWidth?: () => number;
@@ -62,11 +70,12 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
   const clientWidth = options.clientWidth ?? (() => WINDOW.width);
   stubWindow(() => ({ width: clientWidth(), height: clientHeight() }));
   scrollTo(0, 0);
-  let given: { projection: Projection; zoom: () => number; script: HTMLElement } | undefined;
+  let given: GivenToPlugins | undefined;
+  const { plugins = [] } = options;
   const editorOptions: EditorOptions = {
-    plugins: (projection, zoom, script) => {
-      given = { projection, zoom, script };
-      return options.plugins ?? [];
+    plugins: (projection, zoom, script, jump) => {
+      given = { projection, zoom, script, jump };
+      return typeof plugins === "function" ? plugins(given) : plugins;
     },
     ...(options.zoom === undefined ? {} : { zoom: options.zoom }),
     ...(options.topOverlay ? { topOverlay: options.topOverlay } : {}),

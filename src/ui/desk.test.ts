@@ -154,7 +154,8 @@ describe("the window's keys (brief, Elements and keys)", () => {
       "Ctrl-End",
       "Ctrl-Shift-Home",
       "Shift-ArrowDown",
-      "Alt-ArrowLeft",
+      "Alt-ArrowRight",
+      "Alt-Shift-ArrowLeft",
       "Alt-Shift-ArrowDown",
       "Ctrl-Alt-ArrowUp",
       "Ctrl-ArrowRight",
@@ -231,15 +232,16 @@ describe("the window's keys (brief, Elements and keys)", () => {
     }
   });
 
-  it("go to the previous and next scene with Alt+↑ and Alt+↓ on a bar's button, in focus mode too", () => {
+  it("go to the previous and next scene with Alt+↑ and Alt+↓ on a bar's button, and back with Alt+←, in focus mode too", () => {
     for (const on of [onABar, { ...focused, inBar: true }]) {
       expect(deskKey(keys("Alt-ArrowUp"), on)).toBe("previousScene");
       expect(deskKey(keys("Alt-ArrowDown"), on)).toBe("nextScene");
+      expect(deskKey(keys("Alt-ArrowLeft"), on)).toBe("goBack");
     }
   });
 
-  it("leave Alt+↑ and Alt+↓ to the script and a field, and keep them in a menu, the backup panel or Find", () => {
-    for (const combo of ["Alt-ArrowUp", "Alt-ArrowDown"]) {
+  it("leave Alt+↑, Alt+↓ and Alt+← to the script and a field, and keep them in a menu, the backup panel or Find", () => {
+    for (const combo of ["Alt-ArrowUp", "Alt-ArrowDown", "Alt-ArrowLeft"]) {
       expect(deskKey(keys(combo), writing), combo).toBeNull();
       expect(deskKey(keys(combo), focused), combo).toBeNull();
       expect(deskKey(keys(combo), { ...onABar, inField: true }), combo).toBeNull();
@@ -440,6 +442,7 @@ function desk(
     goToScene: () => calls.push("goToScene"),
     previousScene: () => calls.push("previousScene"),
     nextScene: () => calls.push("nextScene"),
+    goBack: () => calls.push("goBack"),
     shortcuts: () => {},
     toast: (text) => toasts.push(text),
   });
@@ -815,10 +818,16 @@ const ALT_DOWN: KeyboardEventInit = {
   keyCode: 40,
   altKey: true,
 };
+const ALT_LEFT: KeyboardEventInit = {
+  key: "ArrowLeft",
+  code: "ArrowLeft",
+  keyCode: 37,
+  altKey: true,
+};
 
-describe("Alt+↑ and Alt+↓ on a bar's button (brief, Elements and keys)", () => {
+describe("Alt+↑, Alt+↓ and Alt+← on a bar's button (brief, Elements and keys)", () => {
   it.each(BAR_BUTTONS)(
-    "go to the previous and next scene from %s, once each, without the key reaching the script or the bar",
+    "go to the previous and next scene and back from %s, once each, without the key reaching the script or the bar",
     (_, control) => {
       const { parts, calls, script } = desk();
       (control(parts) as HTMLButtonElement).focus();
@@ -828,7 +837,8 @@ describe("Alt+↑ and Alt+↓ on a bar's button (brief, Elements and keys)", () 
       }
       expect(pressKey(ALT_UP).defaultPrevented).toBe(true);
       expect(pressKey(ALT_DOWN).defaultPrevented).toBe(true);
-      expect(calls).toEqual(["previousScene", "nextScene"]);
+      expect(pressKey(ALT_LEFT).defaultPrevented).toBe(true);
+      expect(calls).toEqual(["previousScene", "nextScene", "goBack"]);
       expect(script.heard).toEqual([]);
       expect(heardInBars).toEqual([]);
     },
@@ -849,22 +859,24 @@ describe("Alt+↑ and Alt+↓ on a bar's button (brief, Elements and keys)", () 
     for (const target of [script.dom, field]) {
       expect(pressKey(ALT_UP, target).defaultPrevented).toBe(false);
       expect(pressKey(ALT_DOWN, target).defaultPrevented).toBe(false);
+      expect(pressKey(ALT_LEFT, target).defaultPrevented).toBe(false);
     }
     expect(calls).toEqual([]);
-    expect(script.heard.map(({ key }) => key)).toEqual(["ArrowUp", "ArrowDown"]);
+    expect(script.heard.map(({ key }) => key)).toEqual(["ArrowUp", "ArrowDown", "ArrowLeft"]);
   });
 
   it("stay out of the script on an Export menu row, its button while the menu is open, and the backup panel", () => {
     const { parts, calls, script } = desk();
     const trigger = openExportMenu(parts);
-    const keepsBoth = (target: EventTarget | null) => {
+    const keepsAll = (target: EventTarget | null) => {
       expect(pressKey(ALT_UP, target).defaultPrevented).toBe(true);
       expect(pressKey(ALT_DOWN, target).defaultPrevented).toBe(true);
+      expect(pressKey(ALT_LEFT, target).defaultPrevented).toBe(true);
     };
-    keepsBoth(document.activeElement);
-    keepsBoth(trigger);
+    keepsAll(document.activeElement);
+    keepsAll(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    keepsBoth(focusInOpenBackupPanel(parts));
+    keepsAll(focusInOpenBackupPanel(parts));
     expect(calls).toEqual([]);
     expect(script.heard).toEqual([]);
   });

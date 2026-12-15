@@ -186,7 +186,7 @@ Editing leaked from bar buttons, menu rows and backup panel buttons. Nothing rea
 
 **Modal dialogs:** Navigation keys scrolled the window behind buttons and a checkbox, even behind the shortcut sheet after Tab moved focus to the body. [Dialog](../src/ui/dialog.ts) therefore listens on the window. In Rename draft, Page Up/Down and Ctrl+Up/Down scrolled without moving the field's caret, but plain Up/Down moved to the start/end and Shift+Up/Down extended the selection.
 
-**Bar fields:** In the Scenes filter and Find's field, Page Down and Page Up scrolled the window 702 px and Alt+↑ and Alt+↓ 91 px, keeping focus and the script's caret (2026-12-14). Tir leaves both to the field. No Tir key record or ProseMirror base binding used Alt+↑ or Alt+↓ before T201, and the trials' Hyprland session binds Alt only with Tab and Print.
+**Bar fields:** In the Scenes filter and Find's field, Page Down and Page Up scrolled the window 702 px and Alt+↑ and Alt+↓ 91 px, keeping focus and the script's caret (2026-12-14). Tir leaves both to the field. Alt+← in the Scenes filter left its text, its caret and the window where they were. No Tir key record or ProseMirror base binding used Alt+↑ or Alt+↓ before T201, or Alt+← before T202, and the trials' Hyprland session binds Alt only with Tab and Print.
 
 #### Dead keys and Compose
 

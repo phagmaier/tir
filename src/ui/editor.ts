@@ -1,12 +1,13 @@
 import { baseKeymap } from "prosemirror-commands";
-import { keymap } from "prosemirror-keymap";
+import { keydownHandler, keymap } from "prosemirror-keymap";
 import type { Node, NodeType } from "prosemirror-model";
 import { EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";
 import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
-import type { Caret, Restored, ScriptPlace, View } from "../core/places.ts";
+import type { Restored, ScriptPlace, TextPoint, View } from "../core/places.ts";
+import type { Spot } from "../core/script-map.ts";
 import { autocomplete, placePopup } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
@@ -15,8 +16,8 @@ import { el } from "./dom.ts";
 import { dragSelection, isFromPointer } from "./drag-selection.ts";
 import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
-import { jumpTo, selectInScript } from "./jump.ts";
-import { ariaKeyShortcuts, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
+import { type Jump, jumpTo, type Stop, Stops, sameStop, selectInScript } from "./jump.ts";
+import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
 import {
   type Block,
   firstRowFrom,
@@ -221,6 +222,7 @@ export interface EditorOptions {
     projection: Projection,
     zoom: () => number,
     script: HTMLElement,
+    jump: Jump,
   ) => readonly Plugin[];
   readonly zoom?: number;
   readonly topOverlay?: () => number;
@@ -236,6 +238,7 @@ export interface Editor {
   setCovered(covered: Covered, reason?: "undock"): void;
   rememberPlace(): () => void;
   select(range: ScriptRange): boolean;
+  goBack(showScript?: () => void): void;
 }
 
 const statePlugins = [
@@ -309,6 +312,8 @@ export function mountEditor(
     viewport.sizeFrame();
   };
 
+  const stops = new Stops();
+
   function dispatchTransaction(this: EditorView, transaction: Transaction): void {
     const { state: next, transactions } = this.state.applyTransaction(transaction);
     const changes = transactions.filter((tr) => tr.docChanged);
@@ -319,6 +324,7 @@ export function mountEditor(
     const restylesIndexTheNewScript = changes.length === 1;
     if (restylesIndexTheNewScript) restyling.unchangedBeforeRedraw(this, restyles);
     restyling.due = changed;
+    if (changed) stops.map(changes, next.doc);
     this.updateState(next);
     restyling.finishDue(this);
   }
@@ -327,7 +333,7 @@ export function mountEditor(
     { mount: root },
     {
       state,
-      plugins: [...plugins(projection, () => viewport.zoom, script), drag.plugin],
+      plugins: [...plugins(projection, () => viewport.zoom, script, jump), drag.plugin],
       attributes: () => ({
         class: "script-editor",
         "aria-label": "Script",
@@ -344,22 +350,23 @@ export function mountEditor(
           new ElementView(node, () => projection.block(projection.indexAt(getPos() ?? 0))),
       },
       handleDOMEvents: { beforeinput: directInput },
-      handleKeyDown: (view, event) => arrowAcrossPageGap(view, event, projection),
+      handleKeyDown: (view, event) =>
+        arrowAcrossPageGap(view, event, projection) || goBackKey(view, event),
       dispatchTransaction,
     },
   );
   addEventListener("resize", () => requestAnimationFrame(() => placePopups(view)));
-  const caretPosition = ({ element, offset }: Caret) => {
+  const positionOf = ({ element, offset }: TextPoint) => {
     const start = projection.positionOf(element);
     const length = view.state.doc.maybeChild(element)?.content.size ?? -1;
     return start === undefined || offset > length ? undefined : start + 1 + offset;
   };
-  const showCaret = ({ element, offset }: Caret) => {
+  const showCaret = ({ element, offset }: TextPoint) => {
     const spot = projection.map.firstSpot(element);
     if (spot) jumpTo(view, projection, { ...spot, offset }, viewport.zoom);
   };
   const restore = ({ caret, view: seen }: Restored) => {
-    const pos = caretPosition(caret);
+    const pos = positionOf(caret);
     if (pos === undefined) return;
     const line = seen && projection.map.lineAt(seen.line.element, seen.line.offset);
     if (!seen || !line) {
@@ -376,16 +383,57 @@ export function mountEditor(
     const { page, row } = firstRowFrom(top - SEEN_WITHIN_PX / viewport.zoom);
     const line = projection.map.lineFrom(page, row);
     if (!line) return undefined;
-    const below = Math.max(0, Math.round(spotTop(line) - top));
+    const below = spotTop(line) - top;
     return { line: { element: line.element, offset: line.offset }, below, pan: viewport.pan() };
   };
+  const toKeep = (seen: View): View => ({ ...seen, below: Math.max(0, Math.round(seen.below)) });
   let opened = 0;
   let heldView: View | undefined;
+  const currentPlace = (): ScriptPlace => {
+    const seen = heldView ?? seenView();
+    return { ...scriptPlace(view.state), ...(seen ? { view: toKeep(seen) } : {}) };
+  };
+  const stopHere = (): Stop | undefined => {
+    const { caret } = scriptPlace(view.state);
+    const seen = heldView ?? seenView();
+    const at = positionOf(caret);
+    if (at === undefined) return undefined;
+    const line = seen && positionOf(seen.line);
+    if (!seen || line === undefined) return { caret: at };
+    return { caret: at, view: { line, below: seen.below, pan: seen.pan } };
+  };
+  const pointAt = (pos: number): TextPoint => {
+    const $pos = view.state.doc.resolve(pos);
+    return { element: $pos.index(0), offset: $pos.parentOffset };
+  };
+  function jump(spot: Spot): void {
+    const before = stopHere();
+    jumpTo(view, projection, spot, viewport.zoom);
+    const after = stopHere();
+    if (before && !(after && sameStop(before, after))) stops.push(before);
+  }
+  function goBack(showScript: () => void = () => {}): void {
+    const stop = stops.pop();
+    if (!stop) return;
+    showScript();
+    const { caret, view: seen } = stop;
+    restore({
+      caret: pointAt(caret),
+      ...(seen ? { view: { line: pointAt(seen.line), below: seen.below, pan: seen.pan } } : {}),
+    });
+  }
+  const goBackKey = keydownHandler({
+    [GO_BACK.key]: () => {
+      goBack();
+      return true;
+    },
+  });
   return {
     view,
     open(elements, place) {
       opened++;
       heldView = undefined;
+      stops.clear();
       view.focus();
       const next = scriptState(elements);
       projection.rebuild(next.doc);
@@ -396,10 +444,7 @@ export function mountEditor(
       if (place) restore(place);
     },
     restore,
-    place() {
-      const seen = heldView ?? seenView();
-      return { ...scriptPlace(view.state), ...(seen ? { view: seen } : {}) };
-    },
+    place: currentPlace,
     setZoom(next) {
       if (next === viewport.zoom) return;
       drag.cancel();
@@ -420,5 +465,6 @@ export function mountEditor(
       };
     },
     select: (range) => selectInScript(view, projection, range, viewport.zoom),
+    goBack,
   };
 }
