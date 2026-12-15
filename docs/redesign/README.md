@@ -1,10 +1,10 @@
 # Tir redesign
 
-The [design system](design-system.md) describes the approved appearance and where the app differs from the study. Use the [product brief](../brief.md) for behaviour, the [task list](../TASKS.md) for open work and the [functionality checklist](functionality-checklist.md) for acceptance.
+Use the [design system](design-system.md) for approved appearance and differences from the study, the [brief](../brief.md) for behaviour and the [native regression cases](functionality-checklist.md) for acceptance.
 
 Open [Projects](index.html), [the writing window](index.html#writing) or a sample state from the [review index](review.html) directly from this checkout. The study needs TeX Gyre Adventor and Inter installed. Reload to reset or pick up CSS changes.
 
-Only the featured project opens. Emphasis affects a sample line, dual dialogue jumps to an example and the element picker changes its label. The study simulates file operations and backup; check actual editing, saving and recovery in the app.
+Only the featured project opens. Emphasis affects a sample line, dual dialogue jumps to an example and the element picker changes its label. File operations and backup are simulated. PDF warnings simulate jumps; the study has no **Show in folder**. Check these in the app.
 
 ## Automatic covers
 
@@ -12,7 +12,7 @@ Use [local, text-free artwork](../../src/ui/covers/) on Projects only. Eight cov
 
 - **Identity.** Use the project `id` or, for older manifests, the in-memory `legacy:<folder>` [identity](../../src/core/project-file.ts). No read-time migration or new stored data. Creating or importing a new project assigns a cover. Importing a draft, forking, switching, renaming, reordering or restoring from backup keeps it. Duplicate names can have different covers.
 - **Assignment.** [Cover selection](../../src/core/covers.ts) scores each key against that identity. Highest wins; earlier key breaks ties. Keep the [study](study.js) in agreement with the [test vectors](../../src/core/covers.test.ts), including non-ASCII identities.
-- **Growing the set.** Append to `COVERS`; never rename, reorder or remove keys. Only projects that prefer the new cover change, about 1 in *n* + 1 for *n* existing covers. Add the WebP and [smaller copies](#artwork-provenance), import the copies in [cover-artwork.ts](../../src/ui/cover-artwork.ts) and add the original to the [study styles](study.css).
+- **Growing the set.** Append to `COVERS` in both the app and study; never rename, reorder or remove keys. Only projects that prefer the new cover change, about 1 in (*n* + 1) for *n* existing covers. Add the WebP and [smaller copies](#artwork-provenance), import the copies in [cover-artwork.ts](../../src/ui/cover-artwork.ts) and add the original to the [study styles](study.css).
 - **Lettering.** Centre the project name as plain text 16% down the large cover in an area 84% wide and 22% high. Try 10, 8, 7 and 6% of the cover width as the font size. Omit the lettering if it still overflows or [the face lacks a character](design-system.md#type). Keep the full name beside the cover. Thumbnails have no lettering. Hide the decorative cover from assistive technology.
 
 ## Artwork provenance

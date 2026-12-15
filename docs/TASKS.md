@@ -1,19 +1,16 @@
 # Tasks: Tir after V1
 
-[Brief](brief.md) for current behaviour and [planned changes](brief.md#planned-changes) for the targets. Keep the [design system](redesign/design-system.md); the [study](redesign/review.html) shows sample states.
-
 ## Status
 
-- Next: M21-review
+- Next: [M21-review](#m21--act-on-export-results)
 - Last done: T229 (`848e9de`)
 - Last review: `2d9a43e`
-- Next session: For M21-review, `WritingWindow.declinesDraftActions()` is now the single rule for both offering (`draftPlace()`) and running (`runDraftAction`) draft actions; a catch-up or pending close also calls each menu's `withdraw()`. The catch-up path has unit coverage only; the pending-close path was also checked natively (see the checklist's T229 line).
 
 ## Working through the list
 
-- Use `implement` for **Next**. One task per session by default. Read its milestone, linked sections and the applicable rules below. The task's part of the planned behaviour supersedes the current brief only for that change.
+- Use `implement` for **Next**. One task per session by default. Read its milestone and linked sections. The [brief](brief.md) governs current behaviour; only the task's part of [planned changes](brief.md#planned-changes) supersedes it.
 - At an **outline**, use `to-tasks` to detail just that milestone first, then implement its first task. Preserve IDs, order and acceptance cases. Split if necessary using fresh IDs above the highest ever assigned. File groups below are starting points, not boundaries.
-- When a task ships, update current behaviour, user instructions and superseded limits. Retire a planned section once all its tasks ship and retarget links to the current section. Remove the task, advance Next to the next unchecked item (including reviews), set Last done with the commit, and replace the session note. Keep this list for open work only.
+- When a task ships, update current behaviour, user instructions and superseded limits. Retire a planned section once all its tasks ship and retarget links. Remove the task, advance Next (including reviews) and set Last done with the commit. Keep only actionable handoff notes.
 - Each `M…-review` uses `review-changes` from **Last review** through HEAD. Check the whole flow against the brief, cross-task interactions, test gaps and docs. Fix small findings, queue larger ones, run `mise run check` per [project checks](../AGENTS.md#checks), then advance Last review to the reviewed commit.
 
 ## Rules for UI tasks
@@ -21,9 +18,9 @@
 - Preserve copy, keys, focus and Escape order, refusals, stored data and page breaks unless the task names a change. Follow [refactoring](refactoring.md) for moves.
 - **Before editing**, capture the named [trial flows](development.md#before-and-after-a-refactor) with `--pictures`, or choose the flow for the affected area. Repeat afterwards from the same pristine copy. For CSS or markup, also run each with `--light` under a separate name. Compare like themes only: every step records `settings.json`.
 - **Compare** with `mise run trial diff <before> <after>`. Account for intended differences, particularly under `files/` and in `history.txt`. Use a [one-off driver](development.md#extending-a-trial) for cases the flows miss.
-- **Measure in WebKitGTK.** Compare bounds and computed colours with the study at matching widths in both themes. Sample pixels for selection and Find highlights: [paint can differ](findings.md#selection-and-input).
+- **Measure in WebKitGTK.** Follow the [design system](redesign/design-system.md). Compare bounds and computed colours with the [study](redesign/review.html) at matching widths in both themes. Sample pixels for selection and Find highlights: [paint can differ](findings.md#selection-and-input).
 - Don't port study code. Reuse Tir's builders, command and key records and messages. Check `tools/` for selectors and text affected by markup or copy changes. Update drivers, study and docs in the same commit.
-- Exercise keyboard and pointer, F6 and Escape, and [both depth-0 selections](development.md#desktop-ui-checks) when selection changes. Guard every route to mutate a pending operation's input. Record native coverage in the [checklist](redesign/functionality-checklist.md), not Status.
+- Exercise keyboard and pointer, F6 and Escape, and the affected [native regression cases](redesign/functionality-checklist.md). Keep reusable cases there, [verification gaps](brief.md#known-limits-and-verification-gaps) in the brief and run results in the task commit.
 
 ## Checked, don't redo
 
@@ -36,8 +33,8 @@
 Spec: [Projects](brief.md#projects) for exports and Show in folder, [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
 
 - [ ] M21-review — Review M21
-  - Range: `2d9a43e`..HEAD
-  - Check every refusal and warning kind end to end from one draft, stale results, the revealed file after numbered exports and the guards T229 added.
+  - Check every refusal and warning kind end to end from one draft, stale results and the revealed file after numbered exports. See [export cases](redesign/functionality-checklist.md#exports).
+  - Check that [draft actions](../src/ui/writing-window.ts) are neither offered nor run during another draft action, close, backup opening, sync catch-up or Projects. Both menus must withdraw on pending close or catch-up. Only pending close has native coverage of withdrawal; catch-up has [unit coverage](../src/ui/writing-window.test.ts).
 
 ## M22 — Keep and revisit a writing position (outline)
 
@@ -50,7 +47,7 @@ Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Scene jumps](brief
   - Files: `src/ui/{viewport,editor,desk,writing-window}.ts` · Depends on: T197
   - Restore the visible line and horizontal pan even with the caret offscreen. Try a changed window size, zoom, project switch and close over the title page. Don't replace live Resume state with a saved approximation.
 - [ ] T199 — Filter Scenes by heading or location
-  - Files: `src/ui/{sidebar,desk}.ts`, `sidebar.css`, `src/core/script-map.ts`
+  - Files: `src/ui/{sidebar,desk}.ts`, `src/ui/sidebar.css`, `src/core/script-map.ts`
   - Use an original long fixture with repeated locations, different times and empty headings. Keep original scene/page numbers. Clearing, no matches and Escape leave the draft untouched; a narrow overlay closes on selection.
 - [ ] T200 — Go directly to a scene number
   - Files: `src/ui/{sidebar,jump,page-position,key-records,shortcuts}.ts`
@@ -68,10 +65,10 @@ Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Scene jumps](brief
 Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history.
 
 - [ ] T203 — Establish which versions belong to this draft
-  - Files: `src-tauri/src/git/{dates,coverage,tree}.rs`, `sync/{moves,format}.rs`, [findings](findings.md)
+  - Files: `src-tauri/src/git/{dates,coverage,tree}.rs`, `src-tauri/src/sync/{moves,format}.rs`, [findings](findings.md)
   - Bounded investigation with original histories: rename, reused path after deletion, legacy identity upgrade, both sides of a merge and missing objects. Record a safe, bounded lookup rule, how uncertain matches are excluded and fixtures to reuse. No changes to recording or sync.
 - [ ] T204 — List recorded versions by date in the draft menu
-  - Files: `src-tauri/src/{git,library}/`, `lib.rs`, `src/ui/{ipc,draft-menu}.ts` · Depends on: T203
+  - Files: `src-tauri/src/{git,library}/`, `src-tauri/src/lib.rs`, `src/ui/{ipc,draft-menu}.ts` · Depends on: T203
   - Read local history without checkout, network or arbitrary revision/path input. Prove the right draft, offline results, no history, incomplete history and read failure. Keep saves responsive; discard late results after a switch.
 - [ ] T205 — Preview a version without activating it
   - Files: `src/core/draft-file.ts`, `src/ui/{draft-menu,writing-window,title-page,projection}.ts` · Depends on: T204
@@ -90,13 +87,13 @@ Spec: [Writing and reading](brief.md#writing-and-reading), [Dialogue review](bri
   - Files: `src/ui/{viewport,editor,desk}.ts`, `src/core/settings.ts`
   - Measure the writing line in normal and Focus mode across zoom, wraps, page boundaries and document ends. Test manual scroll, drag and Find; disabled matches current reveal behaviour.
 - [ ] T208 — Distinguish a forced break from a natural page turn
-  - Files: `src/ui/{projection,sheets,commands}.ts`, `script.css`, `src/core/model.ts`
+  - Files: `src/ui/{projection,sheets,commands}.ts`, `src/ui/script.css`, `src/core/model.ts`
   - Use the saved break flag, including imported breaks. Explain Ctrl+Enter on hover and by keyboard. Toggle and Undo update the mark; no effect on hits, formatting count, copy or printed output.
 - [ ] T209 — Enter and leave a genuinely read-only reading mode
   - Files: `src/ui/{writing-window,desk,editor,clipboard,find-bar}.ts`
   - Protect against typing, cut, paste including middle click, drop, undo, formatting, Replace and commands relayed from bars. Preserve copying and Find. Closing a dialog or finishing a save/sync hold must not accidentally re-enable edits.
 - [ ] T210 — Read a clean page at a time
-  - Files: `src/ui/{desk,viewport,page-position,sidebar}.ts`, `script.css` · Depends on: T209
+  - Files: `src/ui/{desk,viewport,page-position,sidebar}.ts`, `src/ui/script.css` · Depends on: T209
   - Suppress editing marks and offers, not printed continuations. Check both page limits, zoom, scene jumps, visible exit and Escape from Find, including when entering from Focus mode.
 - [ ] T211 — Read one character's dialogue in order
   - Files: `src/core/{format,suggestions,script-map}.ts`, `src/ui/{sidebar,projection}.ts`
@@ -114,10 +111,10 @@ Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projec
   - Files: `src/ui/draft-menu.ts`, `index.html`, `tools/trial/flows/drafts.ts`, [design system](redesign/design-system.md#writing-header)
   - Update visible and accessible copy, confirmations, help, README, study and text-driven checks together. Keep independent title pages, activation, identity and failure semantics. No on-disk rename.
 - [ ] T214 — Find a project by name
-  - Files: `src/ui/{projects-screen,projects-list}.ts`, `projects-screen.css`
+  - Files: `src/ui/{projects-screen,projects-list}.ts`, `src/ui/projects-screen.css`
   - Check the featured project, duplicate names, accents, no matches, unreadable entries and clearing while page counts arrive. Preserve keyboard focus and order; don't hide library errors.
 - [ ] T215 — Keep the title form usable in a short window
-  - Files: `src/ui/title-page.ts`, `title-page.css`, `desk.css`
+  - Files: `src/ui/title-page.ts`, `src/ui/{title-page,desk}.css`
   - At 390 × 300 and 520 × 300 the Title field opens in view before typing. Reach the final field and return to the script. Check both sides of the two-row breakpoint without losing the preview.
 - [ ] T216 — Keep Replace and Load reachable together
   - Files: `src/ui/{find-bar,sync-banner,viewport,desk}.ts` and related styles
@@ -132,10 +129,10 @@ Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](bri
   - Files: `src/ui/{desk,viewport,page-position}.ts`, `src/core/settings.ts`
   - Test resizing, opening Scenes and manual zoom after fitting. Respect 50–200%, gutters and bar heights. No scrollbar oscillation, change to page starts or offscreen jump.
 - [ ] T218 — Resize the docked scene list
-  - Files: `src/ui/{sidebar,desk,viewport}.ts`, `sidebar.css`, `desk.css`, `src/core/settings.ts`
+  - Files: `src/ui/{sidebar,desk,viewport}.ts`, `src/ui/{sidebar,desk}.css`, `src/core/settings.ts`
   - Provide bounded keyboard and pointer adjustment and reset. Exercise long headings, a narrow overlay and return, Fit width, restart and drag cancellation. Keep the default 280 px layout.
 - [ ] T219 — Establish usable interface text sizes
-  - Files: `src/ui/{theme,base,controls,top-bar,status-bar}.css`, `top-bar.ts`, [design system](redesign/design-system.md)
+  - Files: `src/ui/{theme,base,controls,top-bar,status-bar}.css`, `src/ui/top-bar.ts`, [design system](redesign/design-system.md)
   - Bounded design trial: measure the current size and larger candidates at 1440, 720 and 390 px with long names, dialogs and menus. Record viable sizes and necessary folds, show consequential changes first. Do not scale the paper.
 - [ ] T220 — Choose and remember interface text size
   - Files: `src/core/settings.ts`, `src/ui/{desk,top-bar}.ts`, relevant styles from T219 · Depends on: T219

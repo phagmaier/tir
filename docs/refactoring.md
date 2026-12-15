@@ -12,7 +12,7 @@ Choose the affected comparisons now. Vite serves the working tree live. Capture 
 | `src/core/` | [Compare outputs and run new tests against the original tree](development.md#core-comparisons). |
 | Layout, pagination or cut selection | `mise run pagination-timing` |
 | Editor or projection hot paths | [Paired typing probes](development.md#measuring-the-editor) |
-| Fountain or helpers its reader calls | Time `writeFountain` and `readFountainImport` on [featureScript(150)](../src/core/fixtures/scripts.ts). The writer reads back candidate paragraphs on every save. |
+| Fountain or helpers its reader calls | Time `writeFountain` on a [script](../src/core/model.ts) with [featureScript(150)](../src/core/fixtures/scripts.ts) as its elements, then `readFountainImport` on the output. The writer reads back candidate paragraphs on every save. |
 | [Draft-texts worker](../src/ui/draft-texts.worker.ts) imports | Compare worker sizes with `mise exec -- pnpm exec vite build`. A value import in `import-report.ts`, shared by both readers, can pull FDX code into the save path. |
 | Rust moves that must preserve test names | Save the output of `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- --list` and compare the sorted `: test` lines. |
 

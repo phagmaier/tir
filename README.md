@@ -10,7 +10,7 @@ Tir is a local-first desktop editor for feature-film spec screenplays, built for
 
 **System requirements:** x86-64 NixOS, a graphical desktop session, and Nix with `nix-command` and `flakes` enabled. You don’t need to set up a separate Node or Rust toolchain.
 
-Install from the `stable` branch, which moves forward to commits on `main` whose checks and release build pass:
+Install from the `stable` branch. It advances when the TypeScript checks and Nix release build pass on `main`. Rust tests run separately in [Nightly](docs/development.md#continuous-integration).
 
 ```sh
 nix profile add 'github:phagmaier/tir/stable#tir'
