@@ -6,7 +6,7 @@ const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const NOT_SAVED =
-  "Tir could not save its settings, so it may reopen with an older look or project.";
+  "Tir could not save its settings, so it may reopen with an older look, project or place in a draft.";
 
 afterEach(() => {
   vi.restoreAllMocks();

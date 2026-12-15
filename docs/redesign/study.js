@@ -252,8 +252,10 @@ one("#scenes").onclick = () => scenes(one("aside").hidden);
 narrow.onchange = () => scenes(!narrow.matches);
 scenes(!narrow.matches);
 
+const sceneRows = [];
 for (const scene of sample.scenes) {
   const link = document.createElement("button");
+  sceneRows.push(link);
   const heading = scene.heading.replace(/ - ([^-]+)$/, " <em>- $1</em>");
   link.innerHTML = `<span>${scene.n}</span><span class="slug">${heading}</span><span>p.\u00a0${scene.page}</span>`;
   link.title = scene.heading;

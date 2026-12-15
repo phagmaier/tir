@@ -62,6 +62,7 @@ Spec: [Writing and reading](brief.md#writing-and-reading), [Dialogue review](bri
 - [ ] T207 — Opt into typewriter scrolling
   - Files: `src/ui/{viewport,editor,desk}.ts`, `src/core/settings.ts`
   - Measure the writing line in normal and Focus mode across zoom, wraps, page boundaries and document ends. Test manual scroll, drag and Find; disabled matches current reveal behaviour.
+  - A restored place and **Go back** set their view through `viewport.showFrom` without revealing the caret; keep both views when it is on.
 - [ ] T208 — Distinguish a forced break from a natural page turn
   - Files: `src/ui/{projection,sheets,commands}.ts`, `src/ui/script.css`, `src/core/model.ts`
   - Use the saved break flag, including imported breaks. Explain Ctrl+Enter on hover and by keyboard. Toggle and Undo update the mark; no effect on hits, formatting count, copy or printed output.
@@ -77,6 +78,7 @@ Spec: [Writing and reading](brief.md#writing-and-reading), [Dialogue review](bri
 - [ ] T212 — Read the surrounding exchange and return from the script
   - Files: `src/ui/{sidebar,jump,writing-window}.ts` · Depends on: T211
   - Reveal nearby action and the other speaker, jump to the right line and return to the same review row. Refresh or invalidate changed results; no stale lines across drafts.
+  - The editor's `jump` records a **Go back** stop (Alt+←); `jumpTo` and `selectInScript` don't. Decide which a review-row jump uses and how returning to the row relates to Go back.
 - [ ] M24-review — Review M24
 
 ## M25 — Library polish and small windows (outline)
@@ -86,6 +88,7 @@ Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projec
 - [ ] T213 — Call the action Duplicate draft
   - Files: `src/ui/draft-menu.ts`, `index.html`, `tools/trial/flows/drafts.ts`, [design system](redesign/design-system.md#writing-header)
   - Update visible and accessible copy, confirmations, help, README, study and text-driven checks together. Keep independent title pages, activation, identity and failure semantics. No on-disk rename.
+  - Also rename “fork” in the brief's [Terms](brief.md#terms) and [Projects](brief.md#projects) and the checklist's Drafts case, where a fork opens at the start rather than at the original's place.
 - [ ] T214 — Find a project by name
   - Files: `src/ui/{projects-screen,projects-list}.ts`, `src/ui/projects-screen.css`
   - Check the featured project, duplicate names, accents, no matches, unreadable entries and clearing while page counts arrive. Preserve keyboard focus and order; don't hide library errors.
@@ -122,9 +125,11 @@ Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#st
 - [ ] T221 — Settle annotation storage and anchoring before writing data
   - Files: `src/core/{model,draft-file,settings}.ts`, `src/ui/{saving,editor-model}.ts`, `src-tauri/src/sync/format.rs`
   - Compare local versus draft-carried annotations with an original passage edited, deleted, duplicated and restored on two machines. Get the writer's decision on backup/privacy and compatibility. Record lifecycle, old-reader behaviour, conflict, export exclusion and recovery rules in the brief and architecture before migration.
+  - `src/core/places.ts` already anchors per machine by digests of an element and its neighbours, with no text and at most 50 entries. Reuse its matching or record why annotations can't.
 - [ ] T222 — Bookmark and revisit a place
   - Files: `src/ui/{editor,sidebar,jump}.ts`, persistence and validators chosen in T221 · Depends on: T221
   - Add, list, jump and remove, including after edits and reopen. Verify legacy drafts, deletion and Undo, agreed backup semantics, unchanged printed pages and no annotation content in exports.
+  - Converting between a document position and element and offset is already written separately in `src/ui/editor.ts` (`positionOf`, `pointAt`, `scriptPlace`), `Projection.offsetIn` and `jumpTo`. Share one from `Projection` rather than adding another.
 - [ ] T223 — Keep private notes on passages
   - Files: annotation path from T222, `src/ui/{selection-reach,clipboard,saving}.ts` · Depends on: T222
   - Create, edit, find again and remove a note. Exercise cross-page selection, replacement, detached text, undo, reopen, copying, duplication and recovery. Check a distinctive note is absent from PDF, FDX, both Fountain paths and both clipboard formats.
@@ -144,6 +149,7 @@ Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scen
 - [ ] T226 — Move one scene as a single undoable edit
   - Files: `src/ui/{sidebar,commands,undo,projection}.ts`, `src/core/script-map.ts`, annotation path from M27
   - Choose a destination by keyboard or pointer. Test first, last, adjacent, empty and duplicate-heading scenes, cancel and a no-op. Verify exact elements and annotations through Undo/Redo, pagination and reopen. Never split a dual pair or move the preamble.
+  - `Stops.map` in `src/ui/jump.ts` drops a **Go back** stop whose text is deleted, so a delete-and-insert move loses stops in the moved scene. Decide whether to map them instead.
 - [ ] M28-review — Review M28
 
 ## M29 — Offline read-aloud (outline)

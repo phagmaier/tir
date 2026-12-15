@@ -561,6 +561,15 @@ describe("going back after a jump (brief, Page position)", () => {
         (status.querySelector('button[aria-label="Previous page"]') as HTMLButtonElement).click(),
       row: (number: number) =>
         (sidebar.querySelectorAll("ol button")[number - 1] as HTMLButtonElement).click(),
+      filter(text: string) {
+        const filterField = sidebar.querySelector(".scenes-filter input") as HTMLInputElement;
+        filterField.value = text;
+        filterField.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      },
+      rowsShown: () =>
+        Array.from(sidebar.querySelectorAll("ol li"), (item, i) =>
+          (item as HTMLElement).hidden ? [] : [i + 1],
+        ).flat(),
       press: (init: KeyboardEventInit) => pressKey(init, m.view.dom),
       wentBack() {
         let went = false;
@@ -589,7 +598,21 @@ describe("going back after a jump (brief, Page position)", () => {
     left.push(j.at());
     j.row(30);
     expect(j.at().caret).toEqual({ element: j.scene(30).element, offset: 0 });
-    expect(new Set([...left, j.at()].map((place) => JSON.stringify(place))).size).toBe(5);
+    left.push(j.at());
+    j.askForScene();
+    j.enter("33");
+    expect(j.at().caret).toEqual({ element: j.scene(33).element, offset: 0 });
+    left.push(j.at());
+    j.press(ALT_UP);
+    expect(j.at().caret).toEqual({ element: j.scene(32).element, offset: 0 });
+    left.push(j.at());
+    j.filter(m.view.state.doc.child(j.scene(8).element).textContent);
+    expect(j.rowsShown()).toContain(8);
+    expect(j.rowsShown()).not.toContain(32);
+    j.row(8);
+    j.filter("");
+    expect(j.at().caret).toEqual({ element: j.scene(8).element, offset: 0 });
+    expect(new Set([...left, j.at()].map((place) => JSON.stringify(place))).size).toBe(8);
     expect(left[0]?.view?.pan).toBe(0.25);
     for (const expected of left.reverse()) {
       expect(j.press(ALT_LEFT).defaultPrevented).toBe(true);
@@ -689,6 +712,22 @@ describe("going back after a jump (brief, Page position)", () => {
     expect(j.at()).toEqual(landed);
     expect(j.wentBack()).toBe(true);
     expect(j.at().caret).toEqual({ element: j.scene(12).element, offset: 4 });
+    expect(j.wentBack()).toBe(false);
+  });
+
+  it("goes back to the place a draft reopened at, after a jump from it", () => {
+    const j = jumping();
+    const { m } = j;
+    caretInto(m, j.scene(12).element + 1, 2);
+    showAtTheTop(m, m.projection.map.lineFrom(8, 10) as Spot, 0.25);
+    const left = m.editor.place();
+    const seen = j.at();
+    m.editor.open([action("Rain.")]);
+    m.editor.open(SCRIPT, left);
+    expect(j.at()).toEqual(seen);
+    j.row(30);
+    expect(j.wentBack()).toBe(true);
+    expect(j.at()).toEqual(seen);
     expect(j.wentBack()).toBe(false);
   });
 

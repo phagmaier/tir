@@ -323,7 +323,7 @@ const writing = new WritingWindow(
   },
 );
 writing.open(launched.opening);
-addEventListener("blur", () => writing.keepPlace());
+addEventListener("blur", () => writing.windowBlurred());
 sync.listen();
 tellAtLaunch(launched, tell, toast);
 writing.focusAtLaunch();

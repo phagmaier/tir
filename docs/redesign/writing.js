@@ -198,13 +198,13 @@ function nextFinding() {
 one("#issues").hidden = !sample.findings.length;
 one("#issues").onclick = nextFinding;
 
-one("#page").onclick = () => {
+function askForNumber(label, count, start, chosen) {
   const field = document.createElement("input");
   field.type = "number";
-  field.ariaLabel = "Go to page";
+  field.ariaLabel = label;
   field.min = 1;
-  field.max = sheets.length;
-  field.value = current + 1;
+  field.max = count;
+  field.value = start;
   const readout = one("#page");
   readout.hidden = true;
   readout.after(field);
@@ -214,7 +214,7 @@ one("#page").onclick = () => {
   };
   field.onkeydown = event => {
     if (event.key === "Enter" && field.value && field.checkValidity()) {
-      go(field.value - 1);
+      chosen(field.value - 1);
       field.blur();
     }
     if (event.key === "Escape") {
@@ -223,7 +223,12 @@ one("#page").onclick = () => {
     }
   };
   field.select();
-};
+}
+one("#page").onclick = () => askForNumber("Go to page", sheets.length, current + 1, go);
+function goToScene() {
+  const shown = sceneRows.indexOf(one("nav [aria-current]")) + 1;
+  askForNumber("Go to scene", sceneRows.length, Math.max(shown, 1), index => sceneRows[index].click());
+}
 
 function focusMode() {
   writing.classList.toggle("focus");
@@ -267,6 +272,7 @@ document.addEventListener("keydown", event => {
     o:() => location.hash = "projects", s:() => toast("Preview only · No files written")};
   let command = event.ctrlKey && Object.hasOwn(commands, key) ? commands[key] : null;
   if (event.ctrlKey && event.shiftKey && key === "f") command = focusMode;
+  if (event.ctrlKey && event.shiftKey && key === "g") command = goToScene;
   if (event.ctrlKey && event.altKey && key === "d") command = () => format("Dual dialogue");
   if (key === "f7") command = spelling;
   if (key === "f8") command = nextFinding;

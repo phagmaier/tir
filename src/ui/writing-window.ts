@@ -148,7 +148,11 @@ export class WritingWindow {
     if (restored) editor.restore(restored);
   }
 
-  keepPlace(): void {
+  windowBlurred(): void {
+    if (!this.closing && !this.openingBackup) this.keepPlace();
+  }
+
+  private keepPlace(): void {
     const { saver, places, editor } = this.parts;
     const place = saver.where;
     if (place && this.scriptOpen) places.keep(place, editor.place());

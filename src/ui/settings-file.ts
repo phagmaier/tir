@@ -17,7 +17,7 @@ export interface SettingsSaver {
 }
 
 const NOT_SAVED =
-  "Tir could not save its settings, so it may reopen with an older look or project.";
+  "Tir could not save its settings, so it may reopen with an older look, project or place in a draft.";
 
 export function settingsSaver(toast: Toast): SettingsSaver {
   let next: string | null = null;

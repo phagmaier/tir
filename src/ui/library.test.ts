@@ -131,6 +131,18 @@ describe("the library as listed", () => {
     ]);
     expect(lastListed()).toBe(library);
   });
+
+  it("remembers the listing asked for last when an earlier one finishes after it", async () => {
+    const answers: Array<(listing: unknown) => void> = [];
+    invoke.mockImplementation(() => new Promise((answer) => answers.push(answer)));
+    const earlier = listLibrary();
+    const later = listLibrary();
+    answers[1]?.({ names: ["Later"], projects: [] });
+    const listedLater = await later;
+    answers[0]?.({ names: ["Earlier"], projects: [] });
+    await earlier;
+    expect(lastListed()).toBe(listedLater);
+  });
 });
 
 describe("making a project in the library", () => {

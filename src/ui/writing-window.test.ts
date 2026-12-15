@@ -543,19 +543,31 @@ describe("the place in each draft", () => {
     expect(heard.some((step) => step.startsWith("editor opens"))).toBe(false);
   });
 
-  it("keeps the place as Tir closes or opens a backup, and on request, but not once the script has closed", () => {
+  it("keeps the place as Tir closes or opens a backup, and as the window loses focus, but not once the script has closed", () => {
     const { writing, places } = windowWith();
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     writing.closingChanged(true);
     writing.closingChanged(false);
     writing.openingBackupChanged(true);
     writing.openingBackupChanged(false);
-    writing.keepPlace();
+    writing.windowBlurred();
     expect(places.kept).toEqual([HERE, HERE, HERE]);
     writing.closeScript();
-    writing.keepPlace();
+    writing.windowBlurred();
     writing.closingChanged(true);
     expect(places.kept).toHaveLength(3);
+  });
+
+  it("keeps no further place as the window loses focus while Tir closes or opens a backup, which kept one already", () => {
+    const { writing, places } = windowWith();
+    writing.open({ script: station, place: onSalt, name: "Salt Line" });
+    writing.closingChanged(true);
+    writing.windowBlurred();
+    expect(places.kept).toEqual([HERE]);
+    writing.closingChanged(false);
+    writing.openingBackupChanged(true);
+    writing.windowBlurred();
+    expect(places.kept).toEqual([HERE, HERE]);
   });
 });
 

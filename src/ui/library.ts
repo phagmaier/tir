@@ -43,12 +43,15 @@ export interface ChangedProject {
 }
 
 let latest: Library | null = null;
+let listingsAskedFor = 0;
+let latestAskedAs = 0;
 
 export function lastListed(): Library | null {
   return latest;
 }
 
 export async function listLibrary(): Promise<Library> {
+  const askedAs = ++listingsAskedFor;
   const listing = await call("list_library");
   const projects: Project[] = [];
   const unreadable: Unreadable[] = [];
@@ -61,8 +64,12 @@ export async function listLibrary(): Promise<Library> {
     if (read.ok) projects.push({ folder, info: read.project, text, files, edited, version });
     else unreadable.push({ folder, error: read.error, version });
   }
-  latest = { names: listing.names, projects, unreadable };
-  return latest;
+  const library = { names: listing.names, projects, unreadable };
+  if (askedAs > latestAskedAs) {
+    latest = library;
+    latestAskedAs = askedAs;
+  }
+  return library;
 }
 
 export function libraryPlace(): Promise<string> {
