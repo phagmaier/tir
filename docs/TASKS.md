@@ -4,10 +4,10 @@
 
 ## Status
 
-- Next: T229
-- Last done: T196 (`64fcd12`)
+- Next: M21-review
+- Last done: T229 (`848e9de`)
 - Last review: `2d9a43e`
-- Next session: For T229, both menus open only when `writing.draftPlace()` returns a place, and what they confirm runs through `runDraftAction`. The Export menu's Show in folder row changes nothing and is not a draft action, so it needs no new guard.
+- Next session: For M21-review, `WritingWindow.declinesDraftActions()` is now the single rule for both offering (`draftPlace()`) and running (`runDraftAction`) draft actions; a catch-up or pending close also calls each menu's `withdraw()`. The catch-up path has unit coverage only; the pending-close path was also checked natively (see the checklist's T229 line).
 
 ## Working through the list
 
@@ -34,13 +34,6 @@
 ## M21 — Act on export results
 
 Spec: [Projects](brief.md#projects) for exports and Show in folder, [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
-
-- [ ] T229 — A confirmed draft action never silently does nothing
-  - Spec: [Saving and backup](brief.md#saving-and-backup), [exclusion](architecture.md#saving-and-opening)
-  - Files: `src/ui/writing-window.ts`, `export-menu.ts`, `draft-menu.ts`, their tests
-  - Problem: `draftPlace()` ignores `syncing`, so the draft menu and PDF options open while incoming changes are brought in, and `runDraftAction` then drops the confirmed export or draft change without a word. `closingChanged` dismisses both menus but leaves their dialogs open, with the same result while a close is pending.
-  - Change: don't offer what will be dropped: refuse to open, or close, the menus and their dialogs while a catch-up runs or a close is pending.
-  - Done when: tests with a catch-up in progress and with a pending close show neither menu nor dialog able to confirm an action that is then dropped. Nothing changes for an idle window.
 
 - [ ] M21-review — Review M21
   - Range: `2d9a43e`..HEAD
