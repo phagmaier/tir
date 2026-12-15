@@ -73,6 +73,11 @@ Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projec
   - Files: `src/ui/draft-menu.ts`, `index.html`, `tools/trial/flows/drafts.ts`, [design system](redesign/design-system.md#writing-header)
   - Update visible and accessible copy, confirmations, help, README, study and text-driven checks together. Keep independent title pages, activation, identity and failure semantics. No on-disk rename.
   - Also rename “fork” in the brief's [Terms](brief.md#terms) and [Projects](brief.md#projects) and the checklist's Drafts case, where a fork opens at the start rather than at the original's place.
+  - Fork's and Restore's naming steps share `src/ui/name-field.ts`. Restore's copy deliberately avoids “fork”.
+- [ ] T233 — Add an earlier-versions trial flow
+  - Files: `tools/trial/flows/`, `tools/trial/{main,commands}.ts`, [development](development.md#extending-a-trial)
+  - The kit records neither `list_versions` nor `read_version`; M23's native checks used one-off drivers outside Git. Record versions, rename, list, preview and restore, then close and reopen offline. Capture with `--pictures` and a `--light` run.
+  - Offset the [identity counter](development.md#trial-pitfalls) after each relaunch.
 - [ ] T214 — Find a project by name
   - Files: `src/ui/{projects-screen,projects-list}.ts`, `src/ui/projects-screen.css`
   - Check the featured project, duplicate names, accents, no matches, unreadable entries and clearing while page counts arrive. Preserve keyboard focus and order; don't hide library errors.

@@ -5,6 +5,7 @@ import { button, el, type IconName, icon } from "./dom.ts";
 import type { DraftChange } from "./drafts.ts";
 import type { Library } from "./library.ts";
 import { DATE_UNKNOWN, dayOf, errorMessage, knownDate, recordedAt, sentence } from "./messages.ts";
+import { nameInput, newDraftNameInput, submittedName } from "./name-field.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
 
@@ -185,24 +186,6 @@ interface ShownVersions {
 }
 
 const DISCLOSURE_TAKING_TAB_AND_TYPING = "group";
-
-export function nameInput(): HTMLInputElement {
-  const dom = el("input");
-  dom.required = true;
-  dom.autocomplete = "off";
-  dom.spellcheck = false;
-  dom.addEventListener("input", () => dom.setCustomValidity(""));
-  return dom;
-}
-
-export function submittedName(input: HTMLInputElement): string {
-  const name = input.value.trim();
-  if (!name) {
-    input.setCustomValidity("Enter a draft name.");
-    input.reportValidity();
-  }
-  return name;
-}
 
 function placeUnder(menu: HTMLElement, trigger: HTMLElement): void {
   const { left, bottom } = trigger.getBoundingClientRect();
@@ -422,10 +405,7 @@ export class DraftMenu {
   private showFork(fork: HTMLButtonElement, active: string): void {
     const form = el("form");
     const field = el("div", "draft-fork");
-    const input = nameInput();
-    input.placeholder = "New draft’s name";
-    input.setAttribute("aria-label", "Name for the new draft");
-    input.setAttribute("aria-describedby", "draft-fork-note");
+    const input = newDraftNameInput("draft-fork-note");
     const note = el(
       "div",
       "draft-note",

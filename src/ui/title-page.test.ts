@@ -1,23 +1,12 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newTitlePage } from "../core/model.ts";
 import { button } from "./dom.ts";
+import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { inMountedEditors } from "./fixtures/mounted-editor.ts";
 import { HEADER_CHANGES, movedDown, scriptBehind } from "./fixtures/script-behind.ts";
 import { TitlePageView } from "./title-page.ts";
-
-const INDEX = readFileSync(join(import.meta.dirname, "..", "..", "index.html"), "utf8");
-
-function fromIndex(selector: string): Element {
-  const markup = document.createElement("template");
-  markup.innerHTML = INDEX.slice(INDEX.indexOf("<body"), INDEX.indexOf("</body>"));
-  const found = markup.content.querySelector(selector);
-  if (!found) throw new Error(`index.html has no ${selector}`);
-  return document.importNode(found, true);
-}
 
 interface Shown {
   readonly root: HTMLElement;
@@ -40,7 +29,7 @@ inMountedEditors();
 beforeEach(() => {
   const trigger = fromIndex("#title-page-row") as HTMLButtonElement;
   const toScript = fromIndex("#back-to-script") as HTMLButtonElement;
-  const root = fromIndex("#title-page") as HTMLElement;
+  const root = fromIndex("#title-page");
   const pages = document.createElement("div");
   const bar = button("bar-button", "In a bar");
   document.body.append(bar, toScript, trigger, pages, root);

@@ -1,5 +1,5 @@
 import type { DraftMove } from "../core/combine.ts";
-import { counted } from "./messages.ts";
+import { counted, dayOf } from "./messages.ts";
 import type { SaveState, SaveStatus } from "./saving.ts";
 
 export type BackupState =
@@ -154,22 +154,13 @@ interface StateCopy {
   readonly busy?: boolean;
 }
 
-const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-const DAY_AND_YEAR = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
 export function ago(then: number, now: number): string {
   const minutes = Math.floor((now - then) / 60_000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${counted(minutes, "minute")} ago`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${counted(hours, "hour")} ago`;
-  const date = new Date(then);
-  const format = date.getFullYear() === new Date(now).getFullYear() ? DAY : DAY_AND_YEAR;
-  return `on ${format.format(date)}`;
+  return `on ${dayOf(new Date(then), new Date(now))}`;
 }
 
 export function repository(remote: string): string {

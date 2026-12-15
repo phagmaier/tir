@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { TextSelection } from "prosemirror-state";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { readClipping } from "../core/clipping.ts";
@@ -11,6 +9,7 @@ import { DEFAULT_SETTINGS } from "../core/settings.ts";
 import { Desk } from "./desk.ts";
 import { button, el } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
+import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
@@ -19,16 +18,6 @@ import { readNoSelectionBack } from "./fixtures/selection.ts";
 import { readOnlyScript } from "./paper.ts";
 import type { Place } from "./saving.ts";
 import { VersionPreview, versionScript } from "./version-preview.ts";
-
-const INDEX = readFileSync(join(import.meta.dirname, "..", "..", "index.html"), "utf8");
-
-function fromIndex(selector: string): HTMLElement {
-  const markup = document.createElement("template");
-  markup.innerHTML = INDEX.slice(INDEX.indexOf("<body"), INDEX.indexOf("</body>"));
-  const found = markup.content.querySelector(selector);
-  if (!found) throw new Error(`index.html has no ${selector}`);
-  return document.importNode(found, true) as HTMLElement;
-}
 
 const LABEL = "Dec 14, 3:42\u202fPM";
 const DATE = new Date(new Date().getFullYear(), 11, 14, 15, 42).getTime();

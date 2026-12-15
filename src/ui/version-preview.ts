@@ -4,10 +4,11 @@ import { PAGE } from "../core/format.ts";
 import type { Script } from "../core/model.ts";
 import { draftName } from "../core/project-file.ts";
 import { button, el } from "./dom.ts";
-import { type ChosenVersion, nameInput, submittedName } from "./draft-menu.ts";
+import type { ChosenVersion } from "./draft-menu.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { pressed, SELECT_ALL } from "./key-records.ts";
 import { errorMessage, restoredName } from "./messages.ts";
+import { newDraftNameInput, submittedName } from "./name-field.ts";
 import { readOnlyScript } from "./paper.ts";
 import { GUTTER_PX } from "./projection.ts";
 import type { Place } from "./saving.ts";
@@ -161,10 +162,7 @@ export class VersionPreview {
     const draft = draftName(place.project.info, place.file) ?? place.file;
     const form = el("form", "version-restore");
     const row = el("div", "version-restore-field");
-    const field = nameInput();
-    field.placeholder = "New draft’s name";
-    field.setAttribute("aria-label", "Name for the new draft");
-    field.setAttribute("aria-describedby", RESTORE_NOTE_ID);
+    const field = newDraftNameInput(RESTORE_NOTE_ID);
     field.value = restoredName(draft, version.date, new Date());
     const cancel = button("btn quiet", "Cancel");
     cancel.addEventListener("click", () => {
