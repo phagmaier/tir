@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T205](#m23--recover-an-earlier-version)
-- Last done: T204 (`186f5f7`)
+- Next: [T206](#m23--recover-an-earlier-version)
+- Last done: T205 (`932b117`)
 - Last review: `c3ecd0d`
 
 ## Working through the list
@@ -32,20 +32,13 @@
 
 Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
 
-- [ ] T205 — Preview a version without activating it
-  - Spec: [Earlier versions](brief.md#earlier-versions), [the draft file](architecture.md#the-draft-file), [Title page](brief.md#title-page) · Depends on: T204
-  - Files: `src/core/draft-file.ts`, `src/ui/{draft-menu,writing-window,title-page,projection,ipc}.ts`, their tests
-  - Change: choosing a listed version reads exactly its recorded blob with `read_version` by listing and index, which refuses a replaced listing as `changed`, and shows its script and title page read-only with its date, laid out by the one engine. Refuse unreadable or newer drafts with the reader's reason. Closing the preview, including by Escape, returns to the current draft with its selection, scroll, undo, active draft and save fingerprint unchanged; the preview never saves, records or switches drafts. Show the design before building it.
-  - Done when: tests preview versions with title fields, styled text, dual dialogue and forced breaks, and they paginate as a normal open of the same bytes. A damaged and a newer-format version explain and leave the current draft. Escape restores selection, scroll and undo, with no save, `open_draft` fingerprint or active draft change.
-  - Done when: in WebKitGTK, keyboard and pointer open and close a preview, and typing or pasting changes nothing in it.
-  - Notes: `listVersions` in `draft-menu.ts` doesn't keep `found.listing`; keep it with the shown list and pass it to `read_version`, which refuses a replaced listing as `changed`. A row's position in `.version-list` is Rust's index: rows are never reordered or dropped, and an out-of-range date keeps its place as “Date unknown”. The list is one Tab stop of plain rows with no hover; making rows choosable changes that in the design system. Before-runs: reuse `m23-t204-after-surfaces`, `m23-t204-after-surfaces-light`, `m23-t204-after-drafts` and `m23-t204-after-drafts-light` without running `trial prepare`.
-
 - [ ] T206 — Restore the preview as an independent draft
   - Spec: [Earlier versions](brief.md#earlier-versions), [Terms](brief.md#terms), [writing files](architecture.md#writing-files), [saving and opening](architecture.md#saving-and-opening) · Depends on: T205
   - Files: `src/ui/{drafts,library,saving,writing-window,sync-wiring,draft-menu}.ts`, [recovery instructions](../README.md#recover-an-older-draft), their tests
   - Change: from the preview, restore asks for a name, as Fork does, then saves current edits and publishes the version's script and title page as a new active draft through Fork's path with a fresh identity. The original keeps its bytes, place and history; nothing resets the library or replaces an open edit. If the current draft can't be saved, don't restore. The README offers this first and keeps the separate-library procedure for anything beyond it.
   - Done when: tests restore and reopen the new draft with the same script and title page, a generated Fountain copy and a fresh identity, and editing either draft leaves the other unchanged. The original's version list is unchanged apart from new recordings.
   - Done when: cancelling, a failed current save, a double submit, a project changed elsewhere and a write failure each leave the library as it was or report what was written, with no overwrite. In WebKitGTK the restored draft opens, saves and appears in the draft menu.
+  - Notes: Restore goes in the preview's caption (`.version-caption` in `index.html`), right of the heading. Escape, Ctrl+A and the desk's `inPreview` routing treat any target inside `#version-preview` as version content, so a naming field there would lose Esc, Ctrl+A, Alt+← and Ctrl+F to the preview. `setEditable()` doesn't lock the preview, and opening another version replaces it silently. Before-runs: reuse `m23-t205-after-surfaces`, `m23-t205-after-drafts`, `m23-t205-after-sidebar` and their `-light` runs without running `trial prepare`.
 
 - [ ] M23-review — Review M23
   - Range: `c3ecd0d`..HEAD
