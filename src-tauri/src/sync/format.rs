@@ -9,7 +9,7 @@ const PROJECT_WITH_IDS: u64 = 2;
 pub(crate) const NEWER: &str = "Your other computer saved this library with a newer Tir. Update Tir on \
      this computer to keep syncing.";
 
-pub(super) enum Unreadable {
+pub(crate) enum Unreadable {
     Damaged,
     Newer,
 }
@@ -56,7 +56,7 @@ impl Format {
     }
 }
 
-pub(super) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unreadable> {
+pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unreadable> {
     match serde_json::from_slice(bytes) {
         Ok(Value::Object(data)) => Ok(data),
         _ => Err(Unreadable::Damaged),
@@ -72,15 +72,26 @@ pub(super) fn check_draft(data: &Map<String, Value>) -> Result<(), Unreadable> {
     }
 }
 
+pub(crate) const LEGACY: &str = "legacy:";
+
 #[derive(Clone, Copy)]
-pub(super) enum Identity<'a> {
+pub(crate) enum Identity<'a> {
     Path,
     Id(&'a str),
 }
 
-pub(super) struct Manifest<'a> {
-    pub(super) project: Identity<'a>,
-    pub(super) drafts: BTreeMap<&'a str, Identity<'a>>,
+impl Identity<'_> {
+    pub(crate) fn anchored(self, path: &str) -> String {
+        match self {
+            Self::Path => format!("{LEGACY}{path}"),
+            Self::Id(id) => id.to_owned(),
+        }
+    }
+}
+
+pub(crate) struct Manifest<'a> {
+    pub(crate) project: Identity<'a>,
+    pub(crate) drafts: BTreeMap<&'a str, Identity<'a>>,
 }
 
 #[derive(Clone, Copy)]
@@ -117,7 +128,7 @@ impl Identities {
 }
 
 impl<'a> Manifest<'a> {
-    pub(super) fn read(data: &'a Map<String, Value>) -> Result<Self, Unreadable> {
+    pub(crate) fn read(data: &'a Map<String, Value>) -> Result<Self, Unreadable> {
         let identities = if PROJECT_FORMAT.version(data)? < PROJECT_WITH_IDS {
             Identities::ByPath
         } else {
@@ -158,6 +169,21 @@ impl<'a> Manifest<'a> {
 
     pub(super) fn files(&self) -> impl Iterator<Item = &'a str> + '_ {
         self.drafts.keys().copied()
+    }
+
+    pub(crate) fn explicit(&self) -> bool {
+        matches!(self.project, Identity::Id(_))
+    }
+
+    pub(crate) fn holds(&self, folder: &str, project: &str) -> bool {
+        self.project.anchored(folder) == project
+    }
+
+    pub(crate) fn file_of(&self, folder: &str, draft: &str) -> Option<&'a str> {
+        self.drafts
+            .iter()
+            .find(|(file, identity)| identity.anchored(&names::draft_path(folder, file)) == draft)
+            .map(|(file, _)| *file)
     }
 }
 

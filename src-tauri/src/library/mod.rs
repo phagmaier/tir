@@ -7,6 +7,7 @@ mod fixtures;
 pub(crate) mod listing;
 pub(crate) mod names;
 mod project;
+pub(crate) mod versions;
 
 use crate::error::Error;
 use crate::files::{self, Identity};
@@ -30,6 +31,7 @@ pub(crate) struct Library {
     configured: Option<String>,
     known: Mutex<HashMap<(String, String), u64>>,
     draft_dates: Mutex<DraftDates>,
+    versions: Mutex<versions::Recorded>,
 }
 
 impl Library {
@@ -39,6 +41,7 @@ impl Library {
             configured,
             known: Mutex::default(),
             draft_dates: Mutex::default(),
+            versions: Mutex::default(),
         }
     }
 

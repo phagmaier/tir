@@ -1,7 +1,7 @@
 use super::runner::none_on_exit_one;
 use super::{Error, Git, git_dir, not_a_library_file, object_id, paths, tracking};
 use crate::library::{self, names};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -53,8 +53,8 @@ impl<'a> TreeRecord<'a> {
         }
     }
 
-    fn plain_blob(&self) -> Option<String> {
-        (self.mode == PLAIN_FILE && self.kind == b"blob")
+    fn blob_where(&self, mode: impl Fn(&[u8]) -> bool) -> Option<String> {
+        (mode(self.mode) && self.kind == b"blob")
             .then(|| String::from_utf8_lossy(self.id).into_owned())
     }
 }
@@ -295,12 +295,50 @@ impl Git {
         commit: &str,
         path: &str,
     ) -> Result<Option<String>, Error> {
+        self.entry_where(root, commit, path, |mode| mode == PLAIN_FILE)
+    }
+
+    pub(super) fn file_at(
+        &self,
+        root: &Path,
+        commit: &str,
+        path: &str,
+    ) -> Result<Option<String>, Error> {
+        self.entry_where(root, commit, path, is_file_mode)
+    }
+
+    fn entry_where(
+        &self,
+        root: &Path,
+        commit: &str,
+        path: &str,
+        mode: impl Fn(&[u8]) -> bool,
+    ) -> Result<Option<String>, Error> {
         let literal = literal_path(path);
         let listed = self.run(root, &["ls-tree", "-z", commit, "--", &literal])?;
         Ok(paths(&listed)
             .filter_map(TreeRecord::parse)
             .find(|record| record.path == path.as_bytes())
-            .and_then(|record| record.plain_blob()))
+            .and_then(|record| record.blob_where(&mode)))
+    }
+
+    pub(super) fn files_at(
+        &self,
+        root: &Path,
+        commit: &str,
+    ) -> Result<HashMap<String, String>, Error> {
+        let listed = self.run(root, &["ls-tree", "-r", "-z", "--full-tree", commit])?;
+        let mut files = HashMap::new();
+        for record in paths(&listed) {
+            let record = TreeRecord::parse(record).ok_or_else(incomplete_file_list)?;
+            if let (Ok(path), Some(blob)) = (
+                std::str::from_utf8(record.path),
+                record.blob_where(is_file_mode),
+            ) {
+                files.insert(path.to_owned(), blob);
+            }
+        }
+        Ok(files)
     }
 
     pub(crate) fn top_names(&self, root: &Path, commit: &str) -> Result<Vec<String>, Error> {
@@ -339,6 +377,26 @@ impl Git {
             return Err(Error::Io(format!("“{id}” is not a blob")));
         }
         self.run(root, &["cat-file", "blob", id])
+    }
+
+    pub(super) fn blobs<'a>(
+        &self,
+        root: &Path,
+        ids: impl IntoIterator<Item = &'a str>,
+    ) -> Result<HashMap<String, Vec<u8>>, Error> {
+        let mut input = Vec::new();
+        for id in ids {
+            if !object_id(id) {
+                return Err(Error::Io(format!("“{id}” is not a blob")));
+            }
+            input.extend_from_slice(id.as_bytes());
+            input.push(b'\n');
+        }
+        if input.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let read = self.run_with_input(root, &["cat-file", "--batch"], input)?;
+        batch_blobs(&read).ok_or_else(|| Error::Io("Git returned incomplete files.".into()))
     }
 
     pub(crate) fn missing_drafts(
@@ -427,6 +485,32 @@ impl ManifestOfAnyVersion {
     }
 }
 
+fn batch_blobs(mut read: &[u8]) -> Option<HashMap<String, Vec<u8>>> {
+    let mut blobs = HashMap::new();
+    while !read.is_empty() {
+        let end = read.iter().position(|&byte| byte == b'\n')?;
+        let header = std::str::from_utf8(&read[..end]).ok()?;
+        read = &read[end + 1..];
+        let mut fields = header.split(' ');
+        let (Some(id), Some(kind)) = (fields.next(), fields.next()) else {
+            return None;
+        };
+        if kind == "missing" {
+            continue;
+        }
+        let size: usize = fields.next()?.parse().ok()?;
+        let content = read.get(..size)?;
+        if read.get(size) != Some(&b'\n') {
+            return None;
+        }
+        if kind == "blob" {
+            blobs.insert(id.to_owned(), content.to_vec());
+        }
+        read = &read[size + 1..];
+    }
+    Some(blobs)
+}
+
 fn drafts_among<'a>(listed: impl Iterator<Item = &'a [u8]>) -> Vec<String> {
     let mut drafts: Vec<String> = listed
         .filter_map(|path| std::str::from_utf8(path).ok())
@@ -500,6 +584,17 @@ mod tests {
         initialised_in, recorded,
     };
     use std::fs;
+
+    #[test]
+    fn reads_a_batch_of_blobs_skipping_missing_ones_and_refuses_a_cut_short_answer() {
+        let answered = b"aa missing\nbb blob 4\nx\ny\n\ncc tree 2\nzz\n";
+        assert_eq!(
+            batch_blobs(answered),
+            Some(HashMap::from([("bb".to_owned(), b"x\ny\n".to_vec())]))
+        );
+        assert_eq!(batch_blobs(b"bb blob 4\nx\ny"), None);
+        assert_eq!(batch_blobs(b"bb blob 4\nx\ny\nz"), None);
+    }
 
     #[test]
     fn names_no_missing_draft_from_a_project_record_tir_cannot_read() {

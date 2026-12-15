@@ -297,7 +297,7 @@ Paths are `:(glob)*/project.json` and `:(glob)*/drafts/*.tir`.
    - Manifest added or now another project's: follow a folder move only if this manifest has an explicit identity, exactly one other changed manifest held the identity before, and no other changed manifest holds it after. None: the project begins here. More: uncertain.
    - Don't follow a third parent: uncertain.
    - Where both parents of a merge hold a `legacy:` project or draft identity, look up their merge base. Unless its manifest at either parent's folder holds both identities, the sides were created independently: follow neither, uncertain.
-   - Children placing one parent differently: uncertain there.
+   - Children placing one parent differently: uncertain there. Judge each child's version as if that parent didn't hold the draft.
 5. **Versions.** A commit is a version when the draft is in its tree and its blob differs from the blob in every parent that holds the draft. A merge taking one side's bytes adds none; a combination's own bytes do. Date by author time, newest first, children first for equal times. Check every listed blob with `cat-file --batch-check`.
 6. **Limits.** Report each that applies, or a complete list: uncertain start (step 2); older history not searched (a parent beyond the cap); uncertain (step 4); unreadable (a missing, damaged or newer manifest on the way); a shallow boundary, whose commit isn't listed; missing draft bytes, which aren't listed. The commit where uncertain or unreadable history begins is listed. A failed walk, whatever it printed, a passed deadline or a refused configuration means history could not be read.
 

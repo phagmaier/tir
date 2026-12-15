@@ -128,7 +128,7 @@ fn identified(texts: &BTreeMap<String, Texts>, ends: &Ends<'_>) -> Vec<Move> {
             && let Ok(manifest) = Manifest::read(&data)
         {
             let drafts = sources
-                .entry(anchored(manifest.project, folder))
+                .entry(manifest.project.anchored(folder))
                 .or_default();
             note(drafts, &manifest, folder, |path| ends.departed(path));
         }
@@ -172,16 +172,9 @@ fn note<'a>(
     for (file, identity) in &manifest.drafts {
         let path = names::draft_path(folder, file);
         drafts
-            .entry(anchored(*identity, &path))
+            .entry(identity.anchored(&path))
             .and_modify(|entry| *entry = None)
             .or_insert(end(&path));
-    }
-}
-
-fn anchored(identity: Identity<'_>, path: &str) -> String {
-    match identity {
-        Identity::Path => format!("legacy:{path}"),
-        Identity::Id(id) => id.to_owned(),
     }
 }
 

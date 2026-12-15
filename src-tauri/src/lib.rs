@@ -176,6 +176,8 @@ pub fn run() {
             library::commands::reconcile_copy,
             library::commands::rename_draft,
             library::commands::delete_draft,
+            library::commands::list_versions,
+            library::commands::read_version,
             library::commands::read_dictionary,
             library::commands::add_to_dictionary,
             accessibility::announce,

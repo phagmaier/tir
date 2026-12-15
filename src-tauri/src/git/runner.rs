@@ -1,5 +1,5 @@
 use super::{Error, Git, INHERITED_OVERRIDES, git_dir, io_failure};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -88,6 +88,22 @@ impl Git {
         output(command, LOCAL)
     }
 
+    pub(super) fn run_with_input(
+        &self,
+        root: &Path,
+        args: &[&str],
+        input: Vec<u8>,
+    ) -> Result<Vec<u8>, Error> {
+        let mut command = self.command_in(root)?;
+        command.args(args).stdin(Stdio::piped());
+        let ran = exec_with_input(command, input, LOCAL)?;
+        if ran.status.success() {
+            Ok(ran.stdout)
+        } else {
+            Err(failed(&ran))
+        }
+    }
+
     pub(super) fn date_query(&self, root: &Path, args: &[&str]) -> Option<Vec<u8>> {
         let deadline = Instant::now() + QUICK;
         let mut command = self.command_in(root).ok()?;
@@ -135,7 +151,11 @@ pub(super) fn none_on_exit_one<T>(result: Result<T, Error>) -> Result<Option<T>,
     }
 }
 
-pub(super) fn exec(mut command: Command, limit: Duration) -> Result<Ran, Error> {
+pub(super) fn exec(command: Command, limit: Duration) -> Result<Ran, Error> {
+    exec_with_input(command, Vec::new(), limit)
+}
+
+fn exec_with_input(mut command: Command, input: Vec<u8>, limit: Duration) -> Result<Ran, Error> {
     let deadline = Instant::now() + limit;
     let mut child = command
         .process_group(0)
@@ -144,6 +164,9 @@ pub(super) fn exec(mut command: Command, limit: Duration) -> Result<Ran, Error> 
             io::ErrorKind::NotFound => Error::Missing,
             _ => io_failure(error),
         })?;
+    if let Some(mut stdin) = child.stdin.take() {
+        thread::spawn(move || stdin.write_all(&input));
+    }
     let stdout = read_in_thread(child.stdout.take());
     let stderr = read_in_thread(child.stderr.take());
     let result = (|| {

@@ -9,9 +9,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use tauri::ipc::{CommandArg, CommandItem, InvokeError};
-use tauri::{Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
-fn attempt<T>(
+pub(super) fn attempt<T>(
     library: &Library,
     command: impl FnOnce(&Path) -> Result<T, Error>,
 ) -> Result<T, Error> {
@@ -267,6 +267,30 @@ pub(crate) fn delete_draft(
         writes.library.forget(&folder, &draft);
         Ok(warning)
     })
+}
+
+#[tauri::command]
+pub(crate) async fn list_versions(
+    app: AppHandle,
+    folder: String,
+    draft: String,
+) -> Result<super::versions::Versions, Error> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Library>()
+            .list_versions(&app.state::<Git>(), &folder, &draft)
+    })
+    .await
+    .map_err(|error| Error::Other(error.to_string()))?
+}
+
+#[tauri::command(async)]
+pub(crate) fn read_version(
+    library: State<'_, Library>,
+    git: State<'_, Git>,
+    listing: u64,
+    index: usize,
+) -> Result<String, Error> {
+    library.read_version(&git, listing, index)
 }
 
 #[tauri::command(async)]

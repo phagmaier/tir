@@ -8,6 +8,7 @@ pub(crate) mod ignore;
 mod runner;
 pub(crate) mod transfer;
 pub(crate) mod tree;
+pub(crate) mod versions;
 
 use runner::none_on_exit_one;
 use std::fs::{self, File};
