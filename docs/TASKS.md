@@ -7,7 +7,7 @@
 - Next: T195
 - Last done: T194 (`ebbb031`)
 - Last review: `2d9a43e`
-- Next session: T195 widens T194's path rather than adding one: `Misprints` gives notes a `ScriptRange` through `NoteList`'s places, `makePdf` rethrows the worker's `Refusal` as `PdfRefusal`, `ExportMenu.showRefusal` lists it and `WritingWindow.goTo` checks `Saver.stillShows` before `Editor.select`. Title and page-foot notes still have no place. A selected zero-width space [paints nothing](findings.md#selection-and-input). While the refusal is open the draft action holds, so a close request waits for it, as it did for the native message. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
+- Next session: T195 widens [T194's refusal path](architecture.md#pdf) rather than adding one; title and page-foot notes still have no place. A selected zero-width space [paints nothing](findings.md#selection-and-input). While the refusal is open the draft action holds, so a close request waits for it, as it did for the native message. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
 
 ## Working through the list
 
