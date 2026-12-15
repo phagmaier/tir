@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T198](#m22--keep-and-revisit-a-writing-position)
-- Last done: T197 (`fffc188`)
+- Next: [T199](#m22--keep-and-revisit-a-writing-position)
+- Last done: T198 (`f68e434`)
 - Last review: `02f6067`
 
 ## Working through the list
@@ -32,13 +32,6 @@
 
 Spec: [Projects](brief.md#projects), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
 
-- [ ] T198 — Restore the view independently of the caret
-  - Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Page position](brief.md#page-position), [layout and scrolling](architecture.md#layout-and-scrolling)
-  - Files: `src/core/{settings,places}.ts`, `src/ui/{places,viewport,editor,desk,writing-window}.ts`, their tests
-  - Change: add the view to the [kept place](architecture.md#settings): the first fully visible line as element and offset, and the horizontal pan as a share of the overflow. Restore that line to the top of the usable area under the current bars, zoom and window width, then the pan, without revealing the caret. Where the digests can't find the line's element, reveal the caret as `Editor.showCaret` does now. Resume keeps the live view.
-  - Done when: tests restore the line and pan with the caret offscreen above and below, after a zoom change and in a narrower window, with the sidebar docked and closed. A draft closed over the title page restores the script's view behind it.
-  - Done when: in WebKitGTK with a long draft, switching projects and back and a restart show the same first line within a row and the caret where it was left. Page status follows the view until the caret moves.
-
 - [ ] T199 — Filter Scenes by heading or location
   - Spec: [Scene jumps](brief.md#scene-jumps), [Scene sidebar](brief.md#scene-sidebar)
   - Files: `src/ui/{sidebar,desk}.ts`, `src/ui/sidebar.css`, `src/core/{script-map,fixtures/scripts}.ts`, their tests, the [design system](redesign/design-system.md) and study if the Scenes head changes
@@ -59,9 +52,9 @@ Spec: [Projects](brief.md#projects), [Scene jumps](brief.md#scene-jumps), [setti
   - Done when: tests cover a preamble before the first heading, the first and last scenes, two headings on one page and the keys pressed in a field, which leave the script alone. In WebKitGTK they work from the script and from a bar's button as other script keys do.
 
 - [ ] T202 — Go back after a jump
-  - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position) · Depends on: T198, T200, T201
+  - Spec: [Scene jumps](brief.md#scene-jumps), [Page position](brief.md#page-position) · Depends on: T200, T201
   - Files: `src/ui/{jump,viewport,page-position,sidebar,editor,key-records,shortcuts}.ts`, their tests
-  - Change: before each scene or page jump (scene row, filtered row, scene number, previous or next scene, Go to page and the page arrows) record the caret and T198's view as a bounded list of stops. **Go back** returns to the latest stop and removes it. Map stops through edits and discard any whose text was removed. A draft switch or **Load** clears them. Scrolling, arrows, a cancelled jump, a jump that lands where it started and Go back itself add none; Undo is untouched.
+  - Change: before each scene or page jump (scene row, filtered row, scene number, previous or next scene, Go to page and the page arrows) record the caret and view as `Editor.place()` measures them as a bounded list of stops, and return through `Editor.restore`. **Go back** returns to the latest stop and removes it. Map stops through edits and discard any whose text was removed. A draft switch or **Load** clears them. Scrolling, arrows, a cancelled jump, a jump that lands where it started and Go back itself add none; Undo is untouched.
   - Done when: tests go back through three consecutive scene and page jumps in reverse, each restoring its view. An edit before a stop maps it, and deleting its text discards it. Scrolling, arrows, Escape from Go to page and Go back add nothing. A draft switch leaves none, and Undo after Go back undoes the last edit. In WebKitGTK it works by keyboard, and the shortcut sheet lists it.
 
 - [ ] M22-review — Review M22
