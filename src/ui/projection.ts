@@ -4,7 +4,7 @@ import { Decoration, type DecorationAttrs, DecorationSet } from "prosemirror-vie
 import { type Column, ELEMENT_FORMATS, keepsCase, LINES_PER_INCH, PAGE } from "../core/format.ts";
 import { LayoutCache } from "../core/layout.ts";
 import { type Page, pageLabel, paginate } from "../core/paginate.ts";
-import { ScriptMap, type Spot } from "../core/script-map.ts";
+import { type Scene, ScriptMap, type Spot } from "../core/script-map.ts";
 import { elementTypeOf, fromDocument } from "./editor-model.ts";
 
 export const PX_PER_INCH = 96;
@@ -167,14 +167,26 @@ export class Projection {
     return lastStartingAtOrBefore(this.projected.positions, pos);
   }
 
+  private offsetIn(element: number, pos: number): number {
+    return Math.max(0, pos - (this.projected.positions[element] as number) - 1);
+  }
+
   pageAt(pos: number): number {
     const element = this.indexAt(pos);
-    const offset = pos - (this.projected.positions[element] as number) - 1;
-    return this.map.pageAt(element, Math.max(0, offset));
+    return this.map.pageAt(element, this.offsetIn(element, pos));
   }
 
   sceneAt(pos: number): number {
     return this.map.sceneAt(this.indexAt(pos));
+  }
+
+  previousScene(pos: number): Scene | undefined {
+    const element = this.indexAt(pos);
+    return this.map.previousScene(element, this.offsetIn(element, pos));
+  }
+
+  nextScene(pos: number): Scene | undefined {
+    return this.map.nextScene(this.indexAt(pos));
   }
 
   positionOf(index: number): number | undefined {

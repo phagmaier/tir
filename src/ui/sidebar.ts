@@ -1,9 +1,11 @@
+import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { headingMatcher, type Scene } from "../core/script-map.ts";
 import { afterNextPaint, button, el, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { jumpTo } from "./jump.ts";
+import { NEXT_SCENE, PREVIOUS_SCENE } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
 
@@ -223,22 +225,42 @@ class SceneList {
   }
 }
 
+export interface SceneSidebar {
+  readonly plugin: Plugin;
+  previousScene(): void;
+  nextScene(): void;
+}
+
 export function sceneSidebar(
   sidebar: HTMLElement,
   projection: Projection,
   zoom: () => number,
   showScript: () => void,
-): Plugin {
+): SceneSidebar {
   let editor: EditorView | undefined;
-  const goTo = (index: number) => {
-    const scene = projection.map.scenes[index];
+  const goTo = (scene: Scene | undefined) => {
     if (!scene || !editor) return;
     showScript();
     jumpTo(editor, projection, scene, zoom());
   };
-  const list = new SceneList(sidebar, goTo);
+  const list = new SceneList(sidebar, (index) => goTo(projection.map.scenes[index]));
+  const caret = () => editor?.state.selection.head ?? 0;
+  const previousScene = () => goTo(projection.previousScene(caret()));
+  const nextScene = () => goTo(projection.nextScene(caret()));
 
-  return new Plugin({
+  const plugin = new Plugin({
+    props: {
+      handleKeyDown: keydownHandler({
+        [PREVIOUS_SCENE.key]: () => {
+          previousScene();
+          return true;
+        },
+        [NEXT_SCENE.key]: () => {
+          nextScene();
+          return true;
+        },
+      }),
+    },
     view(view) {
       editor = view;
       let waiting = false;
@@ -261,4 +283,5 @@ export function sceneSidebar(
       };
     },
   });
+  return { plugin, previousScene, nextScene };
 }

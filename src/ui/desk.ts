@@ -19,7 +19,9 @@ import {
   movesACaretOrScrolls,
   type NamedKey,
   NEXT_REGION,
+  NEXT_SCENE,
   PREVIOUS_REGION,
+  PREVIOUS_SCENE,
   type PressedKeys,
   pressed,
   SHORTCUTS_SHEET,
@@ -43,6 +45,8 @@ export type DeskAction =
   | "find"
   | "goToPage"
   | "goToScene"
+  | "previousScene"
+  | "nextScene"
   | "nextRegion"
   | "previousRegion"
   | "keepInBar"
@@ -68,6 +72,8 @@ export function deskKey(
   if (pressed(event, NEXT_REGION)) return "nextRegion";
   if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
   if (inBar && !inField) {
+    if (!inPopup && pressed(event, PREVIOUS_SCENE)) return "previousScene";
+    if (!inPopup && pressed(event, NEXT_SCENE)) return "nextScene";
     if (movesACaretOrScrolls(event)) return "keepInBar";
     if (editsTheScriptFromAButton(event)) return inPopup ? "keepInBar" : "typeInScript";
     if (!inPopup && pressed(event, FIND_AND_REPLACE)) return "find";
@@ -112,6 +118,8 @@ export interface DeskSide {
   find(): void;
   goToPage(): void;
   goToScene(): void;
+  previousScene(): void;
+  nextScene(): void;
   shortcuts(): void;
   readonly toast: Toast;
 }
@@ -419,6 +427,7 @@ export class Desk {
     }
     event.preventDefault();
     if (action === "keepInBar") return;
+    if (action === "previousScene" || action === "nextScene") event.stopPropagation();
     const { zoom, focus } = this.shown;
     if (action === "zoomIn") this.set({ zoom: zoomIn(zoom) });
     else if (action === "zoomOut") this.set({ zoom: zoomOut(zoom) });
@@ -427,6 +436,8 @@ export class Desk {
     else if (action === "find") this.side.find();
     else if (action === "goToPage") this.side.goToPage();
     else if (action === "goToScene") this.side.goToScene();
+    else if (action === "previousScene") this.side.previousScene();
+    else if (action === "nextScene") this.side.nextScene();
     else this.set({ focus: action === "focus" && !focus });
   }
 

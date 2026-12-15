@@ -25,6 +25,8 @@ const LABELS: ReadonlyMap<string, string> = new Map([
   ["Mod", "Ctrl"],
   ["-", "−"],
   ["Escape", "Esc"],
+  ["ArrowUp", "↑"],
+  ["ArrowDown", "↓"],
 ]);
 
 const ARIA_NAMES: ReadonlyMap<string, string> = new Map([["Mod", "Control"]]);
@@ -151,6 +153,8 @@ export const PREVIOUS_MATCH: NamedKey = { name: "Previous match", key: "Shift-En
 export const REPLACE_MATCH: NamedKey = { name: "Replace this match", key: "Enter" };
 export const GO_TO_PAGE: NamedKey = { name: "Go to page", key: "Mod-g" };
 export const GO_TO_SCENE: NamedKey = { name: "Go to scene", key: "Mod-Shift-g" };
+export const PREVIOUS_SCENE: NamedKey = { name: "Previous scene", key: "Alt-ArrowUp" };
+export const NEXT_SCENE: NamedKey = { name: "Next scene", key: "Alt-ArrowDown" };
 export const NEXT_MISSPELLING: NamedKey = { name: "Next misspelling and its spellings", key: "F7" };
 export const NEXT_FORMATTING_FINDING: NamedKey = { name: "Next formatting finding", key: "F8" };
 

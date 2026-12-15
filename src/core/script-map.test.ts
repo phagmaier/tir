@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { el, everyFormat, featureScript, revisitedPlaces } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
 import { paginate } from "./paginate.ts";
-import { headingMatcher, ScriptMap } from "./script-map.ts";
+import { headingMatcher, type Scene, ScriptMap } from "./script-map.ts";
 
 const mapOf = (elements: Element[], linesPerPage?: number) =>
   new ScriptMap(elements, paginate(elements, linesPerPage ? { linesPerPage } : {}));
@@ -64,6 +64,49 @@ describe("the scene list", () => {
       el("dialogue", "Here."),
     ]);
     expect([0, 1, 2, 3, 4, 5].map((element) => map.sceneAt(element))).toEqual([-1, 0, 0, 1, 1, 1]);
+  });
+});
+
+describe("the previous and next scene", () => {
+  const map = mapOf([
+    el("transition", "FADE IN:"),
+    el("sceneHeading", "EXT. PIER - DUSK"),
+    el("action", "Gulls."),
+    el("sceneHeading", ""),
+    el("action", "Fog."),
+    el("sceneHeading", "INT. CABIN - NIGHT"),
+    el("action", "Rain."),
+  ]);
+  const headingOf = (scene: Scene | undefined) => scene?.element;
+
+  it("are none and the first from before the first heading", () => {
+    expect(map.previousScene(0, 3)).toBeUndefined();
+    expect(headingOf(map.nextScene(0))).toBe(1);
+  });
+
+  it("go back to the start of the caret's own heading first, from its text or its scene", () => {
+    expect(headingOf(map.previousScene(1, 4))).toBe(1);
+    expect(headingOf(map.previousScene(2, 0))).toBe(1);
+    expect(headingOf(map.previousScene(6, 5))).toBe(5);
+  });
+
+  it("go back from the start of a heading, an empty one included, to the heading before, and no further than the first", () => {
+    expect(headingOf(map.previousScene(5, 0))).toBe(3);
+    expect(headingOf(map.previousScene(3, 0))).toBe(1);
+    expect(map.previousScene(1, 0)).toBeUndefined();
+  });
+
+  it("go on from anywhere in a scene to the next heading, and no further than the last", () => {
+    expect(headingOf(map.nextScene(1))).toBe(3);
+    expect(headingOf(map.nextScene(2))).toBe(3);
+    expect(headingOf(map.nextScene(3))).toBe(5);
+    expect(map.nextScene(5)).toBeUndefined();
+    expect(map.nextScene(6)).toBeUndefined();
+  });
+
+  it("are none in a script without headings", () => {
+    const none = mapOf([el("action", "Fog."), el("transition", "CUT TO:")]);
+    expect([none.previousScene(1, 0), none.nextScene(0)]).toEqual([undefined, undefined]);
   });
 });
 

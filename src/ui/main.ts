@@ -81,6 +81,8 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck({
 const scriptAtLaunch = launched.opening?.script ?? emptyScript();
 let goToPage = (): void => {};
 let goToScene = (): void => {};
+let previousScene = (): void => {};
+let nextScene = (): void => {};
 let followView = (): void => {};
 let goToFinding = (_index: number): boolean => false;
 const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
@@ -109,11 +111,14 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       announce,
     });
     goToFinding = formatting.goTo;
+    const scenes = sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close());
+    previousScene = scenes.previousScene;
+    nextScene = scenes.nextScene;
     return [
       historyToolbar(byId("history")),
       elementPicker(byId("element-picker"), () => writing.toggleShortcuts()),
       formatToolbar(byId("formats"), () => writing.toggleShortcuts()),
-      sceneSidebar(byId("sidebar"), projection, zoom, () => titlePage.close()),
+      scenes.plugin,
       pages.plugin,
       formatting.plugin,
       checkSpelling,
@@ -201,6 +206,8 @@ const desk = new Desk(
     },
     goToPage: () => goToPage(),
     goToScene: () => goToScene(),
+    previousScene: () => previousScene(),
+    nextScene: () => nextScene(),
     shortcuts: () => writing.toggleShortcuts(),
     toast,
   },

@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
 
 import { TextSelection } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, heading, REVISITED_SCENES, revisitedPlaces } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
+import type { Scene } from "../core/script-map.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { pressEscape, pressKey } from "./fixtures/keys.ts";
 import { pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
-import { PITCH_PX, Projection, ROW_PX } from "./projection.ts";
+import { PITCH_PX, Projection, ROW_PX, rowTop, spotTop } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
 
 afterEach(() => {
@@ -65,7 +67,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   const initial = stateOf(elements);
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
-  const plugin = sceneSidebar(
+  const { plugin } = sceneSidebar(
     sidebar,
     projection,
     () => zoom,
@@ -733,5 +735,163 @@ describe("filtering the scene sidebar", () => {
     sidebar.insertText("x", textStart(sidebar.state().doc, 1) + 3);
     await painted();
     expect(changes()).toEqual([]);
+  });
+});
+
+const ALT_UP: KeyboardEventInit = { key: "ArrowUp", code: "ArrowUp", keyCode: 38, altKey: true };
+const ALT_DOWN: KeyboardEventInit = {
+  key: "ArrowDown",
+  code: "ArrowDown",
+  keyCode: 40,
+  altKey: true,
+};
+
+describe("the previous and next scene (brief, Page position)", () => {
+  let views: EditorView[] = [];
+  afterEach(() => {
+    for (const view of views) view.destroy();
+    views = [];
+  });
+
+  function steppingOver(elements: readonly Element[], { zoom = 1 } = {}) {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+      },
+    );
+    const sidebar = document.createElement("nav");
+    const mount = document.createElement("div");
+    document.body.append(sidebar, mount);
+    const initial = stateOf(elements);
+    const projection = new Projection(initial.doc);
+    const heard: string[] = [];
+    const scenes = sceneSidebar(
+      sidebar,
+      projection,
+      () => zoom,
+      () => heard.push("script"),
+    );
+    const view: EditorView = new EditorView(mount, {
+      state: initial.reconfigure({ plugins: [...initial.plugins, scenes.plugin] }),
+      dispatchTransaction(tr) {
+        const { state: after, transactions } = view.state.applyTransaction(tr);
+        for (const each of transactions) if (each.docChanged) projection.apply(each);
+        view.updateState(after);
+      },
+    });
+    views.push(view);
+    const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const field = sidebar.querySelector(".scenes-filter input") as HTMLInputElement;
+    return {
+      view,
+      scenes,
+      heard,
+      scrolled,
+      scene: (number: number) => projection.map.scenes[number - 1] as Scene,
+      head: () => view.state.selection.head,
+      headingAt: (index: number) => textStart(view.state.doc, index),
+      caretIn(index: number, offset = 0) {
+        const pos = textStart(view.state.doc, index) + offset;
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+      },
+      press: (init: KeyboardEventInit, target: EventTarget = view.dom) => pressKey(init, target),
+      filter(text: string) {
+        field.value = text;
+        field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      },
+    };
+  }
+
+  it("Alt+↓ goes from before the first heading to its start, as its row does, with focus in the script", () => {
+    const stepping = steppingOver(THREE_SCENES, { zoom: 2 });
+    expect(stepping.press(ALT_DOWN).defaultPrevented).toBe(true);
+    expect(stepping.head()).toBe(stepping.headingAt(1));
+    expect(document.activeElement).toBe(stepping.view.dom);
+    expect(stepping.heard).toEqual(["script"]);
+    expect(stepping.scrolled).toHaveBeenCalledWith(0, 2 * (spotTop(stepping.scene(1)) - rowTop(0)));
+  });
+
+  it("Alt+↑ goes to the start of the caret's own heading first, then to each heading before", () => {
+    const stepping = steppingOver(THREE_SCENES);
+    stepping.caretIn(4, 3);
+    stepping.press(ALT_UP);
+    expect(stepping.head()).toBe(stepping.headingAt(3));
+    stepping.press(ALT_UP);
+    expect(stepping.head()).toBe(stepping.headingAt(1));
+    stepping.caretIn(5, 4);
+    stepping.press(ALT_UP);
+    expect(stepping.head()).toBe(stepping.headingAt(5));
+    expect(stepping.scrolled).toHaveBeenLastCalledWith(0, spotTop(stepping.scene(3)) - rowTop(0));
+  });
+
+  it("Alt+↓ goes on to each next heading, an empty one included", () => {
+    const stepping = steppingOver(THREE_SCENES);
+    stepping.caretIn(2, 5);
+    stepping.press(ALT_DOWN);
+    expect(stepping.head()).toBe(stepping.headingAt(3));
+    stepping.press(ALT_DOWN);
+    expect(stepping.head()).toBe(stepping.headingAt(5));
+  });
+
+  it.each([
+    ["Alt+↑ before the first heading", ALT_UP, 0, 4],
+    ["Alt+↑ at the first heading's start", ALT_UP, 1, 0],
+    ["Alt+↓ at the last heading", ALT_DOWN, 5, 0],
+    ["Alt+↓ in the last scene", ALT_DOWN, 6, 2],
+  ] as const)("%s takes the key and goes nowhere, without wrapping", (_, key, index, offset) => {
+    const stepping = steppingOver(THREE_SCENES);
+    stepping.caretIn(index, offset);
+    const head = stepping.head();
+    expect(stepping.press(key).defaultPrevented).toBe(true);
+    expect(stepping.head()).toBe(head);
+    expect(stepping.heard).toEqual([]);
+    expect(stepping.scrolled).not.toHaveBeenCalled();
+  });
+
+  it("goes between two headings on one page, moving the caret and the view each time", () => {
+    const stepping = steppingOver(SIX_SCENES);
+    expect(stepping.scene(1).page).toBe(stepping.scene(2).page);
+    stepping.press(ALT_DOWN);
+    expect(stepping.head()).toBe(stepping.headingAt(2));
+    expect(stepping.scrolled).toHaveBeenLastCalledWith(0, spotTop(stepping.scene(2)) - rowTop(0));
+    stepping.press(ALT_UP);
+    expect(stepping.head()).toBe(stepping.headingAt(0));
+    expect(stepping.scrolled).toHaveBeenLastCalledWith(0, spotTop(stepping.scene(1)) - rowTop(0));
+  });
+
+  it("goes through the full script's scenes while the Scenes list is filtered", () => {
+    const stepping = steppingOver(THREE_SCENES);
+    stepping.filter("pier");
+    stepping.press(ALT_DOWN);
+    expect(stepping.head()).toBe(stepping.headingAt(1));
+  });
+
+  it("is what the desk calls for a bar's button, leaving the title page only to go somewhere", () => {
+    const stepping = steppingOver(THREE_SCENES);
+    stepping.scenes.previousScene();
+    expect(stepping.heard).toEqual([]);
+    stepping.scenes.nextScene();
+    expect(stepping.heard).toEqual(["script"]);
+    expect(stepping.head()).toBe(stepping.headingAt(1));
+    expect(document.activeElement).toBe(stepping.view.dom);
+    stepping.caretIn(4, 1);
+    stepping.scenes.previousScene();
+    expect(stepping.head()).toBe(stepping.headingAt(3));
+  });
+
+  it("goes from the scene a selection's caret is in, and leaves Alt+Shift+↑ and Alt+Shift+↓ to the selection", () => {
+    const stepping = steppingOver(THREE_SCENES);
+    const { doc } = stepping.view.state;
+    const selection = TextSelection.create(doc, stepping.headingAt(5) + 3, textStart(doc, 2) + 4);
+    stepping.view.dispatch(stepping.view.state.tr.setSelection(selection));
+    for (const key of [ALT_UP, ALT_DOWN]) {
+      expect(stepping.press({ ...key, shiftKey: true }).defaultPrevented).toBe(false);
+    }
+    expect(stepping.view.state.selection.eq(selection)).toBe(true);
+    expect(stepping.scrolled).not.toHaveBeenCalled();
+    stepping.press(ALT_UP);
+    expect(stepping.view.state.selection.empty).toBe(true);
+    expect(stepping.head()).toBe(stepping.headingAt(1));
   });
 });

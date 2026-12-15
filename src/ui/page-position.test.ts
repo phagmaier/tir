@@ -89,7 +89,7 @@ function positioned(
             projection,
             () => zoom,
             () => {},
-          ),
+          ).plugin,
         ];
   const view: EditorView = new EditorView(mount, {
     state: initial.reconfigure({ plugins: [...initial.plugins, ...scenesList, plugin] }),

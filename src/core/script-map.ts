@@ -111,6 +111,16 @@ export class ScriptMap {
     return low - 1;
   }
 
+  previousScene(element: number, offset: number): Scene | undefined {
+    const own = this.sceneAt(element);
+    const atItsHeading = this.scenes[own]?.element === element && offset === 0;
+    return this.scenes[atItsHeading ? own - 1 : own];
+  }
+
+  nextScene(element: number): Scene | undefined {
+    return this.scenes[this.sceneAt(element) + 1];
+  }
+
   private readPage({ number, lines }: Page, lastPage: Int32Array): Spot | undefined {
     let start: Spot | undefined;
     for (const line of lines) {

@@ -34,7 +34,7 @@ const bindings = {
   Format: [...formats, ["Centre","Ctrl+E"],["Page break","Ctrl+Enter"]],
   Editing: [["Undo","Ctrl+Z"],["Redo","Ctrl+Shift+Z / Ctrl+Y"],["Cut, copy, paste","Ctrl+X / Ctrl+C / Ctrl+V"],
     ["Select all","Ctrl+A"],["Accept suggestion","Enter / Tab"],["Dismiss suggestion","Esc"]],
-  Finding: [["Find and replace","Ctrl+F"],["Next, previous","Enter / Shift+Enter"],["Replace this match","Enter"],["Go to page","Ctrl+G"],["Go to scene","Ctrl+Shift+G"],
+  Finding: [["Find and replace","Ctrl+F"],["Next, previous","Enter / Shift+Enter"],["Replace this match","Enter"],["Go to page","Ctrl+G"],["Go to scene","Ctrl+Shift+G"],["Previous, next scene","Alt+↑ / Alt+↓"],
     ["Next spelling","F7"],["Next formatting issue","F8"]],
   Window: [["Projects","Ctrl+O"],["Save now","Ctrl+S"],["Zoom in, out","Ctrl+= / Ctrl+−"],
     ["Focus mode","Ctrl+Shift+F"],["Cycle regions","F6 / Shift+F6"],["Back to script","Esc"],["Keyboard shortcuts","Ctrl+/"]]
