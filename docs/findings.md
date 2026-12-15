@@ -267,6 +267,71 @@ Git 2.56 observations:
 - `log -g` prints nothing and exits 0 for a missing, empty, unreadable or malformed reflog.
 - `log --diff-merges=separate -- PATH` follows both parents of a merge that matches one of them, with or without `--full-history`; without `--diff-merges`, a merge shows no change of its own.
 
+## Draft history
+
+2026-12-15, Git 2.56.1, for [earlier versions](brief.md#earlier-versions). Probes built original histories with Tir-shaped v1 and v2 manifests in a scratch directory and ran a throwaway lookup following the rule below; [results](#results) lists what it found.
+
+### Git behaviour
+
+Paths are `:(glob)*/project.json` and `:(glob)*/drafts/*.tir`.
+
+- `log --raw --no-renames -z` over the paths gives each commit's old and new blob IDs. Without `--no-renames`, a move showed as `R100` instead of a deletion and an addition.
+- `--diff-merges=separate` prints no block for a parent the merge matches, and with a custom format nothing names a block's parent. `--diff-merges=first-parent` always diffs against the first parent.
+- `diff-tree --stdin -r --raw --no-renames -z -- PATHS` reads `MERGE PARENT` lines as a commit and its parent and prints `MERGE` before each non-empty diff. Two lines for one merge would be ambiguous, so it suits merges with two parents, the only kind Tir makes.
+- `--full-history --sparse` lists every commit with its real parents and path-limited diffs. On a 20,000-commit library of loose objects, capped at 1,000 commits, it took 83 ms in Git's date order and 0.24 s with `--topo-order` or `--date-order`, which read every commit first. `--parents` rewrites parents by diffing the whole history first: 1.3 s at the same cap.
+- At 10,000 commits, the walk took 0.73 s on that library and 0.97 s on one where a third of the commits were merges. There, `diff-tree --stdin` for all 3,333 merges took 0.25 s; separate calls took about 4 ms each. One `cat-file --batch` read all 232 manifest blobs of the first library in 8 ms.
+- Whole walks of the first library took 2.5 s loose and 0.45 s packed; the [date](architecture.md#library-on-disk) query's own walk took 2.4 s loose, beyond its 2 s budget.
+- `cat-file --batch` and `--batch-check` print `ID missing` and exit 0; `cat-file blob` exits 128. A missing blob doesn't stop `log --raw`. A missing tree or commit in the walked range makes it exit 128 (`unable to read tree`, `Failed to traverse parents`), after printing some records.
+- A `--depth` clone, made from a `file://` URL because a plain path ignores depth, passes the [local settings check](../src-tauri/src/git/config.rs). `log` shows its boundary commits, listed in `.git/shallow`, without parents, as if the draft began there.
+- `.git/info/grafts` still applies, with a deprecation hint, under `GIT_NO_REPLACE_OBJECTS=1`: a graft made `HEAD` a root. `GIT_GRAFT_FILE=/dev/null` or a missing file disables it. The [runner](../src-tauri/src/git/runner.rs) sets neither.
+- Partial clones need `extensions.partialclone`, which the local settings check refuses before any command runs.
+
+### Lookup rule
+
+1. **Identity.** The page names only the open draft's folder and file. Read the project and draft identities from its manifest on disk, legacy ones anchored to their current paths as in [moves.rs](../src-tauri/src/sync/moves.rs).
+2. **Start.** No `.git` means no versions yet. Read `HEAD`'s commit ID once with `Git::head`; unborn means no versions yet. Use `HEAD`'s manifest in the same folder if it holds the project identity. Otherwise, for an explicit identity whose folder is the only one on disk holding it, use the one `HEAD` manifest holding it whose folder is gone from disk: a rename not yet recorded. Read those manifests through one `cat-file --batch`. Another holder on disk or at `HEAD` makes the start uncertain. A draft identity missing from the chosen manifest has no versions yet.
+3. **Walk.** Run `log --max-count=10000 --full-history --sparse --diff-merges=first-parent --raw --no-renames --no-abbrev --root --no-ext-diff --no-textconv -z --format=tformat:%x00%H %P %at` with `HEAD_ID -- PATHS`. Read every manifest blob it names through one `cat-file --batch`, and the second parent of every two-parent merge through one `diff-tree --stdin`. Give the whole lookup one 10 s deadline, as date queries share one. Order the commits children first in Tir, since Git's order is by date.
+4. **Follow.** Carry the draft's folder, file, manifest blob and draft blob from each commit to each parent through that parent's diff. A parent's draft blob is the diff's old side, or the commit's own when that path didn't change; only modes `100644` and `100755` count.
+   - Manifest unchanged: same file.
+   - Manifest changed, old side holds the project: find the draft identity there, which follows a draft rename and the legacy upgrade. Absent: the draft begins here.
+   - Manifest added or now another project's: follow a folder move only if this manifest has an explicit identity, exactly one other changed manifest held the identity before, and no other changed manifest holds it after. None: the project begins here. More: uncertain.
+   - Don't follow a third parent: uncertain.
+   - Where both parents of a merge hold a `legacy:` project or draft identity, look up their merge base. Unless its manifest at either parent's folder holds both identities, the sides were created independently: follow neither, uncertain.
+   - Children placing one parent differently: uncertain there.
+5. **Versions.** A commit is a version when the draft is in its tree and its blob differs from the blob in every parent that holds the draft. A merge taking one side's bytes adds none; a combination's own bytes do. Date by author time, newest first, children first for equal times. Check every listed blob with `cat-file --batch-check`.
+6. **Limits.** Report each that applies, or a complete list: uncertain start (step 2); older history not searched (a parent beyond the cap); uncertain (step 4); unreadable (a missing, damaged or newer manifest on the way); a shallow boundary, whose commit isn't listed; missing draft bytes, which aren't listed. The commit where uncertain or unreadable history begins is listed. A failed walk, whatever it printed, a passed deadline or a refused configuration means history could not be read.
+
+Tir records after three quiet minutes, so 10,000 commits span many writing sessions; the cap counts commits that change no draft too.
+
+### Exclusions
+
+- Bytes never establish identity. Identical drafts in another project, at a reused path or in a copied folder aren't versions of this draft.
+- A v2 draft at a reused path has a new identity, even if deleted and recreated within one recording. For v1, the entry missing from the parent's manifest ends the list. A v1 draft deleted and recreated within one recording continues it, and a v1 rename by Tir before identities ends it.
+- A folder copied outside Tir starts its own list at the recording that added it. A folder renamed and copied within one recording is uncertain for both, recorded or not.
+- A combination's conflict copy and the `combined-file:` draft left when both sides renamed one draft differently have new identities, as do forks and restored drafts: their lists start when first recorded. Bytes they kept remain earlier versions of the original on that side.
+- When both computers made a project at one folder, the combination moves ours to a new folder. With explicit identities each keeps its own versions. With `legacy:` identities, step 4's merge base check stops the one left in place at the combination.
+
+### Results
+
+Each history gives the probe lookup's versions, newest first, and limits. Draft text stands for its bytes.
+
+- **Draft and folder renames:** `four`, `three`, `two`, `one`, complete. The rename commits add none. `two` in another project lists only its own creation.
+- **Legacy upgrade** with folder and draft renames in one recording: `v2-four`, `v2-three`, `v1-two`, `v1-one`, complete. A later v1 project at the old folder lists only its own.
+- **Reused path:** v2 after deletion `old-life` bytes again, then `new-life`; within one recording `new-life`; v1 by older Tir `new-life`. All complete.
+- **Merge:** the kept draft lists `after-merge`, `desk-edit`, `laptop-edit` and `base`; the conflict copy lists `desk-edit` from the combination. After both sides renamed one draft, the kept identity lists `desk-a`, `laptop-b` and `base`, and `combined-file:` lists `desk-a-later` and `desk-a`. All complete.
+- **Both made a project:** v2 lists `laptop-one` in place and `desk-one` moved, complete. Legacy lists `laptop-two` and `laptop-one` in place, from the combination, uncertain; moved, `desk-one`.
+- **Copied folder:** the copy lists `copy-edit` and `two` from its own recording; the original `two`, `one`. Both complete. Renamed and copied in one recording: `one`, uncertain.
+- **Not yet recorded:** a draft or folder rename lists all four, complete. A v1 upgrade with folder rename lists `new-life`. A new draft lists nothing. A copy, with or without the original renamed, lists nothing, uncertain start.
+- **Missing objects:** a missing old draft blob gives `three`, `two`, missing draft bytes. A missing old manifest gives `three` and `two` as of the rename, unreadable. A damaged manifest gives `three`, unreadable. A missing tree couldn't be read. A shallow clone gives `three`, shallow boundary. With `GIT_GRAFT_FILE` set, a grafts file changed nothing.
+- **Cap** of three commits: `four`, older history not searched. On 20,000 commits with 11 folder renames, a cap of 30,000 listed 194 versions in 12 folders, complete, and 5,000 the newest 37.
+
+### Fixtures
+
+- Histories: `test_support`'s `initialised`, `recorded`, `commit_dated`, `edit`, `elsewhere`, `draft_fixture`, `manifest_by_id` and `manifest_by_path`. Folder renames need other names in the manifest JSON; `edit` writes only `First Draft.tir`.
+- Merges: `laptop` with `connected_to_bare`, as `coverage.rs`'s `merged_on_the_laptop` does, `elsewhere` with `commit-tree -p` for a planned tree, or `Git::commit_both` for a combination with a conflict copy.
+- Missing objects: delete the loose file under `.git/objects`; small test histories stay loose. Shallow: `clone --depth` from the bare remote's `file://` URL. Grafts: write `.git/info/grafts`.
+- Bound: a cap of a few commits on a short history. Failure: `failing_while` on `log`. Concurrency: hold Git with `wrapped` while saving.
+
 ## GitHub
 
 GitHub's anonymous REST endpoint returned `200` and `private: false` for the public repo `/repos/git/git` (2026-11-29). A private or missing repo can return `404`; rate limits and unexpected responses do not establish privacy. Anonymous Git transport is not equivalent: public HTTPS can demand credentials during unusual traffic. See [backup checks](architecture.md#backup) and [verification limits](brief.md#known-limits-and-verification-gaps).
