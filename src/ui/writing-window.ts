@@ -4,7 +4,7 @@ import type { Restored } from "../core/places.ts";
 import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
-import type { DraftMenu } from "./draft-menu.ts";
+import type { ChosenVersion, DraftMenu } from "./draft-menu.ts";
 import {
   changeDraft,
   type DraftChange,
@@ -27,11 +27,19 @@ import type { ProjectsScreen } from "./projects-screen.ts";
 import type { Place, Saver, SaveStatus } from "./saving.ts";
 import type { ShortcutsSheet } from "./shortcuts.ts";
 import type { TitlePageView } from "./title-page.ts";
+import {
+  COULD_NOT_SHOW,
+  type PreviewedVersion,
+  type ReadVersion,
+  type VersionPreview,
+  versionScript,
+} from "./version-preview.ts";
 
 export interface WritingWindowParts {
   readonly editor: Editor;
   readonly findings: Pick<FormattingCheck, "goTo">;
   readonly titlePage: TitlePageView;
+  readonly preview: Pick<VersionPreview, "open" | "close" | "focus">;
   readonly title: HTMLElement;
   readonly toProjects: HTMLElement;
   readonly regions: readonly HTMLElement[];
@@ -51,12 +59,14 @@ export const CHANGED_SINCE_CHECKED =
 
 type Outcome =
   | DraftOutcome
-  | { readonly kind: "goTo"; readonly place: RefusedPlace; readonly checked: Script };
+  | { readonly kind: "goTo"; readonly place: RefusedPlace; readonly checked: Script }
+  | { readonly kind: "preview"; readonly version: PreviewedVersion };
 
 export interface WritingWindowSide {
   readonly drafts: DraftChangeSide;
   readonly exports: DraftExportSide;
   readonly tell: Tell;
+  readonly readVersion: ReadVersion;
   lastSaved(): SaveStatus;
   syncChanged(): void;
   wakeSync(): void;
@@ -247,6 +257,17 @@ export class WritingWindow {
     });
   }
 
+  previewVersion(chosen: ChosenVersion): void {
+    this.runDraftAction(async () => {
+      const read = await versionScript(this.side.readVersion, chosen);
+      if (!read.ok) {
+        await this.side.tell(COULD_NOT_SHOW, read.error);
+        return null;
+      }
+      return { kind: "preview", version: { label: chosen.label, script: read.script } };
+    });
+  }
+
   private runDraftAction(run: () => Promise<Outcome | null>): void {
     if (this.declinesDraftActions()) return;
     const { regions } = this.parts;
@@ -266,6 +287,10 @@ export class WritingWindow {
 
   private showOutcome(outcome: Outcome | null): void {
     switch (outcome?.kind) {
+      case "preview":
+        this.parts.titlePage.close();
+        this.parts.preview.open(outcome.version);
+        break;
       case "goTo":
         if (this.goTo(outcome.place, outcome.checked)) return;
         this.side.exports.toast(CHANGED_SINCE_CHECKED);
@@ -296,7 +321,7 @@ export class WritingWindow {
     const { saver, titlePage, editor, findings } = this.parts;
     if (!saver.stillShows(checked)) return false;
     if ("field" in place) return titlePage.select(place);
-    titlePage.close();
+    this.uncoverScript();
     return "finding" in place ? findings.goTo(place.finding) : editor.select(place);
   }
 
@@ -309,6 +334,7 @@ export class WritingWindow {
     const { titlePage, screen, editor } = this.parts;
     if (leaving !== "deleted") this.keepPlace();
     const keepTitlePage = titlePage.close();
+    this.parts.preview.close();
     screen.hide();
     editor.open(next.script.elements, this.restoredFor(next));
     this.showOpened(next);
@@ -375,7 +401,8 @@ export class WritingWindow {
   }
 
   closeScript(): void {
-    const { editor, saver, desk } = this.parts;
+    const { editor, saver, desk, preview } = this.parts;
+    preview.close();
     const empty = emptyScript();
     editor.open(empty.elements);
     saver.show(null, empty.titlePage, editor.view.state.doc);
@@ -396,13 +423,13 @@ export class WritingWindow {
   }
 
   private openProjects(): void {
-    const { shortcuts, draftMenu, exportMenu, backupPanel, titlePage, screen } = this.parts;
+    const { shortcuts, draftMenu, exportMenu, backupPanel, screen } = this.parts;
     this.keepPlace();
     if (shortcuts.open) shortcuts.toggle();
     draftMenu.dismiss();
     exportMenu.dismiss();
     backupPanel.close(false);
-    titlePage.close();
+    this.uncoverScript();
     void screen.show(this.side.lastSaved());
   }
 
@@ -413,8 +440,13 @@ export class WritingWindow {
   }
 
   focusScript(): void {
-    if (this.parts.titlePage.focus()) return;
+    if (this.parts.titlePage.focus() || this.parts.preview.focus()) return;
     this.focusEditorWhereScrolled();
+  }
+
+  uncoverScript(): void {
+    this.parts.titlePage.close();
+    this.parts.preview.close();
   }
 
   private focusEditorWhereScrolled(): void {

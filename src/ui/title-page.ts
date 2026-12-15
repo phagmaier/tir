@@ -2,6 +2,7 @@ import { FONT_SIZE_PT, LINES_PER_INCH, PAGE, TITLE_PAGE } from "../core/format.t
 import { expandTitleTabs } from "../core/layout.ts";
 import { newTitlePage, TITLE_FIELDS, type TitleField, type TitlePage } from "../core/model.ts";
 import type { TitleRange } from "../core/pdf-preflight.ts";
+import { el } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 
 function required<T extends Element>(root: ParentNode, selector: string): T {
@@ -10,13 +11,62 @@ function required<T extends Element>(root: ParentNode, selector: string): T {
   return node;
 }
 
-function inOrBlankSpace(root: HTMLElement, target: EventTarget | null): boolean {
+export function inOrBlankSpace(root: HTMLElement, target: EventTarget | null): boolean {
   return target === document.body || (target instanceof Node && root.contains(target));
 }
 
 function focusRevealingSelection(field: HTMLTextAreaElement): void {
   if (document.activeElement === field) field.blur();
   field.focus();
+}
+
+export interface TitlePrint {
+  readonly dom: HTMLElement;
+  show(page: TitlePage): void;
+}
+
+const CENTRED_FIELDS: readonly TitleField[] = ["title", "credit", "authors", "source"];
+const CORNER_FIELDS: readonly TitleField[] = ["contact", "draftDate"];
+
+export function titlePrint(): TitlePrint {
+  const dom = el("section", "title-preview");
+  dom.setAttribute("aria-label", "Title page preview");
+  dom.style.cssText = [
+    `--paper-width: ${PAGE.widthIn}in`,
+    `--paper-height: ${PAGE.heightIn}in`,
+    `--font-size: ${FONT_SIZE_PT}pt`,
+    `--row-height: calc(1in / ${LINES_PER_INCH})`,
+    `--title-top: ${TITLE_PAGE.centreTopIn}in`,
+    `--margin-left: ${PAGE.leftMarginIn}in`,
+    `--margin-right: ${PAGE.rightMarginIn}in`,
+    `--margin-bottom: ${PAGE.bottomMarginIn}in`,
+  ].join("; ");
+  const field = (key: TitleField) => {
+    const node = el("div");
+    node.dataset.print = key;
+    return [key, node] as const;
+  };
+  const centred = CENTRED_FIELDS.map(field);
+  const corners = CORNER_FIELDS.map(field);
+  const centre = el("div", "title-preview-centre");
+  centre.append(...centred.map(([, node]) => node));
+  dom.append(centre, ...corners.map(([, node]) => node));
+  const print = [...centred, ...corners];
+  return {
+    dom,
+    show(page) {
+      for (const [key, node] of print) {
+        const text = page[key];
+        const empty = !text.trim();
+        const printed = expandTitleTabs(
+          key === "title" ? (empty ? "TITLE" : text.toUpperCase()) : text,
+        );
+        if (node.textContent !== printed) node.textContent = printed;
+        node.hidden = key === "draftDate" ? !page.showDraftDate : key !== "title" && empty;
+        if (key === "title") node.classList.toggle("title-placeholder", empty);
+      }
+    },
+  };
 }
 
 export class TitlePageView {
@@ -31,6 +81,7 @@ export class TitlePageView {
   private readonly stackWhenNarrow: () => void;
   private readonly focusScript: () => void;
   private readonly rememberPlace: () => () => void;
+  private readonly leaveOthers: () => void;
   private page = newTitlePage();
   private returnToPlace = () => {};
 
@@ -40,48 +91,29 @@ export class TitlePageView {
     change: (page: TitlePage) => void,
     focusScript: () => void,
     rememberPlace: () => () => void,
+    leaveOthers: () => void,
   ) {
     this.root = root;
     this.pages = pages;
     this.focusScript = focusScript;
     this.rememberPlace = rememberPlace;
+    this.leaveOthers = leaveOthers;
     this.trigger = required(document, "#title-page-row");
     this.form = required(root, "form");
     this.title = required(this.form, "#tp-title");
     const toggle = required<HTMLInputElement>(this.form, "#tp-show-draft-date");
     const dateField = required<HTMLElement>(root, "#tp-draft-field");
-    const preview = required<HTMLElement>(root, ".title-preview");
+    const preview = titlePrint();
     const layout = required<HTMLElement>(root, ".title-layout");
+    layout.append(preview.dom);
     this.stackWhenNarrow = () => {
-      const besideTheForm = preview.offsetLeft >= this.form.offsetLeft + this.form.offsetWidth;
+      const besideTheForm = preview.dom.offsetLeft >= this.form.offsetLeft + this.form.offsetWidth;
       layout.classList.toggle("stacked", !besideTheForm);
     };
     new ResizeObserver(() => requestAnimationFrame(this.stackWhenNarrow)).observe(layout);
-    preview.style.cssText = [
-      `--paper-width: ${PAGE.widthIn}in`,
-      `--paper-height: ${PAGE.heightIn}in`,
-      `--font-size: ${FONT_SIZE_PT}pt`,
-      `--row-height: calc(1in / ${LINES_PER_INCH})`,
-      `--title-top: ${TITLE_PAGE.centreTopIn}in`,
-      `--margin-left: ${PAGE.leftMarginIn}in`,
-      `--margin-right: ${PAGE.rightMarginIn}in`,
-      `--margin-bottom: ${PAGE.bottomMarginIn}in`,
-    ].join("; ");
-    const print = TITLE_FIELDS.map(
-      (key) => [key, required<HTMLElement>(preview, `[data-print="${key}"]`)] as const,
-    );
     const draw = () => {
       dateField.hidden = !this.page.showDraftDate;
-      for (const [key, node] of print) {
-        const text = this.page[key];
-        const empty = !text.trim();
-        const printed = expandTitleTabs(
-          key === "title" ? (empty ? "TITLE" : text.toUpperCase()) : text,
-        );
-        if (node.textContent !== printed) node.textContent = printed;
-        node.hidden = key === "draftDate" ? !this.page.showDraftDate : key !== "title" && empty;
-        if (key === "title") node.classList.toggle("title-placeholder", empty);
-      }
+      preview.show(this.page);
     };
 
     const fields = TITLE_FIELDS.map(
@@ -121,6 +153,7 @@ export class TitlePageView {
   }
 
   open(): void {
+    this.leaveOthers();
     this.returnToPlace = this.rememberPlace();
     this.render();
     this.pages.inert = true;
@@ -160,7 +193,7 @@ export class TitlePageView {
   }
 
   private back(): void {
-    this.close();
+    if (!this.close()) return;
     this.focusScript();
     this.returnToPlace();
   }

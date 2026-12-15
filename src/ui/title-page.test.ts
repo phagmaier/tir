@@ -27,6 +27,7 @@ interface Shown {
   readonly bar: HTMLButtonElement;
   readonly view: TitlePageView;
   readonly scriptFocused: string[];
+  readonly othersLeft: string[];
   readonly escapesPassedOn: KeyboardEvent[];
 }
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   const bar = button("bar-button", "In a bar");
   document.body.append(bar, toScript, trigger, pages, root);
   const scriptFocused: string[] = [];
+  const othersLeft: string[] = [];
   const view = new TitlePageView(
     root,
     pages,
@@ -53,9 +55,10 @@ beforeEach(() => {
       if (focusingTheScriptScrollsTo) scrollTo(...focusingTheScriptScrollsTo);
     },
     () => script?.editor.rememberPlace() ?? (() => {}),
+    () => othersLeft.push(root.hidden ? "while hidden" : "while shown"),
   );
   const escapesPassedOn = recordEscapesPassedOn();
-  shown = { root, trigger, toScript, pages, bar, view, scriptFocused, escapesPassedOn };
+  shown = { root, trigger, toScript, pages, bar, view, scriptFocused, othersLeft, escapesPassedOn };
 });
 
 afterEach(() => {
@@ -197,6 +200,26 @@ describe("the title page", () => {
     pageStartsAt += 1;
     trigger.click();
     expect(layout.classList.contains("stacked")).toBe(false);
+  });
+
+  it("leaves any other view over the script before it opens, from its button or a refused field", () => {
+    const { trigger, view, othersLeft } = shown;
+    trigger.click();
+    expect(othersLeft).toEqual(["while hidden"]);
+    view.close();
+    view.select({ field: "title", from: 0, to: 0 });
+    expect(othersLeft).toEqual(["while hidden", "while hidden"]);
+  });
+
+  it("leaves Back to script, which it shares, alone while it is closed", () => {
+    const { toScript, scriptFocused } = shown;
+    script = scriptBehind({ from: 52, caret: 300 });
+    shown.trigger.click();
+    shown.view.close();
+    scrollTo(0, 0);
+    toScript.click();
+    expect(scriptFocused).toEqual([]);
+    expect([scrollX, scrollY]).toEqual([0, 0]);
   });
 
   it("goes back to the script when its button is pressed again", () => {

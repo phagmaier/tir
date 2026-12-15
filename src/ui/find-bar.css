@@ -11,7 +11,7 @@
     width: min(470px, calc(100% - 8px));
   }
 }
-html.title-page-shown .find-bar {
+html:is(.title-page-shown, .version-shown) .find-bar {
   display: none;
 }
 body.focus .find-bar::before {

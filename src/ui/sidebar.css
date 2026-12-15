@@ -74,18 +74,18 @@
   outline-offset: -2px;
 }
 .scene:hover,
-html:not(.title-page-shown) .scene[aria-current] {
+html:not(.title-page-shown, .version-shown) .scene[aria-current] {
   color: var(--ink);
   background: var(--active);
 }
-html:not(.title-page-shown) .scene[aria-current] {
+html:not(.title-page-shown, .version-shown) .scene[aria-current] {
   box-shadow: inset 2px 0 var(--accent);
 }
 .scene :is(.no, .pg, .time) {
   color: var(--muted);
   white-space: nowrap;
 }
-html:not(.title-page-shown) .scene[aria-current] .no {
+html:not(.title-page-shown, .version-shown) .scene[aria-current] .no {
   color: var(--accent);
 }
 .scene .hd {

@@ -53,6 +53,7 @@ interface ExportMenuSide {
   exportDraft(action: DraftExport): void;
   goTo(place: WarnedPlace, checked: Script): void;
   dismissDraftMenu(): void;
+  leavePreview(): void;
   showExport(id: number): Promise<void>;
   readonly toast: Toast;
   readonly tell: Tell;
@@ -235,6 +236,7 @@ export class ExportMenu {
   private open(): void {
     if (!this.side.place()) return;
     this.side.dismissDraftMenu();
+    this.side.leavePreview();
     this.popover.open(this.trigger);
     this.items[0]?.focus();
   }

@@ -40,7 +40,7 @@ On another machine, connect to the same repository. Once Tir finds your backup, 
 
 ### Recover an older draft
 
-Tir lists a draft's recorded versions under **Earlier versions** in the draft menu but can't open them yet. Recover into a separate library, not the working one, using the private backup's clone URL. A version that never reached backup cannot be recovered this way.
+Tir lists a draft's recorded versions under **Earlier versions** in the draft menu, where choosing one shows it read-only, but can't restore them yet. Recover into a separate library, not the working one, using the private backup's clone URL. A version that never reached backup cannot be recovered this way.
 
 ```sh
 backup_url='git@github.com:OWNER/REPOSITORY.git'

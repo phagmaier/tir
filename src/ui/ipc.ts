@@ -66,6 +66,7 @@ interface Commands {
     string | null
   >;
   list_versions: Signature<{ folder: string; draft: string }, VersionList>;
+  read_version: Signature<{ listing: number; index: number }, string>;
   read_dictionary: Signature<NoArgs, string>;
   add_to_dictionary: Signature<{ word: string }, void>;
   announce: Signature<{ message: string }, void>;

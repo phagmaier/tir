@@ -49,7 +49,7 @@ footer input { width: 66px; }
 #menu .versions .warned { color: var(--ink); }
 #menu .versions svg { width: 14px; height: 14px; margin-top: 1px; }
 #menu .versions ol { max-height: min(224px, 40vh); margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
-#menu .versions li { padding: 0 10px 0 36px; line-height: 32px; font-variant-numeric: tabular-nums; }
+#menu .versions li button { padding: 0 10px 0 36px; line-height: 32px; font-variant-numeric: tabular-nums; }
 #incoming, #notice { position: absolute; z-index: 3; padding: 8px 14px; left: 50%; transform: translateX(-50%); }
 #incoming { top: calc(anchor(--search bottom, 4px) + 8px); display: flex; align-items: center; gap: 16px; max-width: 86vw; width: max-content; }
 #notice { position: fixed; bottom: 54px; width: max-content; max-width: max(50%, min(480px, 100% - 32px)); overflow-wrap: anywhere; }

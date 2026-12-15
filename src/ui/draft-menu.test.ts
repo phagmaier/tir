@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
 import {
+  type ChosenVersion,
   DraftMenu,
   EARLIER_VERSIONS,
   type HistoryLimit,
@@ -50,6 +51,7 @@ interface Opened {
   readonly escapesPassedOn: KeyboardEvent[];
   readonly coverage: PromiseWithResolvers<Coverage>;
   readonly lookups: Lookup[];
+  readonly previewed: ChosenVersion[];
   movePlace(place: Place | null): void;
 }
 
@@ -67,6 +69,7 @@ function draftMenu(
   const runs: DraftChange[] = [];
   const coverage = Promise.withResolvers<Coverage>();
   const lookups: Lookup[] = [];
+  const previewed: ChosenVersion[] = [];
   const shown = project(drafts);
   let place: Place | null = { project: shown, file: FIRST };
   const draftMenu = new DraftMenu(trigger, {
@@ -77,6 +80,7 @@ function draftMenu(
       lookups.push({ folder, file, answer });
       return answer.promise;
     },
+    preview: (chosen) => previewed.push(chosen),
     changeDraft: (action) => runs.push(action),
     backupOf: () => coverage.promise,
   });
@@ -90,6 +94,7 @@ function draftMenu(
     escapesPassedOn,
     coverage,
     lookups,
+    previewed,
     movePlace(next) {
       place = next;
     },
@@ -527,6 +532,10 @@ const rowLabels = (menu: HTMLElement) =>
 
 const versionList = (menu: HTMLElement) => menu.querySelector(".version-list") as HTMLOListElement;
 
+const versionRows = (menu: HTMLElement) => [
+  ...menu.querySelectorAll<HTMLButtonElement>(".version-list .version"),
+];
+
 const asked = ({ lookups }: Opened) => lookups.map(({ folder, file }) => `${folder}/${file}`);
 
 describe("the draft menu's earlier versions", () => {
@@ -634,7 +643,7 @@ describe("the draft menu's earlier versions", () => {
     ]);
   });
 
-  it("holds 10,000 versions in a list that its own keys scroll, not round the menu", async () => {
+  it("holds 10,000 versions, which Home, End and the Page keys move among, not round the menu", async () => {
     const opened = draftMenu();
     expandVersions(opened);
     const start = at(THIS_YEAR, 0, 1, 9, 0);
@@ -648,18 +657,25 @@ describe("the draft menu's earlier versions", () => {
       WHEN_TIR_RECORDS,
     ]);
     const list = versionList(opened.menu);
-    Object.defineProperty(list, "scrollHeight", { value: 300_000 });
+    const rows = versionRows(opened.menu);
     Object.defineProperty(list, "clientHeight", { value: 224 });
-    list.focus();
+    Object.defineProperty(rows[0], "offsetHeight", { value: 28 });
+    const focusedRow = () => rows.indexOf(document.activeElement as HTMLButtonElement);
+    rows[0]?.focus();
     expect(pressKey({ key: "PageDown" }).defaultPrevented).toBe(true);
-    expect(list.scrollTop).toBe(112);
+    expect(focusedRow()).toBe(8);
     expect(pressKey({ key: "ArrowDown" }).defaultPrevented).toBe(true);
-    expect(list.scrollTop).toBe(152);
+    expect(focusedRow()).toBe(9);
+    pressKey({ key: "PageUp" });
+    expect(focusedRow()).toBe(1);
+    pressKey({ key: "PageUp" });
+    expect(focusedRow()).toBe(0);
     pressKey({ key: "End" });
-    expect(list.scrollTop).toBe(300_000);
+    expect(focusedRow()).toBe(9_999);
+    pressKey({ key: "PageDown" });
+    expect(focusedRow()).toBe(9_999);
     pressKey({ key: "Home" });
-    expect(list.scrollTop).toBe(0);
-    expect(document.activeElement).toBe(list);
+    expect(focusedRow()).toBe(0);
   });
 
   it("says when none are recorded yet, and when Tir records", async () => {
@@ -844,33 +860,39 @@ describe("the draft menu's earlier versions", () => {
     expect(opened.lookups).toHaveLength(2);
   });
 
-  it("is one Tab stop between Earlier versions and Delete draft, which Down reaches past it", async () => {
+  it("is one Tab stop between Earlier versions and Delete draft, on the row focused last", async () => {
     const opened = draftMenu();
     const toggle = expandVersions(opened);
     opened.lookups[0]?.answer.resolve(listed(TWO));
     await flush();
-    const stops = [
-      ...opened.menu.querySelectorAll<HTMLElement>("button:not(:disabled), [tabindex]"),
-    ].filter((stop) => stop.tabIndex >= 0);
-    expect(
-      stops
+    const rows = versionRows(opened.menu);
+    const lastStops = () =>
+      [...opened.menu.querySelectorAll<HTMLElement>("button:not(:disabled), [tabindex]")]
+        .filter((stop) => stop.tabIndex >= 0)
         .slice(-3)
-        .map((stop) => (stop === versionList(opened.menu) ? "list" : stop.textContent)),
-    ).toEqual([EARLIER_VERSIONS, "list", "Delete draft…"]);
-    expect(opened.menu.querySelectorAll(".version :is(button, [tabindex])")).toHaveLength(0);
+        .map((stop) => (stop === rows[1] ? "second row" : stop.textContent));
+    expect(versionList(opened.menu).hasAttribute("tabindex")).toBe(false);
+    expect(lastStops()).toEqual([EARLIER_VERSIONS, rowLabels(opened.menu)[0], "Delete draft…"]);
     toggle.focus();
     pressKey({ key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[0]);
+    pressKey({ key: "ArrowDown" });
+    expect(document.activeElement).toBe(rows[1]);
+    expect(lastStops()).toEqual([EARLIER_VERSIONS, "second row", "Delete draft…"]);
+    pressKey({ key: "ArrowDown" });
     expect(document.activeElement?.textContent).toBe("Delete draft…");
+    pressKey({ key: "ArrowUp" });
+    expect(document.activeElement).toBe(rows[1]);
   });
 
-  it("keeps the menu's Esc: from the list it closes the menu onto its button, then passes on", async () => {
+  it("keeps the menu's Esc: from a row it closes the menu onto its button, then passes on", async () => {
     const opened = draftMenu();
     expandVersions(opened);
     opened.lookups[0]?.answer.resolve(listed(TWO));
     await flush();
-    const list = versionList(opened.menu);
-    list.focus();
-    const escaped = pressEscape(list);
+    const row = versionRows(opened.menu)[1] as HTMLButtonElement;
+    row.focus();
+    const escaped = pressEscape(row);
     expect(opened.menu.hidden).toBe(true);
     expect(document.activeElement).toBe(opened.trigger);
     expect(escaped.defaultPrevented).toBe(true);
@@ -879,13 +901,32 @@ describe("the draft menu's earlier versions", () => {
     expect(opened.escapesPassedOn).toEqual([after]);
   });
 
-  it("stays open for a click in the list", async () => {
+  it("stays open for a click in the list between its rows", async () => {
     const opened = draftMenu();
     expandVersions(opened);
     opened.lookups[0]?.answer.resolve(listed(TWO));
     await flush();
-    (opened.menu.querySelector(".version time") as HTMLElement).click();
+    versionList(opened.menu).click();
     expect(opened.menu.hidden).toBe(false);
     expect(versionsShown(opened.menu)[1]).toBe("list of 2");
+    expect(opened.previewed).toEqual([]);
+  });
+
+  it("previews the version clicked, by its listing, place and label, closing the menu", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve({ ...listed([...TWO, 1e13 * 1000]), listing: 4 });
+    await flush();
+    const labels = rowLabels(opened.menu);
+    const rows = versionRows(opened.menu);
+    rows[1]?.querySelector("time")?.click();
+    expect(opened.menu.hidden).toBe(true);
+    expect(opened.previewed).toEqual([{ listing: 4, index: 1, label: labels[1] }]);
+    opened.trigger.click();
+    expandVersions(opened);
+    opened.lookups[1]?.answer.resolve({ ...listed([...TWO, 1e13 * 1000]), listing: 5 });
+    await flush();
+    versionRows(opened.menu)[2]?.click();
+    expect(opened.previewed.at(-1)).toEqual({ listing: 5, index: 2, label: DATE_UNKNOWN });
   });
 });

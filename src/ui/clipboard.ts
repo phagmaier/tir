@@ -42,17 +42,37 @@ const COMPOSITION_START = 229;
 
 const holdsAControlCharacter = (text: string): boolean => /\p{Cc}/u.test(text);
 
+function offerACopy(view: EditorView, event: DragEvent): Clipping | null {
+  const data = event.dataTransfer;
+  const clipping = data && clippingOf(view.state);
+  if (!data || !clipping) {
+    event.preventDefault();
+    return null;
+  }
+  writeTransfer(data, clipping);
+  data.effectAllowed = "copy";
+  return clipping;
+}
+
+export const copying = new Plugin({
+  props: {
+    handleDOMEvents: {
+      copy: put,
+      dragstart(view, event) {
+        offerACopy(view, event);
+        return true;
+      },
+    },
+  },
+});
+
 export const clipboard = new Plugin({
   view(view) {
     function start(event: DragEvent) {
       if (event.defaultPrevented) return;
       draftDrags.delete(view);
-      const data = event.dataTransfer;
-      const clipping = data && clippingOf(view.state);
-      if (!data || !clipping) {
-        event.preventDefault();
-        return;
-      }
+      const clipping = offerACopy(view, event);
+      if (!clipping) return;
       const drag = { selection: view.state.selection, clipping, copy: event.ctrlKey };
       draftDrags.set(view, drag);
       event.target?.addEventListener(
@@ -62,8 +82,6 @@ export const clipboard = new Plugin({
         },
         { once: true },
       );
-      writeTransfer(data, clipping);
-      data.effectAllowed = "copy";
     }
     view.dom.addEventListener("dragstart", start);
     return {

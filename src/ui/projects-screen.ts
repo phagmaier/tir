@@ -320,6 +320,7 @@ export class ProjectsScreen {
       inBar: false,
       inField: false,
       inPopup: false,
+      inPreview: false,
     });
   }
 

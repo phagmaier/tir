@@ -41,8 +41,16 @@ function keys(combo: string) {
   };
 }
 
-const writing = { focus: false, escTaken: false, inBar: false, inField: false, inPopup: false };
-const focused = { focus: true, escTaken: false, inBar: false, inField: false, inPopup: false };
+const writing = {
+  focus: false,
+  escTaken: false,
+  inBar: false,
+  inField: false,
+  inPopup: false,
+  inPreview: false,
+};
+const focused = { ...writing, focus: true };
+const inAPreview = { ...writing, inPreview: true };
 const onABar = { ...writing, inBar: true };
 const inAPopup = { ...onABar, inPopup: true };
 
@@ -242,6 +250,23 @@ describe("the window's keys (brief, Elements and keys)", () => {
     }
   });
 
+  it("send Find, Go to page, Go to scene, scene jumps and Go back from a version preview to the script, in focus mode too", () => {
+    for (const on of [inAPreview, { ...inAPreview, focus: true }]) {
+      expect(deskKey(keys("Ctrl-f"), on)).toBe("find");
+      expect(deskKey(keys("Ctrl-g"), on)).toBe("goToPage");
+      expect(deskKey(keys("Ctrl-Shift-G"), on)).toBe("goToScene");
+      expect(deskKey(keys("Alt-ArrowUp"), on)).toBe("previousScene");
+      expect(deskKey(keys("Alt-ArrowDown"), on)).toBe("nextScene");
+      expect(deskKey(keys("Alt-ArrowLeft"), on)).toBe("goBack");
+    }
+  });
+
+  it("leave a version preview its own caret, scroll and editing keys, which edit nothing there", () => {
+    for (const combo of [...CARET_AND_SCROLL_KEYS, ...KEYS_THAT_EDIT_THE_SCRIPT, "Escape"]) {
+      expect(deskKey(keys(combo), inAPreview), combo).toBeNull();
+    }
+  });
+
   it("leave Alt+↑, Alt+↓ and Alt+← to the script and a field, and keep them in a menu, the backup panel or Find", () => {
     for (const combo of ["Alt-ArrowUp", "Alt-ArrowDown", "Alt-ArrowLeft"]) {
       expect(deskKey(keys(combo), writing), combo).toBeNull();
@@ -382,7 +407,9 @@ function desk(
   statusBar.append(statusLeft);
   const canvas = part("main", "canvas");
   const pages = part("div", "pages");
-  canvas.append(pages);
+  const preview = part("section", "version-preview");
+  preview.hidden = true;
+  canvas.append(pages, preview);
   document.body.append(topbar, banner, sidebar, canvas, statusBar);
   document.body.style.visibility = "visible";
   Object.defineProperty(topbar, "offsetHeight", { get: () => (inTwoRows() ? 80 : 48) });
@@ -426,6 +453,7 @@ function desk(
     pages,
     canvas,
     banner,
+    preview,
   };
   const focusedScript: string[] = [];
   const toasts: string[] = [];
@@ -548,6 +576,7 @@ async function focusInListOfVersions({ barLeft }: DeskParts): Promise<HTMLElemen
     place: () => ({ project, file }),
     list: async () => ({ names: ["Salt Line"], projects: [project], unreadable: [] }),
     versions: async () => ({ listing: 1, versions: [{ date }], limits: [] }),
+    preview: () => {},
     changeDraft: () => {},
     backupOf: async () => "none",
   });
@@ -560,8 +589,7 @@ async function focusInListOfVersions({ barLeft }: DeskParts): Promise<HTMLElemen
   ) as HTMLButtonElement;
   toggle.click();
   await flush();
-  const list = menu.querySelector(".version-list") as HTMLElement;
-  list.focus();
+  (menu.querySelector(".version-list .version") as HTMLElement).focus();
   return menu;
 }
 
@@ -632,6 +660,7 @@ function openExportMenu({ barRight }: DeskParts): HTMLButtonElement {
     exportDraft: () => {},
     goTo: () => {},
     dismissDraftMenu: () => {},
+    leavePreview: () => {},
     showExport: async () => {},
     toast: () => {},
     tell: async () => {},

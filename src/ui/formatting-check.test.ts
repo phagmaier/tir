@@ -114,6 +114,7 @@ function pdfOptionsOn(
     exportDraft: () => {},
     goTo: (warned) => "finding" in warned && goToFinding(warned.finding),
     dismissDraftMenu: () => {},
+    leavePreview: () => {},
     showExport: async () => {},
     toast: () => {},
     tell: async () => {},

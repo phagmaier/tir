@@ -61,11 +61,22 @@ export interface DeskKeyState {
   readonly inBar: boolean;
   readonly inField: boolean;
   readonly inPopup: boolean;
+  readonly inPreview: boolean;
+}
+
+function movesInTheScript(event: PressedKeys): DeskAction | null {
+  if (pressed(event, PREVIOUS_SCENE)) return "previousScene";
+  if (pressed(event, NEXT_SCENE)) return "nextScene";
+  if (pressed(event, GO_BACK)) return "goBack";
+  if (pressed(event, FIND_AND_REPLACE)) return "find";
+  if (pressed(event, GO_TO_PAGE)) return "goToPage";
+  if (pressed(event, GO_TO_SCENE)) return "goToScene";
+  return null;
 }
 
 export function deskKey(
   event: PressedKeys,
-  { focus, escTaken, inBar, inField, inPopup }: DeskKeyState,
+  { focus, escTaken, inBar, inField, inPopup, inPreview }: DeskKeyState,
 ): DeskAction | null {
   if (pressed(event, ZOOM_IN)) return "zoomIn";
   if (pressed(event, ZOOM_OUT)) return "zoomOut";
@@ -73,6 +84,8 @@ export function deskKey(
   if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
   if (pressed(event, NEXT_REGION)) return "nextRegion";
   if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
+  const moving = inPreview ? movesInTheScript(event) : null;
+  if (moving) return moving;
   if (inBar && !inField) {
     if (!inPopup && pressed(event, PREVIOUS_SCENE)) return "previousScene";
     if (!inPopup && pressed(event, NEXT_SCENE)) return "nextScene";
@@ -112,6 +125,7 @@ export interface DeskParts {
   readonly pages: HTMLElement;
   readonly canvas: HTMLElement;
   readonly banner: HTMLElement;
+  readonly preview: HTMLElement;
 }
 
 export interface DeskSide {
@@ -419,7 +433,15 @@ export class Desk {
     const inBar =
       target instanceof Element && this.barsInF6Order.some((bar) => bar.contains(target));
     const inPopup = inBar && inAnOpenPopup(target);
-    const action = deskKey(event, { focus: this.shown.focus, escTaken, inBar, inField, inPopup });
+    const inPreview = target instanceof Node && this.parts.preview.contains(target);
+    const action = deskKey(event, {
+      focus: this.shown.focus,
+      escTaken,
+      inBar,
+      inField,
+      inPopup,
+      inPreview,
+    });
     if (!action) return;
     if (action === "typeInScript") {
       this.typeInScript(event);

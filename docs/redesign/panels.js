@@ -203,9 +203,18 @@ function versionLine(text, mark) {
 function earlierVersions() {
   const section = node("div", "versions");
   const list = node("ol");
-  list.tabIndex = 0;
   list.ariaLabel = "Recorded versions, newest first";
-  list.append(...recorded.map(date => node("li", "", date)));
+  list.append(...recorded.map((date, at) => {
+    const row = node("button", "", date);
+    row.tabIndex = at === 0 ? 0 : -1;
+    row.onclick = () => {
+      menu.hidePopover();
+      toast("Preview only · Sample draft stays open");
+    };
+    const item = node("li");
+    item.append(row);
+    return item;
+  }));
   section.append(versionLine(recorded.length + " recorded versions"),
     versionLine("Older history wasn’t searched. Tir searches the latest 10,000 recordings.", "alert"),
     list, versionLine("Tir records saved edits after a few quiet minutes, and when you close it."));

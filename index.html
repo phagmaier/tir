@@ -73,16 +73,15 @@
               <span class="help" id="tp-draft-help">Bottom right. Spec scripts usually leave this off.</span>
             </div>
           </form>
-          <section class="title-preview" aria-label="Title page preview">
-            <div class="title-preview-centre">
-              <div data-print="title"></div>
-              <div data-print="credit"></div>
-              <div data-print="authors"></div>
-              <div data-print="source"></div>
-            </div>
-            <div data-print="contact"></div>
-            <div data-print="draftDate"></div>
-          </section>
+        </div>
+      </section>
+      <section id="version-preview" tabindex="-1" aria-labelledby="version-heading" aria-describedby="version-note" hidden>
+        <div class="version-layout">
+          <header class="version-caption">
+            <h2 id="version-heading">Earlier version</h2>
+            <p class="version-note" id="version-note">Recorded version of “<span data-title-draft></span>”. Read-only: your draft stays as you left it.</p>
+          </header>
+          <div class="version-pages"></div>
         </div>
       </section>
     </main>

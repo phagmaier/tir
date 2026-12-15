@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeDraft } from "../core/draft-file.ts";
+import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
 import {
   PdfRefusal,
@@ -16,8 +16,10 @@ import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { ExportMenu } from "./export-menu.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { settled } from "./fixtures/waits.ts";
+import { CommandError } from "./ipc.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
+import { COULD_NOT_SHOW, type PreviewedVersion } from "./version-preview.ts";
 import { CHANGED_SINCE_CHECKED, WritingWindow, type WritingWindowParts } from "./writing-window.ts";
 
 afterEach(() => {
@@ -54,6 +56,8 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
   };
   const state = {
     titlePageShown: false,
+    previewShown: false,
+    version: writeDraft(station) as string | Error,
     screenShown: false,
     screenDialog: false,
     menuDialog: false,
@@ -74,8 +78,14 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
   const saver = {
     where: onSalt as Place | null,
     failure: "The disk is full." as string | null,
-    settle: async () => state.saved,
-    snapshot: () => station,
+    settle: async () => {
+      heard.push("saver settles");
+      return state.saved;
+    },
+    snapshot: () => {
+      heard.push("saver snapshot");
+      return station;
+    },
     stillShows: (script: Script) => script === station && state.unchanged,
     move: (place: Place) => heard.push(`saver moved to ${place.project.folder}/${place.file}`),
     show: (place: Place | null) => heard.push(`saver shows ${place ? place.file : "nothing"}`),
@@ -139,6 +149,22 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
       load: log("title page loads"),
       nameDraft: (name: string) => heard.push(`title page names ${name}`),
       setEditable: (on: boolean) => heard.push(`title page editable ${on}`),
+    },
+    preview: {
+      open: ({ label, script }: PreviewedVersion) => {
+        heard.push(`preview shows ${label}: ${script.titlePage.title}`);
+        state.previewShown = true;
+      },
+      close: () => {
+        if (!state.previewShown) return false;
+        heard.push("preview closes");
+        state.previewShown = false;
+        return true;
+      },
+      focus: () => {
+        if (state.previewShown) heard.push("preview focus");
+        return state.previewShown;
+      },
     },
     findings: {
       goTo: (index: number) => {
@@ -243,6 +269,11 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
     tell: async (heading, message) => {
       heard.push(`tell: ${heading}: ${message}`);
     },
+    readVersion: async (listing, index) => {
+      heard.push(`reads version ${index} of listing ${listing}`);
+      if (state.version instanceof Error) throw state.version;
+      return state.version;
+    },
     lastSaved: () => ({ state: "saved" }),
     syncChanged: log("sync changed"),
     wakeSync: log("sync woken"),
@@ -278,6 +309,7 @@ function windowWithMenus() {
       lookups.push(lookup);
       return lookup.promise;
     },
+    preview: (chosen) => shown?.previewVersion(chosen),
     changeDraft: (action) => shown?.changeDraft(action),
     backupOf: () => backupChecked.promise,
   });
@@ -287,6 +319,7 @@ function windowWithMenus() {
     exportDraft: (action) => shown?.exportDraft(action),
     goTo: (place, checked) => shown?.goToWarning(place, checked),
     dismissDraftMenu: () => draftMenu.dismiss(),
+    leavePreview: () => shown?.uncoverScript(),
     showExport: async () => undefined,
     toast: () => undefined,
     tell: async () => undefined,
@@ -579,6 +612,13 @@ describe("the place in each draft", () => {
 });
 
 describe("focus", () => {
+  it("goes to a version preview while it shows", () => {
+    const { writing, heard, state } = windowWith();
+    state.previewShown = true;
+    writing.focusScript();
+    expect(heard).toEqual(["preview focus"]);
+  });
+
   it("goes to the title page while it shows, else to the script where it was scrolled", () => {
     const { writing, heard, state, script } = windowWith();
     script.focus = () => scrollTo(40, 900);
@@ -679,15 +719,19 @@ describe("what holds the window", () => {
     title.textContent = "Salt Line";
     writing.fileKey("save");
     await settled();
-    expect(heard).toEqual([]);
+    expect(heard).toEqual(["saver settles"]);
     state.saved = false;
     writing.fileKey("save");
     await settled();
-    expect(heard).toEqual(["tell: Tir could not save “Salt Line”: The disk is full."]);
+    expect(heard).toEqual([
+      "saver settles",
+      "saver settles",
+      "tell: Tir could not save “Salt Line”: The disk is full.",
+    ]);
     state.menuDialog = true;
     writing.fileKey("save");
     await settled();
-    expect(heard).toHaveLength(1);
+    expect(heard).toHaveLength(3);
   });
 
   it("takes no edits and no actions while closing, and works again if Tir stays open", () => {
@@ -828,7 +872,7 @@ describe("draft actions", () => {
     await settled();
     expect(regions.some((region) => region.inert)).toBe(false);
     expect(writing.busy()).toBe(false);
-    expect(heard[0]).toBe("sync woken");
+    expect(heard.slice(0, 2)).toEqual(["saver settles", "sync woken"]);
     expect(heard).toContain("saver opened Salt Line/First Draft.tir");
     expect(heard).not.toContain("editor focus");
     expect(state.screenShown).toBe(false);
@@ -846,6 +890,7 @@ describe("draft actions", () => {
     writing.changeDraft({ kind: "rename", name: "Rewrite" });
     await settled();
     expect(heard).toEqual([
+      "saver settles",
       "sync woken",
       "saver moved to Salt Line/Rewrite.tir",
       "draft menu at Rewrite.tir",
@@ -874,6 +919,7 @@ describe("draft actions", () => {
     await settled();
     expect(regions.some((region) => region.inert)).toBe(false);
     expect(heard).toEqual([
+      "saver snapshot",
       "exported Salt-Line",
       "exported to ~/Downloads/Salt-Line.fdx",
       "sync woken",
@@ -1095,3 +1141,154 @@ describe("draft actions", () => {
     expect(heard).toEqual(["sync woken", "editor focus"]);
   });
 });
+
+const DECEMBER = "Dec 14, 3:42\u202fPM";
+const chosen = { listing: 7, index: 2, label: DECEMBER };
+const CHANGED_LISTING =
+  "Tir has looked up this draft's versions again since this list was made. Choose from the newer list.";
+
+describe("a version preview (brief, Earlier versions)", () => {
+  it("holds the window while it reads exactly the version chosen, then shows it focused, saving, opening and switching nothing", async () => {
+    const { writing, heard, regions, state } = windowWith();
+    state.version = writeDraft({ ...station, titlePage: { ...station.titlePage, title: "Dock" } });
+    writing.previewVersion(chosen);
+    expect(regions.every((region) => region.inert)).toBe(true);
+    expect(writing.busy()).toBe(true);
+    expect(writing.draftPlace()).toBeNull();
+    await settled();
+    expect(regions.some((region) => region.inert)).toBe(false);
+    expect(heard).toEqual([
+      "reads version 2 of listing 7",
+      "sync woken",
+      "title page closes",
+      `preview shows ${DECEMBER}: Dock`,
+      "preview focus",
+    ]);
+  });
+
+  it("closes the title page open at the time, and replaces a preview already open", async () => {
+    const { writing, heard, state } = windowWith();
+    state.titlePageShown = true;
+    writing.previewVersion(chosen);
+    await settled();
+    expect(state.titlePageShown).toBe(false);
+    heard.splice(0);
+    writing.previewVersion({ listing: 7, index: 0, label: "Dec 15, 9:41\u202fAM" });
+    await settled();
+    expect(heard).toEqual([
+      "reads version 0 of listing 7",
+      "sync woken",
+      "title page closes",
+      "preview shows Dec 15, 9:41\u202fAM: Station",
+      "preview focus",
+    ]);
+    expect(state.previewShown).toBe(true);
+  });
+
+  const version2 = writeDraft(station).replace('"version": 1', '"version": 2');
+  it.each([
+    ["a damaged version", "{", readDraftError("{")],
+    [
+      "a version from a newer Tir",
+      version2,
+      "This draft was saved by a newer version of Tir (draft format 2; this version reads format 1). Update Tir to open it.",
+    ],
+    ["something not a draft", '{"format": "tir-project"}', "This file is not a Tir draft."],
+    ["a replaced listing", new CommandError("changed", CHANGED_LISTING), CHANGED_LISTING],
+    [
+      "a version not in the list",
+      new CommandError("other", "That version is not in the list."),
+      "That version is not in the list.",
+    ],
+  ])(
+    "refuses %s with the reason, showing nothing and leaving the draft",
+    async (_, version, reason) => {
+      const { writing, heard, regions, state } = windowWith();
+      state.version = version;
+      writing.previewVersion(chosen);
+      await settled();
+      expect(heard).toEqual([
+        "reads version 2 of listing 7",
+        `tell: ${COULD_NOT_SHOW}: ${reason}`,
+        "sync woken",
+        "editor focus",
+      ]);
+      expect(state.previewShown).toBe(false);
+      expect(regions.some((region) => region.inert)).toBe(false);
+    },
+  );
+
+  it("keeps a preview already open after a refusal, with focus back in it", async () => {
+    const { writing, heard, state } = windowWith();
+    state.previewShown = true;
+    state.version = "{";
+    writing.previewVersion(chosen);
+    await settled();
+    expect(heard.slice(-2)).toEqual(["sync woken", "preview focus"]);
+    expect(state.previewShown).toBe(true);
+  });
+
+  it.each([
+    ["another draft shows", (writing: WritingWindow) => writing.show(tideOpening)],
+    ["Load replaces the draft", (writing: WritingWindow) => writing.replace(tideOpening)],
+    ["the script closes", (writing: WritingWindow) => writing.closeScript()],
+    ["Projects opens", (writing: WritingWindow) => writing.showProjects()],
+    [
+      "a warning goes to a finding",
+      (writing: WritingWindow) => writing.goToWarning({ finding: 2 }, station),
+    ],
+    ["the script is uncovered", (writing: WritingWindow) => writing.uncoverScript()],
+  ])("closes when %s", (_, act) => {
+    const { writing, heard, state } = windowWith();
+    state.previewShown = true;
+    act(writing);
+    expect(state.previewShown).toBe(false);
+    expect(heard).toContain("preview closes");
+  });
+
+  it("stays open through a rename, which names its draft again", async () => {
+    const { writing, heard, state } = windowWith();
+    state.previewShown = true;
+    writing.changeDraft({ kind: "rename", name: "Rewrite" });
+    await settled();
+    expect(state.previewShown).toBe(true);
+    expect(heard).toContain("title page names Rewrite");
+    expect(heard).not.toContain("preview closes");
+    expect(heard.at(-1)).toBe("preview focus");
+  });
+
+  it("opens from a row of the draft menu's earlier versions, by its listing and place in the list", async () => {
+    const { draftButton, labelled, lookups, heard, menuShown } = windowWithMenus();
+    draftButton.click();
+    labelled(EARLIER_VERSIONS).click();
+    const now = Date.now();
+    lookups[0]?.resolve({
+      listing: 3,
+      versions: [{ date: now }, { date: now - 86_400_000 }],
+      limits: [],
+    });
+    await settled();
+    heard.splice(0);
+    const rows = document.querySelectorAll<HTMLButtonElement>(".version-list .version");
+    rows[1]?.click();
+    expect(menuShown("draft-menu")).toBe(false);
+    await settled();
+    expect(heard[0]).toBe("reads version 1 of listing 3");
+    expect(heard).toContain(`preview shows ${rows[1]?.textContent}: Station`);
+  });
+
+  it("leaves the preview as Export opens, so it exports the draft on screen", () => {
+    const { exportButton, state, menuShown } = windowWithMenus();
+    state.previewShown = true;
+    exportButton.click();
+    expect(menuShown("export-menu")).toBe(true);
+    expect(state.previewShown).toBe(false);
+  });
+});
+
+function readDraftError(text: string): string {
+  const read = readDraft(text);
+  if (read.ok) throw new Error("It read");
+  expect(read.error).toMatch(/^The draft file is damaged: it is not complete JSON/);
+  return read.error;
+}

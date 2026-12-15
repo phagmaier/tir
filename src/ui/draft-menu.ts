@@ -7,7 +7,6 @@ import type { Library } from "./library.ts";
 import { DATE_UNKNOWN, errorMessage, knownDate, recordedAt, sentence } from "./messages.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
-import { scrollByKey } from "./scroll-by-key.ts";
 
 export type HistoryLimit =
   | "uncertainStart"
@@ -27,10 +26,17 @@ export interface VersionList {
   readonly limits: readonly HistoryLimit[];
 }
 
+export interface ChosenVersion {
+  readonly listing: number;
+  readonly index: number;
+  readonly label: string;
+}
+
 interface DraftMenuSide {
   place(): Place | null;
   list(): Promise<Library>;
   versions(folder: string, file: string): Promise<VersionList>;
+  preview(chosen: ChosenVersion): void;
   changeDraft(action: DraftChange): void;
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
@@ -87,26 +93,54 @@ function versionLabels(versions: readonly RecordedVersion[], now: Date): string[
   });
 }
 
-function versionList(versions: readonly RecordedVersion[]): HTMLOListElement {
+function rowsInView(list: HTMLElement, row: HTMLElement | undefined): number {
+  const height = row?.offsetHeight ?? 0;
+  return height > 0 ? Math.max(1, Math.floor(list.clientHeight / height)) : 1;
+}
+
+function versionList(
+  { listing, versions }: VersionList,
+  choose: (chosen: ChosenVersion) => void,
+): HTMLOListElement {
   const list = el("ol", "version-list");
-  list.tabIndex = 0;
   list.setAttribute("aria-label", "Recorded versions, newest first");
-  list.addEventListener("keydown", (event) => scrollByKey(list, event));
-  const rows = document.createDocumentFragment();
+  const items = document.createDocumentFragment();
   const labels = versionLabels(versions, new Date());
-  versions.forEach(({ date }, at) => {
-    const row = el("li", "version");
+  const rows = versions.map(({ date }, index) => {
+    const label = labels[index] ?? DATE_UNKNOWN;
+    const row = button("version");
+    row.tabIndex = index === 0 ? 0 : -1;
     const when = knownDate(date);
     if (when) {
-      const time = el("time", "", labels[at]);
+      const time = el("time", "", label);
       time.dateTime = when.toISOString();
       row.append(time);
     } else {
-      row.textContent = DATE_UNKNOWN;
+      row.textContent = label;
     }
-    rows.append(row);
+    row.addEventListener("click", () => choose({ listing, index, label }));
+    const item = el("li");
+    item.append(row);
+    items.append(item);
+    return row;
   });
-  list.append(rows);
+  list.append(items);
+  let tabStop = rows[0];
+  list.addEventListener("focusin", ({ target }) => {
+    if (!(target instanceof HTMLButtonElement) || target === tabStop) return;
+    if (tabStop) tabStop.tabIndex = -1;
+    target.tabIndex = 0;
+    tabStop = target;
+  });
+  list.addEventListener("keydown", (event) => {
+    const page = rowsInView(list, rows[0]);
+    moveFocusAmong(rows, event, {
+      Home: () => 0,
+      End: (_, count) => count - 1,
+      PageUp: (at) => Math.max(0, at - page),
+      PageDown: (at, count) => Math.min(count - 1, at + page),
+    });
+  });
   return list;
 }
 
@@ -117,11 +151,16 @@ function limitLines(limits: readonly HistoryLimit[]): HTMLParagraphElement[] {
   );
 }
 
-function listVersions(section: HTMLElement, status: HTMLElement, found: VersionList): void {
+function listVersions(
+  section: HTMLElement,
+  status: HTMLElement,
+  found: VersionList,
+  choose: (chosen: ChosenVersion) => void,
+): void {
   const { versions, limits } = found;
   const limited = limitLines(limits);
   if (versions.length > 0) {
-    const list = versionList(versions);
+    const list = versionList(found, choose);
     status.replaceChildren(versionLine(recordedVersions(versions.length)), ...limited);
     section.append(list, versionLine(WHEN_TIR_RECORDS));
   } else if (limited.length > 0) {
@@ -341,11 +380,16 @@ export class DraftMenu {
     this.shownVersions = { toggle, section };
     void this.lookUp(folder, file)
       .then((found) => {
-        if (found) listVersions(section, status, found);
+        if (found) listVersions(section, status, found, (chosen) => this.preview(chosen));
       })
       .catch((error: unknown) => {
         status.replaceChildren(versionLine(sentence(errorMessage(error)), "alert"));
       });
+  }
+
+  private preview(chosen: ChosenVersion): void {
+    this.dismiss();
+    this.side.preview(chosen);
   }
 
   private hideVersions(): void {

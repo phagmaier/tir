@@ -78,17 +78,20 @@ body:is(.sidebar-collapsed, .sidebar-overlay, .focus) {
 html {
   overscroll-behavior: none;
 }
-html::-webkit-scrollbar {
+html::-webkit-scrollbar,
+#version-preview::-webkit-scrollbar {
   width: 12px;
   height: 12px;
   background: var(--frame);
 }
-html::-webkit-scrollbar-thumb {
+html::-webkit-scrollbar-thumb,
+#version-preview::-webkit-scrollbar-thumb {
   background: var(--edge);
   border: 2px solid var(--frame);
   border-radius: 6px;
 }
-html::-webkit-scrollbar-corner {
+html::-webkit-scrollbar-corner,
+#version-preview::-webkit-scrollbar-corner {
   background: var(--frame);
 }
 
@@ -100,7 +103,8 @@ body.sidebar-overlay #sidebar {
   box-shadow: var(--sidebar-shadow);
 }
 html.projects-shown,
-html.title-page-shown {
+html.title-page-shown,
+html.version-shown {
   overflow: hidden;
 }
 html.projects-shown #topbar,

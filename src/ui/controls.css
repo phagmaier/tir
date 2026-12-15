@@ -87,7 +87,8 @@
   background: var(--backdrop);
 }
 .dialog h2,
-.title-form h2 {
+.title-form h2,
+.version-caption h2 {
   margin: 0;
   font:
     600 var(--t-title) / 1.5 "Inter",

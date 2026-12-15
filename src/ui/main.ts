@@ -45,6 +45,7 @@ import { TitlePageView } from "./title-page.ts";
 import { toaster } from "./toast.ts";
 import { elementPicker, formatToolbar, historyToolbar } from "./toolbar.ts";
 import { fitTopBar, topBarCover } from "./top-bar.ts";
+import { VersionPreview } from "./version-preview.ts";
 import { WritingWindow } from "./writing-window.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
@@ -73,7 +74,7 @@ const { plugin: checkSpelling, refreshDictionary } = spellCheck({
   checker: workerChecker(),
   dictionary: { read: readDictionary, add: addToDictionary },
   canNavigate: () => writing.canNavigate(),
-  showScript: () => titlePage.close(),
+  showScript: () => writing.uncoverScript(),
   toast,
   report: (heading, message) => void tell(heading, message),
   announce,
@@ -95,7 +96,7 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       projection,
       zoom,
       jump,
-      () => titlePage.close(),
+      () => writing.uncoverScript(),
       toast,
     );
     goToPage = pages.open;
@@ -106,13 +107,13 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       script,
       projection,
       zoom,
-      showScript: () => titlePage.close(),
+      showScript: () => writing.uncoverScript(),
       canNavigate: () => writing.canNavigate(),
       toast,
       announce,
     });
     goToFinding = formatting.goTo;
-    const scenes = sceneSidebar(byId("sidebar"), projection, jump, () => titlePage.close());
+    const scenes = sceneSidebar(byId("sidebar"), projection, jump, () => writing.uncoverScript());
     previousScene = scenes.previousScene;
     nextScene = scenes.nextScene;
     return [
@@ -132,6 +133,13 @@ const titlePage = new TitlePageView(
   byId("title-page"),
   byId("pages"),
   (page) => saver.editTitlePage(page),
+  () => editor.view.focus(),
+  () => editor.rememberPlace(),
+  () => preview.close(),
+);
+const preview = new VersionPreview(
+  byId("version-preview"),
+  byId("pages"),
   () => editor.view.focus(),
   () => editor.rememberPlace(),
 );
@@ -196,20 +204,21 @@ const desk = new Desk(
     pages: byId("pages"),
     canvas: byId("canvas"),
     banner: sync.banner.element,
+    preview: byId("version-preview"),
   },
   {
     save: settingsFile.save,
     focusScript: () => writing.focusScript(),
     enteredFocusMode: () => backup.panel.dismissForFocusMode(),
     find: () => {
-      titlePage.close();
+      writing.uncoverScript();
       find.open();
     },
     goToPage: () => goToPage(),
     goToScene: () => goToScene(),
     previousScene: () => previousScene(),
     nextScene: () => nextScene(),
-    goBack: () => editor.goBack(() => titlePage.close()),
+    goBack: () => editor.goBack(() => writing.uncoverScript()),
     shortcuts: () => writing.toggleShortcuts(),
     toast,
   },
@@ -224,6 +233,7 @@ const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
   place: () => writing.draftPlace(),
   list: listLibrary,
   versions: (folder, file) => call("list_versions", { folder, draft: file }),
+  preview: (chosen) => writing.previewVersion(chosen),
   changeDraft: (action) => writing.changeDraft(action),
   backupOf: (folder, file) => backup.backupOf(folder, file),
 });
@@ -233,6 +243,7 @@ const exportMenu = new ExportMenu(byId("export") as HTMLButtonElement, {
   exportDraft: (action) => writing.exportDraft(action),
   goTo: (place, checked) => writing.goToWarning(place, checked),
   dismissDraftMenu: () => draftMenu.dismiss(),
+  leavePreview: () => preview.close(),
   showExport: (id) => call("show_export", { id }),
   toast,
   tell,
@@ -279,6 +290,7 @@ const writing = new WritingWindow(
     editor,
     findings: { goTo: (index) => goToFinding(index) },
     titlePage,
+    preview,
     title,
     toProjects: byId("to-projects"),
     regions: [topbar, byId("sidebar"), byId("canvas"), byId("statusbar")],
@@ -318,6 +330,7 @@ const writing = new WritingWindow(
       ask,
     },
     tell,
+    readVersion: (listing, index) => call("read_version", { listing, index }),
     lastSaved: () => backup.lastSaved,
     syncChanged: () => sync.changed(),
     wakeSync: () => sync.wake(),

@@ -49,6 +49,7 @@ function exportMenu(opened = FINISHED) {
   let place: Place | null = ON_SCREEN;
   let onScreen = opened;
   let draftMenuDismissals = 0;
+  let previewsLeft = 0;
   const toasts: { text: string; action: ToastAction | undefined }[] = [];
   const shownInFolder: number[] = [];
   const told: string[] = [];
@@ -59,6 +60,7 @@ function exportMenu(opened = FINISHED) {
     exportDraft: (action) => runs.push(action),
     goTo: (place, checked) => went.push({ place, checked }),
     dismissDraftMenu: () => draftMenuDismissals++,
+    leavePreview: () => previewsLeft++,
     showExport: async (id) => {
       shownInFolder.push(id);
       if (desktop.refusal) throw new CommandError("other", desktop.refusal);
@@ -82,6 +84,7 @@ function exportMenu(opened = FINISHED) {
     desktop,
     escapesPassedOn: recordEscapesPassedOn(),
     draftMenuDismissals: () => draftMenuDismissals,
+    previewsLeft: () => previewsLeft,
     holdTheDraft() {
       place = null;
     },
@@ -214,11 +217,20 @@ describe("the Export menu", () => {
     expect(focused()).toBe("Export PDF…");
   });
 
+  it("leaves a version preview as it opens, so what it exports is the draft on screen", () => {
+    const { trigger, previewsLeft } = exportMenu();
+    expect(previewsLeft()).toBe(0);
+    trigger.click();
+    expect(previewsLeft()).toBe(1);
+    expect(focused()).toBe("Export PDF…");
+  });
+
   it("stays closed while the window holds the draft, as during another draft action", () => {
-    const { trigger, menu, holdTheDraft } = exportMenu();
+    const { trigger, menu, holdTheDraft, previewsLeft } = exportMenu();
     holdTheDraft();
     trigger.click();
     expect(menu.hidden).toBe(true);
+    expect(previewsLeft()).toBe(0);
   });
 
   it("shows its button only with a draft to export, and closes when the draft changes", () => {

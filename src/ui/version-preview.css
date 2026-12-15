@@ -1,0 +1,39 @@
+#version-preview {
+  position: fixed;
+  inset: var(--bar-h) 0 var(--status-h) var(--docked-width);
+  overflow: auto;
+}
+#version-preview:focus-visible {
+  outline: none;
+}
+body.focus #version-preview {
+  inset: 0;
+}
+html.version-shown :is(#status-pages, .formatting-count) {
+  visibility: hidden;
+}
+.version-layout {
+  padding: 24px 16px;
+}
+.version-caption {
+  max-width: calc(var(--paper-width) * var(--desk-zoom, 1));
+  margin: 0 auto 16px;
+  overflow-wrap: anywhere;
+}
+.version-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+}
+.version-pages {
+  width: calc(var(--paper-width) * var(--desk-zoom, 1));
+  margin: 0 auto;
+}
+.version-pages .title-preview {
+  margin-bottom: var(--sheet-gap);
+  zoom: var(--desk-zoom, 1);
+}
+.version-pages .script {
+  transform: scale(var(--desk-zoom, 1));
+}

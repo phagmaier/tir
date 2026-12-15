@@ -122,6 +122,15 @@
   border-radius: var(--r);
 }
 .version {
+  width: 100%;
   padding: 7px 10px 7px 36px;
+  border-radius: var(--r);
   font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.version:hover {
+  background: var(--active);
+}
+.version:focus-visible {
+  outline-offset: -2px;
 }

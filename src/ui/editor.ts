@@ -1,9 +1,7 @@
 import { baseKeymap } from "prosemirror-commands";
 import { keydownHandler, keymap } from "prosemirror-keymap";
-import type { Node, NodeType } from "prosemirror-model";
 import { EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";
-import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-view";
-import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
+import { EditorView } from "prosemirror-view";
 import type { Element } from "../core/model.ts";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
 import type { Restored, ScriptPlace, TextPoint, View } from "../core/places.ts";
@@ -14,87 +12,18 @@ import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { el } from "./dom.ts";
 import { dragSelection, isFromPointer } from "./drag-selection.ts";
-import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
+import { schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
 import { type Jump, jumpTo, type Stop, Stops, sameStop, selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
-import {
-  type Block,
-  firstRowFrom,
-  Projection,
-  type Restyle,
-  ROW_PX,
-  SHEET_PX,
-  sameBlock,
-  spotTop,
-} from "./projection.ts";
+import { paper, paperProps, setBlock } from "./paper.ts";
+import { firstRowFrom, Projection, type Restyle, spotTop } from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
-import { SheetLayer } from "./sheets.ts";
 import { spelling } from "./spelling.ts";
 import { placeSpellingMenu } from "./spelling-menu.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import { undoHistory } from "./undo.ts";
 import { type Covered, Viewport } from "./viewport.ts";
-
-const DUAL_SPLIT_IN = (DUAL_FORMATS.left.dialogue.right + DUAL_FORMATS.right.dialogue.left) / 2;
-
-const lastBlockOf = new WeakMap<HTMLElement, Block>();
-
-function setBlock(dom: HTMLElement, block: Block | undefined): void {
-  const was = lastBlockOf.get(dom);
-  if (!block || (was && sameBlock(was, block))) return;
-  lastBlockOf.set(dom, block);
-  const { gapPx, xIn, column, belowPx } = block;
-  const besideThePreviousColumn = gapPx < 0;
-  let css = `${besideThePreviousColumn ? "margin" : "padding"}-top: ${gapPx}px; `;
-  if (column === "left") {
-    css += `padding-left: ${xIn}in; width: ${DUAL_SPLIT_IN}in`;
-  } else if (column === "right") {
-    const inset = Math.round((xIn - DUAL_SPLIT_IN) * 1e6) / 1e6;
-    css += `margin-left: ${DUAL_SPLIT_IN}in; padding-left: ${inset}in`;
-  } else {
-    css += `padding-left: ${xIn}in`;
-  }
-  if (belowPx) css += `; padding-bottom: ${belowPx}px`;
-  dom.style.cssText = css;
-}
-
-const setByTheEditor = (mutation: ViewMutationRecord, dom: HTMLElement) =>
-  mutation.type === "attributes" && mutation.target === dom;
-
-class ElementView implements NodeView {
-  readonly dom: HTMLElement;
-  readonly contentDOM: HTMLElement;
-  private readonly type: NodeType;
-  private readonly block: () => Block | undefined;
-  private caps = false;
-
-  constructor(node: Node, block: () => Block | undefined) {
-    this.type = node.type;
-    this.block = block;
-    this.dom = this.contentDOM = el("p");
-    this.style(node);
-  }
-
-  update(node: Node): boolean {
-    if (node.type !== this.type) return false;
-    this.style(node);
-    return true;
-  }
-
-  ignoreMutation(mutation: ViewMutationRecord): boolean {
-    return setByTheEditor(mutation, this.dom);
-  }
-
-  private style(node: Node): void {
-    const caps = ELEMENT_FORMATS[elementTypeOf(node)].capitals;
-    if (caps !== this.caps) {
-      this.caps = caps;
-      this.dom.className = caps ? "caps" : "";
-    }
-    setBlock(this.dom, this.block());
-  }
-}
 
 class Restyling {
   private readonly projection: Projection;
@@ -125,19 +54,6 @@ class Restyling {
     this.due = false;
     this.everyParagraph(view);
   }
-}
-
-function rootRefusingTouchListeners(): HTMLElement {
-  const dom = el("div");
-  const listen = dom.addEventListener.bind(dom);
-  dom.addEventListener = ((
-    type: string,
-    listener: EventListenerOrEventListenerObject,
-    options?: boolean | AddEventListenerOptions,
-  ) => {
-    if (type !== "touchstart" && type !== "touchmove") listen(type, listener, options);
-  }) as typeof dom.addEventListener;
-  return dom;
 }
 
 function typedOverTheSelection(view: EditorView, text: string): boolean {
@@ -274,8 +190,6 @@ function placePopups(view: EditorView): void {
 
 const SEEN_WITHIN_PX = 1;
 
-const PAPER_STYLE = `--paper-width: ${PAGE.widthIn}in; --paper-height: ${SHEET_PX}px; --row-height: ${ROW_PX}px; --font-size: ${FONT_SIZE_PT}pt; --dual-divider: ${DUAL_SPLIT_IN}in`;
-
 export function mountEditor(
   place: HTMLElement,
   elements: readonly Element[],
@@ -289,12 +203,7 @@ export function mountEditor(
   const state = scriptState(elements);
   const projection = new Projection(state.doc);
   const restyling = new Restyling(projection);
-  const script = el("div", "script");
-  script.style.cssText = PAPER_STYLE;
-  const sheets = new SheetLayer();
-  sheets.update(projection.sheets);
-  const root = rootRefusingTouchListeners();
-  script.append(sheets.dom, root);
+  const { script, sheets, root } = paper(projection);
   const frame = el("div", "script-frame");
   frame.append(script);
   place.append(frame);
@@ -344,11 +253,7 @@ export function mountEditor(
         style: `min-height: ${projection.heightPx}px`,
       }),
       handleScrollToSelection: revealCaret,
-      decorations: () => projection.decorations,
-      nodeViews: {
-        element: (node, _view, getPos) =>
-          new ElementView(node, () => projection.block(projection.indexAt(getPos() ?? 0))),
-      },
+      ...paperProps(projection),
       handleDOMEvents: { beforeinput: directInput },
       handleKeyDown: (view, event) =>
         arrowAcrossPageGap(view, event, projection) || goBackKey(view, event),

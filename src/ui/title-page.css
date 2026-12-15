@@ -19,13 +19,13 @@
   color: var(--accent);
   background: var(--active);
 }
-html:not(.title-page-shown) #back-to-script {
+html:not(.title-page-shown, .version-shown) #back-to-script {
   display: none;
 }
-html.title-page-shown :is(#tools, #element-picker) {
+html:is(.title-page-shown, .version-shown) :is(#tools, #element-picker) {
   display: none;
 }
-html.title-page-shown #pages {
+html:is(.title-page-shown, .version-shown) #pages {
   visibility: hidden;
 }
 #title-page {
