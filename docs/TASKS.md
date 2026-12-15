@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: [M23-review](#m23--recover-an-earlier-version)
-- Last done: T206 (`7217c9c`)
-- Last review: `c3ecd0d`
+- Next: [T207](#m24--writing-and-reading-passes-outline), after detailing M24
+- Last done: M23-review (`72882f2`)
+- Last review: `72882f2`
 
 ## Working through the list
 
@@ -27,17 +27,6 @@
 - The [palette](redesign/design-system.md#palette) contrast ratios were measured in the study in both themes.
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
-
-## M23 — Recover an earlier version
-
-Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
-
-- [ ] M23-review — Review M23
-  - Range: `c3ecd0d`..HEAD
-  - Follow a renamed draft through listing, preview, restore, close and offline reopen; compare original files and history with the expected new-draft writes.
-  - Before-runs for any trial comparison: `m23-t206-after-surfaces`, `m23-t206-after-drafts`, `m23-t206-after-sidebar` and their `-light` runs. The T206 one-off driver is `/tmp/tir-trial/t206/restore.ts` (last run `m23-t206-restore-3`), outside Git.
-  - Not yet seen natively: catch-up or close withdrawing an open restore step, an Esc held while a draft action makes the window inert, the `create_draft` cleanup after a racing manifest change (Rust tests only), and the “(restored)” and other-year default names.
-  - By decision, renaming the draft with the restore step open leaves the prefilled name as it was.
 
 ## M24 — Writing and reading passes (outline)
 
