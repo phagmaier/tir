@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T206](#m23--recover-an-earlier-version)
-- Last done: T205 (`932b117`)
+- Next: [M23-review](#m23--recover-an-earlier-version)
+- Last done: T206 (`7217c9c`)
 - Last review: `c3ecd0d`
 
 ## Working through the list
@@ -32,17 +32,12 @@
 
 Spec: [Earlier versions](brief.md#earlier-versions), [saving and backup](brief.md#saving-and-backup), [backup boundaries](architecture.md#backup), [write order](architecture.md#writing-files). Use [temporary libraries and bare remotes](development.md#rust), never the writer's history. Trials: `drafts` and `surfaces` for draft menu changes.
 
-- [ ] T206 — Restore the preview as an independent draft
-  - Spec: [Earlier versions](brief.md#earlier-versions), [Terms](brief.md#terms), [writing files](architecture.md#writing-files), [saving and opening](architecture.md#saving-and-opening) · Depends on: T205
-  - Files: `src/ui/{drafts,library,saving,writing-window,sync-wiring,draft-menu}.ts`, [recovery instructions](../README.md#recover-an-older-draft), their tests
-  - Change: from the preview, restore asks for a name, as Fork does, then saves current edits and publishes the version's script and title page as a new active draft through Fork's path with a fresh identity. The original keeps its bytes, place and history; nothing resets the library or replaces an open edit. If the current draft can't be saved, don't restore. The README offers this first and keeps the separate-library procedure for anything beyond it.
-  - Done when: tests restore and reopen the new draft with the same script and title page, a generated Fountain copy and a fresh identity, and editing either draft leaves the other unchanged. The original's version list is unchanged apart from new recordings.
-  - Done when: cancelling, a failed current save, a double submit, a project changed elsewhere and a write failure each leave the library as it was or report what was written, with no overwrite. In WebKitGTK the restored draft opens, saves and appears in the draft menu.
-  - Notes: Restore goes in the preview's caption (`.version-caption` in `index.html`), right of the heading. Escape, Ctrl+A and the desk's `inPreview` routing treat any target inside `#version-preview` as version content, so a naming field there would lose Esc, Ctrl+A, Alt+← and Ctrl+F to the preview. `setEditable()` doesn't lock the preview, and opening another version replaces it silently. Before-runs: reuse `m23-t205-after-surfaces`, `m23-t205-after-drafts`, `m23-t205-after-sidebar` and their `-light` runs without running `trial prepare`.
-
 - [ ] M23-review — Review M23
   - Range: `c3ecd0d`..HEAD
   - Follow a renamed draft through listing, preview, restore, close and offline reopen; compare original files and history with the expected new-draft writes.
+  - Before-runs for any trial comparison: `m23-t206-after-surfaces`, `m23-t206-after-drafts`, `m23-t206-after-sidebar` and their `-light` runs. The T206 one-off driver is `/tmp/tir-trial/t206/restore.ts` (last run `m23-t206-restore-3`), outside Git.
+  - Not yet seen natively: catch-up or close withdrawing an open restore step, an Esc held while a draft action makes the window inert, the `create_draft` cleanup after a racing manifest change (Rust tests only), and the “(restored)” and other-year default names.
+  - By decision, renaming the draft with the restore step open leaves the prefilled name as it was.
 
 ## M24 — Writing and reading passes (outline)
 
