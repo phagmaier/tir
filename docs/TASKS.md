@@ -7,7 +7,7 @@
 - Next: T194
 - Last done: M20-review (`2d9a43e`)
 - Last review: `2d9a43e`
-- Next session: M21 is an outline: detail it with `to-tasks` before T194, keeping T194–T196, T229 and their cases. The M20 review queued T229, a draft action dropped during a catch-up or a pending close, and moved the warnings' screen-reader and structured-results notes into T195. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
+- Next session: T194 is in progress. Read back with unpdf, a Tir PDF gives one text item per word and the title in capitals.
 
 ## Working through the list
 
@@ -31,24 +31,46 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
-## M21 — Act on export results (outline)
+## M21 — Act on export results
 
 Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
 
 - [ ] T194 — Jump from a PDF refusal to unprintable script text
-  - Files: `src/core/pdf{,-preflight}.ts`, `src/ui/pdf.worker.ts`, `pdf-export.ts`, `drafts.ts`, `jump.ts`
-  - Carry a bounded list of locations through the worker and fallback, not parsed error sentences. The existing worker error path carries just a string. Select the offending occurrence in a repeated word, a wrapped line and an invisible-character case. No partial file.
-- [ ] T195 — Reach affected title fields, speeches and formatting findings
-  - Files: `src/core/pdf-preflight.ts`, `src/ui/export-menu.ts`, `title-page.ts`, `formatting-check.ts`, `writing-window.ts` · Depends on: T194
-  - Cover off-paper and overlapping fields, overlong dual dialogue and advisory navigation. Selecting an issue exits options without exporting. Exercise stale results after edits or draft replacement; keep generic write errors distinct.
-  - `titlePageWarnings` returns sentences, the options make the formatting line from a bare count, and off-paper fields exist only in the refusal text. Return the field pairs and finding locations and derive the text from them, on T194's path rather than a second one. The warnings are one `role="status"` region rebuilt on each choice: keep unchanged lines in place so a screen reader doesn't repeat them.
+  - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [PDF architecture](architecture.md#pdf)
+  - Files: `src/core/{pdf,pdf-preflight,note-list}.ts`, `src/ui/{pdf.worker,pdf-export,drafts,export-menu,writing-window,saving,main}.ts`, `controls.css`, their tests
+  - Problem: a refusal reaches the writer as sentences in the native `tell` message. `Misprints` keeps only text, and the worker's error path carries a string.
+  - Change: record each listed script note's element and typed range at its first occurrence, from the page line's `start` and the refused cell, never by searching for the word. The worker and the interface-thread fallback answer with bytes or the refusal as data. Show the refusal in Tir's own dialog with the same notes; a note with a place goes there, closing the dialog and selecting that range. Title page and page-foot notes stay text until T195. Going writes nothing; a result whose draft has changed goes nowhere and says so.
+  - Done when: core tests give the exact range for a repeated word (the later, refused occurrence), the second line of a wrapped element, a heading shown in capitals and a zero-width character, with the message text and its six-note cap unchanged. Worker and fallback return the same refusal, and nothing is written. In WebKitGTK, choosing a note by keyboard and by pointer selects the occurrence in the focused script; Escape leaves the caret alone. A changed draft selects nothing.
+
+- [ ] T195 — Go from a refusal to title fields and overlong speeches
+  - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [Title page](brief.md#title-page) · Depends on: T194
+  - Files: `src/core/pdf-preflight.ts`, `src/ui/{export-menu,title-page,writing-window}.ts`, their tests
+  - Change: on T194's path, give title notes their field and, for an unprintable character, its range; give page-foot notes the speech or element. Off-paper and unprintable title text opens the title page with the field focused and the occurrence selected; overlong dual dialogue selects the first cue of the pair, and text past the foot its element.
+  - Done when: tests cover an off-paper field under each title page choice that includes it, an unprintable contact, overlong dual dialogue and text past the foot. In WebKitGTK each note reaches its field or speech by keyboard and pointer, and Escape from the title page returns to the script as before. A result is stale after an edit to the script or title page and after draft replacement. Generic write errors still use the native message.
+
+- [ ] T230 — Go from the PDF options' warnings to the field or finding
+  - Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [Formatting check](brief.md#formatting-check) · Depends on: T195
+  - Files: `src/core/{pdf-preflight,formatting-check}.ts`, `src/ui/{export-menu,formatting-check,title-page,writing-window}.ts`, their tests
+  - Problem: `titlePageWarnings` returns sentences and the options make the formatting line from a bare count. The warnings are one `role="status"` region rebuilt on each choice, so a screen reader repeats lines that did not change.
+  - Change: return the field pairs and finding locations and derive the text from them. A title warning goes to its first named field; the formatting line goes to the first finding in the script, announcing its explanation as F8 does, including one hidden while writing. Going closes the options without exporting. Rebuild only the lines that change.
+  - Done when: each warning kind reaches its target by keyboard and pointer in WebKitGTK and writes no file. Changing the choice keeps unchanged lines as the same nodes. Export and Cancel behave as before, and a stale result goes nowhere.
+
 - [ ] T196 — Show the numbered export in its folder
-  - Files: `src-tauri/src/{export,lib}.rs`, `src/ui/{ipc,drafts,export-menu,toast}.ts`
-  - Keep the target under native control, never a general path opener. Verify the second export of each format, keyboard access after the toast, cancellation, a removed file and a missing desktop handler. Don't open the script itself.
+  - Spec: [Export feedback](brief.md#export-feedback), [file access](architecture.md#file-access)
+  - Files: `src-tauri/src/{export,lib}.rs`, `src/ui/{ipc,drafts,export-menu,toast,main}.ts`, `src/ui/toast.css` or `desk.css`
+  - Change: Rust remembers the file each export actually wrote and reveals only that, never a path from the page. Offer **Show in folder** with the success toast and keep it reachable from the Export menu after the toast goes. Choose the reveal route (the desktop's file manager interface, or the folder through the desktop's handler) and justify any new dependency in the commit.
+  - Done when: the second export of each format shows the numbered file. A cancelled Fountain export offers nothing new. A removed file or a missing handler explains itself without calling the export failed. Rust tests cover the remembered target; the script's own files are never opened.
+
 - [ ] T229 — A confirmed draft action never silently does nothing
-  - Files: `src/ui/writing-window.ts`, `export-menu.ts`, `draft-menu.ts`
-  - `draftPlace()` ignores `syncing`, so the draft menu and PDF options open while incoming changes are brought in, and `runDraftAction` then drops the confirmed export or draft change without a word. `closingChanged` dismisses both menus but leaves their dialogs open, with the same result while a close is pending. Don't offer what will be dropped. Test both with a catch-up in progress and a pending close.
+  - Spec: [Saving and backup](brief.md#saving-and-backup), [exclusion](architecture.md#saving-and-opening)
+  - Files: `src/ui/writing-window.ts`, `export-menu.ts`, `draft-menu.ts`, their tests
+  - Problem: `draftPlace()` ignores `syncing`, so the draft menu and PDF options open while incoming changes are brought in, and `runDraftAction` then drops the confirmed export or draft change without a word. `closingChanged` dismisses both menus but leaves their dialogs open, with the same result while a close is pending.
+  - Change: don't offer what will be dropped: refuse to open, or close, the menus and their dialogs while a catch-up runs or a close is pending.
+  - Done when: tests with a catch-up in progress and with a pending close show neither menu nor dialog able to confirm an action that is then dropped. Nothing changes for an idle window.
+
 - [ ] M21-review — Review M21
+  - Range: `2d9a43e`..HEAD
+  - Check every refusal and warning kind end to end from one draft, stale results, the revealed file after numbered exports and the guards T229 added.
 
 ## M22 — Keep and revisit a writing position (outline)
 
