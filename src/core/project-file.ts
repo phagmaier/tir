@@ -153,15 +153,24 @@ export function projectIdentity(project: ProjectInfo, folder: string): string {
   return project.id ?? `legacy:${folder}`;
 }
 
+const draftIdentityOf = ({ id, file }: DraftInfo, folder: string) =>
+  id ?? `legacy:${draftPath(folder, file)}`;
+
+export function draftIdentity(
+  project: ProjectInfo,
+  folder: string,
+  file: string,
+): string | undefined {
+  const draft = project.drafts.find((each) => each.file === file);
+  return draft && draftIdentityOf(draft, folder);
+}
+
 export function withProjectIdentities(project: ProjectInfo, folder: string): ProjectInfo {
   if (project.id !== undefined) return project;
   return {
     ...project,
     id: projectIdentity(project, folder),
-    drafts: project.drafts.map((draft) => ({
-      ...draft,
-      id: `legacy:${draftPath(folder, draft.file)}`,
-    })),
+    drafts: project.drafts.map((draft) => ({ ...draft, id: draftIdentityOf(draft, folder) })),
   };
 }
 

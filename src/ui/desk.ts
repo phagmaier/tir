@@ -534,7 +534,8 @@ export class Desk {
       next.theme === was.theme &&
       next.focus === was.focus &&
       next.sidebarCollapsed === was.sidebarCollapsed &&
-      next.project === was.project
+      next.project === was.project &&
+      next.places === was.places
     ) {
       return;
     }

@@ -2,6 +2,7 @@
 import { EditorState } from "prosemirror-state";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
+import { keptPlace } from "../core/places.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
 import { NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
@@ -1309,6 +1310,15 @@ describe("the desk's settings on screen (brief, Look)", () => {
     const { desk: shown, saved } = desk();
     shown.set({ project: "Harbour" });
     expect(saved).toEqual([{ ...DEFAULT_SETTINGS, project: "Harbour" }]);
+  });
+
+  it("saves the places kept in drafts at once, and not again for the same list", () => {
+    const { desk: shown, saved } = desk();
+    const at = { project: "salt", draft: "first", folder: "Salt Line", file: "First Draft.tir" };
+    const places = [keptPlace(null, at, ["Rain."], { element: 0, offset: 2 })];
+    shown.set({ places });
+    shown.set({ places });
+    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, places }]);
   });
 
   it("entering focus mode from a bar tells the side, then sends the keys back to the script", () => {

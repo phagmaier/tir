@@ -93,7 +93,7 @@ Development and release share `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (
 
 To switch manually, edit `library` with Tir closed; use an absolute or `~/` path. Rust rejects changes from the page. Only [opening a backup](#opening-a-backup) into a separate folder changes it in Tir.
 
-Read known fields from any `tir-settings` version, default the rest and raise the version only when a field changes meaning. [Settings writes](../src/ui/settings-file.ts) coalesce to the latest pending snapshot. Waiting drains the queue but doesn't guarantee success.
+Read known fields from any `tir-settings` version, default the rest and raise the version only when a field changes meaning. `places` holds the latest 50 [insertion points](brief.md#projects), keyed by the `library` setting, project and draft identity and the folder and file where each was left, with digests of the caret's element and its neighbours, never text ([places.ts](../src/core/places.ts)). `WritingWindow` notes the place before another draft replaces it and when Projects opens, the window blurs, Tir closes or a backup opens; `open_library` drops `places` with `project`. A place left at another location applies only when the [last listing](../src/ui/library.ts) shows no other folder holding that identity. [Settings writes](../src/ui/settings-file.ts) coalesce to the latest pending snapshot. Waiting drains the queue but doesn't guarantee success.
 
 ## Importing scripts
 

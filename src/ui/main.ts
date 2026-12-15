@@ -15,6 +15,7 @@ import {
   createProjectTellingWarning,
   deleteDraft,
   deleteProject,
+  lastListed,
   libraryPlace,
   listLibrary,
   openDraft,
@@ -29,6 +30,7 @@ import { couldNotSave } from "./messages.ts";
 import { emptyScript, listenForFileKeys } from "./opening.ts";
 import { pagePosition } from "./page-position.ts";
 import { makePdf } from "./pdf-export.ts";
+import { Places } from "./places.ts";
 import { Projects } from "./projects.ts";
 import { PageCounter } from "./projects-list.ts";
 import { ProjectsScreen } from "./projects-screen.ts";
@@ -259,6 +261,11 @@ const writing = new WritingWindow(
     toProjects: byId("to-projects"),
     regions: [topbar, byId("sidebar"), byId("canvas"), byId("statusbar")],
     saver,
+    places: new Places({
+      settings: () => desk.settings,
+      save: (change) => desk.set(change),
+      listed: lastListed,
+    }),
     desk,
     draftMenu,
     exportMenu,
@@ -295,6 +302,7 @@ const writing = new WritingWindow(
   },
 );
 writing.open(launched.opening);
+addEventListener("blur", () => writing.keepPlace());
 sync.listen();
 tellAtLaunch(launched, tell, toast);
 writing.focusAtLaunch();

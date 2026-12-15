@@ -1,5 +1,6 @@
 import type { Script } from "../core/model.ts";
 import type { RefusedPlace } from "../core/pdf-preflight.ts";
+import type { Caret } from "../core/places.ts";
 import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
@@ -20,6 +21,7 @@ import type { Tell } from "./ipc.ts";
 import { ariaKeyShortcuts, PROJECTS, withKeys } from "./key-records.ts";
 import { couldNotSave } from "./messages.ts";
 import { emptyScript, FIRST_DRAFT, type FileAction, type Opening } from "./opening.ts";
+import type { Places } from "./places.ts";
 import type { Projects } from "./projects.ts";
 import type { ProjectsScreen } from "./projects-screen.ts";
 import type { Place, Saver, SaveStatus } from "./saving.ts";
@@ -34,6 +36,7 @@ export interface WritingWindowParts {
   readonly toProjects: HTMLElement;
   readonly regions: readonly HTMLElement[];
   readonly saver: Saver;
+  readonly places: Pick<Places, "keep" | "caretFor">;
   readonly desk: Desk;
   readonly draftMenu: DraftMenu;
   readonly exportMenu: ExportMenu;
@@ -135,9 +138,28 @@ export class WritingWindow {
 
   open(opening: Opening | null): void {
     const { saver, editor } = this.parts;
-    if (opening) this.showScript(opening);
-    else saver.show(null, emptyScript().titlePage, editor.view.state.doc);
     this.scriptOpen = opening !== null;
+    if (!opening) {
+      saver.show(null, emptyScript().titlePage, editor.view.state.doc);
+      return;
+    }
+    this.showScript(opening);
+    const caret = this.caretFor(opening);
+    if (caret) editor.showCaret(caret);
+  }
+
+  keepPlace(): void {
+    const { saver, places, editor } = this.parts;
+    const place = saver.where;
+    if (place && this.scriptOpen) places.keep(place, editor.place());
+  }
+
+  private caretFor({ place, script }: Opening): Caret | null {
+    if (!place) return null;
+    return this.parts.places.caretFor(
+      place,
+      script.elements.map((element) => element.text),
+    );
   }
 
   focusAtLaunch(): void {
@@ -168,6 +190,7 @@ export class WritingWindow {
     const { backupPanel, screen } = this.parts;
     this.closing = closing;
     if (closing) {
+      this.keepPlace();
       this.withdrawDraftActions();
       backupPanel.close(false);
     }
@@ -177,6 +200,7 @@ export class WritingWindow {
   }
 
   openingBackupChanged(opening: boolean): void {
+    if (opening) this.keepPlace();
     this.openingBackup = opening;
     this.setEditable();
     this.parts.screen.setEditable(!opening && !this.closing);
@@ -246,7 +270,7 @@ export class WritingWindow {
         this.show(outcome.opening);
         return;
       case "deleted":
-        this.show(outcome.opening);
+        this.show(outcome.opening, { leaving: "deleted" });
         if (outcome.warning) void this.side.tell("Delete draft", outcome.warning);
         return;
       case "renamed":
@@ -277,11 +301,12 @@ export class WritingWindow {
     else void close();
   }
 
-  show(next: Opening): void {
+  show(next: Opening, { leaving }: { readonly leaving?: "deleted" } = {}): void {
     const { titlePage, screen, editor } = this.parts;
+    if (leaving !== "deleted") this.keepPlace();
     const keepTitlePage = titlePage.close();
     screen.hide();
-    editor.open(next.script.elements);
+    editor.open(next.script.elements, this.caretFor(next));
     this.showOpened(next);
     if (keepTitlePage) titlePage.open();
   }
@@ -292,7 +317,8 @@ export class WritingWindow {
       this.show(next);
       return;
     }
-    editor.open(next.script.elements);
+    this.keepPlace();
+    editor.open(next.script.elements, this.caretFor(next));
     this.showOpened(next);
     screen.focus();
   }
@@ -367,6 +393,7 @@ export class WritingWindow {
 
   private openProjects(): void {
     const { shortcuts, draftMenu, exportMenu, backupPanel, titlePage, screen } = this.parts;
+    this.keepPlace();
     if (shortcuts.open) shortcuts.toggle();
     draftMenu.dismiss();
     exportMenu.dismiss();

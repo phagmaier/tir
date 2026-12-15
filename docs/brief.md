@@ -47,7 +47,7 @@ Use structured fields and a live print preview, not a free-form page. Place titl
 
 The [approved redesign](redesign/README.md) features the open project with Resume writing and lists the rest by last edit. Give each project an automatic illustrated cover shared by its drafts. Show the project name as live text on the large cover when it fits and the cover face has every character. Tir counts and names these as projects (“12 projects”, “No projects yet”). Covers belong to Projects only and never appear on the title page or in exports.
 
-Reopen the last project on this machine at its active draft. If that project is unavailable, use the first readable manifest in [folder-name order](../src-tauri/src/library/listing.rs), not the most recently edited project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history.
+Reopen the last project on this machine at its active draft. If that project is unavailable, use the first readable manifest in [folder-name order](../src-tauri/src/library/listing.rs), not the most recently edited project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history. Opening another draft, or any draft after a restart, puts a caret, never a selection, where the writer left that draft on this machine and scrolls to its element. The place follows the draft's identity through renames, but not to a copied project folder, a fork or another library. If the text changed, the caret goes to the same element only where its text, or for repeated text its neighbours, still identifies it; otherwise the draft opens at the start. Keeping a place never changes the script, its edit date or backup.
 
 Import Fountain or FDX as a project or an additional draft without modifying the source; report unsupported content or formatting with its location when known. Name a new project from the first line of the title if present. Otherwise, and for an additional draft, use the filename without its extension, dropping [control characters](#storage) and trimming whitespace. Use “Untitled” if nothing remains.
 
@@ -145,7 +145,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Returning to a draft
 
-Remember each draft's insertion point and view on this machine, including when the writer scrolled away from the caret. Restore them after switching away or restarting. Restore a caret, not a selection that typing could replace. Follow a rename, distinguish duplicate names, and never give a different draft or library the old position. If the text changed, use a safe nearby position only when the location is clear; otherwise start at the beginning. Never change the script, its edit date or backup just to remember a place. Keep [same-draft Resume and undo rules](#projects).
+Remember each draft's view with its [insertion point](#projects), including when the writer scrolled away from the caret, and restore it after switching away or restarting. Where the insertion point can't be found, open at the start as now. Keep [same-draft Resume and undo rules](#projects).
 
 ### Scene jumps
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { undo } from "prosemirror-history";
-import { TextSelection } from "prosemirror-state";
+import { AllSelection, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import { action, cue, dialogue, featureScript, heading } from "../core/fixtures/scripts.ts";
 import { popupOf } from "./autocomplete.ts";
@@ -252,5 +252,49 @@ describe("opening a script", () => {
     expect(scrollY).toBe(0);
     expect(document.activeElement).toBe(m.view.dom);
     expect(shown(m)).toEqual(shown(laidOutEditor(SPEECH, { zoom: 1.5 })));
+  });
+
+  it("can place a collapsed caret where the writer left it, scrolled to that element, with no undo step", () => {
+    const m = laidOutEditor(featureScript(12));
+    const script = featureScript(40);
+    const element = script.length - 2;
+    m.editor.open(script, { element, offset: 3 });
+    expect(m.view.state.selection.empty).toBe(true);
+    expect(m.view.state.selection.head).toBe(textStart(m.view.state.doc, element) + 3);
+    expect(scrollY).toBeGreaterThan(0);
+    expect(document.activeElement).toBe(m.view.dom);
+    expect(undo(m.view.state, m.view.dispatch)).toBe(false);
+    const opened = m.view.state.doc;
+    expect(m.editor.showCaret({ element: 1, offset: 0 })).toBe(true);
+    expect(m.view.state.doc).toBe(opened);
+    expect(m.view.state.selection.head).toBe(textStart(opened, 1));
+  });
+
+  it("starts at the top when the caret names text the script does not hold", () => {
+    const m = laidOutEditor(featureScript(12));
+    m.editor.open(SPEECH, { element: SPEECH.length, offset: 0 });
+    expect(show(m.view.state)[0]).toEqual(heading("|INT. LAMP ROOM - NIGHT"));
+    m.editor.open(SPEECH, { element: 1, offset: 17 });
+    expect(show(m.view.state)[0]).toEqual(heading("|INT. LAMP ROOM - NIGHT"));
+    expect(scrollY).toBe(0);
+  });
+});
+
+describe("the place in the script", () => {
+  it("gives each element's text and the caret's element and offset, not a selection", () => {
+    const m = laidOutEditor(SPEECH);
+    const start = textStart(m.view.state.doc, 3);
+    const { doc } = m.view.state;
+    m.view.dispatch(m.view.state.tr.setSelection(TextSelection.create(doc, start + 6, start + 2)));
+    expect(m.editor.place()).toEqual({
+      texts: SPEECH.map((element) => element.text),
+      caret: { element: 3, offset: 2 },
+    });
+  });
+
+  it("puts the caret of a whole-script selection at the end of the last element", () => {
+    const m = laidOutEditor(SPEECH);
+    m.view.dispatch(m.view.state.tr.setSelection(new AllSelection(m.view.state.doc)));
+    expect(m.editor.place().caret).toEqual({ element: SPEECH.length - 1, offset: 11 });
   });
 });

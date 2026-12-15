@@ -1,4 +1,5 @@
 import { parseRecord } from "./json.ts";
+import { type KeptPlace, readPlaces } from "./places.ts";
 
 export type Theme = "dark" | "light";
 
@@ -9,6 +10,7 @@ export interface Settings {
   readonly sidebarCollapsed: boolean;
   readonly project: string | null;
   readonly library: string | null;
+  readonly places: readonly KeptPlace[];
 }
 
 export const ZOOM_STEPS: readonly number[] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -20,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarCollapsed: false,
   project: null,
   library: null,
+  places: [],
 };
 
 const SETTINGS_FORMAT = "tir-settings";
@@ -42,7 +45,7 @@ function nearestStep(zoom: number): number {
 export function readSettings(text: string | null): Settings {
   const data = text === null ? null : parseRecord(text);
   if (data?.format !== SETTINGS_FORMAT) return DEFAULT_SETTINGS;
-  const { zoom, theme, focus, sidebar, project, library } = data;
+  const { zoom, theme, focus, sidebar, project, library, places } = data;
   return {
     zoom:
       typeof zoom === "number" && Number.isFinite(zoom) ? nearestStep(zoom) : DEFAULT_SETTINGS.zoom,
@@ -54,6 +57,7 @@ export function readSettings(text: string | null): Settings {
         : DEFAULT_SETTINGS.sidebarCollapsed,
     project: typeof project === "string" ? project : DEFAULT_SETTINGS.project,
     library: typeof library === "string" ? library : DEFAULT_SETTINGS.library,
+    places: readPlaces(places),
   };
 }
 
@@ -67,6 +71,7 @@ export function writeSettings(settings: Settings): string {
     sidebar: settings.sidebarCollapsed ? "collapsed" : "open",
     ...(settings.project === null ? {} : { project: settings.project }),
     ...(settings.library === null ? {} : { library: settings.library }),
+    ...(settings.places.length === 0 ? {} : { places: settings.places }),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }

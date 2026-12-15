@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { keptPlace } from "./places.ts";
 import {
   DEFAULT_SETTINGS,
   readSettings,
@@ -24,6 +25,7 @@ const settings: Settings = {
   sidebarCollapsed: true,
   project: null,
   library: null,
+  places: [],
 };
 
 describe("the settings file", () => {
@@ -79,6 +81,17 @@ describe("the settings file", () => {
     expect(readSettings(shown)).toEqual({ ...settings, project: "Salt Line 2" });
     expect(writeSettings({ ...settings, project: "Salt Line 2" })).toBe(shown);
     expect(readSettings(shown.replace('"Salt Line 2"', "null")).project).toBeNull();
+  });
+
+  it("keeps the places drafts were left, and reads a file without them as none", () => {
+    const at = { project: "salt", draft: "first", folder: "Salt Line", file: "First Draft.tir" };
+    const places = [
+      keptPlace(null, at, ["INT. HARBOUR OFFICE - NIGHT"], { element: 0, offset: 4 }),
+    ];
+    const left = writeSettings({ ...settings, places });
+    expect(readSettings(left)).toEqual({ ...settings, places });
+    expect(left).not.toContain("HARBOUR");
+    expect(readSettings(left.replace('"places": [', '"places": 7, "was": [')).places).toEqual([]);
   });
 
   it("takes the nearest zoom step for a zoom that is not one", () => {

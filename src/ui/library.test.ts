@@ -10,6 +10,7 @@ import {
   createProjectTellingWarning,
   deleteDraft,
   deleteProject,
+  lastListed,
   listLibrary,
   openDraft,
   readDictionary,
@@ -128,6 +129,7 @@ describe("the library as listed", () => {
       { folder: "Torn", error: "The project file is not UTF-8.", version: "Torn as listed" },
       { folder: "Gone", error: "", version: "Gone as listed" },
     ]);
+    expect(lastListed()).toBe(library);
   });
 });
 

@@ -28,9 +28,9 @@ pub(crate) fn open_library(dir: &Path, path: &str) -> io::Result<()> {
         .and_then(tir_settings)
         .unwrap_or_else(|| json!({"format": FORMAT, "version": VERSION}));
     file["library"] = path.into();
-    file.as_object_mut()
-        .expect("Tir settings are an object")
-        .remove("project");
+    let fields = file.as_object_mut().expect("Tir settings are an object");
+    fields.remove("project");
+    fields.remove("places");
     let mut text = serde_json::to_vec_pretty(&file)?;
     text.push(b'\n');
     files::publish(&dir.join(FILE), &text)?;
@@ -157,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_library_setting_keeps_the_other_settings_but_not_the_last_project() {
+    fn a_new_library_setting_keeps_the_other_settings_but_not_the_last_project_or_places() {
         let dir = TempDir::new();
         let fresh = "{\n  \"format\": \"tir-settings\",\n  \"library\": \"/srv/scripts\",\n  \"version\": 1\n}\n";
         open_library(&dir.0, "/srv/scripts").unwrap();
@@ -165,7 +165,7 @@ mod tests {
 
         write(
             &dir.0,
-            "{\"zoom\": 1.25, \"project\": \"Salt Line\", \"format\": \"tir-settings\", \"version\": 1, \"library\": \"~/Old\"}\n",
+            "{\"zoom\": 1.25, \"project\": \"Salt Line\", \"places\": [{\"element\": 3}], \"format\": \"tir-settings\", \"version\": 1, \"library\": \"~/Old\"}\n",
         )
         .unwrap();
         open_library(&dir.0, "/srv/scripts").unwrap();

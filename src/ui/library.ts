@@ -42,6 +42,12 @@ export interface ChangedProject {
   readonly warning: string | null;
 }
 
+let latest: Library | null = null;
+
+export function lastListed(): Library | null {
+  return latest;
+}
+
 export async function listLibrary(): Promise<Library> {
   const listing = await call("list_library");
   const projects: Project[] = [];
@@ -55,7 +61,8 @@ export async function listLibrary(): Promise<Library> {
     if (read.ok) projects.push({ folder, info: read.project, text, files, edited, version });
     else unreadable.push({ folder, error: read.error, version });
   }
-  return { names: listing.names, projects, unreadable };
+  latest = { names: listing.names, projects, unreadable };
+  return latest;
 }
 
 export function libraryPlace(): Promise<string> {

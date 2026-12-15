@@ -6,6 +6,7 @@ import { EditorView, type NodeView, type ViewMutationRecord } from "prosemirror-
 import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
+import type { Caret } from "../core/places.ts";
 import { autocomplete, placePopup } from "./autocomplete.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
@@ -14,7 +15,7 @@ import { el } from "./dom.ts";
 import { dragSelection, isFromPointer } from "./drag-selection.ts";
 import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
-import { selectInScript } from "./jump.ts";
+import { jumpTo, selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
 import { type Block, Projection, type Restyle, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
@@ -216,9 +217,16 @@ export interface EditorOptions {
   readonly topOverlay?: () => number;
 }
 
+export interface ScriptPlace {
+  readonly texts: readonly string[];
+  readonly caret: Caret;
+}
+
 export interface Editor {
   readonly view: EditorView;
-  open(elements: readonly Element[]): void;
+  open(elements: readonly Element[], caret?: Caret | null): void;
+  showCaret(caret: Caret): boolean;
+  place(): ScriptPlace;
   setZoom(zoom: number): void;
   setCovered(covered: Covered, reason?: "undock"): void;
   rememberPlace(): () => void;
@@ -239,6 +247,16 @@ const statePlugins = [
 
 export function scriptState(elements: readonly Element[]): EditorState {
   return EditorState.create({ schema, doc: toDocument(elements), plugins: statePlugins });
+}
+
+export function scriptPlace({ doc, selection }: EditorState): ScriptPlace {
+  const texts = doc.children.map((node) => node.textContent);
+  const { $head } = selection;
+  const index = $head.index(0);
+  if ($head.depth > 0) return { texts, caret: { element: index, offset: $head.parentOffset } };
+  const element = Math.min(index, texts.length - 1);
+  const offset = element < index ? (texts[element]?.length ?? 0) : 0;
+  return { texts, caret: { element, offset } };
 }
 
 function placePopups(view: EditorView): void {
@@ -319,9 +337,16 @@ export function mountEditor(
     },
   );
   addEventListener("resize", () => requestAnimationFrame(() => placePopups(view)));
+  const showCaret = ({ element, offset }: Caret) => {
+    const spot = projection.map.firstSpot(element);
+    const length = view.state.doc.maybeChild(element)?.content.size ?? -1;
+    if (!spot || offset > length) return false;
+    jumpTo(view, projection, { ...spot, offset }, viewport.zoom);
+    return true;
+  };
   return {
     view,
-    open(elements) {
+    open(elements, caret) {
       view.focus();
       const next = scriptState(elements);
       projection.rebuild(next.doc);
@@ -329,7 +354,10 @@ export function mountEditor(
       view.updateState(next);
       restyling.everyParagraph(view);
       scrollTo(0, 0);
+      if (caret) showCaret(caret);
     },
+    showCaret,
+    place: () => scriptPlace(view.state),
     setZoom(next) {
       if (next === viewport.zoom) return;
       drag.cancel();

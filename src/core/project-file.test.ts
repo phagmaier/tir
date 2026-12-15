@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectInfo } from "./model.ts";
 import {
+  draftIdentity,
   draftName,
   newProject,
   projectFolder,
@@ -257,6 +258,20 @@ describe("a project's changes", () => {
     });
     const identified = { ...saltLine, id: "p1" };
     expect(withProjectIdentities(identified, "Salt Line")).toBe(identified);
+  });
+
+  it("give a draft the identity it will keep once its project is version 2", () => {
+    const upgraded = withProjectIdentities(saltLine, "Salt Line");
+    for (const project of [saltLine, upgraded]) {
+      expect(draftIdentity(project, "Salt Line", "First Draft.tir")).toBe(
+        "legacy:Salt Line/drafts/First Draft.tir",
+      );
+    }
+    const renamed = withDraftRenamed(upgraded, "First Draft.tir", "Polish", []).project;
+    expect(draftIdentity(renamed, "Salt Coast", "Polish.tir")).toBe(
+      "legacy:Salt Line/drafts/First Draft.tir",
+    );
+    expect(draftIdentity(saltLine, "Salt Line", "Missing.tir")).toBeUndefined();
   });
 
   it("rename a draft into a file named from the new name, keeping its own when the name gives it again", () => {
