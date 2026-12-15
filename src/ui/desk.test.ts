@@ -209,17 +209,19 @@ describe("the window's keys (brief, Elements and keys)", () => {
     }
   });
 
-  it("open Find and Go to page from a bar's button, in focus mode and with Caps Lock on too", () => {
+  it("open Find, Go to page and Go to scene from a bar's button, in focus mode and with Caps Lock on too", () => {
     for (const on of [onABar, { ...focused, inBar: true }]) {
       expect(deskKey(keys("Ctrl-f"), on)).toBe("find");
       expect(deskKey(keys("Ctrl-F"), on)).toBe("find");
       expect(deskKey(keys("Ctrl-g"), on)).toBe("goToPage");
       expect(deskKey(keys("Ctrl-G"), on)).toBe("goToPage");
+      expect(deskKey(keys("Ctrl-Shift-G"), on)).toBe("goToScene");
+      expect(deskKey(keys("Ctrl-Shift-g"), on)).toBe("goToScene");
     }
   });
 
-  it("leave those two to the script, a field, and a menu, the backup panel or Find while open", () => {
-    for (const combo of ["Ctrl-f", "Ctrl-g"]) {
+  it("leave those three to the script, a field, and a menu, the backup panel or Find while open", () => {
+    for (const combo of ["Ctrl-f", "Ctrl-g", "Ctrl-Shift-G"]) {
       expect(deskKey(keys(combo), writing), combo).toBeNull();
       expect(deskKey(keys(combo), { ...onABar, inField: true }), combo).toBeNull();
       expect(deskKey(keys(combo), inAPopup), combo).toBeNull();
@@ -227,8 +229,15 @@ describe("the window's keys (brief, Elements and keys)", () => {
     }
   });
 
-  it("open neither with Alt, Super or, for Go to page, Shift", () => {
-    for (const combo of ["Ctrl-Alt-f", "Ctrl-Super-f", "Alt-g", "Ctrl-Shift-G", "Ctrl-Super-g"]) {
+  it("open none with Alt or Super", () => {
+    for (const combo of [
+      "Ctrl-Alt-f",
+      "Ctrl-Super-f",
+      "Alt-g",
+      "Ctrl-Super-g",
+      "Ctrl-Alt-Shift-G",
+      "Ctrl-Super-Shift-G",
+    ]) {
       expect(deskKey(keys(combo), onABar), combo).toBeNull();
     }
   });
@@ -409,6 +418,7 @@ function desk(
     enteredFocusMode: () => calls.push("enteredFocusMode"),
     find: () => calls.push("find"),
     goToPage: () => calls.push("goToPage"),
+    goToScene: () => calls.push("goToScene"),
     shortcuts: () => {},
     toast: (text) => toasts.push(text),
   });
@@ -695,10 +705,11 @@ describe("typing and editing keys on a bar's button (brief, Elements and keys)",
 
 const CTRL_F: KeyboardEventInit = { key: "f", code: "KeyF", keyCode: 70, ctrlKey: true };
 const CTRL_G: KeyboardEventInit = { key: "g", code: "KeyG", keyCode: 71, ctrlKey: true };
+const CTRL_SHIFT_G: KeyboardEventInit = { ...CTRL_G, key: "G", shiftKey: true };
 
-describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () => {
+describe("Ctrl+F, Ctrl+G and Ctrl+Shift+G on a bar's button (brief, Elements and keys)", () => {
   it.each(BAR_BUTTONS)(
-    "open Find and Go to page from %s, once each, without a key reaching the script",
+    "open Find, Go to page and Go to scene from %s, once each, without a key reaching the script",
     (_, control) => {
       const { parts, calls, script } = desk();
       (control(parts) as HTMLButtonElement).focus();
@@ -706,6 +717,8 @@ describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () =>
       expect(calls).toEqual(["find"]);
       expect(pressKey(CTRL_G).defaultPrevented).toBe(true);
       expect(calls).toEqual(["find", "goToPage"]);
+      expect(pressKey(CTRL_SHIFT_G).defaultPrevented).toBe(true);
+      expect(calls).toEqual(["find", "goToPage", "goToScene"]);
       expect(script.heard).toEqual([]);
     },
   );
@@ -715,7 +728,8 @@ describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () =>
     (parts.barRight.querySelector("button") as HTMLButtonElement).focus();
     pressKey(CTRL_F);
     pressKey(CTRL_G);
-    expect(calls).toEqual(["find", "goToPage"]);
+    pressKey(CTRL_SHIFT_G);
+    expect(calls).toEqual(["find", "goToPage", "goToScene"]);
     expect(shown.settings.focus).toBe(true);
   });
 
@@ -726,9 +740,10 @@ describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () =>
     for (const target of [script.dom, field]) {
       expect(pressKey(CTRL_F, target).defaultPrevented).toBe(false);
       expect(pressKey(CTRL_G, target).defaultPrevented).toBe(false);
+      expect(pressKey(CTRL_SHIFT_G, target).defaultPrevented).toBe(false);
     }
     expect(calls).toEqual([]);
-    expect(script.heard.map(({ key }) => key)).toEqual(["f", "g"]);
+    expect(script.heard.map(({ key }) => key)).toEqual(["f", "g", "G"]);
   });
 
   it("open nothing from an Export menu row, its button while the menu is open, or the backup panel", () => {
@@ -738,6 +753,7 @@ describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () =>
     const pressBothOn = (target: EventTarget | null) => {
       expect(pressKey(CTRL_F, target).defaultPrevented).toBe(false);
       expect(pressKey(CTRL_G, target).defaultPrevented).toBe(false);
+      expect(pressKey(CTRL_SHIFT_G, target).defaultPrevented).toBe(false);
     };
     pressBothOn(row);
     pressBothOn(trigger);
@@ -757,7 +773,8 @@ describe("Ctrl+F and Ctrl+G on a bar's button (brief, Elements and keys)", () =>
     matchCase.focus();
     pressKey(CTRL_F);
     pressKey(CTRL_G);
-    expect(heard).toEqual(["f", "g"]);
+    pressKey(CTRL_SHIFT_G);
+    expect(heard).toEqual(["f", "g", "G"]);
     expect(calls).toEqual([]);
   });
 

@@ -76,7 +76,7 @@ The study docks from 1128 px: 280 px for the list, 816 px for the paper at 100% 
 
 ## Status bar
 
-Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. At 670 px and below hide the arrows; the app shortens the page number to “118 / 120” and keeps Go to Page available. At a window width of 520 px or less hide the status label but keep the glyph.
+Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. At 670 px and below hide the arrows; the app shortens the page number to “118 / 120” and keeps Go to Page available. Go to scene replaces the page number with the same field, reading “Scene 12 of 40”. At a window width of 520 px or less hide the status label but keep the glyph.
 
 Use one clickable status in the writing footer and Projects header, even with an empty library. Keep the healthy state muted, without a success toast or pulsing indicator. Give the button an accessible name and tooltip spelling out both local and remote state. Open the [backup panel](#supporting-views) from it.
 

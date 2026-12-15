@@ -5,17 +5,29 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
+import type { Scene } from "../core/script-map.ts";
 import { stateOf, textStart } from "./editor-harness.ts";
 import { pressKey } from "./fixtures/keys.ts";
 import { painted } from "./fixtures/waits.ts";
 import { clearWindow } from "./fixtures/window.ts";
 import { pagePosition } from "./page-position.ts";
-import { Projection } from "./projection.ts";
+import { Projection, rowTop, spotTop } from "./projection.ts";
+import { sceneSidebar } from "./sidebar.ts";
 
 const THREE_PAGES: readonly Element[] = [
   heading("|INT. LAMP ROOM - NIGHT"),
   action("The lamp turns."),
   heading("EXT. CLIFF - DAY", { pageBreakBefore: true }),
+  action("Wind."),
+  heading("INT. HOLD - NIGHT", { pageBreakBefore: true }),
+  action("Dark."),
+];
+
+const SCENES: readonly Element[] = [
+  action("|Before the first heading."),
+  heading("INT. LAMP ROOM - NIGHT"),
+  action("The lamp turns."),
+  heading("", { pageBreakBefore: true }),
   action("Wind."),
   heading("INT. HOLD - NIGHT", { pageBreakBefore: true }),
   action("Dark."),
@@ -35,7 +47,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4000 } = {}) {
+function positioned(
+  elements: readonly Element[],
+  {
+    zoom = 1,
+    documentHeight = 4000,
+    scenesFilteredBy,
+  }: { zoom?: number; documentHeight?: number; scenesFilteredBy?: string } = {},
+) {
   vi.stubGlobal("scrollY", 0);
   Object.defineProperty(document.documentElement, "clientHeight", {
     configurable: true,
@@ -51,14 +70,29 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
   const initial = stateOf(elements);
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
-  const { plugin, open, followView } = pagePosition(
+  const toasts: string[] = [];
+  const { plugin, open, openScene, followView } = pagePosition(
     status,
     projection,
     () => zoom,
     () => heard.push("script"),
+    (text) => toasts.push(text),
   );
+  const sidebar = document.createElement("nav");
+  document.body.append(sidebar);
+  const scenesList =
+    scenesFilteredBy === undefined
+      ? []
+      : [
+          sceneSidebar(
+            sidebar,
+            projection,
+            () => zoom,
+            () => {},
+          ),
+        ];
   const view: EditorView = new EditorView(mount, {
-    state: initial.reconfigure({ plugins: [...initial.plugins, plugin] }),
+    state: initial.reconfigure({ plugins: [...initial.plugins, ...scenesList, plugin] }),
     dispatchTransaction(tr) {
       const { state: after, transactions } = view.state.applyTransaction(tr);
       for (const each of transactions) if (each.docChanged) projection.apply(each);
@@ -66,6 +100,11 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
     },
   });
   views.push(view);
+  if (scenesFilteredBy !== undefined) {
+    const filter = sidebar.querySelector(".scenes-filter input") as HTMLInputElement;
+    filter.value = scenesFilteredBy;
+    filter.dispatchEvent(new Event("input"));
+  }
   const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   const button = status.querySelector("button.pg") as HTMLButtonElement;
   const form = status.querySelector(".pg.editing") as HTMLElement;
@@ -84,6 +123,7 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
     view,
     projection,
     heard,
+    toasts,
     scrolled,
     status,
     button,
@@ -92,8 +132,11 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
     previous,
     next,
     open,
+    openScene,
     followView,
     caretIn,
+    scenesListed: () =>
+      [...sidebar.querySelectorAll("li:not([hidden]) .no")].map((number) => number.textContent),
     unavailable: () => [previous, next].map((dom) => dom.getAttribute("aria-disabled") === "true"),
     shown: () => [
       button.querySelector(".pg-long")?.textContent,
@@ -104,10 +147,17 @@ function positioned(elements: readonly Element[], { zoom = 1, documentHeight = 4
         (part) => (button.querySelector(part) as HTMLElement).dataset.widest,
       ),
     pressCtrlG: () => pressKey({ key: "g", ctrlKey: true }, view.dom),
+    pressCtrlShiftG: () =>
+      pressKey({ key: "G", code: "KeyG", keyCode: 71, ctrlKey: true, shiftKey: true }, view.dom),
     press: (key: string) => pressKey({ key }, field),
     go(page: string) {
       button.click();
       field.value = page;
+      return pressKey({ key: "Enter" }, field);
+    },
+    goToScene(typed: string) {
+      openScene();
+      field.value = typed;
       return pressKey({ key: "Enter" }, field);
     },
     scroll(y: number) {
@@ -247,6 +297,163 @@ describe("Go to page", () => {
     position.view.updateState(EditorState.create({ doc, plugins }));
     position.go("2");
     expect(position.scrolled).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Go to scene", () => {
+  it.each([
+    ["Ctrl+Shift+G", (position: ReturnType<typeof positioned>) => position.pressCtrlShiftG()],
+    [
+      "the desk, for Ctrl+Shift+G on a bar's button,",
+      (position: ReturnType<typeof positioned>) => position.openScene(),
+    ],
+  ])("%s turns the page number into a field holding the caret's scene, selected", (_name, open) => {
+    const position = positioned(SCENES);
+    position.caretIn(4);
+    open(position);
+    expect(position.button.hidden).toBe(true);
+    expect(position.form.hidden).toBe(false);
+    expect(position.form.textContent).toBe("Scene  of 3");
+    expect(position.field.getAttribute("aria-label")).toBe("Go to scene");
+    expect(document.activeElement).toBe(position.field);
+    expect(position.field.value).toBe("2");
+    expect([position.field.selectionStart, position.field.selectionEnd]).toEqual([0, 1]);
+    expect(position.heard).toEqual(["script"]);
+  });
+
+  it("Ctrl+Shift+G is the editor's key: it takes the key from the script, with Caps Lock on too", () => {
+    const position = positioned(SCENES);
+    expect(position.pressCtrlShiftG().defaultPrevented).toBe(true);
+    position.press("Escape");
+    const withCapsLock = { key: "g", code: "KeyG", keyCode: 71, ctrlKey: true, shiftKey: true };
+    expect(pressKey(withCapsLock, position.view.dom).defaultPrevented).toBe(true);
+    expect(position.field.getAttribute("aria-label")).toBe("Go to scene");
+  });
+
+  it("leaves the field empty with the caret before the first heading", () => {
+    const position = positioned(SCENES);
+    position.openScene();
+    expect(position.field.value).toBe("");
+  });
+
+  it.each([
+    ["the first", "1", 1],
+    ["a blank", "2", 3],
+    ["the last", "3", 5],
+    ["the last, around spaces,", " 3 ", 5],
+  ])("Enter goes to the start of %s heading, as its Scenes row does", (_name, typed, element) => {
+    const position = positioned(SCENES, { zoom: 2 });
+    const scene = position.projection.map.scenes[Number(typed) - 1] as Scene;
+    expect(position.goToScene(typed).defaultPrevented).toBe(true);
+    expect(position.form.hidden).toBe(true);
+    expect(position.button.hidden).toBe(false);
+    expect(document.activeElement).toBe(position.view.dom);
+    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, element));
+    expect(position.scrolled).toHaveBeenCalledWith(0, 2 * (spotTop(scene) - rowTop(0)));
+    expect(position.shown()[0]).toBe(`Page ${scene.page} of 3`);
+    expect(position.toasts).toEqual([]);
+  });
+
+  it.each([
+    ["the first", "1", 1],
+    ["a blank", "2", 3],
+    ["the last", "3", 5],
+  ])(
+    "numbers %s heading as the full script does while the Scenes list is filtered",
+    (_name, typed, element) => {
+      const position = positioned(SCENES, { scenesFilteredBy: "hold" });
+      expect(position.scenesListed()).toEqual(["3"]);
+      position.goToScene(typed);
+      expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, element));
+    },
+  );
+
+  it.each([
+    ["zero", "0"],
+    ["a number past the last scene", "4"],
+    ["a word", "two"],
+    ["nothing", ""],
+  ])(
+    "keeps the field open on %s, its text selected, and says how many scenes there are",
+    (_name, typed) => {
+      const position = positioned(SCENES);
+      position.caretIn(2, 3);
+      const head = position.view.state.selection.head;
+      position.goToScene(typed);
+      expect(position.form.hidden).toBe(false);
+      expect(document.activeElement).toBe(position.field);
+      expect([position.field.selectionStart, position.field.selectionEnd]).toEqual([
+        0,
+        typed.length,
+      ]);
+      expect(position.toasts).toEqual(["This draft has 3 scenes"]);
+      expect(position.view.state.selection.head).toBe(head);
+      expect(position.scrolled).not.toHaveBeenCalled();
+    },
+  );
+
+  it("counts a single scene as one", () => {
+    const position = positioned(SCENES.slice(0, 3));
+    position.goToScene("2");
+    expect(position.toasts).toEqual(["This draft has 1 scene"]);
+  });
+
+  it.each([
+    ["Ctrl+Shift+G", (position: ReturnType<typeof positioned>) => position.pressCtrlShiftG()],
+    ["the desk", (position: ReturnType<typeof positioned>) => position.openScene()],
+  ])("in a script without headings, %s says so and opens nothing", (_name, open) => {
+    const position = positioned([action("Before the |first heading."), action("Still none.")]);
+    const head = position.view.state.selection.head;
+    open(position);
+    expect(position.toasts).toEqual(["No scenes in this draft"]);
+    expect(position.form.hidden).toBe(true);
+    expect(position.button.hidden).toBe(false);
+    expect(position.heard).toEqual([]);
+    expect(position.view.state.selection.head).toBe(head);
+    expect(position.scrolled).not.toHaveBeenCalled();
+  });
+
+  it("goes to a scene typed after one the draft lacks", () => {
+    const position = positioned(SCENES);
+    position.goToScene("9");
+    position.field.value = "3";
+    pressKey({ key: "Enter" }, position.field);
+    expect(position.form.hidden).toBe(true);
+    expect(position.view.state.selection.head).toBe(textStart(position.view.state.doc, 5));
+  });
+
+  it("closes the field, leaving the caret, when focus goes elsewhere in the window", () => {
+    const position = positioned(SCENES);
+    const head = position.view.state.selection.head;
+    position.openScene();
+    position.field.blur();
+    expect(position.form.hidden).toBe(true);
+    expect(position.button.hidden).toBe(false);
+    expect(position.view.state.selection.head).toBe(head);
+    expect(position.scrolled).not.toHaveBeenCalled();
+  });
+
+  it("counts a scene added while the field is open", () => {
+    const position = positioned(SCENES);
+    position.openScene();
+    const { tr, doc } = position.view.state;
+    position.view.dispatch(tr.insert(doc.content.size, stateOf(SCENES).doc.child(1)));
+    expect(position.form.textContent).toBe("Scene  of 4");
+  });
+
+  it("Esc leaves the caret, and Go to page then asks for a page again", () => {
+    const position = positioned(SCENES);
+    position.caretIn(4, 2);
+    const head = position.view.state.selection.head;
+    position.openScene();
+    expect(position.press("Escape").defaultPrevented).toBe(true);
+    expect(position.form.hidden).toBe(true);
+    expect(document.activeElement).toBe(position.view.dom);
+    expect(position.view.state.selection.head).toBe(head);
+    position.pressCtrlG();
+    expect(position.form.textContent).toBe("Page  of 3");
+    expect(position.field.getAttribute("aria-label")).toBe("Go to page");
+    expect(position.field.value).toBe("2");
   });
 });
 

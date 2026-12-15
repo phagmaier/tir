@@ -12,6 +12,7 @@ import {
   FIND_AND_REPLACE,
   FOCUS_MODE,
   GO_TO_PAGE,
+  GO_TO_SCENE,
   holdsAModifier,
   keyLabel,
   lostCompositionTakesAnotherKey,
@@ -41,6 +42,7 @@ export type DeskAction =
   | "shortcuts"
   | "find"
   | "goToPage"
+  | "goToScene"
   | "nextRegion"
   | "previousRegion"
   | "keepInBar"
@@ -70,6 +72,7 @@ export function deskKey(
     if (editsTheScriptFromAButton(event)) return inPopup ? "keepInBar" : "typeInScript";
     if (!inPopup && pressed(event, FIND_AND_REPLACE)) return "find";
     if (!inPopup && pressed(event, GO_TO_PAGE)) return "goToPage";
+    if (!inPopup && pressed(event, GO_TO_SCENE)) return "goToScene";
   }
   if (!pressed(event, BACK_TO_THE_SCRIPT) || escTaken) return null;
   if (inBar) return "toScript";
@@ -108,6 +111,7 @@ export interface DeskSide {
   enteredFocusMode(): void;
   find(): void;
   goToPage(): void;
+  goToScene(): void;
   shortcuts(): void;
   readonly toast: Toast;
 }
@@ -422,6 +426,7 @@ export class Desk {
     else if (action === "shortcuts") this.side.shortcuts();
     else if (action === "find") this.side.find();
     else if (action === "goToPage") this.side.goToPage();
+    else if (action === "goToScene") this.side.goToScene();
     else this.set({ focus: action === "focus" && !focus });
   }
 

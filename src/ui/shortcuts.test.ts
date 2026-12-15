@@ -87,6 +87,7 @@ describe("the keyboard shortcuts sheet", () => {
       ["Next, previous match", ["Enter", "Shift+Enter"]],
       ["Replace this match", ["Enter"]],
       ["Go to page", ["Ctrl+G"]],
+      ["Go to scene", ["Ctrl+Shift+G"]],
       ["Next misspelling and its spellings", ["F7"]],
       ["Next formatting finding", ["F8"]],
     ]);

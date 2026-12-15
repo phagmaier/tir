@@ -150,6 +150,7 @@ export const NEXT_MATCH: NamedKey = { name: "Next match", key: "Enter" };
 export const PREVIOUS_MATCH: NamedKey = { name: "Previous match", key: "Shift-Enter" };
 export const REPLACE_MATCH: NamedKey = { name: "Replace this match", key: "Enter" };
 export const GO_TO_PAGE: NamedKey = { name: "Go to page", key: "Mod-g" };
+export const GO_TO_SCENE: NamedKey = { name: "Go to scene", key: "Mod-Shift-g" };
 export const NEXT_MISSPELLING: NamedKey = { name: "Next misspelling and its spellings", key: "F7" };
 export const NEXT_FORMATTING_FINDING: NamedKey = { name: "Next formatting finding", key: "F8" };
 

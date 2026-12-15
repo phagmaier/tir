@@ -3,11 +3,17 @@ import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { button, el, icon, keepFocusInTheScript, markAvailable } from "./dom.ts";
 import { jumpTo } from "./jump.ts";
-import { ariaKeyShortcuts, GO_TO_PAGE, withKeys } from "./key-records.ts";
+import { ariaKeyShortcuts, GO_TO_PAGE, GO_TO_SCENE, withKeys } from "./key-records.ts";
 import { PITCH_PX, type Projection } from "./projection.ts";
+import type { Toast } from "./toast.ts";
 
-const PAGE_NUMBER = /^\s*\d+\s*$/;
+const WHOLE_NUMBER = /^\s*\d+\s*$/;
 const READ_THIS_FAR_DOWN_THE_WINDOW = 0.4;
+
+const scenesInThisDraft = (count: number): string =>
+  count === 0
+    ? "No scenes in this draft"
+    : `This draft has ${count} scene${count === 1 ? "" : "s"}`;
 
 function pageStep(name: string, face: "left" | "right"): HTMLButtonElement {
   const dom = button("pg-step");
@@ -23,7 +29,8 @@ export function pagePosition(
   projection: Projection,
   zoom: () => number,
   showScript: () => void,
-): { readonly plugin: Plugin; open(): void; followView(): void } {
+  toast: Toast,
+): { readonly plugin: Plugin; open(): void; openScene(): void; followView(): void } {
   const position = button("pg");
   position.title = withKeys(GO_TO_PAGE.name, GO_TO_PAGE.key);
   position.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(GO_TO_PAGE.key));
@@ -37,21 +44,28 @@ export function pagePosition(
   field.autocomplete = "off";
   field.spellcheck = false;
   field.setAttribute("aria-label", "Go to page");
+  const word = document.createTextNode("Page ");
   const total = document.createTextNode("");
-  form.append("Page ", field, total);
+  form.append(word, field, total);
   const toPrevious = pageStep("Previous page", "left");
   const toNext = pageStep("Next page", "right");
   dom.append(toPrevious, position, form, toNext);
 
   let page = 0;
   let count = 0;
+  let askingForScene = false;
+  const showTotal = () => {
+    const { pageCount, scenes } = projection.map;
+    const text = ` of ${askingForScene ? scenes.length : pageCount}`;
+    if (total.data !== text) total.data = text;
+  };
   const show = (n: number) => {
     const m = projection.map.pageCount;
     if (n === page && m === count) return;
     long.textContent = `Page ${n} of ${m}`;
     compact.textContent = `${n} / ${m}`;
     if (m !== count) {
-      total.data = ` of ${m}`;
+      showTotal();
       long.dataset.widest = `Page ${m} of ${m}`;
       compact.dataset.widest = `${m} / ${m}`;
     }
@@ -80,13 +94,26 @@ export function pagePosition(
     });
   };
 
-  const open = () => {
+  let editor: EditorView | undefined;
+  const ask = (forScene: boolean, current: number) => {
     showScript();
+    askingForScene = forScene;
+    word.data = forScene ? "Scene " : "Page ";
+    showTotal();
+    field.setAttribute("aria-label", (forScene ? GO_TO_SCENE : GO_TO_PAGE).name);
     position.hidden = true;
     form.hidden = false;
-    field.value = String(page);
+    field.value = current > 0 ? String(current) : "";
     field.focus();
     field.select();
+  };
+  const open = () => ask(false, page);
+  const openScene = () => {
+    if (projection.map.scenes.length === 0) {
+      toast(scenesInThisDraft(0));
+      return;
+    }
+    ask(true, editor ? projection.sceneAt(editor.state.selection.head) + 1 : 0);
   };
   const close = () => {
     form.hidden = true;
@@ -102,15 +129,25 @@ export function pagePosition(
     jumpTo(view, projection, start, zoom());
     followCaret(view);
   };
-  const goToTyped = (view: EditorView) => {
-    if (PAGE_NUMBER.test(field.value)) {
-      goTo(view, Math.min(Math.max(Number(field.value), 1), projection.map.pageCount));
-    } else {
+  const goToScene = (view: EditorView, typed: number | undefined) => {
+    const { scenes } = projection.map;
+    const scene = typed === undefined ? undefined : scenes[typed - 1];
+    if (!scene) {
       field.select();
+      toast(scenesInThisDraft(scenes.length));
+      return;
     }
+    close();
+    jumpTo(view, projection, scene, zoom());
+    followCaret(view);
+  };
+  const goToTyped = (view: EditorView) => {
+    const typed = WHOLE_NUMBER.test(field.value) ? Number(field.value) : undefined;
+    if (askingForScene) goToScene(view, typed);
+    else if (typed === undefined) field.select();
+    else goTo(view, Math.min(Math.max(typed, 1), projection.map.pageCount));
   };
 
-  let editor: EditorView | undefined;
   const stepBy = (by: 1 | -1) => {
     const target = page + by;
     if (!editor || target < 1 || target > count) return;
@@ -143,6 +180,10 @@ export function pagePosition(
           open();
           return true;
         },
+        [GO_TO_SCENE.key]: () => {
+          openScene();
+          return true;
+        },
       }),
     },
     view(view) {
@@ -162,6 +203,7 @@ export function pagePosition(
           const neitherScriptNorCaretMoved =
             next.state.doc === previous.doc && next.state.selection.eq(previous.selection);
           if (neitherScriptNorCaretMoved) return;
+          if (next.state.doc !== previous.doc) showTotal();
           followCaret(next);
         },
         destroy() {
@@ -176,5 +218,5 @@ export function pagePosition(
   const followView = () => {
     if (editor) show(pageInView(editor));
   };
-  return { plugin, open, followView };
+  return { plugin, open, openScene, followView };
 }
