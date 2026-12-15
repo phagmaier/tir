@@ -943,6 +943,15 @@ describe("writePdf", () => {
       await expectPrints(contact(fitting));
     });
 
+    it("checks only the fields the choice prints", async () => {
+      const contact = titled({ title: "Lantern", contact: "x".repeat(PAPER_EDGE_CELLS + 1) });
+      expect(await refusalOf(contact, titleOnly)).toBe("");
+      expect(await refusalOf(contact, noTitlePage)).toBe("");
+      const title = titled({ title: "x".repeat(PAPER_WIDTH_IN * CELLS_PER_INCH + 1) });
+      expect(await refusalOf(title, titleOnly)).toMatch(offPaper("Title"));
+      expect(await refusalOf(title, noTitlePage)).toBe("");
+    });
+
     it("notes a field once however many of its lines run off", async () => {
       const wide = "x".repeat(PAPER_EDGE_CELLS + 1);
       const refusal = await refusalOf(titled({ contact: `${wide}\n${wide}` }), standard);

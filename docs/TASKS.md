@@ -31,12 +31,6 @@
 - The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
-## M20 — Submission PDFs
-
-- [ ] M20-review — Review M20
-  - Range: `c5b5fd0`..HEAD
-  - Check the three PDF choices against the same named draft, including the actual metadata, refused writes and default after cancelling. Check the unsaved-on-screen path.
-
 ## M21 — Act on export results (outline)
 
 Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-export), [file access](architecture.md#file-access). Trials: `drafts`, `pdf`.
@@ -45,11 +39,15 @@ Spec: [Export feedback](brief.md#export-feedback), [PDF export](brief.md#pdf-exp
   - Files: `src/core/pdf{,-preflight}.ts`, `src/ui/pdf.worker.ts`, `pdf-export.ts`, `drafts.ts`, `jump.ts`
   - Carry a bounded list of locations through the worker and fallback, not parsed error sentences. The existing worker error path carries just a string. Select the offending occurrence in a repeated word, a wrapped line and an invisible-character case. No partial file.
 - [ ] T195 — Reach affected title fields, speeches and formatting findings
-  - Files: `src/ui/export-menu.ts`, `title-page.ts`, `formatting-check.ts`, `writing-window.ts` · Depends on: T194
+  - Files: `src/core/pdf-preflight.ts`, `src/ui/export-menu.ts`, `title-page.ts`, `formatting-check.ts`, `writing-window.ts` · Depends on: T194
   - Cover off-paper and overlapping fields, overlong dual dialogue and advisory navigation. Selecting an issue exits options without exporting. Exercise stale results after edits or draft replacement; keep generic write errors distinct.
+  - `titlePageWarnings` returns sentences, the options make the formatting line from a bare count, and off-paper fields exist only in the refusal text. Return the field pairs and finding locations and derive the text from them, on T194's path rather than a second one. The warnings are one `role="status"` region rebuilt on each choice: keep unchanged lines in place so a screen reader doesn't repeat them.
 - [ ] T196 — Show the numbered export in its folder
   - Files: `src-tauri/src/{export,lib}.rs`, `src/ui/{ipc,drafts,export-menu,toast}.ts`
   - Keep the target under native control, never a general path opener. Verify the second export of each format, keyboard access after the toast, cancellation, a removed file and a missing desktop handler. Don't open the script itself.
+- [ ] T229 — A confirmed draft action never silently does nothing
+  - Files: `src/ui/writing-window.ts`, `export-menu.ts`, `draft-menu.ts`
+  - `draftPlace()` ignores `syncing`, so the draft menu and PDF options open while incoming changes are brought in, and `runDraftAction` then drops the confirmed export or draft change without a word. `closingChanged` dismisses both menus but leaves their dialogs open, with the same result while a close is pending. Don't offer what will be dropped. Test both with a catch-up in progress and a pending close.
 - [ ] M21-review — Review M21
 
 ## M22 — Keep and revisit a writing position (outline)

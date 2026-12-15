@@ -83,7 +83,9 @@ const describing = (dom: HTMLElement) =>
     .map((id) => document.getElementById(id)?.textContent)
     .join("");
 const warnings = () =>
-  [...dialog().querySelectorAll("#export-pdf-warnings > *")].map((dom) => dom.textContent);
+  [...dialog().querySelectorAll("#export-pdf-warnings[role=status] > *")].map(
+    (dom) => dom.textContent,
+  );
 const choices = () => [...dialog().querySelectorAll<HTMLInputElement>("input[type=radio]")];
 const labelOf = (choice?: HTMLInputElement) =>
   choice?.closest("label")?.querySelector("b")?.textContent;
