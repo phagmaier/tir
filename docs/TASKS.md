@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T197](#m22--keep-and-revisit-a-writing-position)
-- Last done: M21-review (`02f6067`)
+- Next: [T198](#m22--keep-and-revisit-a-writing-position)
+- Last done: T197 (`fffc188`)
 - Last review: `02f6067`
 
 ## Working through the list
@@ -32,19 +32,10 @@
 
 Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Scene jumps](brief.md#scene-jumps), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk). Trials: `drafts`, `projects`, `sidebar`, `sync` as affected. The trial drafts are one page: use a [one-off driver](development.md#extending-a-trial) with `featureScript` where a task needs scrolling.
 
-- [ ] T197 — Restore the insertion point per draft
-  - Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Projects](brief.md#projects), [settings](architecture.md#settings), [identity](architecture.md#library-on-disk)
-  - Files: `src/core/{settings,project-file}.ts`, a new core module for places, `src/ui/{settings-file,writing-window,editor,launch,main,handover}.ts`, `src-tauri/src/settings.rs`, their tests
-  - Problem: `editor.open` starts every draft at the top, so switching drafts or restarting loses the writer's place.
-  - Change: keep a bounded list of places in `settings.json`, most recently left first. Each names the `library` setting, the project and draft identities from `withProjectIdentities`, the folder and file where it was left, and the caret's element, offset and a digest of nearby text, never the text. Note the caret's head, never a selection, when the writer leaves a draft, goes to Projects, the window loses focus, Tir closes or a backup opens; write settings then, never per keystroke. Opening a draft other than the one on screen, and **Load**, place the caret there: exactly where the digest still matches, else where the digest identifies one element, else at the start. Prefer the recorded location; take an identity found elsewhere only when no other folder holds it. Rust's `open_library` drops the list with `project`. Resume of the same draft keeps its live state and undo.
-  - Done when: core tests round-trip places, default a damaged or overlong list and find no script text in the file. Restoring gives the exact caret for unchanged text, the moved element after an earlier insertion, and the start for an edited caret element, an ambiguous digest, another `library` setting or identity.
-  - Done when: tests switch between two Salt Line drafts left at different positions, then rename one and restart, and each returns to its own place. Legacy Tide Line keeps its place through its rename to v2. A fork and a project folder copied outside Tir don't take the original's place. A file replaced by incoming changes or **Load** follows the digest rule.
-  - Done when: restoring writes no draft, edit date or backup change; close and handover wait for the place's settings write. In WebKitGTK, keyboard and pointer switches and a restart show the caret in its element, and typing lands there.
-
 - [ ] T198 — Restore the view independently of the caret
-  - Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Page position](brief.md#page-position), [layout and scrolling](architecture.md#layout-and-scrolling) · Depends on: T197
-  - Files: `src/core/settings.ts`, T197's place module, `src/ui/{viewport,editor,desk,writing-window}.ts`, their tests
-  - Change: add the view to T197's place: the first fully visible line as element and offset, and the horizontal pan as a share of the overflow. Restore that line to the top of the usable area under the current bars, zoom and window width, then the pan, without revealing the caret. Where T197's rule can't find the line's element, reveal the caret as T197 does. Resume keeps the live view.
+  - Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Page position](brief.md#page-position), [layout and scrolling](architecture.md#layout-and-scrolling)
+  - Files: `src/core/{settings,places}.ts`, `src/ui/{places,viewport,editor,desk,writing-window}.ts`, their tests
+  - Change: add the view to the [kept place](architecture.md#settings): the first fully visible line as element and offset, and the horizontal pan as a share of the overflow. Restore that line to the top of the usable area under the current bars, zoom and window width, then the pan, without revealing the caret. Where the digests can't find the line's element, reveal the caret as `Editor.showCaret` does now. Resume keeps the live view.
   - Done when: tests restore the line and pan with the caret offscreen above and below, after a zoom change and in a narrower window, with the sidebar docked and closed. A draft closed over the title page restores the script's view behind it.
   - Done when: in WebKitGTK with a long draft, switching projects and back and a restart show the same first line within a row and the caret where it was left. Page status follows the view until the caret moves.
 
@@ -75,7 +66,7 @@ Spec: [Returning to a draft](brief.md#returning-to-a-draft), [Scene jumps](brief
 
 - [ ] M22-review — Review M22
   - Range: `02f6067`..HEAD
-  - Check places through every way a draft opens (launch, Projects, the draft menu, Load, catch-up, rename, fork, delete), stops beside places and filters, and the settings file's size and contents.
+  - Check places through every way a draft opens (launch, Projects, the draft menu, Load, catch-up, rename, fork, delete), stops beside places and filters, and the settings file's size and contents. A moved place relies on `lastListed()`, the latest listing: check it is fresh wherever a draft opens.
 
 ## M23 — Recover an earlier version (outline)
 
