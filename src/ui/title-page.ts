@@ -1,6 +1,7 @@
 import { FONT_SIZE_PT, LINES_PER_INCH, PAGE, TITLE_PAGE } from "../core/format.ts";
 import { expandTitleTabs } from "../core/layout.ts";
-import { newTitlePage, TITLE_FIELDS, type TitlePage } from "../core/model.ts";
+import { newTitlePage, TITLE_FIELDS, type TitleField, type TitlePage } from "../core/model.ts";
+import type { TitleRange } from "../core/pdf-preflight.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 
 function required<T extends Element>(root: ParentNode, selector: string): T {
@@ -13,6 +14,11 @@ function inOrBlankSpace(root: HTMLElement, target: EventTarget | null): boolean 
   return target === document.body || (target instanceof Node && root.contains(target));
 }
 
+function focusRevealingSelection(field: HTMLTextAreaElement): void {
+  if (document.activeElement === field) field.blur();
+  field.focus();
+}
+
 export class TitlePageView {
   private readonly root: HTMLElement;
   private readonly pages: HTMLElement;
@@ -20,6 +26,7 @@ export class TitlePageView {
   private readonly backButton: HTMLButtonElement;
   private readonly form: HTMLFormElement;
   private readonly title: HTMLTextAreaElement;
+  private readonly fields: ReadonlyMap<TitleField, HTMLTextAreaElement>;
   private readonly render: () => void;
   private readonly stackWhenNarrow: () => void;
   private readonly focusScript: () => void;
@@ -80,6 +87,7 @@ export class TitlePageView {
     const fields = TITLE_FIELDS.map(
       (key) => [key, required<HTMLTextAreaElement>(this.form, `[name="${key}"]`)] as const,
     );
+    this.fields = new Map(fields);
     this.render = () => {
       for (const [key, field] of fields) field.value = this.page[key];
       toggle.checked = this.page.showDraftDate;
@@ -139,6 +147,15 @@ export class TitlePageView {
   focus(): boolean {
     if (this.root.hidden) return false;
     this.title.focus({ preventScroll: true });
+    return true;
+  }
+
+  select({ field, from, to }: TitleRange): boolean {
+    const input = this.fields.get(field);
+    if (!input || from < 0 || from > to || to > this.page[field].length) return false;
+    if (this.root.hidden) this.open();
+    input.setSelectionRange(from, to);
+    focusRevealingSelection(input);
     return true;
   }
 

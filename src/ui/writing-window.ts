@@ -1,5 +1,5 @@
 import type { Script } from "../core/model.ts";
-import type { ScriptRange } from "../core/pdf-preflight.ts";
+import type { RefusedPlace } from "../core/pdf-preflight.ts";
 import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
@@ -46,7 +46,7 @@ export const CHANGED_SINCE_CHECKED =
 
 type Outcome =
   | DraftOutcome
-  | { readonly kind: "goTo"; readonly place: ScriptRange; readonly checked: Script };
+  | { readonly kind: "goTo"; readonly place: RefusedPlace; readonly checked: Script };
 
 export interface WritingWindowSide {
   readonly drafts: DraftChangeSide;
@@ -245,9 +245,10 @@ export class WritingWindow {
     this.focusScript();
   }
 
-  private goTo(place: ScriptRange, checked: Script): boolean {
+  private goTo(place: RefusedPlace, checked: Script): boolean {
     const { saver, titlePage, editor } = this.parts;
     if (!saver.stillShows(checked)) return false;
+    if ("field" in place) return titlePage.select(place);
     titlePage.close();
     return editor.select(place);
   }

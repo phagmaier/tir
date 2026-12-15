@@ -4,7 +4,7 @@ import { exportName } from "../core/file-names.ts";
 import { fountainExport } from "../core/fountain/losses.ts";
 import type { Script } from "../core/model.ts";
 import type { PdfOptions } from "../core/pdf.ts";
-import { PdfRefusal, type Refusal, type ScriptRange } from "../core/pdf-preflight.ts";
+import { PdfRefusal, type Refusal, type RefusedPlace } from "../core/pdf-preflight.ts";
 import { draftName, withoutDraft } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
 import type { Tell } from "./ipc.ts";
@@ -45,7 +45,7 @@ export interface DraftExportSide {
   pdf(script: Script, options: PdfOptions): Promise<Uint8Array>;
   exportPdf(name: string, bytes: Uint8Array): Promise<string>;
   readonly tell: Tell;
-  refused(name: string, refusal: Refusal): Promise<ScriptRange | null>;
+  refused(name: string, refusal: Refusal): Promise<RefusedPlace | null>;
   readonly toast: Toast;
   ask(title: string, question: string, yes: string): Promise<boolean>;
 }
@@ -121,7 +121,7 @@ export async function exportDraft(
   saver: Pick<Saver, "where" | "snapshot">,
   side: DraftExportSide,
   action: DraftExport,
-): Promise<ScriptRange | null> {
+): Promise<RefusedPlace | null> {
   const place = saver.where;
   if (!place) return null;
   const { info } = place.project;

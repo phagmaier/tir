@@ -327,9 +327,10 @@ describe("the PDF options", () => {
 describe("a refused PDF", () => {
   const SIGN = { element: 1, from: 13, to: 16 };
   const HYPHEN = { element: 3, from: 7, to: 8 };
+  const CONTACT_MARK = { field: "contact", from: 4, to: 5 } as const;
   const REFUSAL: Refusal = {
     listed: [
-      { text: "Title page, Contact, in “mara✓”: Courier Prime has no “✓”.", place: null },
+      { text: "Title page, Contact, in “mara✓”: Courier Prime has no “✓”.", place: CONTACT_MARK },
       { text: "Page 1, in “Ζωή.”: Courier Prime has no “Ζ”. It is in 1 more place.", place: SIGN },
       { text: "Page 2, in “hos­pital”: The invisible character U+00AD…", place: HYPHEN },
     ],
@@ -348,14 +349,15 @@ describe("a refused PDF", () => {
       ...REFUSAL.listed.map(({ text }) => text),
       "…and 2 more.",
     ]);
-    expect(rows().map((dom) => dom.tagName)).toEqual(["DIV", "BUTTON", "BUTTON", "P"]);
-    expect(document.activeElement).toBe(row(1));
+    expect(rows().map((dom) => dom.tagName)).toEqual(["BUTTON", "BUTTON", "BUTTON", "P"]);
+    expect(document.activeElement).toBe(row(0));
     expect([...dialog().querySelectorAll(".actions button")].map((dom) => dom.textContent)).toEqual(
       ["Close"],
     );
   });
 
   it.each([
+    [0, CONTACT_MARK],
     [1, SIGN],
     [2, HYPHEN],
   ])("goes to the place of the one chosen, closing", async (index, place) => {
@@ -379,12 +381,12 @@ describe("a refused PDF", () => {
     expect(await replaced).toBeNull();
   });
 
-  it("offers Close alone when nothing it lists is in the script", () => {
+  it("offers Close alone when nothing it lists has a place to go to", () => {
     const { exports } = exportMenu();
     void exports.showRefusal("First Draft", {
-      listed: [REFUSAL.listed[0]],
+      listed: [{ text: "Page 3: …", place: null }],
       unlisted: 0,
-    } as Refusal);
+    });
     expect(rows().map((dom) => dom.tagName)).toEqual(["DIV"]);
     expect(focused()).toBe("Close");
   });

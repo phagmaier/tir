@@ -137,6 +137,7 @@ function desk() {
         ? writePdf(script, await scriptFonts(), options)
         : pdfNamingWhatMadeIt(script, options),
     exportPdf: async (name, bytes) => {
+      if (fail.export) throw new Error("The folder is read-only.");
       const { script, options } = JSON.parse(new TextDecoder().decode(bytes));
       pdfs.push({ name, script, options });
       return `~/Downloads/${name}.pdf`;
@@ -289,11 +290,15 @@ describe("draft actions", () => {
     },
   );
 
-  it("says why an export failed", async () => {
-    const { exportAs, fail, messages, toasts } = desk();
+  it.each<[string, DraftExport]>([
+    ["an FDX", { kind: "exportFdx" }],
+    ["a PDF", { kind: "exportPdf", script: { titlePage, elements: [] }, titlePage: "standard" }],
+  ])("says why %s could not be written, going nowhere", async (_, action) => {
+    const { exportAs, fail, messages, refusals, toasts } = desk();
     fail.export = true;
-    await exportAs({ kind: "exportFdx" });
+    expect(await exportAs(action)).toBeNull();
     expect(messages).toEqual(["Tir could not export “First Draft”: The folder is read-only."]);
+    expect(refusals).toEqual([]);
     expect(toasts).toEqual([]);
   });
 

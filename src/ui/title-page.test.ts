@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newTitlePage } from "../core/model.ts";
 import { button } from "./dom.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { inMountedEditors } from "./fixtures/mounted-editor.ts";
@@ -204,5 +205,56 @@ describe("the title page", () => {
     trigger.click();
     expect(root.hidden).toBe(true);
     expect(scriptFocused).toEqual(["script"]);
+  });
+});
+
+describe("going to a refused title page line or character", () => {
+  const CONTACT = "Mara Ellison\n\tmara\u2713@example.test";
+  const MARK = {
+    field: "contact",
+    from: CONTACT.indexOf("\u2713"),
+    to: CONTACT.indexOf("\u2713") + 1,
+  } as const;
+  const selected = () => {
+    const field = document.activeElement as HTMLTextAreaElement;
+    return { id: field.id, text: field.value.slice(field.selectionStart, field.selectionEnd) };
+  };
+
+  beforeEach(() => shown.view.load({ ...newTitlePage(), title: "Salt Line", contact: CONTACT }));
+
+  it("opens with the field focused and the occurrence selected, and Esc goes back to the script as before", () => {
+    const { root, view, scriptFocused } = shown;
+    script = scriptBehind({ from: 52, caret: 300 });
+    const left = script.place();
+    expect(view.select(MARK)).toBe(true);
+    expect(root.hidden).toBe(false);
+    expect(selected()).toEqual({ id: "tp-contact", text: "\u2713" });
+    scrollTo(0, 0);
+    focusingTheScriptScrollsTo = [0, 40];
+    pressEscape(document.activeElement as Element);
+    expect(root.hidden).toBe(true);
+    expect(scriptFocused).toEqual(["script"]);
+    expect(script.place()).toEqual(left);
+  });
+
+  it("selects in the title page already open, and still goes back to where the script was", () => {
+    const { root, trigger, view } = shown;
+    script = scriptBehind({ from: 52, caret: 300 });
+    const left = script.place();
+    trigger.click();
+    expect(view.select({ field: "title", from: 5, to: 9 })).toBe(true);
+    expect(selected()).toEqual({ id: "tp-title", text: "Line" });
+    scrollTo(0, 0);
+    focusingTheScriptScrollsTo = [0, 40];
+    trigger.click();
+    expect(root.hidden).toBe(true);
+    expect(script.place()).toEqual(left);
+  });
+
+  it("goes nowhere when the field no longer holds the range", () => {
+    const { root, view } = shown;
+    expect(view.select({ field: "title", from: 5, to: 10 })).toBe(false);
+    expect(view.select({ field: "credit", from: 3, to: 2 })).toBe(false);
+    expect(root.hidden).toBe(true);
   });
 });

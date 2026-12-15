@@ -213,6 +213,10 @@ export function expandTitleTabs(text: string): string {
   return text.replace(/[^\t\n]*\t|[^\t\n]+/g, (part) => {
     if (!part.endsWith("\t")) return part;
     const beforeTab = part.slice(0, -1);
-    return beforeTab + " ".repeat(TITLE_TAB_STOP - (graphemeCount(beforeTab) % TITLE_TAB_STOP));
+    return beforeTab + titleTab(beforeTab);
   });
+}
+
+export function titleTab(sincePreviousTab: string): string {
+  return " ".repeat(TITLE_TAB_STOP - (graphemeCount(sincePreviousTab) % TITLE_TAB_STOP));
 }

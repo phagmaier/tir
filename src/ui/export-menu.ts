@@ -9,7 +9,7 @@ import { moreNotes } from "../core/note-list.ts";
 import {
   REFUSAL_REASON,
   type Refusal,
-  type ScriptRange,
+  type RefusedPlace,
   titlePageWarnings,
 } from "../core/pdf-preflight.ts";
 import { draftName } from "../core/project-file.ts";
@@ -119,9 +119,9 @@ export class ExportMenu {
     return this.dialog.open;
   }
 
-  showRefusal(name: string, refusal: Refusal): Promise<ScriptRange | null> {
+  showRefusal(name: string, refusal: Refusal): Promise<RefusedPlace | null> {
     return new Promise((resolve) => {
-      let chosen: ScriptRange | null = null;
+      let chosen: RefusedPlace | null = null;
       this.refusalClosed = () => {
         this.refusalClosed = null;
         resolve(chosen);

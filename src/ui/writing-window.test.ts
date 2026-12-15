@@ -2,7 +2,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
-import { PdfRefusal, type ScriptRange } from "../core/pdf-preflight.ts";
+import {
+  PdfRefusal,
+  type RefusedPlace,
+  type ScriptRange,
+  type TitleRange,
+} from "../core/pdf-preflight.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { settled } from "./fixtures/waits.ts";
@@ -27,6 +32,7 @@ const station: Script = {
   elements: [{ type: "sceneHeading", text: "INT. STATION - NIGHT" }],
 };
 const SIGN: ScriptRange = { element: 0, from: 4, to: 11 };
+const CONTACT_MARK: TitleRange = { field: "contact", from: 5, to: 6 };
 const tideOpening: Opening = {
   script: station,
   place: { project: tide, file: REWRITE },
@@ -49,7 +55,7 @@ function windowWith() {
     saved: true,
     editable: true,
     unchanged: true,
-    chosen: null as ScriptRange | null,
+    chosen: null as RefusedPlace | null,
   };
   const doc = { size: 1 };
   const title = document.createElement("strong");
@@ -97,6 +103,11 @@ function windowWith() {
         state.titlePageShown = true;
       },
       focus: () => state.titlePageShown,
+      select: ({ field, from, to }: TitleRange) => {
+        heard.push(`title page selects ${field}:${from}-${to}`);
+        state.titlePageShown = true;
+        return true;
+      },
       load: log("title page loads"),
       nameDraft: (name: string) => heard.push(`title page names ${name}`),
       setEditable: (on: boolean) => heard.push(`title page editable ${on}`),
@@ -629,6 +640,38 @@ describe("draft actions", () => {
       "title page closes",
       "editor selects 0:4-11",
     ]);
+  });
+
+  it.each([
+    ["the script", false],
+    ["the title page", true],
+  ])("go to a refused title page field from %s, leaving the title page open", async (_, shown) => {
+    const { writing, heard, state } = windowWith();
+    state.chosen = CONTACT_MARK;
+    state.titlePageShown = shown;
+    writing.exportDraft({ kind: "exportPdf", script: station, titlePage: "standard" });
+    await settled();
+    expect(heard).toEqual([
+      "refused First Draft: Page 1: …",
+      "sync woken",
+      "title page selects contact:5-6",
+    ]);
+    expect(state.titlePageShown).toBe(true);
+  });
+
+  it("go nowhere from a refused title page field once the draft has changed, and say so", async () => {
+    const { writing, heard, state } = windowWith();
+    state.chosen = CONTACT_MARK;
+    state.unchanged = false;
+    writing.exportDraft({ kind: "exportPdf", script: station, titlePage: "standard" });
+    await settled();
+    expect(heard).toEqual([
+      "refused First Draft: Page 1: …",
+      "sync woken",
+      `toast: ${CHANGED_SINCE_CHECKED}`,
+      "editor focus",
+    ]);
+    expect(state.titlePageShown).toBe(false);
   });
 
   it("go nowhere from a refused PDF whose draft has changed, and say so", async () => {

@@ -22,7 +22,15 @@ export interface ScriptRange {
   readonly to: number;
 }
 
-export type Refusal = Noted<ScriptRange>;
+export interface TitleRange {
+  readonly field: TitleField;
+  readonly from: number;
+  readonly to: number;
+}
+
+export type RefusedPlace = ScriptRange | TitleRange;
+
+export type Refusal = Noted<RefusedPlace>;
 
 export const REFUSAL_REASON =
   "The PDF would not print the script as Tir shows it. Change the following, then export again";
@@ -46,6 +54,11 @@ interface Extent {
   readonly to: number;
 }
 
+interface PastFoot {
+  readonly text: string;
+  readonly place: ScriptRange;
+}
+
 interface UnprintableWord {
   readonly end: number;
   readonly graphemes: Set<string>;
@@ -60,7 +73,7 @@ const UNNAMED_SPEAKER = "a speaker with no name";
 const INVISIBLE = /[\p{C}\p{Z}]|^\p{M}/u;
 
 export class Misprints {
-  private readonly notes = new NoteList<ScriptRange>();
+  private readonly notes = new NoteList<RefusedPlace>();
   private readonly fieldsOffPaper = new Set<TitleField>();
 
   get found(): boolean {
@@ -71,14 +84,16 @@ export class Misprints {
     const where = `Title page, ${TITLE_FIELD_NAMES[line.field]}`;
     if (runsOffPaper(line) && !this.fieldsOffPaper.has(line.field)) {
       this.fieldsOffPaper.add(line.field);
-      this.notes.add(`${where}: a line runs off the paper. Shorten it.`);
+      this.notes.add(`${where}: a line runs off the paper. Shorten it.`, typedLine(line));
     }
-    this.characters(where, line.text, unprintable);
+    this.characters(where, line.text, unprintable, (from, to) => typedRange(line, from, to));
   }
 
   checkFoot(page: Page, elements: readonly Element[]): void {
     const past = page.lines.find(isPastFoot);
-    if (past) this.notes.add(`Page ${page.number}: ${whatRunsPastFoot(past, elements)}`);
+    if (!past) return;
+    const { text, place } = whatRunsPastFoot(past, elements);
+    this.notes.add(`Page ${page.number}: ${text}`, place);
   }
 
   checkPageLine(page: Page, line: PageLine, unprintable: readonly Unprintable[]): void {
@@ -96,7 +111,7 @@ export class Misprints {
     where: string,
     text: string,
     unprintable: readonly Unprintable[],
-    placed: (from: number, to: number) => ScriptRange | null = () => null,
+    placed: (from: number, to: number) => RefusedPlace | null,
   ): void {
     for (const [start, { end, graphemes, from, to }] of unprintableWords(text, unprintable)) {
       const unique = [...graphemes];
@@ -181,24 +196,47 @@ function isPastFoot(line: PageLine): boolean {
   return line.row > lowestRow;
 }
 
-function whatRunsPastFoot(line: PageLine, elements: readonly Element[]): string {
+function whatRunsPastFoot(line: PageLine, elements: readonly Element[]): PastFoot {
   if (line.column) {
-    return (
-      `the dual dialogue of ${dualSpeakers(line.element, line.column, elements)} is longer than a page. ` +
-      "Shorten a speech, or put the two in one column with Ctrl+Alt+D."
-    );
+    const cues = dualCues(line.element, line.column, elements);
+    const speakers = cues.map((i) => capitals(elements[i]?.text ?? "").trim() || UNNAMED_SPEAKER);
+    return {
+      text:
+        `the dual dialogue of ${speakers.join(" and ")} is longer than a page. ` +
+        "Shorten a speech, or put the two in one column with Ctrl+Alt+D.",
+      place: wholeElement(cues[0], elements),
+    };
   }
   const text = quotedOpening(elements[line.element]?.text ?? "");
-  return `the text from “${text}” runs past the foot of the page. Shorten it.`;
+  return {
+    text: `the text from “${text}” runs past the foot of the page. Shorten it.`,
+    place: wholeElement(line.element, elements),
+  };
 }
 
-function dualSpeakers(element: number, column: Column, elements: readonly Element[]): string {
+function dualCues(
+  element: number,
+  column: Column,
+  elements: readonly Element[],
+): [first: number, second: number] {
   const cue = cueAtOrBefore(element, elements);
-  const pair =
-    column === "left"
-      ? [cue, speechAt(elements, cue).end]
-      : [cueAtOrBefore(cue - 1, elements), cue];
-  return pair.map((i) => capitals(elements[i]?.text ?? "").trim() || UNNAMED_SPEAKER).join(" and ");
+  return column === "left"
+    ? [cue, speechAt(elements, cue).end]
+    : [cueAtOrBefore(cue - 1, elements), cue];
+}
+
+function wholeElement(element: number, elements: readonly Element[]): ScriptRange {
+  return { element, from: 0, to: elements[element]?.text.length ?? 0 };
+}
+
+function typedLine({ field, typedAt }: TitleLine): TitleRange {
+  return { field, from: typedAt[0] as number, to: typedAt.at(-1) as number };
+}
+
+function typedRange({ field, typedAt }: TitleLine, from: number, to: number): TitleRange {
+  const lastTyped = typedAt[to - 1] as number;
+  const end = typedAt.find((at, i) => i >= to && at > lastTyped) as number;
+  return { field, from: typedAt[from] as number, to: end };
 }
 
 function cueAtOrBefore(index: number, elements: readonly Element[]): number {

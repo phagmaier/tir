@@ -900,17 +900,117 @@ describe("writePdf", () => {
       ]);
     });
 
-    it("gives title page and page foot notes no place in the script, and lists six notes as the message does", async () => {
-      const titled = { ...newTitlePage(), title: "Salt Line", contact: `mara${CHECK}` };
-      const contact = await refusedOf([el("action", "Calm.")], titled, standard);
-      expect(contact.listed).toEqual([
-        { text: expect.stringMatching(/^Title page, Contact, in “mara✓”: /), place: null },
-      ]);
-      const foot = await refusedOf(pastTheFoot("(quietly)").elements);
-      expect(foot.listed.map(({ place }) => place)).toEqual([null]);
+    it("lists six notes as the message does", async () => {
       const many = await refusedOf([el("action", "中文字体测 甲 乙 丙 丁 戊 己 庚")]);
       expect(many.listed).toHaveLength(6);
       expect(many.unlisted).toBe(2);
+    });
+
+    it("places text past the foot as its whole element", async () => {
+      const { elements } = pastTheFoot("(quietly)");
+      const { listed } = await refusedOf(elements);
+      expect(listed).toEqual([
+        {
+          text: expect.stringMatching(/^Page 1: the text from “\(quietly\)” runs past the foot/),
+          place: { element: 1, from: 0, to: elements[1]?.text.length },
+        },
+      ]);
+    });
+
+    it.each<[string, Element[], number]>([
+      [
+        "its first column",
+        [
+          el("sceneHeading", "INT. HALL - DAY"),
+          el("character", "maya"),
+          el("dialogue", numberedLines(60)),
+          el("character", "jo", { dual: true }),
+          el("dialogue", numberedLines(5)),
+        ],
+        1,
+      ],
+      [
+        "its second column",
+        [
+          el("character", "maya"),
+          el("dialogue", numberedLines(5)),
+          el("character", " ", { dual: true }),
+          el("dialogue", numberedLines(60)),
+        ],
+        0,
+      ],
+    ])("places dual dialogue too long in %s at the pair's first cue", async (_, elements, cue) => {
+      const { listed } = await refusedOf(elements);
+      expect(listed).toEqual([
+        {
+          text: expect.stringMatching(/the dual dialogue of MAYA and .+ is longer than a page/),
+          place: { element: cue, from: 0, to: 4 },
+        },
+      ]);
+    });
+  });
+
+  describe("placing each refused title page line in its field", () => {
+    const CHECK = "✓";
+    const calm = [el("action", "Calm.")];
+    const titled = (fields: Partial<TitlePage>) => ({ ...emptyTitlePage(), ...fields });
+    const lineOf = (field: keyof TitlePage, text: string, line: string) => {
+      const from = text.indexOf(line);
+      return { field, from, to: from + line.length };
+    };
+
+    it.each([
+      ["Standard", standard],
+      ["Title only", titleOnly],
+    ])(
+      "places a title line off the paper under %s as the line typed, though capitals lengthen an earlier one",
+      async (_, options) => {
+        const wide = "x".repeat(PAPER_WIDTH_IN * CELLS_PER_INCH + 1);
+        const title = `Die Straße\n${wide}\nPart Two`;
+        const { listed } = await refusedOf(calm, titled({ title }), options);
+        expect("Die Straße".toUpperCase()).toHaveLength(11);
+        expect(listed).toEqual([
+          {
+            text: "Title page, Title: a line runs off the paper. Shorten it.",
+            place: lineOf("title", title, wide),
+          },
+        ]);
+      },
+    );
+
+    it("places the first of a field's lines off the paper, past tabs and above its top edge", async () => {
+      const pushed = `\t${"x".repeat(PAPER_EDGE_CELLS - 7)}`;
+      const wideContact = `Mara Ellison\n${pushed}\n${pushed}`;
+      const right = await refusedOf(calm, titled({ contact: wideContact }), standard);
+      expect(right.listed.map(({ place }) => place)).toEqual([
+        lineOf("contact", wideContact, pushed),
+      ]);
+      const tallContact = numberedLines(BOTTOM_MARGIN_FROM_TOP_IN * ROWS_PER_INCH + 2);
+      const top = await refusedOf(calm, titled({ contact: tallContact }), standard);
+      expect(top.listed.map(({ place }) => place)).toEqual([
+        lineOf("contact", tallContact, "Line 1."),
+      ]);
+    });
+
+    it("places an unprintable character in a contact past a tab, and in a title shown in capitals, past a tab and as two code units", async () => {
+      const contact = `Mara Ellison\n\tmara${ZERO_WIDTH_SPACE}@example.test`;
+      const WAVE = "\u{1F30A}";
+      const title = `Die Straße${CHECK}\t${WAVE}`;
+      const { listed } = await refusedOf(calm, titled({ title, contact }), standard);
+      expect(listed).toEqual([
+        {
+          text: expect.stringMatching(/^Title page, Title, in “STRASSE✓”: /),
+          place: lineOf("title", title, CHECK),
+        },
+        {
+          text: expect.stringMatching(/^Title page, Title: .+\(U\+1F30A\)/),
+          place: lineOf("title", title, WAVE),
+        },
+        {
+          text: expect.stringMatching(/^Title page, Contact, in “mara\u200b@example\.test”: /),
+          place: lineOf("contact", contact, ZERO_WIDTH_SPACE),
+        },
+      ]);
     });
   });
 
