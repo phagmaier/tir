@@ -11,7 +11,7 @@ import {
 import type { Caret, Restored, ScriptPlace } from "../core/places.ts";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
-import { DraftMenu } from "./draft-menu.ts";
+import { DraftMenu, EARLIER_VERSIONS, type VersionList } from "./draft-menu.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { ExportMenu } from "./export-menu.ts";
 import { listedProject } from "./fixtures/projects.ts";
@@ -268,10 +268,16 @@ function windowWithMenus() {
   const exportButton = button();
   document.body.append(draftButton, exportButton);
   const backupChecked = Promise.withResolvers<Coverage>();
+  const lookups: PromiseWithResolvers<VersionList>[] = [];
   let shown: WritingWindow | null = null;
   const draftMenu = new DraftMenu(draftButton, {
     place: () => shown?.draftPlace() ?? null,
     list: async () => ({ names: [], projects: [], unreadable: [] }),
+    versions: () => {
+      const lookup = Promise.withResolvers<VersionList>();
+      lookups.push(lookup);
+      return lookup.promise;
+    },
     changeDraft: (action) => shown?.changeDraft(action),
     backupOf: () => backupChecked.promise,
   });
@@ -303,6 +309,7 @@ function windowWithMenus() {
     draftButton,
     exportButton,
     backupChecked,
+    lookups,
     labelled,
     dialog,
     menuShown: (id: "draft-menu" | "export-menu") => !document.getElementById(id)?.hidden,
@@ -1014,6 +1021,40 @@ describe("draft actions", () => {
     writing.syncingChanged(false);
     expect(starts()).toEqual({ offered: true, started: true });
   });
+
+  it.each([
+    [
+      "changes come in",
+      (writing: WritingWindow) => writing.syncingChanged(true),
+      (writing: WritingWindow) => writing.syncingChanged(false),
+    ],
+    [
+      "a close is pending",
+      (writing: WritingWindow) => writing.closingChanged(true),
+      (writing: WritingWindow) => writing.closingChanged(false),
+    ],
+    ["Load replaces the draft", (writing: WritingWindow) => writing.replace(tideOpening), () => {}],
+  ])(
+    "drop versions listed after %s, and look again once that lookup ends",
+    async (_, during, after) => {
+      const { writing, draftButton, labelled, lookups } = windowWithMenus();
+      const oneVersion: VersionList = { listing: 1, versions: [{ date: Date.now() }], limits: [] };
+      draftButton.click();
+      labelled(EARLIER_VERSIONS).click();
+      during(writing);
+      lookups[0]?.resolve(oneVersion);
+      await settled();
+      expect(document.querySelector(".version-list")).toBeNull();
+      after(writing);
+      draftButton.click();
+      labelled(EARLIER_VERSIONS).click();
+      await settled();
+      expect(lookups).toHaveLength(2);
+      lookups[1]?.resolve({ ...oneVersion, listing: 2 });
+      await settled();
+      expect(document.querySelectorAll(".version-list .version")).toHaveLength(1);
+    },
+  );
 
   it("are waited for, and then the Projects screen's work, before Tir is idle", async () => {
     const { writing, heard } = windowWith();

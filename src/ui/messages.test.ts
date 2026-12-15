@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorMessage, sentence } from "./messages.ts";
+import { DATE_UNKNOWN, errorMessage, recordedAt, sentence } from "./messages.ts";
 
 describe("errorMessage", () => {
   it("passes on a command's rejection, which Tauri gives as the Rust side's text", () => {
@@ -20,6 +20,33 @@ describe("sentence", () => {
     "keeps “%s” as it ends",
     (text) => {
       expect(sentence(text)).toBe(text);
+    },
+  );
+});
+
+describe("recordedAt", () => {
+  const now = new Date(2026, 11, 15, 10, 0);
+  const at = (year: number) => new Date(year, 11, 14, 15, 42, 7).getTime();
+
+  it("gives a date this year by month, day and time to the minute", () => {
+    expect(recordedAt(at(2026), now)).toMatch(/^Dec 14, 3:42\sPM$/);
+  });
+
+  it("adds the year to a date in another year", () => {
+    expect(recordedAt(at(2025), now)).toMatch(/^Dec 14, 2025, 3:42\sPM$/);
+    expect(recordedAt(at(2027), now)).toMatch(/^Dec 14, 2027, 3:42\sPM$/);
+  });
+
+  it("gives seconds when asked", () => {
+    expect(recordedAt(at(2026), now, "second")).toMatch(/^Dec 14, 3:42:07\sPM$/);
+    expect(recordedAt(at(2025), now, "second")).toMatch(/^Dec 14, 2025, 3:42:07\sPM$/);
+  });
+
+  it.each([1e13 * 1000, -1e13 * 1000])(
+    "says the date is unknown for %d ms, outside what a date can hold",
+    (date) => {
+      expect(recordedAt(date, now)).toBe(DATE_UNKNOWN);
+      expect(recordedAt(date, now, "second")).toBe(DATE_UNKNOWN);
     },
   );
 });

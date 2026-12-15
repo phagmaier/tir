@@ -228,6 +228,10 @@ function openMenu(trigger, labels, choose) {
       menu.append(node("hr"));
       continue;
     }
+    if (entry instanceof Node) {
+      menu.append(entry);
+      continue;
+    }
     const [label, hint] = Array.isArray(entry) ? entry : [entry];
     const item = node("button", label.startsWith("Delete") ? "danger" : "", label);
     if (hint) item.append(node("small", "", hint));

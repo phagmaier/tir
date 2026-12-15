@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { BackupStatus, BroughtIn, Checked, Coverage } from "./backup.ts";
 import type { Combined, Described, Plan } from "./combining.ts";
+import type { VersionList } from "./draft-menu.ts";
 import type { Opened } from "./projects.ts";
 import type { Keep } from "./sync.ts";
 
@@ -64,6 +65,7 @@ interface Commands {
     { folder: string; draft: string; was: string; project: string },
     string | null
   >;
+  list_versions: Signature<{ folder: string; draft: string }, VersionList>;
   read_dictionary: Signature<NoArgs, string>;
   add_to_dictionary: Signature<{ word: string }, void>;
   announce: Signature<{ message: string }, void>;

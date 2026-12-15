@@ -9,6 +9,7 @@ import { BackupPanel } from "./backup-panel.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
 import { button, el } from "./dom.ts";
+import { DraftMenu, EARLIER_VERSIONS } from "./draft-menu.ts";
 import type { Editor } from "./editor.ts";
 import { run, stateOf, type } from "./editor-harness.ts";
 import { schema } from "./editor-model.ts";
@@ -22,6 +23,7 @@ import {
   TAB,
 } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { flush } from "./fixtures/waits.ts";
 import { emptyScript } from "./opening.ts";
 import { openSpellingMenu } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
@@ -518,7 +520,50 @@ describe("the desk's keys in the window", () => {
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     expect(toasts).toHaveLength(1);
   });
+
+  it("F6 from the draft menu's list of versions closes the menu and goes on to the sidebar", async () => {
+    const { parts } = desk();
+    const menu = await focusInListOfVersions(parts);
+    expect(pressKey({ key: "F6" }).defaultPrevented).toBe(true);
+    expect(document.activeElement?.textContent).toBe("INT. HARBOUR - NIGHT");
+    expect(menu.hidden).toBe(true);
+    expect(document.querySelector('[aria-expanded="true"]')).toBeNull();
+  });
+
+  it("Shift+F6 from the draft menu's list of versions goes back to the script", async () => {
+    const { parts, focusedScript } = desk();
+    await focusInListOfVersions(parts);
+    expect(pressKey({ key: "F6", shiftKey: true }).defaultPrevented).toBe(true);
+    expect(focusedScript).toEqual(["script"]);
+  });
 });
+
+async function focusInListOfVersions({ barLeft }: DeskParts): Promise<HTMLElement> {
+  const trigger = button();
+  barLeft.append(trigger);
+  const file = "First Draft.tir";
+  const project = listedProject("Salt Line", { files: [file] });
+  const date = new Date(2026, 0, 15, 9, 41).getTime();
+  const draftMenu = new DraftMenu(trigger, {
+    place: () => ({ project, file }),
+    list: async () => ({ names: ["Salt Line"], projects: [project], unreadable: [] }),
+    versions: async () => ({ listing: 1, versions: [{ date }], limits: [] }),
+    changeDraft: () => {},
+    backupOf: async () => "none",
+  });
+  draftMenu.setPlace({ project, file });
+  onTestFinished(() => draftMenu.dismiss());
+  trigger.click();
+  const menu = document.getElementById("draft-menu") as HTMLElement;
+  const toggle = [...menu.querySelectorAll("button")].find(
+    (dom) => dom.textContent === EARLIER_VERSIONS,
+  ) as HTMLButtonElement;
+  toggle.click();
+  await flush();
+  const list = menu.querySelector(".version-list") as HTMLElement;
+  list.focus();
+  return menu;
+}
 
 describe("arrow, Page, Home and End keys on a bar (brief, Elements and keys)", () => {
   it.each([

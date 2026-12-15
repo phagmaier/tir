@@ -192,16 +192,44 @@ showMenu(one("#export"), ["Export PDF…", "Export Final Draft", "Export Fountai
   else if (name === "Export Final Draft") exportSample("fdx");
   else modal("Export Fountain?", "<p>Some formatting in this sample may change. Use Final Draft to keep editable formatting.</p>", "Export Fountain", () => exportSample("fountain"));
 });
-showMenu(one("#draft"), () => [
+const recorded = ["Dec 15, 9:41 AM", "Dec 14, 6:02 PM", "Dec 14, 11:05 AM", "Dec 12, 4:47 PM", "Dec 12, 10:20 AM",
+  "Dec 9, 8:15 PM", "Dec 3, 2:31 PM", "Nov 28, 9:58 AM", "Nov 21, 7:12 PM"];
+function versionLine(text, mark) {
+  const line = node("p", mark ? "warned" : "");
+  line.innerHTML = mark ? icon(mark) : "<span></span>";
+  line.append(node("span", "", text));
+  return line;
+}
+function earlierVersions() {
+  const section = node("div", "versions");
+  const list = node("ol");
+  list.tabIndex = 0;
+  list.ariaLabel = "Recorded versions, newest first";
+  list.append(...recorded.map(date => node("li", "", date)));
+  section.append(versionLine(recorded.length + " recorded versions"),
+    versionLine("Older history wasn’t searched. Tir searches the latest 10,000 recordings.", "alert"),
+    list, versionLine("Tir records saved edits after a few quiet minutes, and when you close it."));
+  return section;
+}
+let versionsShown = false;
+const draftEntries = () => [
   ["✓ " + draftName.textContent, "Today"], ["First draft", "Nov 12"], "-",
-  "Fork this draft…", "Rename…", "-", "Delete draft…"
-], name => {
+  "Fork this draft…", "Rename…", ["Earlier versions", versionsShown ? "⌃" : "⌄"],
+  ...(versionsShown ? [earlierVersions()] : []), "-", "Delete draft…"
+];
+function chooseDraft(name) {
   if (name === "Delete draft…") remove("draft", draftName.textContent);
   else if (name === "Rename…" || name === "Fork this draft…") {
     const fork = name.startsWith("Fork");
     nameDialog(fork ? "Fork this draft" : "Rename draft", "Draft name", fork ? "" : draftName.textContent, fork ? "Fork" : "Rename", nameDraft);
-  } else if (name === "First draft") toast("Preview only · Sample draft stays open");
-});
+  } else if (name === "Earlier versions") openDrafts(!versionsShown);
+  else if (name === "First draft") toast("Preview only · Sample draft stays open");
+}
+function openDrafts(withVersions) {
+  versionsShown = withVersions;
+  openMenu(one("#draft"), draftEntries, chooseDraft);
+}
+one("#draft").onclick = () => openDrafts(false);
 
 const fields = one("#fields");
 function updateTitle() {

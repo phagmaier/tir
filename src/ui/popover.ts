@@ -7,6 +7,7 @@ interface PopoverWays {
   readonly onResize: "place" | "close" | "stay";
   place(popover: HTMLElement, anchor: HTMLElement): void;
   escape?(): void;
+  closed?(): void;
   closedFromOutside?(): void;
   refocus?(anchor: HTMLElement): void;
 }
@@ -65,6 +66,7 @@ export class Popover {
     removeEventListener("resize", this.resized);
     anchor.removeEventListener("refit", this.resized);
     if (refocus) (this.ways.refocus ?? keepScroll)(anchor);
+    this.ways.closed?.();
   }
 
   place(): void {

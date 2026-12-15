@@ -51,7 +51,7 @@ Measured in the study (WCAG contrast ratio, dark then light): text on paper 11.6
 
 Above 520 px, one row of three columns, `minmax(0, 1fr) auto minmax(0, 1fr)`, so the centre group never moves with the names. At 520 px and below, [two rows](#two-rows).
 
-- **Left:** Scenes toggle, Projects, project name, draft menu. Truncate the project name first. Keep the draft name visible, with an ellipsis beyond `18ch` or where space runs out. To protect it the app drops the branch icon at 640 px and the project name at 586 px. The menu lists dated drafts, then Fork, Rename and Delete draft. Fork opens inline in the app, not in the study's dialog.
+- **Left:** Scenes toggle, Projects, project name, draft menu. Truncate the project name first. Keep the draft name visible, with an ellipsis beyond `18ch` or where space runs out. To protect it the app drops the branch icon at 640 px and the project name at 586 px. The menu lists dated drafts, then Fork, Rename, [Earlier versions](#earlier-versions) and Delete draft. Fork opens inline in the app, not in the study's dialog.
 - **Centre:** Undo and Redo, one rule, then bold, italic, underline and dual dialogue. Show a background only on hover, keyboard focus or active formatting. Fold the four formats into one quiet Format menu, removing the rule. In short windows a fold menu scrolls and opens at the checked row. Back to script replaces this group during title editing.
 - **Right:** Export (PDF, Final Draft and Fountain), Find, Focus, keyboard shortcuts and theme. Keep the keyboard icon even in a half-width window. Name the theme switch for the theme it switches to. At 586 px and below remove the gaps so all five buttons fit.
 - **Order of collapse:** Drop the Scenes, Projects and Export labels before folding the formats. Neither labels nor buttons return as the window narrows. The study switches at 1167 and 1040 px respectively; the app measures the available room with fixed name widths so the centre group never shifts with the names. On the title page hide labels at 1040 px.
@@ -63,6 +63,14 @@ At 520 px and below the header is 84 px high: two rows of 32 px controls, 4 px a
 - **First row:** Scenes, Projects and the draft menu. The draft name drops its `18ch` limit and ends in an ellipsis only where the row does.
 - **Second row:** Undo, Redo and Format at left, or Back to script during title editing; Export, Find, Focus, keyboard shortcuts and theme at right.
 - The project name stays hidden and Format stays folded even where there is room: nothing returns as the window narrows.
+
+### Earlier versions
+
+The draft menu's **Earlier versions** discloses its section in place below it, chevron turned up. Closing the menu collapses it. The section's lines, in order: the count (“12 recorded versions”), or instead the spinner with “Looking up recorded versions…”, “No versions of this draft are recorded yet.” or “Tir found no versions to list.”; one line per kind of incomplete history; the list; then when Tir records, under a list or none yet. A failed lookup shows its reason alone.
+
+- Use the draft rows' columns: text and dates start at the draft names, and the spinner and triangle sit in the check column. The count, lookup and recording lines are 12 px secondary text. Incomplete history and failures are 12 px ink with the triangle, like the PDF warnings, not the warning colour.
+- Each version is a 13 px ink row with tabular digits, as high as a draft row: “Dec 14, 3:42 PM”, with the year outside the current one and seconds where a neighbour would read the same. A date out of range reads “Date unknown” and keeps its place. Keep Tir's order, which is the order versions are read by. Rows have no hover until they can be chosen.
+- The list scrolls on its own after seven and a half rows, 224 px, or 40% of the window height if less. It is one Tab stop between Earlier versions and Delete draft; its arrows, Page keys, Home and End scroll it. Escape closes the whole menu.
 
 ## Scene list
 

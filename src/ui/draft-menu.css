@@ -86,3 +86,42 @@
   color: var(--muted);
   font-size: var(--t-meta);
 }
+.draft-versions-toggle svg {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+.draft-versions-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.version-line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: var(--t-meta);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.version-line.warned {
+  color: var(--ink);
+}
+.version-mark {
+  display: flex;
+  padding-top: 1px;
+}
+.version-list {
+  max-height: min(224px, 40vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border-radius: var(--r);
+}
+.version {
+  padding: 7px 10px 7px 36px;
+  font-variant-numeric: tabular-nums;
+}

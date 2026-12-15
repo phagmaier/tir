@@ -4,17 +4,145 @@ import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { DraftChange } from "./drafts.ts";
 import type { Library } from "./library.ts";
+import { DATE_UNKNOWN, errorMessage, knownDate, recordedAt, sentence } from "./messages.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
+import { scrollByKey } from "./scroll-by-key.ts";
+
+export type HistoryLimit =
+  | "uncertainStart"
+  | "olderNotSearched"
+  | "uncertain"
+  | "unreadable"
+  | "shallowBoundary"
+  | "missingDraftBytes";
+
+export interface RecordedVersion {
+  readonly date: number;
+}
+
+export interface VersionList {
+  readonly listing: number;
+  readonly versions: readonly RecordedVersion[];
+  readonly limits: readonly HistoryLimit[];
+}
 
 interface DraftMenuSide {
   place(): Place | null;
   list(): Promise<Library>;
+  versions(folder: string, file: string): Promise<VersionList>;
   changeDraft(action: DraftChange): void;
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
 
 const draftIcon = (name: IconName) => icon(name, 14);
+
+export const EARLIER_VERSIONS = "Earlier versions";
+export const LOOKING_UP = "Looking up recorded versions…";
+export const NONE_YET = "No versions of this draft are recorded yet.";
+export const NONE_LISTED = "Tir found no versions to list.";
+export const WHEN_TIR_RECORDS =
+  "Tir records saved edits after a few quiet minutes, and when you close it.";
+export const OLDER_NOT_SEARCHED =
+  "Older history wasn’t searched. Tir searches the latest 10,000 recordings.";
+export const NOT_READ = "Some history couldn’t be read.";
+export const NOT_ATTRIBUTED = "Some history couldn’t be attributed to this draft.";
+
+const LIMIT_LINES_IN_ORDER = [OLDER_NOT_SEARCHED, NOT_READ, NOT_ATTRIBUTED] as const;
+
+export const LIMIT_LINE: Readonly<Record<HistoryLimit, (typeof LIMIT_LINES_IN_ORDER)[number]>> = {
+  uncertainStart: NOT_ATTRIBUTED,
+  olderNotSearched: OLDER_NOT_SEARCHED,
+  uncertain: NOT_ATTRIBUTED,
+  unreadable: NOT_READ,
+  shallowBoundary: NOT_READ,
+  missingDraftBytes: NOT_READ,
+};
+
+const VERSIONS_ID = "draft-versions";
+
+const COUNT = new Intl.NumberFormat("en-US");
+
+function recordedVersions(count: number): string {
+  return `${COUNT.format(count)} recorded ${count === 1 ? "version" : "versions"}`;
+}
+
+type Mark = "alert" | "spin";
+
+function versionLine(text: string, mark?: Mark): HTMLParagraphElement {
+  const line = el("p", `version-line${mark === "alert" ? " warned" : ""}`);
+  const marked = el("span", "version-mark");
+  if (mark) marked.innerHTML = draftIcon(mark);
+  line.append(marked, el("span", "", text));
+  return line;
+}
+
+function versionLabels(versions: readonly RecordedVersion[], now: Date): string[] {
+  const minutes = versions.map(({ date }) => recordedAt(date, now));
+  return versions.map(({ date }, at) => {
+    const label = minutes[at] ?? DATE_UNKNOWN;
+    if (label === DATE_UNKNOWN) return label;
+    const readsAsANeighbour = label === minutes[at - 1] || label === minutes[at + 1];
+    return readsAsANeighbour ? recordedAt(date, now, "second") : label;
+  });
+}
+
+function versionList(versions: readonly RecordedVersion[]): HTMLOListElement {
+  const list = el("ol", "version-list");
+  list.tabIndex = 0;
+  list.setAttribute("aria-label", "Recorded versions, newest first");
+  list.addEventListener("keydown", (event) => scrollByKey(list, event));
+  const rows = document.createDocumentFragment();
+  const labels = versionLabels(versions, new Date());
+  versions.forEach(({ date }, at) => {
+    const row = el("li", "version");
+    const when = knownDate(date);
+    if (when) {
+      const time = el("time", "", labels[at]);
+      time.dateTime = when.toISOString();
+      row.append(time);
+    } else {
+      row.textContent = DATE_UNKNOWN;
+    }
+    rows.append(row);
+  });
+  list.append(rows);
+  return list;
+}
+
+function limitLines(limits: readonly HistoryLimit[]): HTMLParagraphElement[] {
+  const noted = new Set(limits.map((limit) => LIMIT_LINE[limit]));
+  return LIMIT_LINES_IN_ORDER.filter((line) => noted.has(line)).map((line) =>
+    versionLine(line, "alert"),
+  );
+}
+
+function listVersions(section: HTMLElement, status: HTMLElement, found: VersionList): void {
+  const { versions, limits } = found;
+  const limited = limitLines(limits);
+  if (versions.length > 0) {
+    const list = versionList(versions);
+    status.replaceChildren(versionLine(recordedVersions(versions.length)), ...limited);
+    section.append(list, versionLine(WHEN_TIR_RECORDS));
+  } else if (limited.length > 0) {
+    status.replaceChildren(versionLine(NONE_LISTED), ...limited);
+  } else {
+    status.replaceChildren(versionLine(NONE_YET));
+    section.append(versionLine(WHEN_TIR_RECORDS));
+  }
+}
+
+interface Lookup {
+  readonly folder: string;
+  readonly file: string;
+  readonly epoch: number;
+  readonly listed: Promise<VersionList | null>;
+}
+
+interface ShownVersions {
+  readonly toggle: HTMLButtonElement;
+  readonly section: HTMLElement;
+}
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const OLD_DATE = new Intl.DateTimeFormat("en-US", {
@@ -61,12 +189,16 @@ export class DraftMenu {
     closesOn: ["click", "focusin"],
     onResize: "place",
     place: placeUnder,
+    closed: () => this.hideVersions(),
   });
   private readonly dialog = new Dialog("dialog draft-dialog", "draft-dialog-title");
   private readonly label = el("span", "draft-label");
   private readonly trigger: HTMLButtonElement;
   private readonly side: DraftMenuSide;
   private confirmation = 0;
+  private epoch = 0;
+  private lookup: Lookup | null = null;
+  private shownVersions: ShownVersions | null = null;
 
   constructor(trigger: HTMLButtonElement, side: DraftMenuSide) {
     this.trigger = trigger;
@@ -110,6 +242,7 @@ export class DraftMenu {
   }
 
   withdraw(): void {
+    this.epoch++;
     this.dismiss();
     if (this.dialog.open) this.dialog.close();
   }
@@ -150,6 +283,13 @@ export class DraftMenu {
     fork.addEventListener("click", () => this.showFork(fork, active));
     const rename = button("draft-action", "Rename…");
     rename.addEventListener("click", () => this.askRename(active));
+    const earlier = button("draft-action draft-versions-toggle", EARLIER_VERSIONS);
+    earlier.insertAdjacentHTML("beforeend", draftIcon("down"));
+    earlier.setAttribute("aria-expanded", "false");
+    earlier.addEventListener("click", () => {
+      if (this.shownVersions) this.hideVersions();
+      else this.showVersions(earlier, project.folder, file);
+    });
     const remove = button("draft-action danger", "Delete draft…");
     remove.disabled = rows.length === 1;
     if (remove.disabled) remove.append(el("small", "", "A project needs at least one draft"));
@@ -161,6 +301,7 @@ export class DraftMenu {
       el("hr"),
       fork,
       rename,
+      earlier,
       el("hr"),
       remove,
     );
@@ -185,6 +326,60 @@ export class DraftMenu {
       const format = date.getFullYear() === now.getFullYear() ? SHORT_DATE : OLD_DATE;
       row.time.textContent = age >= 0 && age < 60_000 ? "Now" : format.format(date);
     }
+  }
+
+  private showVersions(toggle: HTMLButtonElement, folder: string, file: string): void {
+    const section = el("div", "draft-versions");
+    section.id = VERSIONS_ID;
+    const status = el("div");
+    status.setAttribute("role", "status");
+    status.append(versionLine(LOOKING_UP, "spin"));
+    section.append(status);
+    toggle.after(section);
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.setAttribute("aria-controls", VERSIONS_ID);
+    this.shownVersions = { toggle, section };
+    void this.lookUp(folder, file)
+      .then((found) => {
+        if (found) listVersions(section, status, found);
+      })
+      .catch((error: unknown) => {
+        status.replaceChildren(versionLine(sentence(errorMessage(error)), "alert"));
+      });
+  }
+
+  private hideVersions(): void {
+    const shown = this.shownVersions;
+    if (!shown) return;
+    this.shownVersions = null;
+    shown.section.remove();
+    shown.toggle.setAttribute("aria-expanded", "false");
+    shown.toggle.removeAttribute("aria-controls");
+  }
+
+  private lookUp(folder: string, file: string): Promise<VersionList | null> {
+    const pending = this.lookup;
+    if (pending?.folder === folder && pending.file === file && pending.epoch === this.epoch) {
+      return pending.listed;
+    }
+    const askUnlessReplaced = () =>
+      this.lookup === lookup && lookup.epoch === this.epoch
+        ? this.side.versions(folder, file)
+        : null;
+    const lookup: Lookup = {
+      folder,
+      file,
+      epoch: this.epoch,
+      listed: pending
+        ? pending.listed.then(askUnlessReplaced, askUnlessReplaced)
+        : this.side.versions(folder, file),
+    };
+    this.lookup = lookup;
+    const finished = () => {
+      if (this.lookup === lookup) this.lookup = null;
+    };
+    void lookup.listed.then(finished, finished);
+    return lookup.listed;
   }
 
   private showFork(fork: HTMLButtonElement, active: string): void {

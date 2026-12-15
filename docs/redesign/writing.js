@@ -303,6 +303,7 @@ const views = {
   backup:() => backup(one("main:not([hidden]) .backup")),
   find:() => { query.value = "Mara"; openSearch(); },
   draft:() => one("#draft").click(),
+  versions:() => openDrafts(true),
   import:() => one(".actions [data-icon=import]").click()
 };
 const view = options.get("view");

@@ -223,6 +223,7 @@ fitTopBar({
 const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
   place: () => writing.draftPlace(),
   list: listLibrary,
+  versions: (folder, file) => call("list_versions", { folder, draft: file }),
   changeDraft: (action) => writing.changeDraft(action),
   backupOf: (folder, file) => backup.backupOf(folder, file),
 });

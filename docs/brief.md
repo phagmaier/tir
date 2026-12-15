@@ -127,6 +127,8 @@ Combine divergent draft edits as whole files. An edit beats deletion and the dic
 
 Pause with a reason for foreign files, newer formats or unreadable data. For recovery outside Tir, [recover into a separate library](../README.md#recover-an-older-draft).
 
+**Earlier versions** in the draft menu lists the active draft's versions recorded in local history by date and time, newest first, including offline. Tir records saved edits after a few quiet minutes and when it closes, so a saved edit is not necessarily a recorded version. The list distinguishes none recorded yet from history that could not be read, and says when older history wasn't searched, couldn't be read or couldn't be attributed to the draft, without implying that an unlisted version is recoverable. Listed versions can't be opened yet.
+
 ## Storage
 
 The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative. Generated Fountain is a readable copy, not a second editable master. Opening refreshes a stale copy for the next backup without rewriting the draft until an edit is saved.
@@ -147,9 +149,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Earlier versions
 
-From the draft menu, browse dated versions of this draft available in local history, including while offline. A saved edit is not necessarily a recorded version. Distinguish no versions from history that could not be read. Never imply an unavailable version is recoverable.
-
-Preview the script and title page read-only without switching drafts. Restore the chosen version as a **new, named, independent draft** using the native draft, not an interchange round trip. Keep the original, save any current edits first, and never roll the whole library back. Cancelling or failing to read history leaves the current work in place. Keep the [separate-library procedure](../README.md#recover-an-older-draft) for recovery beyond this flow.
+From the [list of recorded versions](#saving-and-backup), preview a version's script and title page read-only without switching drafts. Never imply an unavailable version is recoverable. Restore the chosen version as a **new, named, independent draft** using the native draft, not an interchange round trip. Keep the original, save any current edits first, and never roll the whole library back. Cancelling or failing to read history leaves the current work in place. Keep the [separate-library procedure](../README.md#recover-an-older-draft) for recovery beyond this flow.
 
 ### Writing and reading
 

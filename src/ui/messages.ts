@@ -15,3 +15,38 @@ export function counted(count: number, thing: string): string {
 export function couldNotSave(name: string): string {
   return `Tir could not save “${name}”`;
 }
+
+const dated = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    ...options,
+  });
+
+const RECORDED: Readonly<
+  Record<"thisYear" | "otherYear", Readonly<Record<Precision, Intl.DateTimeFormat>>>
+> = {
+  thisYear: { minute: dated({}), second: dated({ second: "2-digit" }) },
+  otherYear: {
+    minute: dated({ year: "numeric" }),
+    second: dated({ year: "numeric", second: "2-digit" }),
+  },
+};
+
+export type Precision = "minute" | "second";
+
+export const DATE_UNKNOWN = "Date unknown";
+
+export function knownDate(date: number): Date | null {
+  const when = new Date(date);
+  return Number.isNaN(when.getTime()) ? null : when;
+}
+
+export function recordedAt(date: number, now: Date, precision: Precision = "minute"): string {
+  const when = knownDate(date);
+  if (!when) return DATE_UNKNOWN;
+  const year = when.getFullYear() === now.getFullYear() ? "thisYear" : "otherYear";
+  return RECORDED[year][precision].format(when);
+}

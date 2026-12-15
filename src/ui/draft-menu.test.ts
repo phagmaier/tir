@@ -1,15 +1,32 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
-import { DraftMenu } from "./draft-menu.ts";
+import {
+  DraftMenu,
+  EARLIER_VERSIONS,
+  type HistoryLimit,
+  LIMIT_LINE,
+  LOOKING_UP,
+  NONE_LISTED,
+  NONE_YET,
+  NOT_ATTRIBUTED,
+  NOT_READ,
+  OLDER_NOT_SEARCHED,
+  type VersionList,
+  WHEN_TIR_RECORDS,
+} from "./draft-menu.ts";
 import type { DraftChange } from "./drafts.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
-import { flush } from "./fixtures/waits.ts";
+import { flush, settled } from "./fixtures/waits.ts";
 import { clearWindow } from "./fixtures/window.ts";
+import { CommandError } from "./ipc.ts";
 import type { Library } from "./library.ts";
+import { DATE_UNKNOWN } from "./messages.ts";
 import type { Place } from "./saving.ts";
 
 focusDialogsAsWebKitDoes();
@@ -19,6 +36,12 @@ const SECOND = "Second Draft.tir";
 
 const project = (drafts: readonly string[]) => listedProject("Salt Line", { files: drafts });
 
+interface Lookup {
+  readonly folder: string;
+  readonly file: string;
+  readonly answer: PromiseWithResolvers<VersionList>;
+}
+
 interface Opened {
   readonly trigger: HTMLButtonElement;
   readonly menu: HTMLElement;
@@ -26,6 +49,7 @@ interface Opened {
   readonly runs: DraftChange[];
   readonly escapesPassedOn: KeyboardEvent[];
   readonly coverage: PromiseWithResolvers<Coverage>;
+  readonly lookups: Lookup[];
   movePlace(place: Place | null): void;
 }
 
@@ -42,11 +66,17 @@ function draftMenu(
   document.body.append(trigger, elsewhere);
   const runs: DraftChange[] = [];
   const coverage = Promise.withResolvers<Coverage>();
+  const lookups: Lookup[] = [];
   const shown = project(drafts);
   let place: Place | null = { project: shown, file: FIRST };
   const draftMenu = new DraftMenu(trigger, {
     place: () => place,
     list,
+    versions: (folder, file) => {
+      const answer = Promise.withResolvers<VersionList>();
+      lookups.push({ folder, file, answer });
+      return answer.promise;
+    },
     changeDraft: (action) => runs.push(action),
     backupOf: () => coverage.promise,
   });
@@ -59,6 +89,7 @@ function draftMenu(
     runs,
     escapesPassedOn,
     coverage,
+    lookups,
     movePlace(next) {
       place = next;
     },
@@ -151,7 +182,10 @@ describe("the draft menu", () => {
     expect(document.activeElement?.textContent).toMatch(/^Fork this draft…/);
     pressKey({ key: "ArrowUp" });
     pressKey({ key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe(EARLIER_VERSIONS);
+    pressKey({ key: "ArrowUp" });
     expect(document.activeElement?.textContent).toBe("Rename…");
+    pressKey({ key: "ArrowDown" });
     pressKey({ key: "ArrowDown" });
     expect(document.activeElement?.textContent).toContain("First Draft");
   });
@@ -443,5 +477,415 @@ describe("the draft menu's dialogs", () => {
     item(menu, "Rename…").click();
     drafts.setPlace(null);
     expect(openDialog().open).toBe(false);
+  });
+});
+
+const THIS_YEAR = new Date().getFullYear();
+const at = (year: number, month: number, day: number, hour: number, minute: number, second = 0) =>
+  new Date(year, month, day, hour, minute, second).getTime();
+const listed = (dates: readonly number[], limits: readonly HistoryLimit[] = []): VersionList => ({
+  listing: 1,
+  versions: dates.map((date) => ({ date })),
+  limits,
+});
+const TWO = [at(THIS_YEAR, 0, 15, 9, 41), at(THIS_YEAR, 0, 14, 18, 2)];
+const COULD_NOT_READ =
+  "Tir could not read the library's history, so it can't look up this draft's versions. Could not read.";
+
+function expandVersions({ trigger, menu }: Opened): HTMLButtonElement {
+  if (menu.hidden) trigger.click();
+  const toggle = item(menu, EARLIER_VERSIONS);
+  toggle.focus();
+  toggle.click();
+  return toggle;
+}
+
+function shownLine(line: Element): string {
+  if (line instanceof HTMLOListElement) return `list of ${line.children.length}`;
+  if (line.querySelector(".spin")) return `spinning ${line.textContent}`;
+  if (line.classList.contains("warned") && line.querySelector("svg")) {
+    return `warned ${line.textContent}`;
+  }
+  return line.textContent ?? "";
+}
+
+function versionsShown(menu: HTMLElement): string[] {
+  const section = menu.querySelector("#draft-versions");
+  if (!section) return [];
+  return [...section.children]
+    .flatMap((child) => (child.getAttribute("role") === "status" ? [...child.children] : [child]))
+    .map(shownLine);
+}
+
+function announced(menu: HTMLElement): string[] {
+  const status = menu.querySelector("#draft-versions > [role=status]");
+  return status ? [...status.children].map(shownLine) : [];
+}
+
+const rowLabels = (menu: HTMLElement) =>
+  [...menu.querySelectorAll(".version")].map((row) => row.textContent);
+
+const versionList = (menu: HTMLElement) => menu.querySelector(".version-list") as HTMLOListElement;
+
+const asked = ({ lookups }: Opened) => lookups.map(({ folder, file }) => `${folder}/${file}`);
+
+describe("the draft menu's earlier versions", () => {
+  it("looks up the draft on screen with a spinner, and keeps focus on Earlier versions", () => {
+    const opened = draftMenu();
+    opened.trigger.click();
+    expect(item(opened.menu, EARLIER_VERSIONS).hasAttribute("aria-controls")).toBe(false);
+    const toggle = expandVersions(opened);
+    expect(asked(opened)).toEqual(["Salt Line/First Draft.tir"]);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-controls")).toBe("draft-versions");
+    expect(versionsShown(opened.menu)).toEqual([`spinning ${LOOKING_UP}`]);
+    expect(announced(opened.menu)).toEqual([`spinning ${LOOKING_UP}`]);
+    expect(document.activeElement).toBe(toggle);
+    toggle.click();
+    expect(toggle.hasAttribute("aria-controls")).toBe(false);
+  });
+
+  it("lists recorded versions by date and time under a count, in the order Tir found them", async () => {
+    const opened = draftMenu();
+    const toggle = expandVersions(opened);
+    const dates = [
+      at(THIS_YEAR, 0, 15, 9, 41),
+      at(THIS_YEAR, 0, 16, 8, 0),
+      at(THIS_YEAR - 1, 11, 14, 11, 5),
+    ];
+    opened.lookups[0]?.answer.resolve(listed(dates));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([
+      "3 recorded versions",
+      "list of 3",
+      WHEN_TIR_RECORDS,
+    ]);
+    expect(rowLabels(opened.menu)).toEqual([
+      expect.stringMatching(/^Jan 15, 9:41\sAM$/),
+      expect.stringMatching(/^Jan 16, 8:00\sAM$/),
+      expect.stringMatching(new RegExp(`^Dec 14, ${THIS_YEAR - 1}, 11:05\\sAM$`)),
+    ]);
+    expect([...opened.menu.querySelectorAll("time")].map((time) => time.dateTime)).toEqual(
+      dates.map((date) => new Date(date).toISOString()),
+    );
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("keeps a version whose date is out of range in its place, as Date unknown", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    const dates = [at(THIS_YEAR, 0, 15, 9, 41), 1e13 * 1000, at(THIS_YEAR, 0, 15, 9, 41, 30)];
+    opened.lookups[0]?.answer.resolve(listed(dates));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([
+      "3 recorded versions",
+      "list of 3",
+      WHEN_TIR_RECORDS,
+    ]);
+    expect(rowLabels(opened.menu)).toEqual([
+      expect.stringMatching(/^Jan 15, 9:41\sAM$/),
+      DATE_UNKNOWN,
+      expect.stringMatching(/^Jan 15, 9:41\sAM$/),
+    ]);
+    const rows = [...opened.menu.querySelectorAll(".version")];
+    expect(rows.map((row) => row.querySelector("time")?.dateTime ?? null)).toEqual([
+      new Date(dates[0] as number).toISOString(),
+      null,
+      new Date(dates[2] as number).toISOString(),
+    ]);
+  });
+
+  it("shows a result it can't list as a failure, not a spinner", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve({ listing: 1 } as VersionList);
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([expect.stringMatching(/^warned \S.*\.$/)]);
+    expect(announced(opened.menu)).toHaveLength(1);
+  });
+
+  it("counts one version as one", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(listed(TWO.slice(0, 1)));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([
+      "1 recorded version",
+      "list of 1",
+      WHEN_TIR_RECORDS,
+    ]);
+  });
+
+  it("adds seconds only to neighbouring versions that would read the same", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(
+      listed([
+        at(THIS_YEAR, 0, 14, 15, 42, 59),
+        at(THIS_YEAR, 0, 14, 15, 42, 7),
+        at(THIS_YEAR, 0, 14, 15, 40, 30),
+      ]),
+    );
+    await flush();
+    expect(rowLabels(opened.menu)).toEqual([
+      expect.stringMatching(/^Jan 14, 3:42:59\sPM$/),
+      expect.stringMatching(/^Jan 14, 3:42:07\sPM$/),
+      expect.stringMatching(/^Jan 14, 3:40\sPM$/),
+    ]);
+  });
+
+  it("holds 10,000 versions in a list that its own keys scroll, not round the menu", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    const start = at(THIS_YEAR, 0, 1, 9, 0);
+    opened.lookups[0]?.answer.resolve(
+      listed(Array.from({ length: 10_000 }, (_, older) => start - older * 180_000)),
+    );
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([
+      "10,000 recorded versions",
+      "list of 10000",
+      WHEN_TIR_RECORDS,
+    ]);
+    const list = versionList(opened.menu);
+    Object.defineProperty(list, "scrollHeight", { value: 300_000 });
+    Object.defineProperty(list, "clientHeight", { value: 224 });
+    list.focus();
+    expect(pressKey({ key: "PageDown" }).defaultPrevented).toBe(true);
+    expect(list.scrollTop).toBe(112);
+    expect(pressKey({ key: "ArrowDown" }).defaultPrevented).toBe(true);
+    expect(list.scrollTop).toBe(152);
+    pressKey({ key: "End" });
+    expect(list.scrollTop).toBe(300_000);
+    pressKey({ key: "Home" });
+    expect(list.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(list);
+  });
+
+  it("says when none are recorded yet, and when Tir records", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(listed([]));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([NONE_YET, WHEN_TIR_RECORDS]);
+  });
+
+  it("shows why history could not be read, with nothing that looks like an empty list", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.reject(new CommandError("other", COULD_NOT_READ));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([`warned ${COULD_NOT_READ}`]);
+    expect(announced(opened.menu)).toEqual([`warned ${COULD_NOT_READ}`]);
+  });
+
+  it("looks again when expanded after a failure, and lists what it finds", async () => {
+    const opened = draftMenu();
+    const toggle = expandVersions(opened);
+    opened.lookups[0]?.answer.reject(new CommandError("other", COULD_NOT_READ));
+    await flush();
+    toggle.click();
+    toggle.click();
+    expect(opened.lookups).toHaveLength(2);
+    expect(versionsShown(opened.menu)).toEqual([`spinning ${LOOKING_UP}`]);
+    opened.lookups[1]?.answer.resolve(listed(TWO));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([
+      "2 recorded versions",
+      "list of 2",
+      WHEN_TIR_RECORDS,
+    ]);
+  });
+
+  it.each<[readonly HistoryLimit[], readonly string[]]>([
+    [["olderNotSearched"], [OLDER_NOT_SEARCHED]],
+    [["unreadable"], [NOT_READ]],
+    [["shallowBoundary"], [NOT_READ]],
+    [["missingDraftBytes"], [NOT_READ]],
+    [["uncertain"], [NOT_ATTRIBUTED]],
+    [["uncertainStart"], [NOT_ATTRIBUTED]],
+    [
+      [
+        "uncertainStart",
+        "olderNotSearched",
+        "uncertain",
+        "unreadable",
+        "shallowBoundary",
+        "missingDraftBytes",
+      ],
+      [OLDER_NOT_SEARCHED, NOT_READ, NOT_ATTRIBUTED],
+    ],
+  ])("notes %j between the count and the list", async (limits, noted) => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(listed(TWO, limits));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([
+      "2 recorded versions",
+      ...noted.map((line) => `warned ${line}`),
+      "list of 2",
+      WHEN_TIR_RECORDS,
+    ]);
+    expect(announced(opened.menu)).toEqual([
+      "2 recorded versions",
+      ...noted.map((line) => `warned ${line}`),
+    ]);
+  });
+
+  it.each<[readonly HistoryLimit[], string]>([
+    [["uncertainStart"], NOT_ATTRIBUTED],
+    [["unreadable"], NOT_READ],
+  ])("never says none are recorded yet when %j leaves nothing to list", async (limits, noted) => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(listed([], limits));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([NONE_LISTED, `warned ${noted}`]);
+    expect(announced(opened.menu)).toEqual([NONE_LISTED, `warned ${noted}`]);
+  });
+
+  it("has a line for each incomplete history the Rust side can report", () => {
+    const rust = readFileSync(
+      join(import.meta.dirname, "..", "..", "src-tauri", "src", "git", "versions.rs"),
+      "utf8",
+    );
+    const variants = rust.match(/pub\(crate\) enum Limit \{([^}]*)\}/)?.[1] ?? "";
+    const limits = [...variants.matchAll(/^\s*(\w+),$/gm)].map(
+      ([, variant = ""]) => variant.charAt(0).toLowerCase() + variant.slice(1),
+    );
+    expect(limits).toHaveLength(6);
+    expect(Object.keys(LIMIT_LINE).sort()).toEqual(limits.sort());
+  });
+
+  it("looks up once at a time: collapsing, reopening and expanding again wait for the same lookup", async () => {
+    const opened = draftMenu();
+    const toggle = expandVersions(opened);
+    toggle.click();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(versionsShown(opened.menu)).toEqual([]);
+    toggle.click();
+    pressEscape();
+    expandVersions(opened);
+    expect(opened.lookups).toHaveLength(1);
+    opened.lookups[0]?.answer.resolve(listed(TWO));
+    await flush();
+    expect(versionsShown(opened.menu)).toEqual([
+      "2 recorded versions",
+      "list of 2",
+      WHEN_TIR_RECORDS,
+    ]);
+  });
+
+  it("looks again for the same draft after a catch-up, once the earlier lookup ends, and never shows its result", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.draftMenu.withdraw();
+    expect(opened.menu.hidden).toBe(true);
+    expandVersions(opened);
+    expect(opened.lookups).toHaveLength(1);
+    opened.lookups[0]?.answer.resolve(listed(TWO.slice(0, 1)));
+    await settled();
+    expect(asked(opened)).toEqual(["Salt Line/First Draft.tir", "Salt Line/First Draft.tir"]);
+    expect(versionsShown(opened.menu)).toEqual([`spinning ${LOOKING_UP}`]);
+    opened.lookups[1]?.answer.resolve(listed(TWO));
+    await flush();
+    expect(versionsShown(opened.menu)[0]).toBe("2 recorded versions");
+  });
+
+  it("skips a waiting lookup that a later catch-up left behind", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.draftMenu.withdraw();
+    expandVersions(opened);
+    opened.draftMenu.withdraw();
+    opened.lookups[0]?.answer.resolve(listed(TWO));
+    await settled();
+    expect(opened.lookups).toHaveLength(1);
+    expandVersions(opened);
+    expect(opened.lookups).toHaveLength(2);
+    opened.lookups[1]?.answer.resolve(listed(TWO.slice(0, 1)));
+    await flush();
+    expect(versionsShown(opened.menu)[0]).toBe("1 recorded version");
+  });
+
+  it("drops a result that arrives after a switch, and asks for the new draft once that lookup ends", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    const second = { project: project([FIRST, SECOND]), file: SECOND };
+    opened.movePlace(second);
+    opened.draftMenu.setPlace(second);
+    expect(opened.menu.hidden).toBe(true);
+    expandVersions(opened);
+    expect(opened.lookups).toHaveLength(1);
+    opened.lookups[0]?.answer.resolve(listed(TWO.slice(0, 1)));
+    await settled();
+    expect(asked(opened)).toEqual(["Salt Line/First Draft.tir", "Salt Line/Second Draft.tir"]);
+    expect(versionsShown(opened.menu)).toEqual([`spinning ${LOOKING_UP}`]);
+    opened.lookups[1]?.answer.resolve(listed(TWO));
+    await flush();
+    expect(versionsShown(opened.menu)[0]).toBe("2 recorded versions");
+  });
+
+  it("drops a result that arrives once the menu has closed, which leaves nothing expanded", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    pressEscape();
+    expect(opened.menu.hidden).toBe(true);
+    expect(document.querySelector('[aria-expanded="true"]')).toBeNull();
+    opened.lookups[0]?.answer.resolve(listed(TWO));
+    await flush();
+    opened.trigger.click();
+    expect(item(opened.menu, EARLIER_VERSIONS).getAttribute("aria-expanded")).toBe("false");
+    expect(versionsShown(opened.menu)).toEqual([]);
+    expandVersions(opened);
+    (document.querySelector(".elsewhere") as HTMLButtonElement).click();
+    expect(opened.menu.hidden).toBe(true);
+    expect(document.querySelector('[aria-expanded="true"]')).toBeNull();
+    expect(opened.lookups).toHaveLength(2);
+  });
+
+  it("is one Tab stop between Earlier versions and Delete draft, which Down reaches past it", async () => {
+    const opened = draftMenu();
+    const toggle = expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(listed(TWO));
+    await flush();
+    const stops = [
+      ...opened.menu.querySelectorAll<HTMLElement>("button:not(:disabled), [tabindex]"),
+    ].filter((stop) => stop.tabIndex >= 0);
+    expect(
+      stops
+        .slice(-3)
+        .map((stop) => (stop === versionList(opened.menu) ? "list" : stop.textContent)),
+    ).toEqual([EARLIER_VERSIONS, "list", "Delete draft…"]);
+    expect(opened.menu.querySelectorAll(".version :is(button, [tabindex])")).toHaveLength(0);
+    toggle.focus();
+    pressKey({ key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("Delete draft…");
+  });
+
+  it("keeps the menu's Esc: from the list it closes the menu onto its button, then passes on", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(listed(TWO));
+    await flush();
+    const list = versionList(opened.menu);
+    list.focus();
+    const escaped = pressEscape(list);
+    expect(opened.menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(opened.trigger);
+    expect(escaped.defaultPrevented).toBe(true);
+    expect(opened.escapesPassedOn).toEqual([]);
+    const after = pressEscape();
+    expect(opened.escapesPassedOn).toEqual([after]);
+  });
+
+  it("stays open for a click in the list", async () => {
+    const opened = draftMenu();
+    expandVersions(opened);
+    opened.lookups[0]?.answer.resolve(listed(TWO));
+    await flush();
+    (opened.menu.querySelector(".version time") as HTMLElement).click();
+    expect(opened.menu.hidden).toBe(false);
+    expect(versionsShown(opened.menu)[1]).toBe("list of 2");
   });
 });
