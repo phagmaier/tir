@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T207](#m24--writing-and-reading-passes)
-- Last done: M23-review (`72882f2`)
+- Next: [T208](#m24--writing-and-reading-passes)
+- Last done: T207 (`3edc050`)
 - Last review: `72882f2`
 
 ## Working through the list
@@ -32,15 +32,6 @@
 
 Spec: [Writing and reading](brief.md#writing-and-reading), [Dialogue review](brief.md#dialogue-review), [layout and scrolling](architecture.md#layout-and-scrolling), [keys](architecture.md#keys-and-redraws). Trials: `surfaces` for the writing window and header, `sidebar` for Scenes and jumps, `sync` for holds and incoming work, `drafts` and `pdf` for exports; use the [long-script checks](development.md#measuring-the-editor) for hot paths and a [one-off driver](development.md#extending-a-trial) where a task names one: no flow covers reading mode or dialogue review.
 
-- [ ] T207 — Opt into typewriter scrolling
-  - Spec: [Writing and reading](brief.md#writing-and-reading), [page position](brief.md#page-position), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings)
-  - Files: `src/ui/{viewport,editor,desk,key-records,shortcuts}.ts`, `src/core/settings.ts`, `src/ui/desk.css`, their tests
-  - Change: Ctrl+Shift+T turns typewriter scrolling on or off from the script or a bar, with a toast saying which. The shortcut sheet lists it; like Centre and page break it has no button. The settings file keeps it per machine, off by default and for older files, with no version change. While on, an edit at the caret (typing, deleting, Enter, Tab, paste, Undo, Redo, an element or format key) scrolls the caret's line to the middle of the usable height: between the bars, or the window in Focus mode. Room on the desk below the last page, never paper, lets the last line get there; near the top of the script the line stays where it is. Scrolling, selection without an edit, Find and Replace, jumps, **Go back** and a reopened place set the view exactly as now. Off, nothing changes.
-  - Done when: tests with it on put the caret line within a row of the middle after edits in a wrapped line, across a page boundary, in a dual column and at both ends of the script, in normal and Focus mode at 50%, 100% and 200%. With it off, the current reveal tests pass unchanged.
-  - Done when: tests show a manual scroll, a drag selection, Find next, Replace, a scene jump, Go back and a reopened draft each leave the view as they would with it off, until the next edit. The setting survives a restart; an older settings file reads as off.
-  - Done when: in WebKitGTK with a scrollbar, the line measures within a row of the middle in normal and Focus mode at 100% and 175%, the suggestion list and spelling menu stay beside the caret after recentring, and no paper shows in the added room. With it off, `surfaces` and `sidebar` are unchanged; an [`editor-timing`](development.md#measuring-the-editor) run with it on stays within a few milliseconds per row of one with it off.
-  - Notes: A restored place and **Go back** set their view through `viewport.showFrom` without revealing the caret; keep both views when it is on. ProseMirror marks key and pointer selection changes `scrollIntoView` as well as edits, so `revealCaret` has to tell them apart. Page status reads the last page once scrolled to the bottom: check it with the added room.
-
 - [ ] T208 — Distinguish a forced break from a natural page turn
   - Spec: [Writing and reading](brief.md#writing-and-reading), [Elements and keys](brief.md#elements-and-keys), [Copy and paste](brief.md#copy-and-paste), [palette](redesign/design-system.md#palette), [layout and scrolling](architecture.md#layout-and-scrolling)
   - Files: `src/ui/{projection,sheets,editor,commands,command-records}.ts`, `src/ui/script.css`, `src/core/{model,paginate}.ts`, the design system and study, their tests
@@ -57,7 +48,7 @@ Spec: [Writing and reading](brief.md#writing-and-reading), [Dialogue review](bri
   - Done when: tests try typing, Backspace, Enter, cut, paste by Ctrl+V, Shift+Insert and middle click, drop, Undo, Redo, element and format keys, F7, Replace and Replace all while reading, in the script and relayed from a bar's button: the document, undo history and save fingerprint stay unchanged and nothing saves. Copy gives what it gives in writing.
   - Done when: tests start and finish a save hold, a sync hold, a cancelled close, an export and the shortcut sheet while reading, and it stays read-only; leaving during a hold stays uneditable until the hold ends. Each way out, from normal and Focus mode, restores mode, caret, view and undo, and Alt+← then shows the reading place. Load and a catch-up open an editable script.
   - Done when: in WebKitGTK a one-off driver enters by key and pointer, types, cuts, pastes by Ctrl+V and middle click (`xclip` offering `text/plain;charset=utf-8`), drops text and presses Find's buttons: `files/` and `history.txt` don't change. A cross-page drag selection and a Ctrl+A copy paste correctly once back in writing. The header doesn't overlap from 1440 to 390 px with the study's long names, and `surfaces`, `drafts` and `sync` differ only by the new button.
-  - Notes: ProseMirror runs `handleDOMEvents` even in a view that isn't editable; `clipboard.ts`'s `cut` and `paste` now refuse while the view isn't editable (`Fix: …` before T207), so reading mode inherits that guard. `EditorView.focus()` does nothing then, and jumps rely on it. The [version preview](../src/ui/version-preview.ts) shows how a non-editable view keeps a pointer selection ([findings](findings.md#selection-paint-and-dragging)) and takes keys. The header entry under Checked, don't redo assumed five right-hand buttons: measure again, then update it and the design system's collapse widths.
+  - Notes: ProseMirror runs `handleDOMEvents` even in a view that isn't editable; `clipboard.ts`'s `cut` and `paste` now refuse while the view isn't editable (`c5ed21a`), so reading mode inherits that guard. `EditorView.focus()` does nothing then, and jumps rely on it. The [version preview](../src/ui/version-preview.ts) shows how a non-editable view keeps a pointer selection ([findings](findings.md#selection-paint-and-dragging)) and takes keys. The header entry under Checked, don't redo assumed five right-hand buttons: measure again, then update it and the design system's collapse widths. The writer's Hyprland session binds neither Ctrl+Shift+T nor Ctrl+Shift+R (checked with `hyprctl binds`).
 
 - [ ] T210 — Read a clean page at a time
   - Spec: [Writing and reading](brief.md#writing-and-reading), [page position](brief.md#page-position), [Find and replace](brief.md#find-and-replace), [Formatting check](brief.md#formatting-check), [Spell check](brief.md#spell-check) · Depends on: T208, T209
