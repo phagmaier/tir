@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T216](#m25--library-polish-and-small-windows)
-- Last done: T215 (`cf77520`)
+- Next: [T237](#m25--library-polish-and-small-windows)
+- Last done: T216 (`4a4742b`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -30,13 +30,8 @@
 
 ## M25 — Library polish and small windows
 
-Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
+Spec: [Projects](brief.md#projects), [Find and replace](brief.md#find-and-replace), [known limits](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T216 — Keep Replace and Load reachable together
-  - Spec: [Find and replace](brief.md#find-and-replace), [saving and backup](brief.md#saving-and-backup) · Trials: `surfaces`, `sync`
-  - Files: `src/ui/{find-bar,sync-banner,viewport,desk}.ts`, related styles and tests
-  - Change: let the writer reach the first-line match, Replace controls and incoming-work banner even when they cannot all fit. Never reflow the script.
-  - Done when: in Focus mode at 390 × 400 and 390 × 300 with Replace open and Load waiting, reach each by keyboard and pointer, including at 50% zoom. Scroll away and back, preserve query and Escape order, and load only by explicit choice. Recheck a roomy window and retire the remaining measured overflows.
 - [ ] T237 — Recover from a composition a hold cuts short
   - Spec: [interrupted composition](brief.md#known-limits-and-verification-gaps), [holds and interrupted composition](findings.md#holds-and-interrupted-composition), [holds](architecture.md#saving-and-opening), [key capture](architecture.md#keys-and-redraws)
   - Files: `src/ui/{editor,writing-window,desk,escape}.ts`, editor, desk and writing-window tests
