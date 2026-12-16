@@ -311,7 +311,7 @@ Tir records after three quiet minutes, so 10,000 commits span many writing sessi
 - Bytes never establish identity. Identical drafts in another project, at a reused path or in a copied folder aren't versions of this draft.
 - A v2 draft at a reused path has a new identity, even if deleted and recreated within one recording. For v1, the entry missing from the parent's manifest ends the list. A v1 draft deleted and recreated within one recording continues it, and a v1 rename by Tir before identities ends it.
 - A folder copied outside Tir starts its own list at the recording that added it. A folder renamed and copied within one recording is uncertain for both, recorded or not.
-- A combination's conflict copy and the `combined-file:` draft left when both sides renamed one draft differently have new identities, as do forks and restored drafts: their lists start when first recorded. Bytes they kept remain earlier versions of the original on that side.
+- A combination's conflict copy and the `combined-file:` draft left when both sides renamed one draft differently have new identities, as do duplicate and restored drafts: their lists start when first recorded. Bytes they kept remain earlier versions of the original on that side.
 - When both computers made a project at one folder, the combination moves ours to a new folder. With explicit identities each keeps its own versions. With `legacy:` identities, step 4's merge base check stops the one left in place at the combination.
 
 ### Results

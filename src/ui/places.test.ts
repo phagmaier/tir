@@ -134,14 +134,14 @@ describe("the place kept for each draft", () => {
     expect(caretIn(places, at(renamed, FIRST), FIRST_TEXT)).toEqual({ element: 2, offset: 1 });
   });
 
-  it("gives a fork, a copied project folder and another library none of the original's place", () => {
+  it("keeps the original's place out of a duplicate draft, copied folder or other library", () => {
     const { places, machine } = placesWith(DEFAULT_SETTINGS);
     places.keep(at(saltLine, FIRST), { texts: FIRST_TEXT, caret: { element: 1, offset: 4 } });
-    const forked = withNewDraft(SALT_LINE, { name: "Fork", id: "salt-fork" }, []);
-    const withFork = listedProject("Salt Line", { info: forked.project });
+    const duplicated = withNewDraft(SALT_LINE, { name: "Copy", id: "salt-copy" }, []);
+    const withDuplicate = listedProject("Salt Line", { info: duplicated.project });
     const copy = listedProject("Salt Line copy", { info: SALT_LINE, files: [FIRST, SECOND] });
-    machine.listed = listing(withFork, copy);
-    expect(caretIn(places, at(withFork, forked.file), FIRST_TEXT)).toBeNull();
+    machine.listed = listing(withDuplicate, copy);
+    expect(caretIn(places, at(withDuplicate, duplicated.file), FIRST_TEXT)).toBeNull();
     expect(caretIn(places, at(copy, FIRST), FIRST_TEXT)).toBeNull();
     expect(caretIn(places, at(saltLine, FIRST), FIRST_TEXT)).toEqual({ element: 1, offset: 4 });
     machine.settings = { ...machine.settings, library: "~/Other Scripts" };

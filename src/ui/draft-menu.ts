@@ -294,9 +294,9 @@ export class DraftMenu {
       return { file: draft.file, button: row, time };
     });
 
-    const fork = button("draft-action", "Fork this draft…");
-    fork.append(el("small", "", "copies it as it is now"));
-    fork.addEventListener("click", () => this.showFork(fork, active));
+    const duplicate = button("draft-action", "Duplicate draft…");
+    duplicate.append(el("small", "", "opens the copy"));
+    duplicate.addEventListener("click", () => this.showDuplicate(duplicate, active));
     const rename = button("draft-action", "Rename…");
     rename.addEventListener("click", () => this.askRename(active));
     const earlier = button("draft-action draft-versions-toggle", EARLIER_VERSIONS);
@@ -315,7 +315,7 @@ export class DraftMenu {
       heading,
       ...rows.map((row) => row.button),
       el("hr"),
-      fork,
+      duplicate,
       rename,
       earlier,
       el("hr"),
@@ -402,28 +402,28 @@ export class DraftMenu {
     return lookup.listed;
   }
 
-  private showFork(fork: HTMLButtonElement, active: string): void {
+  private showDuplicate(duplicate: HTMLButtonElement, active: string): void {
     const form = el("form");
-    const field = el("div", "draft-fork");
-    const input = newDraftNameInput("draft-fork-note");
+    const field = el("div", "draft-duplicate");
+    const input = newDraftNameInput("draft-duplicate-note");
     const note = el(
       "div",
       "draft-note",
-      `Copies “${active}” as it is now. The original stays unchanged.`,
+      `Tir opens a copy of “${active}” with its title page. Edits to one draft won’t affect the other.`,
     );
-    note.id = "draft-fork-note";
-    field.append(input, button("btn primary", "Fork", "submit"));
+    note.id = "draft-duplicate-note";
+    field.append(input, button("btn primary", "Duplicate", "submit"));
     form.append(field, note);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const name = submittedName(input);
       if (!name) return;
       this.dismiss();
-      this.side.changeDraft({ kind: "fork", name });
+      this.side.changeDraft({ kind: "duplicate", name });
     });
-    fork.before(form);
+    duplicate.before(form);
     input.focus();
-    fork.remove();
+    duplicate.remove();
   }
 
   private async askDelete(folder: string, file: string, active: string): Promise<void> {

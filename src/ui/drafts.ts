@@ -16,7 +16,7 @@ import type { Toast } from "./toast.ts";
 
 export type DraftChange =
   | { readonly kind: "switch"; readonly file: string }
-  | { readonly kind: "fork" | "rename"; readonly name: string }
+  | { readonly kind: "duplicate" | "rename"; readonly name: string }
   | { readonly kind: "restore"; readonly name: string; readonly script: Script }
   | { readonly kind: "delete" };
 
@@ -93,7 +93,7 @@ export async function changeDraft(
   };
   try {
     switch (action.kind) {
-      case "fork":
+      case "duplicate":
       case "restore": {
         const script = action.kind === "restore" ? action.script : saver.snapshot();
         const next = await side.create(project, action.name, await side.texts(script));

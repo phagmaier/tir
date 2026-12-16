@@ -58,17 +58,17 @@ async function switchToSecondDraft(driver: Driver): Promise<void> {
   await driver.step("switched to Second Draft", { picture: true });
 }
 
-async function forkRenameAndDelete(driver: Driver): Promise<void> {
-  await draftMenu(driver, "Fork");
-  await driver.type("Fork Test");
+async function duplicateRenameAndDelete(driver: Driver): Promise<void> {
+  await draftMenu(driver, "Duplicate draft…");
+  await driver.type("Copy Test");
   await driver.key("Return");
   await driver.idle();
-  await driver.step("forked");
+  await driver.step("duplicated");
 
   await draftMenu(driver, "Rename");
   await draftDialog(driver);
   await driver.key("ctrl+a");
-  await driver.type("Fork Renamed");
+  await driver.type("Copy Renamed");
   await driver.key("Return");
   await driver.idle();
   await driver.step("renamed");
@@ -193,7 +193,7 @@ export const drafts: Flow = {
   async drive(driver) {
     await driver.step("start");
     await switchToSecondDraft(driver);
-    await forkRenameAndDelete(driver);
+    await duplicateRenameAndDelete(driver);
     await switchToTheOpenDraft(driver);
     await exportEveryFormat(driver);
     await exportFountainWithLosses(driver);

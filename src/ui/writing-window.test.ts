@@ -1321,7 +1321,7 @@ describe("draft actions", () => {
     saver.settle = async () => {
       throw new Error("The saver stopped.");
     };
-    writing.changeDraft({ kind: "fork", name: "Rewrite" });
+    writing.changeDraft({ kind: "duplicate", name: "Rewrite" });
     await settled();
     expect(error).toHaveBeenCalledWith(new Error("The saver stopped."));
     expect(regions.some((region) => region.inert)).toBe(false);

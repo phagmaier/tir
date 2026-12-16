@@ -184,7 +184,7 @@ describe("the draft menu", () => {
     const { trigger } = draftMenu([FIRST]);
     trigger.click();
     expect(pressKey({ key: "ArrowDown" }).defaultPrevented).toBe(true);
-    expect(document.activeElement?.textContent).toMatch(/^Fork this draft…/);
+    expect(document.activeElement?.textContent).toMatch(/^Duplicate draft…/);
     pressKey({ key: "ArrowUp" });
     pressKey({ key: "ArrowUp" });
     expect(document.activeElement?.textContent).toBe(EARLIER_VERSIONS);
@@ -195,11 +195,11 @@ describe("the draft menu", () => {
     expect(document.activeElement?.textContent).toContain("First Draft");
   });
 
-  it("is a group, not an ARIA menu, so its fork form takes Tab and typing", () => {
+  it("is a group, not an ARIA menu, so its Duplicate draft form takes Tab and typing", () => {
     const { trigger, menu } = draftMenu();
     trigger.click();
     expect(menu.getAttribute("role")).toBe("group");
-    item(menu, "Fork this draft…").click();
+    item(menu, "Duplicate draft…").click();
     const tab = pressKey({ key: "Tab" });
     expect(tab.defaultPrevented).toBe(false);
     expect(pressKey({ key: "a" }).defaultPrevented).toBe(false);
@@ -219,10 +219,10 @@ describe("the draft menu", () => {
     expect(unlisted.menu.querySelector("[aria-current] small")?.textContent).toBe("");
   });
 
-  it("leaves Down to the fork form's name field", () => {
+  it("leaves Down to the Duplicate draft form's name field", () => {
     const { trigger, menu } = draftMenu();
     trigger.click();
-    item(menu, "Fork this draft…").click();
+    item(menu, "Duplicate draft…").click();
     const field = document.activeElement as HTMLInputElement;
     expect(field.getAttribute("aria-label")).toBe("Name for the new draft");
     const down = pressKey({ key: "ArrowDown" });
@@ -242,10 +242,10 @@ describe("the draft menu", () => {
     expect(runs).toEqual([{ kind: "switch", file: SECOND }]);
   });
 
-  it("forks under the name given, and asks for one when none is", () => {
+  it("duplicates under the name given, and asks for one when none is", () => {
     const { trigger, menu, runs } = draftMenu();
     trigger.click();
-    item(menu, "Fork this draft…").click();
+    item(menu, "Duplicate draft…").click();
     const form = menu.querySelector("form") as HTMLFormElement;
     const field = form.querySelector("input") as HTMLInputElement;
     field.value = "  ";
@@ -257,7 +257,7 @@ describe("the draft menu", () => {
     expect(field.validationMessage).toBe("");
     form.requestSubmit();
     expect(menu.hidden).toBe(true);
-    expect(runs).toEqual([{ kind: "fork", name: "Night Shoot" }]);
+    expect(runs).toEqual([{ kind: "duplicate", name: "Night Shoot" }]);
   });
 
   it("takes no Esc while a composition is under way", () => {

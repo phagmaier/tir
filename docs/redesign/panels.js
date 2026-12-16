@@ -223,14 +223,18 @@ function earlierVersions() {
 let versionsShown = false;
 const draftEntries = () => [
   ["✓ " + draftName.textContent, "Today"], ["First draft", "Nov 12"], "-",
-  "Fork this draft…", "Rename…", ["Earlier versions", versionsShown ? "⌃" : "⌄"],
+  ["Duplicate draft…", "opens the copy"], "Rename…", ["Earlier versions", versionsShown ? "⌃" : "⌄"],
   ...(versionsShown ? [earlierVersions()] : []), "-", "Delete draft…"
 ];
 function chooseDraft(name) {
   if (name === "Delete draft…") remove("draft", draftName.textContent);
-  else if (name === "Rename…" || name === "Fork this draft…") {
-    const fork = name.startsWith("Fork");
-    nameDialog(fork ? "Fork this draft" : "Rename draft", "Draft name", fork ? "" : draftName.textContent, fork ? "Fork" : "Rename", nameDraft);
+  else if (name === "Rename…") nameDialog("Rename draft", "Draft name", draftName.textContent, "Rename", nameDraft);
+  else if (name === "Duplicate draft…") {
+    nameDialog("Duplicate draft", "Name for the new draft", "", "Duplicate", nameDraft);
+    const note = node("p", "", `Tir opens a copy of “${draftName.textContent}” with its title page. Edits to one draft won’t affect the other.`);
+    note.id = "draft-duplicate-note";
+    one("#name-field").before(note);
+    one("#name-field input").setAttribute("aria-describedby", note.id);
   } else if (name === "Earlier versions") openDrafts(!versionsShown);
   else if (name === "First draft") toast("Preview only · Sample draft stays open");
 }

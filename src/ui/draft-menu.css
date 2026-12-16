@@ -66,16 +66,16 @@
   border: 0;
   border-top: 1px solid var(--rule);
 }
-.draft-fork {
+.draft-duplicate {
   display: flex;
   gap: 6px;
   padding: 6px 6px 4px;
 }
-.draft-fork input {
+.draft-duplicate input {
   flex: 1;
   min-width: 0;
 }
-.draft-fork .btn {
+.draft-duplicate .btn {
   height: auto;
   padding: 0 12px;
   border: 0;

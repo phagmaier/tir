@@ -34,7 +34,7 @@ const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 const FIRST = "First Draft.tir";
-const FORK = "Rewrite.tir";
+const REWRITE = "Rewrite.tir";
 const titlePage = {
   ...newTitlePage(),
   title: "Salt Line",
@@ -230,27 +230,30 @@ describe("draft actions", () => {
     vi.unstubAllGlobals();
   });
 
-  it("forks the unsaved scene and title page, then keeps changes to each draft separate", async () => {
+  it("duplicates the unsaved scene and title page, then keeps edits separate", async () => {
     const { act, edit, files, reopen, saver } = desk();
     const revised = { ...titlePage, contact: "Ada Shaw\nada@example.test" };
-    const atFork = { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") };
+    const atDuplication = { titlePage: revised, elements: scene("EXT. FLOODED HARBOUR - NIGHT") };
     edit("EXT. FLOODED HARBOUR - NIGHT");
     saver.editTitlePage(revised);
-    await act({ kind: "fork", name: "Rewrite" });
-    expect((await reopen()).opening).toMatchObject({ place: { file: FORK }, script: atFork });
-    expect(contents(files, FIRST)).toEqual({ ok: true, script: atFork });
+    await act({ kind: "duplicate", name: "Rewrite" });
+    expect((await reopen()).opening).toMatchObject({
+      place: { file: REWRITE },
+      script: atDuplication,
+    });
+    expect(contents(files, FIRST)).toEqual({ ok: true, script: atDuplication });
 
     edit("INT. TIDE STATION - MORNING");
-    const forkTitle = { ...revised, showDraftDate: false };
-    saver.editTitlePage(forkTitle);
+    const copyTitle = { ...revised, showDraftDate: false };
+    saver.editTitlePage(copyTitle);
     await act({ kind: "switch", file: FIRST });
-    expect(saver.snapshot()).toEqual(atFork);
+    expect(saver.snapshot()).toEqual(atDuplication);
     expect((await reopen()).opening?.place?.file).toBe(FIRST);
 
     edit("EXT. PIER - NIGHT");
-    await act({ kind: "switch", file: FORK });
+    await act({ kind: "switch", file: REWRITE });
     expect(saver.snapshot()).toEqual({
-      titlePage: forkTitle,
+      titlePage: copyTitle,
       elements: scene("INT. TIDE STATION - MORNING"),
     });
     expect(contents(files, FIRST)).toEqual({
@@ -259,16 +262,16 @@ describe("draft actions", () => {
     });
   });
 
-  it("does not fork if the source cannot be saved", async () => {
+  it("does not duplicate a draft that cannot be saved", async () => {
     const { act, edit, fail, files, messages, saver } = desk();
     fail.save = true;
     edit("INT. UNSAVED ROOM - NIGHT");
-    await act({ kind: "fork", name: "Rewrite" });
-    expect(files.has(FORK)).toBe(false);
+    await act({ kind: "duplicate", name: "Rewrite" });
+    expect(files.has(REWRITE)).toBe(false);
     expect(saver.where?.file).toBe(FIRST);
     expect(saver.snapshot().elements).toEqual(scene("INT. UNSAVED ROOM - NIGHT"));
     expect(messages[0]).toBe(
-      "Tir could not save “First Draft”: Disk full. The draft on screen stays; Tir did not fork “First Draft”.",
+      "Tir could not save “First Draft”: Disk full. The draft on screen stays; Tir did not duplicate “First Draft”.",
     );
   });
 
@@ -468,13 +471,13 @@ describe("draft actions", () => {
 
   it("neither switches nor deletes when the other draft cannot be read", async () => {
     const { act, files, messages, reopen, saver } = desk();
-    await act({ kind: "fork", name: "Rewrite" });
+    await act({ kind: "duplicate", name: "Rewrite" });
     files.set(FIRST, "{damaged draft");
     await act({ kind: "switch", file: FIRST });
     await act({ kind: "delete" });
-    expect(saver.where?.file).toBe(FORK);
-    expect((await reopen()).opening?.place?.file).toBe(FORK);
-    expect(contents(files, FORK)).toEqual({ ok: true, script: original });
+    expect(saver.where?.file).toBe(REWRITE);
+    expect((await reopen()).opening?.place?.file).toBe(REWRITE);
+    expect(contents(files, REWRITE)).toEqual({ ok: true, script: original });
     const damaged = readDraft("{damaged draft");
     if (damaged.ok) throw new Error("Expected a damaged draft");
     const unread = `“First Draft” could not be read. ${damaged.error}`;
@@ -486,7 +489,7 @@ describe("draft actions", () => {
 
   it("renames the draft on screen and saves it to its new file", async () => {
     const { act, activateElsewhere, edit, files, saver } = desk();
-    await act({ kind: "fork", name: "Rewrite" });
+    await act({ kind: "duplicate", name: "Rewrite" });
     activateElsewhere(FIRST);
     await act({ kind: "rename", name: "Polish" });
     expect(saver.where?.file).toBe("Polish.tir");
@@ -523,7 +526,7 @@ describe("draft actions", () => {
 
   it("deletes only the draft on screen, then shows the one before it, and never the last", async () => {
     const { act, edit, files, reopen, saver } = desk();
-    await act({ kind: "fork", name: "Rewrite" });
+    await act({ kind: "duplicate", name: "Rewrite" });
     edit("INT. BOATHOUSE - DAWN");
     await act({ kind: "delete" });
     expect([...files.keys()]).toEqual([FIRST]);

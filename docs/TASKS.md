@@ -2,7 +2,7 @@
 
 ## Status
 
-- Next: [T213](#m25--library-polish-and-small-windows-outline), after detailing M25
+- Next: [T213](#m25--library-polish-and-small-windows)
 - Last done: M24-review (`d044a84`)
 - Last review: `d044a84`
 
@@ -28,36 +28,48 @@
 - With six buttons, a 55-character project name and a 26-character draft name, the header never overlaps from 1440 to 390 px, writing or reading, in both themes, in the study and in WebKitGTK with and without a scrollbar. The app drops labels at a window width of 1179 px with a scrollbar and 1167 px without, and folds Format at 913 px with a scrollbar and 901 px without; the study drops labels at 1167 px and folds Format at 1040 px. Both take two rows at 586 px, and the status label goes at 520 px. From 600 to 580 px the theme switch stays 8 px inside the window's edge; the right group fills its column with 0 px to spare at 599 px with a scrollbar and 587 px without. The centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
-## M25 — Library polish and small windows (outline)
+## M25 — Library polish and small windows
 
-Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Trials: `drafts`, `projects`, `surfaces`.
+Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
 - [ ] T213 — Call the action Duplicate draft
-  - Files: `src/ui/draft-menu.ts`, `index.html`, `tools/trial/flows/drafts.ts`, [design system](redesign/design-system.md#writing-header)
-  - Update visible and accessible copy, confirmations, help, README, study and text-driven checks together. Keep independent title pages, activation, identity and failure semantics. No on-disk rename.
-  - Also rename “fork” in the brief's [Terms](brief.md#terms) and [Projects](brief.md#projects) and the checklist's Drafts case, where a fork opens at the start rather than at the original's place.
-  - Fork's and Restore's naming steps share `src/ui/name-field.ts`. Restore's copy deliberately avoids “fork”.
+  - Files: `src/ui/{draft-menu,drafts,name-field}.ts`, `index.html`, `tools/trial/flows/drafts.ts`, [writing header](redesign/design-system.md#writing-header)
+  - Change: use **Duplicate draft…** in the menu, naming step, help, failures, README, study, [Terms](brief.md#terms), Projects and [Drafts case](redesign/functionality-checklist.md#projects-and-drafts). Update text-driven checks. Leave Restore's shared field neutral.
+  - Done when: visible and accessible copy explains the copy opens and edits stay separate. Duplicate an edited script and title page, change the copy and revisit both. The copy has a new identity and opens at the start. Preserve refusals and on-disk names. Compare `drafts`, `projects` and `surfaces`.
 - [ ] T233 — Add an earlier-versions trial flow
-  - Files: `tools/trial/flows/`, `tools/trial/{main,commands}.ts`, [development](development.md#extending-a-trial)
-  - The kit records neither `list_versions` nor `read_version`; M23's native checks used one-off drivers outside Git. Record versions, rename, list, preview and restore, then close and reopen offline. Capture with `--pictures` and a `--light` run.
-  - Offset the [identity counter](development.md#trial-pitfalls) after each relaunch.
+  - Spec: [Earlier versions](brief.md#earlier-versions), [native cases](redesign/functionality-checklist.md#projects-and-drafts), [extending a trial](development.md#extending-a-trial)
+  - Files: `tools/trial/flows/`, `tools/trial/{main,commands}.ts`, `docs/development.md`
+  - Change: replace M23's one-offs with a reusable flow. Record Salt Line's First Draft, rename it, change both the script and the title page, then record again. Capture `list_versions` and `read_version` in the command probe with a real returned version. Offset the [identity counter](development.md#trial-pitfalls) after each relaunch.
+  - Done when: `--pictures` and a separate `--light` run show the newest-first list spanning the rename, read-only preview, return to the unchanged draft and restore of the pre-rename script and title page to a distinct active draft. Close and reopen offline; check both drafts' text, title pages, identities and history. Document how to run and compare the captures.
 - [ ] T235 — Drag-select to the version preview's edge
-  - Files: `src/ui/{paper,version-preview,drag-selection}.ts`, [findings](findings.md#selection-paint-and-dragging), [Earlier versions limit](brief.md#known-limits-and-verification-gaps)
-  - The preview leaves a press to WebKitGTK's native drag selection. Held inside the preview's edge it doesn't scroll; held below its foot the preview scrolls but the highlight runs out of the script while Copy carries far less. Drive the preview's selection as `drag-selection.ts` drives the script's, scrolling the preview's own root, not the window.
-  - Check both edges, the wheel with the button held, release, Escape and Copy at 50%, 100% and 200%, and that the main script's drag is unchanged. M24-review's driver is `/tmp/tir-trial/m24-review/preview-drag.ts`, outside Git (last run `m24-review-preview-drag-3`). Retire the limit and update the finding.
+  - Spec: [Earlier versions](brief.md#earlier-versions), [selection paint and dragging](findings.md#selection-paint-and-dragging) · Trial: earlier versions from T233
+  - Files: `src/ui/{paper,version-preview,drag-selection}.ts` and their affected tests
+  - Problem: held inside the preview's edge a native drag doesn't scroll; held below its foot the highlight runs past the script while Copy carries less.
+  - Change: drive selection as `drag-selection.ts` does for the script, scrolling the preview's own root, not the window. M24-review's driver is `/tmp/tir-trial/m24-review/preview-drag.ts`, outside Git (last run `m24-review-preview-drag-3`).
+  - Done when: on a multi-page version at 50%, 100% and 200%, both edges and the wheel with the button held extend from the anchor; release and Escape stop it. Compare Copy with the highlight including offscreen text. Verify the underlying place and main script's drag are unchanged. Retire the drag limit and update the finding.
 - [ ] T214 — Find a project by name
-  - Files: `src/ui/{projects-screen,projects-list}.ts`, `src/ui/projects-screen.css`
-  - Check the featured project, duplicate names, accents, no matches, unreadable entries and clearing while page counts arrive. Preserve keyboard focus and order; don't hide library errors.
+  - Spec: [Projects](redesign/design-system.md#projects), [native cases](redesign/functionality-checklist.md#projects-and-drafts) · Trial: `projects`
+  - Files: `src/ui/{projects-screen,projects-list}.ts`, their tests and `src/ui/projects-screen.css`
+  - Change: filter the ordered listing by project name, including the featured project. Keep unreadable entries and listing errors visible. Distinguish no matches from an empty library.
+  - Done when: try duplicate names in different folders, accented names, a match on the feature alone and no matches. Check keyboard focus and More actions while counts arrive and the filter clears. Clearing restores the feature, folder labels and order; filtering never changes the active draft. Check wide and narrow layouts.
 - [ ] T236 — Decide whether a hold can refuse script changes at one point
-  - Files: `src/ui/editor.ts`, `src/ui/{clipboard,autocomplete,spell-check,find-bar,toolbar,formatting-check}.ts`
-  - Reading refuses every document and stored-mark change in `dispatchTransaction`; holds instead rely on `view.editable` checks in each write path, and M24 patched two holes (c5ed21a cut and paste, d79087f a clicked suggestion). Find whether anything must still change the script during a save, sync or rename hold, including input-method composition ending as a hold starts. If nothing must, refuse there too and drop the checks it makes redundant; otherwise record why in [architecture](architecture.md).
+  - Spec: [Saving and opening](architecture.md#saving-and-opening), [incoming work](architecture.md#incoming-work), [selection and commands](architecture.md#selection-and-commands) · Trials: `surfaces`, `sync`
+  - Files: `src/ui/editor.ts`, `src/ui/{clipboard,autocomplete,spell-check,find-bar,toolbar,formatting-check}.ts`, editor and writing-window tests
+  - Problem: reading refuses document and stored-mark changes in `dispatchTransaction`; holds rely on `view.editable` checks in each write path. M24 patched cut and paste (`c5ed21a`) and a clicked suggestion (`d79087f`).
+  - Change: trace save, sync and rename holds, including composition ending as a hold starts. If no script change is required, refuse changes at dispatch too and remove only redundant checks. Otherwise document the necessary writes and their protection in the architecture.
+  - Done when: demonstrate the decision with held and released edits, including stored marks, clipboard, suggestions and composition. Protect pending input, saved bytes, selection and undo; preserve reading and legitimate replacement. Test any changed refusal at its boundary.
 - [ ] T215 — Keep the title form usable in a short window
-  - Files: `src/ui/title-page.ts`, `src/ui/{title-page,desk}.css`
-  - At 390 × 300 and 586 × 300 the Title field opens in view before typing. Reach the final field and return to the script. Check both sides of the two-row breakpoint without losing the preview.
+  - Spec: [Title page](brief.md#title-page), [two rows](redesign/design-system.md#two-rows) · Trial: `surfaces`
+  - Files: `src/ui/title-page.ts`, `src/ui/{title-page,desk}.css`, `src/ui/title-page.test.ts`
+  - Change: reveal the focused field within the form without moving the script behind it.
+  - Done when: at 390 × 300 and 586 × 300 the Title field opens in view before typing. Tab to Draft and date, edit, reach the preview and return to the script by keyboard and pointer. Resize across 586/587 px without losing focus, preview or edits. Update the small-window limit.
 - [ ] T216 — Keep Replace and Load reachable together
-  - Files: `src/ui/{find-bar,sync-banner,viewport,desk}.ts` and related styles
-  - In Focus mode at 390 × 400 and 390 × 300, use a first-line match, Replace open and incoming work waiting. Reach the match and both tools, preserve the query and Escape order, never load implicitly. Recheck a roomy window.
+  - Spec: [Find and replace](brief.md#find-and-replace), [saving and backup](brief.md#saving-and-backup) · Trials: `surfaces`, `sync`
+  - Files: `src/ui/{find-bar,sync-banner,viewport,desk}.ts`, related styles and tests
+  - Change: let the writer reach the first-line match, Replace controls and incoming-work banner even when they cannot all fit. Never reflow the script.
+  - Done when: in Focus mode at 390 × 400 and 390 × 300 with Replace open and Load waiting, reach each by keyboard and pointer, including at 50% zoom. Scroll away and back, preserve query and Escape order, and load only by explicit choice. Recheck a roomy window and retire the remaining measured overflows.
 - [ ] M25-review — Review M25
+  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence.
 
 ## M26 — Fit the workspace (outline)
 
