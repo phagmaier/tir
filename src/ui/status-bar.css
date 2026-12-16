@@ -96,7 +96,7 @@
     display: grid;
   }
 }
-.two-row-bar .status-label {
+.status-glyph-alone .status-label {
   display: none;
 }
 .status-pages .pg.editing {

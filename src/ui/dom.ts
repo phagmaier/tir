@@ -29,6 +29,8 @@ const ICONS = {
   minus: '<path d="M3.5 8h9"/>',
   moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+  reading:
+    '<path d="M8 4.5C6.6 3.4 4.6 3 2 3v9.5c2.6 0 4.6.4 6 1.5 1.4-1.1 3.4-1.5 6-1.5V3c-2.6 0-4.6.4-6 1.5Z"/><path d="M8 4.5V14"/>',
   redo: '<path d="m10.2 3.5 3 3-3 3"/><path d="M13.2 6.5H6.5a3.5 3.5 0 0 0 0 7h2"/>',
   right: '<path d="M6.5 4.5 10 8l-3.5 3.5"/>',
   sidebar: '<rect x="1.8" y="2.6" width="12.4" height="10.8" rx="2"/><path d="M6.2 2.6v10.8"/>',

@@ -25,7 +25,7 @@
 ## Checked, don't redo
 
 - The [palette](redesign/design-system.md#palette) contrast ratios were measured in the study in both themes.
-- The study's header never overlaps from 1440 to 720 px with a 55-character project name and a 26-character draft name; the centre group stays at the same position for any names.
+- With six buttons, a 55-character project name and a 26-character draft name, the header never overlaps from 1440 to 390 px, writing or reading, in both themes, in the study and in WebKitGTK with and without a scrollbar. The app drops labels at a window width of 1179 px with a scrollbar and 1167 px without, and folds Format at 913 px with a scrollbar and 901 px without; the study drops labels at 1167 px and folds Format at 1040 px. Both take two rows at 586 px, and the status label goes at 520 px. From 600 to 580 px the theme switch stays 8 px inside the window's edge; the right group fills its column with 0 px to spare at 599 px with a scrollbar and 587 px without. The centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
 ## M24 — Writing and reading passes
@@ -88,7 +88,7 @@ Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projec
   - Check the featured project, duplicate names, accents, no matches, unreadable entries and clearing while page counts arrive. Preserve keyboard focus and order; don't hide library errors.
 - [ ] T215 — Keep the title form usable in a short window
   - Files: `src/ui/title-page.ts`, `src/ui/{title-page,desk}.css`
-  - At 390 × 300 and 520 × 300 the Title field opens in view before typing. Reach the final field and return to the script. Check both sides of the two-row breakpoint without losing the preview.
+  - At 390 × 300 and 586 × 300 the Title field opens in view before typing. Reach the final field and return to the script. Check both sides of the two-row breakpoint without losing the preview.
 - [ ] T216 — Keep Replace and Load reachable together
   - Files: `src/ui/{find-bar,sync-banner,viewport,desk}.ts` and related styles
   - In Focus mode at 390 × 400 and 390 × 300, use a first-line match, Replace open and incoming work waiting. Reach the match and both tools, preserve the query and Escape order, never load implicitly. Recheck a roomy window.

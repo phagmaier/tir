@@ -246,8 +246,10 @@ function readingMode(on = !reading) {
   writing.classList.remove("reveal");
   writing.classList.toggle("reading", on);
   one("#leave-reading").hidden = !on;
+  one("#read").setAttribute("aria-pressed", String(on));
   one("#focus").setAttribute("aria-disabled", String(on));
 }
+one("#read").onclick = () => readingMode();
 one("#leave-reading").onclick = () => readingMode(false);
 let typewriter = false;
 function typewriterScrolling() {

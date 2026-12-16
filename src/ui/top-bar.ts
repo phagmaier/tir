@@ -5,7 +5,7 @@ export interface TopBarParts {
   readonly right: HTMLElement;
 }
 
-const TWO_ROWS_MAX_WINDOW_WIDTH = 520;
+const TWO_ROWS_MAX_WINDOW_WIDTH = 586;
 
 export const takesTwoRows = () => innerWidth <= TWO_ROWS_MAX_WINDOW_WIDTH;
 

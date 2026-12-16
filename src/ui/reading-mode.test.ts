@@ -15,7 +15,7 @@ import { button, el } from "./dom.ts";
 import { draftTexts } from "./draft-texts.ts";
 import { findNext, replaceAll, replaceMatch, setFindQuery } from "./find.ts";
 import { findBar } from "./find-bar.ts";
-import { pressEscape, pressKey } from "./fixtures/keys.ts";
+import { pressEscape, pressKey, pressOnAButton } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { settled } from "./fixtures/waits.ts";
@@ -23,6 +23,11 @@ import { type Place, Saver, savingPlugin } from "./saving.ts";
 import { spellCheck } from "./spell-check.ts";
 import { spellingMenu } from "./spelling.ts";
 import { elementPicker, formatToolbar, historyToolbar } from "./toolbar.ts";
+import {
+  WritingWindow,
+  type WritingWindowParts,
+  type WritingWindowSide,
+} from "./writing-window.ts";
 
 inMountedEditors();
 
@@ -166,6 +171,10 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
     editor.stopReading();
     view.focus();
   };
+  const routes = {
+    toggleReading: () => (editor.reading ? leave() : read()),
+    leaveReading: leave,
+  };
   const desk: Desk = new Desk(
     editor,
     settings,
@@ -197,15 +206,18 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
       nextScene: () => asked.push("nextScene"),
       goBack: () => asked.push("goBack"),
       shortcuts: () => {},
-      toggleReading: () => (editor.reading ? leave() : read()),
-      leaveReading: leave,
+      toggleReading: () => routes.toggleReading(),
+      leaveReading: () => routes.leaveReading(),
       toast: (text) => toasts.push(text),
     },
   );
   const select = (anchor: number, head = anchor) =>
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor, head)));
-  const findButton = barRight.querySelector("button") as HTMLButtonElement;
-  const focusButton = barRight.querySelectorAll("button")[1] as HTMLButtonElement;
+  const barButton = (name: string) =>
+    barRight.querySelector(`[aria-label='${name}']`) as HTMLButtonElement;
+  const findButton = barButton("Find and replace");
+  const readingButton = barButton("Reading mode");
+  const focusButton = barButton("Focus mode");
   return {
     m,
     view,
@@ -216,6 +228,7 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
     formats,
     backToWriting,
     findButton,
+    readingButton,
     focusButton,
     toasts,
     saver,
@@ -224,6 +237,7 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
     asked,
     select,
     read,
+    routes,
     copied() {
       const data = transfer();
       view.dom.dispatchEvent(clipboardEvent("copy", data));
@@ -532,5 +546,143 @@ describe("entering and leaving reading mode (brief, Writing and reading)", () =>
     expect(asked).toEqual(["goToPage", "goToScene", "previousScene", "nextScene", "goBack"]);
     pressKey({ key: "f", ctrlKey: true }, view.dom);
     expect(document.activeElement).toBe(topbar.querySelector(".find-bar input"));
+  });
+});
+
+describe("the header's Reading mode button (brief, Writing and reading)", () => {
+  function throughTheWindow(desk: ReturnType<typeof deskOverAReadableScript>) {
+    const holds = { dialog: false, sheet: false, projects: false };
+    const parts = {
+      editor: desk.editor,
+      findings: { goTo: () => false },
+      titlePage: { close: () => false, focus: () => false, setEditable: () => {} },
+      preview: {
+        open: () => {},
+        close: () => false,
+        focus: () => false,
+        withdraw: () => {},
+        setEditable: () => {},
+      },
+      title: el("strong"),
+      toProjects: button(),
+      regions: [],
+      saver: desk.saver,
+      places: { keep: () => {}, restoredFor: () => null },
+      desk: desk.desk,
+      draftMenu: {
+        get dialogOpen() {
+          return holds.dialog;
+        },
+        withdraw: () => {},
+      },
+      exportMenu: { dialogOpen: false, withdraw: () => {} },
+      projects: {},
+      screen: {
+        get shown() {
+          return holds.projects;
+        },
+        dialogOpen: false,
+        setEditable: () => {},
+      },
+      backupPanel: { dialogOpen: false, close: () => {} },
+      shortcuts: {
+        get open() {
+          return holds.sheet;
+        },
+      },
+    };
+    const side = {
+      readVersion: () => new Promise<string>(() => {}),
+      wakeSync: () => {},
+    };
+    const writing = new WritingWindow(
+      parts as unknown as WritingWindowParts,
+      side as unknown as WritingWindowSide,
+    );
+    desk.routes.toggleReading = () => {
+      if (!desk.view.isDestroyed) writing.toggleReading();
+    };
+    desk.routes.leaveReading = () => {
+      if (!desk.view.isDestroyed) writing.leaveReading();
+    };
+    return { writing, holds };
+  }
+
+  const PRESSES: readonly [string, (reading: HTMLButtonElement) => void][] = [
+    ["a click", (reading) => reading.click()],
+    ["Enter", (reading) => pressOnAButton(reading, "Enter")],
+    ["Space", (reading) => pressOnAButton(reading, " ")],
+  ];
+
+  it("enters and leaves by pointer, Enter and Space, giving back the caret and leaving the script as it was", () => {
+    const desk = deskOverAReadableScript();
+    const { view, editor, readingButton, focusButton, select, written } = desk;
+    throughTheWindow(desk);
+    const caret = view.state.doc.child(0).nodeSize + 4;
+    select(caret);
+    const { doc } = view.state;
+    for (const [entering, enter] of PRESSES) {
+      for (const [leaving, leave] of PRESSES) {
+        const by = `${entering}, then ${leaving}`;
+        enter(readingButton);
+        expect(editor.reading, by).toBe(true);
+        expect(document.documentElement.classList.contains("reading"), by).toBe(true);
+        expect(readingButton.getAttribute("aria-pressed"), by).toBe("true");
+        expect(focusButton.getAttribute("aria-disabled"), by).toBe("true");
+        expect(document.activeElement, by).toBe(view.dom);
+        leave(readingButton);
+        expect(editor.reading, by).toBe(false);
+        expect(readingButton.getAttribute("aria-pressed"), by).toBe("false");
+        expect(view.editable, by).toBe(true);
+        expect(document.activeElement, by).toBe(view.dom);
+        expect(view.state.selection.head, by).toBe(caret);
+      }
+    }
+    expect(view.state.doc).toBe(doc);
+    expect(written).toEqual([]);
+  });
+
+  it("neither enters nor leaves, nor does Ctrl+Shift+R on it, while a dialog, the shortcut sheet, Projects, a close or a draft action holds the window", () => {
+    const desk = deskOverAReadableScript();
+    const { editor, readingButton } = desk;
+    const { writing, holds } = throughTheWindow(desk);
+    const pressedThrough = (hold: () => void, release: () => void, reading: boolean) => {
+      for (const [name, press] of [
+        ...PRESSES,
+        ["Ctrl+Shift+R", (on: HTMLButtonElement) => pressKey(CTRL_SHIFT_R, on)] as const,
+      ]) {
+        hold();
+        press(readingButton);
+        expect(editor.reading, name).toBe(reading);
+        release();
+      }
+    };
+    for (const reading of [false, true]) {
+      if (reading) readingButton.click();
+      expect(editor.reading).toBe(reading);
+      for (const hold of ["dialog", "sheet", "projects"] as const) {
+        pressedThrough(
+          () => {
+            holds[hold] = true;
+          },
+          () => {
+            holds[hold] = false;
+          },
+          reading,
+        );
+      }
+      pressedThrough(
+        () => writing.closingChanged(true),
+        () => writing.closingChanged(false),
+        reading,
+      );
+    }
+    writing.previewVersion({ listing: 0, index: 0, label: "Dec 14, 3:42 PM", date: 0 });
+    pressedThrough(
+      () => {},
+      () => {},
+      true,
+    );
+    expect(readingButton.getAttribute("aria-pressed")).toBe("true");
   });
 });

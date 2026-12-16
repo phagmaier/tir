@@ -18,6 +18,15 @@ export function pressKey(
   return event;
 }
 
+export function pressOnAButton(button: HTMLButtonElement, key: "Enter" | " "): void {
+  button.focus();
+  const down = pressKey({ key }, button);
+  const up =
+    key === " " ? new KeyboardEvent("keyup", { bubbles: true, cancelable: true, key }) : null;
+  if (up) button.dispatchEvent(up);
+  if (!down.defaultPrevented && !up?.defaultPrevented) button.click();
+}
+
 export const pressEscape = (target: EventTarget | null = document.activeElement): KeyboardEvent =>
   pressKey({ key: "Escape" }, target);
 

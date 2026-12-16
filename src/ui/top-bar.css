@@ -51,6 +51,9 @@
 .side-toggle[aria-pressed="true"] svg {
   color: var(--accent);
 }
+.reading-toggle[aria-pressed="true"] {
+  background: var(--active);
+}
 .title {
   flex: 1 0 5ch;
   min-width: 5ch;

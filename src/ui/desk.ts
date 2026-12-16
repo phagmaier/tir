@@ -134,6 +134,7 @@ const typewriterScrolling = (on: boolean): string =>
 
 const REVEAL_EDGE = 8;
 const MIN_DOCKED_WINDOW_WIDTH = 280 + 816 + 2 * 16 + 12;
+const STATUS_GLYPH_ALONE_MAX_WINDOW_WIDTH = 520;
 
 export interface TopBarPointer {
   readonly y: number;
@@ -339,6 +340,7 @@ export class Desk {
   private readonly zoomInStep: HTMLButtonElement;
   private readonly toggle: HTMLButtonElement;
   private readonly focusButton: HTMLButtonElement;
+  private readonly readingButton: HTMLButtonElement;
   private readonly barsInF6Order: readonly HTMLElement[];
   private toldOfBarKeys = false;
   private narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
@@ -376,8 +378,15 @@ export class Desk {
       else this.showSidebar("overlay");
     });
     const showRows = () => document.body.classList.toggle("two-row-bar", this.twoRows);
+    const showStatusGlyphAlone = () =>
+      document.body.classList.toggle(
+        "status-glyph-alone",
+        innerWidth <= STATUS_GLYPH_ALONE_MAX_WINDOW_WIDTH,
+      );
     showRows();
+    showStatusGlyphAlone();
     window.addEventListener("resize", () => {
+      showStatusGlyphAlone();
       const rowsChange = takesTwoRows() !== this.twoRows;
       if (rowsChange) {
         this.twoRows = !this.twoRows;
@@ -411,6 +420,14 @@ export class Desk {
       FIND_AND_REPLACE,
     );
     finding.addEventListener("click", () => side.find());
+    this.readingButton = keyedButtonKeepingTheCaret(
+      editor,
+      "bar-icon reading-toggle",
+      icon("reading", 16),
+      READING_MODE,
+    );
+    this.readingButton.setAttribute("aria-pressed", "false");
+    this.readingButton.addEventListener("click", () => side.toggleReading());
     this.focusButton = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
@@ -429,7 +446,7 @@ export class Desk {
     keys.addEventListener("click", () => side.shortcuts());
     const themeSwitch = buttonKeepingTheCaret(editor, THEME_SWITCH, "", "");
     this.wireThemeSwitch(themeSwitch);
-    parts.barRight.append(finding, this.focusButton, keys, themeSwitch);
+    parts.barRight.append(finding, this.readingButton, this.focusButton, keys, themeSwitch);
     parts.backToWriting.addEventListener("click", () => side.leaveReading());
 
     document.addEventListener("keydown", (event) => this.key(event), true);
@@ -455,6 +472,7 @@ export class Desk {
     if (on === this.reading) return;
     this.reading = on;
     document.documentElement.classList.toggle("reading", on);
+    this.readingButton.setAttribute("aria-pressed", String(on));
     markAvailable(this.focusButton, !on);
     if (!this.shown.focus) return;
     this.parts.topbar.classList.remove("revealed");

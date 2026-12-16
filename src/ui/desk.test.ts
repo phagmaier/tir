@@ -18,6 +18,7 @@ import { ExportMenu } from "./export-menu.ts";
 import {
   pressEscape,
   pressKey,
+  pressOnAButton,
   recordEscapesPassedOn,
   SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
   TAB,
@@ -407,6 +408,7 @@ describe("the desk's controls", () => {
     ]);
     expect(keyed).toEqual([
       ["Find and replace", "Find and replace · Ctrl+F", "Control+F"],
+      ["Reading mode", "Reading mode · Ctrl+Shift+R", "Control+Shift+R"],
       ["Focus mode", "Focus mode · Ctrl+Shift+F", "Control+Shift+F"],
       ["Keyboard shortcuts", "Keyboard shortcuts · Ctrl+/", "Control+/"],
       ["Zoom out", "Zoom out · Ctrl+−", "Control+-"],
@@ -1809,55 +1811,100 @@ describe("the desk's settings on screen (brief, Look)", () => {
   });
 });
 
+describe("the header's Reading mode button (brief, Writing and reading)", () => {
+  const readingButton = ({ barRight }: DeskParts) =>
+    barRight.querySelector("[aria-label='Reading mode']") as HTMLButtonElement;
+
+  it("sits between Find and Focus, not pressed, and keeps the caret where it is when pressed", () => {
+    const { parts } = desk();
+    expect([...parts.barRight.children].map((dom) => dom.getAttribute("aria-label"))).toEqual([
+      "Find and replace",
+      "Reading mode",
+      "Focus mode",
+      "Keyboard shortcuts",
+      "Switch to light theme",
+    ]);
+    const reading = readingButton(parts);
+    expect(reading.getAttribute("aria-pressed")).toBe("false");
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    reading.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    ["a click", (reading: HTMLButtonElement) => reading.click()],
+    ["Enter", (reading: HTMLButtonElement) => pressOnAButton(reading, "Enter")],
+    ["Space", (reading: HTMLButtonElement) => pressOnAButton(reading, " ")],
+    ["Ctrl+Shift+R", (reading: HTMLButtonElement) => pressKey(keys("Ctrl-Shift-R"), reading)],
+  ])(
+    "asks the window to enter and to leave by %s, showing pressed while reading",
+    (_, activate) => {
+      const { desk: shown, parts, calls, script } = desk();
+      const reading = readingButton(parts);
+      reading.focus();
+      activate(reading);
+      expect(calls).toEqual(["toggleReading"]);
+      shown.showReading(true);
+      expect(reading.getAttribute("aria-pressed")).toBe("true");
+      expect(reading.hasAttribute("aria-disabled")).toBe(false);
+      activate(reading);
+      expect(calls).toEqual(["toggleReading", "toggleReading"]);
+      shown.showReading(false);
+      expect(reading.getAttribute("aria-pressed")).toBe("false");
+      expect(script.heard).toEqual([]);
+    },
+  );
+});
+
 describe("the header's two rows (design system, Two rows)", () => {
   const TWO_ROWS_COVER = { top: 80, left: 0 };
 
-  it("come at 520 px of window, scrollbar included, and go at 521", () => {
+  it("come at 586 px of window, scrollbar included, and go at 587", () => {
     const { covered, resize } = desk();
-    resize(521);
+    resize(587);
     expect(inTwoRows()).toBe(false);
-    resize(520);
+    resize(586);
     expect(inTwoRows()).toBe(true);
     expect(covered.at(-1)).toEqual(TWO_ROWS_COVER);
-    resize(521);
+    resize(587);
     expect(inTwoRows()).toBe(false);
     expect(covered.at(-1)).toEqual({ top: 48, left: 0 });
   });
 
   it("show from the start in a window that narrow", () => {
-    const { covered } = desk(DEFAULT_SETTINGS, undefined, 520);
+    const { covered } = desk(DEFAULT_SETTINGS, undefined, 586);
     expect(inTwoRows()).toBe(true);
     expect(covered).toEqual([TWO_ROWS_COVER]);
   });
 
   it("leave the script where it was on screen as they come and go", () => {
     scrollTo(0, 500);
-    const { resize } = desk(DEFAULT_SETTINGS, undefined, 521);
-    resize(520);
+    const { resize } = desk(DEFAULT_SETTINGS, undefined, 587);
+    resize(586);
     expect(scrollY).toBe(532);
-    resize(519);
+    resize(585);
     expect(scrollY).toBe(532);
-    resize(521);
+    resize(587);
     expect(scrollY).toBe(500);
   });
 
   it("leave the script alone in focus mode, which hides them", () => {
     scrollTo(0, 500);
-    const { covered, resize } = desk({ ...DEFAULT_SETTINGS, focus: true }, undefined, 521);
-    resize(520);
+    const { covered, resize } = desk({ ...DEFAULT_SETTINGS, focus: true }, undefined, 587);
+    resize(586);
     expect(inTwoRows()).toBe(true);
     expect(scrollY).toBe(500);
     expect(covered.at(-1)).toEqual({ top: 0, left: 0 });
   });
 
   it("keep Scenes open over the script, with its focus", () => {
-    const { parts, covered, focusedScript, resize } = desk(DEFAULT_SETTINGS, undefined, 521);
+    const { parts, covered, focusedScript, resize } = desk(DEFAULT_SETTINGS, undefined, 587);
     (parts.barLeft.querySelector(".side-toggle") as HTMLButtonElement).click();
     const focused = document.activeElement;
     expect(parts.sidebar.contains(focused)).toBe(true);
     for (const [width, top] of [
-      [520, 80],
-      [521, 48],
+      [586, 80],
+      [587, 48],
     ] as const) {
       resize(width);
       expect(document.body.classList.contains("sidebar-overlay")).toBe(true);
@@ -1865,5 +1912,24 @@ describe("the header's two rows (design system, Two rows)", () => {
       expect(covered.at(-1)).toEqual({ top, left: 260 });
     }
     expect(focusedScript).toEqual([]);
+  });
+
+  it("leave the status label until 520 px of window, scrollbar included, and keep it from 521", () => {
+    const glyphAlone = () => document.body.classList.contains("status-glyph-alone");
+    const { resize } = desk(DEFAULT_SETTINGS, undefined, 586);
+    expect(inTwoRows()).toBe(true);
+    expect(glyphAlone()).toBe(false);
+    resize(521);
+    expect(glyphAlone()).toBe(false);
+    resize(520);
+    expect(glyphAlone()).toBe(true);
+    expect(inTwoRows()).toBe(true);
+    resize(521);
+    expect(glyphAlone()).toBe(false);
+  });
+
+  it("hide the status label from the start in a window 520 px wide", () => {
+    desk(DEFAULT_SETTINGS, undefined, 520);
+    expect(document.body.classList.contains("status-glyph-alone")).toBe(true);
   });
 });

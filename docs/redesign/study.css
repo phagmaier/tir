@@ -268,7 +268,7 @@ footer div:last-child { justify-self: end; }
   #element { min-width: auto; }
   #prev, #next { display: none; }
 }
-@media (max-width: 520px) {
+@media (max-width: 586px) {
   #writing header { grid-template: 32px 32px / minmax(0, 1fr) auto; align-content: center; gap: 4px 6px; height: 84px; }
   .lead { grid-column: 1 / -1; }
   #writing .centre { justify-content: start; }
@@ -276,5 +276,7 @@ footer div:last-child { justify-self: end; }
   .trail [data-icon=keyboard] { width: 32px; padding: 0; }
   #writing header strong, #draft > svg { display: none; }
   #draft .label { max-width: none; }
+}
+@media (max-width: 520px) {
   footer .backup { min-width: 32px; font-size: 0; }
 }
