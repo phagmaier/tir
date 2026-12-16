@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T215](#m25--library-polish-and-small-windows)
-- Last done: T236 (`897656f`)
+- Next: [T216](#m25--library-polish-and-small-windows)
+- Last done: T215 (`cf77520`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -32,11 +32,6 @@
 
 Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T215 — Keep the title form usable in a short window
-  - Spec: [Title page](brief.md#title-page), [two rows](redesign/design-system.md#two-rows) · Trial: `surfaces`
-  - Files: `src/ui/title-page.ts`, `src/ui/{title-page,desk}.css`, `src/ui/title-page.test.ts`
-  - Change: reveal the focused field within the form without moving the script behind it.
-  - Done when: at 390 × 300 and 586 × 300 the Title field opens in view before typing. Tab to Draft and date, edit, reach the preview and return to the script by keyboard and pointer. Resize across 586/587 px without losing focus, preview or edits. Update the small-window limit.
 - [ ] T216 — Keep Replace and Load reachable together
   - Spec: [Find and replace](brief.md#find-and-replace), [saving and backup](brief.md#saving-and-backup) · Trials: `surfaces`, `sync`
   - Files: `src/ui/{find-bar,sync-banner,viewport,desk}.ts`, related styles and tests
