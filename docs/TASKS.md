@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T214](#m25--library-polish-and-small-windows)
-- Last done: T235 (`1535661`)
+- Next: [T236](#m25--library-polish-and-small-windows)
+- Last done: T214 (`ce5f4c1`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -32,11 +32,6 @@
 
 Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T214 — Find a project by name
-  - Spec: [Projects](redesign/design-system.md#projects), [native cases](redesign/functionality-checklist.md#projects-and-drafts) · Trial: `projects`
-  - Files: `src/ui/{projects-screen,projects-list}.ts`, their tests and `src/ui/projects-screen.css`
-  - Change: filter the ordered listing by project name, including the featured project. Keep unreadable entries and listing errors visible. Distinguish no matches from an empty library.
-  - Done when: try duplicate names in different folders, accented names, a match on the feature alone and no matches. Check keyboard focus and More actions while counts arrive and the filter clears. Clearing restores the feature, folder labels and order; filtering never changes the active draft. Check wide and narrow layouts.
 - [ ] T236 — Decide whether a hold can refuse script changes at one point
   - Spec: [Saving and opening](architecture.md#saving-and-opening), [incoming work](architecture.md#incoming-work), [selection and commands](architecture.md#selection-and-commands) · Trials: `surfaces`, `sync`
   - Files: `src/ui/editor.ts`, `src/ui/{clipboard,autocomplete,spell-check,find-bar,toolbar,formatting-check}.ts`, editor and writing-window tests
