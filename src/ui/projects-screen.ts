@@ -316,6 +316,9 @@ export class ProjectsScreen {
   private windowKey(event: KeyboardEvent) {
     return deskKey(event, {
       focus: true,
+      reading: false,
+      inScript: false,
+      onBackToWriting: false,
       escTaken: false,
       inBar: false,
       inField: false,

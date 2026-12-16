@@ -682,6 +682,7 @@ function deskOverAMountedScript() {
       canvas,
       banner,
       preview: root,
+      backToWriting: part("div", "back-to-writing"),
     },
     {
       save: () => {},
@@ -696,6 +697,8 @@ function deskOverAMountedScript() {
       nextScene: () => asked.push("nextScene"),
       goBack: () => asked.push("goBack"),
       shortcuts: () => {},
+      toggleReading: () => {},
+      leaveReading: () => {},
       toast: () => {},
     },
   );

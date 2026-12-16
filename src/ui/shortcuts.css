@@ -43,7 +43,7 @@
   white-space: nowrap;
 }
 .shortcuts kbd,
-#back-to-script kbd {
+:is(#back-to-script, #back-to-writing) kbd {
   padding: 2px 6px;
   border: 1px solid var(--rule);
   border-radius: var(--r);

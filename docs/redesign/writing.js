@@ -231,10 +231,24 @@ function goToScene() {
 }
 
 function focusMode() {
+  if (reading) return;
   writing.classList.toggle("focus");
   writing.classList.remove("reveal");
 }
 one("#focus").onclick = focusMode;
+let reading = false;
+let focusBeforeReading = false;
+function readingMode(on = !reading) {
+  if (on === reading) return;
+  reading = on;
+  if (on) focusBeforeReading = writing.classList.contains("focus");
+  writing.classList.toggle("focus", !on && focusBeforeReading);
+  writing.classList.remove("reveal");
+  writing.classList.toggle("reading", on);
+  one("#leave-reading").hidden = !on;
+  one("#focus").setAttribute("aria-disabled", String(on));
+}
+one("#leave-reading").onclick = () => readingMode(false);
 let typewriter = false;
 function typewriterScrolling() {
   typewriter = !typewriter;
@@ -261,6 +275,7 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape") {
     if (!search.hidden) closeSearch();
     else if (title) titlePage(false);
+    else if (reading) readingMode(false);
     else if (writing.classList.contains("focus")) focusMode();
     else if (narrow.matches) scenes(false);
     return;
@@ -278,6 +293,7 @@ document.addEventListener("keydown", event => {
   let command = event.ctrlKey && Object.hasOwn(commands, key) ? commands[key] : null;
   if (event.ctrlKey && event.shiftKey && key === "f") command = focusMode;
   if (event.ctrlKey && event.shiftKey && key === "t") command = typewriterScrolling;
+  if (event.ctrlKey && event.shiftKey && key === "r") command = () => readingMode();
   if (event.ctrlKey && event.shiftKey && key === "g") command = goToScene;
   if (event.ctrlKey && event.altKey && key === "d") command = () => format("Dual dialogue");
   if (key === "f7") command = spelling;

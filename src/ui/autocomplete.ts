@@ -190,7 +190,7 @@ const acceptChosen: Command = (state, dispatch, view) => {
   return !!open && acceptOption(open.chosen)(state, dispatch, view);
 };
 
-const close: Command = (state, dispatch) => {
+export const closeAutocomplete: Command = (state, dispatch) => {
   if (!openIn(state)) return false;
   dispatch?.(state.tr.setMeta(key, { close: true }));
   return true;
@@ -212,7 +212,7 @@ const popupKeys = keydownHandler({
   "Shift-Tab": tab,
   ArrowDown: moveHighlight(1),
   ArrowUp: moveHighlight(-1),
-  Escape: close,
+  Escape: closeAutocomplete,
 });
 
 export interface Popup {
@@ -278,7 +278,7 @@ export const autocomplete: Plugin<State> = new Plugin<State>({
     handleKeyDown: popupKeys,
     handleDOMEvents: {
       blur(view) {
-        close(view.state, view.dispatch);
+        closeAutocomplete(view.state, view.dispatch);
         return false;
       },
     },

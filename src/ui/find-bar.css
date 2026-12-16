@@ -33,6 +33,9 @@ body.focus .find-bar::before {
 .find-row[hidden] {
   display: none;
 }
+html.reading :is(.find-expand, #find-replacement) {
+  display: none;
+}
 .find-bar input {
   flex: 1;
   min-width: 0;

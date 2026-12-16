@@ -54,6 +54,11 @@ export interface WritingWindowParts {
   readonly shortcuts: ShortcutsSheet;
 }
 
+const inFindsQuery = (active: Element | null): boolean =>
+  active instanceof HTMLInputElement &&
+  !!active.closest(".find-bar") &&
+  !active.closest("#find-replacement");
+
 export const CHANGED_SINCE_CHECKED =
   "The draft has changed since Tir checked it. Export again to find what to change.";
 
@@ -181,6 +186,35 @@ export class WritingWindow {
     else this.showProjects();
   }
 
+  toggleReading(): void {
+    if (!this.canNavigate()) return;
+    if (this.parts.editor.reading) this.leaveReading();
+    else this.startReading();
+  }
+
+  private startReading(): void {
+    const { editor, desk } = this.parts;
+    const searching = inFindsQuery(document.activeElement);
+    this.uncoverScript();
+    editor.startReading((reading) => desk.showReading(reading));
+    if (!searching) this.focusScript();
+  }
+
+  leaveReading(): void {
+    if (!this.parts.editor.reading) return;
+    this.endReading();
+    this.focusScript();
+  }
+
+  endReading(): void {
+    this.parts.editor.stopReading();
+  }
+
+  leaveForTheTitlePage(): void {
+    this.endReading();
+    this.parts.preview.close();
+  }
+
   toggleShortcuts(): void {
     const { shortcuts } = this.parts;
     if (!shortcuts.open && this.busy()) return;
@@ -241,12 +275,13 @@ export class WritingWindow {
 
   private setEditable(): void {
     const on = !this.closing && !this.holding && !this.openingBackup;
-    this.parts.editor.view.setProps({ editable: () => on });
+    this.parts.editor.setWritable(on);
     this.parts.titlePage.setEditable(on);
     this.parts.preview.setEditable(on);
   }
 
   changeDraft(action: DraftChange): void {
+    if (!this.declinesDraftActions()) this.endReading();
     this.runDraftAction(() => changeDraft(this.parts.saver, this.side.drafts, action));
   }
 
@@ -291,6 +326,7 @@ export class WritingWindow {
   private showOutcome(outcome: Outcome | null): void {
     switch (outcome?.kind) {
       case "preview":
+        this.endReading();
         this.parts.titlePage.close();
         this.parts.preview.open(outcome.version);
         break;
@@ -323,6 +359,7 @@ export class WritingWindow {
   private goTo(place: RefusedPlace | WarnedPlace, checked: Script): boolean {
     const { saver, titlePage, editor, findings } = this.parts;
     if (!saver.stillShows(checked)) return false;
+    this.endReading();
     if ("field" in place) return titlePage.select(place);
     this.uncoverScript();
     return "finding" in place ? findings.goTo(place.finding) : editor.select(place);
@@ -335,6 +372,7 @@ export class WritingWindow {
 
   show(next: Opening, { leaving }: { readonly leaving?: "deleted" } = {}): void {
     const { titlePage, screen, editor } = this.parts;
+    this.endReading();
     if (leaving !== "deleted") this.keepPlace();
     const keepTitlePage = titlePage.close();
     this.parts.preview.close();
@@ -405,6 +443,7 @@ export class WritingWindow {
 
   closeScript(): void {
     const { editor, saver, desk, preview } = this.parts;
+    this.endReading();
     preview.close();
     const empty = emptyScript();
     editor.open(empty.elements);
@@ -427,6 +466,7 @@ export class WritingWindow {
 
   private openProjects(): void {
     const { shortcuts, draftMenu, exportMenu, backupPanel, screen } = this.parts;
+    this.endReading();
     this.keepPlace();
     if (shortcuts.open) shortcuts.toggle();
     draftMenu.dismiss();

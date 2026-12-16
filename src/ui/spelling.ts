@@ -116,7 +116,7 @@ export function openSpellingMenu(from: number, to: number, options: readonly str
   };
 }
 
-const closeSpellingMenu: Command = (state, dispatch) => {
+export const closeSpellingMenu: Command = (state, dispatch) => {
   if (!spellingMenu(state)) return false;
   dispatch?.(state.tr.setMeta(key, { menu: null } satisfies Meta));
   return true;

@@ -113,8 +113,22 @@
 .two-row-bar .draft-label {
   max-width: none;
 }
-.two-row-bar #back-to-script {
+.two-row-bar :is(#back-to-script, #back-to-writing) {
   justify-self: start;
+}
+html:not(.reading) #back-to-writing {
+  display: none;
+}
+html.reading :is(#tools, #element-picker) {
+  display: none;
+}
+.bar-icon[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+.bar-icon[aria-disabled="true"]:hover {
+  color: var(--muted);
+  background: none;
 }
 .history,
 .formats,

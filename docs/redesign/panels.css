@@ -99,6 +99,9 @@ kbd { padding: 2px 6px; border: 1px solid var(--rule); background: var(--frame);
 
 .title-open :is(#pages,.tools,#focus,#issues,#element,footer > div:nth-child(-n+2)) { display: none; }
 .title-open footer { display: flex; justify-content: end; }
+.reading :is(.tools,#element,#expand,#replacement-row) { display: none; }
+.reading #focus { opacity: .5; cursor: default; }
+.reading #focus:hover { color: var(--muted); background: none; }
 #title-page {
   display: grid;
   grid-template-columns: minmax(260px, 340px) minmax(360px, 530px);

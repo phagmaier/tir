@@ -4,6 +4,7 @@ import { ELEMENT_TYPES, type ElementType } from "../core/model.ts";
 import { ELEMENTS, FORMATS, type Format, type FormatId, HISTORY } from "./command-records.ts";
 import { setElementType } from "./commands.ts";
 import { button, el, icon, keepFocusInTheScript, markAvailable } from "./dom.ts";
+import { isReading } from "./editor.ts";
 import { elementTypeOf } from "./editor-model.ts";
 import { FoldMenu } from "./fold-menu.ts";
 import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, withKeys } from "./key-records.ts";
@@ -121,7 +122,8 @@ export function elementPicker(dom: HTMLElement, shortcuts: () => void): Plugin {
       return {
         update(view, previous) {
           show(view.state);
-          menu.closeAsTheScriptMoves(view.state, previous);
+          if (isReading(view)) menu.close();
+          else menu.closeAsTheScriptMoves(view.state, previous);
         },
       };
     },
@@ -203,7 +205,7 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
       return {
         update(view, previous) {
           const storedMarksChanged = view.state.storedMarks !== previous.storedMarks;
-          if (storedMarksChanged) menu.close();
+          if (storedMarksChanged || isReading(view)) menu.close();
           else menu.closeAsTheScriptMoves(view.state, previous);
           if (
             view.state.doc !== previous.doc ||

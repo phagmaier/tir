@@ -135,7 +135,7 @@ const titlePage = new TitlePageView(
   (page) => saver.editTitlePage(page),
   () => editor.view.focus(),
   () => editor.rememberPlace(),
-  () => preview.close(),
+  () => writing.leaveForTheTitlePage(),
 );
 const preview = new VersionPreview(
   byId("version-preview"),
@@ -209,6 +209,7 @@ const desk = new Desk(
     canvas: byId("canvas"),
     banner: sync.banner.element,
     preview: byId("version-preview"),
+    backToWriting: byId("back-to-writing"),
   },
   {
     save: settingsFile.save,
@@ -224,6 +225,8 @@ const desk = new Desk(
     nextScene: () => nextScene(),
     goBack: () => editor.goBack(() => writing.uncoverScript()),
     shortcuts: () => writing.toggleShortcuts(),
+    toggleReading: () => writing.toggleReading(),
+    leaveReading: () => writing.leaveReading(),
     toast,
   },
 );

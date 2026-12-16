@@ -43,6 +43,9 @@ function keys(combo: string) {
 
 const writing = {
   focus: false,
+  reading: false,
+  inScript: false,
+  onBackToWriting: false,
   escTaken: false,
   inBar: false,
   inField: false,
@@ -143,6 +146,58 @@ describe("the window's keys (brief, Elements and keys)", () => {
     expect(deskKey(keys("Ctrl-Shift-t"), writing)).toBe("typewriter");
     expect(deskKey(keys("Ctrl-t"), writing)).toBeNull();
     expect(deskKey(keys("Ctrl-Alt-T"), writing)).toBeNull();
+  });
+
+  it("enter and leave reading mode with Ctrl+Shift+R wherever Ctrl+Shift+F works, and from the script being read", () => {
+    const inAField = { ...onABar, inField: true };
+    const readingTheScript = { ...writing, reading: true, inScript: true };
+    for (const state of [
+      writing,
+      focused,
+      onABar,
+      inAPopup,
+      inAField,
+      inAPreview,
+      readingTheScript,
+    ]) {
+      expect(deskKey(keys("Ctrl-Shift-R"), state)).toBe("reading");
+    }
+    expect(deskKey(keys("Ctrl-Shift-r"), writing)).toBe("reading");
+    expect(deskKey(keys("Ctrl-r"), writing)).toBeNull();
+    expect(deskKey(keys("Ctrl-Alt-R"), writing)).toBeNull();
+  });
+
+  it("leave reading mode with Esc from the script, nowhere or Back to writing, but from elsewhere in a bar go to the script", () => {
+    const reading = { ...writing, reading: true };
+    expect(deskKey(keys("Escape"), { ...reading, inScript: true })).toBe("leaveReading");
+    expect(deskKey(keys("Escape"), reading)).toBe("leaveReading");
+    expect(
+      deskKey(keys("Escape"), { ...reading, focus: false, inBar: true, onBackToWriting: true }),
+    ).toBe("leaveReading");
+    expect(deskKey(keys("Escape"), { ...reading, inBar: true })).toBe("toScript");
+    expect(deskKey(keys("Escape"), { ...reading, inScript: true, escTaken: true })).toBeNull();
+    expect(deskKey(keys("Escape"), { ...reading, inBar: true, escTaken: true })).toBeNull();
+  });
+
+  it("send scene, page, Find and Go back keys and Ctrl+A on from the script being read, which hears no keys itself", () => {
+    const readingTheScript = { ...writing, reading: true, inScript: true };
+    const writingInTheScript = { ...writing, inScript: true };
+    const moves = {
+      "Alt-ArrowUp": "previousScene",
+      "Alt-ArrowDown": "nextScene",
+      "Alt-ArrowLeft": "goBack",
+      "Ctrl-f": "find",
+      "Ctrl-g": "goToPage",
+      "Ctrl-Shift-G": "goToScene",
+      "Ctrl-a": "selectAll",
+    };
+    for (const [combo, action] of Object.entries(moves)) {
+      expect(deskKey(keys(combo), readingTheScript), combo).toBe(action);
+      expect(deskKey(keys(combo), writingInTheScript), combo).toBeNull();
+    }
+    for (const combo of [...CARET_AND_SCROLL_KEYS, "x", "Backspace", "Enter", "Tab", "Ctrl-z"]) {
+      expect(deskKey(keys(combo), readingTheScript), combo).toBeNull();
+    }
   });
 
   it("show the keyboard shortcuts with Ctrl+/, or GNOME's Ctrl+?", () => {
@@ -437,6 +492,9 @@ function desk(
   const preview = part("section", "version-preview");
   preview.hidden = true;
   canvas.append(pages, preview);
+  const backToWriting = button("bar-button", "Back to writing");
+  backToWriting.id = "back-to-writing";
+  topbar.append(backToWriting);
   document.body.append(topbar, banner, sidebar, canvas, statusBar);
   document.body.style.visibility = "visible";
   Object.defineProperty(topbar, "offsetHeight", { get: () => (inTwoRows() ? 80 : 48) });
@@ -483,6 +541,7 @@ function desk(
     canvas,
     banner,
     preview,
+    backToWriting,
   };
   const focusedScript: string[] = [];
   const toasts: string[] = [];
@@ -503,6 +562,8 @@ function desk(
     nextScene: () => calls.push("nextScene"),
     goBack: () => calls.push("goBack"),
     shortcuts: () => {},
+    toggleReading: () => calls.push("toggleReading"),
+    leaveReading: () => calls.push("leaveReading"),
     toast: (text) => toasts.push(text),
   });
   return {
@@ -527,6 +588,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
   document.body.className = "";
+  document.documentElement.classList.remove("reading");
   scrollTo(0, 0);
 });
 
@@ -1638,6 +1700,60 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(scrollY).toBe(452);
     shown.set({ focus: false });
     expect(scrollY).toBe(500);
+  });
+
+  it("shows both bars over Focus mode while reading, keeping the script in place and Focus mode's setting", () => {
+    scrollTo(0, 500);
+    const { desk: shown, parts, saved, covered } = desk({ ...DEFAULT_SETTINGS, focus: true });
+    const focusButton = control(parts.barRight, "[aria-label='Focus mode']");
+    revealTopBarAtTheEdge();
+    shown.showReading(true);
+    expect(document.documentElement.classList.contains("reading")).toBe(true);
+    expect(document.body.classList.contains("focus")).toBe(false);
+    expect(parts.topbar.classList.contains("revealed")).toBe(false);
+    expect(covered.at(-1)).toEqual(BARS_SHOWN);
+    expect(scrollY).toBe(548);
+    expect(focusButton.getAttribute("aria-disabled")).toBe("true");
+    expect(focusButton.getAttribute("aria-pressed")).toBe("true");
+    revealTopBarAtTheEdge();
+    expect(parts.topbar.classList.contains("revealed")).toBe(false);
+    focusButton.click();
+    expect(shown.settings.focus).toBe(true);
+    shown.showReading(false);
+    expect(document.documentElement.classList.contains("reading")).toBe(false);
+    expect(document.body.classList.contains("focus")).toBe(true);
+    expect(covered.at(-1)).toEqual(NOTHING_COVERED);
+    expect(scrollY).toBe(500);
+    expect(focusButton.hasAttribute("aria-disabled")).toBe(false);
+    expect(saved).toEqual([]);
+  });
+
+  it("refuses Focus mode by key while reading, and gives the bars a stay without moving the script outside it", () => {
+    scrollTo(0, 500);
+    const { desk: shown, saved, script, covered } = desk();
+    shown.showReading(true);
+    expect(pressKey(keys("Ctrl-Shift-F"), script.dom).defaultPrevented).toBe(true);
+    expect(shown.settings.focus).toBe(false);
+    expect(document.body.classList.contains("focus")).toBe(false);
+    expect(covered).toEqual([BARS_SHOWN]);
+    expect(scrollY).toBe(500);
+    expect(saved).toEqual([]);
+    shown.showReading(false);
+    pressKey(keys("Ctrl-Shift-F"), script.dom);
+    expect(shown.settings.focus).toBe(true);
+  });
+
+  it("leaves reading by Back to writing, and sends a key from a bar's button to the script being read once, typing nothing", () => {
+    const { desk: shown, parts, calls, focusedScript, script } = desk();
+    script.editable = false;
+    shown.showReading(true);
+    (parts.barRight.querySelector("button") as HTMLButtonElement).focus();
+    const typed = pressKey({ key: "x", code: "KeyX", keyCode: 88 });
+    expect(focusedScript).toEqual(["script"]);
+    expect(script.heard.map(({ key }) => key)).toEqual(["x"]);
+    expect(typed.defaultPrevented).toBe(true);
+    parts.backToWriting.click();
+    expect(calls).toEqual(["focusScript", "leaveReading"]);
   });
 
   it("turns typewriter scrolling on and off by Ctrl+Shift+T in the script, saying which and saving it", () => {

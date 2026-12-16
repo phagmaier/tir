@@ -67,12 +67,14 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
     panelDialog: false,
     shortcutsOpen: false,
     saved: true,
-    editable: true,
+    writable: true,
+    reading: false,
     unchanged: true,
     chosen: null as RefusedPlace | null,
     previewed: null as PreviewedVersion | null,
   };
   const doc = { size: 1 };
+  let showsReading = (_reading: boolean) => {};
   const title = document.createElement("strong");
   const toProjects = document.createElement("button");
   const regions = [document.createElement("header"), document.createElement("main")];
@@ -114,9 +116,24 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
           heard.push("editor focus");
           script.focus();
         },
-        setProps: ({ editable }: { editable: () => boolean }) => {
-          state.editable = editable();
-        },
+      },
+      get reading() {
+        return state.reading;
+      },
+      setWritable: (on: boolean) => {
+        state.writable = on;
+      },
+      startReading: (show: (reading: boolean) => void) => {
+        heard.push("editor starts reading");
+        state.reading = true;
+        showsReading = show;
+        show(true);
+      },
+      stopReading: () => {
+        if (!state.reading) return;
+        heard.push("editor stops reading");
+        state.reading = false;
+        showsReading(false);
       },
       open: (elements: unknown, place?: Restored | null) =>
         heard.push(
@@ -184,6 +201,7 @@ function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "expor
     saver,
     desk: {
       set: ({ project }: { project: string | null }) => heard.push(`settings project ${project}`),
+      showReading: (on: boolean) => heard.push(`desk shows ${on ? "reading" : "writing"}`),
     },
     draftMenu: {
       setPlace: (place: Place | null) => heard.push(`draft menu at ${place?.file ?? "nothing"}`),
@@ -761,7 +779,7 @@ describe("what holds the window", () => {
       "preview editable false",
       "screen editable false",
     ]);
-    expect(state.editable).toBe(false);
+    expect(state.writable).toBe(false);
     expect(writing.isClosing).toBe(true);
     expect(writing.busy()).toBe(true);
     expect(writing.draftPlace()).toBeNull();
@@ -773,7 +791,7 @@ describe("what holds the window", () => {
       "screen editable true",
       "sync woken",
     ]);
-    expect(state.editable).toBe(true);
+    expect(state.writable).toBe(true);
     expect(writing.draftPlace()).toBe(onSalt);
   });
 
@@ -785,12 +803,12 @@ describe("what holds the window", () => {
       "preview editable false",
       "screen editable false",
     ]);
-    expect(state.editable).toBe(false);
+    expect(state.writable).toBe(false);
     writing.closingChanged(true);
     heard.splice(0);
     writing.closingChanged(false);
     expect(heard).toContain("screen editable false");
-    expect(state.editable).toBe(false);
+    expect(state.writable).toBe(false);
     writing.closingChanged(true);
     heard.splice(0);
     writing.openingBackupChanged(false);
@@ -825,9 +843,9 @@ describe("what holds the window", () => {
   it("holds the script while changes come in, then gives focus back if nothing has it", () => {
     const { writing, heard, state, script } = windowWith();
     writing.hold(true);
-    expect(state.editable).toBe(false);
+    expect(state.writable).toBe(false);
     writing.hold(false);
-    expect(state.editable).toBe(true);
+    expect(state.writable).toBe(true);
     expect(heard.at(-1)).toBe("editor focus");
     heard.splice(0);
     writing.hold(true);
@@ -1393,5 +1411,156 @@ describe("restoring a version (brief, Earlier versions)", () => {
     heard.splice(0);
     writing.syncingChanged(false);
     expect(heard).toEqual([]);
+  });
+});
+
+describe("reading mode (brief, Writing and reading)", () => {
+  const STARTS = ["editor starts reading", "desk shows reading"];
+  const ENDS = ["editor stops reading", "desk shows writing"];
+
+  function reading() {
+    const opened = windowWith();
+    opened.writing.toggleReading();
+    opened.clear();
+    return opened;
+  }
+
+  const readOnly = (state: { writable: boolean; reading: boolean }) =>
+    !state.writable || state.reading;
+
+  it("enters over the title page or a version preview, leaving them, and takes the keys to the script", () => {
+    const { writing, heard, state } = windowWith();
+    state.previewShown = true;
+    writing.toggleReading();
+    expect(heard).toEqual(["title page closes", "preview closes", ...STARTS, "editor focus"]);
+    expect(state.reading).toBe(true);
+    heard.splice(0);
+    writing.toggleReading();
+    expect(heard).toEqual([...ENDS, "editor focus"]);
+    expect(readOnly(state)).toBe(false);
+  });
+
+  it("leaves the keys in Find's field when entered from there", () => {
+    const { writing, heard } = windowWith();
+    const find = document.createElement("div");
+    find.className = "find-bar";
+    const query = document.createElement("input");
+    find.append(query);
+    document.body.append(find);
+    query.focus();
+    writing.toggleReading();
+    expect(heard).toEqual(["title page closes", ...STARTS]);
+    expect(document.activeElement).toBe(query);
+  });
+
+  it("neither enters nor leaves by key while a dialog, Projects, a draft action or a close holds the window", async () => {
+    const { writing, heard, state } = windowWith();
+    for (const hold of ["menuDialog", "shortcutsOpen", "screenShown"] as const) {
+      state[hold] = true;
+      writing.toggleReading();
+      state[hold] = false;
+    }
+    writing.closingChanged(true);
+    heard.splice(0);
+    writing.toggleReading();
+    writing.closingChanged(false);
+    writing.exportDraft({ kind: "exportFdx" });
+    writing.toggleReading();
+    await settled();
+    expect(heard).not.toContain(STARTS[0]);
+    writing.toggleReading();
+    state.menuDialog = true;
+    writing.toggleReading();
+    expect(state.reading).toBe(true);
+  });
+
+  it("stays read-only through a save, a hold as changes come in, a cancelled close, an export and the shortcut sheet", async () => {
+    const { writing, heard, state } = reading();
+    writing.fileKey("save");
+    await settled();
+    writing.hold(true);
+    expect(readOnly(state)).toBe(true);
+    writing.hold(false);
+    writing.closingChanged(true);
+    writing.closingChanged(false);
+    writing.exportDraft({ kind: "exportFdx" });
+    await settled();
+    writing.toggleShortcuts();
+    writing.toggleShortcuts();
+    writing.windowBlurred();
+    expect(heard).toContain("saver settles");
+    expect(heard).toContain("exported to ~/Downloads/Salt-Line.fdx");
+    expect(heard).not.toContain(ENDS[0]);
+    expect(state.reading).toBe(true);
+    expect(state.writable).toBe(true);
+    expect(readOnly(state)).toBe(true);
+  });
+
+  it("left during a hold, stays unwritable until the hold ends", () => {
+    const { writing, state } = reading();
+    writing.hold(true);
+    writing.leaveReading();
+    expect(state.reading).toBe(false);
+    expect(readOnly(state)).toBe(true);
+    writing.hold(false);
+    expect(readOnly(state)).toBe(false);
+  });
+
+  it.each([
+    ["Projects", (writing: WritingWindow) => writing.showProjects(), "screen shows"],
+    [
+      "the title page",
+      (writing: WritingWindow, state: { previewShown: boolean }) => {
+        state.previewShown = true;
+        writing.leaveForTheTitlePage();
+      },
+      "preview closes",
+    ],
+    [
+      "a draft action",
+      (writing: WritingWindow) => writing.changeDraft({ kind: "rename", name: "Rewrite" }),
+      "saver settles",
+    ],
+    [
+      "a version preview",
+      (writing: WritingWindow) => writing.previewVersion(chosen),
+      "preview shows",
+    ],
+    ["Load", (writing: WritingWindow) => writing.show(tideOpening), "editor opens"],
+    ["a catch-up", (writing: WritingWindow) => writing.replace(tideOpening), "editor opens"],
+    ["the script closing", (writing: WritingWindow) => writing.closeScript(), "editor opens"],
+    [
+      "a refused PDF's problem",
+      (writing: WritingWindow) =>
+        writing.exportDraft({ kind: "exportPdf", script: station, titlePage: "standard" }),
+      "editor selects",
+    ],
+    [
+      "the formatting warning",
+      (writing: WritingWindow) => writing.goToWarning({ finding: 2 }, station),
+      "goes to finding",
+    ],
+  ])(
+    "ends first as %s takes the window, which then opens a script to write in",
+    async (_, end, then) => {
+      const { writing, heard, state } = reading();
+      state.chosen = SIGN;
+      end(writing, state);
+      await settled();
+      const ended = heard.indexOf(ENDS[0] as string);
+      expect(ended).toBeGreaterThanOrEqual(0);
+      expect(heard.slice(ended, ended + 2)).toEqual(ENDS);
+      expect(heard.findIndex((line) => line.startsWith(then))).toBeGreaterThan(ended);
+      expect(heard.filter((line) => line === ENDS[0])).toHaveLength(1);
+      expect(readOnly(state)).toBe(false);
+    },
+  );
+
+  it("goes on reading when a warning finds the draft changed since it was checked", () => {
+    const { writing, heard, state } = reading();
+    state.unchanged = false;
+    writing.goToWarning({ finding: 2 }, station);
+    expect(heard).toEqual([`toast: ${CHANGED_SINCE_CHECKED}`, "editor focus"]);
+    expect(state.reading).toBe(true);
   });
 });

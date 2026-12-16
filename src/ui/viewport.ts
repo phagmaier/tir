@@ -143,6 +143,11 @@ export class Viewport {
     };
   }
 
+  shows(view: EditorView, pos: number): boolean {
+    const { top, bottom } = view.coordsAtPos(pos);
+    return bottom > this.topEdge() && top < scriptFloor();
+  }
+
   seenFrom(): number {
     return (this.topEdge() - this.frame.getBoundingClientRect().top) / this.scale;
   }

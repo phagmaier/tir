@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
 import { undo } from "prosemirror-history";
-import { AllSelection, TextSelection } from "prosemirror-state";
+import type { Node } from "prosemirror-model";
+import { AllSelection, type Selection, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import {
   action,
@@ -25,10 +26,11 @@ import {
   show,
   textStart,
 } from "./editor-harness.ts";
-import { fromDocument, toNode } from "./editor-model.ts";
+import { fromDocument, schema, toNode } from "./editor-model.ts";
 import { findBar } from "./find-bar.ts";
 import { pressKey, TAB } from "./fixtures/keys.ts";
 import {
+  type Box,
   caretAt,
   FLOOR,
   IN_SIGHT,
@@ -515,85 +517,85 @@ const ALT_LEFT: KeyboardEventInit = {
   altKey: true,
 };
 
-describe("going back after a jump (brief, Page position)", () => {
-  function jumping() {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
+function jumping() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+    },
+  );
+  const status = document.createElement("div");
+  const sidebar = document.createElement("nav");
+  const toasts: string[] = [];
+  let pages: ReturnType<typeof pagePosition> | undefined;
+  const m = laidOutAcross(
+    0,
+    { width: 1000 },
+    {
+      plugins: ({ projection, zoom, jump }) => {
+        pages = pagePosition(
+          status,
+          projection,
+          zoom,
+          jump,
+          () => {},
+          (text) => toasts.push(text),
+        );
+        return [sceneSidebar(sidebar, projection, jump, () => {}).plugin, pages.plugin];
       },
-    );
-    const status = document.createElement("div");
-    const sidebar = document.createElement("nav");
-    const toasts: string[] = [];
-    let pages: ReturnType<typeof pagePosition> | undefined;
-    const m = laidOutAcross(
-      0,
-      { width: 1000 },
-      {
-        plugins: ({ projection, zoom, jump }) => {
-          pages = pagePosition(
-            status,
-            projection,
-            zoom,
-            jump,
-            () => {},
-            (text) => toasts.push(text),
-          );
-          return [sceneSidebar(sidebar, projection, jump, () => {}).plugin, pages.plugin];
-        },
-      },
-    );
-    document.body.append(status, sidebar);
-    if (!pages) throw new Error("no page position");
-    const asked = pages;
-    const field = status.querySelector("input.pg-field") as HTMLInputElement;
-    const enter = (typed: string) => {
-      field.value = typed;
-      pressKey({ key: "Enter" }, field);
-    };
-    return {
-      m,
-      toasts,
-      scene: (number: number) => m.projection.map.scenes[number - 1] as Scene,
-      at() {
-        const { caret, view } = m.editor.place();
-        return { caret, view };
-      },
-      goToPage(typed: string) {
-        asked.open();
-        enter(typed);
-      },
-      askForPage: () => asked.open(),
-      askForScene: () => asked.openScene(),
-      enter,
-      escape: () => pressKey({ key: "Escape" }, field),
-      nextPage: () =>
-        (status.querySelector('button[aria-label="Next page"]') as HTMLButtonElement).click(),
-      previousPage: () =>
-        (status.querySelector('button[aria-label="Previous page"]') as HTMLButtonElement).click(),
-      row: (number: number) =>
-        (sidebar.querySelectorAll("ol button")[number - 1] as HTMLButtonElement).click(),
-      filter(text: string) {
-        const filterField = sidebar.querySelector(".scenes-filter input") as HTMLInputElement;
-        filterField.value = text;
-        filterField.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      },
-      rowsShown: () =>
-        Array.from(sidebar.querySelectorAll("ol li"), (item, i) =>
-          (item as HTMLElement).hidden ? [] : [i + 1],
-        ).flat(),
-      press: (init: KeyboardEventInit) => pressKey(init, m.view.dom),
-      wentBack() {
-        let went = false;
-        m.editor.goBack(() => {
-          went = true;
-        });
-        return went;
-      },
-    };
-  }
+    },
+  );
+  document.body.append(status, sidebar);
+  if (!pages) throw new Error("no page position");
+  const asked = pages;
+  const field = status.querySelector("input.pg-field") as HTMLInputElement;
+  const enter = (typed: string) => {
+    field.value = typed;
+    pressKey({ key: "Enter" }, field);
+  };
+  return {
+    m,
+    toasts,
+    scene: (number: number) => m.projection.map.scenes[number - 1] as Scene,
+    at() {
+      const { caret, view } = m.editor.place();
+      return { caret, view };
+    },
+    goToPage(typed: string) {
+      asked.open();
+      enter(typed);
+    },
+    askForPage: () => asked.open(),
+    askForScene: () => asked.openScene(),
+    enter,
+    escape: () => pressKey({ key: "Escape" }, field),
+    nextPage: () =>
+      (status.querySelector('button[aria-label="Next page"]') as HTMLButtonElement).click(),
+    previousPage: () =>
+      (status.querySelector('button[aria-label="Previous page"]') as HTMLButtonElement).click(),
+    row: (number: number) =>
+      (sidebar.querySelectorAll("ol button")[number - 1] as HTMLButtonElement).click(),
+    filter(text: string) {
+      const filterField = sidebar.querySelector(".scenes-filter input") as HTMLInputElement;
+      filterField.value = text;
+      filterField.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    },
+    rowsShown: () =>
+      Array.from(sidebar.querySelectorAll("ol li"), (item, i) =>
+        (item as HTMLElement).hidden ? [] : [i + 1],
+      ).flat(),
+    press: (init: KeyboardEventInit) => pressKey(init, m.view.dom),
+    wentBack() {
+      let went = false;
+      m.editor.goBack(() => {
+        went = true;
+      });
+      return went;
+    },
+  };
+}
 
+describe("going back after a jump (brief, Page position)", () => {
   it("goes back through scene and page jumps in reverse, each time to the caret and view the jump left", () => {
     const j = jumping();
     const { m } = j;
@@ -767,6 +769,194 @@ describe("going back after a jump (brief, Page position)", () => {
     expect(undo(m.view.state, m.view.dispatch)).toBe(true);
     expect(m.view.state.doc.eq(original)).toBe(true);
     expect(undo(m.view.state, m.view.dispatch)).toBe(false);
+  });
+});
+
+describe("reading mode (brief, Writing and reading)", () => {
+  const bold = () => schema.marks.bold.create();
+
+  function writeThenRead(j: ReturnType<typeof jumping>) {
+    const { m } = j;
+    caretInto(m, j.scene(3).element + 1, 0);
+    m.view.dispatch(m.view.state.tr.insertText("Gust. "));
+    m.view.dispatch(m.view.state.tr.addStoredMark(bold()));
+    showAtTheTop(m, m.projection.map.lineFrom(3, 2) as Spot, 0.25);
+    const { selection, storedMarks } = m.view.state;
+    const entered = { selection, storedMarks, place: m.editor.place() };
+    m.editor.startReading(() => {});
+    m.view.focus();
+    return entered;
+  }
+
+  it("is read-only yet focusable, so a jump can select in it, and editable again once left", () => {
+    const { m } = jumping();
+    const { dom } = m.view;
+    m.editor.startReading(() => {});
+    expect(m.view.editable).toBe(false);
+    expect(dom.getAttribute("contenteditable")).toBe("false");
+    expect(dom.getAttribute("tabindex")).toBe("0");
+    expect(dom.getAttribute("aria-readonly")).toBe("true");
+    m.view.focus();
+    expect(document.activeElement).toBe(dom);
+    expect(m.view.hasFocus()).toBe(true);
+    m.editor.stopReading();
+    expect(m.view.editable).toBe(true);
+    expect(dom.getAttribute("contenteditable")).toBe("true");
+    expect(dom.hasAttribute("tabindex")).toBe(false);
+    expect(dom.hasAttribute("aria-readonly")).toBe(false);
+  });
+
+  it("returns the caret, stored format, view and undo steps it entered with, then Go back shows the place read last", () => {
+    const j = jumping();
+    const { m } = j;
+    const original = m.view.state.doc;
+    const entered = writeThenRead(j);
+    j.row(20);
+    scrollTo(scrollX, scrollY + 120);
+    const head = textStart(m.view.state.doc, j.scene(20).element + 2) + 3;
+    m.view.dispatch(
+      m.view.state.tr.setSelection(TextSelection.create(m.view.state.doc, head - 3, head)),
+    );
+    const readAt = [scrollX, scrollY];
+    expect(m.editor.place()).toEqual(entered.place);
+    m.editor.stopReading();
+    expect(m.view.state.selection.eq(entered.selection)).toBe(true);
+    expect(m.view.state.storedMarks).toEqual(entered.storedMarks);
+    expect(m.editor.place()).toEqual(entered.place);
+    expect(j.wentBack()).toBe(true);
+    expect(m.view.state.selection.empty).toBe(true);
+    expect(m.view.state.selection.head).toBe(head);
+    expect([scrollX, scrollY]).toEqual(readAt);
+    expect(j.wentBack()).toBe(true);
+    expect(j.at()).toEqual({ caret: entered.place.caret, view: entered.place.view });
+    expect(undo(m.view.state, m.view.dispatch)).toBe(true);
+    expect(m.view.state.doc.eq(original)).toBe(true);
+  });
+
+  it("goes back to the first line in view when the selection read last is out of sight", () => {
+    const j = jumping();
+    const { m } = j;
+    writeThenRead(j);
+    scrollTo(scrollX, scrollY + 900);
+    m.caretAt(caretAt(400, 5000));
+    m.editor.stopReading();
+    m.caretAt(IN_SIGHT);
+    expect(j.wentBack()).toBe(true);
+    const { caret, view } = j.at();
+    expect(caret).toEqual(view?.line);
+  });
+
+  function readOver(
+    j: ReturnType<typeof jumping>,
+    choose: (doc: Node) => Selection,
+    headSeenAt: Box,
+  ): Selection {
+    const { m } = j;
+    writeThenRead(j);
+    scrollTo(scrollX, scrollY + 120);
+    const chosen = choose(m.view.state.doc);
+    m.view.dispatch(m.view.state.tr.setSelection(chosen));
+    const coords = m.view.coordsAtPos;
+    m.view.coordsAtPos = (pos) => (pos === chosen.head ? headSeenAt : IN_SIGHT);
+    m.editor.stopReading();
+    m.view.coordsAtPos = coords;
+    expect(j.wentBack()).toBe(true);
+    return chosen;
+  }
+
+  it("goes back to the first line in view when a range's head is out of sight, though its anchor shows", () => {
+    const j = jumping();
+    readOver(
+      j,
+      (doc) =>
+        TextSelection.create(
+          doc,
+          textStart(doc, j.scene(4).element + 1),
+          textStart(doc, j.scene(20).element),
+        ),
+      caretAt(400, 5000),
+    );
+    const { caret, view } = j.at();
+    expect(caret).toEqual(view?.line);
+  });
+
+  it("goes back to the first line in view after select all, never to the script's end", () => {
+    const j = jumping();
+    readOver(j, (doc) => new AllSelection(doc), IN_SIGHT);
+    const { caret, view } = j.at();
+    expect(caret).toEqual(view?.line);
+  });
+
+  it("goes back to the selection's head when its line shows only partly above the status bar", () => {
+    const j = jumping();
+    const { head } = readOver(
+      j,
+      (doc) =>
+        TextSelection.create(
+          doc,
+          textStart(doc, j.scene(4).element + 1),
+          textStart(doc, j.scene(4).element + 2) + 3,
+        ),
+      caretAt(400, FLOOR - 4),
+    );
+    expect(j.m.view.state.selection.empty).toBe(true);
+    expect(j.m.view.state.selection.head).toBe(head);
+  });
+
+  it("ends itself when another script opens, which opens editable at its start with nothing to go back to", () => {
+    const j = jumping();
+    const { m } = j;
+    const shown: boolean[] = [];
+    m.editor.startReading((reading) => shown.push(reading));
+    m.view.focus();
+    j.row(20);
+    m.editor.open([heading("INT. FERRY - DAY"), action("Gulls over the wake.")]);
+    expect(shown).toEqual([true, false]);
+    expect(m.editor.reading).toBe(false);
+    expect(m.view.editable).toBe(true);
+    expect(m.view.dom.hasAttribute("tabindex")).toBe(false);
+    expect(m.view.state.selection.head).toBe(1);
+    expect(j.wentBack()).toBe(false);
+    m.view.dispatch(m.view.state.tr.insertText("x"));
+    expect(m.view.state.doc.child(0).textContent).toBe("xINT. FERRY - DAY");
+  });
+
+  it("adds no stop when neither the selection nor the view moved, though the bars came back over Focus mode", () => {
+    const j = jumping();
+    const { m } = j;
+    const focusMode = { top: 0, left: 0 };
+    m.editor.setCovered(focusMode);
+    showAtTheTop(m, m.projection.map.lineFrom(5, 3) as Spot, 0);
+    const before = j.at();
+    m.editor.startReading((reading) =>
+      m.editor.setCovered(reading ? { top: BAR, left: 0 } : focusMode),
+    );
+    m.view.focus();
+    m.editor.stopReading();
+    expect(j.at()).toEqual(before);
+    expect(j.wentBack()).toBe(false);
+  });
+
+  it("keeps the place Tir keeps where it was on entering, however far the reading goes", () => {
+    const j = jumping();
+    const { m } = j;
+    const { place } = writeThenRead(j);
+    j.row(25);
+    scrollTo(scrollX, scrollY + 300);
+    expect(m.editor.place()).toEqual(place);
+  });
+
+  it("stays read-only as holds come and go, and unwritable when left during one until it ends", () => {
+    const { m } = jumping();
+    m.editor.setWritable(false);
+    m.editor.startReading(() => {});
+    m.editor.setWritable(true);
+    expect(m.view.editable).toBe(false);
+    m.editor.setWritable(false);
+    m.editor.stopReading();
+    expect(m.view.editable).toBe(false);
+    m.editor.setWritable(true);
+    expect(m.view.editable).toBe(true);
   });
 });
 

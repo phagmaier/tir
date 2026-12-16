@@ -170,6 +170,18 @@ describe("a drag held past the script's visible edges (brief, cross-page selecti
     expect(drag.selected()).toEqual([START.y, FLOOR + 2 * STEP_AT_FULL_PRESSURE]);
   });
 
+  it("scrolls and selects the same way across pages in reading mode, where the script can't be edited", () => {
+    const drag = dragging();
+    drag.editor.startReading(() => {});
+    drag.view.focus();
+    expect(drag.view.editable).toBe(false);
+    atTheFloor(drag);
+    expect(scrolled()).toBe(STEP_AT_FULL_PRESSURE);
+    expect(drag.selected()).toEqual([START.y, FLOOR + STEP_AT_FULL_PRESSURE]);
+    drag.frame(32);
+    expect(drag.selected()).toEqual([START.y, FLOOR + 2 * STEP_AT_FULL_PRESSURE]);
+  });
+
   it("scrolls faster the deeper the pointer is in the edge's band and the longer the frame, up to 32 ms", () => {
     const drag = dragging();
     drag.press();

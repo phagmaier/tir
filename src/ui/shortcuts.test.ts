@@ -108,6 +108,7 @@ describe("the keyboard shortcuts sheet", () => {
       ["Save now", ["Ctrl+S"]],
       ["Zoom in, zoom out", ["Ctrl+=", "Ctrl+−"]],
       ["Focus mode", ["Ctrl+Shift+F"]],
+      ["Reading mode", ["Ctrl+Shift+R"]],
       ["Typewriter scrolling", ["Ctrl+Shift+T"]],
       ["Round the bars and the script", ["F6", "Shift+F6"]],
       ["Back to the script", ["Esc"]],

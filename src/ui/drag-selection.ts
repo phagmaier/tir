@@ -27,6 +27,7 @@ interface Pointer {
 
 interface Dragging {
   readonly edges: () => Edges;
+  readonly selectable: () => boolean;
   keepsClickSelection: boolean;
   press: Press | undefined;
 }
@@ -36,8 +37,8 @@ export interface DragSelection {
   cancel(): void;
 }
 
-export function dragSelection(edges: () => Edges): DragSelection {
-  const dragging: Dragging = { edges, keepsClickSelection: false, press: undefined };
+export function dragSelection(edges: () => Edges, selectable: () => boolean): DragSelection {
+  const dragging: Dragging = { edges, selectable, keepsClickSelection: false, press: undefined };
   const keepsClickSelection = () => dragging.keepsClickSelection;
   const plugin = new Plugin({
     props: {
@@ -47,7 +48,7 @@ export function dragSelection(edges: () => Edges): DragSelection {
     },
     view(view) {
       const start = (event: MouseEvent) => {
-        if (event.button !== 0 || !view.editable) return;
+        if (event.button !== 0 || !selectable()) return;
         dragging.press?.stop();
         dragging.press = new Press(view, event, dragging);
       };
@@ -121,7 +122,7 @@ class Press {
 
   private isCurrent(): boolean {
     const { view } = this;
-    return this.doc === view.state.doc && view.hasFocus() && view.editable;
+    return this.doc === view.state.doc && view.hasFocus() && this.dragging.selectable();
   }
 
   private listen(): void {

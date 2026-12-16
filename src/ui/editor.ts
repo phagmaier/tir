@@ -1,12 +1,19 @@
 import { baseKeymap } from "prosemirror-commands";
 import { keydownHandler, keymap } from "prosemirror-keymap";
-import { EditorState, type Plugin, TextSelection, type Transaction } from "prosemirror-state";
+import type { Mark } from "prosemirror-model";
+import {
+  EditorState,
+  type Plugin,
+  type Selection,
+  TextSelection,
+  type Transaction,
+} from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import type { Element } from "../core/model.ts";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
 import type { Restored, ScriptPlace, TextPoint, View } from "../core/places.ts";
 import type { Spot } from "../core/script-map.ts";
-import { autocomplete, placePopup } from "./autocomplete.ts";
+import { autocomplete, closeAutocomplete, placePopup } from "./autocomplete.ts";
 import { breakMarks } from "./break-marks.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
@@ -21,11 +28,31 @@ import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-r
 import { paper, paperProps, setBlock } from "./paper.ts";
 import { firstRowFrom, Projection, type Restyle, spotTop } from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
-import { spelling } from "./spelling.ts";
+import { closeSpellingMenu, spelling } from "./spelling.ts";
 import { placeSpellingMenu } from "./spelling-menu.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import { undoHistory } from "./undo.ts";
 import { type Covered, Viewport } from "./viewport.ts";
+
+function selectionWithin(dom: HTMLElement): boolean {
+  const selection = dom.ownerDocument.getSelection();
+  const { anchorNode, focusNode } = selection ?? {};
+  return !!anchorNode && !!focusNode && dom.contains(anchorNode) && dom.contains(focusNode);
+}
+
+class ScriptView extends EditorView {
+  reading = false;
+
+  override focus(): void {
+    if (this.reading) {
+      this.dom.focus({ preventScroll: true });
+      if (!selectionWithin(this.dom)) this.dom.ownerDocument.getSelection()?.collapse(this.dom, 0);
+    }
+    super.focus();
+  }
+}
+
+export const isReading = (view: EditorView): boolean => view instanceof ScriptView && view.reading;
 
 class Restyling {
   private readonly projection: Projection;
@@ -149,6 +176,10 @@ export interface EditorOptions {
 
 export interface Editor {
   readonly view: EditorView;
+  readonly reading: boolean;
+  setWritable(on: boolean): void;
+  startReading(show: (reading: boolean) => void): void;
+  stopReading(): void;
   open(elements: readonly Element[], place?: Restored | null): void;
   restore(place: Restored): void;
   place(): ScriptPlace;
@@ -193,6 +224,23 @@ function placePopups(view: EditorView): void {
 
 const SEEN_WITHIN_PX = 1;
 
+const changesTheScript = (tr: Transaction): boolean => tr.docChanged || tr.storedMarksSet;
+
+interface Reading {
+  readonly selection: Selection;
+  readonly marks: readonly Mark[] | null;
+  readonly place: ScriptPlace;
+  readonly seen: View | undefined;
+  readonly from: View | undefined;
+  readonly show: (reading: boolean) => void;
+}
+
+const sameView = (a: View | undefined, b: View | undefined): boolean =>
+  a?.line.element === b?.line.element &&
+  a?.line.offset === b?.line.offset &&
+  a?.below === b?.below &&
+  a?.pan === b?.pan;
+
 function editsAtTheCaret(transactions: readonly Transaction[], changed: boolean): boolean {
   return (
     (changed && transactions.some((tr) => tr.scrolledIntoView)) || transactions.some(isFormatEdit)
@@ -217,7 +265,12 @@ export function mountEditor(
   frame.append(script);
   place.append(frame);
   const viewport = new Viewport(frame, script, () => projection.heightPx, zoom, topOverlay);
-  const drag = dragSelection(() => viewport.edges());
+  let writable = true;
+  let reading: Reading | null = null;
+  const drag = dragSelection(
+    () => viewport.edges(),
+    () => view.editable || reading !== null,
+  );
   let typewriter = false;
   let centring = false;
 
@@ -236,6 +289,7 @@ export function mountEditor(
 
   function dispatchTransaction(this: EditorView, transaction: Transaction): void {
     const { state: next, transactions } = this.state.applyTransaction(transaction);
+    if (reading && transactions.some(changesTheScript)) return;
     const changes = transactions.filter((tr) => tr.docChanged);
     const changed = changes.length > 0;
     if (changed || (transaction.selectionSet && !isFromPointer(transaction))) drag.cancel();
@@ -256,10 +310,11 @@ export function mountEditor(
     }
   }
 
-  const view = new EditorView(
+  const view = new ScriptView(
     { mount: root },
     {
       state,
+      editable: () => writable && !reading,
       plugins: [
         ...plugins(projection, () => viewport.zoom, script, jump),
         breakMarks(script, projection),
@@ -273,6 +328,7 @@ export function mountEditor(
         "aria-autocomplete": "list",
         "aria-keyshortcuts": ariaKeyShortcuts(NEXT_REGION.key, PREVIOUS_REGION.key),
         style: `min-height: ${projection.heightPx}px`,
+        ...(reading ? { tabindex: "0", "aria-readonly": "true" } : {}),
       }),
       handleScrollToSelection: revealCaret,
       ...paperProps(projection),
@@ -317,6 +373,7 @@ export function mountEditor(
   let opened = 0;
   let heldView: View | undefined;
   const currentPlace = (): ScriptPlace => {
+    if (reading) return reading.place;
     const seen = heldView ?? seenView();
     return { ...scriptPlace(view.state), ...(seen ? { view: toKeep(seen) } : {}) };
   };
@@ -349,6 +406,34 @@ export function mountEditor(
       ...(seen ? { view: { line: pointAt(seen.line), below: seen.below, pan: seen.pan } } : {}),
     });
   }
+  const showAgain = (seen: View) => {
+    const line = projection.map.lineAt(seen.line.element, seen.line.offset);
+    if (!line) return;
+    viewport.showFrom(spotTop(line) - seen.below, seen.pan);
+    viewRestored();
+  };
+  const readingStop = (): Stop | undefined => {
+    const seen = seenView();
+    const line = seen && positionOf(seen.line);
+    if (!seen || line === undefined) return undefined;
+    const { $head } = view.state.selection;
+    const atTheSelection = $head.parent.isTextblock && viewport.shows(view, $head.pos);
+    return {
+      caret: atTheSelection ? $head.pos : line,
+      view: { line, below: seen.below, pan: seen.pan },
+    };
+  };
+  const showEditability = () => {
+    view.reading = reading !== null;
+    view.setProps({ editable: () => writable && !reading });
+  };
+  const dropReading = () => {
+    if (!reading) return;
+    const { show } = reading;
+    reading = null;
+    showEditability();
+    show(false);
+  };
   const goBackKey = keydownHandler({
     [GO_BACK.key]: () => {
       goBack();
@@ -357,7 +442,43 @@ export function mountEditor(
   });
   return {
     view,
+    get reading() {
+      return reading !== null;
+    },
+    setWritable(on) {
+      writable = on;
+      showEditability();
+    },
+    startReading(show) {
+      if (reading) return;
+      closeAutocomplete(view.state, view.dispatch);
+      closeSpellingMenu(view.state, view.dispatch);
+      const { selection, storedMarks } = view.state;
+      const entered = {
+        selection,
+        marks: storedMarks,
+        place: currentPlace(),
+        seen: seenView(),
+        show,
+      };
+      reading = { ...entered, from: undefined };
+      showEditability();
+      show(true);
+      reading = { ...entered, from: seenView() };
+    },
+    stopReading() {
+      if (!reading) return;
+      const { selection, marks, seen, from } = reading;
+      const moved = !view.state.selection.eq(selection) || !sameView(seenView(), from);
+      const stop = moved ? readingStop() : undefined;
+      dropReading();
+      const tr = view.state.tr.setSelection(selection);
+      view.dispatch(marks ? tr.setStoredMarks(marks) : tr);
+      if (seen) showAgain(seen);
+      if (stop) stops.push(stop);
+    },
     open(elements, place) {
+      dropReading();
       opened++;
       heldView = undefined;
       stops.clear();

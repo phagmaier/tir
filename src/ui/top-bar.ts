@@ -13,7 +13,7 @@ export function topBarCover(bar: HTMLElement): number {
   return getComputedStyle(bar).pointerEvents === "none" ? 0 : bar.offsetHeight;
 }
 
-const titlePageShowsInTheToolsPlace = (tools: HTMLElement) => tools.getClientRects().length === 0;
+const backButtonShowsInTheToolsPlace = (tools: HTMLElement) => tools.getClientRects().length === 0;
 
 function sidesFitInOneRow({ left, right }: TopBarParts): boolean {
   const column = left.clientWidth;
@@ -29,7 +29,7 @@ export function fitTopBar(parts: TopBarParts): void {
     bar.classList.remove("hide-labels", "fold-formats");
     bar.classList.add("measuring");
     fittedWidth = bar.offsetWidth;
-    if (!titlePageShowsInTheToolsPlace(tools) && !sidesFitInOneRow(parts)) {
+    if (!backButtonShowsInTheToolsPlace(tools) && !sidesFitInOneRow(parts)) {
       bar.classList.add("hide-labels");
       if (!sidesFitInOneRow(parts)) bar.classList.add("fold-formats");
     }

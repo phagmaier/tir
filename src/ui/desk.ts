@@ -1,3 +1,4 @@
+import { selectAll } from "prosemirror-commands";
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
 import { editsTheScriptFromAButton } from "./command-records.ts";
@@ -25,6 +26,8 @@ import {
   PREVIOUS_SCENE,
   type PressedKeys,
   pressed,
+  READING_MODE,
+  SELECT_ALL,
   SHORTCUTS_SHEET,
   TYPEWRITER_SCROLLING,
   takesBackAComposedKey,
@@ -43,6 +46,9 @@ export type DeskAction =
   | "zoomOut"
   | "focus"
   | "leaveFocus"
+  | "reading"
+  | "leaveReading"
+  | "selectAll"
   | "typewriter"
   | "shortcuts"
   | "find"
@@ -59,6 +65,9 @@ export type DeskAction =
 
 export interface DeskKeyState {
   readonly focus: boolean;
+  readonly reading: boolean;
+  readonly inScript: boolean;
+  readonly onBackToWriting: boolean;
   readonly escTaken: boolean;
   readonly inBar: boolean;
   readonly inField: boolean;
@@ -78,17 +87,30 @@ function movesInTheScript(event: PressedKeys): DeskAction | null {
 
 export function deskKey(
   event: PressedKeys,
-  { focus, escTaken, inBar, inField, inPopup, inPreview }: DeskKeyState,
+  {
+    focus,
+    reading,
+    inScript,
+    onBackToWriting,
+    escTaken,
+    inBar,
+    inField,
+    inPopup,
+    inPreview,
+  }: DeskKeyState,
 ): DeskAction | null {
   if (pressed(event, ZOOM_IN)) return "zoomIn";
   if (pressed(event, ZOOM_OUT)) return "zoomOut";
   if (pressed(event, FOCUS_MODE)) return "focus";
+  if (pressed(event, READING_MODE)) return "reading";
   if (pressed(event, TYPEWRITER_SCROLLING)) return "typewriter";
   if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
   if (pressed(event, NEXT_REGION)) return "nextRegion";
   if (pressed(event, PREVIOUS_REGION)) return "previousRegion";
-  const moving = inPreview && !inField ? movesInTheScript(event) : null;
+  const readingTheScript = reading && inScript;
+  const moving = (inPreview || readingTheScript) && !inField ? movesInTheScript(event) : null;
   if (moving) return moving;
+  if (readingTheScript && pressed(event, SELECT_ALL)) return "selectAll";
   if (inBar && !inField) {
     if (!inPopup && pressed(event, PREVIOUS_SCENE)) return "previousScene";
     if (!inPopup && pressed(event, NEXT_SCENE)) return "nextScene";
@@ -100,6 +122,7 @@ export function deskKey(
     if (!inPopup && pressed(event, GO_TO_SCENE)) return "goToScene";
   }
   if (!pressed(event, BACK_TO_THE_SCRIPT) || escTaken) return null;
+  if (reading && (onBackToWriting || !inBar)) return "leaveReading";
   if (inBar) return "toScript";
   return focus ? "leaveFocus" : null;
 }
@@ -134,6 +157,7 @@ export interface DeskParts {
   readonly canvas: HTMLElement;
   readonly banner: HTMLElement;
   readonly preview: HTMLElement;
+  readonly backToWriting: HTMLElement;
 }
 
 export interface DeskSide {
@@ -147,6 +171,8 @@ export interface DeskSide {
   nextScene(): void;
   goBack(): void;
   shortcuts(): void;
+  toggleReading(): void;
+  leaveReading(): void;
   readonly toast: Toast;
 }
 
@@ -318,6 +344,7 @@ export class Desk {
   private narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
   private twoRows = takesTwoRows();
   private overlayOpen = false;
+  private reading = false;
 
   constructor(editor: Editor, settings: Settings, parts: DeskParts, side: DeskSide) {
     this.editor = editor;
@@ -364,7 +391,7 @@ export class Desk {
       this.narrow = narrow;
       const focused = parts.sidebar.contains(document.activeElement);
       if (focused && (narrow || this.shown.sidebarCollapsed)) side.focusScript();
-      const docked = !this.shown.focus && !this.shown.sidebarCollapsed;
+      const docked = !this.focusShown && !this.shown.sidebarCollapsed;
       this.showSidebar(narrow && (focused || docked) ? "undock" : undefined);
     });
     parts.sidebar.addEventListener(
@@ -390,7 +417,9 @@ export class Desk {
       icon("focus", 16),
       FOCUS_MODE,
     );
-    this.focusButton.addEventListener("click", () => this.set({ focus: !this.shown.focus }));
+    this.focusButton.addEventListener("click", () => {
+      if (!this.reading) this.set({ focus: !this.shown.focus });
+    });
     const keys = keyedButtonKeepingTheCaret(
       editor,
       "bar-icon",
@@ -401,6 +430,7 @@ export class Desk {
     const themeSwitch = buttonKeepingTheCaret(editor, THEME_SWITCH, "", "");
     this.wireThemeSwitch(themeSwitch);
     parts.barRight.append(finding, this.focusButton, keys, themeSwitch);
+    parts.backToWriting.addEventListener("click", () => side.leaveReading());
 
     document.addEventListener("keydown", (event) => this.key(event), true);
     document.addEventListener("beforeinput", keepControlCharactersOutOfAField, true);
@@ -415,6 +445,23 @@ export class Desk {
 
   get settings(): Settings {
     return this.shown;
+  }
+
+  private get focusShown(): boolean {
+    return this.shown.focus && !this.reading;
+  }
+
+  showReading(on: boolean): void {
+    if (on === this.reading) return;
+    this.reading = on;
+    document.documentElement.classList.toggle("reading", on);
+    markAvailable(this.focusButton, !on);
+    if (!this.shown.focus) return;
+    this.parts.topbar.classList.remove("revealed");
+    keepScriptInPlace(this.parts.pages, () => {
+      document.body.classList.toggle("focus", !on);
+      this.showSidebar();
+    });
   }
 
   newThemeSwitch(): HTMLButtonElement {
@@ -443,7 +490,10 @@ export class Desk {
     const inPopup = inBar && inAnOpenPopup(target);
     const inPreview = target instanceof Node && this.parts.preview.contains(target);
     const action = deskKey(event, {
-      focus: this.shown.focus,
+      focus: this.focusShown,
+      reading: this.reading,
+      inScript: target instanceof Node && this.editor.view.dom.contains(target),
+      onBackToWriting: target === this.parts.backToWriting,
       escTaken,
       inBar,
       inField,
@@ -460,7 +510,7 @@ export class Desk {
       return;
     }
     event.preventDefault();
-    if (action === "keepInBar") return;
+    if (action === "keepInBar" || (action === "focus" && this.reading)) return;
     if (action === "previousScene" || action === "nextScene" || action === "goBack") {
       event.stopPropagation();
     }
@@ -475,13 +525,16 @@ export class Desk {
     else if (action === "previousScene") this.side.previousScene();
     else if (action === "nextScene") this.side.nextScene();
     else if (action === "goBack") this.side.goBack();
+    else if (action === "reading") this.side.toggleReading();
+    else if (action === "leaveReading") this.side.leaveReading();
+    else if (action === "selectAll") selectAll(this.editor.view.state, this.editor.view.dispatch);
     else if (action === "typewriter") this.set({ typewriter: !this.shown.typewriter });
     else this.set({ focus: action === "focus" && !focus });
   }
 
   private typeInScript(event: KeyboardEvent): void {
     const { view } = this.editor;
-    if (!view.editable || view.dom.closest("[inert]")) return;
+    if ((!view.editable && !this.reading) || view.dom.closest("[inert]")) return;
     this.side.focusScript();
     if (beginsAComposition(event)) {
       event.preventDefault();
@@ -490,11 +543,11 @@ export class Desk {
     }
     const relayed = new KeyboardEvent(event.type, event);
     view.dom.dispatchEvent(relayed);
-    if (relayed.defaultPrevented) event.preventDefault();
+    if (relayed.defaultPrevented || this.reading) event.preventDefault();
   }
 
   private revealTopBar(event: PointerEvent): void {
-    if (!this.shown.focus) return;
+    if (!this.focusShown) return;
     const { topbar } = this.parts;
     const { target } = event;
     topbar.classList.toggle(
@@ -552,7 +605,8 @@ export class Desk {
   private showSidebar(mode?: "overlay" | "undock"): void {
     const overlay = mode === "overlay";
     const { sidebar, topbar } = this.parts;
-    const { focus, sidebarCollapsed } = this.shown;
+    const { sidebarCollapsed } = this.shown;
+    const focus = this.focusShown;
     const open = this.narrow ? overlay : !sidebarCollapsed;
     document.body.classList.toggle("sidebar-collapsed", !open);
     document.body.classList.toggle("sidebar-overlay", overlay);
@@ -616,7 +670,7 @@ export class Desk {
       }
       if (next.focus !== was?.focus) topbar.classList.remove("revealed");
       const moveBars = () => {
-        body.classList.toggle("focus", next.focus);
+        body.classList.toggle("focus", next.focus && !this.reading);
         this.showSidebar();
       };
       if (was) keepScriptInPlace(pages, moveBars);
