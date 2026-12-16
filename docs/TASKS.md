@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T210](#m24--writing-and-reading-passes)
-- Last done: T234 (`5c88ad9`)
+- Next: [T211](#m24--writing-and-reading-passes)
+- Last done: T210 (`3a991ed`)
 - Last review: `72882f2`
 
 ## Working through the list
@@ -32,15 +32,6 @@
 
 Spec: [Reading mode](brief.md#look), [Dialogue review](brief.md#dialogue-review), [layout and scrolling](architecture.md#layout-and-scrolling), [keys](architecture.md#keys-and-redraws). Trials: `surfaces` for the writing window and header, `sidebar` for Scenes and jumps, `sync` for holds and incoming work, `drafts` and `pdf` for exports; use the [long-script checks](development.md#measuring-the-editor) for hot paths and a [one-off driver](development.md#extending-a-trial) where a task names one: no flow covers reading mode or dialogue review.
 
-- [ ] T210 — Read a clean page at a time
-  - Spec: [Reading mode](brief.md#look), [page position](brief.md#page-position), [Find and replace](brief.md#find-and-replace), [Formatting check](brief.md#formatting-check), [Spell check](brief.md#spell-check) · Depends on: T209
-  - Files: `src/ui/{desk,viewport,page-position,sidebar,spell-check,formatting-check,autocomplete,break-marks}.ts`, `src/ui/script.css`, their tests
-  - Change: while reading, spelling underlines, formatting marks, forced-break marks and any open suggestion or spelling list go, and the formatting count hides in its place; printed `(MORE)`, `(CONT’D)` and page numbers stay, and everything returns on leaving. Page Down and Space go to the next page, Page Up and Shift+Space to the previous, Home and End to the first and last, each putting the page's top just below the header. Where the rest of a page doesn't fit, Page Down first scrolls by the usable height less a row until the page's foot shows, and Page Up likewise. Paging adds no **Go back** stops; scene jumps, Go to Page and the page arrows still do, and paging continues from where they land.
-  - Done when: tests show the marks, count and lists gone while reading and back after, with continuations and page numbers unchanged.
-  - Done when: tests page past both limits at 50%, 100% and 200%, after a scene jump and after Go to Page; at 200% in a 720 px high window every line of a page shows before the next. No step adds a Go back stop.
-  - Done when: in WebKitGTK, entered from normal and from Focus mode, page tops sit just below the header at 50%, 100% and 200% in both themes, Back to writing stays visible, and a scene jump from the 1100 px overlay lands with paging continuing from it. `sidebar` and `surfaces` are unchanged outside reading.
-  - Notes: Before-runs: T234's after-runs `m24-t234-after-surfaces`, `-surfaces-light`, `-drafts`, `-drafts-light`, `-sync` and `-sync-light` come from the current pristine copy; capture `sidebar` and `sidebar --light` from it before editing.
-
 - [ ] T211 — Read one character's dialogue in order
   - Spec: [Dialogue review](brief.md#dialogue-review), [Scene sidebar](brief.md#scene-sidebar), [Autocomplete](brief.md#autocomplete), [Formatting check](brief.md#formatting-check), [scene list](redesign/design-system.md#scene-list)
   - Files: a new `src/core/dialogue.ts` built on `src/core/{format,suggestions,script-map,formatting-check}.ts`; `src/ui/{sidebar,projection,development}.ts`, `src/ui/sidebar.css`, `src/core/fixtures/`, the design system and study, their tests
@@ -48,7 +39,7 @@ Spec: [Reading mode](brief.md#look), [Dialogue review](brief.md#dialogue-review)
   - Done when: core tests on an original fixture, also served as `?fixture=dialogue`, group `(V.O.)`, `(CONT’D)`, `(CONT'D)`, a cue typed in lower case and one with a decomposed accent under one speaker, and keep `MARA`, `MARAH` and `MARA'S VOICE` apart. Parentheticals stay in their speech; a speech split by the page and one with a forced break each count once; each side of a dual pair goes to its speaker; order, scene and page match the projection; a draft with no speech lists no one.
   - Done when: UI tests choose a speaker by keyboard and pointer, follow an edit and a draft switch with no earlier rows, keep the Escape and F6 order, and rebuild after the next paint rather than in the keystroke.
   - Done when: in WebKitGTK the rows match the design system in both themes, docked at 1440 px and in the 390 px overlay, with long speeches wrapping; the `sidebar` flow differs only by the new head.
-  - Notes: The speeches are read-only text here; T212 makes them jump.
+  - Notes: The speeches are read-only text here; T212 makes them jump. Before-runs: T210's after-runs `m24-t210-after-sidebar`, `-sidebar-light`, `-surfaces`, `-surfaces-light`, `-drafts`, `-drafts-light`, `-sync` and `-sync-light` come from the current pristine copy.
 
 - [ ] T212 — Read the surrounding exchange and return from the script
   - Spec: [Dialogue review](brief.md#dialogue-review), [page position](brief.md#page-position), [Scene sidebar](brief.md#scene-sidebar), [layout and scrolling](architecture.md#layout-and-scrolling) · Depends on: T211
