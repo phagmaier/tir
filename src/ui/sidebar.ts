@@ -3,7 +3,7 @@ import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { headingMatcher, type Scene, type Spot } from "../core/script-map.ts";
 import { DialogueReview } from "./dialogue-review.ts";
-import { afterNextPaint, button, el, icon } from "./dom.ts";
+import { afterNextPaint, button, el, filterField } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import type { Jump } from "./jump.ts";
 import { NEXT_SCENE, PREVIOUS_SCENE } from "./key-records.ts";
@@ -47,35 +47,11 @@ function show(dom: HTMLElement, shown: boolean): void {
   if (dom.hidden === shown) dom.hidden = !shown;
 }
 
-const FILTER_NAME = "Filter scenes";
-
-class SceneFilter {
-  readonly box = el("div", "scenes-filter");
-  readonly field = el("input");
-  readonly clear = button("scenes-filter-clear");
-
-  constructor() {
-    this.box.innerHTML = icon("find", 14);
-    this.field.type = "text";
-    this.field.placeholder = FILTER_NAME;
-    this.field.spellcheck = false;
-    this.field.autocomplete = "off";
-    this.field.setAttribute("aria-label", FILTER_NAME);
-    this.clear.innerHTML = icon("close", 14);
-    this.clear.tabIndex = -1;
-    this.clear.title = "Clear the filter";
-    this.clear.setAttribute("aria-label", "Clear the filter");
-    this.clear.hidden = true;
-    this.clear.addEventListener("pointerdown", (event) => event.preventDefault());
-    this.box.append(this.field, this.clear);
-  }
-}
-
 class SceneList {
   private readonly sidebar: HTMLElement;
   private readonly count = el("span", "", "0");
   private readonly review: DialogueReview;
-  private readonly filter = new SceneFilter();
+  private readonly filter = filterField("scenes-filter", "Filter scenes");
   private readonly none = el("p", "scenes-none", "No matching scenes");
   private readonly list = el("ol", "scenes");
   private readonly rows: Row[] = [];

@@ -35,4 +35,5 @@ From the root ([test helpers](docs/development.md#test-helpers)). Don't time che
 
 - Use `innerWidth` where scrollbars can [reverse a breakpoint](docs/findings.md#placement-and-text).
 - `controls.css` loads after component styles: override its shared field rule there, not in the component's file.
+- Scope study handlers to their panel or toolbar. `[data-icon=find]` also matches the Projects and Scenes filters.
 - Delete draft can open over Keyboard shortcuts after a backup check. Test the front dialog's keys [even after Tab reaches the body](docs/findings.md#selection-and-input).

@@ -1,4 +1,5 @@
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
+import { straightApostrophes } from "../core/format.ts";
 import type { ProjectInfo } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
 import { draftName, projectIdentity } from "../core/project-file.ts";
@@ -15,6 +16,14 @@ export interface Row {
   readonly edited: number | null;
   readonly open: boolean;
   readonly version: string;
+}
+
+export function projectSearchKey(text: string): string {
+  return straightApostrophes(text)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .toUpperCase();
 }
 
 function lastEdit(project: Project): number | null {

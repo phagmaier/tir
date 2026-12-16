@@ -112,7 +112,7 @@ function closeSearch() {
   search.hidden = true;
   clearHits();
 }
-one("[data-icon=find]").onclick = openSearch;
+one("#writing header [data-icon=find]").onclick = openSearch;
 one("#close-search").onclick = closeSearch;
 query.oninput = () => find();
 one("#down").onclick = () => find(activeHit + 1);

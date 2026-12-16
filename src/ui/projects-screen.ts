@@ -2,7 +2,7 @@ import type { BackupStatus, Coverage } from "./backup.ts";
 import { largeCoverOf, thumbnailOf, unreadableCover } from "./cover.ts";
 import { deskKey } from "./desk.ts";
 import { Dialog } from "./dialog.ts";
-import { button, el, icon } from "./dom.ts";
+import { button, el, filterField, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { askWhereItGoes, reportImport } from "./import-dialogs.ts";
 import type { Library, Project } from "./library.ts";
@@ -18,6 +18,7 @@ import {
   moreLabel,
   type PageCounter,
   pagesText,
+  projectSearchKey,
   projectsText,
   type Row,
   rows,
@@ -163,6 +164,8 @@ export class ProjectsScreen {
   private readonly root: HTMLElement;
   private readonly scroller: HTMLElement;
   private readonly count: HTMLElement;
+  private readonly filter = filterField("projects-filter", "Filter projects");
+  private applyFilter: (() => void) | null = null;
   private readonly body: HTMLElement;
   private readonly menu: HTMLElement;
   private readonly rowMenu: Popover;
@@ -193,9 +196,18 @@ export class ProjectsScreen {
 
     const head = el("div", "projects-head");
     this.count = el("span", "count");
+    this.count.setAttribute("role", "status");
+    this.filter.field.addEventListener("input", () => {
+      this.rowMenu.close(false);
+      this.applyFilter?.();
+    });
+    this.filter.clear.addEventListener("click", () => {
+      this.clearFilter();
+      this.filter.field.focus();
+    });
     const acts = el("div", "acts");
     acts.append(...this.actions());
-    head.append(el("h1", "", "Projects"), this.count, acts);
+    head.append(el("h1", "", "Projects"), this.count, acts, this.filter.box);
     this.body = el("div");
     const wrap = el("div", "projects-wrap");
     wrap.append(head, this.body);
@@ -286,6 +298,9 @@ export class ProjectsScreen {
 
   private forgetLastListing(): void {
     this.count.textContent = "";
+    this.filter.box.hidden = true;
+    this.filter.field.value = "";
+    this.applyFilter = null;
     this.body.replaceChildren();
     this.listed = [];
   }
@@ -309,9 +324,18 @@ export class ProjectsScreen {
 
   private readonly escaped = (event: KeyboardEvent): boolean => {
     if (this.windowKey(event) !== "leaveFocus") return false;
-    if (!this.actionUnderWay) this.side.back();
+    if (this.filter.field.value) {
+      this.clearFilter();
+      const focused = document.activeElement;
+      if (focused?.closest(".prow")) focused.scrollIntoView({ block: "nearest" });
+    } else if (!this.actionUnderWay) this.side.back();
     return true;
   };
+
+  private clearFilter(): void {
+    this.filter.field.value = "";
+    this.applyFilter?.();
+  }
 
   private windowKey(event: KeyboardEvent) {
     return deskKey(event, {
@@ -375,7 +399,8 @@ export class ProjectsScreen {
     this.rowMenu.close(true);
     const focused = document.activeElement;
     const toCount = this.render(listing, list);
-    const keptFocus = focused !== this.root && this.root.contains(focused);
+    const keptFocus =
+      focused !== this.root && this.root.contains(focused) && !focused?.closest("[hidden]");
     if (!keptFocus) this.controlInPlaceOf(focused, list)?.focus(scrolling);
     this.listed = list;
     void this.countPages(generation, toCount);
@@ -387,10 +412,12 @@ export class ProjectsScreen {
     const control = focused?.matches(".more") ? ".more" : ":is(.open, .more)";
     return (
       this.body.querySelector<HTMLElement>(
-        `.prow[data-folder="${CSS.escape(folder)}"] ${control}`,
+        `.prow:not([hidden])[data-folder="${CSS.escape(folder)}"] ${control}`,
       ) ??
-      this.body.querySelector<HTMLElement>(".prow .open") ??
-      this.root.querySelector<HTMLElement>("[data-create]")
+      this.body.querySelector<HTMLElement>(".prow:not([hidden]) .open") ??
+      (this.filter.box.hidden
+        ? this.root.querySelector<HTMLElement>("[data-create]")
+        : this.filter.field)
     );
   }
 
@@ -408,37 +435,73 @@ export class ProjectsScreen {
   }
 
   private render(listing: Listing, list: readonly Row[]): PagesToCount[] {
-    if (listing.kind === "failed") {
+    const count = listing.kind === "listed" ? listing.library.projects.length : 0;
+    this.filter.box.hidden = count === 0;
+    if (!count) {
       this.count.textContent = "";
+      this.filter.field.value = "";
+      this.applyFilter = null;
+    }
+    if (listing.kind === "failed") {
       this.body.replaceChildren(unreadableLibrary(listing.error));
       return [];
     }
-    const { length: count } = listing.library.projects;
-    this.count.textContent = count === 0 ? "" : projectsText(count);
     if (list.length === 0) {
       this.body.replaceChildren(emptyLibrary(this.knownLibraryPlace));
       return [];
     }
-    return this.renderProjects(list);
+    return this.renderProjects(list, count);
   }
 
-  private renderProjects(list: readonly Row[]): PagesToCount[] {
+  private renderProjects(list: readonly Row[], count: number): PagesToCount[] {
     const now = Date.now();
-    const entries = list.map((row, index) => ({ row, ...this.entryFor(row, index, now) }));
-    const featured = entries.find(({ row }) => row.open);
-    const others = entries.filter((entry) => entry !== featured);
     const books = el("div", "books");
-    if (!featured) books.classList.add("plain");
-    else if (others.length > MOST_BESIDE_THE_OPEN_PROJECT) books.classList.add("below");
-    if (featured) books.append(featured.dom);
-    if (others.length > 0) {
-      const section = el("section", "others");
-      if (featured) section.append(el("h2", "", "Other projects"));
-      section.append(...others.map(({ dom }) => dom));
-      books.append(section);
+    const others = el("section", "others");
+    const heading = el("h2", "", "Other projects");
+    const toCount: PagesToCount[] = [];
+    const searchable: { dom: HTMLElement; key: string }[] = [];
+    let feature: HTMLElement | null = null;
+    for (const [index, row] of list.entries()) {
+      const { dom, pages } = this.entryFor(row, index, now);
+      if (pages) {
+        toCount.push(pages);
+        searchable.push({ dom, key: projectSearchKey(row.name) });
+      }
+      if (row.open) feature = dom;
+      else others.append(dom);
     }
+    if (feature) {
+      books.append(feature);
+      others.prepend(heading);
+    }
+    if (list.length > (feature ? 1 : 0)) books.append(others);
     this.body.replaceChildren(books);
-    return entries.flatMap(({ pages }) => pages ?? []);
+    const total = count ? projectsText(count) : "";
+    const unreadable = list.length - count;
+    const none = notice("No matching projects", "Try another name or clear the filter.");
+    this.applyFilter = () => {
+      const query = this.filter.field.value;
+      this.filter.clear.hidden = !query;
+      const words = projectSearchKey(query).split(/\s+/u).filter(Boolean);
+      let matches = 0;
+      for (const { dom, key } of searchable) {
+        const show = words.every((word) => key.includes(word));
+        if (dom.hidden === show) dom.hidden = !show;
+        if (show) matches++;
+      }
+      const featured = feature !== null && !feature.hidden;
+      const remaining = unreadable + matches - (featured ? 1 : 0);
+      books.classList.toggle("plain", !featured);
+      books.classList.toggle("below", featured && remaining > MOST_BESIDE_THE_OPEN_PROJECT);
+      others.hidden = !remaining;
+      heading.hidden = !featured;
+      this.count.textContent = words.length ? `${matches} of ${total}` : total;
+      if (words.length && !matches) {
+        if (!none.isConnected) this.body.prepend(none);
+      } else none.remove();
+    };
+    this.applyFilter();
+    return toCount;
   }
 
   private entryFor(row: Row, index: number, now: number): Entry {

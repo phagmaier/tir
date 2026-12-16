@@ -25,31 +25,7 @@
   min-height: 0;
 }
 .scenes-filter {
-  position: relative;
-  display: flex;
-  align-items: center;
   margin: 0 10px 8px;
-}
-.scenes-filter > svg {
-  position: absolute;
-  left: 9px;
-  pointer-events: none;
-}
-.scenes-filter-clear {
-  position: absolute;
-  right: 3px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--r);
-}
-.scenes-filter-clear[hidden] {
-  display: none;
-}
-.scenes-filter-clear:hover {
-  color: var(--ink);
-  background: var(--active);
 }
 .scenes-none {
   margin: 0 10px;

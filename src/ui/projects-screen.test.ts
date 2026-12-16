@@ -699,6 +699,79 @@ describe("what the screen shows and asks", () => {
     expect(document.activeElement).toBe(rowOf("Salt Line").querySelector(".open"));
   });
 
+  function filterBy(value: string) {
+    const field = document.querySelector<HTMLInputElement>('input[aria-label="Filter projects"]');
+    if (!field) throw new Error("Missing project filter");
+    field.focus();
+    field.value = value;
+    field.dispatchEvent(new Event("input"));
+    return field;
+  }
+
+  it("filters names, not folders or drafts, keeping duplicates, unreadable rows and More focus", async () => {
+    const { showingDone, asked, backs } = await showing();
+    await showingDone;
+    const field = filterBy("LINE tide");
+    const shown = () => foldersIn(".prow:not([hidden])");
+    expect(shown()).toEqual(["Tide Line", "Tide Line 2", "Broken Reel"]);
+    expect(document.querySelector(".books")?.className).toBe("books plain");
+    expect(document.querySelector(".projects-head .count")?.textContent).toBe("2 of 3 projects");
+    expect(document.activeElement).toBe(field);
+    const more = rowOf("Tide Line 2").querySelector("button.more") as HTMLButtonElement;
+    more.click();
+    await settled();
+    expect(document.activeElement?.textContent).toBe("Rename…");
+    expect(rowOf("Tide Line 2").textContent).toContain("1 page");
+    pressEscape();
+    expect(document.activeElement).toBe(more);
+    expect(field.value).toBe("LINE tide");
+    pressEscape();
+    expect(document.activeElement).toBe(more);
+    expect(shown()).toEqual(["Salt Line", "Tide Line", "Tide Line 2", "Broken Reel"]);
+    expect(rowOf("Tide Line 2").textContent).toContain("Folder “Tide Line 2”");
+    expect(rowOf("Salt Line").textContent).toContain("2 pages");
+    expect(field.value).toBe("");
+    for (const query of ["Line 2", "Rewrite"]) {
+      filterBy(query);
+      expect(shown()).toEqual(["Broken Reel"]);
+      expect(document.querySelector(".notice:not([hidden]) h2")?.textContent).toBe(
+        "No matching projects",
+      );
+    }
+    expect(asked).toEqual([]);
+    expect(backs).toEqual([]);
+  });
+
+  it("finds an accented feature alone and clears to the ordered shelf without leaving the field", async () => {
+    const cafe = listedProject("Pier", { info: newProject("Café STRAẞE", FIRST_DRAFT) });
+    const listing = async () => ({ names: [], projects: [tide, cafe, salt], unreadable: [] });
+    await (await showing({ listing, open: "Pier" })).showingDone;
+    for (const query of ["CAFE", "cafe\u0301", "straße"]) {
+      const field = filterBy(query);
+      expect(foldersIn(".prow:not([hidden])")).toEqual(["Pier"]);
+      expect(document.querySelector(".others:not([hidden])")).toBeNull();
+      document
+        .querySelector<HTMLButtonElement>('.projects-head [aria-label="Clear the filter"]')
+        ?.click();
+      expect(document.activeElement).toBe(field);
+      expect(foldersIn(".prow:not([hidden])")).toEqual(["Pier", "Salt Line", "Tide Line"]);
+    }
+  });
+
+  it("keeps the query across a relist, never focusing a renamed row it now hides", async () => {
+    let listing = shelf;
+    await (await showing({ listing: async () => listing })).showingDone;
+    const field = filterBy("salt");
+    rowOf("Salt Line").querySelector<HTMLElement>(".more")?.focus();
+    const renamed = listedProject("Salt Line", { info: { ...salt.info, name: "Pier" } });
+    listing = { ...shelf, projects: [renamed, tide] };
+    screen.relist();
+    await settled();
+    expect(field.value).toBe("salt");
+    expect(document.activeElement).toBe(field);
+    expect(foldersIn(".prow:not([hidden])")).toEqual(["Broken Reel"]);
+  });
+
   it("features the open project first, wherever the list has it, and at first focuses Resume writing", async () => {
     await (await showing({ open: "Tide Line 2" })).showingDone;
     expect(foldersIn(".featured")).toEqual(["Tide Line 2"]);
@@ -987,10 +1060,16 @@ describe("what the screen shows and asks", () => {
       return shelf;
     };
     await (await showing({ listing })).showingDone;
+    filterBy("no match");
     failing = true;
     screen.relist();
     await settled();
     expect(document.querySelector(".projects-head .count")?.textContent).toBe("");
+    expect(noticeLines()).toEqual([
+      "Tir could not read the library",
+      "Permission denied (os error 13)",
+    ]);
+    expect(document.activeElement?.textContent).toBe("New project");
   });
 
   it("lists the library again once an action is done, and takes no other until then", async () => {

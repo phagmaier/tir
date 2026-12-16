@@ -72,6 +72,26 @@ export function button(
 
 const preventFocusChange = (event: Event) => event.preventDefault();
 
+export function filterField(className: string, label: string) {
+  const box = el("div", className);
+  box.innerHTML = icon("find", 14);
+  const field = el("input");
+  field.type = "text";
+  field.placeholder = label;
+  field.spellcheck = false;
+  field.autocomplete = "off";
+  field.setAttribute("aria-label", label);
+  const clear = button(`${className}-clear`);
+  clear.innerHTML = icon("close", 14);
+  clear.tabIndex = -1;
+  clear.title = "Clear the filter";
+  clear.setAttribute("aria-label", clear.title);
+  clear.hidden = true;
+  clear.addEventListener("pointerdown", preventFocusChange);
+  box.append(field, clear);
+  return { box, field, clear };
+}
+
 export function keepFocusInTheScript(
   control: HTMLElement,
   options?: AddEventListenerOptions,

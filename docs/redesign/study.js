@@ -182,15 +182,44 @@ function row(project) {
   return article;
 }
 const coverWatch = new ResizeObserver(fitTitle);
+const projectFilter = one("#project-filter");
+const clearProjectFilter = one("#clear-project-filter");
+const projectKey = text => text.normalize("NFD").replace(/\p{M}/gu, "").replaceAll("’", "'").toLowerCase().toUpperCase();
+projectFilter.oninput = renderProjects;
+clearProjectFilter.onpointerdown = event => event.preventDefault();
+clearProjectFilter.onclick = () => {
+  projectFilter.value = "";
+  renderProjects();
+  projectFilter.focus();
+};
+one(".collection").onkeydown = event => {
+  if (event.key !== "Escape" || event.isComposing || !projectFilter.value || one(":popover-open")) return;
+  event.preventDefault();
+  const focused = document.activeElement;
+  const project = focused.closest("article")?.querySelector(".more").project;
+  projectFilter.value = "";
+  renderProjects();
+  const more = all(".books .more").find(button => button.project === project);
+  if (more) (focused.matches(".more") ? more : more.closest("article").querySelector(".open, a")).focus();
+};
 function renderProjects() {
   const books = one(".books");
-  const {projects, open, error} = library;
-  const listed = projects.filter(project => !project.problem).length;
-  one("#tally").textContent = listed ? listed + (listed === 1 ? " project" : " projects") : "";
+  const {error} = library;
+  const listed = library.projects.filter(project => !project.problem).length;
+  projectFilter.parentElement.hidden = !listed;
+  clearProjectFilter.hidden = !projectFilter.value;
+  const words = projectKey(projectFilter.value).split(/\s+/).filter(Boolean);
+  const projects = library.projects.filter(project => project.problem || words.every(word => projectKey(project.name).includes(word)));
+  const open = projects.indexOf(opened());
+  const matches = projects.filter(project => !project.problem).length;
+  const total = listed ? listed + (listed === 1 ? " project" : " projects") : "";
+  one("#tally").textContent = words.length ? matches + " of " + total : total;
+  one("#no-project-matches").hidden = !words.length || matches > 0;
   const rest = projects.filter((_, index) => index !== open);
   books.className = "books" + (open < 0 ? " plain" : rest.length > 3 ? " below" : "");
   books.replaceChildren();
-  if (error || !projects.length) {
+  coverWatch.disconnect();
+  if (error || !library.projects.length) {
     const notice = node("div", "notice" + (error ? " failed" : ""));
     const heading = node("h2", "", error ? "Tir could not read the library" : "No projects yet");
     if (error) heading.insertAdjacentHTML("afterbegin", icon("alert"));
@@ -208,7 +237,6 @@ function renderProjects() {
   }
   if (open >= 0) {
     one("#writing header strong").textContent = projects[open].name;
-    coverWatch.disconnect();
     coverWatch.observe(one(".featured .cover"));
     fitTitle();
   }
@@ -445,6 +473,10 @@ function navigate() {
   writing.hidden = location.hash !== "#writing";
   one("#projects").hidden = !writing.hidden;
   if (!writing.hidden) showPage();
+  else if (projectFilter.value) {
+    projectFilter.value = "";
+    renderProjects();
+  }
 }
 window.onhashchange = navigate;
 navigate();

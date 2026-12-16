@@ -49,6 +49,8 @@ Use structured fields and a live print preview, not a free-form page. Place titl
 
 The [approved redesign](redesign/README.md) features the open project with Resume writing and lists the rest by last edit. Give each project an automatic illustrated cover shared by its drafts. Show the project name as live text on the large cover when it fits and the cover face has every character. Tir counts and names these as projects (“12 projects”, “No projects yet”). Covers belong to Projects only and never appear on the title page or in exports.
 
+**Filter projects** matches each word anywhere in the project name, in any order, ignoring case, accents and straight versus curly apostrophes. Filter the open project too, without switching drafts. Keep the order, duplicate names’ folder labels and unreadable entries. Count readable matches (“2 of 12 projects”) and distinguish “No matching projects” from an empty library or a listing failure. Escape closes a menu or dialog first, then clears the filter without moving focus, then returns to the script as usual. Reopening Projects starts unfiltered.
+
 Reopen the last project on this machine at its active draft. If that project is unavailable, use the first readable manifest in [folder-name order](../src-tauri/src/library/listing.rs), not the most recently edited project. Show Projects when there is nothing to open or the chosen draft cannot be read; explain unreadable data and leave it intact. Returning from Projects to the same draft preserves caret, scroll and undo; switching drafts starts fresh history. Opening another draft, or any draft after a restart, puts a caret, never a selection, where the writer left that draft on this machine and shows the view they left, even with the caret scrolled out of it: the first line fully in view returns as far below the bars as it was, scaled to the current zoom, under the current bars and window width, with the same share of any sideways scroll. The view behind the title page, a version preview or Projects is the one left. The place follows the draft's identity through renames, but not to a copied project folder, a duplicate draft, a restored version or another library. If the text changed, the caret and the view's first line each go to the same element only where its text, or for repeated text its neighbours, still identifies it. Without the caret's element the draft opens at the start; without the line's, Tir scrolls to the caret. Keeping a place never changes the script, its edit date or backup.
 
 **Duplicate draft…** in the draft menu asks for a name, saves current edits and opens the copy at the start with its own identity. If saving or creating the copy fails, the original stays on screen.
@@ -170,8 +172,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
 
 ### Projects and small windows
-
-Search Projects by name without changing the active draft or the unfiltered order. Distinguish no matches from an empty or unreadable library.
 
 In short windows keep the focused title field, Find controls, current match and incoming work reachable. If they cannot fit at once, let the writer get to each without losing the query or dismissing the update. Never reflow the script to make room.
 

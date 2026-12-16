@@ -66,6 +66,17 @@
   align-self: end;
   margin-left: auto;
 }
+.projects-filter {
+  --h: 38px;
+  align-self: end;
+  width: 240px;
+}
+.projects-head .count {
+  font-variant-numeric: tabular-nums;
+}
+#projects .books [hidden] {
+  display: none;
+}
 .books {
   display: grid;
   grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
@@ -81,6 +92,9 @@
   display: grid;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.prow :is(.open, .more) {
+  scroll-margin: 4px;
 }
 .prow .open::after {
   content: "";
@@ -221,6 +235,11 @@
   }
   .others h3 {
     font-size: 18px;
+  }
+}
+@media (max-width: 850px) {
+  .projects-filter {
+    width: 100%;
   }
 }
 @media (max-width: 670px) {

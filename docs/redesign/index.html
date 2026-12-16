@@ -18,11 +18,16 @@
     <div class="collection">
       <div class="heading">
         <h1>Projects</h1>
-        <span id="tally"></span>
+        <span id="tally" role="status"></span>
         <div class="actions">
           <button data-icon="import">Import…</button>
           <button data-icon="plus">New project</button>
         </div>
+        <div class="filter" data-icon="find"><input id="project-filter" aria-label="Filter projects" placeholder="Filter projects" spellcheck="false" autocomplete="off"><button id="clear-project-filter" data-icon="close" aria-label="Clear the filter" tabindex="-1" hidden></button></div>
+      </div>
+      <div id="no-project-matches" class="notice" hidden>
+        <h2>No matching projects</h2>
+        <p>Try another name or clear the filter.</p>
       </div>
       <div class="books"></div>
     </div>

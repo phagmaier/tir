@@ -52,7 +52,7 @@
 .draft-duplicate input,
 .version-restore input,
 .find-bar input,
-.scenes-filter input,
+:is(.scenes-filter, .projects-filter) input,
 .import-target select {
   padding: 7px 9px;
   border: 1px solid var(--edge);
@@ -66,10 +66,36 @@
 .field textarea {
   width: 100%;
 }
-.scenes-filter input {
+:is(.scenes-filter, .projects-filter) {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+:is(.scenes-filter, .projects-filter) > svg {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+:is(.scenes-filter, .projects-filter) input {
   width: 100%;
   height: var(--h);
-  padding: 0 32px 0 29px;
+  padding: 0 var(--h) 0 29px;
+}
+:is(.scenes-filter-clear, .projects-filter-clear) {
+  position: absolute;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: calc(var(--h) - 6px);
+  height: calc(var(--h) - 6px);
+  border-radius: var(--r);
+}
+:is(.scenes-filter-clear, .projects-filter-clear, .projects-filter)[hidden] {
+  display: none;
+}
+:is(.scenes-filter-clear, .projects-filter-clear):hover {
+  color: var(--ink);
+  background: var(--active);
 }
 .dialog {
   width: min(420px, 94vw);
