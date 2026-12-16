@@ -2,6 +2,7 @@ import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { headingMatcher, type Scene } from "../core/script-map.ts";
+import { DialogueReview } from "./dialogue-review.ts";
 import { afterNextPaint, button, el, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import type { Jump } from "./jump.ts";
@@ -73,6 +74,7 @@ class SceneFilter {
 class SceneList {
   private readonly sidebar: HTMLElement;
   private readonly count = el("span", "", "0");
+  private readonly review: DialogueReview;
   private readonly filter = new SceneFilter();
   private readonly none = el("p", "scenes-none", "No matching scenes");
   private readonly list = el("ol", "scenes");
@@ -81,16 +83,38 @@ class SceneList {
   private current = -1;
   private matches: ((heading: string) => boolean) | null = null;
 
-  constructor(sidebar: HTMLElement, pick: (index: number) => void) {
+  constructor(sidebar: HTMLElement, projection: Projection, pick: (index: number) => void) {
     this.sidebar = sidebar;
     const head = el("div", "scenes-head");
-    head.append(el("span", "", "Scenes"), this.count);
+    const scenes = button("show-scenes", "Scenes");
+    const dialogue = button("show-dialogue", "Dialogue");
+    this.review = new DialogueReview(sidebar, dialogue, projection);
+    const browser = el("div", "scene-browser");
+    browser.append(this.filter.box, this.none, this.list);
+    const switchTo = (review: boolean) => {
+      scenes.setAttribute("aria-pressed", String(!review));
+      dialogue.setAttribute("aria-pressed", String(review));
+      this.count.hidden = review;
+      browser.hidden = review;
+      if (review) this.review.show();
+      else this.review.hide();
+    };
+    switchTo(false);
+    scenes.addEventListener("click", () => {
+      if (browser.hidden) switchTo(false);
+      scenes.focus();
+    });
+    dialogue.addEventListener("click", () => {
+      if (this.review.dom.hidden) switchTo(true);
+      dialogue.focus();
+    });
+    head.append(scenes, dialogue, this.count);
     this.none.hidden = true;
-    sidebar.append(head, this.filter.box, this.none, this.list);
+    sidebar.append(head, browser, this.review.dom);
     this.filter.field.addEventListener("input", () => this.filterBy(this.filter.field.value));
     this.filter.clear.addEventListener("click", () => this.clearFilter());
     sidebar.addEventListener("focusin", () => {
-      if (!this.filter.field.value) return;
+      if (this.review.dom.hidden ? !this.filter.field.value : !this.review.reading) return;
       releaseEscape(this.clearOnEscape);
       takeEscape(this.clearOnEscape);
     });
@@ -111,6 +135,7 @@ class SceneList {
 
   show(scenes: readonly Scene[]): void {
     if (scenes === this.shown) return;
+    this.review.update();
     while (this.rows.length > scenes.length) this.rows.pop()?.button.parentElement?.remove();
     let follow: boolean | undefined;
     scenes.forEach((scene, i) => {
@@ -125,7 +150,13 @@ class SceneList {
   }
 
   private readonly clearOnEscape = (): boolean => {
-    if (!this.filter.field.value || !this.sidebar.contains(document.activeElement)) return false;
+    if (!this.sidebar.contains(document.activeElement)) return false;
+    if (!this.review.dom.hidden) {
+      if (!this.review.reading) return false;
+      this.review.leaveSpeaker();
+      return true;
+    }
+    if (!this.filter.field.value) return false;
     this.clearFilter();
     return true;
   };
@@ -243,7 +274,7 @@ export function sceneSidebar(
     showScript();
     jump(scene);
   };
-  const list = new SceneList(sidebar, (index) => goTo(projection.map.scenes[index]));
+  const list = new SceneList(sidebar, projection, (index) => goTo(projection.map.scenes[index]));
   const caret = () => editor?.state.selection.head ?? 0;
   const previousScene = () => goTo(projection.previousScene(caret()));
   const nextScene = () => goTo(projection.nextScene(caret()));

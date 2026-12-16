@@ -328,6 +328,7 @@ function forcedBreak() {
 
 if (options.get("theme") === "light") theme(true);
 const views = {
+  dialogue:() => { scenes(true); showDialogue(true); speechesFor("MARA"); },
   keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks, break:forcedBreak,
   export:() => one("#export").click(),
   backup:() => backup(one("main:not([hidden]) .backup")),

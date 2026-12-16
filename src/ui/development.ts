@@ -1,4 +1,5 @@
 import type { EditorView } from "prosemirror-view";
+import { dialogueScript } from "../core/fixtures/dialogue.ts";
 import { everyFormat, featureScript } from "../core/fixtures/scripts.ts";
 import { type Element, type ElementType, newTitlePage, type Script } from "../core/model.ts";
 import type { Desk } from "./desk.ts";
@@ -231,6 +232,8 @@ const FORMATTING_FINDINGS: Element[] = [
 
 export function devScript(name: string | null): Script {
   switch (name) {
+    case "dialogue":
+      return dialogueScript;
     case "feature":
       return { titlePage: newTitlePage(), elements: featureScript(150) };
     case "every":

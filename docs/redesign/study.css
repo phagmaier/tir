@@ -196,7 +196,39 @@ aside {
   border-right: 1px solid var(--rule);
   z-index: 1;
 }
-aside h2 { display: flex; justify-content: space-between; padding: 16px 10px 10px; font-size: 14px; }
+aside, #scene-browser, #dialogue { display: flex; flex-direction: column; }
+aside > button { align-self: flex-start; }
+#scene-browser, #dialogue { min-height: 0; flex: 1; }
+nav, .dialogue-list { overflow: auto; overscroll-behavior: contain; }
+.scenes-head { display: flex; align-items: center; gap: 4px; padding: 10px 0 5px; font-size: 14px; }
+.scenes-head button { padding: 0 10px; font-weight: 600; }
+.scenes-head button[aria-pressed=true] { background: var(--active); color: var(--ink); }
+#total { margin: 0 10px 0 auto; }
+.dialogue-list { margin: 0 -10px; padding: 0 10px; list-style: none; }
+.speaker, .back-to-speakers {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  width: 100%;
+  min-height: 35px;
+  margin-bottom: 2px;
+  padding: 7px 8px;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.speaker:focus-visible { outline-offset: -2px; }
+.speaker span:last-child { color: var(--muted); }
+.back-to-speakers { grid-template-columns: auto minmax(0,1fr); margin-bottom: 5px; color: var(--ink); font-weight: 600; }
+.back-to-speakers span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.speech { padding: 9px 8px; font-size: 12px; overflow-wrap: anywhere; }
+.speech + .speech { border-top: 1px solid var(--rule); }
+.speech-place { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.speech-text { margin-top: 3px; font-size: 13px; color: var(--ink); white-space: pre-wrap; }
+.speech-text strong { font-size: 12px; font-weight: 600; }
+.speech-dual { margin-top: 3px; }
 #total, nav span { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
 aside .filter { position: relative; display: flex; align-items: center; margin-bottom: 8px; }
 aside .filter > svg { position: absolute; left: 9px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }

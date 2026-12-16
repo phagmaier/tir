@@ -62,10 +62,20 @@
     <div class="desk">
       <aside>
         <button data-icon="file">Title page</button>
-        <h2>Scenes <span id="total"></span></h2>
-        <div class="filter" data-icon="find"><input id="scene-filter" aria-label="Filter scenes" placeholder="Filter scenes" spellcheck="false" autocomplete="off"><button id="clear-filter" data-icon="close" aria-label="Clear the filter" tabindex="-1" hidden></button></div>
-        <p id="no-scenes" hidden>No matching scenes</p>
-        <nav></nav>
+        <div class="scenes-head">
+          <button id="show-scenes" aria-pressed="true">Scenes</button>
+          <button id="show-dialogue" aria-pressed="false">Dialogue</button>
+          <span id="total"></span>
+        </div>
+        <div id="scene-browser">
+          <div class="filter" data-icon="find"><input id="scene-filter" aria-label="Filter scenes" placeholder="Filter scenes" spellcheck="false" autocomplete="off"><button id="clear-filter" data-icon="close" aria-label="Clear the filter" tabindex="-1" hidden></button></div>
+          <p id="no-scenes" hidden>No matching scenes</p>
+          <nav></nav>
+        </div>
+        <div id="dialogue" hidden>
+          <button class="back-to-speakers" data-icon="left" title="Back to speakers" hidden><span></span></button>
+          <ol class="dialogue-list" tabindex="-1"></ol>
+        </div>
       </aside>
       <section id="title-page" hidden>
         <form id="fields">

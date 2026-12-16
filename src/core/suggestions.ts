@@ -141,7 +141,7 @@ export class Tally {
   }
 }
 
-function mostUsed(forms: ReadonlyMap<string, number>): string {
+export function mostUsed(forms: ReadonlyMap<string, number>): string {
   let best = "";
   let most = 0;
   for (const [form, uses] of forms) {

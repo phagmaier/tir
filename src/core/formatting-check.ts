@@ -69,7 +69,7 @@ function isBlank({ type, text }: Element): boolean {
   return !trimmed || (type === "parenthetical" && EMPTY_PARENTHESES.test(trimmed));
 }
 
-function isSpoken({ type }: Element): boolean {
+export function isSpoken({ type }: Element): boolean {
   return type === "parenthetical" || type === "dialogue";
 }
 
@@ -175,7 +175,7 @@ function cueNames(elements: readonly Element[]): NameUse[] {
   return [...names.values()];
 }
 
-function cueName(cue: string): string {
+export function cueName(cue: string): string {
   const trimmed = cue.trim();
   const open = trimmed.indexOf("(");
   return capitals((open < 0 ? trimmed : trimmed.slice(0, open)).trim().normalize("NFC"));

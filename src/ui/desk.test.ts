@@ -25,8 +25,11 @@ import {
   TAB,
 } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { pluginViewHost } from "./fixtures/views.ts";
 import { flush } from "./fixtures/waits.ts";
 import { emptyScript } from "./opening.ts";
+import { Projection } from "./projection.ts";
+import { sceneSidebar } from "./sidebar.ts";
 import { openSpellingMenu } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
 import type { Covered } from "./viewport.ts";
@@ -685,6 +688,38 @@ describe("the desk's keys in the window", () => {
     pressKey({ key: "F6" });
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     expect(toasts).toHaveLength(1);
+  });
+
+  it("reviews a speaker by keyboard, keeping F6 order and going back before Esc leaves the sidebar", () => {
+    const state = stateOf([cue("|MARA"), dialogue("Still here.")]);
+    const { parts, focusedScript } = desk(DEFAULT_SETTINGS, state);
+    const { sidebar } = parts;
+    const title = button("", "Title page");
+    sidebar.replaceChildren(title);
+    const { plugin } = sceneSidebar(
+      sidebar,
+      new Projection(state.doc),
+      () => {},
+      () => {},
+    );
+    pluginViewHost(state, plugin, { focus: () => {} });
+    const row = (selector: string) => sidebar.querySelector(selector) as HTMLButtonElement;
+    pressKey({ key: "F6" });
+    pressKey({ key: "F6" });
+    expect(document.activeElement).toBe(title);
+    pressOnAButton(row(".show-dialogue"), "Enter");
+    pressOnAButton(row(".speaker"), " ");
+    expect(sidebar.querySelector(".speech")?.textContent).toContain("Still here.");
+    expect(document.activeElement).toBe(row(".back-to-speakers"));
+    pressKey({ key: "F6" });
+    expect(parts.statusBar.contains(document.activeElement)).toBe(true);
+    pressKey({ key: "F6", shiftKey: true });
+    expect(document.activeElement).toBe(title);
+    pressEscape();
+    expect(document.activeElement).toBe(row(".speaker"));
+    expect(focusedScript).toEqual([]);
+    pressEscape();
+    expect(focusedScript).toEqual(["script"]);
   });
 
   it("F6 from the draft menu's list of versions closes the menu and goes on to the sidebar", async () => {

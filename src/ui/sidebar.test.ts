@@ -3,7 +3,15 @@
 import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { action, heading, REVISITED_SCENES, revisitedPlaces } from "../core/fixtures/scripts.ts";
+import { dialogueScript } from "../core/fixtures/dialogue.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  heading,
+  REVISITED_SCENES,
+  revisitedPlaces,
+} from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import type { Scene } from "../core/script-map.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
@@ -187,11 +195,10 @@ describe("the scene sidebar", () => {
     expect(sidebar.firstChild).toBe(titlePageRow);
     const head = sidebar.children[1] as HTMLElement;
     expect(head.className).toBe("scenes-head");
-    expect(head.textContent).toBe("Scenes3");
-    expect(sidebar.children[2]?.contains(field)).toBe(true);
-    expect(sidebar.children[3]).toBe(none);
+    expect(head.querySelector('[aria-pressed="true"]')?.textContent).toBe("Scenes");
+    expect(field.isConnected).toBe(true);
     expect(none.hidden).toBe(true);
-    expect(sidebar.children[4]).toBe(list);
+    expect(list.isConnected).toBe(true);
     expect(list.className).toBe("scenes");
     expect(count()).toBe("3");
     expect(rows()).toEqual([
@@ -520,6 +527,67 @@ function revisited(): Element[] {
 const KITCHEN = [1, 5, 9, 13, 21, 25, 29, 33];
 const NIGHT = [5, 6, 8, 21, 22, 23, 24, 38, 39, 40];
 const EMPTY_HEADINGS = [7, 17, 27, 37];
+
+describe("dialogue in the sidebar", () => {
+  function reviewing() {
+    const pane = sidebarOver([...dialogueScript.elements, action("|")]);
+    const find = (selector: string) => pane.sidebar.querySelector(selector) as HTMLButtonElement;
+    const speakers = () => [...pane.sidebar.querySelectorAll<HTMLButtonElement>(".speaker")];
+    const speeches = () =>
+      [...pane.sidebar.querySelectorAll(".speech-text")].map((row) => row.textContent);
+    return { ...pane, speakers, speeches, find };
+  }
+
+  it("opens a speaker by pointer, returns to that speaker and keeps the scene filter separate", () => {
+    const pane = reviewing();
+    pane.filter("tower");
+    pane.find(".show-dialogue").click();
+    expect(pane.speakers().map((row) => row.textContent)).toEqual([
+      "INÉS O’NEIL4",
+      "MARA3",
+      "JONAH1",
+      "MARAH1",
+      "MARA'S VOICE1",
+    ]);
+    pane.speakers()[1]?.click();
+    expect(pane.speeches()[0]).toBe("MARA\n(into the mic)\nOne, two.\n(closer)\nIs that me?");
+    expect(pane.find(".speech").textContent).toContain("dual with JONAH");
+    expect(pane.find(".speech-place").textContent).toBe("Scene 1p. 1");
+    expect(pane.speeches()[2]).toContain("The one over our house.");
+    pane.find(".back-to-speakers").click();
+    expect(document.activeElement).toBe(pane.speakers()[1]);
+    expect(pressEscape().defaultPrevented).toBe(false);
+    pane.find(".show-scenes").click();
+    expect(pane.field.value).toBe("tower");
+    expect(pane.shown().map((row) => row.number)).toEqual(["2"]);
+  });
+
+  it("refreshes after paint and follows the same speaker through drafts without old rows", async () => {
+    const pane = reviewing();
+    pane.find(".show-dialogue").click();
+    pane.speakers()[0]?.click();
+    expect(pane.find(".speech-place").textContent).toBe("p. 1");
+    expect(pane.speeches()[0]).toBe(
+      "INÉS O'NEIL (V.O.)\nThe first thing we recorded was the silence.",
+    );
+    pane.insertText("Hush. ", textStart(pane.state().doc, 1));
+    expect(pane.speeches()[0]).not.toContain("Hush.");
+    await painted();
+    expect(pane.speeches()[0]).toContain("Hush. The first");
+    pane.rewrite([cue("INÉS O'NEIL"), dialogue("Wait.")]);
+    pane.open([action("|Silence.")]);
+    await painted();
+    expect(pane.speeches()).toEqual([]);
+    expect(pane.sidebar.textContent).toContain("No dialogue in this draft");
+    pane.open([cue("|MARA"), dialogue("Hello.")]);
+    expect(pane.speeches()).toEqual([]);
+    expect(pane.sidebar.textContent).not.toContain("Hello.");
+    pane.open([cue("|inés o'neil"), dialogue("Only here.")]);
+    expect(pane.speeches()).toEqual(["INÉS O'NEIL\nOnly here."]);
+    pressEscape();
+    expect(pane.speakers().map((row) => row.textContent)).toEqual(["INÉS O'NEIL1"]);
+  });
+});
 
 describe("filtering the scene sidebar", () => {
   const numbers = (rows: readonly { number: string | null | undefined }[]) =>

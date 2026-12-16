@@ -1,17 +1,28 @@
 .scenes-head {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
   margin: 0 10px;
-  padding: 16px 10px 10px;
-  color: var(--ink);
+  padding: 10px 0 5px;
   font-size: 14px;
-  font-weight: 700;
   line-height: 1.5;
 }
-.scenes-head span + span {
-  color: var(--muted);
-  font-weight: 400;
+.scenes-head button {
+  height: var(--h);
+  padding: 0 10px;
+  border-radius: var(--r);
+  font-weight: 600;
+}
+.scenes-head span {
+  margin: 0 10px 0 auto;
   font-variant-numeric: tabular-nums;
+}
+.scene-browser:not([hidden]),
+.dialogue-review:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 .scenes-filter {
   position: relative;
@@ -46,7 +57,8 @@
   font-size: var(--t-meta);
   line-height: 1.35;
 }
-.scenes {
+.scenes,
+.dialogue-list {
   position: relative;
   flex: 1;
   overflow: auto;
@@ -55,9 +67,10 @@
   padding: 0 10px;
   list-style: none;
 }
-.scene {
+.scene,
+.speaker,
+.back-to-speakers:not([hidden]) {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
   width: 100%;
@@ -70,8 +83,8 @@
   font-variant-numeric: tabular-nums;
   text-align: left;
 }
-.scene:focus-visible {
-  outline-offset: -2px;
+.scene {
+  grid-template-columns: 22px minmax(0, 1fr) auto;
 }
 .scene:hover,
 html:not(.title-page-shown, .version-shown) .scene[aria-current] {
@@ -103,4 +116,63 @@ html[data-theme="light"] .scene .time {
 }
 html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
   opacity: 1;
+}
+.speaker {
+  grid-template-columns: minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
+}
+.back-to-speakers:not([hidden]) {
+  grid-template-columns: auto minmax(0, 1fr);
+  width: auto;
+  margin: 0 10px 5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.back-to-speakers span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.speaker span:last-child {
+  color: var(--muted);
+}
+.scene:focus-visible,
+.speaker:focus-visible {
+  outline-offset: -2px;
+}
+.scenes-head button[aria-pressed="true"],
+.scenes-head button:hover,
+.speaker:hover,
+.back-to-speakers:hover {
+  color: var(--ink);
+  background: var(--active);
+}
+.speech {
+  padding: 9px 8px;
+  font-size: var(--t-meta);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.speech + .speech {
+  border-top: 1px solid var(--rule);
+}
+.speech-place {
+  display: flex;
+  font-variant-numeric: tabular-nums;
+}
+.speech-place .pg {
+  margin-left: auto;
+}
+.speech-text {
+  margin-top: 3px;
+  color: var(--ink);
+  font-size: var(--t-ui);
+  white-space: pre-wrap;
+}
+.speech-text strong {
+  font-size: var(--t-meta);
+  font-weight: 600;
+}
+.speech-dual {
+  margin-top: 3px;
 }

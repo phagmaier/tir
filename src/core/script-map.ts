@@ -30,6 +30,7 @@ interface Resume {
 }
 
 export class ScriptMap {
+  readonly elements: readonly Element[];
   readonly scenes: readonly Scene[];
   readonly pageCount: number;
   private readonly firstPage: Int32Array;
@@ -39,6 +40,7 @@ export class ScriptMap {
   private readonly pages: readonly Page[];
 
   constructor(elements: readonly Element[], pages: readonly Page[]) {
+    this.elements = elements;
     this.pageCount = pages.length;
     this.pages = pages;
     this.firstPage = new Int32Array(elements.length);
