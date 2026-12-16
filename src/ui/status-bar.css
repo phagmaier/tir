@@ -47,6 +47,9 @@
   color: var(--ink);
   background: var(--active);
 }
+html.reading .formatting-count {
+  visibility: hidden;
+}
 :is(.zoom-step, .pg-step)[aria-disabled="true"],
 :is(.zoom-step, .pg-step)[aria-disabled="true"]:hover {
   color: var(--muted);

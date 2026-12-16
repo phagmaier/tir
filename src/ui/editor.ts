@@ -25,6 +25,7 @@ import { schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
 import { type Jump, jumpTo, type Stop, Stops, sameStop, selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
+import type { PageTurn } from "./paging.ts";
 import { paper, paperProps, setBlock } from "./paper.ts";
 import { firstRowFrom, Projection, type Restyle, spotTop } from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
@@ -189,6 +190,7 @@ export interface Editor {
   rememberPlace(): () => void;
   select(range: ScriptRange): boolean;
   goBack(showScript?: () => void): void;
+  turnPage(turn: PageTurn): void;
 }
 
 const statePlugins = [
@@ -518,5 +520,8 @@ export function mountEditor(
     },
     select: (range) => selectInScript(view, projection, range, viewport.zoom),
     goBack,
+    turnPage(turn) {
+      viewport.turnPage(turn, projection.map.pageCount);
+    },
   };
 }

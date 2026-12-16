@@ -2,6 +2,7 @@ import { selectAll } from "prosemirror-commands";
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
 import { editsTheScriptFromAButton } from "./command-records.ts";
+import { aModalIsOpen } from "./dialog.ts";
 import { button, el, type IconName, icon, markAvailable } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
@@ -36,6 +37,7 @@ import {
   ZOOM_IN,
   ZOOM_OUT,
 } from "./key-records.ts";
+import { isPageTurn, PAGE_TURN_KEYS, PAGE_TURNS, type PageTurn } from "./paging.ts";
 import { inAnOpenPopup } from "./popover.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
@@ -61,12 +63,14 @@ export type DeskAction =
   | "previousRegion"
   | "keepInBar"
   | "typeInScript"
-  | "toScript";
+  | "toScript"
+  | PageTurn;
 
 export interface DeskKeyState {
   readonly focus: boolean;
   readonly reading: boolean;
   readonly inScript: boolean;
+  readonly onTheDesk: boolean;
   readonly onBackToWriting: boolean;
   readonly escTaken: boolean;
   readonly inBar: boolean;
@@ -85,12 +89,16 @@ function movesInTheScript(event: PressedKeys): DeskAction | null {
   return null;
 }
 
+const turnsAPage = (event: PressedKeys): PageTurn | null =>
+  PAGE_TURNS.find((turn) => PAGE_TURN_KEYS[turn].some((key) => pressed(event, { key }))) ?? null;
+
 export function deskKey(
   event: PressedKeys,
   {
     focus,
     reading,
     inScript,
+    onTheDesk,
     onBackToWriting,
     escTaken,
     inBar,
@@ -111,6 +119,8 @@ export function deskKey(
   const moving = (inPreview || readingTheScript) && !inField ? movesInTheScript(event) : null;
   if (moving) return moving;
   if (readingTheScript && pressed(event, SELECT_ALL)) return "selectAll";
+  const turn = reading && (inScript || onTheDesk) ? turnsAPage(event) : null;
+  if (turn) return turn;
   if (inBar && !inField) {
     if (!inPopup && pressed(event, PREVIOUS_SCENE)) return "previousScene";
     if (!inPopup && pressed(event, NEXT_SCENE)) return "nextScene";
@@ -511,6 +521,8 @@ export class Desk {
       focus: this.focusShown,
       reading: this.reading,
       inScript: target instanceof Node && this.editor.view.dom.contains(target),
+      onTheDesk:
+        target === document.body && !aModalIsOpen() && !this.editor.view.dom.closest("[inert]"),
       onBackToWriting: target === this.parts.backToWriting,
       escTaken,
       inBar,
@@ -547,6 +559,7 @@ export class Desk {
     else if (action === "leaveReading") this.side.leaveReading();
     else if (action === "selectAll") selectAll(this.editor.view.state, this.editor.view.dispatch);
     else if (action === "typewriter") this.set({ typewriter: !this.shown.typewriter });
+    else if (isPageTurn(action)) this.editor.turnPage(action);
     else this.set({ focus: action === "focus" && !focus });
   }
 

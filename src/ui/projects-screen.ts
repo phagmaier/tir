@@ -318,6 +318,7 @@ export class ProjectsScreen {
       focus: true,
       reading: false,
       inScript: false,
+      onTheDesk: false,
       onBackToWriting: false,
       escTaken: false,
       inBar: false,

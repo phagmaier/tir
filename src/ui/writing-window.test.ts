@@ -1414,7 +1414,7 @@ describe("restoring a version (brief, Earlier versions)", () => {
   });
 });
 
-describe("reading mode (brief, Writing and reading)", () => {
+describe("reading mode (brief, Look)", () => {
   const STARTS = ["editor starts reading", "desk shows reading"];
   const ENDS = ["editor stops reading", "desk shows writing"];
 

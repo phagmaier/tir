@@ -8,6 +8,7 @@ import { NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { Desk, type DeskParts, deskKey, revealsTopBar } from "./desk.ts";
+import { Dialog } from "./dialog.ts";
 import { button, el } from "./dom.ts";
 import { DraftMenu, EARLIER_VERSIONS } from "./draft-menu.ts";
 import type { Editor } from "./editor.ts";
@@ -46,6 +47,7 @@ const writing = {
   focus: false,
   reading: false,
   inScript: false,
+  onTheDesk: false,
   onBackToWriting: false,
   escTaken: false,
   inBar: false,
@@ -112,16 +114,9 @@ const KEYS_A_BUTTON_KEEPS = [
   "Alt-Backspace",
 ];
 
-const CARET_AND_SCROLL_KEYS = [
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "PageUp",
-  "PageDown",
-  "Home",
-  "End",
-];
+const ARROW_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+
+const CARET_AND_SCROLL_KEYS = [...ARROW_KEYS, "PageUp", "PageDown", "Home", "End"];
 
 describe("the window's keys (brief, Elements and keys)", () => {
   it("zoom with Ctrl+= or Ctrl++, which Ctrl+Shift+= and the keypad's plus type, and Ctrl+−", () => {
@@ -196,8 +191,55 @@ describe("the window's keys (brief, Elements and keys)", () => {
       expect(deskKey(keys(combo), readingTheScript), combo).toBe(action);
       expect(deskKey(keys(combo), writingInTheScript), combo).toBeNull();
     }
-    for (const combo of [...CARET_AND_SCROLL_KEYS, "x", "Backspace", "Enter", "Tab", "Ctrl-z"]) {
+    for (const combo of [...ARROW_KEYS, "x", "Backspace", "Enter", "Tab", "Ctrl-z"]) {
       expect(deskKey(keys(combo), readingTheScript), combo).toBeNull();
+    }
+  });
+
+  it("turn the page being read with Page Down and Space, Page Up and Shift+Space, Home and End with or without Ctrl, from the script or nowhere, and leave arrows and Shift to the window", () => {
+    const turns = {
+      PageDown: "nextPage",
+      " ": "nextPage",
+      PageUp: "previousPage",
+      "Shift- ": "previousPage",
+      Home: "firstPage",
+      "Ctrl-Home": "firstPage",
+      End: "lastPage",
+      "Ctrl-End": "lastPage",
+    };
+    const reading = { ...writing, reading: true };
+    for (const [combo, turn] of Object.entries(turns)) {
+      expect(deskKey(keys(combo), { ...reading, inScript: true }), combo).toBe(turn);
+      expect(deskKey(keys(combo), { ...reading, onTheDesk: true }), combo).toBe(turn);
+      expect(deskKey(keys(combo), reading), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...writing, inScript: true }), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...writing, onTheDesk: true }), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...reading, inBar: true, inField: true }), combo).toBeNull();
+    }
+    for (const combo of [
+      ...ARROW_KEYS,
+      "Shift-PageDown",
+      "Shift-PageUp",
+      "Shift-Home",
+      "Ctrl-Shift-End",
+      "Alt-PageDown",
+      "Ctrl- ",
+      "Alt- ",
+    ]) {
+      expect(deskKey(keys(combo), { ...reading, inScript: true }), combo).toBeNull();
+      expect(deskKey(keys(combo), { ...reading, onTheDesk: true }), combo).toBeNull();
+    }
+  });
+
+  it("leave Space and Shift+Space to a bar's button while reading, and keep the Page keys there in the bar", () => {
+    const onABarWhileReading = { ...onABar, reading: true };
+    expect(deskKey(keys(" "), onABarWhileReading)).toBeNull();
+    expect(deskKey(keys("Shift- "), onABarWhileReading)).toBeNull();
+    for (const combo of ["PageDown", "PageUp", "Home", "End", "Ctrl-End"]) {
+      expect(deskKey(keys(combo), onABarWhileReading), combo).toBe("keepInBar");
+      expect(deskKey(keys(combo), { ...onABarWhileReading, inPopup: true }), combo).toBe(
+        "keepInBar",
+      );
     }
   });
 
@@ -519,6 +561,7 @@ function desk(
     script.heard.push(event);
     if (script.takes.has(event.key)) event.preventDefault();
   });
+  const calls: string[] = [];
   const editor = {
     view: {
       state,
@@ -531,6 +574,7 @@ function desk(
     setCovered: (box: Covered) => covered.push(box),
     setZoom: (zoom: number) => zooms.push(zoom),
     setTypewriter: (on: boolean) => typewriters.push(on),
+    turnPage: (turn: string) => calls.push(turn),
   } as unknown as Editor;
   const parts: DeskParts = {
     topbar,
@@ -548,7 +592,6 @@ function desk(
   const focusedScript: string[] = [];
   const toasts: string[] = [];
   const saved: Settings[] = [];
-  const calls: string[] = [];
   vi.stubGlobal("innerWidth", width);
   const shown = new Desk(editor, settings, parts, {
     save: (next) => saved.push(next),
@@ -568,6 +611,7 @@ function desk(
     leaveReading: () => calls.push("leaveReading"),
     toast: (text) => toasts.push(text),
   });
+  onTestFinished(() => shown.showReading(false));
   return {
     desk: shown,
     parts,
@@ -1758,6 +1802,32 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(calls).toEqual(["focusScript", "leaveReading"]);
   });
 
+  it("turns the page being read from the script and from nowhere, but not with a dialog in front or the window held, nor while writing", () => {
+    const { desk: shown, parts, calls, script } = desk();
+    const nowhere = document.body;
+    expect(pressKey({ key: "PageDown" }, nowhere).defaultPrevented).toBe(false);
+    expect(pressKey({ key: "PageDown" }, script.dom).defaultPrevented).toBe(false);
+    shown.showReading(true);
+    expect(pressKey({ key: "PageDown" }, script.dom).defaultPrevented).toBe(true);
+    expect(pressKey({ key: " " }, nowhere).defaultPrevented).toBe(true);
+    expect(pressKey({ key: "End", ctrlKey: true }, nowhere).defaultPrevented).toBe(true);
+    expect(script.heard.map(({ key }) => key)).toEqual(["PageDown", "PageDown"]);
+    const dialog = new Dialog("dialog", "dialog-title");
+    dialog.element.append(button());
+    document.body.append(dialog.element);
+    dialog.showModal();
+    Object.defineProperty(dialog.element, "scrollHeight", { value: 700 });
+    Object.defineProperty(dialog.element, "clientHeight", { value: 300 });
+    expect(pressKey({ key: "PageDown" }, nowhere).defaultPrevented).toBe(true);
+    expect(dialog.element.scrollTop).toBe(150);
+    dialog.close();
+    parts.canvas.setAttribute("inert", "");
+    expect(pressKey({ key: "Home" }, nowhere).defaultPrevented).toBe(false);
+    parts.canvas.removeAttribute("inert");
+    pressKey({ key: "PageUp" }, nowhere);
+    expect(calls).toEqual(["nextPage", "nextPage", "lastPage", "previousPage"]);
+  });
+
   it("turns typewriter scrolling on and off by Ctrl+Shift+T in the script, saying which and saving it", () => {
     const { saved, toasts, typewriters, script } = desk();
     expect(pressKey(keys("Ctrl-Shift-T"), script.dom).defaultPrevented).toBe(true);
@@ -1811,7 +1881,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
   });
 });
 
-describe("the header's Reading mode button (brief, Writing and reading)", () => {
+describe("the header's Reading mode button (brief, Look)", () => {
   const readingButton = ({ barRight }: DeskParts) =>
     barRight.querySelector("[aria-label='Reading mode']") as HTMLButtonElement;
 

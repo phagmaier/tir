@@ -1,5 +1,6 @@
 import type { EditorView } from "prosemirror-view";
 import { PAGE } from "../core/format.ts";
+import { type PageTurn, turnBy } from "./paging.ts";
 import { PX_PER_INCH } from "./projection.ts";
 import { topBarCover } from "./top-bar.ts";
 
@@ -160,6 +161,19 @@ export class Viewport {
   showFrom(px: number, pan: number): void {
     const down = this.frame.getBoundingClientRect().top + px * this.scale - this.topEdge();
     scrollTo(pan * Math.max(0, horizontalOverflow()), scrollY + down);
+  }
+
+  turnPage(turn: PageTurn, count: number): void {
+    const firstTop = this.frame.getBoundingClientRect().top;
+    const down = turnBy(turn, {
+      count,
+      zoom: this.scale,
+      firstTop,
+      landing: firstTop + scrollY,
+      ceiling: this.topEdge(),
+      floor: scriptFloor(),
+    });
+    if (down) scrollBy(0, down);
   }
 
   zoomTo(next: number, view: EditorView): void {

@@ -35,6 +35,8 @@ interface Asked {
 
 const modals: HTMLDialogElement[] = [];
 
+export const aModalIsOpen = (): boolean => modals.some((modal) => modal.open);
+
 function keepKeysInDialog(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return;
   const dialog = modals.findLast((modal) => modal.open);

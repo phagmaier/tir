@@ -3,6 +3,7 @@ import { type EditorState, Plugin, TextSelection } from "prosemirror-state";
 import type { Decoration, EditorView } from "prosemirror-view";
 import { type Word, wordToAdd } from "../core/spelling.ts";
 import { el } from "./dom.ts";
+import { isReading } from "./editor.ts";
 import { elementTypeOf } from "./editor-model.ts";
 import { keyLabel, NEXT_MISSPELLING, pressedUntaken } from "./key-records.ts";
 import {
@@ -67,8 +68,8 @@ class SpellingStatus {
   showAtCaret(): void {
     const { state } = this.view;
     const { selection } = state;
-    const word =
-      selection.empty && this.view.hasFocus() ? squigglesAt(state, selection.head)[0] : undefined;
+    const atTheCaret = selection.empty && this.view.hasFocus() && !isReading(this.view);
+    const word = atTheCaret ? squigglesAt(state, selection.head)[0] : undefined;
     if (!word) {
       this.clear();
       return;

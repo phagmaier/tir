@@ -87,11 +87,11 @@
   color: var(--hit-cur-fg);
   box-shadow: 0 0 0 1px var(--hit-ring);
 }
-.script-editor .misspelled {
+html:not(.reading) .script-editor .misspelled {
   text-decoration: underline wavy var(--spell);
   text-underline-offset: 3px;
 }
-.script-editor .misspelled::highlight(tir-find-hit) {
+html:not(.reading) .script-editor .misspelled::highlight(tir-find-hit) {
   text-decoration: underline wavy var(--spell);
 }
 .spelling-status {
@@ -196,6 +196,9 @@
 .break-mark:hover .break-tip,
 .break-marks:not(:hover) .at-caret .break-tip {
   display: block;
+}
+html.reading :is(.formatting-marks, .break-marks, .spelling-status) {
+  display: none;
 }
 @media print {
   .formatting-marks,

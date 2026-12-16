@@ -5,20 +5,24 @@ import { AllSelection, type Command, TextSelection, type Transaction } from "pro
 import { afterEach, describe, expect, it } from "vitest";
 import { clippingFromFountain } from "../core/clipping.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
-import { newTitlePage } from "../core/model.ts";
+import { type Element, newTitlePage } from "../core/model.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
+import { popupOf } from "./autocomplete.ts";
 import { cut, deleteAcross, paste } from "./clipping-edits.ts";
 import { FORMATS } from "./command-records.ts";
 import { enter, setElementType, togglePageBreak } from "./commands.ts";
 import { Desk } from "./desk.ts";
 import { button, el } from "./dom.ts";
 import { draftTexts } from "./draft-texts.ts";
+import { textStart } from "./editor-harness.ts";
 import { findNext, replaceAll, replaceMatch, setFindQuery } from "./find.ts";
 import { findBar } from "./find-bar.ts";
 import { pressEscape, pressKey, pressOnAButton } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
+import { appStyles } from "./fixtures/stylesheets.ts";
 import { settled } from "./fixtures/waits.ts";
+import { formattingCheck } from "./formatting-check.ts";
 import { type Place, Saver, savingPlugin } from "./saving.ts";
 import { spellCheck } from "./spell-check.ts";
 import { spellingMenu } from "./spelling.ts";
@@ -87,7 +91,10 @@ function inputEvent(view: { dom: HTMLElement }, inputType: string, data: string 
   view.dom.dispatchEvent(event);
 }
 
-function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
+function deskOverAReadableScript(
+  settings: Settings = DEFAULT_SETTINGS,
+  elements: readonly Element[] = SCRIPT,
+) {
   const part = (tag: "header" | "aside" | "div" | "section" | "main", id: string) => {
     const dom = el(tag);
     dom.id = id;
@@ -124,6 +131,7 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
   );
   const settingsSaved: Settings[] = [];
   const asked: string[] = [];
+  const announced: string[] = [];
   const find = findBar(topbar, (text) => toasts.push(text));
   const spelling = spellCheck({
     checker: {
@@ -139,17 +147,28 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
     showScript: () => {},
     toast: (text) => toasts.push(text),
     report: () => {},
-    announce: () => {},
+    announce: (text) => announced.push(text),
   });
   const picker = part("div", "element-picker");
+  const statusWork = part("div", "status-work");
   const statusRight = part("div", "status-right");
   statusRight.append(picker);
-  const m = laidOutEditor(SCRIPT, {
-    plugins: [
+  const m = laidOutEditor(elements, {
+    plugins: ({ projection, zoom, script }) => [
       savingPlugin(saver),
       historyToolbar(history),
       formatToolbar(formats, () => {}),
       elementPicker(picker, () => {}),
+      formattingCheck({
+        bar: statusWork,
+        script,
+        projection,
+        zoom,
+        showScript: () => {},
+        canNavigate: () => true,
+        toast: (text) => toasts.push(text),
+        announce: (text) => announced.push(text),
+      }).plugin,
       find.plugin,
       spelling.plugin,
     ],
@@ -159,7 +178,7 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
   pages.append(m.frame);
   const statusBar = document.getElementById("statusbar") as HTMLElement;
   const statusLeft = part("div", "status-left");
-  statusBar.append(statusLeft, statusRight);
+  statusBar.append(statusLeft, statusWork, statusRight);
   document.body.prepend(topbar, banner, sidebar, canvas);
   const read = () => {
     if (view.isDestroyed) return;
@@ -235,6 +254,7 @@ function deskOverAReadableScript(settings: Settings = DEFAULT_SETTINGS) {
     written,
     settingsSaved,
     asked,
+    announced,
     select,
     read,
     routes,
@@ -304,7 +324,7 @@ const KEYS_THAT_WOULD_EDIT: readonly [string, KeyboardEventInit][] = [
 const CTRL_SHIFT_R: KeyboardEventInit = { key: "R", code: "KeyR", ctrlKey: true, shiftKey: true };
 const CTRL_A: KeyboardEventInit = { key: "a", code: "KeyA", ctrlKey: true };
 
-describe("editing while reading (brief, Writing and reading)", () => {
+describe("editing while reading (brief, Look)", () => {
   it("refuses, at one point, each command that edits in writing, though the script can still be selected in", async () => {
     const desk = deskOverAReadableScript();
     const { view, editor, select } = desk;
@@ -442,7 +462,7 @@ function setFindQueryTransaction(state: Parameters<Command>[0], text: string): T
   return found as Transaction;
 }
 
-describe("entering and leaving reading mode (brief, Writing and reading)", () => {
+describe("entering and leaving reading mode (brief, Look)", () => {
   it("toggles with Ctrl+Shift+R from the script, a bar's button and a field, showing Back to writing in the tools' place", () => {
     const desk = deskOverAReadableScript();
     const { view, editor, findButton, focusButton, topbar } = desk;
@@ -549,7 +569,7 @@ describe("entering and leaving reading mode (brief, Writing and reading)", () =>
   });
 });
 
-describe("the header's Reading mode button (brief, Writing and reading)", () => {
+describe("the header's Reading mode button (brief, Look)", () => {
   function throughTheWindow(desk: ReturnType<typeof deskOverAReadableScript>) {
     const holds = { dialog: false, sheet: false, projects: false };
     const parts = {
@@ -684,5 +704,120 @@ describe("the header's Reading mode button (brief, Writing and reading)", () => 
       true,
     );
     expect(readingButton.getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+const AIDED = [
+  heading("INT. LAMP ROOM - NIGHT"),
+  action("Rian on the glass."),
+  cue("MARA"),
+  action("She waits."),
+  cue("TEO"),
+  dialogue("Light it now. ".repeat(300).trim()),
+  action("The bell rings.", { pageBreakBefore: true }),
+];
+
+describe("the writing aids while reading (brief, Look)", () => {
+  const styles = appStyles("script.css", "status-bar.css");
+  const one = (selector: string) => document.querySelector(selector) as HTMLElement;
+
+  it("hide the spelling underline and status and the formatting and forced-break marks, and the formatting count in its place, but keep continuations and page numbers, until reading ends", async () => {
+    const desk = deskOverAReadableScript(DEFAULT_SETTINGS, AIDED);
+    await settled();
+    const squiggle = one(".script-editor .misspelled");
+    const marks = [
+      ".formatting-marks .finding-mark",
+      ".break-marks .break-mark",
+      ".spelling-status",
+    ];
+    const count = one(".formatting-count");
+    const sheets = one(".sheets");
+    const furniture = [...sheets.querySelectorAll(".page-number, .printed")];
+    expect(squiggle.textContent).toBe(MISSPELLED);
+    expect(count.textContent).toBe("1");
+    expect(furniture.map(({ textContent }) => textContent)).toEqual(
+      expect.arrayContaining(["2.", "3.", "(MORE)", "TEO (CONT’D)"]),
+    );
+    const printed = sheets.innerHTML;
+    const shown = () => ({
+      underline: styles.declared(squiggle, "text-decoration"),
+      marks: marks.map((selector) => styles.shown(one(selector))),
+      count: styles.shown(count),
+      furniture: [...new Set(furniture.map((dom) => styles.shown(dom)))],
+    });
+    const writing = shown();
+    expect(writing).toEqual({
+      underline: ["underline wavy var(--spell)"],
+      marks: ["shown", "shown", "shown"],
+      count: "shown",
+      furniture: ["shown"],
+    });
+    desk.read();
+    expect(shown()).toEqual({
+      underline: [],
+      marks: ["gone", "gone", "gone"],
+      count: "hidden in its place",
+      furniture: ["shown"],
+    });
+    expect(sheets.innerHTML).toBe(printed);
+    desk.routes.leaveReading();
+    expect(shown()).toEqual(writing);
+    expect(sheets.innerHTML).toBe(printed);
+  });
+
+  it("announces no misspelling at a collapsed selection while reading, and does again once writing", async () => {
+    const desk = deskOverAReadableScript(DEFAULT_SETTINGS, AIDED);
+    const { view, select, announced } = desk;
+    await settled();
+    const inTheMisspelling = textStart(view.state.doc, 1) + 2;
+    desk.read();
+    select(inTheMisspelling);
+    expect(announced).toEqual([]);
+    expect(one(".spelling-status").textContent).toBe("");
+    desk.routes.leaveReading();
+    select(inTheMisspelling);
+    expect(announced).toEqual([`Misspelling: ${MISSPELLED}. Press F7 for suggestions.`]);
+  });
+
+  it("close the suggestion and spelling lists on entering, keep them closed by keys and pointer, and let them open again after", async () => {
+    const desk = deskOverAReadableScript(DEFAULT_SETTINGS, AIDED);
+    const { view, select } = desk;
+    await settled();
+    const misspelling = textStart(view.state.doc, 1);
+    view.posAtCoords = () => ({ pos: misspelling + 2, inside: 0, affinity: 0 });
+    const rightClick = async () => {
+      one(".script-editor .misspelled").dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      );
+      await settled();
+    };
+    const pressF7 = async () => {
+      select(misspelling);
+      pressKey({ key: "F7" }, view.dom);
+      await settled();
+    };
+    const lists = () => ({
+      spelling: !!spellingMenu(view.state),
+      suggestions: !!popupOf(view.state),
+    });
+    await pressF7();
+    expect(lists()).toEqual({ spelling: true, suggestions: false });
+    desk.read();
+    expect(lists()).toEqual({ spelling: false, suggestions: false });
+    desk.routes.leaveReading();
+    const teo = textStart(view.state.doc, 4);
+    select(teo, teo + 3);
+    view.dispatch(view.state.tr.insertText("M"));
+    expect(lists()).toEqual({ spelling: false, suggestions: true });
+    desk.read();
+    expect(lists()).toEqual({ spelling: false, suggestions: false });
+    await pressF7();
+    await rightClick();
+    expect(lists()).toEqual({ spelling: false, suggestions: false });
+    desk.routes.leaveReading();
+    view.dispatch(view.state.tr.insertText("A"));
+    expect(lists()).toEqual({ spelling: false, suggestions: true });
+    await rightClick();
+    expect(lists()).toEqual({ spelling: true, suggestions: false });
   });
 });

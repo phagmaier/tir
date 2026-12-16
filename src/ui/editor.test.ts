@@ -39,9 +39,10 @@ import {
   laidOutEditor,
   type MountedOptions,
 } from "./fixtures/mounted-editor.ts";
-import { WINDOW } from "./fixtures/window.ts";
+import { STATUS_BAR_HEIGHT, WINDOW } from "./fixtures/window.ts";
 import { pagePosition } from "./page-position.ts";
-import { PX_PER_INCH, ROW_PX, spotTop } from "./projection.ts";
+import type { PageTurn } from "./paging.ts";
+import { PITCH_PX, PX_PER_INCH, ROW_PX, SHEET_PX, spotTop } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 import { formatToolbar } from "./toolbar.ts";
@@ -337,12 +338,18 @@ interface Across {
 function laidOutAcross(
   sidebar: number,
   across: Across,
-  { viewRestored, plugins }: Pick<MountedOptions, "viewRestored" | "plugins"> = {},
+  {
+    viewRestored,
+    plugins,
+    zoom = 1.5,
+    clientHeight,
+  }: Pick<MountedOptions, "viewRestored" | "plugins" | "zoom" | "clientHeight"> = {},
 ) {
   const m = laidOutEditor(SCRIPT, {
-    zoom: 1.5,
+    zoom,
     bars: { top: BAR, left: sidebar },
     clientWidth: () => across.width,
+    ...(clientHeight ? { clientHeight } : {}),
     ...(viewRestored ? { viewRestored } : {}),
     ...(plugins ? { plugins } : {}),
   });
@@ -517,7 +524,7 @@ const ALT_LEFT: KeyboardEventInit = {
   altKey: true,
 };
 
-function jumping() {
+function jumping(sized: Pick<MountedOptions, "zoom" | "clientHeight"> = {}) {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -532,6 +539,7 @@ function jumping() {
     0,
     { width: 1000 },
     {
+      ...sized,
       plugins: ({ projection, zoom, jump }) => {
         pages = pagePosition(
           status,
@@ -772,7 +780,7 @@ describe("going back after a jump (brief, Page position)", () => {
   });
 });
 
-describe("reading mode (brief, Writing and reading)", () => {
+describe("reading mode (brief, Look)", () => {
   const bold = () => schema.marks.bold.create();
 
   function writeThenRead(j: ReturnType<typeof jumping>) {
@@ -957,6 +965,131 @@ describe("reading mode (brief, Writing and reading)", () => {
     expect(m.view.editable).toBe(false);
     m.editor.setWritable(true);
     expect(m.view.editable).toBe(true);
+  });
+});
+
+describe("paging while reading (brief, Look)", () => {
+  const sheetTop = (m: LaidOutEditor, page: number) =>
+    m.frame.getBoundingClientRect().top + m.zoom() * (page - 1) * PITCH_PX;
+  const sheetFoot = (m: LaidOutEditor, page: number) => sheetTop(m, page) + m.zoom() * SHEET_PX;
+  const counting = (from: number, to: number) =>
+    Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => (from < to ? from + i : from - i));
+
+  function reading(sized: Pick<MountedOptions, "zoom" | "clientHeight">) {
+    const j = jumping(sized);
+    const { m } = j;
+    m.editor.startReading(() => {});
+    m.view.focus();
+    const count = m.projection.map.pageCount;
+    const landed = () => counting(1, count).find((page) => sheetTop(m, page) === PAGES_TOP);
+    const turn = (to: PageTurn) => {
+      const before = scrollY;
+      m.editor.turnPage(to);
+      return scrollY - before;
+    };
+    const turnUntilStill = (to: PageTurn) => {
+      const landings: number[] = [];
+      for (let presses = 0; turn(to) !== 0; presses++) {
+        if (presses > 4 * count) throw new Error(`${to} never stopped`);
+        const page = landed();
+        if (page !== undefined && page !== landings.at(-1)) landings.push(page);
+      }
+      return landings;
+    };
+    const pressNextUntil = (page: number, seeing: () => void = () => {}) => {
+      for (let presses = 0; landed() !== page; presses++) {
+        if (presses > 10) throw new Error(`page ${page} never landed`);
+        seeing();
+        turn("nextPage");
+      }
+    };
+    const where = () => ({ head: m.view.state.selection.head, scroll: scrollY });
+    return { ...j, count, landed, turn, turnUntilStill, pressNextUntil, where };
+  }
+
+  it.each([
+    ["50%", 0.5],
+    ["100%", 1],
+    ["200%", 2],
+  ])(
+    "at %s lands each page's top where page 1's sits at the start, stops at the last page's foot and at page 1's top, and adds no Go back stop",
+    (_, zoom) => {
+      const r = reading({ zoom });
+      expect(r.count).toBeGreaterThan(20);
+      expect(r.landed()).toBe(1);
+      expect(r.turnUntilStill("nextPage")).toEqual(counting(2, r.count));
+      expect(sheetFoot(r.m, r.count)).toBeLessThanOrEqual(FLOOR);
+      expect(r.turn("nextPage")).toBe(0);
+      const wholePageShows = SHEET_PX * zoom <= FLOOR - PAGES_TOP;
+      expect(r.turnUntilStill("previousPage")).toEqual(
+        counting(wholePageShows ? r.count - 1 : r.count, 1),
+      );
+      expect(scrollY).toBe(0);
+      expect(r.turn("previousPage")).toBe(0);
+      r.turn("lastPage");
+      expect(r.landed()).toBe(r.count);
+      r.turn("firstPage");
+      expect(scrollY).toBe(0);
+      expect(r.wentBack()).toBe(false);
+    },
+  );
+
+  it("at 200% in a 720 px high window shows every row of a page, a screen less a row at a time, before the next page's top", () => {
+    const height = 720;
+    const r = reading({ zoom: 2, clientHeight: () => height });
+    const floor = height - STATUS_BAR_HEIGHT;
+    const row = ROW_PX * 2;
+    expect(r.turn("nextPage")).toBe(floor - BAR - row);
+    r.turn("firstPage");
+    const rowsOnASheet = SHEET_PX / ROW_PX;
+    for (const page of [1, 2, 3]) {
+      const seen = new Set<number>();
+      r.pressNextUntil(page + 1, () => {
+        for (let at = 0; at < rowsOnASheet; at++) {
+          const top = sheetTop(r.m, page) + at * row;
+          if (top >= BAR && top + row <= floor) seen.add(at);
+        }
+      });
+      expect(seen.size, `page ${page}`).toBe(rowsOnASheet);
+    }
+  });
+
+  it("goes on from where a scene jump lands, through the rest of its page, and Go back returns to before the jump", () => {
+    const r = reading({ zoom: 1.5 });
+    r.turn("nextPage");
+    const before = r.where();
+    r.row(12);
+    const { page } = r.scene(12);
+    expect(r.m.view.state.selection.head).toBe(textStart(r.m.view.state.doc, r.scene(12).element));
+    let footShown = false;
+    r.pressNextUntil(page + 1, () => {
+      footShown ||= sheetFoot(r.m, page) <= FLOOR;
+    });
+    expect(footShown).toBe(true);
+    r.turn("nextPage");
+    r.turn("previousPage");
+    r.turn("previousPage");
+    expect(r.wentBack()).toBe(true);
+    expect(r.where().head).toBe(before.head);
+    expect(r.where().scroll).toBeCloseTo(before.scroll);
+    expect(r.wentBack()).toBe(false);
+  });
+
+  it("goes on from where Go to Page lands, a screen less a row first, and Go back returns to before it", () => {
+    const r = reading({ zoom: 1.5 });
+    r.turn("nextPage");
+    r.turn("nextPage");
+    const before = r.where();
+    r.goToPage("12");
+    expect(r.landed()).toBe(12);
+    expect(r.turn("nextPage")).toBe(FLOOR - BAR - ROW_PX * 1.5);
+    r.pressNextUntil(13);
+    r.turn("previousPage");
+    expect(r.landed()).toBe(12);
+    expect(r.wentBack()).toBe(true);
+    expect(r.where().head).toBe(before.head);
+    expect(r.where().scroll).toBeCloseTo(before.scroll);
+    expect(r.wentBack()).toBe(false);
   });
 });
 
