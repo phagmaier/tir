@@ -169,15 +169,6 @@ describe("the autocomplete popup", () => {
     expect(list.hidden).toBe(true);
   });
 
-  it("writes nothing for an option clicked while Tir holds the script", () => {
-    const { view, list } = writing([...SPEECHES, cue("|")]);
-    typeIn(view, "ma");
-    view.setProps({ editable: () => false });
-    const maya = list.querySelector('[data-index="1"]') as HTMLElement;
-    maya.firstElementChild?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(show(view.state).at(-1)).toEqual(cue("ma|"));
-  });
-
   it("a click outside the options writes nothing", () => {
     const { view, list } = writing([...SPEECHES, cue("|")]);
     typeIn(view, "ma");

@@ -123,10 +123,6 @@ export const clipboard = new Plugin({
       },
       paste(view, event) {
         if (middleReleases.has(view)) return true;
-        if (!view.editable) {
-          event.preventDefault();
-          return true;
-        }
         const data = event.clipboardData;
         if (view.composing || !data) return false;
         event.preventDefault();
@@ -138,8 +134,7 @@ export const clipboard = new Plugin({
       },
       beforeinput(view, event) {
         if (event.inputType !== "insertFromPaste" || !middleReleases.delete(view)) return false;
-        if (!view.editable || view.composing || event.isComposing || !event.cancelable)
-          return false;
+        if (view.composing || event.isComposing || !event.cancelable) return false;
         const data = event.dataTransfer;
         if (!data) return false;
         const tr = view.state.tr;

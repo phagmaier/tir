@@ -208,6 +208,13 @@ On GTK 3.24.52 (2026-12-13), the candidates were 186 two- and three-key prefixes
 
 **From a button** there is no visible preedit. Backspace takes back a dropped key or ends the sequence if none remain. [Cancellation keys](../src/ui/key-records.ts) end it without acting or leaving a bare accent. Escape must go through [the newest taker](../src/ui/escape.ts) so it cancels the sequence before Find can close; the next Escape closes Find. Function keys, Insert and Ctrl/Alt shortcuts instead act immediately and end the drop: silently swallowing F6 or Ctrl+S would look like a lost key. Ctrl+Escape closed Find from Scenes. A second `Multi_key` started native composition there, so the three hyphens typed —.
 
+#### Holds and interrupted composition
+
+WebKitGTK on the trial display (2026-12-16), with the script held by `setWritable(false)`, during a real Export Final Draft, and with only its regions made inert, as draft actions did before T236:
+
+- Making the script non-editable moved focus to the body, which closed an open suggestion or spelling list. ProseMirror kept its selection and the DOM selection stayed in the script. Held, Ctrl+X still fired `cut` on the script, twice, and Ctrl+V and Shift+Insert `paste`, even with focus on the body and the script's region inert. With the regions only inert, Ctrl+X fired one `cut`, which during an export cut the text from the script onto the clipboard; Ctrl+V and Shift+Insert fired nothing. Typing, Backspace, element, format and undo keys, a middle click and the format buttons sent nothing. After the Rename dialog the DOM selection had left the script.
+- During a Compose sequence ProseMirror View 1.44 already holds the preedit as text: `Multi_key minus minus` made the document `--`. A hold or `blur()` ended neither GTK's sequence nor WebKit's composition. No `compositionend` came, the `--` stayed and saved as shown, and every later `keydown`, letters, Escape, F7 and Ctrl+Shift+R alike, reported `isComposing` until another composition ended. That composition replaced the stale `--` where it had been typed, even after the caret moved to another element. Collapsing or moving the DOM selection, `removeAllRanges`, `blur` then `focus` and `execCommand("insertText", false, "")` didn't end it; `execCommand` cleared only ProseMirror's `composing`. A pointer click on Find's field did: `compositionend` kept `--` and later keys acted.
+
 #### Control characters and paste
 
 WebKitGTK on the trial display (2026-12-13):

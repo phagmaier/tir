@@ -222,6 +222,11 @@ const SEEN_WITHIN_PX = 1;
 
 const changesTheScript = (tr: Transaction): boolean => tr.docChanged || tr.storedMarksSet;
 
+interface Applied {
+  readonly state: EditorState;
+  readonly transactions: readonly Transaction[];
+}
+
 interface Reading {
   readonly selection: Selection;
   readonly marks: readonly Mark[] | null;
@@ -264,6 +269,7 @@ export function mountEditor(
   const viewport = new Viewport(frame, script, () => projection.heightPx, zoom, topOverlay);
   let writable = true;
   let reading: Reading | null = null;
+  const writing = () => writable && !reading;
   const drag = dragSelection(
     windowScroller(() => viewport.edges()),
     () => view.editable || reading !== null,
@@ -285,23 +291,32 @@ export function mountEditor(
   const stops = new Stops();
 
   function dispatchTransaction(this: EditorView, transaction: Transaction): void {
-    const { state: next, transactions } = this.state.applyTransaction(transaction);
-    if (reading && transactions.some(changesTheScript)) return;
+    const applied = this.state.applyTransaction(transaction);
+    if (writing() || !applied.transactions.some(changesTheScript)) {
+      update(this, transaction, applied);
+    }
+  }
+
+  function update(
+    view: EditorView,
+    transaction: Transaction,
+    { state: next, transactions }: Applied,
+  ): void {
     const changes = transactions.filter((tr) => tr.docChanged);
     const changed = changes.length > 0;
     if (changed || (transaction.selectionSet && !isFromPointer(transaction))) drag.cancel();
     const restyles = changes.flatMap((tr) => projection.apply(tr));
     if (changed) layOut();
     const restylesIndexTheNewScript = changes.length === 1;
-    if (restylesIndexTheNewScript) restyling.unchangedBeforeRedraw(this, restyles);
+    if (restylesIndexTheNewScript) restyling.unchangedBeforeRedraw(view, restyles);
     restyling.due = changed;
     if (changed) stops.map(changes, next.doc);
     centring =
-      typewriter && this.editable && this.hasFocus() && editsAtTheCaret(transactions, changed);
+      typewriter && view.editable && view.hasFocus() && editsAtTheCaret(transactions, changed);
     try {
-      this.updateState(next);
-      restyling.finishDue(this);
-      if (centring && viewport.centreCaret(this)) placePopups(this);
+      view.updateState(next);
+      restyling.finishDue(view);
+      if (centring && viewport.centreCaret(view)) placePopups(view);
     } finally {
       centring = false;
     }
@@ -311,7 +326,7 @@ export function mountEditor(
     { mount: root },
     {
       state,
-      editable: () => writable && !reading,
+      editable: writing,
       plugins: [
         ...plugins(projection, () => viewport.zoom, script, jump),
         breakMarks(script, projection),
@@ -422,7 +437,7 @@ export function mountEditor(
   };
   const showEditability = () => {
     view.reading = reading !== null;
-    view.setProps({ editable: () => writable && !reading });
+    view.setProps({ editable: writing });
   };
   const dropReading = () => {
     if (!reading) return;
@@ -471,7 +486,8 @@ export function mountEditor(
       const stop = moved ? readingStop() : undefined;
       dropReading();
       const tr = view.state.tr.setSelection(selection);
-      view.dispatch(marks ? tr.setStoredMarks(marks) : tr);
+      const entered = marks ? tr.setStoredMarks(marks) : tr;
+      update(view, entered, view.state.applyTransaction(entered));
       if (seen) showAgain(seen, seenEdge);
       if (stop) stops.push(stop);
     },

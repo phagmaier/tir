@@ -318,50 +318,111 @@ const KEYS_THAT_WOULD_EDIT: readonly [string, KeyboardEventInit][] = [
 
 const CTRL_A: KeyboardEventInit = { key: "a", code: "KeyA", ctrlKey: true };
 
-describe("editing while reading (brief, Look)", () => {
-  it("refuses, at one point, each command that edits in writing, though the script can still be selected in", async () => {
-    const desk = deskOverAReadableScript();
-    const { view, editor, select } = desk;
-    await withAnUndoAndARedoSaved(desk);
-    const second = view.state.doc.child(0).nodeSize;
-    const inSecond = (offset: number) => second + 1 + offset;
-    const cueAt = second + view.state.doc.child(1).nodeSize + 1;
-    view.dispatch(setFindQueryTransaction(view.state, MISSPELLED));
-    const attempts: [string, () => void, Command][] = [
-      ["typing", () => select(inSecond(4)), typing],
-      ["undo", () => {}, undo],
-      ["redo", () => {}, redo],
-      ["Enter", () => select(inSecond(4)), enter],
-      ["an element key", () => select(cueAt), setElementType("action")],
-      ["a format over a selection", () => select(inSecond(0), inSecond(4)), BOLD],
-      ["a format at the caret", () => select(inSecond(4)), BOLD],
-      ["a forced page break", () => select(inSecond(4)), togglePageBreak],
-      ["paste", () => select(inSecond(4)), paste(clippingFromFountain("Pasted."))],
-      ["cut", () => select(inSecond(0), inSecond(4)), cut],
-      ["deleting across elements", () => select(inSecond(2), cueAt + 2), deleteAcross],
-      ["Replace", () => findNext(view.state, view.dispatch), replaceMatch("Rain")],
-      ["Replace all", () => {}, replaceAll("Rain")],
-    ];
-    for (const [name, place, command] of attempts) {
-      place();
-      let edit: Transaction | undefined;
-      command(view.state, (tr) => {
-        edit = tr;
-      });
-      expect(edit?.docChanged || edit?.storedMarksSet, name).toBe(true);
+describe("editing while reading or held (brief, Look; architecture, Saving and opening)", () => {
+  it.each([
+    ["while reading", true],
+    ["while Tir holds the script", false],
+  ])(
+    "refuses, at one point, each command that edits in writing %s, though the script can still be selected in",
+    async (_, reading) => {
+      const desk = deskOverAReadableScript();
+      const { view, editor, select } = desk;
+      await withAnUndoAndARedoSaved(desk);
+      const second = view.state.doc.child(0).nodeSize;
+      const inSecond = (offset: number) => second + 1 + offset;
+      const cueAt = second + view.state.doc.child(1).nodeSize + 1;
+      view.dispatch(setFindQueryTransaction(view.state, MISSPELLED));
+      const attempts: [string, () => void, Command][] = [
+        ["typing", () => select(inSecond(4)), typing],
+        ["undo", () => {}, undo],
+        ["redo", () => {}, redo],
+        ["Enter", () => select(inSecond(4)), enter],
+        ["an element key", () => select(cueAt), setElementType("action")],
+        ["a format over a selection", () => select(inSecond(0), inSecond(4)), BOLD],
+        ["a format at the caret", () => select(inSecond(4)), BOLD],
+        ["a forced page break", () => select(inSecond(4)), togglePageBreak],
+        ["paste", () => select(inSecond(4)), paste(clippingFromFountain("Pasted."))],
+        ["cut", () => select(inSecond(0), inSecond(4)), cut],
+        ["deleting across elements", () => select(inSecond(2), cueAt + 2), deleteAcross],
+        ["Replace", () => findNext(view.state, view.dispatch), replaceMatch("Rain")],
+        ["Replace all", () => {}, replaceAll("Rain")],
+      ];
+      for (const [name, place, command] of attempts) {
+        place();
+        let edit: Transaction | undefined;
+        command(view.state, (tr) => {
+          edit = tr;
+        });
+        expect(edit?.docChanged || edit?.storedMarksSet, name).toBe(true);
+      }
+      select(inSecond(4));
+      if (reading) desk.read();
+      else editor.setWritable(false);
+      const unchanged = unchangedFrom(desk);
+      const { doc } = view.state;
+      for (const [name, place, command] of attempts) {
+        place();
+        command(view.state, view.dispatch);
+        expect(view.state.doc, name).toBe(doc);
+      }
+      select(inSecond(4));
+      await unchanged();
+      expect(editor.reading).toBe(reading);
+    },
+  );
+
+  it("while Tir holds the script, writes nothing from a suggestion, input events, paste or middle click, and cut leaves the clipboard, until the hold ends", async () => {
+    const desk = deskOverAReadableScript(DEFAULT_SETTINGS, [
+      ...SCRIPT,
+      cue("TEO"),
+      dialogue("Now."),
+    ]);
+    const { view, editor, saver, written, select } = desk;
+    const teo = textStart(view.state.doc, 5);
+    select(teo, teo + 3);
+    view.dispatch(view.state.tr.insertText("M"));
+    expect(popupOf(view.state)).not.toBeNull();
+    expect(await saver.settle()).toBe(true);
+    const suggestion = () =>
+      document
+        .querySelector("#completion [data-index='0']")
+        ?.firstElementChild?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    editor.setWritable(false);
+    const { doc, storedMarks } = view.state;
+    const depth = undoDepth(view.state);
+    const { edits } = saver;
+    const writes = written.length;
+    suggestion();
+    for (const [inputType, data] of [
+      ["insertText", "x"],
+      ["deleteContentBackward", null],
+      ["insertParagraph", null],
+    ] as const) {
+      inputEvent(view, inputType, data);
     }
-    select(inSecond(4));
-    desk.read();
-    const unchanged = unchangedFrom(desk);
-    const { doc } = view.state;
-    for (const [name, place, command] of attempts) {
-      place();
-      command(view.state, view.dispatch);
-      expect(view.state.doc, name).toBe(doc);
-    }
-    select(inSecond(4));
-    await unchanged();
-    expect(editor.reading).toBe(true);
+    const clipboardData = transfer();
+    clipboardData.setData("text/plain", "Pasted.");
+    view.dom.dispatchEvent(clipboardEvent("paste", clipboardData));
+    view.dom.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 1 }));
+    inputEvent(view, "insertFromPaste", null);
+    expect(view.state.doc).toBe(doc);
+    expect(view.state.storedMarks).toBe(storedMarks);
+    expect(undoDepth(view.state)).toBe(depth);
+    expect(saver.edits).toBe(edits);
+    expect(await saver.settle()).toBe(true);
+    expect(written).toHaveLength(writes);
+    editor.setWritable(true);
+    suggestion();
+    expect(view.state.doc.child(5).textContent).toBe("MARA");
+    expect(undoDepth(view.state)).toBe(depth + 1);
+    editor.setWritable(false);
+    const named = view.state.doc;
+    select(teo, teo + 4);
+    const cutting = clipboardEvent("cut", clipboardData);
+    view.dom.dispatchEvent(cutting);
+    expect(cutting.defaultPrevented).toBe(true);
+    expect(Object.fromEntries(clipboardData.data)).toEqual({ "text/plain": "Pasted." });
+    expect(view.state.doc).toBe(named);
   });
 
   it("leaves the script, history and saves as they were after keys, input events, clipboard events and toolbar and Find buttons, in the script and from a bar's button", async () => {

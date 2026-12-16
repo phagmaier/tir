@@ -1049,15 +1049,17 @@ describe("the draft and Export menus", () => {
 });
 
 describe("draft actions", () => {
-  it("hold the window, then show the draft they open and wake sync, leaving focus alone", async () => {
+  it("hold the window and the script, then show the draft they open and wake sync, leaving focus alone", async () => {
     const { writing, heard, regions, state } = windowWith();
     writing.changeDraft({ kind: "switch", file: REWRITE });
     expect(regions.every((region) => region.inert)).toBe(true);
+    expect(state.writable).toBe(false);
     expect(writing.busy()).toBe(true);
     expect(writing.canNavigate()).toBe(false);
     expect(writing.draftPlace()).toBeNull();
     await settled();
     expect(regions.some((region) => region.inert)).toBe(false);
+    expect(state.writable).toBe(true);
     expect(writing.busy()).toBe(false);
     expect(heard.slice(0, 2)).toEqual(["saver settles", "sync woken"]);
     expect(heard).toContain("saver opened Salt Line/First Draft.tir");

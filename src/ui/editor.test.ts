@@ -943,6 +943,41 @@ describe("reading mode (brief, Look)", () => {
     },
   );
 
+  it("puts back the caret and stored format when left during a hold, which still refuses edits until it ends", () => {
+    const j = jumping();
+    const { m } = j;
+    const entered = writeThenRead(j);
+    m.editor.setWritable(false);
+    j.row(20);
+    expect(m.view.state.selection.eq(entered.selection)).toBe(false);
+    m.editor.stopReading();
+    expect(m.view.state.selection.eq(entered.selection)).toBe(true);
+    expect(m.view.state.storedMarks).toEqual(entered.storedMarks);
+    const { doc } = m.view.state;
+    m.view.dispatch(m.view.state.tr.insertText("x"));
+    m.view.dispatch(m.view.state.tr.setStoredMarks([]));
+    expect(m.view.state.doc).toBe(doc);
+    expect(m.view.state.storedMarks).toEqual(entered.storedMarks);
+    m.editor.setWritable(true);
+    m.view.dispatch(m.view.state.tr.insertText("x"));
+    const typed = m.view.state.doc.nodeAt(entered.selection.head);
+    expect(typed?.text?.startsWith("x")).toBe(true);
+    expect(bold().isInSet(typed?.marks ?? [])).toBe(true);
+  });
+
+  it("opens another script during a hold, which still refuses edits to it until the hold ends", () => {
+    const { m } = jumping();
+    m.editor.setWritable(false);
+    m.editor.open([heading("INT. FERRY - DAY"), action("Gulls over the wake.")]);
+    const { doc } = m.view.state;
+    expect(doc.child(1).textContent).toBe("Gulls over the wake.");
+    m.view.dispatch(m.view.state.tr.insertText("x"));
+    expect(m.view.state.doc).toBe(doc);
+    m.editor.setWritable(true);
+    m.view.dispatch(m.view.state.tr.insertText("x"));
+    expect(m.view.state.doc.child(0).textContent).toBe("xINT. FERRY - DAY");
+  });
+
   it("stays read-only as holds come and go, and unwritable when left during one until it ends", () => {
     const { m } = jumping();
     m.editor.setWritable(false);

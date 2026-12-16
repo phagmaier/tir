@@ -273,11 +273,18 @@ export class WritingWindow {
     if (!on && lost && !this.parts.screen.shown && !this.dialogOpen()) this.focusScript();
   }
 
+  private get frozen(): boolean {
+    return this.closing || this.holding || this.openingBackup;
+  }
+
   private setEditable(): void {
-    const on = !this.closing && !this.holding && !this.openingBackup;
-    this.parts.editor.setWritable(on);
-    this.parts.titlePage.setEditable(on);
-    this.parts.preview.setEditable(on);
+    this.setScriptWritable();
+    this.parts.titlePage.setEditable(!this.frozen);
+    this.parts.preview.setEditable(!this.frozen);
+  }
+
+  private setScriptWritable(): void {
+    this.parts.editor.setWritable(!this.frozen && !this.draftAction);
   }
 
   changeDraft(action: DraftChange): void {
@@ -318,9 +325,11 @@ export class WritingWindow {
       .then((outcome) => {
         for (const region of regions) region.inert = false;
         this.draftAction = null;
+        this.setScriptWritable();
         this.side.wakeSync();
         this.showOutcome(outcome);
       });
+    this.setScriptWritable();
   }
 
   private showOutcome(outcome: Outcome | null): void {

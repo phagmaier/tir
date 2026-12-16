@@ -641,7 +641,7 @@ describe("the three paths", () => {
     });
   });
 
-  test("while Tir holds the script, cut and paste change nothing and leave the clipboard alone", () => {
+  test("while Tir holds the script, cut leaves the script and the clipboard alone, and copy still copies", () => {
     const script = [cue("{mar}a")];
     const held = clipboardTrial(script, false);
     held.data.set("text/plain", "Previous");
@@ -649,7 +649,6 @@ describe("the three paths", () => {
     expect(Object.fromEntries(held.data)).toEqual({ "text/plain": "Previous" });
     held.copy();
     expect(held.data.get("text/plain")).toBe("MAR");
-    expect(held.pasteInto([action("Rain.|")])).toEqual([action("Rain.|")]);
   });
 
   test("a caret leaves cut to WebKit; a bare break suppresses native deletion", () => {
