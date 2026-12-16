@@ -127,6 +127,8 @@ export function findBar(
 
   let editor: EditorView | undefined;
   let revealedMatchStart: number | null = null;
+  let extraDesk = 0;
+  let following = false;
 
   const run = (command: Command) => !!editor && command(editor.state, editor.dispatch, editor);
   let pending = 0;
@@ -156,16 +158,29 @@ export function findBar(
   };
   const changeScriptIfEditable = (command: Command) =>
     !!editor?.editable && actRevealingTheMatch(command);
-  const putTheBarInItsPlace = () => {
-    bar.style.top = "";
+  const setDeskAbovePaper = (view: EditorView, px: number) => {
+    if (extraDesk === px) return;
+    const pages = scriptFrame(view).parentElement as HTMLElement;
+    const y = scrollY;
+    const removed = extraDesk - px;
+    pages.style.setProperty("--find-space", px ? `${px}px` : "");
+    extraDesk = px;
+    if (removed > 0 && y) scrollTo(scrollX, Math.max(0, y - removed));
+  };
+  const placeBar = (top?: number) => {
+    bar.style.top = top === undefined ? "" : `${top}px`;
+    bar.classList.toggle("displaced", top !== undefined);
   };
   const hide = () => {
     bar.hidden = true;
-    putTheBarInItsPlace();
+    placeBar();
+    following = false;
+    if (editor) setDeskAbovePaper(editor, 0);
     revealedMatchStart = null;
     cancelPendingSearch();
     releaseEscape(escaped);
     removeEventListener("scroll", followTheMatchWhileMoved);
+    removeEventListener("resize", fitToWindow);
     const banner = loadBanner();
     if (banner) layoutMoved.unobserve(banner);
   };
@@ -190,6 +205,7 @@ export function findBar(
       bar.hidden = false;
       takeEscape(escaped);
       addEventListener("scroll", followTheMatchWhileMoved, { passive: true });
+      addEventListener("resize", fitToWindow);
       const banner = loadBanner();
       if (banner) layoutMoved.observe(banner);
     }
@@ -199,43 +215,70 @@ export function findBar(
   };
   const currentMatch = (view: EditorView) =>
     view.dom.querySelector(".find-current")?.getBoundingClientRect();
-  const barAndBanner = () =>
-    [bar, loadBanner()].flatMap((dom) => dom?.getBoundingClientRect() ?? []);
-  const isUnderTheBar = ({ top, bottom, left, right }: DOMRect, across = 0) =>
-    barAndBanner().some(
-      (covered) =>
-        top < covered.bottom &&
-        bottom > covered.top &&
-        left - across < covered.right &&
-        right - across > covered.left,
-    );
-  const moveTheBarOffTheMatch = (view: EditorView) => {
-    putTheBarInItsPlace();
-    const match = currentMatch(view);
-    if (match && isUnderTheBar(match)) {
-      bar.style.top = `${match.bottom + GAP_BELOW_THE_MATCH_PX}px`;
+  const overlays = () => {
+    const find = bar.getBoundingClientRect();
+    const load = loadBanner()?.getBoundingClientRect();
+    return { find, load, bottom: Math.max(find.bottom, load?.bottom ?? 0) };
+  };
+  const overlaps = (match: DOMRect, box: DOMRect | undefined, across = 0) =>
+    box &&
+    match.top < box.bottom &&
+    match.bottom > box.top &&
+    match.left - across < box.right &&
+    match.right - across > box.left;
+  const moveTheBarOffTheMatch = (view: EditorView, scrolling = false) => {
+    placeBar();
+    let match = currentMatch(view);
+    if (!match) return;
+    const { find, load, bottom } = overlays();
+    const gap = GAP_BELOW_THE_MATCH_PX;
+    if (!scrolling && extraDesk && match.bottom + scrollY > scriptFloor()) {
+      const naturalTop = match.top + scrollY - extraDesk;
+      setDeskAbovePaper(view, Math.max(0, bottom + gap - naturalTop));
+      match = currentMatch(view);
+      if (!match) return;
+    }
+    const ceiling = scrolling || scrollY ? 0 : scriptCeiling();
+    const clearance = match.top >= 0 && match.top < ceiling ? ceiling + gap - match.top : 0;
+    if (!clearance && !overlaps(match, find) && !overlaps(match, load)) return;
+    const below = match.bottom + clearance + gap;
+    if (below + bottom - find.top <= scriptFloor()) {
+      if (clearance) setDeskAbovePaper(view, extraDesk + clearance);
+      placeBar(below);
+      following = true;
+    } else if (!scrolling || !scrollY) {
+      const down = bottom + gap - match.top;
+      if (down > scrollY) setDeskAbovePaper(view, extraDesk + down - scrollY);
+      if (scrollY) scrollBy(0, -down);
     }
   };
   const followTheMatchWhileMoved = () => {
-    if (editor && bar.style.top) moveTheBarOffTheMatch(editor);
+    if (editor && following) moveTheBarOffTheMatch(editor, true);
   };
   const revealTheMatchIfHidden = (view: EditorView) => {
-    putTheBarInItsPlace();
+    following = false;
+    placeBar();
     const match = currentMatch(view);
     if (!match) return;
     const { top, bottom, left, right } = match;
     const floor = scriptFloor();
     const { clientWidth } = document.documentElement;
     const across = outOfSightBy(left, right, scriptLeftEdge(), clientWidth);
-    const hidden = isUnderTheBar(match, across) || top < scriptCeiling() || bottom > floor;
-    const lowest = Math.max(...barAndBanner().map((covered) => covered.bottom));
-    const toTheMiddleBelowTheBar = (top + bottom - lowest - floor) / 2;
-    const down = hidden ? toTheMiddleBelowTheBar : 0;
+    const stack = overlays();
+    const hidden =
+      overlaps(match, stack.find, across) ||
+      overlaps(match, stack.load, across) ||
+      top < scriptCeiling() ||
+      bottom > floor;
+    const down = hidden ? (top + bottom - stack.bottom - floor) / 2 : 0;
     if (across || down) scrollBy(across, down);
     moveTheBarOffTheMatch(view);
   };
+  const fitToWindow = () => {
+    if (editor && !bar.hidden) moveTheBarOffTheMatch(editor);
+  };
   const layoutMoved = new ResizeObserver(() => {
-    if (editor) moveTheBarOffTheMatch(editor);
+    if (!bar.hidden) requestAnimationFrame(fitToWindow);
   });
   const show = (view: EditorView) => {
     const status = findStatus(view.state);

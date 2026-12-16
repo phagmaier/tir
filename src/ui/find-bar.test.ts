@@ -291,13 +291,20 @@ describe("the find bar's current match", () => {
   const BAR_EXPANDED = new DOMRect(500, 62, 480, 88);
   const IN_SIGHT = new DOMRect(100, 300, 40, 16);
 
-  function revealing(pageAbove = Number.POSITIVE_INFINITY) {
-    stubWindow();
+  function revealing(pageAbove = Number.POSITIVE_INFINITY, height = WINDOW.height) {
+    stubWindow(() => ({ ...WINDOW, height }));
     let match = IN_SIGHT;
+    const shownAt = () => {
+      const pages = document.getElementById("pages");
+      const extra = Number.parseFloat(pages?.style.getPropertyValue("--find-space") ?? "") || 0;
+      return match.top + extra;
+    };
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      if (this.classList.contains("find-current")) return match;
+      if (this.classList.contains("find-current")) {
+        return new DOMRect(match.left, shownAt(), match.width, match.height);
+      }
       if (this.id === "sidebar") return new DOMRect(0, 52, 280, 600);
       if (this.id === "sync-banner") {
         const findBar = document.querySelector(".find-bar") as HTMLElement;
@@ -337,7 +344,7 @@ describe("the find bar's current match", () => {
       },
       close: () => pressEscape(query),
       barTop: () => bar.getBoundingClientRect().top,
-      shownAt: () => match.top,
+      shownAt,
     };
   }
 
@@ -439,6 +446,7 @@ describe("the find bar's current match", () => {
 
   function observing() {
     const observed = new Map<string, string | undefined>();
+    vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frame(0));
     const named = (element: Element) => element.id || element.localName;
     let moved = () => {};
     vi.stubGlobal(
@@ -518,6 +526,37 @@ describe("the find bar's current match", () => {
       const matches = revealing(0);
       matches.at(300, 130);
       expect([matches.shownAt(), matches.barTop()]).toEqual([130, 150]);
+    });
+
+    it("makes room above the paper when moving Replace below the match would lose Load", () => {
+      offerToLoad();
+      document.body.classList.add("focus");
+      const matches = revealing(0, 250);
+      matches.at(600, 100);
+      matches.expanding();
+      const banner = document.getElementById("sync-banner") as HTMLElement;
+      const { bottom } = banner.getBoundingClientRect();
+      expect(bottom).toBeLessThanOrEqual(250);
+      expect(matches.shownAt()).toBeGreaterThan(bottom);
+      expect(matches.shownAt() + 16).toBeLessThan(250);
+      matches.close();
+      expect(matches.shownAt()).toBe(100);
+    });
+
+    it("uncovers a first line behind the revealed Focus header and returns after scrolling away", () => {
+      offerToLoad();
+      document.body.classList.add("focus");
+      const { layoutMoved } = observing();
+      const matches = revealing(0);
+      matches.at(600, 38);
+      expect(matches.shownAt()).toBeGreaterThanOrEqual(TOP_BAR_HEIGHT);
+      expect(matches.barTop()).toBeGreaterThan(matches.shownAt() + 16);
+      const scroll = () => window.dispatchEvent(new Event("scroll"));
+      matches.movedTo(600, -500, scroll);
+      layoutMoved();
+      expect(matches.barTop()).toBe(BAR.top);
+      matches.movedTo(600, 38, scroll);
+      expect(matches.barTop()).toBeGreaterThan(matches.shownAt() + 16);
     });
 
     it("has the bar make way as the banner shows over it, and go back as it leaves", () => {

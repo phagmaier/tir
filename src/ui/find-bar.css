@@ -14,7 +14,7 @@
 html:is(.title-page-shown, .version-shown) .find-bar {
   display: none;
 }
-body.focus .find-bar::before {
+body.focus .find-bar:not(.displaced)::before {
   content: "";
   position: absolute;
   left: 0;

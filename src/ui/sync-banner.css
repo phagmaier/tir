@@ -25,6 +25,9 @@
 }
 #sync-banner p {
   margin: 0;
+  overflow-wrap: anywhere;
+  max-height: 25vh;
+  overflow-y: auto;
 }
 #sync-banner .btn {
   flex: none;
@@ -37,4 +40,33 @@ body.focus #sync-banner {
 }
 html.projects-shown #sync-banner {
   visibility: hidden;
+}
+@media (max-height: 380px) {
+  body:has(#sync-banner:not([hidden])) .find-bar {
+    top: calc(var(--bar-h) + 4px);
+    padding: 4px;
+  }
+  body:has(#sync-banner:not([hidden])) .find-bar input {
+    height: var(--h);
+  }
+  body:has(.find-bar:not([hidden])) #sync-banner {
+    top: calc(anchor(--find-bar bottom, calc(var(--above) + 8px)) + 4px);
+    padding-block: 4px;
+  }
+  body:has(.find-bar:not([hidden])) #sync-banner p {
+    max-height: 4.5em;
+  }
+  body:not(.focus):has(#sync-banner:not([hidden])) .find-bar {
+    padding-block: 3px;
+  }
+  body:not(.focus):has(#sync-banner:not([hidden])) #find-replacement {
+    margin-top: 2px;
+  }
+  body:not(.focus):has(.find-bar:not([hidden])) #sync-banner {
+    padding-block: 2px;
+    line-height: 1.25;
+  }
+  body:not(.focus):has(.find-bar:not([hidden])) #sync-banner p {
+    max-height: 2.5em;
+  }
 }

@@ -583,6 +583,21 @@ export class Desk {
     if (!this.focusShown) return;
     const { topbar } = this.parts;
     const { target } = event;
+    if (
+      !event.buttons &&
+      topbar.classList.contains("revealed") &&
+      event.clientY >= topbar.offsetHeight
+    ) {
+      const find = topbar.querySelector(".find-bar.displaced")?.getBoundingClientRect();
+      if (
+        find &&
+        event.clientY < find.top &&
+        event.clientX >= find.left &&
+        event.clientX < find.right
+      ) {
+        return;
+      }
+    }
     topbar.classList.toggle(
       "revealed",
       revealsTopBar({

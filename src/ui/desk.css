@@ -75,6 +75,9 @@ body:is(.sidebar-collapsed, .sidebar-overlay, .focus) {
 #pages {
   padding: 24px 16px;
 }
+#pages > .script-frame {
+  margin-top: var(--find-space, 0px);
+}
 #pages > .script-frame.typewriter {
   margin-bottom: calc((100vh - var(--bar-h) - var(--status-h)) / 2);
 }

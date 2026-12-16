@@ -143,6 +143,14 @@ kbd { padding: 2px 6px; border: 1px solid var(--rule); background: var(--frame);
 #expand { font-size: 20px; }
 #expand[aria-expanded=true] { transform: rotate(90deg); }
 #writing.focus.reveal header { display: grid; position: absolute; inset: 0 0 auto; background: var(--frame); z-index: 4; }
+@media (max-height: 380px) {
+  .desk:has(#incoming:not([hidden])) #search { top: 4px; padding: 4px; }
+  .desk:has(#incoming:not([hidden])) #search input { height: 32px; }
+  .desk:has(#search:not([hidden])) #incoming { top: calc(anchor(--search bottom, 8px) + 4px); padding-block: 4px; }
+  #writing:not(.focus) .desk:has(#incoming:not([hidden])) #search { padding-block: 3px; }
+  #writing:not(.focus) .desk:has(#incoming:not([hidden])) #replacement-row { margin-top: 2px; }
+  #writing:not(.focus) .desk:has(#search:not([hidden])) #incoming { padding-block: 2px; line-height: 1.25; }
+}
 
 @media (max-width: 1040px) {
   #emphasis { display: none; }

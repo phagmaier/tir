@@ -99,6 +99,8 @@ Page status follows the caret on edits or caret movement, and the viewport on sc
 
 Find within the active draft by displayed text, with match case and whole word options. Canonically equivalent letters and straight/curly apostrophes match; replacements affect the original text ranges. Replace all is one undo step. Escape returns to the script at the current match.
 
+Keep Find, the current match and **Load** reachable together even in a short window. If the first lines cannot scroll clear, make room on the desk above the paper until Find closes. Never reflow the script, lose the query or dismiss the update to make room.
+
 ## Copy and paste
 
 Extend a selection across pages by dragging to an edge of the script's view or scrolling with the button held; preserve the anchor and stop on release or Escape. Copy includes selected text on offscreen pages. Only forced page breaks appear in copied Fountain, as `===`.
@@ -173,10 +175,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
 
-### Projects and small windows
-
-In short windows keep Find controls, the current match and incoming work reachable. If they cannot fit at once, let the writer get to each without losing the query or dismissing the update. Never reflow the script to make room.
-
 ### Sizing the workspace
 
 Make the zoom value offer **100%**, **Fit width** and **Fit page**. Fit the available desk, not the entire window. Manual zoom returns to a fixed scale. Preserve existing zoom limits and fixed zoom on resize. Resize the docked Scenes pane by pointer or keyboard, with a reset to its original width. A narrow overlay must not overwrite the preferred docked width. Offer larger interface text independently of paper zoom. Keep size preferences local; none changes printing.
@@ -202,7 +200,6 @@ Read the screenplay aloud locally, starting at the writer's position. Include au
 - **Interchange:** Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
 - **Desktop:** The [native regression cases](redesign/functionality-checklist.md) target dev builds, mostly on private X11 and some on Hyprland. Release comparison for the redesign covered fonts and covers only. **Show in folder** was checked with Nautilus; the missing-handler fallback has Rust tests only.
 - **Accessibility:** Orca/AT-SPI covered suggestions and inline spelling, and an AT-SPI listener the formatting explanations. PDF warning announcements are unverified, and the scene filter's count and no-match message are not announced. The forced-break mark's accessible name, the read-only reading script and Dialogue review's speech rows are unverified with Orca or AT-SPI. No broad accessibility audit or human listening check.
-- **Small windows:** In Focus mode at 390 × 400 px with Replace open, the incoming-change banner reaches up to 20 px below the window for matches at the top of the script. At 390 × 300 px with Replace open and Load waiting there is no room for a match, and Find extends below the window until Escape.
 - **Compose on a bar button:** Tir keeps a sequence out as far as [GTK was measured to go on composing](findings.md#selection-and-input): with GTK's own table in an `en_US` locale, for keys that type ASCII, `´`, `¯` or `¸`. Keys can still reach the script after a second dead key in the sequence, from a sequence of more than two keys typed with other keys or added by the writer's own Compose file or another input method, and from the optional third key after a pair that already has a character, such as `(`, `c`, `)`. A Compose file or input method that ends a measured sequence sooner loses the next letter instead. Return to the script before starting Compose.
 - **Interrupted composition:** A dead-key or Compose sequence cut short in the script by Tir holding the script, to close, open a backup, bring in work or run a draft action, keeps its keys so far as typed text, saved as shown. Until another sequence finishes, shortcuts that wait out composition, such as Ctrl+Shift+R and F7, do nothing, and that sequence's character replaces the kept keys where they were typed, wherever the caret is. See [findings](findings.md#holds-and-interrupted-composition).
 - **Pointer transfers:** A middle click pastes another program's selection into the script when it is offered as `text/plain;charset=utf-8`. One offered as `UTF8_STRING` alone, as `xclip` does by default, [is not pasted there](findings.md#selection-and-input), though Find's field takes it; other targets are untested. Text dropped from another program, into the script or a field, is unverified.
