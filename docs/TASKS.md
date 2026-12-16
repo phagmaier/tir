@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T211](#m24--writing-and-reading-passes)
-- Last done: T210 (`3a991ed`)
+- Next: [T212](#m24--writing-and-reading-passes)
+- Last done: T211 (`7726418`)
 - Last review: `72882f2`
 
 ## Working through the list
@@ -32,24 +32,16 @@
 
 Spec: [Reading mode](brief.md#look), [Dialogue review](brief.md#dialogue-review), [layout and scrolling](architecture.md#layout-and-scrolling), [keys](architecture.md#keys-and-redraws). Trials: `surfaces` for the writing window and header, `sidebar` for Scenes and jumps, `sync` for holds and incoming work, `drafts` and `pdf` for exports; use the [long-script checks](development.md#measuring-the-editor) for hot paths and a [one-off driver](development.md#extending-a-trial) where a task names one: no flow covers reading mode or dialogue review.
 
-- [ ] T211 — Read one character's dialogue in order
-  - Spec: [Dialogue review](brief.md#dialogue-review), [Scene sidebar](brief.md#scene-sidebar), [Autocomplete](brief.md#autocomplete), [Formatting check](brief.md#formatting-check), [scene list](redesign/design-system.md#scene-list)
-  - Files: a new `src/core/dialogue.ts` built on `src/core/{format,suggestions,script-map,formatting-check}.ts`; `src/ui/{sidebar,projection,development}.ts`, `src/ui/sidebar.css`, `src/core/fixtures/`, the design system and study, their tests
-  - Change: the Scenes pane's head offers **Scenes** and **Dialogue**, with Scenes at launch. Dialogue replaces the filter and scene rows with the draft's speakers, most speeches first, each with its count. A speaker is a cue's name before its first parenthesis, ignoring case, canonical differences and the kind of apostrophe, shown in capitals as most often typed; similar names stay apart, and a cue without a name is nobody's. Choosing a speaker lists their speeches in script order below a row back to the speakers, each with its scene number (none before the first heading), starting page, and cue, parentheticals and dialogue in full. A speech runs from its cue through the Parentheticals and Dialogue below it, as the formatting check reads speeches, so neither a page split nor a forced break starts another. Each half of a dual pair belongs to its own speaker and names the other: “dual with JONAH”. Rows come from the script on screen and follow edits after the next paint, as the scene list does; the chosen speaker stays across drafts, as the filter does. Escape in a speaker's speeches goes back to the speakers; the next leaves Scenes as usual. With no speech the view says “No dialogue in this draft”.
-  - Done when: core tests on an original fixture, also served as `?fixture=dialogue`, group `(V.O.)`, `(CONT’D)`, `(CONT'D)`, a cue typed in lower case and one with a decomposed accent under one speaker, and keep `MARA`, `MARAH` and `MARA'S VOICE` apart. Parentheticals stay in their speech; a speech split by the page and one with a forced break each count once; each side of a dual pair goes to its speaker; order, scene and page match the projection; a draft with no speech lists no one.
-  - Done when: UI tests choose a speaker by keyboard and pointer, follow an edit and a draft switch with no earlier rows, keep the Escape and F6 order, and rebuild after the next paint rather than in the keystroke.
-  - Done when: in WebKitGTK the rows match the design system in both themes, docked at 1440 px and in the 390 px overlay, with long speeches wrapping; the `sidebar` flow differs only by the new head.
-  - Notes: The speeches are read-only text here; T212 makes them jump. Before-runs: T210's after-runs `m24-t210-after-sidebar`, `-sidebar-light`, `-surfaces`, `-surfaces-light`, `-drafts`, `-drafts-light`, `-sync` and `-sync-light` come from the current pristine copy.
-
 - [ ] T212 — Read the surrounding exchange and return from the script
-  - Spec: [Dialogue review](brief.md#dialogue-review), [page position](brief.md#page-position), [Scene sidebar](brief.md#scene-sidebar), [layout and scrolling](architecture.md#layout-and-scrolling) · Depends on: T211
-  - Files: `src/core/dialogue.ts`, `src/ui/{sidebar,jump,editor,writing-window}.ts`, `src/ui/sidebar.css`, the design system and study, their tests
+  - Spec: [Dialogue context and jumps](brief.md#dialogue-context-and-jumps), [Dialogue review](brief.md#dialogue-review), [page position](brief.md#page-position), [Scene sidebar](brief.md#scene-sidebar), [layout and scrolling](architecture.md#layout-and-scrolling) · Depends on: T211
+  - Files: `src/core/dialogue.ts`, `src/ui/{dialogue-review,sidebar,desk,jump,editor,writing-window}.ts`, `src/ui/sidebar.css`, the design system and study, their tests
   - Change: a **Context** toggle beside the chosen speaker, kept for the session, shows with each speech the nearest element before and after it in its scene, up to three lines each and with its cue when it is another speaker's, and a dual partner's speech under its note, all in secondary text. Each speech becomes a button that goes through the editor's `jump` to the start of its cue, as a Scenes row goes to its heading: over the title page or a version preview it leaves them first, and it works while reading. The chosen speech becomes the review's current row, marked as the current scene is; F6 and the reopened overlay land on it and the list keeps it in view. **Go back** returns the script to before the jump, as after a Scenes row, and leaves the current row where it is: the script keeps its stops, the review its row. The current row follows its speech through edits, or moves to the next speech if it is deleted, and a row chosen before the list catches up jumps by the speech's mapped position. When another script opens, the review starts at its first speech.
   - Done when: tests show the exchange around a speech, at a scene's first and last element, and a dual pair's partner, with nothing from a neighbouring scene.
   - Done when: tests jump from a row by keyboard and pointer, over the title page and while reading. Each records a Go back stop, Alt+← restores the caret and view, the row stays current, and F6 and the reopened overlay land on it.
   - Done when: tests edit, delete and undo the current speech, type elsewhere, switch drafts, choose **Load** and take a catch-up: rows, the current row and every jump match the script on screen, with no line from an earlier script.
   - Done when: in WebKitGTK at 175% with a sideways scroll, a one-off driver on `?fixture=dialogue` jumps from rows by key and pointer, docked and from the 1100 px overlay, and returns by Alt+← and by F6; `sidebar` and `sync` differ only by the review.
   - Notes: The editor's `jump` records a **Go back** stop (Alt+←); `jumpTo` and `selectInScript` don't. A review row uses `jump` because the brief counts it among the jumps Go back reverses; the way back to the row is the review's own position, independent of Go back.
+  - Before-runs: `m24-t211-after-sidebar` and `m24-t211-after-sidebar-light` use the current pristine copy. Capture fresh `sync` baselines in both themes: T210's predate the new head.
 
 - [ ] M24-review — Review M24
   - Range: `72882f2`..HEAD
