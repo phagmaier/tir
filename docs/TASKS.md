@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T234](#m24--writing-and-reading-passes)
-- Last done: T209 (`785f5d9`)
+- Next: [T210](#m24--writing-and-reading-passes)
+- Last done: T234 (`5c88ad9`)
 - Last review: `72882f2`
 
 ## Working through the list
@@ -32,13 +32,6 @@
 
 Spec: [Writing and reading](brief.md#writing-and-reading), [Dialogue review](brief.md#dialogue-review), [layout and scrolling](architecture.md#layout-and-scrolling), [keys](architecture.md#keys-and-redraws). Trials: `surfaces` for the writing window and header, `sidebar` for Scenes and jumps, `sync` for holds and incoming work, `drafts` and `pdf` for exports; use the [long-script checks](development.md#measuring-the-editor) for hot paths and a [one-off driver](development.md#extending-a-trial) where a task names one: no flow covers reading mode or dialogue review.
 
-- [ ] T234 — Add the Reading mode button to the header
-  - Spec: [Writing and reading](brief.md#writing-and-reading), [writing header](redesign/design-system.md#writing-header) · Depends on: T209
-  - Files: `index.html`, `src/ui/{desk,writing-window,main}.ts`, `src/ui/top-bar.css`, the design system and study, their tests
-  - Change: a **Reading mode** button between Find and Focus. It toggles with `aria-pressed` as Focus does, names Ctrl+Shift+R in its tooltip, and comes with whatever breakpoint makes six buttons fit, the study's button, and updated collapse widths in the design system and in the header entry under Checked, don't redo.
-  - Done when: tests click it and press Enter and Space on it, both to enter and to leave, and check it does nothing while something holds the window. With long names, in both themes and writing or reading, measured bounds show no overlap from 1440 to 390 px. WebKitGTK enters by pointer, and `surfaces` differs only by the button.
-  - Notes: T209's probe measured six buttons overflowing at 521–560 px while writing (the theme switch ends up outside the window; the right group needs 192 px against a 183→163 px column) and at 540–521 px while reading; at 587 px with a scrollbar they fit with 4 px to spare. Choose the breakpoint here; two rows at ≤586 px is the recommendation. Reading mode's `#back-to-writing` already sits in the centre group and is 147.8 px wide; [`desk.test.ts`](../src/ui/desk.test.ts) and [`reading-mode.test.ts`](../src/ui/reading-mode.test.ts) drive entering and leaving through the Desk side's `toggleReading`, and `WritingWindow.toggleReading` already does nothing while something holds the window. Before-runs: T209's after-runs `m24-t209-after-surfaces`, `-surfaces-light`, `-drafts`, `-drafts-light`, `-sync` and `-sync-light` come from the current pristine copy.
-
 - [ ] T210 — Read a clean page at a time
   - Spec: [Writing and reading](brief.md#writing-and-reading), [page position](brief.md#page-position), [Find and replace](brief.md#find-and-replace), [Formatting check](brief.md#formatting-check), [Spell check](brief.md#spell-check) · Depends on: T209
   - Files: `src/ui/{desk,viewport,page-position,sidebar,spell-check,formatting-check,autocomplete,break-marks}.ts`, `src/ui/script.css`, their tests
@@ -46,6 +39,7 @@ Spec: [Writing and reading](brief.md#writing-and-reading), [Dialogue review](bri
   - Done when: tests show the marks, count and lists gone while reading and back after, with continuations and page numbers unchanged.
   - Done when: tests page past both limits at 50%, 100% and 200%, after a scene jump and after Go to Page; at 200% in a 720 px high window every line of a page shows before the next. No step adds a Go back stop.
   - Done when: in WebKitGTK, entered from normal and from Focus mode, page tops sit just below the header at 50%, 100% and 200% in both themes, Back to writing stays visible, and a scene jump from the 1100 px overlay lands with paging continuing from it. `sidebar` and `surfaces` are unchanged outside reading.
+  - Notes: Before-runs: T234's after-runs `m24-t234-after-surfaces`, `-surfaces-light`, `-drafts`, `-drafts-light`, `-sync` and `-sync-light` come from the current pristine copy; capture `sidebar` and `sidebar --light` from it before editing.
 
 - [ ] T211 — Read one character's dialogue in order
   - Spec: [Dialogue review](brief.md#dialogue-review), [Scene sidebar](brief.md#scene-sidebar), [Autocomplete](brief.md#autocomplete), [Formatting check](brief.md#formatting-check), [scene list](redesign/design-system.md#scene-list)
