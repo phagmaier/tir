@@ -23,7 +23,7 @@ const TITLE_PAGES = [
 ];
 const CONTACT_FOUNTAIN_CANNOT_KEEP = "Ada Shaw\n\nada@example.test";
 
-async function draftMenu(driver: Driver, action: string): Promise<void> {
+export async function draftMenu(driver: Driver, action: string): Promise<void> {
   await driver.clickOn("#draft");
   await driver.until(
     "the draft menu",
@@ -58,6 +58,15 @@ async function switchToSecondDraft(driver: Driver): Promise<void> {
   await driver.step("switched to Second Draft", { picture: true });
 }
 
+export async function renameDraft(driver: Driver, name: string): Promise<void> {
+  await draftMenu(driver, "Rename");
+  await draftDialog(driver);
+  await driver.key("ctrl+a");
+  await driver.type(name);
+  await driver.key("Return");
+  await driver.idle();
+}
+
 async function duplicateRenameAndDelete(driver: Driver): Promise<void> {
   await draftMenu(driver, "Duplicate draft…");
   await driver.type("Copy Test");
@@ -65,12 +74,7 @@ async function duplicateRenameAndDelete(driver: Driver): Promise<void> {
   await driver.idle();
   await driver.step("duplicated");
 
-  await draftMenu(driver, "Rename");
-  await draftDialog(driver);
-  await driver.key("ctrl+a");
-  await driver.type("Copy Renamed");
-  await driver.key("Return");
-  await driver.idle();
+  await renameDraft(driver, "Copy Renamed");
   await driver.step("renamed");
 
   await draftMenu(driver, "Rename");

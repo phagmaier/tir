@@ -128,9 +128,25 @@ mise run trial display stop
 mise run trial diff before after
 ```
 
-- Choose [surfaces](../tools/trial/flows/surfaces.ts) for the writing window, menus and backup panel, [drafts](../tools/trial/flows/drafts.ts) for draft actions and exports, [pdf](../tools/trial/flows/pdf.ts) for a 120-page export, [projects](../tools/trial/flows/projects.ts) for library changes and imports, [sidebar](../tools/trial/flows/sidebar.ts) for scene navigation or [sync](../tools/trial/flows/sync.ts) for incoming changes.
+- Choose [surfaces](../tools/trial/flows/surfaces.ts) for the writing window, menus and backup panel, [drafts](../tools/trial/flows/drafts.ts) for draft actions and exports, [versions](../tools/trial/flows/versions.ts) for earlier versions and restore, [pdf](../tools/trial/flows/pdf.ts) for a 120-page export, [projects](../tools/trial/flows/projects.ts) for library changes and imports, [sidebar](../tools/trial/flows/sidebar.ts) for scene navigation or [sync](../tools/trial/flows/sync.ts) for incoming changes.
 - `--pictures` captures every step, not just selected steps. `--light` starts light instead of dark, so `surfaces` step 02, “light theme”, shows dark. Compare like themes: every snapshot includes settings.
 - `diff` compares run folders without global or system Git config or external diff. Exit 0 means identical, 1 different, 2 a missing run. Check `files/` and `history.txt` as well as focus in `notes.txt`, markup in `page.txt` and pictures. The pointer stays at its last click and can change hover. [PDF snapshots](../tools/trial/capture.ts) normalise dates, streams, lengths and cross-references in `files/Downloads/*.pdf.txt`. Copy the actual PDF from `trial/Downloads/` **before the next reset or flow**.
+
+#### Earlier versions
+
+Between `prepare` and `display stop` above, use the same pristine copy for all four runs:
+
+```sh
+mise run trial flow versions before-dark --pictures
+mise run trial flow versions before-light --pictures --light
+# Edit.
+mise run trial flow versions after-dark --pictures
+mise run trial flow versions after-light --pictures --light
+mise run trial diff before-dark after-dark
+mise run trial diff before-light after-light
+```
+
+Tir records on each close, offline. Compare `history.txt` at each `closed` step, then the menu dates and preview: Harbour Draft should list its revision above the First Draft recording. Escape leaves the revision intact. Restoring the older version opens Early Pages. After restart, check both title pages, scripts and histories against `files/Screenplays/Salt Line/`: the rename keeps the identity in `project.json`, Early Pages gets its own and only the earlier text, and neither draft replaces the other.
 
 #### Manual runs
 
@@ -145,7 +161,7 @@ Inspect or measure, then `mise run trial close`. For the private display, start 
 The pristine copy opens Salt Line (two drafts with identities) alongside Tide Line (v1), with Fountain copies and an empty local remote for `git@github.com:you/screenplays.git`. While Tir runs, use `mise run trial` with:
 
 - `capture <run> <step> [--picture] [<selector>…]` — append to `runs/<run>/<NN>-<step>/`. Names can't be `.` or contain `/` or `..`. After animations, toasts and spinners settle, record viewport, root attributes, focus, selection and markup with sorted attributes and form values (default `body`), optionally a caretless PNG. Files and Git history follow once settings settle.
-- `commands <run>` — record [library commands](../tools/trial/commands.ts) through `ipc.ts` in `commands.json`, including refusals normally shown in native dialogs, masking versions and times. This changes the library: run last or on a fresh trial. Capture before changing command names or arguments on either side.
+- `commands <run>` — record [library commands](../tools/trial/commands.ts) through `ipc.ts` in `commands.json`, including refusals normally shown in native dialogs, masking versions and times. It records locally, lists First Draft's versions and reads the newest from that listing. This changes the library: run on a fresh `reset` and `launch`, then `close`. Capture before changing command names or arguments on either side.
 - `other <path> [<file>]` — after Tir's first push, push from `trial/other` using fixed commit dates. Use a relative path inside the clone, outside `.git`. It force-adds even ignored files; omit `<file>` for non-Tir text.
 
 #### Extending a trial
@@ -166,7 +182,7 @@ For a one-off, prepare the pristine copy and start the private display. Put a No
 - Missed a baseline? Use a separate HEAD worktree with its own dependencies, outside `tir-trial/trial`. For kit changes alone, `mkdir tools-head && git archive HEAD tools | tar -x -C tools-head --strip-components=1`, then `mise exec -- node tools-head/trial/main.ts flow <flow> <run>`. Relative imports and `WORKING_TREE` still resolve. Remove your `tools-head` afterwards.
 - For Rust-only changes save the old debug binary (`nix develop --command cargo build --manifest-path src-tauri/Cargo.toml --locked --bin tir`). Run each binary in [launch's environment](../tools/trial/launch.ts) with one `mise exec -- pnpm exec vite` outside the trial environment so `reset` won't see it as a trial process.
 - Flows and one-offs already make project and draft identities deterministic. Limit the counter to 16-byte `Uint8Array` requests: replacing every random draw breaks IPC callbacks.
-- `Driver.start` restarts that counter at 1 on every page load, and the kit has no option to offset it: a one-off that relaunches Tir within a run must `driver.evaluate` its own counter starting above the earlier draws, or new drafts reuse earlier identities and Tir refuses the project with “two drafts have the same identity”.
+- A flow's `reopen` steps each get a fresh driver after a normal close, without resetting the trial. For these multi-launch flows the kit fixes Git dates one day apart starting at the reset date and offsets the identity counter's first byte by launch index. If relaunching by hand, pass the zero-based launch index as the fourth argument to `Driver.start` so new drafts don't reuse earlier identities.
 
 **Input and focus**
 

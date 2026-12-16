@@ -29,12 +29,13 @@ const WINDOW_BUSY = [
   "#projects[aria-busy]",
 ].join(", ");
 
-const COUNTED_IDENTITIES = `(() => {
+const countedIdentities = (offset: number) => `(() => {
   const random = crypto.getRandomValues.bind(crypto);
   let drawn = 0;
   crypto.getRandomValues = (bytes) => {
     if (bytes instanceof Uint8Array && bytes.length === 16) {
       bytes.fill(++drawn);
+      bytes[0] += ${offset};
       return bytes;
     }
     return random(bytes);
@@ -78,14 +79,14 @@ export class Driver {
     this.pictures = pictures;
   }
 
-  static async start(page: Page, run: Run, pictures: Pictures): Promise<Driver> {
+  static async start(page: Page, run: Run, pictures: Pictures, offset = 0): Promise<Driver> {
     const driver = new Driver(page, run, pictures);
     await driver.until(
       `${OPEN_PROJECT} to open`,
       `document.getElementById("title").textContent === ${JSON.stringify(OPEN_PROJECT)}`,
       OPEN_PROJECT_SHOWN_MS,
     );
-    await page.evaluate(COUNTED_IDENTITIES);
+    await page.evaluate(countedIdentities(offset));
     return driver;
   }
 

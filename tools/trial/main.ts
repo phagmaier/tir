@@ -10,6 +10,7 @@ import { projects } from "./flows/projects.ts";
 import { sidebar } from "./flows/sidebar.ts";
 import { surfaces } from "./flows/surfaces.ts";
 import { sync } from "./flows/sync.ts";
+import { versions } from "./flows/versions.ts";
 import { close, launch } from "./launch.ts";
 import { HYPRLAND, KIT_DISPLAY } from "./screen.ts";
 import { GIT_WITHOUT_CONFIG, prepare, pushFromOtherMachine, RUNS, reset, TRIAL } from "./trial.ts";
@@ -21,6 +22,7 @@ const FLOWS: ReadonlyMap<string, Flow> = new Map([
   ["sidebar", sidebar],
   ["surfaces", surfaces],
   ["sync", sync],
+  ["versions", versions],
 ]);
 
 const USAGE = `Usage: mise run trial <command>

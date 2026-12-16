@@ -10,6 +10,7 @@ import {
   withoutDraft,
   writeProject,
 } from "../../src/core/project-file.ts";
+import type { VersionList } from "../../src/ui/draft-menu.ts";
 import { draftTexts } from "../../src/ui/draft-texts.ts";
 import type { Page } from "../inspector.ts";
 import { LIBRARY, SALT_LINE, scene, TIDE_LINE } from "./library.ts";
@@ -57,6 +58,7 @@ function masked(value: unknown): unknown {
         ];
       }
       if ((key === "version" || key === "backedUp") && inner) return [key, "varies"];
+      if (key === "listing" || key === "date") return [key, "varies"];
       return [key, masked(inner)];
     }),
   );
@@ -173,6 +175,14 @@ export async function runCommands(page: Page): Promise<readonly Recorded[]> {
   await probe.run("dictionary", "read_dictionary");
   await probe.run("backup", "backup_status");
   await probe.run("coverage", "backup_of", tide);
+
+  await probe.run("record locally", "back_up_now");
+  const recorded = await probe.run<VersionList>("earlier versions", "list_versions", {
+    folder: SALT_LINE.folder,
+    draft: SALT_LINE.info.activeDraft,
+  });
+  if (!recorded?.versions.length) throw new Error("No First Draft recording to read.");
+  await probe.run("latest version", "read_version", { listing: recorded.listing, index: 0 });
 
   await probe.run("library in settings", "write_settings", {
     text: JSON.stringify({ format: "tir-settings", version: 1, library: join(TRIAL, "elsewhere") }),

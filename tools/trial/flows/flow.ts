@@ -7,12 +7,16 @@ import { Run, runFolder } from "../capture.ts";
 import { close, launch } from "../launch.ts";
 import { LIBRARY, SALT_LINE, setTrialTheme, writeProjectFolder } from "../library.ts";
 import { KIT_DISPLAY } from "../screen.ts";
-import { reset, setFileTimes, TRIAL } from "../trial.ts";
+import { FILE_TIME, reset, setFileTimes, TRIAL } from "../trial.ts";
 import { Driver, type Pictures } from "./driver.ts";
+
+type Drive = (driver: Driver) => Promise<void>;
+type Visit = (trial: TrialRun) => Promise<void>;
 
 export interface Flow {
   readonly prepare?: () => void;
-  readonly drive: (driver: Driver) => Promise<void>;
+  readonly drive: Drive;
+  readonly reopen?: readonly Drive[];
 }
 
 export function withSaltLineFirstDraft(script: Script): void {
@@ -46,25 +50,31 @@ export interface TrialStart {
 export async function runInTrial(
   name: string,
   { pictures, theme, prepare }: TrialStart,
-  use: (trial: TrialRun) => Promise<void>,
+  use: Visit,
+  ...reopen: Visit[]
 ): Promise<string> {
   const folder = runFolder(name);
   if (existsSync(folder)) throw new Error(`Run ${name} already exists: name a new run.`);
   reset();
   if (theme !== DEFAULT_SETTINGS.theme) setTrialTheme(TRIAL, theme);
   prepare?.();
-  console.log(await launch(KIT_DISPLAY));
   const run = Run.open(name);
-  try {
-    await usingPage(Page.open(TRIAL), async (page) =>
-      use({ page, run, driver: await Driver.start(page, run, pictures) }),
-    );
-  } catch (failure) {
-    await closeAfterFailing();
-    throw failure;
+  for (const [index, visit] of [use, ...reopen].entries()) {
+    const date = reopen.length
+      ? new Date(FILE_TIME.getTime() + index * 86_400_000).toISOString()
+      : undefined;
+    console.log(await launch(KIT_DISPLAY, date));
+    try {
+      await usingPage(Page.open(TRIAL), async (page) =>
+        visit({ page, run, driver: await Driver.start(page, run, pictures, index) }),
+      );
+    } catch (failure) {
+      await closeAfterFailing();
+      throw failure;
+    }
+    console.log(await close());
+    await run.filesOnly("closed");
   }
-  console.log(await close());
-  await run.filesOnly("closed");
   return `Run ${name} is in ${folder}.`;
 }
 
@@ -74,7 +84,14 @@ export function runFlow(
   pictures: Pictures,
   theme: Theme,
 ): Promise<string> {
-  return runInTrial(name, { pictures, theme, prepare: flow.prepare }, ({ driver }) =>
-    flow.drive(driver),
+  const visit =
+    (drive: Drive): Visit =>
+    ({ driver }) =>
+      drive(driver);
+  return runInTrial(
+    name,
+    { pictures, theme, prepare: flow.prepare },
+    visit(flow.drive),
+    ...(flow.reopen ?? []).map(visit),
   );
 }

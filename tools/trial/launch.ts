@@ -37,7 +37,7 @@ function stopTrialProcesses(): Promise<void> {
   return stopEvery(`Tir in ${TRIAL}`, () => trialProcesses(TRIAL), SAVE_AND_EXIT_MS);
 }
 
-export async function launch(screen: Screen): Promise<string> {
+export async function launch(screen: Screen, recordedAt?: string): Promise<string> {
   const running = trialProcesses(TRIAL);
   if (running.length > 0) {
     throw new Error(`Tir already runs in ${TRIAL} (processes ${running.join(", ")}).`);
@@ -49,7 +49,10 @@ export async function launch(screen: Screen): Promise<string> {
     throw new Error(`Process ${holder} already listens on the inspector's ${INSPECTOR}.`);
   }
   const dev = new BackgroundProcess("mise run dev", ["mise", "run", "dev"], LOG, {
-    env: trialEnvironment(screenEnvironment),
+    env: {
+      ...trialEnvironment(screenEnvironment),
+      ...(recordedAt && { GIT_AUTHOR_DATE: recordedAt, GIT_COMMITTER_DATE: recordedAt }),
+    },
     cwd: WORKING_TREE,
   });
   try {
