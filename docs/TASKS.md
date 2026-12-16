@@ -53,7 +53,7 @@ Spec: [Reading mode](brief.md#look), [Dialogue review](brief.md#dialogue-review)
 
 - [ ] M24-review — Review M24
   - Range: `72882f2`..HEAD
-  - With typewriter scrolling on in Focus mode, write at the end of a long draft and add and undo a forced break, then read from Focus mode: page through, Find, jump from a dialogue review row, Go back and leave. Reading and review write nothing: compare files, Git history and undo with the edits alone. Check the planned sections are retired and their links retargeted. T209's probe found the browser's own drag selection, which the version preview has used since M23, escapes the script and doesn't scroll at the edge in the main script; the preview scrolls its own root, so check a drag to its edge in WebKitGTK.
+  - With typewriter scrolling on in Focus mode, write at the end of a long draft and add and undo a forced break, then read from Focus mode: page through, Find, jump from a dialogue review row, Go back and leave. Reading and review write nothing: compare files, Git history and undo with the edits alone. Check the planned sections are retired and their links retargeted. T209's probe found the browser's own drag selection, which the version preview has used since M23, escapes the script and doesn't scroll at the edge in the main script; the preview scrolls its own root, so check a drag to its edge in WebKitGTK. Trim the milestone's tests: T210's review cut about 180 lines that repeated a behavior at another layer, and T207–T209 and T234 had no such pass; delete tests that repeat a behavior already tested at a lower layer, keeping one test per behavior plus wiring checks.
 
 ## M25 — Library polish and small windows (outline)
 
