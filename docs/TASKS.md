@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T235](#m25--library-polish-and-small-windows)
-- Last done: T233 (`1ad2039`)
+- Next: [T214](#m25--library-polish-and-small-windows)
+- Last done: T235 (`1535661`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -32,12 +32,6 @@
 
 Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T235 — Drag-select to the version preview's edge
-  - Spec: [Earlier versions](brief.md#earlier-versions), [selection paint and dragging](findings.md#selection-paint-and-dragging) · Trial: [versions](development.md#earlier-versions) for the single-page regression; use the multi-page driver below for dragging.
-  - Files: `src/ui/{paper,version-preview,drag-selection}.ts` and their affected tests
-  - Problem: held inside the preview's edge a native drag doesn't scroll; held below its foot the highlight runs past the script while Copy carries less.
-  - Change: drive selection as `drag-selection.ts` does for the script, scrolling the preview's own root, not the window. M24-review's driver is `/tmp/tir-trial/m24-review/preview-drag.ts`, outside Git (last run `m24-review-preview-drag-3`).
-  - Done when: on a multi-page version at 50%, 100% and 200%, both edges and the wheel with the button held extend from the anchor; release and Escape stop it. Compare Copy with the highlight including offscreen text. Verify the underlying place and main script's drag are unchanged. Retire the drag limit and update the finding.
 - [ ] T214 — Find a project by name
   - Spec: [Projects](redesign/design-system.md#projects), [native cases](redesign/functionality-checklist.md#projects-and-drafts) · Trial: `projects`
   - Files: `src/ui/{projects-screen,projects-list}.ts`, their tests and `src/ui/projects-screen.css`
@@ -60,7 +54,7 @@ Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projec
   - Change: let the writer reach the first-line match, Replace controls and incoming-work banner even when they cannot all fit. Never reflow the script.
   - Done when: in Focus mode at 390 × 400 and 390 × 300 with Replace open and Load waiting, reach each by keyboard and pointer, including at 50% zoom. Scroll away and back, preserve query and Escape order, and load only by explicit choice. Recheck a roomy window and retire the remaining measured overflows.
 - [ ] M25-review — Review M25
-  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence.
+  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence. T235's preview and main-script drag driver is `/tmp/tir-trial/t235/preview-drag.ts`, outside Git (last run `t235-drag-final`).
 
 ## M26 — Fit the workspace (outline)
 
