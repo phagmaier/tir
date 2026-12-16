@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+import { undo } from "prosemirror-history";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
+import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
 import {
   PdfRefusal,
@@ -15,12 +17,17 @@ import { button } from "./dom.ts";
 import { DraftMenu, EARLIER_VERSIONS, type VersionList } from "./draft-menu.ts";
 import { draftTexts } from "./draft-texts.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
+import { elementStart, textStart } from "./editor-harness.ts";
+import { toDocument } from "./editor-model.ts";
 import { ExportMenu } from "./export-menu.ts";
+import { pressKey, pressOnAButton } from "./fixtures/keys.ts";
+import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
-import { settled } from "./fixtures/waits.ts";
+import { painted, settled } from "./fixtures/waits.ts";
 import { CommandError } from "./ipc.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
+import { sceneSidebar } from "./sidebar.ts";
 import { COULD_NOT_SHOW, type PreviewedVersion } from "./version-preview.ts";
 import { CHANGED_SINCE_CHECKED, WritingWindow, type WritingWindowParts } from "./writing-window.ts";
 
@@ -51,7 +58,9 @@ const tideOpening: Opening = {
   name: "Tide",
 };
 
-function windowWith(menus: Partial<Pick<WritingWindowParts, "draftMenu" | "exportMenu">> = {}) {
+function windowWith(
+  menus: Partial<Pick<WritingWindowParts, "draftMenu" | "exportMenu" | "editor">> = {},
+) {
   const heard: string[] = [];
   const log = (step: string) => () => {
     heard.push(step);
@@ -381,6 +390,125 @@ function windowWithMenus() {
     menuShown: (id: "draft-menu" | "export-menu") => !document.getElementById(id)?.hidden,
   };
 }
+
+describe("returning to a dialogue review", () => {
+  inMountedEditors();
+
+  function review() {
+    const sidebar = document.createElement("aside");
+    document.body.append(sidebar);
+    const m = laidOutEditor(
+      [
+        action("Rain."),
+        cue("MARA"),
+        dialogue("One."),
+        cue("MARA"),
+        dialogue("Two."),
+        cue("MARA"),
+        dialogue("Three."),
+      ],
+      {
+        zoom: 1.75,
+        plugins: ({ projection, jump }) => [
+          sceneSidebar(sidebar, projection, jump, () => writing.uncoverScript()).plugin,
+        ],
+      },
+    );
+    m.scrollsAsLaidOut(64, () => 1300);
+    const { writing, state } = windowWith({ editor: m.editor });
+    const button = (selector: string) => sidebar.querySelector(selector) as HTMLButtonElement;
+    button(".show-dialogue").click();
+    button(".speaker").click();
+    return {
+      ...m,
+      writing,
+      state,
+      button,
+      row: (n: number) => button(`li:nth-child(${n}) .speech`),
+      current: () => button(".speech[aria-current]").querySelector(".speech-text")?.textContent,
+      texts: () => [...sidebar.querySelectorAll(".speech-text")].map((row) => row.textContent),
+    };
+  }
+
+  it.each(["title", "preview"])(
+    "leaves %s as a scene jump does and remembers both places",
+    (from) => {
+      const { state, view, row, current } = review();
+      state.titlePageShown = from === "title";
+      state.previewShown = from === "preview";
+      scrollTo(133, 40);
+      const head = view.state.selection.head;
+      if (from === "title") pressOnAButton(row(2), "Enter");
+      else row(2).querySelector<HTMLElement>(".speech-text")?.click();
+      expect([state.titlePageShown, state.previewShown]).toEqual([false, false]);
+      expect(view.state.selection.head).toBe(textStart(view.state.doc, 3));
+      expect(view.hasFocus()).toBe(true);
+      pressKey({ key: "ArrowLeft", keyCode: 37, altKey: true }, view.dom);
+      expect([view.state.selection.head, scrollX, scrollY]).toEqual([head, 133, 40]);
+      expect(current()).toBe("MARA\nTwo.");
+    },
+  );
+
+  it("keeps the successor through undo even if the review was hidden when the cue went", () => {
+    const { view, row, current, button } = review();
+    row(2).click();
+    button(".show-scenes").click();
+    view.dispatch(
+      view.state.tr.setNodeAttribute(elementStart(view.state.doc, 3), "type", "action"),
+    );
+    undo(view.state, view.dispatch);
+    button(".show-dialogue").click();
+    expect(current()).toBe("MARA\nThree.");
+  });
+
+  it("keeps keyboard focus on the speech reached before redraw, independently of the stripe", async () => {
+    const { view, row, current } = review();
+    view.dispatch(view.state.tr.insert(0, toDocument([cue("MARA"), dialogue("Zero.")]).content));
+    row(2).focus();
+    await painted();
+    expect(current()).toBe("MARA\nOne.");
+    expect(document.activeElement).toBe(row(3));
+    pressOnAButton(row(3), "Enter");
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 5));
+  });
+
+  it("maps an unpainted row, follows the cue through typing and deletion, then keeps the successor through undo", async () => {
+    const { view, row, current, texts, writing } = review();
+    const before = elementStart(view.state.doc, 1);
+    view.dispatch(
+      view.state.tr.insert(before, toDocument([cue("MARA"), dialogue("Zero.")]).content),
+    );
+    row(2).click();
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 5));
+    view.dispatch(view.state.tr.insertText("Still ", textStart(view.state.doc, 6)));
+    await painted();
+    expect(current()).toBe("MARA\nStill Two.");
+    view.dispatch(view.state.tr.insertText("Hard ", 1));
+    await painted();
+    expect(current()).toBe("MARA\nStill Two.");
+    const { doc, tr } = view.state;
+    view.dispatch(tr.delete(elementStart(doc, 5), elementStart(doc, 7)));
+    await painted();
+    expect(current()).toBe("MARA\nThree.");
+    undo(view.state, view.dispatch);
+    await painted();
+    expect(texts()).toContain("MARA\nStill Two.");
+    expect(current()).toBe("MARA\nThree.");
+    const old = row(4);
+    writing.show({
+      ...tideOpening,
+      script: {
+        ...station,
+        elements: [cue("MARA"), dialogue("Here."), cue("MARA"), dialogue("Now.")],
+      },
+    });
+    old.click();
+    expect(texts()).toEqual(["MARA\nHere.", "MARA\nNow."]);
+    expect(current()).toBe("MARA\nHere.");
+    row(2).click();
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 2));
+  });
+});
 
 describe("the script on screen", () => {
   it("opens at launch without asking sync, then takes focus", () => {

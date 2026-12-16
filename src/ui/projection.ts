@@ -100,6 +100,7 @@ interface Projected extends Paginated {
 }
 
 export class Projection {
+  mapPositions?: (mapping: Transaction["mapping"] | null) => void;
   private projected: Projected;
   private readonly layouts = new LayoutCache();
 
@@ -167,6 +168,7 @@ export class Projection {
     if (stale.length) decorations = decorations.remove(stale);
     if (fresh.length) decorations = decorations.add(doc, fresh);
     this.projected = { ...paginated, doc, positions, decorations };
+    this.mapPositions?.(tr.mapping);
     return restyle;
   }
 
@@ -220,6 +222,7 @@ export class Projection {
 
   rebuild(doc: Node): void {
     this.projected = this.afresh(doc);
+    this.mapPositions?.(null);
   }
 
   private afresh(doc: Node): Projected {

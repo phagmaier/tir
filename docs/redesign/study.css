@@ -85,7 +85,7 @@ header {
   border-bottom: 1px solid var(--rule);
 }
 h1, h2, h3, strong, .wordmark { color: var(--ink); }
-[aria-expanded=true] svg, [aria-current] span:first-child { color: var(--accent); }
+[aria-expanded=true] svg, nav [aria-current] span:first-child { color: var(--accent); }
 
 #projects header {
   height: 60px;
@@ -221,14 +221,18 @@ nav, .dialogue-list { overflow: auto; overscroll-behavior: contain; }
 }
 .speaker:focus-visible { outline-offset: -2px; }
 .speaker span:last-child { color: var(--muted); }
-.back-to-speakers { grid-template-columns: auto minmax(0,1fr); margin-bottom: 5px; color: var(--ink); font-weight: 600; }
+.speech-head { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 4px; margin-bottom: 5px; }
+.speech-context { font-size: 12px; }
+.speech-context[aria-pressed=true] { background: var(--active); color: var(--ink); }
+.back-to-speakers { grid-template-columns: auto minmax(0,1fr); margin-bottom: 0; color: var(--ink); font-weight: 600; }
 .back-to-speakers span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.speech { padding: 9px 8px; font-size: 12px; overflow-wrap: anywhere; }
-.speech + .speech { border-top: 1px solid var(--rule); }
+button.speech { display: block; width: 100%; padding: 9px 8px; font-size: 12px; overflow-wrap: anywhere; white-space: normal; text-align: left; color: var(--muted); }
+.dialogue-list li + li:has(.speech) { border-top: 1px solid var(--rule); }
 .speech-place { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .speech-text { margin-top: 3px; font-size: 13px; color: var(--ink); white-space: pre-wrap; }
 .speech-text strong { font-size: 12px; font-weight: 600; }
-.speech-dual { margin-top: 3px; }
+.speech-dual, .speech-near, .speech-partner { margin-top: 3px; white-space: pre-wrap; }
+.speech-near { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 #total, nav span { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
 aside .filter { position: relative; display: flex; align-items: center; margin-bottom: 8px; }
 aside .filter > svg { position: absolute; left: 9px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }

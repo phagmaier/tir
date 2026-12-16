@@ -1,4 +1,11 @@
-import { type SpeechRange, speechAt, speechPairedWith, straightApostrophes } from "./format.ts";
+import {
+  capitals,
+  displayedText,
+  type SpeechRange,
+  speechAt,
+  speechPairedWith,
+  straightApostrophes,
+} from "./format.ts";
 import { cueName, isSpoken } from "./formatting-check.ts";
 import type { Element } from "./model.ts";
 import type { ScriptMap } from "./script-map.ts";
@@ -8,6 +15,7 @@ export interface Speech extends SpeechRange {
   readonly scene: number | null;
   readonly page: number;
   readonly dualWith?: string;
+  readonly partner?: SpeechRange;
 }
 
 export interface Speaker {
@@ -25,12 +33,56 @@ function speakerKey(name: string): string {
   return straightApostrophes(name).toLowerCase().normalize("NFC");
 }
 
+export function spokenBy(element: Element, key: string): boolean {
+  return element.type === "character" && speakerKey(cueName(element.text)) === key;
+}
+
+export function reviewCue(
+  elements: readonly Element[],
+  at: number,
+  key: string,
+): number | undefined {
+  for (let i = at; i < elements.length; i++) {
+    if (spokenBy(elements[i] as Element, key)) return i;
+  }
+  for (let i = at - 1; i >= 0; i--) {
+    if (spokenBy(elements[i] as Element, key)) return i;
+  }
+  return undefined;
+}
+
+export function surroundingText(elements: readonly Element[], { cue, end, partner }: Speech) {
+  const before = Math.min(cue, partner?.cue ?? cue) - 1;
+  const after = Math.max(end, partner?.end ?? end);
+  return { before: nearby(elements, before), after: nearby(elements, after) };
+}
+
+function nearby(elements: readonly Element[], at: number): string {
+  const element = elements[at];
+  if (!element || element.type === "sceneHeading") return "";
+  if (element.type === "character") {
+    const next = elements[at + 1];
+    return capitals(element.text) + (next && isSpoken(next) ? `\n${next.text}` : "");
+  }
+  if (isSpoken(element)) {
+    let i = at - 1;
+    while (i >= 0 && isSpoken(elements[i] as Element)) i--;
+    const cue = elements[i];
+    if (cue?.type === "character") return `${capitals(cue.text)}\n${element.text}`;
+  }
+  return displayedText(element.type, element.text);
+}
+
 export function speakersIn(map: ScriptMap): Speaker[] {
   const { elements } = map;
   const parts = new Map<string, Part>();
   const paired: { dualWith: string }[] = [];
-  const add = ({ cue, end }: SpeechRange, name: string, partner?: string) => {
+  const full = (range: SpeechRange): SpeechRange => {
+    let { end } = range;
     while (end < elements.length && isSpoken(elements[end] as Element)) end++;
+    return end === range.end ? range : { cue: range.cue, end };
+  };
+  const add = ({ cue, end }: SpeechRange, name: string, partner?: SpeechRange) => {
     if (!name) return end;
     const key = speakerKey(name);
     let part = parts.get(key);
@@ -42,8 +94,9 @@ export function speakersIn(map: ScriptMap): Speaker[] {
     const scene = map.sceneAt(cue);
     const speech = { cue, end, scene: scene < 0 ? null : scene + 1, page: map.pageAt(cue, 0) };
     if (partner) {
-      const dual = { ...speech, dualWith: speakerKey(partner) };
-      paired.push(dual);
+      const dualWith = speakerKey(cueName((elements[partner.cue] as Element).text));
+      const dual = { ...speech, partner, dualWith };
+      if (dualWith) paired.push(dual);
       part.speeches.push(dual);
     } else {
       part.speeches.push(speech);
@@ -62,11 +115,11 @@ export function speakersIn(map: ScriptMap): Speaker[] {
     const right = speechPairedWith(elements, left);
     const name = cueName(element.text);
     if (right) {
-      const partner = cueName((elements[right.cue] as Element).text);
+      const partner = full(right);
       add(left, name, partner);
-      at = add(right, partner, name);
+      at = add(partner, cueName((elements[right.cue] as Element).text), left);
     } else {
-      at = add(left, name);
+      at = add(full(left), name);
     }
   }
   for (const speech of paired) {

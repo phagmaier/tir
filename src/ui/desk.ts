@@ -335,7 +335,8 @@ function dropTheKeysALostCompositionWasFor(begunBy: KeyboardEvent): void {
 }
 
 function regionTarget(region: HTMLElement): HTMLElement | undefined {
-  const current = region.querySelector(".scene[aria-current]");
+  const current =
+    region.querySelector(".speech[aria-current]") ?? region.querySelector(".scene[aria-current]");
   return reachable(current) ? current : [...region.querySelectorAll(FOCUSABLE)].find(reachable);
 }
 
@@ -417,7 +418,8 @@ export class Desk {
       "click",
       (event) => {
         const target = event.target instanceof Element ? event.target : null;
-        if (this.overlayOpen && target?.closest(".scene, #title-page-row")) this.showSidebar();
+        if (this.overlayOpen && target?.closest(".scene, .speech, #title-page-row"))
+          this.showSidebar();
       },
       true,
     );
@@ -649,6 +651,7 @@ export class Desk {
         takeEscape(this.dismissOverlay);
         document.addEventListener("pointerdown", this.outsideSidebar, true);
         document.addEventListener("focusin", this.outsideSidebar);
+        sidebar.dispatchEvent(new Event("show-sidebar"));
         regionTarget(sidebar)?.focus();
       } else {
         releaseEscape(this.dismissOverlay);

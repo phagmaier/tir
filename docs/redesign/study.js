@@ -268,7 +268,7 @@ for (const scene of sample.scenes) {
   link.title = scene.heading;
   link.onclick = () => {
     titlePage(false);
-    one("[aria-current]")?.removeAttribute("aria-current");
+    one("nav [aria-current]")?.removeAttribute("aria-current");
     link.setAttribute("aria-current", "location");
     one(`[data-i="${scene.i}"]`).scrollIntoView({block: "center"});
     if (narrow.matches) scenes(false);
@@ -319,8 +319,8 @@ function addSpeech(i, name, cue, lines, partner) {
 }
 sampleElements.forEach((el, i) => {
   if (el.t === "dual") {
-    addSpeech(i, el.a.name, el.a.name, [el.a.text], el.b.name);
-    addSpeech(i, el.b.name, el.b.name, [el.b.text], el.a.name);
+    addSpeech(i, el.a.name, el.a.name, [el.a.text], el.b);
+    addSpeech(i, el.b.name, el.b.name, [el.b.text], el.a);
   } else if (el.t === "character") {
     const lines = [];
     for (let j = i + 1; ["paren", "dialogue"].includes(sampleElements[j]?.t); j++) lines.push(sampleElements[j].text);
@@ -329,27 +329,67 @@ sampleElements.forEach((el, i) => {
 });
 const dialogueList = one(".dialogue-list");
 const backToSpeakers = one(".back-to-speakers");
-function speechesFor(name) {
+const context = one(".speech-context");
+function nearby(i) {
+  const el = sampleElements[i];
+  if (!el || el.t === "scene") return "";
+  if (el.t === "dual") return el.b.name + "\n" + el.b.text;
+  if (el.t === "character") return `${el.text} ${el.ext}`.trim() + "\n" + sampleElements[i + 1].text;
+  if (!["paren", "dialogue"].includes(el.t)) return el.text;
+  while (["paren", "dialogue"].includes(sampleElements[i].t)) i--;
+  return `${sampleElements[i].text} ${sampleElements[i].ext}`.trim() + "\n" + el.text;
+}
+function speechesFor(name, current = cast.get(name)[0].i) {
   dialogueList.replaceChildren();
+  const showContext = context.getAttribute("aria-pressed") === "true";
   for (const {i, cue, lines, partner} of cast.get(name)) {
-    const row = node("li", "speech");
+    const item = node("li");
+    const row = node("button", "speech");
+    row.dataset.cue = i;
+    if (i === current) row.setAttribute("aria-current", "location");
     const place = node("div", "speech-place");
     place.append(node("span", "", `Scene ${sample.sceneOf[i]}`), node("span", "", `p. ${sample.pageOf[i]}`));
     const text = node("div", "speech-text");
     text.append(node("strong", "", cue), "\n" + lines.join("\n"));
-    row.append(place, text);
-    if (partner) row.append(node("div", "speech-dual", "dual with " + partner));
-    dialogueList.append(row);
+    row.append(place);
+    const before = showContext && nearby(i - 1);
+    const after = showContext && nearby(i + 1 + (partner ? 0 : lines.length));
+    if (before) row.append(node("div", "speech-near", before));
+    row.append(text);
+    if (partner) {
+      row.append(node("div", "speech-dual", "dual with " + partner.name));
+      if (showContext) row.append(node("div", "speech-partner", partner.text));
+    }
+    if (after) row.append(node("div", "speech-near", after));
+    place.id = `place-${i}`;
+    text.id = `speech-${i}`;
+    row.setAttribute("aria-labelledby", `${place.id} ${text.id}`);
+    const details = [...row.querySelectorAll(".speech-near, .speech-dual, .speech-partner")];
+    details.forEach((part, n) => part.id = `context-${i}-${n}`);
+    if (details.length) row.setAttribute("aria-describedby", details.map(part => part.id).join(" "));
+    row.onclick = () => {
+      titlePage(false);
+      one(".speech[aria-current]").removeAttribute("aria-current");
+      row.setAttribute("aria-current", "location");
+      one(`[data-i="${i}"]`).scrollIntoView({block: "center"});
+      if (narrow.matches) scenes(false);
+    };
+    item.append(row);
+    dialogueList.append(item);
   }
   one(".back-to-speakers span").textContent = name;
   backToSpeakers.title = backToSpeakers.ariaLabel = "Back to speakers from " + name;
-  backToSpeakers.hidden = false;
-  backToSpeakers.focus();
-  dialogueList.scrollTop = 0;
+  one(".speech-head").hidden = false;
+  one(".speech[aria-current]").scrollIntoView({block: "nearest"});
+  if (document.activeElement !== context) backToSpeakers.focus();
 }
+context.onclick = () => {
+  context.setAttribute("aria-pressed", String(context.getAttribute("aria-pressed") !== "true"));
+  speechesFor(one(".back-to-speakers span").textContent, Number(one(".speech[aria-current]").dataset.cue));
+};
 function listSpeakers() {
   dialogueList.replaceChildren();
-  backToSpeakers.hidden = true;
+  one(".speech-head").hidden = true;
   for (const [name, speeches] of [...cast].sort((a, b) => b[1].length - a[1].length)) {
     const item = node("li");
     const speaker = node("button", "speaker");
@@ -363,7 +403,7 @@ function listSpeakers() {
 listSpeakers();
 backToSpeakers.onclick = listSpeakers;
 one("aside").addEventListener("keydown", event => {
-  if (event.key !== "Escape" || one("#dialogue").hidden || backToSpeakers.hidden) return;
+  if (event.key !== "Escape" || one("#dialogue").hidden || one(".speech-head").hidden) return;
   event.stopPropagation();
   listSpeakers();
 });

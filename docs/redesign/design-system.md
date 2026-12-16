@@ -81,6 +81,8 @@ In the 47 px head, **Scenes** and **Dialogue** are 32 px high, 14 px Inter 600, 
 
 In [Dialogue](index.html?view=dialogue#writing), match the 35 px scene rows: speaker left, secondary tabular count right. The back row has a left chevron and the chosen speaker in ink at weight 600. Keep this row to one line, with an ellipsis and the full name accessible. Below it, separate speeches with a 1 px rule. Give each 9 px above and below and 8 px either side. Scene and page sit at opposite edges, or page alone at right. Use 12 px secondary text for those and the dual note, ink for the 12 px semibold cue and 13 px words, with 1.5 line height. Wrap the full text in the lists, including long unbroken names.
 
+Keep **Context** at the right of the back row, 32 px high, with the same pressed treatment as Dialogue. Each speech is one button. Give the current speech the same selected background and 2 px accent stripe as the current scene. Set the surrounding exchange in 12 px secondary text, up to three lines above and below; the dual partner’s words under the note are not clipped.
+
 A 32 px filter field sits 8 px above the first row, as wide as the rows, styled as Find's field, with a 14 px secondary magnifier 9 px inside its left edge. Once it holds text a 26 px clear button sits 3 px inside its right edge; Tab skips it. While filtering, the count reads “8 of 40”, and without a match “No matching scenes” takes the rows' place in 12 px secondary text.
 
 Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. On a hovered or current row in Light use full opacity: the contrast against the selected background is 4.68:1, down to 3.61:1 at 86%.

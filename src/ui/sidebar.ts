@@ -1,7 +1,7 @@
 import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { headingMatcher, type Scene } from "../core/script-map.ts";
+import { headingMatcher, type Scene, type Spot } from "../core/script-map.ts";
 import { DialogueReview } from "./dialogue-review.ts";
 import { afterNextPaint, button, el, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
@@ -83,12 +83,16 @@ class SceneList {
   private current = -1;
   private matches: ((heading: string) => boolean) | null = null;
 
-  constructor(sidebar: HTMLElement, projection: Projection, pick: (index: number) => void) {
+  constructor(
+    sidebar: HTMLElement,
+    projection: Projection,
+    goTo: (spot: Spot | undefined) => void,
+  ) {
     this.sidebar = sidebar;
     const head = el("div", "scenes-head");
     const scenes = button("show-scenes", "Scenes");
     const dialogue = button("show-dialogue", "Dialogue");
-    this.review = new DialogueReview(sidebar, dialogue, projection);
+    this.review = new DialogueReview(sidebar, dialogue, projection, goTo);
     const browser = el("div", "scene-browser");
     browser.append(this.filter.box, this.none, this.list);
     const switchTo = (review: boolean) => {
@@ -123,7 +127,8 @@ class SceneList {
     });
     this.list.addEventListener("click", (event) => {
       const pressed = sceneButtonOf(event);
-      if (pressed) pick(this.rows.findIndex((row) => row.button === pressed));
+      if (pressed)
+        goTo(projection.map.scenes[this.rows.findIndex((row) => row.button === pressed)]);
     });
     this.list.addEventListener("keydown", (event) => scrollByKey(this.list, event));
     new ResizeObserver(() => this.keepCurrentInView()).observe(this.list);
@@ -269,12 +274,12 @@ export function sceneSidebar(
   showScript: () => void,
 ): SceneSidebar {
   let editor: EditorView | undefined;
-  const goTo = (scene: Scene | undefined) => {
-    if (!scene || !editor) return;
+  const goTo = (spot: Spot | undefined) => {
+    if (!spot || !editor) return;
     showScript();
-    jump(scene);
+    jump(spot);
   };
-  const list = new SceneList(sidebar, projection, (index) => goTo(projection.map.scenes[index]));
+  const list = new SceneList(sidebar, projection, goTo);
   const caret = () => editor?.state.selection.head ?? 0;
   const previousScene = () => goTo(projection.previousScene(caret()));
   const nextScene = () => goTo(projection.nextScene(caret()));

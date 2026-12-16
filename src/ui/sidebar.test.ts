@@ -562,6 +562,59 @@ describe("dialogue in the sidebar", () => {
     expect(pane.shown().map((row) => row.number)).toEqual(["2"]);
   });
 
+  it("keeps context within the scene, outside a dual pair, and on for the next speaker", () => {
+    const pane = reviewing();
+    pane.find(".show-dialogue").click();
+    pane.speakers()[1]?.click();
+    const context = () =>
+      [...pane.sidebar.querySelectorAll(".speech")].map((row) =>
+        [...row.querySelectorAll(".speech-near, .speech-partner")].map((part) => part.textContent),
+      );
+    expect(context()).toEqual([[], [], []]);
+    pane.find(".speech-context").click();
+    const reply =
+      "INÉS O’NEIL (CONT’D)\nNo, listen to the space between the words. That's where you can hear it.";
+    expect(context()[0]).toEqual(["That's you.", reply]);
+    pane.find(".back-to-speakers").click();
+    pane.speakers()[2]?.click();
+    expect(context()).toEqual([["(into the mic)\nOne, two.\n(closer)\nIs that me?", reply]]);
+    pane.find(".back-to-speakers").click();
+    pane.speakers()[0]?.click();
+    expect(context()).toEqual([
+      [],
+      ["JONAH\nThat's you.", "Jonah lifts the needle."],
+      ["MARA'S VOICE\nOne, two."],
+      ["MARA\nWhich bell?", "MARA\nThe one over our house."],
+    ]);
+    pane.find(".speech-context").click();
+    expect(context()).toEqual([[], [], [], []]);
+  });
+
+  it("identifies an unnamed dual partner on either side without listing another speaker", () => {
+    const pane = reviewing();
+    pane.open([
+      cue("|MARA"),
+      dialogue("One."),
+      cue(" (O.S.)", { dual: true }),
+      dialogue("Two."),
+      cue(""),
+      dialogue("Three."),
+      cue("MARA", { dual: true }),
+      dialogue("Four."),
+    ]);
+    pane.find(".show-dialogue").click();
+    expect(pane.speakers().map((row) => row.textContent)).toEqual(["MARA2"]);
+    pane.find(".speaker").click();
+    pane.find(".speech-context").click();
+    const parts = (selector: string) =>
+      [...pane.sidebar.querySelectorAll(selector)].map((row) => row.textContent);
+    expect(parts(".speech-dual")).toEqual([
+      "dual with unnamed speaker",
+      "dual with unnamed speaker",
+    ]);
+    expect(parts(".speech-partner")).toEqual(["Two.", "Three."]);
+  });
+
   it("refreshes after paint and follows the same speaker through drafts without old rows", async () => {
     const pane = reviewing();
     pane.find(".show-dialogue").click();

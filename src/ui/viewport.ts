@@ -160,7 +160,7 @@ export class Viewport {
 
   showFrom(px: number, pan: number): void {
     const down = this.frame.getBoundingClientRect().top + px * this.scale - this.topEdge();
-    scrollTo(pan * Math.max(0, horizontalOverflow()), scrollY + down);
+    scrollTo(Math.round(pan * Math.max(0, horizontalOverflow())), scrollY + down);
   }
 
   turnPage(turn: PageTurn, count: number): void {

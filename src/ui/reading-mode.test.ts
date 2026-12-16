@@ -24,6 +24,7 @@ import { appStyles } from "./fixtures/stylesheets.ts";
 import { settled } from "./fixtures/waits.ts";
 import { formattingCheck } from "./formatting-check.ts";
 import { type Place, Saver, savingPlugin } from "./saving.ts";
+import { sceneSidebar } from "./sidebar.ts";
 import { spellCheck } from "./spell-check.ts";
 import { spellingMenu } from "./spelling.ts";
 import { elementPicker, formatToolbar, historyToolbar } from "./toolbar.ts";
@@ -154,7 +155,8 @@ function deskOverAReadableScript(
   const statusRight = part("div", "status-right");
   statusRight.append(picker);
   const m = laidOutEditor(elements, {
-    plugins: ({ projection, zoom, script }) => [
+    plugins: ({ projection, zoom, script, jump }) => [
+      sceneSidebar(sidebar, projection, jump, () => {}).plugin,
       savingPlugin(saver),
       historyToolbar(history),
       formatToolbar(formats, () => {}),
@@ -223,7 +225,10 @@ function deskOverAReadableScript(
       goToScene: () => asked.push("goToScene"),
       previousScene: () => asked.push("previousScene"),
       nextScene: () => asked.push("nextScene"),
-      goBack: () => asked.push("goBack"),
+      goBack: () => {
+        asked.push("goBack");
+        editor.goBack();
+      },
       shortcuts: () => {},
       toggleReading: () => routes.toggleReading(),
       leaveReading: () => routes.leaveReading(),
@@ -547,6 +552,28 @@ describe("entering and leaving reading mode (brief, Look)", () => {
     expect(body.classList.contains("focus")).toBe(true);
     pressEscape(view.dom);
     expect(shown.settings.focus).toBe(false);
+  });
+
+  it("jumps from a speech while reading and returns by Alt+Left without moving the review", () => {
+    const { m, editor, view, read } = deskOverAReadableScript(DEFAULT_SETTINGS, [
+      ...SCRIPT,
+      cue("MARA"),
+      dialogue("Again."),
+    ]);
+    m.scrollsAsLaidOut(64, () => 1300);
+    read();
+    scrollTo(133, 40);
+    const head = view.state.selection.head;
+    const button = (selector: string) => document.querySelector(selector) as HTMLButtonElement;
+    button(".show-dialogue").click();
+    button(".speaker").click();
+    pressOnAButton(button("li:last-child .speech"), "Enter");
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 5));
+    expect(view.hasFocus()).toBe(true);
+    pressKey({ key: "ArrowLeft", altKey: true }, view.dom);
+    expect([view.state.selection.head, scrollX, scrollY]).toEqual([head, 133, 40]);
+    expect(button(".speech[aria-current]").textContent).toContain("Again.");
+    expect(editor.reading).toBe(true);
   });
 
   it("sends Find, Go to page, Go to scene, scene jumps and Go back from the reading script", () => {

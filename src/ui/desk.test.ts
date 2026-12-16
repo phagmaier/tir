@@ -691,8 +691,8 @@ describe("the desk's keys in the window", () => {
   });
 
   it("reviews a speaker by keyboard, keeping F6 order and going back before Esc leaves the sidebar", () => {
-    const state = stateOf([cue("|MARA"), dialogue("Still here.")]);
-    const { parts, focusedScript } = desk(DEFAULT_SETTINGS, state);
+    const state = stateOf([cue("|MARA"), dialogue("Still here."), cue("MARA"), dialogue("Wait.")]);
+    const { parts, focusedScript, resize } = desk(DEFAULT_SETTINGS, state);
     const { sidebar } = parts;
     const title = button("", "Title page");
     sidebar.replaceChildren(title);
@@ -711,10 +711,21 @@ describe("the desk's keys in the window", () => {
     pressOnAButton(row(".speaker"), " ");
     expect(sidebar.querySelector(".speech")?.textContent).toContain("Still here.");
     expect(document.activeElement).toBe(row(".back-to-speakers"));
+    const last = row("li:last-child .speech");
+    pressOnAButton(last, "Enter");
     pressKey({ key: "F6" });
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     pressKey({ key: "F6", shiftKey: true });
-    expect(document.activeElement).toBe(title);
+    expect(document.activeElement).toBe(last);
+    resize(1100);
+    const toggle = parts.barLeft.querySelector(".side-toggle") as HTMLButtonElement;
+    toggle.click();
+    expect(document.activeElement).toBe(last);
+    row(".speech").click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    toggle.click();
+    expect(document.activeElement).toBe(row(".speech"));
+    focusedScript.length = 0;
     pressEscape();
     expect(document.activeElement).toBe(row(".speaker"));
     expect(focusedScript).toEqual([]);

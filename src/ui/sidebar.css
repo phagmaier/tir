@@ -121,10 +121,22 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
   grid-template-columns: minmax(0, 1fr) auto;
   overflow-wrap: anywhere;
 }
+.speech-head:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  margin: 0 10px 5px;
+}
+.speech-context {
+  height: var(--h);
+  padding: 0 8px;
+  border-radius: var(--r);
+  font-size: var(--t-meta);
+}
 .back-to-speakers:not([hidden]) {
   grid-template-columns: auto minmax(0, 1fr);
-  width: auto;
-  margin: 0 10px 5px;
+  margin-bottom: 0;
   font-weight: 600;
   color: var(--ink);
 }
@@ -136,24 +148,36 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
 .speaker span:last-child {
   color: var(--muted);
 }
-.scene:focus-visible,
-.speaker:focus-visible {
-  outline-offset: -2px;
-}
 .scenes-head button[aria-pressed="true"],
 .scenes-head button:hover,
+.speech-context:is(:hover, [aria-pressed="true"]),
 .speaker:hover,
 .back-to-speakers:hover {
   color: var(--ink);
   background: var(--active);
 }
 .speech {
+  display: block;
+  width: 100%;
   padding: 9px 8px;
+  border-radius: var(--r);
   font-size: var(--t-meta);
   line-height: 1.5;
+  text-align: left;
   overflow-wrap: anywhere;
 }
-.speech + .speech {
+.scene:focus-visible,
+.speech:focus-visible,
+.speaker:focus-visible {
+  outline-offset: -2px;
+}
+.speech:is(:hover, [aria-current]) {
+  background: var(--active);
+}
+.speech[aria-current] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.dialogue-list li + li:has(.speech) {
   border-top: 1px solid var(--rule);
 }
 .speech-place {
@@ -163,16 +187,25 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
 .speech-place .pg {
   margin-left: auto;
 }
-.speech-text {
+.speech-text,
+.speech-dual,
+.speech-partner,
+.speech-near {
+  display: block;
   margin-top: 3px;
+  white-space: pre-wrap;
+}
+.speech-text {
   color: var(--ink);
   font-size: var(--t-ui);
-  white-space: pre-wrap;
 }
 .speech-text strong {
   font-size: var(--t-meta);
   font-weight: 600;
 }
-.speech-dual {
-  margin-top: 3px;
+.speech-near {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }

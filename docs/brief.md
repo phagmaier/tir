@@ -81,6 +81,10 @@ The pane starts on **Scenes**. **Dialogue** replaces the filter and scenes with 
 
 Pick a speaker to read their speeches in order, with the scene number (except before the first heading) and starting page. Show the entire cue, Parentheticals and Dialogue below it. Neither a page continuation nor a forced break starts a new speech. Show each side of dual dialogue under its own speaker and name the other (“dual with JONAH”). Follow edits and keep the chosen speaker across draft switches, even when they have no speeches in the new draft. The back row or Escape returns to the speakers. The next Escape leaves the pane, without clearing a hidden scene filter.
 
+**Context** beside the speaker shows the nearest element before and after each speech, up to three lines each, with the cue for spoken words. Stop at scene headings. Treat dual dialogue as one exchange: show the partner's words under the dual note, then the next element. For a nameless partner the note reads “dual with unnamed speaker”. Keep Context on or off for the session.
+
+Choose a speech to jump to the start of its cue, including while reading. Leave the title page or version preview first. **Go back** returns the script to its previous place without moving the review. The stripe marks the review's current speech; F6 and reopening the overlay return to it. Follow that speech through edits. If it goes, move to the next speech or, at the end, the last one left. Start at the first speech when choosing a speaker or opening a script, including Load and catch-up.
+
 ## Page position
 
 Page status follows the caret on edits or caret movement, and the viewport on scroll or when a draft opens at its view. Highlight updates must not jump to the caret. Go to Page moves both caret and viewport. **Go to scene** (Ctrl+Shift+G) asks for a scene number in the page number's place, starting from the caret's scene, and goes to that heading's start as its Scenes row does, with the sidebar open or closed. Numbers are the full script's, as the Scenes list shows them whatever its filter. A number the draft lacks, including 0, keeps the field open and says how many scenes there are; in a draft without headings the key says so and asks for nothing. **Alt+↑** and **Alt+↓** go in the same way to the heading of the previous or next scene from the caret's, without wrapping, whatever the Scenes filter. Alt+↑ goes first to the start of the caret's own heading when the caret is elsewhere in that scene; before the first heading only Alt+↓ moves. The arrows beside the page number go to the page before or after the one shown in the same way, and are unavailable at the first and last page. **Go back** (Alt+←) returns the caret and view to where they were before the latest of these jumps and forgets that jump, so pressing it again goes back through earlier ones, up to 50. Scrolling, arrow keys, a cancelled or refused jump, one that moves neither caret nor view, and Go back itself add none, and Undo is separate. Edits carry each place along with its text; a place whose text around the caret was deleted is skipped, and one whose first line in view was deleted reveals the caret. Opening a draft, Load included, forgets them; returning from Projects or the title page keeps them. Zoom preserves breaks; Zoom out is unavailable at 50% and Zoom in at 200%. The horizontal scrollbar appears only when needed, below the status bar without covering its controls.
@@ -162,10 +166,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
-
-### Dialogue context and jumps
-
-In [Dialogue review](#dialogue-review), show nearby context on request, including both participants of dual dialogue. Jump to the original line as a Scenes row does, so **Go back** returns from it, and return without losing the review position.
 
 ### Projects and small windows
 

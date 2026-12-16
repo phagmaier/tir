@@ -33,11 +33,13 @@ describe("dialogue review", () => {
   it("includes every parenthetical and identifies the other side of a dual pair", () => {
     const [, mara, jonah] = speakersIn(map);
     expect(mara?.speeches).toEqual([
-      { cue: 3, end: 8, scene: 1, page: 1, dualWith: "JONAH" },
+      { cue: 3, end: 8, scene: 1, page: 1, dualWith: "JONAH", partner: { cue: 8, end: 10 } },
       { cue: 21, end: 23, scene: 2, page: 2 },
       { cue: 25, end: 27, scene: 2, page: 3 },
     ]);
-    expect(jonah?.speeches).toEqual([{ cue: 8, end: 10, scene: 1, page: 1, dualWith: "MARA" }]);
+    expect(jonah?.speeches).toEqual([
+      { cue: 8, end: 10, scene: 1, page: 1, dualWith: "MARA", partner: { cue: 3, end: 8 } },
+    ]);
   });
 
   it("groups accents composed by case folding and names a dual partner by their usual spelling", () => {
