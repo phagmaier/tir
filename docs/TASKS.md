@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T236](#m25--library-polish-and-small-windows)
-- Last done: T214 (`ce5f4c1`)
+- Next: [T215](#m25--library-polish-and-small-windows)
+- Last done: T236 (`897656f`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -32,12 +32,6 @@
 
 Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T236 — Decide whether a hold can refuse script changes at one point
-  - Spec: [Saving and opening](architecture.md#saving-and-opening), [incoming work](architecture.md#incoming-work), [selection and commands](architecture.md#selection-and-commands) · Trials: `surfaces`, `sync`
-  - Files: `src/ui/editor.ts`, `src/ui/{clipboard,autocomplete,spell-check,find-bar,toolbar,formatting-check}.ts`, editor and writing-window tests
-  - Problem: reading refuses document and stored-mark changes in `dispatchTransaction`; holds rely on `view.editable` checks in each write path. M24 patched cut and paste (`c5ed21a`) and a clicked suggestion (`d79087f`).
-  - Change: trace save, sync and rename holds, including composition ending as a hold starts. If no script change is required, refuse changes at dispatch too and remove only redundant checks. Otherwise document the necessary writes and their protection in the architecture.
-  - Done when: demonstrate the decision with held and released edits, including stored marks, clipboard, suggestions and composition. Protect pending input, saved bytes, selection and undo; preserve reading and legitimate replacement. Test any changed refusal at its boundary.
 - [ ] T215 — Keep the title form usable in a short window
   - Spec: [Title page](brief.md#title-page), [two rows](redesign/design-system.md#two-rows) · Trial: `surfaces`
   - Files: `src/ui/title-page.ts`, `src/ui/{title-page,desk}.css`, `src/ui/title-page.test.ts`
@@ -48,8 +42,14 @@ Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projec
   - Files: `src/ui/{find-bar,sync-banner,viewport,desk}.ts`, related styles and tests
   - Change: let the writer reach the first-line match, Replace controls and incoming-work banner even when they cannot all fit. Never reflow the script.
   - Done when: in Focus mode at 390 × 400 and 390 × 300 with Replace open and Load waiting, reach each by keyboard and pointer, including at 50% zoom. Scroll away and back, preserve query and Escape order, and load only by explicit choice. Recheck a roomy window and retire the remaining measured overflows.
+- [ ] T237 — Recover from a composition a hold cuts short
+  - Spec: [interrupted composition](brief.md#known-limits-and-verification-gaps), [holds and interrupted composition](findings.md#holds-and-interrupted-composition), [holds](architecture.md#saving-and-opening), [key capture](architecture.md#keys-and-redraws)
+  - Files: `src/ui/{editor,writing-window,desk,escape}.ts`, editor, desk and writing-window tests
+  - Problem: when a hold takes editability from the script mid-sequence, WebKitGTK sends no `compositionend`. Every later `keydown` reports `isComposing`, so shortcuts that wait out composition do nothing, and the next composition replaces the kept preedit where it was typed, even after the caret moved. Selection changes, `blur` and `focus` and `execCommand` didn't end it; a pointer click on another field did.
+  - Change: end the sequence before a hold takes the script, keep the script focused through the hold, or recognise the stale state, for example a real key code while ProseMirror isn't composing. Leave genuine composition, the [cancellation keys](findings.md#dead-keys-and-compose) and the button-sequence drop alone.
+  - Done when: on the trial display, after `Multi_key minus minus` and a hold through `tirDesk.editor.setWritable` (and a real close cancelled after a failed save), Ctrl+Shift+R, F7 and Escape act once released, the kept `--` stays where it was and saves as shown, and the next sequence lands at the caret. Update the known limit.
 - [ ] M25-review — Review M25
-  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence. T235's preview and main-script drag driver is `/tmp/tir-trial/t235/preview-drag.ts`, outside Git (last run `t235-drag-final`).
+  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence. T235's preview and main-script drag driver is `/tmp/tir-trial/t235/preview-drag.ts`, outside Git (last run `t235-drag-final`). T236's hold drivers are `/tmp/tir-trial/t236/after.ts` and `export-hold.ts` (last runs `t236-after-final`, `t236-export-after`).
 
 ## M26 — Fit the workspace (outline)
 
