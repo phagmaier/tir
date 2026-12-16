@@ -9,12 +9,20 @@ import { ShortcutsSheet } from "./shortcuts.ts";
 
 focusDialogsAsWebKitDoes();
 
-function recordedKeys(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(recordedKeys);
-  if (typeof value !== "object" || value === null) return [];
+function keysOf(value: object): string[] | undefined {
   if ("key" in value && typeof value.key === "string") return [value.key];
   if ("keys" in value && Array.isArray(value.keys)) return value.keys;
-  return Object.values(value).flatMap(recordedKeys);
+  return undefined;
+}
+
+function recordsIn(value: unknown, found = new Set<object>()): Set<object> {
+  if (Array.isArray(value)) {
+    for (const each of value) recordsIn(each, found);
+  } else if (typeof value === "object" && value !== null) {
+    if (keysOf(value)) found.add(value);
+    else for (const each of Object.values(value)) recordsIn(each, found);
+  }
+  return found;
 }
 
 describe("the keyboard shortcuts sheet", () => {
@@ -59,8 +67,10 @@ describe("the keyboard shortcuts sheet", () => {
   it("shows every key of every shared record once", () => {
     new ShortcutsSheet(() => {});
     const shown = [...document.querySelectorAll(".shortcuts kbd")].map((key) => key.textContent);
-    const recorded = [...Object.values(keyRecords), ...Object.values(commandRecords)]
-      .flatMap(recordedKeys)
+    const recorded = [
+      ...recordsIn([...Object.values(keyRecords), ...Object.values(commandRecords)]),
+    ]
+      .flatMap((record) => keysOf(record) ?? [])
       .map(keyRecords.keyLabel);
     expect(shown.sort()).toEqual(recorded.sort());
   });

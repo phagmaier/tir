@@ -302,9 +302,15 @@ function marks() {
   word.scrollIntoView({block: "center"});
 }
 
+function forcedBreak() {
+  const mark = one(".brk");
+  mark.classList.add("cur");
+  mark.scrollIntoView({block: "center"});
+}
+
 if (options.get("theme") === "light") theme(true);
 const views = {
-  keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks,
+  keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks, break:forcedBreak,
   export:() => one("#export").click(),
   backup:() => backup(one("main:not([hidden]) .backup")),
   find:() => { query.value = "Mara"; openSearch(); },

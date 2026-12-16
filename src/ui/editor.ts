@@ -7,6 +7,7 @@ import type { ScriptRange } from "../core/pdf-preflight.ts";
 import type { Restored, ScriptPlace, TextPoint, View } from "../core/places.ts";
 import type { Spot } from "../core/script-map.ts";
 import { autocomplete, placePopup } from "./autocomplete.ts";
+import { breakMarks } from "./break-marks.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
@@ -259,7 +260,11 @@ export function mountEditor(
     { mount: root },
     {
       state,
-      plugins: [...plugins(projection, () => viewport.zoom, script, jump), drag.plugin],
+      plugins: [
+        ...plugins(projection, () => viewport.zoom, script, jump),
+        breakMarks(script, projection),
+        drag.plugin,
+      ],
       attributes: () => ({
         class: "script-editor",
         "aria-label": "Script",

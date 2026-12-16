@@ -3,7 +3,13 @@ import type { Transaction } from "prosemirror-state";
 import { Decoration, type DecorationAttrs, DecorationSet } from "prosemirror-view";
 import { type Column, ELEMENT_FORMATS, keepsCase, LINES_PER_INCH, PAGE } from "../core/format.ts";
 import { LayoutCache } from "../core/layout.ts";
-import { type Page, pageLabel, paginate } from "../core/paginate.ts";
+import {
+  type ForcedStart,
+  forcedPageStarts,
+  type Page,
+  pageLabel,
+  paginate,
+} from "../core/paginate.ts";
 import { type Scene, ScriptMap, type Spot } from "../core/script-map.ts";
 import { elementTypeOf, fromDocument } from "./editor-model.ts";
 
@@ -82,6 +88,7 @@ interface Placement {
 interface Paginated {
   readonly heightPx: number;
   readonly sheets: readonly Sheet[];
+  readonly forcedStarts: readonly ForcedStart[];
   readonly map: ScriptMap;
   readonly placements: readonly Placement[];
 }
@@ -114,6 +121,10 @@ export class Projection {
 
   get sheets(): readonly Sheet[] {
     return this.projected.sheets;
+  }
+
+  get forcedStarts(): readonly ForcedStart[] {
+    return this.projected.forcedStarts;
   }
 
   get map(): ScriptMap {
@@ -232,6 +243,7 @@ function paginatedFor(doc: Node, layouts: LayoutCache): Paginated {
   return {
     heightPx: pages.length * PITCH_PX - GUTTER_PX,
     sheets: pages.map(sheetOf),
+    forcedStarts: forcedPageStarts(elements, pages),
     map: new ScriptMap(elements, pages),
     placements: placementsOf(pages, doc.childCount),
   };

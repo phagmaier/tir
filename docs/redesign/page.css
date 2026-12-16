@@ -68,6 +68,17 @@
   box-shadow: 0 10px 36px #0003;
 }
 .mark:hover .tip, .mark:focus .tip, .el.cur .mark .tip { display: block; }
+.brk {
+  position: absolute; left: 1.5in; top: calc(0.5in + var(--line) / 2 - 4px); z-index: 1;
+  width: 0.25in; height: 8px; cursor: help;
+  background: repeating-linear-gradient(to right, var(--muted, #54575f) 0 6px, transparent 6px 9px) 0 calc(50% - 1px) / 100% 1.5px no-repeat;
+}
+.brk-tip {
+  display: none; position: absolute; top: 50%; left: calc(100% + 8px); translate: 0 -50%;
+  width: max-content; max-width: 5in; color: var(--muted, #54575f);
+  font: 12px/16px Inter, sans-serif; white-space: normal; pointer-events: none;
+}
+.brk:hover .brk-tip, .brk.cur .brk-tip { display: block; }
 .mlabel {
   position: absolute; left: 0.32in; top: 0; width: 0.95in;
   font: 500 9.5px/var(--line) var(--ui-font, system-ui, sans-serif);

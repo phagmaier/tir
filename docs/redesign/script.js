@@ -29,12 +29,13 @@
   const KEYS = { scene: '1', action: '2', character: '3', paren: '4', dialogue: '5', transition: '6', shot: '7', general: '0' };
   const UPPER = new Set(['scene', 'character', 'transition', 'shot']);
   const MISSPELLED = new Set(['recieve', 'definately', 'seperate']);
+  const BREAK = 'Forced page break. Ctrl+Enter at the start of this page removes it.';
   const TIMES = ['NIGHT', 'DAY', 'CONTINUOUS', 'LATER', 'MOMENTS LATER', 'MORNING', 'EVENING'];
 
   // S scene, A action, C character (name|extension), P parenthetical,
   // D dialogue, T transition, H shot, X dual dialogue, E empty action,
-  // L the scene heading being typed. An original script written for this
-  // prototype.
+  // L the scene heading being typed; === forces a page break before the next
+  // element. An original script written for this prototype.
   const SAMPLE = `
 S|EXT. HALVARD HARBOR - NIGHT
 A|Rain hammers a small island harbor. A single ferry, the HALCYON, strains at her moorings, her cabin lights the only warm thing for miles.
@@ -120,6 +121,7 @@ D|Ferris Point, this is Halcyon. I think we have company.
 C|RADIO|(V.O.)
 D|Halcyon, say again. We recieve nothing on our screen.
 T|CUT TO:
+===
 S|EXT. OPEN WATER - NIGHT
 H|WIDE ON THE SOUND
 A|Four dark hulls, running without lights, fan out across the Halcyon's wake like fingers closing.
@@ -141,8 +143,11 @@ L|INT. HALCYON - WHEELHOUSE - `;
 
   function parse(text) {
     const els = [];
+    let brk = false;
     for (const raw of text.split('\n')) {
       if (!raw.trim()) continue;
+      if (raw.trim() === '===') { brk = true; continue; }
+      const at = els.length;
       const parts = raw.split('|');
       const code = parts[0];
       if (code === 'X') {
@@ -154,6 +159,7 @@ L|INT. HALCYON - WHEELHOUSE - `;
         if (code === 'L') el.live = true;
         els.push(el);
       }
+      if (brk) { els[at].brk = true; brk = false; }
     }
     return els;
   }
@@ -195,7 +201,7 @@ L|INT. HALCYON - WHEELHOUSE - `;
       if (el.t === 'scene') lastSpeaker = null;
       if (el.t === 'dual') {
         const col = (c) => ({ cue: c.name, lines: wrap(c.text, 27) });
-        units.push({ kind: 'dual', i, sb: 1, cols: [col(el.a), col(el.b)] });
+        units.push({ kind: 'dual', i, sb: 1, brk: !!el.brk, cols: [col(el.a), col(el.b)] });
         lastSpeaker = null;
         continue;
       }
@@ -210,12 +216,12 @@ L|INT. HALCYON - WHEELHOUSE - `;
           parts.push({ t: els[j].t, i: j, text: els[j].text, lines: wrap(els[j].text, s.w, s.first) });
           j++;
         }
-        units.push({ kind: 'block', i, sb: 1, parts, name: el.text, ext: el.ext, cueText });
+        units.push({ kind: 'block', i, sb: 1, brk: !!el.brk, parts, name: el.text, ext: el.ext, cueText });
         i = j - 1;
         continue;
       }
       const s = SPEC[el.t];
-      units.push({ kind: 'single', t: el.t, i, sb: s.sb, text: el.text, lines: wrap(el.text, s.w, s.first), live: !!el.live });
+      units.push({ kind: 'single', t: el.t, i, sb: s.sb, brk: !!el.brk, text: el.text, lines: wrap(el.text, s.w, s.first), live: !!el.live });
     }
     return units;
   }
@@ -242,6 +248,7 @@ L|INT. HALCYON - WHEELHOUSE - `;
 
     for (let k = 0; k < units.length; k++) {
       const u = units[k];
+      if (u.brk && used > 0) flush();
       const h = sbNow(u.sb) + unitLines(u);
       const fits = used + h <= LINES_PER_PAGE;
 
@@ -354,7 +361,8 @@ L|INT. HALCYON - WHEELHOUSE - `;
     const sceneOf = {};
     let s = 0;
     els.forEach((el, i) => { if (el.t === 'scene') s = scenes.findIndex((x) => x.i === i) + 1; sceneOf[i] = s; });
-    return { pages, scenes, sceneOf, pageOf, findings: check(els) };
+    const brks = new Set(els.flatMap((el, i) => (el.brk ? [i] : [])));
+    return { pages, scenes, sceneOf, pageOf, brks, findings: check(els) };
   }
 
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -404,7 +412,10 @@ L|INT. HALCYON - WHEELHOUSE - `;
     const marked = new Set();
     let html = '';
     lay.pages.forEach((items, p) => {
-      html += `<div class="sheet" data-page="${p + 1}"><div class="pn">${p > 0 ? (p + 1) + '.' : ''}</div><div class="body">`;
+      const forced = p > 0 && items[0] && items[0].part !== 'tail' && lay.brks.has(items[0].i);
+      html += `<div class="sheet" data-page="${p + 1}"><div class="pn">${p > 0 ? (p + 1) + '.' : ''}</div>`;
+      if (forced) html += `<span class="brk" role="img" aria-label="${BREAK}"><span class="brk-tip" aria-hidden="true">${BREAK}</span></span>`;
+      html += '<div class="body">';
       for (const it of items) {
         ctx.i = it.i;
         const isCur = it.i === opts.cur && it.t !== 'more' && it.part !== 'head';

@@ -53,6 +53,30 @@ export function pageLabel(number: number): string | null {
   return number < PAGINATION.firstNumberShown ? null : `${number}${PAGINATION.numberSuffix}`;
 }
 
+export interface ForcedStart {
+  readonly page: number;
+  readonly element: number;
+}
+
+export function forcedPageStarts(
+  elements: readonly Element[],
+  pages: readonly Page[],
+): ForcedStart[] {
+  const starts: ForcedStart[] = [];
+  for (let p = 1; p < pages.length; p++) {
+    const { number, lines } = pages[p] as Page;
+    const first = lines[0];
+    if (
+      first?.kind === "element" &&
+      first.start === 0 &&
+      elements[first.element]?.pageBreakBefore
+    ) {
+      starts.push({ page: number, element: first.element });
+    }
+  }
+  return starts;
+}
+
 export function paginate(elements: readonly Element[], options: PaginateOptions = {}): Page[] {
   const layouts = options.layouts ?? new LayoutCache();
   layouts.startRun();

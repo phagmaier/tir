@@ -131,6 +131,15 @@ describe("a version preview", () => {
     },
   );
 
+  it("shows no forced-break mark, which only the editor draws", () => {
+    const editing = laidOutEditor(everyFormat.elements);
+    shown.preview.open({ label: LABEL, date: DATE, script: everyFormat });
+    expect(editing.script.querySelectorAll(".break-mark")).toHaveLength(1);
+    const shownFrame = shown.root.querySelector(".version-pages > .script-frame") as HTMLElement;
+    expect(shownFrame.querySelectorAll(".sheet").length).toBeGreaterThan(1);
+    expect(shownFrame.querySelector(".break-marks, .break-mark")).toBeNull();
+  });
+
   it("leaves nothing half-open when a version can't be built, keeping one already shown", () => {
     const { root, pages, preview, placesKept, escapesPassedOn } = shown;
     const unbuildable: Script = {

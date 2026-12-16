@@ -69,6 +69,14 @@ export interface Format extends KeyedCommand {
   readonly active: (state: EditorState) => boolean;
 }
 
+export const PAGE_BREAK: Format = {
+  id: "pageBreak",
+  name: "Page break",
+  key: "Mod-Enter",
+  command: asFormatEdit(togglePageBreak),
+  active: hasPageBreak,
+};
+
 export const FORMATS: readonly Format[] = [
   {
     id: "bold",
@@ -105,13 +113,7 @@ export const FORMATS: readonly Format[] = [
     command: asFormatEdit(toggleDual),
     active: inDual,
   },
-  {
-    id: "pageBreak",
-    name: "Page break",
-    key: "Mod-Enter",
-    command: asFormatEdit(togglePageBreak),
-    active: hasPageBreak,
-  },
+  PAGE_BREAK,
 ];
 
 interface HistoryStep {

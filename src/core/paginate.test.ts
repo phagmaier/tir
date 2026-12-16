@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { el, featureScript } from "./fixtures/scripts.ts";
 import { LayoutCache } from "./layout.ts";
-import type { ElementType } from "./model.ts";
-import { type Page, pageLabel, paginate } from "./paginate.ts";
+import type { Element, ElementType } from "./model.ts";
+import { forcedPageStarts, type Page, pageLabel, paginate } from "./paginate.ts";
 
 const rows = (pages: Page[]) =>
   pages.map((page) =>
@@ -66,6 +66,92 @@ describe("forced page breaks", () => {
       ["0 MAYA", "1 Left."],
       ["0 TEO", "1 Right."],
     ]);
+  });
+});
+
+describe("the pages forced breaks start", () => {
+  const startsIn = (script: Element[], linesPerPage?: number) =>
+    forcedPageStarts(script, paginate(script, linesPerPage ? { linesPerPage } : {}));
+  const long =
+    "The keeper climbs the spiral stair. At the top the lamp room is dark and cold. The glass is cracked across and the wind comes through it like a voice.";
+
+  it("name each page a break starts and the element starting it", () => {
+    const script = [
+      el("action", "One."),
+      el("sceneHeading", "INT. LAMP ROOM - NIGHT", { pageBreakBefore: true }),
+      el("action", "Two."),
+      el("action", "Three.", { pageBreakBefore: true }),
+    ];
+    expect(startsIn(script)).toEqual([
+      { page: 2, element: 1 },
+      { page: 3, element: 3 },
+    ]);
+  });
+
+  it("include a break inside a speech, whose dialogue starts the page", () => {
+    const script = [
+      el("character", "MAYA"),
+      el("dialogue", "Left."),
+      el("dialogue", "Right.", { pageBreakBefore: true }),
+    ];
+    expect(startsIn(script)).toEqual([{ page: 2, element: 2 }]);
+  });
+
+  it("include a break before a dual pair, whose left cue starts the page", () => {
+    const script = [
+      el("action", "One."),
+      el("character", "MAYA", { pageBreakBefore: true }),
+      el("dialogue", "Left."),
+      el("character", "TOMÁS", { dual: true }),
+      el("dialogue", "Right."),
+    ];
+    expect(rows(paginate(script))[1]).toEqual(["0 MAYA", "0 TOMÁS", "1 Left.", "1 Right."]);
+    expect(startsIn(script)).toEqual([{ page: 2, element: 1 }]);
+  });
+
+  it("include a break on an element a full page would turn to anyway, since removing the mark's break removes a saved one", () => {
+    const turning = [el("action", "One."), el("action", "Two.")];
+    const forced = [el("action", "One."), el("action", "Two.", { pageBreakBefore: true })];
+    expect(rows(paginate(turning, { linesPerPage: 1 }))).toEqual([["0 One."], ["0 Two."]]);
+    expect(rows(paginate(forced, { linesPerPage: 1 }))).toEqual([["0 One."], ["0 Two."]]);
+    expect(startsIn(turning, 1)).toEqual([]);
+    expect(startsIn(forced, 1)).toEqual([{ page: 2, element: 1 }]);
+  });
+
+  it("leave out a break on the first element, which page 1 starts anyway", () => {
+    expect(
+      startsIn([el("action", "One.", { pageBreakBefore: true }), el("action", "Two.")]),
+    ).toEqual([]);
+  });
+
+  it("leave out a page that continues a speech a break started", () => {
+    const script = [
+      el("action", "Rain."),
+      el("character", "MAYA", { pageBreakBefore: true }),
+      el(
+        "dialogue",
+        "Go home. I waited all night by the harbour wall. You never came, and the lamp went out at dawn.",
+      ),
+    ];
+    expect(paginate(script, { linesPerPage: 3 })[2]?.lines[0]).toMatchObject({
+      kind: "continued",
+      element: 1,
+      start: 0,
+    });
+    expect(startsIn(script, 3)).toEqual([{ page: 2, element: 1 }]);
+  });
+
+  it("leave out a page that continues an element a break started, or follows it naturally", () => {
+    const script = [
+      el("action", "Rain."),
+      el("action", long, { pageBreakBefore: true }),
+      el("action", "Wind."),
+    ];
+    expect(rows(paginate(script, { linesPerPage: 2 })).slice(2)).toEqual([
+      ["0 The glass is cracked across and the wind comes through it", "1 like a voice."],
+      ["0 Wind."],
+    ]);
+    expect(startsIn(script, 2)).toEqual([{ page: 2, element: 1 }]);
   });
 });
 
