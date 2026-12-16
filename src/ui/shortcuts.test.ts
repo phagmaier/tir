@@ -149,14 +149,29 @@ describe("the keyboard shortcuts sheet's window", () => {
   });
 
   it("gives focus back to the script when opened from it", () => {
+    const pages = el("div");
+    pages.id = "pages";
     const script = el("div", "script-editor");
     const line = button("", "In the script");
     script.append(line);
-    document.body.append(script);
+    pages.append(script);
+    document.body.append(pages);
     const { dialog, toScript } = sheet(line);
     pressEscape();
     expect(dialog.open).toBe(false);
     expect(toScript).toEqual(["script"]);
+  });
+
+  it("gives focus back to an earlier version's script, which isn't the draft's", () => {
+    const preview = el("section");
+    preview.id = "version-preview";
+    const recorded = el("div", "script-editor");
+    recorded.tabIndex = -1;
+    preview.append(recorded);
+    const { toScript } = sheet(recorded);
+    pressEscape();
+    expect(document.activeElement).toBe(recorded);
+    expect(toScript).toEqual([]);
   });
 
   it("returns to the script when the scene that opened it can no longer take focus", () => {

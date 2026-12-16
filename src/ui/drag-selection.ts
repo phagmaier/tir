@@ -25,8 +25,48 @@ interface Pointer {
   furthestDown: number;
 }
 
+export interface Shown extends Edges {
+  readonly right: number;
+}
+
+interface Offset {
+  readonly left: number;
+  readonly top: number;
+}
+
+export interface Scroller {
+  readonly scrolls: EventTarget;
+  shown(): Shown;
+  offset(): Offset;
+  scrollBy(across: number, down: number): void;
+  page(): readonly [number, number];
+}
+
+export const windowScroller = (edges: () => Edges): Scroller => ({
+  scrolls: window,
+  shown: () => ({ ...edges(), right: document.documentElement.clientWidth }),
+  offset: () => ({ left: scrollX, top: scrollY }),
+  scrollBy: (across, down) => scrollBy(across, down),
+  page: () => [document.documentElement.clientWidth, document.documentElement.clientHeight],
+});
+
+export function boxScroller(box: HTMLElement): Scroller {
+  return {
+    scrolls: box,
+    shown() {
+      const bounds = box.getBoundingClientRect();
+      const left = bounds.left + box.clientLeft;
+      const top = bounds.top + box.clientTop;
+      return { left, top, right: left + box.clientWidth, floor: top + box.clientHeight };
+    },
+    offset: () => ({ left: box.scrollLeft, top: box.scrollTop }),
+    scrollBy: (across, down) => box.scrollBy(across, down),
+    page: () => [box.clientWidth, box.clientHeight],
+  };
+}
+
 interface Dragging {
-  readonly edges: () => Edges;
+  readonly scroller: Scroller;
   readonly selectable: () => boolean;
   keepsClickSelection: boolean;
   press: Press | undefined;
@@ -37,8 +77,8 @@ export interface DragSelection {
   cancel(): void;
 }
 
-export function dragSelection(edges: () => Edges, selectable: () => boolean): DragSelection {
-  const dragging: Dragging = { edges, selectable, keepsClickSelection: false, press: undefined };
+export function dragSelection(scroller: Scroller, selectable: () => boolean): DragSelection {
+  const dragging: Dragging = { scroller, selectable, keepsClickSelection: false, press: undefined };
   const keepsClickSelection = () => dragging.keepsClickSelection;
   const plugin = new Plugin({
     props: {
@@ -73,8 +113,7 @@ class Press {
   private readonly canScroll: boolean;
   private readonly pointer: Pointer;
   private readonly listeners = new AbortController();
-  private seenX = scrollX;
-  private seenY = scrollY;
+  private seen: Offset;
   private frame = 0;
   private lastFrame = 0;
   private edgeScroll = false;
@@ -89,6 +128,7 @@ class Press {
     const { doc, selection } = view.state;
     this.doc = doc;
     this.anchor = selection.anchor;
+    this.seen = dragging.scroller.offset();
     this.canScroll =
       event.detail === 1 &&
       event.defaultPrevented &&
@@ -131,7 +171,10 @@ class Press {
     window.addEventListener("mousemove", this.onMove, capturing);
     if (this.canScroll) {
       window.addEventListener("wheel", this.onWheel, { passive: false, signal });
-      window.addEventListener("scroll", this.schedule, { passive: true, signal });
+      this.dragging.scroller.scrolls.addEventListener("scroll", this.schedule, {
+        passive: true,
+        signal,
+      });
     }
     window.addEventListener("mouseup", this.onRelease, capturing);
     window.addEventListener("mouseup", this.onReleased, { signal });
@@ -175,8 +218,9 @@ class Press {
     )
       return;
     wheel.preventDefault();
-    const [across, down] = wheelDistance(wheel);
-    scrollBy(across, down);
+    const { scroller } = this.dragging;
+    const [across, down] = wheelDistance(wheel, scroller.page());
+    scroller.scrollBy(across, down);
     this.schedule();
   };
 
@@ -202,15 +246,16 @@ class Press {
       this.cancel();
       return;
     }
-    const pressure = this.edgeScroll ? edgePressure(this.pointer, this.dragging.edges()) : 0;
-    const before = scrollY;
+    const { scroller } = this.dragging;
+    const pressure = this.edgeScroll ? edgePressure(this.pointer, scroller.shown()) : 0;
+    const before = scroller.offset().top;
     if (pressure) {
       const elapsed = this.lastFrame
         ? Math.min(now - this.lastFrame, LONGEST_FRAME_MS)
         : FIRST_FRAME_MS;
-      scrollBy(0, scrollStep(pressure, elapsed));
+      scroller.scrollBy(0, scrollStep(pressure, elapsed));
     }
-    const scrolled = before !== scrollY;
+    const scrolled = before !== scroller.offset().top;
     this.lastFrame = scrolled ? now : 0;
     this.moveHead(pressure !== 0 || (this.moved && this.dragging.keepsClickSelection));
     this.moved = false;
@@ -218,13 +263,12 @@ class Press {
   };
 
   private moveHead(atEdge: boolean): void {
-    const across = scrollX;
-    const down = scrollY;
-    if (!atEdge && this.seenX === across && this.seenY === down) return;
-    this.seenX = across;
-    this.seenY = down;
+    const { scroller } = this.dragging;
+    const offset = scroller.offset();
+    if (!atEdge && this.seen.left === offset.left && this.seen.top === offset.top) return;
+    this.seen = offset;
     const { view, doc, pointer } = this;
-    const area = visibleScript(view, this.dragging.edges());
+    const area = visibleScript(view, scroller.shown());
     if (!area) return;
     const hit = view.posAtCoords({
       left: clamp(pointer.x, area.left, area.right),
@@ -241,19 +285,18 @@ class Press {
 const clamp = (value: number, least: number, most: number): number =>
   Math.min(most, Math.max(least, value));
 
-function visibleScript(view: EditorView, edges: Edges) {
-  const { clientWidth } = document.documentElement;
+function visibleScript(view: EditorView, shown: Shown) {
   const script = view.dom.getBoundingClientRect();
-  const left = Math.max(edges.left, script.left);
-  const right = Math.min(clientWidth, script.right) - 1;
-  const top = Math.max(edges.top, script.top);
-  const bottom = Math.min(edges.floor, script.bottom) - 1;
+  const left = Math.max(shown.left, script.left);
+  const right = Math.min(shown.right, script.right) - 1;
+  const top = Math.max(shown.top, script.top);
+  const bottom = Math.min(shown.floor, script.bottom) - 1;
   return left > right || top > bottom ? undefined : { left, right, top, bottom };
 }
 
-function edgePressure(pointer: Pointer, edges: Edges): number {
-  const { top } = edges;
-  const bottom = edges.floor - 1;
+function edgePressure(pointer: Pointer, shown: Shown): number {
+  const { top } = shown;
+  const bottom = shown.floor - 1;
   const band = Math.min(EDGE_BAND_PX, (bottom - top) / 2);
   let pressure = 0;
   if (band > 0) {
@@ -270,11 +313,13 @@ function edgePressure(pointer: Pointer, edges: Edges): number {
 const scrollStep = (pressure: number, elapsed: number): number =>
   Math.sign(pressure) * Math.max(1, Math.round(Math.abs(pressure) * SCROLL_PX_PER_MS * elapsed));
 
-function wheelDistance(wheel: WheelEvent): [number, number] {
+function wheelDistance(
+  wheel: WheelEvent,
+  [width, height]: readonly [number, number],
+): [number, number] {
   if (wheel.deltaMode === WheelEvent.DOM_DELTA_PIXEL) return [wheel.deltaX, wheel.deltaY];
   if (wheel.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
-    const { clientWidth, clientHeight } = document.documentElement;
-    return [wheel.deltaX * clientWidth, wheel.deltaY * clientHeight];
+    return [wheel.deltaX * width, wheel.deltaY * height];
   }
   return [wheel.deltaX * ROW_PX, wheel.deltaY * ROW_PX];
 }

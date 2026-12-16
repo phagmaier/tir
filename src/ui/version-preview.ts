@@ -105,7 +105,7 @@ export class VersionPreview {
     const { label, script } = version;
     const print = titlePrint();
     print.show(script.titlePage);
-    const { frame, view } = readOnlyScript(script.elements);
+    const { frame, view } = readOnlyScript(script.elements, this.root);
     if (this.root.hidden) {
       this.returnToPlace = this.rememberPlace();
       this.pages.inert = true;

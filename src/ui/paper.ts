@@ -1,5 +1,5 @@
 import type { Node, NodeType } from "prosemirror-model";
-import { EditorState } from "prosemirror-state";
+import { EditorState, type Transaction } from "prosemirror-state";
 import {
   type DirectEditorProps,
   EditorView,
@@ -10,6 +10,7 @@ import { DUAL_FORMATS, ELEMENT_FORMATS, FONT_SIZE_PT, PAGE } from "../core/forma
 import type { Element } from "../core/model.ts";
 import { copying } from "./clipboard.ts";
 import { el } from "./dom.ts";
+import { boxScroller, dragSelection, isFromPointer } from "./drag-selection.ts";
 import { elementTypeOf, schema, toDocument } from "./editor-model.ts";
 import { type Block, Projection, PX_PER_INCH, ROW_PX, SHEET_PX, sameBlock } from "./projection.ts";
 import { SheetLayer } from "./sheets.ts";
@@ -117,15 +118,30 @@ export function paperProps(
   };
 }
 
-const selectingNatively = { mousedown: () => true };
+export function takeTheSelection(view: EditorView): void {
+  const selection = view.dom.ownerDocument.getSelection();
+  if (!selection) return;
+  const { dom } = view;
+  if (dom.contains(selection.anchorNode) && dom.contains(selection.focusNode)) return;
+  const { node, offset } = view.domAtPos(view.state.selection.head);
+  selection.collapse(node, offset);
+}
 
 export interface ReadOnlyScript {
   readonly frame: HTMLElement;
   readonly view: EditorView;
 }
 
-export function readOnlyScript(elements: readonly Element[]): ReadOnlyScript {
-  const state = EditorState.create({ schema, doc: toDocument(elements), plugins: [copying] });
+export function readOnlyScript(
+  elements: readonly Element[],
+  scroller: HTMLElement,
+): ReadOnlyScript {
+  const drag = dragSelection(boxScroller(scroller), () => true);
+  const state = EditorState.create({
+    schema,
+    doc: toDocument(elements),
+    plugins: [copying, drag.plugin],
+  });
   const projection = new Projection(state.doc);
   const { script, root } = paper(projection);
   const frame = el("div", "script-frame");
@@ -142,9 +158,19 @@ export function readOnlyScript(elements: readonly Element[]): ReadOnlyScript {
       attributes: {
         class: "script-editor",
         "aria-label": "Recorded script",
+        tabindex: "-1",
         style: `min-height: ${projection.heightPx}px`,
       },
-      handleDOMEvents: selectingNatively,
+      handleDOMEvents: {
+        mousedown(view, press) {
+          if (press.button === 0) takeTheSelection(view);
+          return false;
+        },
+      },
+      dispatchTransaction(this: EditorView, transaction: Transaction) {
+        if (transaction.selectionSet && !isFromPointer(transaction)) drag.cancel();
+        this.updateState(this.state.apply(transaction));
+      },
       ...paperProps(projection),
     },
   );

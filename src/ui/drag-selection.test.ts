@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { TextSelection } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { action } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { fromPointer } from "./drag-selection.ts";
 import { type Editor, mountEditor } from "./editor.ts";
 import { pressEscape } from "./fixtures/keys.ts";
-import { readNoSelectionBack } from "./fixtures/selection.ts";
+import { focusableOnlyWithATabIndexAsInWebKit, readNoSelectionBack } from "./fixtures/selection.ts";
 import {
   BARS,
   clearWindow,
@@ -14,6 +15,7 @@ import {
   stubWindow,
   type WindowSize,
 } from "./fixtures/window.ts";
+import { readOnlyScript } from "./paper.ts";
 import { ROW_PX } from "./projection.ts";
 
 const SMALL_WINDOW: WindowSize = { width: 800, height: 600 };
@@ -25,8 +27,10 @@ const START = { x: 300, y: 100 };
 const FLOOR = SMALL_WINDOW.height - STATUS_BAR_HEIGHT - 1;
 const BELOW_THE_FLOOR = 590;
 const STEP_AT_FULL_PRESSURE = 22;
+const BOX = { left: 200, top: 40, width: 580, height: FLOOR + 1 - 40, scrollbar: 15 };
+const SCRIPT_IN_THE_BOX = { left: 220, top: 64, width: 500, height: 4000 };
 
-let editors: Editor[] = [];
+let views: EditorView[] = [];
 let readSelectionBack = () => {};
 
 beforeEach(() => {
@@ -35,8 +39,8 @@ beforeEach(() => {
 
 afterEach(() => {
   readSelectionBack();
-  for (const editor of editors) editor.view.destroy();
-  editors = [];
+  for (const view of views) view.destroy();
+  views = [];
   clearWindow();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -54,17 +58,7 @@ const intoTheNextElement: Hit = ({ top }) =>
     ? { pos: START.y, inside: 0 }
     : { pos: SECOND_ELEMENT + 50, inside: SECOND_ELEMENT };
 
-function dragging({
-  hit = alongTheLines,
-  elements = [action(TEXT)],
-  bars = BARS,
-  topOverlay,
-}: {
-  hit?: Hit;
-  elements?: Element[];
-  bars?: typeof BARS;
-  topOverlay?: () => number;
-} = {}) {
+function animationFrames() {
   const frames = new Map<number, FrameRequestCallback>();
   let lastFrame = 0;
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -72,19 +66,22 @@ function dragging({
     return lastFrame;
   });
   vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  return (now: number) => {
+    const due = [...frames.values()];
+    frames.clear();
+    for (const callback of due) callback(now);
+  };
+}
+
+function aWindowThatScrolls(statusBarTop: () => number = () => FLOOR + 1) {
   vi.stubGlobal("scrollBy", (x: number, y: number) =>
     scrollTo(Math.max(0, scrollX + x), Math.max(0, scrollY + y)),
   );
-  let statusBarTop = SMALL_WINDOW.height - STATUS_BAR_HEIGHT;
-  stubWindow(
-    () => SMALL_WINDOW,
-    () => statusBarTop,
-  );
+  stubWindow(() => SMALL_WINDOW, statusBarTop);
   scrollTo(0, 0);
-  const editor = mountEditor(document.body, elements, topOverlay ? { topOverlay } : {});
-  editors.push(editor);
-  editor.setCovered(bars);
-  const { view } = editor;
+}
+
+function pointerOver(view: EditorView, hit: Hit) {
   const asked: Coords[] = [];
   Object.assign(view, {
     posAtCoords(coords: Coords) {
@@ -95,11 +92,6 @@ function dragging({
     },
     coordsAtPos: () => ({ left: 400, right: 401, top: 300, bottom: 316 }),
   });
-  const scriptAt = (rect?: DOMRect) => {
-    view.dom.getBoundingClientRect = () =>
-      rect ?? new DOMRect(SCRIPT.left, SCRIPT.top - scrollY, SCRIPT.width, SCRIPT.height);
-  };
-  scriptAt();
   const mouse = (type: string, x: number, y: number, init: MouseEventInit) => {
     const event = new MouseEvent(type, {
       clientX: x,
@@ -111,17 +103,8 @@ function dragging({
     (view.dom.firstElementChild ?? view.dom).dispatchEvent(event);
     return event;
   };
-  const select = (anchor: number, head = anchor) =>
-    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor, head)));
   return {
-    editor,
-    view,
     asked,
-    scriptAt,
-    statusBarAt(top: number) {
-      statusBarTop = top;
-    },
-    select,
     press: (x = START.x, y = START.y, init: MouseEventInit = {}) =>
       mouse("mousedown", x, y, { button: 0, buttons: 1, detail: 1, ...init }),
     move: (x: number, y: number, init: MouseEventInit = {}) =>
@@ -134,11 +117,6 @@ function dragging({
       target?.dispatchEvent(event);
       return event;
     },
-    frame(now: number) {
-      const due = [...frames.values()];
-      frames.clear();
-      for (const callback of due) callback(now);
-    },
     selected: () => [view.state.selection.anchor, view.state.selection.head],
     movesReachingTheScript() {
       let reached = 0;
@@ -146,6 +124,80 @@ function dragging({
       return () => reached;
     },
   };
+}
+
+function dragging({
+  hit = alongTheLines,
+  elements = [action(TEXT)],
+  bars = BARS,
+  topOverlay,
+}: {
+  hit?: Hit;
+  elements?: Element[];
+  bars?: typeof BARS;
+  topOverlay?: () => number;
+} = {}) {
+  const frame = animationFrames();
+  let statusBarTop = SMALL_WINDOW.height - STATUS_BAR_HEIGHT;
+  aWindowThatScrolls(() => statusBarTop);
+  const editor: Editor = mountEditor(document.body, elements, topOverlay ? { topOverlay } : {});
+  views.push(editor.view);
+  editor.setCovered(bars);
+  const { view } = editor;
+  const scriptAt = (rect?: DOMRect) => {
+    view.dom.getBoundingClientRect = () =>
+      rect ?? new DOMRect(SCRIPT.left, SCRIPT.top - scrollY, SCRIPT.width, SCRIPT.height);
+  };
+  scriptAt();
+  return {
+    ...pointerOver(view, hit),
+    editor,
+    view,
+    frame,
+    scriptAt,
+    statusBarAt(top: number) {
+      statusBarTop = top;
+    },
+    select: (anchor: number, head = anchor) =>
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor, head))),
+  };
+}
+
+function draggingInABox() {
+  const frame = animationFrames();
+  aWindowThatScrolls();
+  const box = document.createElement("div");
+  box.getBoundingClientRect = () =>
+    new DOMRect(BOX.left, BOX.top, BOX.width + BOX.scrollbar, BOX.height + BOX.scrollbar);
+  Object.defineProperties(box, {
+    clientWidth: { value: BOX.width },
+    clientHeight: { value: BOX.height },
+  });
+  Object.assign(box, {
+    scrollBy(x: number, y: number) {
+      box.scrollLeft = Math.max(0, box.scrollLeft + x);
+      box.scrollTop = Math.max(0, box.scrollTop + y);
+    },
+  });
+  document.body.append(box);
+  const { frame: scriptFrame, view } = readOnlyScript([action(TEXT)], box);
+  views.push(view);
+  box.append(scriptFrame);
+  Object.assign(view, { scrollToSelection: () => {} });
+  focusableOnlyWithATabIndexAsInWebKit(view.dom);
+  const scriptAt = (width = SCRIPT_IN_THE_BOX.width) => {
+    view.dom.getBoundingClientRect = () =>
+      new DOMRect(
+        SCRIPT_IN_THE_BOX.left - box.scrollLeft,
+        SCRIPT_IN_THE_BOX.top - box.scrollTop,
+        width,
+        SCRIPT_IN_THE_BOX.height,
+      );
+  };
+  scriptAt();
+  const alongTheLinesInTheBox: Hit = ({ left, top }) =>
+    Math.min(LAST, Math.max(1, Math.round(top + box.scrollTop + left + box.scrollLeft - START.x)));
+  return { ...pointerOver(view, alongTheLinesInTheBox), box, view, frame, scriptAt };
 }
 
 type Drag = ReturnType<typeof dragging>;
@@ -654,6 +706,90 @@ describe("the end of a drag", () => {
     drag.move(START.x, BELOW_THE_FLOOR - 1);
     drag.frame(48);
     expect(scrolled()).toBe(STEP_AT_FULL_PRESSURE);
+  });
+});
+
+describe("a drag in a script that scrolls in a box of its own, as an earlier version's does", () => {
+  it("scrolls the box, not the window, a step a frame, running the selection to the line at the box's floor", () => {
+    const drag = draggingInABox();
+    drag.press();
+    drag.move(START.x, 400);
+    drag.move(START.x, BELOW_THE_FLOOR);
+    drag.frame(16);
+    expect(drag.box.scrollTop).toBe(STEP_AT_FULL_PRESSURE);
+    expect(drag.selected()).toEqual([START.y, FLOOR + STEP_AT_FULL_PRESSURE]);
+    drag.frame(32);
+    expect(drag.box.scrollTop).toBe(2 * STEP_AT_FULL_PRESSURE);
+    expect(drag.selected()).toEqual([START.y, FLOOR + 2 * STEP_AT_FULL_PRESSURE]);
+    expect(scrolled()).toBe(0);
+  });
+
+  it("scrolls the box back up when held above its top, the end at the box's first line", () => {
+    const drag = draggingInABox();
+    drag.box.scrollTop = 200;
+    drag.press(START.x, 300);
+    drag.move(START.x, 20);
+    drag.frame(16);
+    expect(drag.box.scrollTop).toBe(200 - STEP_AT_FULL_PRESSURE);
+    expect(drag.selected()).toEqual([500, BOX.top + 200 - STEP_AT_FULL_PRESSURE]);
+    expect(scrolled()).toBe(0);
+  });
+
+  it.each([
+    ["pixels", WheelEvent.DOM_DELTA_PIXEL, { deltaY: 50 }, 50, 0],
+    ["pages", WheelEvent.DOM_DELTA_PAGE, { deltaY: 1 }, BOX.height, 0],
+    ["pages across", WheelEvent.DOM_DELTA_PAGE, { deltaX: 1 }, 0, BOX.width],
+  ])(
+    "scrolls the box by the wheel's %s, a page being the box's, moving the end with the script",
+    (_, deltaMode, deltas, down, across) => {
+      const drag = draggingInABox();
+      drag.scriptAt(1000);
+      drag.press();
+      expect(drag.wheel({ deltaMode, ...deltas }).defaultPrevented).toBe(true);
+      expect([drag.box.scrollLeft, drag.box.scrollTop]).toEqual([across, down]);
+      expect([scrollX, scrolled()]).toEqual([0, 0]);
+      drag.frame(16);
+      expect(drag.selected()).toEqual([START.y, START.y + down + across]);
+    },
+  );
+
+  it("follows the script under the pointer when the box scrolls by other means", () => {
+    const drag = draggingInABox();
+    drag.press();
+    drag.move(START.x, 300);
+    drag.frame(16);
+    drag.box.scrollTop = 100;
+    drag.box.dispatchEvent(new Event("scroll"));
+    drag.frame(32);
+    expect(drag.selected()).toEqual([START.y, 400]);
+  });
+
+  it("freezes the selection at one made by other means, such as Select All", () => {
+    const drag = draggingInABox();
+    drag.press();
+    drag.move(START.x, 400);
+    drag.move(START.x, BELOW_THE_FLOOR);
+    drag.frame(16);
+    drag.view.dispatch(
+      drag.view.state.tr.setSelection(TextSelection.create(drag.view.state.doc, 1, LAST)),
+    );
+    const frozen = drag.selected();
+    drag.frame(32);
+    drag.move(START.x, BELOW_THE_FLOOR - 1);
+    drag.frame(48);
+    expect(drag.box.scrollTop).toBe(STEP_AT_FULL_PRESSURE);
+    expect(drag.selected()).toEqual(frozen);
+  });
+
+  it("looks for the moving end only inside the box, short of its scrollbar, where the script runs past it", () => {
+    const drag = draggingInABox();
+    drag.scriptAt(1000);
+    drag.box.scrollTop = 100;
+    drag.press();
+    drag.move(START.x, 400);
+    drag.move(900, 20);
+    drag.frame(16);
+    expect(drag.asked.at(-1)).toEqual({ left: BOX.left + BOX.width - 1, top: BOX.top });
   });
 });
 

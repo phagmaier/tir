@@ -14,7 +14,7 @@ import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { HEADER_CHANGES, movedDown, scriptBehind } from "./fixtures/script-behind.ts";
-import { readNoSelectionBack } from "./fixtures/selection.ts";
+import { focusableOnlyWithATabIndexAsInWebKit, readNoSelectionBack } from "./fixtures/selection.ts";
 import { readOnlyScript } from "./paper.ts";
 import type { Place } from "./saving.ts";
 import { VersionPreview, versionScript } from "./version-preview.ts";
@@ -547,8 +547,10 @@ describe("a version preview's text", () => {
 
 describe("a read-only script", () => {
   function selectedInReadOnly(from: number, to: number) {
-    const { frame, view } = readOnlyScript(SHORT.elements);
-    document.body.append(frame);
+    const scroller = el("div");
+    const { frame, view } = readOnlyScript(SHORT.elements, scroller);
+    scroller.append(frame);
+    document.body.append(scroller);
     onTestFinished(() => view.destroy());
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
     return { view, dom: view.dom as HTMLElement };
@@ -565,9 +567,15 @@ describe("a read-only script", () => {
     expect(clipping?.elements).toEqual(SHORT.elements);
   });
 
-  it("leaves selecting by pointer to WebKit, since ProseMirror's own would stop it in a read-only view", () => {
-    const { view, dom } = selectedInReadOnly(3, 3);
-    view.posAtCoords = () => ({ pos: 3, inside: -1, affinity: 0 });
+  it("takes a press from the page's selection elsewhere, focusing itself and showing the selection at the press", () => {
+    onTestFinished(readNoSelectionBack());
+    const { view, dom } = selectedInReadOnly(8, 8);
+    focusableOnlyWithATabIndexAsInWebKit(dom);
+    const elsewhere = button("btn", "Elsewhere");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    getSelection()?.selectAllChildren(elsewhere);
+    view.posAtCoords = () => ({ pos: 8, inside: -1, affinity: 0 });
     const press = new MouseEvent("mousedown", {
       bubbles: true,
       cancelable: true,
@@ -576,8 +584,13 @@ describe("a read-only script", () => {
       clientY: 8,
     });
     dom.firstElementChild?.dispatchEvent(press);
-    expect(press.defaultPrevented).toBe(false);
-    expect(view.state.selection.from).toBe(3);
+    dom.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+    expect(press.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(dom);
+    expect(view.state.selection.from).toBe(8);
+    const { anchorNode, anchorOffset, isCollapsed } = getSelection() as Selection;
+    expect(isCollapsed).toBe(true);
+    expect(anchorNode && view.posAtDOM(anchorNode, anchorOffset)).toBe(8);
   });
 
   it("copies nothing without a selection, leaving the clipboard as it was", () => {

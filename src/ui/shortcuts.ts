@@ -125,7 +125,11 @@ export class ShortcutsSheet {
       closed: () => {
         const back = this.returnTo;
         this.returnTo = null;
-        if (back instanceof HTMLElement && back.isConnected && !back.closest(".script-editor")) {
+        if (
+          back instanceof HTMLElement &&
+          back.isConnected &&
+          !back.closest("#pages .script-editor")
+        ) {
           back.focus({ preventScroll: true });
           if (document.activeElement === back) return;
         }

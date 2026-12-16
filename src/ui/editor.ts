@@ -20,13 +20,13 @@ import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
 import { isFormatEdit } from "./commands.ts";
 import { el } from "./dom.ts";
-import { dragSelection, isFromPointer } from "./drag-selection.ts";
+import { dragSelection, isFromPointer, windowScroller } from "./drag-selection.ts";
 import { schema, toDocument } from "./editor-model.ts";
 import { find } from "./find.ts";
 import { type Jump, jumpTo, type Stop, Stops, sameStop, selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
 import type { PageTurn } from "./paging.ts";
-import { paper, paperProps, setBlock } from "./paper.ts";
+import { paper, paperProps, setBlock, takeTheSelection } from "./paper.ts";
 import { firstRowFrom, Projection, type Restyle, spotTop } from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
 import { closeSpellingMenu, spelling } from "./spelling.ts";
@@ -35,19 +35,13 @@ import { suggestionMenu } from "./suggestion-menu.ts";
 import { undoHistory } from "./undo.ts";
 import { type Covered, Viewport } from "./viewport.ts";
 
-function selectionWithin(dom: HTMLElement): boolean {
-  const selection = dom.ownerDocument.getSelection();
-  const { anchorNode, focusNode } = selection ?? {};
-  return !!anchorNode && !!focusNode && dom.contains(anchorNode) && dom.contains(focusNode);
-}
-
 class ScriptView extends EditorView {
   reading = false;
 
   override focus(): void {
     if (this.reading) {
       this.dom.focus({ preventScroll: true });
-      if (!selectionWithin(this.dom)) this.dom.ownerDocument.getSelection()?.collapse(this.dom, 0);
+      takeTheSelection(this);
     }
     super.focus();
   }
@@ -271,7 +265,7 @@ export function mountEditor(
   let writable = true;
   let reading: Reading | null = null;
   const drag = dragSelection(
-    () => viewport.edges(),
+    windowScroller(() => viewport.edges()),
     () => view.editable || reading !== null,
   );
   let typewriter = false;
