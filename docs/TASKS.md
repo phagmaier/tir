@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T212](#m24--writing-and-reading-passes)
-- Last done: T211 (`7726418`)
+- Next: [M24-review](#m24--writing-and-reading-passes)
+- Last done: T212 (`f9c7887`)
 - Last review: `72882f2`
 
 ## Working through the list
@@ -31,17 +31,6 @@
 ## M24 — Writing and reading passes
 
 Spec: [Reading mode](brief.md#look), [Dialogue review](brief.md#dialogue-review), [layout and scrolling](architecture.md#layout-and-scrolling), [keys](architecture.md#keys-and-redraws). Trials: `surfaces` for the writing window and header, `sidebar` for Scenes and jumps, `sync` for holds and incoming work, `drafts` and `pdf` for exports; use the [long-script checks](development.md#measuring-the-editor) for hot paths and a [one-off driver](development.md#extending-a-trial) where a task names one: no flow covers reading mode or dialogue review.
-
-- [ ] T212 — Read the surrounding exchange and return from the script
-  - Spec: [Dialogue context and jumps](brief.md#dialogue-context-and-jumps), [Dialogue review](brief.md#dialogue-review), [page position](brief.md#page-position), [Scene sidebar](brief.md#scene-sidebar), [layout and scrolling](architecture.md#layout-and-scrolling) · Depends on: T211
-  - Files: `src/core/dialogue.ts`, `src/ui/{dialogue-review,sidebar,desk,jump,editor,writing-window}.ts`, `src/ui/sidebar.css`, the design system and study, their tests
-  - Change: a **Context** toggle beside the chosen speaker, kept for the session, shows with each speech the nearest element before and after it in its scene, up to three lines each and with its cue when it is another speaker's, and a dual partner's speech under its note, all in secondary text. Each speech becomes a button that goes through the editor's `jump` to the start of its cue, as a Scenes row goes to its heading: over the title page or a version preview it leaves them first, and it works while reading. The chosen speech becomes the review's current row, marked as the current scene is; F6 and the reopened overlay land on it and the list keeps it in view. **Go back** returns the script to before the jump, as after a Scenes row, and leaves the current row where it is: the script keeps its stops, the review its row. The current row follows its speech through edits, or moves to the next speech if it is deleted, and a row chosen before the list catches up jumps by the speech's mapped position. When another script opens, the review starts at its first speech.
-  - Done when: tests show the exchange around a speech, at a scene's first and last element, and a dual pair's partner, with nothing from a neighbouring scene.
-  - Done when: tests jump from a row by keyboard and pointer, over the title page and while reading. Each records a Go back stop, Alt+← restores the caret and view, the row stays current, and F6 and the reopened overlay land on it.
-  - Done when: tests edit, delete and undo the current speech, type elsewhere, switch drafts, choose **Load** and take a catch-up: rows, the current row and every jump match the script on screen, with no line from an earlier script.
-  - Done when: in WebKitGTK at 175% with a sideways scroll, a one-off driver on `?fixture=dialogue` jumps from rows by key and pointer, docked and from the 1100 px overlay, and returns by Alt+← and by F6; `sidebar` and `sync` differ only by the review.
-  - Notes: The editor's `jump` records a **Go back** stop (Alt+←); `jumpTo` and `selectInScript` don't. A review row uses `jump` because the brief counts it among the jumps Go back reverses; the way back to the row is the review's own position, independent of Go back.
-  - Before-runs: `m24-t211-after-sidebar` and `m24-t211-after-sidebar-light` use the current pristine copy. Capture fresh `sync` baselines in both themes: T210's predate the new head.
 
 - [ ] M24-review — Review M24
   - Range: `72882f2`..HEAD
