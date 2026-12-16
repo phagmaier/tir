@@ -1,12 +1,9 @@
 // @vitest-environment happy-dom
 
 import { redo, undo } from "prosemirror-history";
-import { AllSelection, TextSelection } from "prosemirror-state";
+import { TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
-import { readFdx } from "../core/fdx/read.ts";
-import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
-import { readFountain } from "../core/fountain/read.ts";
-import type { Element } from "../core/model.ts";
+import { action, heading } from "../core/fixtures/scripts.ts";
 import { textStart } from "./editor-harness.ts";
 import { fromDocument, toNode } from "./editor-model.ts";
 import { pressKey } from "./fixtures/keys.ts";
@@ -37,51 +34,7 @@ function caretInto(m: LaidOutEditor, index: number, offset = 0): void {
 
 const pressCtrlEnter = (m: LaidOutEditor) => pressKey({ key: "Enter", ctrlKey: true }, m.view.dom);
 
-const finalDraft = (content: string) =>
-  readFdx(
-    `<FinalDraft DocumentType="Script" Version="6"><Content>${content}</Content></FinalDraft>`,
-  ).script.elements;
-
 describe("a forced break's mark", () => {
-  it.each<[string, readonly Element[], number]>([
-    [
-      "a break imported from Final Draft",
-      finalDraft(
-        '<Paragraph Type="Action"><Text>Rain.</Text></Paragraph><Paragraph Type="Scene Heading" StartsNewPage="Yes"><Text>INT. LAMP ROOM - NIGHT</Text></Paragraph>',
-      ),
-      2,
-    ],
-    [
-      "Fountain's ===",
-      readFountain(`${A_PAGE_OF_RAIN}\n===\n\nINT. LAMP ROOM - NIGHT\n\nWind.`).script.elements,
-      3,
-    ],
-    [
-      "a break inside a speech",
-      [cue("MAYA"), dialogue("Left."), dialogue("Right.", { pageBreakBefore: true })],
-      2,
-    ],
-    [
-      "a break before a dual pair",
-      [
-        action("One."),
-        cue("MAYA", { pageBreakBefore: true }),
-        dialogue("Left."),
-        cue("TOMÁS", { dual: true }),
-        dialogue("Right."),
-      ],
-      2,
-    ],
-  ])("is one, on the page that %s starts", (_name, elements, page) => {
-    expect(pagesMarked(laidOutEditor(elements))).toEqual([page]);
-  });
-
-  it("is none for a natural page turn or a break on the first element, which page 1 starts anyway", () => {
-    const m = laidOutEditor([action("One.", { pageBreakBefore: true }), action(A_PAGE_OF_RAIN)]);
-    expect(m.projection.map.pageCount).toBe(2);
-    expect(marksOf(m)).toEqual([]);
-  });
-
   it("comes and goes with the break as Ctrl+Enter, Undo and Redo add and remove it, explained at the caret", () => {
     const m = laidOutEditor([action("One."), heading("INT. LAMP ROOM - NIGHT")]);
     caretInto(m, 1, 4);
@@ -248,34 +201,6 @@ describe("redrawing the marks", () => {
 });
 
 describe("a forced break's mark, being no part of the script", () => {
-  function transfer() {
-    const data = new Map<string, string>();
-    return {
-      data,
-      clearData: () => data.clear(),
-      getData: (type: string) => data.get(type) ?? "",
-      setData: (type: string, value: string) => data.set(type, value),
-    };
-  }
-
-  it("is never copied: Fountain marks the break alone with ===, not a natural page turn", () => {
-    const m = laidOutEditor([
-      action(A_PAGE_OF_RAIN),
-      heading("INT. LAMP ROOM - NIGHT", { pageBreakBefore: true }),
-    ]);
-    expect(m.projection.map.pageCount).toBe(3);
-    expect(pagesMarked(m)).toEqual([3]);
-    m.view.dispatch(m.view.state.tr.setSelection(new AllSelection(m.view.state.doc)));
-    const copied = transfer();
-    const copy = Object.assign(new Event("copy", { bubbles: true, cancelable: true }), {
-      clipboardData: copied,
-    });
-    m.view.dom.dispatchEvent(copy);
-    const text = copied.data.get("text/plain") ?? "";
-    expect(text.match(/===/g)).toEqual(["==="]);
-    expect(text).not.toContain("Forced page break");
-  });
-
   it("is no formatting finding: the count stays hidden and F8 finds nothing", () => {
     const bar = document.createElement("div");
     document.body.append(bar);

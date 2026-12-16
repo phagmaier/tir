@@ -134,7 +134,7 @@ export class DialogueReview {
     }).observe(sidebar);
   }
 
-  get reading(): boolean {
+  get speakerChosen(): boolean {
     return !!this.chosen;
   }
 
@@ -154,12 +154,21 @@ export class DialogueReview {
     else if (bottom > scrollTop + clientHeight) this.list.scrollTop = bottom - clientHeight;
   }
 
-  private mark(row: HTMLButtonElement, position: number): void {
+  private markedFullyVisible(): boolean {
+    const row = this.marked;
+    if (!row) return true;
+    const { clientHeight, scrollTop } = this.list;
+    return (
+      row.offsetTop >= scrollTop && row.offsetTop + row.offsetHeight <= scrollTop + clientHeight
+    );
+  }
+
+  private mark(row: HTMLButtonElement, position: number, follow = true): void {
     this.marked?.removeAttribute("aria-current");
     this.marked = row;
     this.current = position;
     row.setAttribute("aria-current", "location");
-    this.keepInView();
+    if (follow) this.keepInView();
   }
 
   private mappedCue(row: HTMLButtonElement): number | undefined {
@@ -213,6 +222,8 @@ export class DialogueReview {
       active instanceof HTMLButtonElement && this.list.contains(active) ? active : null;
     focus ??= focused?.dataset.speaker;
     const focusedCue = focused?.dataset.position ? this.mappedCue(focused) : undefined;
+    const follow = this.markedFullyVisible();
+    const { scrollTop } = this.list;
     this.clearRows();
     if (this.chosen) {
       const speaker = speakers.find(({ key }) => key === this.chosen?.key);
@@ -221,7 +232,8 @@ export class DialogueReview {
       this.back.title = `Back to speakers from ${this.chosen.name}`;
       this.back.setAttribute("aria-label", this.back.title);
       this.none.hidden = !!speaker;
-      const target = speaker && this.showSpeeches(speaker, focusedCue);
+      const target = speaker && this.showSpeeches(speaker, focusedCue, follow);
+      if (!follow) this.list.scrollTop = scrollTop;
       if (!speaker) this.current = undefined;
       if (focused) (target ?? this.marked ?? this.back).focus();
       return;
@@ -252,6 +264,7 @@ export class DialogueReview {
   private showSpeeches(
     { speeches }: Speaker,
     focusedCue: number | undefined,
+    follow: boolean,
   ): HTMLButtonElement | undefined {
     const context = this.context.getAttribute("aria-pressed") === "true";
     const current =
@@ -268,7 +281,7 @@ export class DialogueReview {
       item.append(row);
       this.list.append(item);
     }
-    if (target) this.mark(target, Number(target.dataset.position));
+    if (target) this.mark(target, Number(target.dataset.position), follow);
     return focused;
   }
 

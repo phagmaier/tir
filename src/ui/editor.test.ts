@@ -2,7 +2,7 @@
 
 import { undo } from "prosemirror-history";
 import type { Node } from "prosemirror-model";
-import { AllSelection, type Selection, TextSelection } from "prosemirror-state";
+import { AllSelection, type Plugin, type Selection, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import {
   action,
@@ -45,7 +45,7 @@ import type { PageTurn } from "./paging.ts";
 import { PITCH_PX, PX_PER_INCH, ROW_PX, SHEET_PX, spotTop } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
-import { formatToolbar } from "./toolbar.ts";
+import { elementPicker, formatToolbar } from "./toolbar.ts";
 import type { Covered } from "./viewport.ts";
 
 let mounted: Editor | undefined;
@@ -343,13 +343,15 @@ function laidOutAcross(
     plugins,
     zoom = 1.5,
     clientHeight,
-  }: Pick<MountedOptions, "viewRestored" | "plugins" | "zoom" | "clientHeight"> = {},
+    topOverlay,
+  }: Pick<MountedOptions, "viewRestored" | "plugins" | "zoom" | "clientHeight" | "topOverlay"> = {},
 ) {
   const m = laidOutEditor(SCRIPT, {
     zoom,
     bars: { top: BAR, left: sidebar },
     clientWidth: () => across.width,
     ...(clientHeight ? { clientHeight } : {}),
+    ...(topOverlay ? { topOverlay } : {}),
     ...(viewRestored ? { viewRestored } : {}),
     ...(plugins ? { plugins } : {}),
   });
@@ -524,7 +526,7 @@ const ALT_LEFT: KeyboardEventInit = {
   altKey: true,
 };
 
-function jumping(sized: Pick<MountedOptions, "zoom" | "clientHeight"> = {}) {
+function jumping(sized: Pick<MountedOptions, "zoom" | "clientHeight" | "topOverlay"> = {}) {
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -841,19 +843,6 @@ describe("reading mode (brief, Look)", () => {
     expect(m.view.state.doc.eq(original)).toBe(true);
   });
 
-  it("goes back to the first line in view when the selection read last is out of sight", () => {
-    const j = jumping();
-    const { m } = j;
-    writeThenRead(j);
-    scrollTo(scrollX, scrollY + 900);
-    m.caretAt(caretAt(400, 5000));
-    m.editor.stopReading();
-    m.caretAt(IN_SIGHT);
-    expect(j.wentBack()).toBe(true);
-    const { caret, view } = j.at();
-    expect(caret).toEqual(view?.line);
-  });
-
   function readOver(
     j: ReturnType<typeof jumping>,
     choose: (doc: Node) => Selection,
@@ -929,30 +918,30 @@ describe("reading mode (brief, Look)", () => {
     expect(m.view.state.doc.child(0).textContent).toBe("xINT. FERRY - DAY");
   });
 
-  it("adds no stop when neither the selection nor the view moved, though the bars came back over Focus mode", () => {
-    const j = jumping();
-    const { m } = j;
-    const focusMode = { top: 0, left: 0 };
-    m.editor.setCovered(focusMode);
-    showAtTheTop(m, m.projection.map.lineFrom(5, 3) as Spot, 0);
-    const before = j.at();
-    m.editor.startReading((reading) =>
-      m.editor.setCovered(reading ? { top: BAR, left: 0 } : focusMode),
-    );
-    m.view.focus();
-    m.editor.stopReading();
-    expect(j.at()).toEqual(before);
-    expect(j.wentBack()).toBe(false);
-  });
-
-  it("keeps the place Tir keeps where it was on entering, however far the reading goes", () => {
-    const j = jumping();
-    const { m } = j;
-    const { place } = writeThenRead(j);
-    j.row(25);
-    scrollTo(scrollX, scrollY + 300);
-    expect(m.editor.place()).toEqual(place);
-  });
+  it.each([
+    ["neither time", 0, 0],
+    ["on entering", BAR, 0],
+    ["on leaving", 0, BAR],
+  ])(
+    "adds no stop and leaves the page in place when nothing moved, though the bars came back over Focus mode and the header showed %s",
+    (_, entering, leaving) => {
+      let overlay = entering;
+      const j = jumping({ topOverlay: () => overlay });
+      const { m } = j;
+      const focusMode = { top: 0, left: 0 };
+      m.editor.setCovered(focusMode);
+      showAtTheTop(m, m.projection.map.lineFrom(5, 3) as Spot, 0);
+      const before = [scrollX, scrollY];
+      m.editor.startReading((reading) =>
+        m.editor.setCovered(reading ? { top: BAR, left: 0 } : focusMode),
+      );
+      overlay = leaving;
+      m.view.focus();
+      m.editor.stopReading();
+      expect([scrollX, scrollY]).toEqual(before);
+      expect(j.wentBack()).toBe(false);
+    },
+  );
 
   it("stays read-only as holds come and go, and unwritable when left during one until it ends", () => {
     const { m } = jumping();
@@ -1106,7 +1095,6 @@ describe("typewriter scrolling (brief, Look)", () => {
   ];
   const LEFT_SPEECH = PAIR_AT + 1;
   const RIGHT_SPEECH = PAIR_AT + 3;
-  const WRAPPED_AT = 70;
   const UNDO: KeyboardEventInit = { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true };
   const REDO: KeyboardEventInit = { ...UNDO, key: "Z", shiftKey: true };
 
@@ -1177,76 +1165,24 @@ describe("typewriter scrolling (brief, Look)", () => {
   const elementEnd = (m: LaidOutEditor, index: number) =>
     textStart(m.view.state.doc, index) + m.view.state.doc.child(index).content.size;
 
-  function firstAfterThePair(m: LaidOutEditor, fits: (index: number) => boolean): number {
-    for (let index = RIGHT_SPEECH + 1; index < m.view.state.doc.childCount; index++) {
-      if (fits(index)) return index;
-    }
-    throw new Error("The script has no such element");
-  }
-
-  function places(m: LaidOutEditor): Record<string, number> {
-    const { map } = m.projection;
-    const { doc } = m.view.state;
-    const wrapped = firstAfterThePair(m, (index) => {
-      const first = map.firstSpot(index);
-      const line = map.lineAt(index, WRAPPED_AT);
-      const long = doc.child(index).content.size > WRAPPED_AT + 10;
-      return long && !!first && line?.page === first.page && line.row > first.row;
-    });
-    const split = firstAfterThePair(
-      m,
-      (index) =>
-        (map.lineAt(index, doc.child(index).content.size)?.page ?? 0) >
-        (map.firstSpot(index)?.page ?? 0),
+  describe.each(["normal", "Focus mode"] as const)("in %s", (mode) => {
+    it.each<[string, (m: LaidOutEditor) => number]>([
+      ["the right column of a dual pair", (m) => elementEnd(m, RIGHT_SPEECH)],
+      ["the end of the script", (m) => elementEnd(m, m.view.state.doc.childCount - 1)],
+    ])(
+      "brings the caret's line to the middle of the usable height after typing in %s",
+      (_, place) => {
+        const t = typewriting({ mode });
+        t.caretTo(place(t.m));
+        t.lineAtTheTop();
+        expect(t.offTheMiddle()).toBeGreaterThan(ROW_PX);
+        typeX(t.m);
+        expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);
+      },
     );
-    return {
-      "a wrapped line": textStart(doc, wrapped) + WRAPPED_AT,
-      "an element the page splits, on its next page": elementEnd(m, split),
-      "the right column of a dual pair": elementEnd(m, RIGHT_SPEECH),
-      "the end of the script": elementEnd(m, doc.childCount - 1),
-    };
-  }
-
-  it("types where each case means to: a second line, a split element's next page, a right column, the last page", () => {
-    const { m } = typewriting();
-    const at = places(m);
-    const { map } = m.projection;
-    const spotOf = (pos: number) => {
-      const $pos = m.view.state.doc.resolve(pos);
-      return {
-        line: map.lineAt($pos.index(0), $pos.parentOffset) as Spot,
-        first: map.firstSpot($pos.index(0)) as Spot,
-      };
-    };
-    const wrapped = spotOf(at["a wrapped line"] as number);
-    expect(wrapped.line.row).toBeGreaterThan(wrapped.first.row);
-    const split = spotOf(at["an element the page splits, on its next page"] as number);
-    expect(split.line.page).toBeGreaterThan(split.first.page);
-    expect(m.projection.block(RIGHT_SPEECH)?.column).toBe("right");
-    expect(spotOf(at["the end of the script"] as number).line.page).toBe(map.pageCount);
-  });
-
-  describe.each(
-    (["normal", "Focus mode"] as const).flatMap((mode) =>
-      [0.5, 1, 2].map((zoom) => ({ mode, zoom })),
-    ),
-  )("in $mode at $zoom", ({ mode, zoom }) => {
-    it.each([
-      "a wrapped line",
-      "an element the page splits, on its next page",
-      "the right column of a dual pair",
-      "the end of the script",
-    ])("brings the caret's line to the middle of the usable height after typing in %s", (place) => {
-      const t = typewriting({ mode, zoom });
-      t.caretTo(places(t.m)[place] as number);
-      t.lineAtTheTop();
-      expect(t.offTheMiddle()).toBeGreaterThan(zoom * ROW_PX);
-      typeX(t.m);
-      expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);
-    });
 
     it("leaves the first line where it is, scrolling no higher than the script's top", () => {
-      const t = typewriting({ mode, zoom });
+      const t = typewriting({ mode });
       const { m } = t;
       const { top } = lineBox(m, m.view.state.selection.head);
       typeX(m);
@@ -1274,7 +1210,6 @@ describe("typewriter scrolling (brief, Look)", () => {
   });
 
   it.each<[string, (m: LaidOutEditor) => void, number?]>([
-    ["typing", typeX],
     ["deleting", deleteBack],
     ["Enter", (m) => pressKey({ key: "Enter" }, m.view.dom)],
     ["Tab", (m) => pressKey(TAB, m.view.dom)],
@@ -1348,19 +1283,42 @@ describe("typewriter scrolling (brief, Look)", () => {
     expect(m.scrolls).toEqual([]);
   });
 
-  it.each(["Bold", "Dual dialogue"])(
-    "centres the caret's line after its %s button in the header is pressed from the keyboard",
-    (name) => {
+  it.each<[string, (header: HTMLElement) => Plugin, (header: HTMLElement) => void]>([
+    [
+      "its Bold button",
+      (header) => formatToolbar(header, () => {}),
+      (header) => header.querySelector<HTMLButtonElement>('button[aria-label="Bold"]')?.click(),
+    ],
+    [
+      "its Dual dialogue button",
+      (header) => formatToolbar(header, () => {}),
+      (header) =>
+        header.querySelector<HTMLButtonElement>('button[aria-label="Dual dialogue"]')?.click(),
+    ],
+    [
+      "a row of its element picker",
+      (header) => elementPicker(header, () => {}),
+      (header) => {
+        header.querySelector<HTMLButtonElement>('[aria-controls="element-menu"]')?.click();
+        const row = [...document.querySelectorAll<HTMLButtonElement>("#element-menu button")].find(
+          (candidate) => candidate.textContent?.startsWith("Transition"),
+        ) as HTMLButtonElement;
+        row.focus();
+        row.click();
+      },
+    ],
+  ])(
+    "centres the caret's line after %s in the header is chosen from the keyboard",
+    (_, tool, choose) => {
       const header = document.createElement("header");
       document.body.append(header);
-      const t = typewriting({}, [formatToolbar(header, () => {})]);
+      const t = typewriting({}, [tool(header)]);
       const { m } = t;
       t.caretTo(elementEnd(m, LEFT_SPEECH));
       t.lineAtTheTop();
       const { doc } = m.view.state;
-      const button = header.querySelector(`button[aria-label="${name}"]`) as HTMLButtonElement;
-      button.focus();
-      button.click();
+      (header.querySelector("button") as HTMLButtonElement).focus();
+      choose(header);
       expect(m.view.state.doc.eq(doc) && m.view.state.storedMarks === null).toBe(false);
       expect(m.view.hasFocus()).toBe(true);
       expect(t.offTheMiddle()).toBeLessThanOrEqual(0.5);

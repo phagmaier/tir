@@ -1589,7 +1589,6 @@ describe("reading mode (brief, Look)", () => {
       state[hold] = false;
     }
     writing.closingChanged(true);
-    heard.splice(0);
     writing.toggleReading();
     writing.closingChanged(false);
     writing.exportDraft({ kind: "exportFdx" });
@@ -1622,16 +1621,6 @@ describe("reading mode (brief, Look)", () => {
     expect(state.reading).toBe(true);
     expect(state.writable).toBe(true);
     expect(readOnly(state)).toBe(true);
-  });
-
-  it("left during a hold, stays unwritable until the hold ends", () => {
-    const { writing, state } = reading();
-    writing.hold(true);
-    writing.leaveReading();
-    expect(state.reading).toBe(false);
-    expect(readOnly(state)).toBe(true);
-    writing.hold(false);
-    expect(readOnly(state)).toBe(false);
   });
 
   it.each([

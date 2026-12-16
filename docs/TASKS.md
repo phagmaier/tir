@@ -49,9 +49,16 @@ Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projec
   - Files: `tools/trial/flows/`, `tools/trial/{main,commands}.ts`, [development](development.md#extending-a-trial)
   - The kit records neither `list_versions` nor `read_version`; M23's native checks used one-off drivers outside Git. Record versions, rename, list, preview and restore, then close and reopen offline. Capture with `--pictures` and a `--light` run.
   - Offset the [identity counter](development.md#trial-pitfalls) after each relaunch.
+- [ ] T235 — Drag-select to the version preview's edge
+  - Files: `src/ui/{paper,version-preview,drag-selection}.ts`, [findings](findings.md#selection-paint-and-dragging), [Earlier versions limit](brief.md#known-limits-and-verification-gaps)
+  - The preview leaves a press to WebKitGTK's native drag selection. Held inside the preview's edge it doesn't scroll; held below its foot the preview scrolls but the highlight runs out of the script while Copy carries far less. Drive the preview's selection as `drag-selection.ts` drives the script's, scrolling the preview's own root, not the window.
+  - Check both edges, the wheel with the button held, release, Escape and Copy at 50%, 100% and 200%, and that the main script's drag is unchanged. M24-review's driver is `/tmp/tir-trial/m24-review/preview-drag.ts`, outside Git (last run `m24-review-preview-drag-3`). Retire the limit and update the finding.
 - [ ] T214 — Find a project by name
   - Files: `src/ui/{projects-screen,projects-list}.ts`, `src/ui/projects-screen.css`
   - Check the featured project, duplicate names, accents, no matches, unreadable entries and clearing while page counts arrive. Preserve keyboard focus and order; don't hide library errors.
+- [ ] T236 — Decide whether a hold can refuse script changes at one point
+  - Files: `src/ui/editor.ts`, `src/ui/{clipboard,autocomplete,spell-check,find-bar,toolbar,formatting-check}.ts`
+  - Reading refuses every document and stored-mark change in `dispatchTransaction`; holds instead rely on `view.editable` checks in each write path, and M24 patched two holes (c5ed21a cut and paste, d79087f a clicked suggestion). Find whether anything must still change the script during a save, sync or rename hold, including input-method composition ending as a hold starts. If nothing must, refuse there too and drop the checks it makes redundant; otherwise record why in [architecture](architecture.md).
 - [ ] T215 — Keep the title form usable in a short window
   - Files: `src/ui/title-page.ts`, `src/ui/{title-page,desk}.css`
   - At 390 × 300 and 586 × 300 the Title field opens in view before typing. Reach the final field and return to the script. Check both sides of the two-row breakpoint without losing the preview.
@@ -67,9 +74,11 @@ Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](bri
 - [ ] T217 — Choose 100%, Fit width or Fit page from the zoom value
   - Files: `src/ui/{desk,viewport,page-position}.ts`, `src/core/settings.ts`
   - Test resizing, opening Scenes and manual zoom after fitting. Respect 50–200%, gutters and bar heights. No scrollbar oscillation, change to page starts or offscreen jump.
+  - Reading from Focus mode brings a docked Scenes pane back and narrows the desk: check both fits across entering and leaving it.
 - [ ] T218 — Resize the docked scene list
   - Files: `src/ui/{sidebar,desk,viewport}.ts`, `src/ui/{sidebar,desk}.css`, `src/core/settings.ts`
   - Provide bounded keyboard and pointer adjustment and reset. Exercise long headings, a narrow overlay and return, Fit width, restart and drag cancellation. Keep the default 280 px layout.
+  - The pane holds Dialogue review too: check speech rows, the back row's ellipsis and the current-speech stripe while resizing. `DialogueReview` treats a width of 0 as collapsed and redraws on reopening.
 - [ ] T219 — Establish usable interface text sizes
   - Files: `src/ui/{theme,base,controls,top-bar,status-bar}.css`, `src/ui/top-bar.ts`, [design system](redesign/design-system.md)
   - Bounded design trial: measure the current size and larger candidates at 1440, 720 and 390 px with long names, dialogs and menus. Record viable sizes and necessary folds; choose and record any consequential change. Do not scale the paper.
@@ -89,7 +98,9 @@ Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#st
 - [ ] T222 — Bookmark and revisit a place
   - Files: `src/ui/{editor,sidebar,jump}.ts`, persistence and validators chosen in T221 · Depends on: T221
   - Add, list, jump and remove, including after edits and reopen. Verify legacy drafts, deletion and Undo, agreed backup semantics, unchanged printed pages and no annotation content in exports.
-  - Converting between a document position and element and offset is already written separately in `src/ui/editor.ts` (`positionOf`, `pointAt`, `scriptPlace`), `Projection.offsetIn` and `jumpTo`. Share one from `Projection` rather than adding another.
+  - Converting between a document position and element and offset is already written separately in `src/ui/editor.ts` (`positionOf`, `pointAt`, `scriptPlace`), `Projection.offsetIn`, `jumpTo` and `src/ui/dialogue-review.ts` (`positionOf(cue) + 1`, `indexAt`). Share one from `Projection` rather than adding another.
+  - `Projection.mapPositions` is a single hook the dialogue review already sets; give annotations their own mapping rather than replacing it.
+  - While reading, `editor.place()` reports the place at entry and reading saves nothing. Decide whether a bookmark can be added while reading and where it anchors.
 - [ ] T223 — Keep private notes on passages
   - Files: annotation path from T222, `src/ui/{selection-reach,clipboard,saving}.ts` · Depends on: T222
   - Create, edit, find again and remove a note. Exercise cross-page selection, replacement, detached text, undo, reopen, copying, duplication and recovery. Check a distinctive note is absent from PDF, FDX, both Fountain paths and both clipboard formats.
@@ -103,13 +114,14 @@ Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scen
 - [ ] T224 — Compare two drafts without switching
   - Files: `src/ui/{draft-menu,library,writing-window}.ts`, `src/core/{script-map,draft-file}.ts`
   - Show additions, removals and changed passages from two independent drafts. Include a preamble and repeated headings. Check an unsaved current edit, cancelled comparison and unreadable counterpart. Don't activate the other draft or replace the open fingerprint.
+  - A comparison over the script ends reading first, as a version preview does (`endReading()` in `writing-window.ts`).
 - [ ] T225 — Distinguish moved scenes from rewrites
   - Files: comparison path from T224, `src/core/script-map.ts` · Depends on: T224
   - Exercise a pure move, a move with edits, identical repeated headings and ambiguous matches. Show evidence from both drafts, not a guessed pairing or a merge action.
 - [ ] T226 — Move one scene as a single undoable edit
   - Files: `src/ui/{sidebar,commands,undo,projection}.ts`, `src/core/script-map.ts`, annotation path from M27
   - Choose a destination by keyboard or pointer. Test first, last, adjacent, empty and duplicate-heading scenes, cancel and a no-op. Verify exact elements and annotations through Undo/Redo, pagination and reopen. Never split a dual pair or move the preamble.
-  - `Stops.map` in `src/ui/jump.ts` drops a **Go back** stop whose text is deleted, so a delete-and-insert move loses stops in the moved scene. Decide whether to map them instead.
+  - `Stops.map` in `src/ui/jump.ts` drops a **Go back** stop whose text is deleted, so a delete-and-insert move loses stops in the moved scene. Decide whether to map them instead. The same move sends the dialogue review's current speech on to the speaker's next (`reviewCue`), and its old rows stop answering clicks.
 - [ ] M28-review — Review M28
 
 ## M29 — Offline read-aloud (outline)
@@ -122,4 +134,5 @@ Spec: [Reading aloud](brief.md#reading-aloud), [file access](architecture.md#fil
 - [ ] T228 — Listen from the current position
   - Files: `src/core/{model,format}.ts`, `src/ui/{writing-window,desk,ipc}.ts`, native path from T227 · Depends on: T227
   - Verify speech order, including dual dialogue and a page split; no duplicated continuation or private note. Exercise pause, resume, stop, edits, draft switch, close and unavailable voice. Confirm actual offline playback and no orphan audio or process.
+  - While reading, `editor.place()` gives the place at entry, but the page being read is the one in view. Decide which the voice starts from.
 - [ ] M29-review — Review M29

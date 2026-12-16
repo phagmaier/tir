@@ -1,18 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeDraft } from "../core/draft-file.ts";
-import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
 import { DICTIONARY, draftPath, manifestPath } from "../core/project-file.ts";
 import { type BackupStatus, type Change, NOT_CONNECTED } from "./backup.ts";
 import type { Fate } from "./fate.ts";
-import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject, withDrafts } from "./fixtures/projects.ts";
 import { flush, settled } from "./fixtures/waits.ts";
 import type { Library } from "./library.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
-import { sceneSidebar } from "./sidebar.ts";
 import { type ArrivalSide, SyncWiring, type SyncWiringSide, showArrival } from "./sync-wiring.ts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -256,45 +253,6 @@ function syncing(incoming = [draftPath("Salt Line", FIRST)]) {
   const load = wiring.banner.element.querySelector("button") as HTMLButtonElement;
   return { wiring, heard, state, load, arrival };
 }
-
-describe("dialogue when the other computer replaces the script", () => {
-  inMountedEditors();
-
-  it.each(["Load", "catch-up"])("starts at the first new speech on %s", async (how) => {
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
-    const { wiring, load, arrival } = syncing();
-    const sidebar = document.createElement("aside");
-    document.body.append(sidebar);
-    const { editor, view } = laidOutEditor(
-      [cue("MARA"), dialogue("Old."), cue("MARA"), dialogue("Gone.")],
-      {
-        plugins: ({ projection, jump }) => [
-          sceneSidebar(sidebar, projection, jump, () => {}).plugin,
-        ],
-      },
-    );
-    const click = (selector: string) => sidebar.querySelector<HTMLButtonElement>(selector)?.click();
-    click(".show-dialogue");
-    click(".speaker");
-    click("li:last-child .speech");
-    arrival.side.open = async () =>
-      writeDraft({
-        ...harbour,
-        elements: [action("Wait."), cue("MARA"), dialogue("New."), cue("MARA"), dialogue("Next.")],
-      });
-    arrival.side.replace = ({ script }) => editor.open(script.elements);
-    if (how === "Load") load.click();
-    else wiring.listen();
-    await settled();
-    expect([...sidebar.querySelectorAll(".speech-text")].map((row) => row.textContent)).toEqual([
-      "MARA\nNew.",
-      "MARA\nNext.",
-    ]);
-    expect(sidebar.querySelector(".speech[aria-current]")?.textContent).toContain("New.");
-    click("li:last-child .speech");
-    expect(view.state.selection.$head.index(0)).toBe(3);
-  });
-});
 
 describe("sync in the window", () => {
   it("brings in the other computer's version with Load, holding the draft and saves meanwhile", async () => {

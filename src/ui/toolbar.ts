@@ -83,8 +83,8 @@ export function elementPicker(dom: HTMLElement, shortcuts: () => void): Plugin {
   let editor: EditorView | undefined;
   const change = (type: ElementType) => {
     if (!editor?.editable) return;
-    setElementType(type)(editor.state, editor.dispatch);
     editor.focus();
+    setElementType(type)(editor.state, editor.dispatch);
   };
   const keyLabels = ELEMENT_TYPES.map((type) => keyLabel(ELEMENTS[type].key));
   const [firstWritingKey] = keyLabels;

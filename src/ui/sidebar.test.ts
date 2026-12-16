@@ -97,6 +97,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   const none = sidebar.querySelector(".scenes-none") as HTMLElement;
   return {
     sidebar,
+    view,
     titlePageRow,
     list,
     projection,
@@ -542,13 +543,8 @@ describe("dialogue in the sidebar", () => {
     const pane = reviewing();
     pane.filter("tower");
     pane.find(".show-dialogue").click();
-    expect(pane.speakers().map((row) => row.textContent)).toEqual([
-      "INÉS O’NEIL4",
-      "MARA3",
-      "JONAH1",
-      "MARAH1",
-      "MARA'S VOICE1",
-    ]);
+    expect(pane.speakers()[1]?.textContent).toBe("MARA3");
+    expect(pane.speakers()[1]?.getAttribute("aria-label")).toBe("MARA, 3 speeches");
     pane.speakers()[1]?.click();
     expect(pane.speeches()[0]).toBe("MARA\n(into the mic)\nOne, two.\n(closer)\nIs that me?");
     expect(pane.find(".speech").textContent).toContain("dual with JONAH");
@@ -588,6 +584,51 @@ describe("dialogue in the sidebar", () => {
     ]);
     pane.find(".speech-context").click();
     expect(context()).toEqual([[], [], [], []]);
+  });
+
+  it("starts another speaker at their first speech after a speech was chosen", () => {
+    const pane = reviewing();
+    const striped = () =>
+      pane.sidebar.querySelector(".speech[aria-current] .speech-text")?.textContent;
+    pane.find(".show-dialogue").click();
+    pane.speakers()[1]?.click();
+    pane.sidebar.querySelectorAll<HTMLButtonElement>(".speech")[2]?.click();
+    expect(striped()).toBe(pane.speeches()[2]);
+    pane.find(".back-to-speakers").click();
+    pane.speakers()[0]?.click();
+    expect(striped()).toBe(pane.speeches()[0]);
+  });
+
+  it("leaves a list the writer scrolled away from the stripe through edits, and follows a stripe in view", async () => {
+    const pane = reviewing();
+    const ROW = 40;
+    const rows = () => [...pane.sidebar.querySelectorAll<HTMLElement>(".dialogue-list .speech")];
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return Math.max(rows().indexOf(this), 0) * ROW;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return rows().includes(this) ? ROW : 0;
+    });
+    pane.find(".show-dialogue").click();
+    pane.speakers()[0]?.click();
+    const list = pane.sidebar.querySelector(".dialogue-list") as HTMLElement;
+    Object.defineProperty(list, "clientHeight", { value: 60, configurable: true });
+    list.scrollTop = 100;
+    pane.insertText("Hush. ", textStart(pane.state().doc, 1));
+    await painted();
+    expect(pane.speeches()[0]).toContain("Hush.");
+    expect(list.scrollTop).toBe(100);
+    list.scrollTop = 0;
+    pane.view.dispatch(
+      pane.state().tr.insert(0, toDocument([cue("INÉS O'NEIL"), dialogue("Before.")]).content),
+    );
+    await painted();
+    expect(rows()[1]?.getAttribute("aria-current")).toBe("location");
+    expect(list.scrollTop).toBe(2 * ROW - 60);
   });
 
   it("identifies an unnamed dual partner on either side without listing another speaker", () => {

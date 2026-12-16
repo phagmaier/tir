@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { speakersIn } from "./dialogue.ts";
+import { reviewCue, speakersIn } from "./dialogue.ts";
 import { dialogueScript } from "./fixtures/dialogue.ts";
 import { action, cue, dialogue } from "./fixtures/scripts.ts";
 import { paginate } from "./paginate.ts";
@@ -56,6 +56,13 @@ describe("dialogue review", () => {
     const [jan, mara] = speakersIn(new ScriptMap(cast, paginate(cast)));
     expect(jan?.speeches).toHaveLength(3);
     expect(mara?.speeches[0]?.dualWith).toBe("ǰAN O’NEIL");
+  });
+
+  it("moves a review whose speech went to the speaker's next speech, or at the end to the last one left", () => {
+    const left = [cue("MARA"), dialogue("One."), action("Rain."), cue("JONAH"), dialogue("Two.")];
+    expect(reviewCue(left, 2, "mara")).toBe(0);
+    expect(reviewCue(left, 0, "jonah")).toBe(3);
+    expect(reviewCue(left, 2, "teo")).toBeUndefined();
   });
 
   it("lists nobody for action, orphan dialogue or cues without a name", () => {

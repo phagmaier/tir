@@ -158,8 +158,8 @@ export class Viewport {
     return overflow > 0 ? Math.round((Math.min(scrollX, overflow) / overflow) * 1e4) / 1e4 : 0;
   }
 
-  showFrom(px: number, pan: number): void {
-    const down = this.frame.getBoundingClientRect().top + px * this.scale - this.topEdge();
+  showFrom(px: number, pan: number, edge = this.topEdge()): void {
+    const down = this.frame.getBoundingClientRect().top + px * this.scale - edge;
     scrollTo(Math.round(pan * Math.max(0, horizontalOverflow())), scrollY + down);
   }
 

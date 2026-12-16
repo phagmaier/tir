@@ -233,6 +233,7 @@ interface Reading {
   readonly marks: readonly Mark[] | null;
   readonly place: ScriptPlace;
   readonly seen: View | undefined;
+  readonly seenEdge: number;
   readonly from: View | undefined;
   readonly show: (reading: boolean) => void;
 }
@@ -408,10 +409,10 @@ export function mountEditor(
       ...(seen ? { view: { line: pointAt(seen.line), below: seen.below, pan: seen.pan } } : {}),
     });
   }
-  const showAgain = (seen: View) => {
+  const showAgain = (seen: View, edge: number) => {
     const line = projection.map.lineAt(seen.line.element, seen.line.offset);
     if (!line) return;
-    viewport.showFrom(spotTop(line) - seen.below, seen.pan);
+    viewport.showFrom(spotTop(line) - seen.below, seen.pan, edge);
     viewRestored();
   };
   const readingStop = (): Stop | undefined => {
@@ -461,6 +462,7 @@ export function mountEditor(
         marks: storedMarks,
         place: currentPlace(),
         seen: seenView(),
+        seenEdge: viewport.edges().top,
         show,
       };
       reading = { ...entered, from: undefined };
@@ -470,13 +472,13 @@ export function mountEditor(
     },
     stopReading() {
       if (!reading) return;
-      const { selection, marks, seen, from } = reading;
+      const { selection, marks, seen, seenEdge, from } = reading;
       const moved = !view.state.selection.eq(selection) || !sameView(seenView(), from);
       const stop = moved ? readingStop() : undefined;
       dropReading();
       const tr = view.state.tr.setSelection(selection);
       view.dispatch(marks ? tr.setStoredMarks(marks) : tr);
-      if (seen) showAgain(seen);
+      if (seen) showAgain(seen, seenEdge);
       if (stop) stops.push(stop);
     },
     open(elements, place) {

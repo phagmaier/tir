@@ -118,7 +118,7 @@ class SceneList {
     this.filter.field.addEventListener("input", () => this.filterBy(this.filter.field.value));
     this.filter.clear.addEventListener("click", () => this.clearFilter());
     sidebar.addEventListener("focusin", () => {
-      if (this.review.dom.hidden ? !this.filter.field.value : !this.review.reading) return;
+      if (this.review.dom.hidden ? !this.filter.field.value : !this.review.speakerChosen) return;
       releaseEscape(this.clearOnEscape);
       takeEscape(this.clearOnEscape);
     });
@@ -157,7 +157,7 @@ class SceneList {
   private readonly clearOnEscape = (): boolean => {
     if (!this.sidebar.contains(document.activeElement)) return false;
     if (!this.review.dom.hidden) {
-      if (!this.review.reading) return false;
+      if (!this.review.speakerChosen) return false;
       this.review.leaveSpeaker();
       return true;
     }
