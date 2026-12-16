@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T233](#m25--library-polish-and-small-windows)
-- Last done: T213 (`d2efb35`)
+- Next: [T235](#m25--library-polish-and-small-windows)
+- Last done: T233 (`1ad2039`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -32,13 +32,8 @@
 
 Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T233 — Add an earlier-versions trial flow
-  - Spec: [Earlier versions](brief.md#earlier-versions), [native cases](redesign/functionality-checklist.md#projects-and-drafts), [extending a trial](development.md#extending-a-trial)
-  - Files: `tools/trial/flows/`, `tools/trial/{main,commands}.ts`, `docs/development.md`
-  - Change: replace M23's one-offs with a reusable flow. Record Salt Line's First Draft, rename it, change both the script and the title page, then record again. Capture `list_versions` and `read_version` in the command probe with a real returned version. Offset the [identity counter](development.md#trial-pitfalls) after each relaunch.
-  - Done when: `--pictures` and a separate `--light` run show the newest-first list spanning the rename, read-only preview, return to the unchanged draft and restore of the pre-rename script and title page to a distinct active draft. Close and reopen offline; check both drafts' text, title pages, identities and history. Document how to run and compare the captures.
 - [ ] T235 — Drag-select to the version preview's edge
-  - Spec: [Earlier versions](brief.md#earlier-versions), [selection paint and dragging](findings.md#selection-paint-and-dragging) · Trial: earlier versions from T233
+  - Spec: [Earlier versions](brief.md#earlier-versions), [selection paint and dragging](findings.md#selection-paint-and-dragging) · Trial: [versions](development.md#earlier-versions) for the single-page regression; use the multi-page driver below for dragging.
   - Files: `src/ui/{paper,version-preview,drag-selection}.ts` and their affected tests
   - Problem: held inside the preview's edge a native drag doesn't scroll; held below its foot the highlight runs past the script while Copy carries less.
   - Change: drive selection as `drag-selection.ts` does for the script, scrolling the preview's own root, not the window. M24-review's driver is `/tmp/tir-trial/m24-review/preview-drag.ts`, outside Git (last run `m24-review-preview-drag-3`).
