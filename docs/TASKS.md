@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T213](#m25--library-polish-and-small-windows)
-- Last done: M24-review (`d044a84`)
+- Next: [T233](#m25--library-polish-and-small-windows)
+- Last done: T213 (`d2efb35`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -32,10 +32,6 @@
 
 Spec: [Projects and small windows](brief.md#projects-and-small-windows), [Projects](brief.md#projects), [measured overflows](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T213 — Call the action Duplicate draft
-  - Files: `src/ui/{draft-menu,drafts,name-field}.ts`, `index.html`, `tools/trial/flows/drafts.ts`, [writing header](redesign/design-system.md#writing-header)
-  - Change: use **Duplicate draft…** in the menu, naming step, help, failures, README, study, [Terms](brief.md#terms), Projects and [Drafts case](redesign/functionality-checklist.md#projects-and-drafts). Update text-driven checks. Leave Restore's shared field neutral.
-  - Done when: visible and accessible copy explains the copy opens and edits stay separate. Duplicate an edited script and title page, change the copy and revisit both. The copy has a new identity and opens at the start. Preserve refusals and on-disk names. Compare `drafts`, `projects` and `surfaces`.
 - [ ] T233 — Add an earlier-versions trial flow
   - Spec: [Earlier versions](brief.md#earlier-versions), [native cases](redesign/functionality-checklist.md#projects-and-drafts), [extending a trial](development.md#extending-a-trial)
   - Files: `tools/trial/flows/`, `tools/trial/{main,commands}.ts`, `docs/development.md`
