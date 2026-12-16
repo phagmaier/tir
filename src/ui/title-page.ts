@@ -4,6 +4,7 @@ import { newTitlePage, TITLE_FIELDS, type TitleField, type TitlePage } from "../
 import type { TitleRange } from "../core/pdf-preflight.ts";
 import { el } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
+import { outOfSightBy } from "./viewport.ts";
 
 function required<T extends Element>(root: ParentNode, selector: string): T {
   const node = root.querySelector<T>(selector);
@@ -104,13 +105,45 @@ export class TitlePageView {
     const toggle = required<HTMLInputElement>(this.form, "#tp-show-draft-date");
     const dateField = required<HTMLElement>(root, "#tp-draft-field");
     const preview = titlePrint();
+    preview.dom.tabIndex = 0;
     const layout = required<HTMLElement>(root, ".title-layout");
     layout.append(preview.dom);
     this.stackWhenNarrow = () => {
       const besideTheForm = preview.dom.offsetLeft >= this.form.offsetLeft + this.form.offsetWidth;
       layout.classList.toggle("stacked", !besideTheForm);
+      if (besideTheForm) {
+        const inset = preview.dom.getBoundingClientRect().top - layout.getBoundingClientRect().top;
+        const room = root.clientHeight - inset;
+        layout.classList.toggle("pinned", this.form.getBoundingClientRect().height <= room);
+      } else {
+        layout.classList.remove("pinned");
+      }
     };
-    new ResizeObserver(() => requestAnimationFrame(this.stackWhenNarrow)).observe(layout);
+    let fieldBottom = 0;
+    const revealField = (resizing: boolean) => {
+      const field = document.activeElement;
+      if (!field || !this.form.contains(field)) return;
+      const box = field.getBoundingClientRect();
+      const { top, bottom, height } = root.getBoundingClientRect();
+      const scrolledPast = root.scrollTop >= fieldBottom;
+      fieldBottom = root.scrollTop + box.bottom - top;
+      if (resizing && scrolledPast && box.bottom <= top) return;
+      const label = field.parentElement?.getBoundingClientRect().top ?? box.top;
+      const start = box.bottom - label < height ? label : box.top;
+      const down = outOfSightBy(start, box.bottom, top, bottom);
+      if (down || root.scrollLeft) root.scrollTo(0, root.scrollTop + down);
+    };
+    this.form.addEventListener("focusin", () => revealField(false));
+    const resize = new ResizeObserver(() =>
+      requestAnimationFrame(() => {
+        if (root.hidden) return;
+        this.stackWhenNarrow();
+        revealField(true);
+      }),
+    );
+    resize.observe(layout);
+    resize.observe(root);
+    resize.observe(this.form);
     const draw = () => {
       dateField.hidden = !this.page.showDraftDate;
       preview.show(this.page);
@@ -206,7 +239,7 @@ export class TitlePageView {
   };
 
   setEditable(on: boolean): void {
-    this.form.inert = !on;
+    this.root.inert = !on;
     this.trigger.disabled = !on;
     if (on) this.focus();
   }

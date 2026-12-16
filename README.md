@@ -31,6 +31,8 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 
 To read one character’s lines, open **Scenes**, choose **Dialogue** and pick a speaker. The list shows each speech in order with its scene and page. Turn on **Context** to see the surrounding exchange. Choose a speech to jump to its cue. **Alt+←** takes the script back; cycle with **F6** or reopen the sidebar to return to the marked speech. **Escape** in the list goes back to the speakers. Switch drafts to read the same character in another draft.
 
+To edit the title page, open **Scenes** and choose **Title page**. **Tab** through the fields and once more to scroll the print preview with the keyboard. **Escape** or **Back to script** returns you to where you were writing.
+
 ### Where your scripts live
 
 Tir autosaves in `~/Screenplays` by default. Each draft has a `.tir` file (the working draft) and a generated `.fountain` copy you can read without Tir. Don’t edit the copy in place: Tir replaces it when saving or opening the draft. No account or connection is needed to write.

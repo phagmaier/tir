@@ -45,6 +45,8 @@ Use US English and the library's custom dictionary. Learn words in character nam
 
 Use structured fields and a live print preview, not a free-form page. Place title, credit, authors and optional source in the centre; contact at bottom left, optional draft and date at bottom right. Draft and date are hidden by default. The title page is outside script numbering; the first script page is page 1 but prints no number.
 
+Open with Title in view. Reveal the focused field within the title page, without scrolling the script behind it. Tab past the last field to scroll the preview by keyboard. Escape or Back to script returns to the script where it was left.
+
 ## Projects
 
 The [approved redesign](redesign/README.md) features the open project with Resume writing and lists the rest by last edit. Give each project an automatic illustrated cover shared by its drafts. Show the project name as live text on the large cover when it fits and the cover face has every character. Tir counts and names these as projects (“12 projects”, “No projects yet”). Covers belong to Projects only and never appear on the title page or in exports.
@@ -173,7 +175,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Projects and small windows
 
-In short windows keep the focused title field, Find controls, current match and incoming work reachable. If they cannot fit at once, let the writer get to each without losing the query or dismissing the update. Never reflow the script to make room.
+In short windows keep Find controls, the current match and incoming work reachable. If they cannot fit at once, let the writer get to each without losing the query or dismissing the update. Never reflow the script to make room.
 
 ### Sizing the workspace
 
@@ -200,7 +202,7 @@ Read the screenplay aloud locally, starting at the writer's position. Include au
 - **Interchange:** Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
 - **Desktop:** The [native regression cases](redesign/functionality-checklist.md) target dev builds, mostly on private X11 and some on Hyprland. Release comparison for the redesign covered fonts and covers only. **Show in folder** was checked with Nautilus; the missing-handler fallback has Rust tests only.
 - **Accessibility:** Orca/AT-SPI covered suggestions and inline spelling, and an AT-SPI listener the formatting explanations. PDF warning announcements are unverified, and the scene filter's count and no-match message are not announced. The forced-break mark's accessible name, the read-only reading script and Dialogue review's speech rows are unverified with Orca or AT-SPI. No broad accessibility audit or human listening check.
-- **Small windows:** Three layouts overflow, all in the two-row header's range of 586 px wide or less. At 300 px high the header leaves 174 px, and the title page opens with its Title field cut off at the status bar; at 390 px wide, typing in it brought it into view. In Focus mode at 390 × 400 px with Replace open, the incoming-change banner reaches up to 20 px below the window for matches at the top of the script. At 390 × 300 px with Replace open and Load waiting there is no room for a match, and Find extends below the window until Escape.
+- **Small windows:** In Focus mode at 390 × 400 px with Replace open, the incoming-change banner reaches up to 20 px below the window for matches at the top of the script. At 390 × 300 px with Replace open and Load waiting there is no room for a match, and Find extends below the window until Escape.
 - **Compose on a bar button:** Tir keeps a sequence out as far as [GTK was measured to go on composing](findings.md#selection-and-input): with GTK's own table in an `en_US` locale, for keys that type ASCII, `´`, `¯` or `¸`. Keys can still reach the script after a second dead key in the sequence, from a sequence of more than two keys typed with other keys or added by the writer's own Compose file or another input method, and from the optional third key after a pair that already has a character, such as `(`, `c`, `)`. A Compose file or input method that ends a measured sequence sooner loses the next letter instead. Return to the script before starting Compose.
 - **Interrupted composition:** A dead-key or Compose sequence cut short in the script by Tir holding the script, to close, open a backup, bring in work or run a draft action, keeps its keys so far as typed text, saved as shown. Until another sequence finishes, shortcuts that wait out composition, such as Ctrl+Shift+R and F7, do nothing, and that sequence's character replaces the kept keys where they were typed, wherever the caret is. See [findings](findings.md#holds-and-interrupted-composition).
 - **Pointer transfers:** A middle click pastes another program's selection into the script when it is offered as `text/plain;charset=utf-8`. One offered as `UTF8_STRING` alone, as `xclip` does by default, [is not pasted there](findings.md#selection-and-input), though Find's field takes it; other targets are untested. Text dropped from another program, into the script or a field, is unverified.

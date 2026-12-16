@@ -107,6 +107,33 @@ describe("the title page", () => {
     expect(document.activeElement?.id).toBe("tp-title");
   });
 
+  it("reveals each focused field inside a short title page without scrolling the script", () => {
+    const { root, trigger, view } = shown;
+    const title = root.querySelector("#tp-title") as HTMLTextAreaElement;
+    const contact = root.querySelector("#tp-contact") as HTMLTextAreaElement;
+    root.getBoundingClientRect = () => new DOMRect(0, 84, 390, 174);
+    title.getBoundingClientRect = () => new DOMRect(16, 252 - root.scrollTop, 358, 36);
+    contact.getBoundingClientRect = () => new DOMRect(16, 596 - root.scrollTop, 358, 75);
+    for (const group of root.querySelectorAll<HTMLElement>(".field")) {
+      const field = group.querySelector("textarea") as HTMLTextAreaElement;
+      group.getBoundingClientRect = () =>
+        new DOMRect(16, field.getBoundingClientRect().top - 24, 358, 100);
+    }
+    scrollTo(142, 60);
+
+    trigger.click();
+    expect(title.getBoundingClientRect().bottom).toBeLessThan(258);
+    contact.focus();
+    expect(contact.getBoundingClientRect().bottom).toBeLessThan(258);
+    expect(contact.getBoundingClientRect().top).toBeGreaterThan(84);
+    root.scrollTo(442, 1370);
+    view.focus();
+    expect(root.scrollLeft).toBe(0);
+    expect(title.parentElement?.getBoundingClientRect().top).toBeGreaterThan(84);
+    expect(title.getBoundingClientRect().bottom).toBeLessThan(258);
+    expect([scrollX, scrollY]).toEqual([142, 60]);
+  });
+
   it("goes back to the script on Esc in a field, and the window's keys never see that Esc", () => {
     const { root, trigger, pages, scriptFocused, escapesPassedOn } = shown;
     trigger.click();

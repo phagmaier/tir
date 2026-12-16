@@ -32,6 +32,7 @@ html:is(.title-page-shown, .version-shown) #pages {
   position: fixed;
   inset: var(--bar-h) 0 var(--status-h) var(--docked-width);
   overflow: auto;
+  overflow-anchor: none;
 }
 body.focus #title-page {
   inset: 0;
@@ -52,16 +53,17 @@ body.focus #title-page {
   margin-inline: auto;
 }
 .title-form {
-  position: sticky;
-  top: 32px;
   display: flex;
   flex: 1 0 260px;
   flex-direction: column;
   gap: 16px;
   max-width: 340px;
 }
+.pinned .title-form {
+  position: sticky;
+  top: 32px;
+}
 .stacked .title-form {
-  position: static;
   flex-shrink: 1;
   max-width: 520px;
 }
