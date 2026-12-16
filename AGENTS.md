@@ -2,7 +2,7 @@
 
 Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations.
 
-- First run `gh run list --branch main --limit 1 --workflow checks.yml`; repeat for `nightly.yml` and `stable.yml`. Address [CI failures](docs/development.md#continuous-integration) first.
+- First run `for w in checks nightly stable; do gh run list --branch main --limit 1 --workflow "$w.yml"; done`. Address [CI failures](docs/development.md#continuous-integration) first.
 - Planned work: read [Status, rules and named task](docs/TASKS.md#status). Before refactoring, [capture baselines](docs/refactoring.md).
 - Follow the [brief](docs/brief.md). Ask before changing writing, compatibility or recovery beyond the request. Decide uncertain design and copy questions yourself, including [design changes](docs/redesign/README.md): take the option the brief best supports that risks no writing data, then record it in the commit body, the brief or design system, and your report.
 - [Architecture](docs/architecture.md): boundaries and write order. [Findings](docs/findings.md): layout, interchange, filesystem, Git and WebKit evidence.
@@ -21,7 +21,7 @@ From the root ([test helpers](docs/development.md#test-helpers)). Don't time che
 
 - Affected tests and callers: `mise exec -- pnpm exec vitest run <files>`
 - Types and core isolation: `mise exec -- pnpm exec tsc -p tsconfig.json && mise exec -- pnpm exec tsc -p src/core/tsconfig.json`
-- Lint and format: `mise exec -- pnpm exec biome check <paths>`
+- Lint and format: `mise exec -- pnpm exec biome check <paths>`; `mise run fmt` applies fixes to TypeScript and Rust
 - [Rust](docs/development.md#rust): `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- <filters>`
 - Before committing cross-stack changes or milestone reviews: `mise run check`. Run it and timeout-sensitive Rust tests alone.
 

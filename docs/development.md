@@ -185,10 +185,6 @@ For a one-off, prepare the pristine copy and start the private display. Put a No
 - After `other` pushes, `driver.glanceUntil(description, condition)` asks every 3 s. Tir ignores glances within 30 s of its last ask. `other notes.txt` pauses backup once detected.
 - For **Offline** or **Backup failing**, use `git config --file "$trial/gitconfig"` to set both `remote.origin.receivepack` and `remote.origin.uploadpack` to `echo 'ssh: Could not resolve hostname github.com' >&2; exit 1; :` or `echo 'remote: Repository not found.' >&2; exit 1; :` respectively. Choose **Back up now**; unset both keys to recover. In the disposable trial, `chmod 555` on the open project's `drafts` fails the next save; on the library's `.git` it gives **Not backed up** at the next **Back up now**. Restore permissions before reset.
 
-#### The redesign baseline
-
-For new work capture a fresh baseline. To reproduce the original redesign reference, use a separate worktree at `e824141` with its own dependencies. Run the [six flows](#before-and-after-a-refactor) with `--pictures`, saving the PDF immediately after `pdf`. Reset, launch and [check placement](#measuring-the-editor) at 100%: the reference was 120 pages, 4,200 lines, no misses. Compare saved files, Git history and exports by action, not step number: `drafts` now fills every title field and exercises more PDF choices. The old captures already showed tooltips covering the next line, autocomplete overlapping a tooltip and paper clipped at 600 px.
-
 ### Core comparisons
 
 For pure `src/core/` changes, extract `git archive HEAD src tools tsconfig.json vite.config.ts package.json` into a temporary folder and link `node_modules` (and `calibration` for layout) into it. Run both commands from the **original repository root**, [never the linked copy](#setting-up-a-machine):
