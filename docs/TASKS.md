@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: [M24-review](#m24--writing-and-reading-passes)
-- Last done: T212 (`f9c7887`)
-- Last review: `72882f2`
+- Next: [T213](#m25--library-polish-and-small-windows-outline), after detailing M25
+- Last done: M24-review (`d044a84`)
+- Last review: `d044a84`
 
 ## Working through the list
 
@@ -27,14 +27,6 @@
 - The [palette](redesign/design-system.md#palette) contrast ratios were measured in the study in both themes.
 - With six buttons, a 55-character project name and a 26-character draft name, the header never overlaps from 1440 to 390 px, writing or reading, in both themes, in the study and in WebKitGTK with and without a scrollbar. The app drops labels at a window width of 1179 px with a scrollbar and 1167 px without, and folds Format at 913 px with a scrollbar and 901 px without; the study drops labels at 1167 px and folds Format at 1040 px. Both take two rows at 586 px, and the status label goes at 520 px. From 600 to 580 px the theme switch stays 8 px inside the window's edge; the right group fills its column with 0 px to spare at 599 px with a scrollbar and 587 px without. The centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
-
-## M24 — Writing and reading passes
-
-Spec: [Reading mode](brief.md#look), [Dialogue review](brief.md#dialogue-review), [layout and scrolling](architecture.md#layout-and-scrolling), [keys](architecture.md#keys-and-redraws). Trials: `surfaces` for the writing window and header, `sidebar` for Scenes and jumps, `sync` for holds and incoming work, `drafts` and `pdf` for exports; use the [long-script checks](development.md#measuring-the-editor) for hot paths and a [one-off driver](development.md#extending-a-trial) where a task names one: no flow covers reading mode or dialogue review.
-
-- [ ] M24-review — Review M24
-  - Range: `72882f2`..HEAD
-  - With typewriter scrolling on in Focus mode, write at the end of a long draft and add and undo a forced break, then read from Focus mode: page through, Find, jump from a dialogue review row, Go back and leave. Reading and review write nothing: compare files, Git history and undo with the edits alone. Check the planned sections are retired and their links retargeted. T209's probe found the browser's own drag selection, which the version preview has used since M23, escapes the script and doesn't scroll at the edge in the main script; the preview scrolls its own root, so check a drag to its edge in WebKitGTK. Trim the milestone's tests: T210's review cut about 180 lines that repeated a behavior at another layer, and T207–T209 and T234 had no such pass; delete tests that repeat a behavior already tested at a lower layer, keeping one test per behavior plus wiring checks.
 
 ## M25 — Library polish and small windows (outline)
 
