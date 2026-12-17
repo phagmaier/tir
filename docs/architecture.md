@@ -27,7 +27,7 @@ The library holds `dictionary.txt` (one word per line) and project folders. Each
 
 ## The draft file
 
-[draft-file.ts](../src/core/draft-file.ts) writes `tir-draft` v1. Use `\n` for line breaks and end-exclusive UTF-16 ranges in typed text, not printed cells. `editor-model.ts` preserves even boundaries inside surrogate pairs. Fountain and FDX use [the first unit's styles](../src/core/styled-text.ts) for both units; PDF rounds a boundary inside a cell up to its end.
+[draft-file.ts](../src/core/draft-file.ts) writes `tir-draft` v1, or v2 while the script holds annotations (below). Use `\n` for line breaks and end-exclusive UTF-16 ranges in typed text, not printed cells. `editor-model.ts` preserves even boundaries inside surrogate pairs. Fountain and FDX use [the first unit's styles](../src/core/styled-text.ts) for both units; PDF rounds a boundary inside a cell up to its end.
 
 Apply [control-character removal](brief.md#storage) on read, not by rewriting the source. Validate draft spans against the original text before shifting them with `styledWithoutControlCharacters`. Private clippings reuse the element reader; plain clipboard text uses the Fountain fragment reader.
 

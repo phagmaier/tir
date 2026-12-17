@@ -120,7 +120,6 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       jump,
       () => writing.uncoverScript(),
       toast,
-      () => sync.wake(),
     );
     previousScene = scenes.previousScene;
     nextScene = scenes.nextScene;

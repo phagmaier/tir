@@ -12,16 +12,11 @@ export const ANNOTATIONS_TRAVEL =
 
 const SAVE_NOTE = { key: "Mod-Enter" };
 
-export function noteDialog(
-  view: EditorView,
-  note: Annotation | undefined,
-  closed?: () => void,
-): void {
+export function noteDialog(view: EditorView, note: Annotation | undefined): void {
   const { doc, selection } = view.state;
   const dialog = new Dialog("dialog note-dialog", "note-heading", {
     closed() {
       dialog.element.remove();
-      closed?.();
     },
   });
   document.body.append(dialog.element);

@@ -22,6 +22,7 @@ import type { Toast } from "./toast.ts";
 const NO_BOOKMARKS = `No bookmarks or notes in this draft. Bookmark a word or selection with ${keyLabel(BOOKMARK.key)}, or select text and press ${keyLabel(PASSAGE_NOTE.key)} to add a note.`;
 
 const CONTEXT_BEFORE = 40;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export interface Excerpt {
   readonly before: string;
@@ -29,9 +30,19 @@ export interface Excerpt {
   readonly after: string;
 }
 
+function contextStart(text: string, from: number): number {
+  const earliest = from - CONTEXT_BEFORE;
+  if (earliest <= 0) return 0;
+  const space = text.indexOf(" ", earliest);
+  if (space >= 0 && space < from) return space + 1;
+  for (const { index } of graphemes.segment(text.slice(0, from))) {
+    if (index >= earliest) return index;
+  }
+  return from;
+}
+
 export function excerpt({ type, text }: Element, from: number, to: number): Excerpt {
-  const space = from > CONTEXT_BEFORE ? text.indexOf(" ", from - CONTEXT_BEFORE) : -1;
-  const start = space >= 0 && space < from ? space + 1 : 0;
+  const start = contextStart(text, from);
   const shown = ELEMENT_FORMATS[type].capitals ? capitals : (part: string) => part;
   return {
     before: `${start > 0 ? "…" : ""}${shown(text.slice(start, from))}`,
@@ -106,7 +117,6 @@ export class BookmarkList {
   private readonly editor: () => EditorView | undefined;
   private readonly trigger: HTMLButtonElement;
   private readonly toast: Toast;
-  private readonly noteClosed: (() => void) | undefined;
   private drawn: Node | null = null;
   private waiting = false;
 
@@ -116,11 +126,9 @@ export class BookmarkList {
     goTo: (spot: Spot) => void,
     editor: () => EditorView | undefined,
     toast: Toast,
-    noteClosed?: () => void,
   ) {
     this.trigger = trigger;
     this.toast = toast;
-    this.noteClosed = noteClosed;
     this.projection = projection;
     this.editor = editor;
     const passage = button("passage-note btn", `${PASSAGE_NOTE.name}…`);
@@ -144,7 +152,7 @@ export class BookmarkList {
         removeAnnotation(id)(view.state, view.dispatch);
       else if (pressed.classList.contains("note-edit")) {
         const note = annotationsIn(view.state.doc).find((entry) => entry.id === id);
-        if (note) noteDialog(view, note, this.noteClosed);
+        if (note) noteDialog(view, note);
       } else if (
         pressed.classList.contains("note-attach") &&
         !attachNote(id)(view.state, view.dispatch)
@@ -174,7 +182,7 @@ export class BookmarkList {
       );
       return;
     }
-    noteDialog(view, note, this.noteClosed);
+    noteDialog(view, note);
   }
 
   show(): void {

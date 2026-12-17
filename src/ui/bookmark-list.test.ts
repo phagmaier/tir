@@ -93,6 +93,15 @@ describe("excerpt", () => {
     });
   });
 
+  it("starts shortly before the bookmark in text without spaces", () => {
+    const text = `${"雨".repeat(300)}目印です`;
+    expect(excerpt(action(text), 300, 302)).toEqual({
+      before: `…${"雨".repeat(40)}`,
+      marked: "目印",
+      after: "です",
+    });
+  });
+
   it("shows elements that print in capitals in capitals", () => {
     expect(excerpt(heading("int. harbour - night"), 5, 12)).toEqual({
       before: "INT. ",
@@ -262,6 +271,23 @@ describe("the bookmarks pane", () => {
     await painted();
     expect(pane.rows().map(({ marked }) => marked)).toEqual(["should"]);
     expect(document.activeElement).toBe(pane.control(".bookmark-remove"));
+  });
+
+  it("lists the annotations of a draft opened without a kept place, not the last draft's", async () => {
+    const pane = bookmarkPane();
+    pane.caretIn(2, 7);
+    pane.bookmark();
+    pane.showBookmarks();
+    pane.editor.open(SCRIPT, null, {
+      list: [{ id: "other", kind: "note", text: "The other draft's note" }],
+      anchors: [[], [], [], [[0, 4, "other"]], []],
+    });
+    await painted();
+    expect(pane.rows().map(({ marked }) => marked)).toEqual(["MARA"]);
+    expect(pane.control(".note-text").textContent).toBe("The other draft's note");
+    pane.control(".bookmark-remove").click();
+    await painted();
+    expect(pane.rows()).toEqual([]);
   });
 
   it("leaves a hidden scene filter alone on Escape", () => {

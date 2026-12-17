@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [M27-review](#m27--bookmarks-and-private-notes)
-- Last done: T223
+- Next: [T224](#m28--rewrite-across-scenes-outline), after detailing M28
+- Last done: M27-review
 - Last review: `37b3894`
 
 ## Working through the list
@@ -28,14 +28,7 @@
 - With six buttons, a 55-character project name and a 26-character draft name, the header never overlaps from 1440 to 390 px, writing or reading, in both themes, in the study and in WebKitGTK with and without a scrollbar. The app drops labels at a window width of 1179 px with a scrollbar and 1167 px without, and folds Format at 913 px with a scrollbar and 901 px without; the study drops labels at 1167 px and folds Format at 1040 px. Both take two rows at 586 px, and the status label goes at 520 px. From 600 to 580 px the theme switch stays 8 px inside the window's edge; the right group fills its column with 0 px to spare at 599 px with a scrollbar and 587 px without. The centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 - With a 420 px Scenes pane, Larger text and Fit page, nothing changed for 30 frames after any resize from 1440 to 390 px and back, either side of the docking, compact-footer, two-row, status-label and tight-row widths. The caret kept its line, focus and the expected fit through Focus mode, reading from it, the title page, the overlay at 390 px, and Find with Replace beside Load at 1440 × 900, 390 × 400 and 390 × 300 in normal and Focus mode. A restart kept the zoom, pane, size, caret and line. Fit width's caret came back to the pixel after 148 refits from 1440 to 700 px and back.
-
-## M27 — Bookmarks and private notes
-
-Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#storage), [saving and backup](brief.md#saving-and-backup), [earlier versions](brief.md#earlier-versions), [draft format](architecture.md#the-draft-file), [incoming work](architecture.md#incoming-work), [combining divergence](architecture.md#combining-divergence). Follow the [UI checks](#rules-for-ui-tasks). Trials: `drafts` for Duplicate draft and exports, `versions` for restore, `sync` for incoming work, `sidebar` for the pane.
-
-- [ ] M27-review — Review M27
-  - Range: `37b3894`..HEAD
-  - Check old and new data across two isolated libraries, including interrupted saves and incoming work. Inspect outgoing files, not just the rendered page: the `.tir`, the generated copy and each export. A Tir built before M27 must refuse an annotated draft as newer, pause backup and rewrite nothing, yet still open drafts without annotations; divergent annotation edits on two machines leave the local copy its own. Check the planned section is retired and its links retargeted.
+- Tir built before M27 (`37b3894`) refused an annotated draft as newer, both on switching to it and on opening its project, and kept opening and saving format 1 drafts. It backed up a local annotated draft byte for byte. When one arrived from the other computer it paused backup as newer, brought nothing in and pushed nothing more. In M27, divergent annotated edits left the other computer's draft in place and this computer's, with its own note, byte for byte in the conflict copy. No Fountain copy held annotation text. A save that failed while a bookmark was added left the draft as it was, and the retry saved the bookmark.
 
 ## M28 — Rewrite across scenes (outline)
 
