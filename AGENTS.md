@@ -34,7 +34,7 @@ From the root ([test helpers](docs/development.md#test-helpers)). Don't time che
 ## Gotchas
 
 - Use `innerWidth` where scrollbars can [reverse a breakpoint](docs/findings.md#placement-and-text).
-- `controls.css` loads after component styles: override its shared field rule there, not in the component's file.
+- `controls.css` loads after most component styles (order in `app.css`): for a sheet imported before it, override its shared field rule in `controls.css`, not in the component's file.
 - Scope study handlers to their panel or toolbar. `[data-icon=find]` also matches the Projects and Scenes filters.
-- A Compose sequence `blur()` cuts short leaves every later `keydown` composing until another sequence ends, so Tir's shortcuts stop. In native drivers run such steps last or in their own launch.
+- In native drivers, `blur()` during a Compose sequence leaves WebKit composing: every later `keydown` reports `isComposing` and Tir's shortcuts stop until another sequence ends. Run such steps last or in their own launch.
 - Delete draft can open over Keyboard shortcuts after a backup check. Test the front dialog's keys [even after Tab reaches the body](docs/findings.md#selection-and-input).
