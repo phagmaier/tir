@@ -119,6 +119,8 @@ describe("a hold during a dead-key or Compose sequence in the script (findings, 
     const { view } = editor;
     editor.setWritable(false);
     expect(view.dom.getAttribute("contenteditable")).toBe("true");
+    expect(document.activeElement).toBe(view.dom);
+    expect(document.querySelector(".script")?.hasAttribute("tabindex")).toBe(false);
     const { doc } = view.state;
     view.dispatch(view.state.tr.insertText("x"));
     expect(view.state.doc).toBe(doc);

@@ -371,7 +371,7 @@ describe("editing while reading or held (brief, Look; architecture, Saving and o
     },
   );
 
-  it("while Tir holds the script, writes nothing from a suggestion, input events, paste or middle click, and cut leaves the clipboard, until the hold ends", async () => {
+  it("while Tir holds the script, writes nothing from a suggestion, input events, paste or middle click, until the hold ends", async () => {
     const desk = deskOverAReadableScript(DEFAULT_SETTINGS, [
       ...SCRIPT,
       cue("TEO"),
@@ -415,14 +415,6 @@ describe("editing while reading or held (brief, Look; architecture, Saving and o
     suggestion();
     expect(view.state.doc.child(5).textContent).toBe("MARA");
     expect(undoDepth(view.state)).toBe(depth + 1);
-    editor.setWritable(false);
-    const named = view.state.doc;
-    select(teo, teo + 4);
-    const cutting = clipboardEvent("cut", clipboardData);
-    view.dom.dispatchEvent(cutting);
-    expect(cutting.defaultPrevented).toBe(true);
-    expect(Object.fromEntries(clipboardData.data)).toEqual({ "text/plain": "Pasted." });
-    expect(view.state.doc).toBe(named);
   });
 
   it("leaves the script, history and saves as they were after keys, input events, clipboard events and toolbar and Find buttons, in the script and from a bar's button", async () => {

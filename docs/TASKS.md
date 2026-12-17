@@ -40,10 +40,17 @@ Spec: [Projects](brief.md#projects), [Find and replace](brief.md#find-and-replac
 
 Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [breakpoints](redesign/design-system.md). Trials: `surfaces`, `sidebar`, `projects`.
 
+- [ ] T238 — Cover M25's small-window and library cases in trial flows
+  - Files: `tools/trial/flows/{projects,surfaces,sync,versions,steps}.ts`, [development](development.md#before-and-after-a-refactor)
+  - M25's native evidence came from one-off drivers outside Git, and no flow resizes the window. With `Driver.resize`, add: Filter projects with a curly apostrophe, no match and Escape, then a draft and back to Projects unfiltered; Find with Replace and Load at 390 × 300 and 390 × 400; the title page at 390 × 300 and 586 × 300, tabbing into the preview; a drag past the version preview's foot. Two runs on unchanged code, in each theme, must show no differences.
+- [ ] T239 — Scroll a long Load message by keyboard
+  - Files: `src/ui/{sync-banner.ts,sync-banner.css}`, [design system](redesign/design-system.md#supporting-views)
+  - The message scrolls inside 25vh, and inside 4.5em in Focus mode or 2.5em outside it at heights up to 380 px with Find open, but only by pointer: it takes no focus and F6 lands on Load. Reach and scroll a clipped message by keys, deciding whether a message that fits stays out of the Tab order. Check Tab and F6 order, visible focus in both themes and a 60-character draft name at 390 × 300 and 390 × 400.
 - [ ] T217 — Choose 100%, Fit width or Fit page from the zoom value
   - Files: `src/ui/{desk,viewport,page-position}.ts`, `src/core/settings.ts`
   - Test resizing, opening Scenes and manual zoom after fitting. Respect 50–200%, gutters and bar heights. No scrollbar oscillation, change to page starts or offscreen jump.
   - Reading from Focus mode brings a docked Scenes pane back and narrows the desk: check both fits across entering and leaving it.
+  - Find can add desk above the paper (`--find-space`) and refits on window `resize`: resize under each fit with that room in use. The title page pins or stacks its fields by measuring at `--desk-zoom`: check it under each fit.
 - [ ] T218 — Resize the docked scene list
   - Files: `src/ui/{sidebar,desk,viewport}.ts`, `src/ui/{sidebar,desk}.css`, `src/core/settings.ts`
   - Provide bounded keyboard and pointer adjustment and reset. Exercise long headings, a narrow overlay and return, Fit width, restart and drag cancellation. Keep the default 280 px layout.
@@ -51,14 +58,16 @@ Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](bri
 - [ ] T219 — Establish usable interface text sizes
   - Files: `src/ui/{theme,base,controls,top-bar,status-bar}.css`, `src/ui/top-bar.ts`, [design system](redesign/design-system.md)
   - Bounded design trial: measure the current size and larger candidates at 1440, 720 and 390 px with long names, dialogs and menus. Record viable sizes and necessary folds; choose and record any consequential change. Do not scale the paper.
+  - M25 fitted these to today's size: `sync-banner.css`'s rules up to 380 px high (4 px gaps, `--h` fields, 4.5em and 2.5em message caps) and the `.find-bar` there, `title-page.css`'s `.pinned`, and `projects-screen.css`'s 38 px filter, full width at 850 px and below.
 - [ ] T220 — Choose and remember interface text size
   - Files: `src/core/settings.ts`, `src/ui/{desk,top-bar}.ts`, relevant styles from T219 · Depends on: T219
   - Verify all offered sizes after restart, in Projects, writing, title fields and overlays. Check short-window access, both themes and unchanged script and title-preview metrics at fixed paper zoom.
+  - Short windows: Find with Replace and Load at 390 × 300 and 390 × 400; the title page at 390 × 300, 586 × 300 and 1440 × 300 at 110%; Filter projects at 850 px and below.
 - [ ] M26-review — Review M26
 
 ## M27 — Bookmarks and private notes (outline)
 
-Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#storage), [draft format](architecture.md#the-draft-file), [incoming work](architecture.md#incoming-work). Trials: `drafts`, `sync`, `sidebar`.
+Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#storage), [draft format](architecture.md#the-draft-file), [incoming work](architecture.md#incoming-work). Trials: `drafts`, `sync`, `sidebar`, `versions`.
 
 - [ ] T221 — Settle annotation storage and anchoring before writing data
   - Files: `src/core/{model,draft-file,settings}.ts`, `src/ui/{saving,editor-model}.ts`, `src-tauri/src/sync/format.rs`
@@ -70,6 +79,7 @@ Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#st
   - Converting between a document position and element and offset is already written separately in `src/ui/editor.ts` (`positionOf`, `pointAt`, `scriptPlace`), `Projection.offsetIn`, `jumpTo` and `src/ui/dialogue-review.ts` (`positionOf(cue) + 1`, `indexAt`). Share one from `Projection` rather than adding another.
   - `Projection.mapPositions` is a single hook the dialogue review already sets; give annotations their own mapping rather than replacing it.
   - While reading, `editor.place()` reports the place at entry and reading saves nothing. Decide whether a bookmark can be added while reading and where it anchors.
+  - Held or reading, `dispatchTransaction` in `src/ui/editor.ts` refuses every transaction that changes the document or sets stored marks. Annotations kept in the document would be refused with them: exempt them explicitly or keep them outside it.
 - [ ] T223 — Keep private notes on passages
   - Files: annotation path from T222, `src/ui/{selection-reach,clipboard,saving}.ts` · Depends on: T222
   - Create, edit, find again and remove a note. Exercise cross-page selection, replacement, detached text, undo, reopen, copying, duplication and recovery. Check a distinctive note is absent from PDF, FDX, both Fountain paths and both clipboard formats.
@@ -78,7 +88,7 @@ Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#st
 
 ## M28 — Rewrite across scenes (outline)
 
-Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [selection and commands](architecture.md#selection-and-commands). Trials: `drafts`, `sidebar`.
+Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [selection and commands](architecture.md#selection-and-commands). Trials: `drafts`, `sidebar`, `versions`.
 
 - [ ] T224 — Compare two drafts without switching
   - Files: `src/ui/{draft-menu,library,writing-window}.ts`, `src/core/{script-map,draft-file}.ts`

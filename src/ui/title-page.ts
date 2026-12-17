@@ -21,6 +21,28 @@ function focusRevealingSelection(field: HTMLTextAreaElement): void {
   field.focus();
 }
 
+type GiveFocusBack = () => boolean;
+
+function focusToGiveBack(root: HTMLElement): GiveFocusBack | null {
+  const focused = document.activeElement;
+  if (!(focused instanceof HTMLElement) || !root.contains(focused)) return null;
+  const field = focused instanceof HTMLTextAreaElement ? focused : null;
+  const kept = field && {
+    value: field.value,
+    start: field.selectionStart,
+    end: field.selectionEnd,
+    direction: field.selectionDirection,
+  };
+  return () => {
+    focused.focus({ preventScroll: true });
+    if (document.activeElement !== focused) return false;
+    if (field && kept?.value === field.value) {
+      field.setSelectionRange(kept.start, kept.end, kept.direction);
+    }
+    return true;
+  };
+}
+
 export interface TitlePrint {
   readonly dom: HTMLElement;
   show(page: TitlePage): void;
@@ -85,6 +107,7 @@ export class TitlePageView {
   private readonly leaveOthers: () => void;
   private page = newTitlePage();
   private returnToPlace = () => {};
+  private giveFocusBack: GiveFocusBack | null = null;
 
   constructor(
     root: HTMLElement,
@@ -124,7 +147,9 @@ export class TitlePageView {
       const field = document.activeElement;
       if (!field || !this.form.contains(field)) return;
       const box = field.getBoundingClientRect();
-      const { top, bottom, height } = root.getBoundingClientRect();
+      const top = root.getBoundingClientRect().top + root.clientTop;
+      const height = root.clientHeight;
+      const bottom = top + height;
       const scrolledPast = root.scrollTop >= fieldBottom;
       fieldBottom = root.scrollTop + box.bottom - top;
       if (resizing && scrolledPast && box.bottom <= top) return;
@@ -201,6 +226,7 @@ export class TitlePageView {
 
   close(): boolean {
     if (this.root.hidden) return false;
+    this.giveFocusBack = null;
     releaseEscape(this.escaped);
     this.pages.inert = false;
     this.root.hidden = true;
@@ -239,8 +265,12 @@ export class TitlePageView {
   };
 
   setEditable(on: boolean): void {
+    if (!on && !this.root.inert) this.giveFocusBack = focusToGiveBack(this.root);
     this.root.inert = !on;
     this.trigger.disabled = !on;
-    if (on) this.focus();
+    if (!on) return;
+    const giveBack = this.giveFocusBack;
+    this.giveFocusBack = null;
+    if (!giveBack?.()) this.focus();
   }
 }

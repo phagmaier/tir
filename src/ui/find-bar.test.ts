@@ -61,6 +61,7 @@ afterEach(() => {
   for (const view of views) view.destroy();
   views = [];
   clearWindow();
+  scrollTo(0, 0);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -291,13 +292,14 @@ describe("the find bar's current match", () => {
   const BAR_EXPANDED = new DOMRect(500, 62, 480, 88);
   const IN_SIGHT = new DOMRect(100, 300, 40, 16);
 
-  function revealing(pageAbove = Number.POSITIVE_INFINITY, height = WINDOW.height) {
+  function revealing(pageAbove = Number.POSITIVE_INFINITY, height = WINDOW.height, scrolled = 0) {
     stubWindow(() => ({ ...WINDOW, height }));
+    scrollTo(0, scrolled);
     let match = IN_SIGHT;
     const shownAt = () => {
       const pages = document.getElementById("pages");
       const extra = Number.parseFloat(pages?.style.getPropertyValue("--find-space") ?? "") || 0;
-      return match.top + extra;
+      return match.top + extra + scrolled - scrollY;
     };
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
@@ -319,6 +321,10 @@ describe("the find bar's current match", () => {
     });
     const scroll = (x: number, y: number) => {
       const down = Math.max(y, -pageAbove);
+      if (scrolled) {
+        scrollTo(scrollX + x, scrollY + down);
+        return;
+      }
       match = new DOMRect(match.left - x, match.top - down, match.width, match.height);
     };
     const scrollBy = vi
@@ -442,6 +448,30 @@ describe("the find bar's current match", () => {
     expect(matches.barTop()).toBe(100);
     matches.close();
     expect(matches.barTop()).toBe(BAR.top);
+  });
+
+  it("scrolls up a match that Replace covers in a short scrolled window, making room above the paper for what the page lacks, and keeps it still as closing takes that back", () => {
+    const resized = () => window.dispatchEvent(new Event("resize"));
+    const matches = revealing(30, 240, 30);
+    matches.at(100, 160);
+    matches.expanding();
+    matches.movedTo(600, BAR.bottom, resized);
+    expect(matches.shownAt()).toBe(BAR_EXPANDED.bottom + 4);
+    expect(scrollY).toBe(0);
+    scrollTo(0, 20);
+    const before = matches.shownAt();
+    expect(before).toBe(BAR_EXPANDED.bottom + 4 - 20);
+    matches.close();
+    expect(matches.shownAt()).toBe(before);
+  });
+
+  it("has the moved bar follow the match as the window resizes", () => {
+    const resized = () => window.dispatchEvent(new Event("resize"));
+    const matches = revealing(0);
+    matches.at(600, 80);
+    expect(matches.barTop()).toBe(100);
+    expect(matches.movedTo(600, 70, resized)).toEqual([]);
+    expect(matches.barTop()).toBe(90);
   });
 
   function observing() {

@@ -758,6 +758,32 @@ describe("what the screen shows and asks", () => {
     }
   });
 
+  it("matches curly and straight apostrophes either way", async () => {
+    const curly = listedProject("Curly", { info: newProject("O’Neil", FIRST_DRAFT) });
+    const straight = listedProject("Straight", { info: newProject("O'Neil", FIRST_DRAFT) });
+    const listing = async () => ({ names: [], projects: [curly, tide, straight], unreadable: [] });
+    await (await showing({ listing, open: null })).showingDone;
+    for (const query of ["o'neil", "o’neil"]) {
+      filterBy(query);
+      expect(foldersIn(".prow:not([hidden])").sort()).toEqual(["Curly", "Straight"]);
+    }
+  });
+
+  it("opens again unfiltered, its field empty and every project listed", async () => {
+    await (await showing()).showingDone;
+    filterBy("tide");
+    screen.hide();
+    await screen.show({ state: "saved" });
+    const field = document.querySelector<HTMLInputElement>('input[aria-label="Filter projects"]');
+    expect(field?.value).toBe("");
+    expect(foldersIn(".prow:not([hidden])")).toEqual([
+      "Salt Line",
+      "Tide Line",
+      "Tide Line 2",
+      "Broken Reel",
+    ]);
+  });
+
   it("keeps the query across a relist, never focusing a renamed row it now hides", async () => {
     let listing = shelf;
     await (await showing({ listing: async () => listing })).showingDone;

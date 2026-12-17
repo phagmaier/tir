@@ -1785,6 +1785,22 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(saved.at(-1)).toEqual({ ...DEFAULT_SETTINGS, focus: true, sidebarCollapsed: true });
   });
 
+  it("keeps the revealed top bar while the pointer crosses the gap to a Find bar moved below it, but not beside the bar", () => {
+    const { desk: shown, parts } = desk();
+    shown.set({ focus: true });
+    const find = document.createElement("div");
+    find.className = "find-bar displaced";
+    find.getBoundingClientRect = () => new DOMRect(500, 120, 480, 48);
+    parts.topbar.append(find);
+    revealTopBarAtTheEdge();
+    document.dispatchEvent(new PointerEvent("pointermove", { clientX: 500, clientY: 100 }));
+    expect(parts.topbar.classList.contains("revealed")).toBe(true);
+    document.dispatchEvent(new PointerEvent("pointermove", { clientX: 979, clientY: 119 }));
+    expect(parts.topbar.classList.contains("revealed")).toBe(true);
+    document.dispatchEvent(new PointerEvent("pointermove", { clientX: 499, clientY: 100 }));
+    expect(parts.topbar.classList.contains("revealed")).toBe(false);
+  });
+
   it("keeps the script where it was on screen as the bars go and come back", () => {
     scrollTo(0, 500);
     const { desk: shown } = desk();

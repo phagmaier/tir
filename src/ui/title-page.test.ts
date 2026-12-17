@@ -23,10 +23,29 @@ interface Shown {
 let shown: Shown;
 let focusingTheScriptScrollsTo: readonly [number, number] | null = null;
 let script: ReturnType<typeof scriptBehind> | null = null;
+const resizeSeenBy = new Map<Element, () => void>();
 
 inMountedEditors();
 
+function clientHeightOf(element: HTMLElement, height: () => number): void {
+  Object.defineProperty(element, "clientHeight", { configurable: true, get: height });
+}
+
 beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      private readonly changed: () => void;
+      constructor(changed: () => void) {
+        this.changed = changed;
+      }
+      observe(element: Element) {
+        resizeSeenBy.set(element, this.changed);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   const trigger = fromIndex("#title-page-row") as HTMLButtonElement;
   const toScript = fromIndex("#back-to-script") as HTMLButtonElement;
   const root = fromIndex("#title-page");
@@ -53,6 +72,8 @@ beforeEach(() => {
 afterEach(() => {
   shown.view.close();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  resizeSeenBy.clear();
   document.body.replaceChildren();
   focusingTheScriptScrollsTo = null;
   script = null;
@@ -107,11 +128,12 @@ describe("the title page", () => {
     expect(document.activeElement?.id).toBe("tp-title");
   });
 
-  it("reveals each focused field inside a short title page without scrolling the script", () => {
+  it("reveals each focused field inside a short title page, clear of its horizontal scrollbar, without scrolling the script", () => {
     const { root, trigger, view } = shown;
     const title = root.querySelector("#tp-title") as HTMLTextAreaElement;
     const contact = root.querySelector("#tp-contact") as HTMLTextAreaElement;
-    root.getBoundingClientRect = () => new DOMRect(0, 84, 390, 174);
+    root.getBoundingClientRect = () => new DOMRect(0, 84, 390, 186);
+    clientHeightOf(root, () => 174);
     title.getBoundingClientRect = () => new DOMRect(16, 252 - root.scrollTop, 358, 36);
     contact.getBoundingClientRect = () => new DOMRect(16, 596 - root.scrollTop, 358, 75);
     for (const group of root.querySelectorAll<HTMLElement>(".field")) {
@@ -216,6 +238,94 @@ describe("the title page", () => {
     pageStartsAt += 1;
     trigger.click();
     expect(layout.classList.contains("stacked")).toBe(false);
+  });
+
+  it("pins the fields beside the page only while they fit the title page's height", () => {
+    const { root, trigger } = shown;
+    const layout = root.querySelector(".title-layout") as HTMLElement;
+    const form = root.querySelector("form") as HTMLFormElement;
+    const page = root.querySelector(".title-preview") as HTMLElement;
+    let pageStartsAt = 32 + 260;
+    let formHeight = 500 - 32;
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(".title-preview") ? pageStartsAt : 32;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches("form") ? 260 : 0;
+    });
+    clientHeightOf(root, () => 500);
+    layout.getBoundingClientRect = () => new DOMRect(0, 84, 1200, 1200);
+    page.getBoundingClientRect = () => new DOMRect(324, 84 + 32, 816, 1056);
+    form.getBoundingClientRect = () => new DOMRect(32, 84 + 32, 260, formHeight);
+    const pinned = () => layout.classList.contains("pinned");
+    trigger.click();
+    expect(pinned()).toBe(true);
+    trigger.click();
+    formHeight += 1;
+    trigger.click();
+    expect(pinned()).toBe(false);
+    trigger.click();
+    formHeight -= 1;
+    pageStartsAt -= 1;
+    trigger.click();
+    expect(layout.classList.contains("stacked")).toBe(true);
+    expect(pinned()).toBe(false);
+  });
+
+  it("keeps the focused field in view as the title page shrinks, unless the writer scrolled past it", () => {
+    vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => frame(0));
+    const { root, trigger } = shown;
+    const contact = root.querySelector("#tp-contact") as HTMLTextAreaElement;
+    let height = 400;
+    root.getBoundingClientRect = () => new DOMRect(0, 84, 390, height);
+    clientHeightOf(root, () => height);
+    contact.getBoundingClientRect = () => new DOMRect(16, 596 - root.scrollTop, 358, 75);
+    (contact.parentElement as HTMLElement).getBoundingClientRect = () =>
+      new DOMRect(16, 596 - 24 - root.scrollTop, 358, 100);
+    const resized = () => resizeSeenBy.get(root)?.();
+    trigger.click();
+    contact.focus();
+    expect(contact.getBoundingClientRect().bottom).toBeLessThan(84 + 400);
+    height = 174;
+    resized();
+    expect(contact.getBoundingClientRect().bottom).toBeLessThan(84 + 174);
+    expect(contact.getBoundingClientRect().top).toBeGreaterThan(84);
+    root.scrollTo(0, root.scrollTop + 300);
+    const scrolledPast = root.scrollTop;
+    height = 150;
+    resized();
+    expect(root.scrollTop).toBe(scrolledPast);
+  });
+
+  it("gives focus back to the field it held, caret where the writer left it, not to Title", () => {
+    const { root, trigger, view } = shown;
+    const credit = root.querySelector("#tp-credit") as HTMLTextAreaElement;
+    trigger.click();
+    credit.focus();
+    credit.value = "Written by--";
+    credit.setSelectionRange(12, 12);
+    view.setEditable(false);
+    credit.blur();
+    credit.setSelectionRange(10, 10);
+    view.setEditable(false);
+    view.setEditable(true);
+    expect(document.activeElement).toBe(credit);
+    expect([credit.selectionStart, credit.selectionEnd]).toEqual([12, 12]);
+  });
+
+  it("opens with Title focused when it was opened again while held", () => {
+    const { root, trigger, view } = shown;
+    trigger.click();
+    (root.querySelector("#tp-credit") as HTMLTextAreaElement).focus();
+    view.setEditable(false);
+    view.close();
+    view.open();
+    view.setEditable(true);
+    expect(document.activeElement?.id).toBe("tp-title");
   });
 
   it("leaves any other view over the script before it opens, from its button or a refused field", () => {
