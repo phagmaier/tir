@@ -70,7 +70,7 @@
         <div class="scenes-head">
           <button id="show-scenes" aria-pressed="true">Scenes</button>
           <button id="show-dialogue" aria-pressed="false">Dialogue</button>
-          <button id="show-bookmarks" data-icon="bookmark" aria-label="Bookmarks" title="Bookmarks" aria-pressed="false"></button>
+          <button id="show-bookmarks" data-icon="bookmark" aria-label="Bookmarks and notes" title="Bookmarks and notes" aria-pressed="false"></button>
           <span id="total"></span>
         </div>
         <div id="scene-browser">
@@ -86,8 +86,9 @@
           <ol class="dialogue-list" tabindex="-1"></ol>
         </div>
         <div id="bookmarks" hidden>
-          <p class="bookmarks-note">Bookmarks never print or export. Your backup and your other computers get them with the draft.</p>
-          <p id="no-bookmarks" hidden>No bookmarks in this draft. Put the caret on a word or select a passage, then press Ctrl+Shift+B.</p>
+          <p class="bookmarks-note">Bookmarks and notes never print or export. Your backup and your other computers get them with the draft.</p>
+          <button class="passage-note" title="Add or edit a note · Ctrl+Shift+M">Add or edit a note…</button>
+          <p id="no-bookmarks" hidden>No bookmarks or notes in this draft. Bookmark a word or selection with Ctrl+Shift+B, or select text and press Ctrl+Shift+M to add a note.</p>
           <ol class="bookmark-list" tabindex="-1"></ol>
         </div>
         <div class="sidebar-handle" role="separator" aria-controls="sidebar" aria-label="Scenes width" aria-orientation="vertical" aria-valuemin="220" tabindex="0" title="Resize Scenes · Double-click or press Enter to reset"></div>

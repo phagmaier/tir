@@ -2,7 +2,7 @@ import type { Node } from "prosemirror-model";
 import { type Command, type EditorState, Plugin, type Transaction } from "prosemirror-state";
 import type { Annotation } from "../core/model.ts";
 import { annotationsIn, listingAnnotations } from "./annotation-list.ts";
-import { anchorIdOf, annotationsOf, schema } from "./editor-model.ts";
+import { anchorIdOf, anchorsIn, annotationsOf, schema } from "./editor-model.ts";
 import { ownStep } from "./undo.ts";
 
 interface Range {
@@ -54,17 +54,79 @@ export function bookmarkedRanges(state: EditorState): Range[] {
   return selected.length > 0 ? selected : wordAtTheCaret(state);
 }
 
-export const addBookmark =
-  (id: string): Command =>
+function anchor(tr: Transaction, id: string, ranges: readonly Range[]): void {
+  const mark = schema.marks.anchor.create({ id });
+  for (const { from, to } of ranges) tr.addMark(from, to, mark);
+}
+
+const addAnnotation =
+  (annotation: Annotation): Command =>
   (state, dispatch) => {
-    const ranges = bookmarkedRanges(state);
+    const ranges = annotation.kind === "note" ? selectedText(state) : bookmarkedRanges(state);
     if (ranges.length === 0) return false;
     if (dispatch) {
       const tr = state.tr;
-      const mark = schema.marks.anchor.create({ id });
-      for (const { from, to } of ranges) tr.addMark(from, to, mark);
-      const bookmark: Annotation = { id, kind: "bookmark" };
-      dispatch(ownStep(listingAnnotations(tr, [...annotationsIn(state.doc), bookmark])));
+      anchor(tr, annotation.id, ranges);
+      dispatch(ownStep(listingAnnotations(tr, [...annotationsIn(state.doc), annotation])));
+    }
+    return true;
+  };
+
+export const addBookmark = (id: string): Command => addAnnotation({ id, kind: "bookmark" });
+
+export const addNote = (id: string, text: string): Command =>
+  addAnnotation({ id, kind: "note", text });
+
+export function noteAtCaret({ doc, selection }: EditorState): Annotation | undefined {
+  const { $head, empty } = selection;
+  if (!empty || !$head.parent.isTextblock) return;
+  const list = annotationsIn(doc);
+  if (!list.length) return;
+  const at = $head.parentOffset;
+  let previous: Annotation | undefined;
+  for (const [from, to, id] of anchorsIn($head.parent)) {
+    if (from > at || to < at) continue;
+    const note = list.find((entry) => entry.id === id && entry.kind === "note");
+    if (!note) continue;
+    if (at < to) return note;
+    previous = note;
+  }
+  return previous;
+}
+
+export const editNote =
+  (id: string, text: string): Command =>
+  (state, dispatch) => {
+    const list = annotationsIn(state.doc);
+    const note = list.find((entry) => entry.id === id && entry.kind === "note");
+    if (!note) return false;
+    if (dispatch && text !== note.text) {
+      const next = list.map((entry) => (entry === note ? { ...note, text } : entry));
+      dispatch(ownStep(listingAnnotations(state.tr, next)));
+    }
+    return true;
+  };
+
+export const attachNote =
+  (id: string): Command =>
+  (state, dispatch) => {
+    const list = annotationsIn(state.doc);
+    const note = list.find((entry) => entry.id === id && entry.kind === "note");
+    if (note?.detached === undefined) return false;
+    const ranges = selectedText(state);
+    if (!ranges.length) return false;
+    if (dispatch) {
+      const tr = state.tr;
+      anchor(tr, id, ranges);
+      const { detached, ...attached } = note;
+      dispatch(
+        ownStep(
+          listingAnnotations(
+            tr,
+            list.map((entry) => (entry === note ? attached : entry)),
+          ),
+        ),
+      );
     }
     return true;
   };
@@ -157,6 +219,7 @@ export const detaching = new Plugin({
 
 export interface PlacedBookmark {
   readonly id: string;
+  readonly text?: string;
   readonly element: number;
   readonly from: number;
   readonly to: number;
@@ -164,6 +227,7 @@ export interface PlacedBookmark {
 
 export interface DetachedBookmark {
   readonly id: string;
+  readonly text?: string;
   readonly detached: string;
 }
 
@@ -174,17 +238,19 @@ export interface Bookmarks {
 
 export function bookmarksIn(doc: Node): Bookmarks {
   const annotations = annotationsOf(doc);
-  const list = annotations?.list.filter(({ kind }) => kind === "bookmark") ?? [];
-  if (!annotations || list.length === 0) return { placed: [], detached: [] };
-  const wanted = new Set(list.map(({ id }) => id));
+  if (!annotations) return { placed: [], detached: [] };
+  const { list } = annotations;
+  const wanted = new Map(list.map(({ id, text }) => [id, text]));
   const found = new Map<string, PlacedBookmark>();
   annotations.anchors.forEach((anchors, element) => {
     for (const [from, to, id] of anchors) {
-      if (wanted.has(id) && !found.has(id)) found.set(id, { id, element, from, to });
+      if (found.has(id)) continue;
+      const text = wanted.get(id);
+      found.set(id, { id, element, from, to, ...(text === undefined ? {} : { text }) });
     }
   });
-  const detached = list.flatMap(({ id, detached }) =>
-    found.has(id) ? [] : [{ id, detached: detached ?? "" }],
+  const detached = list.flatMap(({ id, detached, text }) =>
+    detached === undefined ? [] : [{ id, detached, ...(text === undefined ? {} : { text }) }],
   );
   return { placed: [...found.values()], detached };
 }

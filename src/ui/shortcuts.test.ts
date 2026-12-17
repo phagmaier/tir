@@ -101,6 +101,7 @@ describe("the keyboard shortcuts sheet", () => {
       ["Previous, next scene", ["Alt+↑", "Alt+↓"]],
       ["Go back", ["Alt+←"]],
       ["Bookmark the word or selection", ["Ctrl+Shift+B"]],
+      ["Add or edit a note", ["Ctrl+Shift+M"]],
       ["Next misspelling and its spellings", ["F7"]],
       ["Next formatting finding", ["F8"]],
     ]);

@@ -412,13 +412,34 @@ one("#show-bookmarks").onclick = () => showPane("bookmarks");
 const bookmarkList = one(".bookmark-list");
 const bookmarks = [
   {word: "thermos", anchor: "A thermos rolls"},
-  {word: "logbook in the chart drawer", anchor: "Does she still", mid: true},
-  {word: "hammers", detached: "Rain hammers a small island harbor."}
+  {word: "logbook in the chart drawer", anchor: "Does she still", mid: true, note: "How does Mara know where to look?"},
+  {word: "hammers", detached: "Rain hammers a small island harbor.", note: "Bring back the rain before the ferry leaves."}
 ];
 for (const mark of bookmarks) if (!mark.detached) {
   mark.i = sampleElements.findIndex(el => el.text?.includes(mark.anchor));
   mark.start = mark.mid ? sampleElements[mark.i].text.indexOf(mark.anchor) : 0;
 }
+const samplePassage = {...bookmarks[0]};
+function editNote(mark) {
+  modal(mark ? "Edit note" : "Add note", `<p>${one(".bookmarks-note").textContent}</p>
+    <textarea rows="5" name="note" aria-label="Private note"></textarea>`, "Save note", data => {
+    if (!mark) bookmarks.unshift(mark = {...samplePassage});
+    mark.note = data.get("note");
+    listBookmarks();
+  }, "note-dialog");
+  const field = one(".note-dialog textarea");
+  field.value = mark?.note ?? "";
+  field.oninput = () => one(".note-dialog .primary").disabled = !field.value.trim();
+  field.oninput();
+  field.onkeydown = event => {
+    if (event.ctrlKey && event.key === "Enter") {
+      event.preventDefault();
+      one(".note-dialog .primary").click();
+    }
+  };
+  field.focus();
+}
+one(".passage-note").onclick = () => editNote();
 function listBookmarks() {
   bookmarkList.replaceChildren();
   one("#no-bookmarks").hidden = bookmarks.length > 0;
@@ -447,13 +468,31 @@ function listBookmarks() {
     body.append(text);
     const remove = node("button", "remove-bookmark");
     remove.innerHTML = icon("close");
-    remove.title = "Remove bookmark";
-    remove.ariaLabel = `Remove the bookmark on \u201c${mark.word}\u201d`;
+    remove.title = mark.note ? "Remove note" : "Remove bookmark";
+    remove.ariaLabel = `${remove.title} on \u201c${mark.word}\u201d`;
     remove.onclick = () => {
       bookmarks.splice(bookmarks.indexOf(mark), 1);
       listBookmarks();
     };
     item.append(body, remove);
+    if (mark.note) {
+      const details = node("div", "note-details");
+      const edit = node("button", "note-edit", "Edit note…");
+      edit.onclick = () => editNote(mark);
+      details.append(node("div", "note-text", mark.note), edit);
+      if (mark.detached) {
+        const attach = node("button", "note-attach", "Attach to selection");
+        attach.onclick = () => {
+          delete mark.detached;
+          Object.assign(mark, samplePassage);
+          bookmarks.splice(bookmarks.indexOf(mark), 1);
+          bookmarks.unshift(mark);
+          listBookmarks();
+        };
+        details.append(attach);
+      }
+      item.append(details);
+    }
     bookmarkList.append(item);
   }
 }

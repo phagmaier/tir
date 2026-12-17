@@ -274,6 +274,11 @@ document.addEventListener("keydown", event => {
     return;
   }
   const title = writing.classList.contains("title-open");
+  if (event.ctrlKey && event.shiftKey && event.key === "M" && !reading && !title) {
+    event.preventDefault();
+    editNote(bookmarks.find(mark => mark.note && !mark.detached));
+    return;
+  }
   if (event.key === "F6" && !event.shiftKey && !one("#incoming").hidden && event.target.closest("header, #search")) {
     event.preventDefault();
     loadChanges.focus();
@@ -341,6 +346,7 @@ if (options.get("theme") === "light") theme(true);
 const views = {
   dialogue:() => { scenes(true); showPane("dialogue"); speechesFor("MARA"); },
   bookmarks:() => { scenes(true); showPane("bookmarks"); },
+  note:() => { scenes(true); showPane("bookmarks"); one(".note-edit").click(); },
   keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks, break:forcedBreak,
   export:() => one("#export").click(),
   backup:() => backup(one("main:not([hidden]) .backup")),

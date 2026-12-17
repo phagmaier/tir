@@ -31,7 +31,11 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 
 Drag the right edge of **Scenes** to resize it beside the page. **Escape** cancels a drag. Or **Tab** past the list and use **←** and **→**, **Home** or **End**. Double-click the edge or press **Enter** to reset it. Tir remembers the width on this machine. In a narrow window Scenes opens over the page instead, without the handle.
 
-To come back to a place, put the caret on a word or select a passage and press **Ctrl+Shift+B**. The bookmark button after **Dialogue** in **Scenes** lists the draft’s bookmarks: choose one to go there, or its **×** to remove it. Bookmarks never print or export, but they are saved in the draft, so your backup and your other computers have them.
+To come back to a place, put the caret on a word or select a passage and press **Ctrl+Shift+B**. To leave a private note, select text, press **Ctrl+Shift+M**, write the note and choose **Save note** or press **Ctrl+Enter**. Put the caret in the passage and press **Ctrl+Shift+M** again to read or edit it.
+
+Open **Bookmarks and notes** after **Dialogue** in **Scenes**. Choose a passage to go there, **Edit note…** to change a note, or **×** to remove a bookmark or note. If you delete or type over a whole passage, its note stays here with the deleted text. Select new text and choose **Attach to selection** to put it back.
+
+Bookmarks and notes never print or export. They’re saved in the draft, so your backup, other computers and earlier versions have them too.
 
 To read one character’s lines, open **Scenes**, choose **Dialogue** and pick a speaker. The list shows each speech in order with its scene and page. Turn on **Context** to see the surrounding exchange. Choose a speech to jump to its cue. **Alt+←** takes the script back; cycle with **F6** or reopen the sidebar to return to the marked speech. **Escape** in the list goes back to the speakers. Switch drafts to read the same character in another draft.
 

@@ -204,7 +204,7 @@ aside {
 aside, #scene-browser, #dialogue, #bookmarks { display: flex; flex-direction: column; }
 aside > button { align-self: flex-start; }
 #scene-browser, #dialogue, #bookmarks { min-height: 0; flex: 1; }
-nav, .dialogue-list, .bookmark-list { overflow: auto; overscroll-behavior: contain; }
+nav, .dialogue-list, #bookmarks { overflow: auto; overscroll-behavior: contain; }
 .scenes-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 0 5px; font-size: 14px; }
 .sidebar-handle { position: absolute; inset: 0 -4px 0 auto; width: 6px; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
 .sidebar-handle:is(:hover, :focus, .dragging)::after { content: ""; position: absolute; inset: 0 2px; background: var(--accent); }
@@ -241,7 +241,16 @@ button.speech { display: block; width: 100%; padding: 9px 8px; font-size: 12px; 
 .speech-dual, .speech-near, .speech-partner { margin-top: 3px; white-space: pre-wrap; }
 .scenes-head #show-bookmarks { width: 36px; min-width: 36px; padding: 0; }
 .bookmarks-note { margin: 0 0 8px; padding: 0 8px; font-size: 12px; line-height: 1.35; color: var(--muted); }
-.bookmark-list { margin: 0 -10px; padding: 0 10px; list-style: none; }
+#bookmarks { margin: 0 -10px; padding: 0 10px; }
+.bookmark-list { margin: 0; padding: 0; list-style: none; }
+.passage-note { flex: none; align-self: start; margin: 0 8px 8px; border: 1px solid var(--edge); color: var(--ink); font-size: 12px; font-weight: 500; }
+.note-details { grid-column: 1 / -1; padding-bottom: 6px; font-size: 12px; }
+.note-text { padding: 0 8px 3px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-details button { display: inline-flex; font-weight: 600; }
+.note-dialog textarea { margin-top: 16px; line-height: 1.5; }
+:is(.reading, .title-open) :is(.passage-note, .note-edit, .note-attach) { display: none; }
+.reading .remove-bookmark { visibility: hidden; }
+.bookmark-detached .bookmark-text { display: block; }
 .bookmark-list li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px; align-items: start; }
 .bookmark-list li + li { border-top: 1px solid var(--rule); }
 button.bookmark { line-height: 1.5; }

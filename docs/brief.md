@@ -95,11 +95,11 @@ Choose a speech to jump to the start of its cue, including while reading. Leave 
 
 ## Private annotations
 
-[Bookmarks](#bookmarks) are private annotations; [notes](#private-notes) are planned. Annotations belong to their draft and stay out of pagination, Find, both clipboard formats and every export, including the generated Fountain copy.
+[Bookmarks](#bookmarks) and [notes](#private-notes) are private annotations. They belong to their draft and stay out of pagination, Find, both clipboard formats and every export, including the generated Fountain copy.
 
 Annotations live in the draft's `.tir` file, never in settings or a file of their own, and travel with it. They go to the private GitHub backup, the writer's other computers and the draft's recorded versions. Duplicate draft copies them. Restore as new draft brings back those the version had, including any removed since. Removing one takes it out of the draft, not out of recorded versions or the backup. Private means absent from shared script output, not from the backup: where annotations are added and listed, Tir says that the backup and the writer's other computers receive them. A version preview shows the version's script without them.
 
-Each is anchored to the text it marks, so edits, Enter, joining elements, Undo and Redo carry it with that text; Tir never finds one again by matching text. Copying text, within Tir too, never gives an annotation a second passage. Once all its text is deleted, or typed over, an annotation stays in the draft as detached, showing the text it last marked, until the writer removes it; undoing the deletion attaches it again.
+Each is anchored to the text it marks, so edits, Enter, joining elements, Undo and Redo carry it with that text; Tir never finds one again by matching text. Copying text, within Tir too, never gives an annotation a second passage. Once all its text is deleted or replaced, an annotation stays in the draft as detached, showing the text it last marked. Undoing the deletion attaches it again.
 
 Only a draft holding an annotation, attached or detached, is saved in draft format 2. Every other draft stays in format 1, readable by earlier Tir, and a draft whose last annotation is removed returns to it. An earlier Tir refuses to open an annotated draft as saved by a newer Tir and pauses backup until it is updated, without changing anything. Divergent edits to an annotated draft combine as other draft edits do: the local copy keeps its own annotations with its own text.
 
@@ -107,7 +107,13 @@ Only a draft holding an annotation, attached or detached, is saved in draft form
 
 **Ctrl+Shift+B** bookmarks the selected text or, with nothing selected, the word at the caret: the word it is in or just after, else the next word in the element, else the one before; an element without a word is bookmarked whole. An empty element has nothing to bookmark, and Tir says so. Adding is one undo step, and a toast says the backup and other computers get the bookmark with the draft. The key works from a bar's button as the format keys do. While reading it adds nothing and says to go back to writing first.
 
-The bookmark switch after **Dialogue** shows the draft's bookmarks under a note that they never print or export and that the backup and other computers get them. Rows follow script order with the scene number (except before the first heading), the page, and the bookmarked text in bold within its element's text, from shortly before it. Detached bookmarks follow with the text they last marked. Choosing a row jumps to the start of the bookmark as a Scenes row does, keeping a **Go back** stop, while reading too, and closes the overlay. Each row's remove button takes the bookmark out as one undo step and is hidden while reading; focus moves to the next row's button, or to the switch once none is left. With no bookmarks the pane says how to add one. F6 lands on the first bookmark, and Escape leaves the pane, leaving a hidden scene filter alone.
+**Bookmarks and notes** after **Dialogue** shows the draft's annotations under a reminder that they never print or export and that the backup and other computers get them. Rows follow script order with the scene number (except before the first heading), the page, and the marked text in bold within its element's text, from shortly before it. Detached rows follow with the text they last marked. Choosing a passage jumps to its start as a Scenes row does, keeping a **Go back** stop, while reading too, and closes the overlay. Each row's remove button takes the annotation out as one undo step and is hidden while reading; focus moves to the next row's button, or to the switch once none is left. An empty pane says how to add both kinds. F6 lands on the first row, and Escape leaves the pane, leaving a hidden scene filter alone.
+
+### Private notes
+
+**Ctrl+Shift+M** or **Add or edit a note…** in the pane adds a note to the selected text, across elements and pages too. With just a caret in or at the end of a passage it opens a note there instead. With neither, Tir explains what to select. **Save note** or Ctrl+Enter keeps a nonblank note, including line breaks. Escape cancels. Each addition or edit is one undo step.
+
+The pane shows the full note below its passage. **Edit note…** opens that specific note, even when notes overlap or the note is detached. **Attach to selection** puts a detached note on the selected text as one undo step; with no text selected Tir asks for a selection. While reading, notes are visible but can't be changed.
 
 ## Page position
 
@@ -199,10 +205,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
 
-### Private notes
-
-Attach, edit and remove a private note on a passage, across elements and pages too, kept as [private annotations](#private-annotations) are. Never silently attach a note to unrelated text. A detached note can be attached to a selection again or removed.
-
 ### Comparing and moving scenes
 
 Compare two drafts of one project read-only. Identify added, removed, changed and moved scenes with enough text to check the result. Flag ambiguous matches rather than guessing from a repeated heading. No automatic merge.
@@ -222,7 +224,7 @@ Read the screenplay aloud locally, starting at the writer's position. Include au
 - **Interrupted composition:** A dead-key or Compose sequence in the script that Tir cuts short by holding the script, to close or bring in work, ends there: its keys so far stay as typed text, saved as shown, and the next sequence starts at the caret. Leaving the script to start a draft action or open a backup, by click or key, ends a sequence first. Tir waits a quarter of a second for WebKitGTK to end it. If it hasn't, the sequence stays open: until another finishes, shortcuts that wait out composition, such as Ctrl+Shift+R and F7, do nothing, and that sequence's character replaces the kept keys where they were typed. In a title field such a hold also keeps the keys so far as typed text, saved as shown, and gives the field back with its caret after them. Only holding and a cancelled close were tried on the trial display, with GTK's own Compose and dead keys; in a title field only a cancelled close. See [findings](findings.md#holds-and-interrupted-composition).
 - **Pointer transfers:** A middle click pastes another program's selection into the script when it is offered as `text/plain;charset=utf-8`. One offered as `UTF8_STRING` alone, as `xclip` does by default, [is not pasted there](findings.md#selection-and-input), though Find's field takes it; other targets are untested. Text dropped from another program, into the script or a field, is unverified.
 - **Storage and backup:** Trials used Btrfs, disposable VFAT, local bare Git remotes and a [live private GitHub repository](findings.md#live-backup-trial) over SSH and HTTPS. Power loss, exFAT, network storage and Git Credential Manager are unverified. Crash-interrupted combination has automated but not native coverage. Large histories may fall back to file times for draft dates.
-- **Bookmarks:** Text pasted inside a bookmark stays out of it, leaving the bookmark in two parts listed at the first. Dragging bookmarked text to another place detaches the bookmark, as deleting it would.
+- **Private annotations:** Text pasted inside a marked passage stays out of it, leaving two parts listed at the first. Dragging the whole passage elsewhere detaches the bookmark or note, as deleting it would.
 - **Earlier versions:** The preview holding Escape while a draft action makes the window inert has unit tests only. `create_draft` removing its new files after a racing project-file change has Rust tests only.
 - **Switching libraries:** The [switch](../src-tauri/src/backup/mod.rs) stops new pushes from the old library after installation. The [backup worker](../src-tauri/src/backup/worker.rs) can still back up to its existing remote during review and download. Switching does not cancel a push already admitted.
 - **Retained downloads:** A later backup open sweeps beside its destination and current library. It leaves `.tir-open-backup-*` downloads that were changed, not recorded, recorded by older identity-only versions, or left by an unfinished or failed Git phase. Interrupted cleanup or a changed entry that cannot be put back can leave `.tir-cleanup-backup-*`; Tir does not sweep these.

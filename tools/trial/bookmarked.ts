@@ -5,6 +5,7 @@ import type { Script } from "../../src/core/model.ts";
 import { setFileTimes } from "./trial.ts";
 
 const TRIAL_BOOKMARK = "trial-bookmark";
+const TRIAL_NOTE = "trial-note";
 const WORD = /\p{L}[\p{L}\p{N}'’]*/u;
 
 export function bookmarked(script: Script): Script {
@@ -15,9 +16,17 @@ export function bookmarked(script: Script): Script {
   return {
     ...script,
     annotations: {
-      list: [{ id: TRIAL_BOOKMARK, kind: "bookmark" }],
+      list: [
+        { id: TRIAL_BOOKMARK, kind: "bookmark" },
+        { id: TRIAL_NOTE, kind: "note", text: "Quartz private" },
+      ],
       anchors: script.elements.map((_, i) =>
-        i === at ? [[start, start + word[0].length, TRIAL_BOOKMARK]] : [],
+        i === at
+          ? [
+              [start, start + word[0].length, TRIAL_BOOKMARK],
+              [start, start + word[0].length, TRIAL_NOTE],
+            ]
+          : [],
       ),
     },
   };

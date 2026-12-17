@@ -116,7 +116,7 @@ describe("bookmarking from the script", () => {
       { place: "Scene 1p. 1", text: "Rain hammers the window.", marked: "hammers", jumps: true },
     ]);
     expect(pane.note()).toBe(
-      "Bookmarks never print or export. Your backup and your other computers get them with the draft.",
+      "Bookmarks and notes never print or export. Your backup and your other computers get them with the draft.",
     );
   });
 
@@ -148,6 +148,58 @@ describe("bookmarking from the script", () => {
     pane.bookmark();
     pane.showBookmarks();
     expect(pane.rows()[0]?.place).toBe("p. 1");
+  });
+});
+
+describe("private notes from the script and pane", () => {
+  const openNote = (target: HTMLElement) =>
+    pressKey({ key: "M", code: "KeyM", keyCode: 77, ctrlKey: true, shiftKey: true }, target);
+  const field = () => document.querySelector(".note-dialog[open] textarea") as HTMLTextAreaElement;
+  const save = (text: string) => {
+    field().value = text;
+    field().dispatchEvent(new Event("input"));
+    document.querySelector<HTMLButtonElement>(".note-dialog[open] .primary")?.click();
+  };
+
+  it("adds from the selection, edits at a caret, cancels from the row and removes", async () => {
+    const pane = bookmarkPane();
+    pane.caretIn(2, 5, 12);
+    openNote(pane.view.dom);
+    expect(document.activeElement).toBe(field());
+    expect(document.querySelector(".note-dialog p")?.textContent).toContain("backup");
+    save("Quartz private");
+    pane.showBookmarks();
+    expect(pane.rows()[0]?.marked).toBe("hammers");
+    expect(pane.control(".note-text").textContent).toBe("Quartz private");
+    pane.caretIn(2, 6);
+    openNote(pane.view.dom);
+    expect(field().value).toBe("Quartz private");
+    save("Louder");
+    await painted();
+    pane.control(".note-edit").click();
+    expect(field().value).toBe("Louder");
+    field().value = "Discard";
+    pressEscape();
+    expect(pane.control(".note-text").textContent).toBe("Louder");
+    pane.control(".bookmark-remove").click();
+    await painted();
+    expect(pane.rows()).toEqual([]);
+  });
+
+  it("never applies a pending note to another draft or opens one while held", () => {
+    const pane = bookmarkPane();
+    pane.caretIn(2, 5, 12);
+    pane.showBookmarks();
+    pane.control(".passage-note").click();
+    pane.editor.open(SCRIPT);
+    pane.caretIn(2, 5, 12);
+    save("Wrong draft");
+    expect(field().value).toBe("Wrong draft");
+    pressEscape();
+    pane.editor.setWritable(false);
+    openNote(pane.view.dom);
+    expect(field()).toBeNull();
+    expect(pane.rows()).toEqual([]);
   });
 });
 

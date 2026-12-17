@@ -10,7 +10,7 @@ import { isReading } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { newId } from "./ids.ts";
 import type { Jump } from "./jump.ts";
-import { BOOKMARK, NEXT_SCENE, PREVIOUS_SCENE, pressed } from "./key-records.ts";
+import { BOOKMARK, NEXT_SCENE, PASSAGE_NOTE, PREVIOUS_SCENE, pressed } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
 import type { Toast } from "./toast.ts";
@@ -78,6 +78,8 @@ class SceneList {
     projection: Projection,
     goTo: (spot: Spot | undefined) => void,
     editor: () => EditorView | undefined,
+    toast: Toast,
+    noteClosed?: () => void,
   ) {
     this.sidebar = sidebar;
     const head = el("div", "scenes-head");
@@ -85,10 +87,10 @@ class SceneList {
     const dialogue = button("show-dialogue", "Dialogue");
     const bookmarks = button("show-bookmarks");
     bookmarks.innerHTML = icon("bookmark", 16);
-    bookmarks.setAttribute("aria-label", "Bookmarks");
-    bookmarks.title = "Bookmarks";
+    bookmarks.title = "Bookmarks and notes";
+    bookmarks.setAttribute("aria-label", bookmarks.title);
     this.review = new DialogueReview(sidebar, dialogue, projection, goTo);
-    this.bookmarks = new BookmarkList(bookmarks, projection, goTo, editor);
+    this.bookmarks = new BookmarkList(bookmarks, projection, goTo, editor, toast, noteClosed);
     const browser = el("div", "scene-browser");
     browser.append(this.filter.box, this.none, this.list);
     const switches: Readonly<Record<Pane, HTMLButtonElement>> = { scenes, dialogue, bookmarks };
@@ -271,6 +273,7 @@ export function sceneSidebar(
   jump: Jump,
   showScript: () => void,
   toast: Toast,
+  noteClosed?: () => void,
 ): SceneSidebar {
   let editor: EditorView | undefined;
   const goTo = (spot: Spot | undefined) => {
@@ -278,7 +281,7 @@ export function sceneSidebar(
     showScript();
     jump(spot);
   };
-  const list = new SceneList(sidebar, projection, goTo, () => editor);
+  const list = new SceneList(sidebar, projection, goTo, () => editor, toast, noteClosed);
   const caret = () => editor?.state.selection.head ?? 0;
   const previousScene = () => goTo(projection.previousScene(caret()));
   const nextScene = () => goTo(projection.nextScene(caret()));
@@ -294,6 +297,10 @@ export function sceneSidebar(
           nextScene();
           return true;
         },
+        [PASSAGE_NOTE.key]: () => {
+          list.bookmarks.passageNote();
+          return true;
+        },
         [BOOKMARK.key]: (state, dispatch, view) => {
           if (bookmarkedRanges(state).length === 0) {
             toast(NOTHING_TO_BOOKMARK);
@@ -306,9 +313,12 @@ export function sceneSidebar(
       }),
       handleDOMEvents: {
         keydown(view, event) {
-          if (!isReading(view) || !pressed(event, BOOKMARK)) return false;
+          if (!isReading(view)) return false;
+          if (pressed(event, BOOKMARK)) toast(NOT_WHILE_READING);
+          else if (pressed(event, PASSAGE_NOTE))
+            toast("To add or edit a note, go back to writing first.");
+          else return false;
           event.preventDefault();
-          toast(NOT_WHILE_READING);
           return true;
         },
       },

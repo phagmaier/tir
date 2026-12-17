@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { redo, undo } from "prosemirror-history";
 import { type EditorState, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeClipping } from "../core/clipping.ts";
+import { clippingFromFountain, clippingToFountain, writeClipping } from "../core/clipping.ts";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { writeFdx } from "../core/fdx/write.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
@@ -11,7 +11,18 @@ import { writeFountain } from "../core/fountain/write.ts";
 import { type Element, newTitlePage, type Script } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
 import { type FontFace, type PdfFonts, writePdf } from "../core/pdf.ts";
-import { addBookmark, bookmarksIn, markedText, removeAnnotation, wordAround } from "./bookmarks.ts";
+import {
+  addBookmark,
+  addNote,
+  attachNote,
+  bookmarksIn,
+  editNote,
+  markedText,
+  noteAtCaret,
+  removeAnnotation,
+  wordAround,
+} from "./bookmarks.ts";
+import { paste } from "./clipping-edits.ts";
 import { draftTexts } from "./draft-texts.ts";
 import { scriptState } from "./editor.ts";
 import {
@@ -243,6 +254,86 @@ describe("removing a bookmark", () => {
   });
 });
 
+const PRIVATE = "Quartz private";
+const note = { id: "n1", kind: "note", text: PRIVATE } as const;
+const noted = () => run(stateOf([action("Rain {hammers} the window.")]), addNote(note.id, PRIVATE));
+
+describe("a private note", () => {
+  const query = { text: "hammers", matchCase: false, wholeWord: false };
+
+  it("marks a passage across pages once and opens from either element after reopening", () => {
+    const state = run(
+      stateOf([
+        action("Rain {hammers."),
+        { ...action("Morning} returns."), pageBreakBefore: true },
+      ]),
+      addNote(note.id, PRIVATE),
+    );
+    expect(paginate(fromDocument(state.doc)).map((page) => page.number)).toEqual([1, 2]);
+    expect(annotationsOf(run(state, undo).doc)).toBeUndefined();
+    const again = reopened(run(run(state, undo), redo));
+    expect(marked(again, note.id)).toBe("hammers.\nMorning");
+    expect(placed(again)).toEqual([{ id: note.id, text: PRIVATE, element: 0, from: 5, to: 13 }]);
+    expect(noteAtCaret(selecting(again, 0, 5))).toEqual(note);
+    expect(noteAtCaret(selecting(again, 1, 4))).toEqual(note);
+    expect(noteAtCaret(selecting(again, 1, 9))).toBeUndefined();
+    const edited = run(again, editNote(note.id, "Later\nsooner?"));
+    expect(noteAtCaret(selecting(reopened(edited), 1, 4))?.text).toBe("Later\nsooner?");
+    expect(annotationsOf(run(edited, undo).doc)?.list).toEqual([note]);
+    const removed = run(edited, removeAnnotation(note.id));
+    expect(annotationsOf(removed.doc)).toBeUndefined();
+    expect(marked(run(removed, undo), note.id)).toBe("hammers.\nMorning");
+  });
+
+  it.each([
+    ["typing", (s: EditorState) => typeEach(s, "beats")],
+    ["paste", (s: EditorState) => run(s, paste(clippingFromFountain("beats")))],
+    ["Replace", (s: EditorState) => run(run(s, findAndSelect(query)), replaceMatch("beats"))],
+    ["Replace all", (s: EditorState) => run(run(s, findAndSelect(query)), replaceAll("beats"))],
+    ["deletion", (s: EditorState) => deleting(s, 0, 5, 12)],
+  ] as const)("detaches on %s, including across Undo, Redo and reopening", (_, change) => {
+    const changed = change(noted());
+    const lost = [{ id: note.id, text: PRIVATE, detached: "hammers" }];
+    expect(detached(changed)).toEqual(lost);
+    const undone = run(changed, undo);
+    expect(marked(undone, note.id)).toBe("hammers");
+    expect(annotationsOf(undone.doc)?.list).toEqual([note]);
+    const redone = run(undone, redo);
+    expect(detached(redone)).toEqual(lost);
+    expect(detached(reopened(redone))).toEqual(lost);
+  });
+
+  it("keeps surviving text, remembers only that text and requires an explicit new selection", () => {
+    const partial = deleting(noted(), 0, 5, 8);
+    expect(marked(partial, note.id)).toBe("mers");
+    const undone = run(partial, undo);
+    expect(marked(undone, note.id)).toBe("hammers");
+    const redone = run(undone, redo);
+    expect(marked(redone, note.id)).toBe("mers");
+    const lost = reopened(deleting(redone, 0, 5, 9));
+    expect(detached(lost)[0]?.detached).toBe("mers");
+    expect(attachNote(note.id)(selecting(lost, 0, 2))).toBe(false);
+    const edited = run(lost, editNote(note.id, "Changed"));
+    const attached = run(selecting(edited, 0, 0, 4), attachNote(note.id));
+    expect(marked(attached, note.id)).toBe("Rain");
+    expect(noteAtCaret(selecting(reopened(attached), 0, 2))).toEqual({ ...note, text: "Changed" });
+    expect(attachNote(note.id)(selecting(attached, 0, 6, 9))).toBe(false);
+    const back = run(attached, undo);
+    expect(detached(back)).toEqual([{ id: note.id, text: "Changed", detached: "mers" }]);
+    expect(marked(run(back, redo), note.id)).toBe("Rain");
+    expect(annotationsOf(run(back, removeAnnotation(note.id)).doc)).toBeUndefined();
+  });
+
+  it("pastes a copy in the same draft without giving the note another passage", () => {
+    const state = noted();
+    const clipping = clippingOf(state);
+    if (!clipping) throw new Error("Missing selection");
+    const pasted = run(selecting(state, 0, 0), paste(clipping));
+    expect(pasted.doc.textContent).toBe("hammersRain hammers the window.");
+    expect(annotationsOf(pasted.doc)).toEqual({ list: [note], anchors: [[[12, 19, note.id]]] });
+  });
+});
+
 describe("saving", () => {
   it("saves bookmarks with the draft through the saver's snapshot, which Duplicate draft copies", () => {
     const state = bookmarked();
@@ -273,14 +364,14 @@ describe("saving a change to the list alone", () => {
   });
 });
 
-describe("leaving a bookmark out of everything shared", () => {
+describe("leaving bookmarks and notes out of everything shared", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
   const everything = (from: EditorState) =>
     apply(from, from.tr.setSelection(TextSelection.create(from.doc, 1, from.doc.content.size - 1)));
-  const state = run(everything(bookmarked()), addBookmark("b2"));
+  const state = run(everything(bookmarked()), addNote(note.id, PRIVATE));
   const plain: Script = { titlePage: newTitlePage(), elements: SCRIPT.map(withoutMarkers) };
   const annotated: Script = {
     ...plain,
@@ -291,8 +382,9 @@ describe("leaving a bookmark out of everything shared", () => {
     return { ...element, text: element.text.replace("|", "") };
   }
 
-  it("holds a bookmarked script", () => {
-    expect(annotated.annotations?.list.map(({ id }) => id)).toEqual(["b1", "b2"]);
+  it("saves the private text only in the draft", () => {
+    expect(draftTexts(annotated).draft).toContain(PRIVATE);
+    expect(annotated.annotations?.list).toEqual([{ id: "b1", kind: "bookmark" }, note]);
   });
 
   it("writes the same Fountain copy, explicit Fountain and Final Draft file", () => {
@@ -306,7 +398,10 @@ describe("leaving a bookmark out of everything shared", () => {
     const clipping = clippingOf(state);
     const unmarked = clippingOf(everything(stateOf(SCRIPT)));
     expect(clipping).toEqual(unmarked);
-    expect(writeClipping(clipping as NonNullable<typeof clipping>)).not.toContain("b1");
+    if (!clipping) throw new Error("Missing selection");
+    expect(writeClipping(clipping)).not.toContain("b1");
+    expect(writeClipping(clipping)).not.toContain(PRIVATE);
+    expect(clippingToFountain(clipping)).not.toContain(PRIVATE);
   });
 
   it("finds the same matches", () => {
@@ -314,6 +409,7 @@ describe("leaving a bookmark out of everything shared", () => {
     const found = findStatus(run(state, setFindQuery(query)));
     expect(found?.count).toBe(4);
     expect(found).toEqual(findStatus(run(stateOf(SCRIPT), setFindQuery(query))));
+    expect(findStatus(run(state, setFindQuery({ ...query, text: PRIVATE })))?.count).toBe(0);
   });
 
   it("breaks lines and pages where an unmarked script does", () => {

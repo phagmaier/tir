@@ -4,6 +4,7 @@ import type { Restored } from "../core/places.ts";
 import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
+import { aModalIsOpen } from "./dialog.ts";
 import type { ChosenVersion, DraftMenu } from "./draft-menu.ts";
 import {
   changeDraft,
@@ -116,7 +117,8 @@ export class WritingWindow {
       draftMenu.dialogOpen ||
       exportMenu.dialogOpen ||
       backupPanel.dialogOpen ||
-      shortcuts.open
+      shortcuts.open ||
+      aModalIsOpen()
     );
   }
 

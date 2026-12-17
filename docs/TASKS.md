@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T223](#m27--bookmarks-and-private-notes)
-- Last done: T222 (`66beaf1`)
+- Next: [M27-review](#m27--bookmarks-and-private-notes)
+- Last done: T223
 - Last review: `37b3894`
 
 ## Working through the list
@@ -33,16 +33,6 @@
 
 Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#storage), [saving and backup](brief.md#saving-and-backup), [earlier versions](brief.md#earlier-versions), [draft format](architecture.md#the-draft-file), [incoming work](architecture.md#incoming-work), [combining divergence](architecture.md#combining-divergence). Follow the [UI checks](#rules-for-ui-tasks). Trials: `drafts` for Duplicate draft and exports, `versions` for restore, `sync` for incoming work, `sidebar` for the pane.
 
-- [ ] T223 — Keep private notes on passages
-  - Spec: [Private notes](brief.md#private-notes), [private annotations](brief.md#private-annotations), [bookmarks](brief.md#bookmarks), [annotations in the draft file](architecture.md#the-draft-file), [copy and paste](brief.md#copy-and-paste), [find and replace](brief.md#find-and-replace) · Trials: `drafts`, `versions`, `sync`, `sidebar`
-  - Files: `src/ui/{bookmarks,bookmark-list,sidebar,selection-reach,clipboard,clipping-edits,saving}.ts`, `src/core/find.ts`, their tests, the design system, study and checklist
-  - Change: attach a note to the selection, across elements and pages too; read and edit it from its passage and from the Bookmarks pane, renamed if it lists notes too; remove it. A note whose passage is deleted or typed over becomes detached, listed with the text it last marked, and can be attached to a selection again or removed.
-  - Done when: tests create, edit, find again and remove a note and cover cross-page selection, replacing the noted text by typing, paste, Replace and Replace all, partial and whole deletion, Undo and Redo of each, reopening and recovering a detached note; copying the noted passage within the draft, pasting it and Duplicate draft never give one note two passages in a draft.
-  - Done when: a distinctive note is absent from PDF, FDX, explicit Fountain, the generated copy and both clipboard formats, and Find never matches it.
-  - Done when: in WebKitGTK notes work by keyboard and pointer, with F6 and Escape, in both themes, at 390 px too; `drafts`, `versions` and `sync` differ only where a note is set.
-  - Notes: in the [probe](findings.md#annotation-anchoring) marks followed copied text onto both copies. Tir's clipboard writes from `fromNode`, but a ProseMirror slice moved by drag and drop or a scene copy keeps its marks.
-  - Format 2 already reads and writes notes (`kind: "note"` with `text`) in TypeScript and Rust, with shared cases in `src/core/fixtures/annotated-drafts.json`; the editor keeps notes it reads but `bookmarksIn` lists bookmarks only. `detaching` records a detached note's text as a bookmark's, and `removeAnnotation` takes either out.
-  - Drops reinsert a clipping, so dragging marked text detaches its annotation, and inline paste inside a passage leaves the pasted text out of it ([known limits](brief.md#known-limits-and-verification-gaps)). Decide whether a note should do better. Replace and Replace all already keep an annotation on replaced text only as typing over it would (`replacedContent` in `src/ui/find.ts`).
 - [ ] M27-review — Review M27
   - Range: `37b3894`..HEAD
   - Check old and new data across two isolated libraries, including interrupted saves and incoming work. Inspect outgoing files, not just the rendered page: the `.tir`, the generated copy and each export. A Tir built before M27 must refuse an annotated draft as newer, pause backup and rewrite nothing, yet still open drafts without annotations; divergent annotation edits on two machines leave the local copy its own. Check the planned section is retired and its links retargeted.

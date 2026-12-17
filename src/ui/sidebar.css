@@ -19,8 +19,7 @@
   font-variant-numeric: tabular-nums;
 }
 .scene-browser:not([hidden]),
-.dialogue-review:not([hidden]),
-.bookmarks:not([hidden]) {
+.dialogue-review:not([hidden]) {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -37,7 +36,7 @@
 }
 .scenes,
 .dialogue-list,
-.bookmark-list {
+.bookmarks {
   position: relative;
   flex: 1;
   overflow: auto;
@@ -167,8 +166,47 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
 :is(.speech-place, .bookmark-place) .pg {
   margin-left: auto;
 }
+.bookmark-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bookmarks .scenes-none,
 .bookmarks-note {
-  margin: 0 10px 8px;
+  margin: 0;
+}
+.bookmarks .passage-note {
+  margin: 0 8px 8px;
+  padding: 0 8px;
+  font-size: var(--t-meta);
+}
+.note-details {
+  grid-column: 1 / -1;
+  padding-bottom: 6px;
+  font-size: var(--t-meta);
+}
+.note-text {
+  padding: 0 8px 3px;
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.note-edit,
+.note-attach {
+  min-height: var(--h);
+  padding: 0 8px;
+  border-radius: var(--r);
+  font-weight: 600;
+}
+.note-dialog textarea {
+  resize: vertical;
+}
+html:is(.reading, .version-shown, .title-page-shown) :is(.passage-note, .note-edit, .note-attach) {
+  display: none;
+}
+.bookmarks-note {
+  margin-bottom: 8px;
   padding: 0 8px;
   font-size: var(--t-meta);
   line-height: 1.35;
@@ -202,6 +240,8 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
   border-radius: var(--r);
 }
 .bookmark-jump:hover,
+.note-edit:hover,
+.note-attach:hover,
 .bookmark-remove:hover {
   color: var(--ink);
   background: var(--active);
@@ -219,6 +259,9 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
   color: var(--ink);
   font-size: var(--t-ui);
   white-space: pre-wrap;
+}
+.bookmark-detached .bookmark-text {
+  display: block;
 }
 .bookmark-text strong {
   font-weight: 600;

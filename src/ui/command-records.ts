@@ -24,6 +24,7 @@ import {
   BOOKMARK,
   CUT,
   deletesText,
+  PASSAGE_NOTE,
   PASTE,
   PASTE_KEYS_GTK_ADDS,
   type PressedKeys,
@@ -161,6 +162,7 @@ const SHORTCUTS_CHANGING_THE_SCRIPT: readonly ProseMirrorKey[] = [
   ...Object.values(ELEMENTS).map(({ key }) => key),
   ...HISTORY.flatMap(({ keys }) => keys),
   BOOKMARK.key,
+  PASSAGE_NOTE.key,
 ];
 
 const PRESSES_A_BUTTON = " ";

@@ -263,12 +263,23 @@ describe("draft actions", () => {
     });
   });
 
-  it("copies the draft's bookmarks into a duplicate along with its text", async () => {
+  it("copies bookmarks and notes once into a duplicate along with the text", async () => {
     const { act, files, reopen, show } = desk();
     const bookmarked: Script = {
       titlePage,
       elements: scene("EXT. HARBOUR - DAY"),
-      annotations: { list: [{ id: "b1", kind: "bookmark" }], anchors: [[[5, 12, "b1"]]] },
+      annotations: {
+        list: [
+          { id: "b1", kind: "bookmark" },
+          { id: "n1", kind: "note", text: "Quartz private" },
+        ],
+        anchors: [
+          [
+            [5, 12, "b1"],
+            [5, 12, "n1"],
+          ],
+        ],
+      },
     };
     show(bookmarked);
     await act({ kind: "duplicate", name: "Rewrite" });
