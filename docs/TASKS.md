@@ -3,7 +3,7 @@
 ## Status
 
 - Next: [T223](#m27--bookmarks-and-private-notes)
-- Last done: T222
+- Last done: T222 (`66beaf1`)
 - Last review: `37b3894`
 
 ## Working through the list
