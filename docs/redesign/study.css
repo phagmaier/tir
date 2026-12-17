@@ -276,6 +276,8 @@ footer {
   font-variant-numeric: tabular-nums;
 }
 footer div:last-child { justify-self: end; }
+#scale { width: 52px; padding: 0; gap: 2px; }
+#scale:focus { color: var(--ink); background: var(--active); }
 #element { min-width: 118px; justify-content: space-between; border: 1px solid var(--edge); color: var(--ink); }
 #writing.focus { grid-template-rows: 1fr; }
 #writing.focus :is(header, aside, footer) { display: none; }
@@ -311,6 +313,8 @@ footer div:last-child { justify-self: end; }
   .description a { min-height: 36px; padding: 0 8px; margin-top: 8px; gap: 6px; }
   .others, .below .others, .plain .others { display: block; }
   footer { display: flex; justify-content: space-between; }
+  #scale { position: relative; width: 36px; }
+  #scale svg { position: absolute; bottom: 0; width: 10px; height: 10px; }
   #element { min-width: auto; }
   #prev, #next { display: none; }
 }

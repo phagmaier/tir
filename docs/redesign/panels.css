@@ -44,6 +44,11 @@ footer input { width: 66px; }
 #menu small { margin-left: auto; }
 #menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--rule); }
 #menu .danger { color: var(--danger); }
+#menu:has(.zoom-choice) { min-width: 144px; }
+#menu .zoom-choice { gap: 8px; padding: 0 10px; }
+.zoom-choice::before { content: ""; width: 16px; }
+.zoom-choice[aria-checked=true] { color: var(--accent); }
+.zoom-choice[aria-checked=true]::before { content: "✓"; }
 #menu .versions { width: 306px; max-width: 100%; }
 #menu .versions p { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; margin: 0; padding: 4px 10px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 #menu .versions .warned { color: var(--ink); }

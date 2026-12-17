@@ -6,7 +6,8 @@ export function zoomAndMode({ zoom, focus }: Pick<Settings, "zoom" | "focus">): 
 }
 
 export async function changeSettings(page: Page, change: Partial<Settings>): Promise<void> {
-  await page.evaluate(`(tirDesk.set(${JSON.stringify(change)}), true)`);
+  const settings = change.zoom === undefined ? change : { fit: null, ...change };
+  await page.evaluate(`(tirDesk.set(${JSON.stringify(settings)}), true)`);
 }
 
 export async function puttingSettingsBack<T>(trial: string, use: () => Promise<T>): Promise<T> {

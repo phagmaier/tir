@@ -546,8 +546,9 @@ function desk(
   topbar.append(backToWriting);
   document.body.append(topbar, banner, sidebar, canvas, statusBar);
   document.body.style.visibility = "visible";
-  Object.defineProperty(topbar, "offsetHeight", { get: () => (inTwoRows() ? 80 : 48) });
-  Object.defineProperty(sidebar, "offsetWidth", { value: 260 });
+  Object.defineProperty(topbar, "offsetHeight", { get: () => (inTwoRows() ? 84 : 52) });
+  Object.defineProperty(statusBar, "offsetHeight", { value: 42 });
+  Object.defineProperty(sidebar, "offsetWidth", { value: 280 });
   pages.getBoundingClientRect = () => {
     const bar = document.body.classList.contains("focus") ? 0 : topbar.offsetHeight;
     return new DOMRect(0, 40 + bar, 816, 1056);
@@ -1584,7 +1585,7 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
 describe("the desk's settings on screen (brief, Look)", () => {
   const ENTERED = "Focus mode · Ctrl+Shift+F or Esc to leave";
   const TYPEWRITER_ON = "Typewriter scrolling is on · Ctrl+Shift+T turns it off";
-  const BARS_SHOWN = { top: 48, left: 260 };
+  const BARS_SHOWN = { top: 52, left: 280 };
   const NOTHING_COVERED = { top: 0, left: 0 };
 
   function control(root: HTMLElement, selector: string): HTMLButtonElement {
@@ -1594,6 +1595,91 @@ describe("the desk's settings on screen (brief, Look)", () => {
   function revealTopBarAtTheEdge(): void {
     document.dispatchEvent(new PointerEvent("pointermove", { clientY: 0 }));
   }
+
+  it.each([
+    ["width", 136, 171, 100, 134, 82],
+    ["page", 71, 80, 71, 71, 71],
+  ] as const)(
+    "refits %s to the desk, never the overlay or scrollbar",
+    (fit, wide, focus, docked, collapsed, narrow) => {
+      vi.stubGlobal("innerHeight", 900);
+      const { desk: shown, parts, resize, zooms, saved } = desk({ ...DEFAULT_SETTINGS, fit });
+      const scale = () => control(parts.statusLeft, ".zoom-shown").textContent;
+      expect(scale()).toBe(`${wide}%`);
+      shown.set({ focus: true });
+      expect(scale()).toBe(`${focus}%`);
+      shown.showReading(true);
+      expect(scale()).toBe(`${wide}%`);
+      shown.showReading(false);
+      expect(scale()).toBe(`${focus}%`);
+      shown.set({ focus: false });
+      resize(1140);
+      expect(scale()).toBe(`${docked}%`);
+      control(parts.barLeft, ".side-toggle").click();
+      expect(scale()).toBe(`${collapsed}%`);
+      resize(720);
+      control(parts.barLeft, ".side-toggle").click();
+      expect(scale()).toBe(`${narrow}%`);
+      const applied = [...zooms];
+      for (const width of [708, 720, 708]) {
+        Object.defineProperty(document.documentElement, "clientWidth", {
+          configurable: true,
+          value: width,
+        });
+        resize(720);
+      }
+      Reflect.deleteProperty(document.documentElement, "clientWidth");
+      expect(zooms).toEqual(applied);
+      expect(saved).toHaveLength(3);
+      resize(390);
+      expect(scale()).toBe("50%");
+      control(parts.statusLeft, "[aria-label='Zoom out']").click();
+      expect(shown.settings.fit).toBe(fit);
+      vi.stubGlobal("innerHeight", 3000);
+      resize(2400);
+      expect(scale()).toBe("200%");
+    },
+  );
+
+  it("fits a page under the second header row even without another width change", () => {
+    vi.stubGlobal("innerHeight", 800);
+    const { resize, zooms } = desk({ ...DEFAULT_SETTINGS, fit: "page" }, undefined, 587);
+    resize(586);
+    vi.stubGlobal("innerHeight", 740);
+    resize(586);
+    expect(zooms).toEqual([0.62, 0.59, 0.53]);
+  });
+
+  it("checks the fit even at 100%, returns to fixed 100% and steps from the displayed scale", () => {
+    vi.stubGlobal("innerHeight", 900);
+    const { parts, desk: shown, resize } = desk(DEFAULT_SETTINGS, undefined, 1140);
+    const value = control(parts.statusLeft, ".zoom-shown");
+    const choose = (choice: string) => {
+      pressOnAButton(value, "Enter");
+      const rows = parts.statusLeft.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]");
+      const row = [...rows].find((item) => item.textContent === choice);
+      expect(row).toBeDefined();
+      row?.click();
+    };
+    choose("Fit width");
+    expect(value.title).toBe("Zoom 100% · Fit width");
+    pressOnAButton(value, "Enter");
+    expect(document.activeElement?.textContent).toBe("Fit width");
+    pressEscape();
+    expect(document.activeElement).toBe(value);
+    choose("100%");
+    resize(1440);
+    expect(value.title).toBe("Zoom 100%");
+    choose("Fit width");
+    expect(value.getAttribute("aria-label")).toBe("Zoom 136% · Fit width");
+    control(parts.statusLeft, "[aria-label='Zoom in']").click();
+    expect(shown.settings).toMatchObject({ zoom: 1.5, fit: null });
+    choose("Fit page");
+    pressKey(keys("Ctrl--"));
+    expect(shown.settings).toMatchObject({ zoom: 0.7, fit: null });
+    resize(720);
+    expect(value.title).toBe("Zoom 70%");
+  });
 
   it("zooms in and out a step at a time, saving each zoom and showing it as a percentage", () => {
     const { parts, saved, zooms } = desk();
@@ -1851,7 +1937,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
     scrollTo(0, 500);
     const { desk: shown } = desk();
     shown.set({ focus: true });
-    expect(scrollY).toBe(452);
+    expect(scrollY).toBe(448);
     shown.set({ focus: false });
     expect(scrollY).toBe(500);
   });
@@ -1866,7 +1952,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
     expect(document.body.classList.contains("focus")).toBe(false);
     expect(parts.topbar.classList.contains("revealed")).toBe(false);
     expect(covered.at(-1)).toEqual(BARS_SHOWN);
-    expect(scrollY).toBe(548);
+    expect(scrollY).toBe(552);
     expect(focusButton.getAttribute("aria-disabled")).toBe("true");
     expect(focusButton.getAttribute("aria-pressed")).toBe("true");
     revealTopBarAtTheEdge();
@@ -2035,7 +2121,7 @@ describe("the header's Reading mode button (brief, Look)", () => {
 });
 
 describe("the header's two rows (design system, Two rows)", () => {
-  const TWO_ROWS_COVER = { top: 80, left: 0 };
+  const TWO_ROWS_COVER = { top: 84, left: 0 };
 
   it("come at 586 px of window, scrollbar included, and go at 587", () => {
     const { covered, resize } = desk();
@@ -2046,7 +2132,7 @@ describe("the header's two rows (design system, Two rows)", () => {
     expect(covered.at(-1)).toEqual(TWO_ROWS_COVER);
     resize(587);
     expect(inTwoRows()).toBe(false);
-    expect(covered.at(-1)).toEqual({ top: 48, left: 0 });
+    expect(covered.at(-1)).toEqual({ top: 52, left: 0 });
   });
 
   it("show from the start in a window that narrow", () => {
@@ -2081,13 +2167,13 @@ describe("the header's two rows (design system, Two rows)", () => {
     const focused = document.activeElement;
     expect(parts.sidebar.contains(focused)).toBe(true);
     for (const [width, top] of [
-      [586, 80],
-      [587, 48],
+      [586, 84],
+      [587, 52],
     ] as const) {
       resize(width);
       expect(document.body.classList.contains("sidebar-overlay")).toBe(true);
       expect(document.activeElement).toBe(focused);
-      expect(covered.at(-1)).toEqual({ top, left: 260 });
+      expect(covered.at(-1)).toEqual({ top, left: 280 });
     }
     expect(focusedScript).toEqual([]);
   });

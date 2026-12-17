@@ -169,9 +169,9 @@ class PlacementCheck {
   private readonly covered: { top: number; left: number };
   private characterTopInRow: number | undefined;
 
-  constructor(view: EditorView, settings: Settings) {
+  constructor(view: EditorView, settings: Settings, zoom: number) {
     this.view = view;
-    this.zoom = settings.zoom;
+    this.zoom = zoom;
     this.covered = coveredByBars(settings);
   }
 
@@ -315,11 +315,12 @@ class PlacementCheck {
 
 export function checkPlacement(): Placement {
   const { view, desk } = handles();
-  const { zoom, focus, theme: paper } = desk.settings;
+  const { zoom } = desk;
+  const { focus, theme: paper } = desk.settings;
   const scroll = [scrollX, scrollY] as const;
   const pages = paginate(fromDocument(view.state.doc));
   const lines = elementLines(pages, view.state.doc);
-  const check = new PlacementCheck(view, desk.settings);
+  const check = new PlacementCheck(view, desk.settings, zoom);
   for (const line of lines) {
     check.lineStart(line);
     check.charactersInCells(line);

@@ -5,8 +5,8 @@ import { moveFocusAmong, Popover, placeWithinWindow, UP_DOWN_HOME_AND_END } from
 
 export interface FoldItem {
   readonly label: string;
-  readonly key: ProseMirrorKey;
-  readonly face: string;
+  readonly key?: ProseMirrorKey;
+  readonly face?: string;
   readonly checked: boolean;
   readonly whyUnavailable?: string | undefined;
   run(): void;
@@ -18,7 +18,7 @@ export interface FoldMenuOptions {
   readonly title: string;
   readonly role: "menuitemradio" | "menuitemcheckbox";
   readonly items: () => readonly FoldItem[];
-  readonly shortcuts: () => void;
+  readonly shortcuts?: () => void;
   readonly toScript: () => void;
 }
 
@@ -68,10 +68,10 @@ export class FoldMenu {
     group.after(this.menu);
   }
 
-  showChoice(choice: string | undefined): void {
+  showChoice(choice: string | undefined, label?: string): void {
     const { name } = this.options;
     this.shownName.textContent = choice ?? name;
-    this.trigger.setAttribute("aria-label", choice ? `${name}: ${choice}` : name);
+    this.trigger.setAttribute("aria-label", label ?? (choice ? `${name}: ${choice}` : name));
   }
 
   close(): void {
@@ -82,7 +82,7 @@ export class FoldMenu {
     if (next.doc !== previous.doc || !next.selection.eq(previous.selection)) this.close();
   }
 
-  private closeGivingBackFocus(): boolean {
+  closeGivingBackFocus(): boolean {
     const hadFocus = this.menu.contains(document.activeElement);
     this.popover.close(hadFocus);
     return hadFocus;
@@ -90,9 +90,12 @@ export class FoldMenu {
 
   private open(): HTMLButtonElement[] {
     const rows = this.options.items().map((item) => this.itemRow(item));
-    const rule = el("hr");
-    rule.setAttribute("role", "separator");
-    this.menu.replaceChildren(...rows, rule, this.shortcutsRow());
+    this.menu.replaceChildren(...rows);
+    if (this.options.shortcuts) {
+      const rule = el("hr");
+      rule.setAttribute("role", "separator");
+      this.menu.append(rule, this.shortcutsRow(this.options.shortcuts));
+    }
     this.popover.open(this.trigger);
     scrollToShow(this.menu, rows.find(isChecked));
     return rows;
@@ -105,13 +108,13 @@ export class FoldMenu {
     return row;
   }
 
-  private shortcutsRow(): HTMLButtonElement {
+  private shortcutsRow(run: () => void): HTMLButtonElement {
     const row = this.row({
       label: SHORTCUTS_SHEET.name,
       key: SHORTCUTS_SHEET.key,
       face: icon("keyboard", 15),
       checked: false,
-      run: this.options.shortcuts,
+      run,
     });
     row.setAttribute("role", "menuitem");
     return row;
@@ -119,17 +122,24 @@ export class FoldMenu {
 
   private row(item: FoldItem): HTMLButtonElement {
     const row = button("fold-item");
-    row.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(item.key));
     const check = el("span", "fold-check");
     if (item.checked) check.innerHTML = icon("check", 14);
-    const face = el("span", "fold-face");
-    face.innerHTML = item.face;
+    row.append(check);
+    if (item.face !== undefined) {
+      const face = el("span", "fold-face");
+      face.innerHTML = item.face;
+      row.append(face);
+    }
     const label = el("span", "fold-label", item.label);
     if (item.whyUnavailable) {
       row.setAttribute("aria-disabled", "true");
       label.append(el("span", "fold-note", item.whyUnavailable));
     }
-    row.append(check, face, label, el("kbd", "", keyLabel(item.key)));
+    row.append(label);
+    if (item.key) {
+      row.setAttribute("aria-keyshortcuts", ariaKeyShortcuts(item.key));
+      row.append(el("kbd", "", keyLabel(item.key)));
+    }
     row.addEventListener("click", () => {
       if (item.whyUnavailable) return;
       this.closeGivingBackFocus();

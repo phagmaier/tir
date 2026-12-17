@@ -138,8 +138,11 @@ export class Viewport {
     const across = scrollX;
     const { top } = this.frame.getBoundingClientRect();
     const topEdge = this.covered.top;
+    const scale = this.scale;
+    const { shiftBy } = this.zoomAnchor(view, top);
     return () => {
-      scrollTo(across, scrollY + this.frame.getBoundingClientRect().top - top);
+      const shift = this.scale === scale ? 0 : shiftBy(this.scale / scale);
+      scrollTo(across, scrollY + this.frame.getBoundingClientRect().top - top + shift);
       this.uncoverCaret(view, topEdge);
     };
   }
@@ -176,26 +179,31 @@ export class Viewport {
     if (down) scrollBy(0, down);
   }
 
-  zoomTo(next: number, view: EditorView): void {
-    const top = this.frame.getBoundingClientRect().top;
+  private zoomAnchor(view: EditorView, top: number) {
     const caret = caretBox(view);
-    const { clientWidth } = document.documentElement;
     const floor = scriptFloor();
     const topEdge = this.topEdge();
     const seen = caret.top >= topEdge && caret.bottom <= floor;
     const anchor = seen ? caret.top : (topEdge + floor) / 2;
-    const seenAcross = caret.left >= this.covered.left && caret.right < clientWidth;
+    const shiftBy = (ratio: number) => {
+      const dy = (anchor - top) * (ratio - 1);
+      if (!seen) return dy;
+      const scaledBottom = anchor + (caret.bottom - caret.top) * ratio;
+      return dy + outOfSightBy(anchor, scaledBottom, this.topEdge(), scriptFloor());
+    };
+    const seenAcross =
+      seen && caret.left >= this.covered.left && caret.right < document.documentElement.clientWidth;
+    return { shiftBy, seenAcross };
+  }
+
+  zoomTo(next: number, view: EditorView): void {
+    const top = this.frame.getBoundingClientRect().top;
+    const { shiftBy, seenAcross } = this.zoomAnchor(view, top);
     const ratio = next / this.scale;
     this.scale = next;
     this.applyScale();
-    let dy = (anchor - top) * (ratio - 1);
-    if (seen) {
-      const nextFloor = scriptFloor();
-      const scaledCaretBottom = anchor + (caret.bottom - caret.top) * ratio;
-      dy += outOfSightBy(anchor, scaledCaretBottom, topEdge, nextFloor);
-    }
-    scrollBy(0, dy);
-    if (seen && seenAcross) this.revealCaretAcross(view);
+    scrollBy(0, shiftBy(ratio));
+    if (seenAcross) this.revealCaretAcross(view);
   }
 
   private topEdge(): number {

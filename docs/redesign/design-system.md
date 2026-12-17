@@ -2,7 +2,7 @@
 
 Use the [study](index.html) for composition, colour, spacing and type: [window](study.css), [panels](panels.css) and [paper](page.css). At 1440 × 900 the Projects header is 60 px high, the content 1152 px wide and the featured cover about 337 × 421 px. The writing header is 52 px, the sidebar 280 px and the footer 42 px.
 
-**Protect the printed page.** At 100% a Letter sheet measures 816 × 1056 CSS px with 16 px rows. Preserve the writer's zoom across resizes. The script uses the [shared layout engine](../architecture.md#the-editor), not the study's approximate pagination. Use transform-based zoom for the script: [CSS zoom drifts on long drafts](../findings.md#placement-and-text). PDF output stays black on white. Typewriter scrolling's room below the last page is desk, never paper, and nothing prints differently.
+**Protect the printed page.** At 100% a Letter sheet measures 816 × 1056 CSS px with 16 px rows. Preserve a fixed zoom across resizes and recalculate a fit. The script uses the [shared layout engine](../architecture.md#the-editor), not the study's approximate pagination. Use transform-based zoom for the script: [CSS zoom drifts on long drafts](../findings.md#placement-and-text). PDF output stays black on white. Typewriter scrolling's room below the last page is desk, never paper, and nothing prints differently.
 
 **Widths.** CSS breakpoints use the space available after scrollbars. In WebKitGTK [a 12 px scrollbar](../findings.md#placement-and-text) can make a 670 px rule apply at 682 px. The two-row header, status label and docked scene list use **window width** instead, so adding a scrollbar cannot reverse the layout change.
 
@@ -91,6 +91,8 @@ Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. 
 The study docks from 1128 px: 280 px for the list, 816 px for the paper at 100% and 16 px either side. The app docks from a window width of 1140 px to [reserve the scrollbar](../findings.md#placement-and-text), independent of zoom.
 
 ## Status bar
+
+Between minus and plus, a 52 × 32 px button shows the current percentage and a chevron. At 670 px and below put the chevron under the percentage in 36 px so the page number and element picker keep their room. The [zoom menu](../brief.md#page-position) opens upwards, 144 px wide. Use the element picker's check and accent on the selected row. A fixed step other than 100% leaves all three unchecked. Include a fit in the tooltip and accessible name, e.g. “Zoom 87% · Fit width”.
 
 Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. At 670 px and below hide the arrows; the app shortens the page number to “118 / 120” and keeps Go to Page available. Go to scene replaces the page number with the same field, reading “Scene 12 of 40”. At a window width of 520 px or less hide the status label but keep the glyph.
 

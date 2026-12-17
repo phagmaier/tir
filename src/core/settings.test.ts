@@ -20,6 +20,7 @@ const file = `{
 `;
 const settings: Settings = {
   zoom: 1.25,
+  fit: null,
   theme: "light",
   focus: true,
   sidebarCollapsed: true,
@@ -105,6 +106,13 @@ describe("the settings file", () => {
     expect(readSettings(left)).toEqual({ ...settings, places });
     expect(left).not.toContain("HARBOUR");
     expect(readSettings(left.replace('"places": [', '"places": 7, "was": [')).places).toEqual([]);
+  });
+
+  it.each(["width", "page"] as const)("keeps Fit %s beside the last fixed step", (fit) => {
+    const fitted = file.replace('"zoom": 1.25,', `"zoom": 1.25,\n  "fit": "${fit}",`);
+    expect(writeSettings({ ...settings, fit })).toBe(fitted);
+    expect(readSettings(fitted)).toEqual({ ...settings, fit });
+    expect(readSettings(fitted.replace(fit, "unknown"))).toEqual(settings);
   });
 
   it("takes the nearest zoom step for a zoom that is not one", () => {

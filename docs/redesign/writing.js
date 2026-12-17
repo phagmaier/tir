@@ -293,6 +293,11 @@ document.addEventListener("keydown", event => {
     shortcuts();
     return;
   }
+  if (event.ctrlKey && ["-", "=", "+"].includes(event.key)) {
+    event.preventDefault();
+    (event.key === "-" ? smaller : larger).click();
+    return;
+  }
   if ((event.target.matches("input,textarea") && event.target.offsetWidth) || title) return;
   const key = event.key.toLowerCase();
   const commands = {f:openSearch, g:() => one("#page").click(), b:() => format("Bold"), i:() => format("Italic"),

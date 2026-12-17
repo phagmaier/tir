@@ -241,6 +241,18 @@ describe("zoom", () => {
     expect(m.scrolls).toEqual([[0, (IN_SIGHT.top + 1000) * 0.5]]);
   });
 
+  it("keeps the whole caret above the footer after a zoom behind the title page", () => {
+    const m = laidOutEditor(SCRIPT);
+    m.scrollsAsLaidOut(0, () => WINDOW.width);
+    scrollTo(0, 1000);
+    m.caretAt(caretAt(400, FLOOR - 16));
+    const back = m.editor.rememberPlace();
+    m.editor.setZoom(2);
+    scrollTo(0, 0);
+    back();
+    expect(m.frame.getBoundingClientRect().top + (1000 + FLOOR) * 2).toBe(FLOOR - 5);
+  });
+
   it("counts a caret at the top bar's edge or reaching the status bar as in sight", () => {
     const atTheTop = laidOutEditor(SCRIPT);
     atTheTop.frameAt(-1000);

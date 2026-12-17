@@ -35,9 +35,17 @@
   justify-content: center;
 }
 .zoom-shown {
-  min-width: 36px;
-  text-align: center;
+  width: 52px;
+  justify-content: center;
+  gap: 2px;
   font-variant-numeric: tabular-nums;
+}
+#zoom-menu {
+  width: 144px;
+}
+#zoom-menu .fold-item {
+  grid-template-columns: 16px 1fr;
+  min-height: 32px;
 }
 .zoom-step:hover,
 .pg-step:hover,
@@ -84,6 +92,16 @@ html.reading .formatting-count {
   }
 }
 @media (max-width: 670px) {
+  .zoom-shown {
+    position: relative;
+    width: 36px;
+  }
+  .zoom-shown svg {
+    position: absolute;
+    bottom: 0;
+    width: 10px;
+    height: 10px;
+  }
   #statusbar {
     display: flex;
     justify-content: space-between;

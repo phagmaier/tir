@@ -454,18 +454,49 @@ one("#next").onclick = () => go(current + 1);
 pages.onscroll = showPage;
 
 const levels = [50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200];
-let level = innerWidth < 850 ? 3 : 5;
-function zoom(step) {
-  level += step;
-  one("#scale").textContent = levels[level] + "%";
-  one('[data-icon="minus"]').disabled = level === 0;
-  one('footer [data-icon="plus"]').disabled = level === levels.length - 1;
-  for (const sheet of sheets) sheet.style.zoom = levels[level] / 100;
-  if (step) go(current);
+const scaleButton = one("#scale");
+const smaller = one('footer [data-icon="minus"]');
+const larger = one('footer [data-icon="plus"]');
+let percent = innerWidth < 850 ? 80 : 100;
+let fitMode = "";
+function zoom(value, fit = "") {
+  fitMode = fit;
+  percent = Math.max(50, Math.min(200, Math.floor(value)));
+  one("#scale span").textContent = percent + "%";
+  scaleButton.title = scaleButton.ariaLabel = `Zoom ${percent}%${fit ? " · " + fit : ""}`;
+  smaller.disabled = percent === 50;
+  larger.disabled = percent === 200;
+  for (const sheet of sheets) sheet.style.zoom = percent / 100;
+  if (!writing.hidden) go(current);
 }
-one('[data-icon="minus"]').onclick = () => zoom(-1);
-one('footer [data-icon="plus"]').onclick = () => zoom(1);
-zoom(0);
+function fitPaper() {
+  if (!fitMode || !pages.offsetWidth) return;
+  const width = (pages.offsetWidth - 44) * 100 / 816;
+  const height = (pages.offsetHeight - 48) * 100 / 1056;
+  zoom(fitMode === "Fit width" ? width : Math.min(width, height), fitMode);
+}
+smaller.onclick = () => zoom(levels.findLast(step => step < percent));
+larger.onclick = () => zoom(levels.find(step => step > percent));
+scaleButton.onclick = event => {
+  const choices = ["100%", "Fit width", "Fit page"].map(label => {
+    const row = node("button", "zoom-choice", label);
+    row.setAttribute("role", "menuitemradio");
+    row.setAttribute("aria-checked", String(label === (fitMode || percent + "%")));
+    row.onclick = () => {
+      menu.hidePopover();
+      if (label === "100%") zoom(100);
+      else {
+        fitMode = label;
+        fitPaper();
+      }
+    };
+    return row;
+  });
+  openMenu(scaleButton, choices);
+  if (!event.detail) (choices.find(row => row.matches("[aria-checked=true]")) || choices[0]).focus();
+};
+new ResizeObserver(fitPaper).observe(pages);
+zoom(percent);
 
 function navigate() {
   one("#panel").hidePopover();

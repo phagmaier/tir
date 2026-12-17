@@ -1,4 +1,5 @@
 import { selectAll } from "prosemirror-commands";
+import { PAGE } from "../core/format.ts";
 import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
 import { editsTheScriptFromAButton } from "./command-records.ts";
@@ -6,6 +7,7 @@ import { aModalIsOpen } from "./dialog.ts";
 import { button, el, type IconName, icon, markAvailable } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
+import { FoldMenu } from "./fold-menu.ts";
 import {
   ariaKeyShortcuts,
   BACK_TO_THE_SCRIPT,
@@ -39,6 +41,7 @@ import {
 } from "./key-records.ts";
 import { isPageTurn, PAGE_TURN_KEYS, PAGE_TURNS, type PageTurn } from "./paging.ts";
 import { inAnOpenPopup } from "./popover.ts";
+import { PX_PER_INCH, SHEET_PX } from "./projection.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
 import { takesTwoRows } from "./top-bar.ts";
@@ -143,7 +146,10 @@ const typewriterScrolling = (on: boolean): string =>
     : `${TYPEWRITER_SCROLLING.name} is off`;
 
 const REVEAL_EDGE = 8;
-const MIN_DOCKED_WINDOW_WIDTH = 280 + 816 + 2 * 16 + 12;
+const PAPER_WIDTH = PAGE.widthIn * PX_PER_INCH;
+const SIDE_SPACE = 2 * 16 + 12;
+const MIN_DOCKED_WINDOW_WIDTH = 280 + PAPER_WIDTH + SIDE_SPACE;
+const FIT_NAMES = { width: "Fit width", page: "Fit page" };
 const STATUS_GLYPH_ALONE_MAX_WINDOW_WIDTH = 520;
 
 export interface TopBarPointer {
@@ -348,7 +354,8 @@ export class Desk {
   private readonly parts: DeskParts;
   private readonly side: DeskSide;
   private readonly themeSwitches: HTMLButtonElement[] = [];
-  private readonly zoomShown = document.createTextNode("");
+  private readonly zoomMenu: FoldMenu;
+  private scale = 0;
   private readonly zoomOutStep: HTMLButtonElement;
   private readonly zoomInStep: HTMLButtonElement;
   private readonly toggle: HTMLButtonElement;
@@ -369,16 +376,31 @@ export class Desk {
     this.shown = settings;
 
     const out = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("minus", 14), ZOOM_OUT);
-    out.addEventListener("click", () => this.set({ zoom: zoomOut(this.shown.zoom) }));
+    out.addEventListener("click", () => this.stepZoom(zoomOut));
     this.zoomOutStep = out;
     const into = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("plus", 14), ZOOM_IN);
-    into.addEventListener("click", () => this.set({ zoom: zoomIn(this.shown.zoom) }));
+    into.addEventListener("click", () => this.stepZoom(zoomIn));
     this.zoomInStep = into;
-    const shown = el("span", "zoom-shown");
-    shown.append(this.zoomShown);
     const zoom = el("span", "zoom");
-    zoom.append(out, shown, into);
     parts.statusLeft.append(zoom);
+    this.zoomMenu = new FoldMenu(zoom, {
+      id: "zoom-menu",
+      name: "Zoom",
+      title: "Zoom",
+      role: "menuitemradio",
+      items: () =>
+        ([null, "width", "page"] as const).map((fit) => ({
+          label: fit ? FIT_NAMES[fit] : "100%",
+          checked: fit ? fit === this.shown.fit : !this.shown.fit && this.scale === 1,
+          run: () => this.set(fit ? { fit } : { zoom: 1, fit: null }),
+        })),
+      toScript: side.focusScript,
+    });
+    this.zoomMenu.trigger.classList.add("zoom-shown");
+    this.zoomMenu.trigger.addEventListener("mousedown", () =>
+      closeFieldAsAClickElsewhereWould(editor),
+    );
+    zoom.append(out, this.zoomMenu.trigger, into);
 
     const scenes = icon("sidebar", 16);
     this.toggle = buttonKeepingTheCaret(editor, "bar-button side-toggle", scenes, "");
@@ -406,15 +428,14 @@ export class Desk {
         keepScriptInPlace(parts.pages, showRows);
       }
       const narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
-      if (narrow === this.narrow) {
-        if (rowsChange) this.showSidebar(this.overlayOpen ? "overlay" : undefined);
-        return;
-      }
-      this.narrow = narrow;
-      const focused = parts.sidebar.contains(document.activeElement);
-      if (focused && (narrow || this.shown.sidebarCollapsed)) side.focusScript();
-      const docked = !this.focusShown && !this.shown.sidebarCollapsed;
-      this.showSidebar(narrow && (focused || docked) ? "undock" : undefined);
+      if (narrow !== this.narrow) {
+        this.narrow = narrow;
+        const focused = parts.sidebar.contains(document.activeElement);
+        if (focused && (narrow || this.shown.sidebarCollapsed)) side.focusScript();
+        const docked = !this.focusShown && !this.shown.sidebarCollapsed;
+        this.showSidebar(narrow && (focused || docked) ? "undock" : undefined);
+      } else if (rowsChange) this.showSidebar(this.overlayOpen ? "overlay" : undefined);
+      if (this.shown.fit) this.showZoom();
     });
     parts.sidebar.addEventListener(
       "click",
@@ -471,11 +492,49 @@ export class Desk {
     });
 
     this.show(settings, null);
+    if (settings.fit) scrollTo(0, 0);
     fadeBarsFromNextFrame();
   }
 
   get settings(): Settings {
     return this.shown;
+  }
+
+  get zoom(): number {
+    return this.scale;
+  }
+
+  private stepZoom(step: (zoom: number) => number): void {
+    const zoom = step(this.scale);
+    if (zoom !== this.scale) this.set({ zoom, fit: null });
+  }
+
+  private showZoom(choiceChanged = false): void {
+    const { fit, sidebarCollapsed } = this.shown;
+    let zoom = this.shown.zoom;
+    if (fit) {
+      const { sidebar, topbar, statusBar } = this.parts;
+      const docked = !this.narrow && !sidebarCollapsed && !this.focusShown;
+      const width = innerWidth - (docked ? sidebar.offsetWidth : 0) - SIDE_SPACE;
+      let percent = (width * 100) / PAPER_WIDTH;
+      if (fit === "page") {
+        const bars = this.focusShown ? 0 : topbar.offsetHeight + statusBar.offsetHeight;
+        percent = Math.min(percent, ((innerHeight - bars - 2 * 24) * 100) / SHEET_PX);
+      }
+      zoom = Math.max(50, Math.min(200, Math.floor(percent))) / 100;
+    }
+    if (zoom === this.scale && !choiceChanged) return;
+    if (zoom !== this.scale) {
+      this.scale = zoom;
+      document.body.style.setProperty("--desk-zoom", String(zoom));
+      this.editor.setZoom(zoom);
+      markAvailable(this.zoomOutStep, zoomOut(zoom) < zoom);
+      markAvailable(this.zoomInStep, zoomIn(zoom) > zoom);
+    }
+    const value = `${Math.round(zoom * 100)}%`;
+    const label = fit ? `Zoom ${value} · ${FIT_NAMES[fit]}` : `Zoom ${value}`;
+    this.zoomMenu.trigger.title = label;
+    this.zoomMenu.showChoice(value, label);
   }
 
   private get focusShown(): boolean {
@@ -494,6 +553,7 @@ export class Desk {
       document.body.classList.toggle("focus", !on);
       this.showSidebar();
     });
+    if (this.shown.fit) this.showZoom();
   }
 
   newThemeSwitch(): HTMLButtonElement {
@@ -548,9 +608,9 @@ export class Desk {
     if (action === "previousScene" || action === "nextScene" || action === "goBack") {
       event.stopPropagation();
     }
-    const { zoom, focus } = this.shown;
-    if (action === "zoomIn") this.set({ zoom: zoomIn(zoom) });
-    else if (action === "zoomOut") this.set({ zoom: zoomOut(zoom) });
+    const { focus } = this.shown;
+    if (action === "zoomIn") this.stepZoom(zoomIn);
+    else if (action === "zoomOut") this.stepZoom(zoomOut);
     else if (action === "toScript") this.side.focusScript();
     else if (action === "shortcuts") this.side.shortcuts();
     else if (action === "find") this.side.find();
@@ -690,6 +750,7 @@ export class Desk {
     const was = this.shown;
     if (
       next.zoom === was.zoom &&
+      next.fit === was.fit &&
       next.theme === was.theme &&
       next.focus === was.focus &&
       next.sidebarCollapsed === was.sidebarCollapsed &&
@@ -711,8 +772,11 @@ export class Desk {
       showTheme(next.theme);
       for (const dom of this.themeSwitches) nameThemeSwitch(dom, next.theme);
     }
-    if (next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed) {
+    const barsChanged =
+      next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed;
+    if (barsChanged) {
       if (next.focus && was && !was.focus) {
+        this.zoomMenu.close();
         this.side.enteredFocusMode();
         const active = document.activeElement;
         if (this.barsInF6Order.some((bar) => bar.contains(active))) this.side.focusScript();
@@ -733,13 +797,10 @@ export class Desk {
         );
       }
     }
-    if (next.zoom !== was?.zoom) {
-      body.style.setProperty("--desk-zoom", String(next.zoom));
-      this.editor.setZoom(next.zoom);
-      this.zoomShown.data = `${Math.round(next.zoom * 100)}%`;
-      markAvailable(this.zoomOutStep, zoomOut(next.zoom) < next.zoom);
-      markAvailable(this.zoomInStep, zoomIn(next.zoom) > next.zoom);
-    }
+    if (next.zoom !== was?.zoom || next.fit !== was?.fit) {
+      this.zoomMenu.closeGivingBackFocus();
+      this.showZoom(true);
+    } else if (next.fit && barsChanged) this.showZoom();
     if (next.typewriter !== was?.typewriter) {
       this.editor.setTypewriter(next.typewriter);
       if (was) this.side.toast(typewriterScrolling(next.typewriter));

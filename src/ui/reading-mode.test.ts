@@ -2,7 +2,7 @@
 
 import { closeHistory, redo, undo, undoDepth } from "prosemirror-history";
 import { AllSelection, type Command, TextSelection, type Transaction } from "prosemirror-state";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clippingFromFountain } from "../core/clipping.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { type Element, newTitlePage } from "../core/model.ts";
@@ -17,8 +17,9 @@ import { draftTexts } from "./draft-texts.ts";
 import { textStart } from "./editor-harness.ts";
 import { findNext, replaceAll, replaceMatch, setFindQuery } from "./find.ts";
 import { findBar } from "./find-bar.ts";
+import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressEscape, pressKey, pressOnAButton } from "./fixtures/keys.ts";
-import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
+import { caretAt, inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { appStyles } from "./fixtures/stylesheets.ts";
 import { settled } from "./fixtures/waits.ts";
@@ -27,6 +28,7 @@ import { type Place, Saver, savingPlugin } from "./saving.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { spellCheck } from "./spell-check.ts";
 import { spellingMenu } from "./spelling.ts";
+import { TitlePageView } from "./title-page.ts";
 import { elementPicker, formatToolbar, historyToolbar } from "./toolbar.ts";
 
 inMountedEditors();
@@ -602,6 +604,89 @@ const AIDED = [
   dialogue("Light it now. ".repeat(300).trim()),
   action("The bell rings.", { pageBreakBefore: true }),
 ];
+
+it("opens an unplaced script at its start, not anchored to the last fixed step", () => {
+  vi.stubGlobal("innerWidth", 1100);
+  const { desk, m } = deskOverAReadableScript({ ...DEFAULT_SETTINGS, fit: "width" }, AIDED);
+  expect(m.zoom()).toBe(1.29);
+  expect(scrollY).toBe(0);
+  desk.set({ fit: null });
+});
+
+describe.each(["width", "page"] as const)("resizing under Fit %s", (fit) => {
+  it("keeps the first match clear of Find with its extra desk in use", () => {
+    vi.stubGlobal("innerWidth", 586);
+    vi.stubGlobal("innerHeight", 240);
+    const { m, desk, findButton, view } = deskOverAReadableScript(
+      { ...DEFAULT_SETTINGS, fit },
+      AIDED,
+    );
+    const pages = document.getElementById("pages") as HTMLElement;
+    const extra = () => Number.parseFloat(pages.style.getPropertyValue("--find-space")) || 0;
+    const top = () => 24 + extra() - scrollY;
+    m.frame.getBoundingClientRect = () => new DOMRect(0, top(), 0, 0);
+    const match = () => new DOMRect(200, top() + 96 * m.zoom(), 30, 16 * m.zoom());
+    view.coordsAtPos = () => match();
+    const status = document.getElementById("statusbar") as HTMLElement;
+    status.getBoundingClientRect = () => new DOMRect(0, innerHeight - 30, innerWidth, 30);
+    vi.stubGlobal("scrollBy", (_x: number, y: number) => scrollTo(0, Math.max(0, scrollY + y)));
+    vi.spyOn(globalThis.Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: globalThis.Element,
+    ) {
+      if (this.classList.contains("find-current")) return match();
+      if (this.classList.contains("find-bar")) return new DOMRect(10, 62, 470, 130);
+      return new DOMRect();
+    });
+    findButton.click();
+    view.dispatch(setFindQueryTransaction(view.state, "LAMP ROOM"));
+    findNext(view.state, view.dispatch);
+    expect(extra()).toBeGreaterThan(0);
+    expect(match().top).toBe(196);
+    vi.stubGlobal("innerWidth", 720);
+    vi.stubGlobal("innerHeight", 800);
+    window.dispatchEvent(new Event("resize"));
+    expect(m.zoom()).toBe(fit === "width" ? 0.82 : 0.71);
+    expect(match().top).toBeCloseTo(196, 0);
+    pressEscape();
+    expect(extra()).toBe(0);
+    desk.set({ fit: null });
+  });
+
+  it("keeps the middle of the script behind the title page and leaves breaks alone", () => {
+    vi.stubGlobal("innerWidth", 860);
+    vi.stubGlobal("innerHeight", 1104);
+    const { m, editor, desk } = deskOverAReadableScript({ ...DEFAULT_SETTINGS, fit }, AIDED);
+    const pages = document.getElementById("pages") as HTMLElement;
+    const breaks = m.paragraphs();
+    const sheets = m.script.querySelector(".sheets") as HTMLElement;
+    const printed = sheets.innerHTML;
+    m.scrollsAsLaidOut(24, () => 1000);
+    scrollTo(0, 1024);
+    m.caretAt(caretAt(400, -200));
+    const root = fromIndex("#title-page");
+    document.body.append(root, fromIndex("#title-page-row"), fromIndex("#back-to-script"));
+    const cover = new TitlePageView(
+      root,
+      pages,
+      () => {},
+      () => {},
+      () => editor.rememberPlace(),
+      () => {},
+    );
+    cover.open();
+    vi.stubGlobal("innerWidth", 720);
+    vi.stubGlobal("innerHeight", 800);
+    window.dispatchEvent(new Event("resize"));
+    const scale = fit === "width" ? 0.82 : 0.71;
+    expect(m.zoom()).toBe(scale);
+    scrollTo(0, 0);
+    cover.close();
+    expect(m.frame.getBoundingClientRect().top + 1335 * scale).toBeCloseTo(335, 0);
+    expect(m.paragraphs()).toEqual(breaks);
+    expect(sheets.innerHTML).toBe(printed);
+    desk.set({ fit: null });
+  });
+});
 
 describe("the writing aids while reading (brief, Look)", () => {
   const styles = appStyles("script.css", "status-bar.css");
