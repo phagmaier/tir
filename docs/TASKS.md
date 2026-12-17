@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: [M25-review](#m25--library-polish-and-small-windows)
-- Last done: T237 (`1a1a613`)
-- Last review: `d044a84`
+- Next: [T238](#m26--fit-the-workspace-outline), after detailing M26
+- Last done: M25-review (`3ac440c`)
+- Last review: `3ac440c`
 
 ## Working through the list
 
@@ -28,14 +28,6 @@
 - With six buttons, a 55-character project name and a 26-character draft name, the header never overlaps from 1440 to 390 px, writing or reading, in both themes, in the study and in WebKitGTK with and without a scrollbar. The app drops labels at a window width of 1179 px with a scrollbar and 1167 px without, and folds Format at 913 px with a scrollbar and 901 px without; the study drops labels at 1167 px and folds Format at 1040 px. Both take two rows at 586 px, and the status label goes at 520 px. From 600 to 580 px the theme switch stays 8 px inside the window's edge; the right group fills its column with 0 px to spare at 599 px with a scrollbar and 587 px without. The centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 
-## M25 — Library polish and small windows
-
-Spec: [Projects](brief.md#projects), [Find and replace](brief.md#find-and-replace), [known limits](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
-
-- [ ] M25-review — Review M25
-  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence. T235's preview and main-script drag driver is `/tmp/tir-trial/t235/preview-drag.ts`, outside Git (last run `t235-drag-final`). T236's hold drivers are `/tmp/tir-trial/t236/after.ts` and `export-hold.ts` (last runs `t236-after-final`, `t236-export-after`). T237's driver is `/tmp/tir-trial/t237/verify.ts <run> hold|close [dead]` (last runs `t237-verify-hold-final`, `t237-verify-close-final`, `t237-verify-dead-hold`, `t237-verify-dead-close`).
-  - Untried: a sequence in a title field when closing or bringing in work makes the title page inert. Check whether it ends cleanly as in the script.
-
 ## M26 — Fit the workspace (outline)
 
 Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [breakpoints](redesign/design-system.md). Trials: `surfaces`, `sidebar`, `projects`.
@@ -43,6 +35,7 @@ Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](bri
 - [ ] T238 — Cover M25's small-window and library cases in trial flows
   - Files: `tools/trial/flows/{projects,surfaces,sync,versions,steps}.ts`, [development](development.md#before-and-after-a-refactor)
   - M25's native evidence came from one-off drivers outside Git, and no flow resizes the window. With `Driver.resize`, add: Filter projects with a curly apostrophe, no match and Escape, then a draft and back to Projects unfiltered; Find with Replace and Load at 390 × 300 and 390 × 400; the title page at 390 × 300 and 586 × 300, tabbing into the preview; a drag past the version preview's foot. Two runs on unchanged code, in each theme, must show no differences.
+  - One-off drivers to draw on, if `/tmp` still holds them: `/tmp/tir-trial/t235/preview-drag.ts`, `/tmp/tir-trial/t236/{after,export-hold}.ts`, `/tmp/tir-trial/t237/verify.ts` and `/tmp/tir-trial/m25/{title-compose,credit-focus,title-reveal}.ts`.
 - [ ] T239 — Scroll a long Load message by keyboard
   - Files: `src/ui/{sync-banner.ts,sync-banner.css}`, [design system](redesign/design-system.md#supporting-views)
   - The message scrolls inside 25vh, and inside 4.5em in Focus mode or 2.5em outside it at heights up to 380 px with Find open, but only by pointer: it takes no focus and F6 lands on Load. Reach and scroll a clipped message by keys, deciding whether a message that fits stays out of the Tab order. Check Tab and F6 order, visible focus in both themes and a 60-character draft name at 390 × 300 and 390 × 400.
