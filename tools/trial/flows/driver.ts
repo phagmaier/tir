@@ -12,6 +12,9 @@ const TYPED_KEY_DELAY_MS = 30;
 const TYPED_SETTLE_MS = 200;
 const POINTER_SETTLE_MS = 80;
 const CLICK_SETTLE_MS = 250;
+const DRAG_MOVES = 8;
+const DRAG_MOVE_MS = 60;
+const DRAG_HELD_MS = 30_000;
 const STEP_SETTLE_MS = 300;
 const IDLE_MS = 30_000;
 const IDLE_SETTLE_MS = 500;
@@ -66,6 +69,11 @@ function clickPointIn(selector: string, text: string | null): string {
 }
 
 export type Pictures = "chosen steps" | "every step";
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
 
 export class Driver {
   private readonly page: Page;
@@ -127,13 +135,28 @@ export class Driver {
   }
 
   async clickOn(selector: string, text?: string): Promise<void> {
-    const point = await this.json<{ x: number; y: number } | null>(
-      clickPointIn(selector, text ?? null),
-    );
+    const point = await this.json<Point | null>(clickPointIn(selector, text ?? null));
     if (!point) throw new Error(`Nothing to click: ${selector} ${text ?? ""}`);
     this.window.pointAt(point.x, point.y);
     await sleep(POINTER_SETTLE_MS);
     this.window.xdo("click", "1");
+    await sleep(CLICK_SETTLE_MS);
+  }
+
+  async dragUntil(from: Point, to: Point, description: string, condition: string): Promise<void> {
+    this.window.pointAt(from.x, from.y);
+    await sleep(POINTER_SETTLE_MS);
+    this.window.xdo("mousedown", "1");
+    try {
+      for (let move = 1; move <= DRAG_MOVES; move++) {
+        const part = move / DRAG_MOVES;
+        this.window.pointAt(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part);
+        await sleep(DRAG_MOVE_MS);
+      }
+      await this.until(description, condition, DRAG_HELD_MS);
+    } finally {
+      this.window.xdo("mouseup", "1");
+    }
     await sleep(CLICK_SETTLE_MS);
   }
 

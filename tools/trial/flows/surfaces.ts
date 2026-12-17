@@ -7,6 +7,11 @@ import { connectBackup, loadFromTheBanner } from "./steps.ts";
 const WIDE = { width: 1440, height: 900 };
 const NARROW = { width: 600, height: 700 };
 const FORMATS_FOLDED = { width: 520, height: 700 };
+const SHORT_WINDOWS = [
+  { width: 390, height: 300 },
+  { width: 586, height: 300 },
+];
+const TABS_FROM_TITLE_TO_PREVIEW = 6;
 const POPUP_SHOWN_MS = 10_000;
 const SPELL_CHECKED_MS = 30_000;
 
@@ -118,6 +123,25 @@ async function narrowWindow(driver: Driver): Promise<void> {
   await driver.resize(WIDE.width, WIDE.height);
 }
 
+async function titlePageInShortWindows(driver: Driver): Promise<void> {
+  for (const { width, height } of SHORT_WINDOWS) {
+    const size = `${width} by ${height}`;
+    await driver.resize(width, height);
+    await driver.clickOn(".side-toggle");
+    await driver.until("the Scenes overlay", `document.body.classList.contains("sidebar-overlay")`);
+    await driver.clickOn("#title-page-row");
+    await driver.until("the Title field", `document.activeElement.id === "tp-title"`);
+    await driver.step(`title page at ${size}`, { picture: true });
+    await driver.key(...Array<string>(TABS_FROM_TITLE_TO_PREVIEW).fill("Tab"));
+    await driver.until("the preview", `document.activeElement.matches(".title-preview")`);
+    await driver.step(`title preview at ${size}`, { picture: true });
+    await driver.key("Escape");
+    await driver.idle();
+    await driver.step(`back from the title page at ${size}`);
+  }
+  await driver.resize(WIDE.width, WIDE.height);
+}
+
 export const surfaces: Flow = {
   prepare: () => withSaltLineFirstDraft(script(OPENING)),
   async drive(driver) {
@@ -126,6 +150,7 @@ export const surfaces: Flow = {
     await focusMode(driver);
     await scriptPopups(driver);
     await narrowWindow(driver);
+    await titlePageInShortWindows(driver);
     await connectBackup(driver);
     await loadFromTheBanner(driver, ELSEWHERE, "brought in");
   },

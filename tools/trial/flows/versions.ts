@@ -8,7 +8,7 @@ import { LIBRARY, SALT_LINE } from "../library.ts";
 import { TRIAL } from "../trial.ts";
 import { hidden, shown } from "./conditions.ts";
 import { draftMenu, renameDraft } from "./drafts.ts";
-import type { Driver } from "./driver.ts";
+import type { Driver, Point } from "./driver.ts";
 import { type Flow, withSaltLineFirstDraft } from "./flow.ts";
 
 const PROJECT = join(TRIAL, LIBRARY, SALT_LINE.folder);
@@ -79,8 +79,52 @@ async function history(driver: Driver, step: string, dates: readonly string[]): 
   if (listed.join() !== dates.join()) throw new Error(`Unexpected ${step}: ${listed.join(", ")}`);
 }
 
+const PREVIEW_SCRIPT = `document.querySelector(".version-pages .script-editor")`;
+const PRESSED_BEFORE_LETTER = 2;
+const INTO_THE_FIRST_LINE = `(() => {
+  const line = ${PREVIEW_SCRIPT}.firstElementChild;
+  const text = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode();
+  const letter = document.createRange();
+  letter.setStart(text, ${PRESSED_BEFORE_LETTER});
+  letter.setEnd(text, ${PRESSED_BEFORE_LETTER + 1});
+  const box = letter.getBoundingClientRect();
+  return { x: box.left, y: (box.top + box.bottom) / 2 };
+})()`;
+const PAST_THE_FOOT_PX = 12;
+const BELOW_THE_PREVIEW = (x: number) => `(() => {
+  const preview = document.getElementById("version-preview");
+  const top = preview.getBoundingClientRect().top + preview.clientTop;
+  return { x: ${x}, y: top + preview.clientHeight + ${PAST_THE_FOOT_PX} };
+})()`;
+const PREVIEW_AT_ITS_END = `(() => {
+  const preview = document.getElementById("version-preview");
+  return preview.scrollTop > 0 && preview.scrollTop + preview.clientHeight >= preview.scrollHeight - 1;
+})()`;
+const SELECTED_THROUGH = (first: string, last: string) => `(() => {
+  const script = ${PREVIEW_SCRIPT};
+  const selection = getSelection();
+  const text = selection.toString().trim();
+  return script.contains(selection.anchorNode) && script.contains(selection.focusNode) &&
+    text.startsWith(${JSON.stringify(first.slice(PRESSED_BEFORE_LETTER))}) &&
+    text.endsWith(${JSON.stringify(last)});
+})()`;
+
 const ACROSS_RENAME = ["2025-03-02T12:00:00.000Z", "2025-03-01T12:00:00.000Z"];
 const RESTORED_HISTORY = ["2025-03-03T12:00:00.000Z"];
+
+async function dragPastThePreviewsFoot(driver: Driver, script: Script): Promise<void> {
+  const from = await driver.json<Point>(INTO_THE_FIRST_LINE);
+  const to = await driver.json<Point>(BELOW_THE_PREVIEW(from.x + 20));
+  await driver.dragUntil(from, to, "the preview to scroll to its end", PREVIEW_AT_ITS_END);
+  const first = script.elements.at(0)?.text ?? "";
+  const last = script.elements.at(-1)?.text ?? "";
+  if (!(await driver.evaluate<boolean>(SELECTED_THROUGH(first, last)))) {
+    throw new Error(
+      "Expected the drag to select the version's script from its first line to its end.",
+    );
+  }
+  await driver.step("dragged past the preview's foot", { picture: true });
+}
 
 async function revise(driver: Driver): Promise<void> {
   await checkActive(driver, FIRST, EARLY);
@@ -122,6 +166,7 @@ async function previewAndRestore(driver: Driver): Promise<void> {
       document.querySelector(".version-pages [data-print=title]").textContent === "SALT LINE";
   })()`);
   if (!preview) throw new Error("Expected the read-only First Draft recording.");
+  await dragPastThePreviewsFoot(driver, EARLY);
   await checkActive(driver, RENAMED, LATER);
   await driver.key("Escape");
   await driver.until("back to the script", hidden("#version-preview"));

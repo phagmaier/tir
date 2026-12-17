@@ -78,18 +78,26 @@ export async function pushDraft(
   return holds(folder, file, draft);
 }
 
-export async function loadFromTheBanner(
-  driver: Driver,
-  script: Script,
-  loadedStep: string,
-): Promise<void> {
+export async function offerLoad(driver: Driver, script: Script): Promise<void> {
   await pushDraft(driver, SALT_LINE.folder, DRAFT_ON_SCREEN, script);
   await driver.glanceUntil("the sync banner", shown("#sync-banner"));
   await driver.idle();
   await driver.step("sync banner", { picture: true });
+}
+
+export async function load(driver: Driver, loadedStep: string): Promise<void> {
   await driver.clickOn("#sync-banner .btn");
   await driver.idle();
   await driver.until("the draft loaded", hidden("#sync-banner"), SYNCED_MS);
   await driver.idle();
   await driver.step(loadedStep, { picture: true });
+}
+
+export async function loadFromTheBanner(
+  driver: Driver,
+  script: Script,
+  loadedStep: string,
+): Promise<void> {
+  await offerLoad(driver, script);
+  await load(driver, loadedStep);
 }

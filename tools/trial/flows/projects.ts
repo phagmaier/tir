@@ -1,13 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sleep } from "../../waits.ts";
-import { LIBRARY } from "../library.ts";
+import { LIBRARY, scene, writeProjectFolder } from "../library.ts";
 import { setFileTimes, TRIAL } from "../trial.ts";
 import { opened, shown } from "./conditions.ts";
 import type { Driver } from "./driver.ts";
 import type { Flow } from "./flow.ts";
 
 const UNREADABLE = "Broken Reel";
+const APOSTROPHE = "Keeper's Light";
+const CURLY_QUERY = "keeper’s";
+const NO_MATCH = "lantern";
+const OPEN_PROJECT_QUERY = "salt";
 const LIST_SHOWN_MS = 20_000;
 const LIST_SETTLE_MS = 900;
 const DIALOG_SHOWN_MS = 10_000;
@@ -57,7 +61,22 @@ function addUnreadableProject(): void {
   setFileTimes(folder);
 }
 
+function addProjectNamedWithAnApostrophe(): void {
+  writeProjectFolder(join(TRIAL, LIBRARY), {
+    folder: APOSTROPHE,
+    info: {
+      name: APOSTROPHE,
+      activeDraft: "First Draft.tir",
+      drafts: [{ name: "First Draft", file: "First Draft.tir" }],
+    },
+    scripts: { "First Draft.tir": scene("EXT. LIGHTHOUSE - NIGHT", "The lamp turns.") },
+  });
+  setFileTimes(join(TRIAL, LIBRARY, APOSTROPHE));
+}
+
 const row = (folder: string) => `.prow[data-folder=${JSON.stringify(folder)}]`;
+const counted = (count: string) =>
+  `document.querySelector("#projects .count")?.textContent === ${JSON.stringify(count)}`;
 
 async function listed(driver: Driver): Promise<void> {
   await driver.idle();
@@ -144,6 +163,28 @@ async function theList(driver: Driver): Promise<void> {
   await driver.step("projects", { picture: true });
   await driver.key("Tab");
   await driver.step("projects Tab");
+}
+
+async function filterProjects(driver: Driver): Promise<void> {
+  await driver.clickOn("#projects .projects-filter input");
+  await driver.type(CURLY_QUERY);
+  await driver.until("one match", counted("1 of 3 projects"));
+  await driver.step("filtered with a curly apostrophe", { picture: true });
+  await driver.key("ctrl+a");
+  await driver.type(NO_MATCH);
+  await driver.until("no match", counted("0 of 3 projects"));
+  await driver.step("no matching projects", { picture: true });
+  await driver.key("Escape");
+  await driver.until("the filter cleared", counted("3 projects"));
+  await driver.step("filter cleared by Escape");
+  await driver.type(OPEN_PROJECT_QUERY);
+  await driver.until("the open project", counted("1 of 3 projects"));
+  await driver.clickOn(`${row("Salt Line")} .open`);
+  await driver.idle();
+  await driver.step("resumed from a filtered list");
+  await showProjects(driver);
+  await driver.until("Projects unfiltered", counted("3 projects"));
+  await driver.step("projects unfiltered", { picture: true });
 }
 
 async function openAnotherProjectAndBack(driver: Driver): Promise<void> {
@@ -257,6 +298,7 @@ async function importAsADraftOfTheOpenProject(driver: Driver): Promise<void> {
 async function deleteEveryProject(driver: Driver): Promise<void> {
   await showProjects(driver);
   await deleteProject(driver, UNREADABLE, { picture: true });
+  await deleteProject(driver, APOSTROPHE);
   await deleteProject(driver, "Tide Line 2");
   await deleteProject(driver, "Harbour Lights", {
     picture: true,
@@ -278,9 +320,13 @@ async function newProjectFromTheEmptyLibrary(driver: Driver): Promise<void> {
 }
 
 export const projects: Flow = {
-  prepare: addUnreadableProject,
+  prepare: () => {
+    addUnreadableProject();
+    addProjectNamedWithAnApostrophe();
+  },
   async drive(driver) {
     await theList(driver);
+    await filterProjects(driver);
     await openAnotherProjectAndBack(driver);
     await unreadableRowMenu(driver);
     await renameToASharedName(driver);
