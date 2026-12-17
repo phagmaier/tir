@@ -7,10 +7,16 @@ import type { Projection } from "./projection.ts";
 
 const canMove = (view: EditorView) => view.editable && !view.dom.closest("[inert]");
 
-export function moveSceneDialog(view: EditorView, projection: Projection, source: number): void {
+export function moveSceneDialog(
+  view: EditorView,
+  projection: Projection,
+  source: number,
+  row: HTMLElement,
+): void {
   const { scenes } = projection.map;
   const scene = scenes[source];
   if (!scene || scenes.length < 2 || !canMove(view)) return;
+  row.focus();
   const dialog = new Dialog("dialog move-scene", "move-heading", {
     closed() {
       dialog.element.remove();

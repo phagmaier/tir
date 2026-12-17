@@ -709,6 +709,25 @@ describe("moving scenes in the sidebar", () => {
     expect(m.view.state.selection.$head.parent.textContent).toBe(firstText);
   });
 
+  it("opens nothing and leaves focus in the script while reading or covered", () => {
+    const { m } = jumping();
+    const before = m.view.state.doc;
+    const tryToMove = () => {
+      m.view.focus();
+      row(2).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      pressKey({ key: "F10", shiftKey: true }, row(2));
+      expect(open()).toBeNull();
+    };
+    m.editor.startReading(() => {});
+    tryToMove();
+    expect(document.activeElement).toBe(m.view.dom);
+    m.editor.stopReading();
+    m.view.dom.parentElement?.setAttribute("inert", "");
+    tryToMove();
+    m.view.dom.parentElement?.removeAttribute("inert");
+    expect(m.view.state.doc).toBe(before);
+  });
+
   it("never applies old scene numbers after a new script opens", () => {
     const { m } = jumping();
     pressKey({ key: "F10", shiftKey: true }, row(1));

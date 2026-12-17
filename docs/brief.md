@@ -97,7 +97,7 @@ A field above the list filters it by displayed heading, location and time of day
 
 While writing a script with at least two scenes, right-click a scene row or press Shift+F10 on it. Choose **Before scene** by the other scene's current number and heading or **End of script**, then **Move**. Offer the whole script even when filtered. The current position is selected and can't be submitted. Escape returns to the row without clearing the filter. Moving is unavailable while reading or while the title page, a comparison or an earlier version covers the script.
 
-Move the heading and everything up to but not including the next heading. Text before the first heading stays first. Keep typed text, formatting, paired dialogue, manual breaks and annotations with their scene. Return to writing at the moved heading, closing the overlay. The move is one undo step. Go back stops and the dialogue review's current speech follow their text through the move, Undo and Redo.
+Move the heading and everything up to but not including the next heading, so a closing transition such as FADE OUT. moves with the last scene. Text before the first heading stays first. Keep typed text, formatting, paired dialogue, manual breaks and annotations with their scene. Return to writing at the moved heading, closing the overlay. The move is one undo step. Go back stops and the dialogue review's current speech follow their text through the move, Undo and Redo.
 
 ### Dialogue review
 

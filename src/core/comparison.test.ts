@@ -216,12 +216,18 @@ describe("comparing two scripts", () => {
     ]);
   });
 
+  it("calls a moved scene changed when only an empty element differs", () => {
+    const before = [...loft, ...yard, ...stair, ...kitchen];
+    const after = [...loft, ...stair, ...kitchen, ...yard, action("")];
+    expect(compareScripts(before, after).map(({ kind }) => kind)).toEqual(["movedAndChanged"]);
+  });
+
   it("anchors unchanged lines inside a moved rewrite, even beside an inserted line of the same type", () => {
     const revised = kitchen.with(3, dialogue("Stay now.")).toSpliced(1, 0, action("Rain."));
     const changes = compareScripts([...yard, ...kitchen], [...revised, ...yard]);
     expect(changes).toEqual([
       {
-        kind: "moved",
+        kind: "movedAndChanged",
         from: {
           scene: 2,
           page: 1,

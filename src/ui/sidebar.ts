@@ -144,11 +144,11 @@ class SceneList {
       event.preventDefault();
       const view = editor();
       if (!view || this.shown !== projection.map.scenes) return;
-      row.focus();
       moveSceneDialog(
         view,
         projection,
         this.rows.findIndex((each) => each.button === row),
+        row,
       );
     };
     this.list.addEventListener("contextmenu", move);

@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [M28-review](#m28--rewrite-across-scenes)
-- Last done: T226
+- Next: [T229](#m28--rewrite-across-scenes)
+- Last done: M28-review
 - Last review: `a4f2dfe`
 
 ## Working through the list
@@ -29,14 +29,18 @@
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 - With a 420 px Scenes pane, Larger text and Fit page, nothing changed for 30 frames after any resize from 1440 to 390 px and back, either side of the docking, compact-footer, two-row, status-label and tight-row widths. The caret kept its line, focus and the expected fit through Focus mode, reading from it, the title page, the overlay at 390 px, and Find with Replace beside Load at 1440 × 900, 390 × 400 and 390 × 300 in normal and Focus mode. A restart kept the zoom, pane, size, caret and line. Fit width's caret came back to the pixel after 148 refits from 1440 to 700 px and back.
 - Tir built before M27 (`37b3894`) refused an annotated draft as newer, both on switching to it and on opening its project, and kept opening and saving format 1 drafts. It backed up a local annotated draft byte for byte. When one arrived from the other computer it paused backup as newer, brought nothing in and pushed nothing more. In M27, divergent annotated edits left the other computer's draft in place and this computer's, with its own note, byte for byte in the conflict copy. No Fountain copy held annotation text. A save that failed while a bookmark was added left the draft as it was, and the retry saved the bookmark.
+- In WebKitGTK, scenes moved by keyboard and by pointer around a dual pair kept a note, bold words and a forced break exactly through Undo, Redo, save and reopen, and the preamble stayed first. Compared with an identical annotated draft, a moved scene read as one **Moved**, and with a word typed in it as **Moved and changed**; no note text showed. Reading, a comparison, a version preview and the title page refused Shift+F10 and right-click, and a comparison chosen while reading ended reading first.
 
 ## M28 — Rewrite across scenes
 
-Spec: [Comparing drafts](brief.md#comparing-drafts), [moving scenes](brief.md#moving-scenes), [scene sidebar](brief.md#scene-sidebar), [earlier versions](brief.md#earlier-versions) for a read-only view over the script, [private annotations](brief.md#private-annotations), [selection and commands](architecture.md#selection-and-commands). Follow the [UI checks](#rules-for-ui-tasks). Trials: `drafts` for the draft menu, `versions` for the view over the script, `sidebar` for the pane.
+Spec: [Comparing drafts](brief.md#comparing-drafts), [scene matching](architecture.md#comparing-drafts). Trials: `drafts`.
 
-- [ ] M28-review — Review M28
-  - Range: `a4f2dfe`..HEAD
-  - Compare drafts before and after a move: the moved scene reads as moved, not rewritten. Check a comparison and a move against annotated drafts, the version preview and reading, and that the planned section is retired and its links retargeted.
+- [ ] T229 — Pair repeated identical scenes without hiding edits or flagging untouched copies
+  - Files: `src/core/{scene-matches,comparison}.ts` and their tests, the architecture's scene matching
+  - Found in M28-review. Copies with identical text whose counts differ between the drafts never reach rewrite matching. Editing one of two identical scenes, `[MOTEL, ROOM 6, MOTEL]` with the second MOTEL's action edited, shows **Ambiguous match** for the MOTEL scenes 1 and 3 against the unchanged 1, plus the edit as **Added**; T224 showed it as **Changed**. Copies with equal counts pair in order only when each keeps its rank among all matched scenes, so an ambiguous group or a move between them leaves untouched copies ambiguous: duplicating SHED in `[CAR, SHED, CAR]` reports two ambiguities, and `[CAR, PIER, CAR]` → `[PIER, CAR, CAR]` reports one and no move.
+  - Pairing equal copies in order regardless doesn't do it: `[C, A, C, D]` → `[A, C, D, C]` then shows both C scenes moved where moving the first C explains the change.
+  - Done when: core tests give those four cases the fewest moves, with every candidate shown where the match stays open and an edited copy's words marked where it doesn't; the existing comparison tests pass; and a seeded random check finds every element of both scripts in exactly one change or unchanged.
+  - Notes: by the brief's rule that a heading alone doesn't join scenes, a heading-only scene that gains its first action, or whose heading changes, in place shows as a removal and an addition. Keep that unless the same change resolves it.
 
 ## M29 — Offline read-aloud (outline)
 

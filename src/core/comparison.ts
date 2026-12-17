@@ -19,7 +19,7 @@ export interface ComparedPassage {
 
 export type Change =
   | {
-      readonly kind: "added" | "removed" | "changed" | "moved";
+      readonly kind: "added" | "removed" | "changed" | "moved" | "movedAndChanged";
       readonly from: ComparedPassage;
       readonly to: ComparedPassage;
     }
@@ -139,11 +139,12 @@ function compareLines(
 function moveOf(before: Compared, after: Compared, from: SceneText, to: SceneText): Change {
   const was = linesOf(before, from.start, from.end);
   const now = linesOf(after, to.start, to.end);
-  for (const edit of stretchesBetween(from.keys, to.keys)) {
+  const edits = stretchesBetween(from.keys, to.keys);
+  for (const edit of edits) {
     markChanges(was.slice(edit.fromStart, edit.fromEnd), now.slice(edit.toStart, edit.toEnd));
   }
   return {
-    kind: "moved",
+    kind: edits.length ? "movedAndChanged" : "moved",
     from: passageOf(before, from.start, from.end, was),
     to: passageOf(after, to.start, to.end, now),
   };

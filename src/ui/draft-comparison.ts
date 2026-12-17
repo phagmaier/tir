@@ -14,6 +14,7 @@ export interface ShownComparison {
 
 const KIND: Readonly<Record<Change["kind"], string>> = {
   moved: "Moved",
+  movedAndChanged: "Moved and changed",
   ambiguous: "Ambiguous match",
   changed: "Changed",
   added: "Added",
@@ -37,9 +38,7 @@ export function comparisonList({ other, onScreen, changes }: ShownComparison): H
   list.setAttribute("aria-label", "Changes in script order");
   for (const { kind, from, to } of changes) {
     const item = el("li", "comparison-change");
-    const marked = (line: ComparedLine) => line.marked.length > 0;
-    const edited = kind === "moved" && (from.lines.some(marked) || to.lines.some(marked));
-    item.append(el("h3", "comparison-kind", edited ? "Moved and changed" : KIND[kind]));
+    item.append(el("h3", "comparison-kind", KIND[kind]));
     if (kind === "ambiguous") {
       for (const candidate of from) item.append(passage(candidate, other, false));
       for (const candidate of to) item.append(passage(candidate, onScreen, true));
