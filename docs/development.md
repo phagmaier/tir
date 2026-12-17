@@ -187,6 +187,7 @@ For a one-off, prepare the pristine copy and start the private display. Put a No
 **Input and focus**
 
 - On `:77` use [TirWindow](../tools/trial/window.ts) for trusted input. Create it while Tir shows; it finds the window by title. `window.xdo("key", "ctrl+g")` passes arguments to `xdotool`; `window.pointAt(x, y)` takes CSS pixels. Synthetic `keydown` can reach handlers but won't move focus with Tab or type text. `driver.key("dead_acute", "e")` and `driver.key("Multi_key", "quotedbl", "u")` compose in the script.
+- For Escape **during** a drag, use `window.xdo("key", "Escape")`. `driver.key` uses `--clearmodifiers`, which releases the held mouse button before the key reaches WebKit.
 - `clickOn` scrolls to the nearest edge where a bar can take the click. Centre script paragraphs first with `scrollIntoView({ block: "center" })` and check `document.activeElement`. [Desk buttons](../src/ui/desk.ts) cancel `mousedown` to keep the caret. Reach them with F6 and Tab to test focus returning to a button after a dialog.
 - To compare a key on a button and in the script, start both presses from the same text **and selection**. Allow 600 ms between edits for separate undo steps and undo back to one resting `doc.toJSON()`. Undo restores the selection the edit began with.
 - For middle-click paste offer `xclip -selection primary -t 'text/plain;charset=utf-8'` on `:77`; [the default target doesn't paste](findings.md#selection-and-input).

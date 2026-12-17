@@ -97,6 +97,8 @@ To switch manually, edit `library` with Tir closed; use an absolute or `~/` path
 
 `zoom` is the last fixed step. With `fit` set to `width` or `page`, the desk computes the [scale in use](brief.md#page-position) at launch and as the window changes. An absent or unrecognised `fit` means fixed zoom.
 
+`sidebarWidth` is the [docked width](brief.md#scene-sidebar) in whole pixels from 220 to 480. An absent or invalid value means 280, omitted on write. Neither the overlay's cap nor a drag in progress changes it.
+
 Read known fields from any `tir-settings` version, default the rest and raise the version only when a field changes meaning. `typewriter` is written only when on. `places` holds the latest 50 [insertion points](brief.md#projects), keyed by the `library` setting, project and draft identity and the folder and file where each was left, with digests of the caret's element and its neighbours, and likewise of the view's first fully visible line, with its depth below the bars in unzoomed pixels and the horizontal pan as a share of the overflow; never text ([places.ts](../src/core/places.ts)). Entries left by a renamed, moved or deleted draft stay until newer places push them out. `WritingWindow` notes the place before another draft replaces it and when Projects opens, the window blurs, Tir closes or a backup opens; `open_library` drops `places` with `project`. A place left at another location applies only when the [last listing](../src/ui/library.ts) shows no other folder holding that identity. [Settings writes](../src/ui/settings-file.ts) coalesce to the latest pending snapshot. Waiting drains the queue but doesn't guarantee success.
 
 ## Importing scripts

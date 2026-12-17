@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T218](#m26--fit-the-workspace)
-- Last done: T217 (`f86f26d`)
+- Next: [T219](#m26--fit-the-workspace)
+- Last done: T218
 - Last review: `3ac440c`
 
 ## Working through the list
@@ -32,21 +32,13 @@
 
 Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [widths](redesign/design-system.md), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings). Follow the [UI checks](#rules-for-ui-tasks). Trials: `surfaces` for the status bar, header and title page, `sidebar` for Scenes, `sync` for Find beside Load, `projects` for Projects and `versions` for the preview; from T238 these cover M25's short-window cases.
 
-- [ ] T218 — Resize the docked scene list
-  - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [Scene sidebar](brief.md#scene-sidebar), [Dialogue review](brief.md#dialogue-review), [scene list](redesign/design-system.md#scene-list), [settings](architecture.md#settings) · Depends on: T217 · Trial: `sidebar`
-  - Files: `src/ui/{desk,sidebar,dialogue-review,viewport}.ts`, `src/ui/{theme,desk,sidebar}.css`, `src/core/settings.ts`, their tests, the design system and study
-  - Change: a handle along the docked pane's right edge, 6 px to the pointer and a 2 px accent line on hover, drag and focus, sets its width from 220 to 480 px. It is a focusable `separator` after the list in the pane's Tab order: Left and Right move 16 px, Home and End go to the limits, and Enter or a double click returns to 280 px. Escape during a drag puts the width back. The width is saved on release and kept per machine, 280 px by default. The pane docks while the window leaves room beside it for the paper at 100%, the width plus 860 px, so the default still docks from 1140 px; the handle stops there rather than undock the pane. Otherwise it overlays at the same width, at most the window's less 48 px, with no handle and no effect on the saved width. Fit width fits again as the pane changes.
-  - Done when: tests drag and key the width to both limits, reset it by Enter and by double click, cancel a drag with Escape and keep the width across a restart; an older settings file gives 280 px; the overlay opens at the kept width, has no handle and saves nothing.
-  - Done when: tests dock and undock at the width plus 860 px with and without a scrollbar and narrow the window across it with the handle focused; Fit width follows a drag and its release; long headings keep two lines and their full name, and Dialogue's rows, back row ellipsis and current-speech stripe follow the width.
-  - Done when: in WebKitGTK the handle works by pointer and keyboard in both themes, a drag over the script selects and scrolls nothing, the overlay at 1100 and 390 px returns to the docked width, and `sidebar` differs only by the handle.
-  - Notes: `DialogueReview` treats a width of 0 as collapsed and redraws on reopening; the limits keep a resize from passing through 0. `MIN_DOCKED_WINDOW_WIDTH` in `desk.ts` becomes the width plus 860 px.
 - [ ] T219 — Establish usable interface text sizes
   - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), the design system's [type](redesign/design-system.md#type), [widths](redesign/design-system.md) and [two rows](redesign/design-system.md#two-rows), [Checked, don't redo](#checked-dont-redo) · Trials: all five above
   - Files: `src/ui/{theme,base,controls,desk,top-bar,status-bar,sidebar,projects-screen,title-page,find-bar,sync-banner}.css`, `src/ui/{top-bar,desk}.ts`, the design system, study and [findings](findings.md#placement-and-text)
   - Change: derive interface type, control heights and bar heights from one scale on the root, so the default renders exactly as now. With a development-only override, measure today's 13 px interface text and 14, 15 and 16 px candidates, the other sizes in proportion, at 1440, 720 and 390 px in both themes: the long names above, every menu and dialog, Projects, Scenes and Dialogue, the title page and Find with Load in short windows. For each record where the header drops labels, folds Format and takes two rows, where Scenes docks, the status label goes, and what clips. Choose the sizes T220 offers and record the rules each needs. The paper, script and title preview keep their size.
   - Done when: `surfaces`, `sidebar`, `projects`, `sync` and `versions` differ in nothing at the default size, in either theme.
   - Done when: findings give each candidate's measured breakpoints and clipping; the design system names the offered sizes and the rules that change with them, and says why any candidate was refused.
-  - Notes: Interface sizes today are the 12, 13, 15, 16 and 19 px `--t-*` tokens, 32 px controls, a 52 px header (84 px in two rows) and a 42 px footer, beside many fixed pixel widths. `top-bar.ts` measures names, but two rows at 586 px, labels at 1040 px, docking at 1140 px and the status label at 520 px are fixed window widths. M25 fitted these to today's size: `sync-banner.css`'s rules up to 380 px high (4 px gaps, `--h` fields, 4.5em and 2.5em message caps) and the `.find-bar` there, `title-page.css`'s `.pinned`, and `projects-screen.css`'s 38 px filter, full width at 850 px and below.
+  - Notes: Interface sizes today are the 12, 13, 15, 16 and 19 px `--t-*` tokens, 32 px controls, a 52 px header (84 px in two rows) and a 42 px footer, beside many fixed pixel widths. `top-bar.ts` measures names, but two rows at 586 px, labels at 1040 px and the status label at 520 px are fixed breakpoints. [Scenes](brief.md#scene-sidebar) docks at the chosen width plus 860 px (1140 px by default); check the filtered count and Dialogue at 220 px too. M25 fitted these to today's size: `sync-banner.css`'s rules up to 380 px high (4 px gaps, `--h` fields, 4.5em and 2.5em message caps) and the `.find-bar` there, `title-page.css`'s `.pinned`, and `projects-screen.css`'s 38 px filter, full width at 850 px and below.
 - [ ] T220 — Choose and remember interface text size
   - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [settings](architecture.md#settings), the sizes and rules T219 recorded · Depends on: T217, T219 · Trials: all five above
   - Files: `src/core/settings.ts`, `src/ui/{desk,top-bar,launch}.ts`, T217's zoom menu, T219's styles, their tests, the design system and study

@@ -9,6 +9,7 @@ export interface Settings {
   readonly theme: Theme;
   readonly focus: boolean;
   readonly sidebarCollapsed: boolean;
+  readonly sidebarWidth: number;
   readonly typewriter: boolean;
   readonly project: string | null;
   readonly library: string | null;
@@ -17,12 +18,16 @@ export interface Settings {
 
 export const ZOOM_STEPS: readonly number[] = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
+export const MIN_SIDEBAR_WIDTH = 220;
+export const MAX_SIDEBAR_WIDTH = 480;
+
 export const DEFAULT_SETTINGS: Settings = {
   zoom: 1,
   fit: null,
   theme: "dark",
   focus: false,
   sidebarCollapsed: false,
+  sidebarWidth: 280,
   typewriter: false,
   project: null,
   library: null,
@@ -49,7 +54,8 @@ function nearestStep(zoom: number): number {
 export function readSettings(text: string | null): Settings {
   const data = text === null ? null : parseRecord(text);
   if (data?.format !== SETTINGS_FORMAT) return DEFAULT_SETTINGS;
-  const { zoom, fit, theme, focus, sidebar, typewriter, project, library, places } = data;
+  const { zoom, fit, theme, focus, sidebar, sidebarWidth, typewriter, project, library, places } =
+    data;
   return {
     zoom:
       typeof zoom === "number" && Number.isFinite(zoom) ? nearestStep(zoom) : DEFAULT_SETTINGS.zoom,
@@ -60,6 +66,13 @@ export function readSettings(text: string | null): Settings {
       sidebar === "collapsed" || sidebar === "open"
         ? sidebar === "collapsed"
         : DEFAULT_SETTINGS.sidebarCollapsed,
+    sidebarWidth:
+      typeof sidebarWidth === "number" &&
+      Number.isInteger(sidebarWidth) &&
+      sidebarWidth >= MIN_SIDEBAR_WIDTH &&
+      sidebarWidth <= MAX_SIDEBAR_WIDTH
+        ? sidebarWidth
+        : DEFAULT_SETTINGS.sidebarWidth,
     typewriter: typeof typewriter === "boolean" ? typewriter : DEFAULT_SETTINGS.typewriter,
     project: typeof project === "string" ? project : DEFAULT_SETTINGS.project,
     library: typeof library === "string" ? library : DEFAULT_SETTINGS.library,
@@ -76,6 +89,9 @@ export function writeSettings(settings: Settings): string {
     theme: settings.theme,
     focus: settings.focus,
     sidebar: settings.sidebarCollapsed ? "collapsed" : "open",
+    ...(settings.sidebarWidth === DEFAULT_SETTINGS.sidebarWidth
+      ? {}
+      : { sidebarWidth: settings.sidebarWidth }),
     ...(settings.typewriter ? { typewriter: true } : {}),
     ...(settings.project === null ? {} : { project: settings.project }),
     ...(settings.library === null ? {} : { library: settings.library }),

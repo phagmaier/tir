@@ -193,9 +193,9 @@ header strong { flex: 1 0 5ch; min-width: 5ch; max-width: max-content; font-size
 header a span:first-child, #prev, #next { font-size: 21px; line-height: 1; }
 .desk { display: flex; min-width: 0; min-height: 0; position: relative; background: var(--desk); }
 aside {
-  width: 280px;
+  position: relative;
+  width: var(--side-w);
   flex: none;
-  overflow-y: auto;
   padding: 12px 10px;
   background: var(--rail);
   border-right: 1px solid var(--rule);
@@ -205,7 +205,9 @@ aside, #scene-browser, #dialogue { display: flex; flex-direction: column; }
 aside > button { align-self: flex-start; }
 #scene-browser, #dialogue { min-height: 0; flex: 1; }
 nav, .dialogue-list { overflow: auto; overscroll-behavior: contain; }
-.scenes-head { display: flex; align-items: center; gap: 4px; padding: 10px 0 5px; font-size: 14px; }
+.scenes-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 0 5px; font-size: 14px; }
+.sidebar-handle { position: absolute; inset: 0 -4px 0 auto; width: 6px; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
+.sidebar-handle:is(:hover, :focus, .dragging)::after { content: ""; position: absolute; inset: 0 2px; background: var(--accent); }
 .scenes-head button { padding: 0 10px; font-weight: 600; }
 .scenes-head button[aria-pressed=true] { background: var(--active); color: var(--ink); }
 #total { margin: 0 10px 0 auto; }
@@ -285,9 +287,7 @@ footer div:last-child { justify-self: end; }
 @media (max-width: 1167px) {
   #writing:not(.title-open) :not(#draft) > .label { display: none; }
 }
-@media (max-width: 1127px) {
-  aside { position: absolute; inset: 0 auto 0 0; box-shadow: 10px 0 20px #0002; }
-}
+aside.overlay { position: absolute; inset: 0 auto 0 0; max-width: calc(100vw - 48px); box-shadow: 10px 0 20px #0002; }
 @media (max-width: 1040px) {
   .books { grid-template-columns: 1fr; gap: 28px; }
   .featured, .books.below .featured { grid-template-columns: min(40%, 310px) 1fr; }

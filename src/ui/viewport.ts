@@ -127,7 +127,7 @@ export class Viewport {
 
   setCovered(next: Covered, view: EditorView, reason?: "undock"): void {
     const was = this.covered;
-    const sidebarReturned = next.left > was.left;
+    const sidebarReturned = was.left === 0 && next.left > 0;
     const topBarGrew = was.top > 0 && next.top > was.top;
     this.covered = next;
     if ((sidebarReturned || reason === "undock") && view.hasFocus()) this.revealCaretAcross(view);

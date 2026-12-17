@@ -1,6 +1,6 @@
 import { selectAll } from "prosemirror-commands";
 import { PAGE } from "../core/format.ts";
-import { type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
+import { DEFAULT_SETTINGS, type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
 import { editsTheScriptFromAButton } from "./command-records.ts";
 import { aModalIsOpen } from "./dialog.ts";
@@ -42,6 +42,7 @@ import {
 import { isPageTurn, PAGE_TURN_KEYS, PAGE_TURNS, type PageTurn } from "./paging.ts";
 import { inAnOpenPopup } from "./popover.ts";
 import { PX_PER_INCH, SHEET_PX } from "./projection.ts";
+import { SidebarHandle } from "./sidebar-handle.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
 import { takesTwoRows } from "./top-bar.ts";
@@ -148,7 +149,8 @@ const typewriterScrolling = (on: boolean): string =>
 const REVEAL_EDGE = 8;
 const PAPER_WIDTH = PAGE.widthIn * PX_PER_INCH;
 const SIDE_SPACE = 2 * 16 + 12;
-const MIN_DOCKED_WINDOW_WIDTH = 280 + PAPER_WIDTH + SIDE_SPACE;
+const ROOM_FOR_PAPER = PAPER_WIDTH + SIDE_SPACE;
+const OVERLAY_GAP = 48;
 const FIT_NAMES = { width: "Fit width", page: "Fit page" };
 const STATUS_GLYPH_ALONE_MAX_WINDOW_WIDTH = 520;
 
@@ -363,7 +365,9 @@ export class Desk {
   private readonly readingButton: HTMLButtonElement;
   private readonly barsInF6Order: readonly HTMLElement[];
   private toldOfBarKeys = false;
-  private narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
+  private readonly handle: SidebarHandle;
+  private dockedWidth = 0;
+  private narrow: boolean;
   private twoRows = takesTwoRows();
   private overlayOpen = false;
   private reading = false;
@@ -374,6 +378,15 @@ export class Desk {
     this.side = side;
     this.barsInF6Order = [parts.topbar, parts.banner, parts.sidebar, parts.statusBar];
     this.shown = settings;
+    this.narrow = innerWidth < settings.sidebarWidth + ROOM_FOR_PAPER;
+    this.handle = new SidebarHandle(
+      parts.sidebar,
+      () => {
+        this.showSidebar();
+        if (this.shown.fit) this.showZoom();
+      },
+      (sidebarWidth) => this.set({ sidebarWidth }),
+    );
 
     const out = keyedButtonKeepingTheCaret(editor, "zoom-step", icon("minus", 14), ZOOM_OUT);
     out.addEventListener("click", () => this.stepZoom(zoomOut));
@@ -427,14 +440,16 @@ export class Desk {
         this.twoRows = !this.twoRows;
         keepScriptInPlace(parts.pages, showRows);
       }
-      const narrow = innerWidth < MIN_DOCKED_WINDOW_WIDTH;
+      const narrow = innerWidth < this.shown.sidebarWidth + ROOM_FOR_PAPER;
       if (narrow !== this.narrow) {
         this.narrow = narrow;
         const focused = parts.sidebar.contains(document.activeElement);
         if (focused && (narrow || this.shown.sidebarCollapsed)) side.focusScript();
         const docked = !this.focusShown && !this.shown.sidebarCollapsed;
         this.showSidebar(narrow && (focused || docked) ? "undock" : undefined);
-      } else if (rowsChange) this.showSidebar(this.overlayOpen ? "overlay" : undefined);
+      } else if (rowsChange || this.overlayOpen || !narrow) {
+        this.showSidebar(this.overlayOpen ? "overlay" : undefined);
+      }
       if (this.shown.fit) this.showZoom();
     });
     parts.sidebar.addEventListener(
@@ -510,12 +525,11 @@ export class Desk {
   }
 
   private showZoom(choiceChanged = false): void {
-    const { fit, sidebarCollapsed } = this.shown;
+    const { fit } = this.shown;
     let zoom = this.shown.zoom;
     if (fit) {
-      const { sidebar, topbar, statusBar } = this.parts;
-      const docked = !this.narrow && !sidebarCollapsed && !this.focusShown;
-      const width = innerWidth - (docked ? sidebar.offsetWidth : 0) - SIDE_SPACE;
+      const { topbar, statusBar } = this.parts;
+      const width = innerWidth - this.dockedWidth - SIDE_SPACE;
       let percent = (width * 100) / PAPER_WIDTH;
       if (fit === "page") {
         const bars = this.focusShown ? 0 : topbar.offsetHeight + statusBar.offsetHeight;
@@ -718,6 +732,18 @@ export class Desk {
     const { sidebarCollapsed } = this.shown;
     const focus = this.focusShown;
     const open = this.narrow ? overlay : !sidebarCollapsed;
+    const docked = open && !overlay && !focus;
+    const width = this.handle.layout(
+      this.shown.sidebarWidth,
+      docked ? innerWidth - ROOM_FOR_PAPER : null,
+    );
+    this.dockedWidth = docked ? width : 0;
+    const shownWidth = overlay ? Math.min(width, innerWidth - OVERLAY_GAP) : width;
+    const top = focus ? 0 : topbar.offsetHeight;
+    document.body.style.setProperty(
+      "--side-w",
+      shownWidth === DEFAULT_SETTINGS.sidebarWidth ? "" : `${shownWidth}px`,
+    );
     document.body.classList.toggle("sidebar-collapsed", !open);
     document.body.classList.toggle("sidebar-overlay", overlay);
     this.toggle.setAttribute("aria-pressed", String(open));
@@ -737,10 +763,7 @@ export class Desk {
       }
     }
     this.editor.setCovered(
-      {
-        top: focus ? 0 : topbar.offsetHeight,
-        left: open && (!focus || overlay) ? sidebar.offsetWidth : 0,
-      },
+      { top, left: overlay ? shownWidth : this.dockedWidth },
       mode === "undock" ? mode : undefined,
     );
   }
@@ -754,6 +777,7 @@ export class Desk {
       next.theme === was.theme &&
       next.focus === was.focus &&
       next.sidebarCollapsed === was.sidebarCollapsed &&
+      next.sidebarWidth === was.sidebarWidth &&
       next.typewriter === was.typewriter &&
       next.project === was.project &&
       next.places === was.places
@@ -797,10 +821,12 @@ export class Desk {
         );
       }
     }
+    const widthChanged = next.sidebarWidth !== was?.sidebarWidth;
+    if (widthChanged && !barsChanged) this.showSidebar();
     if (next.zoom !== was?.zoom || next.fit !== was?.fit) {
       this.zoomMenu.closeGivingBackFocus();
       this.showZoom(true);
-    } else if (next.fit && barsChanged) this.showZoom();
+    } else if (next.fit && (barsChanged || widthChanged)) this.showZoom();
     if (next.typewriter !== was?.typewriter) {
       this.editor.setTypewriter(next.typewriter);
       if (was) this.side.toast(typewriterScrolling(next.typewriter));

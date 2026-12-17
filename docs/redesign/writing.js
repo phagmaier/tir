@@ -102,7 +102,7 @@ function find(index = 0) {
 }
 function openSearch() {
   if (writing.classList.contains("title-open")) titlePage(false);
-  if (narrow.matches) scenes(false);
+  if (narrow) scenes(false);
   search.hidden = false;
   query.focus();
   query.select();
@@ -285,7 +285,7 @@ document.addEventListener("keydown", event => {
     else if (title) titlePage(false);
     else if (reading) readingMode(false);
     else if (writing.classList.contains("focus")) focusMode();
-    else if (narrow.matches) scenes(false);
+    else if (narrow) scenes(false);
     return;
   }
   if (event.ctrlKey && event.key === "/") {

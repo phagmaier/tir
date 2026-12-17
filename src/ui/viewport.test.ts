@@ -170,6 +170,15 @@ describe("the bars' cover", () => {
     expect(m.scrolls).toEqual([[106, 0]]);
   });
 
+  it("keeps a pan away from the caret while widening the dock", () => {
+    const m = laidOutEditor(SCRIPT, { zoom: 2, bars: { ...BARS, left: 280 } });
+    focusedAt(m, 1);
+    m.caretAt(caretAt(200, 300));
+    m.editor.setCovered({ ...BARS, left: 480 });
+    expect(m.scrolls).toEqual([]);
+    expect(revealing(m, caretAt(465, 300))).toEqual([[-20, 0]]);
+  });
+
   it("preserves a horizontal pan away from the caret when the writer hides the dock", () => {
     const m = laidOutEditor(SCRIPT, { zoom: 2, bars: { ...BARS, left: 280 } });
     focusedAt(m, 1);

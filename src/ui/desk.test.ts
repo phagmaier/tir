@@ -3,7 +3,7 @@ import { EditorState } from "prosemirror-state";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
 import { keptPlace } from "../core/places.ts";
-import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
+import { DEFAULT_SETTINGS, readSettings, type Settings, writeSettings } from "../core/settings.ts";
 import { NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
@@ -548,7 +548,6 @@ function desk(
   document.body.style.visibility = "visible";
   Object.defineProperty(topbar, "offsetHeight", { get: () => (inTwoRows() ? 84 : 52) });
   Object.defineProperty(statusBar, "offsetHeight", { value: 42 });
-  Object.defineProperty(sidebar, "offsetWidth", { value: 280 });
   pages.getBoundingClientRect = () => {
     const bar = document.body.classList.contains("focus") ? 0 : topbar.offsetHeight;
     return new DOMRect(0, 40 + bar, 816, 1056);
@@ -1580,6 +1579,133 @@ describe("a dead or Compose key on a bar's button, which WebKitGTK does not comp
     expect(focusedScript).toEqual([]);
     expect(script.heard).toEqual([]);
   });
+});
+
+describe("resizing the docked scene list", () => {
+  const handle = ({ sidebar }: DeskParts) => sidebar.querySelector<HTMLElement>("[role=separator]");
+  const pointer = (edge: HTMLElement, type: string, clientX: number) =>
+    edge.dispatchEvent(new PointerEvent(type, { clientX, pointerId: 7, cancelable: true }));
+
+  it("previews both limits, refits as it moves and saves only the released width", () => {
+    const { parts, saved, covered, zooms } = desk({ ...DEFAULT_SETTINGS, fit: "width" });
+    const edge = handle(parts) as HTMLElement;
+    expect(pointer(edge, "pointerdown", 282)).toBe(false);
+    pointer(edge, "pointermove", 15);
+    expect(covered.at(-1)?.left).toBe(220);
+    expect(zooms.at(-1)).toBe(1.44);
+    pointer(edge, "pointermove", 900);
+    expect(covered.at(-1)?.left).toBe(480);
+    expect(zooms.at(-1)).toBe(1.12);
+    expect(saved).toEqual([]);
+    pointer(edge, "pointerup", 402);
+    expect(covered.at(-1)?.left).toBe(400);
+    expect(zooms.at(-1)).toBe(1.22);
+    expect(saved.map((s) => s.sidebarWidth)).toEqual([400]);
+    const reopened = desk(readSettings(writeSettings(saved[0] as Settings)));
+    expect(reopened.covered.at(-1)?.left).toBe(400);
+    expect(reopened.zooms.at(-1)).toBe(1.22);
+  });
+
+  it.each(["Escape", "pointercancel", "lostpointercapture"])(
+    "restores the starting width on %s before release",
+    (cancel) => {
+      const { parts, saved, covered, focusedScript } = desk({
+        ...DEFAULT_SETTINGS,
+        sidebarWidth: 350,
+      });
+      const edge = handle(parts) as HTMLElement;
+      edge.focus();
+      pointer(edge, "pointerdown", 350);
+      pointer(edge, "pointermove", 230);
+      expect(covered.at(-1)?.left).toBe(230);
+      pressKey({ key: "End" });
+      if (cancel === "Escape") expect(pressEscape().defaultPrevented).toBe(true);
+      else pointer(edge, cancel, 230);
+      pointer(edge, "pointerup", 230);
+      expect(covered.at(-1)?.left).toBe(350);
+      expect(focusedScript).toEqual([]);
+      expect(saved).toEqual([]);
+    },
+  );
+
+  it("drops an unfinished drag when the window can no longer dock the saved pane", () => {
+    const { parts, saved, resize, covered } = desk();
+    const edge = handle(parts) as HTMLElement;
+    pointer(edge, "pointerdown", 280);
+    pointer(edge, "pointermove", 470);
+    resize(1200);
+    expect(covered.at(-1)?.left).toBe(340);
+    resize(1139);
+    pointer(edge, "pointerup", 470);
+    expect(covered.at(-1)?.left).toBe(0);
+    resize(1140);
+    expect(covered.at(-1)?.left).toBe(280);
+    expect(saved).toEqual([]);
+  });
+
+  it("steps, stops, and resets by key or double click without sending keys to the script", () => {
+    const { parts, saved, script, covered } = desk();
+    const edge = handle(parts) as HTMLElement;
+    edge.focus();
+    for (const [key, width] of [
+      ["Home", 220],
+      ["ArrowLeft", 220],
+      ["ArrowRight", 236],
+      ["End", 480],
+      ["ArrowRight", 480],
+      ["ArrowLeft", 464],
+      ["Enter", 280],
+      ["End", 480],
+    ] as const) {
+      expect(pressKey({ key }).defaultPrevented).toBe(true);
+      expect(edge.getAttribute("aria-valuenow")).toBe(String(width));
+      expect(covered.at(-1)?.left).toBe(width);
+    }
+    edge.dispatchEvent(new MouseEvent("dblclick"));
+    expect(saved.map((s) => s.sidebarWidth)).toEqual([220, 236, 480, 464, 280, 480, 280]);
+    expect(script.heard).toEqual([]);
+  });
+
+  it.each([0, 12])(
+    "reserves the paper with a %i px scrollbar and caps only the overlay",
+    (gutter) => {
+      const { parts, resize, saved, covered, focusedScript } = desk({
+        ...DEFAULT_SETTINGS,
+        sidebarWidth: 400,
+      });
+      const edge = handle(parts) as HTMLElement;
+      const toggle = parts.barLeft.querySelector("button") as HTMLButtonElement;
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        get: () => innerWidth - gutter,
+      });
+      onTestFinished(() => {
+        Reflect.deleteProperty(document.documentElement, "clientWidth");
+      });
+      resize(1260);
+      edge.focus();
+      pressKey({ key: "End" });
+      expect(edge.getAttribute("aria-valuemax")).toBe("400");
+      pointer(edge, "pointerdown", 400);
+      pointer(edge, "pointerup", 700);
+      expect(covered.at(-1)?.left).toBe(400);
+      resize(1259);
+      expect(focusedScript).toEqual(["script"]);
+      expect(covered.at(-1)?.left).toBe(0);
+      resize(1100);
+      toggle.click();
+      expect(handle(parts)).toBeNull();
+      expect(covered.at(-1)?.left).toBe(400);
+      resize(390);
+      expect(covered.at(-1)?.left).toBe(342);
+      resize(420);
+      expect(covered.at(-1)?.left).toBe(372);
+      resize(1260);
+      expect(covered.at(-1)?.left).toBe(400);
+      expect(handle(parts)).not.toBeNull();
+      expect(saved).toEqual([]);
+    },
+  );
 });
 
 describe("the desk's settings on screen (brief, Look)", () => {

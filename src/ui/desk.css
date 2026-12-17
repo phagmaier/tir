@@ -27,6 +27,21 @@
   background: var(--rail);
   border-right: 1px solid var(--rule);
 }
+.sidebar-handle {
+  position: absolute;
+  inset: 0 -4px 0 auto;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.sidebar-handle:is(:hover, :focus, .dragging)::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  background: var(--accent);
+}
 #statusbar {
   position: fixed;
   z-index: 11;

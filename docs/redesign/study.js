@@ -278,14 +278,81 @@ function showMenu(trigger, labels, choose) {
   trigger.onclick = () => openMenu(trigger, labels, choose);
 }
 
-const narrow = matchMedia("(max-width: 1127px)");
+const sidebar = one("aside");
+const edge = one(".sidebar-handle");
+let sceneWidth = 280;
+let docked = true;
+let narrow;
+let drag;
 function scenes(open) {
-  one("aside").hidden = !open;
+  if (!narrow) docked = open;
+  sidebar.hidden = !open;
   one("#scenes").setAttribute("aria-expanded", String(open));
 }
-one("#scenes").onclick = () => scenes(one("aside").hidden);
-narrow.onchange = () => scenes(!narrow.matches);
-scenes(!narrow.matches);
+function sizeScenes(width) {
+  sceneWidth = Math.max(220, Math.min(width, 480, innerWidth - 860));
+  writing.style.setProperty("--side-w", sceneWidth + "px");
+  edge.setAttribute("aria-valuenow", sceneWidth);
+}
+function finishResize(cancel) {
+  if (!drag) return;
+  if (cancel) sizeScenes(drag.width);
+  drag = null;
+  edge.classList.remove("dragging");
+}
+function layoutScenes() {
+  if (drag) {
+    const {width} = drag;
+    finishResize(false);
+    sceneWidth = width;
+  }
+  const overlay = innerWidth < sceneWidth + 860;
+  writing.style.setProperty("--side-w", sceneWidth + "px");
+  if (overlay !== narrow) {
+    narrow = overlay;
+    if (narrow && sidebar.contains(document.activeElement)) pages.focus({preventScroll:true});
+    sidebar.classList.toggle("overlay", narrow);
+    edge.hidden = narrow;
+    scenes(!narrow && docked);
+  }
+  if (!narrow) {
+    edge.setAttribute("aria-valuemax", Math.min(480, innerWidth - 860));
+    edge.setAttribute("aria-valuenow", sceneWidth);
+  }
+}
+one("#scenes").onclick = () => scenes(sidebar.hidden);
+addEventListener("resize", layoutScenes);
+layoutScenes();
+edge.onkeydown = event => {
+  if (drag || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
+  const widths = {Home:220, End:480, ArrowLeft:sceneWidth - 16, ArrowRight:sceneWidth + 16, Enter:280};
+  if (!Object.hasOwn(widths, event.key)) return;
+  event.preventDefault();
+  sizeScenes(widths[event.key]);
+};
+edge.ondblclick = () => sizeScenes(280);
+edge.onpointerdown = event => {
+  if (event.button || drag) return;
+  event.preventDefault();
+  edge.setPointerCapture(event.pointerId);
+  drag = {id:event.pointerId, width:sceneWidth, x:event.clientX};
+  edge.classList.add("dragging");
+};
+edge.onpointermove = event => {
+  if (event.pointerId === drag?.id) sizeScenes(Math.round(drag.width + event.clientX - drag.x));
+};
+edge.onpointerup = event => {
+  if (event.pointerId === drag?.id) finishResize(false);
+};
+edge.onlostpointercapture = event => {
+  if (event.pointerId === drag?.id) finishResize(true);
+};
+addEventListener("keydown", event => {
+  if (!drag || event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopPropagation();
+  finishResize(true);
+}, true);
 
 const sceneRows = [];
 for (const scene of sample.scenes) {
@@ -299,7 +366,7 @@ for (const scene of sample.scenes) {
     one("nav [aria-current]")?.removeAttribute("aria-current");
     link.setAttribute("aria-current", "location");
     one(`[data-i="${scene.i}"]`).scrollIntoView({block: "center"});
-    if (narrow.matches) scenes(false);
+    if (narrow) scenes(false);
   };
   one("nav").append(link);
 }
@@ -400,7 +467,7 @@ function speechesFor(name, current = cast.get(name)[0].i) {
       one(".speech[aria-current]").removeAttribute("aria-current");
       row.setAttribute("aria-current", "location");
       one(`[data-i="${i}"]`).scrollIntoView({block: "center"});
-      if (narrow.matches) scenes(false);
+      if (narrow) scenes(false);
     };
     item.append(row);
     dialogueList.append(item);

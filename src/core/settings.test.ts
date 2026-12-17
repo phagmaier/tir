@@ -24,6 +24,7 @@ const settings: Settings = {
   theme: "light",
   focus: true,
   sidebarCollapsed: true,
+  sidebarWidth: 280,
   typewriter: false,
   project: null,
   library: null,
@@ -83,6 +84,19 @@ describe("the settings file", () => {
     expect(readSettings(shown)).toEqual({ ...settings, project: "Salt Line 2" });
     expect(writeSettings({ ...settings, project: "Salt Line 2" })).toBe(shown);
     expect(readSettings(shown.replace('"Salt Line 2"', "null")).project).toBeNull();
+  });
+
+  it("keeps the docked width, using 280 for older files or unusable widths", () => {
+    const sized = (value: string) =>
+      file.replace('"collapsed"', `"collapsed",\n  "sidebarWidth": ${value}`);
+    expect(writeSettings({ ...settings, sidebarWidth: 367 })).toBe(sized("367"));
+    for (const width of [220, 367, 480]) {
+      expect(readSettings(sized(String(width))).sidebarWidth).toBe(width);
+    }
+    for (const value of ["219", "481", "230.5", '"320"', "null"]) {
+      expect(readSettings(sized(value))).toEqual(settings);
+    }
+    expect(readSettings(file).sidebarWidth).toBe(280);
   });
 
   it("keeps typewriter scrolling on across a restart, and reads a file without it as off", () => {

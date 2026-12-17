@@ -79,6 +79,8 @@ Each Scene Heading, including an empty one, contributes a scene. Scene numbers h
 
 Show Title page above the scene list. Show up to two lines of each heading, keeping the full heading accessible. Keep the time of day with its dash. Remember whether the writer wants the sidebar docked. In a narrow window start with it closed; Scenes opens it over the page. Dismiss it on a jump, Escape or moving outside it, without changing the docked preference.
 
+Drag the docked pane's right edge to resize Scenes and Dialogue from 220 to 480 px. Save the width on release, per machine; Escape during the drag puts it back. Tab past the list to resize with Left and Right in 16 px steps or Home and End to the limits. Enter or a double click resets to 280 px. Stop at the space left for the pane beside the paper at 100%: dock at a window width of the saved width plus 860 px. The overlay has no handle and uses the saved width up to the window's width less 48 px, without changing the preference.
+
 A field above the list filters it by displayed heading, location and time of day included: each word typed must appear, in any order, ignoring case, canonical differences and the kind of apostrophe. Matching rows keep their scene numbers and pages, the count reads “8 of 40”, and with no match the list says so. Empty headings show only without a filter. Typing never moves the caret; choosing a row jumps as usual and keeps the filter until it is cleared, even in another draft. While filtering, the list stops following the caret's scene; clearing restores every row and following. With a filter, Escape anywhere in the sidebar clears it and keeps focus there; the next Escape leaves Scenes as usual. F6 lands on Title page when the filter hides the current scene.
 
 ### Dialogue review
@@ -181,7 +183,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Sizing the workspace
 
-Resize the docked Scenes pane from 220 to 480 px by pointer or keyboard, with Enter or a double click back to its original 280 px. It docks while the window leaves room beside it for the paper at 100%. A narrow overlay opens at the preferred width but must not overwrite it. Offer larger interface text, in the [zoom menu](#page-position), independently of paper zoom; measure which sizes the window can take first. Keep size preferences local; none changes printing.
+Offer larger interface text, in the [zoom menu](#page-position), independently of paper zoom; measure which sizes the window can take first. Keep the preference local; it never changes printing.
 
 ### Private annotations
 

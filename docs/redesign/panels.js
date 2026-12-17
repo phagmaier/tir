@@ -285,7 +285,7 @@ function titlePage(open) {
   if (open) {
     readingMode(false);
     closeSearch();
-    if (narrow.matches) scenes(false);
+    if (narrow) scenes(false);
     updateTitle();
     fields.elements.title.focus();
   }

@@ -88,7 +88,9 @@ A 32 px filter field sits 8 px above the first row, as wide as the rows, styled 
 
 Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. On a hovered or current row in Light use full opacity: the contrast against the selected background is 4.68:1, down to 3.61:1 at 86%.
 
-The study docks from 1128 px: 280 px for the list, 816 px for the paper at 100% and 16 px either side. The app docks from a window width of 1140 px to [reserve the scrollbar](../findings.md#placement-and-text), independent of zoom.
+Dock from the [chosen width](../brief.md#scene-sidebar) plus 860 px of window, independent of zoom: 816 px for the paper at 100%, 16 px either side and 12 px to [reserve the scrollbar](../findings.md#placement-and-text). At the default 280 px that is 1140 px. The overlay leaves at least 48 px of window to its right.
+
+Centre a 6 px wide vertical separator on the dock's right edge, after the list in Tab order. On hover, focus or drag show a 2 px accent line down its centre instead of a focus rectangle. Keep the ordinary rule otherwise. At narrow widths let a long filtered count wrap below the switches rather than cover the edge.
 
 ## Status bar
 

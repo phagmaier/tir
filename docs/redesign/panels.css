@@ -60,9 +60,7 @@ footer input { width: 66px; }
 #incoming p { margin: 0; max-height: 25vh; overflow-y: auto; overflow-wrap: anywhere; }
 #incoming p:focus-visible { outline-offset: 0; }
 #incoming button { flex: none; }
-@media (min-width: 1128px) {
-  #writing:not(.focus) aside:not([hidden]) ~ #incoming { left: calc(50% + 140px); max-width: calc(100% - 312px); }
-}
+#writing:not(.focus) aside:not([hidden], .overlay) ~ #incoming { left: calc(50% + var(--side-w) / 2); max-width: calc(100% - var(--side-w) - 32px); }
 #notice { position: fixed; bottom: 54px; width: max-content; max-width: max(50%, min(480px, 100% - 32px)); overflow-wrap: anywhere; }
 #panel h2, dialog h2, #fields h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 #panel h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
