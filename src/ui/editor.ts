@@ -219,6 +219,7 @@ function placePopups(view: EditorView): void {
 }
 
 const SEEN_WITHIN_PX = 1;
+const COMPOSITION_END_WAIT_MS = 250;
 
 const changesTheScript = (tr: Transaction): boolean => tr.docChanged || tr.storedMarksSet;
 
@@ -269,7 +270,9 @@ export function mountEditor(
   const viewport = new Viewport(frame, script, () => projection.heightPx, zoom, topOverlay);
   let writable = true;
   let reading: Reading | null = null;
+  let endingComposition = false;
   const writing = () => writable && !reading;
+  const editable = () => !reading && (writable || endingComposition);
   const drag = dragSelection(
     windowScroller(() => viewport.edges()),
     () => view.editable || reading !== null,
@@ -326,7 +329,7 @@ export function mountEditor(
     { mount: root },
     {
       state,
-      editable: writing,
+      editable,
       plugins: [
         ...plugins(projection, () => viewport.zoom, script, jump),
         breakMarks(script, projection),
@@ -437,7 +440,24 @@ export function mountEditor(
   };
   const showEditability = () => {
     view.reading = reading !== null;
-    view.setProps({ editable: writing });
+    view.setProps({ editable });
+  };
+  const endTheCompositionBeforeTakingTheScript = () => {
+    if (endingComposition || !view.composing || !view.hasFocus()) return;
+    endingComposition = true;
+    const listening = new AbortController();
+    const ended = () => {
+      listening.abort();
+      clearTimeout(waiting);
+      endingComposition = false;
+      showEditability();
+    };
+    view.dom.addEventListener("compositionend", ended, { signal: listening.signal });
+    const waiting = setTimeout(ended, COMPOSITION_END_WAIT_MS);
+    script.tabIndex = -1;
+    script.focus({ preventScroll: true });
+    script.removeAttribute("tabindex");
+    view.dom.focus({ preventScroll: true });
   };
   const dropReading = () => {
     if (!reading) return;
@@ -459,6 +479,7 @@ export function mountEditor(
     },
     setWritable(on) {
       writable = on;
+      if (!on) endTheCompositionBeforeTakingTheScript();
       showEditability();
     },
     startReading(show) {

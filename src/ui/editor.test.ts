@@ -104,6 +104,49 @@ test("the script tells assistive technology that F6 and Shift+F6 leave it for th
   expect(mounted.view.dom.getAttribute("aria-keyshortcuts")).toBe("F6 Shift+F6");
 });
 
+describe("a hold during a dead-key or Compose sequence in the script (findings, Holds and interrupted composition)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function composingInTheScript(): Editor {
+    mounted = mountEditor(document.body, [action("She waits by the lamp.")]);
+    mounted.view.focus();
+    mounted.view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
+    return mounted;
+  }
+
+  it("leaves the script editable until the sequence ends, refusing edits meanwhile, then takes it", () => {
+    const editor = composingInTheScript();
+    const { view } = editor;
+    editor.setWritable(false);
+    expect(view.dom.getAttribute("contenteditable")).toBe("true");
+    const { doc } = view.state;
+    view.dispatch(view.state.tr.insertText("x"));
+    expect(view.state.doc).toBe(doc);
+    view.dom.dispatchEvent(new CompositionEvent("compositionend", { data: "--" }));
+    expect(view.dom.getAttribute("contenteditable")).toBe("false");
+  });
+
+  it("takes the script anyway when the sequence never reports its end", () => {
+    vi.useFakeTimers();
+    const editor = composingInTheScript();
+    const { view } = editor;
+    editor.setWritable(false);
+    vi.advanceTimersByTime(250);
+    expect(view.dom.getAttribute("contenteditable")).toBe("false");
+  });
+
+  it("leaves the script writable when the hold ends before the sequence does", () => {
+    const editor = composingInTheScript();
+    const { view } = editor;
+    editor.setWritable(false);
+    editor.setWritable(true);
+    view.dom.dispatchEvent(new CompositionEvent("compositionend", { data: "--" }));
+    expect(view.dom.getAttribute("contenteditable")).toBe("true");
+    view.dispatch(view.state.tr.insertText("x"));
+    expect(view.state.doc.textContent).toBe("xShe waits by the lamp.");
+  });
+});
+
 inMountedEditors();
 
 const SPEECH = [
