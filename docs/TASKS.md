@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T221](#m27--bookmarks-and-private-notes)
-- Last done: M26-review (`37b3894`)
+- Next: [T222](#m27--bookmarks-and-private-notes)
+- Last done: T221
 - Last review: `37b3894`
 
 ## Working through the list
@@ -33,33 +33,31 @@
 
 Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#storage), [saving and backup](brief.md#saving-and-backup), [earlier versions](brief.md#earlier-versions), [draft format](architecture.md#the-draft-file), [incoming work](architecture.md#incoming-work), [combining divergence](architecture.md#combining-divergence). Follow the [UI checks](#rules-for-ui-tasks) from T222. Trials: `drafts` for Duplicate draft and exports, `versions` for restore, `sync` for incoming work, `sidebar` for the pane.
 
-- [ ] T221 — Settle annotation storage and anchoring before writing data
-  - Spec: the above, [settings](architecture.md#settings), [Projects](brief.md#projects) for kept places
-  - Files: [brief](brief.md#private-annotations), [architecture](architecture.md#the-draft-file), [findings](findings.md), this plan; a throwaway probe of `src/core/places.ts` and ProseMirror marks, not committed
-  - Change: no code or data. Compare annotations kept on each machine, found again by `places.ts`' digests of an element and its neighbours (no text, at most 50 entries), with annotations carried in the `.tir` draft and anchored in its text. Exercise an original passage with words inside and around a note edited, a repeated line's neighbour edited, a deletion with and without Undo, a copy and a move; then Duplicate draft, Restore as new draft, the other machine and whole-file combination, whose conflict copy takes a new `combined-draft:` identity. Read what today's TypeScript and Rust readers do with a draft carrying an extra field or a higher version. Ask the writer where annotations live (backup and privacy) and how to treat an older Tir elsewhere (compatibility).
-  - Done when: findings hold the probe's results; the brief's planned section says where annotations live, what Duplicate draft, Restore, backup, the other machine and combination do with them, how a detached one is recovered and which outputs leave them out; the architecture gives the format and its version rule, old readers' behaviour, the anchoring and why `places.ts`' matching is or isn't reused; T222 and T223 name the chosen files.
 - [ ] T222 — Bookmark and revisit a place
-  - Spec: [Private annotations](brief.md#private-annotations) as T221 records it, [page position](brief.md#page-position) for jumps and Go back, [scene sidebar](brief.md#scene-sidebar) · Depends on: T221 · Trials: `sidebar`, `drafts`, `versions`, `sync`
-  - Files: persistence and validators chosen in T221, `src/ui/{editor,projection,jump,sidebar,command-records,key-records}.ts`, their tests, the design system, study and [checklist](redesign/functionality-checklist.md)
-  - Change: the first annotation, and with it the storage migration. Bookmark the caret or selection by command and key, list the draft's bookmarks on demand with their scene and page, in script order, jump to one as a Scenes row does, keeping a Go back stop, and remove one. Prefer an existing control or view to a new panel.
-  - Done when: tests add, list, jump to and remove bookmarks and keep them through typing before, inside and after, Enter, Backspace joining elements, Undo and Redo, reopening and a restart; a bookmark whose text is deleted follows T221's recovery rule; drafts saved before M27 read unchanged; TypeScript and Rust readers agree on the new format and refuse a malformed anchor.
+  - Spec: [Private annotations](brief.md#private-annotations), [annotations in the draft file](architecture.md#the-draft-file), [anchoring evidence](findings.md#annotation-anchoring), [page position](brief.md#page-position) for jumps and Go back, [scene sidebar](brief.md#scene-sidebar) · Trials: `sidebar`, `drafts`, `versions`, `sync`
+  - Files: `src/core/{model,draft-file}.ts`, `src-tauri/src/sync/format.rs`, `src/ui/{editor-model,editor,projection,jump,sidebar,command-records,key-records}.ts`, their tests, `src/ui/sync.test.ts`, the design system, study and [checklist](redesign/functionality-checklist.md)
+  - Change: the first annotation, and with it `tir-draft` v2. Bookmark the caret or selection by command and key, list the draft's bookmarks on demand with their scene and page, in script order, jump to one as a Scenes row does, keeping a Go back stop, and remove one. Prefer an existing control or view to a new panel. Where bookmarks are added and listed, say that the backup and the writer's other computers receive them.
+  - Done when: tests add, list, jump to and remove bookmarks and keep them through typing before, inside and after, Enter, Backspace joining elements, Undo and Redo, reopening and a restart. A bookmark whose text is deleted is listed as detached with that text and comes back with Undo. A draft without annotations writes the same v1 bytes as before, including after its last bookmark is removed; an annotated one writes v2 and reads back equal. TypeScript and Rust readers accept the same v2 drafts and refuse an anchor outside its text or naming no listed annotation.
   - Done when: PDF, FDX, explicit Fountain, the generated copy, both clipboard formats and Find hold nothing of a bookmark, and the editor's and PDF's page breaks don't move when bookmarks are set.
-  - Done when: in WebKitGTK bookmarks work by keyboard and pointer, with F6 and Escape, in both themes; Duplicate draft and Restore as new draft treat them as T221 records; `drafts`, `versions` and `sync` differ only where a bookmark is set.
+  - Done when: in WebKitGTK bookmarks work by keyboard and pointer, with F6 and Escape, in both themes. Duplicate draft copies them and Restore as new draft brings back a version's; `drafts`, `versions` and `sync` differ only where a bookmark is set.
   - Notes: Converting between a document position and element and offset is already written separately in `src/ui/editor.ts` (`positionOf`, `pointAt`, `scriptPlace`), `Projection.offsetIn`, `jumpTo` and `src/ui/dialogue-review.ts` (`positionOf(cue) + 1`, `indexAt`). Share one from `Projection` rather than adding another.
   - `Projection.mapPositions` is a single hook the dialogue review already sets; give annotations their own mapping rather than replacing it.
+  - Anchors are marks over text. Decide what a collapsed caret marks, such as the character after it or before it at an element's end, and what an empty element allows.
   - While reading, `editor.place()` reports the place at entry and reading saves nothing. Decide whether a bookmark can be added while reading and where it anchors.
-  - Held or reading, `dispatchTransaction` in `src/ui/editor.ts` refuses every transaction that changes the document or sets stored marks. Annotations kept in the document would be refused with them: exempt them explicitly or keep them outside it.
+  - Held or reading, `dispatchTransaction` in `src/ui/editor.ts` refuses every transaction that changes the document or sets stored marks, anchors included: exempt adding a bookmark explicitly or refuse it there.
+  - Decide whether a version preview shows a version's annotations. It already reads drafts through `readDraft`, so v2 versions must open there.
   - `fromNode` in `src/ui/editor-model.ts` files every mark under a style (`spans[mark.type.name as Style]`), so an annotation mark there would break saving, exports and the clipboard.
 - [ ] T223 — Keep private notes on passages
-  - Spec: [Private annotations](brief.md#private-annotations) as T221 records it, [copy and paste](brief.md#copy-and-paste), [find and replace](brief.md#find-and-replace) · Depends on: T222 · Trials: `drafts`, `versions`, `sync`, `sidebar`
+  - Spec: [Private annotations](brief.md#private-annotations), [annotations in the draft file](architecture.md#the-draft-file), [copy and paste](brief.md#copy-and-paste), [find and replace](brief.md#find-and-replace) · Depends on: T222 · Trials: `drafts`, `versions`, `sync`, `sidebar`
   - Files: annotation path from T222, `src/ui/{selection-reach,clipboard,clipping-edits,saving}.ts`, `src/core/find.ts`, their tests, the design system, study and checklist
-  - Change: attach a note to the selection, across elements and pages too; read and edit it from its passage and from the list T222 adds; remove it. A note whose passage is deleted becomes detached, listed with the text it marked, and can be attached to a selection again or removed.
+  - Change: attach a note to the selection, across elements and pages too; read and edit it from its passage and from the list T222 adds; remove it. A note whose passage is deleted or typed over becomes detached, listed with the text it last marked, and can be attached to a selection again or removed.
   - Done when: tests create, edit, find again and remove a note and cover cross-page selection, replacing the noted text by typing, paste, Replace and Replace all, partial and whole deletion, Undo and Redo of each, reopening and recovering a detached note; copying the noted passage within the draft, pasting it and Duplicate draft never give one note two passages in a draft.
   - Done when: a distinctive note is absent from PDF, FDX, explicit Fountain, the generated copy and both clipboard formats, and Find never matches it.
   - Done when: in WebKitGTK notes work by keyboard and pointer, with F6 and Escape, in both themes, at 390 px too; `drafts`, `versions` and `sync` differ only where a note is set.
+  - Notes: in the [probe](findings.md#annotation-anchoring) marks followed copied text onto both copies. Tir's clipboard writes from `fromNode`, but a ProseMirror slice moved by drag and drop or a scene copy keeps its marks.
 - [ ] M27-review — Review M27
   - Range: `37b3894`..HEAD
-  - Check old and new data across two isolated libraries, including interrupted saves and incoming work. Inspect outgoing files, not just the rendered page: the `.tir`, the generated copy and each export. A Tir built before M27 meets annotated data as T221 records and rewrites none of it; divergent annotation edits on two machines combine as T221 records. Check the planned section is retired and its links retargeted.
+  - Check old and new data across two isolated libraries, including interrupted saves and incoming work. Inspect outgoing files, not just the rendered page: the `.tir`, the generated copy and each export. A Tir built before M27 must refuse an annotated draft as newer, pause backup and rewrite nothing, yet still open drafts without annotations; divergent annotation edits on two machines leave the local copy its own. Check the planned section is retired and its links retargeted.
 
 ## M28 — Rewrite across scenes (outline)
 
@@ -75,7 +73,7 @@ Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scen
 - [ ] T226 — Move one scene as a single undoable edit
   - Files: `src/ui/{sidebar,commands,undo,projection}.ts`, `src/core/script-map.ts`, annotation path from M27
   - Choose a destination by keyboard or pointer. Test first, last, adjacent, empty and duplicate-heading scenes, cancel and a no-op. Verify exact elements and annotations through Undo/Redo, pagination and reopen. Never split a dual pair or move the preamble.
-  - `Stops.map` in `src/ui/jump.ts` drops a **Go back** stop whose text is deleted, so a delete-and-insert move loses stops in the moved scene. Decide whether to map them instead. The same move sends the dialogue review's current speech on to the speaker's next (`reviewCue`), and its old rows stop answering clicks.
+  - Move the scene as a slice: annotation marks then [travel with it](findings.md#annotation-anchoring) through a delete and insert, where mapped positions don't. `Stops.map` in `src/ui/jump.ts` drops a **Go back** stop whose text is deleted, so a delete-and-insert move loses stops in the moved scene. Decide whether to map them instead. The same move sends the dialogue review's current speech on to the speaker's next (`reviewCue`), and its old rows stop answering clicks.
 - [ ] M28-review — Review M28
 
 ## M29 — Offline read-aloud (outline)

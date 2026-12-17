@@ -380,6 +380,28 @@ Each history gives the probe lookup's versions, newest first, and limits. Draft 
 - Missing objects: delete the loose file under `.git/objects`; small test histories stay loose. Shallow: `clone --depth` from the bare remote's `file://` URL. Grafts: write `.git/info/grafts`.
 - Bound: a cap of a few commits on a short history. Failure: `failing_while` on `log`. Concurrency: hold Git with `wrapped` while saving.
 
+## Annotation anchoring
+
+2026-12-17, prosemirror-model 1.25.13, -state 1.4.4 and -history 1.5.2, for [private annotations](brief.md#private-annotations). A throwaway Vitest probe noted three passages in a two-scene script. Note A was on “hammers” in “Rain hammers the window.”, B on “should” in the second of two identical lines “We should go.”, and C on MARA's “Not yet.”, which she says again in scene 2. Each case started from that script and was applied three ways:
+
+- **Digests**: `places.ts`' `keptPlace` kept a note's two ends and `restoredPlace` looked for them in the changed texts. This is how notes kept per machine would be found after work arrived from elsewhere.
+- **Mapping**: the ends were mapped through each transaction, as [Go back stops](../src/ui/jump.ts) are.
+- **Marks**: a mark that is not inclusive and excludes no other mark, so notes can overlap.
+
+| Case | Digests | Mapping | Marks |
+|---|---|---|---|
+| “hammers” typed over with “batters” | A detached | A on “batters” | A detached |
+| “Rain” in A's line typed over | A detached | kept | kept |
+| The next scene's heading edited | B detached | kept | kept |
+| C's speech deleted | C on scene 2's “Not yet.” | C detached | C detached |
+| A's element deleted, then Undo | kept | A detached | kept |
+| The first scene copied to the end | kept | kept | every note on both copies |
+| The first scene deleted and inserted after the second | B detached | all detached | all kept |
+
+Notes the table doesn't name stayed on their own text. Digests fail when anything in the noted element changes, or a neighbour of a repeated line, and once the noted text is gone they re-attach the note to identical text elsewhere if only one copy is left. Marks follow edits, Undo and a move as a slice. They also follow copied text, and typing over all of a note's text drops the mark.
+
+Today's `readDraft` calls a v1 draft with an extra top-level field damaged (“the file has an unexpected field”). It calls a v2 draft newer: “This draft was saved by a newer version of Tir (draft format 2; this version reads format 1). Update Tir to open it.” Rust's `valid_draft` accepts only today's keys. A higher version pauses backup as newer (`refuses_a_draft_or_project_saved_by_a_newer_tir` and `pauses_at_launch_when_github_has_moved_on` in `backup/tests.rs`).
+
 ## GitHub
 
 GitHub's anonymous REST endpoint returned `200` and `private: false` for the public repo `/repos/git/git` (2026-11-29). A private or missing repo can return `404`; rate limits and unexpected responses do not establish privacy. Anonymous Git transport is not equivalent: public HTTPS can demand credentials during unusual traffic. See [backup checks](architecture.md#backup) and [verification limits](brief.md#known-limits-and-verification-gaps).

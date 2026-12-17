@@ -185,9 +185,13 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Private annotations
 
-Bookmark a place and jump back to it. Attach, edit and remove a private note on a passage. Keep both per draft and outside pagination, script search, clipboard text and all exports, including the generated Fountain copy. Keep the association through edits, Undo and scene moves; never silently attach a note to unrelated text. Make detached notes recoverable.
+Bookmark a place and jump back to it. Attach, edit and remove a private note on a passage. Keep both per draft and outside pagination, script search, both clipboard formats and all exports, including the generated Fountain copy. Keep the association through edits, Undo and scene moves; never silently attach a note to unrelated text. Make detached notes recoverable.
 
-Decide where annotations live and what travels with a duplicated, restored or backed-up draft **before** changing storage. Private means absent from shared script output; it must be clear to the writer whether another machine receives them.
+Annotations live in the draft's `.tir` file, never in settings or a file of their own, and travel with it. They go to the private GitHub backup, the writer's other computers and the draft's recorded versions. Duplicate draft copies them. Restore as new draft brings back those the version had, including any removed since. Removing one takes it out of the draft, not out of recorded versions or the backup. Private means absent from shared script output, not from the backup: where annotations are added and listed, tell the writer that the backup and their other computers receive them.
+
+Anchor each to the text it marks, so edits, Undo, Redo and a scene move carry it with that text; never find it again by matching text. Copying text, within Tir too, never gives an annotation a second passage. Once all its text is deleted, or typed over, an annotation stays in the draft as detached, showing the text it last marked, until the writer attaches it to a passage again or removes it; undoing the deletion attaches it again.
+
+Only a draft holding an annotation, attached or detached, is saved in the new draft format. Every other draft stays readable by earlier Tir, and a draft whose last annotation is removed returns to today's format. An earlier Tir refuses to open an annotated draft as saved by a newer Tir and pauses backup until it is updated, without changing anything. Divergent edits to an annotated draft combine as other draft edits do: the local copy keeps its own annotations with its own text.
 
 ### Comparing and moving scenes
 
