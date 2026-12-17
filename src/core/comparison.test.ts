@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { type Change, compareScripts, wordChanges } from "./comparison.ts";
-import { action, cue, dialogue, featureScript, heading, paren } from "./fixtures/scripts.ts";
+import { type Change, type ComparedPassage, compareScripts, wordChanges } from "./comparison.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  featureScript,
+  heading,
+  paren,
+  pick,
+  seededRandom,
+} from "./fixtures/scripts.ts";
+import { displayedText } from "./format.ts";
 import type { Element } from "./model.ts";
 
 const KITCHEN = "INT. KITCHEN - DAY";
@@ -27,6 +37,12 @@ const kitchen = [heading(KITCHEN), action("Steam rises."), cue("Maya"), dialogue
 const yard = [heading(YARD, { pageBreakBefore: true }), action("Washing.")];
 const loft = [heading("INT. LOFT - DAY"), action("Dust.")];
 const stair = [heading("INT. STAIR - DAY"), action("She climbs.")];
+const car = [heading("INT. CAR - NIGHT"), action("Headlights sweep the road.")];
+const pier = [heading("EXT. PIER - DAY"), action("Gulls wheel overhead.")];
+const MOTEL = "INT. MOTEL - NIGHT";
+const motel = [heading(MOTEL), action("The sign buzzes over the lot.")];
+const flickers = motel.with(1, action("The sign flickers over the lot."));
+const room = [heading("INT. ROOM 6 - NIGHT"), action("She counts the cash.")];
 
 describe("comparing two scripts", () => {
   it("finds nothing to show between the same words and elements, whatever their case, spacing, emphasis, breaks or composition", () => {
@@ -279,6 +295,113 @@ describe("comparing two scripts", () => {
     ]);
   });
 
+  it("pairs an edited copy of a repeated scene where it stands, with its words marked", () => {
+    const was = { type: "action", text: "The sign buzzes over the lot.", marked: [[9, 15]] };
+    const now = { type: "action", text: "The sign flickers over the lot.", marked: [[9, 17]] };
+    const at = (scene: number) => ({ scene, heading: MOTEL, page: 1 });
+    const before = [...motel, ...room, ...motel];
+    expect(compareScripts(before, [...motel, ...room, ...flickers])).toEqual([
+      { kind: "changed", from: { lines: [was], ...at(3) }, to: { lines: [now], ...at(3) } },
+    ]);
+    expect(compareScripts(before, [...flickers, ...room, ...motel])).toEqual([
+      { kind: "changed", from: { lines: [was], ...at(1) }, to: { lines: [now], ...at(1) } },
+    ]);
+  });
+
+  it("pairs an edited copy where that saves a move, even beside an added copy", () => {
+    const changes = compareScripts(
+      [...motel, ...room, ...motel],
+      [...motel, ...motel, ...room, ...flickers],
+    );
+    expect(changes).toMatchObject([
+      { kind: "ambiguous", from: [{ scene: 1 }], to: [{ scene: 1 }, { scene: 2 }] },
+      {
+        kind: "changed",
+        from: { scene: 3, lines: [{ marked: [[9, 15]] }] },
+        to: { scene: 4, lines: [{ marked: [[9, 17]] }] },
+      },
+    ]);
+  });
+
+  it("shows a new scene like a repeated one as added when no best order pairs it", () => {
+    const drive = [heading("INT. CAR - NIGHT"), action("They drive in silence.")];
+    const hospital = drive.with(1, action("They drive to the hospital in silence."));
+    const office = [heading("INT. OFFICE - DAY"), action("Maya files the report.")];
+    const changes = compareScripts(
+      [...drive, ...office, ...drive],
+      [...office, ...drive, ...hospital, ...drive],
+    ).map(definite);
+    expect(changes.map(({ kind }) => kind).toSorted()).toEqual(["added", "moved"]);
+    expect(changes.find(({ kind }) => kind === "added")?.to.scene).toBe(3);
+  });
+
+  it("settles which copy a change touched when one order keeps the rest in place", () => {
+    const places = (from: Element[], to: Element[]) =>
+      compareScripts(from, to)
+        .map(definite)
+        .map(({ kind, from, to }) => [kind, from.scene, to.scene]);
+    expect(places([...car, ...pier, ...car], [...car, ...pier])).toEqual([["removed", 3, 2]]);
+    const hums = motel.with(1, action("The sign hums over the lot."));
+    expect(places([...motel, ...room, ...motel], [...flickers, ...room, ...hums])).toEqual([
+      ["changed", 1, 1],
+      ["changed", 3, 3],
+    ]);
+  });
+
+  it("leaves a copy open rather than settle it by copies that are themselves open", () => {
+    const changes = compareScripts(
+      [...car, ...pier, ...loft],
+      [...loft, ...pier, ...car, ...car, ...pier],
+    );
+    expect(changes).toMatchObject([
+      { kind: "ambiguous", from: [{ scene: 2 }], to: [{ scene: 2 }, { scene: 5 }] },
+      { kind: "ambiguous", from: [{ scene: 1 }], to: [{ scene: 3 }, { scene: 4 }] },
+    ]);
+  });
+
+  it("drops a settled copy when copies opened later leave it a choice", () => {
+    const changes = compareScripts(
+      [...car, ...pier, ...car, ...loft],
+      [...loft, ...car, ...car, ...pier, ...pier, ...car],
+    );
+    expect(changes.map(({ kind }) => kind)).not.toContain("moved");
+  });
+
+  it("leaves rewrites among repeated scenes open when they can't all pair with one another", () => {
+    const scene = (place: string, text: string) => [heading(`INT. ${place} - DAY`), action(text)];
+    const roof = scene("HALL", "Rain hits the roof.");
+    const fog = scene("STUDY", "The frosted glass fogs.");
+    const attic = scene("ATTIC", "Rain hits the window.");
+    const glass = scene("PORCH", "Rain hits frosted glass.");
+    const all = [{ scene: 1 }, { scene: 2 }, { scene: 3 }];
+    expect(
+      compareScripts([...roof, ...fog, ...roof], [...glass, ...attic, ...glass]),
+    ).toMatchObject([{ kind: "ambiguous", from: all, to: all }]);
+  });
+
+  it("leaves open only which copy of a duplicated scene is new, pairing the repeats around it", () => {
+    const SHED = "EXT. SHED - NIGHT";
+    const shed = [heading(SHED), action("The door bangs.")];
+    const lines = [unmarked("sceneHeading", SHED), unmarked("action", "The door bangs.")];
+    const at = (scene: number) => ({ lines, scene, heading: SHED, page: 1 });
+    expect(compareScripts([...car, ...shed, ...car], [...car, ...shed, ...shed, ...car])).toEqual([
+      { kind: "ambiguous", from: [at(2)], to: [at(2), at(3)] },
+    ]);
+  });
+
+  it("moves as few repeated scenes as the new order allows", () => {
+    const moves = (from: Element[], to: Element[]) =>
+      compareScripts(from, to)
+        .map(definite)
+        .map(({ kind, from, to }) => [kind, from.scene, to.scene]);
+    expect(
+      moves([...car, ...pier, ...car], [...pier, ...car, ...car]).map(([kind]) => kind),
+    ).toEqual(["moved"]);
+    expect(moves([...car, ...pier, ...car, ...loft], [...pier, ...car, ...loft, ...car])).toEqual([
+      ["moved", 1, 4],
+    ]);
+  });
+
   it("keeps equally good rewrites together, even with different headings", () => {
     const old = [heading(YARD), action("The bell rings.")];
     const now = [
@@ -455,6 +578,78 @@ describe("comparing two scripts", () => {
     ]);
   });
 
+  it("accounts for every element of both scripts once, through random edits around repeated scenes", () => {
+    const next = seededRandom(229);
+    let fresh = 0;
+    const words = "rain dust bell lamp rope tide salt glass wire smoke".split(" ");
+    const headings = [KITCHEN, YARD, "INT. CAR - NIGHT", "EXT. PIER - DAY", "INT. MOTEL - NIGHT"];
+    const line = () =>
+      `${pick(next, words)} ${pick(next, words)} ${pick(next, words)} q${fresh++}.`;
+    const beat = (): Element[] =>
+      next() < 0.6 ? [action(line())] : [cue(`MAYA Q${fresh++}`), dialogue(line())];
+    const scene = (): Element[] => [
+      heading(pick(next, headings)),
+      ...Array.from({ length: Math.floor(next() * 4) }, beat).flat(),
+    ];
+    const anywhere = (length: number) => Math.floor(next() * (length + 1));
+    const revisions: ((scenes: Element[][]) => Element[][])[] = [
+      (scenes) => scenes.toSpliced(anywhere(scenes.length), 0, pick(next, scenes) ?? scene()),
+      (scenes) => scenes.toSpliced(anywhere(scenes.length - 1), 1),
+      (scenes) => {
+        const from = anywhere(scenes.length - 1);
+        const moved = scenes.toSpliced(from, 1);
+        return moved.toSpliced(anywhere(moved.length), 0, ...scenes.slice(from, from + 1));
+      },
+      (scenes) => scenes.toSpliced(anywhere(scenes.length), 0, scene()),
+      (scenes) => {
+        const at = anywhere(scenes.length - 1);
+        const old = scenes[at];
+        if (!old || old.length < 2) return scenes;
+        const element = 1 + Math.floor(next() * (old.length - 1));
+        const { type, text } = old[element] as Element;
+        const tokens = text.split(" ");
+        const word = Math.floor(next() * (tokens.length - 1));
+        const edited = tokens.with(word, next() < 0.5 ? pick(next, words) : `w${fresh++}`);
+        return scenes.with(at, old.with(element, { type, text: edited.join(" ") }));
+      },
+      (scenes) => {
+        const at = anywhere(scenes.length - 1);
+        const old = scenes[at];
+        if (!old) return scenes;
+        return scenes.with(at, old.toSpliced(1 + anywhere(old.length - 1), 0, ...beat()));
+      },
+      (scenes) => {
+        const at = anywhere(scenes.length - 1);
+        const old = scenes[at];
+        if (!old || old.length < 2) return scenes;
+        return scenes.with(at, old.toSpliced(1 + Math.floor(next() * (old.length - 1)), 1));
+      },
+      (scenes) => {
+        const at = anywhere(scenes.length - 1);
+        const old = scenes[at];
+        if (!old) return scenes;
+        return scenes.with(at, old.with(0, heading(pick(next, headings))));
+      },
+    ];
+    for (let round = 0; round < 250; round++) {
+      const preamble = next() < 0.3 ? [action(line())] : [];
+      const originals = Array.from({ length: 1 + Math.floor(next() * 6) }, scene);
+      let scenes = originals;
+      for (let copies = Math.floor(next() * 4); copies > 0; copies--) {
+        scenes = revisions[0]?.(scenes) ?? scenes;
+      }
+      let revised = scenes;
+      for (let edits = 1 + Math.floor(next() * 4); edits > 0; edits--) {
+        revised = pick(next, revisions)(revised);
+      }
+      const from = [...preamble, ...scenes.flat()];
+      const to = [...(next() < 0.8 ? preamble : []), ...revised.flat()];
+      expect(compareScripts(from, from), `round ${round}`).toEqual([]);
+      expectEveryElementOnce(from, to, compareScripts(from, to), `round ${round}`);
+      expectEveryElementOnce(to, from, compareScripts(to, from), `round ${round} reversed`);
+    }
+  });
+
   it("finds a few edits in a feature-length script without pairing unrelated scenes", () => {
     const script = featureScript(150);
     const lateScene = script.findLastIndex((element) => element.type === "sceneHeading");
@@ -469,3 +664,51 @@ describe("comparing two scripts", () => {
     expect(changes[1]?.to.page).toBeGreaterThan(100);
   });
 });
+
+function expectEveryElementOnce(
+  from: readonly Element[],
+  to: readonly Element[],
+  changes: readonly Change[],
+  round: string,
+): void {
+  const seen = [from.map(() => 0), to.map(() => 0)] as const;
+  for (const change of changes) {
+    const [was, now] =
+      change.kind === "ambiguous" ? [change.from, change.to] : [[change.from], [change.to]];
+    for (const [side, passages] of [was, now].entries()) {
+      const counts = seen[side] as number[];
+      for (const passage of passages) {
+        for (const at of placeOf(side ? to : from, passage, round)) {
+          counts[at] = (counts[at] ?? 0) + 1;
+        }
+      }
+    }
+  }
+  expect(
+    seen.flat().filter((count) => count > 1),
+    round,
+  ).toEqual([]);
+  const untouched = (script: readonly Element[], counts: readonly number[]) =>
+    script
+      .filter((_, at) => !counts[at])
+      .map(({ type, text }) => `${type}: ${displayedText(type, text)}`);
+  expect(untouched(to, seen[1]), round).toEqual(untouched(from, seen[0]));
+}
+
+function placeOf(script: readonly Element[], passage: ComparedPassage, round: string): number[] {
+  const { scene, lines } = passage;
+  if (!lines.length) return [];
+  const headings = script.flatMap(({ type }, at) => (type === "sceneHeading" ? [at] : []));
+  const start = scene ? (headings[scene - 1] as number) : 0;
+  const end = headings[scene] ?? script.length;
+  const places: number[] = [];
+  for (let at = start; at + lines.length <= end; at++) {
+    const here = lines.every(({ type, text }, k) => {
+      const element = script[at + k];
+      return element?.type === type && displayedText(type, element.text) === text;
+    });
+    if (here) places.push(at);
+  }
+  expect(places, round).toHaveLength(1);
+  return lines.map((_, k) => (places[0] as number) + k);
+}
