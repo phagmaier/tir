@@ -1794,7 +1794,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
 
   it("checks the fit even at 100%, returns to fixed 100% and steps from the displayed scale", () => {
     vi.stubGlobal("innerHeight", 900);
-    const { parts, desk: shown, resize } = desk(DEFAULT_SETTINGS, undefined, 1140);
+    const { parts, desk: shown, resize, saved } = desk(DEFAULT_SETTINGS, undefined, 1140);
     const value = control(parts.statusLeft, ".zoom-shown");
     const choose = (choice: string) => {
       pressOnAButton(value, "Enter");
@@ -1817,6 +1817,7 @@ describe("the desk's settings on screen (brief, Look)", () => {
     control(parts.statusLeft, "[aria-label='Zoom in']").click();
     expect(shown.settings).toMatchObject({ zoom: 1.5, fit: null });
     choose("Fit page");
+    expect(saved.at(-1)).toMatchObject({ zoom: 1.5, fit: "page" });
     pressKey(keys("Ctrl--"));
     expect(shown.settings).toMatchObject({ zoom: 0.7, fit: null });
     resize(720);

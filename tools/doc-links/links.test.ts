@@ -3,13 +3,15 @@ import { brokenLinks, headingAnchors, linksIn } from "./links.ts";
 
 test("headings anchor as GitHub names them: punctuation dropped, each space a hyphen, repeats numbered", () => {
   const markdown =
-    "# M26 — Fit the workspace\n## Checked, don't redo\n### Tir → other readers\n## Rust\n### Rust\n";
+    "# M26 — Fit the workspace\n## Checked, don't redo\n### Tir → other readers\n## Rust\n### Rust\n## Rust-1\n## Rust\n";
   expect([...headingAnchors(markdown)]).toEqual([
     "m26--fit-the-workspace",
     "checked-dont-redo",
     "tir--other-readers",
     "rust",
     "rust-1",
+    "rust-1-1",
+    "rust-2",
   ]);
 });
 

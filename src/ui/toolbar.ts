@@ -11,7 +11,8 @@ import { ariaKeyShortcuts, keyLabel, type ProseMirrorKey, withKeys } from "./key
 
 const FACES = {
   bold: '<span class="format-letter" style="font-weight: 700">B</span>',
-  italic: '<span class="format-letter" style="font: italic 600 18px/1 Newsreader, serif">I</span>',
+  italic:
+    '<span class="format-letter" style="font: italic 600 round(18px * var(--ui-scale), 1px)/1 Newsreader, serif">I</span>',
   underline: '<span class="format-letter" style="text-decoration: underline">U</span>',
   dual: icon("dual", 16),
 } satisfies Partial<Record<FormatId, string>>;

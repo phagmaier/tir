@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [M26-review](#m26--fit-the-workspace)
-- Last done: T220 (`bc4396f`)
+- Next: [T221](#m27--bookmarks-and-private-notes-outline), after detailing M27
+- Last done: M26-review
 - Last review: `3ac440c`
 
 ## Working through the list
@@ -27,14 +27,7 @@
 - The [palette](redesign/design-system.md#palette) contrast ratios were measured in the study in both themes.
 - With six buttons, a 55-character project name and a 26-character draft name, the header never overlaps from 1440 to 390 px, writing or reading, in both themes, in the study and in WebKitGTK with and without a scrollbar. The app drops labels at a window width of 1179 px with a scrollbar and 1167 px without, and folds Format at 913 px with a scrollbar and 901 px without; the study drops labels at 1167 px and folds Format at 1040 px. Both take two rows at 586 px, and the status label goes at 520 px. From 600 to 580 px the theme switch stays 8 px inside the window's edge; the right group fills its column with 0 px to spare at 599 px with a scrollbar and 587 px without. The centre group stays at the same position for any names.
 - The writer verified Final Draft. No compatibility verification task is outstanding.
-
-## M26 — Fit the workspace
-
-Spec: [page position](brief.md#page-position), [interface text](redesign/design-system.md#interface-text), [widths](redesign/design-system.md), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings). Follow the [UI checks](#rules-for-ui-tasks). Trials: `surfaces` for the status bar, header and title page, `sidebar` for Scenes, `sync` for Find beside Load, `projects` for Projects and `versions` for the preview; from T238 these cover M25's short-window cases.
-
-- [ ] M26-review — Review M26
-  - Range: `3ac440c`..HEAD
-  - With a widened Scenes pane and the largest interface text, fit the width and then the page, resize from 1440 to 390 px and back, enter Focus mode and read from it, open the title page and Find beside Load: nothing oscillates, jumps offscreen or loses focus, and `settings.json` holds each preference. Restart and compare. Check the planned section is retired and its links retargeted.
+- With a 420 px Scenes pane, Larger text and Fit page, nothing changed for 30 frames after any resize from 1440 to 390 px and back, either side of the docking, compact-footer, two-row, status-label and tight-row widths. The caret kept its line, focus and the expected fit through Focus mode, reading from it, the title page, the overlay at 390 px, and Find with Replace beside Load at 1440 × 900, 390 × 400 and 390 × 300 in normal and Focus mode. A restart kept the zoom, pane, size, caret and line. Fit width's caret came back to the pixel after 148 refits from 1440 to 700 px and back.
 
 ## M27 — Bookmarks and private notes (outline)
 

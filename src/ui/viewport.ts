@@ -79,6 +79,7 @@ export class Viewport {
   private covered = NOTHING_COVERED;
   private scale: number;
   private framed = "";
+  private zoomedTo = Number.NaN;
 
   constructor(
     frame: HTMLElement,
@@ -202,7 +203,10 @@ export class Viewport {
     const ratio = next / this.scale;
     this.scale = next;
     this.applyScale();
-    scrollBy(0, shiftBy(ratio));
+    const from = Math.abs(this.zoomedTo - scrollY) < 1 ? this.zoomedTo : scrollY;
+    const to = from + shiftBy(ratio);
+    scrollBy(0, Math.round(to) - scrollY);
+    this.zoomedTo = to;
     if (seenAcross) this.revealCaretAcross(view);
   }
 

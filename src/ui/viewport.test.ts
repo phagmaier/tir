@@ -250,6 +250,22 @@ describe("zoom", () => {
     expect(m.scrolls).toEqual([[0, (IN_SIGHT.top + 1000) * 0.5]]);
   });
 
+  it("keeps the caret's line through many zooms on whole-pixel scrolling, as a fit does while the window is resized", () => {
+    const m = laidOutEditor(SCRIPT, { zoom: 0.71 });
+    m.scrollsAsLaidOut(0, () => WINDOW.width);
+    vi.stubGlobal("scrollBy", (x: number, y: number) =>
+      scrollTo(Math.floor(scrollX + x), Math.floor(scrollY + y)),
+    );
+    const caretTop = () => m.frame.getBoundingClientRect().top + 1000 * m.zoom();
+    m.view.coordsAtPos = () => caretAt(400, caretTop(), 16 * m.zoom());
+    scrollTo(0, 400);
+    const before = caretTop();
+    for (let pass = 0; pass < 5; pass++) {
+      for (const zoom of [0.67, 0.63, 0.58, 0.5, 0.58, 0.63, 0.67, 0.71]) m.editor.setZoom(zoom);
+    }
+    expect(Math.abs(caretTop() - before)).toBeLessThanOrEqual(0.5);
+  });
+
   it("keeps the whole caret above the footer after a zoom behind the title page", () => {
     const m = laidOutEditor(SCRIPT);
     m.scrollsAsLaidOut(0, () => WINDOW.width);
@@ -293,12 +309,12 @@ describe("zoom", () => {
     below.caretAt(caretAt(400, FLOOR - 15));
     below.editor.setZoom(1.5);
     const middle = (BARS.top + FLOOR) / 2;
-    expect(below.scrolls).toEqual([[0, (middle + 1000) * 0.5]]);
+    expect(below.scrolls).toEqual([[0, Math.round((middle + 1000) * 0.5)]]);
     const above = laidOutEditor(SCRIPT, { topOverlay: () => 48, bars: { ...BARS, top: 0 } });
     above.frameAt(-1000);
     above.caretAt(caretAt(400, 47));
     above.editor.setZoom(1.5);
-    expect(above.scrolls).toEqual([[0, ((48 + FLOOR) / 2 + 1000) * 0.5]]);
+    expect(above.scrolls).toEqual([[0, Math.round(((48 + FLOOR) / 2 + 1000) * 0.5)]]);
   });
 
   it("brings a caret that was in sight back across after the zoom moves it", () => {
@@ -331,7 +347,7 @@ describe("zoom", () => {
     down.view.coordsAtPos = () =>
       down.script.style.transform ? caretAt(WINDOW.width, 450) : caretAt(400, 800);
     down.editor.setZoom(1.5);
-    expect(down.scrolls).toEqual([[0, ((BARS.top + FLOOR) / 2) * 0.5]]);
+    expect(down.scrolls).toEqual([[0, Math.round(((BARS.top + FLOOR) / 2) * 0.5)]]);
   });
 
   it("measures the caret at its document position while the script isn't focused", () => {

@@ -35,17 +35,20 @@ function linesOutsideFences(markdown: string): Line[] {
 }
 
 export function headingAnchors(markdown: string): Set<string> {
-  const anchors = new Set<string>();
   const repeats = new Map<string, number>();
   for (const { text } of linesOutsideFences(markdown)) {
     const heading = HEADING.exec(text)?.[1];
     if (heading === undefined) continue;
-    const anchor = heading.toLowerCase().replace(DROPPED_FROM_ANCHORS, "").replaceAll(" ", "-");
-    const earlier = repeats.get(anchor) ?? 0;
-    repeats.set(anchor, earlier + 1);
-    anchors.add(earlier === 0 ? anchor : `${anchor}-${earlier}`);
+    const named = heading.toLowerCase().replace(DROPPED_FROM_ANCHORS, "").replaceAll(" ", "-");
+    let anchor = named;
+    while (repeats.has(anchor)) {
+      const earlier = (repeats.get(named) ?? 0) + 1;
+      repeats.set(named, earlier);
+      anchor = `${named}-${earlier}`;
+    }
+    repeats.set(anchor, 0);
   }
-  return anchors;
+  return new Set(repeats.keys());
 }
 
 export function linksIn(markdown: string): { line: number; target: string }[] {
