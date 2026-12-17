@@ -37,6 +37,10 @@ pnpm exec biome check --write .
 cargo fmt --manifest-path src-tauri/Cargo.toml
 """
 
+[tasks.doc-links]
+description = "Check that every relative link in the Markdown files names an existing file and heading"
+run = "node tools/doc-links/main.ts"
+
 [tasks.parity]
 description = "Compare Tir's page breaks with Final Draft PDFs (calibration/ by default)"
 run = "node tools/parity/main.ts"

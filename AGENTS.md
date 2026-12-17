@@ -22,6 +22,7 @@ From the root ([test helpers](docs/development.md#test-helpers)). Don't time che
 - Affected tests and callers: `mise exec -- pnpm exec vitest run <files>`
 - Types and core isolation: `mise exec -- pnpm exec tsc -p tsconfig.json && mise exec -- pnpm exec tsc -p src/core/tsconfig.json`
 - Lint and format: `mise exec -- pnpm exec biome check <paths>`; `mise run fmt` applies fixes to TypeScript and Rust
+- Markdown links and headings: `mise run doc-links`
 - [Rust](docs/development.md#rust): `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- <filters>`
 - Before committing cross-stack changes or milestone reviews: `mise run check`. Run it and timeout-sensitive Rust tests alone.
 
