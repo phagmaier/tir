@@ -134,17 +134,16 @@ mise run trial diff before after
 
 #### Earlier versions
 
-Between `prepare` and `display stop` above, use the same pristine copy for all four runs:
+Between `prepare` and `display stop` above, use the same pristine copy for both runs:
 
 ```sh
 mise run trial flow versions before-dark --pictures
-mise run trial flow versions before-light --pictures --light
 # Edit.
 mise run trial flow versions after-dark --pictures
-mise run trial flow versions after-light --pictures --light
 mise run trial diff before-dark after-dark
-mise run trial diff before-light after-light
 ```
+
+When the change touches colour, add a `before-light` and `after-light` pair with `--light`.
 
 Tir records on each close, offline. Compare `history.txt` at each `closed` step, then the menu dates and preview: Harbour Draft should list its revision above the First Draft recording. Escape leaves the revision intact. Restoring the older version opens Early Pages. After restart, check both title pages, scripts and histories against `files/Screenplays/Salt Line/`: the rename keeps the identity in `project.json`, Early Pages gets its own and only the earlier text, and neither draft replaces the other.
 
@@ -168,7 +167,7 @@ The pristine copy opens Salt Line (two drafts with identities) alongside Tide Li
 
 Register reusable flows in [FLOWS](../tools/trial/main.ts). Reuse [Driver](../tools/trial/flows/driver.ts), [steps](../tools/trial/flows/steps.ts) and [wait conditions](../tools/trial/flows/conditions.ts).
 
-For a one-off, prepare the pristine copy and start the private display. Put a Node driver under `tir-trial/`, **outside** `trial/` (reset deletes it). Import [oneOff](../tools/trial/one-off.ts) by absolute path and run `mise exec -- node <driver> <run>` from the root.
+For a one-off, prepare the pristine copy and start the private display. Put a Node driver under `tir-trial/`, **outside** `trial/` (reset deletes it). Import [oneOff](../tools/trial/one-off.ts) by absolute path and run `mise exec -- node <driver> <run>` from the root. Before a long one-off, run each phase once at one setting and check that every failure test flags a case you know fails.
 
 - `oneOff(run, { theme, prepare }, use)` resets, sets the theme, calls `prepare` and launches. Keep Salt Line open at startup: `Driver.start` waits for that title. Use [withSaltLineFirstDraft](../tools/trial/flows/flow.ts) to change its script. `?fixture=<name>` opens an unplaced script without Export; follow the [pdf flow](../tools/trial/flows/pdf.ts) to export a fixture.
 - `use` receives `{ driver, page, run, check, log, picture }`. `check` and `log` write to `notes.txt`. Use `driver.step` after actions, Escape and F6. For a toast use `picture(name)` while visible: `step` waits for it to disappear. Move the pointer off the toast action first if waiting for dismissal: hover pauses its timer.
