@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T217](#m26--fit-the-workspace)
-- Last done: T239 (`d22858a`)
+- Next: [T218](#m26--fit-the-workspace)
+- Last done: T217 (`f86f26d`)
 - Last review: `3ac440c`
 
 ## Working through the list
@@ -32,14 +32,6 @@
 
 Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [widths](redesign/design-system.md), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings). Follow the [UI checks](#rules-for-ui-tasks). Trials: `surfaces` for the status bar, header and title page, `sidebar` for Scenes, `sync` for Find beside Load, `projects` for Projects and `versions` for the preview; from T238 these cover M25's short-window cases.
 
-- [ ] T217 — Choose 100%, Fit width or Fit page from the zoom value
-  - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [status bar](redesign/design-system.md#status-bar), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings), [placement](findings.md#placement-and-text) · Trials: `surfaces`, `sidebar`
-  - Files: `src/ui/{desk,viewport,editor,find-bar,title-page,fold-menu}.ts`, `src/core/settings.ts`, `src/ui/status-bar.css`, their tests, the design system and study
-  - Change: the zoom value becomes a button opening a menu upwards, as the element picker does, with **100%**, **Fit width** and **Fit page**, the current choice checked. It still shows the scale in use; its name and tooltip add a fit (“Zoom 87% · Fit width”). Fit width scales the paper to the desk's width: the window's inner width less a docked Scenes pane, the 16 px gutters and a 12 px scrollbar reserved whether one shows or not. Fit page also fits one sheet between the bars and the 24 px gutters. Neither counts Find's extra desk. A fit rounds down to a whole percent within 50–200% and fits again when the desk changes: on a resize, Scenes docking, undocking or collapsing, Focus mode, reading and the two-row header. The minus and plus steps and their keys leave a fit for the next step below or above the scale in use, and **100%** returns to a fixed 100%. Settings keep the fit beside the zoom; a fit is worked out afresh at launch, and an older file reads as a fixed zoom.
-  - Done when: tests fit the width and the page at 1440 × 900, 1140, 720 and 390 px, docked, collapsed, in the overlay, in Focus mode and reading from Focus mode, within 50–200%. A scrollbar showing or not changes no fit. Steps from a fit land on the neighbouring steps. A fit and a fixed zoom survive a restart, and an older settings file reads as fixed.
-  - Done when: tests resize under each fit with Find's extra desk in use and with the title page open: the caret's line, or the view's middle, keeps its place as a manual zoom keeps it, pages break where they did and no two scales alternate.
-  - Done when: in WebKitGTK the menu works by keyboard and pointer, from F6 too, in both themes; `editor-placement --fixture spike` reports no misses at two fitted scales between steps; title fields pin or stack correctly under each fit; `surfaces` and `sidebar` differ only by the zoom button.
-  - Notes: `Viewport.zoomTo` anchors on a visible caret or the usable area's middle, and `editor.setZoom` ignores an unchanged scale. `Desk.set` compares settings field by field: add the fit there. `readSettings` snaps a zoom to `ZOOM_STEPS`, so keep the fit, not its scale. Reserving the scrollbar is what stopped [docking oscillating](findings.md#placement-and-text). If fitted scales miss placements that steps don't, fit to the largest step that fits and record why.
 - [ ] T218 — Resize the docked scene list
   - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [Scene sidebar](brief.md#scene-sidebar), [Dialogue review](brief.md#dialogue-review), [scene list](redesign/design-system.md#scene-list), [settings](architecture.md#settings) · Depends on: T217 · Trial: `sidebar`
   - Files: `src/ui/{desk,sidebar,dialogue-review,viewport}.ts`, `src/ui/{theme,desk,sidebar}.css`, `src/core/settings.ts`, their tests, the design system and study
