@@ -24,7 +24,7 @@
   margin: 22px 0 6px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--rule);
-  font-size: 14px;
+  font-size: var(--t-head);
   font-weight: 700;
 }
 .shortcuts dl {

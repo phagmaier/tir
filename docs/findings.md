@@ -262,6 +262,33 @@ WebKitGTK on the trial display (2026-12-13):
 
 Isolated Hyprland/WebKitGTK 2.54.2, 120-page `spike`, 100% zoom, 2026-12-12: median ordinary typing took 16 ms to layout and 27 ms through frame and timer; page removal took 18 and 30 ms; a zoom step 73 and 85 ms. Reference points for [same-machine comparisons](development.md#measuring-the-editor), not budgets. In one JavaScriptCore sample, Fountain lookbehind cost 8 ms versus under 1 ms without it.
 
+## Interface text sizes
+
+Measured 2026-12-16 in WebKitGTK 2.54 on the [kit display](development.md#xvfb-placement-trial) with `tirInterfaceText(px)` in a dev build, which sets `--ui-scale` to `px / 13`. Salt Line's First Draft held 152 scenes over 122 pages with a forced break, a misspelling and two formatting findings; the header showed a 55-character project name and a 26-character draft name. Breakpoints come from bisecting the window width at 900 px high, with the script's scrollbar and with the root's overflow hidden. A bar fails where a group overlaps another, passes the bar's padding or spills out of its own box. Menus, dialogs, Projects, Scenes and Dialogue were checked at 1440 × 900, 720 × 900 and 390 × 700, Projects also at 1040 and 850, Scenes at 220 px, menus also at 390, 586 and 1440 × 300, the title page at 110% at the same three short sizes and Find with Replace beside Load at 390 × 400 and 390 × 300. Overflowing elements were compared with 13 px. Dark and Light gave the same geometry: 528 of 532 reports matched, the rest differed only in when the versions lookup finished.
+
+| Interface text | 13 px | 14 px | 15 px | 16 px |
+| --- | --- | --- | --- | --- |
+| Secondary, head, lead, project, title | 12, 14, 15, 16, 19 | 13, 15, 16, 17, 20 | 14, 16, 17, 18, 22 | 15, 17, 18, 20, 23 |
+| Controls | 32 | 34 | 36 | 40 |
+| Header, two rows, footer | 52, 84, 42 | 54, 88, 44 | 56, 92, 46 | 60, 100, 50 |
+| Labels drop at window width | 1179 / 1167 | 1235 / 1223 | 1291 / 1279 | 1367 / 1355 |
+| Format folds at | 913 / 901 | 961 / 949 | 1011 / 999 | 1139 / 1127 |
+| One row overflows at and below | none above 586 | 629 / 617 | 660 / 648 | 719 / 707 |
+| Two rows overflow at and below | 380 / 368 | 399 / 387 | 419 / 407 | 454 / 442 |
+| Footer with the status label overflows at and below | 394 / 382 | 410 / 398 | 424 / 412 | 444 / 432 |
+| The same with Go to scene open | 460 | 480 | 499 | 524 |
+| Status glyph alone with Go to scene open | 379 | 392 | 406 | 425 |
+| Title form pins from window height | 766 | 822 | 860 | 905 |
+| Earlier versions rows in 224 px | 7.5 | 7.2 | 6.8 | 6.6 |
+| Suggestions: two rows, title and key hint | 130 | 137 | 144 | 155 |
+
+Widths in px, with a scrollbar / without; Go to scene with a scrollbar. One row overflows sooner in writing than on the title page (603, 636 and 692 px from 14 px) or while reading (623, 656, 713). There labels go only at the 1040 px media rule (1052 px with a scrollbar) at every size. Scenes docks at the chosen width plus 860 px at every size: the paper doesn't scale. The title form pins at 1440 px wide and 100%.
+
+- **14 px.** The second header row overflows at 390 px: Format covers Export by 10 px. With Go to scene open at 390 px the element picker spills 4–5 px. Scene numbers from 100 spill 3 px from their 22 px column into the gap. At 220 px some headings overflow their column by 2–4 px with no visible loss.
+- **15 px.** As 14 px, with the second row 30 px over. Go to page and Go to scene push the picker 10–18 px. The compact zoom value (36 px, 670 px and below) spills 3 px, and the element name truncates sooner (“Dialog…” at 390 px). Numbers spill 5 px. The connect dialog's example address overhangs its field by 4 px at 390 px. Find with Replace beside Load at 390 × 300 leaves the match 6 px under the footer; it stays clear in Focus mode and at 390 × 400. At 220 px the scene count wraps below the switches, as allowed. The keyboard shortcuts sheet scrolls 38 px at 1440 × 900.
+- **16 px.** The second row is 65 px over at 390 px. Find at 390 px squeezes the query to a sliver and pushes Close 10 px off the window. Go to fields push the picker off the window. At 390 × 300 the bars take 150 px and Find with Load leaves the match covered, in Focus mode too. Numbers spill 7 px and headings clip at 1440 px. The title form stops pinning at 900 px high. Menus at this size were measured at 110% paper zoom, which changes only the title fields.
+- **Every size.** Dialogs taller than the window scroll (PDF options at 390 × 700 from 14 px). Every title field stays reachable at 110% in all three short windows. Load stays in view and F6 reaches it in every Find case. The forced-break explanation stays one line inside the top margin (47–65 px of 96), but at 390 px it already runs past the window's edge at 13 px, by 83 px and by 145 px at 15 px. Projects, its More menu, New project, the import report, Filter projects, the menus and the backup panel show nothing new beyond longer scrolling.
+
 ## Library on disk
 
 Temporary files request mode `0600`; VFAT applies its mount permissions instead.

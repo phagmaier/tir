@@ -2,7 +2,8 @@
   position: fixed;
   z-index: 20;
   inset: 0;
-  --projects-bar-h: 60px;
+  --projects-bar-h: calc(var(--h) + 28px);
+  --action-h: calc(var(--h) + 6px);
   background: var(--frame);
 }
 #projects[hidden] {
@@ -19,7 +20,7 @@
   border-bottom: 1px solid var(--rule);
 }
 .wordmark {
-  font: 700 27px / 1 var(--display);
+  font: 700 round(27px * var(--ui-scale), 1px) / 1 var(--display);
 }
 .wordmark span {
   margin: 0 -0.03em 0 0.02em;
@@ -49,7 +50,7 @@
   margin-bottom: 36px;
 }
 .projects-head h1 {
-  font: 700 clamp(34px, 4vw, 56px) / 1 var(--display);
+  font: 700 calc(clamp(34px, 4vw, 56px) * var(--ui-scale)) / 1 var(--display);
   letter-spacing: -0.02em;
 }
 .projects-wrap .acts {
@@ -58,7 +59,7 @@
 }
 .projects-wrap .acts .btn {
   gap: 6px;
-  height: 38px;
+  height: var(--action-h);
   padding: 0 12px;
   font-weight: 400;
 }
@@ -67,7 +68,7 @@
   margin-left: auto;
 }
 .projects-filter {
-  --h: 38px;
+  --h: var(--action-h);
   align-self: end;
   width: 240px;
 }
@@ -104,8 +105,8 @@
 .more {
   position: relative;
   z-index: 1;
-  width: 32px;
-  height: 32px;
+  width: var(--h);
+  height: var(--h);
   display: grid;
   place-items: center;
   border-radius: var(--r);
@@ -142,7 +143,7 @@
 }
 .description h2 {
   margin: 6px 0 10px;
-  font: 700 clamp(25px, 3vw, 42px) / 1.12 var(--display);
+  font: 700 calc(clamp(25px, 3vw, 42px) * var(--ui-scale)) / 1.12 var(--display);
   letter-spacing: -0.02em;
 }
 .description .details {
@@ -157,7 +158,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 44px;
+  min-height: calc(var(--h) + 12px);
   margin-top: 20px;
   padding: 0 16px;
   border-radius: var(--r);
@@ -174,7 +175,7 @@
   grid-column: 1 / -1;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--edge);
-  font: 700 19px / 1.2 var(--display);
+  font: 700 var(--t-title) / 1.2 var(--display);
   letter-spacing: -0.01em;
 }
 .others .prow {
@@ -190,7 +191,7 @@
 }
 .others h3 {
   margin-bottom: 6px;
-  font: 700 21px / 1.2 var(--display);
+  font: 700 round(21px * var(--ui-scale), 1px) / 1.2 var(--display);
   letter-spacing: -0.01em;
 }
 .others .open:focus-visible {
@@ -234,7 +235,7 @@
     gap: 10px;
   }
   .others h3 {
-    font-size: 18px;
+    font-size: round(18px * var(--ui-scale), 1px);
   }
 }
 @media (max-width: 850px) {
@@ -258,7 +259,7 @@
   }
   .featured .open {
     gap: 6px;
-    min-height: 36px;
+    min-height: calc(var(--h) + 4px);
     margin-top: 8px;
     padding: 0 8px;
   }
@@ -275,12 +276,12 @@
 }
 .notice h2 {
   margin-bottom: 8px;
-  font: 700 25px / 1.2 var(--display);
+  font: 700 round(25px * var(--ui-scale), 1px) / 1.2 var(--display);
   letter-spacing: -0.02em;
 }
 .notice p {
   margin: 0 0 6px;
-  font-size: 14px;
+  font-size: var(--t-head);
 }
 .notice code {
   color: var(--ink);

@@ -1,16 +1,19 @@
 :root {
-  --t-meta: 12px;
-  --t-ui: 13px;
-  --t-lead: 15px;
-  --t-project: 16px;
-  --t-title: 19px;
+  --ui-scale: 1;
+  --t-meta: round(12px * var(--ui-scale), 1px);
+  --t-ui: round(13px * var(--ui-scale), 1px);
+  --t-head: round(14px * var(--ui-scale), 1px);
+  --t-lead: round(15px * var(--ui-scale), 1px);
+  --t-project: round(16px * var(--ui-scale), 1px);
+  --t-title: round(19px * var(--ui-scale), 1px);
   --display: "TeX Gyre Adventor", "Inter", sans-serif;
   --r: 4px;
   --r-pop: 8px;
-  --h: 32px;
-  --bar-h: 52px;
+  --h: round(32px * var(--ui-scale), 2px);
+  --check: round(15px * var(--ui-scale), 1px);
+  --bar-h: calc(var(--h) + 20px);
   --side-w: 280px;
-  --status-h: 42px;
+  --status-h: calc(var(--h) + 10px);
 
   --pop-shadow: 0 10px 36px #0003;
   --backdrop: #090c1366;

@@ -184,7 +184,7 @@ html:not(.reading) .script-editor .misspelled::highlight(tir-find-hit) {
   max-width: calc(5in * var(--desk-zoom, 1));
   color: var(--muted);
   font:
-    var(--t-meta) / 16px "Inter",
+    var(--t-meta) / round(16px * var(--ui-scale), 1px) "Inter",
     system-ui,
     sans-serif;
   white-space: normal;

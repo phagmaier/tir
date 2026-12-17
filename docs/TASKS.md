@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T219](#m26--fit-the-workspace)
-- Last done: T218 (`7f18d98`)
+- Next: [T220](#m26--fit-the-workspace)
+- Last done: T219
 - Last review: `3ac440c`
 
 ## Working through the list
@@ -16,9 +16,9 @@
 ## Rules for UI tasks
 
 - Preserve copy, keys, focus and Escape order, refusals, stored data and page breaks unless the task names a change. Follow [refactoring](refactoring.md) for moves.
-- **Before editing**, capture the named [trial flows](development.md#before-and-after-a-refactor) with `--pictures`, or choose the flow for the affected area. Repeat afterwards from the same pristine copy. For CSS or markup, also run each with `--light` under a separate name. Compare like themes only: every step records `settings.json`.
+- **Before editing**, capture the named [trial flows](development.md#before-and-after-a-refactor) with `--pictures`, or choose the flow for the affected area. Repeat afterwards from the same pristine copy. When the change touches colour (palette tokens, `[data-theme]` rules or anything judged by contrast), also run each with `--light` under a separate name; Light and Dark [share geometry](findings.md#interface-text-sizes). Compare like themes only: every step records `settings.json`.
 - **Compare** with `mise run trial diff <before> <after>`. Account for intended differences, particularly under `files/` and in `history.txt`. Use a [one-off driver](development.md#extending-a-trial) for cases the flows miss.
-- **Measure in WebKitGTK.** Follow the [design system](redesign/design-system.md). Compare bounds and computed colours with the [study](redesign/review.html) at matching widths in both themes. Sample pixels for selection and Find highlights: [paint can differ](findings.md#selection-and-input).
+- **Measure in WebKitGTK.** Follow the [design system](redesign/design-system.md). Compare bounds with the [study](redesign/review.html) at matching widths, and computed colours in both themes. Sample pixels for selection and Find highlights: [paint can differ](findings.md#selection-and-input).
 - Don't port study code. Reuse Tir's builders, command and key records and messages. Check `tools/` for selectors and text affected by markup or copy changes. Update drivers, study and docs in the same commit.
 - Exercise keyboard and pointer, F6 and Escape, and the affected [native regression cases](redesign/functionality-checklist.md). Keep reusable cases there, [verification gaps](brief.md#known-limits-and-verification-gaps) in the brief and run results in the task commit.
 
@@ -32,19 +32,13 @@
 
 Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [widths](redesign/design-system.md), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings). Follow the [UI checks](#rules-for-ui-tasks). Trials: `surfaces` for the status bar, header and title page, `sidebar` for Scenes, `sync` for Find beside Load, `projects` for Projects and `versions` for the preview; from T238 these cover M25's short-window cases.
 
-- [ ] T219 — Establish usable interface text sizes
-  - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), the design system's [type](redesign/design-system.md#type), [widths](redesign/design-system.md) and [two rows](redesign/design-system.md#two-rows), [Checked, don't redo](#checked-dont-redo) · Trials: all five above
-  - Files: `src/ui/{theme,base,controls,desk,top-bar,status-bar,sidebar,projects-screen,title-page,find-bar,sync-banner}.css`, `src/ui/{top-bar,desk}.ts`, the design system, study and [findings](findings.md#placement-and-text)
-  - Change: derive interface type, control heights and bar heights from one scale on the root, so the default renders exactly as now. With a development-only override, measure today's 13 px interface text and 14, 15 and 16 px candidates, the other sizes in proportion, at 1440, 720 and 390 px in both themes: the long names above, every menu and dialog, Projects, Scenes and Dialogue, the title page and Find with Load in short windows. For each record where the header drops labels, folds Format and takes two rows, where Scenes docks, the status label goes, and what clips. Choose the sizes T220 offers and record the rules each needs. The paper, script and title preview keep their size.
-  - Done when: `surfaces`, `sidebar`, `projects`, `sync` and `versions` differ in nothing at the default size, in either theme.
-  - Done when: findings give each candidate's measured breakpoints and clipping; the design system names the offered sizes and the rules that change with them, and says why any candidate was refused.
-  - Notes: Interface sizes today are the 12, 13, 15, 16 and 19 px `--t-*` tokens, 32 px controls, a 52 px header (84 px in two rows) and a 42 px footer, beside many fixed pixel widths. `top-bar.ts` measures names, but two rows at 586 px, labels at 1040 px and the status label at 520 px are fixed breakpoints. [Scenes](brief.md#scene-sidebar) docks at the chosen width plus 860 px (1140 px by default); check the filtered count and Dialogue at 220 px too. M25 fitted these to today's size: `sync-banner.css`'s rules up to 380 px high (4 px gaps, `--h` fields, 4.5em and 2.5em message caps) and the `.find-bar` there, `title-page.css`'s `.pinned`, and `projects-screen.css`'s 38 px filter, full width at 850 px and below.
 - [ ] T220 — Choose and remember interface text size
-  - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [settings](architecture.md#settings), the sizes and rules T219 recorded · Depends on: T217, T219 · Trials: all five above
-  - Files: `src/core/settings.ts`, `src/ui/{desk,top-bar,launch}.ts`, T217's zoom menu, T219's styles, their tests, the design system and study
-  - Change: below a rule, the zoom value's menu offers **Interface text** with the sizes T219 chose, the current one checked: it sits beside paper zoom but never changes it. A choice applies at once to the whole window, Projects included, and is kept per machine; an older settings file reads as today's size. Paper zoom, page breaks and printing don't change, though a fit fits again when the bars' heights change.
-  - Done when: tests choose each size by keyboard and pointer, keep it across a restart and read an older settings file as today's size; the header, docking and status label follow T219's rules at each size.
-  - Done when: in WebKitGTK each size, after a restart, holds in Projects, writing, title fields and overlays at 1440, 720 and 390 px in both themes; Find with Replace and Load at 390 × 300 and 390 × 400, the title page at 390 × 300, 586 × 300 and 1440 × 300 at 110%, and Filter projects at 850 px and below stay reachable; script and title-preview metrics are unchanged at a fixed paper zoom.
+  - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [settings](architecture.md#settings), the design system's [interface text](redesign/design-system.md#interface-text) sizes and rules, [measured](findings.md#interface-text-sizes) in T219 · Depends on: T217 · Trials: all five above
+  - Files: `src/core/settings.ts`, `src/ui/{desk,top-bar,launch,toolbar,development}.ts`, T217's zoom menu, `src/ui/{theme,sidebar,status-bar,draft-menu,find-bar,sync-banner,backup-panel}.css`, `src/ui/list-popup.ts`, their tests, the design system and study
+  - Change: below a rule, the zoom value's menu offers **Interface text** with Standard, Large and Larger, the current one checked: it sits beside paper zoom but never changes it. A choice sets `--ui-scale` at once for the whole window, Projects included, and is kept per machine; an older settings file reads as Standard. Apply each size's rules; nothing changes at Standard. Paper zoom, page breaks and printing don't change, though a fit fits again when the bars' heights change. Replace `tirInterfaceText` with the setting.
+  - Done when: tests choose each size by keyboard and pointer, keep it across a restart and read an older settings file as Standard; the header, docking and status label follow the design system's rules at each size.
+  - Done when: in WebKitGTK each size, after a restart, holds in Projects, writing, title fields and overlays at 1440, 720 and 390 px; Find with Replace and Load at 390 × 300 and 390 × 400, the title page at 390 × 300, 586 × 300 and 1440 × 300 at 110%, and Filter projects at 850 px and below stay reachable; script and title-preview metrics are unchanged at a fixed paper zoom.
+  - Notes: `tirInterfaceText(px)` sets `--ui-scale` to `px / 13` and dispatches `resize`, which refits the header, footer, docking and a fit. Two rows (`top-bar.ts`), the status label and the 130 px suggestion threshold (`list-popup.ts`) are window-width or pixel constants today. Measure each rule at the size it names; Larger's short Find and Load layout and the second-row Format letter are unmeasured proposals.
 - [ ] M26-review — Review M26
   - Range: `3ac440c`..HEAD
   - With a widened Scenes pane and the largest interface text, fit the width and then the page, resize from 1440 to 390 px and back, enter Focus mode and read from it, open the title page and Find beside Load: nothing oscillates, jumps offscreen or loses focus, and `settings.json` holds each preference. Restart and compare. Check the planned section is retired and its links retargeted.

@@ -3,7 +3,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 32px;
+  height: var(--h);
   padding: 0 14px;
   border: 1px solid var(--edge);
   border-radius: var(--r);
@@ -142,8 +142,8 @@
 }
 .choices input[type="radio"] {
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: var(--check);
+  height: var(--check);
   margin: 2px 0 0;
   accent-color: var(--accent);
 }

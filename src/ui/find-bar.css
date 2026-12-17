@@ -28,7 +28,7 @@ body.focus .find-bar:not(.displaced)::before {
   gap: 3px;
 }
 .find-row + .find-row {
-  margin: 5px 0 0 35px;
+  margin: 5px 0 0 calc(var(--h) + 3px);
 }
 .find-row[hidden] {
   display: none;

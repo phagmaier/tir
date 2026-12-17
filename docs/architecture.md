@@ -11,6 +11,7 @@ See the [brief](brief.md) for behaviour, [findings](findings.md) for evidence an
 ## Conventions
 
 - Use `dom.ts` for controls, `messages.ts` for errors and counts. Load `script.css` after ProseMirror so `white-space: pre` wins. Reset inherited `nowrap` in popovers.
+- Size interface type and controls from [theme.css](../src/ui/theme.css)'s `--ui-scale`: the `--t-*` tokens, `--h` and `--check`, with bars as `--h` plus fixed padding. Write any other interface size as `round(Npx * var(--ui-scale), 1px)`. The script, title preview and covers never use it. Dev builds expose `tirInterfaceText(px)` to set it.
 - Use `?url&no-inline` for [covers](../src/ui/cover-artwork.ts) and [dictionaries](../src/ui/dictionary.ts) to avoid `data:` URLs blocked by the [release CSP](../src-tauri/tauri.conf.json).
 - Use [ipc.ts](../src/ui/ipc.ts): `call` with camelCase arguments, `onEvent`, or `exportPdf` with raw bytes and percent-encoded `tir-name`. Branch on [native errors](../src-tauri/src/error.rs) by `CommandError.kind`, never text. `changed` signals stale data, including writes refused or undone. Failed restoration, `Refused` and `Taken` are `other`.
 - Keep Rust visibility at most `pub(crate)` except `run`. Use `lib.rs`'s `lock` for poisoned mutexes. Preserve `io::Error`, `git::Error` and `instance::Refused` internally. `sync::Halt` separates a refusal that pauses backup from a failed check. Backup and handover reasons are writer-facing.

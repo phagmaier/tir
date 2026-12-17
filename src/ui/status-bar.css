@@ -15,7 +15,7 @@
 .status-pages .pg,
 .formatting-count,
 .status {
-  height: 32px;
+  height: var(--h);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -30,7 +30,7 @@
 }
 .zoom-step,
 .pg-step {
-  width: 32px;
+  width: var(--h);
   padding: 0;
   justify-content: center;
 }
@@ -45,7 +45,7 @@
 }
 #zoom-menu .fold-item {
   grid-template-columns: 16px 1fr;
-  min-height: 32px;
+  min-height: var(--h);
 }
 .zoom-step:hover,
 .pg-step:hover,
@@ -125,7 +125,7 @@ html.reading .formatting-count {
 }
 .pg-field {
   width: 5ch;
-  height: 24px;
+  height: calc(var(--h) - 8px);
   padding: 0 4px;
   border: 1px solid var(--edge);
   border-radius: var(--r);

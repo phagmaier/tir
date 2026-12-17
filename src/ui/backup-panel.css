@@ -16,7 +16,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 16px;
+  font-size: round(16px * var(--ui-scale), 1px);
   font-weight: 600;
   letter-spacing: -0.02em;
 }

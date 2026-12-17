@@ -71,7 +71,7 @@
   }
 }
 body.two-row-bar {
-  --bar-h: 84px;
+  --bar-h: calc(2 * var(--h) + 20px);
 }
 body.two-row-bar #topbar {
   grid-template: var(--h) var(--h) / minmax(0, 1fr) auto;

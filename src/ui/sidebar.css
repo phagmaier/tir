@@ -5,7 +5,7 @@
   flex-wrap: wrap;
   margin: 0 10px;
   padding: 10px 0 5px;
-  font-size: 14px;
+  font-size: var(--t-head);
   line-height: 1.5;
 }
 .scenes-head button {
@@ -51,7 +51,7 @@
   gap: 6px;
   align-items: center;
   width: 100%;
-  min-height: 35px;
+  min-height: calc(var(--h) + 3px);
   padding: 7px 8px;
   margin-bottom: 2px;
   border-radius: var(--r);

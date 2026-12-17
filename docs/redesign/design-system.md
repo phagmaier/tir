@@ -11,13 +11,34 @@ Use the [study](index.html) for composition, colour, spacing and type: [window](
 | Use | Face | Rules |
 | --- | --- | --- |
 | Projects headings, wordmark | TeX Gyre Adventor Bold | Heading tracking −0.02em at 25 px and above, −0.01em at 18–21 px. Kern the wordmark by hand as in the study. Letters must not touch. |
-| Controls and text | Inter (variable) | 13 px interface text, 12 px secondary controls, 16 px project name in the writing header. Tabular digits for changing counts. |
+| Controls and text | Inter (variable) | 13 px interface text, 12 px secondary controls, 16 px project name in the writing header, at the Standard [interface text](#interface-text). Tabular digits for changing counts. |
 | Title page, sheet and dialog headings | Inter (variable) | 600 at 19 px, tracking −0.02em. |
 | Cover lettering | Newsreader 460 | Tracking −0.02em. Shown only when the face has every character of the name. |
 | Script, title-page preview | Courier Prime with its Cyrillic companion | Existing fonts and metrics, unchanged. |
 
 - **Names outside Latin.** Headings fall back to Inter Bold for Cyrillic and Greek. [Cover lettering](README.md#automatic-covers) never falls back: decide coverage from [the bundled face's character set](../../src/ui/cover-face.ts), not from what the webview draws.
 - **Bundle every face.** Keep the [fonts and licences](../../src/ui/fonts/) together. Adventor Bold comes from nixpkgs `gyre-fonts` (GUST Font License, LPPL 1.3c terms), Inter Variable from nixpkgs `inter` (OFL 1.1). The study's Italic button uses an installed serif; the [app's button and Format menu](../../src/ui/toolbar.ts) use bundled Newsreader. The script itself stays in Courier Prime.
+
+### Interface text
+
+Every interface size follows `--ui-scale` on the root ([theme.css](../../src/ui/theme.css)): type in proportion, rounded to whole pixels; controls in proportion, rounded to even pixels so 16 px icons stay on whole pixels; bars as the control height plus today's padding, so short windows lose as little height as possible. Paper, script, title preview, covers and icons keep their size, and widths stay fixed unless a rule below changes them. The study shows Standard only. See the [measurements](../findings.md#interface-text-sizes).
+
+Offer three sizes: **Standard**, 13 px and the default, **Large**, 14 px, and **Larger**, 15 px. Refuse 16 px: at 390 px Find's query shrinks to a sliver and Close leaves the window, and at 390 × 300 the bars take half the window, so Find with Load cannot keep the match clear, even in Focus mode.
+
+| Rule | Standard | Large | Larger |
+| --- | --- | --- | --- |
+| [Two rows](#two-rows) at window widths up to | 586 px | 629 px | 660 px |
+| [Status label](#status-bar) hides at window widths up to | 520 px | 540 px | 559 px |
+| Scene index column | 22 px | 25 px | 27 px |
+| Compact zoom value, 670 px and below | 36 px | 36 px | 39 px |
+| Earlier versions list before scrolling, 7.5 rows | 224 px | 233 px | 248 px |
+| Suggestions drop title and key hint below | 130 px | 137 px | 144 px |
+
+- **Measured as now.** The header keeps measuring where labels drop and Format folds. The title form pins only when it fits, and Scenes docks at the chosen width plus 860 px.
+- **Two rows** start where one row overflowed with a scrollbar, in writing, the worst case. The status label keeps the 60 px that 520 px leaves beyond the widest measured footer, with Go to scene open.
+- **Second row.** Where it would overflow, at 399 px and below at Large and 419 px at Larger, Format shows its bold letter in place of its word, keeping its name.
+- **Go to fields.** With the status label hidden, an open Go to page or Go to scene hides the formatting count until it closes.
+- **Larger only.** In the short Find and Load layout, up to 380 px high, Find's and Load's controls stay 32 px. The connect dialog's example address may break anywhere.
 
 ## Palette
 
@@ -65,6 +86,7 @@ At 586 px and below the header is 84 px high: two rows of 32 px controls, 4 px a
 - **First row:** Scenes, Projects and the draft menu. The draft name drops its `18ch` limit and ends in an ellipsis only where the row does.
 - **Second row:** Undo, Redo and Format at left, or Back to script during title editing or a version preview, or Back to writing while reading; Export, Find, Reading mode, Focus, keyboard shortcuts and theme at right.
 - The project name stays hidden and Format stays folded even where there is room: nothing returns as the window narrows.
+- Larger [interface text](#interface-text) moves this breakpoint and the rows' height.
 
 ### Earlier versions
 

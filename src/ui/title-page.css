@@ -96,8 +96,8 @@ body.focus #title-page {
   cursor: pointer;
 }
 .title-toggle input {
-  width: 15px;
-  height: 15px;
+  width: var(--check);
+  height: var(--check);
   margin: 0;
   accent-color: var(--accent);
 }
