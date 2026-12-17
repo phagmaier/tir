@@ -29,6 +29,9 @@
   max-height: 25vh;
   overflow-y: auto;
 }
+#sync-banner p:focus-visible {
+  outline-offset: 0;
+}
 #sync-banner .btn {
   flex: none;
   padding: 0 8px;

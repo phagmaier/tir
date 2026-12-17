@@ -32,6 +32,7 @@ import { Projection } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { openSpellingMenu } from "./spelling.ts";
 import { statusIndicator } from "./status-indicator.ts";
+import { SyncBanner } from "./sync-banner.ts";
 import type { Covered } from "./viewport.ts";
 
 function keys(combo: string) {
@@ -517,6 +518,7 @@ function desk(
   settings: Settings = DEFAULT_SETTINGS,
   state = EditorState.create({ schema }),
   width = 1440,
+  banner = el("div"),
 ): DeskInWindow {
   const part = (tag: "header" | "aside" | "section" | "div" | "main", id: string) => {
     const dom = el(tag);
@@ -527,7 +529,7 @@ function desk(
   const barLeft = part("div", "bar-left");
   const barRight = part("div", "bar-right");
   topbar.append(barLeft, barRight);
-  const banner = part("div", "sync-banner");
+  banner.id = "sync-banner";
   banner.hidden = true;
   const sidebar = part("aside", "sidebar");
   sidebar.append(button("scene", "INT. HARBOUR - NIGHT"));
@@ -688,6 +690,50 @@ describe("the desk's keys in the window", () => {
     pressKey({ key: "F6" });
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     expect(toasts).toHaveLength(1);
+  });
+
+  it("lands on Load with F6 and scrolls only the clipped message until Escape", () => {
+    const banner = new SyncBanner({ load: () => {}, hiddenWithFocus: () => {} });
+    const { desk: shown, calls, script } = desk(DEFAULT_SETTINGS, undefined, 390, banner.element);
+    const message = banner.element.querySelector("p") as HTMLElement;
+    const load = banner.element.querySelector("button");
+    let top = 0;
+    Object.defineProperties(message, {
+      clientHeight: { value: 60 },
+      scrollHeight: { value: 180 },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = Math.max(0, Math.min(120, value));
+        },
+      },
+    });
+    banner.show("Your other computer changed “The long way home”.");
+    shown.showReading(true);
+    scrollTo(0, 400);
+
+    pressKey({ key: "F6" });
+    pressKey({ key: "F6" });
+    expect(document.activeElement).toBe(load);
+    pressKey({ key: "F6" });
+    pressKey({ key: "F6", shiftKey: true });
+    expect(document.activeElement).toBe(load);
+    message.focus();
+    const scroll = (key: string) => {
+      expect(pressKey({ key }).defaultPrevented, key).toBe(true);
+      return message.scrollTop;
+    };
+    expect(scroll("ArrowDown")).toBe(40);
+    expect(scroll("PageDown")).toBe(70);
+    expect(scroll("ArrowUp")).toBe(30);
+    expect(scroll("PageUp")).toBe(0);
+    expect(scroll("End")).toBe(120);
+    expect(scroll("Home")).toBe(0);
+    expect(document.activeElement).toBe(message);
+    expect(scrollY).toBe(400);
+    expect(script.heard).toEqual([]);
+    pressEscape();
+    expect(calls).toEqual(["focusScript"]);
   });
 
   it("reviews a speaker by keyboard, keeping F6 order and going back before Esc leaves the sidebar", () => {

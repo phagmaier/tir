@@ -76,7 +76,7 @@ function coverFor(id) {
 }
 
 const shelf = [
-  {id: "legacy:Salt Line", name: "Salt Line", draft: "Rewrite", pages: sample.pages.length, drafts: 2, edited: "Edited today"},
+  {id: "legacy:Salt Line", name: "Salt Line", draft: options.get("status") === "incoming" ? "THE WATERFRONT AT MIDNIGHT — NOVEMBER REWRITE, WORKING DRAFT" : "Rewrite", pages: sample.pages.length, drafts: 2, edited: "Edited today"},
   {id: "33358e2bc04f4524355f01db4b0f1270", name: "Low Tide", draft: "Second draft", pages: 12, drafts: 3, edited: "Yesterday"},
   {id: "4c3ca30488fc41b9479aad2d132785d0", name: "Afterimage", draft: "First draft", pages: 24, drafts: 1, edited: "Nov 19"},
   {id: "eaf36c98b91893b7f79bd5184a23d377", name: "Солярис: возвращение", draft: "First draft", pages: 96, drafts: 1, edited: "Nov 14"},

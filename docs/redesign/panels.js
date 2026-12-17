@@ -75,7 +75,26 @@ function setStatus(value) {
   one("#incoming").hidden = status !== "incoming";
 }
 setStatus(options.get("status"));
-one("#incoming button").onclick = () => setStatus("saved");
+const loadChanges = one("#incoming button");
+const incomingMessage = one("#incoming p");
+loadChanges.onclick = () => setStatus("saved");
+function fitIncomingMessage() {
+  if (incomingMessage.scrollHeight > incomingMessage.clientHeight) incomingMessage.tabIndex = 0;
+  else {
+    if (document.activeElement === incomingMessage) loadChanges.focus();
+    incomingMessage.removeAttribute("tabindex");
+  }
+}
+new ResizeObserver(fitIncomingMessage).observe(incomingMessage);
+incomingMessage.onkeydown = event => {
+  const half = incomingMessage.clientHeight / 2;
+  const step = {ArrowDown:40, ArrowUp:-40, PageDown:half, PageUp:-half};
+  if (event.key === "Home") incomingMessage.scrollTop = 0;
+  else if (event.key === "End") incomingMessage.scrollTop = incomingMessage.scrollHeight;
+  else if (Object.hasOwn(step, event.key)) incomingMessage.scrollTop += step[event.key];
+  else return;
+  event.preventDefault();
+};
 
 function backup(button) {
   const [mark, label, heading, detail] = states[status];
@@ -152,8 +171,12 @@ function nameDraft(name) {
   draftName.textContent = name;
   one("#draft").title = one("#draft").ariaLabel = "Drafts, " + name;
   one("#belongs").textContent = name;
+  if (status === "incoming") {
+    incomingMessage.textContent = `“${name}” was changed on your other computer. Load it to continue from there.`;
+    fitIncomingMessage();
+  }
 }
-nameDraft(draftName.textContent);
+nameDraft(opened()?.draft ?? draftName.textContent);
 function titlePageWarnings(choice) {
   const [title, credit, authors] = ["title", "credit", "authors"].map(name => fields.elements[name].value.trim());
   const warnings = [];

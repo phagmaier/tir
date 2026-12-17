@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { SyncBanner } from "./sync-banner.ts";
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
 
 const WORDS = "Your other computer changed “First Draft”.";
 
@@ -39,6 +42,62 @@ it("says its words as a status, leaving focus in the script", () => {
   banner.show(WORDS);
   expect(status.firstChild).toBe(said);
 });
+
+it("puts only a clipped message before Load in the Tab order and hands focus on when it fits", () => {
+  const resized = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      private readonly notify: () => void;
+      constructor(notify: () => void) {
+        this.notify = notify;
+      }
+      observe(element: Element) {
+        resized.set(element, this.notify);
+      }
+    },
+  );
+  const { banner, load, status } = bannerOverScript();
+  let height = 80;
+  Object.defineProperties(status, {
+    clientHeight: { get: () => height },
+    scrollHeight: { value: 80 },
+  });
+  banner.show(WORDS);
+  expect(status.tabIndex).toBe(-1);
+  height = 40;
+  resized.get(status)?.();
+  expect(status.tabIndex).toBe(0);
+  expect(status.nextElementSibling).toBe(load);
+  status.focus();
+  height = 80;
+  resized.get(status)?.();
+  expect(document.activeElement).toBe(load);
+  expect(status.tabIndex).toBe(-1);
+});
+
+it.each(["ready", "waiting", "left"] as const)(
+  "checks new words in the same box and hands focus on only when possible (%s)",
+  (state) => {
+    const { banner, status, load, script } = bannerOverScript();
+    Object.defineProperties(status, {
+      clientHeight: { value: 40 },
+      scrollHeight: { get: () => (status.textContent === WORDS ? 40 : 80) },
+    });
+    banner.show("Your other computer changed “The long way home”.");
+    expect(status.tabIndex).toBe(0);
+    status.focus();
+    banner.waiting = state !== "ready";
+    banner.show(WORDS);
+    expect(status.tabIndex).toBe(-1);
+    if (state !== "ready") {
+      expect(document.activeElement).toBe(status);
+      if (state === "left") script.focus();
+      banner.waiting = false;
+    }
+    expect(document.activeElement).toBe(state === "left" ? script : load);
+  },
+);
 
 it("brings the changes in with Load, which waits while they come", () => {
   const { banner, load, heard } = bannerOverScript();

@@ -147,6 +147,8 @@ Backup uses one private GitHub repository for the library and the machine's exis
 
 Check for incoming work before opening the last draft, but do not wait indefinitely for GitHub. Bring in changes to drafts not on screen, including one covered by Projects, and to a clean draft on screen at [launch or when the window regains focus](architecture.md#incoming-work). Close a remotely deleted clean draft to Projects. Never replace the draft while the writer is working in it; offer **Load** instead. Save local edits before loading.
 
+F6 lands on **Load**. Only if the message is clipped, Shift+Tab from Load reaches it. Up, Down, Page Up, Page Down, Home and End then scroll the message, not the script. Escape and bar shortcuts work as on Load. If the message fits again while focused, focus moves to Load.
+
 Combine divergent draft edits as whole files. An edit beats deletion and the dictionary keeps all words. For different edits to the same draft file, the remote keeps its name; the local copy becomes `<Draft> (from <hostname>, <Mon D>)`. If already open, the local copy stays on screen with its editing state unless the writer chose **Load**, which opens the remote version. Keep independently created projects at the same path and report duplicates once. Join history with an ordinary two-parent commit, never conflict markers, rebase or force-push.
 
 Pause with a reason for foreign files, newer formats or unreadable data. For recovery outside Tir, [recover into a separate library](../README.md#recover-an-older-draft).

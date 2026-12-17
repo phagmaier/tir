@@ -103,7 +103,7 @@ robin@example.com</textarea></label>
           <span data-field="contact"></span><span data-field="date"></span>
         </div>
       </section>
-      <section id="pages" aria-label="Sample screenplay"></section>
+      <section id="pages" aria-label="Sample screenplay" tabindex="-1"></section>
       <div id="search" role="search" hidden>
         <div>
           <button id="expand" aria-label="Replacement" aria-controls="replacement-row" aria-expanded="false">›</button>
@@ -120,7 +120,10 @@ robin@example.com</textarea></label>
           <button id="replace">Replace</button><button id="replace-all">Replace all</button>
         </div>
       </div>
-      <div id="incoming" hidden>Changes are available from your other computer.<button class="primary">Load</button></div>
+      <div id="incoming" hidden>
+        <p role="status"></p>
+        <button class="primary">Load</button>
+      </div>
     </div>
     <footer>
       <div>

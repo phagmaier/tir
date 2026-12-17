@@ -336,7 +336,9 @@ function dropTheKeysALostCompositionWasFor(begunBy: KeyboardEvent): void {
 
 function regionTarget(region: HTMLElement): HTMLElement | undefined {
   const current =
-    region.querySelector(".speech[aria-current]") ?? region.querySelector(".scene[aria-current]");
+    region.querySelector("#sync-banner button") ??
+    region.querySelector(".speech[aria-current]") ??
+    region.querySelector(".scene[aria-current]");
   return reachable(current) ? current : [...region.querySelectorAll(FOCUSABLE)].find(reachable);
 }
 

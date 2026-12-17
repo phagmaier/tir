@@ -274,8 +274,14 @@ document.addEventListener("keydown", event => {
     return;
   }
   const title = writing.classList.contains("title-open");
+  if (event.key === "F6" && !event.shiftKey && !one("#incoming").hidden && event.target.closest("header, #search")) {
+    event.preventDefault();
+    loadChanges.focus();
+    return;
+  }
   if (event.key === "Escape") {
-    if (!search.hidden) closeSearch();
+    if (event.target.closest("#incoming")) (title ? fields.elements.title : pages).focus({preventScroll:true});
+    else if (!search.hidden) closeSearch();
     else if (title) titlePage(false);
     else if (reading) readingMode(false);
     else if (writing.classList.contains("focus")) focusMode();
