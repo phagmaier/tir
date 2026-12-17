@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { undo } from "prosemirror-history";
+import { redo, undo } from "prosemirror-history";
 import type { Node } from "prosemirror-model";
 import { AllSelection, type Plugin, type Selection, TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
@@ -658,6 +658,68 @@ function jumping(sized: Pick<MountedOptions, "zoom" | "clientHeight" | "topOverl
     },
   };
 }
+
+describe("moving scenes in the sidebar", () => {
+  const open = () => document.querySelector<HTMLDialogElement>(".move-scene[open]");
+  const submit = () => open()?.querySelector<HTMLButtonElement>(".primary") as HTMLButtonElement;
+  const destinations = () => [
+    ...document.querySelectorAll<HTMLInputElement>(".move-scene[open] input"),
+  ];
+  const row = (number: number) =>
+    document.querySelector<HTMLButtonElement>(
+      `.scenes li:nth-child(${number}) button`,
+    ) as HTMLButtonElement;
+
+  it("offers every destination even with a filter, and cancels before clearing the filter", () => {
+    const j = jumping();
+    const { view } = j.m;
+    const before = view.state;
+    j.filter(j.scene(4).heading);
+    row(4).focus();
+    pressKey({ key: "F10", shiftKey: true });
+    expect(destinations()).toHaveLength(40);
+    expect(destinations()[3]?.checked).toBe(true);
+    expect(submit().disabled).toBe(true);
+    destinations().at(-1)?.click();
+    expect(submit().disabled).toBe(false);
+    pressKey({ key: "Escape" });
+    expect(open()).toBeNull();
+    expect(j.rowsShown()).not.toHaveLength(40);
+    j.filter("");
+    expect(view.state.selection.eq(before.selection)).toBe(true);
+    expect(undo(view.state)).toBe(false);
+  });
+
+  it("keeps a Go back stop inside the moved scene through undo and redo", () => {
+    const j = jumping();
+    const { m } = j;
+    const firstText = m.view.state.doc.child(j.scene(1).element + 1).textContent;
+    caretInto(m, j.scene(1).element + 1, 3);
+    j.row(3);
+    row(1).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    destinations().at(-1)?.click();
+    submit().click();
+    expect(j.at().caret).toEqual({ element: j.scene(40).element, offset: 0 });
+    expect(m.view.hasFocus()).toBe(true);
+    expect(shown(m)).toEqual(freshlyShown(m));
+    undo(m.view.state, m.view.dispatch);
+    redo(m.view.state, m.view.dispatch);
+    expect(j.wentBack()).toBe(true);
+    expect(j.at().caret).toEqual({ element: j.scene(40).element + 1, offset: 3 });
+    expect(m.view.state.selection.$head.parent.textContent).toBe(firstText);
+  });
+
+  it("never applies old scene numbers after a new script opens", () => {
+    const { m } = jumping();
+    pressKey({ key: "F10", shiftKey: true }, row(1));
+    destinations()[1]?.click();
+    const other = [heading("EXT. SEA"), heading("INT. SHIP")];
+    m.editor.open(other);
+    submit().click();
+    expect(fromDocument(m.view.state.doc)).toEqual(other);
+    expect(undo(m.view.state)).toBe(false);
+  });
+});
 
 describe("going back after a jump (brief, Page position)", () => {
   it("goes back through scene and page jumps in reverse, each time to the caret and view the jump left", () => {

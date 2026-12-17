@@ -10,7 +10,16 @@ import { isReading } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { newId } from "./ids.ts";
 import type { Jump } from "./jump.ts";
-import { BOOKMARK, NEXT_SCENE, PASSAGE_NOTE, PREVIOUS_SCENE, pressed } from "./key-records.ts";
+import {
+  BOOKMARK,
+  MOVE_SCENE,
+  NEXT_SCENE,
+  PASSAGE_NOTE,
+  PREVIOUS_SCENE,
+  pressed,
+  pressedUntaken,
+} from "./key-records.ts";
+import { moveSceneDialog } from "./move-scene-dialog.ts";
 import type { Projection } from "./projection.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
 import type { Toast } from "./toast.ts";
@@ -129,7 +138,24 @@ class SceneList {
       if (pressed)
         goTo(projection.map.scenes[this.rows.findIndex((row) => row.button === pressed)]);
     });
-    this.list.addEventListener("keydown", (event) => scrollByKey(this.list, event));
+    const move = (event: Event) => {
+      const row = sceneButtonOf(event);
+      if (!row) return;
+      event.preventDefault();
+      const view = editor();
+      if (!view || this.shown !== projection.map.scenes) return;
+      row.focus();
+      moveSceneDialog(
+        view,
+        projection,
+        this.rows.findIndex((each) => each.button === row),
+      );
+    };
+    this.list.addEventListener("contextmenu", move);
+    this.list.addEventListener("keydown", (event) => {
+      if (pressedUntaken(event, MOVE_SCENE)) move(event);
+      else scrollByKey(this.list, event);
+    });
     new ResizeObserver(() => this.keepCurrentInView()).observe(this.list);
   }
 

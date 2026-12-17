@@ -28,6 +28,19 @@
 .scenes-filter {
   margin: 0 10px 8px;
 }
+.move-scene .choices {
+  max-height: min(360px, 45dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 2px;
+}
+.move-scene .choices label {
+  padding: 7px 8px;
+  border-radius: var(--r);
+}
+.move-scene .choices label:is(:hover, :has(:checked)) {
+  background: var(--active);
+}
 .scenes-none {
   margin: 0 10px;
   padding: 7px 8px;

@@ -153,6 +153,7 @@ Read known fields from any `tir-settings` version, default the rest and raise th
 - Keep the typed-text test in `commands.ts` separate from paste's delimiter-free `textRange`: [a lone parenthesis differs](brief.md#elements-and-keys).
 - `dual-dialogue.ts` checks nearby speeches, including cues beyond forced breaks. Avoid whole-script scans on keystrokes. Only a pair actually set side by side blocks a break; an unpaired dual mark is still clearable.
 - Commands must answer applicability without dispatch, including Cut and Paste. `undo.ts`'s `ownStep` isolates both sides; `newStep` starts a step later typing may join, as after Enter.
+- [Moving a scene](../src/ui/move-scene.ts) deletes and reinserts one closed slice of whole elements. Go back and Dialogue use mirrored maps for a deletion followed by insertion of the same slice, including on Undo and Redo: history reverses the steps, not the command's metadata. Leave the transaction's maps alone for decoration and layout updates.
 
 ### Keys and redraws
 

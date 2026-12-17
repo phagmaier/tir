@@ -348,6 +348,7 @@ const views = {
   dialogue:() => { scenes(true); showPane("dialogue"); speechesFor("MARA"); },
   bookmarks:() => { scenes(true); showPane("bookmarks"); },
   note:() => { scenes(true); showPane("bookmarks"); one(".note-edit").click(); },
+  move:() => { scenes(true); moveScene(sample.scenes[0]); },
   keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks, break:forcedBreak,
   export:() => one("#export").click(),
   backup:() => backup(one("main:not([hidden]) .backup")),

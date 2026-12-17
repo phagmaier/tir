@@ -87,6 +87,11 @@ button.primary:hover { filter: brightness(1.08); }
 .destructive .primary { background: var(--danger); }
 label { display: block; margin-top: 16px; color: var(--ink); }
 label small { margin-left: 4px; }
+.move-scene .choices { display: grid; gap: 2px; margin-top: 16px; max-height: min(360px, 45dvh); overflow-y: auto; overscroll-behavior: contain; }
+.move-scene label { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 7px 8px; border-radius: var(--r); cursor: pointer; }
+.move-scene label:is(:hover,:has(:checked)) { background: var(--active); }
+.move-scene input { flex: none; width: 15px; height: 15px; margin: 2px 0 0; }
+.move-scene small { display: block; margin: 0; overflow-wrap: anywhere; }
 .warnings button { width: calc(100% + 16px); min-height: 0; margin: 4px -8px 0; padding: 6px 8px; justify-content: start; align-items: flex-start; gap: 9px; white-space: normal; text-align: left; }
 .warnings button:first-child { margin-top: 10px; }
 .warnings button:last-child { margin-bottom: -6px; }

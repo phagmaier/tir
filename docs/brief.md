@@ -93,6 +93,12 @@ Drag the docked pane's right edge to resize Scenes and Dialogue from 220 to 480 
 
 A field above the list filters it by displayed heading, location and time of day included: each word typed must appear, in any order, ignoring case, canonical differences and the kind of apostrophe. Matching rows keep their scene numbers and pages, the count reads “8 of 40”, and with no match the list says so. Empty headings show only without a filter. Typing never moves the caret; choosing a row jumps as usual and keeps the filter until it is cleared, even in another draft. While filtering, the list stops following the caret's scene; clearing restores every row and following. With a filter, Escape anywhere in the sidebar clears it and keeps focus there; the next Escape leaves Scenes as usual. F6 lands on Title page when the filter hides the current scene.
 
+### Moving scenes
+
+While writing a script with at least two scenes, right-click a scene row or press Shift+F10 on it. Choose **Before scene** by the other scene's current number and heading or **End of script**, then **Move**. Offer the whole script even when filtered. The current position is selected and can't be submitted. Escape returns to the row without clearing the filter. Moving is unavailable while reading or while the title page, a comparison or an earlier version covers the script.
+
+Move the heading and everything up to but not including the next heading. Text before the first heading stays first. Keep typed text, formatting, paired dialogue, manual breaks and annotations with their scene. Return to writing at the moved heading, closing the overlay. The move is one undo step. Go back stops and the dialogue review's current speech follow their text through the move, Undo and Redo.
+
 ### Dialogue review
 
 The pane starts on **Scenes**. **Dialogue** replaces the filter and scenes with the draft's speakers and speech counts, most speeches first, ties in order of appearance. A speaker is the name before a cue's first parenthesis. Ignore case, canonical differences and the kind of apostrophe, use the most frequent spelling in capitals and don't guess that similar names are aliases. A nameless cue belongs to nobody. With no speakers, show “No dialogue in this draft”.
@@ -214,10 +220,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
-
-### Comparing and moving scenes
-
-Move a scene from its heading up to, but not including, the next heading. Leave text before the first heading in place. Keep typed text, formatting, paired dialogue, manual breaks and annotations with their scene. Choose a destination without having to drag. A move is one undo step.
 
 ### Reading aloud
 

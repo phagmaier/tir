@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T226](#m28--rewrite-across-scenes)
-- Last done: T225
+- Next: [M28-review](#m28--rewrite-across-scenes)
+- Last done: T226
 - Last review: `a4f2dfe`
 
 ## Working through the list
@@ -32,15 +32,8 @@
 
 ## M28 — Rewrite across scenes
 
-Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [earlier versions](brief.md#earlier-versions) for a read-only view over the script, [private annotations](brief.md#private-annotations), [selection and commands](architecture.md#selection-and-commands). Follow the [UI checks](#rules-for-ui-tasks). Trials: `drafts` for the draft menu, `versions` for the view over the script, `sidebar` for the pane.
+Spec: [Comparing drafts](brief.md#comparing-drafts), [moving scenes](brief.md#moving-scenes), [scene sidebar](brief.md#scene-sidebar), [earlier versions](brief.md#earlier-versions) for a read-only view over the script, [private annotations](brief.md#private-annotations), [selection and commands](architecture.md#selection-and-commands). Follow the [UI checks](#rules-for-ui-tasks). Trials: `drafts` for the draft menu, `versions` for the view over the script, `sidebar` for the pane.
 
-- [ ] T226 — Move one scene as a single undoable edit
-  - Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [private annotations](brief.md#private-annotations) · Trials: `sidebar`, `drafts`
-  - Files: `src/ui/{sidebar,commands,undo,projection,jump}.ts`, `src/core/script-map.ts`, the annotation path from M27, their tests, the design system, study and checklist
-  - Change: move a scene, from its heading up to the next heading, to before another scene or to the end, choosing the destination by keyboard or pointer from the Scenes pane without dragging. Text before the first heading stays first. One undo step; Redo repeats it.
-  - Done when: tests move the first, last, adjacent, empty and duplicate-heading scenes, cancel and a no-op that adds no undo step; elements, emphasis, dual pairs, flags, forced breaks and annotations arrive exactly through Undo, Redo, pagination and reopen; a dual pair is never split and the preamble never moves.
-  - Done when: in WebKitGTK by keyboard and pointer, with F6 and Escape, in both themes, at 390 px too; `sidebar` and `drafts` differ only where a scene moved.
-  - Notes: Move the scene as a slice: annotation marks then [travel with it](findings.md#annotation-anchoring) through a delete and insert, where mapped positions don't. `Stops.map` in `src/ui/jump.ts` drops a **Go back** stop whose text is deleted, so a delete-and-insert move loses stops in the moved scene. Decide whether to map them instead. The same move sends the dialogue review's current speech on to the speaker's next (`reviewCue`), and its old rows stop answering clicks.
 - [ ] M28-review — Review M28
   - Range: `a4f2dfe`..HEAD
   - Compare drafts before and after a move: the moved scene reads as moved, not rewritten. Check a comparison and a move against annotated drafts, the version preview and reading, and that the planned section is retired and its links retargeted.

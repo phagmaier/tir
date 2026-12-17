@@ -99,6 +99,7 @@ describe("the keyboard shortcuts sheet", () => {
       ["Go to page", ["Ctrl+G"]],
       ["Go to scene", ["Ctrl+Shift+G"]],
       ["Previous, next scene", ["Alt+↑", "Alt+↓"]],
+      ["Move a scene in Scenes", ["Shift+F10"]],
       ["Go back", ["Alt+←"]],
       ["Bookmark the word or selection", ["Ctrl+Shift+B"]],
       ["Add or edit a note", ["Ctrl+Shift+M"]],

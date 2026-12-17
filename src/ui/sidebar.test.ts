@@ -21,6 +21,7 @@ import { pressEscape, pressKey } from "./fixtures/keys.ts";
 import { type PluginViewHost, pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
 import { jumpTo } from "./jump.ts";
+import { moveScene } from "./move-scene.ts";
 import { PITCH_PX, Projection, ROW_PX, rowTop, spotTop } from "./projection.ts";
 import { sceneSidebar } from "./sidebar.ts";
 
@@ -632,6 +633,26 @@ describe("dialogue in the sidebar", () => {
     await painted();
     expect(rows()[1]?.getAttribute("aria-current")).toBe("location");
     expect(list.scrollTop).toBe(2 * ROW - 60);
+  });
+
+  it("keeps the speech and its old row attached to a moved scene before and after redraw", async () => {
+    const pane = reviewing();
+    pane.open([
+      heading("|A"),
+      cue("ANA"),
+      dialogue("First."),
+      heading("B"),
+      cue("ANA"),
+      dialogue("Last."),
+    ]);
+    pane.find(".show-dialogue").click();
+    pane.find(".speaker").click();
+    const old = pane.find(".speech");
+    moveScene(pane.projection, 0, 2)(pane.state(), pane.view.dispatch);
+    old.click();
+    expect(pane.state().selection.head).toBe(textStart(pane.state().doc, 4));
+    await painted();
+    expect(pane.find(".speech[aria-current]").textContent).toContain("First.");
   });
 
   it("identifies an unnamed dual partner on either side without listing another speaker", () => {

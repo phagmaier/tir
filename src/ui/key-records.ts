@@ -158,6 +158,7 @@ export const GO_TO_PAGE: NamedKey = { name: "Go to page", key: "Mod-g" };
 export const GO_TO_SCENE: NamedKey = { name: "Go to scene", key: "Mod-Shift-g" };
 export const PREVIOUS_SCENE: NamedKey = { name: "Previous scene", key: "Alt-ArrowUp" };
 export const NEXT_SCENE: NamedKey = { name: "Next scene", key: "Alt-ArrowDown" };
+export const MOVE_SCENE: NamedKey = { name: "Move a scene in Scenes", key: "Shift-F10" };
 export const GO_BACK: NamedKey = { name: "Go back", key: "Alt-ArrowLeft" };
 export const BOOKMARK: NamedKey = { name: "Bookmark the word or selection", key: "Mod-Shift-b" };
 export const PASSAGE_NOTE: NamedKey = { name: "Add or edit a note", key: "Mod-Shift-m" };

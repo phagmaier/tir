@@ -3,6 +3,7 @@ import { TextSelection, type Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
 import type { Spot } from "../core/script-map.ts";
+import { navigationMapping } from "./move-scene.ts";
 import { type Projection, rowTop, spotTop } from "./projection.ts";
 
 export type Jump = (spot: Spot) => void;
@@ -66,12 +67,12 @@ const inText = (doc: Node, pos: number): boolean => doc.resolve(pos).parent.isTe
 
 function mappedThrough(
   stop: Stop,
-  transactions: readonly Transaction[],
+  mappings: readonly Transaction["mapping"][],
   doc: Node,
 ): Stop | undefined {
   let { caret } = stop;
   let line = stop.view?.line;
-  for (const { mapping } of transactions) {
+  for (const mapping of mappings) {
     const mapped = mapping.mapResult(caret);
     if (mapped.deletedAcross) return undefined;
     caret = mapped.pos;
@@ -102,6 +103,8 @@ export class Stops {
   }
 
   map(transactions: readonly Transaction[], doc: Node): void {
-    this.stops = this.stops.flatMap((stop) => mappedThrough(stop, transactions, doc) ?? []);
+    if (!this.stops.length) return;
+    const mappings = transactions.map(navigationMapping);
+    this.stops = this.stops.flatMap((stop) => mappedThrough(stop, mappings, doc) ?? []);
   }
 }

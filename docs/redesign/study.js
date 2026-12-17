@@ -355,6 +355,22 @@ addEventListener("keydown", event => {
   finishResize(true);
 }, true);
 
+function moveScene(scene) {
+  if (writing.matches(".reading,.title-open,.comparing")) return;
+  const current = scene.n + 1;
+  const choices = sample.scenes.filter(s => s !== scene).map(s =>
+    `<label><input type="radio" name="before" value="${s.n}"><span>Before scene ${s.n}<small>${s.heading || "Empty heading"}</small></span></label>`);
+  choices.push(`<label><input type="radio" name="before" value="${sample.scenes.length + 1}">End of script</label>`);
+  modal(`Move scene ${scene.n}`, `<p>${scene.heading || "Empty heading"}</p><div class="choices" role="radiogroup" aria-label="Destination">${choices.join("")}</div>`,
+    "Move", () => toast("Preview only · Sample script stays in order"), "move-scene");
+  const confirm = one(".move-scene .primary");
+  const selected = one(`.move-scene input[value="${current}"]`);
+  selected.checked = true;
+  selected.focus();
+  confirm.disabled = true;
+  one(".move-scene .choices").onchange = event => confirm.disabled = Number(event.target.value) === current;
+}
+
 const sceneRows = [];
 for (const scene of sample.scenes) {
   const link = document.createElement("button");
@@ -362,6 +378,14 @@ for (const scene of sample.scenes) {
   const heading = scene.heading.replace(/ - ([^-]+)$/, " <em>- $1</em>");
   link.innerHTML = `<span>${scene.n}</span><span class="slug">${heading}</span><span>p.\u00a0${scene.page}</span>`;
   link.title = scene.heading;
+  link.oncontextmenu = event => {
+    event.preventDefault();
+    link.focus();
+    moveScene(scene);
+  };
+  link.onkeydown = event => {
+    if (event.key === "F10" && event.shiftKey) link.oncontextmenu(event);
+  };
   link.onclick = () => {
     titlePage(false);
     one("nav [aria-current]")?.removeAttribute("aria-current");

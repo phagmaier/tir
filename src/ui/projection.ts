@@ -12,6 +12,7 @@ import {
 } from "../core/paginate.ts";
 import { type Scene, ScriptMap, type Spot } from "../core/script-map.ts";
 import { elementTypeOf, fromDocument } from "./editor-model.ts";
+import { navigationMapping } from "./move-scene.ts";
 
 export const PX_PER_INCH = 96;
 export const ROW_PX = PX_PER_INCH / LINES_PER_INCH;
@@ -168,7 +169,7 @@ export class Projection {
     if (stale.length) decorations = decorations.remove(stale);
     if (fresh.length) decorations = decorations.add(doc, fresh);
     this.projected = { ...paginated, doc, positions, decorations };
-    this.mapPositions?.(tr.mapping);
+    this.mapPositions?.(navigationMapping(tr));
     return restyle;
   }
 
