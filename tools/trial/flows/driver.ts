@@ -115,7 +115,9 @@ export class Driver {
   }
 
   async json<T>(expression: string): Promise<T> {
-    return JSON.parse(await this.page.evaluate<string>(`JSON.stringify(${expression})`)) as T;
+    return JSON.parse(
+      await this.page.evaluate<string>(`(async () => JSON.stringify(await (${expression})))()`),
+    ) as T;
   }
 
   async key(...keys: string[]): Promise<void> {
