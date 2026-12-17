@@ -3,7 +3,7 @@
 ## Status
 
 - Next: [M26-review](#m26--fit-the-workspace)
-- Last done: T220
+- Last done: T220 (`bc4396f`)
 - Last review: `3ac440c`
 
 ## Working through the list
