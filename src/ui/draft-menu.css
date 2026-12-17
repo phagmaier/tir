@@ -86,13 +86,23 @@
   color: var(--muted);
   font-size: var(--t-meta);
 }
-.draft-versions-toggle svg {
+.draft-disclosure svg {
   flex: none;
   align-self: center;
   color: var(--muted);
 }
-.draft-versions-toggle[aria-expanded="true"] svg {
+.draft-disclosure[aria-expanded="true"] svg {
   rotate: 180deg;
+}
+.draft-counterpart {
+  width: 100%;
+  padding: 7px 10px 7px 36px;
+  border-radius: var(--r);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.draft-counterpart:hover {
+  background: var(--active);
 }
 .version-line {
   display: grid;

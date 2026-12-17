@@ -4,6 +4,7 @@ import { PAGE } from "../core/format.ts";
 import type { Script } from "../core/model.ts";
 import { draftName } from "../core/project-file.ts";
 import { button, el } from "./dom.ts";
+import { comparedWith, comparisonList, type ShownComparison } from "./draft-comparison.ts";
 import type { ChosenVersion } from "./draft-menu.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { pressed, SELECT_ALL } from "./key-records.ts";
@@ -34,6 +35,8 @@ interface RestoreStep {
 
 const RESTORE_NOTE_ID = "version-restore-note";
 
+type Shown = "version" | "comparison";
+
 export type ReadVersion = (listing: number, index: number) => Promise<string>;
 
 export async function versionScript(
@@ -63,10 +66,13 @@ export class VersionPreview {
   private readonly sheets: HTMLElement;
   private readonly backButton: HTMLButtonElement;
   private readonly restoreButton: HTMLButtonElement;
+  private readonly notes: Readonly<Record<Shown, HTMLElement>>;
+  private readonly otherDraft: HTMLElement;
   private readonly focusScript: () => void;
   private readonly rememberPlace: () => () => void;
   private readonly side: VersionPreviewSide;
   private view: EditorView | null = null;
+  private selectable: HTMLElement | null = null;
   private shownVersion: PreviewedVersion | null = null;
   private step: RestoreStep | null = null;
   private editable = true;
@@ -89,15 +95,20 @@ export class VersionPreview {
     this.sheets = required(root, ".version-pages");
     this.restoreButton = required(root, "#version-restore");
     this.restoreButton.addEventListener("click", () => this.openStep());
+    this.notes = {
+      version: required(root, "#version-note"),
+      comparison: required(root, "#comparison-note"),
+    };
+    this.otherDraft = required(root, "#comparison-other");
     const layout = required<HTMLElement>(root, ".version-layout");
     layout.style.cssText = `--paper-width: ${PAGE.widthIn}in; --sheet-gap: ${GUTTER_PX}px`;
     this.backButton = required(document, "#back-to-script");
     this.backButton.addEventListener("click", () => this.back());
     root.addEventListener("keydown", (event) => {
-      if (!this.view || event.target instanceof HTMLInputElement) return;
+      if (!this.selectable || event.target instanceof HTMLInputElement) return;
       if (!pressed(event, SELECT_ALL)) return;
       event.preventDefault();
-      getSelection()?.selectAllChildren(this.view.dom);
+      getSelection()?.selectAllChildren(this.selectable);
     });
   }
 
@@ -106,6 +117,20 @@ export class VersionPreview {
     const print = titlePrint();
     print.show(script.titlePage);
     const { frame, view } = readOnlyScript(script.elements, this.root);
+    this.show("version", label, [print.dom, frame]);
+    this.view = view;
+    this.selectable = view.dom;
+    this.shownVersion = version;
+  }
+
+  compare(comparison: ShownComparison): void {
+    const list = comparisonList(comparison);
+    this.otherDraft.textContent = comparison.other;
+    this.show("comparison", comparedWith(comparison.other), [list]);
+    this.selectable = list;
+  }
+
+  private show(shown: Shown, heading: string, content: readonly Node[]): void {
     if (this.root.hidden) {
       this.returnToPlace = this.rememberPlace();
       this.pages.inert = true;
@@ -115,10 +140,13 @@ export class VersionPreview {
     }
     this.closeStep(null);
     this.view?.destroy();
-    this.view = view;
-    this.shownVersion = version;
-    this.heading.textContent = label;
-    this.sheets.replaceChildren(print.dom, frame);
+    this.view = null;
+    this.shownVersion = null;
+    this.root.dataset.shows = shown;
+    for (const [each, note] of Object.entries(this.notes)) note.hidden = each !== shown;
+    this.root.setAttribute("aria-describedby", this.notes[shown].id);
+    this.heading.textContent = heading;
+    this.sheets.replaceChildren(...content);
     this.root.scrollTo(0, 0);
     getSelection()?.removeAllRanges();
   }
@@ -129,6 +157,7 @@ export class VersionPreview {
     this.closeStep(null);
     this.view?.destroy();
     this.view = null;
+    this.selectable = null;
     this.shownVersion = null;
     this.sheets.replaceChildren();
     this.pages.inert = false;

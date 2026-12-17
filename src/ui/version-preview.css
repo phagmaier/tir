@@ -75,3 +75,77 @@ html.version-shown :is(#status-pages, .formatting-count) {
 .version-pages .script {
   transform: scale(var(--desk-zoom, 1));
 }
+#version-preview[data-shows="comparison"] :is(.version-caption, .version-pages) {
+  width: auto;
+  max-width: var(--paper-width);
+}
+#version-preview[data-shows="comparison"] #version-restore {
+  display: none;
+}
+.comparison-count {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+}
+.comparison-changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.comparison-change {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+}
+.comparison-kind {
+  margin: 0;
+  font-size: var(--t-ui);
+  font-weight: 600;
+}
+.comparison-side {
+  margin-top: 8px;
+}
+.comparison-where {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: var(--t-meta);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.comparison-page {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.comparison-line {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comparison-absent {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+}
+.comparison-line:is([data-type="sceneHeading"], [data-type="character"]) {
+  font-weight: 600;
+}
+.comparison-line:is([data-type="parenthetical"], [data-type="dialogue"]) {
+  padding-left: round(16px * var(--ui-scale), 1px);
+}
+.comparison :is(ins, del) {
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+.comparison ins {
+  text-decoration: underline;
+}
+.comparison del {
+  text-decoration: line-through;
+}

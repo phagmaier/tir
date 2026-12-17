@@ -6,11 +6,13 @@ import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
 import {
   type ChosenVersion,
+  COMPARE_WITH,
   DraftMenu,
   EARLIER_VERSIONS,
   type HistoryLimit,
   LIMIT_LINE,
   LOOKING_UP,
+  NO_OTHER_DRAFT,
   NONE_LISTED,
   NONE_YET,
   NOT_ATTRIBUTED,
@@ -34,6 +36,7 @@ focusDialogsAsWebKitDoes();
 
 const FIRST = "First Draft.tir";
 const SECOND = "Second Draft.tir";
+const THIRD = "Third Draft.tir";
 
 const project = (drafts: readonly string[]) => listedProject("Salt Line", { files: drafts });
 
@@ -52,6 +55,7 @@ interface Opened {
   readonly coverage: PromiseWithResolvers<Coverage>;
   readonly lookups: Lookup[];
   readonly previewed: ChosenVersion[];
+  readonly compared: string[];
   movePlace(place: Place | null): void;
 }
 
@@ -70,6 +74,7 @@ function draftMenu(
   const coverage = Promise.withResolvers<Coverage>();
   const lookups: Lookup[] = [];
   const previewed: ChosenVersion[] = [];
+  const compared: string[] = [];
   const shown = project(drafts);
   let place: Place | null = { project: shown, file: FIRST };
   const draftMenu = new DraftMenu(trigger, {
@@ -81,6 +86,7 @@ function draftMenu(
       return answer.promise;
     },
     preview: (chosen) => previewed.push(chosen),
+    compare: (file) => compared.push(file),
     changeDraft: (action) => runs.push(action),
     backupOf: () => coverage.promise,
   });
@@ -95,6 +101,7 @@ function draftMenu(
     coverage,
     lookups,
     previewed,
+    compared,
     movePlace(next) {
       place = next;
     },
@@ -537,6 +544,57 @@ const versionRows = (menu: HTMLElement) => [
 ];
 
 const asked = ({ lookups }: Opened) => lookups.map(({ folder, file }) => `${folder}/${file}`);
+
+describe("the draft menu's comparisons (brief, Comparing drafts)", () => {
+  const counterparts = (menu: HTMLElement) =>
+    [...menu.querySelectorAll(".draft-counterpart")].map((row) => row.textContent);
+
+  it("lists the project's other drafts under Compare with, and compares the one chosen, closing the menu", () => {
+    const { trigger, menu, compared, runs } = draftMenu([FIRST, SECOND, THIRD]);
+    trigger.click();
+    const toggle = item(menu, COMPARE_WITH);
+    expect(counterparts(menu)).toEqual([]);
+    toggle.focus();
+    toggle.click();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(toggle.getAttribute("aria-controls") ?? "")).not.toBeNull();
+    expect(counterparts(menu)).toEqual(["Second Draft", "Third Draft"]);
+    expect(document.activeElement).toBe(toggle);
+    pressKey({ key: "ArrowDown" });
+    pressKey({ key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("Third Draft");
+    (document.activeElement as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(true);
+    expect(compared).toEqual([THIRD]);
+    expect(runs).toEqual([]);
+  });
+
+  it("compares nothing when the menu closes or Compare with collapses, and opens collapsed again", () => {
+    const { trigger, menu, compared } = draftMenu();
+    trigger.click();
+    const toggle = item(menu, COMPARE_WITH);
+    toggle.click();
+    toggle.click();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.hasAttribute("aria-controls")).toBe(false);
+    expect(counterparts(menu)).toEqual([]);
+    toggle.click();
+    pressEscape();
+    expect(menu.hidden).toBe(true);
+    trigger.click();
+    expect(item(menu, COMPARE_WITH).getAttribute("aria-expanded")).toBe("false");
+    expect(counterparts(menu)).toEqual([]);
+    expect(compared).toEqual([]);
+  });
+
+  it("can't compare a project's only draft, and says why", () => {
+    const { trigger, menu } = draftMenu([FIRST]);
+    trigger.click();
+    const toggle = item(menu, COMPARE_WITH);
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.textContent).toBe(`${COMPARE_WITH}${NO_OTHER_DRAFT}`);
+  });
+});
 
 describe("the draft menu's earlier versions", () => {
   it("looks up the draft on screen with a spinner, and keeps focus on Earlier versions", () => {

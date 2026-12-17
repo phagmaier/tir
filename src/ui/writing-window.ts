@@ -1,3 +1,5 @@
+import { compareScripts } from "../core/comparison.ts";
+import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import type { Script } from "../core/model.ts";
 import type { RefusedPlace } from "../core/pdf-preflight.ts";
 import type { Restored } from "../core/places.ts";
@@ -5,6 +7,7 @@ import { draftName } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
 import { aModalIsOpen } from "./dialog.ts";
+import { COULD_NOT_COMPARE, type ShownComparison } from "./draft-comparison.ts";
 import type { ChosenVersion, DraftMenu } from "./draft-menu.ts";
 import {
   changeDraft,
@@ -20,7 +23,7 @@ import type { ExportMenu, WarnedPlace } from "./export-menu.ts";
 import type { FormattingCheck } from "./formatting-check.ts";
 import type { Tell } from "./ipc.ts";
 import { ariaKeyShortcuts, PROJECTS, withKeys } from "./key-records.ts";
-import { couldNotSave } from "./messages.ts";
+import { couldNotSave, errorMessage } from "./messages.ts";
 import { emptyScript, FIRST_DRAFT, type FileAction, type Opening } from "./opening.ts";
 import type { Places } from "./places.ts";
 import type { Projects } from "./projects.ts";
@@ -40,7 +43,10 @@ export interface WritingWindowParts {
   readonly editor: Editor;
   readonly findings: Pick<FormattingCheck, "goTo">;
   readonly titlePage: TitlePageView;
-  readonly preview: Pick<VersionPreview, "open" | "close" | "focus" | "withdraw" | "setEditable">;
+  readonly preview: Pick<
+    VersionPreview,
+    "open" | "compare" | "close" | "focus" | "withdraw" | "setEditable"
+  >;
   readonly title: HTMLElement;
   readonly toProjects: HTMLElement;
   readonly regions: readonly HTMLElement[];
@@ -66,13 +72,15 @@ export const CHANGED_SINCE_CHECKED =
 type Outcome =
   | DraftOutcome
   | { readonly kind: "goTo"; readonly place: RefusedPlace; readonly checked: Script }
-  | { readonly kind: "preview"; readonly version: PreviewedVersion };
+  | { readonly kind: "preview"; readonly version: PreviewedVersion }
+  | { readonly kind: "compare"; readonly comparison: ShownComparison };
 
 export interface WritingWindowSide {
   readonly drafts: DraftChangeSide;
   readonly exports: DraftExportSide;
   readonly tell: Tell;
   readonly readVersion: ReadVersion;
+  readOtherDraft(project: { readonly folder: string }, file: string): Promise<string>;
   lastSaved(): SaveStatus;
   syncChanged(): void;
   wakeSync(): void;
@@ -315,6 +323,31 @@ export class WritingWindow {
     });
   }
 
+  compareWith(file: string): void {
+    const place = this.draftPlace();
+    if (!place) return;
+    this.runDraftAction(async () => {
+      const onScreen = this.parts.saver.snapshot();
+      const { info } = place.project;
+      let read: ReadResult;
+      try {
+        read = readDraft(await this.side.readOtherDraft(place.project, file));
+      } catch (error) {
+        read = { ok: false, error: errorMessage(error) };
+      }
+      if (!read.ok) {
+        await this.side.tell(COULD_NOT_COMPARE, read.error);
+        return null;
+      }
+      const comparison: ShownComparison = {
+        other: draftName(info, file) ?? file,
+        onScreen: draftName(info, place.file) ?? place.file,
+        changes: compareScripts(read.script.elements, onScreen.elements),
+      };
+      return { kind: "compare", comparison };
+    });
+  }
+
   private runDraftAction(run: () => Promise<Outcome | null>): void {
     if (this.declinesDraftActions()) return;
     const { regions } = this.parts;
@@ -340,6 +373,11 @@ export class WritingWindow {
         this.endReading();
         this.parts.titlePage.close();
         this.parts.preview.open(outcome.version);
+        break;
+      case "compare":
+        this.endReading();
+        this.parts.titlePage.close();
+        this.parts.preview.compare(outcome.comparison);
         break;
       case "goTo":
         if (this.goTo(outcome.place, outcome.checked)) return;

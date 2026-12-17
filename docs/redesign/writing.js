@@ -353,6 +353,7 @@ const views = {
   find:() => { query.value = "Mara"; openSearch(); },
   draft:() => one("#draft").click(),
   versions:() => openDrafts(true),
+  compare:() => openDrafts(false, true),
   import:() => one(".actions [data-icon=import]").click()
 };
 const view = options.get("view");

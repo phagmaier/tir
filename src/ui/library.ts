@@ -202,7 +202,7 @@ export function openDraft(project: { readonly folder: string }, file: string): P
   return call("open_draft", { folder: project.folder, draft: file });
 }
 
-export function readDraftToCount(
+export function readDraftWithoutOpening(
   project: { readonly folder: string },
   file: string,
 ): Promise<string> {

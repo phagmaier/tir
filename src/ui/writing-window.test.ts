@@ -14,7 +14,8 @@ import type { Caret, Restored, ScriptPlace } from "../core/places.ts";
 import { withActiveDraft, withNewDraft } from "../core/project-file.ts";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
-import { DraftMenu, EARLIER_VERSIONS, type VersionList } from "./draft-menu.ts";
+import { COULD_NOT_COMPARE, type ShownComparison } from "./draft-comparison.ts";
+import { COMPARE_WITH, DraftMenu, EARLIER_VERSIONS, type VersionList } from "./draft-menu.ts";
 import { draftTexts } from "./draft-texts.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { elementStart, textStart } from "./editor-harness.ts";
@@ -47,6 +48,10 @@ const station: Script = {
   titlePage: { ...newTitlePage(), title: "Station" },
   elements: [{ type: "sceneHeading", text: "INT. STATION - NIGHT" }],
 };
+const dock: Script = {
+  ...station,
+  elements: [{ type: "sceneHeading", text: "int. dock - night" }],
+};
 const SIGN: ScriptRange = { element: 0, from: 4, to: 11 };
 const CONTACT_MARK: TitleRange = { field: "contact", from: 5, to: 6 };
 const shownCaret = ({ element, offset }: Caret) => `${element}:${offset}`;
@@ -69,6 +74,8 @@ function windowWith(
     titlePageShown: false,
     previewShown: false,
     version: writeDraft(station) as string | Error,
+    other: writeDraft(dock) as string | Error,
+    compared: null as ShownComparison | null,
     screenShown: false,
     screenDialog: false,
     menuDialog: false,
@@ -186,6 +193,11 @@ function windowWith(
         heard.push(`preview shows ${version.label}: ${version.script.titlePage.title}`);
         state.previewShown = true;
         state.previewed = version;
+      },
+      compare: (comparison: ShownComparison) => {
+        heard.push(`preview compares ${comparison.onScreen} with ${comparison.other}`);
+        state.previewShown = true;
+        state.compared = comparison;
       },
       withdraw: log("preview withdrawn"),
       setEditable: (on: boolean) => heard.push(`preview editable ${on}`),
@@ -317,6 +329,11 @@ function windowWith(
       if (state.version instanceof Error) throw state.version;
       return state.version;
     },
+    readOtherDraft: async ({ folder }, file) => {
+      heard.push(`reads ${folder}/${file} without opening it`);
+      if (state.other instanceof Error) throw state.other;
+      return state.other;
+    },
     lastSaved: () => ({ state: "saved" }),
     syncChanged: log("sync changed"),
     wakeSync: log("sync woken"),
@@ -335,6 +352,7 @@ function windowWith(
     clear,
     leftBehind,
     created,
+    drafts,
   };
 }
 
@@ -354,6 +372,7 @@ function windowWithMenus() {
       return lookup.promise;
     },
     preview: (chosen) => shown?.previewVersion(chosen),
+    compare: (file) => shown?.compareWith(file),
     changeDraft: (action) => shown?.changeDraft(action),
     backupOf: () => backupChecked.promise,
   });
@@ -1502,6 +1521,99 @@ describe("a version preview (brief, Earlier versions)", () => {
   });
 });
 
+describe("comparing drafts (brief, Comparing drafts)", () => {
+  it("holds the window while it reads the other draft without opening it, then shows the draft as on screen against it, saving nothing", async () => {
+    const { writing, heard, regions, state, drafts } = windowWith();
+    const opened = vi.spyOn(drafts, "read");
+    const activated = vi.spyOn(drafts, "activate");
+    writing.compareWith(REWRITE);
+    expect(regions.every((region) => region.inert)).toBe(true);
+    expect(writing.busy()).toBe(true);
+    expect(writing.draftPlace()).toBeNull();
+    await settled();
+    expect(regions.some((region) => region.inert)).toBe(false);
+    expect(heard).toEqual([
+      "saver snapshot",
+      "reads Salt Line/Rewrite.tir without opening it",
+      "sync woken",
+      "title page closes",
+      "preview compares First Draft with Rewrite",
+      "preview focus",
+    ]);
+    expect(state.compared?.changes).toEqual([
+      {
+        kind: "changed",
+        from: {
+          lines: [{ type: "sceneHeading", text: "INT. DOCK - NIGHT", marked: [[5, 9]] }],
+          scene: 1,
+          heading: "INT. DOCK - NIGHT",
+          page: 1,
+        },
+        to: {
+          lines: [{ type: "sceneHeading", text: "INT. STATION - NIGHT", marked: [[5, 12]] }],
+          scene: 1,
+          heading: "INT. STATION - NIGHT",
+          page: 1,
+        },
+      },
+    ]);
+    expect(opened).not.toHaveBeenCalled();
+    expect(activated).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing while another draft action holds the window", () => {
+    const { writing, heard } = windowWith();
+    writing.compareWith(REWRITE);
+    heard.splice(0);
+    writing.compareWith(REWRITE);
+    expect(heard).toEqual([]);
+  });
+
+  const newer = writeDraft(dock).replace('"version": 1', '"version": 3');
+  it.each([
+    ["a damaged draft", "{", readDraftError("{")],
+    [
+      "a draft from a newer Tir",
+      newer,
+      "This draft was saved by a newer version of Tir (draft format 3; this version reads format 2). Update Tir to open it.",
+    ],
+    [
+      "a draft Tir can't read",
+      new CommandError("other", "Tir could not read Rewrite.tir: it is missing."),
+      "Tir could not read Rewrite.tir: it is missing.",
+    ],
+  ])(
+    "refuses %s with the reason, showing nothing and leaving the draft",
+    async (_, other, reason) => {
+      const { writing, heard, regions, state } = windowWith();
+      state.other = other;
+      writing.compareWith(REWRITE);
+      await settled();
+      expect(heard).toEqual([
+        "saver snapshot",
+        "reads Salt Line/Rewrite.tir without opening it",
+        `tell: ${COULD_NOT_COMPARE}: ${reason}`,
+        "sync woken",
+        "editor focus",
+      ]);
+      expect(state.previewShown).toBe(false);
+      expect(regions.some((region) => region.inert)).toBe(false);
+    },
+  );
+
+  it("opens from Compare with in the draft menu, reading only the draft chosen", async () => {
+    const { draftButton, labelled, heard, menuShown, state } = windowWithMenus();
+    draftButton.click();
+    labelled(COMPARE_WITH).click();
+    heard.splice(0);
+    (document.querySelector(".draft-counterpart") as HTMLButtonElement).click();
+    expect(menuShown("draft-menu")).toBe(false);
+    await settled();
+    expect(heard[1]).toBe("reads Salt Line/Rewrite.tir without opening it");
+    expect(state.compared?.other).toBe("Rewrite");
+  });
+});
+
 function readDraftError(text: string): string {
   const read = readDraft(text);
   if (read.ok) throw new Error("It read");
@@ -1666,6 +1778,7 @@ describe("reading mode (brief, Look)", () => {
       (writing: WritingWindow) => writing.previewVersion(chosen),
       "preview shows",
     ],
+    ["a comparison", (writing: WritingWindow) => writing.compareWith(REWRITE), "preview compares"],
     ["Load", (writing: WritingWindow) => writing.show(tideOpening), "editor opens"],
     ["a catch-up", (writing: WritingWindow) => writing.replace(tideOpening), "editor opens"],
     ["the script closing", (writing: WritingWindow) => writing.closeScript(), "editor opens"],

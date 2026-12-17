@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T224](#m28--rewrite-across-scenes)
-- Last done: M27-review
+- Next: [T225](#m28--rewrite-across-scenes)
+- Last done: T224
 - Last review: `a4f2dfe`
 
 ## Working through the list
@@ -34,19 +34,14 @@
 
 Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [earlier versions](brief.md#earlier-versions) for a read-only view over the script, [private annotations](brief.md#private-annotations), [selection and commands](architecture.md#selection-and-commands). Follow the [UI checks](#rules-for-ui-tasks). Trials: `drafts` for the draft menu, `versions` for the view over the script, `sidebar` for the pane.
 
-- [ ] T224 — Compare two drafts without switching
-  - Spec: the above, [saving and opening](architecture.md#saving-and-opening) for draft actions and fingerprints · Trials: `drafts`, `versions`
-  - Files: a new comparison module in `src/core/` beside `script-map.ts`, `src/ui/{draft-menu,library,writing-window,version-preview}.ts`, `index.html`, their styles and tests, the design system, study and [checklist](redesign/functionality-checklist.md)
-  - Change: the draft menu offers the project's other drafts to compare with the draft on screen, unsaved edits included. Tir reads the other draft without opening it (`read_draft`, not `open_draft`) and covers the script read-only, in the version preview's place, with each passage added, removed or changed between the two scripts in script order: its text from each draft with changed words marked, and its scene and page in each. Text before the first heading is compared as well.
-  - Done when: core tests compare an edited, added and removed element and scene, a preamble change, an edit in the second of two scenes with the same heading attributed to that scene, a whole scene removed between scenes with the same heading, identical scripts and an emptied draft.
-  - Done when: UI tests show an unsaved edit in the comparison with nothing saved; dismissing the choice or leaving the comparison keeps the caret, scroll, undo and place; an unreadable or newer counterpart is explained and the draft stays; no `open_draft` or `write_project` call, so the open fingerprint and active draft stay; a comparison chosen while reading ends reading first, as a version preview does (`endReading()` in `writing-window.ts`).
-  - Done when: in WebKitGTK the comparison works by keyboard and pointer, with F6, Escape and Back to script, in both themes at 1440 and 390 px; `drafts` and `versions` differ from their baselines only by the new menu entry.
 - [ ] T225 — Distinguish moved scenes from rewrites
-  - Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes) · Depends on: T224 · Trials: `drafts`
-  - Files: the comparison module and view from T224, `src/core/script-map.ts`, their tests, the design system and study
+  - Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [Comparing drafts](brief.md#comparing-drafts) as it stands, [architecture](architecture.md#comparing-drafts) · Trials: `drafts`, whose last steps compare Second Draft with First Draft
+  - Files: `src/core/comparison.ts`, `src/ui/draft-comparison.ts`, `src/core/script-map.ts`, their tests, the brief, the design system and study
   - Change: a whole scene removed in one place and added in another with the same text shows once, as moved, with its scene and page in both drafts. A moved scene that was also edited shows the move and its changed words. Where more than one scene could be the counterpart, as with repeated identical headings, show each candidate from both drafts and say the match is ambiguous instead of pairing them. No merge action.
-  - Done when: core tests cover a pure move, a move with edits, two moves past each other, identical repeated headings and two equally good candidates; a removed and an added scene sharing only a heading stay a removal and an addition.
+  - Done when: core tests cover a pure move, a move with edits, two moves past each other, identical repeated headings and two equally good candidates; a removed and an added scene sharing only a heading or a cue stay a removal and an addition.
   - Done when: in WebKitGTK moved and ambiguous passages read clearly by keyboard and pointer in both themes at 1440 and 390 px.
+  - Notes: T224 anchors on every element in the two scripts' longest common subsequence, then pairs rewritten heading runs between anchors in order when both sides have as many (`sceneBySceneOf`). A shared cue or a lone repeated heading therefore pairs unrelated scenes: old `YARD, Wind., KITCHEN, Pans clatter., MAYA, Dinner's ready.` against `YARD, Wind., STAIR, She climbs., MAYA, Anyone home?, LOFT, Dust.` shows the kitchen changed into the stair, and old `KITCHEN Breakfast., LOFT Dust., KITCHEN Supper.` against `MOOR Wind., KITCHEN Tea.` shows Supper changed into Tea. Match scenes with evidence before trusting such anchors, and replace the in-order pairing rather than adding a second rule.
+  - Every change already shows both drafts, “Not in this draft” where a passage would be, so a move can show its place in each.
 - [ ] T226 — Move one scene as a single undoable edit
   - Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [private annotations](brief.md#private-annotations) · Trials: `sidebar`, `drafts`
   - Files: `src/ui/{sidebar,commands,undo,projection,jump}.ts`, `src/core/script-map.ts`, the annotation path from M27, their tests, the design system, study and checklist

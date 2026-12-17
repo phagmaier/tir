@@ -4,7 +4,7 @@ Use the [design system](design-system.md) for approved appearance and difference
 
 Open [Projects](index.html), [the writing window](index.html#writing) or a sample state from the [review index](review.html) directly from this checkout. The study needs TeX Gyre Adventor and Inter installed. Reload to reset or pick up CSS changes.
 
-Only the featured project opens. Emphasis affects a sample line, dual dialogue jumps to an example and the element picker changes its label. Adding or reattaching a note uses “thermos” as the sample selection; Ctrl+Shift+M opens the first attached note. File operations and backup are simulated. PDF warnings simulate jumps; the study has no PDF refusal or **Show in folder**. Check these in the app.
+Only the featured project opens. Emphasis affects a sample line, dual dialogue jumps to an example and the element picker changes its label. Adding or reattaching a note uses “thermos” as the sample selection; Ctrl+Shift+M opens the first attached note. File operations and backup are simulated. PDF warnings simulate jumps; the study has no PDF refusal or **Show in folder**. Choosing an earlier version or a draft to compare with only shows a toast: the version preview and comparison are the app's. Check these in the app.
 
 ## Automatic covers
 

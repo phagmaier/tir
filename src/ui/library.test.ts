@@ -14,7 +14,7 @@ import {
   listLibrary,
   openDraft,
   readDictionary,
-  readDraftToCount,
+  readDraftWithoutOpening,
   renameDraft,
   renameProject,
   setActiveDraft,
@@ -406,7 +406,7 @@ describe("opening a draft", () => {
   it("opens it in its project, or only reads it to count its pages", async () => {
     answering({ open_draft: "opened text", read_draft: "counted text" });
     expect(await openDraft(saltLine, "Rewrite.tir")).toBe("opened text");
-    expect(await readDraftToCount(saltLine, "First Draft.tir")).toBe("counted text");
+    expect(await readDraftWithoutOpening(saltLine, "First Draft.tir")).toBe("counted text");
     expect(invoke.mock.calls).toEqual([
       ["open_draft", { folder: "Salt Line", draft: "Rewrite.tir" }],
       ["read_draft", { folder: "Salt Line", draft: "First Draft.tir" }],

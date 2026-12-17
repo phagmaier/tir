@@ -2,12 +2,26 @@
 import { TextSelection } from "prosemirror-state";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { readClipping } from "../core/clipping.ts";
+import { compareScripts } from "../core/comparison.ts";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
-import { action, cue, dialogue, everyFormat, featureScript } from "../core/fixtures/scripts.ts";
+import {
+  action,
+  cue,
+  dialogue,
+  everyFormat,
+  featureScript,
+  heading,
+} from "../core/fixtures/scripts.ts";
 import { newTitlePage, type Script, type Element as ScriptElement } from "../core/model.ts";
 import { DEFAULT_SETTINGS } from "../core/settings.ts";
 import { Desk } from "./desk.ts";
 import { button, el } from "./dom.ts";
+import {
+  BEFORE_THE_FIRST_SCENE,
+  NO_CHANGES,
+  NOT_IN_THIS_DRAFT,
+  type ShownComparison,
+} from "./draft-comparison.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
@@ -529,6 +543,168 @@ function transfer() {
 
 const clipboardEvent = (type: string, clipboardData: ReturnType<typeof transfer>) =>
   Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clipboardData });
+
+const EARLY: ScriptElement[] = [
+  action("FADE IN:"),
+  heading("int. kitchen - day"),
+  cue("Maya"),
+  dialogue("We should go now."),
+  action("She waits."),
+];
+const LATE: ScriptElement[] = [
+  heading("int. kitchen - day"),
+  cue("Maya"),
+  dialogue("We should leave now."),
+  action("She waits."),
+  heading("ext. yard - day"),
+  action("Wind."),
+];
+const COMPARISON: ShownComparison = {
+  other: "Early Pages",
+  onScreen: "First Draft",
+  changes: compareScripts(EARLY, LATE),
+};
+
+const MARKS: Readonly<Record<string, readonly [string, string]>> = {
+  DEL: ["[-", "-]"],
+  INS: ["{+", "+}"],
+};
+
+function markedText(line: Element): string {
+  return [...line.childNodes]
+    .map((node) => {
+      const [open, close] = MARKS[node.nodeName] ?? ["", ""];
+      return `${open}${node.textContent}${close}`;
+    })
+    .join("");
+}
+
+const comparedChanges = () =>
+  [...shown.root.querySelectorAll(".comparison-change")].map((change) =>
+    [...change.children].map((part) =>
+      part.matches(".comparison-kind")
+        ? part.textContent
+        : [
+            [...(part.querySelector(".comparison-where")?.children ?? [])].map(
+              (label) => label.textContent,
+            ),
+            ...[...part.querySelectorAll(".comparison-line, .comparison-absent")].map((line) =>
+              line.matches(".comparison-absent")
+                ? line.textContent
+                : `${(line as HTMLElement).dataset.type}: ${markedText(line)}`,
+            ),
+          ],
+    ),
+  );
+
+describe("a comparison over the script (brief, Comparing drafts)", () => {
+  it("opens over the script with focus on itself, named by the other draft, offering no restore", () => {
+    const { root, pages, preview } = shown;
+    preview.compare(COMPARISON);
+    expect(root.hidden).toBe(false);
+    expect(pages.inert).toBe(true);
+    expect(document.documentElement.classList.contains("version-shown")).toBe(true);
+    expect(root.querySelector("#version-heading")?.textContent).toBe("Compared with “Early Pages”");
+    const note = root.querySelector("#comparison-note") as HTMLElement;
+    expect(root.getAttribute("aria-describedby")).toBe(note.id);
+    expect([note.hidden, root.querySelector<HTMLElement>("#version-note")?.hidden]).toEqual([
+      false,
+      true,
+    ]);
+    expect(note.querySelector("#comparison-other")?.textContent).toBe("Early Pages");
+    expect(root.dataset.shows).toBe("comparison");
+    expect(root.querySelector(".script-editor")).toBeNull();
+    expect(preview.focus()).toBe(true);
+    expect(document.activeElement).toBe(root);
+    restoreButton().click();
+    expect(step()).toBeNull();
+  });
+
+  it("lists each change in script order with each draft's scene and page, and the changed words marked", () => {
+    shown.preview.compare(COMPARISON);
+    expect(shown.root.querySelector(".comparison-count")?.textContent).toBe("3 changes");
+    expect(comparedChanges()).toEqual([
+      [
+        "Removed",
+        [[`“Early Pages” · ${BEFORE_THE_FIRST_SCENE}`, "p. 1"], "action: FADE IN:"],
+        [[`“First Draft” · ${BEFORE_THE_FIRST_SCENE}`, "p. 1"], NOT_IN_THIS_DRAFT],
+      ],
+      [
+        "Changed",
+        [
+          ["“Early Pages” · Scene 1 · INT. KITCHEN - DAY", "p. 1"],
+          "dialogue: We should [-go-] now.",
+        ],
+        [
+          ["“First Draft” · Scene 1 · INT. KITCHEN - DAY", "p. 1"],
+          "dialogue: We should {+leave+} now.",
+        ],
+      ],
+      [
+        "Added",
+        [["“Early Pages” · Scene 1 · INT. KITCHEN - DAY", "p. 1"], NOT_IN_THIS_DRAFT],
+        [
+          ["“First Draft” · Scene 2 · EXT. YARD - DAY", "p. 1"],
+          "sceneHeading: EXT. YARD - DAY",
+          "action: Wind.",
+        ],
+      ],
+    ]);
+    const onScreen = [...shown.root.querySelectorAll(".comparison-where [data-title-draft]")];
+    expect(onScreen.map((name) => name.textContent)).toEqual([
+      "First Draft",
+      "First Draft",
+      "First Draft",
+    ]);
+  });
+
+  it("says when the two scripts have the same words and elements", () => {
+    shown.preview.compare({ ...COMPARISON, changes: [] });
+    expect(shown.root.querySelector(".comparison")?.textContent).toBe(NO_CHANGES);
+  });
+
+  it.each([
+    ["Esc", () => pressEscape(document.activeElement as Element)],
+    ["Back to script in the header", () => shown.toScript.click()],
+  ])("goes back to the script as it was left, by %s", (_, goBack) => {
+    script = scriptBehind({ from: 52, caret: 300 });
+    const left = script.place();
+    const { state } = script.editor.view;
+    shown.preview.compare(COMPARISON);
+    shown.preview.focus();
+    scrollTo(0, 0);
+    goBack();
+    expect(shown.root.hidden).toBe(true);
+    expect(shown.scriptFocused).toEqual(["script"]);
+    expect(script.place()).toEqual(left);
+    expect(script.editor.view.state).toBe(state);
+    expect(shown.escapesPassedOn).toEqual([]);
+  });
+
+  it("takes the place of a version, and a version takes its place, keeping the place in the script", () => {
+    const { root, preview, placesKept } = shown;
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
+    preview.compare(COMPARISON);
+    expect(root.querySelector(".script-editor")).toBeNull();
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
+    expect(placesKept).toEqual(["kept"]);
+    expect(root.dataset.shows).toBe("version");
+    expect(root.querySelector(".comparison")).toBeNull();
+    expect(root.getAttribute("aria-describedby")).toBe("version-note");
+    expect(root.querySelector<HTMLElement>("#comparison-note")?.hidden).toBe(true);
+    expect(root.querySelector("#version-heading")?.textContent).toBe(LABEL);
+  });
+
+  it("selects the comparison alone by Ctrl+A", () => {
+    onTestFinished(readNoSelectionBack());
+    shown.preview.compare(COMPARISON);
+    shown.preview.focus();
+    expect(pressKey({ key: "a", ctrlKey: true }).defaultPrevented).toBe(true);
+    const selection = getSelection() as Selection;
+    const list = shown.root.querySelector(".comparison");
+    expect([selection.anchorNode, selection.focusNode]).toEqual([list, list]);
+  });
+});
 
 describe("a version preview's text", () => {
   it("is selected alone by Ctrl+A", () => {

@@ -20,7 +20,7 @@ import {
   listLibrary,
   openDraft,
   readDictionary,
-  readDraftToCount,
+  readDraftWithoutOpening,
   renameDraft,
   renameProject,
   setActiveDraft,
@@ -248,6 +248,7 @@ const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
   list: listLibrary,
   versions: (folder, file) => call("list_versions", { folder, draft: file }),
   preview: (chosen) => writing.previewVersion(chosen),
+  compare: (file) => writing.compareWith(file),
   changeDraft: (action) => writing.changeDraft(action),
   backupOf: (folder, file) => backup.backupOf(folder, file),
 });
@@ -286,7 +287,7 @@ const projects = new Projects(
 );
 const screen = new ProjectsScreen({
   projects,
-  pages: new PageCounter(readDraftToCount),
+  pages: new PageCounter(readDraftWithoutOpening),
   list: listLibrary,
   libraryPlace,
   settleReportingFailure: () => saver.settleReportingFailure(),
@@ -345,6 +346,7 @@ const writing = new WritingWindow(
     },
     tell,
     readVersion: (listing, index) => call("read_version", { listing, index }),
+    readOtherDraft: readDraftWithoutOpening,
     lastSaved: () => backup.lastSaved,
     syncChanged: () => sync.changed(),
     wakeSync: () => sync.wake(),

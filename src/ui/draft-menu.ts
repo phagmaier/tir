@@ -1,3 +1,4 @@
+import type { DraftInfo } from "../core/model.ts";
 import { draftName } from "../core/project-file.ts";
 import { type Coverage, deletionNote } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
@@ -39,12 +40,15 @@ interface DraftMenuSide {
   list(): Promise<Library>;
   versions(folder: string, file: string): Promise<VersionList>;
   preview(chosen: ChosenVersion): void;
+  compare(file: string): void;
   changeDraft(action: DraftChange): void;
   backupOf(folder: string, file: string): Promise<Coverage>;
 }
 
 const draftIcon = (name: IconName) => icon(name, 14);
 
+export const COMPARE_WITH = "Compare with";
+export const NO_OTHER_DRAFT = "No other draft to compare with";
 export const EARLIER_VERSIONS = "Earlier versions";
 export const LOOKING_UP = "Looking up recorded versions…";
 export const NONE_YET = "No versions of this draft are recorded yet.";
@@ -68,6 +72,7 @@ export const LIMIT_LINE: Readonly<Record<HistoryLimit, (typeof LIMIT_LINES_IN_OR
 };
 
 const VERSIONS_ID = "draft-versions";
+const COUNTERPARTS_ID = "draft-counterparts";
 
 const COUNT = new Intl.NumberFormat("en-US");
 
@@ -180,9 +185,29 @@ interface Lookup {
   readonly listed: Promise<VersionList | null>;
 }
 
-interface ShownVersions {
+interface Disclosed {
   readonly toggle: HTMLButtonElement;
   readonly section: HTMLElement;
+}
+
+function disclose(toggle: HTMLButtonElement, section: HTMLElement): Disclosed {
+  toggle.after(section);
+  toggle.setAttribute("aria-expanded", "true");
+  toggle.setAttribute("aria-controls", section.id);
+  return { toggle, section };
+}
+
+function collapse({ toggle, section }: Disclosed): void {
+  section.remove();
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.removeAttribute("aria-controls");
+}
+
+function disclosure(className: string, label: string): HTMLButtonElement {
+  const toggle = button(`draft-action draft-disclosure ${className}`, label);
+  toggle.insertAdjacentHTML("beforeend", draftIcon("down"));
+  toggle.setAttribute("aria-expanded", "false");
+  return toggle;
 }
 
 const DISCLOSURE_TAKING_TAB_AND_TYPING = "group";
@@ -205,7 +230,10 @@ export class DraftMenu {
     closesOn: ["click", "focusin"],
     onResize: "place",
     place: placeUnder,
-    closed: () => this.hideVersions(),
+    closed: () => {
+      this.hideVersions();
+      this.hideCounterparts();
+    },
   });
   private readonly dialog = new Dialog("dialog draft-dialog", "draft-dialog-title");
   private readonly label = el("span", "draft-label");
@@ -214,7 +242,8 @@ export class DraftMenu {
   private confirmation = 0;
   private epoch = 0;
   private lookup: Lookup | null = null;
-  private shownVersions: ShownVersions | null = null;
+  private shownVersions: Disclosed | null = null;
+  private shownCounterparts: Disclosed | null = null;
 
   constructor(trigger: HTMLButtonElement, side: DraftMenuSide) {
     this.trigger = trigger;
@@ -299,9 +328,15 @@ export class DraftMenu {
     duplicate.addEventListener("click", () => this.showDuplicate(duplicate, active));
     const rename = button("draft-action", "Rename…");
     rename.addEventListener("click", () => this.askRename(active));
-    const earlier = button("draft-action draft-versions-toggle", EARLIER_VERSIONS);
-    earlier.insertAdjacentHTML("beforeend", draftIcon("down"));
-    earlier.setAttribute("aria-expanded", "false");
+    const others = project.info.drafts.filter((draft) => draft.file !== file);
+    const compare = disclosure("draft-compare-toggle", COMPARE_WITH);
+    compare.disabled = others.length === 0;
+    if (compare.disabled) compare.lastElementChild?.replaceWith(el("small", "", NO_OTHER_DRAFT));
+    compare.addEventListener("click", () => {
+      if (this.shownCounterparts) this.hideCounterparts();
+      else this.showCounterparts(compare, others);
+    });
+    const earlier = disclosure("draft-versions-toggle", EARLIER_VERSIONS);
     earlier.addEventListener("click", () => {
       if (this.shownVersions) this.hideVersions();
       else this.showVersions(earlier, project.folder, file);
@@ -317,6 +352,7 @@ export class DraftMenu {
       el("hr"),
       duplicate,
       rename,
+      compare,
       earlier,
       el("hr"),
       remove,
@@ -343,6 +379,27 @@ export class DraftMenu {
     }
   }
 
+  private showCounterparts(toggle: HTMLButtonElement, others: readonly DraftInfo[]): void {
+    const section = el("div", "draft-counterparts");
+    section.id = COUNTERPARTS_ID;
+    for (const { file, name } of others) {
+      const row = button("draft-counterpart", name);
+      row.addEventListener("click", () => {
+        this.dismiss();
+        this.side.compare(file);
+      });
+      section.append(row);
+    }
+    this.shownCounterparts = disclose(toggle, section);
+  }
+
+  private hideCounterparts(): void {
+    const shown = this.shownCounterparts;
+    if (!shown) return;
+    this.shownCounterparts = null;
+    collapse(shown);
+  }
+
   private showVersions(toggle: HTMLButtonElement, folder: string, file: string): void {
     const section = el("div", "draft-versions");
     section.id = VERSIONS_ID;
@@ -350,10 +407,7 @@ export class DraftMenu {
     status.setAttribute("role", "status");
     status.append(versionLine(LOOKING_UP, "spin"));
     section.append(status);
-    toggle.after(section);
-    toggle.setAttribute("aria-expanded", "true");
-    toggle.setAttribute("aria-controls", VERSIONS_ID);
-    this.shownVersions = { toggle, section };
+    this.shownVersions = disclose(toggle, section);
     void this.lookUp(folder, file)
       .then((found) => {
         if (found) listVersions(section, status, found, (chosen) => this.preview(chosen));
@@ -372,9 +426,7 @@ export class DraftMenu {
     const shown = this.shownVersions;
     if (!shown) return;
     this.shownVersions = null;
-    shown.section.remove();
-    shown.toggle.setAttribute("aria-expanded", "false");
-    shown.toggle.removeAttribute("aria-controls");
+    collapse(shown);
   }
 
   private lookUp(folder: string, file: string): Promise<VersionList | null> {

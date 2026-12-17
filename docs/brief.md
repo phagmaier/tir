@@ -73,6 +73,14 @@ FDX export enables page-break continuations but not automatic suffixes between s
 
 Deletion is not undoable in Tir. Distinguish a matching backup, a different version, no backup found and a backup that could not be verified; never imply recoverability in the last three cases. **Delete draft** cannot remove the last draft. **Delete project** removes only what Tir keeps in a project; when the folder also holds anything else, such as a submission PDF or research, refuse and name what to move out.
 
+### Comparing drafts
+
+**Compare with** in the draft menu discloses the project's other drafts; for a project's only draft it is unavailable and says there is no other draft. Choosing one compares it with the draft on screen as it stands, unsaved edits included, without saving, switching drafts or opening the other draft. Neither draft, nor which draft is active, changes.
+
+The comparison covers the script read-only, as a [version preview](#earlier-versions) does, under “Compared with “Early Pages””. It counts the changes from that draft to the one on screen and lists them in script order as **Changed**, **Added** or **Removed**. Each shows both drafts, labelled with the draft's name, the scene number and heading, or “Before the first scene”, and the page: the passage's text, or “Not in this draft” where it would be. In a changed passage the words that differ are marked: struck through in the other draft, underlined in the draft on screen. Text before the first heading is compared like a scene. Each scene added or removed shows on its own. Passages pair where the text around them lines up, not scene by scene: a line both drafts have, such as a cue or a repeated heading, can make a scene replaced by an unrelated one show as changed, and a scene moved elsewhere shows as removed where it was and added where it is. Between shared lines, rewritten scenes pair in order only where as many replace as were there; otherwise each shows as removed and added. With no changes it says both scripts have the same words and elements.
+
+Tir compares each element's type and words as displayed, in printed capitals and with canonically equivalent letters alike. Spacing, emphasis, dual dialogue, centring, forced breaks, the title page and annotations aren't compared. Esc or Back to script returns to the draft as it was left, and whatever leaves a version preview leaves a comparison. Reading ends first. A draft Tir can't read, or one saved by a newer Tir, is explained in a dialog, “Tir could not compare these drafts”, with the reason, and the draft stays on screen.
+
 ## Scene sidebar
 
 Each Scene Heading, including an empty one, contributes a scene. Scene numbers here are navigation only, not production numbers. The sidebar shows the starting page and follows the caret's scene. Collapse it entirely, not to a rail.
@@ -207,7 +215,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Comparing and moving scenes
 
-Compare two drafts of one project read-only. Identify added, removed, changed and moved scenes with enough text to check the result. Flag ambiguous matches rather than guessing from a repeated heading. No automatic merge.
+[Comparing drafts](#comparing-drafts) also identifies moved scenes, with enough text from both drafts to check the result, and tells a rewritten scene from one replaced by a scene that shares only a heading or a cue with it. Flag ambiguous matches rather than guessing from a repeated heading. No automatic merge.
 
 Move a scene from its heading up to, but not including, the next heading. Leave text before the first heading in place. Keep typed text, formatting, paired dialogue, manual breaks and annotations with their scene. Choose a destination without having to drag. A move is one undo step.
 

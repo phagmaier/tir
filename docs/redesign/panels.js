@@ -244,10 +244,23 @@ function earlierVersions() {
     list, versionLine("Tir records saved edits after a few quiet minutes, and when you close it."));
   return section;
 }
+function counterparts() {
+  const section = node("div", "counterparts");
+  const row = node("button", "", "First draft");
+  row.onclick = () => {
+    menu.hidePopover();
+    toast("Preview only · The app shows the comparison");
+  };
+  section.append(row);
+  return section;
+}
 let versionsShown = false;
+let counterpartsShown = false;
 const draftEntries = () => [
   ["✓ " + draftName.textContent, "Today"], ["First draft", "Nov 12"], "-",
-  ["Duplicate draft…", "opens the copy"], "Rename…", ["Earlier versions", versionsShown ? "⌃" : "⌄"],
+  ["Duplicate draft…", "opens the copy"], "Rename…",
+  ["Compare with", counterpartsShown ? "⌃" : "⌄"], ...(counterpartsShown ? [counterparts()] : []),
+  ["Earlier versions", versionsShown ? "⌃" : "⌄"],
   ...(versionsShown ? [earlierVersions()] : []), "-", "Delete draft…"
 ];
 function chooseDraft(name) {
@@ -259,11 +272,13 @@ function chooseDraft(name) {
     note.id = "draft-duplicate-note";
     one("#name-field").before(note);
     one("#name-field input").setAttribute("aria-describedby", note.id);
-  } else if (name === "Earlier versions") openDrafts(!versionsShown);
+  } else if (name === "Compare with") openDrafts(versionsShown, !counterpartsShown);
+  else if (name === "Earlier versions") openDrafts(!versionsShown, counterpartsShown);
   else if (name === "First draft") toast("Preview only · Sample draft stays open");
 }
-function openDrafts(withVersions) {
+function openDrafts(withVersions, withCounterparts = false) {
   versionsShown = withVersions;
+  counterpartsShown = withCounterparts;
   openMenu(one("#draft"), draftEntries, chooseDraft);
 }
 one("#draft").onclick = () => openDrafts(false);

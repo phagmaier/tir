@@ -56,6 +56,7 @@ footer input { width: 66px; }
 #menu .versions svg { width: 14px; height: 14px; margin-top: 1px; }
 #menu .versions ol { max-height: min(224px, 40vh); margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
 #menu .versions li button { padding: 0 10px 0 36px; line-height: 32px; font-variant-numeric: tabular-nums; }
+#menu .counterparts button { padding: 0 10px 0 36px; line-height: 32px; }
 #incoming, #notice { position: absolute; z-index: 3; padding: 8px 14px; left: 50%; transform: translateX(-50%); }
 #incoming { top: calc(anchor(--search bottom, 4px) + 8px); display: flex; align-items: center; gap: 16px; max-width: calc(100% - 32px); width: max-content; }
 #incoming p { margin: 0; max-height: 25vh; overflow-y: auto; overflow-wrap: anywhere; }

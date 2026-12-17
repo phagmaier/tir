@@ -98,6 +98,15 @@ async function switchToTheOpenDraft(driver: Driver): Promise<void> {
   await driver.step("switched back to the same draft");
 }
 
+async function compareWithFirstDraft(driver: Driver): Promise<void> {
+  await draftMenu(driver, "Compare with");
+  await driver.clickOn(".draft-menu .draft-counterpart", "First Draft");
+  await driver.idle();
+  await driver.step("compared with First Draft", { picture: true });
+  await driver.key("Escape");
+  await driver.step("back from the comparison");
+}
+
 async function editTitlePage(driver: Driver, fields: Partial<TitlePage>): Promise<void> {
   await driver.evaluate(
     `(tirSaver.editTitlePage({ ...tirSaver.snapshot().titlePage, ...${JSON.stringify(fields)} }), true)`,
@@ -204,5 +213,6 @@ export const drafts: Flow = {
     await exportFountainWithLosses(driver);
     await exportUnfinishedTitlePage(driver);
     await save(driver, { picture: true });
+    await compareWithFirstDraft(driver);
   },
 };
