@@ -8,28 +8,31 @@ const TRIAL_BOOKMARK = "trial-bookmark";
 const TRIAL_NOTE = "trial-note";
 const WORD = /\p{L}[\p{L}\p{N}'’]*/u;
 
-export function bookmarked(script: Script): Script {
-  const at = script.elements.findIndex(({ text }) => WORD.test(text));
-  const word = at < 0 ? null : (script.elements[at]?.text.match(WORD) ?? null);
-  if (!word || word.index === undefined) return script;
-  const start = word.index;
-  return {
-    ...script,
-    annotations: {
-      list: [
-        { id: TRIAL_BOOKMARK, kind: "bookmark" },
-        { id: TRIAL_NOTE, kind: "note", text: "Quartz private" },
-      ],
-      anchors: script.elements.map((_, i) =>
-        i === at
-          ? [
-              [start, start + word[0].length, TRIAL_BOOKMARK],
-              [start, start + word[0].length, TRIAL_NOTE],
-            ]
-          : [],
-      ),
-    },
-  };
+export function bookmarked(script: Script, firstOffset = 0): Script {
+  for (const [at, { text }] of script.elements.entries()) {
+    const offset = at === 0 ? firstOffset : 0;
+    const word = text.slice(offset).match(WORD);
+    if (word?.index === undefined) continue;
+    const start = offset + word.index;
+    return {
+      ...script,
+      annotations: {
+        list: [
+          { id: TRIAL_BOOKMARK, kind: "bookmark" },
+          { id: TRIAL_NOTE, kind: "note", text: "Quartz private" },
+        ],
+        anchors: script.elements.map((_, i) =>
+          i === at
+            ? [
+                [start, start + word[0].length, TRIAL_BOOKMARK],
+                [start, start + word[0].length, TRIAL_NOTE],
+              ]
+            : [],
+        ),
+      },
+    };
+  }
+  return script;
 }
 
 export function bookmarkEveryDraft(library: string): void {

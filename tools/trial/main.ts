@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { Page, usingPage } from "../inspector.ts";
 import { Run, runFolder } from "./capture.ts";
+import { compareBookmarked } from "./compare-bookmarked.ts";
 import { startDisplay, stopDisplay } from "./display.ts";
 import { drafts } from "./flows/drafts.ts";
 import { type Flow, runFlow } from "./flows/flow.ts";
@@ -37,6 +38,7 @@ const USAGE = `Usage: mise run trial <command>
                                               reset, launch, drive and record a kept flow, close
   other <path> [<file>]                       push a file from the stand-in other machine
   diff <run> <run>                            compare two runs
+  compare-bookmarked <plain> <bookmarked>     check annotations and all captured files
 Flows: ${[...FLOWS.keys()].join(", ")}`;
 
 const NOT_RUN = 2;
@@ -92,6 +94,9 @@ else if (command === "capture" && first && second) {
   console.log(await runFlow(flow, second, pictures, theme, others.includes("--bookmarked")));
 } else if (command === "other" && first && others.length === 0) {
   pushFromOtherMachine(first, second ? readFileSync(second, "utf8") : "Not a Tir file.\n");
+} else if (command === "compare-bookmarked" && first && second && others.length === 0) {
+  const checked = compareBookmarked(first, second);
+  console.log(`Checked ${checked} annotated drafts. All captured files match.`);
 } else if (command === "diff" && first && second && others.length === 0) {
   process.exitCode = diffRuns([first, second]);
 } else {

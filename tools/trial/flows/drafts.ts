@@ -22,6 +22,7 @@ const TITLE_PAGES = [
   { name: "No title page", keys: ["Down", "Down"], clicks: ["No title page"] },
 ];
 const CONTACT_FOUNTAIN_CANNOT_KEEP = "Ada Shaw\n\nada@example.test";
+export const BEFORE_EXPORTS = "Typed before exports ";
 
 export async function draftMenu(driver: Driver, action: string): Promise<void> {
   await driver.clickOn("#draft");
@@ -144,7 +145,7 @@ async function cancelPdf(driver: Driver): Promise<void> {
 async function exportEveryFormat(driver: Driver): Promise<void> {
   await editTitlePage(driver, EVERY_TITLE_FIELD);
   await driver.focusScript();
-  await driver.type("Typed before exports ");
+  await driver.type(BEFORE_EXPORTS);
 
   await exportEveryTitlePage(driver);
   await cancelPdf(driver);
