@@ -177,7 +177,7 @@ These are targets, not instructions for users of the current release. Each [task
 
 ### Sizing the workspace
 
-Make the zoom value offer **100%**, **Fit width** and **Fit page**. Fit the available desk, not the entire window. Manual zoom returns to a fixed scale. Preserve existing zoom limits and fixed zoom on resize. Resize the docked Scenes pane by pointer or keyboard, with a reset to its original width. A narrow overlay must not overwrite the preferred docked width. Offer larger interface text independently of paper zoom. Keep size preferences local; none changes printing.
+Make the zoom value a menu offering **100%**, **Fit width** and **Fit page**; it keeps showing the scale in use. Fit the available desk, not the entire window: beside a docked Scenes pane, inside the gutters and a scrollbar's width whether one shows or not, and for a page between the bars. A fit rounds down to a whole percent within the existing 50–200% limits and fits again as the desk changes. Manual zoom returns to a fixed scale, the next step from the one in use. Preserve fixed zoom on resize. Resize the docked Scenes pane from 220 to 480 px by pointer or keyboard, with Enter or a double click back to its original 280 px. It docks while the window leaves room beside it for the paper at 100%. A narrow overlay opens at the preferred width but must not overwrite it. Offer larger interface text, in the zoom value's menu, independently of paper zoom; measure which sizes the window can take first. Keep size preferences local; none changes printing.
 
 ### Private annotations
 
