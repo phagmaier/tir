@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T239](#m26--fit-the-workspace)
-- Last done: T238 (`8a67f9a`)
+- Next: [T217](#m26--fit-the-workspace)
+- Last done: T239 (`d22858a`)
 - Last review: `3ac440c`
 
 ## Working through the list
@@ -32,14 +32,6 @@
 
 Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [widths](redesign/design-system.md), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings). Follow the [UI checks](#rules-for-ui-tasks). Trials: `surfaces` for the status bar, header and title page, `sidebar` for Scenes, `sync` for Find beside Load, `projects` for Projects and `versions` for the preview; from T238 these cover M25's short-window cases.
 
-- [ ] T239 — Scroll a long Load message by keyboard
-  - Spec: [Load banner](redesign/design-system.md#supporting-views), [Saving and backup](brief.md#saving-and-backup), [F6 and Escape](brief.md#elements-and-keys) · Trial: `sync`
-  - Files: `src/ui/{sync-banner,desk,scroll-by-key}.ts`, `src/ui/sync-banner.css`, their tests, the design system and study
-  - Problem: the message scrolls inside 25vh, and inside 4.5em in Focus mode or 2.5em outside it at heights up to 380 px with Find open, but only by pointer: it takes no focus and F6 lands on Load.
-  - Change: a message its cap clips becomes one Tab stop just before Load, with the 2 px accent focus outline; Up, Down, Page Up, Page Down, Home and End scroll it as they scroll the backup panel in a short window, and never the script. A message that fits stays out of the Tab order: a stop that does nothing would only slow the way to Load. Clipping is measured again when the message, the window's size, Find or Focus mode changes; if the focused message stops being clipped, focus moves to Load. F6 still lands on Load, so Shift+Tab reaches the message; Escape and other keys act there as they do on Load.
-  - Done when: tests show a clipped message joins the Tab order before Load and a fitting one doesn't, across a resize that clips and then unclips it with the message focused; its keys reach both ends without moving the script; F6 lands on Load and Escape returns to the script.
-  - Done when: in WebKitGTK, with a 60-character draft name at 390 × 300 and 390 × 400, with Find open and closed, in normal and Focus mode and in both themes, keys reach the message's last line and focus is visible; `sync` differs only by the message's tab stop where it is clipped.
-  - Notes: `sync` steps 06–15 show the message at 1440 × 900, then at 390 × 400 and 390 × 300 with and without Find, in normal and Focus mode, and step 12 has F6 on Load. T238's `t238-sync-dark-3` and `t238-sync-light-2` runs under `/tmp/tir-trial/runs` are baselines from HEAD's flows, if `/tmp` still holds them and the pristine copy is unchanged.
 - [ ] T217 — Choose 100%, Fit width or Fit page from the zoom value
   - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [status bar](redesign/design-system.md#status-bar), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings), [placement](findings.md#placement-and-text) · Trials: `surfaces`, `sidebar`
   - Files: `src/ui/{desk,viewport,editor,find-bar,title-page,fold-menu}.ts`, `src/core/settings.ts`, `src/ui/status-bar.css`, their tests, the design system and study
