@@ -4,6 +4,7 @@ import { writeDraft } from "../../../src/core/draft-file.ts";
 import type { Script } from "../../../src/core/model.ts";
 import { copyOf, readProject } from "../../../src/core/project-file.ts";
 import { draftTexts } from "../../../src/ui/draft-texts.ts";
+import { bookmarked } from "../bookmarked.ts";
 import { LIBRARY, SALT_LINE } from "../library.ts";
 import { TRIAL } from "../trial.ts";
 import { hidden, shown } from "./conditions.ts";
@@ -29,9 +30,9 @@ const LATER: Script = {
   ),
 };
 
-function checkFiles(name: string, script: Script, current?: Script): void {
+function checkFiles(driver: Driver, name: string, script: Script, current?: Script): void {
   const file = `${name}.tir`;
-  const { draft, copy } = draftTexts(script);
+  const { draft, copy } = draftTexts(driver.bookmarked ? bookmarked(script) : script);
   if (current && writeDraft(current) !== draft) {
     throw new Error(`Wrong script or title page on screen for ${name}.`);
   }
@@ -56,7 +57,7 @@ async function checkActive(driver: Driver, name: string, script: Script): Promis
   if (!active?.id || active.name !== name || label !== name) {
     throw new Error(`${name} is not active with its own identity.`);
   }
-  checkFiles(name, script, await driver.json<Script>("tirSaver.snapshot()"));
+  checkFiles(driver, name, script, await driver.json<Script>("tirSaver.snapshot()"));
   return active.id;
 }
 
@@ -184,7 +185,7 @@ async function previewAndRestore(driver: Driver): Promise<void> {
   await driver.key("Return");
   await driver.idle();
   restoredId = await checkActive(driver, RESTORED, EARLY);
-  checkFiles(RENAMED, LATER);
+  checkFiles(driver, RENAMED, LATER);
   await driver.step("restored", { picture: true });
 }
 

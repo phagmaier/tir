@@ -9,11 +9,13 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import type { Element } from "../core/model.ts";
+import type { Annotations, Element } from "../core/model.ts";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
 import type { Restored, ScriptPlace, TextPoint, View } from "../core/places.ts";
 import type { Spot } from "../core/script-map.ts";
+import { type AnnotatedConfig, annotationList } from "./annotation-list.ts";
 import { autocomplete, closeAutocomplete, placePopup } from "./autocomplete.ts";
+import { detaching } from "./bookmarks.ts";
 import { breakMarks } from "./break-marks.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
@@ -167,6 +169,7 @@ export interface EditorOptions {
   readonly zoom?: number;
   readonly topOverlay?: () => number;
   readonly viewRestored?: () => void;
+  readonly annotations?: Annotations | undefined;
 }
 
 export interface Editor {
@@ -175,7 +178,7 @@ export interface Editor {
   setWritable(on: boolean): void;
   startReading(show: (reading: boolean) => void): void;
   stopReading(): void;
-  open(elements: readonly Element[], place?: Restored | null): void;
+  open(elements: readonly Element[], place?: Restored | null, annotations?: Annotations): void;
   restore(place: Restored): void;
   place(): ScriptPlace;
   setZoom(zoom: number): void;
@@ -188,6 +191,8 @@ export interface Editor {
 }
 
 const statePlugins = [
+  annotationList,
+  detaching,
   ...undoHistory,
   caretInText,
   autocomplete,
@@ -199,8 +204,14 @@ const statePlugins = [
   find,
 ];
 
-export function scriptState(elements: readonly Element[]): EditorState {
-  return EditorState.create({ schema, doc: toDocument(elements), plugins: statePlugins });
+export function scriptState(elements: readonly Element[], annotations?: Annotations): EditorState {
+  const config: AnnotatedConfig = {
+    schema,
+    doc: toDocument(elements, annotations),
+    plugins: statePlugins,
+    annotations: annotations?.list,
+  };
+  return EditorState.create(config);
 }
 
 export function scriptPlace({ doc, selection }: EditorState): Omit<ScriptPlace, "view"> {
@@ -258,9 +269,10 @@ export function mountEditor(
     zoom = 1,
     topOverlay = () => 0,
     viewRestored = () => {},
+    annotations,
   }: EditorOptions = {},
 ): Editor {
-  const state = scriptState(elements);
+  const state = scriptState(elements, annotations);
   const projection = new Projection(state.doc);
   const restyling = new Restyling(projection);
   const { script, sheets, root } = paper(projection);
@@ -512,13 +524,13 @@ export function mountEditor(
       if (seen) showAgain(seen, seenEdge);
       if (stop) stops.push(stop);
     },
-    open(elements, place) {
+    open(elements, place, annotations) {
       dropReading();
       opened++;
       heldView = undefined;
       stops.clear();
       view.focus();
-      const next = scriptState(elements);
+      const next = scriptState(elements, annotations);
       projection.rebuild(next.doc);
       layOut();
       view.updateState(next);

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Script } from "../../../src/core/model.ts";
 import { DEFAULT_SETTINGS, type Theme } from "../../../src/core/settings.ts";
 import { Page, usingPage } from "../../inspector.ts";
+import { bookmarkEveryDraft } from "../bookmarked.ts";
 import { Run, runFolder } from "../capture.ts";
 import { close, launch } from "../launch.ts";
 import { LIBRARY, SALT_LINE, setTrialTheme, writeProjectFolder } from "../library.ts";
@@ -45,11 +46,12 @@ export interface TrialStart {
   readonly pictures: Pictures;
   readonly theme: Theme;
   readonly prepare?: (() => void) | undefined;
+  readonly bookmarked?: boolean;
 }
 
 export async function runInTrial(
   name: string,
-  { pictures, theme, prepare }: TrialStart,
+  { pictures, theme, prepare, bookmarked = false }: TrialStart,
   use: Visit,
   ...reopen: Visit[]
 ): Promise<string> {
@@ -58,6 +60,7 @@ export async function runInTrial(
   reset();
   if (theme !== DEFAULT_SETTINGS.theme) setTrialTheme(TRIAL, theme);
   prepare?.();
+  if (bookmarked) bookmarkEveryDraft(join(TRIAL, LIBRARY));
   const run = Run.open(name);
   for (const [index, visit] of [use, ...reopen].entries()) {
     const date = reopen.length
@@ -66,7 +69,7 @@ export async function runInTrial(
     console.log(await launch(KIT_DISPLAY, date));
     try {
       await usingPage(Page.open(TRIAL), async (page) =>
-        visit({ page, run, driver: await Driver.start(page, run, pictures, index) }),
+        visit({ page, run, driver: await Driver.start(page, run, pictures, index, bookmarked) }),
       );
     } catch (failure) {
       await closeAfterFailing();
@@ -83,6 +86,7 @@ export function runFlow(
   name: string,
   pictures: Pictures,
   theme: Theme,
+  bookmarked = false,
 ): Promise<string> {
   const visit =
     (drive: Drive): Visit =>
@@ -90,7 +94,7 @@ export function runFlow(
       drive(driver);
   return runInTrial(
     name,
-    { pictures, theme, prepare: flow.prepare },
+    { pictures, theme, prepare: flow.prepare, bookmarked },
     visit(flow.drive),
     ...(flow.reopen ?? []).map(visit),
   );

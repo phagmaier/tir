@@ -91,6 +91,7 @@ const KEYS_THAT_EDIT_THE_SCRIPT = [
   "Ctrl-e",
   "Ctrl-Alt-d",
   "Ctrl-Enter",
+  "Ctrl-Shift-B",
   "Ctrl-1",
   "Ctrl-7",
   "Ctrl-0",
@@ -761,6 +762,7 @@ describe("the desk's keys in the window", () => {
     const { plugin } = sceneSidebar(
       sidebar,
       new Projection(state.doc),
+      () => {},
       () => {},
       () => {},
     );

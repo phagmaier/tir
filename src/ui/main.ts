@@ -87,6 +87,7 @@ let nextScene = (): void => {};
 let followView = (): void => {};
 let goToFinding = (_index: number): boolean => false;
 const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
+  annotations: scriptAtLaunch.annotations,
   zoom: launched.settings.zoom,
   topOverlay: () => topBarCover(topbar),
   viewRestored: () => followView(),
@@ -113,7 +114,13 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       announce,
     });
     goToFinding = formatting.goTo;
-    const scenes = sceneSidebar(byId("sidebar"), projection, jump, () => writing.uncoverScript());
+    const scenes = sceneSidebar(
+      byId("sidebar"),
+      projection,
+      jump,
+      () => writing.uncoverScript(),
+      toast,
+    );
     previousScene = scenes.previousScene;
     nextScene = scenes.nextScene;
     return [

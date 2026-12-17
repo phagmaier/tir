@@ -86,7 +86,15 @@ function positioned(
   const scenesList =
     scenesFilteredBy === undefined
       ? []
-      : [sceneSidebar(sidebar, projection, jump, () => {}).plugin];
+      : [
+          sceneSidebar(
+            sidebar,
+            projection,
+            jump,
+            () => {},
+            () => {},
+          ).plugin,
+        ];
   const view: EditorView = new EditorView(mount, {
     state: initial.reconfigure({ plugins: [...initial.plugins, ...scenesList, plugin] }),
     dispatchTransaction(tr) {

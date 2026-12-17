@@ -14,6 +14,7 @@ import {
   writeProject,
 } from "../core/project-file.ts";
 import type { DraftTexts } from "./draft-texts.ts";
+import { newId } from "./ids.ts";
 import { call, type Tell } from "./ipc.ts";
 
 export interface Project {
@@ -74,12 +75,6 @@ export async function listLibrary(): Promise<Library> {
 
 export function libraryPlace(): Promise<string> {
   return call("library_place");
-}
-
-function newId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
 }
 
 function draftAndCopy(file: string): string[] {

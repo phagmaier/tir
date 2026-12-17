@@ -4,6 +4,7 @@ import { Dialog } from "./dialog.ts";
 import { button, el } from "./dom.ts";
 import {
   BACK_TO_THE_SCRIPT,
+  BOOKMARK,
   CUT_COPY_PASTE,
   FIND_AND_REPLACE,
   FOCUS_MODE,
@@ -74,6 +75,7 @@ const COLUMNS: readonly (readonly Group[])[] = [
         named(GO_TO_SCENE),
         together("Previous, next scene", PREVIOUS_SCENE, NEXT_SCENE),
         named(GO_BACK),
+        named(BOOKMARK),
         named(NEXT_MISSPELLING),
         named(NEXT_FORMATTING_FINDING),
       ],

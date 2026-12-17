@@ -13,7 +13,7 @@ import { type Finder, type FindQuery, finder } from "../core/find.ts";
 import { displayedText } from "../core/format.ts";
 import type { Span } from "../core/model.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
-import { elementTypeOf, schema } from "./editor-model.ts";
+import { anchorIdOf, elementTypeOf, schema } from "./editor-model.ts";
 import { changedElements, MANY_STEPS, positionsOf } from "./projection.ts";
 import { ownStep } from "./undo.ts";
 
@@ -255,7 +255,12 @@ function replacedContent(node: Node, spans: readonly Span[], text: string): Frag
   for (const [from, to] of spans) {
     content = content.append(node.content.cut(keptFrom, from));
     if (text) {
-      const marks = node.childAfter(from).node?.marks;
+      const after = to < node.content.size ? node.childAfter(to).node?.marks : undefined;
+      const marks = node
+        .childAfter(from)
+        .node?.marks.filter(
+          (mark) => anchorIdOf(mark) === undefined || (!!after && mark.isInSet(after)),
+        );
       content = content.append(Fragment.from(schema.text(text, marks)));
     }
     keptFrom = to;

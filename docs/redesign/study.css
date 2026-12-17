@@ -201,10 +201,10 @@ aside {
   border-right: 1px solid var(--rule);
   z-index: 1;
 }
-aside, #scene-browser, #dialogue { display: flex; flex-direction: column; }
+aside, #scene-browser, #dialogue, #bookmarks { display: flex; flex-direction: column; }
 aside > button { align-self: flex-start; }
-#scene-browser, #dialogue { min-height: 0; flex: 1; }
-nav, .dialogue-list { overflow: auto; overscroll-behavior: contain; }
+#scene-browser, #dialogue, #bookmarks { min-height: 0; flex: 1; }
+nav, .dialogue-list, .bookmark-list { overflow: auto; overscroll-behavior: contain; }
 .scenes-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 0 5px; font-size: 14px; }
 .sidebar-handle { position: absolute; inset: 0 -4px 0 auto; width: 6px; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
 .sidebar-handle:is(:hover, :focus, .dragging)::after { content: ""; position: absolute; inset: 0 2px; background: var(--accent); }
@@ -239,6 +239,16 @@ button.speech { display: block; width: 100%; padding: 9px 8px; font-size: 12px; 
 .speech-text { margin-top: 3px; font-size: 13px; color: var(--ink); white-space: pre-wrap; }
 .speech-text strong { font-size: 12px; font-weight: 600; }
 .speech-dual, .speech-near, .speech-partner { margin-top: 3px; white-space: pre-wrap; }
+.scenes-head #show-bookmarks { width: 36px; min-width: 36px; padding: 0; }
+.bookmarks-note { margin: 0 0 8px; padding: 0 8px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.bookmark-list { margin: 0 -10px; padding: 0 10px; list-style: none; }
+.bookmark-list li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px; align-items: start; }
+.bookmark-list li + li { border-top: 1px solid var(--rule); }
+button.bookmark { line-height: 1.5; }
+.bookmark-detached { padding: 9px 8px; font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.bookmark-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.bookmark-text strong { font-size: 13px; }
+.remove-bookmark { width: 32px; height: 32px; padding: 0; margin-top: 4px; }
 .speech-near { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 #total, nav span { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
 .filter { position: relative; display: flex; align-items: center; }
@@ -250,7 +260,7 @@ aside .filter input { width: 100%; height: 32px; padding: 0 32px 0 29px; }
 .filter button svg { width: 14px; height: 14px; }
 .filter button:hover { color: var(--ink); background: var(--active); }
 :is(#clear-filter, nav button)[hidden] { display: none; }
-#no-scenes { margin: 0; padding: 7px 8px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+#no-scenes, #no-bookmarks { margin: 0; padding: 7px 8px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 nav button {
   width: 100%;
   display: grid;

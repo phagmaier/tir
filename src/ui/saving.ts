@@ -1,8 +1,9 @@
 import type { Node } from "prosemirror-model";
 import { Plugin } from "prosemirror-state";
 import { type Script, sameTitlePage, type TitlePage } from "../core/model.ts";
+import { annotationsIn } from "./annotation-list.ts";
 import { type DraftTexts, draftTexts } from "./draft-texts.ts";
-import { fromDocument } from "./editor-model.ts";
+import { annotationsOf, fromDocument } from "./editor-model.ts";
 import type { Project } from "./library.ts";
 import { errorMessage, sentence } from "./messages.ts";
 import { WorkerCalls } from "./worker-calls.ts";
@@ -82,7 +83,11 @@ export class Saver {
   }
 
   snapshot(): Script {
-    const script = { titlePage: this.titlePage, elements: fromDocument(this.doc) };
+    const annotations = annotationsOf(this.doc);
+    const elements = fromDocument(this.doc);
+    const script: Script = annotations
+      ? { titlePage: this.titlePage, elements, annotations }
+      : { titlePage: this.titlePage, elements };
     this.snapshotDocs.set(script, this.doc);
     return script;
   }
@@ -279,7 +284,8 @@ export class Saver {
   private matchesSavedSnapshot(): boolean {
     return (
       sameTitlePage(this.titlePage, this.savedTitlePage) &&
-      (this.doc === this.savedDoc || this.doc.eq(this.savedDoc))
+      (this.doc === this.savedDoc ||
+        (this.doc.eq(this.savedDoc) && annotationsIn(this.doc) === annotationsIn(this.savedDoc)))
     );
   }
 

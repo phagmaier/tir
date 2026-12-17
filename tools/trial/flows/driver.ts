@@ -80,15 +80,23 @@ export class Driver {
   private readonly run: Run;
   private readonly pictures: Pictures;
   private readonly window = new TirWindow();
+  readonly bookmarked: boolean;
 
-  private constructor(page: Page, run: Run, pictures: Pictures) {
+  private constructor(page: Page, run: Run, pictures: Pictures, bookmarked: boolean) {
     this.page = page;
     this.run = run;
     this.pictures = pictures;
+    this.bookmarked = bookmarked;
   }
 
-  static async start(page: Page, run: Run, pictures: Pictures, offset = 0): Promise<Driver> {
-    const driver = new Driver(page, run, pictures);
+  static async start(
+    page: Page,
+    run: Run,
+    pictures: Pictures,
+    offset = 0,
+    bookmarked = false,
+  ): Promise<Driver> {
+    const driver = new Driver(page, run, pictures, bookmarked);
     await driver.until(
       `${OPEN_PROJECT} to open`,
       `document.getElementById("title").textContent === ${JSON.stringify(OPEN_PROJECT)}`,

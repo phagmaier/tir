@@ -52,7 +52,7 @@ function desk() {
     return shelf;
   }
   const project = publish(newProject("Salt Line", "First Draft"));
-  const doc = (script: Script) => scriptState(script.elements).doc;
+  const doc = (script: Script) => scriptState(script.elements, script.annotations).doc;
   const fail = {
     save: false,
     rename: false,
@@ -186,6 +186,7 @@ function desk() {
     messages,
     saver,
     edit: (text: string) => saver.changed(doc({ titlePage, elements: scene(text) })),
+    show: (script: Script) => saver.changed(doc(script)),
     async act(action: DraftChange) {
       const outcome = await changeDraft(saver, side, action);
       switch (outcome?.kind) {
@@ -262,6 +263,20 @@ describe("draft actions", () => {
     });
   });
 
+  it("copies the draft's bookmarks into a duplicate along with its text", async () => {
+    const { act, files, reopen, show } = desk();
+    const bookmarked: Script = {
+      titlePage,
+      elements: scene("EXT. HARBOUR - DAY"),
+      annotations: { list: [{ id: "b1", kind: "bookmark" }], anchors: [[[5, 12, "b1"]]] },
+    };
+    show(bookmarked);
+    await act({ kind: "duplicate", name: "Rewrite" });
+    expect(contents(files, REWRITE)).toEqual({ ok: true, script: bookmarked });
+    expect(contents(files, FIRST)).toEqual({ ok: true, script: bookmarked });
+    expect((await reopen()).opening?.script).toEqual(bookmarked);
+  });
+
   it("does not duplicate a draft that cannot be saved", async () => {
     const { act, edit, fail, files, messages, saver } = desk();
     fail.save = true;
@@ -312,6 +327,24 @@ describe("draft actions", () => {
       ok: true,
       script: { titlePage, elements: scene("EXT. PIER - NIGHT") },
     });
+  });
+
+  it("brings back the bookmarks a version had when it is restored as a new draft", async () => {
+    const { act, files, saver } = desk();
+    const version: Script = {
+      titlePage,
+      elements: scene("INT. OLD HARBOUR - DAY"),
+      annotations: {
+        list: [
+          { id: "b1", kind: "bookmark" },
+          { id: "b2", kind: "bookmark", detached: "pier" },
+        ],
+        anchors: [[[4, 7, "b1"]]],
+      },
+    };
+    await act({ kind: "restore", name: "First Draft (from Dec 14)", script: version });
+    expect(contents(files, "First Draft (from Dec 14).tir")).toEqual({ ok: true, script: version });
+    expect(saver.snapshot()).toEqual(version);
   });
 
   it("does not restore if the draft on screen cannot be saved", async () => {

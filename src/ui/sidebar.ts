@@ -2,13 +2,26 @@ import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { headingMatcher, type Scene, type Spot } from "../core/script-map.ts";
+import { BookmarkList } from "./bookmark-list.ts";
+import { addBookmark, bookmarkedRanges } from "./bookmarks.ts";
 import { DialogueReview } from "./dialogue-review.ts";
-import { afterNextPaint, button, el, filterField } from "./dom.ts";
+import { afterNextPaint, button, el, filterField, icon } from "./dom.ts";
+import { isReading } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
+import { newId } from "./ids.ts";
 import type { Jump } from "./jump.ts";
-import { NEXT_SCENE, PREVIOUS_SCENE } from "./key-records.ts";
+import { BOOKMARK, NEXT_SCENE, PREVIOUS_SCENE, pressed } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
+import type { Toast } from "./toast.ts";
+
+type Pane = "scenes" | "dialogue" | "bookmarks";
+
+const NOTHING_TO_BOOKMARK =
+  "There’s no text here to bookmark. Put the caret on a word or select some text.";
+const BOOKMARK_ADDED =
+  "Bookmark added. Your backup and your other computers get it with the draft.";
+const NOT_WHILE_READING = "To add a bookmark, go back to writing first.";
 
 interface Row {
   readonly button: HTMLButtonElement;
@@ -51,6 +64,7 @@ class SceneList {
   private readonly sidebar: HTMLElement;
   private readonly count = el("span", "", "0");
   private readonly review: DialogueReview;
+  readonly bookmarks: BookmarkList;
   private readonly filter = filterField("scenes-filter", "Filter scenes");
   private readonly none = el("p", "scenes-none", "No matching scenes");
   private readonly list = el("ol", "scenes");
@@ -63,34 +77,42 @@ class SceneList {
     sidebar: HTMLElement,
     projection: Projection,
     goTo: (spot: Spot | undefined) => void,
+    editor: () => EditorView | undefined,
   ) {
     this.sidebar = sidebar;
     const head = el("div", "scenes-head");
     const scenes = button("show-scenes", "Scenes");
     const dialogue = button("show-dialogue", "Dialogue");
+    const bookmarks = button("show-bookmarks");
+    bookmarks.innerHTML = icon("bookmark", 16);
+    bookmarks.setAttribute("aria-label", "Bookmarks");
+    bookmarks.title = "Bookmarks";
     this.review = new DialogueReview(sidebar, dialogue, projection, goTo);
+    this.bookmarks = new BookmarkList(bookmarks, projection, goTo, editor);
     const browser = el("div", "scene-browser");
     browser.append(this.filter.box, this.none, this.list);
-    const switchTo = (review: boolean) => {
-      scenes.setAttribute("aria-pressed", String(!review));
-      dialogue.setAttribute("aria-pressed", String(review));
-      this.count.hidden = review;
-      browser.hidden = review;
-      if (review) this.review.show();
+    const switches: Readonly<Record<Pane, HTMLButtonElement>> = { scenes, dialogue, bookmarks };
+    const switchTo = (pane: Pane) => {
+      for (const [name, control] of Object.entries(switches)) {
+        control.setAttribute("aria-pressed", String(name === pane));
+      }
+      this.count.hidden = pane !== "scenes";
+      browser.hidden = pane !== "scenes";
+      if (pane === "dialogue") this.review.show();
       else this.review.hide();
+      if (pane === "bookmarks") this.bookmarks.show();
+      else this.bookmarks.hide();
     };
-    switchTo(false);
-    scenes.addEventListener("click", () => {
-      if (browser.hidden) switchTo(false);
-      scenes.focus();
-    });
-    dialogue.addEventListener("click", () => {
-      if (this.review.dom.hidden) switchTo(true);
-      dialogue.focus();
-    });
-    head.append(scenes, dialogue, this.count);
+    switchTo("scenes");
+    for (const [name, control] of Object.entries(switches)) {
+      control.addEventListener("click", () => {
+        if (control.getAttribute("aria-pressed") !== "true") switchTo(name as Pane);
+        control.focus();
+      });
+    }
+    head.append(scenes, dialogue, bookmarks, this.count);
     this.none.hidden = true;
-    sidebar.append(head, browser, this.review.dom);
+    sidebar.append(head, browser, this.review.dom, this.bookmarks.dom);
     this.filter.field.addEventListener("input", () => this.filterBy(this.filter.field.value));
     this.filter.clear.addEventListener("click", () => this.clearFilter());
     sidebar.addEventListener("focusin", () => {
@@ -131,7 +153,7 @@ class SceneList {
   }
 
   private readonly clearOnEscape = (): boolean => {
-    if (!this.sidebar.contains(document.activeElement)) return false;
+    if (!this.sidebar.contains(document.activeElement) || !this.bookmarks.dom.hidden) return false;
     if (!this.review.dom.hidden) {
       if (!this.review.speakerChosen) return false;
       this.review.leaveSpeaker();
@@ -248,6 +270,7 @@ export function sceneSidebar(
   projection: Projection,
   jump: Jump,
   showScript: () => void,
+  toast: Toast,
 ): SceneSidebar {
   let editor: EditorView | undefined;
   const goTo = (spot: Spot | undefined) => {
@@ -255,7 +278,7 @@ export function sceneSidebar(
     showScript();
     jump(spot);
   };
-  const list = new SceneList(sidebar, projection, goTo);
+  const list = new SceneList(sidebar, projection, goTo, () => editor);
   const caret = () => editor?.state.selection.head ?? 0;
   const previousScene = () => goTo(projection.previousScene(caret()));
   const nextScene = () => goTo(projection.nextScene(caret()));
@@ -271,7 +294,24 @@ export function sceneSidebar(
           nextScene();
           return true;
         },
+        [BOOKMARK.key]: (state, dispatch, view) => {
+          if (bookmarkedRanges(state).length === 0) {
+            toast(NOTHING_TO_BOOKMARK);
+            return true;
+          }
+          addBookmark(newId())(state, dispatch);
+          if (view && view.state.doc !== state.doc) toast(BOOKMARK_ADDED);
+          return true;
+        },
       }),
+      handleDOMEvents: {
+        keydown(view, event) {
+          if (!isReading(view) || !pressed(event, BOOKMARK)) return false;
+          event.preventDefault();
+          toast(NOT_WHILE_READING);
+          return true;
+        },
+      },
     },
     view(view) {
       editor = view;
@@ -284,6 +324,7 @@ export function sceneSidebar(
       show();
       return {
         update: () => {
+          list.bookmarks.update();
           if (waiting) return;
           if (projection.map.scenes === list.scenes) {
             list.showCurrent(projection.sceneAt(view.state.selection.head));

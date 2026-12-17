@@ -48,9 +48,27 @@ export const TITLE_FIELD_NAMES: Readonly<Record<TitleField, string>> = {
   draftDate: "Draft and date",
 };
 
+export const ANNOTATION_KINDS = ["bookmark", "note"] as const;
+export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
+
+export interface Annotation {
+  readonly id: string;
+  readonly kind: AnnotationKind;
+  readonly text?: string;
+  readonly detached?: string;
+}
+
+export type Anchor = readonly [start: number, end: number, id: string];
+
+export interface Annotations {
+  readonly list: readonly Annotation[];
+  readonly anchors: readonly (readonly Anchor[])[];
+}
+
 export interface Script {
   readonly titlePage: TitlePage;
   readonly elements: readonly Element[];
+  readonly annotations?: Annotations;
 }
 
 export function titlePageWith(
@@ -102,6 +120,22 @@ export interface ProjectInfo {
   readonly id?: string;
   readonly drafts: readonly DraftInfo[];
   readonly activeDraft: DraftInfo["file"];
+}
+
+export function normaliseAnchors(anchors: readonly Anchor[]): Anchor[] {
+  const byId = new Map<string, Span[]>();
+  for (const [start, end, id] of anchors) {
+    const spans = byId.get(id) ?? [];
+    spans.push([start, end]);
+    byId.set(id, spans);
+  }
+  const merged: Anchor[] = [];
+  for (const [id, spans] of byId) {
+    for (const [start, end] of normaliseSpans(spans)) merged.push([start, end, id]);
+  }
+  return merged.sort(
+    (a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0),
+  );
 }
 
 export function normaliseSpans(spans: readonly Span[]): Span[] {

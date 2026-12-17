@@ -1,7 +1,18 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { readDraft, writeDraft } from "./draft-file.ts";
+import { readDraft, readElementList, writeDraft } from "./draft-file.ts";
 import { everyFormat } from "./fixtures/scripts.ts";
 import type { Script } from "./model.ts";
+
+interface SharedCase {
+  readonly case: string;
+  readonly accepted: boolean;
+  readonly draft: unknown;
+}
+
+const sharedCases: readonly SharedCase[] = JSON.parse(
+  readFileSync(new URL("./fixtures/annotated-drafts.json", import.meta.url), "utf8"),
+);
 
 const small: Script = {
   titlePage: {
@@ -192,16 +203,16 @@ describe("readDraft", () => {
   describe("refuses a file from a newer version of Tir", () => {
     it("naming both versions", () => {
       expectRefused(
-        JSON.stringify({ ...validData(), version: 2 }),
+        JSON.stringify({ ...validData(), version: 3 }),
         "newer version of Tir",
+        "format 3",
         "format 2",
-        "format 1",
       );
     });
 
     it("even when it holds fields this version does not know", () => {
       expectRefused(
-        JSON.stringify({ ...validData(), version: 3, scenes: [], elements: "elsewhere" }),
+        JSON.stringify({ ...validData(), version: 4, scenes: [], elements: "elsewhere" }),
         "newer version of Tir",
       );
     });
@@ -293,8 +304,8 @@ describe("readDraft", () => {
     expect(refusal(JSON.stringify({ ...validData(), version: "1" }))).toBe(
       "The draft file is damaged: its format version is missing or invalid.",
     );
-    expect(refusal(JSON.stringify({ ...validData(), version: 2 }))).toBe(
-      "This draft was saved by a newer version of Tir (draft format 2; this version reads format 1). Update Tir to open it.",
+    expect(refusal(JSON.stringify({ ...validData(), version: 3 }))).toBe(
+      "This draft was saved by a newer version of Tir (draft format 3; this version reads format 2). Update Tir to open it.",
     );
     expect(refusal(JSON.stringify({ ...validData(), notes: [] }))).toBe(
       'The draft file is damaged: the file has an unexpected field "notes".',
@@ -305,5 +316,128 @@ describe("readDraft", () => {
         "Tir made a draft file it could not read back. The draft file is damaged: element 1's bold styling has a span outside the text: [2,9].",
       ),
     );
+  });
+});
+
+describe("annotations", () => {
+  const bookmarked: Script = {
+    titlePage: small.titlePage,
+    elements: [
+      { type: "action", text: "Rain hammers the window.", bold: [[0, 4]] },
+      { type: "character", text: "MARA", dual: true },
+    ],
+    annotations: {
+      list: [
+        { id: "b1", kind: "bookmark" },
+        { id: "b2", kind: "bookmark", detached: "should" },
+        { id: "n1", kind: "note", text: "Louder?" },
+      ],
+      anchors: [
+        [
+          [13, 24, "n1"],
+          [5, 12, "b1"],
+        ],
+        [[0, 4, "n1"]],
+      ],
+    },
+  };
+
+  const bookmarkedFile = `{
+  "format": "tir-draft",
+  "version": 2,
+  "titlePage": {
+    "title": "Salt Line",
+    "credit": "Written by",
+    "authors": "Mara Ellison",
+    "source": "",
+    "contact": "",
+    "draftDate": "",
+    "showDraftDate": false
+  },
+  "elements": [
+    {"type":"action","text":"Rain hammers the window.","bold":[[0,4]],"anchors":[[5,12,"b1"],[13,24,"n1"]]},
+    {"type":"character","text":"MARA","anchors":[[0,4,"n1"]],"dual":true}
+  ],
+  "annotations": [
+    {"id":"b1","kind":"bookmark"},
+    {"id":"b2","kind":"bookmark","detached":"should"},
+    {"id":"n1","kind":"note","text":"Louder?"}
+  ]
+}
+`;
+
+  it("writes an annotated draft as format 2, anchors beside styles and the list after the elements", () => {
+    expect(writeDraft(bookmarked)).toBe(bookmarkedFile);
+  });
+
+  it("reads an annotated draft back equal, anchors in canonical order", () => {
+    expect(readDraft(bookmarkedFile)).toEqual({
+      ok: true,
+      script: {
+        ...bookmarked,
+        annotations: {
+          ...bookmarked.annotations,
+          anchors: [
+            [
+              [5, 12, "b1"],
+              [13, 24, "n1"],
+            ],
+            [[0, 4, "n1"]],
+          ],
+        },
+      },
+    });
+  });
+
+  it("writes the same format 1 bytes as before once the last annotation is removed", () => {
+    expect(
+      writeDraft({ ...small, annotations: { list: [], anchors: small.elements.map(() => []) } }),
+    ).toBe(smallFile);
+  });
+
+  it("marks an annotation anchored nowhere as detached, and only that one", () => {
+    const text = writeDraft({
+      titlePage: small.titlePage,
+      elements: [{ type: "action", text: "Rain." }],
+      annotations: {
+        list: [
+          { id: "b1", kind: "bookmark" },
+          { id: "b2", kind: "bookmark", detached: "stale" },
+        ],
+        anchors: [[[0, 4, "b2"]]],
+      },
+    });
+    expect(text).toContain('{"id":"b1","kind":"bookmark","detached":""}');
+    expect(text).toContain('{"id":"b2","kind":"bookmark"}');
+  });
+
+  it("moves anchors with their letters when it drops control characters", () => {
+    const data = JSON.parse(bookmarkedFile);
+    data.elements[0].text = "Rain \u007fhammers the window.";
+    data.elements[0].anchors = [
+      [6, 13, "b1"],
+      [5, 6, "n1"],
+    ];
+    data.elements[1].anchors = [];
+    const result = readDraft(JSON.stringify(data));
+    expect(result.ok && result.script.annotations).toEqual({
+      list: [
+        { id: "b1", kind: "bookmark" },
+        { id: "b2", kind: "bookmark", detached: "should" },
+        { id: "n1", kind: "note", text: "Louder?", detached: "" },
+      ],
+      anchors: [[[5, 12, "b1"]], []],
+    });
+  });
+
+  it.each(sharedCases)("reads the shared case $case as Rust does", ({ accepted, draft }) => {
+    const result = readDraft(JSON.stringify(draft));
+    expect(result.ok).toBe(accepted);
+    if (!result.ok) expect(result.error).toMatch(/^The draft file is damaged: /);
+  });
+
+  it("keeps anchors out of clippings, which read elements as format 1 does", () => {
+    const data = JSON.parse(bookmarkedFile);
+    expect(readElementList(data.elements)).toBeNull();
   });
 });

@@ -596,7 +596,16 @@ function jumping(sized: Pick<MountedOptions, "zoom" | "clientHeight" | "topOverl
           () => {},
           (text) => toasts.push(text),
         );
-        return [sceneSidebar(sidebar, projection, jump, () => {}).plugin, pages.plugin];
+        return [
+          sceneSidebar(
+            sidebar,
+            projection,
+            jump,
+            () => {},
+            () => {},
+          ).plugin,
+          pages.plugin,
+        ];
       },
     },
   );
@@ -1445,7 +1454,13 @@ describe("typewriter scrolling (brief, Look)", () => {
       document.body.append(topbar, sidebar, status);
       const found = findBar(topbar, () => {});
       const t = typewriting({ on }, ({ projection, zoom, jump }) => [
-        sceneSidebar(sidebar, projection, jump, () => {}).plugin,
+        sceneSidebar(
+          sidebar,
+          projection,
+          jump,
+          () => {},
+          () => {},
+        ).plugin,
         pagePosition(
           status,
           projection,

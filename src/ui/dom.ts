@@ -3,6 +3,7 @@ const CLOUD =
 
 const ICONS = {
   alert: '<path d="M8 2.3 14.2 13H1.8L8 2.3Z"/><path d="M8 6.4v3M8 11.2v.1"/>',
+  bookmark: '<path d="M4.5 2.5h7v11L8 10.7l-3.5 2.8Z"/>',
   branch:
     '<circle cx="4.5" cy="3.5" r="1.4"/><circle cx="4.5" cy="12.5" r="1.4"/><circle cx="11.5" cy="5" r="1.4"/><path d="M4.5 4.9v6.2M11.5 6.4c0 2.6-2.2 3.1-4.2 3.5-1.6.3-2.8 1-2.8 1.2"/>',
   check: '<path d="m3.5 8.5 3 3 6-7"/>',

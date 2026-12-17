@@ -2,7 +2,8 @@ use crate::library::{self, names};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) const DRAFT_VERSION: u64 = 1;
+pub(crate) const DRAFT_VERSION: u64 = 2;
+const DRAFT_WITH_ANNOTATIONS: u64 = 2;
 pub(crate) const PROJECT_VERSION: u64 = 2;
 const PROJECT_WITH_IDS: u64 = 2;
 
@@ -64,8 +65,8 @@ pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unreadable> {
 }
 
 pub(super) fn check_draft(data: &Map<String, Value>) -> Result<(), Unreadable> {
-    DRAFT_FORMAT.version(data)?;
-    if valid_draft(data) {
+    let version = DRAFT_FORMAT.version(data)?;
+    if valid_draft(data, version) {
         Ok(())
     } else {
         Err(Unreadable::Damaged)
@@ -191,7 +192,7 @@ fn keys(data: &Map<String, Value>, allowed: &[&str]) -> bool {
     data.keys().all(|key| allowed.contains(&key.as_str()))
 }
 
-fn valid_draft(data: &Map<String, Value>) -> bool {
+fn valid_draft(data: &Map<String, Value>, version: u64) -> bool {
     const TITLE_TEXT: &[&str] = &[
         "title",
         "credit",
@@ -200,7 +201,13 @@ fn valid_draft(data: &Map<String, Value>) -> bool {
         "contact",
         "draftDate",
     ];
-    keys(data, &["format", "version", "titlePage", "elements"])
+    let allowed: &[&str] = if version >= DRAFT_WITH_ANNOTATIONS {
+        &["format", "version", "titlePage", "elements", "annotations"]
+    } else {
+        &["format", "version", "titlePage", "elements"]
+    };
+    let mut anchored = BTreeSet::new();
+    keys(data, allowed)
         && data
             .get("titlePage")
             .and_then(Value::as_object)
@@ -214,10 +221,47 @@ fn valid_draft(data: &Map<String, Value>) -> bool {
         && data
             .get("elements")
             .and_then(Value::as_array)
-            .is_some_and(|elements| elements.iter().all(valid_element))
+            .is_some_and(|elements| {
+                elements
+                    .iter()
+                    .all(|element| valid_element(element, version, &mut anchored))
+            })
+        && valid_annotations(data.get("annotations"), &anchored)
 }
 
-fn valid_element(value: &Value) -> bool {
+fn valid_annotations(value: Option<&Value>, anchored: &BTreeSet<&str>) -> bool {
+    let Some(value) = value else {
+        return anchored.is_empty();
+    };
+    let Some(annotations) = value.as_array() else {
+        return false;
+    };
+    let mut ids = BTreeSet::new();
+    annotations.iter().all(|annotation| {
+        let Some(annotation) = annotation.as_object() else {
+            return false;
+        };
+        let Some(id) = annotation.get("id").and_then(Value::as_str) else {
+            return false;
+        };
+        let text = annotation.get("text");
+        let detached = annotation.get("detached");
+        keys(annotation, &["id", "kind", "text", "detached"])
+            && !id.is_empty()
+            && ids.insert(id)
+            && match annotation.get("kind").and_then(Value::as_str) {
+                Some("note") => text.is_some_and(Value::is_string),
+                Some("bookmark") => text.is_none(),
+                _ => false,
+            }
+            && match detached {
+                Some(detached) => detached.is_string() && !anchored.contains(id),
+                None => anchored.contains(id),
+            }
+    }) && anchored.iter().all(|id| ids.contains(id))
+}
+
+fn valid_element<'a>(value: &'a Value, version: u64, anchored: &mut BTreeSet<&'a str>) -> bool {
     let Some(element) = value.as_object() else {
         return false;
     };
@@ -263,6 +307,60 @@ fn valid_element(value: &Value) -> bool {
                 })
             })
         }
+        "anchors" if version >= DRAFT_WITH_ANNOTATIONS => {
+            let length = *length.get_or_insert_with(|| text.encode_utf16().count() as f64);
+            value.as_array().is_some_and(|anchors| {
+                anchors.iter().all(|anchor| {
+                    let Some([start, end, id]) = anchor.as_array().map(Vec::as_slice) else {
+                        return false;
+                    };
+                    let (Some(start), Some(end), Some(id)) =
+                        (start.as_f64(), end.as_f64(), id.as_str())
+                    else {
+                        return false;
+                    };
+                    anchored.insert(id);
+                    start.fract() == 0.0
+                        && end.fract() == 0.0
+                        && start >= 0.0
+                        && start < end
+                        && end <= length
+                        && !id.is_empty()
+                })
+            })
+        }
         _ => false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_exactly_the_shared_annotated_drafts() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../src/core/fixtures/annotated-drafts.json"
+        ))
+        .unwrap();
+        for case in cases {
+            let name = case["case"].as_str().unwrap();
+            let draft = case["draft"].as_object().unwrap();
+            match (case["accepted"].as_bool().unwrap(), check_draft(draft)) {
+                (true, Ok(())) | (false, Err(Unreadable::Damaged)) => {}
+                (true, _) => panic!("{name}: refused"),
+                (false, Ok(())) => panic!("{name}: accepted"),
+                (false, Err(Unreadable::Newer)) => panic!("{name}: newer"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_version_3_draft_is_newer() {
+        let draft = serde_json::json!({"format": "tir-draft", "version": 3})
+            .as_object()
+            .unwrap()
+            .clone();
+        assert!(matches!(check_draft(&draft), Err(Unreadable::Newer)));
+    }
 }

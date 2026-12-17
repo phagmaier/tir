@@ -152,7 +152,13 @@ function deskOverAReadableScript(
   statusRight.append(picker);
   const m = laidOutEditor(elements, {
     plugins: ({ projection, zoom, script, jump }) => [
-      sceneSidebar(sidebar, projection, jump, () => {}).plugin,
+      sceneSidebar(
+        sidebar,
+        projection,
+        jump,
+        () => {},
+        (text) => toasts.push(text),
+      ).plugin,
       savingPlugin(saver),
       historyToolbar(history),
       formatToolbar(formats, () => {}),
@@ -474,6 +480,23 @@ describe("editing while reading or held (brief, Look; architecture, Saving and o
     expect(spellingMenu(view.state)).toBeNull();
     expect(desk.toasts.filter((text) => text.startsWith("Replaced"))).toEqual([]);
     await unchanged();
+  });
+
+  it("adds no bookmark by key in the script or from a bar's button, and says to go back to writing", () => {
+    const desk = deskOverAReadableScript();
+    const { view, findButton } = desk;
+    desk.select(view.state.doc.child(0).nodeSize + 2);
+    desk.read();
+    const { doc } = view.state;
+    for (const target of [view.dom, findButton]) {
+      target.focus();
+      pressKey({ key: "B", code: "KeyB", keyCode: 66, ctrlKey: true, shiftKey: true }, target);
+      expect(view.state.doc).toBe(doc);
+    }
+    expect(desk.toasts).toEqual([
+      "To add a bookmark, go back to writing first.",
+      "To add a bookmark, go back to writing first.",
+    ]);
   });
 
   it("copies what writing copies, from a selection and after Ctrl+A in the script or on a bar's button", () => {

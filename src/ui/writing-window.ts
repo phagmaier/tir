@@ -386,7 +386,7 @@ export class WritingWindow {
     const keepTitlePage = titlePage.close();
     this.parts.preview.close();
     screen.hide();
-    editor.open(next.script.elements, this.restoredFor(next));
+    editor.open(next.script.elements, this.restoredFor(next), next.script.annotations);
     this.showOpened(next);
     if (keepTitlePage) titlePage.open();
   }
@@ -398,7 +398,7 @@ export class WritingWindow {
       return;
     }
     this.keepPlace();
-    editor.open(next.script.elements, this.restoredFor(next));
+    editor.open(next.script.elements, this.restoredFor(next), next.script.annotations);
     this.showOpened(next);
     screen.focus();
   }

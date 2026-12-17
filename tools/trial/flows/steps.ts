@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Script } from "../../../src/core/model.ts";
 import { draftTexts } from "../../../src/ui/draft-texts.ts";
+import { bookmarked } from "../bookmarked.ts";
 import { SALT_LINE } from "../library.ts";
 import { pushFromOtherMachine, REMOTE_ADDRESS } from "../trial.ts";
 import { hidden, opened, shown } from "./conditions.ts";
@@ -73,7 +74,7 @@ export async function pushDraft(
   script: Script,
 ): Promise<string> {
   await backedUp(driver);
-  const { draft } = draftTexts(script);
+  const { draft } = draftTexts(driver.bookmarked ? bookmarked(script) : script);
   pushFromOtherMachine(join(folder, "drafts", file), draft);
   return holds(folder, file, draft);
 }

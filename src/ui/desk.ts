@@ -357,6 +357,7 @@ function dropTheKeysALostCompositionWasFor(begunBy: KeyboardEvent): void {
 function regionTarget(region: HTMLElement): HTMLElement | undefined {
   const current =
     region.querySelector("#sync-banner button") ??
+    region.querySelector(".bookmarks:not([hidden]) .bookmark button") ??
     region.querySelector(".speech[aria-current]") ??
     region.querySelector(".scene[aria-current]");
   return reachable(current) ? current : [...region.querySelectorAll(FOCUSABLE)].find(reachable);
@@ -479,7 +480,7 @@ export class Desk {
       "click",
       (event) => {
         const target = event.target instanceof Element ? event.target : null;
-        if (this.overlayOpen && target?.closest(".scene, .speech, #title-page-row"))
+        if (this.overlayOpen && target?.closest(".scene, .speech, .bookmark-jump, #title-page-row"))
           this.showSidebar();
       },
       true,

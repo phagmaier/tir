@@ -106,6 +106,10 @@ In [Dialogue](index.html?view=dialogue#writing), match the 35 px scene rows: spe
 
 Keep **Context** at the right of the back row, 32 px high, with the same pressed treatment as Dialogue. Each speech is one button. Give the current speech the same selected background and 2 px accent stripe as the current scene. Set the surrounding exchange in 12 px secondary text, up to three lines above and below; the dual partner’s words under the note are not clipped.
 
+A 36 × 32 px bookmark switch follows Dialogue: the 16 px bookmark icon, named Bookmarks, with the same pressed treatment. With the scene count shown, the head no longer fits one row below about 250 px of pane, and the count wraps below the switches as a long filtered count does.
+
+In [Bookmarks](index.html?view=bookmarks#writing), a 12 px secondary note sits 8 px above the rows, inset as their text is. Each bookmark is a row of two buttons split by a 1 px rule from the next: one with a speech's padding and type, scene and page in 12 px secondary at opposite edges, or page alone at right, then its element's text from shortly before the bookmark in 13 px ink with the bookmarked words at weight 600, up to three lines; and a 32 px remove button with the close icon, 4 px from the row's top. Hovering either gives it the selected background. A detached bookmark shows “Detached: its text was deleted” in the place line and its last text below, in a row that is not a button. With none, the empty message takes the rows' place in 12 px secondary text. While reading the remove buttons hide but keep their space.
+
 A 32 px filter field sits 8 px above the first row, as wide as the rows, styled as Find's field, with a 14 px secondary magnifier 9 px inside its left edge. Once it holds text a 26 px clear button sits 3 px inside its right edge; Tab skips it. While filtering, the count reads “8 of 40”, and without a match “No matching scenes” takes the rows' place in 12 px secondary text.
 
 Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. On a hovered or current row in Light use full opacity: the contrast against the selected background is 4.68:1, down to 3.61:1 at 86%.

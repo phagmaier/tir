@@ -159,6 +159,7 @@ export const GO_TO_SCENE: NamedKey = { name: "Go to scene", key: "Mod-Shift-g" }
 export const PREVIOUS_SCENE: NamedKey = { name: "Previous scene", key: "Alt-ArrowUp" };
 export const NEXT_SCENE: NamedKey = { name: "Next scene", key: "Alt-ArrowDown" };
 export const GO_BACK: NamedKey = { name: "Go back", key: "Alt-ArrowLeft" };
+export const BOOKMARK: NamedKey = { name: "Bookmark the word or selection", key: "Mod-Shift-b" };
 export const NEXT_MISSPELLING: NamedKey = { name: "Next misspelling and its spellings", key: "F7" };
 export const NEXT_FORMATTING_FINDING: NamedKey = { name: "Next formatting finding", key: "F8" };
 

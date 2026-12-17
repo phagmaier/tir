@@ -50,7 +50,7 @@ function assemble(
 }
 
 function placeElements(r: Reach, clipping: Clipping): Placed {
-  const pieces = clipping.elements.map(toNode);
+  const pieces = clipping.elements.map((element) => toNode(element));
   if (!r.within) {
     const { before, after } = remainders(r);
     return assemble(pieces, clipping, before, after);

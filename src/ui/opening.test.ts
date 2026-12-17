@@ -103,10 +103,7 @@ describe("opening at launch", () => {
   });
 
   it("opens nothing and says why when the draft cannot be read", async () => {
-    const newer = writeDraft(harbour).replace(
-      `"version": ${DRAFT_VERSION},`,
-      `"version": ${DRAFT_VERSION + 1},`,
-    );
+    const newer = writeDraft(harbour).replace('"version": 1,', `"version": ${DRAFT_VERSION + 1},`);
     for (const text of [newer, undefined]) {
       if (text === undefined) delete drafts["Salt Line/First Draft.tir"];
       else drafts["Salt Line/First Draft.tir"] = text;

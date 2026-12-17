@@ -27,6 +27,7 @@ const icons = {
   right: '<path d="M6.5 4.5 10 8l-3.5 3.5"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
   moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
+  bookmark: '<path d="M4.5 2.5h7v11L8 10.7l-3.5 2.8Z"/>',
   close: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>'
 };
 
@@ -398,14 +399,65 @@ sceneFilter.onkeydown = event => {
 clearFilter.onpointerdown = event => event.preventDefault();
 clearFilter.onclick = clearScenes;
 
-function showDialogue(on) {
-  one("#show-scenes").setAttribute("aria-pressed", String(!on));
-  one("#show-dialogue").setAttribute("aria-pressed", String(on));
-  one("#scene-browser").hidden = one("#total").hidden = on;
-  one("#dialogue").hidden = !on;
+function showPane(pane) {
+  for (const name of ["scenes", "dialogue", "bookmarks"]) one(`#show-${name}`).setAttribute("aria-pressed", String(name === pane));
+  one("#scene-browser").hidden = one("#total").hidden = pane !== "scenes";
+  one("#dialogue").hidden = pane !== "dialogue";
+  one("#bookmarks").hidden = pane !== "bookmarks";
 }
-one("#show-scenes").onclick = () => showDialogue(false);
-one("#show-dialogue").onclick = () => showDialogue(true);
+one("#show-scenes").onclick = () => showPane("scenes");
+one("#show-dialogue").onclick = () => showPane("dialogue");
+one("#show-bookmarks").onclick = () => showPane("bookmarks");
+
+const bookmarkList = one(".bookmark-list");
+const bookmarks = [
+  {word: "thermos", anchor: "A thermos rolls"},
+  {word: "logbook in the chart drawer", anchor: "Does she still", mid: true},
+  {word: "hammers", detached: "Rain hammers a small island harbor."}
+];
+for (const mark of bookmarks) if (!mark.detached) {
+  mark.i = sampleElements.findIndex(el => el.text?.includes(mark.anchor));
+  mark.start = mark.mid ? sampleElements[mark.i].text.indexOf(mark.anchor) : 0;
+}
+function listBookmarks() {
+  bookmarkList.replaceChildren();
+  one("#no-bookmarks").hidden = bookmarks.length > 0;
+  for (const mark of bookmarks) {
+    const item = node("li");
+    const text = node("div", "speech-text bookmark-text");
+    let body;
+    if (mark.detached) {
+      body = node("div", "bookmark-detached");
+      body.append(node("div", "speech-place", "Detached: its text was deleted"));
+      text.textContent = mark.detached;
+    } else {
+      body = node("button", "speech bookmark");
+      const place = node("div", "speech-place");
+      place.append(node("span", "", `Scene ${sample.sceneOf[mark.i]}`), node("span", "", `p. ${sample.pageOf[mark.i]}`));
+      body.append(place);
+      const rest = sampleElements[mark.i].text.slice(mark.start);
+      const at = rest.indexOf(mark.word);
+      text.append((mark.start ? "…" : "") + rest.slice(0, at), node("strong", "", mark.word), rest.slice(at + mark.word.length));
+      body.onclick = () => {
+        titlePage(false);
+        one(`[data-i="${mark.i}"]`).scrollIntoView({block: "center"});
+        if (narrow) scenes(false);
+      };
+    }
+    body.append(text);
+    const remove = node("button", "remove-bookmark");
+    remove.innerHTML = icon("close");
+    remove.title = "Remove bookmark";
+    remove.ariaLabel = `Remove the bookmark on \u201c${mark.word}\u201d`;
+    remove.onclick = () => {
+      bookmarks.splice(bookmarks.indexOf(mark), 1);
+      listBookmarks();
+    };
+    item.append(body, remove);
+    bookmarkList.append(item);
+  }
+}
+listBookmarks();
 
 const cast = new Map();
 function addSpeech(i, name, cue, lines, partner) {

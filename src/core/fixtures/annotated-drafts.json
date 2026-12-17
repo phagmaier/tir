@@ -1,0 +1,1046 @@
+[
+  {
+    "case": "a bookmark on a word",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a bookmark across two elements",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[13, 24, "a1"]]
+        },
+        {
+          "type": "character",
+          "text": "MARA",
+          "anchors": [[0, 4, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "overlapping bookmarks beside styles and flags",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[0, 12, "a1"], [5, 24, "b2"]],
+          "bold": [[0, 4]],
+          "centred": true
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        },
+        {
+          "id": "b2",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a detached bookmark with its last text",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": "hammers"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a detached bookmark whose last text is empty",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": ""
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchored note",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[0, 4, "n1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "n1",
+          "kind": "note",
+          "text": "Louder?"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a detached note",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": [
+        {
+          "id": "n1",
+          "kind": "note",
+          "text": "",
+          "detached": "Rain"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchor ending after a surrogate pair",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain 🌧",
+          "anchors": [[5, 7, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "no annotation list",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ]
+    }
+  },
+  {
+    "case": "an empty annotation list",
+    "accepted": true,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": []
+    }
+  },
+  {
+    "case": "an anchor past the end of its text",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 25, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an empty anchor",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 5, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchor starting before its text",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[-1, 4, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchor at a fractional offset",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[0.5, 4, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchor naming no listed annotation",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "zz"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": ""
+        }
+      ]
+    }
+  },
+  {
+    "case": "anchors without an annotation list",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchor without an identity",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": ""
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchor whose identity is a number",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, 7]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": ""
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchor whose identity is empty",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, ""]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": ""
+        }
+      ]
+    }
+  },
+  {
+    "case": "anchors that are not a list",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": {
+            "a1": [5, 12]
+          }
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "anchors in a format 1 draft",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 1,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ]
+    }
+  },
+  {
+    "case": "annotations in a format 1 draft",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 1,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": ""
+        }
+      ]
+    }
+  },
+  {
+    "case": "two annotations with one identity",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        },
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an annotation without an identity",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": [
+        {
+          "kind": "bookmark",
+          "detached": ""
+        }
+      ]
+    }
+  },
+  {
+    "case": "an annotation of an unknown kind",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "comment"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a bookmark with text",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "text": "Louder?"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a bookmark whose text is null",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "text": null
+        }
+      ]
+    }
+  },
+  {
+    "case": "a note without text",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "n1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "n1",
+          "kind": "note"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a note whose text is not text",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "n1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "n1",
+          "kind": "note",
+          "text": 3
+        }
+      ]
+    }
+  },
+  {
+    "case": "an anchored annotation marked as detached",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": "hammers"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an annotation anchored nowhere and not marked as detached",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark"
+        }
+      ]
+    }
+  },
+  {
+    "case": "detached text that is not text",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "detached": null
+        }
+      ]
+    }
+  },
+  {
+    "case": "an annotation with an unknown field",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": [
+        {
+          "id": "a1",
+          "kind": "bookmark",
+          "colour": "red"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an annotation list that is not a list",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window.",
+          "anchors": [[5, 12, "a1"]]
+        }
+      ],
+      "annotations": {
+        "a1": {
+          "kind": "bookmark"
+        }
+      }
+    }
+  },
+  {
+    "case": "an annotation that is not an object",
+    "accepted": false,
+    "draft": {
+      "format": "tir-draft",
+      "version": 2,
+      "titlePage": {
+        "title": "",
+        "credit": "",
+        "authors": "",
+        "source": "",
+        "contact": "",
+        "draftDate": "",
+        "showDraftDate": false
+      },
+      "elements": [
+        {
+          "type": "action",
+          "text": "Rain hammers the window."
+        }
+      ],
+      "annotations": ["a1"]
+    }
+  }
+]

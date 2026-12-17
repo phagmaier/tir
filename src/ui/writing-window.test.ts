@@ -3,7 +3,7 @@ import { undo } from "prosemirror-history";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
-import { newTitlePage, type Script } from "../core/model.ts";
+import { type Annotations, newTitlePage, type Script } from "../core/model.ts";
 import {
   PdfRefusal,
   type RefusedPlace,
@@ -144,9 +144,11 @@ function windowWith(
         state.reading = false;
         showsReading(false);
       },
-      open: (elements: unknown, place?: Restored | null) =>
+      open: (elements: unknown, place?: Restored | null, annotations?: Annotations) =>
         heard.push(
-          `editor opens ${JSON.stringify(elements)}${place ? ` at ${shownPlace(place)}` : ""}`,
+          `editor opens ${JSON.stringify(elements)}${place ? ` at ${shownPlace(place)}` : ""}${
+            annotations ? ` with ${JSON.stringify(annotations)}` : ""
+          }`,
         ),
       restore: (place: Restored) => heard.push(`editor restores ${shownPlace(place)}`),
       place: (): ScriptPlace => ({
@@ -410,7 +412,13 @@ describe("returning to a dialogue review", () => {
       {
         zoom: 1.75,
         plugins: ({ projection, jump }) => [
-          sceneSidebar(sidebar, projection, jump, () => writing.uncoverScript()).plugin,
+          sceneSidebar(
+            sidebar,
+            projection,
+            jump,
+            () => writing.uncoverScript(),
+            () => {},
+          ).plugin,
         ],
       },
     );
@@ -586,6 +594,19 @@ describe("the script on screen", () => {
     expect(heard[0]).toBe(`editor opens ${JSON.stringify(station.elements)}`);
     expect(heard.slice(-2)).toEqual(["sync changed", "screen focus"]);
     expect(state.screenShown).toBe(true);
+  });
+
+  it("opens a draft's bookmarks with its script, whether shown or brought in", () => {
+    const { writing, heard } = windowWith();
+    const annotations: Annotations = {
+      list: [{ id: "b1", kind: "bookmark" }],
+      anchors: station.elements.map((_, i) => (i === 0 ? [[0, 3, "b1"]] : [])),
+    };
+    const bookmarked = { ...tideOpening, script: { ...station, annotations } };
+    writing.show(bookmarked);
+    writing.replace(bookmarked);
+    const opened = `editor opens ${JSON.stringify(station.elements)} with ${JSON.stringify(annotations)}`;
+    expect(heard.filter((step) => step.startsWith("editor opens"))).toEqual([opened, opened]);
   });
 
   it("replaces the script in view as showing another does", () => {
@@ -1380,13 +1401,13 @@ describe("a version preview (brief, Earlier versions)", () => {
     expect(state.previewShown).toBe(true);
   });
 
-  const version2 = writeDraft(station).replace('"version": 1', '"version": 2');
+  const version3 = writeDraft(station).replace('"version": 1', '"version": 3');
   it.each([
     ["a damaged version", "{", readDraftError("{")],
     [
       "a version from a newer Tir",
-      version2,
-      "This draft was saved by a newer version of Tir (draft format 2; this version reads format 1). Update Tir to open it.",
+      version3,
+      "This draft was saved by a newer version of Tir (draft format 3; this version reads format 2). Update Tir to open it.",
     ],
     ["something not a draft", '{"format": "tir-project"}', "This file is not a Tir draft."],
     ["a replaced listing", new CommandError("changed", CHANGED_LISTING), CHANGED_LISTING],

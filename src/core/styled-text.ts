@@ -32,14 +32,20 @@ const EVERY_CONTROL_CHARACTER = new RegExp(CONTROL_CHARACTER, "gu");
 export const withoutControlCharacters = (text: string): string =>
   text.replace(EVERY_CONTROL_CHARACTER, "");
 
-export function styledWithoutControlCharacters<T extends StyledText>(styled: T): T {
-  const { text } = styled;
-  if (!CONTROL_CHARACTER.test(text)) return styled;
+export function offsetsWithoutControlCharacters(text: string): Uint32Array | null {
+  if (!CONTROL_CHARACTER.test(text)) return null;
   const keptBefore = new Uint32Array(text.length + 1);
   for (let at = 0; at < text.length; at++) {
     const kept = CONTROL_CHARACTER.test(text[at] as string) ? 0 : 1;
     keptBefore[at + 1] = (keptBefore[at] as number) + kept;
   }
+  return keptBefore;
+}
+
+export function styledWithoutControlCharacters<T extends StyledText>(styled: T): T {
+  const { text } = styled;
+  const keptBefore = offsetsWithoutControlCharacters(text);
+  if (!keptBefore) return styled;
   const clean: Record<string, unknown> = { ...styled, text: withoutControlCharacters(text) };
   for (const style of STYLES) {
     const spans = normaliseSpans(

@@ -21,6 +21,7 @@ import {
 import { inDual, toggleDual } from "./dual-dialogue.ts";
 import { schema } from "./editor-model.ts";
 import {
+  BOOKMARK,
   CUT,
   deletesText,
   PASTE,
@@ -159,6 +160,7 @@ const SHORTCUTS_CHANGING_THE_SCRIPT: readonly ProseMirrorKey[] = [
   ...FORMATS.map(({ key }) => key),
   ...Object.values(ELEMENTS).map(({ key }) => key),
   ...HISTORY.flatMap(({ keys }) => keys),
+  BOOKMARK.key,
 ];
 
 const PRESSES_A_BUTTON = " ";

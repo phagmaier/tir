@@ -31,6 +31,8 @@ If you installed from a local checkout with `nix profile add .#tir`, update that
 
 Drag the right edge of **Scenes** to resize it beside the page. **Escape** cancels a drag. Or **Tab** past the list and use **←** and **→**, **Home** or **End**. Double-click the edge or press **Enter** to reset it. Tir remembers the width on this machine. In a narrow window Scenes opens over the page instead, without the handle.
 
+To come back to a place, put the caret on a word or select a passage and press **Ctrl+Shift+B**. The bookmark button after **Dialogue** in **Scenes** lists the draft’s bookmarks: choose one to go there, or its **×** to remove it. Bookmarks never print or export, but they are saved in the draft, so your backup and your other computers have them.
+
 To read one character’s lines, open **Scenes**, choose **Dialogue** and pick a speaker. The list shows each speech in order with its scene and page. Turn on **Context** to see the surrounding exchange. Choose a speech to jump to its cue. **Alt+←** takes the script back; cycle with **F6** or reopen the sidebar to return to the marked speech. **Escape** in the list goes back to the speakers. Switch drafts to read the same character in another draft.
 
 Choose the percentage at the bottom left for **100%**, **Fit width** or **Fit page**. A fit follows the window as you resize it. Minus and plus switch to a fixed zoom, one step down or up from the percentage shown. Tir remembers your choice without changing what prints. The same menu's **Interface text** makes the bars, menus, panels and Projects **Large** or **Larger** without changing the page; choose **Standard** to return.

@@ -33,7 +33,8 @@ const USAGE = `Usage: mise run trial <command>
   close                                       close Tir's window and wait until it exits
   capture <run> <step> [--picture] [<css>…]   record the page (default body) and files
   commands <run>                              run and record the scripted library commands
-  flow <flow> <run> [--pictures] [--light]    reset, launch, drive and record a kept flow, close
+  flow <flow> <run> [--pictures] [--light] [--bookmarked]
+                                              reset, launch, drive and record a kept flow, close
   other <path> [<file>]                       push a file from the stand-in other machine
   diff <run> <run>                            compare two runs
 Flows: ${[...FLOWS.keys()].join(", ")}`;
@@ -83,12 +84,12 @@ else if (command === "capture" && first && second) {
   flow &&
   second &&
   !second.startsWith("--") &&
-  others.every((other) => other === "--pictures" || other === "--light") &&
+  others.every((other) => ["--pictures", "--light", "--bookmarked"].includes(other)) &&
   new Set(others).size === others.length
 ) {
   const pictures = others.includes("--pictures") ? "every step" : "chosen steps";
   const theme = others.includes("--light") ? "light" : "dark";
-  console.log(await runFlow(flow, second, pictures, theme));
+  console.log(await runFlow(flow, second, pictures, theme, others.includes("--bookmarked")));
 } else if (command === "other" && first && others.length === 0) {
   pushFromOtherMachine(first, second ? readFileSync(second, "utf8") : "Not a Tir file.\n");
 } else if (command === "diff" && first && second && others.length === 0) {

@@ -400,7 +400,9 @@ Each history gives the probe lookup's versions, newest first, and limits. Draft 
 
 Notes the table doesn't name stayed on their own text. Digests fail when anything in the noted element changes, or a neighbour of a repeated line, and once the noted text is gone they re-attach the note to identical text elsewhere if only one copy is left. Marks follow edits, Undo and a move as a slice. They also follow copied text, and typing over all of a note's text drops the mark.
 
-Today's `readDraft` calls a v1 draft with an extra top-level field damaged (“the file has an unexpected field”). It calls a v2 draft newer: “This draft was saved by a newer version of Tir (draft format 2; this version reads format 1). Update Tir to open it.” Rust's `valid_draft` accepts only today's keys. A higher version pauses backup as newer (`refuses_a_draft_or_project_saved_by_a_newer_tir` and `pauses_at_launch_when_github_has_moved_on` in `backup/tests.rs`).
+Where the list lives matters for speed (2026-12-17, prosemirror-view 1.44.0, WebKitGTK on the kit display, the 2,280-element `spike` fixture). Kept as a document attribute, set with `setDocAttribute`, a bookmark took 237 to 250 ms to add against 15 to 17 ms to type a letter: the root view's `sameMarkup` fails, so ProseMirror rebuilds every paragraph's DOM. A step that makes a new document node with the same markup took 12 to 22 ms. With 93 bookmarks, one spanning the whole script, `mise run editor-placement` found every line, cell and click where the engine puts it at 100% and 125%.
+
+Tir before format 2 (`67cecde`) calls a v1 draft with an extra top-level field damaged (“the file has an unexpected field”). It calls a v2 draft newer: “This draft was saved by a newer version of Tir (draft format 2; this version reads format 1). Update Tir to open it.” Its Rust `valid_draft` accepts only format 1's keys. A higher version pauses backup as newer (`refuses_a_draft_or_project_saved_by_a_newer_tir` and `pauses_at_launch_when_github_has_moved_on` in `backup/tests.rs`).
 
 ## GitHub
 

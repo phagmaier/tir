@@ -76,11 +76,13 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   const initial = stateOf(elements);
   const projection = new Projection(initial.doc);
   const heard: string[] = [];
+  const toasts: string[] = [];
   const { plugin } = sceneSidebar(
     sidebar,
     projection,
     (spot) => jumpTo(host.view, projection, spot, zoom),
     () => heard.push("script"),
+    (text) => toasts.push(text),
   );
   const host: PluginViewHost = pluginViewHost(initial, plugin, {
     focus: () => heard.push("editor"),
@@ -102,6 +104,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     list,
     projection,
     heard,
+    toasts,
     row,
     buttons,
     state: () => host.state,
@@ -934,6 +937,7 @@ describe("the previous and next scene (brief, Page position)", () => {
       projection,
       (spot) => jumpTo(view, projection, spot, zoom),
       () => heard.push("script"),
+      () => {},
     );
     const view: EditorView = new EditorView(mount, {
       state: initial.reconfigure({ plugins: [...initial.plugins, scenes.plugin] }),
