@@ -3,8 +3,8 @@
 ## Status
 
 - Next: [T221](#m27--bookmarks-and-private-notes-outline), after detailing M27
-- Last done: M26-review
-- Last review: `3ac440c`
+- Last done: M26-review (`37b3894`)
+- Last review: `37b3894`
 
 ## Working through the list
 
