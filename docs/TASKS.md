@@ -3,7 +3,7 @@
 ## Status
 
 - Next: [T220](#m26--fit-the-workspace)
-- Last done: T219
+- Last done: T219 (`93aad93`)
 - Last review: `3ac440c`
 
 ## Working through the list
