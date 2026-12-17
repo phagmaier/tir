@@ -2,7 +2,7 @@
 
 ## Status
 
-- Next: [T227](#m29--offline-read-aloud-outline)
+- Next: [T227](#m29--offline-read-aloud)
 - Last done: T229
 - Last review: `3042000`
 
@@ -31,15 +31,24 @@
 - Tir built before M27 (`37b3894`) refused an annotated draft as newer, both on switching to it and on opening its project, and kept opening and saving format 1 drafts. It backed up a local annotated draft byte for byte. When one arrived from the other computer it paused backup as newer, brought nothing in and pushed nothing more. In M27, divergent annotated edits left the other computer's draft in place and this computer's, with its own note, byte for byte in the conflict copy. No Fountain copy held annotation text. A save that failed while a bookmark was added left the draft as it was, and the retry saved the bookmark.
 - In WebKitGTK, scenes moved by keyboard and by pointer around a dual pair kept a note, bold words and a forced break exactly through Undo, Redo, save and reopen, and the preamble stayed first. Compared with an identical annotated draft, a moved scene read as one **Moved**, and with a word typed in it as **Moved and changed**; no note text showed. Reading, a comparison, a version preview and the title page refused Shift+F10 and right-click, and a comparison chosen while reading ended reading first.
 
-## M29 — Offline read-aloud (outline)
+## M29 — Offline read-aloud
 
-Spec: [Reading aloud](brief.md#reading-aloud), [file access](architecture.md#file-access), [desktop trials](development.md#isolated-native-trial).
+Spec: [Reading aloud](brief.md#reading-aloud), [reading mode](brief.md#look), [file access](architecture.md#file-access), [desktop trials](development.md#isolated-native-trial).
 
 - [ ] T227 — Prove a local speech path on the target desktop
-  - Files: `flake.nix`, `src-tauri/Cargo.toml`, [findings](findings.md)
-  - Bounded isolated probe, not a production dependency. Demonstrate audible original text offline, interrupt playback and verify shutdown. Record voice availability, packaging, licensing, privacy, process lifetime and missing-engine behaviour. Resolve any new dependency or deployment decision before T228.
+  - Spec: the above, [desktop stack](findings.md#desktop-stack) · Trials: a one-off on the kit display
+  - Files: [findings](findings.md); probes stay outside Git. `flake.nix` and `src-tauri/Cargo.toml` change only to measure a candidate and are restored.
+  - Change: none in production. Survey the local engines this desktop offers: WebKitGTK's own speech synthesis in the pinned stack, the host's Speech Dispatcher and a bundled engine. Choose one for T228 and record why.
+  - Done when: through the chosen path a screenplay line plays from Tir's webview, measured at the default sink, and the same text plays with no network interface. Pause, resume and stop take effect mid-line. After closing Tir, no audio stream or process it started remains.
+  - Done when: findings record voices, packaging and closure growth, licences, where the text goes, process lifetime, and what the page sees when the engine, its plugins or the sound server are missing. Any dependency T228 needs is named with its justification.
 - [ ] T228 — Listen from the current position
-  - Files: `src/core/{model,format}.ts`, `src/ui/{writing-window,desk,ipc}.ts`, native path from T227 · Depends on: T227
-  - Verify speech order, including dual dialogue and a page split; no duplicated continuation or private note. Exercise pause, resume, stop, edits, draft switch, close and unavailable voice. Confirm actual offline playback and no orphan audio or process.
-  - While reading, `editor.place()` gives the place at entry, but the page being read is the one in view. Decide which the voice starts from.
+  - Spec: the above, [dual dialogue](brief.md#elements-and-keys), [private annotations](brief.md#private-annotations) · Depends on: T227 · Trials: `surfaces`, and a one-off for audio
+  - Files: a speech-order module in `src/core/` beside `model.ts` and `format.ts`, `src/ui/{writing-window,desk}.ts`, the path T227 chooses, their tests, the design system, study and [checklist](redesign/functionality-checklist.md)
+  - Change: from the writer's position Tir reads the script aloud in script order, each element as typed: a dual pair's first speech, then its second. Never page or scene numbers, `(MORE)`, a generated `(CONT’D)` or a private note. Pause, resume and stop from an existing control or an on-demand view, by keyboard and pointer. Leaving the draft, a draft action covering the script and closing stop it. Where speech is unavailable Tir says why and the editor stays usable.
+  - Done when: core tests read a preamble, a dual pair, a speech split across pages once, a writer's own `(CONT’D)`, a forced break and an annotated passage without its note, and start mid-script from a given element.
+  - Done when: UI tests pause, resume and stop; an edit while listening; switching drafts, Projects, a draft action and close stop it; an unavailable engine is explained and the editor stays usable.
+  - Done when: in WebKitGTK by keyboard and pointer in both themes, audio measured at the default sink with no network interface, and nothing playing or left running after stop, a draft switch and close. `surfaces` differs only by the new control.
+  - Notes: While reading, `editor.place()` gives the place at entry, but the page being read is the one in view. Decide which the voice starts from.
 - [ ] M29-review — Review M29
+  - Range: `3042000`..HEAD
+  - Listen across a page split, a dual pair and an annotated passage, then stop by each route. Check the dependency and its packaging against T227's findings, and that the planned section is retired and its links retargeted.
