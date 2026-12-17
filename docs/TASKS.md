@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T237](#m25--library-polish-and-small-windows)
-- Last done: T216 (`4a4742b`)
+- Next: [M25-review](#m25--library-polish-and-small-windows)
+- Last done: T237 (`1a1a613`)
 - Last review: `d044a84`
 
 ## Working through the list
@@ -32,14 +32,9 @@
 
 Spec: [Projects](brief.md#projects), [Find and replace](brief.md#find-and-replace), [known limits](brief.md#known-limits-and-verification-gaps). Follow the [UI checks](#rules-for-ui-tasks) for each affected flow.
 
-- [ ] T237 — Recover from a composition a hold cuts short
-  - Spec: [interrupted composition](brief.md#known-limits-and-verification-gaps), [holds and interrupted composition](findings.md#holds-and-interrupted-composition), [holds](architecture.md#saving-and-opening), [key capture](architecture.md#keys-and-redraws)
-  - Files: `src/ui/{editor,writing-window,desk,escape}.ts`, editor, desk and writing-window tests
-  - Problem: when a hold takes editability from the script mid-sequence, WebKitGTK sends no `compositionend`. Every later `keydown` reports `isComposing`, so shortcuts that wait out composition do nothing, and the next composition replaces the kept preedit where it was typed, even after the caret moved. Selection changes, `blur` and `focus` and `execCommand` didn't end it; a pointer click on another field did.
-  - Change: end the sequence before a hold takes the script, keep the script focused through the hold, or recognise the stale state, for example a real key code while ProseMirror isn't composing. Leave genuine composition, the [cancellation keys](findings.md#dead-keys-and-compose) and the button-sequence drop alone.
-  - Done when: on the trial display, after `Multi_key minus minus` and a hold through `tirDesk.editor.setWritable` (and a real close cancelled after a failed save), Ctrl+Shift+R, F7 and Escape act once released, the kept `--` stays where it was and saves as shown, and the next sequence lands at the caret. Update the known limit.
 - [ ] M25-review — Review M25
-  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence. T235's preview and main-script drag driver is `/tmp/tir-trial/t235/preview-drag.ts`, outside Git (last run `t235-drag-final`). T236's hold drivers are `/tmp/tir-trial/t236/after.ts` and `export-hold.ts` (last runs `t236-after-final`, `t236-export-after`).
+  - Range: `d044a84`..HEAD. Review the draft menu through duplication, versions and restore, filtering through return to writing, and focus and held edits in small windows with incoming work. Check the remaining limits against native evidence. T235's preview and main-script drag driver is `/tmp/tir-trial/t235/preview-drag.ts`, outside Git (last run `t235-drag-final`). T236's hold drivers are `/tmp/tir-trial/t236/after.ts` and `export-hold.ts` (last runs `t236-after-final`, `t236-export-after`). T237's driver is `/tmp/tir-trial/t237/verify.ts <run> hold|close [dead]` (last runs `t237-verify-hold-final`, `t237-verify-close-final`, `t237-verify-dead-hold`, `t237-verify-dead-close`).
+  - Untried: a sequence in a title field when closing or bringing in work makes the title page inert. Check whether it ends cleanly as in the script.
 
 ## M26 — Fit the workspace (outline)
 
