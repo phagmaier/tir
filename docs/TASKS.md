@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T225](#m28--rewrite-across-scenes)
-- Last done: T224
+- Next: [T226](#m28--rewrite-across-scenes)
+- Last done: T225
 - Last review: `a4f2dfe`
 
 ## Working through the list
@@ -34,14 +34,6 @@
 
 Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [earlier versions](brief.md#earlier-versions) for a read-only view over the script, [private annotations](brief.md#private-annotations), [selection and commands](architecture.md#selection-and-commands). Follow the [UI checks](#rules-for-ui-tasks). Trials: `drafts` for the draft menu, `versions` for the view over the script, `sidebar` for the pane.
 
-- [ ] T225 — Distinguish moved scenes from rewrites
-  - Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [Comparing drafts](brief.md#comparing-drafts) as it stands, [architecture](architecture.md#comparing-drafts) · Trials: `drafts`, whose last steps compare Second Draft with First Draft
-  - Files: `src/core/comparison.ts`, `src/ui/draft-comparison.ts`, `src/core/script-map.ts`, their tests, the brief, the design system and study
-  - Change: a whole scene removed in one place and added in another with the same text shows once, as moved, with its scene and page in both drafts. A moved scene that was also edited shows the move and its changed words. Where more than one scene could be the counterpart, as with repeated identical headings, show each candidate from both drafts and say the match is ambiguous instead of pairing them. No merge action.
-  - Done when: core tests cover a pure move, a move with edits, two moves past each other, identical repeated headings and two equally good candidates; a removed and an added scene sharing only a heading or a cue stay a removal and an addition.
-  - Done when: in WebKitGTK moved and ambiguous passages read clearly by keyboard and pointer in both themes at 1440 and 390 px.
-  - Notes: T224 anchors on every element in the two scripts' longest common subsequence, then pairs rewritten heading runs between anchors in order when both sides have as many (`sceneBySceneOf`). A shared cue or a lone repeated heading therefore pairs unrelated scenes: old `YARD, Wind., KITCHEN, Pans clatter., MAYA, Dinner's ready.` against `YARD, Wind., STAIR, She climbs., MAYA, Anyone home?, LOFT, Dust.` shows the kitchen changed into the stair, and old `KITCHEN Breakfast., LOFT Dust., KITCHEN Supper.` against `MOOR Wind., KITCHEN Tea.` shows Supper changed into Tea. Match scenes with evidence before trusting such anchors, and replace the in-order pairing rather than adding a second rule.
-  - Every change already shows both drafts, “Not in this draft” where a passage would be, so a move can show its place in each.
 - [ ] T226 — Move one scene as a single undoable edit
   - Spec: [Comparing and moving scenes](brief.md#comparing-and-moving-scenes), [scene sidebar](brief.md#scene-sidebar), [private annotations](brief.md#private-annotations) · Trials: `sidebar`, `drafts`
   - Files: `src/ui/{sidebar,commands,undo,projection,jump}.ts`, `src/core/script-map.ts`, the annotation path from M27, their tests, the design system, study and checklist

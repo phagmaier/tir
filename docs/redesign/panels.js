@@ -172,6 +172,7 @@ function nameDraft(name) {
   draftName.textContent = name;
   one("#draft").title = one("#draft").ariaLabel = "Drafts, " + name;
   one("#belongs").textContent = name;
+  for (const label of all("#comparison [data-current]")) label.textContent = name;
   if (status === "incoming") {
     incomingMessage.textContent = `“${name}” was changed on your other computer. Load it to continue from there.`;
     fitIncomingMessage();
@@ -249,7 +250,7 @@ function counterparts() {
   const row = node("button", "", "First draft");
   row.onclick = () => {
     menu.hidePopover();
-    toast("Preview only · The app shows the comparison");
+    compareDrafts();
   };
   section.append(row);
   return section;
@@ -295,6 +296,8 @@ function updateTitle() {
 fields.oninput = updateTitle;
 fields.onsubmit = event => event.preventDefault();
 function titlePage(open) {
+  writing.classList.remove("comparing");
+  one("#comparison").hidden = true;
   writing.classList.toggle("title-open", open);
   one("#title-page").hidden = !open;
   one("#return").hidden = !open;
@@ -305,6 +308,18 @@ function titlePage(open) {
     updateTitle();
     fields.elements.title.focus();
   }
+}
+function compareDrafts() {
+  readingMode(false);
+  closeSearch();
+  if (narrow) scenes(false);
+  titlePage(false);
+  writing.classList.add("comparing");
+  one("#return").hidden = false;
+  const list = one("#comparison");
+  list.hidden = false;
+  list.scrollTop = 0;
+  list.focus();
 }
 one("aside [data-icon=file]").onclick = () => titlePage(true);
 one("#return").onclick = () => titlePage(false);

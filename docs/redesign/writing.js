@@ -101,7 +101,7 @@ function find(index = 0) {
   }
 }
 function openSearch() {
-  if (writing.classList.contains("title-open")) titlePage(false);
+  if (writing.matches(".title-open,.comparing")) titlePage(false);
   if (narrow) scenes(false);
   search.hidden = false;
   query.focus();
@@ -240,6 +240,7 @@ let reading = false;
 let focusBeforeReading = false;
 function readingMode(on = !reading) {
   if (on === reading) return;
+  if (on && writing.classList.contains("comparing")) titlePage(false);
   reading = on;
   if (on) focusBeforeReading = writing.classList.contains("focus");
   writing.classList.toggle("focus", !on && focusBeforeReading);
@@ -273,7 +274,7 @@ document.addEventListener("keydown", event => {
     }
     return;
   }
-  const title = writing.classList.contains("title-open");
+  const title = writing.matches(".title-open,.comparing");
   if (event.ctrlKey && event.shiftKey && event.key === "M" && !reading && !title) {
     event.preventDefault();
     editNote(bookmarks.find(mark => mark.note && !mark.detached));
@@ -354,6 +355,7 @@ const views = {
   draft:() => one("#draft").click(),
   versions:() => openDrafts(true),
   compare:() => openDrafts(false, true),
+  comparison:compareDrafts,
   import:() => one(".actions [data-icon=import]").click()
 };
 const view = options.get("view");

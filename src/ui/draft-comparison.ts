@@ -1,4 +1,4 @@
-import type { Change, ChangeKind, ComparedLine, ComparedPassage } from "../core/comparison.ts";
+import type { Change, ComparedLine, ComparedPassage } from "../core/comparison.ts";
 import { el } from "./dom.ts";
 
 export const COULD_NOT_COMPARE = "Tir could not compare these drafts";
@@ -12,7 +12,9 @@ export interface ShownComparison {
   readonly changes: readonly Change[];
 }
 
-const KIND: Readonly<Record<ChangeKind, string>> = {
+const KIND: Readonly<Record<Change["kind"], string>> = {
+  moved: "Moved",
+  ambiguous: "Ambiguous match",
   changed: "Changed",
   added: "Added",
   removed: "Removed",
@@ -35,12 +37,15 @@ export function comparisonList({ other, onScreen, changes }: ShownComparison): H
   list.setAttribute("aria-label", "Changes in script order");
   for (const { kind, from, to } of changes) {
     const item = el("li", "comparison-change");
-    const marks = kind === "changed";
-    item.append(
-      el("h3", "comparison-kind", KIND[kind]),
-      passage(from, other, marks ? "del" : null, false),
-      passage(to, onScreen, marks ? "ins" : null, true),
-    );
+    const marked = (line: ComparedLine) => line.marked.length > 0;
+    const edited = kind === "moved" && (from.lines.some(marked) || to.lines.some(marked));
+    item.append(el("h3", "comparison-kind", edited ? "Moved and changed" : KIND[kind]));
+    if (kind === "ambiguous") {
+      for (const candidate of from) item.append(passage(candidate, other, false));
+      for (const candidate of to) item.append(passage(candidate, onScreen, true));
+    } else {
+      item.append(passage(from, other, false), passage(to, onScreen, true));
+    }
     list.append(item);
   }
   shown.append(list);
@@ -50,7 +55,6 @@ export function comparisonList({ other, onScreen, changes }: ShownComparison): H
 function passage(
   { lines, scene, heading, page }: ComparedPassage,
   name: string,
-  mark: "del" | "ins" | null,
   onScreen: boolean,
 ): HTMLElement {
   const side = el("div", "comparison-side");
@@ -68,19 +72,17 @@ function passage(
   where.append(label, el("span", "comparison-page", `p. ${page}`));
   side.append(where);
   if (lines.length === 0) side.append(el("p", "comparison-absent", NOT_IN_THIS_DRAFT));
-  else side.append(...lines.map((line) => lineOf(line, mark)));
+  else for (const line of lines) side.append(lineOf(line, onScreen ? "ins" : "del"));
   return side;
 }
 
-function lineOf({ type, text, marked }: ComparedLine, mark: "del" | "ins" | null): HTMLElement {
+function lineOf({ type, text, marked }: ComparedLine, mark: "del" | "ins"): HTMLElement {
   const line = el("p", "comparison-line");
   line.dataset.type = type;
   let at = 0;
-  if (mark) {
-    for (const [start, end] of marked) {
-      line.append(text.slice(at, start), el(mark, "", text.slice(start, end)));
-      at = end;
-    }
+  for (const [start, end] of marked) {
+    line.append(text.slice(at, start), el(mark, "", text.slice(start, end)));
+    at = end;
   }
   line.append(text.slice(at));
   return line;

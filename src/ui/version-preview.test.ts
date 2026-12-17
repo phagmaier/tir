@@ -658,6 +658,54 @@ describe("a comparison over the script (brief, Comparing drafts)", () => {
     ]);
   });
 
+  it("labels a move with its edits and lists every ambiguous candidate without pairing them", () => {
+    const yard = [heading("EXT. YARD"), action("Wind.")];
+    const stair = [heading("INT. STAIR"), action("Steps.")];
+    const changes = compareScripts(
+      [...EARLY.slice(1), ...stair, ...yard],
+      [...stair, ...LATE.slice(0, 4), ...yard, ...yard],
+    );
+    shown.preview.compare({ ...COMPARISON, changes });
+    expect(shown.root.querySelector(".comparison-count")?.textContent).toBe("2 changes");
+    expect(comparedChanges()).toEqual([
+      [
+        "Moved and changed",
+        [
+          ["“Early Pages” · Scene 1 · INT. KITCHEN - DAY", "p. 1"],
+          "sceneHeading: INT. KITCHEN - DAY",
+          "character: MAYA",
+          "dialogue: We should [-go-] now.",
+          "action: She waits.",
+        ],
+        [
+          ["“First Draft” · Scene 2 · INT. KITCHEN - DAY", "p. 1"],
+          "sceneHeading: INT. KITCHEN - DAY",
+          "character: MAYA",
+          "dialogue: We should {+leave+} now.",
+          "action: She waits.",
+        ],
+      ],
+      [
+        "Ambiguous match",
+        [
+          ["“Early Pages” · Scene 3 · EXT. YARD", "p. 1"],
+          "sceneHeading: EXT. YARD",
+          "action: Wind.",
+        ],
+        [
+          ["“First Draft” · Scene 3 · EXT. YARD", "p. 1"],
+          "sceneHeading: EXT. YARD",
+          "action: Wind.",
+        ],
+        [
+          ["“First Draft” · Scene 4 · EXT. YARD", "p. 1"],
+          "sceneHeading: EXT. YARD",
+          "action: Wind.",
+        ],
+      ],
+    ]);
+  });
+
   it("says when the two scripts have the same words and elements", () => {
     shown.preview.compare({ ...COMPARISON, changes: [] });
     expect(shown.root.querySelector(".comparison")?.textContent).toBe(NO_CHANGES);

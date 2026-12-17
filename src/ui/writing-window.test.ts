@@ -1542,15 +1542,20 @@ describe("comparing drafts (brief, Comparing drafts)", () => {
     ]);
     expect(state.compared?.changes).toEqual([
       {
-        kind: "changed",
+        kind: "removed",
         from: {
-          lines: [{ type: "sceneHeading", text: "INT. DOCK - NIGHT", marked: [[5, 9]] }],
+          lines: [{ type: "sceneHeading", text: "INT. DOCK - NIGHT", marked: [] }],
           scene: 1,
           heading: "INT. DOCK - NIGHT",
           page: 1,
         },
+        to: { lines: [], scene: 0, heading: "", page: 1 },
+      },
+      {
+        kind: "added",
+        from: { lines: [], scene: 1, heading: "INT. DOCK - NIGHT", page: 1 },
         to: {
-          lines: [{ type: "sceneHeading", text: "INT. STATION - NIGHT", marked: [[5, 12]] }],
+          lines: [{ type: "sceneHeading", text: "INT. STATION - NIGHT", marked: [] }],
           scene: 1,
           heading: "INT. STATION - NIGHT",
           page: 1,

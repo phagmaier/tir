@@ -108,6 +108,25 @@ label input:not([type=checkbox],[type=radio]), textarea { display: block; margin
 .binding { display: flex; justify-content: space-between; align-items: center; min-height: 32px; gap: 8px; color: var(--muted); }
 kbd { padding: 2px 6px; border: 1px solid var(--rule); background: var(--frame); color: var(--ink); font: 12px/1.35 Inter,sans-serif; border-radius: var(--r); white-space: nowrap; }
 
+.comparing :is(#pages,.tools,#element,.passage-note,.note-edit,.note-attach) { display: none; }
+.comparing :is(#issues,footer > div:nth-child(2)) { visibility: hidden; }
+#comparison { flex: 1; padding: 24px 16px; overflow: auto; overflow-wrap: anywhere; scrollbar-width: thin; }
+#comparison > div { max-width: 816px; margin: auto; }
+#comparison h2 { font-size: 19px; }
+#comparison p { margin: 0; }
+#comparison .change-count { margin: 16px 0 8px; font-size: 12px; }
+#comparison article { display: block; border-top: 1px solid var(--rule); padding: 12px 0; color: var(--ink); }
+#comparison h3 { font-size: 13px; }
+#comparison :is(h3, strong, ins, del) { font-weight: 600; text-underline-offset: 2px; }
+#comparison article p {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 8px 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#comparison article p > span:last-child { flex: none; font-variant-numeric: tabular-nums; }
 .title-open :is(#pages,.tools,#focus,#issues,#element,footer > div:nth-child(-n+2)) { display: none; }
 .title-open footer { display: flex; justify-content: end; }
 .reading :is(.tools,#element,#expand,#replacement-row) { display: none; }

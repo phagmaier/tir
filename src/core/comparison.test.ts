@@ -18,6 +18,16 @@ const opening: Element[] = [
 
 const unmarked = (type: Element["type"], text: string) => ({ type, text, marked: [] });
 
+function definite(change: Change) {
+  if (change.kind === "ambiguous") throw new Error("Unexpected ambiguous match");
+  return change;
+}
+
+const kitchen = [heading(KITCHEN), action("Steam rises."), cue("Maya"), dialogue("Go now.")];
+const yard = [heading(YARD, { pageBreakBefore: true }), action("Washing.")];
+const loft = [heading("INT. LOFT - DAY"), action("Dust.")];
+const stair = [heading("INT. STAIR - DAY"), action("She climbs.")];
+
 describe("comparing two scripts", () => {
   it("finds nothing to show between the same words and elements, whatever their case, spacing, emphasis, breaks or composition", () => {
     const retyped: Element[] = [
@@ -159,7 +169,9 @@ describe("comparing two scripts", () => {
       heading(KITCHEN),
       action("Supper."),
     ];
-    const [change, ...more] = compareScripts(twice, twice.with(5, action("Supper again.")));
+    const [change, ...more] = compareScripts(twice, twice.with(5, action("Supper again."))).map(
+      definite,
+    );
     expect(more).toEqual([]);
     expect([change?.from.scene, change?.to.scene, change?.to.lines]).toEqual([
       3,
@@ -189,9 +201,125 @@ describe("comparing two scripts", () => {
         to: { lines: [], scene: 1, heading: KITCHEN, page: 1 },
       },
     ]);
-    const repeated = [heading(YARD), action("Washing."), heading(YARD), action("Washing.")];
-    const [added] = compareScripts(repeated.slice(0, 2), repeated);
-    expect(added?.to.lines.map(({ type }) => type)).toEqual(["sceneHeading", "action"]);
+  });
+
+  it("shows a moved scene once, in full at both places, without marking its words", () => {
+    const before = [...loft, ...yard, ...stair, ...kitchen];
+    const after = [...loft, ...stair, ...kitchen, ...yard];
+    const lines = [unmarked("sceneHeading", YARD), unmarked("action", "Washing.")];
+    expect(compareScripts(before, after)).toEqual([
+      {
+        kind: "moved",
+        from: { lines, heading: YARD, scene: 2, page: 2 },
+        to: { lines, heading: YARD, scene: 4, page: 2 },
+      },
+    ]);
+  });
+
+  it("anchors unchanged lines inside a moved rewrite, even beside an inserted line of the same type", () => {
+    const revised = kitchen.with(3, dialogue("Stay now.")).toSpliced(1, 0, action("Rain."));
+    const changes = compareScripts([...yard, ...kitchen], [...revised, ...yard]);
+    expect(changes).toEqual([
+      {
+        kind: "moved",
+        from: {
+          scene: 2,
+          page: 1,
+          heading: KITCHEN,
+          lines: [
+            unmarked("sceneHeading", KITCHEN),
+            unmarked("action", "Steam rises."),
+            unmarked("character", "MAYA"),
+            { type: "dialogue", text: "Go now.", marked: [[0, 2]] },
+          ],
+        },
+        to: {
+          scene: 1,
+          page: 1,
+          heading: KITCHEN,
+          lines: [
+            unmarked("sceneHeading", KITCHEN),
+            { type: "action", text: "Rain.", marked: [[0, 5]] },
+            unmarked("action", "Steam rises."),
+            unmarked("character", "MAYA"),
+            { type: "dialogue", text: "Stay now.", marked: [[0, 4]] },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("lists two scenes moved past one another in their new order, not the scenes between them", () => {
+    const before = [...kitchen, ...loft, ...stair, ...yard];
+    const after = [...yard, ...loft, ...stair, ...kitchen];
+    expect(
+      compareScripts(before, after)
+        .map(definite)
+        .map(({ kind, from, to }) => [kind, from.scene, from.page, to.scene, to.page]),
+    ).toEqual([
+      ["moved", 4, 2, 1, 1],
+      ["moved", 1, 1, 4, 1],
+    ]);
+  });
+
+  it("shows every identical candidate instead of guessing which copy was added", () => {
+    const repeated = [...yard, ...yard];
+    expect(compareScripts(repeated, repeated)).toEqual([]);
+    const lines = [unmarked("sceneHeading", YARD), unmarked("action", "Washing.")];
+    const first = { lines, scene: 1, page: 1, heading: YARD };
+    const second = { lines, scene: 2, page: 2, heading: YARD };
+    expect(compareScripts(yard, repeated)).toEqual([
+      { kind: "ambiguous", from: [first], to: [first, second] },
+    ]);
+  });
+
+  it("keeps equally good rewrites together, even with different headings", () => {
+    const old = [heading(YARD), action("The bell rings.")];
+    const now = [
+      heading("EXT. PIER"),
+      action("The bell tolls."),
+      heading("INT. CHURCH"),
+      action("The bell sounds."),
+    ];
+    expect(compareScripts(old, now)).toMatchObject([
+      { kind: "ambiguous", from: [{ scene: 1 }], to: [{ scene: 1 }, { scene: 2 }] },
+    ]);
+  });
+
+  it("does not choose between repeated headings on the strength of their position", () => {
+    const old = [
+      heading(KITCHEN),
+      action("Breakfast."),
+      ...loft,
+      heading(KITCHEN),
+      action("Supper."),
+    ];
+    const now = [heading("EXT. MOOR"), action("Wind."), heading(KITCHEN), action("Tea.")];
+    expect(compareScripts(old, now)).toMatchObject([
+      { kind: "removed", from: { scene: 2 } },
+      { kind: "added", to: { scene: 1 } },
+      { kind: "ambiguous", from: [{ scene: 1 }, { scene: 3 }], to: [{ scene: 2 }] },
+    ]);
+  });
+
+  it("does not join unrelated scenes at a shared cue or a shared heading", () => {
+    const old = [
+      ...yard,
+      heading(KITCHEN),
+      action("Pans clatter."),
+      cue("MAYA"),
+      dialogue("Dinner's ready."),
+    ];
+    const now = [...yard, ...stair, cue("MAYA"), dialogue("Anyone home?"), ...loft];
+    expect(compareScripts(old, now)).toMatchObject([
+      { kind: "removed", from: { heading: KITCHEN } },
+      { kind: "added", to: { scene: 2 } },
+      { kind: "added", to: { scene: 3 } },
+    ]);
+    expect(compareScripts(kitchen, [heading(KITCHEN), action("Breakfast.")])).toMatchObject([
+      { kind: "removed", from: { heading: KITCHEN } },
+      { kind: "added", to: { heading: KITCHEN } },
+    ]);
   });
 
   it("marks a line that changes type, or has no counterpart, as wholly changed, pairing lines of the same type", () => {
@@ -257,7 +385,7 @@ describe("comparing two scripts", () => {
         to: nowhere,
       },
     ]);
-    const added = compareScripts([], opening);
+    const added = compareScripts([], opening).map(definite);
     expect(added.map(({ kind, from, to }) => [kind, from, to.scene, to.lines.length])).toEqual([
       ["added", nowhere, 0, 1],
       ["added", nowhere, 1, 4],
@@ -274,7 +402,7 @@ describe("comparing two scripts", () => {
       heading("int. loft - night"),
       ...opening.slice(5),
     ];
-    const added = compareScripts(opening, more);
+    const added = compareScripts(opening, more).map(definite);
     expect(added.map(({ kind, to }) => [kind, to.scene, to.lines.map(({ text }) => text)])).toEqual(
       [
         ["added", 1, ["Rain."]],
@@ -292,7 +420,7 @@ describe("comparing two scripts", () => {
       action("Steps."),
       ...opening.slice(5),
     ];
-    const changes = compareScripts(opening.slice(0, 5), longer);
+    const changes = compareScripts(opening.slice(0, 5), longer).map(definite);
     expect(changes.map(({ kind, from, to }) => [kind, from.lines.length, to.scene])).toEqual([
       ["changed", 1, 1],
       ["added", 0, 2],
@@ -300,13 +428,13 @@ describe("comparing two scripts", () => {
     ]);
   });
 
-  it("pairs rewritten scenes in order only when as many replace as were there, else shows each as removed and added", () => {
+  it("recognises a rewritten heading by the action, even when another scene follows", () => {
     const rewritten = [
       ...opening.slice(0, 5),
       heading("ext. field - day"),
       action("Wind in the barley."),
     ];
-    const [rewrite, ...none] = compareScripts(opening, rewritten);
+    const [rewrite, ...none] = compareScripts(opening, rewritten).map(definite);
     expect([rewrite?.kind, rewrite?.from.heading, rewrite?.to.heading, none]).toEqual([
       "changed",
       YARD,
@@ -314,10 +442,9 @@ describe("comparing two scripts", () => {
       [],
     ]);
     const split = [...rewritten, heading("ext. lane - day"), action("Mud.")];
-    const changes = compareScripts(opening, split);
+    const changes = compareScripts(opening, split).map(definite);
     expect(changes.map(({ kind, from, to }) => [kind, from.scene, to.scene])).toEqual([
-      ["removed", 2, 1],
-      ["added", 2, 2],
+      ["changed", 2, 2],
       ["added", 2, 3],
     ]);
   });
@@ -328,7 +455,7 @@ describe("comparing two scripts", () => {
     const edited = script
       .with(lateScene + 1, action("A new beat."))
       .toSpliced(3, 0, action("An early beat."));
-    const changes = compareScripts(script, edited);
+    const changes = compareScripts(script, edited).map(definite);
     expect(changes.map(({ kind, to }) => [kind, to.scene, to.lines.length])).toEqual([
       ["added", 1, 1],
       ["changed", 150, 1],

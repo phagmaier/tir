@@ -1,6 +1,7 @@
 import { displayedText } from "./format.ts";
 import type { Element, ElementType, Span } from "./model.ts";
 import { paginate } from "./paginate.ts";
+import { matchScenes, type SceneText } from "./scene-matches.ts";
 import { ScriptMap } from "./script-map.ts";
 
 export interface ComparedLine {
@@ -16,13 +17,17 @@ export interface ComparedPassage {
   readonly page: number;
 }
 
-export type ChangeKind = "added" | "removed" | "changed";
-
-export interface Change {
-  readonly kind: ChangeKind;
-  readonly from: ComparedPassage;
-  readonly to: ComparedPassage;
-}
+export type Change =
+  | {
+      readonly kind: "added" | "removed" | "changed" | "moved";
+      readonly from: ComparedPassage;
+      readonly to: ComparedPassage;
+    }
+  | {
+      readonly kind: "ambiguous";
+      readonly from: readonly ComparedPassage[];
+      readonly to: readonly ComparedPassage[];
+    };
 
 interface Stretch {
   readonly fromStart: number;
@@ -42,52 +47,106 @@ export function compareScripts(from: readonly Element[], to: readonly Element[])
   const ids = new Map<string, number>();
   const before = compared(from, ids);
   const after = compared(to, ids);
-  const stretches = slidToScenes(stretchesBetween(before.keys, after.keys), before, after);
-  return stretches
-    .flatMap((stretch) => sceneBySceneOf(stretch, before, after))
-    .map((stretch) => changeOf(stretch, before, after));
+  const { originals, revisions, matches, anchors } = matchScenes(before, after);
+  const changes: Change[] = [];
+  let fromAt = originals[0]?.start ?? from.length;
+  let toAt = revisions[0]?.start ?? to.length;
+  compareLines(
+    changes,
+    before,
+    after,
+    0,
+    0,
+    before.keys.slice(0, fromAt),
+    after.keys.slice(0, toAt),
+  );
+  let old = 0;
+  let next = 0;
+  for (const { original, scene } of anchors) {
+    gap(original.index, scene.index);
+    compareLines(changes, before, after, original.start, scene.start, original.keys, scene.keys);
+    old++;
+    next++;
+    fromAt = original.end;
+    toAt = scene.end;
+  }
+  gap(originals.length, revisions.length);
+  return changes;
+
+  function gap(fromEnd: number, toEnd: number) {
+    while (old < fromEnd) {
+      const scene = originals[old++] as SceneText;
+      if (matches.has(scene)) continue;
+      changes.push(
+        changeOf(
+          { fromStart: scene.start, fromEnd: scene.end, toStart: toAt, toEnd: toAt },
+          before,
+          after,
+        ),
+      );
+      fromAt = scene.end;
+    }
+    while (next < toEnd) {
+      const scene = revisions[next++] as SceneText;
+      const group = matches.get(scene);
+      if (!group) {
+        changes.push(
+          changeOf(
+            { fromStart: fromAt, fromEnd: fromAt, toStart: scene.start, toEnd: scene.end },
+            before,
+            after,
+          ),
+        );
+      } else if (group.from.length === 1 && group.to.length === 1) {
+        const original = group.from[0] as SceneText;
+        changes.push(moveOf(before, after, original, scene));
+      } else if (group.to[0] === scene) {
+        changes.push({
+          kind: "ambiguous",
+          from: group.from.map(({ start, end }) => passageOf(before, start, end)),
+          to: group.to.map(({ start, end }) => passageOf(after, start, end)),
+        });
+      }
+    }
+  }
 }
 
-type Part = readonly [start: number, end: number];
+function compareLines(
+  changes: Change[],
+  before: Compared,
+  after: Compared,
+  fromStart: number,
+  toStart: number,
+  from: readonly number[],
+  to: readonly number[],
+): void {
+  for (const edit of stretchesBetween(from, to)) {
+    changes.push(
+      changeOf(
+        {
+          fromStart: fromStart + edit.fromStart,
+          fromEnd: fromStart + edit.fromEnd,
+          toStart: toStart + edit.toStart,
+          toEnd: toStart + edit.toEnd,
+        },
+        before,
+        after,
+      ),
+    );
+  }
+}
 
-function sceneBySceneOf(stretch: Stretch, from: Compared, to: Compared): Stretch[] {
-  const fromParts = partsByScene(from.elements, stretch.fromStart, stretch.fromEnd);
-  const toParts = partsByScene(to.elements, stretch.toStart, stretch.toEnd);
-  let fromAt = stretch.fromStart;
-  let toAt = stretch.toStart;
-  const pieces: Stretch[] = [];
-  const take = (fromPart: Part | undefined, toPart: Part | undefined) => {
-    const [fromStart, fromEnd] = fromPart ?? [fromAt, fromAt];
-    const [toStart, toEnd] = toPart ?? [toAt, toAt];
-    pieces.push({ fromStart, fromEnd, toStart, toEnd });
-    fromAt = fromEnd;
-    toAt = toEnd;
+function moveOf(before: Compared, after: Compared, from: SceneText, to: SceneText): Change {
+  const was = linesOf(before, from.start, from.end);
+  const now = linesOf(after, to.start, to.end);
+  for (const edit of stretchesBetween(from.keys, to.keys)) {
+    markChanges(was.slice(edit.fromStart, edit.fromEnd), now.slice(edit.toStart, edit.toEnd));
+  }
+  return {
+    kind: "moved",
+    from: passageOf(before, from.start, from.end, was),
+    to: passageOf(after, to.start, to.end, now),
   };
-  const fromLead = continuesAScene(from.elements, fromParts[0]) ? fromParts.shift() : undefined;
-  const toLead = continuesAScene(to.elements, toParts[0]) ? toParts.shift() : undefined;
-  if (fromLead || toLead) take(fromLead, toLead);
-  if (fromParts.length === toParts.length) {
-    for (const [at, fromPart] of fromParts.entries()) take(fromPart, toParts[at]);
-  } else {
-    for (const fromPart of fromParts) take(fromPart, undefined);
-    for (const toPart of toParts) take(undefined, toPart);
-  }
-  return pieces;
-}
-
-function partsByScene(elements: readonly Element[], start: number, end: number): Part[] {
-  const parts: Part[] = [];
-  let partStart = start;
-  for (let at = start + 1; at <= end; at++) {
-    if (at < end && elements[at]?.type !== "sceneHeading") continue;
-    parts.push([partStart, at]);
-    partStart = at;
-  }
-  return parts;
-}
-
-function continuesAScene(elements: readonly Element[], part: Part | undefined): boolean {
-  return !!part && elements[part[0]]?.type !== "sceneHeading";
 }
 
 const SPACING = /\s+/gu;
@@ -117,8 +176,7 @@ function changeOf(stretch: Stretch, before: Compared, after: Compared): Change {
   const { fromStart, fromEnd, toStart, toEnd } = stretch;
   const fromLines = linesOf(before, fromStart, fromEnd);
   const toLines = linesOf(after, toStart, toEnd);
-  const kind: ChangeKind =
-    fromStart === fromEnd ? "added" : toStart === toEnd ? "removed" : "changed";
+  const kind = fromStart === fromEnd ? "added" : toStart === toEnd ? "removed" : "changed";
   if (kind === "changed") markChanges(fromLines, toLines);
   return {
     kind,
@@ -140,11 +198,12 @@ function linesOf({ elements, shown }: Compared, start: number, end: number): Lin
 }
 
 function passageOf(
-  { elements, map }: Compared,
+  draft: Compared,
   start: number,
   end: number,
-  lines: readonly ComparedLine[],
+  lines: readonly ComparedLine[] = linesOf(draft, start, end),
 ): ComparedPassage {
+  const { elements, map } = draft;
   const holder = end > start ? start : start - 1;
   const sceneIndex = holder >= 0 ? map.sceneAt(holder) : -1;
   const page =
@@ -236,55 +295,6 @@ function stretchesBetween(from: readonly number[], to: readonly number[]): Stret
     stretches.push({ fromStart, fromEnd: i, toStart, toEnd: j });
   }
   return stretches;
-}
-
-function slidToScenes(stretches: readonly Stretch[], from: Compared, to: Compared): Stretch[] {
-  const slid: Stretch[] = [];
-  for (const [at, stretch] of stretches.entries()) {
-    const previous = slid.at(-1);
-    const moved = slidToAScene(stretch, previous, stretches[at + 1], from, to);
-    if (previous?.fromEnd === moved.fromStart && previous.toEnd === moved.toStart) {
-      slid[slid.length - 1] = { ...previous, fromEnd: moved.fromEnd, toEnd: moved.toEnd };
-    } else {
-      slid.push(moved);
-    }
-  }
-  return slid;
-}
-
-function slidToAScene(
-  stretch: Stretch,
-  previous: Stretch | undefined,
-  next: Stretch | undefined,
-  from: Compared,
-  to: Compared,
-): Stretch {
-  const removed = stretch.toStart === stretch.toEnd;
-  if (removed === (stretch.fromStart === stretch.fromEnd)) return stretch;
-  const { keys, elements } = removed ? from : to;
-  const start = removed ? stretch.fromStart : stretch.toStart;
-  const length = (removed ? stretch.fromEnd : stretch.toEnd) - start;
-  const floor = previous ? (removed ? previous.fromEnd : previous.toEnd) : 0;
-  const ceiling = next ? (removed ? next.fromStart : next.toStart) : keys.length;
-  const slides = (at: number) => keys[at] === keys[at + length];
-  let top = start;
-  while (top > floor && slides(top - 1)) top--;
-  let chosen = top;
-  let startsAScene = elements[top]?.type === "sceneHeading";
-  for (let at = top + 1; at + length <= ceiling && slides(at - 1); at++) {
-    const heading = elements[at]?.type === "sceneHeading";
-    if (heading || !startsAScene) {
-      chosen = at;
-      startsAScene = heading;
-    }
-  }
-  const by = chosen - start;
-  return {
-    fromStart: stretch.fromStart + by,
-    fromEnd: stretch.fromEnd + by,
-    toStart: stretch.toStart + by,
-    toEnd: stretch.toEnd + by,
-  };
 }
 
 interface Matches {
