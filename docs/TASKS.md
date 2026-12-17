@@ -2,7 +2,7 @@
 
 ## Status
 
-- Next: [T221](#m27--bookmarks-and-private-notes-outline), after detailing M27
+- Next: [T221](#m27--bookmarks-and-private-notes)
 - Last done: M26-review (`37b3894`)
 - Last review: `37b3894`
 
@@ -29,26 +29,37 @@
 - The writer verified Final Draft. No compatibility verification task is outstanding.
 - With a 420 px Scenes pane, Larger text and Fit page, nothing changed for 30 frames after any resize from 1440 to 390 px and back, either side of the docking, compact-footer, two-row, status-label and tight-row widths. The caret kept its line, focus and the expected fit through Focus mode, reading from it, the title page, the overlay at 390 px, and Find with Replace beside Load at 1440 × 900, 390 × 400 and 390 × 300 in normal and Focus mode. A restart kept the zoom, pane, size, caret and line. Fit width's caret came back to the pixel after 148 refits from 1440 to 700 px and back.
 
-## M27 — Bookmarks and private notes (outline)
+## M27 — Bookmarks and private notes
 
-Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#storage), [draft format](architecture.md#the-draft-file), [incoming work](architecture.md#incoming-work). Trials: `drafts`, `sync`, `sidebar`, `versions`.
+Spec: [Private annotations](brief.md#private-annotations), [storage](brief.md#storage), [saving and backup](brief.md#saving-and-backup), [earlier versions](brief.md#earlier-versions), [draft format](architecture.md#the-draft-file), [incoming work](architecture.md#incoming-work), [combining divergence](architecture.md#combining-divergence). Follow the [UI checks](#rules-for-ui-tasks) from T222. Trials: `drafts` for Duplicate draft and exports, `versions` for restore, `sync` for incoming work, `sidebar` for the pane.
 
 - [ ] T221 — Settle annotation storage and anchoring before writing data
-  - Files: `src/core/{model,draft-file,settings}.ts`, `src/ui/{saving,editor-model}.ts`, `src-tauri/src/sync/format.rs`
-  - Compare local versus draft-carried annotations with an original passage edited, deleted, duplicated and restored on two machines. Get the writer's decision on backup/privacy and compatibility. Record lifecycle, old-reader behaviour, conflict, export exclusion and recovery rules in the brief and architecture before migration.
-  - `src/core/places.ts` already anchors per machine by digests of an element and its neighbours, with no text and at most 50 entries. Reuse its matching or record why annotations can't.
+  - Spec: the above, [settings](architecture.md#settings), [Projects](brief.md#projects) for kept places
+  - Files: [brief](brief.md#private-annotations), [architecture](architecture.md#the-draft-file), [findings](findings.md), this plan; a throwaway probe of `src/core/places.ts` and ProseMirror marks, not committed
+  - Change: no code or data. Compare annotations kept on each machine, found again by `places.ts`' digests of an element and its neighbours (no text, at most 50 entries), with annotations carried in the `.tir` draft and anchored in its text. Exercise an original passage with words inside and around a note edited, a repeated line's neighbour edited, a deletion with and without Undo, a copy and a move; then Duplicate draft, Restore as new draft, the other machine and whole-file combination, whose conflict copy takes a new `combined-draft:` identity. Read what today's TypeScript and Rust readers do with a draft carrying an extra field or a higher version. Ask the writer where annotations live (backup and privacy) and how to treat an older Tir elsewhere (compatibility).
+  - Done when: findings hold the probe's results; the brief's planned section says where annotations live, what Duplicate draft, Restore, backup, the other machine and combination do with them, how a detached one is recovered and which outputs leave them out; the architecture gives the format and its version rule, old readers' behaviour, the anchoring and why `places.ts`' matching is or isn't reused; T222 and T223 name the chosen files.
 - [ ] T222 — Bookmark and revisit a place
-  - Files: `src/ui/{editor,sidebar,jump}.ts`, persistence and validators chosen in T221 · Depends on: T221
-  - Add, list, jump and remove, including after edits and reopen. Verify legacy drafts, deletion and Undo, agreed backup semantics, unchanged printed pages and no annotation content in exports.
-  - Converting between a document position and element and offset is already written separately in `src/ui/editor.ts` (`positionOf`, `pointAt`, `scriptPlace`), `Projection.offsetIn`, `jumpTo` and `src/ui/dialogue-review.ts` (`positionOf(cue) + 1`, `indexAt`). Share one from `Projection` rather than adding another.
+  - Spec: [Private annotations](brief.md#private-annotations) as T221 records it, [page position](brief.md#page-position) for jumps and Go back, [scene sidebar](brief.md#scene-sidebar) · Depends on: T221 · Trials: `sidebar`, `drafts`, `versions`, `sync`
+  - Files: persistence and validators chosen in T221, `src/ui/{editor,projection,jump,sidebar,command-records,key-records}.ts`, their tests, the design system, study and [checklist](redesign/functionality-checklist.md)
+  - Change: the first annotation, and with it the storage migration. Bookmark the caret or selection by command and key, list the draft's bookmarks on demand with their scene and page, in script order, jump to one as a Scenes row does, keeping a Go back stop, and remove one. Prefer an existing control or view to a new panel.
+  - Done when: tests add, list, jump to and remove bookmarks and keep them through typing before, inside and after, Enter, Backspace joining elements, Undo and Redo, reopening and a restart; a bookmark whose text is deleted follows T221's recovery rule; drafts saved before M27 read unchanged; TypeScript and Rust readers agree on the new format and refuse a malformed anchor.
+  - Done when: PDF, FDX, explicit Fountain, the generated copy, both clipboard formats and Find hold nothing of a bookmark, and the editor's and PDF's page breaks don't move when bookmarks are set.
+  - Done when: in WebKitGTK bookmarks work by keyboard and pointer, with F6 and Escape, in both themes; Duplicate draft and Restore as new draft treat them as T221 records; `drafts`, `versions` and `sync` differ only where a bookmark is set.
+  - Notes: Converting between a document position and element and offset is already written separately in `src/ui/editor.ts` (`positionOf`, `pointAt`, `scriptPlace`), `Projection.offsetIn`, `jumpTo` and `src/ui/dialogue-review.ts` (`positionOf(cue) + 1`, `indexAt`). Share one from `Projection` rather than adding another.
   - `Projection.mapPositions` is a single hook the dialogue review already sets; give annotations their own mapping rather than replacing it.
   - While reading, `editor.place()` reports the place at entry and reading saves nothing. Decide whether a bookmark can be added while reading and where it anchors.
   - Held or reading, `dispatchTransaction` in `src/ui/editor.ts` refuses every transaction that changes the document or sets stored marks. Annotations kept in the document would be refused with them: exempt them explicitly or keep them outside it.
+  - `fromNode` in `src/ui/editor-model.ts` files every mark under a style (`spans[mark.type.name as Style]`), so an annotation mark there would break saving, exports and the clipboard.
 - [ ] T223 — Keep private notes on passages
-  - Files: annotation path from T222, `src/ui/{selection-reach,clipboard,saving}.ts` · Depends on: T222
-  - Create, edit, find again and remove a note. Exercise cross-page selection, replacement, detached text, undo, reopen, copying, duplication and recovery. Check a distinctive note is absent from PDF, FDX, both Fountain paths and both clipboard formats.
+  - Spec: [Private annotations](brief.md#private-annotations) as T221 records it, [copy and paste](brief.md#copy-and-paste), [find and replace](brief.md#find-and-replace) · Depends on: T222 · Trials: `drafts`, `versions`, `sync`, `sidebar`
+  - Files: annotation path from T222, `src/ui/{selection-reach,clipboard,clipping-edits,saving}.ts`, `src/core/find.ts`, their tests, the design system, study and checklist
+  - Change: attach a note to the selection, across elements and pages too; read and edit it from its passage and from the list T222 adds; remove it. A note whose passage is deleted becomes detached, listed with the text it marked, and can be attached to a selection again or removed.
+  - Done when: tests create, edit, find again and remove a note and cover cross-page selection, replacing the noted text by typing, paste, Replace and Replace all, partial and whole deletion, Undo and Redo of each, reopening and recovering a detached note; copying the noted passage within the draft, pasting it and Duplicate draft never give one note two passages in a draft.
+  - Done when: a distinctive note is absent from PDF, FDX, explicit Fountain, the generated copy and both clipboard formats, and Find never matches it.
+  - Done when: in WebKitGTK notes work by keyboard and pointer, with F6 and Escape, in both themes, at 390 px too; `drafts`, `versions` and `sync` differ only where a note is set.
 - [ ] M27-review — Review M27
-  - Check old and new data across two isolated libraries, including interrupted saves and incoming work. Inspect outgoing files, not just the rendered page.
+  - Range: `37b3894`..HEAD
+  - Check old and new data across two isolated libraries, including interrupted saves and incoming work. Inspect outgoing files, not just the rendered page: the `.tir`, the generated copy and each export. A Tir built before M27 meets annotated data as T221 records and rewrites none of it; divergent annotation edits on two machines combine as T221 records. Check the planned section is retired and its links retargeted.
 
 ## M28 — Rewrite across scenes (outline)
 
