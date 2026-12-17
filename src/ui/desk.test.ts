@@ -514,6 +514,19 @@ interface ScriptHearingKeys {
 
 const inTwoRows = () => document.body.classList.contains("two-row-bar");
 
+const BARS_AT_EACH_SIZE = {
+  standard: { header: 52, twoRows: 84, footer: 42 },
+  large: { header: 54, twoRows: 88, footer: 44 },
+  larger: { header: 56, twoRows: 92, footer: 46 },
+};
+
+function barsShown(): (typeof BARS_AT_EACH_SIZE)["standard"] {
+  const size = document.documentElement.dataset.interfaceText;
+  return size === "large" || size === "larger"
+    ? BARS_AT_EACH_SIZE[size]
+    : BARS_AT_EACH_SIZE.standard;
+}
+
 function desk(
   settings: Settings = DEFAULT_SETTINGS,
   state = EditorState.create({ schema }),
@@ -546,8 +559,10 @@ function desk(
   topbar.append(backToWriting);
   document.body.append(topbar, banner, sidebar, canvas, statusBar);
   document.body.style.visibility = "visible";
-  Object.defineProperty(topbar, "offsetHeight", { get: () => (inTwoRows() ? 84 : 52) });
-  Object.defineProperty(statusBar, "offsetHeight", { value: 42 });
+  Object.defineProperty(topbar, "offsetHeight", {
+    get: () => (inTwoRows() ? barsShown().twoRows : barsShown().header),
+  });
+  Object.defineProperty(statusBar, "offsetHeight", { get: () => barsShown().footer });
   pages.getBoundingClientRect = () => {
     const bar = document.body.classList.contains("focus") ? 0 : topbar.offsetHeight;
     return new DOMRect(0, 40 + bar, 816, 1056);
@@ -640,6 +655,7 @@ afterEach(() => {
   document.body.replaceChildren();
   document.body.className = "";
   document.documentElement.classList.remove("reading");
+  delete document.documentElement.dataset.interfaceText;
   scrollTo(0, 0);
 });
 
@@ -2321,5 +2337,162 @@ describe("the header's two rows (design system, Two rows)", () => {
   it("hide the status label from the start in a window 520 px wide", () => {
     desk(DEFAULT_SETTINGS, undefined, 520);
     expect(document.body.classList.contains("status-glyph-alone")).toBe(true);
+  });
+});
+
+describe("interface text in the zoom menu (design system, Interface text)", () => {
+  const zoomValue = (parts: DeskParts) =>
+    parts.statusLeft.querySelector(".zoom-shown") as HTMLButtonElement;
+  const zoomMenu = () => document.getElementById("zoom-menu") as HTMLElement;
+  const point = (target: HTMLElement) =>
+    target.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  const rowNamed = (name: string) =>
+    [...zoomMenu().querySelectorAll<HTMLButtonElement>("[role=menuitemradio]")].find(
+      (row) => row.textContent === name,
+    ) as HTMLButtonElement;
+  const shownSize = () => document.documentElement.dataset.interfaceText ?? "standard";
+  const has = (className: string) => document.body.classList.contains(className);
+
+  it("follows paper zoom's choices below a rule, as a group named for it with the current size checked", () => {
+    const { parts } = desk({ ...DEFAULT_SETTINGS, zoom: 1.1, interfaceText: "large" });
+    point(zoomValue(parts));
+    expect([...zoomMenu().children].map((child) => child.localName)).toEqual([
+      "button",
+      "button",
+      "button",
+      "hr",
+      "div",
+    ]);
+    const group = zoomMenu().querySelector("[role=group]") as HTMLElement;
+    expect(group.getAttribute("aria-label")).toBe("Interface text");
+    expect(group.querySelector(".fold-heading")?.textContent).toBe("Interface text");
+    expect(
+      [...zoomMenu().querySelectorAll("[role=menuitemradio]")].map((row) => [
+        row.textContent,
+        row.getAttribute("aria-checked"),
+      ]),
+    ).toEqual([
+      ["100%", "false"],
+      ["Fit width", "false"],
+      ["Fit page", "false"],
+      ["Standard", "false"],
+      ["Large", "true"],
+      ["Larger", "false"],
+    ]);
+  });
+
+  it("chosen by pointer, sizes the whole window at once and keeps the size, leaving paper zoom and the script where they were", () => {
+    scrollTo(0, 500);
+    const { parts, saved, zooms, covered } = desk({ ...DEFAULT_SETTINGS, zoom: 1.25 });
+    point(zoomValue(parts));
+    point(rowNamed("Larger"));
+    expect(zoomMenu().hidden).toBe(true);
+    expect(shownSize()).toBe("larger");
+    expect(saved).toEqual([{ ...DEFAULT_SETTINGS, zoom: 1.25, interfaceText: "larger" }]);
+    expect(covered.at(-1)).toEqual({ top: 56, left: 280 });
+    expect(scrollY).toBe(504);
+    point(zoomValue(parts));
+    point(rowNamed("Standard"));
+    expect("interfaceText" in document.documentElement.dataset).toBe(false);
+    expect(saved.at(-1)).toEqual({ ...DEFAULT_SETTINGS, zoom: 1.25 });
+    expect(covered.at(-1)).toEqual({ top: 52, left: 280 });
+    expect(scrollY).toBe(500);
+    expect(zooms).toEqual([1.25]);
+  });
+
+  it("chosen by keyboard, lies past the rule from paper zoom's checked row, and gives focus back to the zoom value", () => {
+    const { parts, saved } = desk();
+    pressOnAButton(zoomValue(parts), "Enter");
+    expect(document.activeElement?.textContent).toBe("100%");
+    for (let row = 0; row < 4; row++) pressKey({ key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("Large");
+    pressOnAButton(document.activeElement as HTMLButtonElement, "Enter");
+    expect(shownSize()).toBe("large");
+    expect(document.activeElement).toBe(zoomValue(parts));
+    pressOnAButton(zoomValue(parts), "Enter");
+    expect(document.activeElement?.textContent).toBe("100%");
+    pressKey({ key: "End" });
+    expect(document.activeElement?.textContent).toBe("Larger");
+    pressOnAButton(document.activeElement as HTMLButtonElement, " ");
+    expect(shownSize()).toBe("larger");
+    expect(saved.map(({ interfaceText }) => interfaceText)).toEqual(["large", "larger"]);
+  });
+
+  it("opens again at the size chosen before a restart", () => {
+    const { parts, saved } = desk();
+    point(zoomValue(parts));
+    point(rowNamed("Larger"));
+    const reopened = readSettings(writeSettings(saved.at(-1) as Settings));
+    document.body.replaceChildren();
+    delete document.documentElement.dataset.interfaceText;
+    const { parts: again, covered } = desk(reopened);
+    expect(shownSize()).toBe("larger");
+    expect(covered).toEqual([{ top: 56, left: 280 }]);
+    point(zoomValue(again));
+    expect(rowNamed("Larger").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it.each([
+    ["standard", 586, 520, null],
+    ["large", 629, 540, 399],
+    ["larger", 660, 559, 419],
+  ] as const)(
+    "at %s, takes two rows from %i px of window, hides the status label from %i px and tightens the second row from %s px",
+    (size, twoRowsFrom, labelHiddenFrom, letterFrom) => {
+      const { header, twoRows } = BARS_AT_EACH_SIZE[size];
+      const { resize, covered } = desk(
+        { ...DEFAULT_SETTINGS, interfaceText: size },
+        undefined,
+        twoRowsFrom + 1,
+      );
+      expect([inTwoRows(), covered.at(-1)?.top]).toEqual([false, header]);
+      resize(twoRowsFrom);
+      expect([inTwoRows(), covered.at(-1)?.top]).toEqual([true, twoRows]);
+      resize(labelHiddenFrom + 1);
+      expect(has("status-glyph-alone")).toBe(false);
+      resize(labelHiddenFrom);
+      expect(has("status-glyph-alone")).toBe(true);
+      const narrowest = letterFrom ?? 300;
+      resize(narrowest + 1);
+      expect(has("tight-second-row")).toBe(false);
+      resize(narrowest);
+      expect(has("tight-second-row")).toBe(letterFrom !== null);
+      expect(inTwoRows()).toBe(true);
+    },
+  );
+
+  it.each(["large", "larger"] as const)(
+    "docks Scenes from its width plus 860 px of window at %s, as at Standard",
+    (size) => {
+      const { resize, covered } = desk(
+        { ...DEFAULT_SETTINGS, interfaceText: size },
+        undefined,
+        1140,
+      );
+      expect(covered.at(-1)?.left).toBe(280);
+      resize(1139);
+      expect(covered.at(-1)?.left).toBe(0);
+    },
+  );
+
+  it("refits a fit page to the bars' heights as they change, and the rows with them", () => {
+    vi.stubGlobal("innerHeight", 800);
+    const {
+      desk: shown,
+      zooms,
+      covered,
+    } = desk({ ...DEFAULT_SETTINGS, fit: "page" }, undefined, 640);
+    scrollTo(0, 500);
+    shown.set({ interfaceText: "larger" });
+    expect([inTwoRows(), covered.at(-1)?.top, scrollY]).toEqual([true, 92, 540]);
+    shown.set({ interfaceText: "standard" });
+    expect([inTwoRows(), covered.at(-1)?.top, scrollY]).toEqual([false, 52, 500]);
+    expect(zooms).toEqual([0.62, 0.58, 0.62]);
+  });
+
+  it("keeps the script clear of a taller header in a window too narrow to dock Scenes", () => {
+    const { desk: shown, covered } = desk(DEFAULT_SETTINGS, undefined, 700);
+    shown.set({ interfaceText: "large" });
+    expect([inTwoRows(), covered.at(-1)]).toEqual([false, { top: 54, left: 0 }]);
   });
 });

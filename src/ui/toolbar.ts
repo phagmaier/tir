@@ -16,6 +16,8 @@ const FACES = {
   dual: icon("dual", 16),
 } satisfies Partial<Record<FormatId, string>>;
 
+const FORMAT_MENU_NAME = "Format";
+
 type BarFormatId = keyof typeof FACES;
 const BAR_FORMATS = FORMATS.filter(
   (format): format is Format & { id: BarFormatId } => format.id in FACES,
@@ -160,7 +162,7 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
   let state: EditorState | undefined;
   const menu = new FoldMenu(dom, {
     id: "format-menu",
-    name: "Format",
+    name: FORMAT_MENU_NAME,
     title: BAR_FORMATS.map(({ name }, i) => (i === 0 ? name : name.toLowerCase())).join(", "),
     role: "menuitemcheckbox",
     items: () =>
@@ -178,6 +180,10 @@ export function formatToolbar(dom: HTMLElement, shortcuts: () => void): Plugin {
     shortcuts,
     toScript: () => editor?.focus(),
   });
+  const letter = el("span", "fold-letter");
+  letter.innerHTML = FACES.bold;
+  menu.trigger.prepend(letter);
+  menu.trigger.setAttribute("aria-label", FORMAT_MENU_NAME);
   dom.append(row, menu.trigger);
 
   const lastWritten = new Map<BarFormatId, { active: boolean; can: boolean }>();

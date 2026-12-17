@@ -1,3 +1,5 @@
+import { shownInterfaceText } from "./interface-text.ts";
+
 export interface TopBarParts {
   readonly bar: HTMLElement;
   readonly left: HTMLElement;
@@ -5,9 +7,7 @@ export interface TopBarParts {
   readonly right: HTMLElement;
 }
 
-const TWO_ROWS_MAX_WINDOW_WIDTH = 586;
-
-export const takesTwoRows = () => innerWidth <= TWO_ROWS_MAX_WINDOW_WIDTH;
+export const takesTwoRows = () => innerWidth <= shownInterfaceText().twoRowsUpTo;
 
 export function topBarCover(bar: HTMLElement): number {
   return getComputedStyle(bar).pointerEvents === "none" ? 0 : bar.offsetHeight;

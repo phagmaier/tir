@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { EditorView } from "prosemirror-view";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { placePopup, popupOf } from "./autocomplete.ts";
@@ -16,6 +16,7 @@ import {
   placeOf,
   press,
 } from "./fixtures/popups.ts";
+import { showInterfaceText } from "./interface-text.ts";
 import { ROW_PX } from "./projection.ts";
 
 const SPEECHES: readonly Element[] = [
@@ -273,22 +274,37 @@ describe("the autocomplete popup", () => {
       expect(list.style.maxHeight).toBe("");
     });
 
-    it("without its title and key hint with less than 130 px of room, and with them again given more", () => {
-      const below = 100 + ROW_PX + 4;
-      const { view, list, relayout } = writing([...SPEECHES, cue("|")], {
-        coords: { left: 300, top: 100, bottom: 116 },
-        list: { width: 200, height: 200 },
-        statusBarTop: below + 130,
-      });
-      typeIn(view, "ma");
-      expect([list.style.maxHeight, list.classList.contains("short")]).toEqual(["130px", false]);
-      relayout({ statusBarTop: below + 129 });
-      placePopup(view);
-      expect([list.style.maxHeight, list.classList.contains("short")]).toEqual(["129px", true]);
-      relayout({ statusBarTop: 800 });
-      placePopup(view);
-      expect([list.style.maxHeight, list.classList.contains("short")]).toEqual(["", false]);
-    });
+    it.each([
+      ["standard", 130],
+      ["large", 137],
+      ["larger", 144],
+    ] as const)(
+      "at %s interface text, without its title and key hint with less than %i px of room, and with them again given more",
+      (size, room) => {
+        showInterfaceText(size);
+        onTestFinished(() => showInterfaceText("standard"));
+        const below = 100 + ROW_PX + 4;
+        const { view, list, relayout } = writing([...SPEECHES, cue("|")], {
+          coords: { left: 300, top: 100, bottom: 116 },
+          list: { width: 200, height: 200 },
+          statusBarTop: below + room,
+        });
+        typeIn(view, "ma");
+        expect([list.style.maxHeight, list.classList.contains("short")]).toEqual([
+          `${room}px`,
+          false,
+        ]);
+        relayout({ statusBarTop: below + room - 1 });
+        placePopup(view);
+        expect([list.style.maxHeight, list.classList.contains("short")]).toEqual([
+          `${room - 1}px`,
+          true,
+        ]);
+        relayout({ statusBarTop: 800 });
+        placePopup(view);
+        expect([list.style.maxHeight, list.classList.contains("short")]).toEqual(["", false]);
+      },
+    );
 
     it("no higher than the top bar's foot", () => {
       const { view, list } = writing([...SPEECHES, cue("|")], {

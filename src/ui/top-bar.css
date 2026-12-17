@@ -113,6 +113,9 @@
 .two-row-bar .bar-left {
   grid-column: 1 / -1;
 }
+.two-row-bar .title {
+  display: none;
+}
 .two-row-bar .draft-label {
   max-width: none;
 }
@@ -192,5 +195,13 @@ html.reading :is(#tools, #element-picker) {
   display: none;
 }
 .fold-formats .formats .fold {
+  display: inline-flex;
+}
+.fold-letter,
+.tight-second-row .formats .fold-name,
+.tight-second-row :is(#back-to-script, #back-to-writing) kbd {
+  display: none;
+}
+.tight-second-row .formats .fold-letter {
   display: inline-flex;
 }

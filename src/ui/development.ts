@@ -261,19 +261,11 @@ export interface ToolHandles {
   readonly screen: ProjectsScreen;
 }
 
-const INTERFACE_TEXT_PX = 13;
-
-function showInterfaceText(px: number): void {
-  document.documentElement.style.setProperty("--ui-scale", String(px / INTERFACE_TEXT_PX));
-  dispatchEvent(new Event("resize"));
-}
-
 export function exposeToTools({ view, desk, saver, screen }: ToolHandles): void {
   Object.assign(globalThis, {
     tirView: view,
     tirDesk: desk,
     tirSaver: saver,
     tirScreen: screen,
-    tirInterfaceText: showInterfaceText,
   });
 }

@@ -3,10 +3,13 @@ import { type KeptPlace, readPlaces } from "./places.ts";
 
 export type Theme = "dark" | "light";
 
+export type InterfaceText = "standard" | "large" | "larger";
+
 export interface Settings {
   readonly zoom: number;
   readonly fit: "width" | "page" | null;
   readonly theme: Theme;
+  readonly interfaceText: InterfaceText;
   readonly focus: boolean;
   readonly sidebarCollapsed: boolean;
   readonly sidebarWidth: number;
@@ -25,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   zoom: 1,
   fit: null,
   theme: "dark",
+  interfaceText: "standard",
   focus: false,
   sidebarCollapsed: false,
   sidebarWidth: 280,
@@ -54,13 +58,28 @@ function nearestStep(zoom: number): number {
 export function readSettings(text: string | null): Settings {
   const data = text === null ? null : parseRecord(text);
   if (data?.format !== SETTINGS_FORMAT) return DEFAULT_SETTINGS;
-  const { zoom, fit, theme, focus, sidebar, sidebarWidth, typewriter, project, library, places } =
-    data;
+  const {
+    zoom,
+    fit,
+    theme,
+    interfaceText,
+    focus,
+    sidebar,
+    sidebarWidth,
+    typewriter,
+    project,
+    library,
+    places,
+  } = data;
   return {
     zoom:
       typeof zoom === "number" && Number.isFinite(zoom) ? nearestStep(zoom) : DEFAULT_SETTINGS.zoom,
     fit: fit === "width" || fit === "page" ? fit : null,
     theme: theme === "dark" || theme === "light" ? theme : DEFAULT_SETTINGS.theme,
+    interfaceText:
+      interfaceText === "large" || interfaceText === "larger"
+        ? interfaceText
+        : DEFAULT_SETTINGS.interfaceText,
     focus: typeof focus === "boolean" ? focus : DEFAULT_SETTINGS.focus,
     sidebarCollapsed:
       sidebar === "collapsed" || sidebar === "open"
@@ -87,6 +106,9 @@ export function writeSettings(settings: Settings): string {
     zoom: settings.zoom,
     ...(settings.fit ? { fit: settings.fit } : {}),
     theme: settings.theme,
+    ...(settings.interfaceText === DEFAULT_SETTINGS.interfaceText
+      ? {}
+      : { interfaceText: settings.interfaceText }),
     focus: settings.focus,
     sidebar: settings.sidebarCollapsed ? "collapsed" : "open",
     ...(settings.sidebarWidth === DEFAULT_SETTINGS.sidebarWidth

@@ -12,12 +12,18 @@ export interface FoldItem {
   run(): void;
 }
 
+export interface FoldGroup {
+  readonly name: string;
+  readonly items: () => readonly FoldItem[];
+}
+
 export interface FoldMenuOptions {
   readonly id: string;
   readonly name: string;
   readonly title: string;
   readonly role: "menuitemradio" | "menuitemcheckbox";
   readonly items: () => readonly FoldItem[];
+  readonly group?: FoldGroup;
   readonly shortcuts?: () => void;
   readonly toScript: () => void;
 }
@@ -89,16 +95,24 @@ export class FoldMenu {
   }
 
   private open(): HTMLButtonElement[] {
-    const rows = this.options.items().map((item) => this.itemRow(item));
+    const { items, group, shortcuts } = this.options;
+    const rows = items().map((item) => this.itemRow(item));
     this.menu.replaceChildren(...rows);
-    if (this.options.shortcuts) {
-      const rule = el("hr");
-      rule.setAttribute("role", "separator");
-      this.menu.append(rule, this.shortcutsRow(this.options.shortcuts));
-    }
+    if (group) this.menu.append(separator(), this.groupOf(group));
+    if (shortcuts) this.menu.append(separator(), this.shortcutsRow(shortcuts));
     this.popover.open(this.trigger);
     scrollToShow(this.menu, rows.find(isChecked));
     return rows;
+  }
+
+  private groupOf({ name, items }: FoldGroup): HTMLElement {
+    const group = el("div", "fold-group");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", name);
+    const heading = el("div", "fold-heading", name);
+    heading.setAttribute("aria-hidden", "true");
+    group.append(heading, ...items().map((item) => this.itemRow(item)));
+    return group;
   }
 
   private itemRow(item: FoldItem): HTMLButtonElement {
@@ -147,6 +161,12 @@ export class FoldMenu {
     });
     return row;
   }
+}
+
+function separator(): HTMLElement {
+  const rule = el("hr");
+  rule.setAttribute("role", "separator");
+  return rule;
 }
 
 const isChecked = (row: HTMLElement) => row.getAttribute("aria-checked") === "true";

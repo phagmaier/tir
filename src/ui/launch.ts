@@ -2,6 +2,7 @@ import type { Settings } from "../core/settings.ts";
 import { combinedMessage, UPDATED } from "./backup.ts";
 import { type Arrival, atLaunch, broughtArrival, lastProjectAfterSync } from "./combining.ts";
 import { showTheme } from "./desk.ts";
+import { showInterfaceText } from "./interface-text.ts";
 import { call, type Tell } from "./ipc.ts";
 import { listLibrary, openDraft } from "./library.ts";
 import { type Opening, openAtLaunch, type Problem, unplaced } from "./opening.ts";
@@ -40,6 +41,7 @@ async function bringInAtLaunch(): Promise<Arrival | null> {
 export async function launch(): Promise<Launch> {
   const settings = await loadSettings();
   showTheme(settings.theme);
+  showInterfaceText(settings.interfaceText);
   const fixture = import.meta.env.DEV ? new URLSearchParams(location.search).get("fixture") : null;
   if (fixture) {
     const { devScript } = await import("./development.ts");

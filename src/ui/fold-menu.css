@@ -54,6 +54,12 @@
   color: var(--muted);
   font-size: var(--t-meta);
 }
+.fold-heading {
+  padding: 8px 10px 4px;
+  color: var(--muted);
+  font-size: var(--t-meta);
+  font-weight: 500;
+}
 .fold-menu hr {
   margin: 6px 4px;
   border: 0;

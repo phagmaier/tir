@@ -408,20 +408,31 @@ describe("a fold menu's rows", () => {
   });
 
   it.each([
-    ["Element", elementPicker],
-    ["Format", formatToolbar],
+    ["Element", elementPicker, ["fold-name"]],
+    ["Format", formatToolbar, ["fold-letter", "fold-name"]],
   ])(
     "of the %s menu follow a button naming the group and showing it folds, its menu closed until pressed",
-    (name, toolbar) => {
+    (name, toolbar, shown) => {
       const group = document.createElement("div");
       document.body.append(group);
       toolbar(group, () => {});
       const trigger = group.querySelector(".fold") as HTMLButtonElement;
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
-      expect([...trigger.children].map((part) => part.localName)).toEqual(["span", "svg"]);
+      expect(
+        [...trigger.children].map((part) => part.getAttribute("class") ?? part.localName),
+      ).toEqual([...shown, "svg"]);
       expect(trigger.querySelector(".fold-name")?.textContent).toBe(name);
     },
   );
+
+  it("of the Format menu keep their name where the button shows the bold letter instead", () => {
+    const group = document.createElement("div");
+    document.body.append(group);
+    formatToolbar(group, () => {});
+    const trigger = group.querySelector(".fold") as HTMLButtonElement;
+    expect(trigger.querySelector(".fold-letter")?.textContent).toBe("B");
+    expect(trigger.getAttribute("aria-label")).toBe("Format");
+  });
 
   it("opened by a key with no row checked, give focus to the first", () => {
     const { view, menu } = opened(formatToolbar);

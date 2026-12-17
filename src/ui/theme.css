@@ -14,6 +14,9 @@
   --bar-h: calc(var(--h) + 20px);
   --side-w: 280px;
   --status-h: calc(var(--h) + 10px);
+  --scene-number-w: 22px;
+  --compact-zoom-w: 36px;
+  --version-list-h: 224px;
 
   --pop-shadow: 0 10px 36px #0003;
   --backdrop: #090c1366;
@@ -31,6 +34,17 @@
   --tip-border: var(--rule);
   --cover-ink: #fff9e9;
   --cover-ink-shadow: 0 1px 5px #0004;
+}
+:root[data-interface-text="large"] {
+  --ui-scale: calc(14 / 13);
+  --scene-number-w: 25px;
+  --version-list-h: 233px;
+}
+:root[data-interface-text="larger"] {
+  --ui-scale: calc(15 / 13);
+  --scene-number-w: 27px;
+  --compact-zoom-w: 39px;
+  --version-list-h: 248px;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;

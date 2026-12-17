@@ -33,7 +33,7 @@ Drag the right edge of **Scenes** to resize it beside the page. **Escape** cance
 
 To read one character’s lines, open **Scenes**, choose **Dialogue** and pick a speaker. The list shows each speech in order with its scene and page. Turn on **Context** to see the surrounding exchange. Choose a speech to jump to its cue. **Alt+←** takes the script back; cycle with **F6** or reopen the sidebar to return to the marked speech. **Escape** in the list goes back to the speakers. Switch drafts to read the same character in another draft.
 
-Choose the percentage at the bottom left for **100%**, **Fit width** or **Fit page**. A fit follows the window as you resize it. Minus and plus switch to a fixed zoom, one step down or up from the percentage shown. Tir remembers your choice without changing what prints.
+Choose the percentage at the bottom left for **100%**, **Fit width** or **Fit page**. A fit follows the window as you resize it. Minus and plus switch to a fixed zoom, one step down or up from the percentage shown. Tir remembers your choice without changing what prints. The same menu's **Interface text** makes the bars, menus, panels and Projects **Large** or **Larger** without changing the page; choose **Standard** to return.
 
 To edit the title page, open **Scenes** and choose **Title page**. **Tab** through the fields and once more to scroll the print preview with the keyboard. **Escape** or **Back to script** returns you to where you were writing.
 

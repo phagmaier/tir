@@ -1,11 +1,11 @@
 import type { EditorView } from "prosemirror-view";
 import { el, keepFocusInTheScript } from "./dom.ts";
+import { shownInterfaceText } from "./interface-text.ts";
 import { ROW_PX } from "./projection.ts";
 import { scriptCeiling, scriptFloor, scriptFrame, scriptOf } from "./viewport.ts";
 
 const GAP_FROM_THE_LINE_PX = 4;
 const WINDOW_MARGIN_PX = 4;
-const ROOM_FOR_TWO_ROWS_WITH_TITLE_AND_KEYS_PX = 130;
 
 export interface ListOption {
   readonly option: string;
@@ -121,7 +121,7 @@ export class ListPopup {
     const goesAbove = height > roomBelow && roomAbove > roomBelow;
     const room = goesAbove ? roomAbove : roomBelow;
     if (height > room) {
-      classList.toggle("short", room < ROOM_FOR_TWO_ROWS_WITH_TITLE_AND_KEYS_PX);
+      classList.toggle("short", room < shownInterfaceText().suggestionsShortBelow);
       style.maxHeight = `${Math.max(0, room)}px`;
       this.scroller.scrollTop = scrolledTo;
       this.scrollToTheChosen();

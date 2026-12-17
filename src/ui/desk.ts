@@ -1,6 +1,13 @@
 import { selectAll } from "prosemirror-commands";
 import { PAGE } from "../core/format.ts";
-import { DEFAULT_SETTINGS, type Settings, type Theme, zoomIn, zoomOut } from "../core/settings.ts";
+import {
+  DEFAULT_SETTINGS,
+  type InterfaceText,
+  type Settings,
+  type Theme,
+  zoomIn,
+  zoomOut,
+} from "../core/settings.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
 import { editsTheScriptFromAButton } from "./command-records.ts";
 import { aModalIsOpen } from "./dialog.ts";
@@ -8,6 +15,7 @@ import { button, el, type IconName, icon, markAvailable } from "./dom.ts";
 import type { Editor } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { FoldMenu } from "./fold-menu.ts";
+import { INTERFACE_TEXTS, showInterfaceText, shownInterfaceText } from "./interface-text.ts";
 import {
   ariaKeyShortcuts,
   BACK_TO_THE_SCRIPT,
@@ -152,7 +160,11 @@ const SIDE_SPACE = 2 * 16 + 12;
 const ROOM_FOR_PAPER = PAPER_WIDTH + SIDE_SPACE;
 const OVERLAY_GAP = 48;
 const FIT_NAMES = { width: "Fit width", page: "Fit page" };
-const STATUS_GLYPH_ALONE_MAX_WINDOW_WIDTH = 520;
+const INTERFACE_TEXT_NAMES: Readonly<Record<InterfaceText, string>> = {
+  standard: "Standard",
+  large: "Large",
+  larger: "Larger",
+};
 
 export interface TopBarPointer {
   readonly y: number;
@@ -368,7 +380,7 @@ export class Desk {
   private readonly handle: SidebarHandle;
   private dockedWidth = 0;
   private narrow: boolean;
-  private twoRows = takesTwoRows();
+  private twoRows: boolean;
   private overlayOpen = false;
   private reading = false;
 
@@ -378,6 +390,8 @@ export class Desk {
     this.side = side;
     this.barsInF6Order = [parts.topbar, parts.banner, parts.sidebar, parts.statusBar];
     this.shown = settings;
+    showInterfaceText(settings.interfaceText);
+    this.twoRows = takesTwoRows();
     this.narrow = innerWidth < settings.sidebarWidth + ROOM_FOR_PAPER;
     this.handle = new SidebarHandle(
       parts.sidebar,
@@ -407,6 +421,15 @@ export class Desk {
           checked: fit ? fit === this.shown.fit : !this.shown.fit && this.scale === 1,
           run: () => this.set(fit ? { fit } : { zoom: 1, fit: null }),
         })),
+      group: {
+        name: "Interface text",
+        items: () =>
+          INTERFACE_TEXTS.map((interfaceText) => ({
+            label: INTERFACE_TEXT_NAMES[interfaceText],
+            checked: interfaceText === this.shown.interfaceText,
+            run: () => this.set({ interfaceText }),
+          })),
+      },
       toScript: side.focusScript,
     });
     this.zoomMenu.trigger.classList.add("zoom-shown");
@@ -426,15 +449,15 @@ export class Desk {
       else this.showSidebar("overlay");
     });
     const showRows = () => document.body.classList.toggle("two-row-bar", this.twoRows);
-    const showStatusGlyphAlone = () =>
-      document.body.classList.toggle(
-        "status-glyph-alone",
-        innerWidth <= STATUS_GLYPH_ALONE_MAX_WINDOW_WIDTH,
-      );
+    const showWidthRules = () => {
+      const { statusLabelHiddenUpTo, tightSecondRowUpTo } = shownInterfaceText();
+      document.body.classList.toggle("status-glyph-alone", innerWidth <= statusLabelHiddenUpTo);
+      document.body.classList.toggle("tight-second-row", innerWidth <= tightSecondRowUpTo);
+    };
     showRows();
-    showStatusGlyphAlone();
+    showWidthRules();
     window.addEventListener("resize", () => {
-      showStatusGlyphAlone();
+      showWidthRules();
       const rowsChange = takesTwoRows() !== this.twoRows;
       if (rowsChange) {
         this.twoRows = !this.twoRows;
@@ -775,6 +798,7 @@ export class Desk {
       next.zoom === was.zoom &&
       next.fit === was.fit &&
       next.theme === was.theme &&
+      next.interfaceText === was.interfaceText &&
       next.focus === was.focus &&
       next.sidebarCollapsed === was.sidebarCollapsed &&
       next.sidebarWidth === was.sidebarWidth &&
@@ -795,6 +819,11 @@ export class Desk {
     if (next.theme !== was?.theme) {
       showTheme(next.theme);
       for (const dom of this.themeSwitches) nameThemeSwitch(dom, next.theme);
+    }
+    if (was && next.interfaceText !== was.interfaceText) {
+      keepScriptInPlace(pages, () => showInterfaceText(next.interfaceText));
+      dispatchEvent(new Event("resize"));
+      this.showSidebar(this.overlayOpen ? "overlay" : undefined);
     }
     const barsChanged =
       next.focus !== was?.focus || next.sidebarCollapsed !== was?.sidebarCollapsed;

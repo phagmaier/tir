@@ -526,6 +526,7 @@ const smaller = one('footer [data-icon="minus"]');
 const larger = one('footer [data-icon="plus"]');
 let percent = innerWidth < 850 ? 80 : 100;
 let fitMode = "";
+let interfaceText = "Standard";
 function zoom(value, fit = "") {
   fitMode = fit;
   percent = Math.max(50, Math.min(200, Math.floor(value)));
@@ -559,7 +560,22 @@ scaleButton.onclick = event => {
     };
     return row;
   });
-  openMenu(scaleButton, choices);
+  const sizes = node("div", "menu-group");
+  sizes.setAttribute("role", "group");
+  sizes.setAttribute("aria-label", "Interface text");
+  const heading = node("p", "menu-heading", "Interface text");
+  heading.setAttribute("aria-hidden", "true");
+  sizes.append(heading, ...["Standard", "Large", "Larger"].map(label => {
+    const row = node("button", "zoom-choice", label);
+    row.setAttribute("role", "menuitemradio");
+    row.setAttribute("aria-checked", String(label === interfaceText));
+    row.onclick = () => {
+      menu.hidePopover();
+      interfaceText = label;
+    };
+    return row;
+  }));
+  openMenu(scaleButton, [...choices, "-", sizes]);
   if (!event.detail) (choices.find(row => row.matches("[aria-checked=true]")) || choices[0]).focus();
 };
 new ResizeObserver(fitPaper).observe(pages);

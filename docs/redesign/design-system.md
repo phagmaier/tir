@@ -23,7 +23,7 @@ Use the [study](index.html) for composition, colour, spacing and type: [window](
 
 Every interface size follows `--ui-scale` on the root ([theme.css](../../src/ui/theme.css)): type in proportion, rounded to whole pixels; controls in proportion, rounded to even pixels so 16 px icons stay on whole pixels; bars as the control height plus today's padding, so short windows lose as little height as possible. Paper, script, title preview, covers and icons keep their size, and widths stay fixed unless a rule below changes them. The study shows Standard only. See the [measurements](../findings.md#interface-text-sizes).
 
-Offer three sizes: **Standard**, 13 px and the default, **Large**, 14 px, and **Larger**, 15 px. Refuse 16 px: at 390 px Find's query shrinks to a sliver and Close leaves the window, and at 390 × 300 the bars take half the window, so Find with Load cannot keep the match clear, even in Focus mode.
+Offer three sizes in the [zoom menu](#status-bar): **Standard**, 13 px and the default, **Large**, 14 px, and **Larger**, 15 px. Refuse 16 px: at 390 px Find's query shrinks to a sliver and Close leaves the window, and at 390 × 300 the bars take half the window, so Find with Load cannot keep the match clear, even in Focus mode.
 
 | Rule | Standard | Large | Larger |
 | --- | --- | --- | --- |
@@ -36,8 +36,8 @@ Offer three sizes: **Standard**, 13 px and the default, **Large**, 14 px, and **
 
 - **Measured as now.** The header keeps measuring where labels drop and Format folds. The title form pins only when it fits, and Scenes docks at the chosen width plus 860 px.
 - **Two rows** start where one row overflowed with a scrollbar, in writing, the worst case. The status label keeps the 60 px that 520 px leaves beyond the widest measured footer, with Go to scene open.
-- **Second row.** Where it would overflow, at 399 px and below at Large and 419 px at Larger, Format shows its bold letter in place of its word, keeping its name.
-- **Go to fields.** With the status label hidden, an open Go to page or Go to scene hides the formatting count until it closes.
+- **Second row.** Where it would overflow, at 399 px and below at Large and 419 px at Larger, Format shows its bold letter in place of its word, keeping its name, and Back to script and Back to writing drop their Esc caps, keeping the key. Reading at Larger needs the latter from 408 px.
+- **Go to fields.** At Large and Larger, with the status label hidden, an open Go to page or Go to scene hides the formatting count until it closes. Standard keeps it: its footer holds with Go to scene open down to 380 px.
 - **Larger only.** In the short Find and Load layout, up to 380 px high, Find's and Load's controls stay 32 px. The connect dialog's example address may break anywhere.
 
 ## Palette
@@ -116,9 +116,9 @@ Centre a 6 px wide vertical separator on the dock's right edge, after the list i
 
 ## Status bar
 
-Between minus and plus, a 52 × 32 px button shows the current percentage and a chevron. At 670 px and below put the chevron under the percentage in 36 px so the page number and element picker keep their room. The [zoom menu](../brief.md#page-position) opens upwards, 144 px wide. Use the element picker's check and accent on the selected row. A fixed step other than 100% leaves all three unchecked. Include a fit in the tooltip and accessible name, e.g. “Zoom 87% · Fit width”.
+Between minus and plus, a 52 × 32 px button shows the current percentage and a chevron. At 670 px and below put the chevron under the percentage in 36 px so the page number and element picker keep their room. The [zoom menu](../brief.md#page-position) opens upwards, 144 px wide. Use the element picker's check and accent on the selected row. A fixed step other than 100% leaves all three unchecked. Below a rule, the **Interface text** group: its name as a 12 px secondary heading, then Standard, Large and Larger with the same check, one always checked. Opened by key, the menu still starts on paper zoom's checked row, or 100%. Include a fit in the tooltip and accessible name, e.g. “Zoom 87% · Fit width”.
 
-Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. At 670 px and below hide the arrows; the app shortens the page number to “118 / 120” and keeps Go to Page available. Go to scene replaces the page number with the same field, reading “Scene 12 of 40”. At a window width of 520 px or less hide the status label but keep the glyph.
+Zoom at left, the page number centred between previous and next arrows, then the formatting count, save and backup status, and the current element at right. The element picker opens upwards. Hide the formatting count at zero. At 670 px and below hide the arrows; the app shortens the page number to “118 / 120” and keeps Go to Page available. Go to scene replaces the page number with the same field, reading “Scene 12 of 40”. At a window width of 520 px or less, or [larger text](#interface-text)'s width, hide the status label but keep the glyph.
 
 Use one clickable status in the writing footer and Projects header, even with an empty library. Keep the healthy state muted, without a success toast or pulsing indicator. Give the button an accessible name and tooltip spelling out both local and remote state. Open the [backup panel](#supporting-views) from it.
 

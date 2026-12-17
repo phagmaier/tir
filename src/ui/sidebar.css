@@ -61,7 +61,7 @@
   text-align: left;
 }
 .scene {
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: var(--scene-number-w) minmax(0, 1fr) auto;
 }
 .scene:hover,
 html:not(.title-page-shown, .version-shown) .scene[aria-current] {

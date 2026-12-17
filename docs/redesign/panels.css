@@ -45,6 +45,7 @@ footer input { width: 66px; }
 #menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--rule); }
 #menu .danger { color: var(--danger); }
 #menu:has(.zoom-choice) { min-width: 144px; }
+#menu .menu-heading { margin: 0; padding: 8px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
 #menu .zoom-choice { gap: 8px; padding: 0 10px; }
 .zoom-choice::before { content: ""; width: 16px; }
 .zoom-choice[aria-checked=true] { color: var(--accent); }

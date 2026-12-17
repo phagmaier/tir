@@ -22,6 +22,7 @@ const settings: Settings = {
   zoom: 1.25,
   fit: null,
   theme: "light",
+  interfaceText: "standard",
   focus: true,
   sidebarCollapsed: true,
   sidebarWidth: 280,
@@ -97,6 +98,19 @@ describe("the settings file", () => {
       expect(readSettings(sized(value))).toEqual(settings);
     }
     expect(readSettings(file).sidebarWidth).toBe(280);
+  });
+
+  it("keeps Large and Larger interface text across a restart, reading an older file or an unknown size as Standard", () => {
+    expect(readSettings(file).interfaceText).toBe("standard");
+    for (const size of ["large", "larger"] as const) {
+      const sized = file.replace('"light",', `"light",\n  "interfaceText": "${size}",`);
+      expect(writeSettings({ ...settings, interfaceText: size })).toBe(sized);
+      expect(readSettings(sized)).toEqual({ ...settings, interfaceText: size });
+    }
+    for (const value of ['"standard"', '"Larger"', '"huge"', "15", "null"]) {
+      const sized = file.replace('"light",', `"light",\n  "interfaceText": ${value},`);
+      expect(readSettings(sized)).toEqual(settings);
+    }
   });
 
   it("keeps typewriter scrolling on across a restart, and reads a file without it as off", () => {

@@ -94,7 +94,7 @@ html.reading .formatting-count {
 @media (max-width: 670px) {
   .zoom-shown {
     position: relative;
-    width: 36px;
+    width: var(--compact-zoom-w);
   }
   .zoom-shown svg {
     position: absolute;
@@ -118,6 +118,11 @@ html.reading .formatting-count {
   }
 }
 .status-glyph-alone .status-label {
+  display: none;
+}
+:root:is([data-interface-text="large"], [data-interface-text="larger"])
+  .status-glyph-alone:has(.pg.editing:not([hidden]))
+  .formatting-count {
   display: none;
 }
 .status-pages .pg.editing {

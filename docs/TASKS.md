@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T220](#m26--fit-the-workspace)
-- Last done: T219 (`93aad93`)
+- Next: [M26-review](#m26--fit-the-workspace)
+- Last done: T220
 - Last review: `3ac440c`
 
 ## Working through the list
@@ -30,15 +30,8 @@
 
 ## M26 — Fit the workspace
 
-Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [page position](brief.md#page-position), [widths](redesign/design-system.md), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings). Follow the [UI checks](#rules-for-ui-tasks). Trials: `surfaces` for the status bar, header and title page, `sidebar` for Scenes, `sync` for Find beside Load, `projects` for Projects and `versions` for the preview; from T238 these cover M25's short-window cases.
+Spec: [page position](brief.md#page-position), [interface text](redesign/design-system.md#interface-text), [widths](redesign/design-system.md), [layout and scrolling](architecture.md#layout-and-scrolling), [settings](architecture.md#settings). Follow the [UI checks](#rules-for-ui-tasks). Trials: `surfaces` for the status bar, header and title page, `sidebar` for Scenes, `sync` for Find beside Load, `projects` for Projects and `versions` for the preview; from T238 these cover M25's short-window cases.
 
-- [ ] T220 — Choose and remember interface text size
-  - Spec: [Sizing the workspace](brief.md#sizing-the-workspace), [settings](architecture.md#settings), the design system's [interface text](redesign/design-system.md#interface-text) sizes and rules, [measured](findings.md#interface-text-sizes) in T219 · Depends on: T217 · Trials: all five above
-  - Files: `src/core/settings.ts`, `src/ui/{desk,top-bar,launch,toolbar,development}.ts`, T217's zoom menu, `src/ui/{theme,sidebar,status-bar,draft-menu,find-bar,sync-banner,backup-panel}.css`, `src/ui/list-popup.ts`, their tests, the design system and study
-  - Change: below a rule, the zoom value's menu offers **Interface text** with Standard, Large and Larger, the current one checked: it sits beside paper zoom but never changes it. A choice sets `--ui-scale` at once for the whole window, Projects included, and is kept per machine; an older settings file reads as Standard. Apply each size's rules; nothing changes at Standard. Paper zoom, page breaks and printing don't change, though a fit fits again when the bars' heights change. Replace `tirInterfaceText` with the setting.
-  - Done when: tests choose each size by keyboard and pointer, keep it across a restart and read an older settings file as Standard; the header, docking and status label follow the design system's rules at each size.
-  - Done when: in WebKitGTK each size, after a restart, holds in Projects, writing, title fields and overlays at 1440, 720 and 390 px; Find with Replace and Load at 390 × 300 and 390 × 400, the title page at 390 × 300, 586 × 300 and 1440 × 300 at 110%, and Filter projects at 850 px and below stay reachable; script and title-preview metrics are unchanged at a fixed paper zoom.
-  - Notes: `tirInterfaceText(px)` sets `--ui-scale` to `px / 13` and dispatches `resize`, which refits the header, footer, docking and a fit. Two rows (`top-bar.ts`), the status label and the 130 px suggestion threshold (`list-popup.ts`) are window-width or pixel constants today. Measure each rule at the size it names; Larger's short Find and Load layout and the second-row Format letter are unmeasured proposals.
 - [ ] M26-review — Review M26
   - Range: `3ac440c`..HEAD
   - With a widened Scenes pane and the largest interface text, fit the width and then the page, resize from 1440 to 390 px and back, enter Focus mode and read from it, open the title page and Find beside Load: nothing oscillates, jumps offscreen or loses focus, and `settings.json` holds each preference. Restart and compare. Check the planned section is retired and its links retargeted.

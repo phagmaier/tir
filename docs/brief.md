@@ -99,6 +99,8 @@ Page status follows the caret on edits or caret movement, and the viewport on sc
 
 The percentage opens **100%**, **Fit width** and **Fit page**. Fit width leaves the docked Scenes pane, 16 px on either side of the sheet and 12 px for a scrollbar even when absent. Fit page also leaves 24 px above and below a sheet between the bars. Neither counts Find's extra desk, an overlay or hidden bars. Round down to a whole percent within 50–200% and refit as the desk changes. Keep the visible caret's line in place, otherwise the middle of the view. **100%** fixes the zoom; minus and plus and their keys fix it at the next step below or above the percentage shown. Keep the choice on this machine across restarts.
 
+Below a rule the same menu offers **Interface text**: Standard, Large and Larger, the current one checked. A choice resizes the window's text, controls and bars at once, Projects included, leaving the script where it was on screen. It never changes paper zoom, the page, its breaks or printing, though a fit fits again to the bars' new heights. Keep it on this machine too.
+
 ## Find and replace
 
 Find within the active draft by displayed text, with match case and whole word options. Canonically equivalent letters and straight/curly apostrophes match; replacements affect the original text ranges. Replace all is one undo step. Escape returns to the script at the current match.
@@ -180,10 +182,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](redesign/design-system.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
-
-### Sizing the workspace
-
-Offer larger interface text, in the [zoom menu](#page-position), independently of paper zoom; measure which sizes the window can take first. Keep the preference local; it never changes printing.
 
 ### Private annotations
 

@@ -72,4 +72,9 @@ html.projects-shown #sync-banner {
   body:not(.focus):has(.find-bar:not([hidden])) #sync-banner p {
     max-height: 2.5em;
   }
+  :root[data-interface-text="larger"]
+    body:has(.find-bar:not([hidden])):has(#sync-banner:not([hidden]))
+    :is(.find-bar, #sync-banner) {
+    --h: 32px;
+  }
 }

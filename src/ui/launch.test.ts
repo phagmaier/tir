@@ -110,21 +110,27 @@ describe("launching", () => {
     expect(args[2]).toEqual(["backup_at_launch", { within: 3000 }]);
   });
 
-  it("shows the saved theme before waiting for GitHub", async () => {
-    let shownWhileWaiting: string | undefined;
+  it("shows the saved theme and interface text before waiting for GitHub", async () => {
+    let shownWhileWaiting: Partial<DOMStringMap> = {};
     rust({
       read_settings: () =>
-        writeSettings({ ...DEFAULT_SETTINGS, theme: "light", project: SALT_LINE }),
+        writeSettings({
+          ...DEFAULT_SETTINGS,
+          theme: "light",
+          interfaceText: "larger",
+          project: SALT_LINE,
+        }),
       backup_at_launch: () => {
-        shownWhileWaiting = document.documentElement.dataset.theme;
+        shownWhileWaiting = { ...document.documentElement.dataset };
         return {};
       },
     });
     try {
       await launch();
-      expect(shownWhileWaiting).toBe("light");
+      expect(shownWhileWaiting).toEqual({ theme: "light", interfaceText: "larger" });
     } finally {
       delete document.documentElement.dataset.theme;
+      delete document.documentElement.dataset.interfaceText;
     }
   });
 
