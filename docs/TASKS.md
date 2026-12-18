@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: [M29-review](#m29--offline-read-aloud)
-- Last done: T228
-- Last review: `3042000`
+- Next: [T240](#m29--offline-read-aloud)
+- Last done: M29-review
+- Last review: `249563d`
 
 ## Working through the list
 
@@ -35,6 +35,14 @@
 
 Spec: [Reading aloud](brief.md#reading-aloud), [reading mode](brief.md#look), [file access](architecture.md#file-access), [desktop trials](development.md#isolated-native-trial), [speech findings](findings.md#speech).
 
-- [ ] M29-review — Review M29
-  - Range: `3042000`..HEAD
-  - Listen across a page split, a dual pair and an annotated passage, then stop by each route. Check the dependency and its packaging against T227's findings, and that the planned section is retired and its links retargeted.
+- [ ] T240 — Fit playback beside Find, Replace and Load in a short window
+  - Spec: [Reading aloud](brief.md#reading-aloud), [native cases](redesign/functionality-checklist.md) · Trials: `sync`, `surfaces` and a one-off with speech
+  - Files: `src/ui/{read-aloud,sync-banner}.css`, `src/ui/{viewport,find-bar}.ts`, study and design system
+  - M29-review, WebKitGTK at 390 × 300, Standard: with an incoming draft, pause playback, open Find and expand Replace. Find spans y=88–162, Load 166–204.5, the match 209–227, playback 184–234 and the status bar starts at 246. Playback covers the match and part of Load. Moving the match alone can't fit it.
+  - Done when: the controls remain reachable, the match visible and nothing overlaps at 390 × 300 and 390 × 400 in normal and Focus mode, Standard and Larger, starting playback before and after Find. Include the wrapped speech error, F6, Escape and Load stopping playback. Keep the roomy layout.
+
+- [ ] T241 — Preserve rewrite counts and ambiguity among moved copies
+  - Spec: [Comparing drafts](brief.md#comparing-drafts), [scene matching](architecture.md#comparing-drafts) · Files: `src/core/{scene-matches,comparison.test}.ts`
+  - M29-review: `settle` counts spare copies, but `link` keeps only undirected membership. The order search can use a rewrite backwards or more often than allocated. Even with the right counts, a balanced mixed group can stay `free` and the final scan guesses which copy was rewritten.
+  - Done when: with the existing fixtures, `[motel, flickers, motel]` → `[flickers, motel, flickers]` retains both exact matches and allows just one rewrite, not three changes in place. `[motel, motel, room, car, pier]` → `[room, car, pier, flickers, motel]` shows one **Ambiguous match** for 1, 2 against 4, 5, not two definite moves.
+  - Done when: `[A, A, room, B]` → `[Y, Y, room, X]` keeps one each of A→X, B→Y and A→Y, not A→Y twice plus a removal and an addition. Use distinct headings and actions A “Rain hits the window.”, X “Rain hits the window!”, B “A blue sky.”, Y “Rain hits blue sky.”. Cover both directions, keep every candidate where order doesn't decide and retain the seeded coverage check.

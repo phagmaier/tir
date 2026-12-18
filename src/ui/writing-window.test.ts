@@ -164,7 +164,7 @@ function windowWith(
         texts: ["INT. STATION - NIGHT"],
         caret: { element: 0, offset: 5 },
       }),
-      listeningStart: () => 3,
+      listeningStart: () => ({ element: 3, offset: 7 }),
       select: ({ element, from, to }: ScriptRange) => {
         heard.push(`editor selects ${element}:${from}-${to}`);
         return true;
@@ -284,8 +284,8 @@ function windowWith(
       get on() {
         return state.listening;
       },
-      start: (element: number) => {
-        listened.push(`reads aloud from element ${element}`);
+      start: (point: Caret) => {
+        listened.push(`reads aloud from ${shownCaret(point)}`);
         state.listening = true;
       },
       pauseOrResume: () => listened.push("pauses or resumes"),
@@ -1847,11 +1847,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
     writing.readAloud();
     writing.readAloud();
     writing.readAloud();
-    expect(listened).toEqual([
-      "reads aloud from element 3",
-      "pauses or resumes",
-      "pauses or resumes",
-    ]);
+    expect(listened).toEqual(["reads aloud from 3:7", "pauses or resumes", "pauses or resumes"]);
     expect(heard).toEqual(["title page closes"]);
   });
 
@@ -1860,7 +1856,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
     state.previewShown = true;
     writing.readAloud();
     expect(heard).toEqual(["title page closes", "preview closes", "editor focus"]);
-    expect(listened).toEqual(["reads aloud from element 3"]);
+    expect(listened).toEqual(["reads aloud from 3:7"]);
   });
 
   it("starts nothing while a dialog, Projects, a draft action or a close holds the window", async () => {
@@ -1899,7 +1895,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
     writing.readAloud();
     leave(writing);
     await settled();
-    expect(listened).toEqual(["reads aloud from element 3", "stops"]);
+    expect(listened).toEqual(["reads aloud from 3:7", "stops"]);
   });
 
   it.each([
@@ -1915,6 +1911,6 @@ describe("reading aloud (brief, Reading aloud)", () => {
     writing.readAloud();
     keep(writing);
     await settled();
-    expect(listened).toEqual(["reads aloud from element 3"]);
+    expect(listened).toEqual(["reads aloud from 3:7"]);
   });
 });

@@ -29,6 +29,11 @@ function keepClearOfPopups(toast: HTMLElement): void {
   }
 }
 
+export function refitToast(): void {
+  const toast = document.getElementById("toast");
+  if (toast?.classList.contains("show")) keepClearOfPopups(toast);
+}
+
 export function toaster(element: HTMLElement): Toast {
   let timer = 0;
   let shownFor = SHOWN_MS;

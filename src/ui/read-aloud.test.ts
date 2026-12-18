@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
+import { AllSelection, TextSelection } from "prosemirror-state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { elementStart, textStart } from "./editor-harness.ts";
 import { toNode } from "./editor-model.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
-import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
+import { caretAt, inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
+import { spotTop } from "./projection.ts";
 import {
   DID_NOT_PLAY,
   type Heard,
@@ -113,7 +115,7 @@ function listening(elements: readonly Element[] = SCRIPT) {
 describe("reading aloud (brief, Reading aloud)", () => {
   it("reads from the element given to the end, each element once the last has ended and a new task begins", () => {
     const { readAloud, voice, bar, words, nextTask } = listening();
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     expect(voice.said).toEqual(["The bell rings."]);
     expect(bar.hidden).toBe(false);
     expect(words.textContent).toBe(READING);
@@ -132,10 +134,59 @@ describe("reading aloud (brief, Reading aloud)", () => {
     expect(voice.calls).toEqual([]);
   });
 
+  it("starts at the caret's element in writing, but at the visible selection in reading", () => {
+    const { readAloud, editor, view, voice } = listening();
+    const { doc, tr } = view.state;
+    const from = textStart(doc, 1) + 4;
+    view.dispatch(tr.setSelection(TextSelection.create(doc, from, textStart(doc, 4) + 5)));
+    readAloud.start(editor.listeningStart());
+    readAloud.stop();
+    editor.startReading(() => {});
+    readAloud.start(editor.listeningStart());
+    expect(voice.said).toEqual(["The tide is wrong tonight.", "bell rings."]);
+  });
+
+  it("reads the whole script after Select all in writing", () => {
+    const { readAloud, editor, view, voice } = listening();
+    view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
+    readAloud.start(editor.listeningStart());
+    expect(voice.said).toEqual(["INT. HARBOUR OFFICE - NIGHT"]);
+  });
+
+  it("starts at the first line in view inside a speech when the selection is offscreen", () => {
+    const {
+      readAloud,
+      editor,
+      voice,
+      frameAt,
+      caretAt: place,
+      nextTask,
+    } = listening([cue("MARA"), dialogue("Before.\nAfter."), action("Rain.")]);
+    editor.startReading(() => {});
+    place(caretAt(400, -200));
+    frameAt(40 - spotTop({ page: 1, row: 2 }));
+    readAloud.start(editor.listeningStart());
+    voice.plays(800);
+    nextTask();
+    expect(voice.said).toEqual(["After.", "Rain."]);
+  });
+
+  it("uncovers the caret on opening without scrolling back to one already offscreen", () => {
+    const { readAloud, caretAt: place } = listening();
+    place(caretAt(400, 630));
+    readAloud.start({ element: 1, offset: 0 });
+    expect(646 - scrollY).toBeLessThan(scriptFloor());
+    readAloud.stop();
+    const at = scrollY;
+    place(caretAt(400, 800));
+    readAloud.start({ element: 1, offset: 0 });
+    expect(scrollY).toBe(at);
+  });
+
   it("pauses, resumes and stops by pointer, keeping the caret, and a stop's own end starts nothing", () => {
     const { readAloud, voice, bar, pause, stop, words, nextTask, view } = listening();
     view.focus();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     pause.dispatchEvent(press);
     expect(press.defaultPrevented).toBe(true);
@@ -158,7 +209,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
 
   it("pauses between elements, then goes on with the next on resuming", () => {
     const { readAloud, voice, nextTask } = listening();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     voice.plays(1200);
     readAloud.pauseOrResume();
     nextTask();
@@ -170,7 +221,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
 
   it("says there is nothing to read after the last words, showing no bar", () => {
     const { readAloud, voice, bar, toasts } = listening([...SCRIPT, action("")]);
-    readAloud.start(SCRIPT.length);
+    readAloud.start({ element: SCRIPT.length, offset: 0 });
     expect(toasts).toEqual([NOTHING_TO_READ]);
     expect(voice.said).toEqual([]);
     expect(bar.hidden).toBe(true);
@@ -180,7 +231,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
     const { readAloud, view } = listening();
     const passedOn = recordEscapesPassedOn();
     view.focus();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     pressEscape(view.dom);
     pressEscape(view.dom);
     expect(passedOn).toHaveLength(1);
@@ -189,11 +240,11 @@ describe("reading aloud (brief, Reading aloud)", () => {
   it("stops with Esc from the script or the bar, giving the bar's focus back to the script", () => {
     const { readAloud, voice, bar, stop, view, focused } = listening();
     view.focus();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     expect(pressEscape(view.dom).defaultPrevented).toBe(true);
     expect(bar.hidden).toBe(true);
     expect(focused).toEqual([]);
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     stop.focus();
     pressEscape();
     expect(bar.hidden).toBe(true);
@@ -205,7 +256,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
   it("leaves Esc to open suggestions in the script", () => {
     const { readAloud, bar, view } = listening();
     view.focus();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     const at = textStart(view.state.doc, 1);
     openSpellingMenu(at, at + 3, ["They"])(view.state, view.dispatch);
     pressEscape(view.dom);
@@ -214,7 +265,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
 
   it("follows edits: reads an element added after the one being read, skips one deleted, and reads the next as it now stands", () => {
     const { readAloud, voice, view, nextTask } = listening();
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     const afterTheBell = elementStart(view.state.doc, 2);
     view.dispatch(view.state.tr.insert(afterTheBell, toNode(action("Waves."))));
     voice.plays(900);
@@ -239,7 +290,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
 
   it("goes on with the words joined into the element being read, not saying that element again", () => {
     const { readAloud, voice, view, nextTask } = listening();
-    readAloud.start(3);
+    readAloud.start({ element: 3, offset: 0 });
     view.dispatch(view.state.tr.join(elementStart(view.state.doc, 4)));
     expect(view.state.doc.child(3).textContent).toBe("MARAThe tide is wrong tonight.");
     voice.plays(400);
@@ -249,7 +300,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
 
   it("stops when another script opens in the editor", () => {
     const { readAloud, voice, bar, editor } = listening();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     editor.open([action("Gulls.")]);
     expect(bar.hidden).toBe(true);
     expect(voice.calls).toEqual(["cancel"]);
@@ -258,7 +309,7 @@ describe("reading aloud (brief, Reading aloud)", () => {
   it("keeps the script's floor above the bar while it shows", () => {
     const { readAloud } = listening();
     const belowEverything = scriptFloor();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     expect(scriptFloor()).toBe(610);
     readAloud.stop();
     expect(scriptFloor()).toBe(belowEverything);
@@ -273,7 +324,7 @@ describe("reading aloud where speech is unavailable", () => {
     const { readAloud, voice, bar, pause, stop, words, view } = listening();
     voice.why = why;
     view.focus();
-    readAloud.start(0);
+    readAloud.start({ element: 0, offset: 0 });
     expect(voice.said).toEqual([]);
     expect(bar.hidden).toBe(false);
     expect(readAloud.on).toBe(false);
@@ -289,7 +340,7 @@ describe("reading aloud where speech is unavailable", () => {
 
   it("gives up and cancels when an element never ends, waiting no longer while paused", () => {
     const { readAloud, voice, words, pause } = listening();
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     (voice.heard as Heard).started();
     const longest = longestPlay("The bell rings.");
     vi.advanceTimersByTime(longest - 1);
@@ -306,7 +357,7 @@ describe("reading aloud where speech is unavailable", () => {
 
   it("tries an element again once if it ends far sooner than it could, then goes on", () => {
     const { readAloud, voice, nextTask } = listening();
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     voice.plays(21);
     nextTask();
     voice.plays(900);
@@ -316,7 +367,7 @@ describe("reading aloud where speech is unavailable", () => {
 
   it("tries the element again on resuming if paused before the second try", () => {
     const { readAloud, voice, nextTask } = listening();
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     voice.plays(21);
     readAloud.pauseOrResume();
     nextTask();
@@ -327,7 +378,7 @@ describe("reading aloud where speech is unavailable", () => {
   it("gives up when an element ends far sooner than it could twice running", () => {
     const { readAloud, voice, words, nextTask, pause } = listening();
     pause.focus();
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     voice.plays(21);
     nextTask();
     voice.plays(21);
@@ -339,7 +390,7 @@ describe("reading aloud where speech is unavailable", () => {
 
   it("says why an element failed", () => {
     const { readAloud, voice, words } = listening();
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     (voice.heard as Heard).failed("audio-busy");
     expect(words.textContent).toBe("Tir could not read aloud: the sound device is busy.");
     expect(speechFailed("text-too-long")).toBe(
@@ -351,9 +402,9 @@ describe("reading aloud where speech is unavailable", () => {
   it("starts afresh by the key after saying why", () => {
     const { readAloud, voice, words } = listening();
     voice.why = NO_VOICE;
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     voice.why = null;
-    readAloud.start(1);
+    readAloud.start({ element: 1, offset: 0 });
     expect(words.textContent).toBe(READING);
     expect(voice.said).toEqual(["The bell rings."]);
   });

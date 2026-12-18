@@ -64,7 +64,7 @@ footer input { width: 66px; }
 #incoming button { flex: none; }
 #writing:not(.focus) aside:not([hidden], .overlay) ~ #incoming { left: calc(50% + var(--side-w) / 2); max-width: calc(100% - var(--side-w) - 32px); }
 #notice { position: fixed; bottom: 54px; width: max-content; max-width: max(50%, min(480px, 100% - 32px)); overflow-wrap: anywhere; }
-#listening { position: fixed; z-index: 3; bottom: 54px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; max-width: calc(100% - 32px); width: max-content; }
+#listening { position: fixed; bottom: 54px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; max-width: calc(100% - 32px); width: max-content; }
 #listening > span { display: flex; }
 #listening p { margin: 0 8px 0 0; overflow-wrap: anywhere; }
 #listening button { flex: none; font-weight: 600; }

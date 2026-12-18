@@ -39,7 +39,7 @@ Open **Bookmarks and notes** after **Dialogue** in **Scenes**. Choose a passage 
 
 Bookmarks and notes never print or export. They’re saved in the draft, so your backup, other computers and earlier versions have them too.
 
-To hear the script, press **Ctrl+Shift+L**. Tir reads it aloud from the caret, or while reading from the page in view, without page numbers, `(MORE)` or your notes. **Ctrl+Shift+L** again pauses and resumes. **Escape**, or **Stop** in the bar above the status bar, stops it. You can keep writing meanwhile. The voices are your computer’s own: nothing goes online.
+To hear the script, press **Ctrl+Shift+L**. Tir reads it aloud from the start of the caret’s element, or in reading mode from the selection or the first line in view, without page numbers, `(MORE)` or your notes. **Ctrl+Shift+L** again pauses and resumes. **Escape**, or **Stop** in the bar above the status bar, stops it. You can keep writing meanwhile. The voices are your computer’s own: nothing goes online.
 
 To read one character’s lines, open **Scenes**, choose **Dialogue** and pick a speaker. The list shows each speech in order with its scene and page. Turn on **Context** to see the surrounding exchange. Choose a speech to jump to its cue. **Alt+←** takes the script back; cycle with **F6** or reopen the sidebar to return to the marked speech. **Escape** in the list goes back to the speakers. Switch drafts to read the same character in another draft.
 

@@ -75,6 +75,21 @@ function caretBox(view: EditorView): Box {
   return headAsWebKitShowsIt(view) ?? view.coordsAtPos(view.state.selection.head);
 }
 
+export function uncoverScriptAtFoot(view: EditorView, bar: HTMLElement): void {
+  const match = view.state.selection.empty ? null : view.dom.querySelector(".find-current");
+  const target = match?.getBoundingClientRect() ?? (view.editable ? caretBox(view) : null);
+  if (!target) return;
+  const box = bar.getBoundingClientRect();
+  if (
+    target.top < box.bottom &&
+    target.bottom > box.top &&
+    target.left < box.right &&
+    target.right > box.left
+  ) {
+    scrollBy(0, target.bottom - box.top + REVEAL_MARGIN_PX);
+  }
+}
+
 export class Viewport {
   private readonly frame: HTMLElement;
   private readonly script: HTMLElement;

@@ -1,6 +1,7 @@
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { nextUtterance } from "../core/read-aloud.ts";
+import type { TextPoint } from "../core/places.ts";
+import { nextUtterance, type Utterance } from "../core/read-aloud.ts";
 import { aModalIsOpen } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
@@ -14,7 +15,8 @@ import {
 } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
-import type { Toast } from "./toast.ts";
+import { refitToast, type Toast } from "./toast.ts";
+import { uncoverScriptAtFoot } from "./viewport.ts";
 
 export interface Heard {
   started(): void;
@@ -169,7 +171,7 @@ export class ReadAloud {
     return this.listening === "speaking" || this.listening === "paused";
   }
 
-  start(element: number): void {
+  start({ element, offset }: TextPoint): void {
     this.stop();
     const why = this.speaker.whyUnavailable();
     if (why) {
@@ -177,16 +179,15 @@ export class ReadAloud {
       return;
     }
     const { projection } = this;
-    const start = projection?.positionOf(element);
-    if (!projection || start === undefined) return;
-    if (!nextUtterance(projection.map.elements, element)) {
+    if (!projection) return;
+    const next = nextUtterance(projection.map.elements, element, offset);
+    if (!next) {
       this.side.toast(NOTHING_TO_READ);
       return;
     }
-    this.after = start;
     this.endedTooSoon = false;
     this.show("speaking");
-    this.speakNext();
+    this.speakElement(projection, next);
   }
 
   pauseOrResume(): void {
@@ -236,8 +237,13 @@ export class ReadAloud {
       this.stop();
       return;
     }
-    this.after = (projection.positionOf(next.element) as number) + doc.child(next.element).nodeSize;
-    this.speak(next.text);
+    this.speakElement(projection, next);
+  }
+
+  private speakElement(projection: Projection, { element, text }: Utterance): void {
+    this.after =
+      (projection.positionOf(element) as number) + projection.doc.child(element).nodeSize;
+    this.speak(text);
   }
 
   private speak(text: string): void {
@@ -313,6 +319,7 @@ export class ReadAloud {
       releaseEscape(this.escaped);
       element.hidden = true;
       words.textContent = "";
+      refitToast();
       if (hadFocus) this.side.focusScript();
       return;
     }
@@ -329,5 +336,7 @@ export class ReadAloud {
       element.hidden = false;
       takeEscape(this.escaped);
     }
+    if (this.view) uncoverScriptAtFoot(this.view, element);
+    refitToast();
   }
 }
