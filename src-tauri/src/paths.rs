@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 const TRIAL: &str = "TIR_CONFIG_DIR";
-const DEFAULT_LIBRARY: &str = "Screenplays";
+const SCREENPLAYS: &str = "Screenplays";
 const DOWNLOADS: &str = "Downloads";
 const TRIAL_GIT_CONFIG: &str = "gitconfig";
 const TRIAL_ANONYMOUS_GIT_CONFIG: &str = "gitconfig-anonymous";
@@ -18,6 +18,7 @@ pub(crate) struct Paths {
     trial: Option<PathBuf>,
     settings: Result<PathBuf, String>,
     home: Option<PathBuf>,
+    documents: Option<PathBuf>,
     downloads: Option<PathBuf>,
 }
 
@@ -41,6 +42,7 @@ impl Paths {
             trial,
             settings,
             home,
+            documents: app.path().document_dir().ok(),
             downloads,
         }
     }
@@ -63,6 +65,7 @@ impl Paths {
             configured.as_deref(),
             self.home.as_deref(),
             self.trial.as_deref(),
+            self.documents.as_deref(),
         );
         Library::new(root, configured)
     }
@@ -103,6 +106,7 @@ fn library_root(
     configured: Option<&str>,
     home: Option<&Path>,
     trial: Option<&Path>,
+    documents: Option<&Path>,
 ) -> Option<PathBuf> {
     let named = configured.and_then(|path| {
         let path = match path.strip_prefix('~') {
@@ -112,7 +116,22 @@ fn library_root(
         };
         path.is_absolute().then_some(path)
     });
-    named.or_else(|| Some(trial.or(home)?.join(DEFAULT_LIBRARY)))
+    if named.is_some() {
+        return named;
+    }
+    if let Some(trial) = trial {
+        return Some(trial.join(SCREENPLAYS));
+    }
+    if let Some(home) = home {
+        let previous = home.join(SCREENPLAYS);
+        if !matches!(previous.symlink_metadata(), Err(e) if e.kind() == io::ErrorKind::NotFound) {
+            return Some(previous);
+        }
+    }
+    match documents {
+        Some(folder) if Some(folder) != home => Some(folder.join("Tir")),
+        _ => Some(home?.join("Documents/Tir")),
+    }
 }
 
 fn downloads_folder(
@@ -146,6 +165,7 @@ mod fixtures {
                 trial: Some(dir.0.clone()),
                 settings: Ok(dir.0.clone()),
                 home: None,
+                documents: None,
                 downloads: Some(dir.0.join(DOWNLOADS)),
             }
         }
@@ -155,6 +175,7 @@ mod fixtures {
                 trial: None,
                 settings: Ok(home.join(".config/tir")),
                 home: Some(home.to_path_buf()),
+                documents: None,
                 downloads: Some(home.join(DOWNLOADS)),
             }
         }
@@ -213,41 +234,76 @@ mod tests {
     }
 
     #[test]
+    fn opens_a_new_library_under_documents_without_creating_screenplays() {
+        let dir = TempDir::new();
+        let mut paths = Paths::at_home(&dir.0);
+        let documents = dir.0.join("My Documents");
+        paths.documents = Some(documents.clone());
+        let library = paths.library();
+        let _instance = paths.claim(&library).unwrap();
+        assert!(documents.join("Tir").is_dir());
+        assert!(!dir.0.join("Screenplays").exists());
+    }
+
+    #[test]
+    fn falls_back_to_documents_when_the_desktop_has_no_separate_documents_folder() {
+        let dir = TempDir::new();
+        let mut paths = Paths::at_home(&dir.0);
+        for documents in [None, Some(dir.0.clone())] {
+            paths.documents = documents;
+            assert_eq!(
+                paths.library().handle().root().unwrap(),
+                dir.0.join("Documents/Tir")
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_the_previous_library_in_place_unless_settings_choose_another() {
+        let dir = TempDir::new();
+        let paths = Paths::at_home(&dir.0);
+        let previous = dir.0.join("Screenplays");
+        std::fs::create_dir(&previous).unwrap();
+        let library = paths.library();
+        assert_eq!(library.handle().root().unwrap(), previous);
+        let _instance = paths.claim(&library).unwrap();
+        assert!(!dir.0.join("Documents").exists());
+        settings::open_library(paths.settings.as_ref().unwrap(), "~/Scripts/Tir").unwrap();
+        assert_eq!(
+            paths.library().handle().root().unwrap(),
+            dir.0.join("Scripts/Tir")
+        );
+    }
+
+    #[test]
     fn finds_the_library() {
-        let home = Path::new("/home/you");
+        let dir = TempDir::new();
+        let home = dir.0.as_path();
         let trial = Path::new("/tmp/tir-trial");
         assert_eq!(
-            library_root(None, Some(home), None),
-            Some(PathBuf::from("/home/you/Screenplays"))
-        );
-        assert_eq!(
-            library_root(None, Some(home), Some(trial)),
+            library_root(None, Some(home), Some(trial), None),
             Some(PathBuf::from("/tmp/tir-trial/Screenplays"))
         );
         assert_eq!(
-            library_root(Some("/srv/scripts"), Some(home), Some(trial)),
+            library_root(Some("/srv/scripts"), Some(home), Some(trial), None),
             Some(PathBuf::from("/srv/scripts"))
         );
         assert_eq!(
-            library_root(Some("~/Scripts/Tir"), Some(home), None),
-            Some(PathBuf::from("/home/you/Scripts/Tir"))
-        );
-        assert_eq!(
-            library_root(Some("~"), Some(home), None),
-            Some(PathBuf::from("/home/you"))
+            library_root(Some("~"), Some(home), None, None),
+            Some(home.to_path_buf())
         );
         for unplaceable in ["Scripts", "", "~other/Scripts", "./Scripts"] {
             assert_eq!(
-                library_root(Some(unplaceable), Some(home), None),
-                Some(PathBuf::from("/home/you/Screenplays")),
+                library_root(Some(unplaceable), Some(home), None, None),
+                Some(home.join("Documents/Tir")),
                 "{unplaceable}"
             );
         }
         assert_eq!(
-            library_root(Some("~/Scripts"), None, Some(trial)),
+            library_root(Some("~/Scripts"), None, Some(trial), None),
             Some(PathBuf::from("/tmp/tir-trial/Screenplays"))
         );
-        assert_eq!(library_root(None, None, None), None);
+        assert_eq!(library_root(None, None, None, None), None);
     }
 
     #[test]

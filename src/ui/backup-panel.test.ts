@@ -38,7 +38,7 @@ function panelBy(status: BackupStatus = NOT_CONNECTED, saved: SaveStatus = { sta
   const side: BackupSide = {
     status: () => status,
     saved: () => saved,
-    place: async () => "~/Screenplays",
+    place: async () => "~/Documents/Tir",
     backUpNow: () => backUp.promise,
     connect: (address) => {
       checks.push(address);
@@ -287,6 +287,14 @@ describe("the backup panel", () => {
       ]);
     }
 
+    it("shows the actual library folder only once it is known", async () => {
+      const { panel, indicator, pop } = panelBy();
+      panel.toggle(indicator);
+      expect(pop.textContent).not.toContain("Library");
+      await flush();
+      expect(pop.textContent).toContain("Library~/Documents/Tir");
+    });
+
     it("show both states, with the last backup even while backing up fails", () => {
       const failing: BackupStatus = { ...UP_TO_DATE, state: "failing", reason: "No access." };
       for (const status of [UP_TO_DATE, failing]) {
@@ -294,7 +302,6 @@ describe("the backup panel", () => {
           ["On this machine", "Saved"],
           ["Last backup", "just now"],
           ["Repository", "github.com/you/screenplays ·\u00a0private"],
-          ["Library", "~/Screenplays"],
           ["Saving", "Automatic, a moment after you stop typing"],
         ]);
       }
@@ -309,11 +316,7 @@ describe("the backup panel", () => {
     });
 
     it("leave out what is not there: a repository, a first backup, a checked privacy", () => {
-      expect(rows(NOT_CONNECTED).map(([name]) => name)).toEqual([
-        "On this machine",
-        "Library",
-        "Saving",
-      ]);
+      expect(rows(NOT_CONNECTED).map(([name]) => name)).toEqual(["On this machine", "Saving"]);
       const unchecked = rows({ ...UP_TO_DATE, backedUp: null, private: false });
       expect(unchecked.map(([name]) => name)).not.toContain("Last backup");
       expect(unchecked).toContainEqual(["Repository", "github.com/you/screenplays"]);

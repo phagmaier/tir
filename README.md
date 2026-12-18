@@ -14,7 +14,7 @@ Tir is a desktop editor for feature-film spec screenplays, made for one writer o
 - **Writing aids.** Enter and Tab move between screenplay elements. Autocomplete for names, locations, extensions and transitions; US English spelling with your own dictionary; an advisory formatting check; Find and Replace.
 - **Reading.** Reading mode, read-aloud with local voices, Focus mode, typewriter scrolling, light and dark themes, zoom and larger interface text.
 - **Interchange.** Import Fountain and Final Draft (FDX). Export PDF, FDX or Fountain to Downloads without ever overwriting an earlier export.
-- **Local first.** Autosaves to `~/Screenplays` with no account. Optional backup to a private GitHub repository with your existing Git credentials, which also carries your work between computers.
+- **Local first.** Autosaves to `~/Documents/Tir` by default, with no account. Optional backup to a private GitHub repository with your existing Git credentials, which also carries your work between computers.
 
 <table>
   <tr>
@@ -117,7 +117,9 @@ FDX keeps the most for editing elsewhere. Fountain can lose formatting, and Tir 
 
 ### Where your scripts live
 
-Tir autosaves in `~/Screenplays`. Each project is a folder; each draft has a `.tir` file, the working draft, and a generated `.fountain` copy you can read without Tir. Don't edit the copy: Tir replaces it when saving or opening the draft. **Ctrl+S** saves at once.
+Tir creates its library in the **Tir** folder inside Documents (normally `~/Documents/Tir`). If you already have `~/Screenplays`, Tir keeps using it. A folder chosen in [settings](docs/architecture.md#settings) takes precedence. Open the backup status to see the exact folder under **Library**.
+
+Each project is a folder; each draft has a `.tir` file, the working draft, and a generated `.fountain` copy you can read without Tir. Don't edit the copy: Tir replaces it when saving or opening the draft. **Ctrl+S** saves at once.
 
 The status at the bottom right reads **Saved** once the draft is on your computer. Its cloud shows a check once the work has reached GitHub and a clock while a backup is still to come; **Saved locally** means no repository is connected. Backup problems show in amber, and a draft Tir couldn't save in red as **Not saved**. Point at the status, or open it, for details.
 

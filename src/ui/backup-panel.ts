@@ -72,7 +72,7 @@ export class BackupPanel {
   private readonly cancel: HTMLButtonElement;
   private readonly statusBar: HTMLElement;
   private anchor: HTMLElement | null = null;
-  private place = "~/Screenplays";
+  private place = "";
   private backUpWaiting = false;
   private checking = false;
   private connected = false;
@@ -96,10 +96,13 @@ export class BackupPanel {
     });
     this.pop.addEventListener("keydown", (event) => scrollByKey(this.pop, event));
     statusBar.append(this.pop);
-    void side.place().then((place) => {
-      this.place = place;
-      this.update();
-    });
+    void side
+      .place()
+      .catch(() => "")
+      .then((place) => {
+        this.place = place;
+        this.update();
+      });
 
     this.dialog = new Dialog("dialog connect-dialog", "connect-title", {
       held: () => this.checking,
@@ -198,7 +201,7 @@ export class BackupPanel {
       if (status.backedUp !== null) row("Last backup", ago(status.backedUp, now));
       row("Repository", `${repository(status.remote)}${status.private ? " ·\u00a0private" : ""}`);
     }
-    row("Library", this.place);
+    if (this.place) row("Library", this.place);
     row("Saving", "Automatic, a moment after you stop typing");
     const actions = el("div", "actions");
     for (const action of view.actions) {

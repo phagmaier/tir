@@ -215,6 +215,8 @@ Pause with a reason for foreign files, newer formats or unreadable data. For rec
 
 ## Storage
 
+Create new libraries in the system Documents folder under `Tir`, falling back to `~/Documents/Tir`. Keep using `~/Screenplays` if present. An explicitly configured library takes precedence. Show the library location in Backup only when known.
+
 The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative. Generated Fountain is a readable copy, not a second editable master. Opening refreshes a stale copy for the next backup without rewriting the draft until an edit is saved.
 
 On open, import, paste into the script or a field, and replacement from Find, strip [control characters](../src/core/styled-text.ts) except tabs, line feeds and carriage returns. Preserve emphasis on the same letters. This applies to the script, title page and names, including in the refreshed copy.

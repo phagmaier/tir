@@ -104,7 +104,9 @@ Claim settings and available library folders before window creation. Locks exclu
 
 ## Settings
 
-Development and release share `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (normally `~/.config/dev.tir.desktop/settings.json`) and default to `~/Screenplays`. A nonempty `TIR_CONFIG_DIR` places `settings.json`, the default `Screenplays` and exports' `Downloads` there. A valid `library` overrides either default, **even in an [isolated trial](development.md#isolated-native-trial)**.
+Development and release share `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (normally `~/.config/dev.tir.desktop/settings.json`). New libraries use `Tir` inside the XDG Documents folder, or `~/Documents/Tir` if Documents is unset or points to home. Only switch to this default when `~/Screenplays` is absent, not when it is inaccessible.
+
+A nonempty `TIR_CONFIG_DIR` places `settings.json`, the default `Screenplays` and exports' `Downloads` there. A valid `library` overrides either default, **even in an [isolated trial](development.md#isolated-native-trial)**.
 
 To switch manually, edit `library` with Tir closed; use an absolute or `~/` path. Rust rejects changes from the page. Only [opening a backup](#opening-a-backup) into a separate folder changes it in Tir.
 
