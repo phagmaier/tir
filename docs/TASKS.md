@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T228](#m29--offline-read-aloud)
-- Last done: T227
+- Next: [M29-review](#m29--offline-read-aloud)
+- Last done: T228
 - Last review: `3042000`
 
 ## Working through the list
@@ -35,16 +35,6 @@
 
 Spec: [Reading aloud](brief.md#reading-aloud), [reading mode](brief.md#look), [file access](architecture.md#file-access), [desktop trials](development.md#isolated-native-trial), [speech findings](findings.md#speech).
 
-- [ ] T228 — Listen from the current position
-  - Spec: the above, [dual dialogue](brief.md#elements-and-keys), [private annotations](brief.md#private-annotations) · Trials: `surfaces`, and a one-off for audio as in the [speech findings](findings.md#speech)
-  - Files: a speech-order module in `src/core/` beside `model.ts` and `format.ts`, `src/ui/{writing-window,desk}.ts`, `flake.nix`, their tests, the design system, study and [checklist](redesign/functionality-checklist.md)
-  - Change: from the writer's position Tir reads the script aloud in script order, each element as typed: a dual pair's first speech, then its second. Never page or scene numbers, `(MORE)`, a generated `(CONT’D)` or a private note. Pause, resume and stop from an existing control or an on-demand view, by keyboard and pointer. Leaving the draft, a draft action covering the script and closing stop it. Where speech is unavailable Tir says why and the editor stays usable.
-  - Change: speak through WebKitGTK's `speechSynthesis`. Add `gst_all_1.gst-plugins-base` and `gst-plugins-good` to `desktopLibraries` for its audio sink, justified beside them, and build the release with `nix build --no-link .#tir`.
-  - Done when: core tests read a preamble, a dual pair, a speech split across pages once, a writer's own `(CONT’D)`, a forced break and an annotated passage without its note, and start mid-script from a given element.
-  - Done when: UI tests pause, resume and stop; an edit while listening; switching drafts, Projects, a draft action and close stop it; an unavailable engine is explained and the editor stays usable.
-  - Done when: in WebKitGTK by keyboard and pointer in both themes, audio measured at the default sink with no network interface, and nothing playing or left running after stop, a draft switch and close. `surfaces` differs only by the new control.
-  - Notes: T227 chose WebKitGTK's speech: its Flite voices already ship, the text stays in Tir's web process, no Rust or daemon is needed, and it paused, resumed and stopped mid-line; the plugins add 27.9 MiB. Speak one element per utterance and the next from a new task after `end`: WebKit's queue, and `speak()` inside an `end` handler, stall. `cancel()` fires `end`, so tell a stop from a finish. No event reports a missing sound server: treat no `end` long after the text could take, or one far sooner, as unavailable (66 characters took 3.4 to 4.2 s). Once, under load with no sound server, `speak()` held the page for minutes; check a failure can't hold the editor.
-  - Notes: While reading, `editor.place()` gives the place at entry, but the page being read is the one in view. Decide which the voice starts from.
 - [ ] M29-review — Review M29
   - Range: `3042000`..HEAD
   - Listen across a page split, a dual pair and an annotated passage, then stop by each route. Check the dependency and its packaging against T227's findings, and that the planned section is retired and its links retargeted.

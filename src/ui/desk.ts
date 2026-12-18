@@ -37,6 +37,7 @@ import {
   PREVIOUS_SCENE,
   type PressedKeys,
   pressed,
+  READ_ALOUD,
   READING_MODE,
   SELECT_ALL,
   SHORTCUTS_SHEET,
@@ -62,6 +63,7 @@ export type DeskAction =
   | "leaveFocus"
   | "reading"
   | "leaveReading"
+  | "readAloud"
   | "selectAll"
   | "typewriter"
   | "shortcuts"
@@ -123,6 +125,7 @@ export function deskKey(
   if (pressed(event, ZOOM_OUT)) return "zoomOut";
   if (pressed(event, FOCUS_MODE)) return "focus";
   if (pressed(event, READING_MODE)) return "reading";
+  if (pressed(event, READ_ALOUD)) return "readAloud";
   if (pressed(event, TYPEWRITER_SCROLLING)) return "typewriter";
   if (pressed(event, SHORTCUTS_SHEET)) return "shortcuts";
   if (pressed(event, NEXT_REGION)) return "nextRegion";
@@ -187,6 +190,7 @@ export interface DeskParts {
   readonly pages: HTMLElement;
   readonly canvas: HTMLElement;
   readonly banner: HTMLElement;
+  readonly readAloud: HTMLElement;
   readonly preview: HTMLElement;
   readonly backToWriting: HTMLElement;
 }
@@ -204,6 +208,7 @@ export interface DeskSide {
   shortcuts(): void;
   toggleReading(): void;
   leaveReading(): void;
+  readAloud(): void;
   readonly toast: Toast;
 }
 
@@ -389,7 +394,13 @@ export class Desk {
     this.editor = editor;
     this.parts = parts;
     this.side = side;
-    this.barsInF6Order = [parts.topbar, parts.banner, parts.sidebar, parts.statusBar];
+    this.barsInF6Order = [
+      parts.topbar,
+      parts.banner,
+      parts.sidebar,
+      parts.readAloud,
+      parts.statusBar,
+    ];
     this.shown = settings;
     showInterfaceText(settings.interfaceText);
     this.twoRows = takesTwoRows();
@@ -659,6 +670,7 @@ export class Desk {
     else if (action === "goBack") this.side.goBack();
     else if (action === "reading") this.side.toggleReading();
     else if (action === "leaveReading") this.side.leaveReading();
+    else if (action === "readAloud") this.side.readAloud();
     else if (action === "selectAll") selectAll(this.editor.view.state, this.editor.view.dispatch);
     else if (action === "typewriter") this.set({ typewriter: !this.shown.typewriter });
     else if (isPageTurn(action)) this.editor.turnPage(action);

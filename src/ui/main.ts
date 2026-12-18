@@ -34,6 +34,7 @@ import { Places } from "./places.ts";
 import { Projects } from "./projects.ts";
 import { PageCounter } from "./projects-list.ts";
 import { ProjectsScreen } from "./projects-screen.ts";
+import { ReadAloud, webSpeaker } from "./read-aloud.ts";
 import { Saver, savingPlugin, textsInWorker } from "./saving.ts";
 import { settingsSaver } from "./settings-file.ts";
 import { ShortcutsSheet } from "./shortcuts.ts";
@@ -65,6 +66,10 @@ const saver = new Saver(
   },
 );
 const shortcuts = new ShortcutsSheet(() => writing.focusWritingWindow());
+const readAloud = new ReadAloud(webSpeaker(globalThis.speechSynthesis), {
+  focusScript: () => writing.focusScript(),
+  toast,
+});
 const find = findBar(topbar, toast);
 const announce = (message: string) =>
   void call("announce", { message }).catch((error) =>
@@ -132,6 +137,7 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       formatting.plugin,
       checkSpelling,
       find.plugin,
+      readAloud.plugin(projection),
       savingPlugin(saver),
     ];
   },
@@ -215,6 +221,7 @@ const desk = new Desk(
     pages: byId("pages"),
     canvas: byId("canvas"),
     banner: sync.banner.element,
+    readAloud: readAloud.element,
     preview: byId("version-preview"),
     backToWriting: byId("back-to-writing"),
   },
@@ -234,6 +241,7 @@ const desk = new Desk(
     shortcuts: () => writing.toggleShortcuts(),
     toggleReading: () => writing.toggleReading(),
     leaveReading: () => writing.leaveReading(),
+    readAloud: () => writing.readAloud(),
     toast,
   },
 );
@@ -322,6 +330,7 @@ const writing = new WritingWindow(
     screen,
     backupPanel: backup.panel,
     shortcuts,
+    readAloud,
   },
   {
     drafts: {

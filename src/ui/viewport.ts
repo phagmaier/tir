@@ -31,7 +31,11 @@ export function scriptFloor(): number {
   const bar = document.body.classList.contains("focus")
     ? null
     : document.getElementById("statusbar");
-  return bar?.getBoundingClientRect().top ?? document.documentElement.clientHeight;
+  const floor = bar?.getBoundingClientRect().top ?? document.documentElement.clientHeight;
+  const listening = document.getElementById("read-aloud");
+  return listening && !listening.hidden
+    ? Math.min(floor, listening.getBoundingClientRect().top)
+    : floor;
 }
 
 export function scriptCeiling(): number {

@@ -252,6 +252,23 @@ function readingMode(on = !reading) {
 }
 one("#read").onclick = () => readingMode();
 one("#leave-reading").onclick = () => readingMode(false);
+const listening = one("#listening");
+const listenPause = one("#listen-pause");
+function readAloud() {
+  const paused = !listening.hidden && listenPause.textContent === "Pause";
+  listening.hidden = false;
+  listening.querySelector("p").textContent = paused ? "Paused" : "Reading aloud";
+  listenPause.textContent = paused ? "Resume" : "Pause";
+  listenPause.title = listenPause.textContent + " · Ctrl+Shift+L";
+}
+function stopReadingAloud() {
+  const hadFocus = listening.contains(document.activeElement);
+  listening.hidden = true;
+  if (hadFocus) pages.focus({preventScroll:true});
+}
+for (const control of listening.querySelectorAll("button")) control.onmousedown = event => event.preventDefault();
+listenPause.onclick = readAloud;
+one("#listen-stop").onclick = stopReadingAloud;
 let typewriter = false;
 function typewriterScrolling() {
   typewriter = !typewriter;
@@ -285,8 +302,14 @@ document.addEventListener("keydown", event => {
     loadChanges.focus();
     return;
   }
+  if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "l") {
+    event.preventDefault();
+    readAloud();
+    return;
+  }
   if (event.key === "Escape") {
-    if (event.target.closest("#incoming")) (title ? fields.elements.title : pages).focus({preventScroll:true});
+    if (!listening.hidden && !event.target.closest("#search, #incoming, #sidebar, header, input, textarea")) stopReadingAloud();
+    else if (event.target.closest("#incoming")) (title ? fields.elements.title : pages).focus({preventScroll:true});
     else if (!search.hidden) closeSearch();
     else if (title) titlePage(false);
     else if (reading) readingMode(false);
@@ -350,6 +373,7 @@ const views = {
   note:() => { scenes(true); showPane("bookmarks"); one(".note-edit").click(); },
   move:() => { scenes(true); moveScene(sample.scenes[0]); },
   keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks, break:forcedBreak,
+  listen:readAloud,
   export:() => one("#export").click(),
   backup:() => backup(one("main:not([hidden]) .backup")),
   find:() => { query.value = "Mara"; openSearch(); },

@@ -86,7 +86,7 @@ export class DialogueReview {
     jump: Jump,
   ) {
     this.jump = jump;
-    projection.mapPositions = (mapping) => {
+    projection.followPositions((mapping) => {
       if (!mapping) {
         this.current = undefined;
         this.clearRows();
@@ -97,7 +97,7 @@ export class DialogueReview {
       const at = projection.indexAt(mapping.map(this.current));
       const cue = reviewCue(projection.map.elements, at, this.chosen.key);
       this.current = cue === undefined ? undefined : (projection.positionOf(cue) as number) + 1;
-    };
+    });
     this.trigger = trigger;
     this.projection = projection;
     this.back.innerHTML = icon("left", 16);

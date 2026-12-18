@@ -1,0 +1,58 @@
+#read-aloud {
+  position: fixed;
+  z-index: 10;
+  bottom: calc(var(--status-h) + 12px);
+  left: var(--docked-width);
+  right: 0;
+  width: max-content;
+  max-width: calc(100% - var(--docked-width) - 32px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--r-pop);
+  background: var(--rail);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  box-shadow: var(--pop-shadow);
+}
+#read-aloud[hidden] {
+  display: none;
+}
+.read-aloud-glyph {
+  display: flex;
+  flex: none;
+}
+#read-aloud p {
+  margin: 0 8px 0 0;
+  overflow-wrap: anywhere;
+}
+#read-aloud .btn {
+  flex: none;
+  padding: 0 8px;
+  border: 0;
+  font-weight: 600;
+}
+#read-aloud .btn[hidden] {
+  display: none;
+}
+.read-aloud-stop kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--frame);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--t-meta);
+  font-weight: 400;
+  line-height: 1.35;
+}
+body.focus #read-aloud {
+  bottom: 12px;
+}
+body.focus #statusbar:is(:focus-within, :has([aria-expanded="true"])) ~ #read-aloud {
+  bottom: calc(var(--status-h) + 12px);
+}

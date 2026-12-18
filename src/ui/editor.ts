@@ -181,6 +181,7 @@ export interface Editor {
   open(elements: readonly Element[], place?: Restored | null, annotations?: Annotations): void;
   restore(place: Restored): void;
   place(): ScriptPlace;
+  listeningStart(): number;
   setZoom(zoom: number): void;
   setTypewriter(on: boolean): void;
   setCovered(covered: Covered, reason?: "undock"): void;
@@ -540,6 +541,13 @@ export function mountEditor(
     },
     restore,
     place: currentPlace,
+    listeningStart() {
+      const { doc, selection } = view.state;
+      const { $from } = selection;
+      const element = Math.min($from.index(0), doc.childCount - 1);
+      if (!reading || ($from.parent.isTextblock && viewport.shows(view, $from.pos))) return element;
+      return seenView()?.line.element ?? element;
+    },
     setZoom(next) {
       if (next === viewport.zoom) return;
       drag.cancel();

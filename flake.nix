@@ -21,6 +21,11 @@
         gsettings-desktop-schemas
         librsvg
         openssl
+        # WebKitGTK speaks through GStreamer: without base and good on the
+        # plugin path it finds no audio sink and reading aloud stays silent
+        # (docs/findings.md, "Speech").
+        gst_all_1.gst-plugins-base
+        gst_all_1.gst-plugins-good
       ];
       tir = pkgs.rustPlatform.buildRustPackage (finalAttrs: {
         pname = "tir";

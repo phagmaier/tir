@@ -26,11 +26,13 @@ import {
   PREVIOUS_REGION,
   PREVIOUS_SCENE,
   PROJECTS,
+  READ_ALOUD,
   READING_MODE,
   REPLACE_MATCH,
   SAVE_NOW,
   SELECT_ALL,
   SHORTCUTS_SHEET,
+  STOP_READING_ALOUD,
   SUGGESTION_KEYS,
   TYPEWRITER_SCROLLING,
   ZOOM_IN,
@@ -65,6 +67,7 @@ const COLUMNS: readonly (readonly Group[])[] = [
       heading: "Editing",
       shortcuts: [...HISTORY, CUT_COPY_PASTE, named(SELECT_ALL), ...SUGGESTION_KEYS],
     },
+    { heading: "Reading aloud", shortcuts: [named(READ_ALOUD), named(STOP_READING_ALOUD)] },
   ],
   [
     {

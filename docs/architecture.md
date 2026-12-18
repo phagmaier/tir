@@ -170,3 +170,11 @@ Read known fields from any `tir-settings` version, default the rest and raise th
 - `core/find.ts` maps normalized display matches to contiguous typed ranges. Skip unmappable boundaries inside a changed grapheme; replacement mustn't consume neighbouring text.
 - `spell-check.ts` caches by node and waits for in-flight checks before navigating. Discard stale suggestions after focus, selection, document or dictionary changes. Sort decorations explicitly before comparison and navigation.
 - Keep `formatting-check.ts`'s `oneLetterEditApart` separate from spelling distance: near-duplicate cue names reject edits to punctuation or spacing.
+
+### Reading aloud
+
+- [read-aloud.ts](../src/ui/read-aloud.ts) speaks one element per `SpeechSynthesisUtterance` through WebKitGTK's `speechSynthesis`, behind a `Speaker` that tests replace. [nextUtterance](../src/core/read-aloud.ts) picks each element from `Projection.map.elements`, and the next is spoken from a new task after `end`: [WebKit's queue stalls](findings.md#speech).
+- It keeps the boundary after the element being spoken and maps it, before the boundary, through each change with `Projection.followPositions`, which passes the [navigation mapping](../src/ui/move-scene.ts), so a moved scene carries it. A join that deletes the boundary leaves it inside the merged element, and reading goes on from there. A rebuilt projection, for another script, stops it.
+- `cancel()` fires `end`, so the speaker passes on events only from the utterance it holds. No event reports silence: a watchdog, paused while reading is, gives up 5 s plus 200 ms a character after speaking, and an end sooner than 10 ms a character (at least 100 ms) after `start` is tried once more, then given up.
+- `WritingWindow` starts it from `Editor.listeningStart()` once the script is uncovered, and stops it before another script, Projects, a version preview or comparison shows and on closing or opening a backup. The bar is an F6 region after the sidebar, takes Esc only from the script without suggestions, the desk or itself, and raises `scriptFloor`, so reveals, popups, Find and paging keep clear of it.
+- `desktopLibraries` in the [flake](../flake.nix) puts GStreamer's base and good plugins on `GST_PLUGIN_SYSTEM_PATH_1_0` in the release wrapper and the dev shell. Without them WebKit finds no audio sink and speech stays silent.

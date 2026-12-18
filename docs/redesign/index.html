@@ -162,6 +162,12 @@ robin@example.com</textarea></label>
         <p role="status"></p>
         <button class="primary">Load</button>
       </div>
+      <div id="listening" role="region" aria-label="Reading aloud" hidden>
+        <span data-icon="speaker"></span>
+        <p role="status">Reading aloud</p>
+        <button class="primary" id="listen-pause" title="Pause · Ctrl+Shift+L" aria-keyshortcuts="Control+Shift+L">Pause</button>
+        <button id="listen-stop" title="Stop · Esc" aria-keyshortcuts="Escape">Stop <kbd aria-hidden="true">Esc</kbd></button>
+      </div>
     </div>
     <footer>
       <div>

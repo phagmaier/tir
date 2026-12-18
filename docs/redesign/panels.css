@@ -31,7 +31,7 @@ footer input { width: 66px; }
 .backup:is([data-state=paused],[data-state=failed]), #panel:is([data-state=paused],[data-state=failed]) h2 svg { color: var(--warn); }
 .backup[data-state=unsaved] { color: var(--danger); font-weight: 600; }
 #panel[data-state=unsaved] h2 svg { color: var(--danger); }
-#incoming, #notice, dialog, #panel, #menu, #search {
+#incoming, #listening, #notice, dialog, #panel, #menu, #search {
   color: var(--ink);
   background: var(--rail);
   border: 1px solid var(--rule);
@@ -64,6 +64,14 @@ footer input { width: 66px; }
 #incoming button { flex: none; }
 #writing:not(.focus) aside:not([hidden], .overlay) ~ #incoming { left: calc(50% + var(--side-w) / 2); max-width: calc(100% - var(--side-w) - 32px); }
 #notice { position: fixed; bottom: 54px; width: max-content; max-width: max(50%, min(480px, 100% - 32px)); overflow-wrap: anywhere; }
+#listening { position: fixed; z-index: 3; bottom: 54px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; max-width: calc(100% - 32px); width: max-content; }
+#listening > span { display: flex; }
+#listening p { margin: 0 8px 0 0; overflow-wrap: anywhere; }
+#listening button { flex: none; font-weight: 600; }
+#listening kbd { font-weight: 400; }
+#writing.focus #listening { bottom: 12px; }
+#writing:not(.focus) aside:not([hidden], .overlay) ~ #listening { left: calc(50% + var(--side-w) / 2); max-width: calc(100% - var(--side-w) - 32px); }
+body:has(#listening:not([hidden])) #notice { bottom: 116px; }
 #panel h2, dialog h2, #fields h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -.02em; }
 #panel h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 #panel h2 svg { color: var(--muted); }

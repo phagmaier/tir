@@ -100,8 +100,10 @@ interface Projected extends Paginated {
   readonly decorations: DecorationSet;
 }
 
+export type PositionFollower = (mapping: Transaction["mapping"] | null) => void;
+
 export class Projection {
-  mapPositions?: (mapping: Transaction["mapping"] | null) => void;
+  private readonly followers: PositionFollower[] = [];
   private projected: Projected;
   private readonly layouts = new LayoutCache();
 
@@ -169,8 +171,13 @@ export class Projection {
     if (stale.length) decorations = decorations.remove(stale);
     if (fresh.length) decorations = decorations.add(doc, fresh);
     this.projected = { ...paginated, doc, positions, decorations };
-    this.mapPositions?.(navigationMapping(tr));
+    const mapping = navigationMapping(tr);
+    for (const follow of this.followers) follow(mapping);
     return restyle;
+  }
+
+  followPositions(follower: PositionFollower): void {
+    this.followers.push(follower);
   }
 
   block(index: number): Block | undefined {
@@ -223,7 +230,7 @@ export class Projection {
 
   rebuild(doc: Node): void {
     this.projected = this.afresh(doc);
-    this.mapPositions?.(null);
+    for (const follow of this.followers) follow(null);
   }
 
   private afresh(doc: Node): Projected {
