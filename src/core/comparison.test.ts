@@ -308,6 +308,101 @@ describe("comparing two scripts", () => {
     ]);
   });
 
+  it("keeps both exact texts when either end copy could be the one rewritten", () => {
+    const before = [...motel, ...flickers, ...motel];
+    const after = [...flickers, ...motel, ...flickers];
+    const all = [{ scene: 1 }, { scene: 2 }, { scene: 3 }];
+    for (const [from, to] of [
+      [before, after],
+      [after, before],
+    ] as const) {
+      expect(compareScripts(from, to)).toMatchObject([{ kind: "ambiguous", from: all, to: all }]);
+    }
+  });
+
+  it("uses the single rewrite in the right direction when a scene separates the copies", () => {
+    const before = [...motel, ...room, ...flickers, ...motel];
+    const after = [...flickers, ...room, ...motel, ...flickers];
+    for (const [from, to] of [
+      [before, after],
+      [after, before],
+    ] as const) {
+      expect(compareScripts(from, to)).toMatchObject([
+        { kind: "changed", from: { scene: 1 }, to: { scene: 1 } },
+        { kind: "moved" },
+      ]);
+    }
+  });
+
+  it("doesn't reverse a rewrite just because it would save a move", () => {
+    const before = [...motel, ...motel, ...room, ...car, ...flickers, ...pier, ...loft];
+    const after = [...room, ...car, ...motel, ...pier, ...loft, ...flickers, ...flickers];
+    const old = [{ scene: 1 }, { scene: 2 }, { scene: 5 }];
+    const now = [{ scene: 3 }, { scene: 6 }, { scene: 7 }];
+    expect(compareScripts(before, after)).toMatchObject([
+      { kind: "ambiguous", from: old, to: now },
+    ]);
+    expect(compareScripts(after, before)).toMatchObject([
+      { kind: "ambiguous", from: now, to: old },
+    ]);
+  });
+
+  it("allows both spare copies to be rewritten when the other copies stay put", () => {
+    const before = [...motel, ...motel, ...motel, ...flickers];
+    const after = [...motel, ...flickers, ...flickers, ...flickers];
+    for (const [from, to] of [
+      [before, after],
+      [after, before],
+    ] as const) {
+      expect(compareScripts(from, to)).toMatchObject([
+        { kind: "changed", from: { scene: 2 }, to: { scene: 2 } },
+        { kind: "changed", from: { scene: 3 }, to: { scene: 3 } },
+      ]);
+    }
+  });
+
+  it("doesn't guess which of two moved copies was rewritten", () => {
+    const before = [...motel, ...motel, ...room, ...car, ...pier];
+    const after = [...room, ...car, ...pier, ...flickers, ...motel];
+    const early = [{ scene: 1 }, { scene: 2 }];
+    const late = [{ scene: 4 }, { scene: 5 }];
+    expect(compareScripts(before, after)).toMatchObject([
+      { kind: "ambiguous", from: early, to: late },
+    ]);
+    expect(compareScripts(after, before)).toMatchObject([
+      { kind: "ambiguous", from: late, to: early },
+    ]);
+  });
+
+  it("spends a rewrite only once, leaving every possible copy open until order decides", () => {
+    const a = [heading("INT. HALL - DAY"), action("Rain hits the window.")];
+    const x = [heading("INT. STUDY - DAY"), action("Rain hits the window!")];
+    const b = [heading("EXT. FIELD - DAY"), action("A blue sky.")];
+    const y = [heading("EXT. LAKE - DAY"), action("Rain hits blue sky.")];
+    const before = [...a, ...a, ...room, ...b];
+    const after = [...y, ...y, ...room, ...x];
+    const all = [{ scene: 1 }, { scene: 2 }, { scene: 4 }];
+    for (const [from, to] of [
+      [before, after],
+      [after, before],
+    ] as const) {
+      expect(compareScripts(from, to)).toMatchObject([{ kind: "ambiguous", from: all, to: all }]);
+    }
+
+    const separated = [...a, ...room, ...a, ...b];
+    const revised = [...y, ...room, ...y, ...x];
+    for (const [from, to] of [
+      [separated, revised],
+      [revised, separated],
+    ] as const) {
+      expect(compareScripts(from, to)).toMatchObject([
+        { kind: "changed", from: { scene: 1 }, to: { scene: 1 } },
+        { from: { scene: 4 }, to: { scene: 3 } },
+        { from: { scene: 3 }, to: { scene: 4 } },
+      ]);
+    }
+  });
+
   it("pairs an edited copy where that saves a move, even beside an added copy", () => {
     const changes = compareScripts(
       [...motel, ...room, ...motel],

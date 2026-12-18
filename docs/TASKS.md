@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T241](#m29--offline-read-aloud)
-- Last done: T240
+- Next: None
+- Last done: T241
 - Last review: `249563d`
 
 ## Working through the list
@@ -30,13 +30,3 @@
 - With a 420 px Scenes pane, Larger text and Fit page, nothing changed for 30 frames after any resize from 1440 to 390 px and back, either side of the docking, compact-footer, two-row, status-label and tight-row widths. The caret kept its line, focus and the expected fit through Focus mode, reading from it, the title page, the overlay at 390 px, and Find with Replace beside Load at 1440 × 900, 390 × 400 and 390 × 300 in normal and Focus mode. A restart kept the zoom, pane, size, caret and line. Fit width's caret came back to the pixel after 148 refits from 1440 to 700 px and back.
 - Tir built before M27 (`37b3894`) refused an annotated draft as newer, both on switching to it and on opening its project, and kept opening and saving format 1 drafts. It backed up a local annotated draft byte for byte. When one arrived from the other computer it paused backup as newer, brought nothing in and pushed nothing more. In M27, divergent annotated edits left the other computer's draft in place and this computer's, with its own note, byte for byte in the conflict copy. No Fountain copy held annotation text. A save that failed while a bookmark was added left the draft as it was, and the retry saved the bookmark.
 - In WebKitGTK, scenes moved by keyboard and by pointer around a dual pair kept a note, bold words and a forced break exactly through Undo, Redo, save and reopen, and the preamble stayed first. Compared with an identical annotated draft, a moved scene read as one **Moved**, and with a word typed in it as **Moved and changed**; no note text showed. Reading, a comparison, a version preview and the title page refused Shift+F10 and right-click, and a comparison chosen while reading ended reading first.
-
-## M29 — Offline read-aloud
-
-Spec: [Reading aloud](brief.md#reading-aloud), [reading mode](brief.md#look), [file access](architecture.md#file-access), [desktop trials](development.md#isolated-native-trial), [speech findings](findings.md#speech).
-
-- [ ] T241 — Preserve rewrite counts and ambiguity among moved copies
-  - Spec: [Comparing drafts](brief.md#comparing-drafts), [scene matching](architecture.md#comparing-drafts) · Files: `src/core/{scene-matches,comparison.test}.ts`
-  - M29-review: `settle` counts spare copies, but `link` keeps only undirected membership. The order search can use a rewrite backwards or more often than allocated. Even with the right counts, a balanced mixed group can stay `free` and the final scan guesses which copy was rewritten.
-  - Done when: with the existing fixtures, `[motel, flickers, motel]` → `[flickers, motel, flickers]` retains both exact matches and allows just one rewrite, not three changes in place. `[motel, motel, room, car, pier]` → `[room, car, pier, flickers, motel]` shows one **Ambiguous match** for 1, 2 against 4, 5, not two definite moves.
-  - Done when: `[A, A, room, B]` → `[Y, Y, room, X]` keeps one each of A→X, B→Y and A→Y, not A→Y twice plus a removal and an addition. Use distinct headings and actions A “Rain hits the window.”, X “Rain hits the window!”, B “A blue sky.”, Y “Rain hits blue sky.”. Cover both directions, keep every candidate where order doesn't decide and retain the seeded coverage check.

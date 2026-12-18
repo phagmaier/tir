@@ -27,10 +27,14 @@ interface Copies {
   readonly scene: SceneText;
   readonly from: readonly SceneText[];
   readonly to: readonly SceneText[];
-  readonly linked: Set<Copies>;
+  readonly linked: Map<Copies, Rewrite>;
   spare: number;
   kin: Copies | undefined;
   open: boolean;
+}
+
+interface Rewrite {
+  readonly count: number;
 }
 
 type Words = (copies: Copies) => Set<string>;
@@ -49,7 +53,7 @@ function copiesOf(originals: readonly SceneText[], revisions: readonly SceneText
     scene: (from[0] ?? to[0]) as SceneText,
     from,
     to,
-    linked: new Set(),
+    linked: new Map(),
     spare: Math.abs(from.length - to.length),
     kin: undefined,
     open: false,
@@ -74,12 +78,6 @@ function join(a: Copies, b: Copies, open: boolean): void {
   const other = kinOf(b);
   if (other !== kin) other.kin = kin;
   kin.open ||= open || other.open;
-}
-
-function link(a: Copies, b: Copies): void {
-  a.linked.add(b);
-  b.linked.add(a);
-  join(a, b, false);
 }
 
 function pairable(a: Copies, b: Copies): boolean {
@@ -179,7 +177,8 @@ function settle(tie: readonly Candidate[]): void {
       const count = (spokes[at] as Copies).spare;
       from.spare -= count;
       to.spare -= count;
-      link(from, to);
+      from.linked.set(to, { count });
+      join(from, to, false);
     }
     return;
   }
@@ -204,9 +203,9 @@ function offerCopies(copies: readonly Copies[], words: Words): [Copies, Copies][
     }
     const [partner, ...tied] = likest;
     if (!partner || tied.length) continue;
-    spare.linked.add(partner);
-    partner.linked.add(spare);
-    offers.push([spare, partner]);
+    const [from, to] = spare.from.length > spare.to.length ? [spare, partner] : [partner, spare];
+    from.linked.set(to, { count: spare.spare });
+    offers.push([from, to]);
   }
   return offers;
 }
@@ -217,26 +216,19 @@ function keepUsed(
   now: readonly Copies[],
 ): void {
   if (!offers.length) return;
-  const n = was.length;
-  const m = now.length;
-  const most = Math.min(n, m) + 1;
-  const { optimal } = bestPairs(n, m, (i, j) => {
-    const a = was[i] as Copies;
-    const b = now[j] as Copies;
-    return pairable(a, b) ? most - Number(a !== b) : 0;
-  });
-  const used = new Map<Copies, Set<Copies>>();
+  const { optimal } = bestPairs(was, now, (i, j) => pairable(was[i] as Copies, now[j] as Copies));
+  const used = new Set<Rewrite>();
   for (const [i, j] of optimal) {
-    const original = was[i] as Copies;
-    used.set(original, (used.get(original) ?? new Set()).add(now[j] as Copies));
+    const rewrite = was[i]?.linked.get(now[j] as Copies);
+    if (rewrite) used.add(rewrite);
   }
-  for (const [spare, partner] of offers) {
-    if (used.get(spare)?.has(partner) || used.get(partner)?.has(spare)) {
-      spare.spare = 0;
-      join(spare, partner, false);
+  for (const [from, to] of offers) {
+    if (used.has(from.linked.get(to) as Rewrite)) {
+      from.spare = 0;
+      to.spare = 0;
+      join(from, to, false);
     } else {
-      spare.linked.delete(partner);
-      partner.linked.delete(spare);
+      from.linked.delete(to);
     }
   }
 }
@@ -317,7 +309,13 @@ function pairScenes(
     const targets = kin.copies.filter(({ to }) => to.length);
     kin.open ||= !originals.every((a) => targets.every((b) => pairable(a, b)));
     if (!kin.from.length || !kin.to.length) kin.state = kin.open ? "open" : "definite";
-    else if (kin.open || kin.from.length !== kin.to.length) kin.state = "deciding";
+    else if (
+      kin.open ||
+      kin.from.length !== kin.to.length ||
+      originals.length + targets.length > 2
+    ) {
+      kin.state = "deciding";
+    }
   }
 
   const n = originals.length;
@@ -341,9 +339,7 @@ function pairScenes(
   let unsettled = [...kins].some(({ state }) => state === "deciding");
   while (unsettled) {
     unsettled = false;
-    ({ forced } = bestPairs(n, m, (i, j) =>
-      allowed(i, j) ? most - Number(was[i] !== now[j]) : 0,
-    ));
+    ({ forced } = bestPairs(was, now, allowed));
     const kept = new Set(forced.map(([i, j]) => i * m + j));
     for (const [i, j] of partnerOf.entries()) {
       if (j < 0 || kept.has(i * m + j)) continue;
@@ -369,12 +365,41 @@ function pairScenes(
     if (kin.state !== "open") continue;
     const from = kin.from.filter(({ index }) => (partnerOf[index] as number) < 0);
     const to = kin.to.filter(({ index }) => (takenBy[index] as number) < 0);
-    const [original] = from;
-    const [scene] = to;
-    if (from.length > 1 || to.length > 1) {
-      if (original && scene) open.push({ from, to });
-    } else if (original && scene && pairs(original.index, scene.index)) {
-      fix(original.index, scene.index);
+    if (!from.length || !to.length) continue;
+    const used = new Map<Rewrite, number>();
+    for (const { index } of kin.from) {
+      const j = partnerOf[index] as number;
+      if (j < 0) continue;
+      const rewrite = was[index]?.linked.get(now[j] as Copies);
+      if (rewrite) used.set(rewrite, (used.get(rewrite) ?? 0) + 1);
+    }
+    const sources = Map.groupBy(from, ({ index }) => was[index] as Copies);
+    const targets = Map.groupBy(to, ({ index }) => now[index] as Copies);
+    const onlyTarget = new Map<Copies, Copies | null>();
+    const onlySource = new Map<Copies, Copies | null>();
+    for (const a of sources.keys()) {
+      for (const b of targets.keys()) {
+        const rewrite = a.linked.get(b);
+        if (a !== b && (!rewrite || used.get(rewrite) === rewrite.count)) continue;
+        onlyTarget.set(a, onlyTarget.has(a) ? null : b);
+        onlySource.set(b, onlySource.has(b) ? null : a);
+      }
+    }
+    for (const [a, originals] of sources) {
+      const b = onlyTarget.get(a);
+      if (!b || onlySource.get(b) !== a) continue;
+      const revisions = targets.get(b) as SceneText[];
+      if (originals.length !== revisions.length) continue;
+      const rewrite = a.linked.get(b);
+      if (rewrite && originals.length > rewrite.count - (used.get(rewrite) ?? 0)) continue;
+      for (const [at, original] of originals.entries()) {
+        fix(original.index, (revisions[at] as SceneText).index);
+      }
+    }
+    const left = from.filter(({ index }) => (partnerOf[index] as number) < 0);
+    const right = to.filter(({ index }) => (takenBy[index] as number) < 0);
+    if (left.length && right.length && (left.length > 1 || right.length > 1)) {
+      open.push({ from: left, to: right });
     }
   }
 
@@ -403,14 +428,10 @@ function pairScenes(
     const original = originals[i] as SceneText;
     if (j >= 0 && !matches.has(original)) pair(original, revisions[j] as SceneText);
   }
-  for (const exact of [true, false]) {
-    for (const [j, scene] of revisions.entries()) {
-      if (matches.has(scene) || kinOfCopies.get(now[j] as Copies)?.state !== "free") continue;
-      const i = originals.findIndex(
-        (original, i) => !matches.has(original) && (exact ? was[i] === now[j] : pairs(i, j)),
-      );
-      if (i >= 0) pair(originals[i] as SceneText, scene);
-    }
+  for (const [j, scene] of revisions.entries()) {
+    if (matches.has(scene) || kinOfCopies.get(now[j] as Copies)?.state !== "free") continue;
+    const i = originals.findIndex((original, i) => !matches.has(original) && pairs(i, j));
+    if (i >= 0) pair(originals[i] as SceneText, scene);
   }
   for (const group of open) {
     for (const scene of [...group.from, ...group.to]) matches.set(scene, group);
@@ -453,37 +474,103 @@ function chainsOf(n: number, m: number, weight: (i: number, j: number) => number
 }
 
 function bestPairs(
-  n: number,
-  m: number,
-  weight: (i: number, j: number) => number,
+  was: readonly Copies[],
+  now: readonly Copies[],
+  allowed: (i: number, j: number) => boolean,
 ): { optimal: [number, number][]; forced: [number, number][] } {
-  const weights = new Float64Array(n * m);
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) weights[i * m + j] = weight(i, j);
-  const gain = (i: number, j: number) => weights[i * m + j] as number;
+  const n = was.length;
+  const m = now.length;
   const width = m + 1;
-  const ahead = chainsOf(n, m, gain).value;
-  const behind = chainsOf(n, m, (i, j) => gain(n - 1 - i, m - 1 - j)).value;
-  const before = (i: number, j: number) => ahead[i * width + j] as number;
-  const after = (i: number, j: number) => behind[(n - i) * width + m - j] as number;
-  const most = before(n, m);
-  const crossings = new Int32Array(n + m + 1);
-  const cross = (level: number) => {
-    crossings[level] = (crossings[level] as number) + 1;
+  const most = Math.min(n, m) + 1;
+  const limits = new Map<Rewrite, number>();
+  const firstRow: number[] = [];
+  const weights = new Float64Array(n * m);
+  const upper = chainsOf(n, m, (i, j) => {
+    if (!allowed(i, j)) return 0;
+    const a = was[i] as Copies;
+    const b = now[j] as Copies;
+    const rewrite = a.linked.get(b);
+    if (rewrite && rewrite.count < Math.min(a.from.length, b.to.length) && !limits.has(rewrite)) {
+      limits.set(rewrite, limits.size);
+      firstRow.push(i);
+    }
+    const weight = most - Number(a !== b);
+    weights[i * m + j] = weight;
+    return weight;
+  }).value;
+
+  const spend = (i: number, j: number, left: readonly number[]) => {
+    if (!left.length) return left;
+    const rewrite = was[i]?.linked.get(now[j] as Copies);
+    const slot = rewrite && limits.get(rewrite);
+    if (slot === undefined) return left;
+    const count = left[slot] as number;
+    return count ? left.with(slot, count - 1) : undefined;
   };
-  for (let i = 0; i <= n; i++) {
-    for (let j = 0; j <= m; j++) {
-      if (before(i, j) + after(i, j) === most) cross(i + j);
-    }
+
+  function stateKey(i: number, j: number, left: readonly number[]): number | string {
+    const cell = i * width + j;
+    let active = left.length;
+    while (active && (firstRow[active - 1] as number) >= i) active--;
+    if (!active) return cell;
+    return `${cell}:${active === left.length ? left : left.slice(0, active)}`;
   }
+
+  const scores = new Map<string, number>();
+  function score(i: number, j: number, left: readonly number[]): number {
+    const here = i * width + j;
+    const bound = upper[here] as number;
+    if (!bound || !left.length) return bound;
+    const key = stateKey(i, j, left);
+    if (typeof key === "number") return bound;
+    const known = scores.get(key);
+    if (known !== undefined) return known;
+    const gain = weights[(i - 1) * m + j - 1] as number;
+    const rest = gain && spend(i - 1, j - 1, left);
+    let best = rest ? gain + score(i - 1, j - 1, rest) : 0;
+    if ((upper[here - 1] as number) > best) best = Math.max(best, score(i, j - 1, left));
+    if ((upper[here - width] as number) > best) best = Math.max(best, score(i - 1, j, left));
+    scores.set(key, best);
+    return best;
+  }
+
   const optimal: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < m; j++) {
-      const w = gain(i, j);
-      if (w > 0 && before(i, j) + w + after(i + 1, j + 1) === most) {
-        cross(i + j + 1);
-        optimal.push([i, j]);
-      }
+  const crossings = new Int32Array(n + m + 1);
+  let emptyThrough = 0;
+  const visited = new Set<number | string>();
+  const diagonals = new Set<number>();
+  const pending: [number, number, readonly number[]][] = [
+    [n, m, [...limits.keys()].map(({ count }) => count)],
+  ];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const [i, j, left] = next;
+    const key = stateKey(i, j, left);
+    if (visited.has(key)) continue;
+    visited.add(key);
+    crossings[i + j] = -1;
+    const best = score(i, j, left);
+    if (!best) {
+      emptyThrough = Math.max(emptyThrough, i + j);
+      continue;
     }
+    const here = i * width + j;
+    if ((upper[here - width] as number) >= best && score(i - 1, j, left) === best) {
+      pending.push([i - 1, j, left]);
+    }
+    if ((upper[here - 1] as number) >= best && score(i, j - 1, left) === best) {
+      pending.push([i, j - 1, left]);
+    }
+    const at = (i - 1) * m + j - 1;
+    const gain = weights[at] as number;
+    const rest = gain && spend(i - 1, j - 1, left);
+    if (!rest || gain + score(i - 1, j - 1, rest) !== best) continue;
+    pending.push([i - 1, j - 1, rest]);
+    if (diagonals.has(at)) continue;
+    diagonals.add(at);
+    optimal.push([i - 1, j - 1]);
+    const level = i + j - 1;
+    if (crossings[level] !== -1) crossings[level] = (crossings[level] as number) + 1;
   }
-  return { optimal, forced: optimal.filter(([i, j]) => crossings[i + j + 1] === 1) };
+  const forced = optimal.filter(([i, j]) => i + j + 1 > emptyThrough && crossings[i + j + 1] === 1);
+  return { optimal, forced };
 }
