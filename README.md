@@ -1,69 +1,137 @@
 # Tir
 
-Tir is a local-first desktop editor for feature-film spec screenplays, built for one writer on NixOS. Write directly on formatted pages, keep independent drafts in one project, and export PDFs with the editor's line and page breaks.
+Tir is a desktop editor for feature-film spec screenplays, made for one writer on NixOS. You write on the formatted page: the line and page breaks you see are the ones the PDF prints. Scripts stay on your computer, with optional backup to a private GitHub repository.
 
-[Install](#install) · [Start writing](#start-writing) · [Known limits](#known-limits) · [Development](#development)
+![Tir's writing window in the dark theme: a screenplay page beside the Scenes list, with the draft menu, formatting and Export controls above, and zoom, page, save status and the element picker below.](docs/images/writing.png)
 
-![Tir in its dark theme: a sample screenplay on the page with the scene list beside it, the draft, formatting and Export controls in the header, and zoom, page, save status and the element picker in the status bar.](docs/tir-editor.png)
+[Features](#features) · [Install](#install) · [Start writing](#start-writing) · [Shortcuts](#keyboard-shortcuts) · [Drafts](#drafts-and-versions) · [Export](#export) · [Files and backup](#your-files-and-backup) · [Known limits](#known-limits) · [Development](#development)
+
+## Features
+
+- **Pages as they print.** One layout engine breaks lines and pages for the editor and the PDF: US Letter in Courier Prime, with `(MORE)` and `(CONT’D)` where a speech runs onto the next page, forced page breaks and dual dialogue.
+- **Drafts.** A project holds independent drafts, each with its own title page. Duplicate a draft to try a rewrite, compare two drafts scene by scene, and preview or restore earlier versions.
+- **Finding your way.** A filterable scene list, Go to page and Go to scene, Go back after any jump, moving a scene in one step, one character's dialogue in order, and private bookmarks and notes that never print.
+- **Writing aids.** Enter and Tab move between screenplay elements. Autocomplete for names, locations, extensions and transitions; US English spelling with your own dictionary; an advisory formatting check; Find and Replace.
+- **Reading.** Reading mode, read-aloud with local voices, Focus mode, typewriter scrolling, light and dark themes, zoom and larger interface text.
+- **Interchange.** Import Fountain and Final Draft (FDX). Export PDF, FDX or Fountain to Downloads without ever overwriting an earlier export.
+- **Local first.** Autosaves to `~/Screenplays` with no account. Optional backup to a private GitHub repository with your existing Git credentials, which also carries your work between computers.
+
+<table>
+  <tr>
+    <td><img src="docs/images/projects.png" alt="Projects in the light theme: the open project featured with its cover and Resume writing, the other projects listed below it with their covers."></td>
+    <td><img src="docs/images/compare.png" alt="Comparing two drafts: a list of changed, moved and added scenes, each showing both drafts with changed words marked."></td>
+  </tr>
+  <tr>
+    <td align="center">Projects</td>
+    <td align="center">Comparing two drafts</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/title-page.png" alt="The title page editor in the light theme: structured fields beside a true-size print preview."></td>
+    <td><img src="docs/images/dialogue.png" alt="Dialogue review: one character's speeches in order, each with its scene, page and the surrounding exchange."></td>
+  </tr>
+  <tr>
+    <td align="center">Title page</td>
+    <td align="center">Dialogue review</td>
+  </tr>
+</table>
 
 ## Install
 
-**System requirements:** x86-64 NixOS, a graphical desktop session, and Nix with `nix-command` and `flakes` enabled. You don’t need to set up a separate Node or Rust toolchain.
-
-Install from the `stable` branch. It advances when the TypeScript checks and Nix release build pass on `main`. Rust tests run separately in [Nightly](docs/development.md#continuous-integration).
+**Requirements:** x86-64 NixOS, a graphical desktop session, and Nix with `nix-command` and `flakes` enabled. You don't need a separate Node or Rust toolchain.
 
 ```sh
 nix profile add 'github:phagmaier/tir/stable#tir'
 ```
 
-Open **Tir** from your desktop launcher or run `tir`. To update, run `nix profile upgrade tir`. Nix may need to download dependencies and build Tir; there’s no prebuilt download from GitHub Releases.
+Open **Tir** from your desktop launcher or run `tir`. To update, run `nix profile upgrade tir`. Nix builds Tir on your computer; there's no prebuilt download.
 
-`main` is development: its newest commit may not have passed its checks yet. An install from `main` keeps following `main`; to switch, run `nix profile remove tir`, then add it from `stable`.
-
-If you installed from a local checkout with `nix profile add .#tir`, update that checkout before upgrading.
+The `stable` branch advances once the TypeScript checks and the Nix release build pass on `main`; Rust tests run [nightly](docs/development.md#continuous-integration). `main` is development, and an install from it keeps following it: to switch, run `nix profile remove tir`, then add it from `stable`. If you installed from a local checkout with `nix profile add .#tir`, update that checkout before upgrading.
 
 ## Start writing
 
-1. In **Projects**, choose **New project** or **Import…** (Fountain or FDX). **Ctrl+O** returns to Projects. Type part of a name in **Filter projects** to narrow the list. **Escape** clears the filter. Each draft reopens where you left it on this machine, even after Tir restarts.
-2. Use **Enter** and **Tab** to move between screenplay elements or pick one at the bottom right, **Scenes** to navigate the script or open its title page, and **Ctrl+/** to see shortcuts. Type in the field above the scene list to show only the scenes whose headings contain every word, such as `kitchen night`; **Escape** clears it. **Ctrl+Shift+G** goes to a scene by its number, and **Alt+↑** and **Alt+↓** to the previous and next scene, with the list open or closed. **Alt+←** goes back to where you were before the latest jump to a scene, page or speech, and again for each earlier one. In a narrow window the scene list opens over the page and closes after a jump. Widen the window to restore your sidebar preference. **Ctrl+Shift+T** turns typewriter scrolling on or off: as you write, the line you're on stays in the middle of the window. **Ctrl+Shift+R** or the **Reading mode** button at the top right opens reading mode, where you can select, copy, find and jump but nothing changes the script, the spelling and formatting marks hide, and **Page Down**, **Space**, **Page Up**, **Home** and **End** turn whole pages; **Escape**, **Back to writing**, **Ctrl+Shift+R** or that button returns you to where you were writing.
-3. To try a rewrite, open the draft menu next to the project name and choose **Duplicate draft…**. Name the copy and choose **Duplicate**. Tir opens the copy, title page included. Edits to one draft won’t affect the other. The same menu lists **Earlier versions**. To see what changed between two drafts, choose **Compare with** and the other draft. Tir lists additions, removals, edits and moved scenes without switching drafts. **Ambiguous match** shows all the possible scenes so you can judge for yourself. **Escape** returns to your draft.
-4. Choose **Export** at the top right for a PDF, Final Draft (FDX) or Fountain file. A PDF can carry the full title page, its title alone or no title page; its options warn you if the title is blank, a credit such as “Written by” has no writer or text on the title page overlaps, count the script’s formatting findings, and still let you export. Choose a warning to go to the field or finding it names. If the PDF can’t print something, Tir lists what to change and exports nothing; choose an item to go to it. Exports go to your Downloads folder, named after the project: `Salt-Line.pdf`, then `Salt-Line_2.pdf`. They never overwrite, and the highest number is the newest. Choose **Show in folder** in the toast, or later in the Export menu, to see the file in your file manager.
+1. In **Projects**, choose **New project**, or **Import…** a Fountain or FDX file as a new project or as another draft. Type in **Filter projects** to narrow a long list; **Escape** clears it.
+2. Write. **Enter** starts the next element and **Tab** changes an empty one; **Ctrl+1** to **Ctrl+7** convert the elements you're in, or pick one at the bottom right. Headings and cues show in capitals without changing what you typed.
+3. **Ctrl+/** lists every shortcut. **Ctrl+O** returns to Projects. Each draft reopens where you left it, even after a restart.
 
-Drag the right edge of **Scenes** to resize it beside the page. **Escape** cancels a drag. Or **Tab** past the list and use **←** and **→**, **Home** or **End**. Double-click the edge or press **Enter** to reset it. Tir remembers the width on this machine. In a narrow window Scenes opens over the page instead, without the handle.
+### Scenes and navigation
 
-To move a scene, right-click its row in **Scenes** or focus it and press **Shift+F10**. Choose the scene it should come before or **End of script**, then **Move**. The numbers are the ones before the move, even if you filtered the list. **Escape** cancels. **Ctrl+Z** undoes the whole move.
+**Scenes** at the top left lists every scene with its starting page, follows the caret and opens the **Title page**. Type in the field above the list to show only scenes whose headings contain every word, such as `kitchen night`. Drag the pane's right edge to resize it, or Tab past the list and use **←**, **→**, **Home** and **End**; double-click the edge or press **Enter** to reset it. In a narrow window the list opens over the page and closes after a jump.
 
-To come back to a place, put the caret on a word or select a passage and press **Ctrl+Shift+B**. To leave a private note, select text, press **Ctrl+Shift+M**, write the note and choose **Save note** or press **Ctrl+Enter**. Put the caret in the passage and press **Ctrl+Shift+M** again to read or edit it.
+**Ctrl+Shift+G** goes to a scene by number, **Ctrl+G** to a page, and **Alt+↑** and **Alt+↓** to the previous and next scene. **Alt+←** goes back to where you were before each jump.
 
-Open **Bookmarks and notes** after **Dialogue** in **Scenes**. Choose a passage to go there, **Edit note…** to change a note, or **×** to remove a bookmark or note. If you delete or type over a whole passage, its note stays here with the deleted text. Select new text and choose **Attach to selection** to put it back.
+To move a scene, right-click its row or focus it and press **Shift+F10**, choose the scene it should come before or **End of script**, then **Move**. **Ctrl+Z** undoes the whole move.
 
-Bookmarks and notes never print or export. They’re saved in the draft, so your backup, other computers and earlier versions have them too.
+**Dialogue**, beside Scenes, lists the speakers. Pick one to read their speeches in order with scene and page; turn on **Context** to see the surrounding exchange, and choose a speech to jump to it.
 
-To hear the script, press **Ctrl+Shift+L**. Tir reads it aloud from the start of the caret’s element, or in reading mode from the selection or the first line in view, without page numbers, `(MORE)` or your notes. **Ctrl+Shift+L** again pauses and resumes. **Escape**, or **Stop** in the bar above the status bar, stops it. You can keep writing meanwhile. The voices are your computer’s own: nothing goes online.
+### Bookmarks and notes
 
-To read one character’s lines, open **Scenes**, choose **Dialogue** and pick a speaker. The list shows each speech in order with its scene and page. Turn on **Context** to see the surrounding exchange. Choose a speech to jump to its cue. **Alt+←** takes the script back; cycle with **F6** or reopen the sidebar to return to the marked speech. **Escape** in the list goes back to the speakers. Switch drafts to read the same character in another draft.
+Put the caret on a word or select a passage and press **Ctrl+Shift+B** to bookmark it. To leave a private note, select text, press **Ctrl+Shift+M**, write the note and press **Ctrl+Enter**; press **Ctrl+Shift+M** in the passage again to read or edit it. The bookmark switch after **Dialogue** lists both: choose one to go there, or **×** to remove it. If you delete a whole passage, its note stays in the list with the deleted text until you **Attach to selection**.
 
-Choose the percentage at the bottom left for **100%**, **Fit width** or **Fit page**. A fit follows the window as you resize it. Minus and plus switch to a fixed zoom, one step down or up from the percentage shown. Tir remembers your choice without changing what prints. The same menu's **Interface text** makes the bars, menus, panels and Projects **Large** or **Larger** without changing the page; choose **Standard** to return.
+Bookmarks and notes never print, export or copy. They're saved in the draft, so your backup, other computers and earlier versions have them too.
 
-To edit the title page, open **Scenes** and choose **Title page**. **Tab** through the fields and once more to scroll the print preview with the keyboard. **Escape** or **Back to script** returns you to where you were writing.
+### Reading and listening
+
+- **Reading mode** (**Ctrl+Shift+R** or the open book at the top right) locks the script: you can select, copy, find and jump, the spelling and formatting marks hide, and **Page Down**, **Space**, **Page Up**, **Home** and **End** turn whole pages. **Escape** returns you to where you were writing.
+- **Ctrl+Shift+L** reads the script aloud from the start of the caret's element, or in reading mode from the selection or the first line in view, skipping page numbers, `(MORE)` and your notes. Press it again to pause and resume; **Escape** or **Stop** ends it. You can keep writing meanwhile. Speech is synthesised on your computer; nothing goes online.
+- **Focus mode** (**Ctrl+Shift+F**) hides the bars until you point at the top edge. **Ctrl+Shift+T** turns on typewriter scrolling, keeping the line you're writing in the middle of the window.
+- The percentage at the bottom left offers **100%**, **Fit width** and **Fit page**, and under **Interface text** makes the bars, menus and panels **Large** or **Larger** without changing the page. The sun or moon at the top right switches between the light and dark themes.
+
+## Keyboard shortcuts
+
+| Writing | Keys | Moving around | Keys |
+| --- | --- | --- | --- |
+| Next element | Enter | Find and replace | Ctrl+F |
+| Change an empty element | Tab | Go to page | Ctrl+G |
+| Scene Heading … Shot | Ctrl+1 … Ctrl+7 | Go to scene | Ctrl+Shift+G |
+| General | Ctrl+0 | Previous or next scene | Alt+↑, Alt+↓ |
+| Bold, italic, underline | Ctrl+B, Ctrl+I, Ctrl+U | Go back | Alt+← |
+| Centre | Ctrl+E | Next misspelling | F7 |
+| Dual dialogue | Ctrl+Alt+D | Next formatting finding | F8 |
+| Page break | Ctrl+Enter | Next or previous region | F6, Shift+F6 |
+| Undo | Ctrl+Z | Projects | Ctrl+O |
+| Redo | Ctrl+Shift+Z, Ctrl+Y | Reading mode | Ctrl+Shift+R |
+| Bookmark | Ctrl+Shift+B | Read aloud, pause, resume | Ctrl+Shift+L |
+| Note | Ctrl+Shift+M | Focus mode | Ctrl+Shift+F |
+| Save now | Ctrl+S | Typewriter scrolling | Ctrl+Shift+T |
+| Select the whole script | Ctrl+A | Zoom in, out | Ctrl+=, Ctrl+− |
+
+Autocomplete suggestions take **Enter** or **Tab**; **F7** offers spellings for the next misspelling, including adding the word to your dictionary.
+
+## Drafts and versions
+
+The draft menu next to the project name holds a project's drafts.
+
+- **Duplicate draft…** copies the draft, title page included, and opens the copy. Edits to one never affect the other.
+- **Compare with** lists what changed between the draft on screen and another one, without switching: additions, removals, rewrites and moved scenes, with changed words marked. **Ambiguous match** shows every candidate where Tir can't tell which scene became which. **Escape** returns to your draft.
+- **Earlier versions** lists what Tir recorded, newest first: it records saved edits after a few quiet minutes and when you close it. Choose one to read it. **Restore as new draft…** opens that version, title page included, as a new draft beside the current one, which keeps its edits.
+
+## Export
+
+Choose **Export** at the top right for a PDF, Final Draft (FDX) or Fountain file. Exports go to your Downloads folder, named after the project: `Salt-Line.pdf`, then `Salt-Line_2.pdf`. They never overwrite, and the highest number is the newest. **Show in folder**, in the toast or later in the Export menu, shows the file.
+
+A PDF can carry the full title page, its title alone or no title page. Its options warn you about a blank title, a credit such as “Written by” without a writer, or overlapping title-page text, and count the script's formatting findings, but still let you export; choose a warning to go to what it names. If the PDF can't print something, such as a character Courier Prime lacks, Tir lists what to change and writes nothing.
+
+FDX keeps the most for editing elsewhere. Fountain can lose formatting, and Tir warns before writing when it detects that.
+
+## Your files and backup
 
 ### Where your scripts live
 
-Tir autosaves in `~/Screenplays` by default. Each draft has a `.tir` file (the working draft) and a generated `.fountain` copy you can read without Tir. Don’t edit the copy in place: Tir replaces it when saving or opening the draft. No account or connection is needed to write.
+Tir autosaves in `~/Screenplays`. Each project is a folder; each draft has a `.tir` file, the working draft, and a generated `.fountain` copy you can read without Tir. Don't edit the copy: Tir replaces it when saving or opening the draft. **Ctrl+S** saves at once.
 
-For optional backup, create an **empty private GitHub repository**. Open the backup indicator in the status bar or at the top of **Projects**, choose **Connect a repository…**, paste the SSH or HTTPS clone URL and choose **Check and connect**. Tir uses your existing Git credentials.
+The status at the bottom right reads **Saved** once the draft is on your computer. Its cloud shows a check once the work has reached GitHub and a clock while a backup is still to come; **Saved locally** means no repository is connected. Backup problems show in amber, and a draft Tir couldn't save in red as **Not saved**. Point at the status, or open it, for details.
 
-If changes arrive while you’re writing, choose **Load** when you’re ready. You can keep using Find and Replace while the update waits. From the Find field, **F6** goes to **Load** without loading it. If the message doesn’t fit, press **Shift+Tab** from **Load** to scroll it with the arrow keys, Page Up, Page Down, Home or End. **Esc** returns to the script.
+### Backup to GitHub
 
-The status reads **Saved** when the draft is on this machine. Its cloud shows a check once the work has also reached GitHub and a clock while a backup is still to come; **Saved locally** means no repository is connected. A backup problem shows in amber, and a draft Tir could not save in red as **Not saved**. Point at the status, or open it, for both in full. If two machines make different edits to the same draft offline, Tir keeps both versions instead of trying to merge the text. See [how to recover an older draft](#recover-an-older-draft).
+Create an **empty private GitHub repository**. Open the backup status at the bottom right, or at the top of **Projects**, choose **Connect a repository…**, paste the SSH or HTTPS clone URL and choose **Check and connect**. Tir uses your existing Git credentials and keeps committing locally while you're offline.
 
-On another machine, connect to the same repository. Once Tir finds your backup, choose **Review backup…**. If your current library already holds work, choose a separate empty folder; Tir leaves the original library where it is. Check the repository and library folder before choosing **Open and restart**. To return to the original library, set `library` to its path in the [settings file](docs/architecture.md#settings) while Tir is closed.
+On another computer, connect to the same repository. Once Tir finds your backup, choose **Review backup…**. If that library already holds work, choose a separate empty folder; Tir leaves the original library where it is. Check the repository and folder before choosing **Open and restart**. To return to the original library, set `library` to its path in the [settings file](docs/architecture.md#settings) while Tir is closed.
+
+When changes arrive while you're writing, Tir offers **Load**; choose it when you're ready. If two computers edit the same draft offline, Tir keeps both versions as separate drafts instead of merging the text.
 
 ### Recover an older draft
 
-Open the draft menu, choose **Earlier versions**, then choose a version to see it read-only. Tir records saved edits after a few quiet minutes and when you close it. To work from a version, choose **Restore as new draft…**, name the new draft and choose **Restore**. Tir saves the draft you were in, then opens the version, title page included, as a new draft beside it. The original keeps its edits and its earlier versions.
-
-For anything beyond that, such as a version Tir doesn't list or a deleted draft, recover into a separate library, not the working one, using the private backup's clone URL. A version that never reached backup cannot be recovered this way.
+Most of the time **Earlier versions** is enough. For anything beyond it, such as a version Tir doesn't list or a deleted draft, recover into a separate library, never the working one, from the private backup's clone URL. A version that never reached the backup can't be recovered this way.
 
 ```sh
 backup_url='git@github.com:OWNER/REPOSITORY.git'
@@ -73,7 +141,7 @@ recovery=$(mktemp -d "$HOME/tir-recovery.XXXXXXXX") &&
     --diff-merges=separate --root --name-status -- '*.tir'
 ```
 
-The log shows both sides of a merge, so the same commit may appear twice. Pick a commit **containing** the draft, not the commit that removed it. Use the project folder at that commit; verify its draft path before extracting.
+The log shows both sides of a merge, so the same commit may appear twice. Pick a commit **containing** the draft, not the commit that removed it, and check the project folder at that commit:
 
 ```sh
 commit='COMMIT_ID'
@@ -82,7 +150,7 @@ git -C "$recovery/history" -c core.quotePath=false --literal-pathspecs \
   ls-tree -r --name-only "$commit" -- "$project"
 ```
 
-Copy the whole project so its manifest, drafts and copies agree. If a step fails, start in a fresh directory. The recovery library has no backup remote.
+Copy the whole project so its manifest, drafts and copies agree, then open it in a recovery instance of Tir. If a step fails, start again in a fresh directory. The recovery library has no backup remote.
 
 ```sh
 mkdir -- "$recovery/Screenplays" &&
@@ -94,16 +162,28 @@ mkdir -- "$recovery/Screenplays" &&
     XDG_CACHE_HOME="$recovery/cache" tir
 ```
 
-Open the recovered project and select the draft in Tir; the `.tir` keeps details the Fountain copy may lose. In the recovery window, choose **Export** → **Export Final Draft**; with these settings the file goes to `$recovery/Downloads`. In the normal window, use **Projects** → **Import…** to add the FDX file as a new draft or project without overwriting anything. Keep the recovery directory until you’ve checked the imported draft.
+Open the recovered project and select the draft; the `.tir` keeps details the Fountain copy may lose. In the recovery window choose **Export** → **Export Final Draft**; the file goes to `$recovery/Downloads`. In your normal window, **Projects** → **Import…** adds it as a new draft or project without overwriting anything. Keep the recovery directory until you've checked the imported draft.
 
 ## Known limits
 
-- **Platform:** x86-64 NixOS. Other systems are unverified; see [development setup](docs/development.md#setting-up-a-machine).
-- **Exchange:** Fountain can lose formatting or structure. PDF follows Tir's layout but refuses unsupported characters and text that requires shaping.
-- **Backup and accessibility:** Backup was tested with local bare Git repositories and a disposable private GitHub repository over SSH and HTTPS. Git Credential Manager is unverified. Native screen-reader checks covered specific editor cues only.
+- **Platform:** x86-64 NixOS only. Other systems are unverified; see [development setup](docs/development.md#setting-up-a-machine).
+- **Exchange:** Fountain can lose formatting or structure. PDF follows Tir's layout but refuses unsupported characters and text that requires shaping, such as Arabic.
+- **Backup and accessibility:** Backup was tested with local bare Git repositories and a private GitHub repository over SSH and HTTPS. Git Credential Manager is unverified. Screen-reader checks covered specific editor cues only.
 
 See [known limits and verification gaps](docs/brief.md#known-limits-and-verification-gaps) for details.
 
 ## Development
 
-Start with the [repository conventions](AGENTS.md) and [development setup](docs/development.md#setting-up-a-machine). Tir is released under the [MIT License](LICENSE). The bundled [fonts](src/ui/fonts/) and [dictionary](src/ui/dictionary/) keep their own licences, whose notices are beside them.
+Tir is TypeScript and ProseMirror in a Tauri 2 webview, with Rust for files, Git, dialogs and accessibility. Start with the [repository conventions](AGENTS.md) and [development setup](docs/development.md#setting-up-a-machine).
+
+| Document | Covers |
+| --- | --- |
+| [Brief](docs/brief.md) | Product behaviour: the spec every change follows |
+| [Architecture](docs/architecture.md) | Boundaries, file formats, write order and backup |
+| [Design](docs/design.md) | Visual design system and project covers |
+| [Development](docs/development.md) | Setup, test helpers, isolated native trials and CI |
+| [Regression cases](docs/regression-cases.md) | Native checks to run in WebKitGTK |
+| [Refactoring](docs/refactoring.md) | Baselines and rules for behaviour-preserving changes |
+| [Findings](docs/findings.md) | Evidence on layout, formats, Git and WebKitGTK |
+
+Tir is released under the [MIT License](LICENSE). The bundled [fonts](src/ui/fonts/) and [dictionary](src/ui/dictionary/) keep their own licences, whose notices are beside them.
