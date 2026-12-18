@@ -1,6 +1,6 @@
 # Tir: development
 
-[Setup](#setting-up-a-machine) · [Test helpers](#test-helpers) · [Isolated trial](#isolated-native-trial) · [Trial kit](#before-and-after-a-refactor) · [Desktop checks](#desktop-ui-checks) · [Editor measurement](#measuring-the-editor) · [CI](#continuous-integration)
+[Setup](#setting-up-a-machine) · [Test helpers](#test-helpers) · [Isolated trial](#isolated-native-trial) · [Trial kit](#before-and-after-a-change) · [Changing the UI](#changing-the-ui) · [Desktop checks](#desktop-ui-checks) · [Editor measurement](#measuring-the-editor) · [CI](#continuous-integration)
 
 ## Setting up a machine
 
@@ -10,11 +10,11 @@ Run commands from the root. [mise](../mise.toml) supplies Node, pnpm and Rust. I
 
 - Install dependencies separately in each worktree. Never run `pnpm exec` in a temporary tree sharing `node_modules`: it can reinstall the original tree's dependencies against the temporary store.
 - If the release build misses a new source, check Git tracks it and the flake's `fileset` includes it. Git flakes can't see untracked files.
-- Update nixpkgs in the first session each month or sooner for a WebKitGTK security release. Follow the [surfaces comparison](#before-and-after-a-refactor), running `nix flake update nixpkgs` between captures. Run `nix build --no-link .#tir` and `mise run check` with the new lock. Commit any changed `pnpmDeps` hash with it. Release only if both pass and GTK or WebKitGTK explains every native difference. Otherwise keep the previous lock and record why in [Desktop stack](findings.md#desktop-stack).
+- Update nixpkgs in the first session each month or sooner for a WebKitGTK security release. Follow the [surfaces comparison](#before-and-after-a-change), running `nix flake update nixpkgs` between captures. Run `nix build --no-link .#tir` and `mise run check` with the new lock. Commit any changed `pnpmDeps` hash with it. Release only if both pass and GTK or WebKitGTK explains every native difference. Otherwise keep the previous lock and record why in [Desktop stack](findings.md#desktop-stack).
 
 ## Test helpers
 
-Use the [focused checks](../AGENTS.md#checks). Happy DOM tests assert outcomes; [native flows](#before-and-after-a-refactor) compare WebKitGTK and Rust together, including writes on close. Keep both even when the steps overlap.
+Use the [focused checks](../AGENTS.md#checks). Happy DOM tests assert outcomes; [native flows](#before-and-after-a-change) compare WebKitGTK and Rust together, including writes on close. Keep both even when the steps overlap.
 
 ### TypeScript
 
@@ -69,7 +69,7 @@ Target one test: `-- --exact backup::tests::<name>` after Cargo's options, or `m
 
 **Start with fresh settings and storage.** A valid `library` setting overrides the default even with `TIR_CONFIG_DIR`. Never copy the writer's settings or point the picker at their library. Keep fixtures, imports, exports and remotes inside the trial. This isolates Tir, not the desktop: `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and the D-Bus session are inherited.
 
-For repeatable checks use the [trial kit](#before-and-after-a-refactor). For a blank trial in a graphical session:
+For repeatable checks use the [trial kit](#before-and-after-a-change). For a blank trial in a graphical session:
 
 ```sh
 trial=$(mktemp -d) &&
@@ -114,7 +114,7 @@ trial=$(mise run editor-checking --prepare) &&
 
 [sendKey](../tools/hyprland.ts) takes XKB names and modifiers (`sendKey(window, "Tab", "SHIFT")`) and targets the window even unfocused; `ISO_Left_Tab` doesn't work. To narrow the window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })` then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`.
 
-### Before and after a refactor
+### Before and after a change
 
 **One kit at a time, across worktrees.** All use `tir-trial/` in the temporary folder, display `:77`, Vite port 1420 and inspector port 9339. `prepare` replaces the pristine copy. Every `flow` resets the working trial, launches on `:77`, drives Tir, closes it and snapshots the files saved on close. Choose new run names, even after a partial run. Capture before editing: Vite serves the working tree live.
 
@@ -173,7 +173,7 @@ For a one-off, prepare the pristine copy and start the private display. Put a No
 - `oneOff(run, { theme, prepare }, use)` resets, sets the theme, calls `prepare` and launches. Keep Salt Line open at startup: `Driver.start` waits for that title. Use [withSaltLineFirstDraft](../tools/trial/flows/flow.ts) to change its script. `?fixture=<name>` opens an unplaced script without Export; follow the [pdf flow](../tools/trial/flows/pdf.ts) to export a fixture.
 - `use` receives `{ driver, page, run, check, log, picture }`. `check` and `log` write to `notes.txt`. Use `driver.step` after actions, Escape and F6. For a toast use `picture(name)` while visible: `step` waits for it to disappear. Move the pointer off the toast action first if waiting for dismissal: hover pauses its timer.
 - A false `check` or collected page error fails the run without skipping the final file snapshot. If the driver throws, the harness tries to close Tir but skips that snapshot.
-- **Measure in minutes.** Check a rule on either side of its width instead of bisecting. Resize with the window's `xdo("windowsize", …)` and wait two animation frames rather than `driver.resize`'s half-second settle. Open pointer surfaces and read their bounds in one in-page `async` function; `driver.json` awaits its promise. Send trusted keys only where input matters, and take pictures of failures. T220's three sizes, with restarts, rules, surfaces and short windows, ran in under five minutes.
+- **Measure in minutes.** Check a rule on either side of its width instead of bisecting. Resize with the window's `xdo("windowsize", …)` and wait two animation frames rather than `driver.resize`'s half-second settle. Open pointer surfaces and read their bounds in one in-page `async` function; `driver.json` awaits its promise. Send trusted keys only where input matters, and take pictures of failures. Three interface text sizes, with restarts, rules, surfaces and short windows, fit in a five-minute run this way.
 - On either display use [Page.open](../tools/inspector.ts) with the absolute trial path. Close each connection before opening another ([inspector limits](findings.md#desktop-stack)). `load` focuses a Hyprland window only after navigation succeeds so a focus failure doesn't look like a loading page. Dev builds expose [editor and window handles](../src/ui/development.ts) including `globalThis.tirView`.
 
 #### Trial pitfalls
@@ -210,13 +210,22 @@ For pure `src/core/` changes, extract `git archive HEAD src tools tsconfig.json 
 - `mise exec -- node script.ts <root>` against each tree. Hash outputs for the same seeded inputs, including values earlier versions wrote (such as conflict-copy identities). For PDF fix `globalThis.Date` first. Keep the probe to seconds and give the reviewer the script and result.
 - `mise exec -- pnpm exec vitest run --root <folder> <file>` after copying new tests into the temporary tree.
 
+## Changing the UI
+
+Preserve copy, keys, focus and Escape order, refusals, stored data and page breaks unless the change names them. Follow [refactoring](refactoring.md) for moves.
+
+- **Before editing**, capture the affected [trial flows](#before-and-after-a-change) with `--pictures`. When the change touches colour (palette tokens, `[data-theme]` rules or anything judged by contrast), also capture each with `--light` under a separate name; Light and Dark [share geometry](findings.md#interface-text-sizes). Repeat afterwards from the same pristine copy and compare like themes with `mise run trial diff`, accounting for every difference, particularly under `files/` and in `history.txt`. Use a [one-off driver](#extending-a-trial) for cases the flows miss.
+- **Measure in WebKitGTK** against the [design doc](design.md): bounds at the affected widths, computed colours in both themes, and sampled pixels for selection and Find highlights, since [paint can differ](findings.md#selection-and-input).
+- Reuse Tir's builders, [command](../src/ui/command-records.ts) and [key records](../src/ui/key-records.ts) and messages. Search `tools/` for selectors and text a markup or copy change affects; update drivers and docs in the same commit.
+- Exercise keyboard and pointer, F6 and Escape, and the affected [regression cases](regression-cases.md). Add reusable cases there and new gaps to the brief's [known limits](brief.md#known-limits-and-verification-gaps).
+
 ## Desktop UI checks
 
 Use an [isolated native trial](#isolated-native-trial) for dialogs, clipboard, caret, accessibility and sizing. On affected panels check visible focus, F6 cycling and Escape/focus return. For Find, F8, F7 and F6 use the [scripted Hyprland check](#scripted-hyprland-check).
 
 - **Depth-0 selections:** Double-click below the last paragraph in its text column for a `TextSelection` at `doc.content.size`. Then end the script with a speech and double-click below it in the left margin, 40 px right of the paragraph box's left edge. The box spans the paper; WebKit resolves this to the gap before the cue. Paragraph boxes touch, so between two paragraphs selects a word. Check both gaps. `caretInText` repairs them immediately: wrap `applyTransaction` to record each root transaction's selection. The [editor harness](../src/ui/editor-harness.ts) builds them with `belowTheLastElement` and `betweenElementsBefore`.
 - **Cross-page selection:** In the kit use [load](../tools/inspector.ts) with `load(TRIAL, "?fixture=spike")`. Drag from script text toward each edge and scroll with the button held. Check the anchor, release/Escape and Copy of offscreen text. Record the input device. Expect `===` between scenes in external paste: [spike](../src/ui/development.ts) forces those breaks.
-- **Sizing and colour:** Vary scrollbar presence when testing [header folding](../src/ui/top-bar.ts): [media queries exclude its width](findings.md#placement-and-text), but the two-row breakpoint uses `innerWidth`. For each [interface text](redesign/design-system.md#interface-text) size, write `interfaceText` into the trial's `settings.json` before launch, or choose it in the zoom menu; Light and Dark share geometry, so measure bounds in one theme. On `:77`, `page.picture()` returns a viewport PNG in CSS pixels; use `getBoundingClientRect()` directly. `nix shell --inputs-from . nixpkgs#imagemagick --command magick shot.png -crop 60x12+860+640 -format %c histogram:info:-` counts a region's colours; `-format '%[hex:p{870,645}]' info:-` reads a pixel.
+- **Sizing and colour:** Vary scrollbar presence when testing [header folding](../src/ui/top-bar.ts): [media queries exclude its width](findings.md#placement-and-text), but the two-row breakpoint uses `innerWidth`. For each [interface text](design.md#interface-text) size, write `interfaceText` into the trial's `settings.json` before launch, or choose it in the zoom menu; Light and Dark share geometry, so measure bounds in one theme. On `:77`, `page.picture()` returns a viewport PNG in CSS pixels; use `getBoundingClientRect()` directly. `nix shell --inputs-from . nixpkgs#imagemagick --command magick shot.png -crop 60x12+860+640 -format %c histogram:info:-` counts a region's colours; `-format '%[hex:p{870,645}]' info:-` reads a pixel.
 - **Orca without a session bus:** Set `AT=$(nix build --no-link --print-out-paths nixpkgs#at-spi2-core)`. Start `dbus-daemon --config-file="$AT/share/defaults/at-spi2/accessibility.conf" --address="unix:path=$trial/a11y-bus" --nofork` and `"$AT/libexec/at-spi2-registryd"` separately. Set `AT_SPI_BUS_ADDRESS=unix:path=$trial/a11y-bus` for the registry, Tir and Orca; give Orca trial-local `HOME` and XDG directories. Move focus away and back. `SPEECH OUTPUT:` alone doesn't prove playback.
 - **Without Orca:** On that bus a `gi` `Atspi.EventListener` for `object:announcement` should receive the misspelling at the caret and the finding F8 landed on, each with `detail1` 1 (polite), from the frame named Tir. Tir announces only while active.
 

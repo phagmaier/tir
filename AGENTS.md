@@ -1,11 +1,11 @@
 # Tir
 
-Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations.
+Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations. Feature-complete through T241; no work is planned.
 
 - First run `for w in checks nightly stable; do gh run list --branch main --limit 1 --workflow "$w.yml"; done`. Address [CI failures](docs/development.md#continuous-integration) first.
-- Planned work: read [Status, rules and named task](docs/TASKS.md#status). Before refactoring, [capture baselines](docs/refactoring.md).
-- Follow the [brief](docs/brief.md). Ask before changing writing, compatibility or recovery beyond the request. Decide uncertain design and copy questions yourself, including [design changes](docs/redesign/README.md): take the option the brief best supports that risks no writing data, then record it in the commit body, the brief or design system, and your report.
-- [Architecture](docs/architecture.md): boundaries and write order. [Findings](docs/findings.md): layout, interchange, filesystem, Git and WebKit evidence.
+- The [brief](docs/brief.md) is the behaviour spec. Ask before changing writing, compatibility or recovery beyond the request. Decide uncertain design and copy questions yourself, including [design changes](docs/design.md): take the option the brief best supports that risks no writing data, then record it in the commit body, the brief or design doc, and your report.
+- [Architecture](docs/architecture.md): boundaries and write order. [Findings](docs/findings.md): layout, interchange, filesystem, Git and WebKit evidence. Before refactoring, [capture baselines](docs/refactoring.md).
+- New work: describe the target behaviour in a `## Planned changes` section of the brief and plan tasks in `docs/TASKS.md`, continuing from T242 and M30. When everything ships, fold the behaviour into the brief and delete both. The [README](README.md) is the user manual: update it with every user-visible change.
 
 ## Setup and UI
 
@@ -13,7 +13,7 @@ Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in 
 
 **Never test against the writer's library, settings, install profile or GitHub remote.** Run `mise run dev` only in an [isolated trial](docs/development.md#isolated-native-trial) with fresh settings, original fixtures and local bare remotes. Keep calibration and third-party scripts out of Git.
 
-Verify [native cases](docs/redesign/functionality-checklist.md) in [WebKitGTK](docs/development.md#desktop-ui-checks), including both depth-0 double clicks for selection changes. Chromium and the study show composition only.
+For interface changes follow [Changing the UI](docs/development.md#changing-the-ui). Verify [native cases](docs/regression-cases.md) in [WebKitGTK](docs/development.md#desktop-ui-checks), including both depth-0 double clicks for selection changes. Chromium shows composition only.
 
 ## Checks
 
@@ -24,7 +24,7 @@ From the root ([test helpers](docs/development.md#test-helpers)). Don't time che
 - Lint and format: `mise exec -- pnpm exec biome check <paths>`; `mise run fmt` applies fixes to TypeScript and Rust
 - Markdown links and headings: `mise run doc-links`
 - [Rust](docs/development.md#rust): `nix develop --command cargo test --manifest-path src-tauri/Cargo.toml --locked -- <filters>`
-- Before committing cross-stack changes or milestone reviews: `mise run check`. Run it and timeout-sensitive Rust tests alone.
+- Before committing cross-stack changes or a review's fixes: `mise run check`. Run it and timeout-sensitive Rust tests alone.
 
 ## Invariants
 
@@ -36,6 +36,5 @@ From the root ([test helpers](docs/development.md#test-helpers)). Don't time che
 
 - Use `innerWidth` where scrollbars can [reverse a breakpoint](docs/findings.md#placement-and-text).
 - `controls.css` loads after most component styles (order in `app.css`): for a sheet imported before it, override its shared field rule in `controls.css`, not in the component's file.
-- Scope study handlers to their panel or toolbar. `[data-icon=find]` also matches the Projects and Scenes filters.
 - In native drivers, `blur()` during a Compose sequence leaves WebKit composing: every later `keydown` reports `isComposing` and Tir's shortcuts stop until another sequence ends. Run such steps last or in their own launch.
 - Delete draft can open over Keyboard shortcuts after a backup check. Test the front dialog's keys [even after Tab reaches the body](docs/findings.md#selection-and-input).

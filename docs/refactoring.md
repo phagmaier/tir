@@ -8,7 +8,7 @@ Choose the affected comparisons now. Vite serves the working tree live. Capture 
 
 | Change | Comparison |
 | --- | --- |
-| DOM, focus, popups, dialogs, IPC | [Isolated WebKitGTK trial](development.md#before-and-after-a-refactor) on the affected panels and [desktop checks](development.md#desktop-ui-checks). For command-only changes use the kit's `commands` instead of panel captures. |
+| DOM, focus, popups, dialogs, IPC | [Isolated WebKitGTK trial](development.md#before-and-after-a-change) on the affected panels and [desktop checks](development.md#desktop-ui-checks). For command-only changes use the kit's `commands` instead of panel captures. |
 | `src/core/` | [Compare outputs and run new tests against the original tree](development.md#core-comparisons). |
 | Layout, pagination or cut selection | `mise run pagination-timing` |
 | Editor or projection hot paths | [Paired typing probes](development.md#measuring-the-editor) |
