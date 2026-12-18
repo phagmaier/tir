@@ -12,7 +12,7 @@ Tir is a desktop editor for feature-film spec screenplays, made for one writer o
 - **Drafts.** A project holds independent drafts, each with its own title page. Duplicate a draft to try a rewrite, compare two drafts scene by scene, and preview or restore earlier versions.
 - **Finding your way.** A filterable scene list, Go to page and Go to scene, Go back after any jump, moving a scene in one step, one character's dialogue in order, and private bookmarks and notes that never print.
 - **Writing aids.** Enter and Tab move between screenplay elements. Autocomplete for names, locations, extensions and transitions; US English spelling with your own dictionary; an advisory formatting check; Find and Replace.
-- **Reading.** Reading mode, read-aloud with local voices, Focus mode, typewriter scrolling, light and dark themes, zoom and larger interface text.
+- **Reading.** Reading mode, Focus mode, typewriter scrolling, light and dark themes, zoom and larger interface text.
 - **Interchange.** Import Fountain and Final Draft (FDX). Export PDF, FDX or Fountain to Downloads without ever overwriting an earlier export.
 - **Local first.** Autosaves to `~/Documents/Tir` by default, with no account. Optional backup to a private GitHub repository with your existing Git credentials, which also carries your work between computers.
 
@@ -69,10 +69,9 @@ Put the caret on a word or select a passage and press **Ctrl+Shift+B** to bookma
 
 Bookmarks and notes never print, export or copy. They're saved in the draft, so your backup, other computers and earlier versions have them too.
 
-### Reading and listening
+### Reading
 
 - **Reading mode** (**Ctrl+Shift+R** or the open book at the top right) locks the script: you can select, copy, find and jump, the spelling and formatting marks hide, and **Page Down**, **Space**, **Page Up**, **Home** and **End** turn whole pages. **Escape** returns you to where you were writing.
-- **Ctrl+Shift+L** reads the script aloud from the start of the caret's element, or in reading mode from the selection or the first line in view, skipping page numbers, `(MORE)` and your notes. Press it again to pause and resume; **Escape** or **Stop** ends it. You can keep writing meanwhile. Speech is synthesised on your computer; nothing goes online.
 - **Focus mode** (**Ctrl+Shift+F**) hides the bars until you point at the top edge. **Ctrl+Shift+T** turns on typewriter scrolling, keeping the line you're writing in the middle of the window.
 - The percentage at the bottom left offers **100%**, **Fit width** and **Fit page**, and under **Interface text** makes the bars, menus and panels **Large** or **Larger** without changing the page. The sun or moon at the top right switches between the light and dark themes.
 
@@ -90,10 +89,10 @@ Bookmarks and notes never print, export or copy. They're saved in the draft, so 
 | Page break | Ctrl+Enter | Next or previous region | F6, Shift+F6 |
 | Undo | Ctrl+Z | Projects | Ctrl+O |
 | Redo | Ctrl+Shift+Z, Ctrl+Y | Reading mode | Ctrl+Shift+R |
-| Bookmark | Ctrl+Shift+B | Read aloud, pause, resume | Ctrl+Shift+L |
-| Note | Ctrl+Shift+M | Focus mode | Ctrl+Shift+F |
-| Save now | Ctrl+S | Typewriter scrolling | Ctrl+Shift+T |
-| Select the whole script | Ctrl+A | Zoom in, out | Ctrl+=, Ctrl+− |
+| Bookmark | Ctrl+Shift+B | Focus mode | Ctrl+Shift+F |
+| Note | Ctrl+Shift+M | Typewriter scrolling | Ctrl+Shift+T |
+| Save now | Ctrl+S | Zoom in, out | Ctrl+=, Ctrl+− |
+| Select the whole script | Ctrl+A | | |
 
 Autocomplete suggestions take **Enter** or **Tab**; **F7** offers spellings for the next misspelling, including adding the word to your dictionary.
 

@@ -4,7 +4,7 @@ import { topBarCover } from "./top-bar.ts";
 const SHOWN_MS = 2200;
 const SHOWN_WITH_ACTION_MS = 6000;
 const GAP_PX = 12;
-const OPEN_POPUPS = ":is(.pop, .completion, #read-aloud):not([hidden])";
+const OPEN_POPUPS = ":is(.pop, .completion):not([hidden])";
 const BAR_SHOWING = "html.projects-shown .projects-bar, html:not(.projects-shown) #topbar";
 
 export interface ToastAction {
@@ -27,11 +27,6 @@ function keepClearOfPopups(toast: HTMLElement): void {
       toast.style.bottom = `${document.documentElement.clientHeight - box.top + GAP_PX}px`;
     }
   }
-}
-
-export function refitToast(): void {
-  const toast = document.getElementById("toast");
-  if (toast?.classList.contains("show")) keepClearOfPopups(toast);
 }
 
 export function toaster(element: HTMLElement): Toast {

@@ -918,7 +918,6 @@ function deskOverAMountedScript() {
       pages,
       canvas,
       banner,
-      readAloud: part("section", "read-aloud"),
       preview: root,
       backToWriting: part("div", "back-to-writing"),
     },
@@ -937,7 +936,6 @@ function deskOverAMountedScript() {
       shortcuts: () => {},
       toggleReading: () => {},
       leaveReading: () => {},
-      readAloud: () => {},
       toast: () => {},
     },
   );

@@ -28,7 +28,6 @@ import { emptyScript, FIRST_DRAFT, type FileAction, type Opening } from "./openi
 import type { Places } from "./places.ts";
 import type { Projects } from "./projects.ts";
 import type { ProjectsScreen } from "./projects-screen.ts";
-import type { ReadAloud } from "./read-aloud.ts";
 import type { Place, Saver, SaveStatus } from "./saving.ts";
 import type { ShortcutsSheet } from "./shortcuts.ts";
 import type { TitlePageView } from "./title-page.ts";
@@ -60,7 +59,6 @@ export interface WritingWindowParts {
   readonly screen: ProjectsScreen;
   readonly backupPanel: BackupPanel;
   readonly shortcuts: ShortcutsSheet;
-  readonly readAloud: Pick<ReadAloud, "on" | "start" | "pauseOrResume" | "stop">;
 }
 
 const inFindsQuery = (active: Element | null): boolean =>
@@ -222,18 +220,6 @@ export class WritingWindow {
     this.parts.editor.stopReading();
   }
 
-  readAloud(): void {
-    const { readAloud, editor } = this.parts;
-    if (readAloud.on) {
-      readAloud.pauseOrResume();
-      return;
-    }
-    if (!this.canNavigate()) return;
-    const uncovered = this.uncoverScript();
-    readAloud.start(editor.listeningStart());
-    if (uncovered) this.focusScript();
-  }
-
   leaveForTheTitlePage(): void {
     this.endReading();
     this.parts.preview.close();
@@ -262,7 +248,6 @@ export class WritingWindow {
     const { backupPanel, screen } = this.parts;
     this.closing = closing;
     if (closing) {
-      this.parts.readAloud.stop();
       this.keepPlace();
       this.withdrawDraftActions();
       backupPanel.close(false);
@@ -273,10 +258,7 @@ export class WritingWindow {
   }
 
   openingBackupChanged(opening: boolean): void {
-    if (opening) {
-      this.parts.readAloud.stop();
-      this.keepPlace();
-    }
+    if (opening) this.keepPlace();
     this.openingBackup = opening;
     this.setEditable();
     this.parts.screen.setEditable(!opening && !this.closing);
@@ -388,13 +370,11 @@ export class WritingWindow {
   private showOutcome(outcome: Outcome | null): void {
     switch (outcome?.kind) {
       case "preview":
-        this.parts.readAloud.stop();
         this.endReading();
         this.parts.titlePage.close();
         this.parts.preview.open(outcome.version);
         break;
       case "compare":
-        this.parts.readAloud.stop();
         this.endReading();
         this.parts.titlePage.close();
         this.parts.preview.compare(outcome.comparison);
@@ -440,8 +420,7 @@ export class WritingWindow {
   }
 
   show(next: Opening, { leaving }: { readonly leaving?: "deleted" } = {}): void {
-    const { titlePage, screen, editor, readAloud } = this.parts;
-    readAloud.stop();
+    const { titlePage, screen, editor } = this.parts;
     this.endReading();
     if (leaving !== "deleted") this.keepPlace();
     const keepTitlePage = titlePage.close();
@@ -512,8 +491,7 @@ export class WritingWindow {
   }
 
   closeScript(): void {
-    const { editor, saver, desk, preview, readAloud } = this.parts;
-    readAloud.stop();
+    const { editor, saver, desk, preview } = this.parts;
     this.endReading();
     preview.close();
     const empty = emptyScript();
@@ -536,8 +514,7 @@ export class WritingWindow {
   }
 
   private openProjects(): void {
-    const { shortcuts, draftMenu, exportMenu, backupPanel, screen, readAloud } = this.parts;
-    readAloud.stop();
+    const { shortcuts, draftMenu, exportMenu, backupPanel, screen } = this.parts;
     this.endReading();
     this.keepPlace();
     if (shortcuts.open) shortcuts.toggle();
@@ -559,10 +536,9 @@ export class WritingWindow {
     this.focusEditorWhereScrolled();
   }
 
-  uncoverScript(): boolean {
-    const closedTheTitlePage = this.parts.titlePage.close();
-    const closedThePreview = this.parts.preview.close();
-    return closedTheTitlePage || closedThePreview;
+  uncoverScript(): void {
+    this.parts.titlePage.close();
+    this.parts.preview.close();
   }
 
   private focusEditorWhereScrolled(): void {

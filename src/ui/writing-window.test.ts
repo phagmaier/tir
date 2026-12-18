@@ -85,13 +85,11 @@ function windowWith(
     saved: true,
     writable: true,
     reading: false,
-    listening: false,
     unchanged: true,
     chosen: null as RefusedPlace | null,
     previewed: null as PreviewedVersion | null,
   };
   const doc = { size: 1 };
-  const listened: string[] = [];
   let showsReading = (_reading: boolean) => {};
   const title = document.createElement("strong");
   const toProjects = document.createElement("button");
@@ -164,7 +162,6 @@ function windowWith(
         texts: ["INT. STATION - NIGHT"],
         caret: { element: 0, offset: 5 },
       }),
-      listeningStart: () => ({ element: 3, offset: 7 }),
       select: ({ element, from, to }: ScriptRange) => {
         heard.push(`editor selects ${element}:${from}-${to}`);
         return true;
@@ -280,20 +277,6 @@ function windowWith(
         state.shortcutsOpen = !state.shortcutsOpen;
       },
     },
-    readAloud: {
-      get on() {
-        return state.listening;
-      },
-      start: (point: Caret) => {
-        listened.push(`reads aloud from ${shownCaret(point)}`);
-        state.listening = true;
-      },
-      pauseOrResume: () => listened.push("pauses or resumes"),
-      stop: () => {
-        if (state.listening) listened.push("stops");
-        state.listening = false;
-      },
-    },
     ...menus,
   };
   const leftBehind = {
@@ -370,7 +353,6 @@ function windowWith(
     leftBehind,
     created,
     drafts,
-    listened,
   };
 }
 
@@ -1838,79 +1820,5 @@ describe("reading mode (brief, Look)", () => {
     writing.goToWarning({ finding: 2 }, station);
     expect(heard).toEqual([`toast: ${CHANGED_SINCE_CHECKED}`, "editor focus"]);
     expect(state.reading).toBe(true);
-  });
-});
-
-describe("reading aloud (brief, Reading aloud)", () => {
-  it("starts where the editor says the writer is, then the same key pauses and resumes", () => {
-    const { writing, listened, heard } = windowWith();
-    writing.readAloud();
-    writing.readAloud();
-    writing.readAloud();
-    expect(listened).toEqual(["reads aloud from 3:7", "pauses or resumes", "pauses or resumes"]);
-    expect(heard).toEqual(["title page closes"]);
-  });
-
-  it("uncovers the script from the title page or a version preview, giving the script focus", () => {
-    const { writing, listened, heard, state } = windowWith();
-    state.previewShown = true;
-    writing.readAloud();
-    expect(heard).toEqual(["title page closes", "preview closes", "editor focus"]);
-    expect(listened).toEqual(["reads aloud from 3:7"]);
-  });
-
-  it("starts nothing while a dialog, Projects, a draft action or a close holds the window", async () => {
-    const { writing, listened, state } = windowWith();
-    for (const hold of ["menuDialog", "shortcutsOpen", "screenShown"] as const) {
-      state[hold] = true;
-      writing.readAloud();
-      state[hold] = false;
-    }
-    writing.closingChanged(true);
-    writing.readAloud();
-    writing.closingChanged(false);
-    writing.exportDraft({ kind: "exportFdx" });
-    writing.readAloud();
-    await settled();
-    expect(listened).toEqual([]);
-  });
-
-  it.each([
-    [
-      "a draft switch",
-      (writing: WritingWindow) => writing.changeDraft({ kind: "switch", file: REWRITE }),
-    ],
-    ["Load", (writing: WritingWindow) => writing.show(tideOpening)],
-    ["Projects", (writing: WritingWindow) => writing.showProjects()],
-    ["the script closing", (writing: WritingWindow) => writing.closeScript()],
-    [
-      "an earlier version covering the script",
-      (writing: WritingWindow) => writing.previewVersion(chosen),
-    ],
-    ["a comparison covering the script", (writing: WritingWindow) => writing.compareWith(REWRITE)],
-    ["closing", (writing: WritingWindow) => writing.closingChanged(true)],
-    ["opening a backup", (writing: WritingWindow) => writing.openingBackupChanged(true)],
-  ])("stops for %s", async (_, leave) => {
-    const { writing, listened } = windowWith();
-    writing.readAloud();
-    leave(writing);
-    await settled();
-    expect(listened).toEqual(["reads aloud from 3:7", "stops"]);
-  });
-
-  it.each([
-    ["an export", (writing: WritingWindow) => writing.exportDraft({ kind: "exportFdx" })],
-    [
-      "a rename",
-      (writing: WritingWindow) => writing.changeDraft({ kind: "rename", name: "Rewrite" }),
-    ],
-    ["reading mode", (writing: WritingWindow) => writing.toggleReading()],
-    ["a hold as changes come in", (writing: WritingWindow) => writing.hold(true)],
-  ])("goes on through %s, which leaves the script in place", async (_, keep) => {
-    const { writing, listened } = windowWith();
-    writing.readAloud();
-    keep(writing);
-    await settled();
-    expect(listened).toEqual(["reads aloud from 3:7"]);
   });
 });

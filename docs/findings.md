@@ -300,19 +300,6 @@ A debug build backed up to a disposable private GitHub repository over SSH, with
 
 Isolation pitfalls: overriding `HOME` alone does not isolate OpenSSH, and the host's `nscd` socket can still resolve names after cutting the trial namespace's network.
 
-## Speech
-
-WebKitGTK 2.54.3 with GStreamer 1.28 and PipeWire 1.6, for [reading aloud](brief.md#reading-aloud). WebKitGTK speaks with Flite 2.2, already in Tir's closure. `getVoices()` lists four US English voices at its first call (`kal` by default, `slt`, `rms`, `awb`), all local though `localService` is false. Flite renders a whole utterance in `WebKitWebProcess` before playing it, without blocking page frames. No `boundary` events arrive.
-
-- **Plugins:** without gst-plugins-base and -good on `GST_PLUGIN_SYSTEM_PATH_1_0` the page gets `start` but neither `end` nor `error`, in silence. `desktopLibraries` in the [flake](../flake.nix) puts them on the path in the dev shell, through GStreamer's setup hook, and in the release wrapper, through `wrapGAppsHook3`. `pitch` needs gst-plugins-bad and is ignored.
-- **Control:** `pause()` and `resume()` work mid-line; `cancel()` fires `end`, not `error`.
-- **Queue:** WebKit's queue stalls. A second queued utterance, or one spoken from the `end` handler, plays but never ends until `cancel()`; speak the next from a new task (`setTimeout(…, 0)`) after `end`. After a stall and `cancel()`, the next utterance ends within 3 ms without sound.
-- **Failure is silent:** with no sound server `end` follows `start` within milliseconds, without `error`, and the page can't tell whether it was heard. Once, under heavy load, `speak()` didn't return for 11 minutes, and the page cannot interrupt it.
-- **Privacy:** speech starts no process and the text stays in Tir's web process; only samples reach the sound server. Closing Tir mid-utterance leaves no stream or process.
-- **Checking:** `pw-record --target <default sink> -P '{ stream.capture.sink = true }'` records the default sink. `unshare --user --map-root-user --net sh -c "ip link set lo up && exec unshare --user --map-user=$(id -u) --map-group=$(id -g) -- <command>"` leaves only loopback under your own user ID; start the kit display inside it.
-
-Flite has Carnegie Mellon's permissive licence (nixpkgs: BSD-4-Clause); GStreamer and its plugins are LGPL-2.0-or-later, loaded at run time. Rejected: Speech Dispatcher exists only where the host enables it, keeps running once started, would receive the script over its socket and is shared with Orca; bundled espeak-ng (789 MiB with MBROLA voices) or Piper (3.86 GiB with Torch) are GPL-3.0 and need their own process and playback. WebKitGTK's speech needs no Rust, IPC or daemon; its costs are four dated English voices, no word positions, the queue stall and silent failure.
-
 ## Desktop stack
 
 - **Closing:** Tauri's JS close listener can outlive a page reload, and JS `destroy` requires a capability Tir does not grant; use the [Rust-side handshake](../src-tauri/src/closing.rs). While the native backup-open confirmation shows, GTK ignores the window manager's close request for the main window; a session exit or kill can still interrupt it.

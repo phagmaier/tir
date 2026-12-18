@@ -211,7 +211,6 @@ function deskOverAReadableScript(
       pages,
       canvas,
       banner,
-      readAloud: part("section", "read-aloud"),
       preview,
       backToWriting,
     },
@@ -232,7 +231,6 @@ function deskOverAReadableScript(
       shortcuts: () => {},
       toggleReading: () => routes.toggleReading(),
       leaveReading: () => routes.leaveReading(),
-      readAloud: () => {},
       toast: (text) => toasts.push(text),
     },
   );

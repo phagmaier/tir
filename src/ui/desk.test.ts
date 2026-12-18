@@ -168,25 +168,6 @@ describe("the window's keys (brief, Elements and keys)", () => {
     expect(deskKey(keys("Ctrl-Alt-R"), writing)).toBeNull();
   });
 
-  it("read aloud, pause and resume with Ctrl+Shift+L wherever Ctrl+Shift+R works", () => {
-    const inAField = { ...onABar, inField: true };
-    const readingTheScript = { ...writing, reading: true, inScript: true };
-    for (const state of [
-      writing,
-      focused,
-      onABar,
-      inAPopup,
-      inAField,
-      inAPreview,
-      readingTheScript,
-    ]) {
-      expect(deskKey(keys("Ctrl-Shift-L"), state)).toBe("readAloud");
-    }
-    expect(deskKey(keys("Ctrl-Shift-l"), writing)).toBe("readAloud");
-    expect(deskKey(keys("Ctrl-l"), writing)).toBeNull();
-    expect(deskKey(keys("Ctrl-Alt-L"), writing)).toBeNull();
-  });
-
   it("leave reading mode with Esc from the script, nowhere or Back to writing, but from elsewhere in a bar go to the script", () => {
     const reading = { ...writing, reading: true };
     expect(deskKey(keys("Escape"), { ...reading, inScript: true })).toBe("leaveReading");
@@ -566,8 +547,6 @@ function desk(
   banner.hidden = true;
   const sidebar = part("aside", "sidebar");
   sidebar.append(button("scene", "INT. HARBOUR - NIGHT"));
-  const readAloud = part("section", "read-aloud");
-  readAloud.hidden = true;
   const statusBar = part("section", "statusbar");
   const statusLeft = part("div", "status-left");
   statusBar.append(statusLeft);
@@ -579,7 +558,7 @@ function desk(
   const backToWriting = button("bar-button", "Back to writing");
   backToWriting.id = "back-to-writing";
   topbar.append(backToWriting);
-  document.body.append(topbar, banner, sidebar, canvas, statusBar, readAloud);
+  document.body.append(topbar, banner, sidebar, canvas, statusBar);
   document.body.style.visibility = "visible";
   Object.defineProperty(topbar, "offsetHeight", {
     get: () => (inTwoRows() ? barsShown().twoRows : barsShown().header),
@@ -628,7 +607,6 @@ function desk(
     pages,
     canvas,
     banner,
-    readAloud,
     preview,
     backToWriting,
   };
@@ -652,7 +630,6 @@ function desk(
     shortcuts: () => {},
     toggleReading: () => calls.push("toggleReading"),
     leaveReading: () => calls.push("leaveReading"),
-    readAloud: () => calls.push("readAloud"),
     toast: (text) => toasts.push(text),
   });
   onTestFinished(() => shown.showReading(false));
@@ -730,39 +707,6 @@ describe("the desk's keys in the window", () => {
     pressKey({ key: "F6" });
     expect(parts.statusBar.contains(document.activeElement)).toBe(true);
     expect(toasts).toHaveLength(1);
-  });
-
-  it("F6 reaches the reading-aloud bar after the sidebar while it shows", () => {
-    const { parts } = desk();
-    const pause = button("btn", "Pause");
-    parts.readAloud.append(pause);
-    parts.readAloud.hidden = false;
-    pressKey({ key: "F6" });
-    pressKey({ key: "F6" });
-    pressKey({ key: "F6" });
-    expect(document.activeElement).toBe(pause);
-    pressKey({ key: "F6" });
-    expect(parts.statusBar.contains(document.activeElement)).toBe(true);
-    pressKey({ key: "F6", shiftKey: true });
-    expect(document.activeElement).toBe(pause);
-  });
-
-  it.each([
-    ["the script", (_: DeskParts, script: ScriptHearingKeys) => script.dom],
-    [
-      "a bar's button",
-      ({ barRight }: DeskParts) => barRight.querySelector("[aria-label='Reading mode']"),
-    ],
-    [
-      "the reading-aloud bar's button",
-      ({ readAloud }: DeskParts) => readAloud.appendChild(button("btn", "Pause")),
-    ],
-  ])("Ctrl+Shift+L from %s asks the window to read aloud", (_, from) => {
-    const { parts, calls, script } = desk();
-    parts.readAloud.hidden = false;
-    const target = from(parts, script) as HTMLElement;
-    expect(pressKey(keys("Ctrl-Shift-L"), target).defaultPrevented).toBe(true);
-    expect(calls).toEqual(["readAloud"]);
   });
 
   it("lands on Load with F6 and scrolls only the clipped message until Escape", () => {
