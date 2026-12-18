@@ -98,6 +98,7 @@ function find(index = 0) {
   if (count) {
     hits[activeHit].classList.add("cur");
     hits[activeHit].scrollIntoView({block:"center"});
+    revealWhileListening();
   }
 }
 function openSearch() {
@@ -126,6 +127,7 @@ one("#expand").onclick = event => {
   row.hidden = !row.hidden;
   event.currentTarget.setAttribute("aria-expanded", String(!row.hidden));
   (row.hidden ? query : one("#replacement")).focus();
+  revealWhileListening();
 };
 function replaceHits(every) {
   const hits = all(every ? ".hit" : ".hit.cur");
@@ -254,12 +256,22 @@ one("#read").onclick = () => readingMode();
 one("#leave-reading").onclick = () => readingMode(false);
 const listening = one("#listening");
 const listenPause = one("#listen-pause");
+function revealWhileListening() {
+  const match = one(".hit.cur");
+  if (!match || listening.hidden) return;
+  const top = one("#incoming").hidden ? search : one("#incoming");
+  const middle = (top.getBoundingClientRect().bottom + listening.getBoundingClientRect().top) / 2;
+  const box = match.getBoundingClientRect();
+  pages.scrollTop += (box.top + box.bottom) / 2 - middle;
+}
+new ResizeObserver(revealWhileListening).observe(listening);
 function readAloud() {
   const paused = !listening.hidden && listenPause.textContent === "Pause";
   listening.hidden = false;
   listening.querySelector("p").textContent = paused ? "Paused" : "Reading aloud";
   listenPause.textContent = paused ? "Resume" : "Pause";
   listenPause.title = listenPause.textContent + " · Ctrl+Shift+L";
+  revealWhileListening();
 }
 function stopReadingAloud() {
   const hadFocus = listening.contains(document.activeElement);
@@ -374,6 +386,7 @@ const views = {
   move:() => { scenes(true); moveScene(sample.scenes[0]); },
   keys:shortcuts, title:() => titlePage(true), spelling, complete, issue:nextFinding, marks, break:forcedBreak,
   listen:readAloud,
+  "listen-find":() => { readAloud(); query.value = "Mara"; openSearch(); one("#expand").click(); },
   export:() => one("#export").click(),
   backup:() => backup(one("main:not([hidden]) .backup")),
   find:() => { query.value = "Mara"; openSearch(); },

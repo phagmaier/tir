@@ -602,6 +602,24 @@ describe("the find bar's current match", () => {
       expect(matches.barTop()).toBe(BAR.top);
     });
 
+    it("refits a displaced Load above playback when speech starts after Find", () => {
+      offerToLoad();
+      const speech = document.createElement("section");
+      speech.id = "read-aloud";
+      speech.hidden = true;
+      document.body.append(speech);
+      const { observed, layoutMoved } = observing();
+      const matches = revealing(0);
+      speech.getBoundingClientRect = () => new DOMRect(200, 200, 500, 50);
+      matches.at(300, 130);
+      expect(matches.barTop()).toBe(150);
+      speech.hidden = false;
+      if (observed.has(speech.id)) layoutMoved();
+      const load = document.getElementById("sync-banner") as HTMLElement;
+      expect(load.getBoundingClientRect().bottom).toBeLessThan(matches.shownAt());
+      expect(matches.shownAt() + 16).toBeLessThan(speech.getBoundingClientRect().top);
+    });
+
     it("watches the banner only while Find is open, and the script all along", () => {
       const { observed } = observing();
       offerToLoad();

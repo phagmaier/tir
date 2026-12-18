@@ -143,7 +143,7 @@ Below a rule the same menu offers **Interface text**: Standard, Large and Larger
 
 Find within the active draft by displayed text, with match case and whole word options. Canonically equivalent letters and straight/curly apostrophes match; replacements affect the original text ranges. Replace all is one undo step. Escape returns to the script at the current match.
 
-Keep Find, the current match and **Load** reachable together even in a short window. If the first lines cannot scroll clear, make room on the desk above the paper until Find closes. Never reflow the script, lose the query or dismiss the update to make room.
+Keep Find, Replace, the current match, **Load** and the read-aloud controls reachable together even in a short window. If the first lines cannot scroll clear, make room on the desk above the paper until Find closes. Never reflow the script, lose the query or dismiss the update to make room.
 
 ## Copy and paste
 

@@ -197,6 +197,29 @@ kbd { padding: 2px 6px; border: 1px solid var(--rule); background: var(--frame);
   #writing:not(.focus) .desk:has(#search:not([hidden])) #incoming p { max-height: 2.5em; }
 }
 
+@media (max-height: 560px) {
+  .desk:has(#listening:not([hidden])):has(#search:not([hidden]), #incoming:not([hidden])) :is(#incoming, #listening) { padding-block: 2px; line-height: 1.25; }
+  .desk:has(#listening:not([hidden])):has(#search:not([hidden]), #incoming:not([hidden])) :is(#incoming, #listening) p { max-height: 2.5em; }
+  #writing .desk:has(#search:not([hidden]), #incoming:not([hidden])) #listening { bottom: 46px; }
+}
+@media (max-height: 360px) {
+  #writing:has(#listening:not([hidden])):has(#search:not([hidden])) {
+    & #search { top: 2px; padding-block: 2px; }
+    & #search :is(input, button) { min-height: 24px; height: 24px; padding-block: 0; }
+    & #replacement-row { margin-top: 2px; }
+    & #incoming { top: calc(anchor(--search bottom) + 2px); }
+    & :is(#incoming, #listening) { padding-block: 1px; line-height: 16px; }
+    & :is(#incoming, #listening) p { max-height: 32px; }
+    & :is(#incoming, #listening) button { min-height: 30px; }
+    & #listening { bottom: 44px; }
+    @media (max-width: 586px) {
+      &:has(#incoming:not([hidden])) footer { height: 34px; }
+      &:has(#incoming:not([hidden])) footer button { min-height: 30px; }
+      &:has(#incoming:not([hidden])) #listening { bottom: 36px; }
+    }
+  }
+}
+
 @media (max-width: 1040px) {
   #emphasis { display: none; }
   #format { display: flex; }

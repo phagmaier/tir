@@ -14,6 +14,7 @@ import {
   withKeys,
 } from "./key-records.ts";
 import type { Projection } from "./projection.ts";
+import { scrollableMessage } from "./scroll-by-key.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import { refitToast, type Toast } from "./toast.ts";
 import { uncoverScriptAtFoot } from "./viewport.ts";
@@ -122,6 +123,7 @@ export class ReadAloud {
   private readonly words = el("p");
   private readonly pauseButton = button("btn primary");
   private readonly stopButton = button("btn read-aloud-stop");
+  private readonly updateTabStop = scrollableMessage(this.words, this.stopButton);
   private readonly speaker: Speaker;
   private readonly side: ReadAloudSide;
   private projection: Projection | null = null;
@@ -335,6 +337,10 @@ export class ReadAloud {
     if (element.hidden) {
       element.hidden = false;
       takeEscape(this.escaped);
+    }
+    if (unavailable) {
+      words.scrollTop = 0;
+      this.updateTabStop();
     }
     if (this.view) uncoverScriptAtFoot(this.view, element);
     refitToast();

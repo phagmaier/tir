@@ -79,7 +79,10 @@ function setStatus(value) {
 setStatus(options.get("status"));
 const loadChanges = one("#incoming button");
 const incomingMessage = one("#incoming p");
-loadChanges.onclick = () => setStatus("saved");
+loadChanges.onclick = () => {
+  stopReadingAloud();
+  setStatus("saved");
+};
 function fitIncomingMessage() {
   if (incomingMessage.scrollHeight > incomingMessage.clientHeight) incomingMessage.tabIndex = 0;
   else {

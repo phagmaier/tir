@@ -15,3 +15,19 @@ export function scrollByKey(scroller: HTMLElement, event: KeyboardEvent): void {
   event.preventDefault();
   scroller.scrollTop = scrolledTo(scroller);
 }
+
+export function scrollableMessage(words: HTMLElement, action: HTMLButtonElement): () => void {
+  const updateTabStop = () => {
+    if (words.scrollHeight > words.clientHeight) {
+      if (words.tabIndex !== 0) words.tabIndex = 0;
+    } else if (words === document.activeElement && action.disabled) {
+      words.tabIndex = -1;
+    } else {
+      if (words === document.activeElement) action.focus();
+      words.removeAttribute("tabindex");
+    }
+  };
+  words.addEventListener("keydown", (event) => scrollByKey(words, event));
+  new ResizeObserver(updateTabStop).observe(words);
+  return updateTabStop;
+}

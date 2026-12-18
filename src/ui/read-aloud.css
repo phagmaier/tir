@@ -29,6 +29,10 @@
 #read-aloud p {
   margin: 0 8px 0 0;
   overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+#read-aloud p:focus-visible {
+  outline-offset: 0;
 }
 #read-aloud .btn {
   flex: none;
@@ -55,4 +59,54 @@ body.focus #read-aloud {
 }
 body.focus #statusbar:is(:focus-within, :has([aria-expanded="true"])) ~ #read-aloud {
   bottom: calc(var(--status-h) + 12px);
+}
+@media (max-height: 560px) {
+  body:has(#read-aloud:not([hidden])):has(.find-bar:not([hidden]), #sync-banner:not([hidden])) {
+    & :is(#sync-banner, #read-aloud) {
+      padding-block: 2px;
+      line-height: 1.25;
+    }
+    & :is(#sync-banner, #read-aloud) p {
+      max-height: 2.5em;
+    }
+    & #read-aloud {
+      bottom: calc(var(--status-h) + 4px);
+    }
+    @media (max-height: 360px) {
+      &:has(.find-bar:not([hidden])) {
+        & .find-bar {
+          top: calc(var(--bar-h) + 2px);
+          padding-block: 2px;
+          --h: 24px;
+        }
+        & .find-bar input {
+          height: var(--h);
+          padding-block: 0;
+        }
+        & #find-replacement {
+          margin-top: 2px;
+        }
+        & #sync-banner {
+          top: calc(anchor(--find-bar bottom, calc(var(--above) + 10px)) + 2px);
+        }
+        & :is(#sync-banner, #read-aloud) {
+          --h: 30px;
+          padding-block: 1px;
+          line-height: 16px;
+        }
+        & :is(#sync-banner, #read-aloud) p {
+          max-height: 32px;
+        }
+        & #read-aloud {
+          bottom: calc(var(--status-h) + 2px);
+        }
+        &.two-row-bar:has(#sync-banner:not([hidden])) {
+          --status-h: 34px;
+          & #statusbar {
+            --h: 30px;
+          }
+        }
+      }
+    }
+  }
 }

@@ -59,6 +59,7 @@ function field(label: string): HTMLInputElement {
 const undoKey = keydownHandler(undoKeys);
 
 const loadBanner = () => document.getElementById("sync-banner");
+const playback = () => document.getElementById("read-aloud");
 
 const SEARCH_ONCE_TYPING_PAUSES_MS = 150;
 const GAP_BELOW_THE_MATCH_PX = 4;
@@ -181,8 +182,9 @@ export function findBar(
     releaseEscape(escaped);
     removeEventListener("scroll", followTheMatchWhileMoved);
     removeEventListener("resize", fitToWindow);
-    const banner = loadBanner();
-    if (banner) layoutMoved.unobserve(banner);
+    for (const overlay of [loadBanner(), playback()]) {
+      if (overlay) layoutMoved.unobserve(overlay);
+    }
   };
   const shut = () => {
     if (bar.hidden) return;
@@ -206,8 +208,9 @@ export function findBar(
       takeEscape(escaped);
       addEventListener("scroll", followTheMatchWhileMoved, { passive: true });
       addEventListener("resize", fitToWindow);
-      const banner = loadBanner();
-      if (banner) layoutMoved.observe(banner);
+      for (const overlay of [loadBanner(), playback()]) {
+        if (overlay) layoutMoved.observe(overlay);
+      }
     }
     query.focus();
     query.select();
@@ -232,7 +235,8 @@ export function findBar(
     if (!match) return;
     const { find, load, bottom } = overlays();
     const gap = GAP_BELOW_THE_MATCH_PX;
-    if (!scrolling && extraDesk && match.bottom + scrollY > scriptFloor()) {
+    const floor = scriptFloor();
+    if (!scrolling && extraDesk && match.bottom + scrollY > floor) {
       const naturalTop = match.top + scrollY - extraDesk;
       setDeskAbovePaper(view, Math.max(0, bottom + gap - naturalTop));
       match = currentMatch(view);
@@ -240,9 +244,19 @@ export function findBar(
     }
     const ceiling = scrolling || scrollY ? 0 : scriptCeiling();
     const clearance = match.top >= 0 && match.top < ceiling ? ceiling + gap - match.top : 0;
-    if (!clearance && !overlaps(match, find) && !overlaps(match, load)) return;
+    if (!clearance && !overlaps(match, find) && !overlaps(match, load)) {
+      if (
+        !scrolling &&
+        match.bottom > floor &&
+        match.top < innerHeight &&
+        playback()?.hidden === false
+      ) {
+        scrollBy(0, match.bottom - floor + gap);
+      }
+      return;
+    }
     const below = match.bottom + clearance + gap;
-    if (below + bottom - find.top <= scriptFloor()) {
+    if (below + bottom - find.top <= floor) {
       if (clearance) setDeskAbovePaper(view, extraDesk + clearance);
       placeBar(below);
       following = true;

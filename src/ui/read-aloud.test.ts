@@ -388,6 +388,24 @@ describe("reading aloud where speech is unavailable", () => {
     expect(document.activeElement?.textContent).toBe("Close Esc");
   });
 
+  it("lets the keyboard reach the rest of a clipped explanation before Close", () => {
+    const { readAloud, voice, words, stop } = listening();
+    Object.defineProperties(words, {
+      clientHeight: { value: 32 },
+      scrollHeight: { value: 80 },
+    });
+    voice.why = DID_NOT_PLAY;
+    readAloud.start({ element: 1, offset: 0 });
+    expect(words.tabIndex).toBe(0);
+    words.focus();
+    const end = new KeyboardEvent("keydown", { key: "End", cancelable: true });
+    words.dispatchEvent(end);
+    expect(end.defaultPrevented).toBe(true);
+    expect(words.scrollTop).toBeGreaterThan(0);
+    stop.click();
+    expect(readAloud.element.hidden).toBe(true);
+  });
+
   it("says why an element failed", () => {
     const { readAloud, voice, words } = listening();
     readAloud.start({ element: 1, offset: 0 });

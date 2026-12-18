@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: [T240](#m29--offline-read-aloud)
-- Last done: M29-review
+- Next: [T241](#m29--offline-read-aloud)
+- Last done: T240
 - Last review: `249563d`
 
 ## Working through the list
@@ -34,12 +34,6 @@
 ## M29 — Offline read-aloud
 
 Spec: [Reading aloud](brief.md#reading-aloud), [reading mode](brief.md#look), [file access](architecture.md#file-access), [desktop trials](development.md#isolated-native-trial), [speech findings](findings.md#speech).
-
-- [ ] T240 — Fit playback beside Find, Replace and Load in a short window
-  - Spec: [Reading aloud](brief.md#reading-aloud), [native cases](redesign/functionality-checklist.md) · Trials: `sync`, `surfaces` and a one-off with speech
-  - Files: `src/ui/{read-aloud,sync-banner}.css`, `src/ui/{viewport,find-bar}.ts`, study and design system
-  - M29-review, WebKitGTK at 390 × 300, Standard: with an incoming draft, pause playback, open Find and expand Replace. Find spans y=88–162, Load 166–204.5, the match 209–227, playback 184–234 and the status bar starts at 246. Playback covers the match and part of Load. Moving the match alone can't fit it.
-  - Done when: the controls remain reachable, the match visible and nothing overlaps at 390 × 300 and 390 × 400 in normal and Focus mode, Standard and Larger, starting playback before and after Find. Include the wrapped speech error, F6, Escape and Load stopping playback. Keep the roomy layout.
 
 - [ ] T241 — Preserve rewrite counts and ambiguity among moved copies
   - Spec: [Comparing drafts](brief.md#comparing-drafts), [scene matching](architecture.md#comparing-drafts) · Files: `src/core/{scene-matches,comparison.test}.ts`
