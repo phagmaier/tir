@@ -2,7 +2,7 @@ import { type BackupStatus, type Coverage, NOT_CONNECTED } from "./backup.ts";
 import { BackupPanel } from "./backup-panel.ts";
 import { call, onEvent, type Tell } from "./ipc.ts";
 import { libraryPlace, listLibrary } from "./library.ts";
-import { couldNotSave } from "./messages.ts";
+import { couldNotSave, errorMessage, SHOW_IN_FOLDER } from "./messages.ts";
 import type { Saver, SaveStatus } from "./saving.ts";
 import { type StatusIndicator, statusIndicator } from "./status-indicator.ts";
 import type { Toast } from "./toast.ts";
@@ -42,6 +42,10 @@ export class BackupWiring {
       status: () => this.shown,
       saved: () => this.saved,
       place: libraryPlace,
+      showLibrary: () =>
+        void call("show_library").catch((error: unknown) =>
+          side.tell(SHOW_IN_FOLDER, errorMessage(error)),
+        ),
       backUpNow: () => this.backUpNow(),
       connect: (address) => call("connect_repository", { address }),
       openBackup: side.openBackup,

@@ -24,7 +24,11 @@ function press(button: HTMLButtonElement) {
   if (button.disabled) document.body.focus();
 }
 
-function panelBy(status: BackupStatus = NOT_CONNECTED, saved: SaveStatus = { state: "saved" }) {
+function panelBy(
+  status: BackupStatus = NOT_CONNECTED,
+  saved: SaveStatus = { state: "saved" },
+  place: () => Promise<string> = async () => "~/Documents/Tir",
+) {
   const statusBar = document.createElement("div");
   const indicator = document.createElement("button");
   const elsewhere = document.createElement("button");
@@ -35,10 +39,12 @@ function panelBy(status: BackupStatus = NOT_CONNECTED, saved: SaveStatus = { sta
   const connect = Promise.withResolvers<Checked>();
   const backUp = Promise.withResolvers<BackupStatus | null>();
   const checks: string[] = [];
+  const librariesShown: string[] = [];
   const side: BackupSide = {
     status: () => status,
     saved: () => saved,
-    place: async () => "~/Documents/Tir",
+    place,
+    showLibrary: () => librariesShown.push("library"),
     backUpNow: () => backUp.promise,
     connect: (address) => {
       checks.push(address);
@@ -63,6 +69,7 @@ function panelBy(status: BackupStatus = NOT_CONNECTED, saved: SaveStatus = { sta
     backUp,
     checks,
     toasts,
+    librariesShown,
   };
 }
 
@@ -77,6 +84,7 @@ function connectDialog() {
     status: () => NOT_CONNECTED,
     saved: () => ({ state: "saved" }),
     place: async () => "~/Screenplays",
+    showLibrary: () => {},
     backUpNow: async () => null,
     connect: async (address) => {
       checks.push(address);
@@ -399,6 +407,58 @@ describe("the backup panel", () => {
     document.body.append(host);
     panel.toggle(anchor, host);
     expect(pop.parentElement).toBe(host);
+  });
+});
+
+describe("the library's Show in folder", () => {
+  const SHOW = "Show in folder";
+  const labels = (pop: HTMLElement) =>
+    [...pop.querySelectorAll("button")].map((dom) => dom.textContent);
+
+  it("sits under the library's location once it is known, and asks to show the library", async () => {
+    const { panel, indicator, pop, librariesShown } = panelBy();
+    panel.toggle(indicator);
+    expect(labels(pop)).not.toContain(SHOW);
+    await flush();
+    const show = actionButton(pop, SHOW);
+    const name = [...pop.querySelectorAll("dt")].find((dt) => dt.textContent === "Library");
+    const value = name?.nextElementSibling;
+    expect(value?.textContent).toBe("~/Documents/Tir");
+    expect(value?.nextElementSibling).toBe(show.closest("dd"));
+    expect(show.getAttribute("aria-describedby")).toBe(value?.id);
+    show.click();
+    expect(librariesShown).toEqual(["library"]);
+  });
+
+  it("is left out with the row when Tir cannot say where the library is", async () => {
+    for (const place of [async () => "", () => Promise.reject(new Error("No home folder."))]) {
+      const { panel, indicator, pop } = panelBy(NOT_CONNECTED, { state: "saved" }, place);
+      await flush();
+      panel.toggle(indicator);
+      expect(pop.textContent).not.toContain("Library");
+      expect(labels(pop)).not.toContain(SHOW);
+      panel.close(false);
+    }
+  });
+
+  it("comes before the actions in Tab order, outside the actions opening focuses", async () => {
+    const { panel, indicator, pop } = panelBy(UP_TO_DATE);
+    await flush();
+    panel.toggle(indicator);
+    expect(labels(pop)).toEqual([SHOW, "Back up now", "Change repository…"]);
+    expect(actionButton(pop, SHOW).closest(".actions")).toBe(null);
+  });
+
+  it("keeps focus as the panel redraws, and gives Esc's focus back to the indicator", async () => {
+    const { panel, indicator, pop } = panelBy(UP_TO_DATE);
+    await flush();
+    panel.toggle(indicator);
+    actionButton(pop, SHOW).focus();
+    panel.update();
+    expect(document.activeElement?.textContent).toBe(SHOW);
+    pressEscape(document.activeElement as HTMLElement);
+    expect(pop.hidden).toBe(true);
+    expect(document.activeElement).toBe(indicator);
   });
 });
 

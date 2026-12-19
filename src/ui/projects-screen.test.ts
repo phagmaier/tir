@@ -249,6 +249,7 @@ describe("the screen's Esc and dialogs", () => {
       status: () => NOT_CONNECTED,
       saved: () => ({ state: "saved" }),
       place: async () => "~/Screenplays",
+      showLibrary: () => {},
       backUpNow: async () => null,
       connect: async () => ({ result: "holds" }),
       openBackup: async () => false,

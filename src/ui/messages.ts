@@ -1,5 +1,7 @@
 export const COULD_NOT_READ_LIBRARY = "Tir could not read the library";
 
+export const SHOW_IN_FOLDER = "Show in folder";
+
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

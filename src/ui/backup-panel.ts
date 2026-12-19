@@ -12,7 +12,7 @@ import {
 } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
-import { errorMessage } from "./messages.ts";
+import { errorMessage, SHOW_IN_FOLDER } from "./messages.ts";
 import { Popover, placeWithinWindow } from "./popover.ts";
 import type { SaveState, SaveStatus } from "./saving.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
@@ -22,6 +22,7 @@ export interface BackupSide {
   status(): BackupStatus;
   saved(): SaveStatus;
   place(): Promise<string>;
+  showLibrary(): void;
   backUpNow(): Promise<BackupStatus | null>;
   connect(address: string): Promise<Checked>;
   openBackup(address: string): Promise<boolean>;
@@ -60,6 +61,7 @@ const ON_THIS_MACHINE: Readonly<Record<SaveState, string>> = {
 };
 
 const TAKES_FOCUS_WHILE_ITS_BUTTON_WAITS = -1;
+const LIBRARY_PLACE = "backup-library";
 
 export class BackupPanel {
   private readonly side: BackupSide;
@@ -194,14 +196,20 @@ export class BackupPanel {
       parts.push(extra);
     }
     const rows = el("dl");
-    const row = (name: string, value: string) =>
-      rows.append(el("dt", "", name), el("dd", "", value));
+    const row = (name: string, value: string) => {
+      const shown = el("dd", "", value);
+      rows.append(el("dt", "", name), shown);
+      return shown;
+    };
     row("On this machine", ON_THIS_MACHINE[saved.state]);
     if (status.remote) {
       if (status.backedUp !== null) row("Last backup", ago(status.backedUp, now));
       row("Repository", `${repository(status.remote)}${status.private ? " ·\u00a0private" : ""}`);
     }
-    if (this.place) row("Library", this.place);
+    if (this.place) {
+      row("Library", this.place).id = LIBRARY_PLACE;
+      rows.append(this.libraryActions());
+    }
     row("Saving", "Automatic, a moment after you stop typing");
     const actions = el("div", "actions");
     for (const action of view.actions) {
@@ -221,6 +229,15 @@ export class BackupPanel {
     this.popover.place();
   }
 
+  private libraryActions(): HTMLElement {
+    const actions = el("dd", "library-actions");
+    const show = button("btn quiet", SHOW_IN_FOLDER);
+    show.setAttribute("aria-describedby", LIBRARY_PLACE);
+    show.addEventListener("click", () => this.side.showLibrary());
+    actions.append(show);
+    return actions;
+  }
+
   private focusedLabel(): string | null {
     const active = document.activeElement;
     if (active === this.pop) return this.labelToRefocus;
@@ -228,7 +245,7 @@ export class BackupPanel {
   }
 
   private refocusAfterRedraw(actions: HTMLElement, label: string): void {
-    const again = [...actions.querySelectorAll("button")].find((dom) => dom.textContent === label);
+    const again = [...this.pop.querySelectorAll("button")].find((dom) => dom.textContent === label);
     if (again && !again.disabled) again.focus();
     else if (again) {
       this.labelToRefocus = label;

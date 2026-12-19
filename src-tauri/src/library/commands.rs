@@ -5,6 +5,7 @@ use crate::backup::Backup;
 use crate::error::Error;
 use crate::git::Git;
 use crate::paths::Paths;
+use crate::reveal;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -90,6 +91,28 @@ pub(crate) fn library_place(
 ) -> Result<String, Error> {
     let root = library.handle.root()?;
     Ok(paths.shown(root))
+}
+
+#[tauri::command(async)]
+pub(crate) fn show_library(
+    paths: State<'_, Paths>,
+    library: State<'_, Library>,
+) -> Result<(), Error> {
+    show_in_its_folder(&library, &paths, reveal::in_its_folder)
+}
+
+fn show_in_its_folder(
+    library: &Library,
+    paths: &Paths,
+    reveal: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), Error> {
+    let root = library.handle.checked_root()?;
+    reveal(root).map_err(|reason| {
+        Error::Other(format!(
+            "Tir could not open a file manager to show the library {} ({reason}).",
+            paths.shown(root)
+        ))
+    })
 }
 
 #[tauri::command(async)]
@@ -310,6 +333,7 @@ mod tests {
     use crate::files::Identity;
     use crate::library::fixtures::*;
     use crate::test_support::{TempDir, anonymous, github, pull, recorded, sandboxed, setup};
+    use std::cell::RefCell;
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
@@ -380,10 +404,81 @@ mod tests {
         assert_eq!(fs::read_dir(&trial.root).unwrap().count(), 0);
     }
 
-    fn attempted(trial: &Trial) -> Result<(), Error> {
+    fn held(trial: &Trial) -> Library {
         let mut library = Library::new(Some(trial.root.clone()), None);
         library.hold(Identity::of(&fs::metadata(&trial.root).unwrap()));
-        attempt(&library, |_| Ok(()))
+        library
+    }
+
+    fn attempted(trial: &Trial) -> Result<(), Error> {
+        attempt(&held(trial), |_| Ok(()))
+    }
+
+    fn showing(
+        trial: &Trial,
+        reveal: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> (Result<(), Error>, Vec<String>) {
+        let asked = RefCell::new(Vec::new());
+        let paths = Paths::at_home(&trial.dir.0);
+        let result = show_in_its_folder(&held(trial), &paths, |library| {
+            asked.borrow_mut().push(paths.shown(library));
+            reveal(library)
+        });
+        (result, asked.into_inner())
+    }
+
+    #[test]
+    fn shows_the_library_tir_holds_by_its_own_path() {
+        let trial = Trial::new();
+        let (result, asked) = showing(&trial, |_| Ok(()));
+        result.unwrap();
+        assert_eq!(asked, ["~/Screenplays"]);
+    }
+
+    #[test]
+    fn opens_the_folder_the_library_is_in_when_no_file_manager_answers() {
+        let trial = Trial::new();
+        let opened = RefCell::new(Vec::new());
+        let (result, _) = showing(&trial, |library| {
+            reveal::selecting_else_opening_the_folder(
+                library,
+                |_| Err(reveal::NotSelected::NoFileManager),
+                |folder| {
+                    opened.borrow_mut().push(folder.to_path_buf());
+                    Ok(())
+                },
+            )
+        });
+        result.unwrap();
+        assert_eq!(opened.into_inner(), std::slice::from_ref(&trial.dir.0));
+    }
+
+    #[test]
+    fn shows_no_folder_put_in_place_of_the_library_tir_holds() {
+        let trial = Trial::new();
+        let library = held(&trial);
+        fs::rename(&trial.root, trial.dir.0.join("Screenplays.old")).unwrap();
+        fs::create_dir(&trial.root).unwrap();
+        let mut asked = false;
+        let result = show_in_its_folder(&library, &Paths::at_home(&trial.dir.0), |_| {
+            asked = true;
+            Ok(())
+        });
+        assert!(matches!(result, Err(Error::Changed(_))));
+        assert!(!asked);
+    }
+
+    #[test]
+    fn explains_a_desktop_that_cannot_show_the_library() {
+        let trial = Trial::new();
+        let (result, _) = showing(&trial, |_| {
+            Err("No application is registered as handling this file".into())
+        });
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "Tir could not open a file manager to show the library ~/Screenplays (No \
+             application is registered as handling this file)."
+        );
     }
 
     fn refusal_without_permission(trial: &Trial, folder: &Path, mode: u32) -> String {

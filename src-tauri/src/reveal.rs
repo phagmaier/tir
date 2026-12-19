@@ -9,7 +9,7 @@ const SHOW_ITEMS: &str = "ShowItems";
 const NO_STARTUP_ID: &str = "";
 const LONGEST_WAIT_MS: i32 = 10_000;
 
-enum NotSelected {
+pub(crate) enum NotSelected {
     NoFileManager,
     Unanswered(String),
 }
@@ -18,7 +18,7 @@ pub(crate) fn in_its_folder(file: &Path) -> Result<(), String> {
     selecting_else_opening_the_folder(file, select_in_file_manager, open_with_default_handler)
 }
 
-fn selecting_else_opening_the_folder(
+pub(crate) fn selecting_else_opening_the_folder(
     file: &Path,
     select: impl FnOnce(&Path) -> Result<(), NotSelected>,
     open: impl FnOnce(&Path) -> Result<(), String>,

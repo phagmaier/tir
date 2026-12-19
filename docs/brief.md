@@ -207,7 +207,7 @@ Pause with a reason for foreign files, newer formats or unreadable data. For rec
 
 ## Storage
 
-Create new libraries in the system Documents folder under `Tir`, falling back to `~/Documents/Tir`. Keep using `~/Screenplays` if present. An explicitly configured library takes precedence. Show the library location in Backup only when known.
+Create new libraries in the system Documents folder under `Tir`, falling back to `~/Documents/Tir`. Keep using `~/Screenplays` if present. An explicitly configured library takes precedence. Show the library location in Backup only when known, with **Show in folder** under it, which shows the library selected in its parent folder as an export's does.
 
 The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative. Generated Fountain is a readable copy, not a second editable master. Opening refreshes a stale copy for the next backup without rewriting the draft until an edit is saved.
 

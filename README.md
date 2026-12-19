@@ -116,7 +116,7 @@ FDX keeps the most for editing elsewhere. Fountain can lose formatting, and Tir 
 
 ### Where your scripts live
 
-Tir creates its library in the **Tir** folder inside Documents (normally `~/Documents/Tir`). If you already have `~/Screenplays`, Tir keeps using it. A folder chosen in [settings](docs/architecture.md#settings) takes precedence. Open the backup status to see the exact folder under **Library**.
+Tir creates its library in the **Tir** folder inside Documents (normally `~/Documents/Tir`). If you already have `~/Screenplays`, Tir keeps using it. A folder chosen in [settings](docs/architecture.md#settings) takes precedence. Open the backup status to see the exact folder under **Library**; **Show in folder** below it opens your file manager with the library selected, or opens the folder it is in.
 
 Each project is a folder; each draft has a `.tir` file, the working draft, and a generated `.fountain` copy you can read without Tir. Don't edit the copy: Tir replaces it when saving or opening the draft. **Ctrl+S** saves at once.
 

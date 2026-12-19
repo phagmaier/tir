@@ -32,6 +32,7 @@ interface Commands {
   write_settings: Signature<{ text: string }, void>;
   list_library: Signature<NoArgs, { names: string[]; projects: Listed[] }>;
   library_place: Signature<NoArgs, string>;
+  show_library: Signature<NoArgs, void>;
   create_project: Signature<
     { folder: string; project: string; draft: string; text: string; copy: string },
     string | null

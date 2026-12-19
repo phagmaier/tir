@@ -55,7 +55,7 @@ Only equal numbers of interchangeable copies of one text on each side can pair f
 
 ## File access
 
-Rust keeps picker paths and chooses export folders and numbers. The page supplies names, never targets. `show_export` takes a [session record](../src-tauri/src/export.rs) index and checks path existence, not file identity. [reveal.rs](../src-tauri/src/reveal.rs) requests `FileManager1.ShowItems`. Report timeouts rather than risk a second window; on other service errors open the **folder**, never the file.
+Rust keeps picker paths and chooses export folders and numbers. The page supplies names, never targets. `show_export` takes a [session record](../src-tauri/src/export.rs) index and checks path existence, not file identity. `show_library` takes nothing and reveals the folder Rust holds once `checked_root` confirms it is still the one Tir opened. [reveal.rs](../src-tauri/src/reveal.rs) requests `FileManager1.ShowItems`. Report timeouts rather than risk a second window; on other service errors open the **folder**, never the file.
 
 Keep [capabilities](../src-tauri/capabilities/default.json) narrow: no general filesystem or dialog IPC, devtools, inspector or harness globals. Guard `development.ts` imports with `import.meta.env.DEV` directly or derived in place; a function wrapper can retain the module in release builds.
 

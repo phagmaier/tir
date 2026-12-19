@@ -4,7 +4,7 @@ import { newTitlePage, type Script } from "../core/model.ts";
 import { REFUSAL_REASON, type Refusal } from "../core/pdf-preflight.ts";
 import { button } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
-import { ExportMenu, SHOW_IN_FOLDER, type WarnedPlace } from "./export-menu.ts";
+import { ExportMenu, type WarnedPlace } from "./export-menu.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import {
   pressEscape,
@@ -17,6 +17,7 @@ import { listedProject } from "./fixtures/projects.ts";
 import { settled } from "./fixtures/waits.ts";
 import { clearWindow } from "./fixtures/window.ts";
 import { CommandError } from "./ipc.ts";
+import { SHOW_IN_FOLDER } from "./messages.ts";
 import type { Place } from "./saving.ts";
 import type { ToastAction } from "./toast.ts";
 

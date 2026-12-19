@@ -21,7 +21,7 @@ import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
 import type { DraftExport } from "./drafts.ts";
 import type { Exported, Tell } from "./ipc.ts";
-import { counted, errorMessage } from "./messages.ts";
+import { counted, errorMessage, SHOW_IN_FOLDER } from "./messages.ts";
 import { moveFocusAmong, Popover, placeWithinWindow, UP_DOWN_HOME_AND_END } from "./popover.ts";
 import type { Place } from "./saving.ts";
 import type { Toast } from "./toast.ts";
@@ -34,7 +34,6 @@ const TITLE_PAGES: readonly (readonly [TitlePageChoice, string, string])[] = [
 const STAYS_IDENTIFIABLE =
   "Title only and No title page leave the writers’ details out of the title page and the PDF’s " +
   "properties, but not out of the script, its scene bookmarks or the file name.";
-export const SHOW_IN_FOLDER = "Show in folder";
 
 export interface FindingPlace {
   readonly finding: number;

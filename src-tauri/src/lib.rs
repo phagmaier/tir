@@ -165,6 +165,7 @@ pub fn run() {
             write_settings,
             library::commands::list_library,
             library::commands::library_place,
+            library::commands::show_library,
             library::commands::create_project,
             library::commands::write_project,
             library::commands::rename_project,

@@ -229,6 +229,33 @@ describe("the backup panel", () => {
   });
 });
 
+describe("the library's Show in folder", () => {
+  it("asks Rust to show the library it holds, telling why only when the desktop could not", async () => {
+    const refusal =
+      "Tir could not open a file manager to show the library ~/Screenplays (Timeout was reached).";
+    let answer: () => unknown = () => null;
+    const { heard, indicator } = wired({ show_library: () => answer() });
+    await flush();
+    indicator.click();
+    const show = () =>
+      [...document.querySelectorAll<HTMLButtonElement>("#backup button")].find(
+        (button) => button.textContent === "Show in folder",
+      );
+    show()?.click();
+    await flush();
+    answer = () => {
+      throw { kind: "other", message: refusal };
+    };
+    show()?.click();
+    await flush();
+    expect(heard.filter((each) => !each.includes("library_place"))).toEqual([
+      "rust: show_library",
+      "rust: show_library",
+      `tell: Show in folder: ${refusal}`,
+    ]);
+  });
+});
+
 describe("how much GitHub holds", () => {
   it("asks for another project at once, and answers unknown when it cannot tell", async () => {
     let answer: () => unknown = () => "all";
