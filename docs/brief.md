@@ -221,6 +221,45 @@ When a private repository holds work the library lacks, offer **Review backup…
 
 Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
+## Planned changes
+
+These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](design.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
+
+### Move or rename the library
+
+The writer can see where the library lives, open it in the file manager, and rename it or move it to another folder on the same drive without leaving Tir. A move loses and changes nothing: every project, draft, Fountain copy and dictionary word, all [earlier versions](#earlier-versions), the backup repository, kept places and the project Tir reopens come through, and backup, incoming work and restoring carry on as before. Moving to another drive or partition, copying the library and pointing Tir at a different existing library are out of scope; the last stays a [manual settings change](architecture.md#settings) or [opening a backup](#open-an-existing-backup).
+
+**Controls.** Under the backup panel's **Library** value, shown only when the location is known, put two quiet buttons: **Show in folder** and **Move or rename…**. Opening the panel focuses the same action as now. **Show in folder** shows the library selected in its parent folder, as an export's does, with the same fallback.
+
+**Dialog.** **Move or rename…** closes the panel and opens a centred **Move or rename library** dialog:
+
+- **Name**: the folder's current name, selected. Surrounding spaces are ignored. Refuse an empty name, a leading `.`, `/`, `\`, NUL, control or direction marks and more than 255 bytes, saying why under the field.
+- **Location**: the folder it sits in, such as `~/Documents`, with **Choose…** opening the system folder picker there. Cancelling the picker keeps the location; while it is open the dialog does nothing.
+- The resulting path and “Tir saves your work, lets a backup in progress finish, then moves the folder and restarts. Projects, earlier versions and backup come with it.”
+- Cancel and the filled confirm: **Rename and restart** when only the name changes, otherwise **Move and restart**, disabled while the result is the current path or the name is refused. Escape or Cancel changes nothing and returns focus as closing the backup panel does.
+
+The page sends only the name; Rust keeps the chosen location, as it does other [picker paths](architecture.md#file-access).
+
+**Refusals.** Each keeps the dialog open with the reason and leaves the library, settings and backup as they were. Tir checks when the writer confirms and again just before moving, since folders can change meanwhile.
+
+- Something else at the location already has the name, in any spelling the volume treats as the same; on such a volume a rename that changes only capitals is refused too.
+- The location is on another drive or partition. Tir only renames the folder; it never copies it.
+- The location is inside the library or the settings folder, or the settings folder is inside the library.
+- The library's own path is a symbolic link, which a rename would move instead of the folder.
+- The location's path isn't valid UTF-8, so the setting couldn't name it.
+- Tir is still finishing [brought-in work](architecture.md#incoming-work), opening a backup or closing.
+- The draft on screen can't be saved.
+
+**Moving.** As when [opening a backup](architecture.md#opening-a-backup), Tir waits for draft and Projects work, makes every button, field and shortcut inert, keeps the place, settles saves and waits for settings writes. It lets a backup already running finish or reach its usual deadline, starts no other and skips the closing push, so the next push comes after the restart; the dialog says when it is waiting for the backup. Nothing moves while Git runs in the library. Tir then notes the move in the settings folder, renames the library without replacing anything, syncs both parent folders and confirms that the folder at the new path is the one it held and that Git there finds the same branch and commit. It saves the new absolute path as `library`, gives places kept for the old location the new one (dropping any already kept for the new path), keeps the reopened project and every other setting, removes the note and restarts at the same draft, caret and view. Nothing inside the library is written and no commit is made, so history, the repository and the other computer see no change.
+
+**Failures.** If the rename fails nothing has moved: Tir explains and restarts with the library where it was. If the check after it or saving the setting fails, Tir moves the folder back, explains and restarts there. If it can't move it back, it names where the library is and keeps the note for the next launch. It restarts in every case because backup has already stopped.
+
+**Interrupted move.** At launch, before choosing the library, Tir settles a note left by a move that didn't finish. With the noted folder at the new path and nothing at the old one it saves the setting as above; with the folder at the old path and nothing at the new one the move never happened. Either way it removes the note. Otherwise, or if the note can't be read, it creates and opens no library and names both paths and the note, so an empty library never stands in for the writer's. Tir recognises the folder by an identity that survives a reboot.
+
+**Left behind.** Downloads kept by an earlier [backup open](#known-limits-and-verification-gaps) beside the old location stay there: later sweeps look only beside the new one.
+
+**Decisions.** The writer chose same-drive moves only. The controls join the Library row, which already shows the location and opens from Projects, rather than adding a control to Projects. Rename and move share one dialog because a rename is a move within the same folder. Tir restarts rather than rebinding the open library because its locks, Git and the backup worker hold the path; this reuses the backup handover. The setting is an absolute path, as opening a backup writes it.
+
 ## Known limits and verification gaps
 
 - **Interchange:** Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
