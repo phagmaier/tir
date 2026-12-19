@@ -5,7 +5,7 @@ import { mountEditor } from "./editor.ts";
 import { ExportMenu } from "./export-menu.ts";
 import { findBar } from "./find-bar.ts";
 import { formattingCheck } from "./formatting-check.ts";
-import { backupOpener, closer } from "./handover.ts";
+import { backupOpener, closer, libraryMover } from "./handover.ts";
 import { ask, call, exportPdf, onEvent, tell } from "./ipc.ts";
 import { launch, tellAtLaunch } from "./launch.ts";
 import {
@@ -164,11 +164,21 @@ const backup = new BackupWiring(byId("statusbar"), byId("status-work"), {
     saver,
     {
       idle: () => writing.idle(),
-      wanted: () => writing.mayOpenBackup(),
+      wanted: () => writing.mayHandOver(),
       settingsWritten: () => settingsFile.written(),
       open: (address) => call("open_existing_backup", { address }),
     },
-    (editable) => writing.openingBackupChanged(!editable),
+    (editable) => writing.handingOverChanged(!editable),
+  ),
+  moveLibrary: libraryMover(
+    saver,
+    {
+      idle: () => writing.idle(),
+      wanted: () => writing.mayHandOver(),
+      settingsWritten: () => settingsFile.written(),
+      move: (name) => call("move_library", { name }),
+    },
+    (editable) => writing.handingOverChanged(!editable),
   ),
   focusWritingWindow: () => writing.focusWritingWindow(),
   closing: () => writing.isClosing,

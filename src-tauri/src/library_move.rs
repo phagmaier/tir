@@ -1,4 +1,5 @@
-use crate::files;
+use crate::files::{self, Identity};
+use crate::git::{self, Git, Repository};
 use crate::settings;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, Metadata};
@@ -10,6 +11,22 @@ use std::time::UNIX_EPOCH;
 const NOTE: &str = "library-move.json";
 const FORMAT: &str = "tir-library-move";
 const VERSION: u32 = 1;
+const NAME_BYTES: usize = 255;
+
+const NOT_A_FOLDER_NAME: &str = "That name can't be given to a folder.";
+const SAME_NAME: &str = "The library already has that name.";
+const LINKED: &str =
+    "The library is reached through a link, and renaming would move the link, not the folder.";
+const UNNAMEABLE: &str =
+    "The library's path contains a name Tir's settings can't record, so Tir can't move it.";
+const SETTINGS_INSIDE: &str =
+    "Tir's settings folder is inside the library, so moving the library would move it too.";
+const BRINGING_IN: &str =
+    "Tir is still bringing in work from GitHub. Try again once it has finished.";
+const COULD_NOT_MOVE: &str = "Tir could not move the library";
+const AFTER_RESTART: &str =
+    "When Tir restarts it will finish the move, or say what it needs you to do.";
+const COULD_NOT_FINISH: &str = "Tir could not finish moving the library";
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,7 +60,7 @@ fn born(metadata: &Metadata) -> Option<(i64, u32)> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Note {
     format: String,
@@ -160,12 +177,324 @@ fn found(path: &Path, moved: Folder) -> io::Result<Found> {
     }
 }
 
+pub(crate) struct Mover<'a> {
+    pub(crate) settings: &'a Path,
+    pub(crate) git: &'a Git,
+    pub(crate) resolved: &'a dyn Fn() -> Option<PathBuf>,
+    pub(crate) shown: &'a dyn Fn(&Path) -> String,
+}
+
+pub(crate) struct Planned {
+    from: String,
+    to: String,
+    name: String,
+    held: Identity,
+    folder: Folder,
+}
+
+impl Planned {
+    fn from(&self) -> &Path {
+        Path::new(&self.from)
+    }
+
+    fn to(&self) -> &Path {
+        Path::new(&self.to)
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Outcome {
+    Moved,
+    Explained {
+        title: &'static str,
+        message: String,
+    },
+}
+
+type GitState = (Repository, Option<String>);
+
+impl Mover<'_> {
+    pub(crate) fn plan(&self, root: &Path, name: &str) -> Result<Planned, String> {
+        let name = name.trim();
+        if !is_folder_name(name) {
+            return Err(NOT_A_FOLDER_NAME.into());
+        }
+        let library = fs::symlink_metadata(root).map_err(could_not_check)?;
+        if library.file_type().is_symlink() {
+            return Err(LINKED.into());
+        }
+        let parent = root
+            .parent()
+            .filter(|_| root.file_name().is_some())
+            .ok_or_else(|| could_not_check(io::Error::other("it has no parent folder")))?;
+        let to = parent.join(name);
+        if to == root {
+            return Err(SAME_NAME.into());
+        }
+        let (Some(from_text), Some(to_text)) = (root.to_str(), to.to_str()) else {
+            return Err(UNNAMEABLE.into());
+        };
+        if settings_inside(root, self.settings).map_err(could_not_check)? {
+            return Err(SETTINGS_INSIDE.into());
+        }
+        match crate::sync::look_for_unfinished(root) {
+            Ok(false) => {}
+            Ok(true) => return Err(BRINGING_IN.into()),
+            Err(error) => {
+                return Err(format!(
+                    "Tir could not check the library for unfinished incoming work ({error})."
+                ));
+            }
+        }
+        match files::look_up(&to) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(could_not_check(error)),
+            Ok(found) if Identity::of(&found) == Identity::of(&library) => {
+                return Err(format!(
+                    "This drive treats “{name}” as the library's current name. Choose a name \
+                     that differs by more than capitals."
+                ));
+            }
+            Ok(_) => return Err(taken(name)),
+        }
+        Ok(Planned {
+            from: from_text.into(),
+            to: to_text.into(),
+            name: name.into(),
+            held: Identity::of(&library),
+            folder: Folder::of(&library),
+        })
+    }
+
+    pub(crate) fn carry_out(&self, root: &Path, name: &str) -> Outcome {
+        match self.plan(root, name) {
+            Ok(planned) => self.move_planned(&planned),
+            Err(reason) => self.unmoved(&reason, root),
+        }
+    }
+
+    fn move_planned(&self, planned: &Planned) -> Outcome {
+        let before = match git_state(self.git, planned.from()) {
+            Ok(before) => before,
+            Err(error) => {
+                let reason = format!("Tir could not read the library's git repository ({error}).");
+                return self.unmoved(&reason, planned.from());
+            }
+        };
+        if let Err(error) = self.write_note(planned) {
+            let reason = format!("Tir could not write its note about the move ({error}).");
+            return self.unmoved(&reason, planned.from());
+        }
+        files::race(planned.to());
+        if let Err(error) = files::move_new(planned.from(), planned.to()) {
+            let reason = if error.kind() == io::ErrorKind::AlreadyExists {
+                taken(&planned.name)
+            } else {
+                format!("Tir could not rename the library folder ({error}).")
+            };
+            return self.unmoved_after_note(&reason, planned.from());
+        }
+        if let Err(reason) = self.check(planned, &before) {
+            return self.move_back(planned, &reason);
+        }
+        match settle(self.settings, self.resolved) {
+            Ok(()) => Outcome::Moved,
+            Err(Unsettled::Unfinished {
+                why: Why::NotSaved(error),
+                ..
+            }) => {
+                let reason = format!(
+                    "Tir could not save the library's new place in its settings ({error})."
+                );
+                self.move_back(planned, &reason)
+            }
+            Err(unsettled) => explained(
+                COULD_NOT_FINISH,
+                format!(
+                    "The library is now at {}, but Tir {}. {AFTER_RESTART}",
+                    (self.shown)(planned.to()),
+                    self.unsettled(&unsettled)
+                ),
+            ),
+        }
+    }
+
+    fn unsettled(&self, unsettled: &Unsettled) -> String {
+        let why = match unsettled {
+            Unsettled::Unreadable { error, .. } => {
+                return format!("couldn't read back its note about the move ({error})");
+            }
+            Unsettled::Unfinished { why, from, to, .. } => (why, from, to),
+        };
+        match why {
+            (Why::NoteKept(error), ..) => {
+                format!("couldn't remove its note about the move ({error})")
+            }
+            (Why::NotSaved(error), ..) => format!("couldn't save its settings ({error})"),
+            (Why::Both, from, to) => format!(
+                "found something at both {} and {}",
+                (self.shown)(from),
+                (self.shown)(to)
+            ),
+            (Why::Neither, ..) => "couldn't find it at either place".into(),
+            (Why::Stranger(path), ..) => {
+                format!("found a different folder at {}", (self.shown)(path))
+            }
+            (Why::Unchecked(path, error), ..) => {
+                format!("couldn't check {} ({error})", (self.shown)(path))
+            }
+        }
+    }
+
+    fn write_note(&self, planned: &Planned) -> io::Result<()> {
+        let note = Note {
+            format: FORMAT.into(),
+            version: VERSION,
+            from: planned.from.clone(),
+            to: planned.to.clone(),
+            folder: planned.folder,
+        };
+        let mut text = serde_json::to_vec_pretty(&note)?;
+        text.push(b'\n');
+        let path = self.settings.join(NOTE);
+        files::create_new(&path, &text).inspect_err(|error| {
+            if error.kind() != io::ErrorKind::AlreadyExists {
+                let _ = fs::remove_file(&path);
+            }
+        })
+    }
+
+    fn check(&self, planned: &Planned, before: &GitState) -> Result<(), String> {
+        sync_parents(planned.from(), planned.to())
+            .map_err(|error| format!("Tir could not confirm the move on disk ({error})."))?;
+        let moved = fs::symlink_metadata(planned.to());
+        if !moved.is_ok_and(|moved| moved.is_dir() && Identity::of(&moved) == planned.held) {
+            return Err(format!(
+                "The folder at {} isn't the library Tir moved.",
+                (self.shown)(planned.to())
+            ));
+        }
+        match git_state(self.git, planned.to()) {
+            Ok(after) if after == *before => Ok(()),
+            Ok(_) => Err("Git found a different branch or commit in the moved library.".into()),
+            Err(error) => Err(format!(
+                "Tir could not read the moved library's git repository ({error})."
+            )),
+        }
+    }
+
+    fn move_back(&self, planned: &Planned, reason: &str) -> Outcome {
+        let (from, to) = ((self.shown)(planned.from()), (self.shown)(planned.to()));
+        if let Err(error) = files::move_new(planned.to(), planned.from()) {
+            return explained(
+                COULD_NOT_MOVE,
+                format!(
+                    "{reason} Tir could not move it back ({error}), so the library is now at \
+                     {to}. {AFTER_RESTART}"
+                ),
+            );
+        }
+        let settled = sync_parents(planned.to(), planned.from())
+            .is_ok()
+            .then(|| settle(self.settings, self.resolved).is_ok());
+        let message = if settled == Some(true) {
+            format!("{reason} Tir moved the library back to {from}, so nothing changed.")
+        } else {
+            format!(
+                "{reason} Tir moved the library back to {from} but couldn't confirm that on disk. \
+                 Tir will check where it is when it restarts."
+            )
+        };
+        explained(COULD_NOT_MOVE, message)
+    }
+
+    fn unmoved_after_note(&self, reason: &str, from: &Path) -> Outcome {
+        let note = self.settings.join(NOTE);
+        match fs::remove_file(&note).and_then(|()| files::sync_dir(self.settings)) {
+            Ok(()) => self.unmoved(reason, from),
+            Err(error) => explained(
+                COULD_NOT_MOVE,
+                format!(
+                    "{reason} Nothing was moved: the library is still at {}. Tir couldn't \
+                     remove its note about the move ({error}), so it will check where the \
+                     library is when it restarts.",
+                    (self.shown)(from)
+                ),
+            ),
+        }
+    }
+
+    fn unmoved(&self, reason: &str, from: &Path) -> Outcome {
+        explained(
+            COULD_NOT_MOVE,
+            format!(
+                "{reason} Nothing was moved: the library is still at {}.",
+                (self.shown)(from)
+            ),
+        )
+    }
+}
+
+fn explained(title: &'static str, message: String) -> Outcome {
+    Outcome::Explained { title, message }
+}
+
+fn is_folder_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name.len() <= NAME_BYTES
+        && !name
+            .chars()
+            .any(|c| matches!(c, '/' | '\\') || c.is_control() || is_direction_mark(c))
+}
+
+fn is_direction_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn settings_inside(root: &Path, settings: &Path) -> io::Result<bool> {
+    Ok(settings.canonicalize()?.starts_with(root.canonicalize()?))
+}
+
+fn taken(name: &str) -> String {
+    format!("Something in that folder is already called “{name}”.")
+}
+
+fn could_not_check(error: io::Error) -> String {
+    format!("Tir could not check the folder the library is in ({error}).")
+}
+
+fn sync_parents(from: &Path, to: &Path) -> io::Result<()> {
+    let parent = |path: &'_ Path| path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let (from, to) = (parent(from), parent(to));
+    files::sync_dir(&to)?;
+    if from != to {
+        files::sync_dir(&from)?;
+    }
+    Ok(())
+}
+
+fn git_state(git: &Git, root: &Path) -> Result<GitState, git::Error> {
+    let repository = git.repository(root)?;
+    let head = match repository {
+        Repository::None => None,
+        _ => git.head(root)?,
+    };
+    Ok((repository, head))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::instance::Refused;
     use crate::paths::Paths;
-    use crate::test_support::{TempDir, failing_syncs, library_in, snapshot};
+    use crate::test_support::{
+        TempDir, failing_syncs, folding_case, library_in, racing, recorded, refusing_renames,
+        snapshot, wrapped,
+    };
     use serde_json::{Value, json};
     use std::os::unix::fs::{PermissionsExt, symlink};
 
@@ -506,6 +835,356 @@ mod tests {
             Unsettled::Unreadable { .. }
         ));
         assert!(!moved.from.exists());
+    }
+
+    struct Renaming {
+        dir: TempDir,
+        settings: PathBuf,
+        git: Git,
+        from: PathBuf,
+        to: PathBuf,
+    }
+
+    impl Renaming {
+        fn in_its_settings_folder() -> Self {
+            let dir = TempDir::new();
+            let settings = dir.0.clone();
+            Self::with_settings(dir, settings)
+        }
+
+        fn with_settings_elsewhere() -> Self {
+            let dir = TempDir::new();
+            let settings = dir.0.join("config");
+            fs::create_dir(&settings).unwrap();
+            Self::with_settings(dir, settings)
+        }
+
+        fn with_settings(dir: TempDir, settings: PathBuf) -> Self {
+            let (git, from) = recorded(&dir);
+            fs::write(settings.join("settings.json"), SETTINGS).unwrap();
+            let to = dir.0.join("Scripts");
+            Renaming {
+                dir,
+                settings,
+                git,
+                from,
+                to,
+            }
+        }
+
+        fn mover<T>(&self, git: &Git, run: impl FnOnce(&Mover) -> T) -> T {
+            let default = self.from.clone();
+            let settings = self.settings.clone();
+            let resolved = move || {
+                Some(settings::configured_library(&settings).map_or(default.clone(), PathBuf::from))
+            };
+            let shown = |path: &Path| path.display().to_string();
+            run(&Mover {
+                settings: &self.settings,
+                git,
+                resolved: &resolved,
+                shown: &shown,
+            })
+        }
+
+        fn plan(&self, name: &str) -> Result<(), String> {
+            self.mover(&self.git, |mover| mover.plan(&self.from, name).map(drop))
+        }
+
+        fn rename(&self) -> Outcome {
+            self.rename_with(&self.git)
+        }
+
+        fn rename_with(&self, git: &Git) -> Outcome {
+            self.mover(git, |mover| mover.carry_out(&self.from, "Scripts"))
+        }
+
+        fn settings_text(&self) -> String {
+            fs::read_to_string(self.settings.join("settings.json")).unwrap()
+        }
+
+        fn settings(&self) -> Value {
+            serde_json::from_str(&self.settings_text()).unwrap()
+        }
+
+        fn note(&self) -> PathBuf {
+            self.settings.join(NOTE)
+        }
+
+        fn library(&self) -> Vec<(PathBuf, Vec<u8>)> {
+            held(if self.to.exists() {
+                &self.to
+            } else {
+                &self.from
+            })
+        }
+
+        fn git_state(&self, root: &Path) -> GitState {
+            git_state(&self.git, root).unwrap()
+        }
+    }
+
+    fn held(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        snapshot(root)
+            .into_iter()
+            .map(|(path, bytes)| (path.strip_prefix(root).unwrap().to_path_buf(), bytes))
+            .collect()
+    }
+
+    fn explanation(outcome: Outcome) -> (&'static str, String) {
+        match outcome {
+            Outcome::Explained { title, message } => (title, message),
+            Outcome::Moved => panic!("the library moved"),
+        }
+    }
+
+    #[test]
+    fn a_rename_moves_the_library_whole_and_saves_its_new_place_keeping_places_and_project() {
+        let renaming = Renaming::in_its_settings_folder();
+        let library = renaming.library();
+        let git = renaming.git_state(&renaming.from);
+        assert_eq!(renaming.rename(), Outcome::Moved);
+        assert!(!renaming.from.exists());
+        assert_eq!(renaming.library(), library);
+        assert_eq!(renaming.git_state(&renaming.to), git);
+        assert!(!renaming.note().exists());
+        let to = renaming.to.to_str().unwrap();
+        let settings = renaming.settings();
+        assert_eq!(settings["library"], json!(to));
+        assert_eq!(settings["project"], json!("Salt Line"));
+        assert_eq!(settings["zoom"], json!(1.25));
+        assert_eq!(settings["places"][0]["library"], json!(to));
+        assert_eq!(settings["places"][1]["library"], json!("/elsewhere"));
+        assert_eq!(settings["places"][2]["library"], json!(to));
+    }
+
+    #[test]
+    fn each_name_a_folder_cannot_have_is_refused() {
+        let renaming = Renaming::in_its_settings_folder();
+        let long = "x".repeat(256);
+        for name in [
+            "",
+            "   ",
+            ".Scripts",
+            "Sc/ripts",
+            "Sc\\ripts",
+            "Sc\0ripts",
+            "Sc\u{7}ripts",
+            "Sc\u{202E}ripts",
+            "Sc\u{2066}ripts",
+            "Sc\u{200F}ripts",
+            &long,
+        ] {
+            assert_eq!(
+                renaming.plan(name),
+                Err(NOT_A_FOLDER_NAME.into()),
+                "{name:?}"
+            );
+        }
+        assert_eq!(renaming.plan(&"x".repeat(255)), Ok(()));
+        assert_eq!(renaming.plan("  Scripts  "), Ok(()));
+        assert_eq!(renaming.plan(" Screenplays "), Err(SAME_NAME.into()));
+    }
+
+    #[test]
+    fn a_name_already_taken_is_refused_in_any_spelling_the_volume_treats_as_the_same() {
+        let renaming = Renaming::in_its_settings_folder();
+        let taken = Err("Something in that folder is already called “Scripts”.".to_owned());
+        fs::write(&renaming.to, "").unwrap();
+        assert_eq!(renaming.plan("Scripts"), taken);
+        fs::remove_file(&renaming.to).unwrap();
+        symlink(&renaming.from, &renaming.to).unwrap();
+        assert_eq!(renaming.plan("Scripts"), taken);
+        fs::remove_file(&renaming.to).unwrap();
+        let other = renaming.dir.0.join("scripts");
+        fs::create_dir(&other).unwrap();
+        let to = renaming.to.clone();
+        let folds = move |from: &Path, alias: &Path| from == other && alias == to;
+        assert_eq!(folding_case(folds, || renaming.plan("Scripts")), taken);
+        assert_eq!(renaming.plan("Scripts"), Ok(()));
+    }
+
+    #[test]
+    fn a_rename_that_changes_only_capitals_is_refused_on_a_volume_that_ignores_them() {
+        let renaming = Renaming::in_its_settings_folder();
+        let (from, lower) = (renaming.from.clone(), renaming.dir.0.join("screenplays"));
+        let folds = {
+            let lower = lower.clone();
+            move |stored: &Path, alias: &Path| stored == from && alias == lower
+        };
+        let refused = folding_case(folds, || renaming.plan("screenplays")).unwrap_err();
+        assert!(refused.contains("more than capitals"), "{refused}");
+        assert_eq!(renaming.plan("screenplays"), Ok(()));
+    }
+
+    #[test]
+    fn a_library_still_bringing_in_work_or_reached_through_a_link_or_holding_the_settings_is_refused()
+     {
+        let renaming = Renaming::in_its_settings_folder();
+        let journal = renaming.from.join(".git/tir-forward.json");
+        fs::write(&journal, "{}").unwrap();
+        assert_eq!(renaming.plan("Scripts"), Err(BRINGING_IN.into()));
+        fs::remove_file(&journal).unwrap();
+
+        let linked = renaming.dir.0.join("Linked");
+        symlink(&renaming.from, &linked).unwrap();
+        let through_the_link = renaming.mover(&renaming.git, |mover| {
+            mover.plan(&linked, "Scripts").map(drop)
+        });
+        assert_eq!(through_the_link, Err(LINKED.into()));
+
+        let inside = Renaming::with_settings_elsewhere();
+        let settings = inside.from.join(".config");
+        fs::create_dir(&settings).unwrap();
+        let resolved = || None;
+        let shown = |path: &Path| path.display().to_string();
+        let mover = Mover {
+            settings: &settings,
+            git: &inside.git,
+            resolved: &resolved,
+            shown: &shown,
+        };
+        assert_eq!(
+            mover.plan(&inside.from, "Scripts").map(drop),
+            Err(SETTINGS_INSIDE.into())
+        );
+    }
+
+    #[test]
+    fn a_name_taken_between_confirming_and_moving_is_refused_at_the_rename_with_the_library_in_place()
+     {
+        let renaming = Renaming::in_its_settings_folder();
+        let library = renaming.library();
+        let to = renaming.to.clone();
+        let racer = move |path: &Path| {
+            if path == to {
+                fs::create_dir(&to).unwrap();
+            }
+        };
+        let (title, message) = explanation(racing(racer, || renaming.rename()));
+        assert_eq!(title, COULD_NOT_MOVE);
+        assert!(
+            message.starts_with("Something in that folder is already called “Scripts”."),
+            "{message}"
+        );
+        assert!(message.contains("Nothing was moved"), "{message}");
+        assert_eq!(held(&renaming.from), library);
+        assert_eq!(fs::read_dir(&renaming.to).unwrap().count(), 0);
+        assert_eq!(renaming.settings_text(), SETTINGS);
+        assert!(!renaming.note().exists());
+    }
+
+    #[test]
+    fn a_check_that_fails_after_the_rename_moves_the_folder_back_and_changes_no_setting() {
+        let renaming = Renaming::in_its_settings_folder();
+        let library = renaming.library();
+        let unreadable_once_moved = wrapped(
+            &renaming.dir,
+            "case \"$PWD\" in */Scripts) echo 'fatal: unreadable' >&2; exit 128;; esac",
+        );
+        let (title, message) = explanation(renaming.rename_with(&unreadable_once_moved));
+        assert_eq!(title, COULD_NOT_MOVE);
+        assert!(message.contains("moved the library back"), "{message}");
+        assert!(!renaming.to.exists());
+        assert_eq!(held(&renaming.from), library);
+        assert_eq!(renaming.settings_text(), SETTINGS);
+        assert!(!renaming.note().exists());
+    }
+
+    #[test]
+    fn a_move_not_confirmed_on_disk_is_moved_back_and_changes_no_setting() {
+        let renaming = Renaming::in_its_settings_folder();
+        let (parent, to) = (renaming.dir.0.clone(), renaming.to.clone());
+        let mut failed = false;
+        let once_moved =
+            move |dir: &Path| dir == parent && to.exists() && !std::mem::replace(&mut failed, true);
+        let (_, message) = explanation(failing_syncs(once_moved, || renaming.rename()));
+        assert!(
+            message.starts_with("Tir could not confirm the move on disk"),
+            "{message}"
+        );
+        assert!(message.contains("moved the library back"), "{message}");
+        assert!(renaming.from.is_dir() && !renaming.to.exists());
+        assert_eq!(renaming.settings_text(), SETTINGS);
+        assert!(!renaming.note().exists());
+    }
+
+    #[test]
+    fn a_new_place_not_confirmed_in_the_settings_is_moved_back_and_the_settings_name_the_old_one() {
+        let renaming = Renaming::with_settings_elsewhere();
+        let (settings, to) = (renaming.settings.clone(), renaming.to.clone());
+        let while_moved = move |dir: &Path| dir == settings && to.exists();
+        let (_, message) = explanation(failing_syncs(while_moved, || renaming.rename()));
+        assert!(message.starts_with("Tir could not save"), "{message}");
+        assert!(message.contains("moved the library back"), "{message}");
+        assert!(renaming.from.is_dir() && !renaming.to.exists());
+        let from = renaming.from.to_str().unwrap();
+        let settings = renaming.settings();
+        assert_eq!(settings["library"], json!(from));
+        assert_eq!(settings["places"][0]["library"], json!(from));
+        assert_eq!(settings["project"], json!("Salt Line"));
+        assert!(!renaming.note().exists());
+    }
+
+    #[test]
+    fn something_reappearing_at_the_old_path_keeps_the_note_and_names_both_places() {
+        let renaming = Renaming::in_its_settings_folder();
+        let library = renaming.library();
+        let settings = renaming.settings_text();
+        let recreating_the_old_path = wrapped(
+            &renaming.dir,
+            &format!(
+                "case \"$PWD\" in */Scripts) mkdir -p '{}';; esac",
+                renaming.from.display()
+            ),
+        );
+        let (title, message) = explanation(renaming.rename_with(&recreating_the_old_path));
+        assert_eq!(title, COULD_NOT_FINISH);
+        assert_eq!(
+            message,
+            format!(
+                "The library is now at {to}, but Tir found something at both {from} and {to}. \
+                 {AFTER_RESTART}",
+                from = renaming.from.display(),
+                to = renaming.to.display()
+            )
+        );
+        assert!(renaming.note().exists());
+        assert_eq!(held(&renaming.to), library);
+        assert_eq!(renaming.settings_text(), settings);
+        assert!(Paths::trial(&renaming.dir).open().is_err());
+    }
+
+    #[test]
+    fn a_failed_move_back_keeps_the_note_names_where_the_library_is_and_launch_finishes_the_move() {
+        let renaming = Renaming::in_its_settings_folder();
+        let library = renaming.library();
+        let unreadable_once_moved = wrapped(
+            &renaming.dir,
+            "case \"$PWD\" in */Scripts) echo 'fatal: unreadable' >&2; exit 128;; esac",
+        );
+        let from = renaming.from.clone();
+        let (_, message) = explanation(refusing_renames(
+            move |_, to| to == from,
+            || renaming.rename_with(&unreadable_once_moved),
+        ));
+        assert!(
+            message.contains(&format!(
+                "so the library is now at {}",
+                renaming.to.display()
+            )),
+            "{message}"
+        );
+        assert!(renaming.note().exists());
+        assert!(!renaming.from.exists());
+        assert_eq!(held(&renaming.to), library);
+        let (opened, _instance) = Paths::trial(&renaming.dir).open().unwrap();
+        assert_eq!(opened.handle().root().unwrap(), renaming.to);
+        assert_eq!(
+            renaming.settings()["library"],
+            json!(renaming.to.to_str().unwrap())
+        );
+        assert!(!renaming.note().exists());
     }
 
     #[test]

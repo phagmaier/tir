@@ -75,6 +75,7 @@ interface Commands {
   back_up_now: Signature<NoArgs, BackupStatus | null>;
   connect_repository: Signature<{ address: string }, Checked>;
   open_existing_backup: Signature<{ address: string }, boolean>;
+  move_library: Signature<{ name: string }, void>;
   backup_of: Signature<{ folder: string; draft: string | null }, Coverage>;
   backup_at_launch: Signature<{ within: number }, BackupStatus>;
   glance_at_github: Signature<NoArgs, void>;
@@ -143,6 +144,7 @@ export function exportPdf(name: string, bytes: Uint8Array): Promise<Exported> {
 interface Events {
   "tir://backup": BackupStatus;
   "tir://close": null;
+  "tir://library-move": null;
 }
 
 export async function onEvent<E extends keyof Events>(

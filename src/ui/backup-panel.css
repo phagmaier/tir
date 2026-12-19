@@ -89,10 +89,11 @@
   color: var(--muted);
   font-size: var(--t-meta);
 }
-.connect-result {
+.connect-result,
+.move-progress {
   margin-top: 16px;
 }
-.connect-result:empty {
+:is(.connect-result, .move-progress):empty {
   display: none;
 }
 .note {
@@ -120,4 +121,26 @@
   .spin {
     animation: none;
   }
+}
+.library-move-dialog .name-problem {
+  font-size: var(--t-meta);
+}
+.library-move-dialog .name-problem:empty {
+  display: none;
+}
+.library-move-dialog .name-problem .note {
+  color: var(--ink);
+}
+.library-move-dialog dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 16px 0 0;
+  font-size: var(--t-meta);
+}
+.library-move-dialog dt {
+  color: var(--muted);
+}
+.library-move-dialog dd {
+  margin: 0;
 }

@@ -242,6 +242,8 @@ fn rename_if_free(from: &Path, to: &Path) -> io::Result<()> {
 pub(crate) trait Volume {
     fn renameat2(from: &Path, to: &Path, flags: libc::c_uint) -> io::Result<()>;
 
+    fn look_up(path: &Path) -> io::Result<fs::Metadata>;
+
     fn hard_link(from: &Path, to: &Path) -> io::Result<()>;
 
     fn sync_dir(dir: &Path) -> io::Result<()>;
@@ -276,6 +278,10 @@ impl Volume for Disk {
         } else {
             Err(io::Error::last_os_error())
         }
+    }
+
+    fn look_up(path: &Path) -> io::Result<fs::Metadata> {
+        fs::symlink_metadata(path)
     }
 
     fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
@@ -331,6 +337,10 @@ pub(crate) fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
 
 pub(crate) fn rename_exchange(a: &Path, b: &Path) -> io::Result<()> {
     ActiveVolume::renameat2(a, b, libc::RENAME_EXCHANGE)
+}
+
+pub(crate) fn look_up(path: &Path) -> io::Result<fs::Metadata> {
+    ActiveVolume::look_up(path)
 }
 
 fn hard_link(from: &Path, to: &Path) -> io::Result<()> {

@@ -13,6 +13,7 @@ export interface BackupWiringSide {
   readonly tell: Tell;
   projectShown(): string;
   openBackup(address: string): Promise<boolean>;
+  moveLibrary(name: string): Promise<boolean>;
   focusWritingWindow(): void;
   closing(): boolean;
   screenShown(): boolean;
@@ -49,6 +50,7 @@ export class BackupWiring {
       backUpNow: () => this.backUpNow(),
       connect: (address) => call("connect_repository", { address }),
       openBackup: side.openBackup,
+      moveLibrary: side.moveLibrary,
       library: libraryCounts,
       toast: side.toast,
       focusScript: side.focusWritingWindow,
@@ -115,6 +117,7 @@ export class BackupWiring {
 
   async listen(): Promise<void> {
     await onEvent("tir://backup", (status) => this.heard(status));
+    await onEvent("tir://library-move", () => this.panel.libraryMoveWaiting());
     void this.askAgain();
   }
 

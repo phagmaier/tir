@@ -7,6 +7,7 @@ use crate::backup_open::{Destination, Phase, Staged};
 use crate::git::coverage::Coverage;
 use crate::git::{self, Git, Operation, Repository};
 use crate::github::{self, Anonymous, Seen};
+use crate::library_move::{Mover, Outcome};
 use crate::sync::forward::{BroughtIn, Keep};
 use crate::sync::{self, Halt};
 use crate::{instance, library, lock, settings};
@@ -14,7 +15,7 @@ use report::{Publish, Refusal, Report, Tips};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -30,6 +31,8 @@ pub(crate) struct Timing {
     pub(crate) glance_after: Duration,
     pub(crate) closing_limit: Duration,
 }
+
+const A_MOMENT: Duration = Duration::from_millis(100);
 
 pub(crate) const TIMING: Timing = Timing {
     quiet: Duration::from_secs(3 * 60),
@@ -518,10 +521,43 @@ impl Backup {
         }
     }
 
+    pub(crate) fn move_library(
+        &self,
+        mover: &Mover,
+        name: &str,
+        waiting: impl FnOnce(),
+    ) -> Result<Outcome, String> {
+        let _one_at_a_time = lock(&self.connecting);
+        let _switching = lock(&self.switching);
+        if let Some(shutdown) = self.shutdown.get() {
+            return Err(shutdown.refusal().into());
+        }
+        let root = held_root(&self.library)?;
+        {
+            let _library = self.library.one_at_a_time();
+            mover.plan(root, name)?;
+        }
+        self.shutdown.get_or_init(|| Shutdown::Moving);
+        if let Some(stopping) = self.close_worker()
+            && stopping.recv_timeout(A_MOMENT) == Err(RecvTimeoutError::Timeout)
+        {
+            waiting();
+            let _ = stopping.recv();
+        }
+        let _library = self.library.one_at_a_time();
+        Ok(match held_root(&self.library) {
+            Ok(root) => mover.carry_out(root, name),
+            Err(reason) => Outcome::Explained {
+                title: "Tir could not move the library",
+                message: format!("{reason} Nothing was moved."),
+            },
+        })
+    }
+
     pub(crate) fn write_settings(&self, dir: &Path, text: &str) -> Result<(), String> {
         let _switching = lock(&self.switching);
-        if self.shutdown.get().is_some() {
-            return Err("Tir is opening another library.".into());
+        if let Some(shutdown) = self.shutdown.get() {
+            return Err(shutdown.refusal().into());
         }
         settings::write(dir, text).map_err(|error| error.to_string())
     }
@@ -541,6 +577,10 @@ impl Backup {
                 requested: Instant::now(),
             });
         }
+        self.close_worker()
+    }
+
+    fn close_worker(&self) -> Option<Receiver<()>> {
         let (stopped, stopping) = mpsc::channel();
         self.events
             .send(Event::Close(stopped))

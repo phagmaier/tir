@@ -91,7 +91,7 @@ export class WritingWindow {
   private readonly side: WritingWindowSide;
   private closing = false;
   private holding = false;
-  private openingBackup = false;
+  private handingOver = false;
   private syncing = false;
   private draftAction: Promise<void> | null = null;
   private scriptOpen = false;
@@ -120,7 +120,7 @@ export class WritingWindow {
   dialogOpen(): boolean {
     const { screen, draftMenu, exportMenu, backupPanel, shortcuts } = this.parts;
     return (
-      this.openingBackup ||
+      this.handingOver ||
       screen.dialogOpen ||
       draftMenu.dialogOpen ||
       exportMenu.dialogOpen ||
@@ -146,13 +146,13 @@ export class WritingWindow {
     return (
       !!this.draftAction ||
       this.closing ||
-      this.openingBackup ||
+      this.handingOver ||
       this.syncing ||
       this.parts.screen.shown
     );
   }
 
-  mayOpenBackup(): boolean {
+  mayHandOver(): boolean {
     return !this.closing && this.parts.backupPanel.dialogOpen;
   }
 
@@ -174,7 +174,7 @@ export class WritingWindow {
   }
 
   windowBlurred(): void {
-    if (!this.closing && !this.openingBackup) this.keepPlace();
+    if (!this.closing && !this.handingOver) this.keepPlace();
   }
 
   private keepPlace(): void {
@@ -253,16 +253,16 @@ export class WritingWindow {
       backupPanel.close(false);
     }
     this.setEditable();
-    screen.setEditable(!closing && !this.openingBackup);
+    screen.setEditable(!closing && !this.handingOver);
     if (!closing) this.side.wakeSync();
   }
 
-  openingBackupChanged(opening: boolean): void {
-    if (opening) this.keepPlace();
-    this.openingBackup = opening;
+  handingOverChanged(handing: boolean): void {
+    if (handing) this.keepPlace();
+    this.handingOver = handing;
     this.setEditable();
-    this.parts.screen.setEditable(!opening && !this.closing);
-    if (!opening) this.side.wakeSync();
+    this.parts.screen.setEditable(!handing && !this.closing);
+    if (!handing) this.side.wakeSync();
   }
 
   syncingChanged(on: boolean): void {
@@ -284,7 +284,7 @@ export class WritingWindow {
   }
 
   private get frozen(): boolean {
-    return this.closing || this.holding || this.openingBackup;
+    return this.closing || this.holding || this.handingOver;
   }
 
   private setEditable(): void {

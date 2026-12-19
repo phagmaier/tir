@@ -12,6 +12,7 @@ import {
 } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
+import { LibraryMoveDialog } from "./library-move-dialog.ts";
 import { errorMessage, SHOW_IN_FOLDER } from "./messages.ts";
 import { Popover, placeWithinWindow } from "./popover.ts";
 import type { SaveState, SaveStatus } from "./saving.ts";
@@ -26,6 +27,7 @@ export interface BackupSide {
   backUpNow(): Promise<BackupStatus | null>;
   connect(address: string): Promise<Checked>;
   openBackup(address: string): Promise<boolean>;
+  moveLibrary(name: string): Promise<boolean>;
   library(): Promise<{ readonly projects: number; readonly drafts: number }>;
   readonly toast: Toast;
   focusScript(): void;
@@ -60,6 +62,8 @@ const ON_THIS_MACHINE: Readonly<Record<SaveState, string>> = {
   failed: "Not saved",
 };
 
+export const MOVE_OR_RENAME = "Move or rename…";
+
 const TAKES_FOCUS_WHILE_ITS_BUTTON_WAITS = -1;
 const LIBRARY_PLACE = "backup-library";
 
@@ -68,6 +72,7 @@ export class BackupPanel {
   private readonly pop = el("div", "pop backup-panel");
   private readonly popover: Popover;
   private readonly dialog: Dialog;
+  private readonly mover: LibraryMoveDialog;
   private readonly address = el("input");
   private readonly result = el("div", "connect-result");
   private readonly go: HTMLButtonElement;
@@ -108,7 +113,11 @@ export class BackupPanel {
 
     this.dialog = new Dialog("dialog connect-dialog", "connect-title", {
       held: () => this.checking,
-      closed: () => this.anchor?.focus({ preventScroll: true }),
+      closed: () => this.refocusAnchor(),
+    });
+    this.mover = new LibraryMoveDialog({
+      move: (name) => side.moveLibrary(name),
+      closed: () => this.refocusAnchor(),
     });
     const intro = el(
       "p",
@@ -155,7 +164,15 @@ export class BackupPanel {
   }
 
   get dialogOpen(): boolean {
-    return this.dialog.open;
+    return this.dialog.open || this.mover.open;
+  }
+
+  libraryMoveWaiting(): void {
+    this.mover.waiting();
+  }
+
+  private refocusAnchor(): void {
+    this.anchor?.focus({ preventScroll: true });
   }
 
   toggle(anchor: HTMLElement, host: HTMLElement = this.statusBar): void {
@@ -177,6 +194,7 @@ export class BackupPanel {
 
   close(refocus: boolean): void {
     if (this.dialog.open) this.dialog.close();
+    if (this.mover.open) this.mover.close();
     this.popover.close(refocus);
   }
 
@@ -234,7 +252,13 @@ export class BackupPanel {
     const show = button("btn quiet", SHOW_IN_FOLDER);
     show.setAttribute("aria-describedby", LIBRARY_PLACE);
     show.addEventListener("click", () => this.side.showLibrary());
-    actions.append(show);
+    const move = button("btn quiet", MOVE_OR_RENAME);
+    move.setAttribute("aria-describedby", LIBRARY_PLACE);
+    move.addEventListener("click", () => {
+      this.close(false);
+      this.mover.show(this.place);
+    });
+    actions.append(show, move);
     return actions;
   }
 

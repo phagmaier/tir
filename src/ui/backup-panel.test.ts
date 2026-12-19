@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { type BackupStatus, type Checked, NOT_CONNECTED } from "./backup.ts";
-import { BackupPanel, type BackupSide } from "./backup-panel.ts";
+import { BackupPanel, type BackupSide, MOVE_OR_RENAME } from "./backup-panel.ts";
 import { focusDialogsAsWebKitDoes } from "./fixtures/dialogs.ts";
 import { pressEscape, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { flush } from "./fixtures/waits.ts";
@@ -40,6 +40,7 @@ function panelBy(
   const backUp = Promise.withResolvers<BackupStatus | null>();
   const checks: string[] = [];
   const librariesShown: string[] = [];
+  const moves: string[] = [];
   const side: BackupSide = {
     status: () => status,
     saved: () => saved,
@@ -51,6 +52,10 @@ function panelBy(
       return connect.promise;
     },
     openBackup: async () => false,
+    moveLibrary: async (name) => {
+      moves.push(name);
+      return true;
+    },
     library: async () => ({ projects: 0, drafts: 0 }),
     toast: (text) => toasts.push(text),
     focusScript: () => focusedScript.push("script"),
@@ -70,6 +75,7 @@ function panelBy(
     checks,
     toasts,
     librariesShown,
+    moves,
   };
 }
 
@@ -95,6 +101,7 @@ function connectDialog() {
       opens.push({ address, answer });
       return answer.promise;
     },
+    moveLibrary: async () => false,
     library: async () => ({ projects: 0, drafts: 0 }),
     toast: () => {},
     focusScript: () => {},
@@ -445,7 +452,7 @@ describe("the library's Show in folder", () => {
     const { panel, indicator, pop } = panelBy(UP_TO_DATE);
     await flush();
     panel.toggle(indicator);
-    expect(labels(pop)).toEqual([SHOW, "Back up now", "Change repository…"]);
+    expect(labels(pop)).toEqual([SHOW, MOVE_OR_RENAME, "Back up now", "Change repository…"]);
     expect(actionButton(pop, SHOW).closest(".actions")).toBe(null);
   });
 
@@ -459,6 +466,76 @@ describe("the library's Show in folder", () => {
     pressEscape(document.activeElement as HTMLElement);
     expect(pop.hidden).toBe(true);
     expect(document.activeElement).toBe(indicator);
+  });
+});
+
+describe("the library's Move or rename…", () => {
+  async function shown() {
+    const parts = panelBy(UP_TO_DATE);
+    await flush();
+    parts.panel.toggle(parts.indicator);
+    return parts;
+  }
+
+  it("follows Show in folder under the library's location, described by it", async () => {
+    const { pop } = await shown();
+    const move = actionButton(pop, MOVE_OR_RENAME);
+    const show = actionButton(pop, "Show in folder");
+    expect(show.nextElementSibling).toBe(move);
+    expect(move.className).toBe("btn quiet");
+    expect(move.getAttribute("aria-describedby")).toBe(show.getAttribute("aria-describedby"));
+  });
+
+  it("closes the panel and opens the dialog on the library's name, counted as the panel's dialog", async () => {
+    const { panel, pop } = await shown();
+    actionButton(pop, MOVE_OR_RENAME).click();
+    expect(pop.hidden).toBe(true);
+    const dialog = find<HTMLDialogElement>(document, ".library-move-dialog");
+    expect(dialog.open).toBe(true);
+    expect(panel.dialogOpen).toBe(true);
+    expect(find<HTMLInputElement>(dialog, "#library-move-name").value).toBe("Tir");
+  });
+
+  it("gives focus back to the indicator on Escape or Cancel, as closing the panel does, moving nothing", async () => {
+    const { panel, pop, indicator, moves } = await shown();
+    actionButton(pop, MOVE_OR_RENAME).click();
+    pressEscape(document.activeElement);
+    expect(panel.dialogOpen).toBe(false);
+    expect(document.activeElement).toBe(indicator);
+    panel.toggle(indicator);
+    actionButton(pop, MOVE_OR_RENAME).click();
+    const dialog = find<HTMLDialogElement>(document, ".library-move-dialog");
+    find<HTMLButtonElement>(dialog, "button[type=button]").click();
+    expect(document.activeElement).toBe(indicator);
+    expect(moves).toEqual([]);
+  });
+
+  it("asks Tir to move the library under the typed name", async () => {
+    const { pop, moves } = await shown();
+    actionButton(pop, MOVE_OR_RENAME).click();
+    const dialog = find<HTMLDialogElement>(document, ".library-move-dialog");
+    const name = find<HTMLInputElement>(dialog, "#library-move-name");
+    name.value = "Scripts";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    find<HTMLFormElement>(dialog, "form").requestSubmit();
+    expect(moves).toEqual(["Scripts"]);
+  });
+
+  it("closes with the panel, except once Tir is moving the library", async () => {
+    const { panel, pop, indicator } = await shown();
+    actionButton(pop, MOVE_OR_RENAME).click();
+    panel.close(false);
+    expect(panel.dialogOpen).toBe(false);
+    panel.toggle(indicator);
+    actionButton(pop, MOVE_OR_RENAME).click();
+    const dialog = find<HTMLDialogElement>(document, ".library-move-dialog");
+    const name = find<HTMLInputElement>(dialog, "#library-move-name");
+    name.value = "Scripts";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    find<HTMLFormElement>(dialog, "form").requestSubmit();
+    await flush();
+    panel.close(false);
+    expect(panel.dialogOpen).toBe(true);
   });
 });
 

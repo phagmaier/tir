@@ -71,6 +71,7 @@ function wired(rust: Record<string, (args: unknown) => unknown> = {}) {
     },
     projectShown: () => "Salt Line",
     openBackup: async () => false,
+    moveLibrary: async () => false,
     focusWritingWindow: () => heard.push("focus"),
     closing: () => state.closing,
     screenShown: () => state.screenShown,
@@ -120,16 +121,21 @@ describe("backup's status in the window", () => {
 
   it("hears backup's events and asks once for how it stands", async () => {
     const { backup, onScreen } = wired({ backup_status: () => backedUp(3) });
-    let event: ((message: { payload: BackupStatus }) => void) | undefined;
-    listen.mockImplementation(async (_name: string, handler: typeof event) => {
-      event = handler;
-    });
+    const events = new Map<string, (message: { payload: unknown }) => void>();
+    listen.mockImplementation(
+      async (name: string, handler: (message: { payload: unknown }) => void) => {
+        events.set(name, handler);
+      },
+    );
     await backup.listen();
-    expect(listen.mock.calls[0]?.[0]).toBe("tir://backup");
+    expect([...events.keys()]).toEqual(["tir://backup", "tir://library-move"]);
     await flush();
     expect(onScreen).toEqual([backedUp(3)]);
-    event?.({ payload: backedUp(4) });
+    events.get("tir://backup")?.({ payload: backedUp(4) });
     expect(backup.status.version).toBe(4);
+    const waiting = vi.spyOn(backup.panel, "libraryMoveWaiting");
+    events.get("tir://library-move")?.({ payload: null });
+    expect(waiting).toHaveBeenCalledOnce();
   });
 
   it("asks again how backup stands, and carries on when it cannot tell", async () => {

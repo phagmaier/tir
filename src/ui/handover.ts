@@ -68,3 +68,37 @@ export function backupOpener(
     }
   };
 }
+
+export interface LibraryMoveHandover {
+  idle(): Promise<void>;
+  wanted(): boolean;
+  settingsWritten(): Promise<void>;
+  move(name: string): Promise<void>;
+}
+
+export const DRAFT_NOT_SAVED = "Tir could not save the draft on screen, so nothing was moved.";
+
+export function libraryMover(
+  saver: Saver,
+  side: LibraryMoveHandover,
+  editable: (on: boolean) => void,
+): (name: string) => Promise<boolean> {
+  return async (name) => {
+    await side.idle();
+    if (!side.wanted()) return false;
+    editable(false);
+    let moving = false;
+    try {
+      if (!(await saver.settle())) {
+        throw new Error(`${DRAFT_NOT_SAVED} ${saver.failure ?? ""}`.trim());
+      }
+      await side.settingsWritten();
+      if (!side.wanted()) return false;
+      await side.move(name);
+      moving = true;
+      return true;
+    } finally {
+      if (!moving) editable(true);
+    }
+  };
+}

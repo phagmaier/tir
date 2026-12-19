@@ -154,6 +154,21 @@ impl Volume for SimulatedVolume {
         Disk::renameat2(from, to, flags)
     }
 
+    fn look_up(path: &Path) -> io::Result<fs::Metadata> {
+        let error = match Disk::look_up(path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => error,
+            found => return found,
+        };
+        let parent = path.parent().expect("a name within a folder");
+        for entry in fs::read_dir(parent)? {
+            let entry = entry?.path();
+            if Self::folds(&entry, path) {
+                return Disk::look_up(&entry);
+            }
+        }
+        Err(error)
+    }
+
     fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
         if LACKS_HARD_LINKS.get() {
             return Err(io::Error::from_raw_os_error(libc::EPERM));

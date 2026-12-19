@@ -784,13 +784,13 @@ describe("the place in each draft", () => {
     expect(heard.some((step) => step.startsWith("editor opens"))).toBe(false);
   });
 
-  it("keeps the place as Tir closes or opens a backup, and as the window loses focus, but not once the script has closed", () => {
+  it("keeps the place as Tir closes or hands the library over, and as the window loses focus, but not once the script has closed", () => {
     const { writing, places } = windowWith();
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     writing.closingChanged(true);
     writing.closingChanged(false);
-    writing.openingBackupChanged(true);
-    writing.openingBackupChanged(false);
+    writing.handingOverChanged(true);
+    writing.handingOverChanged(false);
     writing.windowBlurred();
     expect(places.kept).toEqual([HERE, HERE, HERE]);
     writing.closeScript();
@@ -799,14 +799,14 @@ describe("the place in each draft", () => {
     expect(places.kept).toHaveLength(3);
   });
 
-  it("keeps no further place as the window loses focus while Tir closes or opens a backup, which kept one already", () => {
+  it("keeps no further place as the window loses focus while Tir closes or hands the library over, which kept one already", () => {
     const { writing, places } = windowWith();
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     writing.closingChanged(true);
     writing.windowBlurred();
     expect(places.kept).toEqual([HERE]);
     writing.closingChanged(false);
-    writing.openingBackupChanged(true);
+    writing.handingOverChanged(true);
     writing.windowBlurred();
     expect(places.kept).toEqual([HERE, HERE]);
   });
@@ -861,7 +861,7 @@ describe("what holds the window", () => {
       expect(writing.canNavigate()).toBe(false);
       state[dialog] = false;
     }
-    writing.openingBackupChanged(true);
+    writing.handingOverChanged(true);
     expect(writing.dialogOpen()).toBe(true);
   });
 
@@ -963,9 +963,9 @@ describe("what holds the window", () => {
     expect(writing.draftPlace()).toBe(onSalt);
   });
 
-  it("keeps the Projects screen still while a backup opens, even once closing ends", () => {
+  it("keeps the Projects screen still while the library is handed over, even once closing ends", () => {
     const { writing, heard, state } = windowWith();
-    writing.openingBackupChanged(true);
+    writing.handingOverChanged(true);
     expect(heard).toEqual([
       "title page editable false",
       "preview editable false",
@@ -979,7 +979,7 @@ describe("what holds the window", () => {
     expect(state.writable).toBe(false);
     writing.closingChanged(true);
     heard.splice(0);
-    writing.openingBackupChanged(false);
+    writing.handingOverChanged(false);
     expect(heard).toEqual([
       "title page editable false",
       "preview editable false",
@@ -988,7 +988,7 @@ describe("what holds the window", () => {
     ]);
     writing.closingChanged(false);
     heard.splice(0);
-    writing.openingBackupChanged(false);
+    writing.handingOverChanged(false);
     expect(heard).toEqual([
       "title page editable true",
       "preview editable true",
@@ -997,13 +997,13 @@ describe("what holds the window", () => {
     ]);
   });
 
-  it("opens a backup only while its dialog is open and Tir is not closing", async () => {
+  it("hands the library over only while a backup panel dialog is open and Tir is not closing", async () => {
     const { writing, heard, state } = windowWith();
-    expect(writing.mayOpenBackup()).toBe(false);
+    expect(writing.mayHandOver()).toBe(false);
     state.panelDialog = true;
-    expect(writing.mayOpenBackup()).toBe(true);
+    expect(writing.mayHandOver()).toBe(true);
     writing.closingChanged(true);
-    expect(writing.mayOpenBackup()).toBe(false);
+    expect(writing.mayHandOver()).toBe(false);
     await writing.idle();
     expect(heard.at(-1)).toBe("projects idle");
   });
@@ -1285,9 +1285,9 @@ describe("draft actions", () => {
     writing.closingChanged(true);
     expect(starts()).toEqual(NEITHER);
     writing.closingChanged(false);
-    writing.openingBackupChanged(true);
+    writing.handingOverChanged(true);
     expect(starts()).toEqual(NEITHER);
-    writing.openingBackupChanged(false);
+    writing.handingOverChanged(false);
     state.screenShown = true;
     expect(starts()).toEqual(NEITHER);
     state.screenShown = false;

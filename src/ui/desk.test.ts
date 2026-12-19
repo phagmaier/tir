@@ -929,6 +929,7 @@ function focusInOpenBackupPanel({ statusBar }: DeskParts): HTMLButtonElement {
     backUpNow: async () => null,
     connect: async () => ({ result: "holds" }),
     openBackup: async () => false,
+    moveLibrary: async () => false,
     library: async () => ({ projects: 0, drafts: 0 }),
     toast: () => {},
     focusScript: () => {},

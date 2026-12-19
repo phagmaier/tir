@@ -368,6 +368,181 @@ fn a_push_skipped_for_the_opened_backup_is_never_reported_backed_up() {
     assert_eq!(backup.status().waiting, 1, "{:?}", backup.status());
 }
 
+fn rename_library(
+    backup: &Backup,
+    dir: &TempDir,
+    git: &Git,
+    name: &str,
+    waiting: impl FnOnce(),
+) -> Result<Outcome, String> {
+    let paths = crate::paths::Paths::trial(dir);
+    let resolved = || paths.resolved_library();
+    let shown = |path: &Path| path.display().to_string();
+    let mover = Mover {
+        settings: &dir.0,
+        git,
+        resolved: &resolved,
+        shown: &shown,
+    };
+    backup.move_library(&mover, name, waiting)
+}
+
+#[test]
+fn a_move_refused_before_backup_stops_leaves_the_library_and_backup_as_they_were() {
+    let dir = TempDir::new();
+    let (git, root, bare) = connected(&dir);
+    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+    wait_until("the first backup", || on_github(&dir, &bare) == 1);
+    fs::create_dir(dir.0.join("Scripts")).unwrap();
+    let journal = root.join(".git/tir-forward.json");
+    for (name, journalled, refusal) in [
+        (
+            "Scripts",
+            false,
+            "Something in that folder is already called “Scripts”.",
+        ),
+        (
+            "Drafts",
+            true,
+            "Tir is still bringing in work from GitHub. Try again once it has finished.",
+        ),
+    ] {
+        if journalled {
+            fs::write(&journal, "{}").unwrap();
+        }
+        let refused = rename_library(&backup, &dir, &git, name, || panic!("waited"));
+        assert_eq!(refused, Err(refusal.into()));
+        let _ = fs::remove_file(&journal);
+        assert!(root.is_dir());
+        assert!(!dir.0.join("library-move.json").exists());
+        backup.write_settings(&dir.0, "{}\n").unwrap();
+    }
+    edit(&root, &draft_fixture("Saved after the refusals", 1));
+    backup.changed();
+    assert_eq!(backup.now().unwrap().state, State::BackedUp);
+    assert_eq!(on_github(&dir, &bare), 2);
+    backup.finish(|| {});
+    assert_eq!(
+        rename_library(&backup, &dir, &git, "Drafts", || panic!("waited")),
+        Err(CLOSING.into())
+    );
+    assert!(root.is_dir());
+}
+
+#[test]
+fn a_move_waits_for_a_backup_being_opened_and_is_refused_once_it_opens() {
+    let dir = TempDir::new();
+    let (git, _, _) = populated_backup(&dir, false);
+    let root = dir.0.join("Screenplays");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join(".gitignore"), IGNORE).unwrap();
+    let (_, backup, _) = start(&dir, git.clone(), TIMING);
+    assert_eq!(backup.connect(BACKUP_URL), Checked::Holds);
+    let (asked, asking) = mpsc::channel();
+    let (answer, answering) = mpsc::channel();
+    thread::scope(|threads| {
+        let opening = threads.spawn(|| {
+            backup.open_existing(
+                &dir.0,
+                BACKUP_URL,
+                || panic!("picker"),
+                move |_, _| {
+                    asked.send(()).unwrap();
+                    answering.recv().unwrap()
+                },
+            )
+        });
+        asking.recv().unwrap();
+        let moving =
+            threads.spawn(|| rename_library(&backup, &dir, &git, "Scripts", || panic!("waited")));
+        thread::sleep(Duration::from_millis(300));
+        assert!(
+            !moving.is_finished(),
+            "the move must wait for the backup to open"
+        );
+        answer.send(true).unwrap();
+        assert!(opening.join().unwrap().unwrap());
+        assert_eq!(
+            moving.join().unwrap(),
+            Err("Tir is opening another library.".into())
+        );
+    });
+    backup.finish(|| {});
+    assert!(root.join("Salt Line/project.json").is_file());
+    assert!(!dir.0.join("Scripts").exists());
+    assert!(!dir.0.join("library-move.json").exists());
+}
+
+#[test]
+fn a_backup_under_way_finishes_before_the_library_moves_and_none_starts_after() {
+    let dir = TempDir::new();
+    let (git, root, bare) = connected(&dir);
+    let attempts = dir.0.join("pushes");
+    let release = dir.0.join("release");
+    receive_pack(
+        &dir,
+        Some(
+            "echo push >> ../pushes; while [ ! -e ../release ]; do sleep 0.02; done; \
+             exec git-receive-pack",
+        ),
+    );
+    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+    wait_until("the push under way", || attempts.exists());
+    edit(
+        &root,
+        &draft_fixture("Saved while the push was under way", 1),
+    );
+    backup.changed();
+    let waited = Mutex::new(false);
+    thread::scope(|threads| {
+        let moving = threads
+            .spawn(|| rename_library(&backup, &dir, &git, "Scripts", || *lock(&waited) = true));
+        wait_until("the dialog to wait for the backup", || *lock(&waited));
+        assert!(root.is_dir());
+        assert!(!dir.0.join("library-move.json").exists());
+        fs::write(&release, "").unwrap();
+        assert_eq!(moving.join().unwrap(), Ok(Outcome::Moved));
+    });
+    let moved = dir.0.join("Scripts");
+    assert!(!root.exists());
+    assert_eq!(on_github(&dir, &bare), 1);
+    assert_eq!(git.subjects(&moved).len(), 1);
+    assert_eq!(git.remote(&moved).unwrap().as_deref(), Some(BACKUP_URL));
+    assert_eq!(
+        backup.write_settings(&dir.0, "{}\n"),
+        Err("Tir is moving the library.".into())
+    );
+    backup.finish(|| {});
+    assert_eq!(fs::read_to_string(&attempts).unwrap().lines().count(), 1);
+    assert!(!dir.0.join("library-move.json").exists());
+}
+
+#[test]
+fn a_check_still_fetching_when_the_move_starts_pushes_nothing() {
+    let dir = TempDir::new();
+    let (git, root, bare) = connected(&dir);
+    let fetching = dir.0.join("fetching");
+    let release = dir.0.join("release");
+    upload_pack(
+        &dir,
+        "touch ../fetching; while [ ! -e ../release ]; do sleep 0.02; done; exec git-upload-pack",
+    );
+    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+    wait_until("the fetch under way", || fetching.exists());
+    let waited = Mutex::new(false);
+    thread::scope(|threads| {
+        let moving = threads
+            .spawn(|| rename_library(&backup, &dir, &git, "Scripts", || *lock(&waited) = true));
+        wait_until("the dialog to wait for the backup", || *lock(&waited));
+        fs::write(&release, "").unwrap();
+        assert_eq!(moving.join().unwrap(), Ok(Outcome::Moved));
+    });
+    assert!(!root.exists());
+    assert_eq!(on_github(&dir, &bare), 0);
+    backup.finish(|| {});
+    assert_eq!(on_github(&dir, &bare), 0);
+}
+
 struct Stopped {
     backup: Backup,
     heard: Heard,

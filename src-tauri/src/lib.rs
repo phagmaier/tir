@@ -22,7 +22,9 @@ use backup::Backup;
 use error::Error;
 use instance::Instance;
 use library::Library;
+use library_move::{Mover, Outcome};
 use paths::Paths;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{
@@ -136,6 +138,36 @@ async fn open_existing_backup(
 }
 
 #[tauri::command]
+async fn move_library(app: AppHandle, window: WebviewWindow, name: String) -> Result<(), Error> {
+    let state = app.clone();
+    on_backup_thread(app.clone(), move |backup| {
+        let paths = state.state::<Paths>();
+        let instance = state.state::<Instance>();
+        let git = state.state::<git::Git>();
+        let resolved = || paths.resolved_library();
+        let shown = |path: &Path| paths.shown(path);
+        let mover = Mover {
+            settings: instance.settings(),
+            git: &git,
+            resolved: &resolved,
+            shown: &shown,
+        };
+        let waiting = || {
+            let _ = window.emit("tir://library-move", ());
+        };
+        if let Outcome::Explained { title, message } =
+            backup.move_library(&mover, &name, waiting)?
+        {
+            dialogs::message::tell(window.clone(), title.into(), message);
+        }
+        Ok::<(), String>(())
+    })
+    .await??;
+    app.request_restart();
+    Ok(())
+}
+
+#[tauri::command]
 async fn backup_of(
     app: AppHandle,
     folder: String,
@@ -187,6 +219,7 @@ pub fn run() {
             back_up_now,
             connect_repository,
             open_existing_backup,
+            move_library,
             backup_of,
             backup_at_launch,
             glance_at_github,

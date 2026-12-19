@@ -7,7 +7,15 @@ import {
   inTemporaryLibrary,
   pass,
 } from "./fixtures/saving.ts";
-import { type BackupOpenSide, backupOpener, type CloseSide, closer } from "./handover.ts";
+import {
+  type BackupOpenSide,
+  backupOpener,
+  type CloseSide,
+  closer,
+  DRAFT_NOT_SAVED,
+  type LibraryMoveHandover,
+  libraryMover,
+} from "./handover.ts";
 import { TYPING_PAUSE_MS } from "./saving.ts";
 
 inTemporaryLibrary();
@@ -190,5 +198,82 @@ describe("opening a backup", () => {
       `open ${address} over “aINT. HARBOUR OFFICE - NIGHT”`,
       "editable",
     ]);
+  });
+});
+
+describe("moving the library", () => {
+  function handover(
+    disk: DiskSide,
+    moves: () => Promise<void> = async () => {},
+    wanted = () => true,
+  ) {
+    const did: string[] = [];
+    const side: LibraryMoveHandover = {
+      idle: async () => {
+        did.push("idle");
+      },
+      wanted,
+      settingsWritten: async () => {
+        did.push("settings");
+      },
+      move: (name) => {
+        did.push(`move to ${name} over “${disk.onDisk().draft.elements[0]?.text}”`);
+        return moves();
+      },
+    };
+    return { did, side, editable: (on: boolean) => did.push(on ? "editable" : "frozen") };
+  }
+
+  it("saves what was typed and the settings before moving, and keeps typing stopped for the restart", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const window = handover(side);
+    typed("a");
+    expect(await libraryMover(saver, window.side, window.editable)("Scripts")).toBe(true);
+    expect(window.did).toEqual([
+      "idle",
+      "frozen",
+      "settings",
+      "move to Scripts over “aINT. HARBOUR OFFICE - NIGHT”",
+    ]);
+  });
+
+  it("stops before the backup does when the draft can't be saved, giving the reason and the window back", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const window = handover(side);
+    side.fail = "No space left on device.";
+    typed("a");
+    await expect(libraryMover(saver, window.side, window.editable)("Scripts")).rejects.toThrow(
+      `${DRAFT_NOT_SAVED} No space left on device.`,
+    );
+    expect(window.did).toEqual(["idle", "frozen", "editable"]);
+  });
+
+  it("gives the window back with Tir's reason when the move is refused", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const window = handover(side, async () => {
+      throw new Error("Something in that folder is already called “Scripts”.");
+    });
+    typed("a");
+    await expect(libraryMover(saver, window.side, window.editable)("Scripts")).rejects.toThrow(
+      "already called “Scripts”",
+    );
+    expect(window.did.at(-1)).toBe("editable");
+  });
+
+  it("does nothing once Tir is closing, and gives typing back if closing starts during the save", async () => {
+    const { side, saver, typed } = editing(harbour);
+    const closed = handover(side, undefined, () => false);
+    expect(await libraryMover(saver, closed.side, closed.editable)("Scripts")).toBe(false);
+    expect(closed.did).toEqual(["idle"]);
+    let closing = false;
+    const window = handover(side, undefined, () => !closing);
+    const open = gate(side);
+    typed("a");
+    const moving = libraryMover(saver, window.side, window.editable)("Scripts");
+    await pass(0);
+    closing = true;
+    open();
+    expect(await moving).toBe(false);
+    expect(window.did).toEqual(["idle", "frozen", "settings", "editable"]);
   });
 });

@@ -54,7 +54,8 @@ impl Paths {
             .as_deref()
             .map_err(|error| Refused::Settings(io::Error::other(error.clone())))?;
         let claim = instance::claim_settings(settings)?;
-        library_move::settle(claim.settings(), || self.configured().1).map_err(Refused::Move)?;
+        library_move::settle(claim.settings(), || self.resolved_library())
+            .map_err(Refused::Move)?;
         let library = self.library();
         let instance = claim.library(library.handle().root().ok())?;
         Ok((library, instance))
@@ -63,6 +64,10 @@ impl Paths {
     fn library(&self) -> Library {
         let (configured, root) = self.configured();
         Library::new(root, configured)
+    }
+
+    pub(crate) fn resolved_library(&self) -> Option<PathBuf> {
+        self.configured().1
     }
 
     fn configured(&self) -> (Option<String>, Option<PathBuf>) {

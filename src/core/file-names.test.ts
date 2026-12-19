@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportName, isSafeName, safeName, uniqueName } from "./file-names.ts";
+import { exportName, folderNameProblem, isSafeName, safeName, uniqueName } from "./file-names.ts";
 
 const unsafe: [title: string, name: string][] = [
   ["Salt Line", "Salt Line"],
@@ -141,6 +141,35 @@ describe("the names the Rust side accepts", () => {
     }
     for (const name of ["", ".", "..", ".git", "a/b", "/abs", "a\\b", "a\0b", "x".repeat(256)]) {
       expect([name, isSafeName(name)]).toEqual([name, false]);
+    }
+  });
+});
+
+describe("a name for the library folder", () => {
+  it("is refused for each rule with the rule it breaks", () => {
+    const refused: readonly (readonly [string, string])[] = [
+      ["", "empty"],
+      [".Scripts", "hidden"],
+      ["..", "hidden"],
+      ["Sc/ripts", "slash"],
+      ["Sc\\ripts", "slash"],
+      ["Sc\0ripts", "control"],
+      ["Sc\u0007ripts", "control"],
+      ["Sc\u202Eripts", "control"],
+      ["Sc\u2066ripts", "control"],
+      ["Sc\u200Fripts", "control"],
+      ["Sc\uD800ripts", "control"],
+      ["x".repeat(256), "long"],
+      ["東".repeat(86), "long"],
+    ];
+    for (const [name, problem] of refused) {
+      expect([name, folderNameProblem(name)]).toEqual([name, problem]);
+    }
+  });
+
+  it("takes any other name up to 255 bytes", () => {
+    for (const name of ["Scripts", "a..b", "Screenplays 2", "x".repeat(255), "東".repeat(85)]) {
+      expect([name, folderNameProblem(name)]).toEqual([name, null]);
     }
   });
 });

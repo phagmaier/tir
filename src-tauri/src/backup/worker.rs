@@ -50,6 +50,17 @@ impl FirstCheck {
 pub(super) enum Shutdown {
     Closing { requested: Instant },
     Switching,
+    Moving,
+}
+
+impl Shutdown {
+    pub(super) fn refusal(&self) -> &'static str {
+        match self {
+            Shutdown::Closing { .. } => super::CLOSING,
+            Shutdown::Switching => "Tir is opening another library.",
+            Shutdown::Moving => "Tir is moving the library.",
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -61,7 +72,7 @@ enum Budget {
 enum Synced {
     BackedUp,
     Behind,
-    LeftForTheOpenedBackup,
+    LeftForTheRestart,
 }
 
 enum Remote {
@@ -397,8 +408,11 @@ impl Worker {
             git.verify_destination(root, &url)?;
             {
                 let _library = self.setup.library.one_at_a_time();
-                if matches!(self.shutdown.get(), Some(Shutdown::Switching)) {
-                    return Ok(Synced::LeftForTheOpenedBackup);
+                if matches!(
+                    self.shutdown.get(),
+                    Some(Shutdown::Switching | Shutdown::Moving)
+                ) {
+                    return Ok(Synced::LeftForTheRestart);
                 }
                 if sync::unfinished(root) {
                     return Ok(Synced::Behind);
@@ -461,7 +475,7 @@ impl Worker {
                 Ok(()) => self.failures_in_a_row = 0,
                 Err(error) => self.check_failed(root, now, &error),
             },
-            Ok(Synced::LeftForTheOpenedBackup) => {}
+            Ok(Synced::LeftForTheRestart) => {}
             Err(error) => self.check_failed(root, now, &error),
         }
     }

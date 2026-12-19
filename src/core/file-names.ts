@@ -56,6 +56,20 @@ export function isSafeName(name: string): boolean {
   );
 }
 
+export type FolderNameProblem = "empty" | "hidden" | "slash" | "control" | "long";
+
+const SLASH = /[/\\]/u;
+const UNTYPABLE = /[\p{Cc}\p{Cs}\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+
+export function folderNameProblem(name: string): FolderNameProblem | null {
+  if (name === "") return "empty";
+  if (name.startsWith(".")) return "hidden";
+  if (SLASH.test(name)) return "slash";
+  if (UNTYPABLE.test(name)) return "control";
+  if (utf8Length(name) > ENTRY_BYTES) return "long";
+  return null;
+}
+
 function foldedName(name: string): string {
   return name.normalize("NFC").toLowerCase().toUpperCase().toLowerCase().normalize("NFC");
 }
