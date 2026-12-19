@@ -59,7 +59,7 @@ Rust keeps picker paths and chooses export folders and numbers. The page supplie
 
 Keep [capabilities](../src-tauri/capabilities/default.json) narrow: no general filesystem or dialog IPC, devtools, inspector or harness globals. Guard `development.ts` imports with `import.meta.env.DEV` directly or derived in place; a function wrapper can retain the module in release builds.
 
-Claim settings and available library folders before window creation. Locks exclude other Tir instances, not external programs. In `library::Handle`, `one_at_a_time` serializes edits, recording and incoming writes; `checked_root` compares the claimed device and inode. Don't move a live library: [Git transfers](findings.md#library-on-disk) still use paths.
+Claim the settings folder, settle a [move note](#settings), then resolve and claim the library before window creation. Locks exclude other Tir instances, not external programs. In `library::Handle`, `one_at_a_time` serializes edits, recording and incoming writes; `checked_root` compares the claimed device and inode. Don't move a live library: [Git transfers](findings.md#library-on-disk) still use paths.
 
 ## Saving and opening
 
@@ -108,7 +108,9 @@ Development and release share `$XDG_CONFIG_HOME/dev.tir.desktop/settings.json` (
 
 A nonempty `TIR_CONFIG_DIR` places `settings.json`, the default `Screenplays` and exports' `Downloads` there. A valid `library` overrides either default, **even in an [isolated trial](development.md#isolated-native-trial)**.
 
-To switch manually, edit `library` with Tir closed; use an absolute or `~/` path. Rust rejects changes from the page. Only [opening a backup](#opening-a-backup) into a separate folder changes it in Tir.
+To switch manually, edit `library` with Tir closed; use an absolute or `~/` path. Rust rejects changes from the page. Only [opening a backup](#opening-a-backup) into a separate folder and settling a move note change it in Tir.
+
+A library move leaves `library-move.json` in the settings folder until it settles: `format` `tir-library-move`, `version` 1, `from` and `to` as absolute paths, and the moved `folder` as its `inode` and `born`, the birth time as `[seconds, nanoseconds]` since 1970 or `null` where the file system keeps none. It records no device number: Btrfs may give a subvolume another after a reboot. [Launch](../src-tauri/src/paths.rs) claims the settings folder, then [settles the note](../src-tauri/src/library_move.rs) before resolving or creating the library. With that folder at `to` and nothing at `from`, `settings::move_library` saves `to` as `library`, drops places kept under `to` and gives those kept under the previous setting (absent means `null`) the new path, keeping `project` and every other field. A setting already equal to `to` is only synced, so a launch after any failure finishes the same way. With the folder at `from` and nothing at `to` the settings stay, unless they already resolve to `to`: then `settings::move_library` saves `from` the same way. Either way the settings folder is synced before the note goes. Anything else keeps the note and refuses to start without creating a library: something at both paths or neither, another entry where the folder should be, a path Tir can't check, a note it can't read (another format or version, or an unknown field), and a failed write, sync or removal.
 
 `zoom` is the last fixed step. With `fit` set to `width` or `page`, the desk computes the [scale in use](brief.md#page-position) at launch and as the window changes. An absent or unrecognised `fit` means fixed zoom.
 

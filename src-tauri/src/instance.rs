@@ -1,5 +1,6 @@
 use crate::files::Identity;
 use crate::library;
+use crate::library_move::Unsettled;
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -60,36 +61,61 @@ pub(crate) enum Refused {
     LibraryOpen(PathBuf),
     Settings(io::Error),
     Library(PathBuf, io::Error),
+    Move(Unsettled),
 }
 
-pub(crate) fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refused> {
-    let settings_folder = fs::create_dir_all(settings)
+pub(crate) struct Claim {
+    settings: PathBuf,
+    lock: Lock,
+}
+
+pub(crate) fn claim_settings(settings: &Path) -> Result<Claim, Refused> {
+    let folder = fs::create_dir_all(settings)
         .and_then(|()| File::open(settings))
         .map_err(Refused::Settings)?;
-    if !try_lock_folder(&settings_folder).map_err(Refused::Settings)? {
+    if !try_lock_folder(&folder).map_err(Refused::Settings)? {
         return Err(Refused::SettingsOpen);
     }
-    let mut locks = vec![Lock(settings_folder)];
-    let mut held = None;
-    if let Some(root) = library {
-        let refused = |error| Refused::Library(root.to_path_buf(), error);
-        let folder = library::make_library(root)
-            .and_then(|()| File::open(root))
-            .map_err(refused)?;
-        let identity = Identity::of(&folder.metadata().map_err(refused)?);
-        held = Some(identity);
-        if identity != locks[0].identity().map_err(refused)? {
-            if !try_lock_folder(&folder).map_err(refused)? {
-                return Err(Refused::LibraryOpen(root.to_path_buf()));
-            }
-            locks.push(Lock(folder));
-        }
-    }
-    Ok(Instance {
+    Ok(Claim {
         settings: settings.to_path_buf(),
-        locks: Mutex::new(locks),
-        library: held,
+        lock: Lock(folder),
     })
+}
+
+impl Claim {
+    pub(crate) fn settings(&self) -> &Path {
+        &self.settings
+    }
+
+    pub(crate) fn library(self, library: Option<&Path>) -> Result<Instance, Refused> {
+        let Claim { settings, lock } = self;
+        let mut locks = vec![lock];
+        let mut held = None;
+        if let Some(root) = library {
+            let refused = |error| Refused::Library(root.to_path_buf(), error);
+            let folder = library::make_library(root)
+                .and_then(|()| File::open(root))
+                .map_err(refused)?;
+            let identity = Identity::of(&folder.metadata().map_err(refused)?);
+            held = Some(identity);
+            if identity != locks[0].identity().map_err(refused)? {
+                if !try_lock_folder(&folder).map_err(refused)? {
+                    return Err(Refused::LibraryOpen(root.to_path_buf()));
+                }
+                locks.push(Lock(folder));
+            }
+        }
+        Ok(Instance {
+            settings,
+            locks: Mutex::new(locks),
+            library: held,
+        })
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn claim(settings: &Path, library: Option<&Path>) -> Result<Instance, Refused> {
+    claim_settings(settings)?.library(library)
 }
 
 fn try_lock_folder(dir: &File) -> io::Result<bool> {

@@ -2,6 +2,7 @@ use crate::git::Git;
 use crate::github::Anonymous;
 use crate::instance::{self, Instance, Refused};
 use crate::library::Library;
+use crate::library_move;
 use crate::settings;
 use std::ffi::OsString;
 use std::io;
@@ -47,15 +48,24 @@ impl Paths {
         }
     }
 
-    pub(crate) fn claim(&self, library: &Library) -> Result<Instance, Refused> {
+    pub(crate) fn open(&self) -> Result<(Library, Instance), Refused> {
         let settings = self
             .settings
             .as_deref()
             .map_err(|error| Refused::Settings(io::Error::other(error.clone())))?;
-        instance::claim(settings, library.handle().root().ok())
+        let claim = instance::claim_settings(settings)?;
+        library_move::settle(claim.settings(), || self.configured().1).map_err(Refused::Move)?;
+        let library = self.library();
+        let instance = claim.library(library.handle().root().ok())?;
+        Ok((library, instance))
     }
 
-    pub(crate) fn library(&self) -> Library {
+    fn library(&self) -> Library {
+        let (configured, root) = self.configured();
+        Library::new(root, configured)
+    }
+
+    fn configured(&self) -> (Option<String>, Option<PathBuf>) {
         let configured = self
             .settings
             .as_deref()
@@ -67,7 +77,7 @@ impl Paths {
             self.trial.as_deref(),
             self.documents.as_deref(),
         );
-        Library::new(root, configured)
+        (configured, root)
     }
 
     pub(crate) fn git(&self) -> Git {
@@ -239,8 +249,7 @@ mod tests {
         let mut paths = Paths::at_home(&dir.0);
         let documents = dir.0.join("My Documents");
         paths.documents = Some(documents.clone());
-        let library = paths.library();
-        let _instance = paths.claim(&library).unwrap();
+        let _opened = paths.open().unwrap();
         assert!(documents.join("Tir").is_dir());
         assert!(!dir.0.join("Screenplays").exists());
     }
@@ -264,9 +273,8 @@ mod tests {
         let paths = Paths::at_home(&dir.0);
         let previous = dir.0.join("Screenplays");
         std::fs::create_dir(&previous).unwrap();
-        let library = paths.library();
+        let (library, _instance) = paths.open().unwrap();
         assert_eq!(library.handle().root().unwrap(), previous);
-        let _instance = paths.claim(&library).unwrap();
         assert!(!dir.0.join("Documents").exists());
         settings::open_library(paths.settings.as_ref().unwrap(), "~/Scripts/Tir").unwrap();
         assert_eq!(

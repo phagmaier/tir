@@ -10,6 +10,7 @@ mod git;
 mod github;
 mod instance;
 mod library;
+mod library_move;
 mod paths;
 mod reveal;
 mod settings;
@@ -214,9 +215,8 @@ pub fn run() {
 
 fn launch(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let paths = Paths::find(app);
-    let mut library = paths.library();
-    let instance = match paths.claim(&library) {
-        Ok(instance) => instance,
+    let (mut library, instance) = match paths.open() {
+        Ok(opened) => opened,
         Err(refused) => {
             dialogs::message::refuse_start(app, refused, &paths);
             return Ok(());

@@ -23,21 +23,58 @@ pub(crate) fn write(dir: &Path, text: &str) -> io::Result<()> {
 }
 
 pub(crate) fn open_library(dir: &Path, path: &str) -> io::Result<()> {
-    let mut file = read(dir)?
-        .as_deref()
-        .and_then(tir_settings)
-        .unwrap_or_else(|| json!({"format": FORMAT, "version": VERSION}));
+    let mut file = settings_or_fresh(dir)?;
     file["library"] = path.into();
     let fields = file.as_object_mut().expect("Tir settings are an object");
     fields.remove("project");
     fields.remove("places");
-    let mut text = serde_json::to_vec_pretty(&file)?;
-    text.push(b'\n');
-    files::publish(&dir.join(FILE), &text)?;
+    publish(dir, &file)?;
     if let Err(error) = files::sync_dir(dir) {
         eprintln!("Tir could not confirm the new library setting on disk: {error}");
     }
     Ok(())
+}
+
+pub(crate) fn move_library(dir: &Path, to: &str) -> io::Result<()> {
+    let mut file = settings_or_fresh(dir)?;
+    let from = file
+        .get("library")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if from.as_deref() != Some(to) {
+        file["library"] = to.into();
+        if let Some(places) = file.get_mut("places").and_then(Value::as_array_mut) {
+            places.retain(|place| kept_for(place) != Some(Some(to)));
+            for place in places {
+                if kept_for(place) == Some(from.as_deref()) {
+                    place["library"] = to.into();
+                }
+            }
+        }
+        publish(dir, &file)?;
+    }
+    files::sync_dir(dir)
+}
+
+fn kept_for(place: &Value) -> Option<Option<&str>> {
+    match place.as_object()?.get("library") {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::String(library)) => Some(Some(library)),
+        Some(_) => None,
+    }
+}
+
+fn settings_or_fresh(dir: &Path) -> io::Result<Value> {
+    Ok(read(dir)?
+        .as_deref()
+        .and_then(tir_settings)
+        .unwrap_or_else(|| json!({"format": FORMAT, "version": VERSION})))
+}
+
+fn publish(dir: &Path, file: &Value) -> io::Result<()> {
+    let mut text = serde_json::to_vec_pretty(file)?;
+    text.push(b'\n');
+    files::publish(&dir.join(FILE), &text)
 }
 
 fn library(text: &str) -> Option<String> {
@@ -183,6 +220,65 @@ mod tests {
             write(&dir.0, foreign).unwrap();
             open_library(&dir.0, "/srv/scripts").unwrap();
             assert_eq!(read(&dir.0).unwrap().as_deref(), Some(fresh), "{foreign}");
+        }
+        assert_eq!(dir.names(), ["settings.json"]);
+    }
+
+    #[test]
+    fn a_moved_library_takes_the_places_kept_under_the_old_setting_and_keeps_the_rest() {
+        let dir = TempDir::new();
+        write(
+            &dir.0,
+            "{\"format\": \"tir-settings\", \"version\": 1, \"library\": \"~/Screenplays\", \
+             \"project\": \"Salt Line\", \"typewriter\": true, \"places\": [\
+             {\"library\": \"/srv/Scripts\", \"draft\": \"a\"}, \
+             {\"library\": \"~/Screenplays\", \"draft\": \"b\"}, \
+             {\"draft\": \"c\"}, \
+             {\"library\": null, \"draft\": \"d\"}, \
+             {\"library\": 42, \"draft\": \"e\"}, \
+             \"f\", \
+             {\"library\": \"~/Screenplays\", \"draft\": \"g\"}]}\n",
+        )
+        .unwrap();
+        move_library(&dir.0, "/srv/Scripts").unwrap();
+        let moved: Value = serde_json::from_str(&read(&dir.0).unwrap().unwrap()).unwrap();
+        assert_eq!(
+            moved,
+            json!({
+                "format": "tir-settings",
+                "version": 1,
+                "library": "/srv/Scripts",
+                "project": "Salt Line",
+                "typewriter": true,
+                "places": [
+                    {"library": "/srv/Scripts", "draft": "b"},
+                    {"draft": "c"},
+                    {"library": null, "draft": "d"},
+                    {"library": 42, "draft": "e"},
+                    "f",
+                    {"library": "/srv/Scripts", "draft": "g"},
+                ],
+            })
+        );
+        let settled = read(&dir.0).unwrap();
+        move_library(&dir.0, "/srv/Scripts").unwrap();
+        assert_eq!(read(&dir.0).unwrap(), settled);
+    }
+
+    #[test]
+    fn a_moved_library_replaces_settings_tir_cannot_read() {
+        let dir = TempDir::new();
+        for unreadable in [None, Some("{\"format\": \"tir-settings\", \"zoom\": ")] {
+            if let Some(text) = unreadable {
+                write(&dir.0, text).unwrap();
+            }
+            move_library(&dir.0, "/srv/Scripts").unwrap();
+            assert_eq!(
+                read(&dir.0).unwrap().as_deref(),
+                Some(
+                    "{\n  \"format\": \"tir-settings\",\n  \"library\": \"/srv/Scripts\",\n  \"version\": 1\n}\n"
+                )
+            );
         }
         assert_eq!(dir.names(), ["settings.json"]);
     }
