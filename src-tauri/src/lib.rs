@@ -19,6 +19,7 @@ mod sync;
 mod test_support;
 
 use backup::Backup;
+use dialogs::library_location::LibraryLocation;
 use error::Error;
 use instance::Instance;
 use library::Library;
@@ -155,8 +156,9 @@ async fn move_library(app: AppHandle, window: WebviewWindow, name: String) -> Re
         let waiting = || {
             let _ = window.emit("tir://library-move", ());
         };
+        let location = state.state::<LibraryLocation>().kept();
         if let Outcome::Explained { title, message } =
-            backup.move_library(&mover, &name, waiting)?
+            backup.move_library(&mover, location.as_deref(), &name, waiting)?
         {
             dialogs::message::tell(window.clone(), title.into(), message);
         }
@@ -183,6 +185,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(dialogs::import::ImportFolder::default())
+        .manage(LibraryLocation::default())
         .manage(closing::Closing::default())
         .manage(export::Exports::default())
         .setup(|app| launch(app.handle()))
@@ -220,6 +223,8 @@ pub fn run() {
             connect_repository,
             open_existing_backup,
             move_library,
+            dialogs::library_location::library_move_place,
+            dialogs::library_location::choose_library_location,
             backup_of,
             backup_at_launch,
             glance_at_github,

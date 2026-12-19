@@ -252,6 +252,10 @@ pub(crate) trait Volume {
 
     fn race(_path: &Path) {}
 
+    fn drive(_path: &Path, metadata: &fs::Metadata) -> u64 {
+        metadata.dev()
+    }
+
     fn between_writes() -> io::Result<()> {
         Ok(())
     }
@@ -367,6 +371,10 @@ pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
 
 pub(crate) fn spelling_alias(from: &Path, to: &Path) -> io::Result<bool> {
     ActiveVolume::spelling_alias(from, to)
+}
+
+pub(crate) fn drive(path: &Path, metadata: &fs::Metadata) -> u64 {
+    ActiveVolume::drive(path, metadata)
 }
 
 fn write_temporary<E: From<io::Error>>(

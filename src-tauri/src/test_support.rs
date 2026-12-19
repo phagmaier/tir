@@ -119,6 +119,7 @@ type RenameRefusal = Box<dyn FnMut(&Path, &Path) -> bool>;
 type SyncFailure = Box<dyn FnMut(&Path) -> bool>;
 type CaseFolding = Box<dyn FnMut(&Path, &Path) -> bool>;
 type AfterWrite = Box<dyn FnMut() -> io::Result<()>>;
+type OtherDrive = Box<dyn FnMut(&Path) -> bool>;
 
 thread_local! {
     static RACER: RefCell<Option<OtherProgramsChange>> = const { RefCell::new(None) };
@@ -128,6 +129,7 @@ thread_local! {
     static FAILS_SYNC: RefCell<Option<SyncFailure>> = const { RefCell::new(None) };
     static FOLDS_CASE: RefCell<Option<CaseFolding>> = const { RefCell::new(None) };
     static AFTER_WRITE: RefCell<Option<AfterWrite>> = const { RefCell::new(None) };
+    static ON_ANOTHER_DRIVE: RefCell<Option<OtherDrive>> = const { RefCell::new(None) };
 }
 
 pub(crate) struct SimulatedVolume;
@@ -201,6 +203,14 @@ impl Volume for SimulatedVolume {
         };
         racer(path);
         RACER.set(Some(racer));
+    }
+
+    fn drive(path: &Path, metadata: &fs::Metadata) -> u64 {
+        let elsewhere = ON_ANOTHER_DRIVE.with_borrow_mut(|elsewhere| {
+            elsewhere.as_mut().is_some_and(|elsewhere| elsewhere(path))
+        });
+        let drive = Disk::drive(path, metadata);
+        if elsewhere { !drive } else { drive }
     }
 
     fn between_writes() -> io::Result<()> {
@@ -279,6 +289,16 @@ pub(crate) fn folding_case<T>(
     FOLDS_CASE.set(Some(Box::new(aliases)));
     let result = run();
     FOLDS_CASE.set(None);
+    result
+}
+
+pub(crate) fn on_another_drive<T>(
+    elsewhere: impl FnMut(&Path) -> bool + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    ON_ANOTHER_DRIVE.set(Some(Box::new(elsewhere)));
+    let result = run();
+    ON_ANOTHER_DRIVE.set(None);
     result
 }
 

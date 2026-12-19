@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { BackupStatus, BroughtIn, Checked, Coverage } from "./backup.ts";
 import type { Combined, Described, Plan } from "./combining.ts";
 import type { VersionList } from "./draft-menu.ts";
+import type { LibraryPlace } from "./library-move-dialog.ts";
 import type { Opened } from "./projects.ts";
 import type { Keep } from "./sync.ts";
 
@@ -75,6 +76,8 @@ interface Commands {
   back_up_now: Signature<NoArgs, BackupStatus | null>;
   connect_repository: Signature<{ address: string }, Checked>;
   open_existing_backup: Signature<{ address: string }, boolean>;
+  library_move_place: Signature<NoArgs, LibraryPlace>;
+  choose_library_location: Signature<NoArgs, string | null>;
   move_library: Signature<{ name: string }, void>;
   backup_of: Signature<{ folder: string; draft: string | null }, Coverage>;
   backup_at_launch: Signature<{ within: number }, BackupStatus>;

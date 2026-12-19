@@ -8,8 +8,8 @@ use crate::sync::moves::Move;
 use crate::test_support::{
     TempDir, after_each_write, anonymous, draft_fixture, edit, elsewhere, entries_starting_with,
     failing_at, failing_once, failing_while, github_with, laptop, library_in, manifest_by_id,
-    manifest_by_path, missing, names_in, project_fixture, push_files, recorded, recorded_in,
-    sandboxed, setup, snapshot_where, stopping_after_write, wait_until, wrapped,
+    manifest_by_path, missing, names_in, on_another_drive, project_fixture, push_files, recorded,
+    recorded_in, sandboxed, setup, snapshot_where, stopping_after_write, wait_until, wrapped,
 };
 use std::ffi::OsStr;
 use std::fs;
@@ -375,6 +375,17 @@ fn rename_library(
     name: &str,
     waiting: impl FnOnce(),
 ) -> Result<Outcome, String> {
+    move_library(backup, dir, git, None, name, waiting)
+}
+
+fn move_library(
+    backup: &Backup,
+    dir: &TempDir,
+    git: &Git,
+    location: Option<&Path>,
+    name: &str,
+    waiting: impl FnOnce(),
+) -> Result<Outcome, String> {
     let paths = crate::paths::Paths::trial(dir);
     let resolved = || paths.resolved_library();
     let shown = |path: &Path| path.display().to_string();
@@ -384,7 +395,7 @@ fn rename_library(
         resolved: &resolved,
         shown: &shown,
     };
-    backup.move_library(&mover, name, waiting)
+    backup.move_library(&mover, location, name, waiting)
 }
 
 #[test]
@@ -417,6 +428,25 @@ fn a_move_refused_before_backup_stops_leaves_the_library_and_backup_as_they_were
         assert!(!dir.0.join("library-move.json").exists());
         backup.write_settings(&dir.0, "{}\n").unwrap();
     }
+    let away = TempDir::new();
+    let on_a_stick = away.0.clone();
+    let refused = on_another_drive(
+        move |path| path == on_a_stick,
+        || {
+            move_library(&backup, &dir, &git, Some(&away.0), "Scripts", || {
+                panic!("waited")
+            })
+        },
+    );
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|reason| reason.starts_with("That location is on another drive")),
+        "{refused:?}"
+    );
+    assert!(root.is_dir());
+    assert_eq!(away.names(), Vec::<String>::new());
+    assert!(!dir.0.join("library-move.json").exists());
     edit(&root, &draft_fixture("Saved after the refusals", 1));
     backup.changed();
     assert_eq!(backup.now().unwrap().state, State::BackedUp);

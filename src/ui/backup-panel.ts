@@ -12,7 +12,7 @@ import {
 } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
-import { LibraryMoveDialog } from "./library-move-dialog.ts";
+import { LibraryMoveDialog, type LibraryPlace } from "./library-move-dialog.ts";
 import { errorMessage, SHOW_IN_FOLDER } from "./messages.ts";
 import { Popover, placeWithinWindow } from "./popover.ts";
 import type { SaveState, SaveStatus } from "./saving.ts";
@@ -27,6 +27,8 @@ export interface BackupSide {
   backUpNow(): Promise<BackupStatus | null>;
   connect(address: string): Promise<Checked>;
   openBackup(address: string): Promise<boolean>;
+  libraryMovePlace(): Promise<LibraryPlace>;
+  chooseLibraryLocation(): Promise<string | null>;
   moveLibrary(name: string): Promise<boolean>;
   library(): Promise<{ readonly projects: number; readonly drafts: number }>;
   readonly toast: Toast;
@@ -116,6 +118,8 @@ export class BackupPanel {
       closed: () => this.refocusAnchor(),
     });
     this.mover = new LibraryMoveDialog({
+      place: () => side.libraryMovePlace(),
+      choose: () => side.chooseLibraryLocation(),
       move: (name) => side.moveLibrary(name),
       closed: () => this.refocusAnchor(),
     });
@@ -256,7 +260,10 @@ export class BackupPanel {
     move.setAttribute("aria-describedby", LIBRARY_PLACE);
     move.addEventListener("click", () => {
       this.close(false);
-      this.mover.show(this.place);
+      void this.mover.show().catch((error: unknown) => {
+        this.side.toast(errorMessage(error));
+        this.refocusAnchor();
+      });
     });
     actions.append(show, move);
     return actions;

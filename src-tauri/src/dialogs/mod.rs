@@ -1,4 +1,5 @@
 pub(crate) mod import;
+pub(crate) mod library_location;
 pub(crate) mod message;
 
 use std::path::{Path, PathBuf};

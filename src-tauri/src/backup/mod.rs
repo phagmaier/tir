@@ -524,6 +524,7 @@ impl Backup {
     pub(crate) fn move_library(
         &self,
         mover: &Mover,
+        location: Option<&Path>,
         name: &str,
         waiting: impl FnOnce(),
     ) -> Result<Outcome, String> {
@@ -535,7 +536,7 @@ impl Backup {
         let root = held_root(&self.library)?;
         {
             let _library = self.library.one_at_a_time();
-            mover.plan(root, name)?;
+            mover.plan(root, location, name)?;
         }
         self.shutdown.get_or_init(|| Shutdown::Moving);
         if let Some(stopping) = self.close_worker()
@@ -546,7 +547,7 @@ impl Backup {
         }
         let _library = self.library.one_at_a_time();
         Ok(match held_root(&self.library) {
-            Ok(root) => mover.carry_out(root, name),
+            Ok(root) => mover.carry_out(root, location, name),
             Err(reason) => Outcome::Explained {
                 title: "Tir could not move the library",
                 message: format!("{reason} Nothing was moved."),

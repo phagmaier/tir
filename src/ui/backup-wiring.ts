@@ -50,6 +50,8 @@ export class BackupWiring {
       backUpNow: () => this.backUpNow(),
       connect: (address) => call("connect_repository", { address }),
       openBackup: side.openBackup,
+      libraryMovePlace: () => call("library_move_place"),
+      chooseLibraryLocation: () => call("choose_library_location"),
       moveLibrary: side.moveLibrary,
       library: libraryCounts,
       toast: side.toast,
