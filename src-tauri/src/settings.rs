@@ -56,6 +56,13 @@ pub(crate) fn move_library(dir: &Path, to: &str) -> io::Result<()> {
     files::sync_dir(dir)
 }
 
+pub(crate) fn record_library(dir: &Path, path: &str) -> io::Result<()> {
+    match read(dir)? {
+        Some(text) if tir_settings(&text).is_none() => Ok(()),
+        _ => move_library(dir, path),
+    }
+}
+
 fn kept_for(place: &Value) -> Option<Option<&str>> {
     match place.as_object()?.get("library") {
         None | Some(Value::Null) => Some(None),

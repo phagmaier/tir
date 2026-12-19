@@ -207,7 +207,7 @@ Pause with a reason for foreign files, newer formats or unreadable data. For rec
 
 ## Storage
 
-Create new libraries in the system Documents folder under `Tir`, falling back to `~/Documents/Tir`. Keep using `~/Screenplays` if present. An explicitly configured library takes precedence. Show the library location in Backup only when known, with **Show in folder** and **Move or rename…** under it. **Show in folder** shows the library selected in its parent folder as an export's does. **Move or rename…** renames the library or moves it to another folder on the same drive as [Move or rename the library](#move-or-rename-the-library) describes.
+Create new libraries in the system Documents folder under `Tir`, falling back to `~/Documents/Tir`. Keep using `~/Screenplays` if present. An explicitly configured library takes precedence. Without one, launch records the folder it chose as the setting, so a `~/Screenplays` made later never takes the library's place. Show the library location in Backup only when known, with **Show in folder** and **Move or rename…** under it. **Show in folder** shows the library selected in its parent folder as an export's does. **Move or rename…** renames the library or moves it to another folder on the same drive as [Move or rename the library](#move-or-rename-the-library) describes.
 
 The [versioned `.tir` draft](architecture.md#the-draft-file) is authoritative. Generated Fountain is a readable copy, not a second editable master. Opening refreshes a stale copy for the next backup without rewriting the draft until an edit is saved.
 
@@ -215,21 +215,11 @@ On open, import, paste into the script or a field, and replacement from Find, st
 
 Settings are per machine, outside the backup. Report a failed settings save once until a save succeeds. Closing and opening a backup still go ahead, except that opening into a separate folder requires saving the new library setting.
 
-## Open an existing backup
-
-When a private repository holds work the library lacks, offer **Review backup…**. Validate the default branch and show the repository, destination and restart before confirmation. Reuse the current library only if empty or containing just Tir's own `.gitignore`; otherwise ask for a separate empty folder. The handover must never merge into, overwrite work in, or push from the original library. This is not a pause button for [existing backup activity](#known-limits-and-verification-gaps).
-
-Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
-
-## Planned changes
-
-These are targets, not instructions for users of the current release. Each [task](TASKS.md#status) changes only its part of the behaviour below. Keep the single-writer workflow, the [approved look](design.md) and the printed page. Prefer an existing control or an on-demand view to a permanent new panel.
-
 ### Move or rename the library
 
 The writer can see where the library lives, open it in the file manager, and rename it or move it to another folder on the same drive without leaving Tir. A move loses and changes nothing: every project, draft, Fountain copy and dictionary word, all [earlier versions](#earlier-versions), the backup repository, kept places and the project Tir reopens come through, and backup, incoming work and restoring carry on as before. Moving to another drive or partition, copying the library and pointing Tir at a different existing library are out of scope; the last stays a [manual settings change](architecture.md#settings) or [opening a backup](#open-an-existing-backup).
 
-**Controls.** Under the backup panel's **Library** value, shown only when the location is known, put two quiet buttons: **Show in folder** and **Move or rename…**. Opening the panel focuses the same action as now. **Show in folder** shows the library selected in its parent folder, as an export's does, with the same fallback.
+**Controls.** Under the backup panel's **Library** value, shown only when the location is known, put two quiet buttons: **Show in folder** and **Move or rename…**. Opening the panel still focuses its first action. **Show in folder** shows the library selected in its parent folder, as an export's does, with the same fallback.
 
 **Dialog.** **Move or rename…** closes the panel and opens a centred **Move or rename library** dialog:
 
@@ -260,6 +250,12 @@ The page sends only the name; Rust keeps the chosen location, as it does other [
 **Left behind.** Downloads kept by an earlier [backup open](#known-limits-and-verification-gaps) beside the old location stay there: later sweeps look only beside the new one.
 
 **Decisions.** The writer chose same-drive moves only. The controls join the Library row, which already shows the location and opens from Projects, rather than adding a control to Projects. Rename and move share one dialog because a rename is a move within the same folder. Tir restarts rather than rebinding the open library because its locks, Git and the backup worker hold the path; this reuses the backup handover. The setting is an absolute path, as opening a backup writes it. The page names the broken name rule; Rust refuses any name it can't use with one general reason as a backstop. The dialog says it is waiting for the backup once backup hasn't stopped within a tenth of a second, so a quiet backup doesn't flash the message. An explanation found after backup stops comes as a system message before the restart, since the page is about to go. Settings may sit in the folder that holds the library, as trials put them; only settings inside the library are refused. For the same reason the settings folder itself is an allowed location and only folders within it are refused. Tir compares the drive of the library itself with the location's, so a library that is a drive mounted in its folder is refused even a rename, which the system would refuse anyway. Rust gives the dialog the location as shown and the folder's name, and the page joins the typed name to show the new path; the dialog asks again each time it opens, so a location chosen and then cancelled is forgotten. **Choose…** sits at the end of the Location row.
+
+## Open an existing backup
+
+When a private repository holds work the library lacks, offer **Review backup…**. Validate the default branch and show the repository, destination and restart before confirmation. Reuse the current library only if empty or containing just Tir's own `.gitignore`; otherwise ask for a separate empty folder. The handover must never merge into, overwrite work in, or push from the original library. This is not a pause button for [existing backup activity](#known-limits-and-verification-gaps).
+
+Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
 ## Known limits and verification gaps
 

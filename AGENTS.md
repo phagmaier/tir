@@ -1,6 +1,6 @@
 # Tir
 
-Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations. Feature-complete through T243; [M30](docs/TASKS.md) is planned.
+Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations. Feature-complete through T247; no work is planned.
 
 - First run `for w in checks nightly stable; do gh run list --branch main --limit 1 --workflow "$w.yml"; done`. Address [CI failures](docs/development.md#continuous-integration) first.
 - The [brief](docs/brief.md) is the behaviour spec. Ask before changing writing, compatibility or recovery beyond the request. Decide uncertain design and copy questions yourself, including [design changes](docs/design.md): take the option the brief best supports that risks no writing data, then record it in the commit body, the brief or design doc, and your report.

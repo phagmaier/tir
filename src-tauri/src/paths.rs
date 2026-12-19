@@ -56,9 +56,25 @@ impl Paths {
         let claim = instance::claim_settings(settings)?;
         library_move::settle(claim.settings(), || self.resolved_library())
             .map_err(Refused::Move)?;
+        self.record_the_default(claim.settings());
         let library = self.library();
         let instance = claim.library(library.handle().root().ok())?;
         Ok((library, instance))
+    }
+
+    fn record_the_default(&self, settings: &Path) {
+        if self.trial.is_some() {
+            return;
+        }
+        let (None, Some(root)) = self.configured() else {
+            return;
+        };
+        let Some(root) = root.to_str() else {
+            return;
+        };
+        if let Err(error) = settings::record_library(settings, root) {
+            eprintln!("Tir could not record the library's folder in its settings: {error}");
+        }
     }
 
     fn library(&self) -> Library {
@@ -285,6 +301,75 @@ mod tests {
         assert_eq!(
             paths.library().handle().root().unwrap(),
             dir.0.join("Scripts/Tir")
+        );
+    }
+
+    #[test]
+    fn a_library_chosen_by_default_stays_chosen_when_screenplays_appears_later() {
+        let dir = TempDir::new();
+        let paths = Paths::at_home(&dir.0);
+        let chosen = dir.0.join("Documents/Tir");
+        {
+            let (library, _instance) = paths.open().unwrap();
+            assert_eq!(library.handle().root().unwrap(), chosen);
+            assert_eq!(library.configured(), chosen.to_str());
+        }
+        std::fs::create_dir(dir.0.join("Screenplays")).unwrap();
+        let (library, _instance) = paths.open().unwrap();
+        assert_eq!(library.handle().root().unwrap(), chosen);
+    }
+
+    #[test]
+    fn a_previous_library_is_recorded_with_its_places_and_other_settings() {
+        let dir = TempDir::new();
+        let paths = Paths::at_home(&dir.0);
+        let settings = paths.settings.clone().unwrap();
+        std::fs::create_dir_all(&settings).unwrap();
+        settings::write(
+            &settings,
+            "{\"format\": \"tir-settings\", \"version\": 1, \"zoom\": 1.25, \"places\": [\
+             {\"draft\": \"a\"}, {\"library\": \"/elsewhere\", \"draft\": \"b\"}]}\n",
+        )
+        .unwrap();
+        let previous = dir.0.join("Screenplays");
+        std::fs::create_dir(&previous).unwrap();
+        let (library, _instance) = paths.open().unwrap();
+        let previous = previous.to_str().unwrap();
+        assert_eq!(library.configured(), Some(previous));
+        let recorded: serde_json::Value =
+            serde_json::from_str(&settings::read(&settings).unwrap().unwrap()).unwrap();
+        assert_eq!(
+            recorded,
+            serde_json::json!({
+                "format": "tir-settings",
+                "version": 1,
+                "zoom": 1.25,
+                "library": previous,
+                "places": [
+                    {"library": previous, "draft": "a"},
+                    {"library": "/elsewhere", "draft": "b"},
+                ],
+            })
+        );
+    }
+
+    #[test]
+    fn settings_tir_cannot_read_are_left_as_they_are_at_launch() {
+        let dir = TempDir::new();
+        let paths = Paths::at_home(&dir.0);
+        let settings = paths.settings.clone().unwrap();
+        std::fs::create_dir_all(&settings).unwrap();
+        let unreadable = "{\"format\": \"tir-settings\", \"zoom\": ";
+        settings::write(&settings, unreadable).unwrap();
+        let (library, _instance) = paths.open().unwrap();
+        assert_eq!(
+            library.handle().root().unwrap(),
+            dir.0.join("Documents/Tir")
+        );
+        assert_eq!(library.configured(), None);
+        assert_eq!(
+            settings::read(&settings).unwrap().as_deref(),
+            Some(unreadable)
         );
     }
 
