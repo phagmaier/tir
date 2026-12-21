@@ -1,3 +1,4 @@
+import type { Node } from "prosemirror-model";
 import { compareScripts } from "../core/comparison.ts";
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import type { Script } from "../core/model.ts";
@@ -23,6 +24,7 @@ import {
   exportDraft,
 } from "./drafts.ts";
 import type { Editor } from "./editor.ts";
+import { fromDocument } from "./editor-model.ts";
 import type { ExportMenu, WarnedPlace } from "./export-menu.ts";
 import type { FormattingCheck } from "./formatting-check.ts";
 import type { Tell } from "./ipc.ts";
@@ -72,6 +74,16 @@ const inFindsQuery = (active: Element | null): boolean =>
 
 export const CHANGED_SINCE_CHECKED =
   "The draft has changed since Tir checked it. Export again to find what to change.";
+
+function sameElements(before: Node, after: Node): boolean {
+  if (before === after) return true;
+  const was = fromDocument(before);
+  const now = fromDocument(after);
+  return (
+    was.length === now.length &&
+    was.every(({ type, text }, at) => now[at]?.type === type && now[at]?.text === text)
+  );
+}
 
 interface ComparisonSource {
   readonly other: string;
@@ -422,7 +434,8 @@ export class WritingWindow {
         onScreen: draftName(place.project.info, place.file) ?? place.file,
         changes,
         goTo: (element, position) => {
-          if (!this.canNavigate() || this.frozen || editor.view.state.doc !== doc) return;
+          if (!this.canNavigate() || this.frozen || !sameElements(doc, editor.view.state.doc))
+            return;
           if (!preview.close()) return;
           editor.jumpToChange(element);
           draftMenu.backToComparison = () => {

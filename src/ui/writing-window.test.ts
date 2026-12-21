@@ -13,8 +13,13 @@ import {
 import type { Caret, Restored, ScriptPlace } from "../core/places.ts";
 import { draftPath, manifestPath, withActiveDraft, withNewDraft } from "../core/project-file.ts";
 import type { Coverage } from "./backup.ts";
+import { addBookmark, removeAnnotation } from "./bookmarks.ts";
 import { button } from "./dom.ts";
-import { COULD_NOT_COMPARE, type ShownComparison } from "./draft-comparison.ts";
+import {
+  COULD_NOT_COMPARE,
+  type ReturningToChange,
+  type ShownComparison,
+} from "./draft-comparison.ts";
 import { COMPARE_WITH, DraftMenu, EARLIER_VERSIONS, type VersionList } from "./draft-menu.ts";
 import { draftTexts } from "./draft-texts.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
@@ -77,6 +82,7 @@ function windowWith(
     version: writeDraft(station) as string | Error,
     other: writeDraft(dock) as string | Error,
     compared: null as ShownComparison | null,
+    returning: undefined as ReturningToChange | undefined,
     screenShown: false,
     screenDialog: false,
     menuDialog: false,
@@ -196,10 +202,11 @@ function windowWith(
         state.previewShown = true;
         state.previewed = version;
       },
-      compare: (comparison: ShownComparison) => {
+      compare: (comparison: ShownComparison, returning?: ReturningToChange) => {
         heard.push(`preview compares ${comparison.onScreen} with ${comparison.other}`);
         state.previewShown = true;
         state.compared = comparison;
+        state.returning = returning;
       },
       dismissComparison: () => {
         if (state.compared) state.previewShown = false;
@@ -1640,17 +1647,57 @@ describe("comparing drafts (brief, Comparing drafts)", () => {
     expect(state.previewShown).toBe(false);
   });
 
-  async function jumped() {
-    const { editor, view } = laidOutEditor([action("Again."), action("Again.")]);
+  function compared(
+    onScreen = [action("Again."), action("Again.")],
+    other = [action("Again."), action("Gone.")],
+  ) {
+    const { editor, view } = laidOutEditor(onScreen);
     const opened = windowWithMenus(editor);
     opened.saver.snapshot = () => ({ ...station, elements: fromDocument(view.state.doc) });
     opened.saver.stillShows = () => true;
-    opened.state.other = writeDraft({ ...station, elements: [action("Again."), action("Gone.")] });
+    opened.state.other = writeDraft({ ...station, elements: other });
+    return { ...opened, editor, view };
+  }
+
+  async function jumped() {
+    const opened = compared();
     opened.writing.compareWith(REWRITE);
     await opened.writing.idle();
     opened.state.compared?.goTo(1, { filter: "changed", top: 40 });
-    return { ...opened, editor, view };
+    return opened;
   }
+
+  it("still goes to a change after a bookmark is removed from the pane over the comparison", async () => {
+    const { view, writing, state } = compared();
+    expect(addBookmark("b")(view.state, view.dispatch)).toBe(true);
+    writing.compareWith(REWRITE);
+    await writing.idle();
+    expect(removeAnnotation("b")(view.state, view.dispatch)).toBe(true);
+    state.compared?.goTo(1, { filter: "all", top: 0 });
+    expect(state.previewShown).toBe(false);
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 1));
+  });
+
+  it("follows the jumped passage to its new element after an element is added above it", async () => {
+    const { view, writing, state, draftButton, labelled } = compared(
+      [action("Keep."), action("Here.")],
+      [action("Keep."), action("Gone.")],
+    );
+    writing.compareWith(REWRITE);
+    await writing.idle();
+    state.compared?.goTo(1, { filter: "changed", top: 40 });
+    view.dispatch(view.state.tr.insert(0, toDocument([action("FADE IN:")]).child(0)));
+    draftButton.click();
+    labelled("Back to comparison").click();
+    expect(state.returning).toEqual({ filter: "changed", top: 40, element: 2 });
+    const starts = state.compared?.changes.map((change) =>
+      change.kind === "ambiguous" ? [change.kind] : [change.kind, change.to.start],
+    );
+    expect(starts).toEqual([
+      ["added", 0],
+      ["changed", 2],
+    ]);
+  });
 
   it("keeps Alt+Left independent and refreshes against the original baseline on return", async () => {
     const { view, editor, state, draftButton, labelled, heard } = await jumped();

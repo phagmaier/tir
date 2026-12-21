@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: M33-review
-- Last done: T259
-- Last review: M32 from `177c847` through `6ef0966`; fixes committed under M32-review
+- Next: T260
+- Last done: M33-review
+- Last review: M33 from `6620fd4` through `d611c64`; fixes committed under M33-review
 
 ## Working through the list
 
@@ -31,13 +31,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 - A heading of spaces labels its scene row and Move scene's choices as text, not “Empty heading”: WebKitGTK names the row “Scene 10:    , page 3”. `sceneLabel` in `sidebar.ts` and `move-scene-dialog.ts` test for an empty heading, not a blank one.
 - Hiding the docked Scenes pane by its button while a row has focus [leaves focus on the body](findings.md#focus-and-accessibility) in WebKitGTK, not the script.
 - `AGENTS.md` still says no work is planned and that new tasks continue from T248 and M31.
-
-## M33 — Navigate revisions and compare history
-
-Spec: [Reviewing revisions](brief.md#reviewing-revisions), [comparing drafts](brief.md#comparing-drafts), [earlier versions](brief.md#earlier-versions), [comparison architecture](architecture.md#comparing-drafts). Use Revisions with `drafts` and `versions`. Preserve the existing matching rules, including ambiguity, and the exclusion of title pages, styling and private annotations.
-
-- [ ] M33-review — Check transitions between previews, comparisons and writing
-  - Range: `6620fd4` (parent of T257) through HEAD. Review both comparison sources through filter, jump, edit, return, Escape, restore, Load and close. Test repeated text and interrupted reads. Check against the active draft and saved history, not just the visible heading.
 
 ## M34 — Distinguish projects by their covers
 
