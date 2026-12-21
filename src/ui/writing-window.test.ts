@@ -430,13 +430,14 @@ describe("returning to a dialogue review", () => {
       ],
       {
         zoom: 1.75,
-        plugins: ({ projection, jump }) => [
+        plugins: ({ projection, jump, inView }) => [
           sceneSidebar(
             sidebar,
             projection,
             jump,
             () => writing.uncoverScript(),
             () => {},
+            inView,
           ).plugin,
         ],
       },

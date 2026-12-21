@@ -27,6 +27,8 @@ const ICONS = {
   keyboard:
     '<rect x="1.5" y="3.8" width="13" height="8.6" rx="1.6"/><path d="M4.3 6.6h.1M6.8 6.6h.1M9.2 6.6h.1M11.7 6.6h.1M4.3 9.4h.1M11.7 9.4h.1M6.4 9.4h3.2"/>',
   left: '<path d="M9.5 4.5 6 8l3.5 3.5"/>',
+  locate:
+    '<circle cx="8" cy="8" r="4.5"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2"/>',
   minus: '<path d="M3.5 8h9"/>',
   moon: '<path d="M13 9.6A5.4 5.4 0 0 1 6.4 3 5.4 5.4 0 1 0 13 9.6Z"/>',
   plus: '<path d="M8 3.5v9M3.5 8h9"/>',

@@ -42,13 +42,14 @@ function bookmarkPane(elements: readonly Element[] = SCRIPT) {
   const toasts: string[] = [];
   const heard: string[] = [];
   const m = laidOutEditor(elements, {
-    plugins: ({ projection, jump }) => [
+    plugins: ({ projection, jump, inView }) => [
       sceneSidebar(
         sidebar,
         projection,
         jump,
         () => heard.push("script"),
         (text) => toasts.push(text),
+        inView,
       ).plugin,
     ],
   });

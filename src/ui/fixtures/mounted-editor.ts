@@ -47,6 +47,7 @@ export interface GivenToPlugins {
   readonly zoom: () => number;
   readonly script: HTMLElement;
   readonly jump: Jump;
+  readonly inView: () => number | undefined;
 }
 
 export interface MountedOptions {
@@ -73,8 +74,8 @@ export function laidOutEditor(elements: readonly Element[], options: MountedOpti
   let given: GivenToPlugins | undefined;
   const { plugins = [] } = options;
   const editorOptions: EditorOptions = {
-    plugins: (projection, zoom, script, jump) => {
-      given = { projection, zoom, script, jump };
+    plugins: (projection, zoom, script, jump, inView) => {
+      given = { projection, zoom, script, jump, inView };
       return typeof plugins === "function" ? plugins(given) : plugins;
     },
     ...(options.zoom === undefined ? {} : { zoom: options.zoom }),

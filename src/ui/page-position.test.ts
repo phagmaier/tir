@@ -93,6 +93,7 @@ function positioned(
             jump,
             () => {},
             () => {},
+            () => undefined,
           ).plugin,
         ];
   const view: EditorView = new EditorView(mount, {

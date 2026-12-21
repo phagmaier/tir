@@ -4,11 +4,13 @@ import {
   type Speaker,
   type Speech,
   speakersIn,
+  speechInScene,
   spokenBy,
   surroundingText,
 } from "../core/dialogue.ts";
 import { capitals, type SpeechRange } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
+import type { ScriptMap } from "../core/script-map.ts";
 import { button, el, icon } from "./dom.ts";
 import type { Jump } from "./jump.ts";
 import type { Projection } from "./projection.ts";
@@ -60,17 +62,47 @@ function speechRow(
   return row;
 }
 
+const NEAREST = { before: "Previous speech", after: "Next speech" } as const;
+
+function nearestButton(
+  speech: Speech,
+  side: keyof typeof NEAREST,
+  chosen: () => void,
+): HTMLButtonElement {
+  const where = speech.scene === null ? "Before scene 1" : `Scene ${speech.scene}`;
+  const go = button("nearest-speech");
+  go.addEventListener("click", chosen);
+  const label = el("span", "", where);
+  if (side === "before") {
+    go.innerHTML = icon("left", 16);
+    go.append(label);
+  } else {
+    go.append(label);
+    go.insertAdjacentHTML("beforeend", icon("right", 16));
+  }
+  go.title = `${NEAREST[side]}: ${where.toLowerCase()}, page ${speech.page}`;
+  go.setAttribute("aria-label", go.title);
+  return go;
+}
+
+const absence = (name: string, scene: number | null): string =>
+  `${name} doesn’t speak ${scene === null ? "before the first scene" : `in scene ${scene}`}.`;
+
 export class DialogueReview {
   readonly dom = el("div", "dialogue-review");
   private readonly list = el("ol", "dialogue-list");
   private readonly head = el("div", "speech-head");
   private readonly context = button("speech-context", "Context");
+  private readonly locate = button("locate-speech");
   private readonly back = button("back-to-speakers");
   private readonly name = el("span");
+  private readonly said = el("p", "speech-absent");
+  private readonly nearest = el("div", "speech-nearest");
   private readonly none = el("p", "scenes-none");
   private chosen: Pick<Speaker, "key" | "name"> | undefined;
   private readonly trigger: HTMLButtonElement;
   private readonly projection: Projection;
+  private readonly here: () => number | undefined;
   private collapsed = false;
   private pending = false;
 
@@ -78,17 +110,23 @@ export class DialogueReview {
   private current: number | undefined;
   private marked: HTMLButtonElement | undefined;
   private readonly unpainted: Transaction["mapping"][] = [];
+  private drawn: ScriptMap | undefined;
+  private speeches: readonly Speech[] = [];
+  private notice: { readonly map: ScriptMap; readonly key: string } | undefined;
 
   constructor(
     sidebar: HTMLElement,
     trigger: HTMLButtonElement,
     projection: Projection,
     jump: Jump,
+    here: () => number | undefined,
   ) {
     this.jump = jump;
+    this.here = here;
     projection.mapPositions = (mapping) => {
       if (!mapping) {
         this.current = undefined;
+        this.forgetNotice();
         this.clearRows();
         return;
       }
@@ -111,7 +149,13 @@ export class DialogueReview {
       );
       this.show();
     });
-    this.head.append(this.back, this.context);
+    this.locate.innerHTML = icon("locate", 16);
+    this.locate.title = "Current scene";
+    this.locate.setAttribute("aria-label", this.locate.title);
+    this.locate.addEventListener("click", () => this.findInScene());
+    this.head.append(this.back, this.locate, this.context);
+    this.said.setAttribute("role", "status");
+    this.nearest.hidden = true;
     this.list.tabIndex = -1;
     this.list.addEventListener("pointerdown", (event) => {
       if (event.target instanceof HTMLElement && event.target.closest(".speech"))
@@ -122,7 +166,9 @@ export class DialogueReview {
         event.target instanceof HTMLElement && event.target.closest<HTMLButtonElement>(".speech");
       if (row) this.pick(row);
     });
-    this.dom.append(this.head, this.none, this.list);
+    const body = el("div", "speech-body");
+    body.append(this.said, this.nearest, this.none, this.list);
+    this.dom.append(this.head, body);
     sidebar.addEventListener("show-sidebar", () => {
       if (this.pending) this.show();
     });
@@ -141,7 +187,51 @@ export class DialogueReview {
   private clearRows(): void {
     this.marked = undefined;
     this.unpainted.length = 0;
+    this.drawn = undefined;
+    this.speeches = [];
     this.list.replaceChildren();
+  }
+
+  private forgetNotice(): void {
+    this.notice = undefined;
+    this.said.textContent = "";
+    this.nearest.hidden = true;
+    this.nearest.replaceChildren();
+  }
+
+  private findInScene(): void {
+    const element = this.here();
+    if (!this.chosen || element === undefined) return;
+    if (this.drawn !== this.projection.map) this.show();
+    const { map } = this.projection;
+    const part = map.sceneAt(element);
+    const scene = part < 0 ? null : part + 1;
+    const { found, before, after } = speechInScene(this.speeches, scene);
+    this.forgetNotice();
+    if (found) {
+      this.reveal(found.cue);
+      return;
+    }
+    this.said.textContent = absence(this.chosen.name, scene);
+    const notice = { map, key: this.chosen.key };
+    const offer = (speech: Speech, side: keyof typeof NEAREST) =>
+      nearestButton(speech, side, () => {
+        if (this.notice === notice && notice.map === this.projection.map) this.reveal(speech.cue);
+      });
+    if (before) this.nearest.append(offer(before, "before"));
+    if (after) this.nearest.append(offer(after, "after"));
+    this.nearest.hidden = !before && !after;
+    this.notice = notice;
+  }
+
+  private reveal(cue: number): void {
+    if (this.drawn !== this.projection.map) this.show();
+    const position = (this.projection.positionOf(cue) as number) + 1;
+    const row = this.list.querySelector<HTMLButtonElement>(`.speech[data-position="${position}"]`);
+    if (!row) return;
+    this.mark(row, position, false);
+    if (!this.fullyVisible(row)) this.list.scrollTop = row.offsetTop;
+    row.focus({ preventScroll: true });
   }
 
   private keepInView(): void {
@@ -154,8 +244,7 @@ export class DialogueReview {
     else if (bottom > scrollTop + clientHeight) this.list.scrollTop = bottom - clientHeight;
   }
 
-  private markedFullyVisible(): boolean {
-    const row = this.marked;
+  private fullyVisible(row: HTMLElement | undefined): boolean {
     if (!row) return true;
     const { clientHeight, scrollTop } = this.list;
     return (
@@ -195,6 +284,7 @@ export class DialogueReview {
   hide(): void {
     this.dom.hidden = true;
     this.pending = false;
+    this.forgetNotice();
     this.clearRows();
   }
 
@@ -220,10 +310,17 @@ export class DialogueReview {
     const active = document.activeElement;
     const focused =
       active instanceof HTMLButtonElement && this.list.contains(active) ? active : null;
+    const finding =
+      active instanceof HTMLButtonElement &&
+      (active === this.locate || this.nearest.contains(active))
+        ? active
+        : null;
     focus ??= focused?.dataset.speaker;
     const focusedCue = focused?.dataset.position ? this.mappedCue(focused) : undefined;
-    const follow = this.markedFullyVisible();
+    const follow = this.fullyVisible(this.marked);
     const { scrollTop } = this.list;
+    if (this.notice && (this.notice.map !== map || this.notice.key !== this.chosen?.key))
+      this.forgetNotice();
     this.clearRows();
     if (this.chosen) {
       const speaker = speakers.find(({ key }) => key === this.chosen?.key);
@@ -232,10 +329,14 @@ export class DialogueReview {
       this.back.title = `Back to speakers from ${this.chosen.name}`;
       this.back.setAttribute("aria-label", this.back.title);
       this.none.hidden = !!speaker;
+      this.locate.hidden = !speaker;
       const target = speaker && this.showSpeeches(speaker, focusedCue, follow);
       if (!follow) this.list.scrollTop = scrollTop;
       if (!speaker) this.current = undefined;
+      this.drawn = map;
       if (focused) (target ?? this.marked ?? this.back).focus();
+      else if (finding && (!finding.isConnected || finding.hidden))
+        (this.locate.hidden ? this.back : this.locate).focus();
       return;
     }
     this.none.hidden = speakers.length > 0;
@@ -282,6 +383,7 @@ export class DialogueReview {
       this.list.append(item);
     }
     if (target) this.mark(target, Number(target.dataset.position), follow);
+    this.speeches = speeches;
     return focused;
   }
 

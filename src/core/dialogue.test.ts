@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { reviewCue, speakersIn } from "./dialogue.ts";
+import { reviewCue, speakersIn, speechInScene } from "./dialogue.ts";
 import { dialogueScript } from "./fixtures/dialogue.ts";
-import { action, cue, dialogue } from "./fixtures/scripts.ts";
+import { action, cue, dialogue, heading } from "./fixtures/scripts.ts";
 import { paginate } from "./paginate.ts";
 import { ScriptMap } from "./script-map.ts";
 
@@ -68,5 +68,71 @@ describe("dialogue review", () => {
   it("lists nobody for action, orphan dialogue or cues without a name", () => {
     const quiet = [action("Hiss."), dialogue("Testing."), cue(" (V.O.)"), dialogue("One.")];
     expect(speakersIn(new ScriptMap(quiet, paginate(quiet)))).toEqual([]);
+  });
+});
+
+describe("a speaker's speech in the current scene (brief, Dialogue review)", () => {
+  const speeches = (script: typeof elements, name: string) =>
+    speakersIn(new ScriptMap(script, paginate(script))).find((speaker) => speaker.name === name)
+      ?.speeches ?? [];
+  const cues = (found: ReturnType<typeof speechInScene>) => ({
+    found: found.found?.cue,
+    before: found.before?.cue,
+    after: found.after?.cue,
+  });
+
+  it("finds the first speech in the scene, whether it is one side of a dual pair or continued", () => {
+    const [ines, mara] = speakersIn(map);
+    expect(cues(speechInScene(mara?.speeches ?? [], 1))).toEqual({ found: 3 });
+    expect(cues(speechInScene(mara?.speeches ?? [], 2))).toEqual({ found: 21 });
+    expect(cues(speechInScene(ines?.speeches ?? [], 1))).toEqual({ found: 10 });
+    expect(cues(speechInScene(ines?.speeches ?? [], 2))).toEqual({ found: 23 });
+  });
+
+  it("treats the part before the first heading as its own scene", () => {
+    const [ines, mara] = speakersIn(map);
+    expect(cues(speechInScene(ines?.speeches ?? [], null))).toEqual({ found: 0 });
+    expect(cues(speechInScene(mara?.speeches ?? [], null))).toEqual({ after: 3 });
+  });
+
+  it("finds the first speech anywhere in a script without headings", () => {
+    const unheaded = [
+      action("Hiss."),
+      cue("ELIN"),
+      dialogue("One."),
+      cue("ELIN"),
+      dialogue("Two."),
+    ];
+    expect(cues(speechInScene(speeches(unheaded, "ELIN"), null))).toEqual({ found: 1 });
+  });
+
+  it("offers the nearest speech on each side of a scene the speaker misses, where there is one", () => {
+    const script = [
+      cue("ELIN"),
+      dialogue("Before."),
+      heading("INT. ONE"),
+      cue("ELIN"),
+      dialogue("First."),
+      cue("ELIN"),
+      dialogue("Again."),
+      heading("INT. TWO"),
+      cue("JONAH"),
+      dialogue("Silent."),
+      heading("INT. THREE"),
+      action("Rain."),
+      heading("INT. FOUR"),
+      cue("ELIN"),
+      dialogue("Last."),
+      heading("INT. FIVE"),
+    ];
+    const elin = speeches(script, "ELIN");
+    expect(cues(speechInScene(elin, 2))).toEqual({ before: 5, after: 13 });
+    expect(cues(speechInScene(elin, 3))).toEqual({ before: 5, after: 13 });
+    expect(cues(speechInScene(elin, 5))).toEqual({ before: 13 });
+    const jonah = speeches(script, "JONAH");
+    expect(cues(speechInScene(jonah, 1))).toEqual({ after: 8 });
+    expect(cues(speechInScene(jonah, null))).toEqual({ after: 8 });
+    expect(cues(speechInScene(jonah, 4))).toEqual({ before: 8 });
+    expect(cues(speechInScene([], 1))).toEqual({});
   });
 });

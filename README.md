@@ -61,7 +61,7 @@ The `stable` branch advances once the TypeScript checks and the Nix release buil
 
 To move a scene, right-click its row or focus it and press **Shift+F10**, choose the scene it should come before or **End of script**, then **Move**. **Ctrl+Z** undoes the whole move.
 
-**Dialogue**, beside Scenes, lists the speakers. Pick one to read their speeches in order with scene and page; turn on **Context** to see the surrounding exchange, and choose a speech to jump to it.
+**Dialogue**, beside Scenes, lists the speakers. Pick one to read their speeches in order with scene and page; turn on **Context** to see the surrounding exchange, and choose a speech to jump to it. The target button beside Context, **Current scene**, finds their first speech in the scene you're in without moving the script; if they don't speak there, it says so and offers their nearest speeches before and after.
 
 ### Bookmarks and notes
 

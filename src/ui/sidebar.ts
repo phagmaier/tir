@@ -91,6 +91,7 @@ class SceneList {
     goTo: (spot: Spot | undefined) => void,
     editor: () => EditorView | undefined,
     toast: Toast,
+    here: () => number | undefined,
   ) {
     this.sidebar = sidebar;
     this.previews = new ScenePreviews(this.list, sidebar, (row) =>
@@ -108,7 +109,7 @@ class SceneList {
     bookmarks.innerHTML = icon("bookmark", 16);
     bookmarks.title = "Bookmarks and notes";
     bookmarks.setAttribute("aria-label", bookmarks.title);
-    this.review = new DialogueReview(sidebar, dialogue, projection, goTo);
+    this.review = new DialogueReview(sidebar, dialogue, projection, goTo, here);
     this.bookmarks = new BookmarkList(bookmarks, projection, goTo, editor, toast);
     const browser = el("div", "scene-browser");
     browser.append(this.filter.box, this.none, this.list);
@@ -320,6 +321,7 @@ export function sceneSidebar(
   jump: Jump,
   showScript: () => void,
   toast: Toast,
+  inView: () => number | undefined,
 ): SceneSidebar {
   let editor: EditorView | undefined;
   const goTo = (spot: Spot | undefined) => {
@@ -327,7 +329,11 @@ export function sceneSidebar(
     showScript();
     jump(spot);
   };
-  const list = new SceneList(sidebar, projection, goTo, () => editor, toast);
+  const here = () => {
+    if (!editor) return undefined;
+    return isReading(editor) ? inView() : projection.indexAt(editor.state.selection.head);
+  };
+  const list = new SceneList(sidebar, projection, goTo, () => editor, toast, here);
   const caret = () => editor?.state.selection.head ?? 0;
   const previousScene = () => goTo(projection.previousScene(caret()));
   const nextScene = () => goTo(projection.nextScene(caret()));

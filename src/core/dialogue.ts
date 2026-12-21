@@ -24,6 +24,12 @@ export interface Speaker {
   readonly speeches: readonly Speech[];
 }
 
+export interface SpeechInScene {
+  readonly found?: Speech;
+  readonly before?: Speech;
+  readonly after?: Speech;
+}
+
 interface Part {
   readonly forms: Map<string, number>;
   readonly speeches: Speech[];
@@ -49,6 +55,15 @@ export function reviewCue(
     if (spokenBy(elements[i] as Element, key)) return i;
   }
   return undefined;
+}
+
+export function speechInScene(speeches: readonly Speech[], scene: number | null): SpeechInScene {
+  const part = scene ?? 0;
+  const at = speeches.findIndex((speech) => (speech.scene ?? 0) >= part);
+  const after = at < 0 ? undefined : speeches[at];
+  if (after && (after.scene ?? 0) === part) return { found: after };
+  const before = speeches[(at < 0 ? speeches.length : at) - 1];
+  return { ...(before ? { before } : {}), ...(after ? { after } : {}) };
 }
 
 export function surroundingText(elements: readonly Element[], { cue, end, partner }: Speech) {

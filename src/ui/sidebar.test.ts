@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { undo } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,13 @@ import type { Scene } from "../core/script-map.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
-import { pressEscape, pressKey, SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
+import {
+  pressEscape,
+  pressKey,
+  pressOnAButton,
+  SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT,
+  TAB,
+} from "./fixtures/keys.ts";
 import { type PluginViewHost, pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
 import { jumpTo } from "./jump.ts";
@@ -85,6 +92,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     (spot) => jumpTo(host.view, projection, spot, zoom),
     () => heard.push("script"),
     (text) => toasts.push(text),
+    () => undefined,
   );
   const host: PluginViewHost = pluginViewHost(initial, plugin, {
     focus: () => heard.push("editor"),
@@ -700,6 +708,296 @@ describe("dialogue in the sidebar", () => {
   });
 });
 
+describe("finding a speaker's speech in the current scene (brief, Dialogue review)", () => {
+  function locating(elements: readonly Element[], speaker = "ELIN") {
+    const pane = sidebarOver(elements);
+    const find = (selector: string) => pane.sidebar.querySelector(selector) as HTMLButtonElement;
+    const speeches = () => [...pane.sidebar.querySelectorAll<HTMLButtonElement>(".speech")];
+    const text = (row: unknown) =>
+      row instanceof HTMLElement ? row.querySelector(".speech-text")?.textContent : undefined;
+    const nearest = () =>
+      [...pane.sidebar.querySelectorAll<HTMLButtonElement>(".nearest-speech")].map((go) => [
+        go.textContent,
+        go.getAttribute("aria-label"),
+      ]);
+    const choose = (name: string) => {
+      const row = [...pane.sidebar.querySelectorAll<HTMLButtonElement>(".speaker")].find(
+        (each) => each.firstChild?.textContent === name,
+      );
+      row?.click();
+    };
+    find(".show-dialogue").click();
+    choose(speaker);
+    return {
+      ...pane,
+      find,
+      speeches,
+      choose,
+      nearest,
+      locate: () => pressOnAButton(find(".locate-speech"), "Enter"),
+      striped: () => text(pane.sidebar.querySelector(".speech[aria-current]")),
+      focused: () => text(document.activeElement),
+      said: () => find(".speech-absent").textContent,
+      caretIn(index: number) {
+        pane.caretAt(textStart(pane.state().doc, index));
+      },
+    };
+  }
+
+  const MID_SCRIPT = [
+    heading("INT. ONE"),
+    cue("ELIN"),
+    dialogue("One."),
+    heading("INT. TWO"),
+    cue("JONAH"),
+    dialogue("Two."),
+    heading("INT. THREE"),
+    action("|Rain."),
+    cue("ELIN (V.O.)"),
+    dialogue("Three."),
+    cue("ELIN"),
+    dialogue("Again."),
+  ];
+
+  it("starts at the first speech, then moves only the review to the caret's scene until a speech is chosen", () => {
+    const ROW = 40;
+    const pane = sidebarOver(MID_SCRIPT);
+    pane.filter("three");
+    const rows = () => [...pane.sidebar.querySelectorAll<HTMLElement>(".dialogue-list .speech")];
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return Math.max(rows().indexOf(this), 0) * ROW;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return rows().includes(this) ? ROW : 0;
+    });
+    const button = (selector: string) => pane.sidebar.querySelector(selector) as HTMLButtonElement;
+    button(".show-dialogue").click();
+    (pane.sidebar.querySelector(".speaker") as HTMLButtonElement).click();
+    const list = pane.sidebar.querySelector(".dialogue-list") as HTMLElement;
+    Object.defineProperty(list, "clientHeight", { value: 60, configurable: true });
+    const striped = () =>
+      pane.sidebar.querySelector(".speech[aria-current] .speech-text")?.textContent;
+    expect(striped()).toBe("ELIN\nOne.");
+    expect(list.scrollTop).toBe(0);
+    button(".speech-context").click();
+    const caret = pane.state().selection.head;
+    const locate = button(".locate-speech");
+    expect([locate.title, locate.getAttribute("aria-label")]).toEqual([
+      "Current scene",
+      "Current scene",
+    ]);
+    Object.defineProperty(list, "clientHeight", { value: 100, configurable: true });
+    locate.click();
+    expect(striped()).toBe("ELIN (V.O.)\nThree.");
+    expect(list.scrollTop).toBe(0);
+    Object.defineProperty(list, "clientHeight", { value: 60, configurable: true });
+    locate.click();
+    expect(striped()).toBe("ELIN (V.O.)\nThree.");
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(list.scrollTop).toBe(ROW);
+    expect(pane.state().selection.head).toBe(caret);
+    expect(pane.heard).toEqual([]);
+    expect(button(".speech-context").getAttribute("aria-pressed")).toBe("true");
+    expect(rows()[1]?.querySelector(".speech-near")?.textContent).toBe("Rain.");
+    expect(button(".speech-absent").textContent).toBe("");
+    (document.activeElement as HTMLButtonElement).click();
+    expect(pane.state().selection.head).toBe(textStart(pane.state().doc, 8));
+    expect(pane.heard).toEqual(["script", "editor"]);
+    button(".show-scenes").click();
+    expect(pane.field.value).toBe("three");
+    expect(pane.shown().map((row) => row.number)).toEqual(["3"]);
+  });
+
+  it("finds a speech before the first heading, or offers the next one", () => {
+    const pane = locating([
+      cue("ELIN"),
+      dialogue("Before."),
+      action("|Dusk."),
+      heading("INT. ONE"),
+      cue("JONAH"),
+      dialogue("One."),
+    ]);
+    pane.locate();
+    expect(pane.striped()).toBe("ELIN\nBefore.");
+    expect(pane.focused()).toBe("ELIN\nBefore.");
+    pane.find(".back-to-speakers").click();
+    pane.choose("JONAH");
+    pane.locate();
+    expect(pane.said()).toBe("JONAH doesn’t speak before the first scene.");
+    expect(pane.nearest()).toEqual([["Scene 1", "Next speech: scene 1, page 1"]]);
+    expect(document.activeElement).toBe(pane.find(".locate-speech"));
+  });
+
+  it("finds the first speech in a script without headings", () => {
+    const pane = locating([
+      action("Dusk."),
+      cue("ELIN"),
+      dialogue("First."),
+      action("|Rain."),
+      cue("ELIN"),
+      dialogue("Second."),
+    ]);
+    pane.speeches()[1]?.click();
+    pane.caretIn(3);
+    pane.locate();
+    expect(pane.striped()).toBe("ELIN\nFirst.");
+  });
+
+  it("says when the speaker misses the scene and offers the nearest speech on either side that exists", () => {
+    const pane = locating([
+      cue("ELIN"),
+      dialogue("Before."),
+      heading("INT. ONE"),
+      cue("JONAH"),
+      dialogue("One."),
+      heading("INT. TWO"),
+      cue("ELIN"),
+      dialogue("Two."),
+      heading("INT. THREE"),
+      action("|Rain."),
+      heading("INT. FOUR"),
+      action("Wind."),
+      cue("ELIN"),
+      dialogue("Four."),
+      heading("INT. FIVE"),
+      action("Fog."),
+    ]);
+    const caret = pane.state().selection.head;
+    pane.locate();
+    expect(pane.said()).toBe("ELIN doesn’t speak in scene 3.");
+    expect(pane.find(".speech-absent").getAttribute("role")).toBe("status");
+    expect(pane.nearest()).toEqual([
+      ["Scene 2", "Previous speech: scene 2, page 1"],
+      ["Scene 4", "Next speech: scene 4, page 1"],
+    ]);
+    expect(pane.striped()).toBe("ELIN\nBefore.");
+    expect(document.activeElement).toBe(pane.find(".locate-speech"));
+    (pane.sidebar.querySelectorAll(".nearest-speech")[1] as HTMLButtonElement).click();
+    expect(pane.striped()).toBe("ELIN\nFour.");
+    expect(pane.focused()).toBe("ELIN\nFour.");
+    (pane.sidebar.querySelector(".nearest-speech") as HTMLButtonElement).click();
+    expect(pane.focused()).toBe("ELIN\nTwo.");
+    expect(pane.state().selection.head).toBe(caret);
+    expect(pane.heard).toEqual([]);
+    pane.caretIn(15);
+    pane.locate();
+    expect(pane.said()).toBe("ELIN doesn’t speak in scene 5.");
+    expect(pane.nearest()).toEqual([["Scene 4", "Previous speech: scene 4, page 1"]]);
+    pane.caretIn(4);
+    pane.locate();
+    expect(pane.nearest()).toEqual([
+      ["Before scene 1", "Previous speech: before scene 1, page 1"],
+      ["Scene 2", "Next speech: scene 2, page 1"],
+    ]);
+    pane.find(".back-to-speakers").click();
+    expect(pane.said()).toBe("");
+    expect(pane.nearest()).toEqual([]);
+    pane.choose("JONAH");
+    pane.caretIn(9);
+    pane.locate();
+    expect(pane.nearest()).toEqual([["Scene 1", "Previous speech: scene 1, page 1"]]);
+    pane.find(".show-scenes").click();
+    pane.find(".show-dialogue").click();
+    expect(pane.striped()).toBe("JONAH\nOne.");
+    expect([pane.said(), pane.nearest()]).toEqual(["", []]);
+  });
+
+  it("finds either side of a dual pair and a speech continued onto the next page", () => {
+    const pane = locating([
+      heading("INT. ONE"),
+      cue("JONAH"),
+      dialogue("|Now."),
+      cue("ELIN", { dual: true }),
+      dialogue("Now?"),
+      heading("INT. TWO"),
+      action("Rain."),
+      cue("ELIN"),
+      dialogue("Rain on the roof, and on the road. ".repeat(80)),
+      action("Later."),
+      cue("ELIN (CONT’D)"),
+      dialogue("Still raining."),
+    ]);
+    pane.locate();
+    expect(pane.striped()).toBe("ELIN\nNow?");
+    const continued = pane.state().doc.child(8).textContent.length;
+    pane.caretAt(textStart(pane.state().doc, 8) + continued);
+    expect(pane.projection.pageAt(pane.state().selection.head)).toBeGreaterThan(
+      pane.projection.map.pageAt(7, 0),
+    );
+    pane.locate();
+    expect(pane.striped()).toContain("Rain on the roof");
+    pane.find(".back-to-speakers").click();
+    pane.choose("JONAH");
+    pane.caretIn(4);
+    pane.locate();
+    expect(pane.striped()).toBe("JONAH\nNow.");
+  });
+
+  it("keeps the located speech and numbers scenes afresh through a move, its Undo and an edit", async () => {
+    const pane = locating([
+      heading("INT. A"),
+      cue("ELIN"),
+      dialogue("In A."),
+      heading("INT. B"),
+      action("|Quiet."),
+      heading("INT. C"),
+      cue("ELIN"),
+      dialogue("In C."),
+    ]);
+    pane.locate();
+    expect(pane.said()).toBe("ELIN doesn’t speak in scene 2.");
+    expect(pane.nearest().map(([label]) => label)).toEqual(["Scene 1", "Scene 3"]);
+    const stale = pane.sidebar.querySelectorAll<HTMLButtonElement>(".nearest-speech")[1];
+    stale?.focus();
+    moveScene(pane.projection, 2, 0)(pane.state(), pane.view.dispatch);
+    stale?.click();
+    expect(pane.striped()).toBe("ELIN\nIn A.");
+    expect(document.activeElement).toBe(stale);
+    await painted();
+    expect([pane.said(), pane.nearest()]).toEqual(["", []]);
+    expect(document.activeElement).toBe(pane.find(".locate-speech"));
+    pane.caretIn(4 + 3);
+    pane.locate();
+    expect(pane.said()).toBe("ELIN doesn’t speak in scene 3.");
+    expect(pane.nearest().map(([label]) => label)).toEqual(["Scene 2"]);
+    pane.caretIn(1);
+    pane.locate();
+    expect(pane.striped()).toBe("ELIN\nIn C.");
+    expect(pane.speeches()[0]?.getAttribute("aria-current")).toBe("location");
+    undo(pane.state(), pane.view.dispatch);
+    await painted();
+    expect(pane.striped()).toBe("ELIN\nIn C.");
+    expect(pane.speeches()[1]?.getAttribute("aria-current")).toBe("location");
+    pane.caretIn(4);
+    pane.locate();
+    expect(pane.nearest().map(([label]) => label)).toEqual(["Scene 1", "Scene 3"]);
+    pane.insertText("Very ", textStart(pane.state().doc, 4));
+    await painted();
+    expect([pane.said(), pane.nearest()]).toEqual(["", []]);
+  });
+
+  it("hides Current scene while the speaker has no speeches in the draft on screen", async () => {
+    const pane = locating(MID_SCRIPT);
+    pane.locate();
+    expect(pane.striped()).toBe("ELIN (V.O.)\nThree.");
+    pane.find(".locate-speech").focus();
+    pane.open([heading("INT. ELSEWHERE"), cue("|JONAH"), dialogue("Alone.")]);
+    await painted();
+    expect(pane.find(".locate-speech").hidden).toBe(true);
+    expect(document.activeElement).toBe(pane.find(".back-to-speakers"));
+    expect(pane.speeches()).toEqual([]);
+    expect(pane.sidebar.textContent).toContain("No speeches for this speaker");
+    pane.open(MID_SCRIPT);
+    await painted();
+    expect(pane.find(".locate-speech").hidden).toBe(false);
+    expect(pane.striped()).toBe("ELIN\nOne.");
+  });
+});
+
 describe("filtering the scene sidebar", () => {
   const numbers = (rows: readonly { number: string | null | undefined }[]) =>
     rows.map((row) => Number(row.number));
@@ -942,7 +1240,7 @@ const ALT_DOWN: KeyboardEventInit = {
   altKey: true,
 };
 
-describe("previewing a scene (brief, Finding a scene or speech)", () => {
+describe("previewing a scene (brief, Scene sidebar)", () => {
   const rects = new Map<HTMLElement, Partial<DOMRect>>();
   let previewHeight = 0;
 
@@ -1334,6 +1632,7 @@ describe("the previous and next scene (brief, Page position)", () => {
       (spot) => jumpTo(view, projection, spot, zoom),
       () => heard.push("script"),
       () => {},
+      () => undefined,
     );
     const view: EditorView = new EditorView(mount, {
       state: initial.reconfigure({ plugins: [...initial.plugins, scenes.plugin] }),

@@ -166,6 +166,7 @@ export interface EditorOptions {
     zoom: () => number,
     script: HTMLElement,
     jump: Jump,
+    inView: () => number | undefined,
   ) => readonly Plugin[];
   readonly zoom?: number;
   readonly topOverlay?: () => number;
@@ -345,7 +346,13 @@ export function mountEditor(
       state,
       editable,
       plugins: [
-        ...plugins(projection, () => viewport.zoom, script, jump),
+        ...plugins(
+          projection,
+          () => viewport.zoom,
+          script,
+          jump,
+          () => seenView()?.line.element,
+        ),
         breakMarks(script, projection),
         drag.plugin,
       ],

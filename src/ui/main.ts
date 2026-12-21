@@ -91,7 +91,7 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
   zoom: launched.settings.zoom,
   topOverlay: () => topBarCover(topbar),
   viewRestored: () => followView(),
-  plugins: (projection, zoom, script, jump) => {
+  plugins: (projection, zoom, script, jump, inView) => {
     const pages = pagePosition(
       byId("status-pages"),
       projection,
@@ -120,6 +120,7 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
       jump,
       () => writing.uncoverScript(),
       toast,
+      inView,
     );
     previousScene = scenes.previousScene;
     nextScene = scenes.nextScene;

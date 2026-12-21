@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { EditorState } from "prosemirror-state";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
+import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { keptPlace } from "../core/places.ts";
 import { DEFAULT_SETTINGS, readSettings, type Settings, writeSettings } from "../core/settings.ts";
 import { NOT_CONNECTED } from "./backup.ts";
@@ -765,6 +765,7 @@ describe("the desk's keys in the window", () => {
       () => {},
       () => {},
       () => {},
+      () => undefined,
     );
     pluginViewHost(state, plugin, { focus: () => {} });
     const row = (selector: string) => sidebar.querySelector(selector) as HTMLButtonElement;
@@ -795,6 +796,53 @@ describe("the desk's keys in the window", () => {
     expect(focusedScript).toEqual([]);
     pressEscape();
     expect(focusedScript).toEqual(["script"]);
+  });
+
+  it("returns F6 and a reopened overlay to the speech Current scene found, and keeps the overlay open for it", () => {
+    const state = stateOf([
+      heading("INT. ONE"),
+      cue("MARA"),
+      dialogue("Still here."),
+      heading("INT. TWO"),
+      cue("MARA"),
+      dialogue("|Wait."),
+    ]);
+    const { parts, focusedScript, resize } = desk(DEFAULT_SETTINGS, state);
+    const { sidebar } = parts;
+    sidebar.replaceChildren(button("", "Title page"));
+    const { plugin } = sceneSidebar(
+      sidebar,
+      new Projection(state.doc),
+      () => {},
+      () => {},
+      () => {},
+      () => undefined,
+    );
+    pluginViewHost(state, plugin, { focus: () => {} });
+    const row = (selector: string) => sidebar.querySelector(selector) as HTMLButtonElement;
+    row(".show-dialogue").click();
+    row(".speaker").click();
+    pressOnAButton(row(".locate-speech"), "Enter");
+    const located = row(".speech[aria-current]");
+    expect(located.textContent).toContain("Wait.");
+    expect(document.activeElement).toBe(located);
+    pressKey({ key: "F6" });
+    expect(parts.statusBar.contains(document.activeElement)).toBe(true);
+    pressKey({ key: "F6", shiftKey: true });
+    expect(document.activeElement).toBe(located);
+    resize(1100);
+    const toggle = parts.barLeft.querySelector(".side-toggle") as HTMLButtonElement;
+    toggle.click();
+    expect(document.activeElement).toBe(located);
+    focusedScript.length = 0;
+    pressOnAButton(row(".locate-speech"), "Enter");
+    expect(document.activeElement).toBe(located);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(focusedScript).toEqual([]);
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    toggle.click();
+    expect(document.activeElement).toBe(located);
   });
 
   it("F6 from the draft menu's list of versions closes the menu and goes on to the sidebar", async () => {

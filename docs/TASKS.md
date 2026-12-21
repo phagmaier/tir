@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T251
-- Last done: T250
+- Next: T252
+- Last done: T251
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -34,11 +34,7 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 
 ## M31 — Keep the writer in context
 
-Spec: [Finding a scene or speech](brief.md#finding-a-scene-or-speech), [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
-
-- [ ] T251 — Locate the current scene in a speaker's review
-  - Spec: Dialogue → Current scene, [Dialogue review](brief.md#dialogue-review), [page position](brief.md#page-position). Files: `src/ui/{dialogue-review,sidebar,desk,editor,jump}.ts`, `src/core/{dialogue,script-map}.ts`; `sidebar`, `desk`, `reading-mode` tests.
-  - Done when: from mid-script choose ELIN, verify the initial pass still starts at the beginning, then locate the first speech in the current scene. Test preamble, no headings, a gap with both neighbours, missing first/last neighbour, absent speaker after a switch, dual and continued speech. The list alone moves until activation. Check Context, hidden filter, Go back, reading position and F6 after reopening the overlay. Repeat after moving a scene and undoing it.
+Spec: [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
 
 - [ ] T252 — Quote the passage in Add note and Edit note
   - Spec: Notes and title page, [private notes](brief.md#private-notes), [annotations](brief.md#private-annotations). Files: `src/ui/{note-dialog,bookmarks,bookmark-list,annotation-list}.ts`, `src/core/note-list.ts`; `bookmarks`, `bookmark-list`, `desk` tests.

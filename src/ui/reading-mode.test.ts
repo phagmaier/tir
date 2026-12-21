@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clippingFromFountain } from "../core/clipping.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { type Element, newTitlePage } from "../core/model.ts";
+import type { Scene } from "../core/script-map.ts";
 import { DEFAULT_SETTINGS, type Settings } from "../core/settings.ts";
 import { popupOf } from "./autocomplete.ts";
 import { cut, deleteAcross, paste } from "./clipping-edits.ts";
@@ -24,6 +25,7 @@ import { listedProject } from "./fixtures/projects.ts";
 import { appStyles } from "./fixtures/stylesheets.ts";
 import { settled } from "./fixtures/waits.ts";
 import { formattingCheck } from "./formatting-check.ts";
+import { spotTop } from "./projection.ts";
 import { type Place, Saver, savingPlugin } from "./saving.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { spellCheck } from "./spell-check.ts";
@@ -151,13 +153,14 @@ function deskOverAReadableScript(
   const statusRight = part("div", "status-right");
   statusRight.append(picker);
   const m = laidOutEditor(elements, {
-    plugins: ({ projection, zoom, script, jump }) => [
+    plugins: ({ projection, zoom, script, jump, inView }) => [
       sceneSidebar(
         sidebar,
         projection,
         jump,
         () => {},
         (text) => toasts.push(text),
+        inView,
       ).plugin,
       savingPlugin(saver),
       historyToolbar(history),
@@ -614,6 +617,39 @@ describe("entering and leaving reading mode (brief, Look)", () => {
     pressKey({ key: "ArrowLeft", altKey: true }, view.dom);
     expect([view.state.selection.head, scrollX, scrollY]).toEqual([head, 133, 40]);
     expect(button(".speech[aria-current]").textContent).toContain("Again.");
+    expect(editor.reading).toBe(true);
+  });
+
+  it("finds the speech in the scene at the top of the script in view, not the selection's, and jumps from it with a Go back stop", () => {
+    const { m, editor, view, read } = deskOverAReadableScript(DEFAULT_SETTINGS, [
+      ...SCRIPT,
+      heading("INT. STAIRS - NIGHT", { pageBreakBefore: true }),
+      cue("MARA"),
+      dialogue("Up."),
+      heading("INT. GALLERY - NIGHT", { pageBreakBefore: true }),
+      action("Wind."),
+      cue("MARA"),
+      dialogue("Out."),
+    ]);
+    m.scrollsAsLaidOut(64, () => 1000);
+    read();
+    const gallery = m.projection.map.scenes[2] as Scene;
+    scrollTo(0, spotTop(gallery) + 64);
+    const head = view.state.selection.head;
+    const button = (selector: string) => document.querySelector(selector) as HTMLButtonElement;
+    button(".show-dialogue").click();
+    button(".speaker").click();
+    expect(button(".speech[aria-current]").textContent).toContain("Light it.");
+    pressOnAButton(button(".locate-speech"), "Enter");
+    const located = button(".speech[aria-current]");
+    expect(located.textContent).toContain("Out.");
+    expect(document.activeElement).toBe(located);
+    expect([view.state.selection.head, scrollY]).toEqual([head, spotTop(gallery) + 64]);
+    pressOnAButton(located, "Enter");
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 10));
+    pressKey({ key: "ArrowLeft", altKey: true }, view.dom);
+    expect(view.state.selection.head).toBe(head);
+    expect(button(".speech[aria-current]").textContent).toContain("Out.");
     expect(editor.reading).toBe(true);
   });
 });
