@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T250 (native recheck only; the preview has shipped)
-- Last done: T249
+- Next: T251
+- Last done: T250
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -24,14 +24,17 @@ Use small deterministic fixtures for exact assertions. For scale checks generate
 - **Signal:** put `signal` before the first scene, then `INT. SIGNAL HOUSE - DUSK`, Action `A signal flashes.`, cue `SIGNAL (V.O.)`, Parenthetical `(on signal)` and Dialogue `That was the signal.`; add another scene with `Signal` in Dialogue. Add a second speaker `SIGNALMAN` for whole-name tests. Use the same text in a private note and on the title page. Neither is script text.
 - **Revisions:** duplicate a draft with distinct scenes. Change a word on the second of two identical lines, move a scene, move and edit another, add and remove scenes, and change the preamble. For history, record locally by closing normally, then reopen and edit again. The [trial kit](development.md#manual-runs) already has Salt Line, two drafts, a legacy project and a local remote.
 
+## Found outside the plan
+
+Unscheduled; none blocks a task below. Each fix needs its own regression test.
+
+- A heading of spaces labels its scene row and Move scene's choices as text, not “Empty heading”: WebKitGTK names the row “Scene 10:    , page 3”. `sceneLabel` in `sidebar.ts` and `move-scene-dialog.ts` test for an empty heading, not a blank one.
+- Hiding the docked Scenes pane by its button while a row has focus [leaves focus on the body](findings.md#focus-and-accessibility) in WebKitGTK, not the script.
+- `AGENTS.md` still says no work is planned and that new tasks continue from T248 and M31.
+
 ## M31 — Keep the writer in context
 
 Spec: [Finding a scene or speech](brief.md#finding-a-scene-or-speech), [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
-
-- [ ] T250 — Recheck the scene preview's review fixes in WebKitGTK
-  - The [preview](brief.md#scene-sidebar) is implemented, documented and committed. Every original criterion passed natively on the Terminal example before review (hover, focus, Escape order, row actions, edges, overlays, text sizes, both themes). Four fixes made after the review have Happy DOM tests only. No code is expected: use the [Scene preview case](regression-cases.md#navigation-and-writing-aids) with a [one-off driver](development.md#extending-a-trial).
-  - Done when: Tab, Shift+Tab and F6 each preview the row reached, and Escape or Cancel by key from Move scene, opened by Shift+F10 and by right-click, returns to the row with no preview. With a row focused by Tab, dragging and double-clicking the pane's edge and collapsing Scenes by its button hide the preview, and the next Tab places it 6 px off the new edge. A heading of spaces previews as “Empty heading”. Repeat the regression case once, then advance **Next** and **Last done**.
-  - Found in review, outside this task: a heading of spaces still labels its row and Move scene's choices as text, not “Empty heading” (`sceneLabel` in `sidebar.ts`, `move-scene-dialog.ts`). Collapsing the docked pane by pointer leaves focus on a hidden row. `AGENTS.md` still says no work is planned and that tasks continue from T248.
 
 - [ ] T251 — Locate the current scene in a speaker's review
   - Spec: Dialogue → Current scene, [Dialogue review](brief.md#dialogue-review), [page position](brief.md#page-position). Files: `src/ui/{dialogue-review,sidebar,desk,editor,jump}.ts`, `src/core/{dialogue,script-map}.ts`; `sidebar`, `desk`, `reading-mode` tests.
