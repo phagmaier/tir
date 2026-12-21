@@ -229,6 +229,10 @@ Pause with a reason for foreign files, newer formats or unreadable data. For rec
 
 **Restore as new draft…** in the preview asks for a name, offering the draft's name and the version's day, such as “First Draft (from Dec 14)”, or its day and time, “First Draft (from Dec 14, 3:42 PM)”, when the project already has a draft of the day's name. Restoring saves current edits, then copies the version's script and title page into a new active draft with its own identity and generated Fountain copy, and opens it at the start. The original keeps its bytes, place and recorded versions; nothing rolls the library back or replaces an open edit. If the draft on screen can't be saved, the project changed elsewhere or the new draft can't be written, nothing is restored and the preview stays. If another program changed the project file as Tir published it and Tir can't put that file back, the message names where Tir kept it. Never imply that a version Tir doesn't list is recoverable; for anything beyond this flow, [recover into a separate library](../README.md#recover-an-older-draft).
 
+### Reviewing revisions
+
+**Compare with current draft** in a version preview shows changes from that recording to the draft on screen, unsaved edits included. It uses the [same comparison rules, filters, jumps and return](#comparing-drafts) as two drafts, even in a project with only one draft. The recording carries its date and time from the list. **Back to version** reopens that same recording, including after a jump and return. Escape or Back to script returns to writing. Comparing and navigating never create, switch, save or restore a draft.
+
 ## Storage
 
 Create new libraries in the system Documents folder under `Tir`, falling back to `~/Documents/Tir`. Keep using `~/Screenplays` if present. An explicitly configured library takes precedence. Without one, launch records the folder it chose as the setting, so a `~/Screenplays` made later never takes the library's place. Show the library location in Backup only when known, with **Show in folder** and **Move or rename…** under it. **Show in folder** shows the library selected in its parent folder as an export's does. **Move or rename…** renames the library or moves it to another folder on the same drive as [Move or rename the library](#move-or-rename-the-library) describes.
@@ -284,10 +288,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 The [open tasks](TASKS.md) specify delivery order. These decisions apply as each feature ships. Keep the writing desk quiet: use existing controls, contextual help and on-demand views, not a permanent dashboard or another sidebar. None of the review tools changes pagination, printed content or the draft just by opening it.
-
-### Reviewing revisions
-
-- **Compare with current draft** in an earlier version's preview compares that recording with the draft on screen, unsaved edits included. Label the recording by date and time, allow the same filters, jumps and return, and provide a way back to the preview. Preserve [comparison boundaries](#comparing-drafts), Restore as new draft and history refusals. Neither comparing nor navigating creates, switches, saves, merges or restores a draft.
 
 ### Distinct project covers
 

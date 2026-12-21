@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T259
-- Last done: T258
+- Next: M33-review
+- Last done: T259
 - Last review: M32 from `177c847` through `6ef0966`; fixes committed under M32-review
 
 ## Working through the list
@@ -35,10 +35,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 ## M33 — Navigate revisions and compare history
 
 Spec: [Reviewing revisions](brief.md#reviewing-revisions), [comparing drafts](brief.md#comparing-drafts), [earlier versions](brief.md#earlier-versions), [comparison architecture](architecture.md#comparing-drafts). Use Revisions with `drafts` and `versions`. Preserve the existing matching rules, including ambiguity, and the exclusion of title pages, styling and private annotations.
-
-- [ ] T259 — Compare a recorded version directly with the working draft
-  - Depends on: T258. Files: `src/ui/{version-preview,draft-comparison,draft-menu,writing-window,saving}.ts`; `version-preview`, `draft-menu`, `writing-window` tests. Reuse the recording already opened and the live snapshot, not a temporary draft.
-  - Done when: from a dated preview compare against a newer unsaved line, filter, jump, return and reopen the same preview. Verify direction, two versions on one day, identical content, older annotations, unavailable history, unreadable version and a delayed result after switching. Draft list, active identity, script bytes and undo history are unchanged by inspection. Restore as new draft still works independently.
 
 - [ ] M33-review — Check transitions between previews, comparisons and writing
   - Range: `6620fd4` (parent of T257) through HEAD. Review both comparison sources through filter, jump, edit, return, Escape, restore, Load and close. Test repeated text and interrupted reads. Check against the active draft and saved history, not just the visible heading.

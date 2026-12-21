@@ -89,6 +89,7 @@ beforeEach(() => {
     },
     {
       place: () => draftPlace,
+      compare: vi.fn(),
       restore: (name, version) => restored.push({ name, script: version }),
     },
   );
@@ -346,11 +347,10 @@ function openStep(): HTMLFormElement {
 }
 
 describe("restoring a version as a new draft (brief, Earlier versions)", () => {
-  it("offers to, beside the version's date, and asks for a name ready to type over", () => {
+  it("offers to restore from the caption and asks for a name ready to type over", () => {
     shown.preview.open({ label: LABEL, date: DATE, script: SHORT });
     const caption = shown.root.querySelector(".version-caption") as HTMLElement;
-    expect(restoreButton().parentElement).toBe(caption);
-    expect(restoreButton().previousElementSibling?.id).toBe("version-heading");
+    expect(caption.contains(restoreButton())).toBe(true);
     expect(restoreButton().textContent?.trim()).toBe("Restore as new draft…");
     expect(restoreButton().className).toBe("btn");
     expect(step()).toBeNull();
@@ -501,6 +501,7 @@ describe("restoring a version as a new draft (brief, Earlier versions)", () => {
     shown.preview.setEditable(false);
     expect(form.inert).toBe(true);
     expect(restoreButton().disabled).toBe(true);
+    expect(shown.root.querySelector<HTMLButtonElement>("#version-compare")?.disabled).toBe(true);
     pressEscape(shown.root);
     expect(step()).toBe(form);
     expect(shown.root.hidden).toBe(false);

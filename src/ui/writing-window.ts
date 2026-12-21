@@ -73,15 +73,20 @@ const inFindsQuery = (active: Element | null): boolean =>
 export const CHANGED_SINCE_CHECKED =
   "The draft has changed since Tir checked it. Export again to find what to change.";
 
+interface ComparisonSource {
+  readonly other: string;
+  readonly baseline: Script["elements"];
+  readonly version?: PreviewedVersion;
+}
+
 type Outcome =
   | DraftOutcome
   | { readonly kind: "goTo"; readonly place: RefusedPlace; readonly checked: Script }
-  | { readonly kind: "preview"; readonly version: PreviewedVersion }
+  | { readonly kind: "preview"; readonly version: PreviewedVersion; readonly place: Place }
   | {
       readonly kind: "compare";
       readonly file: string;
-      readonly other: string;
-      readonly baseline: Script["elements"];
+      readonly source: ComparisonSource;
       readonly current: Script;
       readonly place: Place;
     };
@@ -324,15 +329,31 @@ export class WritingWindow {
   }
 
   previewVersion(chosen: ChosenVersion): void {
+    const place = this.draftPlace();
+    if (!place) return;
     this.runDraftAction(async () => {
       const read = await versionScript(this.side.readVersion, chosen);
       if (!read.ok) {
-        await this.side.tell(COULD_NOT_SHOW, read.error);
+        if (!this.closing && this.parts.saver.where === place)
+          await this.side.tell(COULD_NOT_SHOW, read.error);
         return null;
       }
       const { label, date } = chosen;
-      return { kind: "preview", version: { label, date, script: read.script } };
+      return { kind: "preview", version: { label, date, script: read.script }, place };
     });
+  }
+
+  compareVersion(version: PreviewedVersion): void {
+    const place = this.draftPlace();
+    if (!place || this.frozen) return;
+    this.forgetReturn();
+    this.comparedFile = place.file;
+    const baseline = version.script.elements;
+    this.showComparison(
+      { other: `Version from ${version.label}`, baseline, version },
+      compareScripts(baseline, this.parts.saver.snapshot().elements),
+    );
+    this.parts.preview.focus();
   }
 
   compareWith(file: string): void {
@@ -355,8 +376,7 @@ export class WritingWindow {
       return {
         kind: "compare",
         file,
-        other: draftName(info, file) ?? file,
-        baseline: read.script.elements,
+        source: { other: draftName(info, file) ?? file, baseline: read.script.elements },
         current: onScreen,
         place,
       };
@@ -386,8 +406,7 @@ export class WritingWindow {
   }
 
   private showComparison(
-    other: string,
-    baseline: Script["elements"],
+    source: ComparisonSource,
     changes: ShownComparison["changes"],
     returning?: ReturningToChange,
   ): void {
@@ -399,7 +418,7 @@ export class WritingWindow {
     const doc = editor.view.state.doc;
     preview.compare(
       {
-        other,
+        other: source.other,
         onScreen: draftName(place.project.info, place.file) ?? place.file,
         changes,
         goTo: (element, position) => {
@@ -412,15 +431,15 @@ export class WritingWindow {
             const mapped = editor.takeChangeElement();
             const unchanged = doc.eq(editor.view.state.doc);
             this.showComparison(
-              other,
-              baseline,
-              unchanged ? changes : compareScripts(baseline, saver.snapshot().elements),
+              source,
+              unchanged ? changes : compareScripts(source.baseline, saver.snapshot().elements),
               { ...position, element: unchanged ? element : mapped },
             );
           };
         },
       },
       returning,
+      source.version,
     );
   }
 
@@ -446,6 +465,7 @@ export class WritingWindow {
   private showOutcome(outcome: Outcome | null): void {
     switch (outcome?.kind) {
       case "preview":
+        if (this.closing || this.parts.saver.where !== outcome.place) return;
         this.endReading();
         this.parts.titlePage.close();
         this.parts.preview.open(outcome.version);
@@ -459,9 +479,8 @@ export class WritingWindow {
           return;
         this.comparedFile = outcome.file;
         this.showComparison(
-          outcome.other,
-          outcome.baseline,
-          compareScripts(outcome.baseline, outcome.current.elements),
+          outcome.source,
+          compareScripts(outcome.source.baseline, outcome.current.elements),
         );
         break;
       case "goTo":

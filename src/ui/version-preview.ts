@@ -30,6 +30,7 @@ export interface PreviewedVersion {
 
 export interface VersionPreviewSide {
   place(): Place | null;
+  compare(version: PreviewedVersion): void;
   restore(name: string, script: Script): void;
 }
 
@@ -70,6 +71,8 @@ export class VersionPreview {
   private readonly heading: HTMLElement;
   private readonly sheets: HTMLElement;
   private readonly backButton: HTMLButtonElement;
+  private readonly compareButton: HTMLButtonElement;
+  private readonly backToVersion: HTMLButtonElement;
   private readonly restoreButton: HTMLButtonElement;
   private readonly notes: Readonly<Record<Shown, HTMLElement>>;
   private readonly otherDraft: HTMLElement;
@@ -98,6 +101,16 @@ export class VersionPreview {
     this.caption = required(root, ".version-caption");
     this.heading = required(root, "#version-heading");
     this.sheets = required(root, ".version-pages");
+    this.compareButton = required(root, "#version-compare");
+    this.compareButton.addEventListener("click", () => {
+      if (this.view && this.shownVersion && !this.step) this.side.compare(this.shownVersion);
+    });
+    this.backToVersion = required(root, "#back-to-version");
+    this.backToVersion.addEventListener("click", () => {
+      if (!this.shownVersion || !this.side.place()) return;
+      this.open(this.shownVersion);
+      this.focus();
+    });
     this.restoreButton = required(root, "#version-restore");
     this.restoreButton.addEventListener("click", () => this.openStep());
     this.notes = {
@@ -122,16 +135,22 @@ export class VersionPreview {
     const print = titlePrint();
     print.show(script.titlePage);
     const { frame, view } = readOnlyScript(script.elements, this.root);
-    this.show("version", label, [print.dom, frame]);
+    this.show("version", label, [print.dom, frame], version);
     this.view = view;
     this.selectable = view.dom;
-    this.shownVersion = version;
   }
 
-  compare(comparison: ShownComparison, returning?: ReturningToChange): void {
+  compare(
+    comparison: ShownComparison,
+    returning?: ReturningToChange,
+    version?: PreviewedVersion,
+  ): void {
     const { content, selectable, target } = comparisonList(comparison, returning);
     this.otherDraft.textContent = comparison.other;
-    this.show("comparison", comparedWith(comparison.other), content);
+    required(this.root, "#comparison-read-only").textContent = version
+      ? "your draft stays as you left it."
+      : "both drafts stay as you left them.";
+    this.show("comparison", comparedWith(comparison.other), content, version);
     this.selectable = selectable;
     if (!returning) return;
     if (!target) {
@@ -145,7 +164,12 @@ export class VersionPreview {
     target.focus({ preventScroll: true });
   }
 
-  private show(shown: Shown, heading: string, content: readonly Node[]): void {
+  private show(
+    shown: Shown,
+    heading: string,
+    content: readonly Node[],
+    version?: PreviewedVersion,
+  ): void {
     if (this.root.hidden) {
       this.returnToPlace = this.rememberPlace();
       this.pages.inert = true;
@@ -156,7 +180,8 @@ export class VersionPreview {
     this.closeStep(null);
     this.view?.destroy();
     this.view = null;
-    this.shownVersion = null;
+    this.shownVersion = version ?? null;
+    this.backToVersion.hidden = shown !== "comparison" || !version;
     this.root.dataset.shows = shown;
     for (const [each, note] of Object.entries(this.notes)) note.hidden = each !== shown;
     this.root.setAttribute("aria-describedby", this.notes[shown].id);
@@ -167,7 +192,7 @@ export class VersionPreview {
   }
 
   dismissComparison(): void {
-    if (this.root.hidden || this.shownVersion) return;
+    if (this.root.hidden || this.view) return;
     if (this.root.contains(document.activeElement) || document.activeElement === this.backButton)
       this.back();
     else this.close();
@@ -202,6 +227,8 @@ export class VersionPreview {
 
   setEditable(on: boolean): void {
     this.editable = on;
+    this.compareButton.disabled = !on;
+    this.backToVersion.disabled = !on;
     this.restoreButton.disabled = !on;
     if (this.step) this.step.form.inert = !on;
   }
@@ -209,7 +236,7 @@ export class VersionPreview {
   private openStep(): void {
     const version = this.shownVersion;
     const place = this.side.place();
-    if (!version || !place || this.step || !this.editable) return;
+    if (!this.view || !version || !place || this.step || !this.editable) return;
     const draft = draftName(place.project.info, place.file) ?? place.file;
     const form = el("form", "version-restore");
     const row = el("div", "version-restore-field");
@@ -239,6 +266,7 @@ export class VersionPreview {
       if (name) this.side.restore(name, version.script);
     });
     this.step = { form, field };
+    this.compareButton.hidden = true;
     this.restoreButton.hidden = true;
     this.caption.append(form);
     field.focus();
@@ -251,6 +279,7 @@ export class VersionPreview {
     const hadFocus = step.form.contains(document.activeElement);
     this.step = null;
     step.form.remove();
+    this.compareButton.hidden = false;
     this.restoreButton.hidden = false;
     if (hadFocus) refocus?.focus({ preventScroll: true });
   }

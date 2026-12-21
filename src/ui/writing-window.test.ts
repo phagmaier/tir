@@ -21,6 +21,7 @@ import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { elementStart, textStart } from "./editor-harness.ts";
 import { fromDocument, toDocument } from "./editor-model.ts";
 import { ExportMenu } from "./export-menu.ts";
+import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressKey, pressOnAButton } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
 import { listedProject } from "./fixtures/projects.ts";
@@ -29,7 +30,7 @@ import { CommandError } from "./ipc.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
 import { sceneSidebar } from "./sidebar.ts";
-import { COULD_NOT_SHOW, type PreviewedVersion } from "./version-preview.ts";
+import { COULD_NOT_SHOW, type PreviewedVersion, VersionPreview } from "./version-preview.ts";
 import { CHANGED_SINCE_CHECKED, WritingWindow, type WritingWindowParts } from "./writing-window.ts";
 
 afterEach(() => {
@@ -64,7 +65,7 @@ const tideOpening: Opening = {
 };
 
 function windowWith(
-  menus: Partial<Pick<WritingWindowParts, "draftMenu" | "exportMenu" | "editor">> = {},
+  menus: Partial<Pick<WritingWindowParts, "draftMenu" | "exportMenu" | "editor" | "preview">> = {},
 ) {
   const heard: string[] = [];
   const log = (step: string) => () => {
@@ -360,7 +361,7 @@ function windowWith(
   };
 }
 
-function windowWithMenus(editor?: WritingWindowParts["editor"]) {
+function windowWithMenus(editor?: WritingWindowParts["editor"], preview?: VersionPreview) {
   const draftButton = button();
   const exportButton = button();
   document.body.append(draftButton, exportButton);
@@ -391,7 +392,12 @@ function windowWithMenus(editor?: WritingWindowParts["editor"]) {
     toast: () => undefined,
     tell: async () => undefined,
   });
-  const opened = windowWith({ draftMenu, exportMenu, ...(editor ? { editor } : {}) });
+  const opened = windowWith({
+    draftMenu,
+    exportMenu,
+    ...(editor ? { editor } : {}),
+    ...(preview ? { preview } : {}),
+  });
   shown = opened.writing;
   draftMenu.setPlace(onSalt);
   exportMenu.setPlace(onSalt);
@@ -1413,6 +1419,15 @@ describe("a version preview (brief, Earlier versions)", () => {
     ]);
   });
 
+  it("drops a version that finishes reading after a draft switch", async () => {
+    const { writing, saver, state } = windowWith();
+    writing.previewVersion(chosen);
+    writing.show(tideOpening);
+    saver.where = tideOpening.place;
+    await writing.idle();
+    expect(state.previewShown).toBe(false);
+  });
+
   it("closes the title page open at the time, and replaces a preview already open", async () => {
     const { writing, heard, state } = windowWith();
     state.titlePageShown = true;
@@ -1540,6 +1555,90 @@ describe("a version preview (brief, Earlier versions)", () => {
 
 describe("comparing drafts (brief, Comparing drafts)", () => {
   inMountedEditors();
+
+  it("compares a recording to unsaved writing and keeps that recording through a jump", async () => {
+    const { editor, view } = laidOutEditor([action("Again."), action("Again.")]);
+    const root = fromIndex("#version-preview");
+    document.body.append(fromIndex("#back-to-script"), root);
+    const preview = new VersionPreview(
+      root,
+      view.dom,
+      () => view.focus(),
+      () => editor.rememberPlace(),
+      {
+        place: () => writing.draftPlace(),
+        compare: (version) => writing.compareVersion(version),
+        restore: (name, script) => writing.changeDraft({ kind: "restore", name, script }),
+      },
+    );
+    const { writing, heard, saver, state, draftButton, labelled, lookups } = windowWithMenus(
+      editor,
+      preview,
+    );
+    saver.snapshot = () => ({ ...station, elements: fromDocument(view.state.doc) });
+    state.version = writeDraft({
+      ...station,
+      elements: [action("Again."), action("Again.")],
+      annotations: {
+        list: [{ id: "n", kind: "note", text: "Private" }],
+        anchors: [[[0, 5, "n"]], []],
+      },
+    });
+    view.dispatch(view.state.tr.insertText("Never ", textStart(view.state.doc, 1)));
+    draftButton.click();
+    labelled(EARLIER_VERSIONS).click();
+    lookups[0]?.resolve({
+      listing: 7,
+      versions: [{ date: DECEMBER_DATE + 30_000 }, { date: DECEMBER_DATE }],
+      limits: [],
+    });
+    await settled();
+    const rows = document.querySelectorAll<HTMLButtonElement>(".version-list .version");
+    const earlier = rows[1] as HTMLButtonElement;
+    const label = earlier.textContent;
+    expect(label).not.toBe(rows[0]?.textContent);
+    earlier.click();
+    await writing.idle();
+    state.version = new Error("History no longer available");
+    labelled("Compare with current draft").click();
+    expect(root.querySelector("#version-heading")?.textContent).toContain(label);
+    expect(root.querySelector(".comparison-count")?.textContent).toBe("1 of 1 change");
+    expect(root.querySelector("ins")?.textContent).toContain("Never");
+    expect(root.textContent).not.toContain("Private");
+    labelled("Changed").click();
+    root.querySelector<HTMLButtonElement>(".comparison-jump")?.click();
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 1));
+    draftButton.click();
+    labelled("Back to comparison").click();
+    expect(root.querySelector('[aria-pressed="true"]')?.textContent).toBe("Changed");
+    expect(document.activeElement?.classList.contains("comparison-jump")).toBe(true);
+    labelled("Back to version").click();
+    expect(document.activeElement).toBe(root);
+    expect(root.querySelector("#version-heading")?.textContent).toBe(label);
+    expect(root.querySelector(".script-editor")?.textContent).toBe("Again.Again.");
+    preview.close();
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.child(1).textContent).toBe("Again.");
+    expect(heard.filter((line) => line.startsWith("reads "))).toEqual([
+      "reads version 1 of listing 7",
+    ]);
+    expect(heard).not.toContain("saver settles");
+    expect(saver.where).toBe(onSalt);
+  });
+
+  it("compares identical writing without treating a recorded bookmark as a change", async () => {
+    const { writing, state } = windowWith();
+    writing.compareVersion({
+      ...chosen,
+      script: {
+        ...station,
+        annotations: { list: [{ id: "b", kind: "bookmark" }], anchors: [[[0, 3, "b"]]] },
+      },
+    });
+    expect(state.compared?.changes).toEqual([]);
+    writing.filesChanged([{ path: draftPath(salt.folder, FIRST) }]);
+    expect(state.previewShown).toBe(false);
+  });
 
   async function jumped() {
     const { editor, view } = laidOutEditor([action("Again."), action("Again.")]);

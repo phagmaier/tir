@@ -154,6 +154,7 @@ const preview = new VersionPreview(
   () => editor.rememberPlace(),
   {
     place: () => writing.draftPlace(),
+    compare: (version) => writing.compareVersion(version),
     restore: (name, script) => writing.changeDraft({ kind: "restore", name, script }),
   },
 );

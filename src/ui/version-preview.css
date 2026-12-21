@@ -16,20 +16,29 @@ html.version-shown :is(#status-pages, .formatting-count) {
   padding: 24px 16px;
 }
 .version-caption {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  column-gap: 16px;
+  gap: 0 16px;
   max-width: calc(var(--paper-width) * var(--desk-zoom, 1));
   margin: 0 auto 16px;
   overflow-wrap: anywhere;
 }
-#version-restore[hidden] {
+.version-caption h2 {
+  flex: auto;
+}
+.version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.version-actions .btn[hidden] {
   visibility: hidden;
 }
 .version-note,
 .version-restore {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
+  min-width: 0;
 }
 .version-note {
   margin: 0;
@@ -79,7 +88,8 @@ html.version-shown :is(#status-pages, .formatting-count) {
   width: auto;
   max-width: var(--paper-width);
 }
-#version-preview[data-shows="comparison"] #version-restore {
+#version-preview[data-shows="comparison"] .version-actions,
+#back-to-version[hidden] {
   display: none;
 }
 .comparison-filters {
