@@ -1,11 +1,11 @@
 # Tir
 
-Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations. Feature-complete through T247; no work is planned.
+Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in a Tauri 2 webview; Rust owns native operations. Work is planned only while `docs/TASKS.md` exists: start from its Status.
 
 - First run `for w in checks nightly stable; do gh run list --branch main --limit 1 --workflow "$w.yml"; done`. Address [CI failures](docs/development.md#continuous-integration) first.
 - The [brief](docs/brief.md) is the behaviour spec. Ask before changing writing, compatibility or recovery beyond the request. Decide uncertain design and copy questions yourself, including [design changes](docs/design.md): take the option the brief best supports that risks no writing data, then record it in the commit body, the brief or design doc, and your report.
 - [Architecture](docs/architecture.md): boundaries and write order. [Findings](docs/findings.md): layout, interchange, filesystem, Git and WebKit evidence. Before refactoring, [capture baselines](docs/refactoring.md).
-- New work: describe the target behaviour in a `## Planned changes` section of the brief and plan tasks in `docs/TASKS.md`, continuing from T248 and M31. When everything ships, fold the behaviour into the brief and delete both. The [README](README.md) is the user manual: update it with every user-visible change.
+- New work: describe the target behaviour in a `## Planned changes` section of the brief and plan tasks in `docs/TASKS.md`, numbering on from its highest task and milestone or, when it is gone, the highest in `git log`. When everything ships, fold the behaviour into the brief and delete both. The [README](README.md) is the user manual: update it with every user-visible change.
 
 ## Setup and UI
 
