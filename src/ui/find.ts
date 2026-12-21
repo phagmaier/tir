@@ -86,11 +86,14 @@ function mapScene(scene: Scene, tr: Transaction): Scene | "lost" {
   const mapping = navigationMapping(tr);
   const { doc } = tr;
   const headingAt = (pos: number) => {
-    const start = mapping.map(pos);
-    const node = doc.nodeAt(start);
-    if (!node || elementTypeOf(node) !== "sceneHeading") return null;
-    if (mapping.mapResult(pos + 1, -1).deletedAcross) return null;
-    return start;
+    const before = mapping.mapResult(pos + 1, -1);
+    if (before.deletedAcross) return null;
+    const $before = doc.resolve(before.pos);
+    const $after = doc.resolve(mapping.map(pos + 1));
+    const splitOff = $after.parent !== $before.parent && $after.parentOffset === 0;
+    const $text = splitOff ? $after : $before;
+    if ($text.depth === 0 || $text.parentOffset !== 0) return null;
+    return elementTypeOf($text.parent) === "sceneHeading" ? $text.before() : null;
   };
   const heading = scene.heading === null ? null : headingAt(scene.heading);
   if (scene.heading !== null && heading === null) return "lost";

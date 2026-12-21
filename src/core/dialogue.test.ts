@@ -137,7 +137,7 @@ describe("a speaker's speech in the current scene (brief, Dialogue review)", () 
   });
 });
 
-describe("renaming a speaker (brief, Targeted rewrites)", () => {
+describe("renaming a speaker (brief, Dialogue review)", () => {
   const SIGNAL = [
     action("signal"),
     heading("INT. SIGNAL HOUSE - DUSK"),

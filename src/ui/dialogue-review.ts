@@ -151,18 +151,20 @@ export class DialogueReview {
       if (renamed) this.renames.push(renamed);
       if (this.marked) this.unpainted.push(mapping);
       if (this.current === undefined || !this.chosen) return;
-      const at = projection.indexAt(mapping.map(this.current));
+      const { pos, deletedAcross } = mapping.mapResult(this.current);
+      const at = projection.indexAt(pos);
       const { elements } = projection.map;
       const { key } = this.chosen;
       let cue = reviewCue(elements, at, key);
+      const ownCue = deletedAcross ? undefined : elements[at];
       const followsARename =
         renamed !== undefined || (tr !== undefined && isHistoryTransaction(tr));
       for (let i = this.renames.length - 1; cue === undefined && followsARename && i >= 0; i--) {
         const { from, to } = this.renames[i] as RenamedCues;
         const other = key === from.key ? to : key === to.key ? from : undefined;
-        if (other === undefined) continue;
-        cue = reviewCue(elements, at, other.key);
-        if (cue !== undefined) this.chosen = other;
+        if (other === undefined || !ownCue || !spokenBy(ownCue, other.key)) continue;
+        cue = at;
+        this.chosen = other;
       }
       this.current = cue === undefined ? undefined : (projection.positionOf(cue) as number) + 1;
     };

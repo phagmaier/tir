@@ -281,10 +281,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 The [open tasks](TASKS.md) specify delivery order. These decisions apply as each feature ships. Keep the writing desk quiet: use existing controls, contextual help and on-demand views, not a permanent dashboard or another sidebar. None of the review tools changes pagination, printed content or the draft just by opening it.
 
-### Targeted rewrites
-
-Shipped as **Find in** under [Find and replace](#find-and-replace) and **Rename character…** under [Dialogue review](#dialogue-review). The M32 review checks them together before this section goes.
-
 ### Reviewing revisions
 
 - **Filter changes** in the existing comparison, without re-matching scenes: All, Changed, Added, Removed, Moved and Ambiguous. Moved and changed qualifies for both filters but counts once in All. Show visible and total counts, preserve script order, and distinguish an empty filter from identical scripts.

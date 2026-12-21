@@ -22,7 +22,7 @@ import {
   type,
   typeEach,
 } from "./editor-harness.ts";
-import { fromDocument, toNode } from "./editor-model.ts";
+import { annotationsOf, fromDocument, toDocument, toNode } from "./editor-model.ts";
 import {
   find,
   findAndSelect,
@@ -236,6 +236,54 @@ describe("pinning Find to the current scene", () => {
     expect(findStatus(split)?.count).toBe(2);
     expect(run(split, findPrevious).selection.$from.index(0)).toBe(4);
   });
+
+  it("follows its heading's text when Enter opens a line above it, whatever that line becomes", () => {
+    const opened = press(caretAt(found, 3, 0), "Enter").state;
+    expect(fromDocument(opened.doc).slice(3, 5)).toEqual([heading(""), house]);
+    expect(findStatus(opened)?.count).toBe(5);
+    const typed = type(caretAt(opened, 3, 0), "EXT. SIGNAL BAY");
+    expect(findStatus(typed)?.count).toBe(5);
+    expect(fromDocument(run(typed, replaceAll("bell")).doc)).toEqual([
+      action("Signal"),
+      house,
+      action("Signal"),
+      heading("EXT. SIGNAL BAY"),
+      heading("INT. bell HOUSE"),
+      action("A bell flashes."),
+      cue("bell (V.O.)"),
+      paren("(on bell)"),
+      dialogue("That was the bell."),
+      heading("EXT. SIGNAL TOWER"),
+      action("Signal"),
+    ]);
+    const retyped = press(caretAt(opened, 3, 0), "Tab").state;
+    expect(fromDocument(retyped.doc)[3]?.type).not.toBe("sceneHeading");
+    expect(findStatus(retyped)?.count).toBe(5);
+  });
+
+  it.each([
+    ["Backspace", 2, 5],
+    ["Delete", 7, 4],
+  ])(
+    "keeps the scene when %s removes line %i, just before a boundary heading",
+    (key, line, count) => {
+      const from = textStart(found.doc, line);
+      const to = textStart(found.doc, line + 1);
+      const selected = apply(
+        found,
+        found.tr.setSelection(TextSelection.create(found.doc, from, to)),
+      );
+      const removed = press(selected, key).state;
+      expect(removed.doc.childCount).toBe(found.doc.childCount - 1);
+      expect(findStatus(removed)?.count).toBe(count);
+    },
+  );
+
+  it.each([3, 8])("stops when Backspace joins heading %i to the line above", (i) => {
+    const joined = press(caretAt(found, i, 0), "Backspace").state;
+    expect(joined.doc.childCount).toBe(found.doc.childCount - 1);
+    expect(findStatus(joined)).toEqual({ count: 0, current: -1, sceneLost: true });
+  });
 });
 
 describe("renaming a character", () => {
@@ -337,7 +385,7 @@ describe("renaming a character", () => {
   });
 });
 
-describe("renaming a speaker's cues (brief, Targeted rewrites)", () => {
+describe("renaming a speaker's cues (brief, Dialogue review)", () => {
   const SIGNAL = [
     action("signal"),
     heading("INT. SIGNAL HOUSE - DUSK"),
@@ -454,6 +502,77 @@ describe("renaming a speaker's cues (brief, Targeted rewrites)", () => {
       "Lamp",
       "Lamp",
     ]);
+  });
+});
+
+describe("a scoped Replace all followed by a rename (brief, Find and replace)", () => {
+  const SIGNAL = [
+    action("|signal"),
+    heading("INT. SIGNAL HOUSE - DUSK"),
+    action("A signal flashes."),
+    cue("SIGNAL (V.O.)"),
+    paren("(on signal)"),
+    dialogue("That was the signal."),
+    cue("SIGNALMAN"),
+    dialogue("Signal received."),
+    cue("signal", { dual: true }),
+    dialogue("Signal, again."),
+  ];
+  const select = (state: EditorState, element: number, from: number, to: number) => {
+    const start = textStart(state.doc, element);
+    const range = TextSelection.create(state.doc, start + from, start + to);
+    return apply(state, state.tr.setSelection(range));
+  };
+  const saved = (state: EditorState) => {
+    const annotations = annotationsOf(state.doc);
+    const elements = fromDocument(state.doc);
+    const titlePage = newTitlePage();
+    return writeDraft(annotations ? { titlePage, elements, annotations } : { titlePage, elements });
+  };
+
+  it("edits only spoken words then only cue names, and two undos restore the draft as saved", () => {
+    let opened = run(select(stateOf(SIGNAL), 8, 0, 6), addBookmark("name"));
+    opened = run(select(opened, 2, 2, 8), addNote("note", "SIGNAL flashes twice."));
+    const found = run(opened, findAndSelect(query("signal", { scope: "dialogue" })));
+    expect(findStatus(found)).toEqual({ count: 3, current: 0 });
+
+    const replaced = run(found, replaceAll("warning"));
+    const spokenOnly = SIGNAL.map((element, i) =>
+      [5, 7, 9].includes(i)
+        ? { ...element, text: element.text.replace(/signal/i, "warning") }
+        : element,
+    );
+    expect(fromDocument(replaced.doc)).toEqual(fromDocument(stateOf(spokenOnly).doc));
+
+    const renamed = run(replaced, renameCues("signal", "Beacon"));
+    const cuesToo = spokenOnly.map((element, i) =>
+      i === 3 || i === 8
+        ? { ...element, text: element.text.replace(/signal/i, "Beacon") }
+        : element,
+    );
+    expect(fromDocument(renamed.doc)).toEqual(fromDocument(stateOf(cuesToo).doc));
+    expect(bookmarksIn(renamed.doc).detached).toEqual([{ id: "name", detached: "signal" }]);
+    expect(Object.fromEntries(markedText(renamed.doc, new Set(["note"])))).toEqual({
+      note: "signal",
+    });
+    expect(findStatus(renamed)).toEqual({ count: 0, current: -1 });
+
+    const once = press(renamed, "Ctrl-z").state;
+    expect(once.doc.eq(replaced.doc)).toBe(true);
+    expect(bookmarksIn(once.doc).detached).toEqual([]);
+    const twice = press(once, "Ctrl-z").state;
+    expect(twice.doc.eq(opened.doc)).toBe(true);
+    expect(highlights(twice)).toEqual(highlights(found));
+
+    const reopened = readDraft(saved(twice));
+    if (!reopened.ok) throw new Error(reopened.error);
+    expect(saved(twice)).toBe(saved(opened));
+    expect(toDocument(reopened.script.elements, reopened.script.annotations).eq(opened.doc)).toBe(
+      true,
+    );
+    expect(reopened.script.annotations?.list).toEqual(annotationsIn(opened.doc));
+    const redone = press(press(twice, "Ctrl-Shift-z").state, "Ctrl-Shift-z").state;
+    expect(redone.doc.eq(renamed.doc)).toBe(true);
   });
 });
 

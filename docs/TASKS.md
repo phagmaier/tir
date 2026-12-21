@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: M32-review
-- Last done: T256
-- Last review: M30 through `8946b45`; fixes in `ef55d93`
+- Next: T257
+- Last done: M32-review
+- Last review: M32 from `177c847` through `6ef0966`; fixes committed under M32-review
 
 ## Working through the list
 
@@ -31,13 +31,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 - A heading of spaces labels its scene row and Move scene's choices as text, not “Empty heading”: WebKitGTK names the row “Scene 10:    , page 3”. `sceneLabel` in `sidebar.ts` and `move-scene-dialog.ts` test for an empty heading, not a blank one.
 - Hiding the docked Scenes pane by its button while a row has focus [leaves focus on the body](findings.md#focus-and-accessibility) in WebKitGTK, not the script.
 - `AGENTS.md` still says no work is planned and that new tasks continue from T248 and M31.
-
-## M32 — Target rewrites safely
-
-Spec: [Targeted rewrites](brief.md#targeted-rewrites), [Find and replace](brief.md#find-and-replace), [selection and commands](architecture.md#selection-and-commands). Use Signal, `sync` with Find and Load, and [navigation and writing aids](regression-cases.md#navigation-and-writing-aids). Keep one source of eligible ranges for both presentation and mutation.
-
-- [ ] M32-review — Check scope and bulk-edit safety together
-  - Range: parent of the first T254 commit through HEAD, including T256. Record the resolved start and end. Review shared ranges, Unicode display-to-source offsets, stale queries, shortcuts in read-only states, document mappings, annotation detachment and undo boundaries. Exercise a scoped replacement followed by a cue rename, two undos and reopen. No edit outside the intended scope.
 
 ## M33 — Navigate revisions and compare history
 

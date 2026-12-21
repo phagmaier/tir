@@ -95,7 +95,7 @@ function reviewing(elements: readonly Element[] = SIGNAL) {
   };
 }
 
-describe("renaming a character from the Dialogue review (brief, Targeted rewrites)", () => {
+describe("Rename character… in a speaker's review (brief, Dialogue review)", () => {
   it("offers Rename character… only in a speaker's review, then shows what it changes", () => {
     const pane = reviewing();
     expect(pane.rename.hidden).toBe(false);
@@ -190,6 +190,37 @@ describe("renaming a character from the Dialogue review (brief, Targeted rewrite
     pane.view.dispatch(tr);
     await painted();
     expect(pane.speaker()).toBe("LAMP");
+    expect(pane.sidebar.textContent).toContain("No speeches for this speaker");
+  });
+
+  it("stays on a new speaker given the old name when Undo or Redo removes their only cue", async () => {
+    const pane = reviewing();
+    pane.rename.click();
+    pane.typeName("Lamp");
+    pane.confirm().click();
+    const end = pane.view.state.doc.content.size;
+    pane.view.dispatch(
+      pane.view.state.tr.insert(end, [toNode(cue("SIGNAL")), toNode(dialogue("Again."))]),
+    );
+    await painted();
+    pane.control(".back-to-speakers").click();
+    pane.choose("SIGNAL");
+    expect(pane.striped()).toBe("SIGNAL\nAgain.");
+    undo(pane.view.state, pane.view.dispatch);
+    await painted();
+    expect(pane.speaker()).toBe("SIGNAL");
+    expect(pane.sidebar.textContent).toContain("No speeches for this speaker");
+    redo(pane.view.state, pane.view.dispatch);
+    await painted();
+    expect([pane.speaker(), pane.striped()]).toEqual(["SIGNAL", "SIGNAL\nAgain."]);
+    pane.view.dispatch(pane.view.state.tr.delete(end, pane.view.state.doc.content.size));
+    await painted();
+    undo(pane.view.state, pane.view.dispatch);
+    await painted();
+    expect([pane.speaker(), pane.striped()]).toEqual(["SIGNAL", "SIGNAL\nAgain."]);
+    redo(pane.view.state, pane.view.dispatch);
+    await painted();
+    expect(pane.speaker()).toBe("SIGNAL");
     expect(pane.sidebar.textContent).toContain("No speeches for this speaker");
   });
 
