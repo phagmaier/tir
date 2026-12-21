@@ -1,5 +1,4 @@
-import { COVERS, type Cover, coverFor } from "../core/covers.ts";
-import { projectIdentity } from "../core/project-file.ts";
+import { type Cover, coverOf } from "../core/covers.ts";
 import { LARGE_ARTWORK, THUMBNAIL_ARTWORK } from "./cover-artwork.ts";
 import { coverFaceHolds } from "./cover-face.ts";
 import { el, icon } from "./dom.ts";
@@ -36,7 +35,7 @@ function coverWith(
   { info, folder }: Project,
 ): HTMLElement {
   const dom = coverFrame();
-  const file = artwork[coverFor(projectIdentity(info, folder), COVERS)];
+  const file = artwork[coverOf(info, folder)];
   dom.style.backgroundImage = `url("${file}")`;
   return dom;
 }

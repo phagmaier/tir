@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { coverOf } from "../core/covers.ts";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { readFdx } from "../core/fdx/read.ts";
+import { IDENTITY_SHOWING, inOrder } from "../core/fixtures/identities.ts";
 import { checkFormatting } from "../core/formatting-check.ts";
 import { readFountain } from "../core/fountain/read.ts";
 import { writeFountain } from "../core/fountain/write.ts";
@@ -24,6 +26,7 @@ import {
 } from "./drafts.ts";
 import { scriptState } from "./editor.ts";
 import { servingFonts } from "./fixtures/fonts.ts";
+import { drawIdentities } from "./fixtures/identities.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { createActiveDraft, type Project } from "./library.ts";
 import { openAtLaunch } from "./opening.ts";
@@ -229,7 +232,28 @@ describe("draft actions", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
+
+  it.each<[string, DraftChange]>([
+    ["Duplicate draft", { kind: "duplicate", name: "Rewrite" }],
+    ["Restore as new draft", { kind: "restore", name: "Early", script: original }],
+  ])(
+    "%s draws an identity for its draft alone, leaving the project's and its cover",
+    async (_, change) => {
+      const { act, reopen } = desk();
+      drawIdentities(inOrder(IDENTITY_SHOWING.forest));
+      await act(change);
+      const project = (await reopen()).opening?.place?.project;
+      if (!project) throw new Error("Expected the new draft to open");
+      expect(project.info.id).toBe("legacy:Salt Line");
+      expect(project.info.drafts.map(({ id }) => id)).toEqual([
+        "legacy:Salt Line/drafts/First Draft.tir",
+        IDENTITY_SHOWING.forest,
+      ]);
+      expect(coverOf(project.info, project.folder)).toBe("road");
+    },
+  );
 
   it("duplicates the unsaved scene and title page, then keeps edits separate", async () => {
     const { act, edit, files, reopen, saver } = desk();

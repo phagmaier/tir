@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { COVERS, coverFor, coverScore } from "./covers.ts";
+import {
+  COVERS,
+  type Cover,
+  coverFor,
+  coverScore,
+  IDENTITY_DRAWS,
+  identityWithFreeCover,
+} from "./covers.ts";
+import {
+  ANOTHER_SHOWING_FOREST,
+  IDENTITY_SHOWING,
+  inOrder,
+  seededIdentities,
+} from "./fixtures/identities.ts";
 import { seededRandom } from "./fixtures/scripts.ts";
 import { newProject, withProjectIdentities } from "./project-file.ts";
 
@@ -90,5 +103,59 @@ describe("coverFor", () => {
     );
     expect(moved.length).toBeGreaterThan(50);
     expect(moved.length).toBeLessThan(150);
+  });
+});
+
+describe("identityWithFreeCover", () => {
+  const { road, cinema, bridge, forest } = IDENTITY_SHOWING;
+
+  it("draws in these tests from identities that show the covers they are named for", () => {
+    expect(COVERS.map((cover) => coverFor(IDENTITY_SHOWING[cover], COVERS))).toEqual(COVERS);
+    expect(coverFor(ANOTHER_SHOWING_FOREST, COVERS)).toBe("forest");
+  });
+
+  it("takes the first identity drawn whose cover none shows, and draws no further", () => {
+    const draw = inOrder(road, ANOTHER_SHOWING_FOREST, cinema, bridge);
+    expect(identityWithFreeCover(draw, ["forest", "road", "forest"])).toBe(cinema);
+    expect(draw()).toBe(bridge);
+  });
+
+  it.each<[string, readonly Cover[]]>([
+    ["none shows", []],
+    ["all eight show", COVERS],
+  ])("takes its one draw while %s", (_, shown) => {
+    expect(identityWithFreeCover(inOrder(forest), shown)).toBe(forest);
+  });
+
+  it("stops at its bound, where the last draw stands", () => {
+    const next = seededIdentities(20261221);
+    const drawn: string[] = [];
+    const neverRoad = () => {
+      let identity = next();
+      while (coverFor(identity, COVERS) === "road") identity = next();
+      drawn.push(identity);
+      return identity;
+    };
+    const allButRoad = COVERS.filter((cover) => cover !== "road");
+    expect(identityWithFreeCover(neverRoad, allButRoad)).toBe(drawn.at(-1));
+    expect(drawn).toHaveLength(IDENTITY_DRAWS);
+  });
+
+  it("gives eight projects made in turn the eight covers, and a ninth its first draw", () => {
+    const next = seededIdentities(20261221);
+    const drawn: string[] = [];
+    const draw = () => {
+      const identity = next();
+      drawn.push(identity);
+      return identity;
+    };
+    const shown: Cover[] = [];
+    for (let made = 0; made < 8; made++) {
+      shown.push(coverFor(identityWithFreeCover(draw, shown), COVERS));
+    }
+    expect(new Set(shown)).toEqual(new Set(COVERS));
+    const drawnForEight = drawn.length;
+    const ninth = identityWithFreeCover(draw, shown);
+    expect(drawn.slice(drawnForEight)).toEqual([ninth]);
   });
 });

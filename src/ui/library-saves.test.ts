@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ANOTHER_SHOWING_FOREST, IDENTITY_SHOWING, inOrder } from "../core/fixtures/identities.ts";
 import { newTitlePage } from "../core/model.ts";
-import { listedProject } from "./fixtures/projects.ts";
+import { drawIdentities } from "./fixtures/identities.ts";
+import { identifiedAs, listedProject } from "./fixtures/projects.ts";
 import { CommandError } from "./ipc.ts";
 import { librarySaves } from "./library-saves.ts";
 import { DraftChanged, type Place } from "./saving.ts";
@@ -10,6 +12,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 afterEach(() => {
   invoke.mockReset();
+  vi.restoreAllMocks();
 });
 
 const texts = { draft: '{"format": "tir-draft"}\n', copy: "INT. HARBOUR OFFICE - NIGHT\n" };
@@ -101,6 +104,22 @@ describe("saving the script on screen to the library", () => {
     expect(place.file).toBe("First Draft.tir");
     expect(place.project.info.drafts[0]?.name).toBe("First Draft");
     expect(told).toEqual(["Project created, but not confirmed on disk"]);
+  });
+
+  it("draws a new script's project a cover that no project listed then shows", async () => {
+    const { saves } = library(null);
+    const { folder, text, files, edited, version } = listedProject("Rain Dogs", {
+      info: identifiedAs(ANOTHER_SHOWING_FOREST, "Rain Dogs"),
+    });
+    invoke.mockImplementation(async (command: string) =>
+      command === "list_library"
+        ? { names: [folder], projects: [{ folder, text, problem: null, files, edited, version }] }
+        : null,
+    );
+    const { forest, cinema, bridge } = IDENTITY_SHOWING;
+    drawIdentities(inOrder(forest, cinema, bridge));
+    const place = await saves.create({ titlePage: newTitlePage(), elements: [] }, texts);
+    expect(place.project.info.id).toBe(cinema);
   });
 
   it("names the project for a script without a title Untitled", async () => {

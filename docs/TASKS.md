@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T261
-- Last done: T260
+- Next: T262
+- Last done: T261
 - Last review: M33 from `6620fd4` through `d611c64`; fixes committed under M33-review
 
 ## Working through the list
@@ -31,6 +31,8 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 - A heading of spaces labels its scene row and Move scene's choices as text, not “Empty heading”: WebKitGTK names the row “Scene 10:    , page 3”. `sceneLabel` in `sidebar.ts` and `move-scene-dialog.ts` test for an empty heading, not a blank one.
 - Hiding the docked Scenes pane by its button while a row has focus [leaves focus on the body](findings.md#focus-and-accessibility) in WebKitGTK, not the script.
 - `AGENTS.md` still says no work is planned and that new tasks continue from T248 and M31.
+- A library holding a folder Tir can't read pauses its own backup. Tir pushed the kit's Broken Reel (a damaged `project.json` and a `drafts/First Draft.tir` that isn't a draft); the next change from another clone left backup paused with “GitHub’s copy of “Broken Reel/drafts/First Draft.tir” is damaged, so Tir brings nothing in. Open the library on your other computer and save it again.” The other clone holds only the copy Tir pushed.
+- The `projects` flow once timed out waiting for “one match” after typing `keeper’s`, straight after `prepare` and `display start`. A probe of that step and four later runs passed, one of them the first after a display restart.
 
 ## M34 — Distinguish projects by their covers
 
@@ -38,14 +40,8 @@ Spec: [Distinct project covers](brief.md#distinct-project-covers), [Projects](br
 
 **Contract (T260).** The writer chose to store a cover only on **Change cover…**. The [brief](brief.md#distinct-project-covers) holds the rules and the [observed matrix](findings.md#covers-and-earlier-readers) the reasons. [cover-contract.test.ts](../src/ui/cover-contract.test.ts) and the `cover` rows of `accepts_only_manifests_in_the_shape_tir_writes` in [validate.rs](../src-tauri/src/sync/validate.rs) pin what holds today: a cover follows the project's identity through every project change and combination, and formats 1 and 2 never hold one. Keep them green as written and extend them. The cases under each task were presented to the writer with T260; a change the writer asks for replaces the case here.
 
-- [ ] T261 — Assign unused covers on project creation and import
-  - Depends on: the contract above. Files: `src/core/covers.ts`, `src/ui/{library,cover,projects,projects-list}.ts`; no change to the project file, combination or Rust. Run the contract cases, `covers`, `cover`, `library`, `library-saves`, `projects` and `projects-list`.
-  - Rule: `createProject` draws the new project's identity until the cover it gives is one no readable project in the listing shows. Bound the draw: once all eight show, or the bound passes, the last draw stands. Count a format 1 project by its folder's cover and skip unreadable entries.
-  - Cases: eight projects made in a fresh library show eight illustrations and the ninth repeats one, with New project and Import mixed and while a filter hides some. With injected identities the first whose cover is free is taken, the draft's identity is fresh and differs, and the manifest written is format 2 with today's keys. Importing a draft into a project, Duplicate draft and Restore as new draft leave the project's identity alone. Making a project writes its own files only. `covers.test.ts`' vectors and the contract suite pass unchanged.
-  - Done when: with a fresh library each of the eight illustrations appears once before the ninth project repeats one. Mix creation and imports with filtering active. Reordering, duplicate names, an unreadable entry, legacy identities, missing artwork, adding a draft, reopening, renaming and a backup round trip don't reshuffle covers. No rewrite of unrelated manifests or change to draft bytes. Existing keys and identity fallback vectors remain stable.
-
 - [ ] T262 — Let the writer choose a different bundled cover
-  - Depends on: T261. Files: `src/core/{model,covers,project-file,combine-project}.ts`, `src/ui/{library,projects-screen,projects-list,projects,cover,cover-artwork,dialog}.ts`, Projects and cover styles, `src-tauri/src/sync/format.rs` and `src-tauri/src/test_support.rs`; the contract, `project-file`, `combine`, `sync`, `projects-screen`, `projects` and `cover` tests and Rust's `sync::`. `write_project` already replaces a manifest against its old bytes.
+  - Depends on: T261, which left `coverOf` in `src/core/covers.ts` as the one reading of the cover a project shows, for Projects and for `createProject`'s draw: give it the stored cover and the draw counts it. [cover-assignment.test.ts](../src/ui/cover-assignment.test.ts) holds the creation cases and [identities.ts](../src/core/fixtures/identities.ts) an identity for each cover. Files: `src/core/{model,covers,project-file,combine-project}.ts`, `src/ui/{library,projects-screen,projects-list,projects,cover,cover-artwork,dialog}.ts`, Projects and cover styles, `src-tauri/src/sync/format.rs` and `src-tauri/src/test_support.rs`; the contract, `project-file`, `combine`, `sync`, `projects-screen`, `projects` and `cover` tests and Rust's `sync::`. `write_project` already replaces a manifest against its old bytes.
   - Storage: `tir-project` 3 is format 2 plus an optional `"cover"` line after `"id"`, holding non-empty text. Write format 3 only while the project holds a cover. Raise `PROJECT_VERSION` in TypeScript and Rust together.
   - Cases:
     - A project without a chosen cover writes today's format 1 or 2 text byte for byte; one with a cover writes format 3 and reads back. `"cover"` in format 1 or 2, on a draft, empty or not text is damaged; format 4 is newer. Rust agrees on each.

@@ -1,3 +1,4 @@
+import { coverOf, identityWithFreeCover } from "../core/covers.ts";
 import type { ProjectInfo } from "../core/model.ts";
 import {
   copyOf,
@@ -94,9 +95,10 @@ export async function createProject(
 ): Promise<ChangedProject> {
   const folder = projectFolder(name, library.names);
   const made = newProject(name, draftName);
+  const shown = library.projects.map((project) => coverOf(project.info, project.folder));
   const info: ProjectInfo = {
     ...made,
-    id: newId(),
+    id: identityWithFreeCover(newId, shown),
     drafts: made.drafts.map((draft) => ({ ...draft, id: newId() })),
   };
   const text = writeProject(info);

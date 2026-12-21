@@ -1,5 +1,5 @@
 import type { ProjectInfo } from "../../core/model.ts";
-import { newProject, writeProject } from "../../core/project-file.ts";
+import { newProject, withProjectIdentities, writeProject } from "../../core/project-file.ts";
 import type { Project } from "../library.ts";
 import { FIRST_DRAFT } from "../opening.ts";
 
@@ -14,6 +14,11 @@ export const withDrafts = (name: string, files: readonly string[]): ProjectInfo 
   name,
   drafts: files.map((file) => ({ name: file.replace(/\.tir$/, ""), file })),
   activeDraft: files[0] ?? "",
+});
+
+export const identifiedAs = (id: string, name: string): ProjectInfo => ({
+  ...withProjectIdentities(newProject(name, FIRST_DRAFT), name),
+  id,
 });
 
 export function listedProject(

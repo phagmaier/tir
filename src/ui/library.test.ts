@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ANOTHER_SHOWING_FOREST, IDENTITY_SHOWING, inOrder } from "../core/fixtures/identities.ts";
 import type { DraftInfo, ProjectInfo } from "../core/model.ts";
 import { writeProject } from "../core/project-file.ts";
-import { listedProject } from "./fixtures/projects.ts";
+import { drawIdentities } from "./fixtures/identities.ts";
+import { identifiedAs, listedProject } from "./fixtures/projects.ts";
 import {
   addToDictionary,
   createActiveDraft,
@@ -29,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   invoke.mockReset();
+  vi.restoreAllMocks();
 });
 
 const texts = { draft: '{"format": "tir-draft"}\n', copy: "INT. HARBOUR OFFICE - NIGHT\n" };
@@ -172,6 +175,38 @@ describe("making a project in the library", () => {
       copy: texts.copy,
     });
     expect(made.project.text).toBe(writeProject(info));
+  });
+
+  it("draws its identity until its cover is one no project Tir can read shows, then its draft's, and writes itself alone", async () => {
+    const { road, forest, cinema, bridge } = IDENTITY_SHOWING;
+    drawIdentities(inOrder(road, ANOTHER_SHOWING_FOREST, cinema, bridge));
+    const identified = listedProject("Rain Dogs", { info: identifiedAs(forest, "Rain Dogs") });
+    const made = await createProject(
+      {
+        names: ["Salt Line", "Rain Dogs", "Tide Line"],
+        projects: [listedProject("Salt Line"), identified],
+        unreadable: [{ folder: "Tide Line", error: "The project file is damaged.", version: "" }],
+      },
+      "Night Ferry",
+      "First Draft",
+      texts,
+    );
+    expect(made.project.text).toBe(
+      [
+        "{",
+        '  "format": "tir-project",',
+        '  "version": 2,',
+        `  "id": "${cinema}",`,
+        '  "name": "Night Ferry",',
+        '  "activeDraft": "First Draft.tir",',
+        '  "drafts": [',
+        `    {"name":"First Draft","file":"First Draft.tir","id":"${bridge}"}`,
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+    );
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual(["create_project"]);
   });
 });
 

@@ -174,10 +174,11 @@ Priority: failed local save, backup problem, local write, then other backup stat
 
 ## Covers
 
-Projects gives each project [local, text-free artwork](../src/ui/covers/), shown there only: no per-script generation, uploads, network calls or changes to exports. Projects must work even if an asset fails to load. Eight covers bring the chance of a repeat in a three-project library down to 34%.
+Projects gives each project [local, text-free artwork](../src/ui/covers/), shown there only: no per-script generation, uploads, network calls or changes to exports. Projects must work even if an asset fails to load. A library reaches eight projects before a new one repeats a cover. Older projects, and projects made on two computers before their work met, can still share one.
 
 - **Identity.** Use the project `id` or, for older manifests, the in-memory `legacy:<folder>` [identity](../src/core/project-file.ts). No read-time migration or new stored data. Creating or importing a new project assigns a cover. Importing a draft, duplicating it, switching, renaming, reordering or restoring from backup keeps it. Duplicate names can have different covers.
 - **Assignment.** [Cover selection](../src/core/covers.ts) scores each key against that identity. Highest wins; earlier key breaks ties. The [test vectors](../src/core/covers.test.ts) pin choices, including non-ASCII identities.
+- **New projects.** [Making a project](../src/ui/library.ts) draws its random `id` until the cover that identity scores is one no readable project in a fresh listing shows, so the manifest holds nothing new. It counts an older project by its folder's cover and ignores unreadable entries and the filter. Once all eight show, the first draw stands. So does the 256th: with one cover free that happens less than once in 10¹⁴ projects.
 - **Growing the set.** Append to `COVERS`; never rename, reorder or remove keys. Only projects that prefer the new cover change, about 1 in (*n* + 1) for *n* existing covers. Add the WebP and its smaller copies (below) and import the copies in [cover-artwork.ts](../src/ui/cover-artwork.ts).
 - **Lettering.** Centre the project name as plain text 16% down the large cover in an area 84% wide and 22% high. Try 10, 8, 7 and 6% of the cover width as the font size. Omit the lettering if it still overflows or [the face lacks a character](#type). Keep the full name beside the cover. Thumbnails have no lettering. Hide the decorative cover from assistive technology.
 

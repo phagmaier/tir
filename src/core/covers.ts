@@ -1,3 +1,6 @@
+import type { ProjectInfo } from "./model.ts";
+import { projectIdentity } from "./project-file.ts";
+
 export const COVERS = [
   "road",
   "lighthouse",
@@ -11,8 +14,24 @@ export const COVERS = [
 
 export type Cover = (typeof COVERS)[number];
 
+export const IDENTITY_DRAWS = 256;
+
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
+
+export function coverOf(project: ProjectInfo, folder: string): Cover {
+  return coverFor(projectIdentity(project, folder), COVERS);
+}
+
+export function identityWithFreeCover(draw: () => string, shown: Iterable<Cover>): string {
+  const taken = new Set(shown);
+  let identity = draw();
+  if (taken.size === COVERS.length) return identity;
+  for (let drawn = 1; drawn < IDENTITY_DRAWS && taken.has(coverFor(identity, COVERS)); drawn++) {
+    identity = draw();
+  }
+  return identity;
+}
 
 export function coverFor<Key extends string>(identity: string, covers: readonly Key[]): Key {
   return covers.reduce((best, cover) =>
