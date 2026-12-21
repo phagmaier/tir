@@ -71,7 +71,7 @@ function show(dom: HTMLElement, shown: boolean): void {
 
 class SceneList {
   private readonly sidebar: HTMLElement;
-  private readonly count = el("span", "", "0");
+  private readonly count = el("span", "scene-count", "0");
   private readonly review: DialogueReview;
   readonly bookmarks: BookmarkList;
   private readonly filter = filterField("scenes-filter", "Filter scenes");
@@ -228,6 +228,8 @@ class SceneList {
       : total;
     const text = this.matches ? `${matching} of ${total}` : String(total);
     if (this.count.textContent !== text) this.count.textContent = text;
+    const widest = `${total} of ${total}`;
+    if (this.count.dataset.widest !== widest) this.count.dataset.widest = widest;
     show(this.none, !!this.matches && matching === 0);
   }
 

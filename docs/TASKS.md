@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T249
-- Last done: T248
+- Next: T250
+- Last done: T249
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -27,11 +27,6 @@ Use small deterministic fixtures for exact assertions. For scale checks generate
 ## M31 — Keep the writer in context
 
 Spec: [Finding a scene or speech](brief.md#finding-a-scene-or-speech), [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
-
-- [ ] T249 — Keep the Scenes filter stationary
-  - Spec: Scenes filter, [scene sidebar](brief.md#scene-sidebar). Files: `src/ui/sidebar.{ts,css}`, `src/ui/sidebar.test.ts`; check `controls.css` cascade.
-  - At a 280 px pane the field moved down 25 px as `108` became `18 of 108`. Allocate count space from the maximum needed for the current list, not the current query, or give it a stable row.
-  - Done when: capture the field and results area's top coordinates before, during and after `terminal night`, no matches, clear button and Escape. No movement at fixed width. Counts, clear target and tabs fit at 220, 280 and 480 px and in the 390 px window. Check entering a query, switching panes and resizing don't lose focus, filter or script position.
 
 - [ ] T250 — Preview scenes without jumping
   - Spec: Scene preview, [moving scenes](brief.md#moving-scenes), [Dialogue grouping](brief.md#dialogue-review). Files: `src/core/{script-map,dialogue}.ts`, `src/ui/{sidebar,desk,popover}.ts`, `sidebar.css`; `sidebar`, `desk`, `move-scene` tests.

@@ -104,7 +104,7 @@ The draft menu's **Earlier versions** discloses its section in place below it, c
 
 Title page above Scenes. Each row shows the scene index, the heading on up to two lines and the starting page as “p. 3”. Dim the time of day and keep its dash with it on one line (`white-space: nowrap`; a no-break space after a hyphen still allows a break). Keep the left stripe on the current scene. Dock the list when there is room, otherwise overlay it and dismiss it after a jump.
 
-In the 47 px head, **Scenes** and **Dialogue** are 32 px high, 14 px Inter 600, with 4 px between. The pressed choice has ink on the selected background. Keep the scene count at right on Scenes only.
+In the 47 px head, **Scenes** and **Dialogue** are 32 px high, 14 px Inter 600, with 4 px between. The pressed choice has ink on the selected background. Keep the scene count at right on Scenes only, in room for its widest filtered form for the current list, “108 of 108” for 108 scenes, so filtering never changes the head.
 
 Right-click or Shift+F10 on a scene row opens Move scene, without adding a Tab stop to every row. Use the standard dialog, “Move scene 3” above the full heading in secondary text. List the other scenes by number, “Before scene 4” above the heading in 12 px secondary, then **End of script**. Use radio choices with 7 px vertical and 8 px horizontal padding, 2 px apart, selected background on hover and on the current choice. Scroll the choices within 360 px or 45% of the window height, whichever is less. Start at the existing position with **Move** disabled.
 
@@ -112,7 +112,7 @@ In Dialogue, match the 35 px scene rows: speaker left, secondary tabular count r
 
 Keep **Context** at the right of the back row, 32 px high, with the same pressed treatment as Dialogue. Each speech is one button. Give the current speech the same selected background and 2 px accent stripe as the current scene. Set the surrounding exchange in 12 px secondary text, up to three lines above and below; the dual partner’s words under the note are not clipped.
 
-A 36 × 32 px bookmark switch follows Dialogue: the 16 px bookmark icon, named Bookmarks and notes, with the same pressed treatment. With the scene count shown, the head no longer fits one row below about 250 px of pane, and the count wraps below the switches as a long filtered count does.
+A 36 × 32 px bookmark switch follows Dialogue: the 16 px bookmark icon, named Bookmarks and notes, with the same pressed treatment. Where the count's room doesn't fit beside the switches it takes a row of its own below them, filtered or not, rather than cover the edge. At Standard one row holds a one-digit count from 270 px of pane, two digits from 288 px and three from 306 px; Large needs about 12 px more and Larger 25 px.
 
 In Bookmarks and notes, put the 12 px secondary privacy reminder, **Add or edit a note…** and the rows 8 px apart in one scrolling pane. Keep the reminder and button inset as the row text is. Separate rows by a 1 px rule. The jump button has a speech's padding and type, scene and page in 12 px secondary at opposite edges, or page alone at right, then its element's text from shortly before the passage in 13 px ink with the marked words at weight 600, up to three lines. A 32 px remove button with the close icon sits 4 px from the row's top. Hovering either gives it the selected background. A detached row shows “Detached: its text was deleted” and its full last text instead of a jump. With none, the empty message takes the rows' place in 12 px secondary text.
 
@@ -124,7 +124,7 @@ Use secondary text for the time of day at 86% opacity in Dark and 93% in Light. 
 
 Dock from the [chosen width](brief.md#scene-sidebar) plus 860 px of window, independent of zoom: 816 px for the paper at 100%, 16 px either side and 12 px to [reserve the scrollbar](findings.md#placement-and-text). At the default 280 px that is 1140 px. The overlay leaves at least 48 px of window to its right.
 
-Centre a 6 px wide vertical separator on the dock's right edge, after the list in Tab order. On hover, focus or drag show a 2 px accent line down its centre instead of a focus rectangle. Keep the ordinary rule otherwise. At narrow widths let a long filtered count wrap below the switches rather than cover the edge.
+Centre a 6 px wide vertical separator on the dock's right edge, after the list in Tab order. On hover, focus or drag show a 2 px accent line down its centre instead of a focus rectangle. Keep the ordinary rule otherwise.
 
 ## Status bar
 

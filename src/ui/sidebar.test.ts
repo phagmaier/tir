@@ -109,7 +109,8 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     row,
     buttons,
     state: () => host.state,
-    count: () => sidebar.querySelector(".scenes-head span:last-child")?.textContent,
+    count: () => sidebar.querySelector(".scene-count")?.textContent,
+    countRoom: () => sidebar.querySelector<HTMLElement>(".scene-count"),
     rows: () =>
       buttons().map((button) => ({
         number: button.querySelector(".no")?.textContent,
@@ -778,6 +779,22 @@ describe("filtering the scene sidebar", () => {
     sidebar.filter("");
     expect(sidebar.none.hidden).toBe(true);
     expect(sidebar.shown()).toHaveLength(REVISITED_SCENES);
+  });
+
+  it("keeps room for the widest count the list can show, whatever the query", async () => {
+    const sidebar = sidebarOver(revisited());
+    const widest = () => sidebar.countRoom()?.dataset.widest;
+    const every = `${REVISITED_SCENES} of ${REVISITED_SCENES}`;
+    expect(widest()).toBe(every);
+    sidebar.filter("kitchen");
+    expect(widest()).toBe(every);
+    sidebar.filter("attic");
+    expect(widest()).toBe(every);
+    sidebar.filter("");
+    expect(widest()).toBe(every);
+    sidebar.rewrite(THREE_SCENES);
+    await painted();
+    expect(widest()).toBe("3 of 3");
   });
 
   it("clears with the clear button, keeping focus where it was", () => {
