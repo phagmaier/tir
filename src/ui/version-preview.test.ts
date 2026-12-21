@@ -565,6 +565,25 @@ const COMPARISON: ShownComparison = {
   changes: compareScripts(EARLY, LATE),
 };
 
+const yard = [heading("EXT. YARD"), action("Wind.")];
+const stair = [heading("INT. STAIR"), action("Steps.")];
+const MOVED_AND_AMBIGUOUS = compareScripts(
+  [...EARLY.slice(1), ...stair, ...yard],
+  [...stair, ...LATE.slice(0, 4), ...yard, ...yard],
+);
+
+function filterChanges(name: string) {
+  const filters = shown.root.querySelector('[aria-label="Filter changes"]') as HTMLElement;
+  const control = [...filters.querySelectorAll("button")].find(
+    (button) => button.textContent === name,
+  ) as HTMLButtonElement;
+  control.focus();
+  control.click();
+  expect(document.activeElement).toBe(control);
+  expect([...filters.querySelectorAll('[aria-pressed="true"]')]).toEqual([control]);
+  return [...shown.root.querySelectorAll(".comparison-change:not([hidden])")];
+}
+
 const MARKS: Readonly<Record<string, readonly [string, string]>> = {
   DEL: ["[-", "-]"],
   INS: ["{+", "+}"],
@@ -622,7 +641,7 @@ describe("a comparison over the script (brief, Comparing drafts)", () => {
 
   it("lists each change in script order with each draft's scene and page, and the changed words marked", () => {
     shown.preview.compare(COMPARISON);
-    expect(shown.root.querySelector(".comparison-count")?.textContent).toBe("3 changes");
+    expect(shown.root.querySelector(".comparison-count")?.textContent).toBe("3 of 3 changes");
     expect(comparedChanges()).toEqual([
       [
         "Removed",
@@ -659,14 +678,8 @@ describe("a comparison over the script (brief, Comparing drafts)", () => {
   });
 
   it("labels a move with its edits and lists every ambiguous candidate without pairing them", () => {
-    const yard = [heading("EXT. YARD"), action("Wind.")];
-    const stair = [heading("INT. STAIR"), action("Steps.")];
-    const changes = compareScripts(
-      [...EARLY.slice(1), ...stair, ...yard],
-      [...stair, ...LATE.slice(0, 4), ...yard, ...yard],
-    );
-    shown.preview.compare({ ...COMPARISON, changes });
-    expect(shown.root.querySelector(".comparison-count")?.textContent).toBe("2 changes");
+    shown.preview.compare({ ...COMPARISON, changes: MOVED_AND_AMBIGUOUS });
+    expect(shown.root.querySelector(".comparison-count")?.textContent).toBe("2 of 2 changes");
     expect(comparedChanges()).toEqual([
       [
         "Moved and changed",
@@ -704,6 +717,48 @@ describe("a comparison over the script (brief, Comparing drafts)", () => {
         ],
       ],
     ]);
+  });
+
+  it("filters in place, counting an edited move in both views and all candidates as one match", () => {
+    shown.preview.compare({ ...COMPARISON, changes: MOVED_AND_AMBIGUOUS });
+    const rows = [...shown.root.querySelectorAll(".comparison-change")];
+    const choose = (name: string, expected: string[]) => {
+      const visible = filterChanges(name);
+      expect(visible.map((row) => row.querySelector("h3")?.textContent)).toEqual(expected);
+      expect(shown.root.querySelector('[role="status"]')?.textContent).toBe(
+        `${expected.length} of 2 changes`,
+      );
+      return visible;
+    };
+    choose("Changed", ["Moved and changed"]);
+    choose("Moved", ["Moved and changed"]);
+    const ambiguous = choose("Ambiguous", ["Ambiguous match"]);
+    expect(ambiguous[0]?.querySelectorAll(".comparison-side")).toHaveLength(3);
+    const all = choose("All", ["Moved and changed", "Ambiguous match"]);
+    expect(all[0]).toBe(rows[0]);
+    expect(all[1]).toBe(rows[1]);
+  });
+
+  it("distinguishes an empty category from identical scripts and leaves by Esc from the filter", () => {
+    const { preview, root } = shown;
+    preview.compare(COMPARISON);
+    const choose = (name: string) =>
+      filterChanges(name).flatMap((row) =>
+        [...row.querySelectorAll(".comparison-line")].map((line) => line.textContent),
+      );
+    expect(choose("Added")).toEqual(["EXT. YARD - DAY", "Wind."]);
+    expect(choose("Removed")).toEqual(["FADE IN:"]);
+    expect(choose("Changed")).toEqual(["We should go now.", "We should leave now."]);
+    expect(choose("Moved")).toEqual([]);
+    expect(root.querySelector(".comparison-count")?.textContent).toBe(
+      "0 of 3 changes. No changes match this filter.",
+    );
+    pressEscape(document.activeElement as Element);
+    expect(root.hidden).toBe(true);
+    expect(shown.scriptFocused).toEqual(["script"]);
+    preview.compare(COMPARISON);
+    expect(comparedChanges().map(([kind]) => kind)).toEqual(["Removed", "Changed", "Added"]);
+    expect(root.querySelector('[aria-pressed="true"]')?.textContent).toBe("All");
   });
 
   it("says when the two scripts have the same words and elements", () => {

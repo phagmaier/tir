@@ -109,7 +109,7 @@ Autocomplete suggestions take **Enter** or **Tab**; **F7** offers spellings for 
 The draft menu next to the project name holds a project's drafts.
 
 - **Duplicate draft…** copies the draft, title page included, and opens the copy. Edits to one never affect the other.
-- **Compare with** lists what changed between the draft on screen and another one, without switching: additions, removals, rewrites and moved scenes, with changed words marked. **Ambiguous match** shows every candidate where Tir can't tell which scene became which. **Escape** returns to your draft.
+- **Compare with** lists what changed between the draft on screen and another one, without switching. Choose **Changed**, **Added**, **Removed**, **Moved** or **Ambiguous** to narrow the list. A scene that moved and changed appears under both filters but counts once in **All**. **Ambiguous match** shows every candidate where Tir can't tell which scene became which. **Escape** returns to your draft.
 - **Earlier versions** lists what Tir recorded, newest first: it records saved edits after a few quiet minutes and when you close it. Choose one to read it. **Restore as new draft…** opens that version, title page included, as a new draft beside the current one, which keeps its edits.
 
 ## Export

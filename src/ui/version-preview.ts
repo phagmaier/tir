@@ -124,10 +124,10 @@ export class VersionPreview {
   }
 
   compare(comparison: ShownComparison): void {
-    const list = comparisonList(comparison);
+    const { content, selectable } = comparisonList(comparison);
     this.otherDraft.textContent = comparison.other;
-    this.show("comparison", comparedWith(comparison.other), [list]);
-    this.selectable = list;
+    this.show("comparison", comparedWith(comparison.other), content);
+    this.selectable = selectable;
   }
 
   private show(shown: Shown, heading: string, content: readonly Node[]): void {

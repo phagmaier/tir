@@ -53,6 +53,8 @@ Only equal numbers of interchangeable copies of one text on each side can pair f
 
 [comparison.ts](../src/core/comparison.ts) uses a linear-space Myers diff within each matched scene and separately before the first heading. Within a changed run the same diff pairs elements of the same type, then words, spaces and punctuation. A move shows the entire scene with those runs marked. Both scripts are paginated by the shared engine for pages. [WritingWindow](../src/ui/writing-window.ts) takes the draft on screen from `Saver.snapshot()` and reads the other with `read_draft` as a draft action, then shows the result in the version preview's place (`VersionPreview.compare`).
 
+[Change filters](../src/ui/draft-comparison.ts) only change which rows of that result are visible. They never read, paginate or match either draft again. An ambiguous group stays one row, as does a move with edits.
+
 ## File access
 
 Rust keeps picker paths, chooses export folders and numbers, and moves the library. The page supplies names, never targets. `show_export` takes a [session record](../src-tauri/src/export.rs) index and checks path existence, not file identity. `show_library` takes nothing and reveals the folder Rust holds once `checked_root` confirms it is still the one Tir opened. [reveal.rs](../src-tauri/src/reveal.rs) requests `FileManager1.ShowItems`. Report timeouts rather than risk a second window; on other service errors open the **folder**, never the file.

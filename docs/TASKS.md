@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T257
-- Last done: M32-review
+- Next: T258
+- Last done: T257
 - Last review: M32 from `177c847` through `6ef0966`; fixes committed under M32-review
 
 ## Working through the list
@@ -36,10 +36,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 
 Spec: [Reviewing revisions](brief.md#reviewing-revisions), [comparing drafts](brief.md#comparing-drafts), [earlier versions](brief.md#earlier-versions), [comparison architecture](architecture.md#comparing-drafts). Use Revisions with `drafts` and `versions`. Preserve the existing matching rules, including ambiguity, and the exclusion of title pages, styling and private annotations.
 
-- [ ] T257 — Filter the comparison by change type
-  - Files: `src/ui/{draft-comparison,version-preview}.ts`, `version-preview.css`, `src/core/comparison.ts`; `version-preview` and `comparison` suites.
-  - Done when: each filter yields exactly its eligible changes in current-script order, with visible and total counts. Verify moved-and-changed membership, one ambiguous group with multiple candidates, an empty category, identical scripts and a long result set. Switching filters is local; no new draft read, scene matching, save or focus loss.
-
 - [ ] T258 — Jump to a current-draft change and return to the review
   - Depends on: T257. Files: `src/core/comparison.ts`, `src/ui/{draft-comparison,version-preview,writing-window,desk,editor,jump}.ts`; `comparison`, `version-preview`, `jump`, `writing-window` tests.
   - Carry source positions through the comparison rather than re-finding words. Use the existing jump path. Retain review state only for the active comparison and draft.
@@ -50,7 +46,7 @@ Spec: [Reviewing revisions](brief.md#reviewing-revisions), [comparing drafts](br
   - Done when: from a dated preview compare against a newer unsaved line, filter, jump, return and reopen the same preview. Verify direction, two versions on one day, identical content, older annotations, unavailable history, unreadable version and a delayed result after switching. Draft list, active identity, script bytes and undo history are unchanged by inspection. Restore as new draft still works independently.
 
 - [ ] M33-review — Check transitions between previews, comparisons and writing
-  - Range: parent of the first T257 commit through HEAD. Review both comparison sources through filter, jump, edit, return, Escape, restore, Load and close. Test repeated text and interrupted reads. Check against the active draft and saved history, not just the visible heading.
+  - Range: `6620fd4` (parent of T257) through HEAD. Review both comparison sources through filter, jump, edit, return, Escape, restore, Load and close. Test repeated text and interrupted reads. Check against the active draft and saved history, not just the visible heading.
 
 ## M34 — Distinguish projects by their covers
 

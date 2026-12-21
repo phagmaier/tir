@@ -82,6 +82,27 @@ html.version-shown :is(#status-pages, .formatting-count) {
 #version-preview[data-shows="comparison"] #version-restore {
   display: none;
 }
+.comparison-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.comparison-filters button {
+  height: var(--h);
+  padding: 0 10px;
+  border-radius: var(--r);
+  font-weight: 500;
+}
+.comparison-filters button:hover,
+.comparison-filters button[aria-pressed="true"] {
+  background: var(--active);
+}
+.comparison-filters button[aria-pressed="true"] {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .comparison-count {
   margin: 0 0 8px;
   color: var(--muted);

@@ -1,5 +1,5 @@
 import type { Change, ComparedLine, ComparedPassage } from "../core/comparison.ts";
-import { el } from "./dom.ts";
+import { button, el } from "./dom.ts";
 
 export const COULD_NOT_COMPARE = "Tir could not compare these drafts";
 export const NO_CHANGES = "No changes: both scripts have the same words and elements.";
@@ -21,23 +21,31 @@ const KIND: Readonly<Record<Change["kind"], string>> = {
   removed: "Removed",
 };
 
+const FILTERS = ["all", "changed", "added", "removed", "moved", "ambiguous"] as const;
+
 const COUNT = new Intl.NumberFormat("en-US");
+
+function summary(visible: number, total: number): string {
+  const count = `${COUNT.format(visible)} of ${COUNT.format(total)} ${total === 1 ? "change" : "changes"}`;
+  return visible ? count : `${count}. No changes match this filter.`;
+}
 
 export function comparedWith(other: string): string {
   return `Compared with “${other}”`;
 }
 
-export function comparisonList({ other, onScreen, changes }: ShownComparison): HTMLElement {
+export function comparisonList({ other, onScreen, changes }: ShownComparison) {
   const shown = el("div", "comparison");
-  const count = changes.length;
-  const summary =
-    count === 0 ? NO_CHANGES : `${COUNT.format(count)} ${count === 1 ? "change" : "changes"}`;
-  shown.append(el("p", "comparison-count", summary));
-  if (count === 0) return shown;
+  const total = changes.length;
+  const count = el("p", "comparison-count", total ? summary(total, total) : NO_CHANGES);
+  count.setAttribute("role", "status");
+  shown.append(count);
+  if (!total) return { content: [shown], selectable: shown };
   const list = el("ol", "comparison-changes");
   list.setAttribute("aria-label", "Changes in script order");
   for (const { kind, from, to } of changes) {
     const item = el("li", "comparison-change");
+    item.dataset.kind = kind;
     item.append(el("h3", "comparison-kind", KIND[kind]));
     if (kind === "ambiguous") {
       for (const candidate of from) item.append(passage(candidate, other, false));
@@ -48,7 +56,34 @@ export function comparisonList({ other, onScreen, changes }: ShownComparison): H
     list.append(item);
   }
   shown.append(list);
-  return shown;
+
+  const filters = el("div", "comparison-filters");
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Filter changes");
+  for (const filter of FILTERS) {
+    const label = filter === "all" ? "All" : filter === "ambiguous" ? "Ambiguous" : KIND[filter];
+    const control = button("", label);
+    control.setAttribute("aria-pressed", String(filter === "all"));
+    control.addEventListener("click", () => {
+      control.focus({ preventScroll: true });
+      if (control.getAttribute("aria-pressed") === "true") return;
+      filters.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+      control.setAttribute("aria-pressed", "true");
+      let visible = 0;
+      for (const row of list.children) {
+        const kind = row.getAttribute("data-kind");
+        const show =
+          filter === "all" ||
+          kind === filter ||
+          (kind === "movedAndChanged" && (filter === "changed" || filter === "moved"));
+        row.toggleAttribute("hidden", !show);
+        if (show) visible++;
+      }
+      count.textContent = summary(visible, total);
+    });
+    filters.append(control);
+  }
+  return { content: [filters, shown], selectable: shown };
 }
 
 function passage(
