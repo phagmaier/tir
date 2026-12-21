@@ -226,6 +226,12 @@ mod tests {
                 manifest.insert("notes".into(), json!(""));
             }),
             edited(identified(), draft(0, "notes", json!(""))),
+            edited(by_path(), |manifest| {
+                manifest.insert("cover".into(), json!("forest"));
+            }),
+            edited(identified(), |manifest| {
+                manifest.insert("cover".into(), json!("forest"));
+            }),
             edited(identified(), |manifest| manifest["name"] = json!(1)),
             edited(identified(), draft(0, "name", Value::Null)),
             edited(identified(), |manifest| {

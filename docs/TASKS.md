@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T260
-- Last done: M33-review
+- Next: T261
+- Last done: T260
 - Last review: M33 from `6620fd4` through `d611c64`; fixes committed under M33-review
 
 ## Working through the list
@@ -36,17 +36,26 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 
 Spec: [Distinct project covers](brief.md#distinct-project-covers), [Projects](brief.md#projects), [existing cover design](design.md#covers), [library on disk](architecture.md#library-on-disk), [writing files](architecture.md#writing-files), [combining divergence](architecture.md#combining-divergence). Use `projects` and a private two-clone trial. Cover choice is cosmetic; it must never endanger access to writing.
 
-- [ ] T260 — Establish the cover persistence and compatibility contract
-  - Files: `src/core/{covers,project-file,combine-project}.ts`, `src/ui/{library,projects,sync}.ts`, `src-tauri/src/sync/{format,validate}.rs` and corresponding tests. Inspect actual readers and writers before settling the representation.
-  - Before changing persistence, write reviewable acceptance cases for legacy and current projects, an explicit bundled key, missing/unknown artwork, rename, old-reader round trips, backup, divergent choices and a concurrent draft change. Prefer a small optional project value with identity fallback, not new draft fields, altered IDs or reassigning the library on every list. Determine whether earlier clients preserve, ignore, drop or refuse it.
-  - Done when: record the observed compatibility matrix, chosen write/conflict rules and executable green baseline cases for existing guarantees. Present the proposed new acceptance cases for review before T261; no failing or skipped tests on main. If access, sync compatibility or recovery would change, block persistence for the writer's decision rather than silently migrating data.
+**Contract (T260).** The writer chose to store a cover only on **Change cover…**. The [brief](brief.md#distinct-project-covers) holds the rules and the [observed matrix](findings.md#covers-and-earlier-readers) the reasons. [cover-contract.test.ts](../src/ui/cover-contract.test.ts) and the `cover` rows of `accepts_only_manifests_in_the_shape_tir_writes` in [validate.rs](../src-tauri/src/sync/validate.rs) pin what holds today: a cover follows the project's identity through every project change and combination, and formats 1 and 2 never hold one. Keep them green as written and extend them. The cases under each task were presented to the writer with T260; a change the writer asks for replaces the case here.
 
 - [ ] T261 — Assign unused covers on project creation and import
-  - Depends on: T260's reviewed contract. Files: `src/core/{covers,project-file,combine-project}.ts`, `src/ui/{library,projects,projects-list,cover}.ts` and the persistence/validation paths identified in T260. Run the contract cases, `covers`, `project-file`, `projects`, `cover`, `combine` and relevant sync tests.
+  - Depends on: the contract above. Files: `src/core/covers.ts`, `src/ui/{library,cover,projects,projects-list}.ts`; no change to the project file, combination or Rust. Run the contract cases, `covers`, `cover`, `library`, `library-saves`, `projects` and `projects-list`.
+  - Rule: `createProject` draws the new project's identity until the cover it gives is one no readable project in the listing shows. Bound the draw: once all eight show, or the bound passes, the last draw stands. Count a format 1 project by its folder's cover and skip unreadable entries.
+  - Cases: eight projects made in a fresh library show eight illustrations and the ninth repeats one, with New project and Import mixed and while a filter hides some. With injected identities the first whose cover is free is taken, the draft's identity is fresh and differs, and the manifest written is format 2 with today's keys. Importing a draft into a project, Duplicate draft and Restore as new draft leave the project's identity alone. Making a project writes its own files only. `covers.test.ts`' vectors and the contract suite pass unchanged.
   - Done when: with a fresh library each of the eight illustrations appears once before the ninth project repeats one. Mix creation and imports with filtering active. Reordering, duplicate names, an unreadable entry, legacy identities, missing artwork, adding a draft, reopening, renaming and a backup round trip don't reshuffle covers. No rewrite of unrelated manifests or change to draft bytes. Existing keys and identity fallback vectors remain stable.
 
 - [ ] T262 — Let the writer choose a different bundled cover
-  - Depends on: T261. Files: `src/ui/{projects-screen,projects-list,projects,cover,cover-artwork,dialog}.ts`, Projects and cover styles, the agreed project writer; `projects-screen`, `projects`, `cover` and persistence tests.
+  - Depends on: T261. Files: `src/core/{model,covers,project-file,combine-project}.ts`, `src/ui/{library,projects-screen,projects-list,projects,cover,cover-artwork,dialog}.ts`, Projects and cover styles, `src-tauri/src/sync/format.rs` and `src-tauri/src/test_support.rs`; the contract, `project-file`, `combine`, `sync`, `projects-screen`, `projects` and `cover` tests and Rust's `sync::`. `write_project` already replaces a manifest against its old bytes.
+  - Storage: `tir-project` 3 is format 2 plus an optional `"cover"` line after `"id"`, holding non-empty text. Write format 3 only while the project holds a cover. Raise `PROJECT_VERSION` in TypeScript and Rust together.
+  - Cases:
+    - A project without a chosen cover writes today's format 1 or 2 text byte for byte; one with a cover writes format 3 and reads back. `"cover"` in format 1 or 2, on a draft, empty or not text is damaged; format 4 is newer. Rust agrees on each.
+    - Confirming writes the project file alone, against the bytes listed. Cancelling or choosing the cover shown writes nothing. A manifest changed since the listing, or a refused write, keeps the old cover and says so.
+    - A format 1 project takes its `legacy:` identities as a rename gives them and keeps its drafts' files.
+    - The chosen cover survives each change in the contract suite's table, Duplicate draft, Restore as new draft and a later listing, small and large alike.
+    - `"cover": "harbour"` opens, shows the identity's cover, stays in the file through a rename or a new draft, and yields to a choice. A cover whose image fails to load leaves Projects and the named choices usable.
+    - Combining: a cover chosen here with a draft added or edited there keeps both; chosen there with a rename here keeps both; chosen differently on each keeps this computer's with no clash, copy, lost-rename note or draft write; chosen on one side makes the combined file format 3; a project deleted there and only re-covered here is deleted; two projects made in one folder each keep their stored cover. The planned file passes `check_combination`.
+    - On the second clone the thumbnail and large cover match after a fetch, and recorded versions still list for a format 3 project.
+    - T261's draw counts stored covers, so re-covering a project frees its identity's illustration.
   - Done when: from the featured and listed projects use the keyboard or pointer to preview, cancel and confirm. Verify a deliberate repeat, current choice, named options, short window, both themes and unavailable artwork. The thumbnail and large cover agree after reload and on the second clone. Filtering, open draft, caret and screenplay edit dates don't change for a cosmetic edit. A stale manifest, refused write or racing action leaves the writer's changes intact and reports the outcome.
 
 - [ ] M34-review — Check cover identity across persistence paths

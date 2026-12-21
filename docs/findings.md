@@ -228,6 +228,27 @@ Git 2.56:
 - `log -g` prints nothing and exits 0 for a missing, empty, unreadable or malformed reflog.
 - `log --diff-merges=separate -- PATH` follows both parents of a merge that matches one of them, with or without `--full-history`; without `--diff-merges`, a merge shows no change of its own.
 
+### Covers and earlier readers
+
+Every Tir reads a project file whole or refuses it, so where a stored cover goes decides what an earlier Tir does with the project. [project-file.ts](../src/core/project-file.ts) read the manifests below as it stood at Tir 1.0.0 (`c09d093`), at `155b903`, the first to read format 2, and at `ef55d93`. Neither it nor [format.rs](../src-tauri/src/sync/format.rs) changed from there through M33.
+
+| A manifest holding | Tir 1.0.0 | Later Tir, through M33 |
+| --- | --- | --- |
+| format 1 or 2 as written today | reads 1, calls 2 newer | reads both |
+| `"cover"` in format 1 | damaged | damaged |
+| `"cover"` in format 2 | newer | damaged |
+| `"cover"` on a draft in format 2 | newer | damaged |
+| format 3, with or without `"cover"` | newer | newer |
+
+Damaged reads “The project file is damaged: the file has an unexpected field "cover".” Newer reads “This project was saved by a newer version of Tir (project format 3; this version reads format 2). Update Tir to open it.”
+
+- **Refused, never dropped.** Projects lists a refused project as an unreadable entry with that reason and offers only Delete. Every manifest writer starts from a manifest it read, and incoming work writes a blob's bytes as they are, so an earlier Tir neither keeps an unknown field through a rewrite nor loses it.
+- **Backup.** Rust's `Manifest::read` allows the same keys per format. It refuses an incoming tree holding such a manifest before applying anything and pauses, leaving local files as they were. Damaged says “Open the library on your other computer and save it again”, the wrong advice for a cover; newer says “Your other computer saved this library with a newer Tir. Update Tir on this computer to keep syncing.” The combination check refuses a planned manifest the same way. Recorded versions and move matching skip a manifest they can't read.
+- **Readers of any version.** [tree.rs](../src-tauri/src/git/tree.rs)'s `ManifestOfAnyVersion`, which finds drafts a manifest names and the tree lacks, and [project.rs](../src-tauri/src/library/project.rs)'s `declared_format`, which guards deletion, take the format name, project name and draft files and ignore the rest.
+- **Other carriers.** A file beside the manifest stays out of the backup: [ignore.rs](../src-tauri/src/git/ignore.rs) admits only `project.json` and drafts, and Tir refuses a tree holding anything else as not a Tir file. Settings never leave the machine. Readers take any text as an identity, but kept places, move matching and recorded versions follow it.
+- **Writing.** `write_project` replaces a manifest against its exact old bytes without parsing it. `readData`, `writeProject` and `combineProject` name each field; the other project changes copy the project they were given.
+- **A rename that stops half way.** A format 1 project whose folder moved while its manifest stayed unwritten takes the new folder's `legacy:` identity, so its cover, kept places and move matching follow the new folder.
+
 ## Draft history
 
 The lookup [earlier versions](brief.md#earlier-versions) uses, implemented in [versions.rs](../src-tauri/src/git/versions.rs), and the Git 2.56 behaviour it rests on.
