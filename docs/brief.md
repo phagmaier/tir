@@ -257,6 +257,56 @@ When a private repository holds work the library lacks, offer **Review backup…
 
 Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
+## Planned changes
+
+The [open tasks](TASKS.md) specify delivery order. These decisions apply as each feature ships. Keep the writing desk quiet: use existing controls, contextual help and on-demand views, not a permanent dashboard or another sidebar. None of the review tools changes pagination, printed content or the draft just by opening it.
+
+### Uninterrupted writing
+
+While entering a Character, defer “no dialogue” for that cue, including while choosing a completion and starting its still-empty speech. Show it normally if the writer leaves the unfinished speech. Likewise defer missing dialogue while typing its parenthetical and an incomplete scene prefix while composing the heading. Don't expire a grace period while the writer thinks. Merely visiting an existing error doesn't start an edit. Keep unrelated findings available; don't let automatic explanations cover autocomplete. Explicit checking (F8 or the findings control) can still explain an unfinished cue or prefix. Preserve the existing [blank and empty-scene rules](#formatting-check) and the full PDF check.
+
+### Finding a scene or speech
+
+- **Scenes filter.** At a given pane width and interface size, typing or clearing a filter never moves the field or the top of the results area. Allow space for the filtered count even when unfiltered. Keep full counts, clear button, keyboard order and no-match feedback.
+- **Scene preview.** Hover briefly or focus a scene row by keyboard to see its full heading, scene and page, the first nonblank Action and the distinct speakers in first appearance order. Bound long excerpts and casts with an indication of more. Never borrow from the next scene. Omit absent details; show a useful label for a blank heading. No private annotations. This replaces the heading-only tooltip. It takes no focus, moves neither script nor list and doesn't intercept row actions. Dismiss on leaving, scrolling, a changed list or opening another surface. Escape can dismiss it without immediately reopening it; preserve the existing filter and overlay Escape sequence.
+- **Dialogue → Current scene.** Keep the beginning as the default. On request, reveal and focus the selected speaker's first speech in the caret's scene (in Reading, the scene at the top of the visible script). In the preamble use the part before the first heading. If absent, say so and offer the nearest speech before and after that part where available. These actions move only the review. Choosing a speech still jumps with Go back. Keep Context, the scene filter and the independent review position; don't follow typing or scrolling automatically.
+
+### Notes and title page
+
+**Add note** and **Edit note** show a read-only quotation above the field, from the selection when adding and the actual marked passage when editing. Show the last marked text with a detached label if necessary. Indicate omitted text and gaps rather than joining separated fragments as if contiguous. Keep the privacy reminder, note field focus and existing save, cancel and undo behaviour. Don't store a second quotation.
+
+**Use project title** beside an empty or whitespace-only Title copies the current project display name once into this draft's Title and focuses it for editing. Use the normal title field save and print preview. Never overwrite a nonblank field, fill automatically or link subsequent renames and edits.
+
+### Targeted rewrites
+
+**Find and Replace** offers one visible scope at a time: **Entire script** (default), **Dialogue** (spoken text only), **Character names** (the name portion of cues, not extensions), **Scene headings**, **Action** or **Current scene** (heading through the element before the next heading, all types). In the preamble, scope to that preamble; with no headings use the whole script. Fix the current scene when selected, not when visiting each result. Track its boundaries through edits and undo. If the scene disappears, stop with an explanation rather than silently widening a replacement. Re-select the scope to recapture it. Start a fresh Find or another draft at Entire script; keep scope through navigation and showing or hiding Replace.
+
+Use the same eligible matches for highlights, count, navigation, single replace and Replace all. Keep the existing case, whole word, display matching, undo and [Find placement](#find-and-replace) rules. No match may straddle a scope boundary. Reading permits scoped search but no edits.
+
+**Rename character…** from a speaker's Dialogue review changes all that speaker's actual cue names in the open draft in one undo step. Use [Dialogue's grouping](#dialogue-review), not a substring search. Show the old name, proposed name, affected cue count and “Character cues only” before confirmation. Preserve extensions, surrounding spacing, dual pairs, breaks and unaffected formatting. Don't change mentions in prose, spoken words, private note contents, title fields or other drafts. Refuse an empty, multiline, parenthesised or unchanged name and a name belonging to another speaker; this is not a merge. Revalidate before applying. No editing in read-only views.
+
+### Reviewing revisions
+
+- **Filter changes** in the existing comparison, without re-matching scenes: All, Changed, Added, Removed, Moved and Ambiguous. Moved and changed qualifies for both filters but counts once in All. Show visible and total counts, preserve script order, and distinguish an empty filter from identical scripts.
+- **Go to change** takes the writer to the exact current-draft passage, not the first occurrence of the same words. For whole-scene changes use the heading. Offer separate destinations for explicit current-side candidates, never a guessed pairing or a jump to deleted text. Return to the same comparison, filter and row with a clear **Back to comparison** action. Keep ordinary Go back available. Don't reuse stale positions: after a script change recompute on return, explaining when the original change is gone. Discard the return path on draft replacement, Load or a new comparison. A plain Escape from comparison still restores the writing place.
+- **Compare with current draft** in an earlier version's preview compares that recording with the draft on screen, unsaved edits included. Label the recording by date and time, allow the same filters, jumps and return, and provide a way back to the preview. Preserve [comparison boundaries](#comparing-drafts), Restore as new draft and history refusals. Neither comparing nor navigating creates, switches, saves, merges or restores a draft.
+
+### Distinct project covers
+
+Prefer an unused illustration from the bundled set for a newly created or imported project, considering the whole readable library, not just filtered results. Allow repeats after exhaustion. Never reshuffle existing projects or assign again on a draft import. Existing projects keep their identity-derived artwork until deliberately changed.
+
+**Change cover…** on a readable project's menu lets the writer preview and select any bundled illustration, even one already used. Mark the current choice, name choices for keyboard and assistive use, and commit only on confirmation. The choice belongs to the project across drafts, rename, restart and backup. Cancellation or a refused write keeps the old choice. No uploads, new draft data, automatic migration of old projects or changes to printed titles or exports.
+
+### Screenplay overview
+
+**Screenplay overview** in the draft menu opens a read-only view of the current draft, including unsaved text. Calculate on demand, not on each keystroke. Escape or Back to script restores the writing place. No scores, targets, advice, tracking, new saved data or changes to output. Use the existing interface sizes and themes. Provide exact labelled values without requiring colour, hover or a chart.
+
+- **Script.** Give script pages, scenes, words, and dialogue versus action words (counts and shares of those two categories only). Count word-like units in authored script elements, including headings and cues, using consistent US English segmentation. Never count annotations, title metadata, page numbers or generated continuations. Show zero counts and no undefined percentages.
+- **Scenes.** Show lengths in script order, the average and longest scenes including ties. Measure in occupied script lines from the print layout, heading included, excluding blank spacing, page furniture and generated continuations; count parallel dual lines once. Preamble words count in script totals but not as a scene. Identify scenes by number, heading and starting page.
+- **Characters.** Rank speakers by dialogue words with speech counts; show which scenes each speaks in, including gaps. Use Dialogue review grouping, both sides of dual dialogue and one speech across page continuations. Include preamble speech in totals. This is speaking presence, not inference from Action.
+- **Locations.** Rank by number of scenes. Group by the location between a recognised scene prefix and a final time of day, keeping sublocations distinct. Ignore case, equivalent Unicode spellings and repeated whitespace. Retain uncertain text rather than guessing; account for blank or unparseable headings separately.
+- **Length changes.** On request compare scene lengths to another draft of the project, using the same scene matches as Compare with. Show signed differences for settled pairs, including moves. Distinguish new, removed and ambiguous scenes from measured growth. No implied quality judgement. The rest of the overview remains usable without another readable draft.
+
 ## Known limits and verification gaps
 
 - **Interchange:** Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
