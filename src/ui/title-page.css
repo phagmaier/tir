@@ -85,6 +85,24 @@ body.focus #title-page {
 .title-optional {
   margin-left: 4px;
 }
+.title-field-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1.5;
+}
+.title-field-head button {
+  padding: 0 6px;
+  border-radius: var(--r);
+  color: var(--muted);
+  font-size: var(--t-meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.title-field-head button:hover {
+  color: var(--ink);
+  background: var(--active);
+}
 .title-form textarea {
   resize: vertical;
 }

@@ -55,7 +55,7 @@ The `stable` branch advances once the TypeScript checks and the Nix release buil
 
 ### Scenes and navigation
 
-**Scenes** at the top left lists every scene with its starting page, follows the caret and opens the **Title page**. Type in the field above the list to show only scenes whose headings contain every word, such as `kitchen night`. Rest the pointer on a scene, or Tab to it, to preview its first line of action and who speaks in it; **Escape** hides the preview. Drag the pane's right edge to resize it, or Tab past the list and use **←**, **→**, **Home** and **End**; double-click the edge or press **Enter** to reset it. In a narrow window the list opens over the page and closes after a jump.
+**Scenes** at the top left lists every scene with its starting page, follows the caret and opens the **Title page**, where **Use project title** fills a blank Title with the project's name. Type in the field above the list to show only scenes whose headings contain every word, such as `kitchen night`. Rest the pointer on a scene, or Tab to it, to preview its first line of action and who speaks in it; **Escape** hides the preview. Drag the pane's right edge to resize it, or Tab past the list and use **←**, **→**, **Home** and **End**; double-click the edge or press **Enter** to reset it. In a narrow window the list opens over the page and closes after a jump.
 
 **Ctrl+Shift+G** goes to a scene by number, **Ctrl+G** to a page, and **Alt+↑** and **Alt+↓** to the previous and next scene. **Alt+←** goes back to where you were before each jump.
 

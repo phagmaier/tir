@@ -472,6 +472,7 @@ export class WritingWindow {
     this.parts.exportMenu.setPlace(place);
     const name = place ? draftName(place.project.info, place.file) : undefined;
     this.parts.titlePage.nameDraft(name ?? FIRST_DRAFT);
+    this.parts.titlePage.nameProject(place?.project.info.name ?? "");
   }
 
   named(place: Place): void {

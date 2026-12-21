@@ -186,6 +186,7 @@ function windowWith(
       },
       load: log("title page loads"),
       nameDraft: (name: string) => heard.push(`title page names ${name}`),
+      nameProject: (name: string) => heard.push(`title page offers ${JSON.stringify(name)}`),
       setEditable: (on: boolean) => heard.push(`title page editable ${on}`),
     },
     preview: {
@@ -548,6 +549,7 @@ describe("the script on screen", () => {
       "draft menu at First Draft.tir",
       "export menu at First Draft.tir",
       "title page names First Draft",
+      'title page offers "Salt Line"',
       "settings project Salt Line",
     ]);
     expect(title.textContent).toBe("Salt Line");
@@ -566,6 +568,7 @@ describe("the script on screen", () => {
       "draft menu at nothing",
       "export menu at nothing",
       "title page names First Draft",
+      'title page offers ""',
     ]);
     expect(title.textContent).toBe("Station");
   });
@@ -600,6 +603,7 @@ describe("the script on screen", () => {
       "draft menu at Rewrite.tir",
       "export menu at Rewrite.tir",
       "title page names Rewrite",
+      'title page offers "Tide Line"',
       "settings project Tide Line",
       "sync changed",
       "title page opens",
@@ -649,12 +653,13 @@ describe("the script on screen", () => {
     writing.open({ script: station, place: onSalt, name: "Salt Line" });
     writing.markNotRebound(onSalt);
     writing.closeScript();
-    expect(heard.slice(-6)).toEqual([
+    expect(heard.slice(-7)).toEqual([
       `editor opens ${JSON.stringify([{ type: "sceneHeading", text: "" }])}`,
       "saver shows nothing",
       "draft menu at nothing",
       "export menu at nothing",
       "title page names First Draft",
+      'title page offers ""',
       "settings project null",
     ]);
     expect(title.textContent).toBe("");
@@ -673,6 +678,7 @@ describe("the script on screen", () => {
       "draft menu at Rewrite.tir",
       "export menu at Rewrite.tir",
       "title page names Rewrite",
+      'title page offers "Tide Line"',
       "settings project Tide Line",
     ]);
     expect(title.textContent).toBe("Tide Line");
@@ -684,6 +690,12 @@ describe("the script on screen", () => {
     const { writing, heard } = windowWith();
     writing.named({ project: tide, file: "Lost.tir" });
     expect(heard).toContain("title page names First Draft");
+  });
+
+  it("offers the title page the renamed project's display name, not its folder", () => {
+    const { writing, heard } = windowWith();
+    writing.named({ project: { ...salt, info: { ...salt.info, name: "Low Water" } }, file: FIRST });
+    expect(heard).toContain('title page offers "Low Water"');
   });
 
   it("takes saves again once another script shows", () => {
@@ -1126,6 +1138,7 @@ describe("draft actions", () => {
       "draft menu at Rewrite.tir",
       "export menu at Rewrite.tir",
       "title page names Rewrite",
+      'title page offers "Salt Line"',
       "tell: Rename draft: Not synced.",
       "editor focus",
     ]);

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { newTitlePage } from "../core/model.ts";
+import { newTitlePage, type TitlePage } from "../core/model.ts";
 import { button } from "./dom.ts";
 import { fromIndex } from "./fixtures/index-markup.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
@@ -15,6 +15,7 @@ interface Shown {
   readonly pages: HTMLElement;
   readonly bar: HTMLButtonElement;
   readonly view: TitlePageView;
+  readonly changes: TitlePage[];
   readonly scriptFocused: string[];
   readonly othersLeft: string[];
   readonly escapesPassedOn: KeyboardEvent[];
@@ -52,12 +53,13 @@ beforeEach(() => {
   const pages = document.createElement("div");
   const bar = button("bar-button", "In a bar");
   document.body.append(bar, toScript, trigger, pages, root);
+  const changes: TitlePage[] = [];
   const scriptFocused: string[] = [];
   const othersLeft: string[] = [];
   const view = new TitlePageView(
     root,
     pages,
-    () => {},
+    (page) => changes.push(page),
     () => {
       scriptFocused.push("script");
       if (focusingTheScriptScrollsTo) scrollTo(...focusingTheScriptScrollsTo);
@@ -66,7 +68,18 @@ beforeEach(() => {
     () => othersLeft.push(root.hidden ? "while hidden" : "while shown"),
   );
   const escapesPassedOn = recordEscapesPassedOn();
-  shown = { root, trigger, toScript, pages, bar, view, scriptFocused, othersLeft, escapesPassedOn };
+  shown = {
+    root,
+    trigger,
+    toScript,
+    pages,
+    bar,
+    view,
+    changes,
+    scriptFocused,
+    othersLeft,
+    escapesPassedOn,
+  };
 });
 
 afterEach(() => {
@@ -354,6 +367,77 @@ describe("the title page", () => {
     trigger.click();
     expect(root.hidden).toBe(true);
     expect(scriptFocused).toEqual(["script"]);
+  });
+});
+
+describe("Use project title", () => {
+  const offer = () => shown.root.querySelector("#tp-use-project") as HTMLButtonElement;
+  const title = () => shown.root.querySelector("#tp-title") as HTMLTextAreaElement;
+  const typeTitle = (text: string) => {
+    title().value = text;
+    title().dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText" }));
+  };
+
+  it("copies the project's name into a blank Title once, which saves and prints it, leaving the caret after it", () => {
+    const { view, trigger, changes } = shown;
+    view.nameProject("Salt Line");
+    trigger.click();
+    expect([title().value, offer().hidden, changes]).toEqual(["", false, []]);
+    offer().focus();
+    offer().click();
+    expect(title().value).toBe("Salt Line");
+    expect(changes.map((page) => page.title)).toEqual(["Salt Line"]);
+    expect(shown.root.querySelector('[data-print="title"]')?.textContent).toBe("SALT LINE");
+    expect(offer().hidden).toBe(true);
+    expect(document.activeElement).toBe(title());
+    expect([title().selectionStart, title().selectionEnd]).toEqual([9, 9]);
+  });
+
+  it("replaces a Title of nothing but whitespace, keeping the other fields", () => {
+    const { view, trigger, changes } = shown;
+    const page = { ...newTitlePage(), title: " \n\t ", authors: "Mara Ellison" };
+    view.load(page);
+    view.nameProject("Salt Line");
+    trigger.click();
+    expect(offer().hidden).toBe(false);
+    offer().click();
+    expect(changes).toEqual([{ ...page, title: "Salt Line" }]);
+  });
+
+  it("is not offered beside a Title with text, or without a project", () => {
+    const { view, trigger } = shown;
+    view.load({ ...newTitlePage(), title: "The Harbour" });
+    view.nameProject("Salt Line");
+    trigger.click();
+    expect(offer().hidden).toBe(true);
+    view.close();
+    view.load(newTitlePage());
+    view.nameProject("");
+    view.open();
+    expect(offer().hidden).toBe(true);
+  });
+
+  it("goes as the writer types a title and comes back when they clear it", () => {
+    const { view, trigger } = shown;
+    view.nameProject("Salt Line");
+    trigger.click();
+    typeTitle("S");
+    expect(offer().hidden).toBe(true);
+    typeTitle(" ");
+    expect(offer().hidden).toBe(false);
+  });
+
+  it("copies the name the project has when chosen, and a later rename leaves the title alone", () => {
+    const { view, trigger, changes } = shown;
+    view.nameProject("Salt Line");
+    trigger.click();
+    view.nameProject("Harbour Lights");
+    expect(offer().title).toBe("Copy “Harbour Lights” into Title");
+    offer().click();
+    view.nameProject("Low Water");
+    expect(title().value).toBe("Harbour Lights");
+    expect(changes.map((page) => page.title)).toEqual(["Harbour Lights"]);
+    expect(offer().hidden).toBe(true);
   });
 });
 

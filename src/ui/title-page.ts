@@ -101,11 +101,13 @@ export class TitlePageView {
   private readonly title: HTMLTextAreaElement;
   private readonly fields: ReadonlyMap<TitleField, HTMLTextAreaElement>;
   private readonly render: () => void;
+  private readonly offerProjectTitle: () => void;
   private readonly stackWhenNarrow: () => void;
   private readonly focusScript: () => void;
   private readonly rememberPlace: () => () => void;
   private readonly leaveOthers: () => void;
   private page = newTitlePage();
+  private projectName = "";
   private returnToPlace = () => {};
   private giveFocusBack: GiveFocusBack | null = null;
 
@@ -126,6 +128,7 @@ export class TitlePageView {
     this.form = required(root, "form");
     this.title = required(this.form, "#tp-title");
     const toggle = required<HTMLInputElement>(this.form, "#tp-show-draft-date");
+    const useProjectTitle = required<HTMLButtonElement>(this.form, "#tp-use-project");
     const dateField = required<HTMLElement>(root, "#tp-draft-field");
     const preview = titlePrint();
     preview.dom.tabIndex = 0;
@@ -169,8 +172,13 @@ export class TitlePageView {
     resize.observe(layout);
     resize.observe(root);
     resize.observe(this.form);
+    this.offerProjectTitle = () => {
+      useProjectTitle.hidden = !this.projectName || this.page.title.trim() !== "";
+      useProjectTitle.title = `Copy “${this.projectName}” into Title`;
+    };
     const draw = () => {
       dateField.hidden = !this.page.showDraftDate;
+      this.offerProjectTitle();
       preview.show(this.page);
     };
 
@@ -192,6 +200,13 @@ export class TitlePageView {
       field.addEventListener("input", () => update({ ...this.page, [key]: field.value }));
     }
     toggle.addEventListener("input", () => update({ ...this.page, showDraftDate: toggle.checked }));
+    useProjectTitle.addEventListener("click", () => {
+      const title = this.projectName;
+      this.title.value = title;
+      this.title.focus({ preventScroll: true });
+      this.title.setSelectionRange(title.length, title.length);
+      update({ ...this.page, title });
+    });
     this.form.addEventListener("submit", (event) => event.preventDefault());
 
     this.trigger.addEventListener("click", () => {
@@ -208,6 +223,11 @@ export class TitlePageView {
 
   nameDraft(name: string): void {
     for (const label of document.querySelectorAll("[data-title-draft]")) label.textContent = name;
+  }
+
+  nameProject(name: string): void {
+    this.projectName = name;
+    this.offerProjectTitle();
   }
 
   open(): void {

@@ -45,7 +45,10 @@
             <h2 id="tp-heading">Title page</h2>
             <p class="title-note">Belongs to <span data-title-draft></span>. Duplicating the draft copies this page too. The layout is fixed, so long text can overlap or run off the paper.</p>
             <div class="field">
-              <label for="tp-title">Title</label>
+              <div class="title-field-head">
+                <label for="tp-title">Title</label>
+                <button type="button" id="tp-use-project" hidden>Use project title</button>
+              </div>
               <textarea id="tp-title" name="title" rows="1"></textarea>
             </div>
             <div class="field">

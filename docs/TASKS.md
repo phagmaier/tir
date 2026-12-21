@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T253
-- Last done: T252
+- Next: T254
+- Last done: T253
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -31,14 +31,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 - A heading of spaces labels its scene row and Move scene's choices as text, not “Empty heading”: WebKitGTK names the row “Scene 10:    , page 3”. `sceneLabel` in `sidebar.ts` and `move-scene-dialog.ts` test for an empty heading, not a blank one.
 - Hiding the docked Scenes pane by its button while a row has focus [leaves focus on the body](findings.md#focus-and-accessibility) in WebKitGTK, not the script.
 - `AGENTS.md` still says no work is planned and that new tasks continue from T248 and M31.
-
-## M31 — Keep the writer in context
-
-Spec: [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
-
-- [ ] T253 — Offer Use project title in the title editor
-  - Spec: Notes and title page, [title page](brief.md#title-page). Files: `src/ui/{title-page,desk,writing-window,saving}.ts`, `title-page.css`; `title-page`, `desk`, `saving` tests.
-  - Done when: create a project, open its still-empty Title and invoke the action by keyboard and pointer. The display name, not folder or draft name, appears in the field and preview, is editable, saves, reopens and prints. Test whitespace, an existing imported title, two drafts, long names, project rename before and after copying, narrow stacked fields and failed save. No automatic change on open or rename, no script undo entry or lost focus when the action disappears.
 
 ## M32 — Target rewrites safely
 
