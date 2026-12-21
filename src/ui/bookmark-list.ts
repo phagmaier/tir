@@ -14,7 +14,7 @@ import {
 } from "./bookmarks.ts";
 import { afterNextPaint, button, el, icon } from "./dom.ts";
 import { BOOKMARK, keyLabel, PASSAGE_NOTE, withKeys } from "./key-records.ts";
-import { ANNOTATIONS_TRAVEL, noteDialog } from "./note-dialog.ts";
+import { ANNOTATIONS_TRAVEL, DETACHED, noteDialog } from "./note-dialog.ts";
 import type { Projection } from "./projection.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
 import type { Toast } from "./toast.ts";
@@ -73,10 +73,7 @@ function placedRow(
 
 function detachedRow({ id, detached, text }: DetachedBookmark): HTMLLIElement {
   const body = el("div", "bookmark-detached");
-  body.append(
-    el("span", "bookmark-place", "Detached: its text was deleted"),
-    el("span", "bookmark-text", detached),
-  );
+  body.append(el("span", "bookmark-place", DETACHED), el("span", "bookmark-text", detached));
   return row(id, body, `on “${detached}”`, text, true);
 }
 

@@ -1,8 +1,10 @@
 import type { Node } from "prosemirror-model";
 import { type Command, type EditorState, Plugin, type Transaction } from "prosemirror-state";
-import type { Annotation } from "../core/model.ts";
+import { displayedText } from "../core/format.ts";
+import type { Annotation, ElementType } from "../core/model.ts";
+import { OMITTED } from "../core/quotation.ts";
 import { annotationsIn, listingAnnotations } from "./annotation-list.ts";
-import { anchorIdOf, anchorsIn, annotationsOf, schema } from "./editor-model.ts";
+import { anchorIdOf, anchorsIn, annotationsOf, elementTypeOf, schema } from "./editor-model.ts";
 import { ownStep } from "./undo.ts";
 
 interface Range {
@@ -192,6 +194,47 @@ export function markedText(doc: Node, ids: ReadonlySet<string>): Map<string, str
   });
   return new Map([...pieces].map(([id, { text }]) => [id, text]));
 }
+
+function passageBetween(
+  doc: Node,
+  from: number,
+  to: number,
+  marked: (text: Node) => boolean,
+): string {
+  let passage = "";
+  let element = -1;
+  let type: ElementType = "action";
+  let quoted = -1;
+  let gap = false;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isTextblock) {
+      element = pos;
+      type = elementTypeOf(node);
+      return true;
+    }
+    if (!marked(node)) {
+      gap ||= quoted >= 0;
+      return false;
+    }
+    if (quoted >= 0) {
+      if (element !== quoted) passage += gap ? ` ${OMITTED}\n` : "\n";
+      else if (gap) passage += ` ${OMITTED} `;
+    }
+    passage += displayedText(type, (node.text ?? "").slice(Math.max(0, from - pos), to - pos));
+    quoted = element;
+    gap = false;
+    return false;
+  });
+  return passage;
+}
+
+export const selectedPassage = ({ doc, selection }: EditorState): string =>
+  passageBetween(doc, selection.from, selection.to, () => true);
+
+export const notePassage = (doc: Node, id: string): string =>
+  passageBetween(doc, 0, doc.content.size, ({ marks }) =>
+    marks.some((mark) => anchorIdOf(mark) === id),
+  );
 
 export const detaching = new Plugin({
   appendTransaction(transactions, before, after) {

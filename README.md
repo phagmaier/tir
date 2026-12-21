@@ -65,7 +65,7 @@ To move a scene, right-click its row or focus it and press **Shift+F10**, choose
 
 ### Bookmarks and notes
 
-Put the caret on a word or select a passage and press **Ctrl+Shift+B** to bookmark it. To leave a private note, select text, press **Ctrl+Shift+M**, write the note and press **Ctrl+Enter**; press **Ctrl+Shift+M** in the passage again to read or edit it. The bookmark switch after **Dialogue** lists both: choose one to go there, or **×** to remove it. If you delete a whole passage, its note stays in the list with the deleted text until you **Attach to selection**.
+Put the caret on a word or select a passage and press **Ctrl+Shift+B** to bookmark it. To leave a private note, select text, press **Ctrl+Shift+M**, write the note under the quoted passage and press **Ctrl+Enter**; press **Ctrl+Shift+M** in the passage again to read or edit it. The bookmark switch after **Dialogue** lists both: choose one to go there, or **×** to remove it. If you delete a whole passage, its note stays in the list with the deleted text until you **Attach to selection**.
 
 Bookmarks and notes never print, export or copy. They're saved in the draft, so your backup, other computers and earlier versions have them too.
 

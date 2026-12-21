@@ -308,6 +308,16 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
 .note-dialog textarea {
   resize: vertical;
 }
+.dialog .note-detached {
+  margin: 0 0 4px;
+  font-size: var(--t-meta);
+}
+.note-passage blockquote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+  white-space: pre-wrap;
+}
 html:is(.reading, .version-shown, .title-page-shown) :is(.passage-note, .note-edit, .note-attach) {
   display: none;
 }

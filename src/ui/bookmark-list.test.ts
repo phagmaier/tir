@@ -5,6 +5,7 @@ import { TextSelection } from "prosemirror-state";
 import { describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
+import { annotationsIn } from "./annotation-list.ts";
 import { excerpt } from "./bookmark-list.ts";
 import { textStart } from "./editor-harness.ts";
 import { pressEscape, pressKey } from "./fixtures/keys.ts";
@@ -170,6 +171,69 @@ describe("private notes from the script and pane", () => {
     field().dispatchEvent(new Event("input"));
     document.querySelector<HTMLButtonElement>(".note-dialog[open] .primary")?.click();
   };
+  const quoted = () => ({
+    detached: document.querySelector(".note-dialog[open] .note-detached")?.textContent ?? null,
+    quote: document.querySelector(".note-dialog[open] blockquote")?.textContent ?? null,
+  });
+  const edit = (sidebar: HTMLElement, note: string) =>
+    [...sidebar.querySelectorAll(".bookmark")]
+      .find((row) => row.querySelector(".note-text")?.textContent === note)
+      ?.querySelector<HTMLButtonElement>(".note-edit")
+      ?.click();
+
+  it("quotes the selection on adding and each note's own passage on editing from elsewhere", () => {
+    const pane = bookmarkPane();
+    pane.caretIn(2, 5, 16);
+    openNote(pane.view.dom);
+    expect(quoted()).toEqual({ detached: null, quote: "hammers the" });
+    expect(document.activeElement).toBe(field());
+    const described = field().getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(described)?.textContent).toBe("hammers the");
+    save("Outer");
+    pane.caretIn(2, 13, 23);
+    openNote(pane.view.dom);
+    expect(quoted().quote).toBe("the window");
+    save("Inner");
+    expect(annotationsIn(pane.view.state.doc)).toEqual([
+      { id: expect.any(String), kind: "note", text: "Outer" },
+      { id: expect.any(String), kind: "note", text: "Inner" },
+    ]);
+    pane.caretIn(4, 3);
+    pane.showBookmarks();
+    edit(pane.sidebar, "Inner");
+    expect(quoted()).toEqual({ detached: null, quote: "the window" });
+    pressEscape();
+    edit(pane.sidebar, "Outer");
+    expect(quoted()).toEqual({ detached: null, quote: "hammers the" });
+    pressEscape();
+  });
+
+  it("shows a detached note's last text under its label, or the label alone", () => {
+    const pane = bookmarkPane();
+    pane.editor.open(SCRIPT, null, {
+      list: [
+        { id: "gone", kind: "note", text: "Gone", detached: "hammers\nthe" },
+        { id: "blank", kind: "note", text: "Blank", detached: "" },
+      ],
+      anchors: [[], [], [], [], []],
+    });
+    pane.showBookmarks();
+    edit(pane.sidebar, "Gone");
+    expect(quoted()).toEqual({ detached: "Detached: its text was deleted", quote: "hammers\nthe" });
+    pressEscape();
+    edit(pane.sidebar, "Blank");
+    expect(quoted()).toEqual({ detached: "Detached: its text was deleted", quote: null });
+    pressEscape();
+  });
+
+  it("quotes a long selection by its opening and ending", () => {
+    const long = `${"a".repeat(70)} ${"b".repeat(30)} ${"c".repeat(30)} ${"d".repeat(30)}`;
+    const pane = bookmarkPane([action(long)]);
+    pane.caretIn(0, 0, long.length);
+    openNote(pane.view.dom);
+    expect(quoted().quote).toBe(`${"a".repeat(70)} […] ${"d".repeat(30)}`);
+    pressEscape();
+  });
 
   it("adds from the selection, edits at a caret, cancels from the row and removes", async () => {
     const pane = bookmarkPane();

@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T252
-- Last done: T251
+- Next: T253
+- Last done: T252
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -35,10 +35,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 ## M31 — Keep the writer in context
 
 Spec: [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
-
-- [ ] T252 — Quote the passage in Add note and Edit note
-  - Spec: Notes and title page, [private notes](brief.md#private-notes), [annotations](brief.md#private-annotations). Files: `src/ui/{note-dialog,bookmarks,bookmark-list,annotation-list}.ts`, `src/core/note-list.ts`; `bookmarks`, `bookmark-list`, `desk` tests.
-  - Done when: quote the selection on add and the correct note's passage on edit even from another caret, with overlapping notes, page-spanning selections, split ranges, deletion, reattachment and undo. Bound very long quotations without clipping the field or actions at 390 × 300. Check focus, Ctrl+Enter and Escape. The quotation never becomes part of the saved note, clipboard script content or exports.
 
 - [ ] T253 — Offer Use project title in the title editor
   - Spec: Notes and title page, [title page](brief.md#title-page). Files: `src/ui/{title-page,desk,writing-window,saving}.ts`, `title-page.css`; `title-page`, `desk`, `saving` tests.

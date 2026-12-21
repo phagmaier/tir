@@ -8,7 +8,7 @@ import { writeFdx } from "../core/fdx/write.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { fountainExport } from "../core/fountain/losses.ts";
 import { writeFountain } from "../core/fountain/write.ts";
-import { type Element, newTitlePage, type Script } from "../core/model.ts";
+import { type Anchor, type Element, newTitlePage, type Script } from "../core/model.ts";
 import { paginate } from "../core/paginate.ts";
 import { type FontFace, type PdfFonts, writePdf } from "../core/pdf.ts";
 import {
@@ -19,7 +19,9 @@ import {
   editNote,
   markedText,
   noteAtCaret,
+  notePassage,
   removeAnnotation,
+  selectedPassage,
   wordAround,
 } from "./bookmarks.ts";
 import { paste } from "./clipping-edits.ts";
@@ -331,6 +333,49 @@ describe("a private note", () => {
     const pasted = run(selecting(state, 0, 0), paste(clipping));
     expect(pasted.doc.textContent).toBe("hammersRain hammers the window.");
     expect(annotationsOf(pasted.doc)).toEqual({ list: [note], anchors: [[[12, 19, note.id]]] });
+  });
+});
+
+describe("the passage a note dialog quotes", () => {
+  it("quotes a selection across elements and a page break, a line per element as shown", () => {
+    const state = stateOf([
+      heading("int. {harbour office - night"),
+      action("Rain hammers."),
+      { ...cue("ma}ra"), pageBreakBefore: true },
+    ]);
+    expect(paginate(fromDocument(state.doc))).toHaveLength(2);
+    expect(selectedPassage(state)).toBe("HARBOUR OFFICE - NIGHT\nRain hammers.\nMA");
+  });
+
+  it("quotes each overlapping note's own passage", () => {
+    let state = run(stateOf([action("Rain {hammers the} window.")]), addNote("outer", "Outer"));
+    state = run(selecting(state, 0, 13, 23), addNote("inner", "Inner"));
+    expect(notePassage(state.doc, "outer")).toBe("hammers the");
+    expect(notePassage(state.doc, "inner")).toBe("the window");
+  });
+
+  it("marks unmarked text between a note's parts, within an element or across elements", () => {
+    const pasted = run(selecting(noted(), 0, 8), paste(clippingFromFountain("beats")));
+    expect(pasted.doc.textContent).toBe("Rain hambeatsmers the window.");
+    expect(notePassage(pasted.doc, note.id)).toBe("ham […] mers");
+    const elements = [action("Rain hammers."), action("Morning returns.")];
+    const across = (second: Anchor) =>
+      notePassage(
+        scriptState(elements, { list: [note], anchors: [[[5, 13, note.id]], [second]] }).doc,
+        note.id,
+      );
+    expect(across([0, 7, note.id])).toBe("hammers.\nMorning");
+    expect(across([8, 15, note.id])).toBe("hammers. […]\nreturns");
+  });
+
+  it("follows partial deletion, Undo and attaching a detached note again", () => {
+    const partial = deleting(noted(), 0, 5, 8);
+    expect(notePassage(partial.doc, note.id)).toBe("mers");
+    expect(notePassage(run(partial, undo).doc, note.id)).toBe("hammers");
+    const lost = deleting(partial, 0, 5, 9);
+    expect(notePassage(lost.doc, note.id)).toBe("");
+    const attached = run(selecting(lost, 0, 0, 4), attachNote(note.id));
+    expect(notePassage(attached.doc, note.id)).toBe("Rain");
   });
 });
 

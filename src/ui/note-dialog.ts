@@ -1,7 +1,9 @@
+import type { EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { Annotation } from "../core/model.ts";
+import { quotation } from "../core/quotation.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
-import { addNote, editNote } from "./bookmarks.ts";
+import { addNote, editNote, notePassage, selectedPassage } from "./bookmarks.ts";
 import { Dialog } from "./dialog.ts";
 import { el } from "./dom.ts";
 import { newId } from "./ids.ts";
@@ -10,7 +12,19 @@ import { pressedUntaken, withKeys } from "./key-records.ts";
 export const ANNOTATIONS_TRAVEL =
   "Bookmarks and notes never print or export. Your backup and your other computers get them with the draft.";
 
+export const DETACHED = "Detached: its text was deleted";
+
 const SAVE_NOTE = { key: "Mod-Enter" };
+
+function passageQuoted(state: EditorState, note: Annotation | undefined): HTMLElement {
+  const passage = el("div", "note-passage");
+  passage.id = "note-passage";
+  const detached = note?.detached;
+  if (detached !== undefined) passage.append(el("p", "note-detached", DETACHED));
+  const text = detached ?? (note ? notePassage(state.doc, note.id) : selectedPassage(state));
+  if (text) passage.append(el("blockquote", "", quotation(text)));
+  return passage;
+}
 
 export function noteDialog(view: EditorView, note: Annotation | undefined): void {
   const { doc, selection } = view.state;
@@ -27,6 +41,8 @@ export function noteDialog(view: EditorView, note: Annotation | undefined): void
   input.rows = 5;
   input.value = note?.text ?? "";
   input.setAttribute("aria-label", "Private note");
+  const passage = passageQuoted(view.state, note);
+  input.setAttribute("aria-describedby", passage.id);
   field.append(input);
   const problem = el("p");
   problem.setAttribute("role", "alert");
@@ -34,7 +50,7 @@ export function noteDialog(view: EditorView, note: Annotation | undefined): void
   const { confirm } = dialog.ask({
     title: note ? "Edit note" : "Add note",
     describedBy: notice.id,
-    content: [notice, field, problem],
+    content: [notice, passage, field, problem],
     confirm: "Save note",
     focus: () => input,
     submitted() {
@@ -54,6 +70,7 @@ export function noteDialog(view: EditorView, note: Annotation | undefined): void
       if (save(view.state, view.dispatch)) dialog.close();
     },
   });
+  input.scrollIntoView({ block: "nearest" });
   confirm.title = withKeys("Save note", SAVE_NOTE.key);
   const changed = () => {
     confirm.disabled = !input.value.trim();
