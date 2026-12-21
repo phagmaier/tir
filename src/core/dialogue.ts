@@ -9,6 +9,7 @@ import {
 import { cueName, isSpoken } from "./formatting-check.ts";
 import type { Element } from "./model.ts";
 import type { ScriptMap } from "./script-map.ts";
+import { withoutControlCharacters } from "./styled-text.ts";
 import { mostUsed } from "./suggestions.ts";
 
 export interface Speech extends SpeechRange {
@@ -30,10 +31,29 @@ export interface SpeechInScene {
   readonly after?: Speech;
 }
 
+export type RenameRefusal =
+  | { readonly kind: "gone" | "empty" | "multiline" | "parenthesised" | "unchanged" }
+  | { readonly kind: "taken"; readonly speaker: string };
+
+export type SpeakerName = Pick<Speaker, "key" | "name">;
+
+export type Renaming =
+  | {
+      readonly ok: true;
+      readonly name: string;
+      readonly from: SpeakerName;
+      readonly to: SpeakerName;
+      readonly cues: readonly number[];
+    }
+  | { readonly ok: false; readonly refusal: RenameRefusal; readonly cues: readonly number[] };
+
 interface Part {
   readonly forms: Map<string, number>;
   readonly speeches: Speech[];
 }
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/u;
+const PARENTHESIS = /[()]/u;
 
 function speakerKey(name: string): string {
   return straightApostrophes(name).toLowerCase().normalize("NFC");
@@ -41,6 +61,44 @@ function speakerKey(name: string): string {
 
 export function spokenBy(element: Element, key: string): boolean {
   return element.type === "character" && speakerKey(cueName(element.text)) === key;
+}
+
+function cuesOf(elements: readonly Element[], key: string): number[] {
+  const cues: number[] = [];
+  elements.forEach((element, index) => {
+    if (spokenBy(element, key)) cues.push(index);
+  });
+  return cues;
+}
+
+function usualName(elements: readonly Element[], cues: readonly number[]): string {
+  const forms = new Map<string, number>();
+  for (const cue of cues) {
+    const form = cueName((elements[cue] as Element).text);
+    forms.set(form, (forms.get(form) ?? 0) + 1);
+  }
+  return mostUsed(forms);
+}
+
+export function renaming(elements: readonly Element[], key: string, typed: string): Renaming {
+  const cues = cuesOf(elements, key);
+  const name = withoutControlCharacters(typed).trim();
+  const refused = (refusal: RenameRefusal): Renaming => ({ ok: false, refusal, cues });
+  if (cues.length === 0) return refused({ kind: "gone" });
+  if (!name) return refused({ kind: "empty" });
+  if (LINE_BREAK.test(name)) return refused({ kind: "multiline" });
+  if (PARENTHESIS.test(name)) return refused({ kind: "parenthesised" });
+  const renamed = speakerKey(cueName(name));
+  if (renamed === key) return refused({ kind: "unchanged" });
+  const taken = cuesOf(elements, renamed);
+  if (taken.length) return refused({ kind: "taken", speaker: usualName(elements, taken) });
+  return {
+    ok: true,
+    name,
+    from: { key, name: usualName(elements, cues) },
+    to: { key: renamed, name: cueName(name) },
+    cues,
+  };
 }
 
 export function reviewCue(

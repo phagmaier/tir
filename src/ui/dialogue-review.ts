@@ -1,4 +1,6 @@
+import { isHistoryTransaction } from "prosemirror-history";
 import type { Transaction } from "prosemirror-state";
+import type { EditorView } from "prosemirror-view";
 import {
   reviewCue,
   type Speaker,
@@ -11,10 +13,14 @@ import {
 import { capitals, type SpeechRange } from "../core/format.ts";
 import type { Element } from "../core/model.ts";
 import type { ScriptMap } from "../core/script-map.ts";
+import type { Dialog } from "./dialog.ts";
 import { button, el, icon } from "./dom.ts";
+import { cuesRenamedBy, type RenamedCues } from "./find.ts";
 import type { Jump } from "./jump.ts";
 import type { Projection } from "./projection.ts";
+import { renameCharacterDialog } from "./rename-character-dialog.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
+import type { Toast } from "./toast.ts";
 
 function words(elements: readonly Element[], { cue, end }: SpeechRange): string {
   let body = "";
@@ -95,6 +101,7 @@ export class DialogueReview {
   private readonly context = button("speech-context", "Context");
   private readonly locate = button("locate-speech");
   private readonly back = button("back-to-speakers");
+  private readonly rename = button("rename-character", "Rename character…");
   private readonly name = el("span");
   private readonly said = el("p", "speech-absent");
   private readonly nearest = el("div", "speech-nearest");
@@ -103,6 +110,10 @@ export class DialogueReview {
   private readonly trigger: HTMLButtonElement;
   private readonly projection: Projection;
   private readonly here: () => number | undefined;
+  private readonly editor: () => EditorView | undefined;
+  private readonly toast: Toast;
+  private renaming: Dialog | undefined;
+  private readonly renames: RenamedCues[] = [];
   private collapsed = false;
   private pending = false;
 
@@ -120,20 +131,39 @@ export class DialogueReview {
     projection: Projection,
     jump: Jump,
     here: () => number | undefined,
+    editor: () => EditorView | undefined,
+    toast: Toast,
   ) {
     this.jump = jump;
     this.here = here;
-    projection.mapPositions = (mapping) => {
+    this.editor = editor;
+    this.toast = toast;
+    projection.mapPositions = (mapping, tr) => {
       if (!mapping) {
         this.current = undefined;
+        this.renames.length = 0;
+        if (this.renaming?.open) this.renaming.close();
         this.forgetNotice();
         this.clearRows();
         return;
       }
+      const renamed = tr && cuesRenamedBy(tr);
+      if (renamed) this.renames.push(renamed);
       if (this.marked) this.unpainted.push(mapping);
       if (this.current === undefined || !this.chosen) return;
       const at = projection.indexAt(mapping.map(this.current));
-      const cue = reviewCue(projection.map.elements, at, this.chosen.key);
+      const { elements } = projection.map;
+      const { key } = this.chosen;
+      let cue = reviewCue(elements, at, key);
+      const followsARename =
+        renamed !== undefined || (tr !== undefined && isHistoryTransaction(tr));
+      for (let i = this.renames.length - 1; cue === undefined && followsARename && i >= 0; i--) {
+        const { from, to } = this.renames[i] as RenamedCues;
+        const other = key === from.key ? to : key === to.key ? from : undefined;
+        if (other === undefined) continue;
+        cue = reviewCue(elements, at, other.key);
+        if (cue !== undefined) this.chosen = other;
+      }
       this.current = cue === undefined ? undefined : (projection.positionOf(cue) as number) + 1;
     };
     this.trigger = trigger;
@@ -154,6 +184,7 @@ export class DialogueReview {
     this.locate.setAttribute("aria-label", this.locate.title);
     this.locate.addEventListener("click", () => this.findInScene());
     this.head.append(this.back, this.locate, this.context);
+    this.rename.addEventListener("click", () => this.renameCharacter());
     this.said.setAttribute("role", "status");
     this.nearest.hidden = true;
     this.list.tabIndex = -1;
@@ -167,7 +198,7 @@ export class DialogueReview {
       if (row) this.pick(row);
     });
     const body = el("div", "speech-body");
-    body.append(this.said, this.nearest, this.none, this.list);
+    body.append(this.rename, this.said, this.nearest, this.none, this.list);
     this.dom.append(this.head, body);
     sidebar.addEventListener("show-sidebar", () => {
       if (this.pending) this.show();
@@ -190,6 +221,14 @@ export class DialogueReview {
     this.drawn = undefined;
     this.speeches = [];
     this.list.replaceChildren();
+  }
+
+  private renameCharacter(): void {
+    const view = this.editor();
+    if (!view?.editable || !this.chosen) return;
+    if (this.drawn !== this.projection.map) this.show();
+    if (this.rename.hidden) return;
+    this.renaming = renameCharacterDialog(view, this.chosen, this.toast);
   }
 
   private forgetNotice(): void {
@@ -307,6 +346,7 @@ export class DialogueReview {
       ? "No speeches for this speaker"
       : "No dialogue in this draft";
     this.head.hidden = !this.chosen;
+    this.rename.hidden = !this.chosen;
     const active = document.activeElement;
     const focused =
       active instanceof HTMLButtonElement && this.list.contains(active) ? active : null;
@@ -330,6 +370,7 @@ export class DialogueReview {
       this.back.setAttribute("aria-label", this.back.title);
       this.none.hidden = !!speaker;
       this.locate.hidden = !speaker;
+      this.rename.hidden = !speaker;
       const target = speaker && this.showSpeeches(speaker, focusedCue, follow);
       if (!follow) this.list.scrollTop = scrollTop;
       if (!speaker) this.current = undefined;
@@ -337,6 +378,7 @@ export class DialogueReview {
       if (focused) (target ?? this.marked ?? this.back).focus();
       else if (finding && (!finding.isConnected || finding.hidden))
         (this.locate.hidden ? this.back : this.locate).focus();
+      else if (active === this.rename && this.rename.hidden) this.back.focus();
       return;
     }
     this.none.hidden = speakers.length > 0;

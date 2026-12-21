@@ -109,7 +109,7 @@ class SceneList {
     bookmarks.innerHTML = icon("bookmark", 16);
     bookmarks.title = "Bookmarks and notes";
     bookmarks.setAttribute("aria-label", bookmarks.title);
-    this.review = new DialogueReview(sidebar, dialogue, projection, goTo, here);
+    this.review = new DialogueReview(sidebar, dialogue, projection, goTo, here, editor, toast);
     this.bookmarks = new BookmarkList(bookmarks, projection, goTo, editor, toast);
     const browser = el("div", "scene-browser");
     browser.append(this.filter.box, this.none, this.list);

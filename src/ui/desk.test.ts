@@ -845,6 +845,36 @@ describe("the desk's keys in the window", () => {
     expect(document.activeElement).toBe(located);
   });
 
+  it("keeps the scene overlay open while Rename character is open and after Escape closes it", () => {
+    const state = stateOf([heading("INT. ONE"), cue("MARA"), dialogue("|Still here.")]);
+    const { parts, resize } = desk(DEFAULT_SETTINGS, state);
+    const { sidebar } = parts;
+    sidebar.replaceChildren(button("", "Title page"));
+    const { plugin } = sceneSidebar(
+      sidebar,
+      new Projection(state.doc),
+      () => {},
+      () => {},
+      () => {},
+      () => undefined,
+    );
+    Object.assign(pluginViewHost(state, plugin, { focus: () => {} }).view, { editable: true });
+    const row = (selector: string) => sidebar.querySelector(selector) as HTMLButtonElement;
+    resize(1100);
+    const toggle = parts.barLeft.querySelector(".side-toggle") as HTMLButtonElement;
+    toggle.click();
+    row(".show-dialogue").click();
+    row(".speaker").click();
+    row(".rename-character").focus();
+    row(".rename-character").click();
+    const field = document.querySelector(".rename-character-dialog[open] input");
+    expect(document.activeElement).toBe(field);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    pressEscape();
+    expect(document.querySelector(".rename-character-dialog")).toBeNull();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("F6 from the draft menu's list of versions closes the menu and goes on to the sidebar", async () => {
     const { parts } = desk();
     const menu = await focusInListOfVersions(parts);

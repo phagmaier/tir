@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T256
-- Last done: T255
+- Next: M32-review
+- Last done: T256
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -35,10 +35,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 ## M32 — Target rewrites safely
 
 Spec: [Targeted rewrites](brief.md#targeted-rewrites), [Find and replace](brief.md#find-and-replace), [selection and commands](architecture.md#selection-and-commands). Use Signal, `sync` with Find and Load, and [navigation and writing aids](regression-cases.md#navigation-and-writing-aids). Keep one source of eligible ranges for both presentation and mutation.
-
-- [ ] T256 — Rename one speaker's cues as a single edit
-  - Spec: Rename character, [Dialogue review](brief.md#dialogue-review). Files: `src/core/dialogue.ts`, `src/ui/{dialogue-review,dialog,editor,find,undo}.ts`; reuse `cueNameRange` in `src/core/formatting-check.ts` from T254. Check `dialogue`, `sidebar`, `editor`, `bookmarks` and `commands` suites.
-  - Done when: renaming SIGNAL changes only matching cues, including mixed case, canonical variants, extensions, styled names and dual partners. SIGNALMAN, similarly named speakers, dialogue, prose and note bodies stay unchanged. Show the real count, reject invalid names and collisions, and leave cancellation, stale selection and read-only attempts harmless. Verify one-step Undo/Redo, normal annotation mapping, refreshed speaker list, suggestions and findings, save/reopen and FDX output. No partial rename on a refused edit.
 
 - [ ] M32-review — Check scope and bulk-edit safety together
   - Range: parent of the first T254 commit through HEAD, including T256. Record the resolved start and end. Review shared ranges, Unicode display-to-source offsets, stale queries, shortcuts in read-only states, document mappings, annotation detachment and undo boundaries. Exercise a scoped replacement followed by a cue rename, two undos and reopen. No edit outside the intended scope.

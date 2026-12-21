@@ -746,7 +746,11 @@ export class Desk {
   private readonly outsideSidebar = (event: Event): void => {
     const { target } = event;
     if (!(target instanceof Node) || this.parts.sidebar.contains(target)) return;
-    if (target instanceof Element && target.closest(".note-dialog, .move-scene")) return;
+    if (
+      target instanceof Element &&
+      target.closest(".note-dialog, .move-scene, .rename-character-dialog")
+    )
+      return;
     if (event.type === "focusin") this.showSidebar();
     else if (!this.toggle.contains(target)) this.dismissOverlay();
   };

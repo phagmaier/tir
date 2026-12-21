@@ -73,6 +73,14 @@ export function button(
   return dom;
 }
 
+export function note(iconName: IconName, text: string, tone = ""): HTMLElement {
+  const dom = el("div", `note${tone ? ` ${tone}` : ""}`);
+  const mark = el("span", "note-icon");
+  mark.innerHTML = icon(iconName, 15);
+  dom.append(mark, el("span", "", text));
+  return dom;
+}
+
 const preventFocusChange = (event: Event) => event.preventDefault();
 
 export function filterField(className: string, label: string) {

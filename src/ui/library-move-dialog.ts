@@ -1,6 +1,6 @@
 import { type FolderNameProblem, folderNameProblem } from "../core/file-names.ts";
 import { Dialog } from "./dialog.ts";
-import { button, el, type IconName, icon } from "./dom.ts";
+import { button, el, note } from "./dom.ts";
 import { errorMessage } from "./messages.ts";
 
 export interface LibraryPlace {
@@ -38,14 +38,6 @@ const LOCATION_ID = "library-move-location";
 
 function inLocation(location: string, name: string): string {
   return location.endsWith("/") ? `${location}${name}` : `${location}/${name}`;
-}
-
-function note(iconName: IconName, text: string, tone = ""): HTMLElement {
-  const dom = el("div", `note${tone ? ` ${tone}` : ""}`);
-  const mark = el("span", "note-icon");
-  mark.innerHTML = icon(iconName, 15);
-  dom.append(mark, el("span", "", text));
-  return dom;
 }
 
 export class LibraryMoveDialog {

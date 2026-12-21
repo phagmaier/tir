@@ -1,10 +1,16 @@
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import type { DecorationSet } from "prosemirror-view";
 import { describe, expect, it } from "vitest";
+import { readDraft, writeDraft } from "../core/draft-file.ts";
+import { readFdx } from "../core/fdx/read.ts";
+import { writeFdx } from "../core/fdx/write.ts";
 import type { FindQuery, FindScope } from "../core/find.ts";
 import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
-import type { Element } from "../core/model.ts";
+import { checkFormatting } from "../core/formatting-check.ts";
+import { type Element, newTitlePage } from "../core/model.ts";
+import { annotationsIn } from "./annotation-list.ts";
 import { popupOf } from "./autocomplete.ts";
+import { addBookmark, addNote, bookmarksIn, markedText } from "./bookmarks.ts";
 import {
   apply,
   elementStart,
@@ -13,6 +19,7 @@ import {
   show,
   stateOf,
   textStart,
+  type,
   typeEach,
 } from "./editor-harness.ts";
 import { fromDocument, toNode } from "./editor-model.ts";
@@ -22,6 +29,7 @@ import {
   findNext,
   findPrevious,
   findStatus,
+  renameCues,
   replaceAll,
   replaceMatch,
   sceneForFind,
@@ -326,6 +334,126 @@ describe("renaming a character", () => {
     const state = run(found, replaceMatch(""));
     expect(show(state).at(-1)).toEqual(cue("MA|"));
     expect(popupOf(state)).toBeNull();
+  });
+});
+
+describe("renaming a speaker's cues (brief, Targeted rewrites)", () => {
+  const SIGNAL = [
+    action("signal"),
+    heading("INT. SIGNAL HOUSE - DUSK"),
+    action("A signal flashes."),
+    cue("SIGNAL (V.O.)"),
+    paren("(on signal)"),
+    dialogue("That was the signal."),
+    cue("SIGNALMAN"),
+    dialogue("Signal received."),
+    heading("EXT. TRACKS - NIGHT"),
+    cue("  Signal  (cont’d)", { bold: [[2, 8]] }),
+    dialogue("|Signal again."),
+    cue("SIGNALMAN"),
+    dialogue("Now."),
+    cue("signal", { dual: true, italic: [[0, 6]] }),
+    dialogue("Now?"),
+    cue("SIGNAL", { pageBreakBefore: true }),
+    dialogue("Last."),
+  ];
+  const RENAMED = SIGNAL.map((element, i) => {
+    if (i === 3) return cue("Lamp (V.O.)");
+    if (i === 9) return cue("  Lamp  (cont’d)", { bold: [[2, 6]] });
+    if (i === 13) return cue("Lamp", { dual: true, italic: [[0, 4]] });
+    if (i === 15) return cue("Lamp", { pageBreakBefore: true });
+    return element;
+  });
+  const before = stateOf(SIGNAL);
+
+  it("changes only the speaker's names, keeping extensions, spacing, formats, pairs and breaks", () => {
+    expect(show(run(before, renameCues("signal", " Lamp ")))).toEqual(RENAMED);
+  });
+
+  it("refuses another speaker's name, the same name or a speaker with no cues, changing nothing", () => {
+    for (const [key, name] of [
+      ["signal", "signalman"],
+      ["signal", "Signal"],
+      ["signal", "BEACON (V.O.)"],
+      ["beacon", "LAMP"],
+    ] as const) {
+      expect(renameCues(key, name)(before, () => expect.unreachable())).toBe(false);
+    }
+  });
+
+  it("one Ctrl+Z undoes the rename, apart from the typing before it, and Ctrl+Shift+Z redoes it", () => {
+    const typed = typeEach(before, "Hush. ");
+    const renamed = run(typed, renameCues("signal", "Lamp"));
+    const undone = press(renamed, "Ctrl-z").state;
+    expect(undone.doc.eq(typed.doc)).toBe(true);
+    expect(undone.selection.eq(typed.selection)).toBe(true);
+    expect(press(undone, "Ctrl-z").state.doc.eq(before.doc)).toBe(true);
+    expect(press(undone, "Ctrl-Shift-z").state.doc.eq(renamed.doc)).toBe(true);
+  });
+
+  it("refreshes suggestions and near-duplicate findings, and Undo brings both back", () => {
+    const state = stateOf([
+      cue("SIGNAL"),
+      dialogue("One."),
+      cue("SIGNEL"),
+      dialogue("Two."),
+      cue("SIGNAL"),
+      dialogue("Three."),
+      cue("|"),
+    ]);
+    const nearDuplicates = (at: EditorState) =>
+      checkFormatting(fromDocument(at.doc)).filter(({ kind }) => kind === "nearDuplicateName");
+    const suggested = (at: EditorState, typed: string) => popupOf(type(at, typed))?.options;
+    expect(nearDuplicates(state)).toHaveLength(1);
+    const renamed = run(state, renameCues("signal", "Lamp"));
+    expect(nearDuplicates(renamed)).toEqual([]);
+    expect(suggested(renamed, "l")).toEqual([{ text: "LAMP", uses: 2 }]);
+    expect(suggested(renamed, "sig")).toEqual([{ text: "SIGNEL", uses: 1 }]);
+    const undone = press(renamed, "Ctrl-z").state;
+    expect(nearDuplicates(undone)).toHaveLength(1);
+    expect(suggested(undone, "sig")?.map(({ text }) => text)).toEqual(["SIGNAL", "SIGNEL"]);
+  });
+
+  it("maps annotations as other edits do, leaving a note's words alone", () => {
+    const select = (state: EditorState, element: number, from: number, to: number) => {
+      const start = textStart(state.doc, element);
+      return apply(
+        state,
+        state.tr.setSelection(TextSelection.create(state.doc, start + from, start + to)),
+      );
+    };
+    let state = run(select(before, 3, 0, 13), addBookmark("whole"));
+    state = run(select(state, 15, 0, 6), addBookmark("name"));
+    state = run(select(state, 2, 2, 8), addNote("note", "SIGNAL should flash twice."));
+    const renamed = run(state, renameCues("signal", "Lamp"));
+    const marked = markedText(renamed.doc, new Set(["whole", "name", "note"]));
+    expect(Object.fromEntries(marked)).toEqual({ whole: "Lamp (V.O.)", note: "signal" });
+    expect(bookmarksIn(renamed.doc).detached).toEqual([{ id: "name", detached: "SIGNAL" }]);
+    expect(annotationsIn(renamed.doc).find(({ id }) => id === "note")?.text).toBe(
+      "SIGNAL should flash twice.",
+    );
+    const undone = press(renamed, "Ctrl-z").state;
+    expect(bookmarksIn(undone.doc).detached).toEqual([]);
+    expect(markedText(undone.doc, new Set(["name"])).get("name")).toBe("SIGNAL");
+  });
+
+  it("saves, reopens and exports to FDX with the new names", () => {
+    const renamed = run(before, renameCues("signal", "Lamp"));
+    const script = { titlePage: newTitlePage(), elements: fromDocument(renamed.doc) };
+    const reopened = readDraft(writeDraft(script));
+    if (!reopened.ok) throw new Error(reopened.error);
+    expect(reopened.script.elements).toEqual(script.elements);
+    const cues = readFdx(writeFdx(script))
+      .script.elements.filter((element) => element.type === "character")
+      .map(({ text }) => text);
+    expect(cues).toEqual([
+      "Lamp (V.O.)",
+      "SIGNALMAN",
+      "  Lamp  (cont’d)",
+      "SIGNALMAN",
+      "Lamp",
+      "Lamp",
+    ]);
   });
 });
 

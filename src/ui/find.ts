@@ -9,11 +9,13 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+import { renaming, type SpeakerName } from "../core/dialogue.ts";
 import { type Finder, type FindQuery, finder } from "../core/find.ts";
 import { displayedText } from "../core/format.ts";
-import type { Span } from "../core/model.ts";
+import { cueNameRange } from "../core/formatting-check.ts";
+import type { Element, Span } from "../core/model.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
-import { anchorIdOf, elementTypeOf, schema } from "./editor-model.ts";
+import { anchorIdOf, elementTypeOf, fromDocument, schema } from "./editor-model.ts";
 import { navigationMapping } from "./move-scene.ts";
 import { changedElements, MANY_STEPS, type Projection, positionsOf } from "./projection.ts";
 import { ownStep } from "./undo.ts";
@@ -272,6 +274,38 @@ export function replaceAll(replacement: string): Command {
       replaceElementByElementFromTheLast(tr, state.doc, found, text);
       selectAsSeparateReplacementsWould(tr, state.selection, found.matches, text.length);
       dispatch(ownStep(tr));
+    }
+    return true;
+  };
+}
+
+export interface RenamedCues {
+  readonly from: SpeakerName;
+  readonly to: SpeakerName;
+}
+
+const RENAMED_CUES = "renamedCues";
+
+export const cuesRenamedBy = (tr: Transaction): RenamedCues | undefined =>
+  tr.getMeta(RENAMED_CUES) as RenamedCues | undefined;
+
+export function renameCues(key: string, typed: string): Command {
+  return (state, dispatch) => {
+    const elements = fromDocument(state.doc);
+    const plan = renaming(elements, key, typed);
+    if (!plan.ok) return false;
+    if (dispatch) {
+      const positions = positionsOf(state.doc);
+      const tr = state.tr;
+      for (let i = plan.cues.length - 1; i >= 0; i--) {
+        const cue = plan.cues[i] as number;
+        const [from, to] = cueNameRange((elements[cue] as Element).text);
+        const start = (positions[cue] as number) + 1;
+        replace(tr, { from: start + from, to: start + to }, plan.name);
+      }
+      dispatch(
+        ownStep(tr.setMeta(RENAMED_CUES, { from: plan.from, to: plan.to } satisfies RenamedCues)),
+      );
     }
     return true;
   };

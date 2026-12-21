@@ -152,6 +152,16 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
   height: var(--h);
   border-radius: var(--r);
 }
+.rename-character:not([hidden]) {
+  align-self: flex-start;
+  flex: none;
+  min-height: var(--h);
+  margin: 0 10px 5px;
+  padding: 0 8px;
+  border-radius: var(--r);
+  font-size: var(--t-meta);
+  font-weight: 600;
+}
 .speech-absent {
   margin: 0 18px;
   font-size: var(--t-meta);
@@ -197,6 +207,7 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
 .speech-context:is(:hover, [aria-pressed="true"]),
 .locate-speech:hover,
 .nearest-speech:hover,
+.rename-character:hover,
 .speaker:hover,
 .back-to-speakers:hover {
   color: var(--ink);
@@ -318,7 +329,8 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
   border-left: 2px solid var(--rule);
   white-space: pre-wrap;
 }
-html:is(.reading, .version-shown, .title-page-shown) :is(.passage-note, .note-edit, .note-attach) {
+html:is(.reading, .version-shown, .title-page-shown)
+  :is(.passage-note, .note-edit, .note-attach, .rename-character) {
   display: none;
 }
 .bookmarks-note {

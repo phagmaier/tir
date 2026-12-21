@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { reviewCue, speakersIn, speechInScene } from "./dialogue.ts";
+import { renaming, reviewCue, speakersIn, speechInScene } from "./dialogue.ts";
 import { dialogueScript } from "./fixtures/dialogue.ts";
-import { action, cue, dialogue, heading } from "./fixtures/scripts.ts";
+import { action, cue, dialogue, heading, paren } from "./fixtures/scripts.ts";
 import { paginate } from "./paginate.ts";
 import { ScriptMap } from "./script-map.ts";
 
@@ -134,5 +134,76 @@ describe("a speaker's speech in the current scene (brief, Dialogue review)", () 
     expect(cues(speechInScene(jonah, null))).toEqual({ after: 8 });
     expect(cues(speechInScene(jonah, 4))).toEqual({ before: 8 });
     expect(cues(speechInScene([], 1))).toEqual({});
+  });
+});
+
+describe("renaming a speaker (brief, Targeted rewrites)", () => {
+  const SIGNAL = [
+    action("signal"),
+    heading("INT. SIGNAL HOUSE - DUSK"),
+    action("A signal flashes."),
+    cue("SIGNAL (V.O.)"),
+    paren("(on signal)"),
+    dialogue("That was the signal."),
+    cue("  signal  (cont’d)"),
+    dialogue("Signal."),
+    cue("SIGNALMAN"),
+    dialogue("Signal received."),
+    cue("SIGNAL", { dual: true }),
+    dialogue("Again."),
+    cue("SIGNA\u0301L"),
+    dialogue("Not the same name."),
+    cue(" (O.S.)"),
+    dialogue("Nobody."),
+  ];
+
+  it("finds every cue of the speaker, whatever its case, spacing, extension or side of a pair", () => {
+    expect(renaming(SIGNAL, "signal", "Beacon")).toEqual({
+      ok: true,
+      name: "Beacon",
+      from: { key: "signal", name: "SIGNAL" },
+      to: { key: "beacon", name: "BEACON" },
+      cues: [3, 6, 10],
+    });
+  });
+
+  it("counts canonically equivalent spellings and either apostrophe as one speaker", () => {
+    const cast = [cue("INE\u0301S O'NEIL"), dialogue("One."), cue("INÉS O’NEIL"), dialogue("Two.")];
+    expect(renaming(cast, "inés o'neil", "INÉS")).toMatchObject({ ok: true, cues: [0, 2] });
+  });
+
+  it("trims the name and drops control characters, as a field's paste does", () => {
+    expect(renaming(SIGNAL, "signal", "  BEA\u0007CON\t ")).toMatchObject({
+      ok: true,
+      name: "BEACON",
+    });
+  });
+
+  it.each([
+    ["an empty name", "   ", { kind: "empty" }],
+    ["only control characters", "\u0001\u0002", { kind: "empty" }],
+    ["a name on two lines", "BEA\nCON", { kind: "multiline" }],
+    ["a name broken by a line separator", "BEA\u2028CON", { kind: "multiline" }],
+    ["an extension", "BEACON (V.O.)", { kind: "parenthesised" }],
+    ["a parenthesised name", "(BEACON)", { kind: "parenthesised" }],
+    ["a lone closing parenthesis", "BEACON)", { kind: "parenthesised" }],
+    ["the same name", "SIGNAL", { kind: "unchanged" }],
+    ["the same name in other capitals", "Signal", { kind: "unchanged" }],
+    ["another speaker's name", "signalman", { kind: "taken", speaker: "SIGNALMAN" }],
+    [
+      "a canonically equivalent name of another speaker",
+      "SIGNÁL",
+      { kind: "taken", speaker: "SIGNÁL" },
+    ],
+  ])("refuses %s", (_, typed, refusal) => {
+    expect(renaming(SIGNAL, "signal", typed)).toEqual({ ok: false, refusal, cues: [3, 6, 10] });
+  });
+
+  it("refuses a speaker no cue names any more", () => {
+    expect(renaming(SIGNAL, "beacon", "LAMP")).toEqual({
+      ok: false,
+      refusal: { kind: "gone" },
+      cues: [],
+    });
   });
 });
