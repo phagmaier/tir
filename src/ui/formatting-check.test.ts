@@ -1,18 +1,24 @@
 // @vitest-environment happy-dom
 
+import { toggleMark } from "prosemirror-commands";
+import { redo, undo } from "prosemirror-history";
 import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
 import { type Element, newTitlePage } from "../core/model.ts";
+import { popupOf } from "./autocomplete.ts";
 import { button } from "./dom.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { fromDocument, schema } from "./editor-model.ts";
 import { ExportMenu } from "./export-menu.ts";
+import { findNext, replaceAll, replaceMatch, setFindQuery } from "./find.ts";
 import { pressKey } from "./fixtures/keys.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import { formattingCheck } from "./formatting-check.ts";
+import { moveScene } from "./move-scene.ts";
 import { Projection } from "./projection.ts";
+import { newStep } from "./undo.ts";
 
 const FINDINGS_ON_TWO_PAGES: readonly Element[] = [
   heading("|INT. LAMP ROOM - NIGHT"),
@@ -74,6 +80,7 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
   const layer = script.querySelector(".formatting-marks") as HTMLElement;
   return {
     view,
+    projection,
     goTo,
     heard,
     spoken,
@@ -96,6 +103,14 @@ function checking(elements: readonly Element[], { zoom = 1, canNavigate = true }
     },
     elementAtCaret: () => view.state.selection.$head.index(0),
     pressF8: (init: KeyboardEventInit = {}) => pressKey({ key: "F8", ...init }, window),
+    press: (key: string) => pressKey({ key }, view.dom),
+    typeIn: (text: string) => view.dispatch(newStep(view.state.tr.insertText(text))),
+    explained: () =>
+      [...layer.querySelectorAll(".finding-mark")].map((mark) => mark.getAttribute("aria-label")),
+    explainedAtCaret: () =>
+      layer.querySelector(".finding-mark.at-caret")?.getAttribute("aria-label"),
+    texts: () => fromDocument(view.state.doc).map(({ type, text }) => `${type}: ${text}`),
+    suggested: () => popupOf(view.state)?.options.map(({ text }) => text),
   };
 }
 
@@ -437,5 +452,278 @@ describe("F8", () => {
     expect(check.pressF8().defaultPrevented).toBe(true);
     expect(check.heard).toEqual(["toast: No formatting findings"]);
     expect(check.spoken).toEqual([]);
+  });
+});
+
+const ROWE_HAS_SPOKEN: readonly Element[] = [
+  heading("INT. LAMP ROOM - NIGHT"),
+  action("The lamp turns."),
+  cue("ROWE"),
+  dialogue("Hello.|"),
+];
+
+const NEAR_MARAS = "“MARA” appears in one cue. Did you mean “MARAS”?";
+
+const MARAS_TWICE: readonly Element[] = [
+  heading("INT. LAMP ROOM - NIGHT"),
+  cue("MARAS"),
+  dialogue("Go."),
+  cue("MARAS"),
+  dialogue("Now."),
+];
+
+const PREFIX =
+  "Start a scene heading with INT., EXT., INT./EXT., EXT./INT., I/E. or EST., then a space.";
+
+const PREFIX_AND_EMPTY_SCENE =
+  "Start a scene heading with INT., EXT., INT./EXT., EXT./INT., I/E. or EST., then a space. This scene has nothing under its heading.";
+
+function startingACue(elements: readonly Element[], typed: string) {
+  vi.useFakeTimers();
+  const check = checking(elements);
+  check.press("Enter");
+  check.press("Tab");
+  check.typeIn(typed);
+  vi.advanceTimersByTime(150);
+  return check;
+}
+
+describe("a cue or scene heading still being entered", () => {
+  it("has no mark, count or explanation for its missing dialogue while the name is suggested and chosen", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ro");
+    expect(check.texts().at(-1)).toBe("character: ro");
+    expect(check.suggested()).toEqual(["ROWE"]);
+    expect(check.explained()).toEqual([]);
+    expect(check.counter.hidden).toBe(true);
+    check.press("Escape");
+    vi.advanceTimersByTime(150);
+    expect(check.suggested()).toBeUndefined();
+    expect(check.explained()).toEqual([]);
+    check.typeIn("w");
+    check.press("Enter");
+    vi.advanceTimersByTime(150);
+    expect(check.texts().at(-1)).toBe("character: ROWE");
+    expect(check.explained()).toEqual([]);
+    expect(check.count()).toBe("0");
+  });
+
+  it("stays unmarked through the cue's parenthetical and empty Dialogue, and the speech clears it", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ROWE");
+    const unmarkedAfter = (step: () => void) => {
+      step();
+      vi.advanceTimersByTime(150);
+      return check.explained();
+    };
+    expect(unmarkedAfter(() => check.press("Enter"))).toEqual([]);
+    expect(unmarkedAfter(() => check.press("Tab"))).toEqual([]);
+    expect(unmarkedAfter(() => check.typeIn("beat"))).toEqual([]);
+    expect(unmarkedAfter(() => check.press("Enter"))).toEqual([]);
+    expect(check.texts().slice(4)).toEqual([
+      "character: ROWE",
+      "parenthetical: (beat)",
+      "dialogue: ",
+    ]);
+    expect(unmarkedAfter(() => check.typeIn("Yes."))).toEqual([]);
+    check.caretIn(1);
+    expect(check.explained()).toEqual([]);
+  });
+
+  it("marks the unfinished speech once the caret leaves it, and still when the caret only comes back", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ROWE");
+    check.press("Enter");
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([]);
+    check.caretIn(1);
+    expect(check.explained()).toEqual([CUE_ALONE, EMPTY]);
+    expect(check.count()).toBe("2");
+    check.caretIn(5);
+    expect(check.explained()).toEqual([CUE_ALONE, EMPTY]);
+    check.caretIn(4);
+    expect(check.explained()).toEqual([CUE_ALONE, EMPTY]);
+    expect(check.explainedAtCaret()).toBe(CUE_ALONE);
+  });
+
+  it("marks a cue abandoned by Enter in its empty Dialogue", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ROWE");
+    check.press("Enter");
+    check.press("Enter");
+    vi.advanceTimersByTime(150);
+    expect(check.texts().slice(4)).toEqual(["character: ROWE", "dialogue: ", "action: "]);
+    expect(check.explained()).toEqual([CUE_ALONE, EMPTY]);
+  });
+
+  it("treats Undo and Redo in the speech as editing it, and marks it once the caret leaves", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ROWE");
+    check.press("Enter");
+    check.typeIn("Yes.");
+    check.caretIn(1);
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([]);
+    undo(check.view.state, check.view.dispatch);
+    vi.advanceTimersByTime(150);
+    expect(check.texts().slice(4)).toEqual(["character: ROWE", "dialogue: "]);
+    expect(check.elementAtCaret()).toBe(5);
+    expect(check.explained()).toEqual([]);
+    redo(check.view.state, check.view.dispatch);
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([]);
+    undo(check.view.state, check.view.dispatch);
+    check.caretIn(1);
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([CUE_ALONE, EMPTY]);
+  });
+
+  it("holds back a near-duplicate name only while the name is typed, and the missing dialogue until the speech is left", () => {
+    const check = startingACue(
+      [
+        heading("INT. LAMP ROOM - NIGHT"),
+        cue("MARAS"),
+        dialogue("Go."),
+        cue("MARAS"),
+        dialogue("Now.|"),
+      ],
+      "MARA",
+    );
+    expect(check.suggested()).toEqual(["MARAS"]);
+    expect(check.explained()).toEqual([]);
+    check.press("Escape");
+    check.press("Enter");
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([NEAR_MARAS]);
+    check.caretIn(0);
+    expect(check.explained()).toEqual([`${CUE_ALONE} ${NEAR_MARAS}`, EMPTY]);
+  });
+
+  it("keeps a finished cue's near-duplicate name marked while its dialogue is edited", () => {
+    vi.useFakeTimers();
+    const check = checking([...MARAS_TWICE, cue("MARA"), dialogue("Hi.|")]);
+    expect(check.explained()).toEqual([NEAR_MARAS]);
+    check.typeIn(" Again.");
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([NEAR_MARAS]);
+  });
+
+  it("keeps an unrelated finding marked and counted", () => {
+    const check = startingACue(
+      [heading("INT. LAMP ROOM - NIGHT"), action(""), ...ROWE_HAS_SPOKEN.slice(1)],
+      "ro",
+    );
+    expect(check.explained()).toEqual([EMPTY]);
+    expect(check.count()).toBe("1");
+  });
+
+  it("holds back an unfinished scene prefix while the heading is composed, then marks it", () => {
+    vi.useFakeTimers();
+    const check = checking([
+      heading("INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("|"),
+    ]);
+    check.typeIn("IN");
+    vi.advanceTimersByTime(150);
+    expect(check.suggested()?.[0]).toBe("INT.");
+    expect(check.explained()).toEqual([]);
+    check.caretIn(1);
+    expect(check.explained()).toEqual([PREFIX_AND_EMPTY_SCENE]);
+  });
+
+  it("marks a finding the caret merely visits, without an edit there", () => {
+    const check = checking([
+      heading("|INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      cue("ROWE"),
+      heading("CLIFF"),
+      action("Wind."),
+    ]);
+    check.caretIn(2, 4);
+    expect(check.explained()).toEqual([CUE_ALONE, PREFIX]);
+    check.caretIn(3, 5);
+    expect(check.explainedAtCaret()).toBe(PREFIX);
+  });
+
+  it("explains the cue being entered when F8 is pressed, and then marks it", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ro");
+    expect(check.pressF8().defaultPrevented).toBe(true);
+    expect(check.elementAtCaret()).toBe(4);
+    expect(check.spoken).toEqual([`Formatting finding: ${CUE_ALONE}`]);
+    expect(check.explained()).toEqual([CUE_ALONE]);
+    expect(check.explainedAtCaret()).toBe(CUE_ALONE);
+    expect(check.count()).toBe("1");
+    check.typeIn("x");
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([]);
+  });
+
+  it("keeps holding back a cue being entered while an earlier element changes", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ro");
+    check.view.dispatch(
+      check.view.state.tr.insertText("Again. ", textStart(check.view.state.doc, 1)),
+    );
+    vi.advanceTimersByTime(150);
+    expect(check.texts()[1]).toBe("action: Again. The lamp turns.");
+    expect(check.elementAtCaret()).toBe(4);
+    expect(check.explained()).toEqual([]);
+  });
+
+  it("doesn't pass the hold-back to the next speech's cue when Delete removes an empty cue", () => {
+    const check = startingACue(
+      [...MARAS_TWICE.slice(0, 4), dialogue("Now.|"), cue("MARA"), action("Wind.")],
+      "",
+    );
+    expect(check.explained()).toEqual([`${CUE_ALONE} ${NEAR_MARAS}`]);
+    check.press("Delete");
+    vi.advanceTimersByTime(150);
+    expect(check.texts().slice(4)).toEqual(["dialogue: Now.", "character: MARA", "action: Wind."]);
+    expect(check.elementAtCaret()).toBe(5);
+    expect(check.explained()).toEqual([`${CUE_ALONE} ${NEAR_MARAS}`]);
+  });
+
+  it("holds nothing back for a scene moved, a Find replacement or a format at the caret", () => {
+    vi.useFakeTimers();
+    const check = checking([
+      heading("INT. LAMP ROOM - NIGHT"),
+      action("The lamp turns."),
+      heading("CLIFF|"),
+      cue("ROWE"),
+      action("Wind."),
+    ]);
+    expect(check.explained()).toEqual([PREFIX, CUE_ALONE]);
+    moveScene(check.projection, 1, 0)(check.view.state, check.view.dispatch);
+    vi.advanceTimersByTime(150);
+    expect(check.texts()[0]).toBe("sceneHeading: CLIFF");
+    expect(check.elementAtCaret()).toBe(0);
+    expect(check.explained()).toEqual([PREFIX, CUE_ALONE]);
+    check.caretIn(1, 4);
+    const query = { text: "ROWE", matchCase: false, wholeWord: false };
+    setFindQuery(query)(check.view.state, check.view.dispatch);
+    findNext(check.view.state, check.view.dispatch);
+    replaceMatch("ROWAN")(check.view.state, check.view.dispatch);
+    vi.advanceTimersByTime(150);
+    expect(check.texts()[1]).toBe("character: ROWAN");
+    expect(check.elementAtCaret()).toBe(1);
+    expect(check.explained()).toEqual([PREFIX, CUE_ALONE]);
+    setFindQuery({ ...query, text: "ROWAN" })(check.view.state, check.view.dispatch);
+    replaceAll("ROWE")(check.view.state, check.view.dispatch);
+    vi.advanceTimersByTime(150);
+    expect(check.texts()[1]).toBe("character: ROWE");
+    expect(check.elementAtCaret()).toBe(1);
+    expect(check.explained()).toEqual([PREFIX, CUE_ALONE]);
+    const cueAt = textStart(check.view.state.doc, 1);
+    check.view.dispatch(
+      check.view.state.tr.setSelection(
+        TextSelection.create(check.view.state.doc, cueAt, cueAt + 4),
+      ),
+    );
+    toggleMark(schema.marks.bold)(check.view.state, check.view.dispatch);
+    check.caretIn(1, 4);
+    vi.advanceTimersByTime(150);
+    expect(check.explained()).toEqual([PREFIX, CUE_ALONE]);
+  });
+
+  it("counts the held-back finding in the PDF options", () => {
+    const check = startingACue(ROWE_HAS_SPOKEN, "ro");
+    expect(pdfOptionsOn(check.view).warnings()).toEqual([
+      "The script has 1 formatting finding, including any hidden where you are writing.",
+    ]);
   });
 });

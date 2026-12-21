@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { action, cue, dialogue, el, heading, paren } from "./fixtures/scripts.ts";
-import { checkFormatting, type Finding, type Writing, whileWriting } from "./formatting-check.ts";
+import {
+  checkFormatting,
+  type Finding,
+  type Writing,
+  whileEntering,
+  whileWriting,
+} from "./formatting-check.ts";
 import type { Element } from "./model.ts";
 
 const labels = (list: readonly Finding[]) => list.map(({ kind, index }) => `${kind}:${index}`);
@@ -200,5 +206,50 @@ describe("formatting check", () => {
         dialogue("Three."),
       ]),
     ).toEqual([{ kind: "nearDuplicateName", index: 4, name: "JOSE", suggested: "JOS\u00c9" }]);
+  });
+});
+
+describe("while a cue or heading is entered", () => {
+  const all = checkFormatting([
+    heading("INT. LAMP ROOM - NIGHT"),
+    cue("MARAS"),
+    dialogue("Go."),
+    cue("MARAS"),
+    dialogue("Now."),
+    cue("MARA"),
+    cue(""),
+    heading("CLIFF"),
+  ]);
+
+  it("holds back a cue's missing dialogue anywhere in its speech, and its near-duplicate name only while in the cue", () => {
+    expect(labels(all)).toEqual([
+      "cueWithoutDialogue:5",
+      "nearDuplicateName:5",
+      "emptyElement:6",
+      "headingPrefix:7",
+      "emptyScene:7",
+    ]);
+    expect(labels(whileEntering(all, { element: 5, caretInIt: true }))).toEqual([
+      "emptyElement:6",
+      "headingPrefix:7",
+      "emptyScene:7",
+    ]);
+    expect(labels(whileEntering(all, { element: 5, caretInIt: false }))).toEqual([
+      "nearDuplicateName:5",
+      "emptyElement:6",
+      "headingPrefix:7",
+      "emptyScene:7",
+    ]);
+  });
+
+  it("holds back a heading's prefix but not its empty scene, and nothing at a blank cue or with nothing entered", () => {
+    expect(labels(whileEntering(all, { element: 7, caretInIt: true }))).toEqual([
+      "cueWithoutDialogue:5",
+      "nearDuplicateName:5",
+      "emptyElement:6",
+      "emptyScene:7",
+    ]);
+    expect(labels(whileEntering(all, { element: 6, caretInIt: true }))).toEqual(labels(all));
+    expect(labels(whileEntering(all, null))).toEqual(labels(all));
   });
 });

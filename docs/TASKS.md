@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T248
-- Last done: T247
+- Next: T249
+- Last done: T248
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -26,13 +26,7 @@ Use small deterministic fixtures for exact assertions. For scale checks generate
 
 ## M31 — Keep the writer in context
 
-Spec: [Uninterrupted writing](brief.md#uninterrupted-writing), [Finding a scene or speech](brief.md#finding-a-scene-or-speech), [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
-
-- [ ] T248 — Stop incomplete-element warnings from interrupting typing
-  - Spec: Uninterrupted writing, [formatting check](brief.md#formatting-check), [autocomplete](brief.md#autocomplete), [text checks](architecture.md#text-checks).
-  - Files: `src/ui/{formatting-check,autocomplete,editor}.ts`, `src/core/formatting-check.ts`; check `formatting-check`, `autocomplete`, `editor` and PDF preflight tests.
-  - Reproduce with an existing ROWE speech: after Dialogue press Enter, Tab, type `ro` and pause. The missing-dialogue explanation currently overlaps the name suggestion. Track actual edits, not just selection or a timer. Keep full findings distinct from what is presented automatically.
-  - Done when: no premature dot, count or explanation for the active incomplete input, including through completion, parenthetical and empty Dialogue. Entering speech clears the issue; abandoning it exposes the error. Moving back without typing, explicit F8, undo/redo, a second unrelated error, an unfinished prefix and export all give the expected findings. Verify suggestion acceptance, Escape, composition and announcements in WebKitGTK.
+Spec: [Finding a scene or speech](brief.md#finding-a-scene-or-speech), [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
 
 - [ ] T249 — Keep the Scenes filter stationary
   - Spec: Scenes filter, [scene sidebar](brief.md#scene-sidebar). Files: `src/ui/sidebar.{ts,css}`, `src/ui/sidebar.test.ts`; check `controls.css` cascade.

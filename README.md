@@ -94,7 +94,7 @@ Bookmarks and notes never print, export or copy. They're saved in the draft, so 
 | Save now | Ctrl+S | Zoom in, out | Ctrl+=, Ctrl+− |
 | Select the whole script | Ctrl+A | | |
 
-Autocomplete suggestions take **Enter** or **Tab**; **F7** offers spellings for the next misspelling, including adding the word to your dictionary.
+Autocomplete suggestions take **Enter** or **Tab**; **F7** offers spellings for the next misspelling, including adding the word to your dictionary. While you write a character's speech, the formatting check holds back its missing dialogue; while you type a cue's name or a scene heading, it holds back a doubtful name or a missing prefix. Their marks appear once you move on, or at once with **F8**.
 
 ## Drafts and versions
 

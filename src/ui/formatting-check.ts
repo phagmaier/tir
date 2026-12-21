@@ -4,11 +4,13 @@ import {
   checkFormatting,
   type Finding,
   type Writing,
+  whileEntering,
   whileWriting,
 } from "../core/formatting-check.ts";
 import type { ElementType } from "../core/model.ts";
 import { button, el, icon, keepFocusInTheScript } from "./dom.ts";
 import { elementTypeOf, fromDocument } from "./editor-model.ts";
+import { enteringIn, stopEntering } from "./entering.ts";
 import { jumpTo } from "./jump.ts";
 import {
   ariaKeyShortcuts,
@@ -131,6 +133,8 @@ export function formattingCheck({
       let all: readonly Finding[] = [];
       let shown: readonly Finding[] = [];
       let writing = writingAtOpening(projection, view.state);
+      let entered = enteringIn(view.state);
+      const presented = () => whileEntering(whileWriting(all, writing), entered);
       const indicateCaret = () => {
         const { selection } = view.state;
         const next = selection.empty ? marks.get(selection.$head.index(0)) : undefined;
@@ -174,10 +178,10 @@ export function formattingCheck({
         clearTimeout(waiting);
         waiting = 0;
         all = checkFormatting(fromDocument(view.state.doc));
-        draw(whileWriting(all, writing));
+        draw(presented());
       };
       const drawIfChanged = () => {
-        const findings = whileWriting(all, writing);
+        const findings = presented();
         if (
           findings.length !== shown.length ||
           findings.some((finding, i) => finding !== shown[i])
@@ -190,23 +194,19 @@ export function formattingCheck({
         if (!spot) return false;
         showScript();
         jumpTo(view, projection, spot, zoom());
+        stopEntering(view);
         announce(`Formatting finding: ${explainedBeforeTheCaretHidesIt}`);
         return true;
       };
       go = () => {
         if (!view.editable || !canNavigate()) return false;
         if (waiting) refresh();
+        const stops = explanations(whileWriting(all, writing), view.state.doc);
+        const landable = [...stops.keys()].filter((index) => projection.map.firstSpot(index));
         const caret = view.state.selection.$head.index(0);
-        let next: number | undefined;
-        for (const index of marks.keys()) {
-          next ??= index;
-          if (index > caret) {
-            next = index;
-            break;
-          }
-        }
-        const explained = next === undefined ? null : marks.get(next)?.getAttribute("aria-label");
-        if (next === undefined || !explained || !land(next, explained)) {
+        const next = landable.find((index) => index > caret) ?? landable[0];
+        const explained = next === undefined ? undefined : stops.get(next);
+        if (next === undefined || !explained || !land(next, explained.join(" "))) {
           toast("No formatting findings");
         }
         return true;
@@ -225,6 +225,7 @@ export function formattingCheck({
       return {
         update(next, previous) {
           const { state } = next;
+          const nowEntered = enteringIn(state);
           if (state.doc !== previous.doc) {
             clearTimeout(waiting);
             current?.classList.remove("at-caret");
@@ -233,14 +234,19 @@ export function formattingCheck({
               element: caretElementUnlessSelecting(state),
               sceneHeading: sceneHeadingAt(projection, state),
             };
+            entered = nowEntered;
             waiting = window.setTimeout(refresh, CHECK_ONCE_TYPING_PAUSES_MS);
           } else {
             const element =
               caretElementUnlessSelecting(state) === writing.element ? writing.element : NO_ELEMENT;
             const sceneHeading = sceneHeadingAt(projection, state);
             const sceneChanged = sceneHeading !== writing.sceneHeading;
-            const writingChanged = element !== writing.element || sceneChanged;
-            if (writingChanged) writing = { element, sceneHeading };
+            const writingChanged =
+              element !== writing.element || sceneChanged || nowEntered !== entered;
+            if (writingChanged) {
+              writing = { element, sceneHeading };
+              entered = nowEntered;
+            }
             if (waiting) {
               if (sceneChanged) refresh();
             } else if (writingChanged) drawIfChanged();

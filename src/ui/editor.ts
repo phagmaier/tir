@@ -24,6 +24,7 @@ import { isFormatEdit } from "./commands.ts";
 import { el } from "./dom.ts";
 import { dragSelection, isFromPointer, windowScroller } from "./drag-selection.ts";
 import { schema, toDocument } from "./editor-model.ts";
+import { entering } from "./entering.ts";
 import { find } from "./find.ts";
 import { type Jump, jumpTo, type Stop, Stops, sameStop, selectInScript } from "./jump.ts";
 import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
@@ -195,6 +196,7 @@ const statePlugins = [
   detaching,
   ...undoHistory,
   caretInText,
+  entering,
   autocomplete,
   spelling,
   keymap(screenplayKeys),

@@ -60,6 +60,24 @@ export function whileWriting(findings: readonly Finding[], writing: Writing): Fi
   );
 }
 
+export interface Entering {
+  readonly element: number;
+  readonly caretInIt: boolean;
+}
+
+const HELD_WHILE_TYPED: ReadonlySet<Finding["kind"]> = new Set([
+  "nearDuplicateName",
+  "headingPrefix",
+]);
+
+export function whileEntering(findings: readonly Finding[], entering: Entering | null): Finding[] {
+  return findings.filter(
+    ({ kind, index }) =>
+      index !== entering?.element ||
+      (kind !== "cueWithoutDialogue" && !(entering.caretInIt && HELD_WHILE_TYPED.has(kind))),
+  );
+}
+
 function isNewBlankDraft(elements: readonly Element[]): boolean {
   return elements.length === 1 && elements[0]?.type === "action" && !elements[0].text.trim();
 }

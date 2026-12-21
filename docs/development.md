@@ -110,7 +110,7 @@ trial=$(mise run editor-checking --prepare) &&
   { mise run editor-checking; checked=$?; mise run trial close && (exit "$checked"); }
 ```
 
-[The check](../tools/editor-checking.ts) exercises Find, F6, F8 formatting and F7 spelling with real keys. To [measure the editor](#measuring-the-editor) in the same window, run the probes after checking but before closing. For the kit's two projects instead see [manual runs](#manual-runs).
+[The check](../tools/editor-checking.ts) exercises Find, F6, F8 formatting, a cue being entered beside its suggestions and F7 spelling with real keys. To [measure the editor](#measuring-the-editor) in the same window, run the probes after checking but before closing. For the kit's two projects instead see [manual runs](#manual-runs).
 
 [sendKey](../tools/hyprland.ts) takes XKB names and modifiers (`sendKey(window, "Tab", "SHIFT")`) and targets the window even unfocused; `ISO_Left_Tab` doesn't work. To narrow the window, `dispatch` `hl.dsp.window.float({ action = "set", window = "address:…" })` then `hl.dsp.window.resize({ x = 600, y = 700, window = "address:…" })`.
 

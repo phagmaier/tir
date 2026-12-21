@@ -37,6 +37,8 @@ Findings are advisory and never print. Check for missing cues or dialogue, unsup
 
 Suppress the blank element being written and the empty-scene finding while the caret is anywhere in that scene: no mark, count or F8 stop for either. Other stray blanks still count. Moving the caret, not scrolling, updates suppression without requiring an edit. F8 can land in an empty scene and thereby hide its finding. F8 and the formatting count announce the explanations of the finding they land on, that hidden one included, without taking focus from the script. The [PDF options](#pdf-export) count every finding in the script, suppressed or not.
 
+Hold back what a cue or scene heading still being entered lacks. Once the writer edits a cue or its speech, the cue's missing dialogue gets no mark or count while the caret stays in that speech: while choosing a completion, through its parentheticals and its still-empty Dialogue, for as long as the writer pauses. While the caret stays in an edited cue, its near-duplicate name is held back too, since the name may still be growing; likewise an edited scene heading's unsupported prefix. Each shows once the caret leaves. Edits are changes to the text or element type where the caret is, including Undo and Redo where they leave it. Find's replacements, moving a scene, formats, notes, dual dialogue, centring and page breaks hold nothing back, nor does moving the caret onto or back to a finding. Other findings stay marked and counted. F8 and the formatting count still stop at a held-back finding, explain it and mark it until the writer edits there again. Suggestions open only on typing, so nothing at their element is marked while they show and no explanation covers them.
+
 ## Spell check
 
 Use US English and the library's custom dictionary. Learn words in character names and locations from the script, including possessives; a typo there is not itself a spelling finding. Near-duplicate names are the formatting check's job. F7 offers spellings for the next finding; Enter or Tab, with or without Shift, takes the highlighted one, and applying a spelling is one undo step. Offer every capitalisation the dictionary holds for the typed letters, the small-letter spelling first for a word typed in mixed capitals. Squiggles never print. Announce a finding at the caret and the highlighted correction without taking focus from the script.
@@ -260,10 +262,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 ## Planned changes
 
 The [open tasks](TASKS.md) specify delivery order. These decisions apply as each feature ships. Keep the writing desk quiet: use existing controls, contextual help and on-demand views, not a permanent dashboard or another sidebar. None of the review tools changes pagination, printed content or the draft just by opening it.
-
-### Uninterrupted writing
-
-While entering a Character, defer “no dialogue” for that cue, including while choosing a completion and starting its still-empty speech. Show it normally if the writer leaves the unfinished speech. Likewise defer missing dialogue while typing its parenthetical and an incomplete scene prefix while composing the heading. Don't expire a grace period while the writer thinks. Merely visiting an existing error doesn't start an edit. Keep unrelated findings available; don't let automatic explanations cover autocomplete. Explicit checking (F8 or the findings control) can still explain an unfinished cue or prefix. Preserve the existing [blank and empty-scene rules](#formatting-check) and the full PDF check.
 
 ### Finding a scene or speech
 

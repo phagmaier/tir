@@ -33,6 +33,9 @@ const SPELLING_STATUS = `document.querySelector('.spelling-status[role="status"]
 const FINDING_COUNT = `document.querySelector('.formatting-count')?.textContent`;
 const EMPTY_SCENE_MARK = `[...document.querySelectorAll('.finding-mark')].some((mark) =>
   mark.getAttribute('aria-label')?.includes('nothing under its heading'))`;
+const CUE_MARKS = `[...document.querySelectorAll('.finding-mark')].filter((mark) =>
+  mark.getAttribute('aria-label')?.includes('no dialogue')).length`;
+const COMPLETION_CHOSEN = `document.querySelector('#completion:not([hidden]) [aria-selected="true"] > span')?.textContent`;
 
 const editingIn = (text: string) =>
   `${EDITOR_FOCUSED} && ${SELECTED_PARAGRAPH} === ${JSON.stringify(text)}`;
@@ -312,6 +315,63 @@ async function f8ReachesTheEmptySceneAndContentClearsIt(page: Page): Promise<voi
   );
 }
 
+async function enteringACueHoldsBackItsFinding(page: Page): Promise<void> {
+  const { window } = page;
+  const heldBack = `${FINDING_COUNT} === '1' && ${CUE_MARKS} === 1 &&
+    !document.querySelector('.finding-mark.at-caret')`;
+  await sendKey(window, "End", "CTRL");
+  await sendKey(window, "Return");
+  await sendKey(window, "Tab");
+  await type(page, "ma");
+  await until(
+    page,
+    "a new cue suggesting MARA",
+    `${editingIn("ma")} && ${COMPLETION_CHOSEN} === ${JSON.stringify(CUE)}`,
+  );
+  await holdsOnceFormattingIsChecked(
+    page,
+    "no mark, count or explanation for the new cue beside its suggestions",
+    `${heldBack} && ${COMPLETION_CHOSEN} === ${JSON.stringify(CUE)}`,
+  );
+  await sendKey(window, "Escape");
+  await holdsOnceFormattingIsChecked(
+    page,
+    "the new cue still unmarked after Escape closes its suggestions",
+    `${heldBack} && document.querySelector('#completion')?.hidden`,
+  );
+  await type(page, "r");
+  await until(page, "MARA suggested again", `${COMPLETION_CHOSEN} === ${JSON.stringify(CUE)}`);
+  await sendKey(window, "Return");
+  await until(page, "Enter accepting MARA", editingIn(CUE));
+  await sendKey(window, "Return");
+  await until(
+    page,
+    "an empty Dialogue under the new cue",
+    `${EDITOR_FOCUSED} && ${LAST_PARAGRAPH} === '' &&
+     ${EDITOR}.lastElementChild.previousElementSibling?.textContent === ${JSON.stringify(CUE)}`,
+  );
+  await holdsOnceFormattingIsChecked(
+    page,
+    "the cue and its empty Dialogue unmarked while the speech is begun",
+    heldBack,
+  );
+  await sendKey(window, "Home", "CTRL");
+  await until(
+    page,
+    "leaving the speech marking the cue and its blank Dialogue",
+    `${editingIn(FIRST_HEADING)} && ${FINDING_COUNT} === '3' && ${CUE_MARKS} === 2`,
+  );
+  await sendKey(window, "End", "CTRL");
+  await holdsOnceFormattingIsChecked(
+    page,
+    "both still marked on returning to the speech without typing",
+    `${FINDING_COUNT} === '3' && ${CUE_MARKS} === 2`,
+  );
+  console.log(
+    "Formatting: a cue being entered stayed unmarked through suggestions, Escape and its empty Dialogue, and was marked on leaving and returning.",
+  );
+}
+
 const STEPS_EACH_FROM_WHERE_THE_LAST_LEFT_THE_CARET = [
   preparedDraftOpens,
   findSelectsAMatch,
@@ -323,6 +383,7 @@ const STEPS_EACH_FROM_WHERE_THE_LAST_LEFT_THE_CARET = [
   leavingTheEmptySceneFlagsIt,
   returningHidesTheFindingBeforeTheEditTimer,
   f8ReachesTheEmptySceneAndContentClearsIt,
+  enteringACueHoldsBackItsFinding,
 ];
 
 function check(): Promise<void> {
