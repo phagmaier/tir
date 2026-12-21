@@ -39,6 +39,7 @@ import {
   laidOutEditor,
   type MountedOptions,
 } from "./fixtures/mounted-editor.ts";
+import { painted } from "./fixtures/waits.ts";
 import { STATUS_BAR_HEIGHT, WINDOW } from "./fixtures/window.ts";
 import { pagePosition } from "./page-position.ts";
 import type { PageTurn } from "./paging.ts";
@@ -726,6 +727,39 @@ describe("moving scenes in the sidebar", () => {
     tryToMove();
     m.view.dom.parentElement?.removeAttribute("inert");
     expect(m.view.state.doc).toBe(before);
+  });
+
+  it("drops a row's preview as Move scene opens by key or pointer, and after the move", async () => {
+    const j = jumping();
+    const preview = () => document.querySelector(".scene-preview");
+    const tabTo = async (target: HTMLElement) => {
+      pressKey(TAB);
+      target.focus();
+      await painted();
+    };
+    await tabTo(row(2));
+    expect(preview()?.textContent).toContain(j.scene(2).heading);
+    pressKey({ key: "F10", shiftKey: true });
+    expect([open() !== null, preview()]).toEqual([true, null]);
+    pressKey({ key: "Escape" });
+    row(2).focus();
+    await painted();
+    expect([open(), preview()]).toEqual([null, null]);
+
+    const second = j.scene(2).heading;
+    await tabTo(row(1));
+    expect(preview()?.textContent).toContain("Scene 1");
+    row(1).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2 }));
+    expect(preview()).toBeNull();
+    row(1).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(destinations()).toHaveLength(40);
+    destinations().at(-1)?.click();
+    submit().click();
+    await painted();
+    expect(j.at().caret).toEqual({ element: j.scene(40).element, offset: 0 });
+    expect(preview()).toBeNull();
+    await tabTo(row(1));
+    expect(preview()?.textContent).toContain(`Scene 1p. 1${second}`);
   });
 
   it("never applies old scene numbers after a new script opens", () => {

@@ -141,3 +141,22 @@ export function moveFocusAmong(
   const at = items.indexOf(document.activeElement as HTMLElement);
   items[step(at, items.length)]?.focus();
 }
+
+export function placeBesideOrWithinWindow(
+  popover: HTMLElement,
+  anchor: HTMLElement,
+  pane: HTMLElement,
+): void {
+  const { clientWidth, clientHeight } = document.documentElement;
+  const left = pane.getBoundingClientRect().right + GAP_PX;
+  if (left + popover.offsetWidth + WINDOW_MARGIN_PX > clientWidth) {
+    placeWithinWindow(popover, anchor);
+    return;
+  }
+  popover.style.maxHeight = `${Math.max(0, clientHeight - 2 * WINDOW_MARGIN_PX)}px`;
+  const lowest = clientHeight - WINDOW_MARGIN_PX - popover.getBoundingClientRect().height;
+  const { top } = anchor.getBoundingClientRect();
+  popover.style.top = `${Math.max(WINDOW_MARGIN_PX, Math.min(top, lowest))}px`;
+  popover.style.bottom = "";
+  popover.style.left = `${left}px`;
+}

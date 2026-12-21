@@ -1,6 +1,7 @@
 import { keydownHandler } from "prosemirror-keymap";
 import { Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
+import { scenePreview } from "../core/scene-preview.ts";
 import { headingMatcher, type Scene, type Spot } from "../core/script-map.ts";
 import { BookmarkList } from "./bookmark-list.ts";
 import { addBookmark, bookmarkedRanges } from "./bookmarks.ts";
@@ -21,6 +22,7 @@ import {
 } from "./key-records.ts";
 import { moveSceneDialog } from "./move-scene-dialog.ts";
 import type { Projection } from "./projection.ts";
+import { ScenePreviews } from "./scene-preview.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
 import type { Toast } from "./toast.ts";
 
@@ -78,6 +80,7 @@ class SceneList {
   private readonly none = el("p", "scenes-none", "No matching scenes");
   private readonly list = el("ol", "scenes");
   private readonly rows: Row[] = [];
+  private readonly previews: ScenePreviews;
   private shown: readonly Scene[] = [];
   private current = -1;
   private matches: ((heading: string) => boolean) | null = null;
@@ -90,6 +93,14 @@ class SceneList {
     toast: Toast,
   ) {
     this.sidebar = sidebar;
+    this.previews = new ScenePreviews(this.list, sidebar, (row) =>
+      projection.map.scenes === this.shown
+        ? scenePreview(
+            projection.map,
+            this.rows.findIndex((each) => each.button === row),
+          )
+        : undefined,
+    );
     const head = el("div", "scenes-head");
     const scenes = button("show-scenes", "Scenes");
     const dialogue = button("show-dialogue", "Dialogue");
@@ -106,6 +117,7 @@ class SceneList {
       for (const [name, control] of Object.entries(switches)) {
         control.setAttribute("aria-pressed", String(name === pane));
       }
+      this.previews.forget();
       this.count.hidden = pane !== "scenes";
       browser.hidden = pane !== "scenes";
       if (pane === "dialogue") this.review.show();
@@ -156,15 +168,23 @@ class SceneList {
       if (pressedUntaken(event, MOVE_SCENE)) move(event);
       else scrollByKey(this.list, event);
     });
-    new ResizeObserver(() => this.keepCurrentInView()).observe(this.list);
+    new ResizeObserver(() => {
+      this.previews.forget();
+      this.keepCurrentInView();
+    }).observe(this.list);
   }
 
   get scenes(): readonly Scene[] {
     return this.shown;
   }
 
+  forgetPreview(): void {
+    this.previews.forget();
+  }
+
   show(scenes: readonly Scene[]): void {
     if (scenes === this.shown) return;
+    this.previews.forget();
     this.review.update();
     while (this.rows.length > scenes.length) this.rows.pop()?.button.parentElement?.remove();
     let follow: boolean | undefined;
@@ -203,6 +223,7 @@ class SceneList {
     const was = this.matches;
     this.matches = headingMatcher(text);
     if (!was && !this.matches) return;
+    this.previews.forget();
     this.shown.forEach((scene, i) => {
       this.showMatch(i, scene.heading);
     });
@@ -242,7 +263,6 @@ class SceneList {
       const time = scene.heading.slice(split);
       if (row.heading.data !== place) row.heading.data = place;
       if (row.time.data !== time) row.time.data = time;
-      row.button.title = scene.heading;
       this.showMatch(index, scene.heading);
     }
     if (before?.page !== scene.page) row.page.data = `p. ${scene.page}`;
@@ -362,6 +382,7 @@ export function sceneSidebar(
       return {
         update: () => {
           list.bookmarks.update();
+          if (projection.map.scenes !== list.scenes) list.forgetPreview();
           if (waiting) return;
           if (projection.map.scenes === list.scenes) {
             list.showCurrent(projection.sceneAt(view.state.selection.head));

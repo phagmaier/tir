@@ -2,7 +2,7 @@
 
 import { TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dialogueScript } from "../core/fixtures/dialogue.ts";
 import {
   action,
@@ -17,12 +17,13 @@ import type { Scene } from "../core/script-map.ts";
 import { elementStart, stateOf, textStart } from "./editor-harness.ts";
 import { toDocument } from "./editor-model.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
-import { pressEscape, pressKey } from "./fixtures/keys.ts";
+import { pressEscape, pressKey, SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, TAB } from "./fixtures/keys.ts";
 import { type PluginViewHost, pluginViewHost } from "./fixtures/views.ts";
 import { painted } from "./fixtures/waits.ts";
 import { jumpTo } from "./jump.ts";
 import { moveScene } from "./move-scene.ts";
 import { PITCH_PX, Projection, ROW_PX, rowTop, spotTop } from "./projection.ts";
+import { HOVER_MS } from "./scene-preview.ts";
 import { sceneSidebar } from "./sidebar.ts";
 
 afterEach(() => {
@@ -116,7 +117,6 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
         number: button.querySelector(".no")?.textContent,
         heading: button.querySelector(".hd")?.textContent,
         page: button.querySelector(".pg")?.textContent,
-        title: button.title,
         label: button.getAttribute("aria-label"),
       })),
     current: () =>
@@ -180,6 +180,9 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   };
 }
 
+const numbersShown = (rows: readonly { number: string | null | undefined }[]) =>
+  rows.map((row) => Number(row.number));
+
 const SIX_SCENES = [1, 2, 3, 4, 5, 6].flatMap((n) => [
   heading(n === 1 ? "|INT. ROOM 1 - DAY" : `INT. ROOM ${n} - DAY`),
   action("Dust."),
@@ -212,15 +215,13 @@ describe("the scene sidebar", () => {
         number: "1",
         heading: "INT. HALL - DAY",
         page: "p. 1",
-        title: "INT. HALL - DAY",
         label: "Scene 1: INT. HALL - DAY, page 1",
       },
-      { number: "2", heading: "", page: "p. 2", title: "", label: "Scene 2, page 2" },
+      { number: "2", heading: "", page: "p. 2", label: "Scene 2, page 2" },
       {
         number: "3",
         heading: "EXT. PIER - NIGHT",
         page: "p. 2",
-        title: "EXT. PIER - NIGHT",
         label: "Scene 3: EXT. PIER - NIGHT, page 2",
       },
     ]);
@@ -270,7 +271,6 @@ describe("the scene sidebar", () => {
       number: "3",
       heading: "BIG EXT. PIER - NIGHT",
       page: "p. 2",
-      title: "BIG EXT. PIER - NIGHT",
       label: "Scene 3: BIG EXT. PIER - NIGHT, page 2",
     });
   });
@@ -280,11 +280,7 @@ describe("the scene sidebar", () => {
     const changes = changesIn(sidebar.sidebar);
     sidebar.insertText("BIG ", textStart(sidebar.state().doc, 5));
     await painted();
-    expect(changes()).toEqual([
-      "row 3 hd characterData",
-      "row 3 scene title",
-      "row 3 scene aria-label",
-    ]);
+    expect(changes()).toEqual(["row 3 hd characterData", "row 3 scene aria-label"]);
   });
 
   it("changes nothing in the list while the caret moves and types within a scene", async () => {
@@ -315,28 +311,24 @@ describe("the scene sidebar", () => {
         number: "1",
         heading: "INT. HALL - DAY",
         page: "p. 1",
-        title: "INT. HALL - DAY",
         label: "Scene 1: INT. HALL - DAY, page 1",
       },
       {
         number: "2",
         heading: "INT. CELLAR - DAY",
         page: "p. 1",
-        title: "INT. CELLAR - DAY",
         label: "Scene 2: INT. CELLAR - DAY, page 1",
       },
       {
         number: "3",
         heading: "EXT. PIER - NIGHT",
         page: "p. 1",
-        title: "EXT. PIER - NIGHT",
         label: "Scene 3: EXT. PIER - NIGHT, page 1",
       },
       {
         number: "4",
         heading: "EXT. ROAD - DAWN",
         page: "p. 1",
-        title: "EXT. ROAD - DAWN",
         label: "Scene 4: EXT. ROAD - DAWN, page 1",
       },
     ]);
@@ -455,7 +447,7 @@ describe("the scene sidebar", () => {
     expect(sidebar.list.scrollTop).toBe(0);
     sidebar.insertText("THE FAR END OF THE ", pos);
     Object.defineProperty(sidebar.row(2), "offsetHeight", {
-      get: () => (sidebar.row(2).title.includes("FAR END") ? 46 : 35),
+      get: () => (sidebar.row(2).textContent.includes("FAR END") ? 46 : 35),
     });
     await painted();
     expect(sidebar.list.scrollTop).toBe(11);
@@ -470,7 +462,7 @@ describe("the scene sidebar", () => {
     sidebar.measure({ rowHeight: 35, listHeight: 105 });
     sidebar.caretAt(textStart(sidebar.state().doc, 4));
     Object.defineProperty(sidebar.row(3).parentElement, "offsetTop", {
-      get: () => (sidebar.row(1).title.includes("LIGHTHOUSE") ? 110 : 70),
+      get: () => (sidebar.row(1).textContent.includes("LIGHTHOUSE") ? 110 : 70),
     });
     sidebar.rewrite(
       [
@@ -949,6 +941,372 @@ const ALT_DOWN: KeyboardEventInit = {
   keyCode: 40,
   altKey: true,
 };
+
+describe("previewing a scene (brief, Finding a scene or speech)", () => {
+  const rects = new Map<HTMLElement, Partial<DOMRect>>();
+  let previewHeight = 0;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    rects.clear();
+    previewHeight = 0;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const height = this.className === "scene-preview" ? previewHeight : 0;
+      return { ...new DOMRect(), top: 0, bottom: 0, left: 0, right: 0, height, ...rects.get(this) };
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const TERMINALS = [
+    action("|Before any scene."),
+    heading("INT. FERRY TERMINAL - NIGHT"),
+    action("Elin counts the last coins."),
+    cue("ELIN"),
+    dialogue("One short."),
+    heading("EXT. QUAY - DAY"),
+    heading("INT. FERRY TERMINAL - NIGHT", { pageBreakBefore: true }),
+    action("The shutters are down."),
+    cue("JONAH"),
+    dialogue("Closed."),
+    cue("ELIN (O.S.)"),
+    dialogue("Since when?"),
+    heading(""),
+    cue("JONAH"),
+    dialogue("Since the storm."),
+  ];
+  const FIRST_TERMINAL = [
+    "Scene 1 / p. 1",
+    "INT. FERRY TERMINAL - NIGHT",
+    "Elin counts the last coins.",
+    "ELIN",
+  ];
+  const SECOND_TERMINAL = [
+    "Scene 3 / p. 2",
+    "INT. FERRY TERMINAL - NIGHT",
+    "The shutters are down.",
+    "JONAH, ELIN",
+  ];
+
+  const preview = () => {
+    const dom = document.querySelector(".scene-preview");
+    if (!dom) return null;
+    return Array.from(dom.querySelectorAll("p"), (line) =>
+      line.childElementCount > 0
+        ? Array.from(line.children, (part) => part.textContent).join(" / ")
+        : line.textContent,
+    );
+  };
+  let pointerX = 0;
+  const pointer = (type: string, target: HTMLElement, init: PointerEventInit = {}) => {
+    const screenX = type === "pointermove" ? ++pointerX : pointerX;
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: type !== "pointerleave", screenX, ...init }),
+    );
+  };
+  const pointAt = (row: HTMLButtonElement) =>
+    pointer("pointermove", row.querySelector<HTMLElement>(".hd") ?? row);
+  const reportWhereThePointerWas = (row: HTMLButtonElement) =>
+    pointer("pointermove", row, { screenX: pointerX });
+  const restOn = (row: HTMLButtonElement) => {
+    pointAt(row);
+    vi.advanceTimersByTime(HOVER_MS);
+  };
+  const FRAME_MS = 20;
+  const tabTo = (target: HTMLElement) => {
+    pressKey(TAB);
+    target.focus();
+    vi.advanceTimersByTime(FRAME_MS);
+  };
+  const rect = (dom: HTMLElement, at: Partial<DOMRect>) => rects.set(dom, at);
+
+  it("shows nothing until the pointer has rested on a row, then that scene's own details", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    sidebar.filter("terminal");
+    expect(numbersShown(sidebar.shown())).toEqual([1, 3]);
+    pointAt(sidebar.row(1));
+    vi.advanceTimersByTime(HOVER_MS - 1);
+    expect(preview()).toBeNull();
+    pointAt(sidebar.row(1));
+    vi.advanceTimersByTime(1);
+    expect(preview()).toEqual(FIRST_TERMINAL);
+    restOn(sidebar.row(3));
+    expect(preview()).toEqual(SECOND_TERMINAL);
+    expect(document.querySelectorAll(".scene-preview")).toHaveLength(1);
+    expect(sidebar.buttons().map((button) => button.title)).toEqual(["", "", "", ""]);
+  });
+
+  it("shows a row focused by key at once, described by its Action and speakers, and not one focused by pointer", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    sidebar.filter("terminal");
+    tabTo(sidebar.row(1));
+    expect(preview()).toEqual(FIRST_TERMINAL);
+    const described = sidebar.row(1).getAttribute("aria-describedby") as string;
+    expect(document.getElementById(described)?.textContent).toBe("Elin counts the last coins.ELIN");
+    expect(document.querySelector(".scene-preview")?.getAttribute("role")).toBe("tooltip");
+    tabTo(sidebar.row(3));
+    expect(preview()).toEqual(SECOND_TERMINAL);
+    expect(sidebar.row(1).hasAttribute("aria-describedby")).toBe(false);
+    expect(document.activeElement).toBe(sidebar.row(3));
+    tabTo(sidebar.titlePageRow);
+    expect(preview()).toBeNull();
+    expect(sidebar.row(3).hasAttribute("aria-describedby")).toBe(false);
+
+    pointer("pointerdown", sidebar.field);
+    sidebar.row(1).focus();
+    vi.advanceTimersByTime(HOVER_MS);
+    expect(preview()).toBeNull();
+  });
+
+  it("shows a row reached by Tab, Shift+Tab or F6, not one focus returns to after another key", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    const focusAfter = (key: KeyboardEventInit, row: HTMLButtonElement) => {
+      sidebar.titlePageRow.focus();
+      pressKey(key);
+      row.focus();
+      vi.advanceTimersByTime(FRAME_MS);
+      return preview();
+    };
+    expect(focusAfter(SHIFT_TAB_AS_WEBKITGTK_REPORTS_IT, sidebar.row(1))).toEqual(FIRST_TERMINAL);
+    expect(focusAfter({ key: "F6" }, sidebar.row(3))).toEqual(SECOND_TERMINAL);
+    expect(focusAfter({ key: "F6", shiftKey: true }, sidebar.row(1))).toEqual(FIRST_TERMINAL);
+    expect(focusAfter({ key: "Escape" }, sidebar.row(3))).toBeNull();
+    expect(focusAfter({ key: "Enter" }, sidebar.row(3))).toBeNull();
+  });
+
+  it("goes when the pane is resized or hidden under a focused row", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    tabTo(sidebar.row(1));
+    expect(preview()).toEqual(FIRST_TERMINAL);
+    sidebar.resized();
+    expect(preview()).toBeNull();
+    restOn(sidebar.row(3));
+    window.dispatchEvent(new Event("blur"));
+    expect(preview()).toBeNull();
+  });
+
+  it("leaves out what a scene lacks and names a blank heading", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    restOn(sidebar.row(2));
+    expect(preview()).toEqual(["Scene 2 / p. 1", "EXT. QUAY - DAY"]);
+    expect(sidebar.row(2).hasAttribute("aria-describedby")).toBe(false);
+    restOn(sidebar.row(4));
+    expect(preview()).toEqual(["Scene 4 / p. 2", "Empty heading", "JONAH"]);
+    expect(document.querySelector(".scene-preview-heading")?.className).toContain("blank");
+  });
+
+  it("counts the speakers it doesn't name", () => {
+    const crowd = ["ADA", "BEA", "CY", "DOT", "EVE", "FAY", "GUS"];
+    const sidebar = sidebarOver([
+      heading("|INT. HALL - DAY"),
+      ...crowd.flatMap((name) => [cue(name), dialogue("Here.")]),
+    ]);
+    restOn(sidebar.row(1));
+    expect(preview()?.at(-1)).toBe("ADA, BEA, CY, DOT, EVE and 2 more");
+  });
+
+  it("shows nothing for rows crossed quickly, a touch, or a row the pointer left", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    for (const number of [1, 2, 3, 4, 3]) {
+      pointAt(sidebar.row(number));
+      vi.advanceTimersByTime(HOVER_MS - 100);
+      expect(preview()).toBeNull();
+    }
+    vi.advanceTimersByTime(100);
+    expect(preview()).toEqual(SECOND_TERMINAL);
+    pointer("pointermove", sidebar.list);
+    expect(preview()).toBeNull();
+    restOn(sidebar.row(1));
+    pointer("pointerleave", sidebar.list);
+    expect(preview()).toBeNull();
+    pointer("pointermove", sidebar.row(2), { pointerType: "touch" });
+    vi.advanceTimersByTime(HOVER_MS);
+    expect(preview()).toBeNull();
+  });
+
+  it("takes a move that reports the pointer where it was, as WebKit sends after a scroll or new layout, for no move", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    restOn(sidebar.row(1));
+    sidebar.insertText("x", textStart(sidebar.state().doc, 0));
+    reportWhereThePointerWas(sidebar.row(1));
+    vi.advanceTimersByTime(HOVER_MS);
+    expect(preview()).toBeNull();
+
+    restOn(sidebar.row(1));
+    expect(preview()).toEqual(FIRST_TERMINAL);
+    reportWhereThePointerWas(sidebar.row(3));
+    expect(preview()).toBeNull();
+    vi.advanceTimersByTime(HOVER_MS);
+    expect(preview()).toBeNull();
+    restOn(sidebar.row(3));
+    expect(preview()).toEqual(SECOND_TERMINAL);
+
+    pointer("pointermove", document.body);
+    pointer("pointerleave", sidebar.list);
+    pointer("pointermove", sidebar.row(3), { screenX: pointerX - 1 });
+    vi.advanceTimersByTime(HOVER_MS);
+    expect(preview()).toEqual(SECOND_TERMINAL);
+  });
+
+  it("goes on Escape without coming back, then leaves Escape to the filter and the window", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    sidebar.filter("terminal");
+    tabTo(sidebar.row(3));
+    expect(pressEscape(sidebar.row(3)).defaultPrevented).toBe(true);
+    vi.advanceTimersByTime(HOVER_MS);
+    expect([preview(), sidebar.field.value, document.activeElement]).toEqual([
+      null,
+      "terminal",
+      sidebar.row(3),
+    ]);
+    expect(pressEscape(sidebar.row(3)).defaultPrevented).toBe(true);
+    expect([sidebar.field.value, document.activeElement]).toEqual(["", sidebar.row(3)]);
+    expect(pressEscape(sidebar.row(3)).defaultPrevented).toBe(false);
+
+    restOn(sidebar.row(1));
+    expect(preview()).toEqual(FIRST_TERMINAL);
+    expect(pressEscape(sidebar.row(3)).defaultPrevented).toBe(true);
+    restOn(sidebar.row(1));
+    expect(preview()).toBeNull();
+    pointer("pointerleave", sidebar.list);
+    restOn(sidebar.row(1));
+    expect(preview()).toEqual(FIRST_TERMINAL);
+  });
+
+  it("goes when the row is pressed or a key is, keeping the row's click and Enter", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    restOn(sidebar.row(3));
+    pointer("pointerdown", sidebar.row(3));
+    expect(preview()).toBeNull();
+    sidebar.row(3).click();
+    expect(sidebar.state().selection.head).toBe(textStart(sidebar.state().doc, 6));
+    restOn(sidebar.row(3));
+    expect(preview()).toBeNull();
+
+    restOn(sidebar.row(1));
+    pressKey({ key: "Shift", shiftKey: true }, sidebar.view.dom);
+    expect(preview()).toEqual(FIRST_TERMINAL);
+    pressKey({ key: "ArrowDown" }, sidebar.view.dom);
+    expect(preview()).toBeNull();
+
+    tabTo(sidebar.row(1));
+    expect(preview()).toEqual(FIRST_TERMINAL);
+    pressKey({ key: "Enter" }, sidebar.row(1));
+    expect(preview()).toBeNull();
+    sidebar.row(1).click();
+    expect(sidebar.state().selection.head).toBe(textStart(sidebar.state().doc, 1));
+  });
+
+  it("goes when the list scrolls its row away, not for a scroll that came before it was placed", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    rect(sidebar.row(3), { top: 120 });
+    tabTo(sidebar.row(3));
+    sidebar.list.dispatchEvent(new Event("scroll"));
+    expect(preview()).toEqual(SECOND_TERMINAL);
+    rect(sidebar.row(3), { top: 80 });
+    sidebar.list.dispatchEvent(new Event("scroll"));
+    expect(preview()).toBeNull();
+
+    pointAt(sidebar.row(1));
+    sidebar.list.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(HOVER_MS);
+    expect(preview()).toBeNull();
+    restOn(sidebar.row(1));
+    expect(preview()).toEqual(FIRST_TERMINAL);
+  });
+
+  it("goes at once with an edit, a filter, another pane, a resize and another script", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    const shownThenGoneAfter = (change: () => void) => {
+      pointer("pointerleave", sidebar.list);
+      restOn(sidebar.row(1));
+      expect(preview()).toEqual(FIRST_TERMINAL);
+      change();
+      expect(preview()).toBeNull();
+    };
+    shownThenGoneAfter(() => sidebar.filter("terminal"));
+    shownThenGoneAfter(() => sidebar.filter(""));
+    shownThenGoneAfter(() => window.dispatchEvent(new Event("resize")));
+    shownThenGoneAfter(() => {
+      const other = document.createElement("button");
+      document.body.append(other);
+      other.focus();
+    });
+    shownThenGoneAfter(() => {
+      (sidebar.sidebar.querySelector(".show-dialogue") as HTMLButtonElement).click();
+    });
+    (sidebar.sidebar.querySelector(".show-scenes") as HTMLButtonElement).click();
+    shownThenGoneAfter(() => sidebar.insertText("x", textStart(sidebar.state().doc, 2)));
+    tabTo(sidebar.row(3));
+    expect(preview()).toEqual(SECOND_TERMINAL);
+    pointer("pointerleave", sidebar.list);
+    pointAt(sidebar.row(1));
+    sidebar.open([heading("|EXT. SEA"), action("Nothing but water.")]);
+    vi.advanceTimersByTime(HOVER_MS);
+    expect(preview()).toBeNull();
+    restOn(sidebar.row(1));
+    expect(preview()).toEqual(["Scene 1 / p. 1", "EXT. SEA", "Nothing but water."]);
+  });
+
+  it("shows nothing over a list that hasn't caught up with an edit", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const sidebar = sidebarOver(TERMINALS);
+    sidebar.insertText("LATE ", textStart(sidebar.state().doc, 5));
+    restOn(sidebar.row(2));
+    expect(sidebar.rows()[1]?.heading).toBe("EXT. QUAY - DAY");
+    expect(preview()).toBeNull();
+  });
+
+  it("sits beside the pane level with its row, kept inside the window's top and foot", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1440);
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(280);
+    previewHeight = 120.5;
+    rect(sidebar.sidebar, { right: 280 });
+    const placed = (row: HTMLButtonElement, at: Partial<DOMRect>) => {
+      rect(row, at);
+      pointer("pointerleave", sidebar.list);
+      restOn(row);
+      const { top, bottom, left, maxHeight } = (
+        document.querySelector(".scene-preview") as HTMLElement
+      ).style;
+      return { top, bottom, left, maxHeight };
+    };
+    const beside = { bottom: "", left: "286px", maxHeight: "884px" };
+    expect(placed(sidebar.row(1), { top: 300 })).toEqual({ top: "300px", ...beside });
+    expect(placed(sidebar.row(2), { top: 860 })).toEqual({ top: "771.5px", ...beside });
+    expect(placed(sidebar.row(3), { top: -10 })).toEqual({ top: "8px", ...beside });
+  });
+
+  it("goes under or over its row where the window has no room beside the pane", () => {
+    const sidebar = sidebarOver(TERMINALS);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(390);
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(700);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(280);
+    rect(sidebar.sidebar, { right: 280 });
+    const style = () => {
+      const { top, bottom, left, maxHeight } = (
+        document.querySelector(".scene-preview") as HTMLElement
+      ).style;
+      return { top, bottom, left, maxHeight };
+    };
+    rect(sidebar.row(1), { top: 200, bottom: 235, left: 10 });
+    restOn(sidebar.row(1));
+    expect(style()).toEqual({ top: "241px", bottom: "", left: "10px", maxHeight: "451px" });
+    rect(sidebar.row(3), { top: 500, bottom: 535, left: 10 });
+    restOn(sidebar.row(3));
+    expect(style()).toEqual({ top: "", bottom: "206px", left: "10px", maxHeight: "486px" });
+    rect(sidebar.row(2), { top: 300, bottom: 335, left: 10 });
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1440);
+    restOn(sidebar.row(2));
+    expect(style()).toEqual({ top: "300px", bottom: "", left: "286px", maxHeight: "684px" });
+  });
+});
 
 describe("the previous and next scene (brief, Page position)", () => {
   let views: EditorView[] = [];

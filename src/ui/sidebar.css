@@ -182,12 +182,50 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
   border-top: 1px solid var(--rule);
 }
 .speech-place,
-.bookmark-place {
+.bookmark-place,
+.scene-preview-place {
   display: flex;
   font-variant-numeric: tabular-nums;
 }
-:is(.speech-place, .bookmark-place) .pg {
+:is(.speech-place, .bookmark-place, .scene-preview-place) .pg {
   margin-left: auto;
+}
+.scene-preview {
+  position: fixed;
+  z-index: 40;
+  width: min(280px, 100vw - 16px);
+  padding: 8px 10px;
+  border: 1px solid var(--tip-border);
+  border-radius: var(--r-pop);
+  background: var(--tip-bg);
+  color: var(--tip-fg);
+  box-shadow: var(--pop-shadow);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.scene-preview p {
+  margin: 0;
+}
+.scene-preview-place,
+.scene-preview-speakers,
+.scene-preview-heading.blank {
+  color: var(--muted);
+}
+.scene-preview-place,
+.scene-preview-speakers {
+  font-size: var(--t-meta);
+}
+.scene-preview-heading {
+  font-weight: 600;
+}
+.scene-preview-heading.blank {
+  font-weight: 400;
+}
+.scene-preview :is(.scene-preview-action, .scene-preview-speakers) {
+  margin-top: 3px;
 }
 .bookmark-list {
   margin: 0;

@@ -14,6 +14,11 @@ export interface Scene extends Spot {
   readonly heading: string;
 }
 
+export interface ElementRange {
+  readonly from: number;
+  readonly to: number;
+}
+
 const WORDS_APART = /\s+/u;
 
 export function headingMatcher(filter: string): ((heading: string) => boolean) | null {
@@ -111,6 +116,12 @@ export class ScriptMap {
       else high = mid;
     }
     return low - 1;
+  }
+
+  sceneRange(index: number): ElementRange | undefined {
+    const scene = this.scenes[index];
+    if (!scene) return undefined;
+    return { from: scene.element, to: this.scenes[index + 1]?.element ?? this.elements.length };
   }
 
   previousScene(element: number, offset: number): Scene | undefined {

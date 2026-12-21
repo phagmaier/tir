@@ -180,6 +180,8 @@ Hold the script with `setWritable(false)`; inert regions alone are not enough.
 ### Focus and accessibility
 
 - Pressing a disabled button's content fires `pointerdown` and `pointerup` but no `mousedown`, `mouseup` or `click`, yet takes focus from the editor. Cancelling `pointerdown` retains focus without losing enabled clicks.
+- Tab to a button outside its scrolling list's view scrolls it in at the next rendering update, after `focusin`, microtasks and a zero timer; the list's `scroll` event comes before that frame's animation callbacks. Place what is anchored to a focused row after `afterNextPaint`, as the [scene preview](../src/ui/scene-preview.ts) does.
+- After a list scrolls or is laid out again under a resting pointer, WebKitGTK dispatches `pointermove` to the element now there, at the same `screenX` and `screenY`. A hover that opened on those would show over the page as typing scrolls Scenes. Compare with the last position seen anywhere in the window: one remembered over the list alone misses the moves made over a modal dialog.
 - `showModal()` focuses the first focusable or `autofocus` control; closing restores prior focus before `close` fires. Tab from the last control leaves the dialog for the page body, and a second Tab focuses the dialog itself.
 - `aria-controls` and `aria-activedescendant` expose an external popup's selected option once it exists. A live region alone did not announce inline spelling in Orca 51.1. The [ATK notification](../src-tauri/src/accessibility.rs) uses `gint` politeness (1 for polite); gtk-rs 0.18 has no `AtkLive` binding.
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-- Next: T250
+- Next: T250 (native recheck only; the preview has shipped)
 - Last done: T249
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
@@ -28,10 +28,10 @@ Use small deterministic fixtures for exact assertions. For scale checks generate
 
 Spec: [Finding a scene or speech](brief.md#finding-a-scene-or-speech), [Notes and title page](brief.md#notes-and-title-page). Use `surfaces` and `sidebar` where relevant, plus [one-off cases](development.md#extending-a-trial) for transient states.
 
-- [ ] T250 — Preview scenes without jumping
-  - Spec: Scene preview, [moving scenes](brief.md#moving-scenes), [Dialogue grouping](brief.md#dialogue-review). Files: `src/core/{script-map,dialogue}.ts`, `src/ui/{sidebar,desk,popover}.ts`, `sidebar.css`; `sidebar`, `desk`, `move-scene` tests.
-  - Resolve by actual scene range, not heading or filtered row index. Reuse the speaker rules and existing visual vocabulary. Give keyboard users the same information without extra tab stops. Avoid two competing tooltips.
-  - Done when: two identically named filtered rows show different correct excerpts and pages by hover and focus. Check absent Action, empty scene, long text, duplicate speakers with extensions, dual dialogue and the final scene. Near every edge keep the preview in view and the row actionable. Rapid traversal, scrolling, Escape, a move, edits and draft switch leave no stale preview. Enter, click, Shift+F10 and right-click retain their actions.
+- [ ] T250 — Recheck the scene preview's review fixes in WebKitGTK
+  - The [preview](brief.md#scene-sidebar) is implemented, documented and committed. Every original criterion passed natively on the Terminal example before review (hover, focus, Escape order, row actions, edges, overlays, text sizes, both themes). Four fixes made after the review have Happy DOM tests only. No code is expected: use the [Scene preview case](regression-cases.md#navigation-and-writing-aids) with a [one-off driver](development.md#extending-a-trial).
+  - Done when: Tab, Shift+Tab and F6 each preview the row reached, and Escape or Cancel by key from Move scene, opened by Shift+F10 and by right-click, returns to the row with no preview. With a row focused by Tab, dragging and double-clicking the pane's edge and collapsing Scenes by its button hide the preview, and the next Tab places it 6 px off the new edge. A heading of spaces previews as “Empty heading”. Repeat the regression case once, then advance **Next** and **Last done**.
+  - Found in review, outside this task: a heading of spaces still labels its row and Move scene's choices as text, not “Empty heading” (`sceneLabel` in `sidebar.ts`, `move-scene-dialog.ts`). Collapsing the docked pane by pointer leaves focus on a hidden row. `AGENTS.md` still says no work is planned and that tasks continue from T248.
 
 - [ ] T251 — Locate the current scene in a speaker's review
   - Spec: Dialogue → Current scene, [Dialogue review](brief.md#dialogue-review), [page position](brief.md#page-position). Files: `src/ui/{dialogue-review,sidebar,desk,editor,jump}.ts`, `src/core/{dialogue,script-map}.ts`; `sidebar`, `desk`, `reading-mode` tests.
