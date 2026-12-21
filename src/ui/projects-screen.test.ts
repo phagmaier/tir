@@ -219,6 +219,7 @@ function recordingProjects({ opened, pickScript, imported }: Recorded) {
     },
     create: async (...args: unknown[]) => asked.push(["create", ...args]),
     rename: async (...args: unknown[]) => asked.push(["rename", ...args]),
+    changeCover: async (...args: unknown[]) => asked.push(["changeCover", ...args]),
     remove: async (...args: unknown[]) => asked.push(["remove", ...args]),
     pickScript,
     importFile: (script: ScriptImport, folder: string | null) => {
@@ -975,7 +976,7 @@ describe("what the screen shows and asks", () => {
     expect(menuItems()).toEqual(["Delete…"]);
     (rowOf("Salt Line").querySelector(".more") as HTMLButtonElement).click();
     (rowOf("Salt Line").querySelector(".more") as HTMLButtonElement).click();
-    expect(menuItems()).toEqual(["Rename…", "Delete…"]);
+    expect(menuItems()).toEqual(["Rename…", "Change cover…", "Delete…"]);
     expect(asked).toEqual([]);
   });
 
@@ -1205,6 +1206,116 @@ describe("what the screen shows and asks", () => {
     button(document.querySelector('[role="menu"]') as HTMLElement, "Delete…").click();
     meanwhile();
     await settled();
+    coverage.resolve("none");
+    await settled();
+    expect(dialog().open).toBe(false);
+  });
+
+  const chooseFromMenu = (folder: string, item: string) => {
+    (rowOf(folder).querySelector(".more") as HTMLButtonElement).click();
+    button(document.querySelector('[role="menu"]') as HTMLElement, item).click();
+  };
+  const coverChoices = () => [
+    ...document.querySelectorAll<HTMLInputElement>('#projects dialog input[type="radio"]'),
+  ];
+  const nameOf = (radio: HTMLInputElement) =>
+    [...(radio.labels?.[0]?.querySelectorAll("b, small") ?? [])]
+      .map((part) => part.textContent)
+      .filter(Boolean)
+      .join(" ");
+  const pickCover = (name: string) => {
+    const radio = coverChoices().find((each) => nameOf(each).startsWith(name));
+    if (!radio) throw new Error(`No cover is named ${name}.`);
+    radio.click();
+  };
+  const previewed = () =>
+    /\/covers\/featured\/(\w+)\.webp/.exec(
+      document.querySelector<HTMLElement>("#projects dialog .cover-picker > .cover")?.style
+        .backgroundImage ?? "",
+    )?.[1];
+
+  it.each([
+    ["the open project", "Salt Line", salt, "Road"],
+    ["a listed project", "Tide Line", tide, "Cinema"],
+  ])(
+    "Change cover names every cover for %s, marks and focuses its current one, and previews a choice",
+    async (_, folder, project, current) => {
+      const { asked, dialog, showingDone } = await showing();
+      await showingDone;
+      chooseFromMenu(folder, "Change cover…");
+      expect(dialog().querySelector("h2")?.textContent).toBe("Change cover");
+      const described = dialog().getAttribute("aria-describedby") ?? "";
+      expect(document.getElementById(described)?.textContent).toContain(`“${folder}”`);
+      const names = [
+        "Road",
+        "Lighthouse",
+        "Cinema",
+        "Desert",
+        "Bridge",
+        "Mountain",
+        "Fairground",
+        "Forest",
+      ];
+      expect(coverChoices().map(nameOf)).toEqual(
+        names.map((name) => (name === current ? `${name} Current` : name)),
+      );
+      expect(coverChoices().filter((radio) => radio.checked)).toEqual([document.activeElement]);
+      expect(nameOf(document.activeElement as HTMLInputElement)).toBe(`${current} Current`);
+      expect(previewed()).toBe(current.toLowerCase());
+      const confirm = button(dialog(), "Change cover");
+      expect(confirm.disabled).toBe(true);
+
+      pickCover("Forest");
+      expect(previewed()).toBe("forest");
+      expect(confirm.disabled).toBe(false);
+      pickCover(current);
+      expect(previewed()).toBe(current.toLowerCase());
+      expect(confirm.disabled).toBe(true);
+
+      pickCover("Mountain");
+      (dialog().querySelector("form") as HTMLFormElement).requestSubmit();
+      expect(dialog().open).toBe(false);
+      await settled();
+      expect(asked).toEqual([["changeCover", project, "mountain"]]);
+      expect(document.activeElement).toBe(rowOf(folder).querySelector(".more"));
+    },
+  );
+
+  it("Change cover changes nothing on Cancel or Esc, with focus back on More and the filter kept", async () => {
+    const { asked, dialog, showingDone, backs } = await showing();
+    await showingDone;
+    const field = filterBy("tide");
+    for (const leave of [() => button(dialog(), "Cancel").click(), () => pressEscape()]) {
+      chooseFromMenu("Tide Line", "Change cover…");
+      pickCover("Forest");
+      leave();
+      expect(dialog().open).toBe(false);
+      expect(document.activeElement).toBe(rowOf("Tide Line").querySelector(".more"));
+    }
+    await settled();
+    expect(field.value).toBe("tide");
+    expect(asked).toEqual([]);
+    expect(backs).toEqual([]);
+  });
+
+  it("Change cover starts from the cover an unbundled choice shows", async () => {
+    const info = { ...withProjectIdentities(tide.info, "Tide Line"), cover: "harbour" };
+    const unbundled = listedProject("Tide Line", { info });
+    const { showingDone } = await showing({
+      listing: async () => ({ ...shelf, projects: [salt, unbundled] }),
+    });
+    await showingDone;
+    chooseFromMenu("Tide Line", "Change cover…");
+    expect(nameOf(document.activeElement as HTMLInputElement)).toBe("Cinema Current");
+  });
+
+  it("Delete asks nothing once the writer has looked at covers meanwhile", async () => {
+    const coverage = Promise.withResolvers<Coverage>();
+    const { dialog } = await showing({ backupOf: () => coverage.promise });
+    await settled();
+    chooseFromMenu("Salt Line", "Delete…");
+    chooseFromMenu("Tide Line", "Change cover…");
+    button(dialog(), "Cancel").click();
     coverage.resolve("none");
     await settled();
     expect(dialog().open).toBe(false);

@@ -230,7 +230,7 @@ Git 2.56:
 
 ### Covers and earlier readers
 
-Every Tir reads a project file whole or refuses it, so where a stored cover goes decides what an earlier Tir does with the project. [project-file.ts](../src/core/project-file.ts) read the manifests below as it stood at Tir 1.0.0 (`c09d093`), at `155b903`, the first to read format 2, and at `ef55d93`. Neither it nor [format.rs](../src-tauri/src/sync/format.rs) changed from there through M33.
+Every Tir reads a project file whole or refuses it, so where a stored cover goes decides what an earlier Tir does with the project. [project-file.ts](../src/core/project-file.ts) read the manifests below as it stood at Tir 1.0.0 (`c09d093`), at `155b903`, the first to read format 2, and at `ef55d93`. Neither it nor [format.rs](../src-tauri/src/sync/format.rs) changed from there through M33. T262 made format 3 with a cover the one Tir writes on **Change cover…**.
 
 | A manifest holding | Tir 1.0.0 | Later Tir, through M33 |
 | --- | --- | --- |

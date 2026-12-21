@@ -10,6 +10,7 @@ import { ask, call, exportPdf, onEvent, tell } from "./ipc.ts";
 import { launch, tellAtLaunch } from "./launch.ts";
 import {
   addToDictionary,
+  changeCover,
   createActiveDraft,
   createDraft,
   createProjectTellingWarning,
@@ -289,6 +290,7 @@ const projects = new Projects(
     createDraft,
     activate: setActiveDraft,
     rename: renameProject,
+    changeCover,
     remove: deleteProject,
     pick: () => call("open_script"),
     tell,

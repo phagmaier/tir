@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const DRAFT_VERSION: u64 = 2;
 const DRAFT_WITH_ANNOTATIONS: u64 = 2;
-pub(crate) const PROJECT_VERSION: u64 = 2;
+pub(crate) const PROJECT_VERSION: u64 = 3;
 const PROJECT_WITH_IDS: u64 = 2;
+const PROJECT_WITH_COVER: u64 = 3;
 
 pub(crate) const NEWER: &str = "Your other computer saved this library with a newer Tir. Update Tir on \
      this computer to keep syncing.";
@@ -102,10 +103,11 @@ enum Identities {
 }
 
 impl Identities {
-    fn project_keys(self) -> &'static [&'static str] {
-        match self {
-            Self::ByPath => &["format", "version", "name", "activeDraft", "drafts"],
-            Self::ById => &["format", "version", "name", "activeDraft", "drafts", "id"],
+    fn held_in(version: u64) -> Self {
+        if version < PROJECT_WITH_IDS {
+            Self::ByPath
+        } else {
+            Self::ById
         }
     }
 
@@ -130,16 +132,13 @@ impl Identities {
 
 impl<'a> Manifest<'a> {
     pub(crate) fn read(data: &'a Map<String, Value>) -> Result<Self, Unreadable> {
-        let identities = if PROJECT_FORMAT.version(data)? < PROJECT_WITH_IDS {
-            Identities::ByPath
-        } else {
-            Identities::ById
-        };
-        Self::shaped(data, identities).ok_or(Unreadable::Damaged)
+        let version = PROJECT_FORMAT.version(data)?;
+        Self::shaped(data, version).ok_or(Unreadable::Damaged)
     }
 
-    fn shaped(data: &'a Map<String, Value>, identities: Identities) -> Option<Self> {
-        if !keys(data, identities.project_keys()) {
+    fn shaped(data: &'a Map<String, Value>, version: u64) -> Option<Self> {
+        let identities = Identities::held_in(version);
+        if !keys(data, project_keys(version)) || !valid_cover(data.get("cover")) {
             return None;
         }
         let project = identities.of(data)?;
@@ -186,6 +185,28 @@ impl<'a> Manifest<'a> {
             .find(|(file, identity)| identity.anchored(&names::draft_path(folder, file)) == draft)
             .map(|(file, _)| *file)
     }
+}
+
+fn project_keys(version: u64) -> &'static [&'static str] {
+    match version {
+        ..PROJECT_WITH_IDS => &["format", "version", "name", "activeDraft", "drafts"],
+        PROJECT_WITH_IDS..PROJECT_WITH_COVER => {
+            &["format", "version", "name", "activeDraft", "drafts", "id"]
+        }
+        PROJECT_WITH_COVER.. => &[
+            "format",
+            "version",
+            "name",
+            "activeDraft",
+            "drafts",
+            "id",
+            "cover",
+        ],
+    }
+}
+
+fn valid_cover(value: Option<&Value>) -> bool {
+    value.is_none_or(|cover| cover.as_str().is_some_and(|cover| !cover.is_empty()))
 }
 
 fn keys(data: &Map<String, Value>, allowed: &[&str]) -> bool {
@@ -352,6 +373,22 @@ mod tests {
                 (false, Ok(())) => panic!("{name}: accepted"),
                 (false, Err(Unreadable::Newer)) => panic!("{name}: newer"),
             }
+        }
+    }
+
+    #[test]
+    fn reads_the_shared_covered_projects_as_the_page_does() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../src/core/fixtures/covered-projects.json"
+        ))
+        .unwrap();
+        for case in cases {
+            let read = match Manifest::read(case["project"].as_object().unwrap()) {
+                Ok(_) => "accepted",
+                Err(Unreadable::Damaged) => "damaged",
+                Err(Unreadable::Newer) => "newer",
+            };
+            assert_eq!(case["read"], read, "{}", case["case"]);
         }
     }
 

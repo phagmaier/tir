@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T262
-- Last done: T261
+- Next: M34-review
+- Last done: T262
 - Last review: M33 from `6620fd4` through `d611c64`; fixes committed under M33-review
 
 ## Working through the list
@@ -31,30 +31,16 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 - A heading of spaces labels its scene row and Move scene's choices as text, not “Empty heading”: WebKitGTK names the row “Scene 10:    , page 3”. `sceneLabel` in `sidebar.ts` and `move-scene-dialog.ts` test for an empty heading, not a blank one.
 - Hiding the docked Scenes pane by its button while a row has focus [leaves focus on the body](findings.md#focus-and-accessibility) in WebKitGTK, not the script.
 - A library holding a folder Tir can't read pauses its own backup. Tir pushed the kit's Broken Reel (a damaged `project.json` and a `drafts/First Draft.tir` that isn't a draft); the next change from another clone left backup paused with “GitHub’s copy of “Broken Reel/drafts/First Draft.tir” is damaged, so Tir brings nothing in. Open the library on your other computer and save it again.” The other clone holds only the copy Tir pushed.
-- The `projects` flow once timed out waiting for “one match” after typing `keeper’s`, straight after `prepare` and `display start`. A probe of that step and three later runs passed, one of them the first after a display restart.
+- The `projects` flow once timed out waiting for “one match” after typing `keeper’s`, straight after `prepare` and `display start`. A probe of that step and three later runs passed, one of them the first after a display restart. It happened again in T262, on the first run after `prepare` and `display start`; the next run passed.
 
 ## M34 — Distinguish projects by their covers
 
-Spec: [Distinct project covers](brief.md#distinct-project-covers), [Projects](brief.md#projects), [existing cover design](design.md#covers), [library on disk](architecture.md#library-on-disk), [writing files](architecture.md#writing-files), [combining divergence](architecture.md#combining-divergence). Use `projects` and a private two-clone trial. Cover choice is cosmetic; it must never endanger access to writing.
+Spec: [Covers](brief.md#covers), [Projects](brief.md#projects), [cover design](design.md#covers), [library on disk](architecture.md#library-on-disk), [writing files](architecture.md#writing-files), [combining divergence](architecture.md#combining-divergence). Use `projects` and a private two-clone trial. Cover choice is cosmetic; it must never endanger access to writing.
 
-**Contract (T260).** The writer chose to store a cover only on **Change cover…**. The [brief](brief.md#distinct-project-covers) holds the rules and the [observed matrix](findings.md#covers-and-earlier-readers) the reasons. [cover-contract.test.ts](../src/ui/cover-contract.test.ts) and the `cover` rows of `accepts_only_manifests_in_the_shape_tir_writes` in [validate.rs](../src-tauri/src/sync/validate.rs) pin what holds today: a cover follows the project's identity through every project change and combination, and formats 1 and 2 never hold one. Keep them green as written and extend them. The cases under each task were presented to the writer with T260; a change the writer asks for replaces the case here.
-
-- [ ] T262 — Let the writer choose a different bundled cover
-  - Depends on: T261, which left `coverOf` in `src/core/covers.ts` as the one reading of the cover a project shows, for Projects and for `createProject`'s draw: give it the stored cover and the draw counts it. [cover-assignment.test.ts](../src/ui/cover-assignment.test.ts) holds the creation cases and [identities.ts](../src/core/fixtures/identities.ts) an identity for each cover. Files: `src/core/{model,covers,project-file,combine-project}.ts`, `src/ui/{library,projects-screen,projects-list,projects,cover,cover-artwork,dialog}.ts`, Projects and cover styles, `src-tauri/src/sync/format.rs` and `src-tauri/src/test_support.rs`; the contract, `project-file`, `combine`, `sync`, `projects-screen`, `projects` and `cover` tests and Rust's `sync::`. `write_project` already replaces a manifest against its old bytes. When the [projects flow](../tools/trial/flows/projects.ts) gains Change cover…, export its Projects steps (list, dialog, row menu, rename, delete, import): T261's one-off driver had to copy them.
-  - Storage: `tir-project` 3 is format 2 plus an optional `"cover"` line after `"id"`, holding non-empty text. Write format 3 only while the project holds a cover. Raise `PROJECT_VERSION` in TypeScript and Rust together.
-  - Cases:
-    - A project without a chosen cover writes today's format 1 or 2 text byte for byte; one with a cover writes format 3 and reads back. `"cover"` in format 1 or 2, on a draft, empty or not text is damaged; format 4 is newer. Rust agrees on each.
-    - Confirming writes the project file alone, against the bytes listed. Cancelling or choosing the cover shown writes nothing. A manifest changed since the listing, or a refused write, keeps the old cover and says so.
-    - A format 1 project takes its `legacy:` identities as a rename gives them and keeps its drafts' files.
-    - The chosen cover survives each change in the contract suite's table, Duplicate draft, Restore as new draft and a later listing, small and large alike.
-    - `"cover": "harbour"` opens, shows the identity's cover, stays in the file through a rename or a new draft, and yields to a choice. A cover whose image fails to load leaves Projects and the named choices usable.
-    - Combining: a cover chosen here with a draft added or edited there keeps both; chosen there with a rename here keeps both; chosen differently on each keeps this computer's with no clash, copy, lost-rename note or draft write; chosen on one side makes the combined file format 3; a project deleted there and only re-covered here is deleted; two projects made in one folder each keep their stored cover. The planned file passes `check_combination`.
-    - On the second clone the thumbnail and large cover match after a fetch, and recorded versions still list for a format 3 project.
-    - T261's draw counts stored covers, so re-covering a project frees its identity's illustration.
-  - Done when: from the featured and listed projects use the keyboard or pointer to preview, cancel and confirm. Verify a deliberate repeat, current choice, named options, short window, both themes and unavailable artwork. The thumbnail and large cover agree after reload and on the second clone. Filtering, open draft, caret and screenplay edit dates don't change for a cosmetic edit. A stale manifest, refused write or racing action leaves the writer's changes intact and reports the outcome.
+**Contract (T260).** The writer chose to store a cover only on **Change cover…**. The [brief](brief.md#covers) holds the rules and the [observed matrix](findings.md#covers-and-earlier-readers) the reasons. [cover-contract.test.ts](../src/ui/cover-contract.test.ts), [covered-projects.json](../src/core/fixtures/covered-projects.json) for both readers and the `cover` rows of `accepts_only_manifests_in_the_shape_tir_writes` in [validate.rs](../src-tauri/src/sync/validate.rs) pin it: a cover, chosen or not, follows the project through every project change and combination, and formats 1 and 2 never hold one.
 
 - [ ] M34-review — Check cover identity across persistence paths
-  - Range: parent of the first T260 commit through HEAD. Recheck the compatibility matrix against real project creation, manual choice, duplicate draft, rename, backup, conflict and recovery. A cover conflict must never replace a draft, fork writing or prevent an otherwise valid project from opening. Check the eight bundled assets in the release path if their loading changed.
+  - Range: parent of the first T260 commit through HEAD. Recheck the compatibility matrix against real project creation, manual choice, duplicate draft, rename, backup, conflict and recovery. A cover conflict must never replace a draft, fork writing or prevent an otherwise valid project from opening. T262 left the assets' loading unchanged. The [projects flow](../tools/trial/flows/projects.ts) ends with Change cover… and exports its Projects steps for a one-off driver.
 
 ## M35 — Inspect a screenplay on demand
 

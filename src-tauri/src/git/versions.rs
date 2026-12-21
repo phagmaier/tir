@@ -793,6 +793,7 @@ fn unreadable_history() -> Error {
 mod tests {
     use super::*;
     use crate::library::versions::draft_on_disk;
+    use crate::sync::format::PROJECT_VERSION;
     use crate::test_support::{TempDir, elsewhere, elsewhere_with, initialised, snapshot, wrapped};
     use serde_json::json;
     use std::path::PathBuf;
@@ -1087,6 +1088,30 @@ mod tests {
         assert_eq!(
             history.listed("Salt Line", FIRST),
             listing(&["later"], COMPLETE)
+        );
+    }
+
+    #[test]
+    fn follows_a_legacy_draft_through_a_chosen_cover() {
+        let mut history = History::new();
+        history
+            .project("Salt Line", by_path("Salt Line", &[FIRST]))
+            .draft("Salt Line", FIRST, "one");
+        history.next();
+        let mut covered = by_id(
+            "Salt Line",
+            "legacy:Salt Line",
+            &[(FIRST, "legacy:Salt Line/drafts/First Draft.tir")],
+        );
+        covered["version"] = json!(3);
+        covered["cover"] = json!("forest");
+        history.project("Salt Line", covered);
+        history.next();
+        history.draft("Salt Line", FIRST, "two");
+        history.next();
+        assert_eq!(
+            history.listed("Salt Line", FIRST),
+            listing(&["two", "one"], COMPLETE)
         );
     }
 
@@ -1785,7 +1810,7 @@ mod tests {
     #[test]
     fn a_damaged_or_newer_project_file_ends_the_list_after_it() {
         let mut newer = salt_line(&[(FIRST, "first")]);
-        newer["version"] = json!(3);
+        newer["version"] = json!(PROJECT_VERSION + 1);
         for unreadable in ["{\n".to_owned(), format!("{newer:#}\n")] {
             let mut history = History::new();
             history

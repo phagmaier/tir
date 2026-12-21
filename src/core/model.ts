@@ -118,6 +118,7 @@ export interface DraftInfo {
 export interface ProjectInfo {
   readonly name: string;
   readonly id?: string;
+  readonly cover?: string;
   readonly drafts: readonly DraftInfo[];
   readonly activeDraft: DraftInfo["file"];
 }

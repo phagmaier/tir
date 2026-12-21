@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { type Clash, combine, type Divergence } from "./combine.ts";
 import { combineProject } from "./combine-project.ts";
 import type { DraftInfo, ProjectInfo } from "./model.ts";
-import { readProject, writeProject } from "./project-file.ts";
+import {
+  manifestPath,
+  readProject,
+  withCover,
+  withProjectIdentities,
+  writeProject,
+} from "./project-file.ts";
 
 const DAY = new Date(2026, 10, 29, 12);
 const HOST = "nix-laptop";
@@ -74,6 +80,7 @@ function combinedProject(d: Divergence): ProjectInfo | null {
   return read.project;
 }
 
+const MANIFEST_PATH = "Salt Line/project.json";
 const FIRST = "Salt Line/drafts/First Draft.tir";
 const FIRST_COPY = "Salt Line/drafts/First Draft.fountain";
 
@@ -332,6 +339,248 @@ describe("combining a project file", () => {
       "combined-file:First Draft.tir",
       "first",
     ]);
+  });
+});
+
+describe("combining a chosen cover", () => {
+  const MANIFEST = "Salt Line/project.json";
+  const REWRITE = "Salt Line/drafts/Rewrite.tir";
+  const covered = (info: ProjectInfo, cover: string) => withCover(info, "Salt Line", cover);
+  const withRewrite = project("Salt Line", [
+    ["First Draft", "First Draft.tir"],
+    ["Rewrite", "Rewrite.tir"],
+  ]);
+
+  it("keeps a cover chosen here with a draft added there and one edited there", () => {
+    const d = divergence(
+      [
+        sides(MANIFEST, "p", "o", "t"),
+        sides(FIRST, "a", "a", "b"),
+        sides(REWRITE, null, null, "r"),
+      ],
+      { base: SALT, ours: covered(SALT, "cinema"), theirs: withRewrite },
+    );
+    expect(combinedProject(d)).toEqual(covered(withRewrite, "cinema"));
+    expect(planOf(d)).toMatchObject({ clashes: [], renames: [] });
+    expect(writes(d)).toEqual([
+      `${FIRST} ← theirs:${FIRST}`,
+      `${REWRITE} ← theirs:${REWRITE}`,
+      `${MANIFEST} ← text`,
+    ]);
+  });
+
+  it("keeps a cover chosen there with a rename here, in version 3", () => {
+    const renamed = { ...SALT, name: "Salt Line Redux" };
+    const d = divergence([sides(MANIFEST, "p", "o", "t")], {
+      base: SALT,
+      ours: renamed,
+      theirs: covered(SALT, "cinema"),
+    });
+    expect(combinedProject(d)).toEqual(covered(renamed, "cinema"));
+    const [write] = planOf(d).writes;
+    expect(write?.source && "text" in write.source && write.source.text).toContain('"version": 3,');
+    expect(planOf(d)).toMatchObject({ clashes: [], renames: [] });
+  });
+
+  it("keeps this machine's when both chose differently, writing and saying nothing", () => {
+    for (const base of [SALT, covered(SALT, "road")]) {
+      const d = divergence([sides(MANIFEST, "p", "o", "t")], {
+        base,
+        ours: covered(SALT, "cinema"),
+        theirs: covered(SALT, "desert"),
+      });
+      expect(planOf(d)).toEqual({ writes: [], clashes: [], renames: [] });
+    }
+  });
+
+  it("takes a cover changed there alone, and keeps one Tir doesn't bundle", () => {
+    const base = covered(SALT, "road");
+    const d = divergence([sides(MANIFEST, "p", "o", "t")], {
+      base,
+      ours: { ...base, name: "Salt Line Redux" },
+      theirs: covered(SALT, "harbour"),
+    });
+    expect(combinedProject(d)?.cover).toBe("harbour");
+  });
+
+  it("deletes a project the other deleted when this machine changed only its cover", () => {
+    const d = divergence(
+      [
+        sides(FIRST, "a", "a", null),
+        sides(FIRST_COPY, "c", "c", null),
+        sides(MANIFEST, "p", "o", null),
+      ],
+      { base: SALT, ours: covered(SALT, "cinema"), theirs: null },
+    );
+    expect(writes(d)).toEqual([
+      `${FIRST_COPY} ← deleted`,
+      `${FIRST} ← deleted`,
+      `${MANIFEST} ← deleted`,
+    ]);
+    expect(planOf(d)).toMatchObject({ clashes: [], renames: [] });
+  });
+
+  it("brings back no project this machine deleted when the other changed only its cover", () => {
+    const d = divergence(
+      [
+        sides(FIRST, "a", null, "a"),
+        sides(FIRST_COPY, "c", null, "c"),
+        sides(MANIFEST, "p", null, "t"),
+      ],
+      { base: SALT, ours: null, theirs: covered(SALT, "cinema") },
+    );
+    expect(planOf(d)).toEqual({ writes: [], clashes: [], renames: [] });
+  });
+
+  it("keeps the cover of a project the other deleted when a draft in it was edited", () => {
+    const d = divergence(
+      [
+        sides(FIRST, "a", null, "t"),
+        sides(FIRST_COPY, "c", null, "u"),
+        sides(MANIFEST, "p", null, "q"),
+      ],
+      { base: SALT, ours: null, theirs: covered(SALT, "cinema") },
+    );
+    expect(combinedProject(d)).toEqual(covered(SALT, "cinema"));
+  });
+});
+
+describe("combining a chosen cover with a rename that moved the folder", () => {
+  const RENAMED = "Salt Line Redux";
+  const NEW_MANIFEST = `${RENAMED}/project.json`;
+  const NEW_FIRST = `${RENAMED}/drafts/First Draft.tir`;
+  const covered = (info: ProjectInfo, cover: string) => withCover(info, "Salt Line", cover);
+  const identified = withProjectIdentities(SALT, "Salt Line");
+  const renamed = { ...identified, name: RENAMED };
+  const bases = [
+    ["format 1", SALT],
+    ["format 2", identified],
+  ] as const;
+
+  function moved(
+    old: { base: ProjectInfo; ours: ProjectInfo | null; theirs: ProjectInfo | null },
+    fresh: { ours: ProjectInfo | null; theirs: ProjectInfo | null },
+  ): Divergence {
+    const blob = (info: ProjectInfo | null, id: string) => (info ? id : null);
+    return {
+      changes: [
+        sides(FIRST, "a", blob(old.ours, "a"), blob(old.theirs, "a")),
+        sides(MANIFEST_PATH, text(old.base), text(old.ours), text(old.theirs)),
+        sides(NEW_FIRST, null, blob(fresh.ours, "a"), blob(fresh.theirs, "a")),
+        sides(NEW_MANIFEST, null, text(fresh.ours), text(fresh.theirs)),
+      ],
+      texts: {
+        [MANIFEST_PATH]: { base: text(old.base), ours: text(old.ours), theirs: text(old.theirs) },
+        [NEW_MANIFEST]: { base: null, ours: text(fresh.ours), theirs: text(fresh.theirs) },
+      },
+      files: { "Salt Line": ["First Draft.tir"], [RENAMED]: ["First Draft.tir"] },
+      names: ["Salt Line", RENAMED],
+    };
+  }
+
+  function plannedAt(d: Divergence, path: string): ProjectInfo | null | undefined {
+    const write = planOf(d).writes.find((each) => each.path === path);
+    if (!write) return undefined;
+    if (write.source === null) return null;
+    if (!("text" in write.source)) throw new Error("no text");
+    const read = readProject(write.source.text);
+    if (!read.ok) throw new Error(read.error);
+    return read.project;
+  }
+
+  it.each(bases)("gives the project renamed here the cover chosen there, from %s", (_, base) => {
+    const d = moved(
+      { base, ours: null, theirs: covered(base, "cinema") },
+      { ours: renamed, theirs: null },
+    );
+    expect(plannedAt(d, NEW_MANIFEST)).toEqual({ ...renamed, cover: "cinema" });
+    expect(writes(d)).toEqual([`${NEW_MANIFEST} ← text`]);
+    expect(planOf(d)).toMatchObject({ clashes: [], renames: [] });
+  });
+
+  it.each(bases)("gives the project renamed there the cover chosen here, from %s", (_, base) => {
+    const d = moved(
+      { base, ours: covered(base, "cinema"), theirs: null },
+      { ours: null, theirs: renamed },
+    );
+    expect(plannedAt(d, NEW_MANIFEST)).toEqual({ ...renamed, cover: "cinema" });
+    expect(plannedAt(d, MANIFEST_PATH)).toBeNull();
+    expect(planOf(d)).toMatchObject({ clashes: [], renames: [] });
+  });
+
+  it("keeps this machine's cover when both chose one and either renamed the project", () => {
+    const base = covered(SALT, "road");
+    const renamedHere = moved(
+      { base, ours: null, theirs: covered(SALT, "desert") },
+      { ours: { ...renamed, cover: "cinema" }, theirs: null },
+    );
+    expect(planOf(renamedHere)).toEqual({ writes: [], clashes: [], renames: [] });
+    const renamedThere = moved(
+      { base, ours: covered(SALT, "cinema"), theirs: null },
+      { ours: null, theirs: { ...renamed, cover: "desert" } },
+    );
+    expect(plannedAt(renamedThere, NEW_MANIFEST)?.cover).toBe("cinema");
+  });
+
+  it("makes no second project when both renamed it alike and one or both chose a cover", () => {
+    const old = { base: identified, ours: null, theirs: null };
+    const chosenThere = moved(old, { ours: renamed, theirs: { ...renamed, cover: "cinema" } });
+    expect(plannedAt(chosenThere, NEW_MANIFEST)).toEqual({ ...renamed, cover: "cinema" });
+    expect(writes(chosenThere)).toEqual([`${NEW_MANIFEST} ← text`]);
+    expect(planOf(chosenThere).clashes).toEqual([]);
+    for (const theirs of [renamed, { ...renamed, cover: "desert" }]) {
+      const chosenHere = moved(old, { ours: { ...renamed, cover: "cinema" }, theirs });
+      expect(planOf(chosenHere)).toEqual({ writes: [], clashes: [], renames: [] });
+    }
+  });
+
+  it("keeps the cover chosen for a copy of the folder, which holds the same identity", () => {
+    const copy = { ...identified, name: RENAMED };
+    const copiedThere = moved(
+      { base: identified, ours: covered(SALT, "cinema"), theirs: identified },
+      { ours: null, theirs: { ...copy, cover: "desert" } },
+    );
+    expect(plannedAt(copiedThere, NEW_MANIFEST)?.cover).toBe("desert");
+    expect(plannedAt(copiedThere, MANIFEST_PATH)).toBeUndefined();
+    const uncovered = moved(
+      { base: identified, ours: covered(SALT, "cinema"), theirs: identified },
+      { ours: null, theirs: copy },
+    );
+    expect(plannedAt(uncovered, NEW_MANIFEST)).toEqual(copy);
+  });
+
+  it("gives a project renamed here no cover chosen for its copy once the other deleted it", () => {
+    const THIRD = "Salt Line Copy";
+    const path = manifestPath(THIRD);
+    const copy = { ...identified, name: THIRD };
+    const renamedHere = moved(
+      { base: identified, ours: null, theirs: null },
+      { ours: renamed, theirs: null },
+    );
+    const copied = {
+      base: text(copy),
+      ours: text(copy),
+      theirs: text({ ...copy, cover: "desert" }),
+    };
+    const d: Divergence = {
+      ...renamedHere,
+      changes: [...renamedHere.changes, { path, ...copied }],
+      texts: { ...renamedHere.texts, [path]: copied },
+      files: { ...renamedHere.files, [THIRD]: ["First Draft.tir"] },
+      names: [...renamedHere.names, THIRD],
+    };
+    expect(plannedAt(d, NEW_MANIFEST)).toBeUndefined();
+    expect(plannedAt(d, path)?.cover).toBe("desert");
+  });
+
+  it("gives another project made in the folder it left neither its cover nor a choice made for it", () => {
+    const another = { ...identified, id: "another", name: "Salt Line" };
+    const d = moved(
+      { base: identified, ours: another, theirs: covered(SALT, "cinema") },
+      { ours: renamed, theirs: null },
+    );
+    expect(plannedAt(d, MANIFEST_PATH)).toBeUndefined();
+    expect(plannedAt(d, NEW_MANIFEST)?.cover).toBe("cinema");
   });
 });
 

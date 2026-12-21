@@ -1,0 +1,275 @@
+[
+  {
+    "case": "a chosen cover",
+    "read": "accepted",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "cover": "forest",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a cover this Tir does not bundle",
+    "read": "accepted",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "cover": "harbour",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "version 3 without a cover",
+    "read": "accepted",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "an empty cover",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "cover": "",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a cover that is not text",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "cover": 7,
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a null cover",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "cover": null,
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a cover on a draft",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "cover": "forest",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first",
+          "cover": "forest"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a chosen cover without the project's identity",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "cover": "forest",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a chosen cover without a draft's identity",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 3,
+      "id": "salt",
+      "cover": "forest",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a cover in version 1",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 1,
+      "cover": "forest",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir"
+        }
+      ]
+    }
+  },
+  {
+    "case": "a cover in version 2",
+    "read": "damaged",
+    "project": {
+      "format": "tir-project",
+      "version": 2,
+      "id": "salt",
+      "cover": "forest",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  },
+  {
+    "case": "version 4 with a cover",
+    "read": "newer",
+    "project": {
+      "format": "tir-project",
+      "version": 4,
+      "id": "salt",
+      "cover": "forest",
+      "name": "Salt Line",
+      "activeDraft": "First Draft.tir",
+      "drafts": [
+        {
+          "name": "First Draft",
+          "file": "First Draft.tir",
+          "id": "first"
+        },
+        {
+          "name": "Rewrite",
+          "file": "Rewrite.tir",
+          "id": "rewrite"
+        }
+      ]
+    }
+  }
+]

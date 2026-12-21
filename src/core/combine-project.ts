@@ -80,9 +80,21 @@ export function combineProject(
   const id = ours?.id ?? theirs?.id;
   if (id === undefined) return { project: { name, drafts, activeDraft }, renames };
   return {
-    project: { id, name, drafts: oneFilePerIdentity(drafts, theirs), activeDraft },
+    project: {
+      id,
+      name,
+      drafts: oneFilePerIdentity(drafts, theirs),
+      activeDraft,
+    },
     renames,
   };
+}
+
+export function combinedCover({ base, ours, theirs }: ProjectSides): Pick<ProjectInfo, "cover"> {
+  const covers = { base: base?.cover, ours: ours?.cover, theirs: theirs?.cover };
+  const takesTheirs = !ours || (theirs !== null && keptSide(covers) === "theirs");
+  const cover = takesTheirs ? covers.theirs : covers.ours;
+  return cover === undefined ? {} : { cover };
 }
 
 export function listings(sides: ProjectSides, file: string): Sides<DraftInfo | undefined> {

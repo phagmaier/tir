@@ -14,29 +14,34 @@ export function unreadableCover(): HTMLElement {
   return dom;
 }
 
-export function thumbnailOf(project: Project): HTMLElement {
-  return coverWith(THUMBNAIL_ARTWORK, project);
+export function thumbnailOf({ info, folder }: Project): HTMLElement {
+  return thumbnail(coverOf(info, folder));
 }
 
-export function largeCoverOf(project: Project): HTMLElement {
-  const dom = coverWith(LARGE_ARTWORK, project);
-  if (coverFaceHolds(project.info.name)) void letter(dom, project.info.name);
+export function largeCoverOf({ info, folder }: Project): HTMLElement {
+  return largeCover(coverOf(info, folder), info.name);
+}
+
+export function thumbnail(cover: Cover): HTMLElement {
+  const dom = coverFrame();
+  dom.style.backgroundImage = `url("${THUMBNAIL_ARTWORK[cover]}")`;
   return dom;
+}
+
+export function largeCover(cover: Cover, name: string): HTMLElement {
+  const dom = coverFrame();
+  showLargeArtwork(dom, cover);
+  if (coverFaceHolds(name)) void letter(dom, name);
+  return dom;
+}
+
+export function showLargeArtwork(dom: HTMLElement, cover: Cover): void {
+  dom.style.backgroundImage = `url("${LARGE_ARTWORK[cover]}")`;
 }
 
 function coverFrame(className = "cover"): HTMLElement {
   const dom = el("div", className);
   dom.setAttribute("aria-hidden", "true");
-  return dom;
-}
-
-function coverWith(
-  artwork: Readonly<Record<Cover, string>>,
-  { info, folder }: Project,
-): HTMLElement {
-  const dom = coverFrame();
-  const file = artwork[coverOf(info, folder)];
-  dom.style.backgroundImage = `url("${file}")`;
   return dom;
 }
 

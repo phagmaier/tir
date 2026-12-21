@@ -684,6 +684,14 @@ describe("the script on screen", () => {
     expect(writing.back()).toBe(false);
   });
 
+  it("goes on refusing saves of a draft it couldn't rebind when its project file changes", () => {
+    const { writing } = windowWith();
+    const recovered = { project: { ...salt, text: "with another cover" }, file: FIRST };
+    writing.markNotRebound(onSalt);
+    writing.named(recovered);
+    expect(writing.placeNotRebound).toBe(recovered);
+  });
+
   it("follows the draft on screen to its new place, which takes saves again", () => {
     const { writing, heard, title } = windowWith();
     writing.markNotRebound(onSalt);

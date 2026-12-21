@@ -1,0 +1,37 @@
+.dialog:has(.cover-picker) {
+  width: min(720px, 94vw);
+}
+.cover-picker {
+  --thumbnail-w: 56px;
+  display: grid;
+  grid-template-columns: min(254px, 38%, 48dvh) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.cover-picker > .cover {
+  position: sticky;
+  top: 24px;
+}
+.cover-picker .choices {
+  grid-template-columns: repeat(
+      auto-fill,
+      minmax(calc(var(--thumbnail-w) + 36px + 84px * var(--ui-scale)), 1fr)
+    );
+  margin-top: 0;
+}
+.cover-picker .choices label {
+  align-items: center;
+}
+.cover-picker .choices input[type="radio"] {
+  margin: 0;
+}
+.cover-picker .choices .cover {
+  flex: none;
+  width: var(--thumbnail-w);
+}
+@media (max-width: 760px) {
+  .cover-picker {
+    --thumbnail-w: 40px;
+    gap: 16px;
+  }
+}

@@ -20,7 +20,8 @@ const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 
 export function coverOf(project: ProjectInfo, folder: string): Cover {
-  return coverFor(projectIdentity(project, folder), COVERS);
+  const chosen = COVERS.find((cover) => cover === project.cover);
+  return chosen ?? coverFor(projectIdentity(project, folder), COVERS);
 }
 
 export function identityWithFreeCover(draw: () => string, shown: Iterable<Cover>): string {

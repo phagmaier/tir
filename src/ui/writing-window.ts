@@ -595,6 +595,7 @@ export class WritingWindow {
   }
 
   named(place: Place): void {
+    if (this.notRebound) this.notRebound = place;
     this.showProjectName(place.project.info.name);
     this.showDraft(place);
     this.parts.desk.set({ project: place.project.folder });

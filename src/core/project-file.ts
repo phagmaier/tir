@@ -57,13 +57,21 @@ const BY_ID: ProjectVersion = {
   identity: (id, where) => ({ id: readId(id, where) }),
 };
 
-export const PROJECT_VERSION = BY_ID.number;
+const WITH_COVER: ProjectVersion = {
+  ...BY_ID,
+  number: 3,
+  topKeys: [...BY_ID.topKeys, "cover"],
+};
+
+const VERSIONS = [BY_PATH, BY_ID, WITH_COVER];
+
+export const PROJECT_VERSION = WITH_COVER.number;
 
 const PROJECT_FILE = new JsonFile("project", PROJECT_FORMAT, PROJECT_VERSION);
 
 export function writeProject(project: ProjectInfo): string {
-  const { id } = project;
-  const version = id === undefined ? BY_PATH : BY_ID;
+  const { id, cover } = project;
+  const version = versionHolding(project);
   const drafts = project.drafts
     .map((draft) => Object.fromEntries(version.draftKeys.map((key) => [key, draft[key]])))
     .map((record) => `    ${oneLineJson(record)}`)
@@ -73,6 +81,7 @@ export function writeProject(project: ProjectInfo): string {
     `  "format": ${JSON.stringify(PROJECT_FORMAT)},`,
     `  "version": ${version.number},`,
     ...(id === undefined ? [] : [`  "id": ${oneLineJson(id)},`]),
+    ...(cover === undefined ? [] : [`  "cover": ${oneLineJson(cover)},`]),
     `  "name": ${oneLineJson(project.name)},`,
     `  "activeDraft": ${oneLineJson(project.activeDraft)},`,
     `  "drafts": [\n${drafts}\n  ]`,
@@ -82,13 +91,18 @@ export function writeProject(project: ProjectInfo): string {
   return PROJECT_FILE.readBack(text, readData);
 }
 
+function versionHolding({ id, cover }: ProjectInfo): ProjectVersion {
+  if (cover !== undefined) return WITH_COVER;
+  return id === undefined ? BY_PATH : BY_ID;
+}
+
 export function readProject(text: string): ProjectRead {
   const read = PROJECT_FILE.read(text, readData);
   return read.ok ? { ok: true, project: read.value } : read;
 }
 
 function readData(data: Record<string, unknown>, versionNumber: number): ProjectInfo {
-  const version = versionNumber === BY_ID.number ? BY_ID : BY_PATH;
+  const version = VERSIONS.find(({ number }) => number === versionNumber) ?? WITH_COVER;
   PROJECT_FILE.rejectUnknownKeys(data, version.topKeys, "the file");
   if (typeof data.name !== "string") {
     throw PROJECT_FILE.damaged(`the project's "name" is missing or not text`);
@@ -97,6 +111,7 @@ function readData(data: Record<string, unknown>, versionNumber: number): Project
     throw PROJECT_FILE.damaged("the draft list is missing or empty");
   }
   const identity = version.identity(data.id, "the project");
+  const cover = readCover(data.cover);
   const drafts = data.drafts.map((draft, index) => readDraftInfo(draft, index + 1, version));
   const files = new Set<string>();
   const draftIds = new Set<string>();
@@ -111,14 +126,22 @@ function readData(data: Record<string, unknown>, versionNumber: number): Project
   if (typeof data.activeDraft !== "string" || !files.has(data.activeDraft)) {
     throw PROJECT_FILE.damaged("its active draft is not one of its drafts");
   }
-  return { name: data.name, drafts, activeDraft: data.activeDraft, ...identity };
+  return { name: data.name, drafts, activeDraft: data.activeDraft, ...identity, ...cover };
 }
 
 function readId(id: unknown, where: string): string {
-  if (typeof id !== "string" || id === "" || /\p{Cs}/u.test(id)) {
-    throw PROJECT_FILE.damaged(`${where} has no valid identity`);
-  }
+  if (!isWholeText(id)) throw PROJECT_FILE.damaged(`${where} has no valid identity`);
   return id;
+}
+
+function readCover(cover: unknown): Pick<ProjectInfo, "cover"> {
+  if (cover === undefined) return {};
+  if (!isWholeText(cover)) throw PROJECT_FILE.damaged("the project has no valid cover");
+  return { cover };
+}
+
+function isWholeText(value: unknown): value is string {
+  return typeof value === "string" && value !== "" && !/\p{Cs}/u.test(value);
 }
 
 function readDraftInfo(data: unknown, number: number, version: ProjectVersion): DraftInfo {
@@ -172,6 +195,10 @@ export function withProjectIdentities(project: ProjectInfo, folder: string): Pro
     id: projectIdentity(project, folder),
     drafts: project.drafts.map((draft) => ({ ...draft, id: draftIdentityOf(draft, folder) })),
   };
+}
+
+export function withCover(project: ProjectInfo, folder: string, cover: string): ProjectInfo {
+  return { ...withProjectIdentities(project, folder), cover };
 }
 
 function newDraftFile(project: ProjectInfo, name: string, inFolder: readonly string[]): string {

@@ -74,11 +74,11 @@ function addProjectNamedWithAnApostrophe(): void {
   setFileTimes(join(TRIAL, LIBRARY, APOSTROPHE));
 }
 
-const row = (folder: string) => `.prow[data-folder=${JSON.stringify(folder)}]`;
+export const row = (folder: string) => `.prow[data-folder=${JSON.stringify(folder)}]`;
 const counted = (count: string) =>
   `document.querySelector("#projects .count")?.textContent === ${JSON.stringify(count)}`;
 
-async function listed(driver: Driver): Promise<void> {
+export async function listed(driver: Driver): Promise<void> {
   await driver.idle();
   await driver.until(
     "the project list",
@@ -88,22 +88,22 @@ async function listed(driver: Driver): Promise<void> {
   await sleep(LIST_SETTLE_MS);
 }
 
-async function showProjects(driver: Driver): Promise<void> {
+export async function showProjects(driver: Driver): Promise<void> {
   await driver.key("ctrl+o");
   await listed(driver);
 }
 
-async function dialogOpen(driver: Driver): Promise<void> {
+export async function dialogOpen(driver: Driver): Promise<void> {
   await driver.until("the projects dialog", opened("#projects dialog"), DIALOG_SHOWN_MS);
   await sleep(DIALOG_SETTLE_MS);
 }
 
-async function rowMenu(driver: Driver, folder: string): Promise<void> {
+export async function rowMenu(driver: Driver, folder: string): Promise<void> {
   await driver.clickOn(`${row(folder)} .more`);
   await driver.until("the row menu", shown("#projects .action-menu"), ROW_MENU_SHOWN_MS);
 }
 
-async function rename(driver: Driver, folder: string, name: string): Promise<void> {
+export async function rename(driver: Driver, folder: string, name: string): Promise<void> {
   await rowMenu(driver, folder);
   await driver.key("Return");
   await dialogOpen(driver);
@@ -113,22 +113,24 @@ async function rename(driver: Driver, folder: string, name: string): Promise<voi
   await listed(driver);
 }
 
-async function deleteProject(
+export async function deleteProject(
   driver: Driver,
   folder: string,
   { picture = false, label = `delete ${folder}` }: { picture?: boolean; label?: string } = {},
 ): Promise<void> {
   await rowMenu(driver, folder);
-  const items = await driver.json<number>(
-    `document.querySelectorAll("#projects .action-menu button").length`,
-  );
-  if (items > 1) await driver.key("Down");
-  await driver.key("Return");
+  await driver.key("Up", "Return");
   await dialogOpen(driver);
   await driver.step(`${label} dialog`, { picture });
   await driver.clickOn("#projects dialog button[type=submit]");
   await listed(driver);
   await driver.step(`${label} done`);
+}
+
+export async function coverDialog(driver: Driver, folder: string): Promise<void> {
+  await rowMenu(driver, folder);
+  await driver.key("Down", "Return");
+  await dialogOpen(driver);
 }
 
 async function typeAndSave(driver: Driver, text: string): Promise<void> {
@@ -138,17 +140,17 @@ async function typeAndSave(driver: Driver, text: string): Promise<void> {
   await sleep(SAVE_SETTLE_MS);
 }
 
-async function pickToImport(driver: Driver, name: string, text: string): Promise<void> {
+export async function pickToImport(driver: Driver, name: string, text: string): Promise<void> {
   const picked = JSON.stringify({ name, text });
   await driver.evaluate(`(tirScreen.side.projects.side.pick = async () => (${picked}), true)`);
 }
 
-async function importDialog(driver: Driver): Promise<void> {
+export async function importDialog(driver: Driver): Promise<void> {
   await driver.clickOn("#projects .acts button", "Import");
   await dialogOpen(driver);
 }
 
-async function importReport(driver: Driver): Promise<void> {
+export async function importReport(driver: Driver): Promise<void> {
   await driver.until(
     "the import report",
     `${opened("#projects dialog")} && !!document.querySelector("#projects .import-summary")`,
@@ -209,7 +211,7 @@ async function renameToASharedName(driver: Driver): Promise<void> {
   await rename(driver, "Salt Line", "Tide Line");
   await driver.step("renamed to a shared name", { picture: true });
   await rowMenu(driver, "Tide Line 2");
-  await driver.key("Down", "Return");
+  await driver.key("Up", "Return");
   await dialogOpen(driver);
   await driver.step("delete dialog with folder", { picture: true });
   await driver.key("Escape");
@@ -319,6 +321,22 @@ async function newProjectFromTheEmptyLibrary(driver: Driver): Promise<void> {
   await driver.step("new project from empty");
 }
 
+async function changeCovers(driver: Driver): Promise<void> {
+  await driver.clickOn("#topbar #to-projects");
+  await listed(driver);
+  await coverDialog(driver, "Untitled Screenplay");
+  await driver.step("cover dialog", { picture: true });
+  await driver.key("Down");
+  await driver.step("another cover previewed", { picture: true });
+  await driver.key("Escape");
+  await driver.step("cover dialog Escape");
+  await coverDialog(driver, "Untitled Screenplay");
+  await driver.clickOn("#projects .cover-picker label", "Forest");
+  await driver.key("Return");
+  await listed(driver);
+  await driver.step("cover of the open project changed", { picture: true });
+}
+
 export const projects: Flow = {
   prepare: () => {
     addUnreadableProject();
@@ -338,5 +356,6 @@ export const projects: Flow = {
     await importAsADraftOfTheOpenProject(driver);
     await deleteEveryProject(driver);
     await newProjectFromTheEmptyLibrary(driver);
+    await changeCovers(driver);
   },
 };

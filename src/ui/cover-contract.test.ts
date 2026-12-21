@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { combine, type Divergence } from "../core/combine.ts";
 import type { ProjectInfo } from "../core/model.ts";
 import { readProject, writeProject } from "../core/project-file.ts";
-import { thumbnailOf } from "./cover.ts";
+import { largeCoverOf, thumbnailOf } from "./cover.ts";
+import { loadFontsWith } from "./fixtures/fonts.ts";
 import { listedProject } from "./fixtures/projects.ts";
 import {
+  changeCover,
   createActiveDraft,
   createDraft,
   deleteDraft,
@@ -17,6 +19,8 @@ import {
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+loadFontsWith(async () => []);
 
 const ANSWERS: Record<string, unknown> = {
   rename_project: { folder: "Tide Line", renamed: true, warning: null },
@@ -53,6 +57,11 @@ function coverOf(folder: string, info: ProjectInfo): string | undefined {
   return /\/covers\/thumbnails\/(\w+)\.webp/.exec(shown)?.[1];
 }
 
+function largeCoverShown(folder: string, info: ProjectInfo): string | undefined {
+  const shown = largeCoverOf(listedProject(folder, { info })).style.backgroundImage;
+  return /\/covers\/featured\/(\w+)\.webp/.exec(shown)?.[1];
+}
+
 function readBack(text: string): ProjectInfo {
   const read = readProject(text);
   if (!read.ok) throw new Error(read.error);
@@ -61,6 +70,11 @@ function readBack(text: string): ProjectInfo {
 
 function coverAsNextListed({ folder, text }: Project): string | undefined {
   return coverOf(folder, readBack(text));
+}
+
+function coversAsNextListed({ folder, text }: Project): (string | undefined)[] {
+  const info = readBack(text);
+  return [coverOf(folder, info), largeCoverShown(folder, info)];
 }
 
 describe("a project's cover today", () => {
@@ -96,6 +110,34 @@ describe("a project's cover today", () => {
     expect(coverAsNextListed(identified)).toBe("forest");
     expect(coverAsNextListed(await change(identified))).toBe("forest");
   });
+
+  describe.each([
+    ["an older project", SALT_LINE],
+    ["an identified project", identifiedAs(FOREST)],
+  ])("once chosen for %s", (_, info) => {
+    const chosen = () => changeCover(listedProject(FOLDER, { info, files }), "cinema");
+
+    it("shows small and large", async () => {
+      expect(coversAsNextListed(await chosen())).toEqual(["cinema", "cinema"]);
+    });
+
+    it.each(changes)("stays, small and large, when %s", async (_, change) => {
+      expect(coversAsNextListed(await change(await chosen()))).toEqual(["cinema", "cinema"]);
+    });
+  });
+
+  it.each(changes)(
+    "stays stored, showing the identity's, when Tir bundles no such cover and %s",
+    async (_, change) => {
+      const info = { ...identifiedAs(FOREST), cover: "harbour" };
+      const unbundled = listedProject(FOLDER, { info, files });
+      expect(coversAsNextListed(unbundled)).toEqual(["forest", "forest"]);
+      const changed = await change(unbundled);
+      expect(readBack(changed.text).cover).toBe("harbour");
+      expect(coversAsNextListed(changed)).toEqual(["forest", "forest"]);
+      expect(coversAsNextListed(await changeCover(changed, "road"))).toEqual(["road", "road"]);
+    },
+  );
 });
 
 describe("a project file holding a cover", () => {
@@ -168,6 +210,27 @@ describe("combining what two computers did to a project", () => {
     };
     expect(coverOf("Salt Line 2", writtenTo(divergence, "Salt Line 2/project.json"))).toBe(
       "forest",
+    );
+    expect(planned(divergence)).toContainEqual({
+      path: manifest,
+      source: { side: "theirs", path: manifest },
+    });
+  });
+
+  it("keeps each computer's chosen cover when both made a project in the same folder", () => {
+    const ours = { ...identifiedAs(FOREST), cover: "cinema" };
+    const theirs = { ...identifiedAs(FAIRGROUND), cover: "desert" };
+    const divergence: Divergence = {
+      changes: [
+        { path: manifest, base: null, ours: "po", theirs: "pt" },
+        { path: `${FOLDER}/drafts/First Draft.tir`, base: null, ours: "o", theirs: "t" },
+      ],
+      texts: { [manifest]: { base: null, ours: writeProject(ours), theirs: writeProject(theirs) } },
+      files: { [FOLDER]: ["First Draft.tir", "Rewrite.tir"] },
+      names: [FOLDER],
+    };
+    expect(coverOf("Salt Line 2", writtenTo(divergence, "Salt Line 2/project.json"))).toBe(
+      "cinema",
     );
     expect(planned(divergence)).toContainEqual({
       path: manifest,

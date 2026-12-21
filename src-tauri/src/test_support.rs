@@ -435,11 +435,14 @@ pub(crate) fn draft_fixture(words: &str, version: u64) -> String {
 
 pub(crate) fn project_fixture(name: &str, version: u64) -> String {
     const FIRST_DRAFT: &str = "First Draft.tir";
-    let project = if version >= 2 {
+    let mut project = if version >= 2 {
         identified(name, version, name, &[(FIRST_DRAFT, "first")])
     } else {
         manifest(name, version, vec![by_path(FIRST_DRAFT)])
     };
+    if version >= 3 {
+        project["cover"] = json!("forest");
+    }
     format!("{project}\n")
 }
 

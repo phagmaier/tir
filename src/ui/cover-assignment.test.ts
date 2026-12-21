@@ -87,6 +87,7 @@ function projectsPicking(pick: () => Opened | null, shown: () => void = () => {}
       createDraft,
       activate: unused,
       rename: unused,
+      changeCover: unused,
       remove: unused,
       pick: async () => pick(),
       tell: async (title, message) => {

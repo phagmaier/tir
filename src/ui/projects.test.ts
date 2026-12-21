@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
-import { newProject, withActiveDraft, withNewDraft, writeProject } from "../core/project-file.ts";
+import {
+  newProject,
+  withActiveDraft,
+  withCover,
+  withNewDraft,
+  writeProject,
+} from "../core/project-file.ts";
 import { type DraftTexts, draftTexts } from "./draft-texts.ts";
 import { scriptState } from "./editor.ts";
 import { type } from "./editor-harness.ts";
@@ -76,7 +82,7 @@ describe("the screen's actions", () => {
       projects: [salt, tide],
       unreadable: [],
     };
-    const fail = { remove: false, renameName: false, tell: false };
+    const fail = { remove: false, renameName: false, changeCover: false, tell: false };
     const side: ProjectsSide = {
       list: async () => library,
       read: async (from, file) => {
@@ -114,6 +120,12 @@ describe("the screen's actions", () => {
           project: { ...from, folder: name, info, text: writeProject(info) },
           warning: null,
         };
+      },
+      changeCover: async (from, cover) => {
+        did.push(`covered “${from.folder}” with ${cover}`);
+        if (fail.changeCover) throw new Error("“Salt Line” changed since Tir last read it.");
+        const info = withCover(from.info, from.folder, cover);
+        return { ...from, info, text: writeProject(info) };
       },
       remove: async ({ folder }) => {
         did.push(`deleted “${folder}”`);
@@ -360,6 +372,58 @@ describe("the screen's actions", () => {
       expect(did).toEqual(["renamed “Tide Line” “Low Tide”"]);
       expect(moved).toEqual([]);
       expect(saver.where?.project.folder).toBe("Salt Line");
+    });
+  });
+
+  describe("changing a cover", () => {
+    it("moves the project on screen to its new project file, leaving its draft and unsaved typing alone", async () => {
+      const { did, shown, moved, saver, projects, salt } = saltLineOnScreenBesideTideLine();
+      const typed = saver.snapshot();
+      expect(await projects.changeCover(salt, "cinema")).toBe(true);
+      expect(did).toEqual(["covered “Salt Line” with cinema"]);
+      expect(shown).toEqual([]);
+      const info = withCover(salt.info, "Salt Line", "cinema");
+      const place = {
+        project: { ...salt, info, text: writeProject(info) },
+        file: "First Draft.tir",
+      };
+      expect(moved).toEqual([place]);
+      expect(saver.where).toEqual(place);
+      expect(saver.stillShows(typed)).toBe(true);
+      expect(await saver.settle()).toBe(true);
+      expect(did.at(-1)).toBe("saved “Salt Line”");
+    });
+
+    it("leaves the project on screen as it is when another's changes", async () => {
+      const { did, moved, saver, projects, salt, tide } = saltLineOnScreenBesideTideLine();
+      expect(await projects.changeCover(tide, "road")).toBe(true);
+      expect(did).toEqual(["covered “Tide Line” with road"]);
+      expect(moved).toEqual([]);
+      expect(saver.where?.project).toBe(salt);
+    });
+
+    it("says why it could not, keeping the project as it was", async () => {
+      const { did, moved, saver, projects, salt, fail } = saltLineOnScreenBesideTideLine();
+      fail.changeCover = true;
+      expect(await projects.changeCover(salt, "cinema")).toBe(false);
+      expect(did.at(-1)).toBe(
+        "told Tir could not change the cover of “Salt Line”: “Salt Line” changed since Tir last read it.",
+      );
+      expect(moved).toEqual([]);
+      expect(saver.where?.project).toBe(salt);
+    });
+
+    it("waits its turn behind an open under way", async () => {
+      const { did, projects, salt, tide, holdNextRead } = saltLineOnScreenBesideTideLine();
+      const releaseRead = holdNextRead();
+      const opening = projects.open(tide);
+      const changing = projects.changeCover(salt, "cinema");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(did).toEqual(["saved “Salt Line”"]);
+      releaseRead();
+      expect(await opening).toBe(true);
+      expect(await changing).toBe(true);
+      expect(did.at(-1)).toBe("covered “Salt Line” with cinema");
     });
   });
 

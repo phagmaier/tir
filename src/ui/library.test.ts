@@ -6,6 +6,7 @@ import { drawIdentities } from "./fixtures/identities.ts";
 import { identifiedAs, listedProject } from "./fixtures/projects.ts";
 import {
   addToDictionary,
+  changeCover,
   createActiveDraft,
   createDraft,
   createProject,
@@ -207,6 +208,41 @@ describe("making a project in the library", () => {
       ].join("\n"),
     );
     expect(invoke.mock.calls.map(([command]) => command)).toEqual(["create_project"]);
+  });
+
+  it("counts a project by the cover chosen for it, which frees its identity's", async () => {
+    const { road, forest, cinema } = IDENTITY_SHOWING;
+    drawIdentities(inOrder(cinema, forest, road));
+    const covered = { ...identifiedAs(forest, "Rain Dogs"), cover: "cinema" };
+    const made = await createProject(
+      {
+        names: ["Rain Dogs"],
+        projects: [listedProject("Rain Dogs", { info: covered })],
+        unreadable: [],
+      },
+      "Night Ferry",
+      "First Draft",
+      texts,
+    );
+    expect(made.project.info.id).toBe(forest);
+    expect(made.project.info.cover).toBeUndefined();
+  });
+});
+
+describe("changing a project's cover", () => {
+  it("writes the project file alone, over the one listed, with the identities a rename gives", async () => {
+    const project = await changeCover(saltLine, "cinema");
+    const info = { ...IDENTIFIED_SALT_LINE, cover: "cinema" };
+    expect(invoke.mock.calls).toEqual([
+      ["write_project", { folder: "Salt Line", was: saltLine.text, project: writeProject(info) }],
+    ]);
+    expect(project).toEqual({ ...saltLine, info, text: writeProject(info) });
+  });
+
+  it("replaces a cover chosen before, keeping the project's identities", async () => {
+    const info = { ...identifiedAs(IDENTITY_SHOWING.forest, "Rain Dogs"), cover: "cinema" };
+    const project = await changeCover(listedProject("Rain Dogs", { info }), "road");
+    expect(project.info).toEqual({ ...info, cover: "road" });
   });
 });
 

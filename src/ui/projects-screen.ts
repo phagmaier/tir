@@ -1,5 +1,6 @@
 import type { BackupStatus, Coverage } from "./backup.ts";
 import { largeCoverOf, thumbnailOf, unreadableCover } from "./cover.ts";
+import { askForCover } from "./cover-dialog.ts";
 import { deskKey } from "./desk.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, filterField, icon } from "./dom.ts";
@@ -589,7 +590,12 @@ export class ProjectsScreen {
       return dom;
     };
     const { project } = row;
-    const items = project ? [item("Rename…", () => this.renameProject(project))] : [];
+    const items = project
+      ? [
+          item("Rename…", () => this.renameProject(project)),
+          item("Change cover…", () => this.changeCover(project)),
+        ]
+      : [];
     items.push(item("Delete…", () => void this.deleteProject(row), "item danger"));
     this.menu.replaceChildren(...items);
     this.rowMenu.open(more);
@@ -642,6 +648,13 @@ export class ProjectsScreen {
         if (!name || name === project.info.name) return;
         void this.act(() => this.side.projects.rename(project, name));
       },
+    });
+  }
+
+  private changeCover(project: Project): void {
+    this.questionsAsked++;
+    askForCover(this.dialog, project, (cover) => {
+      void this.act(() => this.side.projects.changeCover(project, cover));
     });
   }
 

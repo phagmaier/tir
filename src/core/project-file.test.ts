@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ProjectInfo } from "./model.ts";
 import {
@@ -7,6 +8,7 @@ import {
   projectFolder,
   readProject,
   withActiveDraft,
+  withCover,
   withDraftRenamed,
   withNewDraft,
   withoutDraft,
@@ -33,6 +35,14 @@ const saltLine: ProjectInfo = {
   ],
   activeDraft: "Rewrite, Nov 2026.tir",
 };
+
+const coveredProjects: {
+  case: string;
+  read: "accepted" | "damaged" | "newer";
+  project: { cover?: unknown };
+}[] = JSON.parse(
+  readFileSync(new URL("./fixtures/covered-projects.json", import.meta.url), "utf8"),
+);
 
 const refusal = (text: string) => {
   const read = readProject(text);
@@ -100,7 +110,7 @@ describe("the project file", () => {
       "This file is not a Tir project.",
     );
     expect(refusal('{"name": "Salt Line"}')).toBe("This file is not a Tir project.");
-    const newer = file.replace('"version": 1', '"version": 3').replace('"name"', '"title"');
+    const newer = file.replace('"version": 1', '"version": 4').replace('"name"', '"title"');
     expect(refusal(newer)).toMatch(/newer version of Tir/);
   });
 
@@ -110,8 +120,8 @@ describe("the project file", () => {
     expect(refusal(file.replace('"version": 1', '"version": "1"'))).toBe(
       "The project file is damaged: its format version is missing or invalid.",
     );
-    expect(refusal(file.replace('"version": 1', '"version": 3'))).toBe(
-      "This project was saved by a newer version of Tir (project format 3; this version reads format 2). Update Tir to open it.",
+    expect(refusal(file.replace('"version": 1', '"version": 4'))).toBe(
+      "This project was saved by a newer version of Tir (project format 4; this version reads format 3). Update Tir to open it.",
     );
     expect(
       refusal(file.replace('"name": "Salt Line"', '"name": "Salt Line", "colour": "red"')),
@@ -175,6 +185,58 @@ describe("the project file", () => {
     expect(
       refusal(file.replace('"file":"First Draft.tir"', '"file":"First Draft.tir","id":"d1"')),
     ).toBe('The project file is damaged: draft 1 has an unexpected field "id".');
+  });
+
+  it("holds a chosen cover in version 3, on a line after the identity, and an older project's identities with it", () => {
+    const covered = withCover(saltLine, "Salt Line", "forest");
+    const text = writeProject(covered);
+    expect(text).toBe(`{
+  "format": "tir-project",
+  "version": 3,
+  "id": "legacy:Salt Line",
+  "cover": "forest",
+  "name": "Salt Line",
+  "activeDraft": "Rewrite, Nov 2026.tir",
+  "drafts": [
+    {"name":"First Draft","file":"First Draft.tir","id":"legacy:Salt Line/drafts/First Draft.tir"},
+    {"name":"Rewrite, Nov 2026","file":"Rewrite, Nov 2026.tir","id":"legacy:Salt Line/drafts/Rewrite, Nov 2026.tir"}
+  ]
+}
+`);
+    expect(readProject(text)).toEqual({ ok: true, project: covered });
+  });
+
+  it("stays in the version it had without a chosen cover", () => {
+    const identified = withProjectIdentities(saltLine, "Salt Line");
+    expect(writeProject(saltLine)).toBe(file);
+    expect(writeProject(identified)).toContain('"version": 2,');
+    const uncovered = writeProject(withCover(saltLine, "Salt Line", "forest")).replace(
+      '  "cover": "forest",\n',
+      "",
+    );
+    const read = readProject(uncovered);
+    expect(read).toEqual({ ok: true, project: identified });
+    expect(read.ok && writeProject(read.project)).toBe(writeProject(identified));
+  });
+
+  it.each(coveredProjects)("reads $case as $read", ({ read, project }) => {
+    const result = readProject(JSON.stringify(project));
+    if (read === "accepted") {
+      expect(result).toMatchObject({ ok: true });
+      expect(result.ok && result.project.cover).toBe(project.cover);
+    } else {
+      expect(result).toEqual({
+        ok: false,
+        error: expect.stringMatching(read === "newer" ? /newer version of Tir/ : /is damaged/),
+      });
+    }
+  });
+
+  it("refuses a cover that is half a character, as Rust's reader does", () => {
+    const covered = writeProject(withCover(saltLine, "Salt Line", "forest"));
+    expect(refusal(covered.replace('"forest"', '"\\ud83c"'))).toBe(
+      "The project file is damaged: the project has no valid cover.",
+    );
   });
 });
 

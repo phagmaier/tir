@@ -160,6 +160,16 @@
 .choices b {
   font-weight: 400;
 }
+:is(.move-scene, .cover-picker) .choices {
+  gap: 2px;
+}
+:is(.move-scene, .cover-picker) .choices label {
+  padding: 7px 8px;
+  border-radius: var(--r);
+}
+:is(.move-scene, .cover-picker) .choices label:is(:hover, :has(:checked)) {
+  background: var(--active);
+}
 .export-warnings > button,
 .export-refusal > :is(div, button) {
   display: flex;

@@ -1,3 +1,4 @@
+import type { Cover } from "../core/covers.ts";
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { readFdx } from "../core/fdx/read.ts";
 import { readFountainImport } from "../core/fountain/read.ts";
@@ -31,6 +32,7 @@ export interface ProjectsSide {
   createDraft(project: Project, name: string, texts: DraftTexts): Promise<Project>;
   activate(project: Project, file: string): Promise<Project>;
   rename(library: Library, project: Project, name: string): Promise<ChangedProject>;
+  changeCover(project: Project, cover: Cover): Promise<Project>;
   remove(project: { readonly folder: string; readonly version: string }): Promise<void>;
   pick(): Promise<Opened | null>;
   tell(title: string, message: string): Promise<void>;
@@ -122,12 +124,7 @@ export class Projects {
         return false;
       }
       const { project: renamed, warning } = change;
-      const place = this.saver.where;
-      if (open && place) {
-        const moved = { project: renamed, file: place.file };
-        this.saver.move(moved);
-        this.window.moved(moved);
-      }
+      this.follow(project.folder, renamed);
       const complete = renamed.info.name === name;
       if (warning) {
         const title = complete
@@ -136,6 +133,23 @@ export class Projects {
         await this.side.tell(title, warning);
       }
       return complete;
+    });
+  }
+
+  changeCover(project: Project, cover: Cover): Promise<boolean> {
+    return this.inTurn(async () => {
+      let covered: Project;
+      try {
+        covered = await this.side.changeCover(project, cover);
+      } catch (error) {
+        await this.side.tell(
+          `Tir could not change the cover of “${project.info.name}”`,
+          errorMessage(error),
+        );
+        return false;
+      }
+      this.follow(project.folder, covered);
+      return true;
     });
   }
 
@@ -216,18 +230,21 @@ export class Projects {
         if (!target) throw new Error("The chosen project is no longer available.");
         const project = await this.side.createDraft(target, source.draftName, texts);
         const added = appendedDraft(project);
-        const current = this.saver.where;
-        if (current?.project.folder === project.folder) {
-          const place = { project, file: current.file };
-          this.saver.move(place);
-          this.window.moved(place);
-        }
+        this.follow(project.folder, project);
         return { project, file: added.file };
       } catch (error) {
         await this.side.tell(`Tir could not import “${fileName}”`, errorMessage(error));
         return false;
       }
     });
+  }
+
+  private follow(folder: string, project: Project): void {
+    const current = this.saver.where;
+    if (current?.project.folder !== folder) return;
+    const place = { project, file: current.file };
+    this.saver.move(place);
+    this.window.moved(place);
   }
 
   private isOpen(folder: string): boolean {

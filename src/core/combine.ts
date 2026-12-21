@@ -1,5 +1,6 @@
 import {
   type Copy,
+  combinedCover,
   combineProject,
   type DraftEdits,
   keptSide,
@@ -99,11 +100,15 @@ export function combine(divergence: Divergence, host: string, day: Date): Combin
     const refused = combining.rootFile(change);
     if (refused) return refused;
   }
-  for (const [folder, changes] of byFolder) {
-    if (folder === null) continue;
-    const refused = combining.folder(folder, changes);
-    if (refused) return refused;
+  const folders: Folder[] = [];
+  for (const [name, changes] of byFolder) {
+    if (name === null) continue;
+    const read = readProjects(name, divergence.texts[manifestPath(name)] ?? NO_TEXTS);
+    if (!read.ok) return read;
+    const entries = [...(divergence.files[name] ?? [])];
+    folders.push({ name, changes, projects: read.projects, entries });
   }
+  for (const folder of folders) combining.folder(folder, folders);
   return { ok: true, plan: combining.plan() };
 }
 
@@ -143,19 +148,13 @@ class Combining {
     return null;
   }
 
-  folder(name: string, changes: readonly PathSides[]): Refused | null {
-    const texts = this.divergence.texts[manifestPath(name)] ?? NO_TEXTS;
-    const read = readProjects(name, texts);
-    if (!read.ok) return read;
-    const { base, ours, theirs } = read.projects;
-    const entries = [...(this.divergence.files[name] ?? [])];
-    const folder: Folder = { name, changes, projects: read.projects, entries };
-    if (base === null && ours && theirs && changes.some((each) => each.ours !== each.theirs)) {
+  folder(folder: Folder, folders: readonly Folder[]): void {
+    const { base, ours, theirs } = folder.projects;
+    if (base === null && ours && theirs && !sameButForCover(folder, { ours, theirs })) {
       this.keepBothProjects(folder, { ours, theirs });
     } else {
-      this.combineFolder(folder, texts.ours);
+      this.combineFolder(folder, folders);
     }
-    return null;
   }
 
   private keepBothProjects(
@@ -184,7 +183,7 @@ class Combining {
     });
   }
 
-  private combineFolder(folder: Folder, oursText: string | null): void {
+  private combineFolder(folder: Folder, folders: readonly Folder[]): void {
     const copies: Copy[] = [];
     for (const change of folder.changes) {
       const file = draftAt(change.path)?.file;
@@ -196,8 +195,8 @@ class Combining {
     this.takeCopiesOfUnchangedDrafts(folder);
     const combined = combineProject(folder.projects, draftEdits(folder.changes), copies);
     this.renames.push(...combined.renames);
-    const text = combined.project && writeProject(combined.project);
-    if (text !== oursText) {
+    const text = combined.project && writeProject(withItsCover(combined.project, folder, folders));
+    if (text !== (this.divergence.texts[manifestPath(folder.name)] ?? NO_TEXTS).ours) {
       this.writes.set(manifestPath(folder.name), text === null ? null : { text });
     }
   }
@@ -253,6 +252,36 @@ class Combining {
   private take({ path, ours, theirs }: PathSides): void {
     if (theirs !== ours) this.writes.set(path, theirs === null ? null : { side: "theirs", path });
   }
+}
+
+function sameButForCover(
+  { name, changes }: Folder,
+  { ours, theirs }: Omit<Sides<ProjectInfo>, "base">,
+): boolean {
+  const differing = changes.filter((change) => change.ours !== change.theirs);
+  if (differing.length === 0) return true;
+  if (differing.some(({ path }) => path !== manifestPath(name))) return false;
+  const cover = ours.cover ?? theirs.cover;
+  if (cover === undefined) return false;
+  return writeProject({ ...ours, cover }) === writeProject({ ...theirs, cover });
+}
+
+function withItsCover(
+  project: ProjectInfo,
+  folder: Folder,
+  folders: readonly Folder[],
+): ProjectInfo {
+  if (project.id === undefined) return project;
+  const listed = (side: keyof ProjectSides) =>
+    folders.flatMap(({ projects }) => (projects[side]?.id === project.id ? [projects[side]] : []));
+  const copied = SIDES.some((side) => listed(side).length > 1);
+  const onSide = (side: keyof ProjectSides): ProjectInfo | null => {
+    const here = folder.projects[side];
+    if (here?.id === project.id) return here;
+    return copied ? null : (listed(side)[0] ?? null);
+  };
+  const sides = { base: onSide("base"), ours: onSide("ours"), theirs: onSide("theirs") };
+  return { ...project, ...combinedCover(sides) };
 }
 
 function keptVersion(change: PathSides): "ours" | "theirs" | "both" {

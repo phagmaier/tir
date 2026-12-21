@@ -1,4 +1,4 @@
-import { coverOf, identityWithFreeCover } from "../core/covers.ts";
+import { type Cover, coverOf, identityWithFreeCover } from "../core/covers.ts";
 import type { ProjectInfo } from "../core/model.ts";
 import {
   copyOf,
@@ -8,6 +8,7 @@ import {
   readProject,
   renameCheckpoint,
   withActiveDraft,
+  withCover,
   withDraftRenamed,
   withNewDraft,
   withoutDraft,
@@ -274,8 +275,15 @@ export async function deleteDraft(project: Project, file: string): Promise<Chang
   return { project: { ...project, info, text, files }, warning };
 }
 
-export async function setActiveDraft(project: Project, file: string): Promise<Project> {
-  const info = withActiveDraft(project.info, file);
+export function setActiveDraft(project: Project, file: string): Promise<Project> {
+  return writeProjectFile(project, withActiveDraft(project.info, file));
+}
+
+export function changeCover(project: Project, cover: Cover): Promise<Project> {
+  return writeProjectFile(project, withCover(project.info, project.folder, cover));
+}
+
+async function writeProjectFile(project: Project, info: ProjectInfo): Promise<Project> {
   const text = writeProject(info);
   await call("write_project", { folder: project.folder, was: project.text, project: text });
   return { ...project, info, text };

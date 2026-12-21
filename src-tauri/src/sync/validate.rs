@@ -262,6 +262,20 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_planned_manifest_holding_a_cover_with_every_draft_it_names() {
+        let covered = edited(identified(), |manifest| {
+            manifest["version"] = json!(PROJECT_VERSION);
+            manifest.insert("cover".into(), json!("forest"));
+        });
+        assert_eq!(refusal(&covered, &["First Draft.tir", "Rewrite.tir"]), None);
+        assert!(
+            refusal(&covered, &["First Draft.tir"]).is_some_and(|reason| {
+                reason.contains("names a missing draft, “Salt Line/drafts/Rewrite.tir”")
+            })
+        );
+    }
+
+    #[test]
     fn refuses_a_newer_manifest_as_newer_whatever_it_holds() {
         let newer = edited(identified(), |manifest| {
             manifest["version"] = json!(PROJECT_VERSION + 1);
