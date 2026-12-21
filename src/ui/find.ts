@@ -14,7 +14,8 @@ import { displayedText } from "../core/format.ts";
 import type { Span } from "../core/model.ts";
 import { withoutControlCharacters } from "../core/styled-text.ts";
 import { anchorIdOf, elementTypeOf, schema } from "./editor-model.ts";
-import { changedElements, MANY_STEPS, positionsOf } from "./projection.ts";
+import { navigationMapping } from "./move-scene.ts";
+import { changedElements, MANY_STEPS, type Projection, positionsOf } from "./projection.ts";
 import { ownStep } from "./undo.ts";
 
 interface Match {
@@ -33,19 +34,33 @@ interface Found {
   readonly decorations: DecorationSet;
 }
 
+interface Scene {
+  readonly heading: number | null;
+  readonly end: number;
+}
+
+interface Search {
+  readonly scene: Scene | "lost" | null;
+  readonly found: Found | null;
+}
+
 interface Meta {
   readonly query?: FindQuery | null;
+  readonly scene?: Scene | "keep" | null;
   readonly selectFrom?: number;
 }
 
 export interface FindStatus {
   readonly count: number;
   readonly current: number;
+  readonly sceneLost?: boolean;
 }
 
 const NO_CURRENT_MATCH = -1;
 
-const key = new PluginKey<Found | null>("find");
+const key = new PluginKey<Search>("find");
+const idle: Search = { scene: null, found: null };
+const lost: Search = { scene: "lost", found: null };
 const HIT = { class: "find-hit" };
 const CURRENT = { class: "find-current" };
 const HIGHLIGHT = "tir-find-hit";
@@ -54,20 +69,58 @@ const paintsRanges =
   typeof StaticRange !== "undefined" &&
   !!globalThis.CSS?.highlights;
 
-export const find = new Plugin<Found | null>({
+export function sceneForFind(projection: Projection, element: number): Scene {
+  const { map, doc } = projection;
+  const index = map.sceneAt(element);
+  const heading = map.scenes[index];
+  const next = map.scenes[index + 1];
+  return {
+    heading: heading ? (projection.positionOf(heading.element) as number) : null,
+    end: next ? (projection.positionOf(next.element) as number) : doc.content.size,
+  };
+}
+
+function mapScene(scene: Scene, tr: Transaction): Scene | "lost" {
+  const mapping = navigationMapping(tr);
+  const { doc } = tr;
+  const headingAt = (pos: number) => {
+    const start = mapping.map(pos);
+    const node = doc.nodeAt(start);
+    if (!node || elementTypeOf(node) !== "sceneHeading") return null;
+    if (mapping.mapResult(pos + 1, -1).deletedAcross) return null;
+    return start;
+  };
+  const heading = scene.heading === null ? null : headingAt(scene.heading);
+  if (scene.heading !== null && heading === null) return "lost";
+  if (scene.end !== tr.before.content.size && headingAt(scene.end) === null) return "lost";
+  let end = heading ?? 0;
+  for (let i = doc.resolve(end).index(0); i < doc.childCount; i++) {
+    const node = doc.child(i);
+    if (end !== heading && elementTypeOf(node) === "sceneHeading") break;
+    end += node.nodeSize;
+  }
+  return end === 0 ? "lost" : { heading, end };
+}
+
+export const find = new Plugin<Search>({
   key,
   state: {
-    init: () => null,
-    apply(tr, found, _before, state) {
+    init: () => idle,
+    apply(tr, previous, _before, state) {
       const meta = tr.getMeta(key) as Meta | undefined;
-      let next = found;
+      let { scene, found } = previous;
       if (meta?.query !== undefined) {
+        scene = meta.scene === "keep" ? (scene ?? "lost") : (meta.scene ?? null);
+        if (scene === "lost") return lost;
         const find = meta.query && finder(meta.query);
-        next = find ? search(state.doc, find) : null;
-      } else if (found && tr.docChanged) {
-        next = patch(found, tr);
+        found = find ? search(state.doc, find, scene) : null;
+      } else if (tr.docChanged) {
+        if (scene && scene !== "lost") scene = mapScene(scene, tr);
+        if (scene === "lost") return lost;
+        if (found) found = patch(found, tr, scene);
       }
-      return next && withCurrent(next, state);
+      if (found) found = withCurrent(found, state);
+      return scene === previous.scene && found === previous.found ? previous : { scene, found };
     },
   },
   appendTransaction(transactions, _before, state) {
@@ -77,13 +130,13 @@ export const find = new Plugin<Found | null>({
       const meta = tr.getMeta(key) as Meta | undefined;
       if (meta?.selectFrom !== undefined) selectFrom = meta.selectFrom;
     }
-    const matches = key.getState(state)?.matches;
+    const matches = key.getState(state)?.found?.matches;
     if (selectFrom === undefined || !matches?.length) return null;
     const match = matches[firstMatchFrom(matches, selectFrom)] ?? matches[0];
     return selectMatch(state, match as Match);
   },
   props: {
-    decorations: (state) => key.getState(state)?.decorations ?? null,
+    decorations: (state) => key.getState(state)?.found?.decorations ?? null,
   },
   view: (view) => (paintsRanges ? highlightRanges(view) : {}),
 });
@@ -91,7 +144,7 @@ export const find = new Plugin<Found | null>({
 function highlightRanges(view: EditorView) {
   const registry = CSS.highlights;
   const paint = () => {
-    const found = key.getState(view.state);
+    const found = key.getState(view.state)?.found;
     if (!found?.matches.length) {
       registry.delete(HIGHLIGHT);
       return;
@@ -117,14 +170,14 @@ function highlightRanges(view: EditorView) {
   const paintAndWatchTheText = () => {
     textChanges.disconnect();
     paint();
-    if (key.getState(view.state)?.matches.length) {
+    if (key.getState(view.state)?.found?.matches.length) {
       textChanges.observe(view.dom, { subtree: true, childList: true, characterData: true });
     }
   };
   paintAndWatchTheText();
   return {
     update(_view: EditorView, before: EditorState) {
-      if (key.getState(view.state) !== key.getState(before)) paintAndWatchTheText();
+      if (key.getState(view.state)?.found !== key.getState(before)?.found) paintAndWatchTheText();
     },
     destroy() {
       textChanges.disconnect();
@@ -134,7 +187,8 @@ function highlightRanges(view: EditorView) {
 }
 
 export function findStatus(state: EditorState): FindStatus | null {
-  const found = key.getState(state);
+  const { scene, found } = key.getState(state) ?? idle;
+  if (scene === "lost") return { count: 0, current: NO_CURRENT_MATCH, sceneLost: true };
   return found ? { count: found.matches.length, current: found.current } : null;
 }
 
@@ -153,9 +207,14 @@ export function setFindQuery(query: FindQuery | null): Command {
   };
 }
 
-export function findAndSelect(query: FindQuery | null): Command {
+export function findAndSelect(
+  query: FindQuery | null,
+  scene: Scene | "keep" | null = null,
+): Command {
   return (state, dispatch) => {
-    dispatch?.(state.tr.setMeta(key, { query, selectFrom: state.selection.from } satisfies Meta));
+    dispatch?.(
+      state.tr.setMeta(key, { query, scene, selectFrom: state.selection.from } satisfies Meta),
+    );
     return true;
   };
 }
@@ -171,7 +230,7 @@ function step(
   dispatch: ((tr: Transaction) => void) | undefined,
   direction: Direction,
 ): boolean {
-  const found = key.getState(state);
+  const found = key.getState(state)?.found;
   const count = found?.matches.length;
   if (!found || !count) return false;
   const forward = direction === "next";
@@ -189,7 +248,7 @@ function step(
 export function replaceMatch(replacement: string): Command {
   const text = withoutControlCharacters(replacement);
   return (state, dispatch) => {
-    const found = key.getState(state);
+    const found = key.getState(state)?.found;
     if (!found?.matches.length) return false;
     const match = found.matches[found.current];
     if (!match) return findNext(state, dispatch);
@@ -206,7 +265,7 @@ export function replaceMatch(replacement: string): Command {
 export function replaceAll(replacement: string): Command {
   const text = withoutControlCharacters(replacement);
   return (state, dispatch) => {
-    const found = key.getState(state);
+    const found = key.getState(state)?.found;
     if (!found?.matches.length) return false;
     if (dispatch) {
       const tr = state.tr.setMeta("uiEvent", "replace");
@@ -289,12 +348,18 @@ function selectMatch(state: EditorState, { from, to }: Match): Transaction {
   return state.tr.setSelection(TextSelection.create(state.doc, from, to));
 }
 
-function search(doc: Node, find: Finder, spansByNode: SpansByNode = new WeakMap()): Found {
+function search(
+  doc: Node,
+  find: Finder,
+  scene: Scene | null,
+  spansByNode: SpansByNode = new WeakMap(),
+): Found {
   const matches: Match[] = [];
-  doc.forEach((node, pos) => {
+  doc.nodesBetween(scene?.heading ?? 0, scene?.end ?? doc.content.size, (node, pos) => {
     for (const [start, end] of spansOf(find, spansByNode, node)) {
       matches.push({ from: pos + 1 + start, to: pos + 1 + end });
     }
+    return false;
   });
   const fallbackHits = paintsRanges
     ? null
@@ -312,9 +377,9 @@ function search(doc: Node, find: Finder, spansByNode: SpansByNode = new WeakMap(
   };
 }
 
-function patch(found: Found, tr: Transaction): Found {
+function patch(found: Found, tr: Transaction, scene: Scene | null): Found {
   const { doc } = tr;
-  if (!found.fallbackHits) return search(doc, found.find, found.spansByNode);
+  if (scene || !found.fallbackHits) return search(doc, found.find, scene, found.spansByNode);
   const positions = positionsOf(doc);
   const { first, last } = changedElements(tr, positions);
   const afresh = tr.steps.length > MANY_STEPS;

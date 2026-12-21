@@ -65,7 +65,7 @@ const saver = new Saver(
   },
 );
 const shortcuts = new ShortcutsSheet(() => writing.focusWritingWindow());
-const find = findBar(topbar, toast);
+let openFind: () => void;
 const announce = (message: string) =>
   void call("announce", { message }).catch((error) =>
     console.error("Tir could not announce a finding:", error),
@@ -124,6 +124,8 @@ const editor = mountEditor(byId("pages"), scriptAtLaunch.elements, {
     );
     previousScene = scenes.previousScene;
     nextScene = scenes.nextScene;
+    const find = findBar(topbar, toast, projection, inView);
+    openFind = find.open;
     return [
       historyToolbar(byId("history")),
       elementPicker(byId("element-picker"), () => writing.toggleShortcuts()),
@@ -235,7 +237,7 @@ const desk = new Desk(
     enteredFocusMode: () => backup.panel.dismissForFocusMode(),
     find: () => {
       writing.uncoverScript();
-      find.open();
+      openFind();
     },
     goToPage: () => goToPage(),
     goToScene: () => goToScene(),

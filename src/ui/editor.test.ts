@@ -1568,32 +1568,36 @@ describe("typewriter scrolling (brief, Look)", () => {
       const sidebar = document.createElement("nav");
       const status = document.createElement("div");
       document.body.append(topbar, sidebar, status);
-      const found = findBar(topbar, () => {});
-      const t = typewriting({ on }, ({ projection, zoom, jump, inView }) => [
-        sceneSidebar(
-          sidebar,
-          projection,
-          jump,
-          () => {},
-          () => {},
-          inView,
-        ).plugin,
-        pagePosition(
-          status,
-          projection,
-          zoom,
-          jump,
-          () => {},
-          () => {},
-        ).plugin,
-        found.plugin,
-      ]);
+      let openFind: () => void;
+      const t = typewriting({ on }, ({ projection, zoom, jump, inView }) => {
+        const found = findBar(topbar, () => {}, projection, inView);
+        openFind = found.open;
+        return [
+          sceneSidebar(
+            sidebar,
+            projection,
+            jump,
+            () => {},
+            () => {},
+            inView,
+          ).plugin,
+          pagePosition(
+            status,
+            projection,
+            zoom,
+            jump,
+            () => {},
+            () => {},
+          ).plugin,
+          found.plugin,
+        ];
+      });
       t.caretTo(textStart(t.m.view.state.doc, (sceneStarts[12] as number) + 1) + 3);
       t.lineAtTheTop();
       const field = (name: string) =>
         topbar.querySelector(`input[aria-label="${name}"]`) as HTMLInputElement;
       const finding = (text: string) => {
-        found.open();
+        openFind();
         const query = field("Find");
         query.value = text;
         query.dispatchEvent(new Event("input"));

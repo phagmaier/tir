@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
 
-import { EditorState } from "prosemirror-state";
+import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
+import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { popupOf } from "./autocomplete.ts";
 import { run, stateOf, type } from "./editor-harness.ts";
 import { findStatus, setFindQuery } from "./find.ts";
 import { findBar } from "./find-bar.ts";
 import { pressEscape, pressKey, recordEscapesPassedOn } from "./fixtures/keys.ts";
 import { clearWindow, STATUS_BAR_HEIGHT, stubWindow, WINDOW } from "./fixtures/window.ts";
+import { Projection } from "./projection.ts";
 import { openSpellingMenu, spellingMenu } from "./spelling.ts";
 import { elementPicker } from "./toolbar.ts";
 
@@ -35,10 +36,21 @@ function finding(state: EditorState = stateOf(SCRIPT)): Finding {
   const mount = canvas.querySelector(".script") as HTMLElement;
   const outside = document.createElement("button");
   document.body.append(topbar, canvas, outside, picker);
-  const found = findBar(topbar, () => {});
+  const projection = new Projection(state.doc);
+  const found = findBar(
+    topbar,
+    () => {},
+    projection,
+    () => undefined,
+  );
   const elements = elementPicker(picker, () => {});
   const view = new EditorView(mount, {
     state: state.reconfigure({ plugins: [...state.plugins, elements, found.plugin] }),
+    dispatchTransaction(this: EditorView, tr) {
+      const next = this.state.applyTransaction(tr);
+      for (const change of next.transactions) if (change.docChanged) projection.apply(change);
+      this.updateState(next.state);
+    },
   });
   views.push(view);
   const escapesPassedOn = recordEscapesPassedOn();
@@ -188,6 +200,41 @@ describe("the find bar", () => {
     pressKey({ key: "f", ctrlKey: true }, view.dom);
     expect(scope.getAttribute("aria-label")).toBe("Find in: Entire script");
     expect(count.textContent).toBe("1 of 3");
+  });
+
+  it("pins even an empty query, explains a lost scene and waits for an explicit new choice", () => {
+    const { bar, topbar, view, query } = finding(
+      stateOf([heading("INT. RAIN"), action("Rain"), heading("|EXT. RAIN"), action("Rain")]),
+    );
+    const scope = control(bar, "Find in: Entire script");
+    const count = bar.querySelector(".find-count") as HTMLElement;
+    query.value = "";
+    query.dispatchEvent(new Event("input"));
+    scope.click();
+    control(topbar, "Current scene").click();
+    expect(document.activeElement).toBe(query);
+    expect(count.textContent).toBe("");
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1)));
+    query.value = "rain";
+    query.dispatchEvent(new Event("input"));
+    enter(query);
+    expect(count.textContent).toBe("2 of 2");
+    expect(view.state.selection.$from.index(0)).toBe(3);
+    view.dispatch(
+      view.state.tr.setNodeMarkup(view.state.doc.resolve(0).posAtIndex(2), undefined, {
+        type: "action",
+      }),
+    );
+    expect(count.textContent).toBe("Scene lost");
+    const { doc } = view.state;
+    query.value = "Rain";
+    query.dispatchEvent(new Event("input"));
+    control(bar, "Replace all").click();
+    expect(view.state.doc).toBe(doc);
+    expect(count.textContent).toBe("Scene lost");
+    scope.click();
+    control(topbar.querySelector("#find-scope-menu") as HTMLElement, "Current scene").click();
+    expect(count.textContent).toBe("4 of 4");
   });
 
   it("names the keys of its next, previous and replace buttons in their tooltips", () => {

@@ -131,7 +131,7 @@ function deskOverAReadableScript(
   );
   const settingsSaved: Settings[] = [];
   const announced: string[] = [];
-  const find = findBar(topbar, (text) => toasts.push(text));
+  let openFind: () => void;
   const spelling = spellCheck({
     checker: {
       check: async (checked) =>
@@ -153,32 +153,36 @@ function deskOverAReadableScript(
   const statusRight = part("div", "status-right");
   statusRight.append(picker);
   const m = laidOutEditor(elements, {
-    plugins: ({ projection, zoom, script, jump, inView }) => [
-      sceneSidebar(
-        sidebar,
-        projection,
-        jump,
-        () => {},
-        (text) => toasts.push(text),
-        inView,
-      ).plugin,
-      savingPlugin(saver),
-      historyToolbar(history),
-      formatToolbar(formats, () => {}),
-      elementPicker(picker, () => {}),
-      formattingCheck({
-        bar: statusWork,
-        script,
-        projection,
-        zoom,
-        showScript: () => {},
-        canNavigate: () => true,
-        toast: (text) => toasts.push(text),
-        announce: (text) => announced.push(text),
-      }).plugin,
-      find.plugin,
-      spelling.plugin,
-    ],
+    plugins: ({ projection, zoom, script, jump, inView }) => {
+      const find = findBar(topbar, (text) => toasts.push(text), projection, inView);
+      openFind = find.open;
+      return [
+        sceneSidebar(
+          sidebar,
+          projection,
+          jump,
+          () => {},
+          (text) => toasts.push(text),
+          inView,
+        ).plugin,
+        savingPlugin(saver),
+        historyToolbar(history),
+        formatToolbar(formats, () => {}),
+        elementPicker(picker, () => {}),
+        formattingCheck({
+          bar: statusWork,
+          script,
+          projection,
+          zoom,
+          showScript: () => {},
+          canNavigate: () => true,
+          toast: (text) => toasts.push(text),
+          announce: (text) => announced.push(text),
+        }).plugin,
+        find.plugin,
+        spelling.plugin,
+      ];
+    },
   });
   const { editor, view } = m;
   saver.show(LAMP_ROOM, newTitlePage(), view.state.doc);
@@ -224,7 +228,7 @@ function deskOverAReadableScript(
       },
       enteredFocusMode: () => {},
       find: () => {
-        if (!view.isDestroyed) find.open();
+        if (!view.isDestroyed) openFind();
       },
       goToPage: () => {},
       goToScene: () => {},
@@ -626,6 +630,37 @@ describe("entering and leaving reading mode (brief, Look)", () => {
     expect([view.state.selection.head, scrollX, scrollY]).toEqual([head, 133, 40]);
     expect(button(".speech[aria-current]").textContent).toContain("Again.");
     expect(editor.reading).toBe(true);
+  });
+
+  it("pins Find to the scene in view while reading and resets on opening another draft", () => {
+    const { m, editor, view, read, topbar, findButton } = deskOverAReadableScript(
+      DEFAULT_SETTINGS,
+      [...SCRIPT, heading("EXT. LAMP ROOM - NIGHT", { pageBreakBefore: true }), action("A lamp.")],
+    );
+    m.scrollsAsLaidOut(64, () => 1000);
+    read();
+    scrollTo(0, spotTop(m.projection.map.scenes[1] as Scene) + 64);
+    findButton.click();
+    const query = topbar.querySelector(".find-bar input") as HTMLInputElement;
+    const scope = topbar.querySelector(".find-scope") as HTMLButtonElement;
+    scope.click();
+    const scene = [...topbar.querySelectorAll<HTMLButtonElement>("#find-scope-menu button")].find(
+      (item) => item.textContent === "Current scene",
+    );
+    scene?.click();
+    query.value = "lamp";
+    query.dispatchEvent(new Event("input"));
+    pressKey({ key: "Enter" }, query);
+    expect(topbar.querySelector(".find-count")?.textContent).toBe("2 of 2");
+    expect(view.state.selection.$from.parent.textContent).toBe("A lamp.");
+    const { doc } = view.state;
+    pressKey({ key: "Enter" }, topbar.querySelector("#find-replacement input") as HTMLInputElement);
+    expect(view.state.doc).toBe(doc);
+    editor.open(SCRIPT);
+    expect((topbar.querySelector(".find-bar") as HTMLElement).hidden).toBe(true);
+    findButton.click();
+    expect(scope.textContent).toBe("Entire script");
+    expect(topbar.querySelector(".find-count")?.textContent).toBe("1 of 2");
   });
 
   it("finds the speech in the scene at the top of the script in view, not the selection's, and jumps from it with a Go back stop", () => {

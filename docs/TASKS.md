@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T255
-- Last done: T254
+- Next: T256
+- Last done: T255
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -35,10 +35,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 ## M32 — Target rewrites safely
 
 Spec: [Targeted rewrites](brief.md#targeted-rewrites), [Find and replace](brief.md#find-and-replace), [selection and commands](architecture.md#selection-and-commands). Use Signal, `sync` with Find and Load, and [navigation and writing aids](regression-cases.md#navigation-and-writing-aids). Keep one source of eligible ranges for both presentation and mutation.
-
-- [ ] T255 — Limit a search to the current scene
-  - Depends on: T254. Files: `src/ui/{find,find-bar,editor,jump}.ts`, `src/core/script-map.ts`; `find`, `find-bar`, `move-scene`, `reading-mode` tests.
-  - Done when: selecting Current scene in the second of two identical headings includes its own heading and final element but neither neighbour. Navigation wraps within it. Verify the preamble, a script without headings, final scene, hidden sidebar, filtered list, Reading, undo/redo, inserting before the scene and a removed boundary. Loss of the target can't broaden Replace all. Changing draft or opening a fresh Find resets scope; changing the query doesn't.
 
 - [ ] T256 — Rename one speaker's cues as a single edit
   - Spec: Rename character, [Dialogue review](brief.md#dialogue-review). Files: `src/core/dialogue.ts`, `src/ui/{dialogue-review,dialog,editor,find,undo}.ts`; reuse `cueNameRange` in `src/core/formatting-check.ts` from T254. Check `dialogue`, `sidebar`, `editor`, `bookmarks` and `commands` suites.

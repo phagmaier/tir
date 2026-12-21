@@ -4,6 +4,7 @@ import type { EditorView } from "prosemirror-view";
 import type { FindScope } from "../core/find.ts";
 import { undoKeys } from "./command-records.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
+import { isReading } from "./editor.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import {
   type FindStatus,
@@ -13,6 +14,7 @@ import {
   findStatus,
   replaceAll,
   replaceMatch,
+  sceneForFind,
   selectedText,
   setFindQuery,
 } from "./find.ts";
@@ -26,6 +28,7 @@ import {
   REPLACE_MATCH,
   withKeys,
 } from "./key-records.ts";
+import type { Projection } from "./projection.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import type { Toast } from "./toast.ts";
 import {
@@ -61,8 +64,11 @@ const undoKey = keydownHandler(undoKeys);
 
 const loadBanner = () => document.getElementById("sync-banner");
 
-const SCOPES: Readonly<Record<FindScope, string>> = {
+type Scope = FindScope | "scene";
+
+const SCOPES: Readonly<Record<Scope, string>> = {
   all: "Entire script",
+  scene: "Current scene",
   dialogue: "Dialogue",
   character: "Character names",
   sceneHeading: "Scene headings",
@@ -74,6 +80,7 @@ const GAP_BELOW_THE_MATCH_PX = 4;
 
 function countText(status: FindStatus | null): string {
   if (!status) return "";
+  if (status.sceneLost) return "Scene lost";
   if (status.current >= 0) return `${status.current + 1} of ${status.count}`;
   if (status.count === 0) return "No matches";
   return status.count === 1 ? "1 match" : `${status.count} matches`;
@@ -82,6 +89,8 @@ function countText(status: FindStatus | null): string {
 export function findBar(
   parent: HTMLElement,
   toast: Toast,
+  projection: Projection,
+  inView: () => number | undefined,
 ): { readonly plugin: Plugin; open(): void } {
   const bar = el("div", "pop find-bar");
   bar.hidden = true;
@@ -109,21 +118,21 @@ export function findBar(
   const matchCase = toggle("Aa", "Match case");
   const wholeWord = toggle("Word", "Whole word");
   parent.append(bar);
-  let scope: FindScope = "all";
+  let scope: Scope = "all";
   const scopeMenu = new FoldMenu(bar, {
     id: "find-scope-menu",
     name: "Find in",
     title: "Find in",
     role: "menuitemradio",
     items: () =>
-      (Object.keys(SCOPES) as FindScope[]).map((value) => ({
+      (Object.keys(SCOPES) as Scope[]).map((value) => ({
         label: SCOPES[value],
         checked: scope === value,
         run() {
           scope = value;
           scopeMenu.showChoice(SCOPES[scope]);
           query.focus();
-          search();
+          search(scope === "scene");
         },
       })),
     toScript: () => query.focus(),
@@ -167,18 +176,29 @@ export function findBar(
     clearTimeout(pending);
     pending = 0;
   };
-  const search = () => {
+  const search = (captureScene = false) => {
     cancelPendingSearch();
+    if (!editor) return;
+    const scene = captureScene
+      ? sceneForFind(
+          projection,
+          (isReading(editor) ? inView() : undefined) ??
+            projection.indexAt(editor.state.selection.head),
+        )
+      : scope === "scene"
+        ? "keep"
+        : null;
     run(
       findAndSelect(
         query.value
           ? {
               text: query.value,
-              scope,
+              scope: scope === "scene" ? "all" : scope,
               matchCase: toggledOn(matchCase),
               wholeWord: toggledOn(wholeWord),
             }
           : null,
+        scene,
       ),
     );
   };
@@ -322,7 +342,13 @@ export function findBar(
   const show = (view: EditorView) => {
     const status = findStatus(view.state);
     const text = countText(status);
-    if (count.textContent !== text) count.textContent = text;
+    if (count.textContent !== text) {
+      count.textContent = text;
+      if (status?.sceneLost) {
+        count.title = "Scene boundary removed. Choose Current scene again.";
+        toast(count.title);
+      } else count.removeAttribute("title");
+    }
     const at = status && status.current >= 0 ? view.state.selection.from : null;
     if (at !== null && at !== revealedMatchStart && !bar.hidden) revealTheMatchIfHidden(view);
     revealedMatchStart = at;

@@ -15,7 +15,7 @@ import {
   textStart,
   typeEach,
 } from "./editor-harness.ts";
-import { fromDocument } from "./editor-model.ts";
+import { fromDocument, toNode } from "./editor-model.ts";
 import {
   find,
   findAndSelect,
@@ -24,9 +24,12 @@ import {
   findStatus,
   replaceAll,
   replaceMatch,
+  sceneForFind,
   selectedText,
   setFindQuery,
 } from "./find.ts";
+import { moveScene } from "./move-scene.ts";
+import { Projection } from "./projection.ts";
 
 const query = (text: string, more: Partial<FindQuery> = {}): FindQuery => ({
   text,
@@ -118,6 +121,112 @@ describe("restricting a rewrite to an element type", () => {
       cue("JO (O.S.)", { dual: true, italic: [[0, 2]] }),
       dialogue("Here."),
     ]);
+  });
+});
+
+describe("pinning Find to the current scene", () => {
+  const house = heading("INT. SIGNAL HOUSE");
+  const before = stateOf([
+    action("Signal"),
+    house,
+    action("Signal"),
+    house,
+    action("A signal flashes."),
+    cue("SIGNAL (V.O.)"),
+    paren("(on signal)"),
+    dialogue("That was the |signal."),
+    heading("EXT. SIGNAL TOWER"),
+    action("Signal"),
+  ]);
+  const signal = query("signal");
+  const pin = (state: EditorState, element: number) =>
+    run(state, findAndSelect(signal, sceneForFind(new Projection(state.doc), element)));
+  const found = pin(before, 7);
+
+  it("wraps between the second identical heading and its last line, including every type", () => {
+    expect(findStatus(found)).toEqual({ count: 5, current: 4 });
+    const first = run(found, findNext);
+    expect(first.selection.$from.index(0)).toBe(3);
+    expect(run(first, findPrevious).selection.eq(found.selection)).toBe(true);
+    expect(highlights(found)).toEqual(
+      [5, 2, 0, 4, 13]
+        .map((offset, i) => {
+          const start = textStart(before.doc, i + 3) + offset;
+          return `${start}–${start + 6}`;
+        })
+        .sort(),
+    );
+    const once = run(first, replaceMatch("BELL"));
+    expect(once.selection.$from.index(0)).toBe(4);
+    const all = run(found, replaceAll("bell"));
+    expect(fromDocument(all.doc)).toEqual([
+      action("Signal"),
+      house,
+      action("Signal"),
+      heading("INT. bell HOUSE"),
+      action("A bell flashes."),
+      cue("bell (V.O.)"),
+      paren("(on bell)"),
+      dialogue("That was the bell."),
+      heading("EXT. SIGNAL TOWER"),
+      action("Signal"),
+    ]);
+    const undone = press(all, "Ctrl-z").state;
+    expect(highlights(undone)).toEqual(highlights(found));
+    const redone = press(undone, "Ctrl-Shift-z").state;
+    expect(redone.doc.eq(all.doc)).toBe(true);
+    expect(highlights(redone)).toEqual([]);
+  });
+
+  it("covers the preamble, the final scene and an unheaded script", () => {
+    expect(highlights(pin(before, 0))).toEqual(["1–7"]);
+    const last = pin(before, 8);
+    expect(findStatus(last)?.count).toBe(2);
+    expect(run(last, findNext).selection.$from.index(0)).toBe(9);
+    const unheaded = pin(stateOf([action("Signal."), dialogue("|Signal.")]), 1);
+    expect(fromDocument(run(unheaded, replaceAll("Bell")).doc)).toEqual([
+      action("Bell."),
+      dialogue("Bell."),
+    ]);
+  });
+
+  it("tracks insertions before the heading, a move to the end and its undo and redo", () => {
+    const at = elementStart(found.doc, 3);
+    const inserted = apply(found, found.tr.insert(at, [toNode(house), toNode(action("Signal"))]));
+    const first = run(inserted, findNext);
+    expect(first.selection.$from.index(0)).toBe(5);
+    const moved = run(first, moveScene(new Projection(first.doc), 2, 4));
+    const check = (state: EditorState, index: number) => {
+      expect(findStatus(state)?.count).toBe(5);
+      const again = run(caretAt(state, 0, 0), findNext);
+      expect(again.selection.$from.index(0)).toBe(index);
+    };
+    check(moved, 7);
+    const back = press(moved, "Ctrl-z").state;
+    check(back, 5);
+    check(press(back, "Ctrl-Shift-z").state, 7);
+  });
+
+  it.each([
+    [3, 4],
+    [3, 8],
+    [8, 9],
+  ])("stops when deleting from heading %i up to element %i", (i, end) => {
+    const from = elementStart(found.doc, i);
+    const to = elementStart(found.doc, end);
+    const lost = apply(found, found.tr.delete(from, to));
+    expect(highlights(lost)).toEqual([]);
+    expect(replaceAll("bell")(lost)).toBe(false);
+    expect(replaceMatch("bell")(lost)).toBe(false);
+    expect(findNext(lost)).toBe(false);
+    const revised = run(lost, findAndSelect(query("house"), "keep"));
+    expect(replaceAll("boat")(revised)).toBe(false);
+  });
+
+  it("stops at a new heading inside the scene", () => {
+    const split = apply(found, found.tr.insert(elementStart(found.doc, 5), toNode(house)));
+    expect(findStatus(split)?.count).toBe(2);
+    expect(run(split, findPrevious).selection.$from.index(0)).toBe(4);
   });
 });
 

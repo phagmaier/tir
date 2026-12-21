@@ -155,7 +155,9 @@ Below a rule the same menu offers **Interface text**: Standard, Large and Larger
 
 ## Find and replace
 
-Find within the active draft by displayed text, with match case and whole word options. Start a fresh Find or another draft at **Entire script**. **Find in** can narrow it to **Dialogue** (spoken text only), **Character names** (cue names without surrounding spaces or extensions), **Scene headings** or **Action**. Keep the scope while changing the query, navigating or showing and hiding Replace. Reading permits scoped search but no edits.
+Find within the active draft by displayed text, with match case and whole word options. Start a fresh Find or another draft at **Entire script**. **Find in** can narrow it to **Current scene**, **Dialogue** (spoken text only), **Character names** (cue names without surrounding spaces or extensions), **Scene headings** or **Action**. Keep the scope while changing the query, navigating or showing and hiding Replace. Reading permits scoped search but no edits.
+
+**Current scene** captures the caret's scene when chosen, or the scene of the first line in view while reading, regardless of the Scenes pane or its filter. Include every element from the heading up to but not including the next heading. Before the first heading use the preamble; without headings use the whole script. Follow the scene through edits, moves and Undo. A new heading ends the scene. If either heading boundary disappears, stop searching and replacing, explain why and wait for another scope choice. Choosing Current scene again captures the scene anew.
 
 Highlights, count, navigation, Replace and Replace all use the same matches, wholly inside the scope. Canonically equivalent letters and straight/curly apostrophes match; replacements affect the original text ranges. Replace all is one undo step. Escape returns to the script at the current match.
 
@@ -276,8 +278,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 The [open tasks](TASKS.md) specify delivery order. These decisions apply as each feature ships. Keep the writing desk quiet: use existing controls, contextual help and on-demand views, not a permanent dashboard or another sidebar. None of the review tools changes pagination, printed content or the draft just by opening it.
 
 ### Targeted rewrites
-
-Add **Current scene** to [Find and replace](#find-and-replace): heading through the element before the next heading, all types. In the preamble, scope to that preamble; with no headings use the whole script. Fix the current scene when selected, not when visiting each result. Track its boundaries through edits and undo. If the scene disappears, stop with an explanation rather than silently widening a replacement. Re-select the scope to recapture it.
 
 **Rename character…** from a speaker's Dialogue review changes all that speaker's actual cue names in the open draft in one undo step. Use [Dialogue's grouping](#dialogue-review), not a substring search. Show the old name, proposed name, affected cue count and “Character cues only” before confirmation. Preserve extensions, surrounding spacing, dual pairs, breaks and unaffected formatting. Don't change mentions in prose, spoken words, private note contents, title fields or other drafts. Refuse an empty, multiline, parenthesised or unchanged name and a name belonging to another speaker; this is not a merge. Revalidate before applying. No editing in read-only views.
 

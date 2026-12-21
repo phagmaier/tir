@@ -65,7 +65,9 @@ To move a scene, right-click its row or focus it and press **Shift+F10**, choose
 
 ### Find and replace
 
-Press **Ctrl+F** to search the **Entire script**, or choose **Dialogue**, **Character names**, **Scene headings** or **Action**. Dialogue skips parentheticals. Character names skips extensions such as `(V.O.)`; turn on **Word** to match `SIGNAL` but not `SIGNALMAN`.
+Press **Ctrl+F** to search the **Entire script**, or choose **Current scene**, **Dialogue**, **Character names**, **Scene headings** or **Action**. Dialogue skips parentheticals. Character names skips extensions such as `(V.O.)`; turn on **Word** to match `SIGNAL` but not `SIGNALMAN`.
+
+**Current scene** searches from the heading through the last line before the next heading. It uses the caret, or the first line in view while reading. Before the first heading it searches just that opening section; without headings it searches the whole script. Moving the caret or changing the query won't switch scenes. If a heading boundary disappears, **Scene lost** stops the search. Choose **Current scene** again to start from where you are.
 
 **Enter** and **Shift+Enter** in Find step through matches. Open the arrow beside Find to replace one match or all matches in that scope. **Ctrl+Z** undoes Replace all in one step. **Escape** returns to the script. Reopening Find starts at Entire script.
 
