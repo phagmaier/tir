@@ -45,6 +45,12 @@ const flickers = motel.with(1, action("The sign flickers over the lot."));
 const room = [heading("INT. ROOM 6 - NIGHT"), action("She counts the cash.")];
 
 describe("comparing two scripts", () => {
+  it("locates the second of two now identical lines, not the first occurrence of its words", () => {
+    const before = [action("Again."), action("Gone.")];
+    const after = [action("Again."), action("Again.")];
+    expect(compareScripts(before, after)).toMatchObject([{ kind: "changed", to: { start: 1 } }]);
+  });
+
   it("finds nothing to show between the same words and elements, whatever their case, spacing, emphasis, breaks or composition", () => {
     const retyped: Element[] = [
       action("FADE IN:", { bold: [[0, 4]] }),
@@ -66,12 +72,14 @@ describe("comparing two scripts", () => {
       {
         kind: "changed",
         from: {
+          start: 4,
           lines: [{ type: "dialogue", text: "We should go now.", marked: [[10, 12]] }],
           scene: 1,
           heading: KITCHEN,
           page: 1,
         },
         to: {
+          start: 4,
           lines: [{ type: "dialogue", text: "We should leave now.", marked: [[10, 15]] }],
           scene: 1,
           heading: KITCHEN,
@@ -104,8 +112,9 @@ describe("comparing two scripts", () => {
     expect(compareScripts(opening, added)).toEqual<Change[]>([
       {
         kind: "added",
-        from: { lines: [], scene: 1, heading: KITCHEN, page: 1 },
+        from: { start: null, lines: [], scene: 1, heading: KITCHEN, page: 1 },
         to: {
+          start: 3,
           lines: [unmarked("action", "A kettle shrieks.")],
           scene: 1,
           heading: KITCHEN,
@@ -117,12 +126,13 @@ describe("comparing two scripts", () => {
       {
         kind: "removed",
         from: {
+          start: 3,
           lines: [unmarked("action", "A kettle shrieks.")],
           scene: 1,
           heading: KITCHEN,
           page: 1,
         },
-        to: { lines: [], scene: 1, heading: KITCHEN, page: 1 },
+        to: { start: null, lines: [], scene: 1, heading: KITCHEN, page: 1 },
       },
     ]);
   });
@@ -136,8 +146,9 @@ describe("comparing two scripts", () => {
     expect(compareScripts(opening, withAStair)).toEqual<Change[]>([
       {
         kind: "added",
-        from: { lines: [], scene: 2, heading: YARD, page: 2 },
+        from: { start: null, lines: [], scene: 2, heading: YARD, page: 2 },
         to: {
+          start: 7,
           lines: [unmarked("sceneHeading", "INT. STAIR - NIGHT"), unmarked("action", "Steps.")],
           scene: 3,
           heading: "INT. STAIR - NIGHT",
@@ -153,12 +164,14 @@ describe("comparing two scripts", () => {
       {
         kind: "changed",
         from: {
+          start: 0,
           lines: [{ type: "action", text: "FADE IN:", marked: [] }],
           scene: 0,
           heading: "",
           page: 1,
         },
         to: {
+          start: 0,
           lines: [{ type: "action", text: "FADE IN ON:", marked: [[8, 10]] }],
           scene: 0,
           heading: "",
@@ -170,8 +183,8 @@ describe("comparing two scripts", () => {
     expect(compareScripts(opening, without)).toEqual<Change[]>([
       {
         kind: "removed",
-        from: { lines: [unmarked("action", "FADE IN:")], scene: 0, heading: "", page: 1 },
-        to: { lines: [], scene: 0, heading: "", page: 1 },
+        from: { start: 0, lines: [unmarked("action", "FADE IN:")], scene: 0, heading: "", page: 1 },
+        to: { start: null, lines: [], scene: 0, heading: "", page: 1 },
       },
     ]);
   });
@@ -209,12 +222,13 @@ describe("comparing two scripts", () => {
       {
         kind: "removed",
         from: {
+          start: 2,
           lines: [unmarked("sceneHeading", YARD), unmarked("action", "Washing.")],
           scene: 2,
           heading: YARD,
           page: 1,
         },
-        to: { lines: [], scene: 1, heading: KITCHEN, page: 1 },
+        to: { start: null, lines: [], scene: 1, heading: KITCHEN, page: 1 },
       },
     ]);
   });
@@ -226,8 +240,8 @@ describe("comparing two scripts", () => {
     expect(compareScripts(before, after)).toEqual([
       {
         kind: "moved",
-        from: { lines, heading: YARD, scene: 2, page: 2 },
-        to: { lines, heading: YARD, scene: 4, page: 2 },
+        from: { start: 2, lines, heading: YARD, scene: 2, page: 2 },
+        to: { start: 8, lines, heading: YARD, scene: 4, page: 2 },
       },
     ]);
   });
@@ -245,6 +259,7 @@ describe("comparing two scripts", () => {
       {
         kind: "movedAndChanged",
         from: {
+          start: 2,
           scene: 2,
           page: 1,
           heading: KITCHEN,
@@ -256,6 +271,7 @@ describe("comparing two scripts", () => {
           ],
         },
         to: {
+          start: 0,
           scene: 1,
           page: 1,
           heading: KITCHEN,
@@ -288,8 +304,8 @@ describe("comparing two scripts", () => {
     const repeated = [...yard, ...yard];
     expect(compareScripts(repeated, repeated)).toEqual([]);
     const lines = [unmarked("sceneHeading", YARD), unmarked("action", "Washing.")];
-    const first = { lines, scene: 1, page: 1, heading: YARD };
-    const second = { lines, scene: 2, page: 2, heading: YARD };
+    const first = { start: 0, lines, scene: 1, page: 1, heading: YARD };
+    const second = { start: 2, lines, scene: 2, page: 2, heading: YARD };
     expect(compareScripts(yard, repeated)).toEqual([
       { kind: "ambiguous", from: [first], to: [first, second] },
     ]);
@@ -298,7 +314,7 @@ describe("comparing two scripts", () => {
   it("pairs an edited copy of a repeated scene where it stands, with its words marked", () => {
     const was = { type: "action", text: "The sign buzzes over the lot.", marked: [[9, 15]] };
     const now = { type: "action", text: "The sign flickers over the lot.", marked: [[9, 17]] };
-    const at = (scene: number) => ({ scene, heading: MOTEL, page: 1 });
+    const at = (scene: number) => ({ start: scene * 2 - 1, scene, heading: MOTEL, page: 1 });
     const before = [...motel, ...room, ...motel];
     expect(compareScripts(before, [...motel, ...room, ...flickers])).toEqual([
       { kind: "changed", from: { lines: [was], ...at(3) }, to: { lines: [now], ...at(3) } },
@@ -478,7 +494,13 @@ describe("comparing two scripts", () => {
     const SHED = "EXT. SHED - NIGHT";
     const shed = [heading(SHED), action("The door bangs.")];
     const lines = [unmarked("sceneHeading", SHED), unmarked("action", "The door bangs.")];
-    const at = (scene: number) => ({ lines, scene, heading: SHED, page: 1 });
+    const at = (scene: number) => ({
+      start: (scene - 1) * 2,
+      lines,
+      scene,
+      heading: SHED,
+      page: 1,
+    });
     expect(compareScripts([...car, ...shed, ...car], [...car, ...shed, ...shed, ...car])).toEqual([
       { kind: "ambiguous", from: [at(2)], to: [at(2), at(3)] },
     ]);
@@ -553,6 +575,7 @@ describe("comparing two scripts", () => {
       {
         kind: "changed",
         from: {
+          start: 2,
           lines: [
             { type: "dialogue", text: "Go now.", marked: [[3, 6]] },
             { type: "action", text: "He waits.", marked: [[0, 9]] },
@@ -562,6 +585,7 @@ describe("comparing two scripts", () => {
           page: 1,
         },
         to: {
+          start: 2,
           lines: [
             { type: "parenthetical", text: "(quietly)", marked: [[0, 9]] },
             { type: "dialogue", text: "Go.", marked: [] },
@@ -576,16 +600,17 @@ describe("comparing two scripts", () => {
   });
 
   it("shows an emptied draft as one removal for the text before the first scene and one for each scene, and the reverse likewise", () => {
-    const nowhere = { lines: [], scene: 0, heading: "", page: 1 };
+    const nowhere = { start: null, lines: [], scene: 0, heading: "", page: 1 };
     expect(compareScripts(opening, [])).toEqual<Change[]>([
       {
         kind: "removed",
-        from: { lines: [unmarked("action", "FADE IN:")], scene: 0, heading: "", page: 1 },
+        from: { start: 0, lines: [unmarked("action", "FADE IN:")], scene: 0, heading: "", page: 1 },
         to: nowhere,
       },
       {
         kind: "removed",
         from: {
+          start: 1,
           lines: [
             unmarked("sceneHeading", KITCHEN),
             unmarked("action", "Steam rises."),
@@ -601,6 +626,7 @@ describe("comparing two scripts", () => {
       {
         kind: "removed",
         from: {
+          start: 5,
           lines: [unmarked("sceneHeading", YARD), unmarked("action", "Wind in the sheets.")],
           scene: 2,
           heading: YARD,
@@ -804,6 +830,6 @@ function placeOf(script: readonly Element[], passage: ComparedPassage, round: st
     });
     if (here) places.push(at);
   }
-  expect(places, round).toHaveLength(1);
+  expect(places, round).toEqual([passage.start]);
   return lines.map((_, k) => (places[0] as number) + k);
 }

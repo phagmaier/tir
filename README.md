@@ -110,6 +110,8 @@ The draft menu next to the project name holds a project's drafts.
 
 - **Duplicate draft…** copies the draft, title page included, and opens the copy. Edits to one never affect the other.
 - **Compare with** lists what changed between the draft on screen and another one, without switching. Choose **Changed**, **Added**, **Removed**, **Moved** or **Ambiguous** to narrow the list. A scene that moved and changed appears under both filters but counts once in **All**. **Ambiguous match** shows every candidate where Tir can't tell which scene became which. **Escape** returns to your draft.
+  - **Go to change** takes you to the passage in your draft, or to the heading for a whole scene. Each possible match in your draft has its own button. **Alt+←** goes back to your previous writing position.
+  - Choose **Back to comparison** in the draft menu to return to the same filter and row. If you edited the script, Tir updates the list and tells you if that change is gone.
 - **Earlier versions** lists what Tir recorded, newest first: it records saved edits after a few quiet minutes and when you close it. Choose one to read it. **Restore as new draft…** opens that version, title page included, as a new draft beside the current one, which keeps its edits.
 
 ## Export

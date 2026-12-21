@@ -21,6 +21,7 @@ export interface ArrivalSide {
   replace(opening: Opening): void;
   closeToProjects(): void;
   notRebound(place: Place): void;
+  filesChanged(changes: readonly Change[]): void;
   relist(): void;
   refreshDictionary(): Promise<void>;
 }
@@ -83,6 +84,7 @@ export async function showArrival(
   const { saver } = side;
   const place = saver.where;
   try {
+    side.filesChanged(changes);
     if (place && fate) await showFate(changes, fate, place, side);
   } catch (error) {
     if (place && saver.where === place) {

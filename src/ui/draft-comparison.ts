@@ -10,6 +10,7 @@ export interface ShownComparison {
   readonly other: string;
   readonly onScreen: string;
   readonly changes: readonly Change[];
+  goTo(element: number, place: ComparisonPlace): void;
 }
 
 const KIND: Readonly<Record<Change["kind"], string>> = {
@@ -23,6 +24,17 @@ const KIND: Readonly<Record<Change["kind"], string>> = {
 
 const FILTERS = ["all", "changed", "added", "removed", "moved", "ambiguous"] as const;
 
+export interface ComparisonPlace {
+  readonly filter: (typeof FILTERS)[number];
+  readonly top: number;
+}
+
+export interface ReturningToChange extends ComparisonPlace {
+  readonly element: number | undefined;
+}
+
+const CHANGE_GONE = "That change is no longer in these results.";
+
 const COUNT = new Intl.NumberFormat("en-US");
 
 function summary(visible: number, total: number): string {
@@ -34,13 +46,21 @@ export function comparedWith(other: string): string {
   return `Compared with “${other}”`;
 }
 
-export function comparisonList({ other, onScreen, changes }: ShownComparison) {
+export function comparisonList(
+  { other, onScreen, changes, goTo }: ShownComparison,
+  returning?: ReturningToChange,
+) {
   const shown = el("div", "comparison");
   const total = changes.length;
-  const count = el("p", "comparison-count", total ? summary(total, total) : NO_CHANGES);
+  const count = el("p", "comparison-count");
   count.setAttribute("role", "status");
   shown.append(count);
-  if (!total) return { content: [shown], selectable: shown };
+  let target: HTMLButtonElement | undefined;
+  if (!total) {
+    count.textContent = returning ? `${CHANGE_GONE} ${NO_CHANGES}` : NO_CHANGES;
+    return { content: [shown], selectable: shown, target };
+  }
+  let selected = returning?.filter ?? "all";
   const list = el("ol", "comparison-changes");
   list.setAttribute("aria-label", "Changes in script order");
   for (const { kind, from, to } of changes) {
@@ -49,13 +69,31 @@ export function comparisonList({ other, onScreen, changes }: ShownComparison) {
     item.append(el("h3", "comparison-kind", KIND[kind]));
     if (kind === "ambiguous") {
       for (const candidate of from) item.append(passage(candidate, other, false));
-      for (const candidate of to) item.append(passage(candidate, onScreen, true));
+      for (const candidate of to) item.append(destination(candidate));
     } else {
-      item.append(passage(from, other, false), passage(to, onScreen, true));
+      item.append(passage(from, other, false), destination(to));
     }
     list.append(item);
   }
   shown.append(list);
+
+  function destination(candidate: ComparedPassage): HTMLElement {
+    const side = passage(candidate, onScreen, true);
+    const { start, scene, lines } = candidate;
+    if (start === null) return side;
+    const jump = button("btn comparison-jump");
+    jump.dataset.label = "Go to change";
+    const where = scene ? `Scene ${scene}` : BEFORE_THE_FIRST_SCENE;
+    jump.setAttribute("aria-label", `${jump.dataset.label}: ${where}, element ${start + 1}`);
+    jump.addEventListener("click", () => {
+      if (jump.isConnected)
+        goTo(start, { filter: selected, top: jump.getBoundingClientRect().top });
+    });
+    const element = returning?.element;
+    if (element !== undefined && element >= start && element < start + lines.length) target = jump;
+    side.prepend(jump);
+    return side;
+  }
 
   const filters = el("div", "comparison-filters");
   filters.setAttribute("role", "group");
@@ -63,27 +101,36 @@ export function comparisonList({ other, onScreen, changes }: ShownComparison) {
   for (const filter of FILTERS) {
     const label = filter === "all" ? "All" : filter === "ambiguous" ? "Ambiguous" : KIND[filter];
     const control = button("", label);
-    control.setAttribute("aria-pressed", String(filter === "all"));
+    control.setAttribute("aria-pressed", String(filter === selected));
     control.addEventListener("click", () => {
       control.focus({ preventScroll: true });
-      if (control.getAttribute("aria-pressed") === "true") return;
+      if (filter === selected) return;
       filters.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+      selected = filter;
       control.setAttribute("aria-pressed", "true");
-      let visible = 0;
-      for (const row of list.children) {
-        const kind = row.getAttribute("data-kind");
-        const show =
-          filter === "all" ||
-          kind === filter ||
-          (kind === "movedAndChanged" && (filter === "changed" || filter === "moved"));
-        row.toggleAttribute("hidden", !show);
-        if (show) visible++;
-      }
-      count.textContent = summary(visible, total);
+      applyFilter();
     });
     filters.append(control);
   }
-  return { content: [filters, shown], selectable: shown };
+  if (selected === "all") count.textContent = summary(total, total);
+  else applyFilter();
+  if (target?.closest("[hidden]")) target = undefined;
+  if (returning && !target) count.prepend(`${CHANGE_GONE} `);
+  return { content: [filters, shown], selectable: shown, target };
+
+  function applyFilter() {
+    let visible = 0;
+    for (const row of list.children) {
+      const kind = row.getAttribute("data-kind");
+      const show =
+        selected === "all" ||
+        kind === selected ||
+        (kind === "movedAndChanged" && (selected === "changed" || selected === "moved"));
+      row.toggleAttribute("hidden", !show);
+      if (show) visible++;
+    }
+    count.textContent = summary(visible, total);
+  }
 }
 
 function passage(

@@ -130,6 +130,19 @@ describe("stops", () => {
     expect(stops.pop()).toBeUndefined();
   });
 
+  it("tracks a comparison independently of Go back and drops it when its element is cut", () => {
+    const state = stateOf(STOPPED_IN);
+    const stops = new Stops();
+    stops.change = { caret: textStart(state.doc, 2) };
+    const tr = state.tr.insertText("Old ", 1);
+    stops.map([tr], tr.doc);
+    expect(stops.pop()).toBeUndefined();
+    expect(stops.change?.caret).toBe(textStart(tr.doc, 2));
+    const cut = state.apply(tr).tr.delete(elementStart(tr.doc, 2), elementStart(tr.doc, 3));
+    stops.map([cut], cut.doc);
+    expect(stops.change).toBeUndefined();
+  });
+
   it("are dropped all at once by clear", () => {
     const stops = new Stops();
     stops.push({ caret: 1 });

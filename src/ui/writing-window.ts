@@ -3,11 +3,15 @@ import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import type { Script } from "../core/model.ts";
 import type { RefusedPlace } from "../core/pdf-preflight.ts";
 import type { Restored } from "../core/places.ts";
-import { draftName } from "../core/project-file.ts";
+import { draftName, draftPath, manifestPath } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
 import { aModalIsOpen } from "./dialog.ts";
-import { COULD_NOT_COMPARE, type ShownComparison } from "./draft-comparison.ts";
+import {
+  COULD_NOT_COMPARE,
+  type ReturningToChange,
+  type ShownComparison,
+} from "./draft-comparison.ts";
 import type { ChosenVersion, DraftMenu } from "./draft-menu.ts";
 import {
   changeDraft,
@@ -45,7 +49,7 @@ export interface WritingWindowParts {
   readonly titlePage: TitlePageView;
   readonly preview: Pick<
     VersionPreview,
-    "open" | "compare" | "close" | "focus" | "withdraw" | "setEditable"
+    "open" | "compare" | "dismissComparison" | "close" | "focus" | "withdraw" | "setEditable"
   >;
   readonly title: HTMLElement;
   readonly toProjects: HTMLElement;
@@ -73,7 +77,14 @@ type Outcome =
   | DraftOutcome
   | { readonly kind: "goTo"; readonly place: RefusedPlace; readonly checked: Script }
   | { readonly kind: "preview"; readonly version: PreviewedVersion }
-  | { readonly kind: "compare"; readonly comparison: ShownComparison };
+  | {
+      readonly kind: "compare";
+      readonly file: string;
+      readonly other: string;
+      readonly baseline: Script["elements"];
+      readonly current: Script;
+      readonly place: Place;
+    };
 
 export interface WritingWindowSide {
   readonly drafts: DraftChangeSide;
@@ -96,6 +107,7 @@ export class WritingWindow {
   private draftAction: Promise<void> | null = null;
   private scriptOpen = false;
   private notRebound: Place | null = null;
+  private comparedFile: string | null = null;
 
   constructor(parts: WritingWindowParts, side: WritingWindowSide) {
     this.parts = parts;
@@ -326,6 +338,7 @@ export class WritingWindow {
   compareWith(file: string): void {
     const place = this.draftPlace();
     if (!place) return;
+    this.forgetReturn();
     this.runDraftAction(async () => {
       const onScreen = this.parts.saver.snapshot();
       const { info } = place.project;
@@ -339,13 +352,76 @@ export class WritingWindow {
         await this.side.tell(COULD_NOT_COMPARE, read.error);
         return null;
       }
-      const comparison: ShownComparison = {
+      return {
+        kind: "compare",
+        file,
         other: draftName(info, file) ?? file,
-        onScreen: draftName(info, place.file) ?? place.file,
-        changes: compareScripts(read.script.elements, onScreen.elements),
+        baseline: read.script.elements,
+        current: onScreen,
+        place,
       };
-      return { kind: "compare", comparison };
     });
+  }
+
+  private forgetReturn(): void {
+    const { draftMenu, editor } = this.parts;
+    if (!draftMenu.backToComparison) return;
+    draftMenu.backToComparison = null;
+    editor.takeChangeElement();
+    this.comparedFile = null;
+  }
+
+  filesChanged(changes: readonly { readonly path: string }[]): void {
+    const place = this.parts.saver.where;
+    if (!this.comparedFile || !place) return;
+    const { folder } = place.project;
+    const baseline = draftPath(folder, this.comparedFile);
+    const current = draftPath(folder, place.file);
+    const manifest = manifestPath(folder);
+    if (!changes.some(({ path }) => path === baseline || path === current || path === manifest))
+      return;
+    this.forgetReturn();
+    this.comparedFile = null;
+    this.parts.preview.dismissComparison();
+  }
+
+  private showComparison(
+    other: string,
+    baseline: Script["elements"],
+    changes: ShownComparison["changes"],
+    returning?: ReturningToChange,
+  ): void {
+    const { draftMenu, editor, preview, saver, titlePage } = this.parts;
+    const place = saver.where;
+    if (!place) return;
+    this.endReading();
+    titlePage.close();
+    const doc = editor.view.state.doc;
+    preview.compare(
+      {
+        other,
+        onScreen: draftName(place.project.info, place.file) ?? place.file,
+        changes,
+        goTo: (element, position) => {
+          if (!this.canNavigate() || this.frozen || editor.view.state.doc !== doc) return;
+          if (!preview.close()) return;
+          editor.jumpToChange(element);
+          draftMenu.backToComparison = () => {
+            if (!this.canNavigate() || this.frozen) return;
+            draftMenu.backToComparison = null;
+            const mapped = editor.takeChangeElement();
+            const unchanged = doc.eq(editor.view.state.doc);
+            this.showComparison(
+              other,
+              baseline,
+              unchanged ? changes : compareScripts(baseline, saver.snapshot().elements),
+              { ...position, element: unchanged ? element : mapped },
+            );
+          };
+        },
+      },
+      returning,
+    );
   }
 
   private runDraftAction(run: () => Promise<Outcome | null>): void {
@@ -375,9 +451,18 @@ export class WritingWindow {
         this.parts.preview.open(outcome.version);
         break;
       case "compare":
-        this.endReading();
-        this.parts.titlePage.close();
-        this.parts.preview.compare(outcome.comparison);
+        if (
+          this.closing ||
+          this.parts.saver.where !== outcome.place ||
+          !this.parts.saver.stillShows(outcome.current)
+        )
+          return;
+        this.comparedFile = outcome.file;
+        this.showComparison(
+          outcome.other,
+          outcome.baseline,
+          compareScripts(outcome.baseline, outcome.current.elements),
+        );
         break;
       case "goTo":
         if (this.goTo(outcome.place, outcome.checked)) return;
@@ -450,6 +535,8 @@ export class WritingWindow {
   }
 
   private showScript({ script, place, name }: Opening): void {
+    this.comparedFile = null;
+    this.parts.draftMenu.backToComparison = null;
     const { saver, editor, titlePage, desk } = this.parts;
     const doc = editor.view.state.doc;
     if (place) saver.showOpened(place, script, doc);
@@ -492,6 +579,8 @@ export class WritingWindow {
   }
 
   closeScript(): void {
+    this.comparedFile = null;
+    this.parts.draftMenu.backToComparison = null;
     const { editor, saver, desk, preview } = this.parts;
     this.endReading();
     preview.close();

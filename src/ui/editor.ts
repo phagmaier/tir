@@ -188,6 +188,8 @@ export interface Editor {
   setCovered(covered: Covered, reason?: "undock"): void;
   rememberPlace(): () => void;
   select(range: ScriptRange): boolean;
+  jumpToChange(element: number): void;
+  takeChangeElement(): number | undefined;
   goBack(showScript?: () => void): void;
   turnPage(turn: PageTurn): void;
 }
@@ -573,6 +575,17 @@ export function mountEditor(
       };
     },
     select: (range) => selectInScript(view, projection, range, viewport.zoom),
+    jumpToChange(element) {
+      const spot = projection.map.firstSpot(element);
+      if (!spot) return;
+      jump(spot);
+      stops.change = { caret: view.state.selection.head };
+    },
+    takeChangeElement() {
+      const change = stops.change;
+      stops.change = undefined;
+      return change && pointAt(change.caret).element;
+    },
     goBack,
     turnPage(turn) {
       viewport.turnPage(turn, projection.map.pageCount);

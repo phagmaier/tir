@@ -202,6 +202,7 @@ const sync = new SyncWiring({
     replace: (opening) => writing.replace(opening),
     closeToProjects: () => writing.closeToProjects(),
     notRebound: (place) => writing.markNotRebound(place),
+    filesChanged: (changes) => writing.filesChanged(changes),
     relist: () => screen.relist(),
     refreshDictionary,
   },

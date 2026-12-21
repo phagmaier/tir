@@ -73,6 +73,7 @@ function arriving({
     },
     closeToProjects: () => heard.push("projects"),
     notRebound: (place) => heard.push(`not rebound ${place === onSalt}`),
+    filesChanged: vi.fn(),
     relist: () => heard.push("relist"),
     refreshDictionary: () => {
       heard.push("dictionary");

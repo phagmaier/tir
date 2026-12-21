@@ -225,6 +225,7 @@ interface Row {
 }
 
 export class DraftMenu {
+  backToComparison: (() => void) | null = null;
   private readonly menu = el("div", "pop draft-menu");
   private readonly popover = new Popover(this.menu, {
     closesOn: ["click", "focusin"],
@@ -357,6 +358,14 @@ export class DraftMenu {
       el("hr"),
       remove,
     );
+    if (this.backToComparison) {
+      const back = button("draft-action", "Back to comparison");
+      back.addEventListener("click", () => {
+        this.dismiss();
+        this.backToComparison?.();
+      });
+      compare.before(back);
+    }
     this.popover.open(this.trigger);
     this.menu.scrollTop = 0;
     rows.find((row) => row.file === file)?.button.focus();

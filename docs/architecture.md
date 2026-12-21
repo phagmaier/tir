@@ -55,6 +55,8 @@ Only equal numbers of interchangeable copies of one text on each side can pair f
 
 [Change filters](../src/ui/draft-comparison.ts) only change which rows of that result are visible. They never read, paginate or match either draft again. An ambiguous group stays one row, as does a move with edits.
 
+Each passage carries its starting element, null on the absent side. **Go to change** uses the editor's usual jump and keeps a separate destination in [Stops](../src/ui/jump.ts), mapped through edits independently of Go back. The draft menu's return action retains the comparison, baseline elements, filter and button's vertical position in the window. On return, reuse the result for an equal document (including Undo); otherwise compare a fresh snapshot against the baseline and locate the mapped element in the new passages. Never search for the displayed words. Opening a draft, starting another comparison or receiving changes to either source or their manifest invalidates the return action.
+
 ## File access
 
 Rust keeps picker paths, chooses export folders and numbers, and moves the library. The page supplies names, never targets. `show_export` takes a [session record](../src-tauri/src/export.rs) index and checks path existence, not file identity. `show_library` takes nothing and reveals the folder Rust holds once `checked_root` confirms it is still the one Tir opened. [reveal.rs](../src-tauri/src/reveal.rs) requests `FileManager1.ShowItems`. Report timeouts rather than risk a second window; on other service errors open the **folder**, never the file.

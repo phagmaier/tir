@@ -88,6 +88,7 @@ function mappedThrough(
 
 export class Stops {
   private stops: Stop[] = [];
+  change: Stop | undefined;
 
   push(stop: Stop): void {
     this.stops.push(stop);
@@ -100,11 +101,14 @@ export class Stops {
 
   clear(): void {
     this.stops = [];
+    this.change = undefined;
   }
 
   map(transactions: readonly Transaction[], doc: Node): void {
-    if (!this.stops.length) return;
+    if (!this.stops.length && !this.change) return;
     const mappings = transactions.map(navigationMapping);
-    this.stops = this.stops.flatMap((stop) => mappedThrough(stop, mappings, doc) ?? []);
+    if (this.change) this.change = mappedThrough(this.change, mappings, doc);
+    if (this.stops.length)
+      this.stops = this.stops.flatMap((stop) => mappedThrough(stop, mappings, doc) ?? []);
   }
 }

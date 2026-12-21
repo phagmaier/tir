@@ -11,6 +11,7 @@ export interface ComparedLine {
 }
 
 export interface ComparedPassage {
+  readonly start: number | null;
   readonly lines: readonly ComparedLine[];
   readonly scene: number;
   readonly heading: string;
@@ -214,6 +215,7 @@ function passageOf(
         ? map.pageAt(start - 1, (elements[start - 1] as Element).text.length)
         : 1;
   return {
+    start: end > start ? start : null,
     lines,
     scene: sceneIndex + 1,
     heading: map.scenes[sceneIndex]?.heading ?? "",

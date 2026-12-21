@@ -11,7 +11,7 @@ import {
   type TitleRange,
 } from "../core/pdf-preflight.ts";
 import type { Caret, Restored, ScriptPlace } from "../core/places.ts";
-import { withActiveDraft, withNewDraft } from "../core/project-file.ts";
+import { draftPath, manifestPath, withActiveDraft, withNewDraft } from "../core/project-file.ts";
 import type { Coverage } from "./backup.ts";
 import { button } from "./dom.ts";
 import { COULD_NOT_COMPARE, type ShownComparison } from "./draft-comparison.ts";
@@ -19,7 +19,7 @@ import { COMPARE_WITH, DraftMenu, EARLIER_VERSIONS, type VersionList } from "./d
 import { draftTexts } from "./draft-texts.ts";
 import type { DraftChangeSide, DraftExportSide } from "./drafts.ts";
 import { elementStart, textStart } from "./editor-harness.ts";
-import { toDocument } from "./editor-model.ts";
+import { fromDocument, toDocument } from "./editor-model.ts";
 import { ExportMenu } from "./export-menu.ts";
 import { pressKey, pressOnAButton } from "./fixtures/keys.ts";
 import { inMountedEditors, laidOutEditor } from "./fixtures/mounted-editor.ts";
@@ -200,6 +200,9 @@ function windowWith(
         state.previewShown = true;
         state.compared = comparison;
       },
+      dismissComparison: () => {
+        if (state.compared) state.previewShown = false;
+      },
       withdraw: log("preview withdrawn"),
       setEditable: (on: boolean) => heard.push(`preview editable ${on}`),
       close: () => {
@@ -357,7 +360,7 @@ function windowWith(
   };
 }
 
-function windowWithMenus() {
+function windowWithMenus(editor?: WritingWindowParts["editor"]) {
   const draftButton = button();
   const exportButton = button();
   document.body.append(draftButton, exportButton);
@@ -388,7 +391,7 @@ function windowWithMenus() {
     toast: () => undefined,
     tell: async () => undefined,
   });
-  const opened = windowWith({ draftMenu, exportMenu });
+  const opened = windowWith({ draftMenu, exportMenu, ...(editor ? { editor } : {}) });
   shown = opened.writing;
   draftMenu.setPlace(onSalt);
   exportMenu.setPlace(onSalt);
@@ -1536,6 +1539,80 @@ describe("a version preview (brief, Earlier versions)", () => {
 });
 
 describe("comparing drafts (brief, Comparing drafts)", () => {
+  inMountedEditors();
+
+  async function jumped() {
+    const { editor, view } = laidOutEditor([action("Again."), action("Again.")]);
+    const opened = windowWithMenus(editor);
+    opened.saver.snapshot = () => ({ ...station, elements: fromDocument(view.state.doc) });
+    opened.saver.stillShows = () => true;
+    opened.state.other = writeDraft({ ...station, elements: [action("Again."), action("Gone.")] });
+    opened.writing.compareWith(REWRITE);
+    await opened.writing.idle();
+    opened.state.compared?.goTo(1, { filter: "changed", top: 40 });
+    return { ...opened, editor, view };
+  }
+
+  it("keeps Alt+Left independent and refreshes against the original baseline on return", async () => {
+    const { view, editor, state, draftButton, labelled, heard } = await jumped();
+    expect(state.previewShown).toBe(false);
+    expect(view.state.selection.head).toBe(textStart(view.state.doc, 1));
+    editor.goBack();
+    expect(view.state.selection.head).toBe(1);
+    view.dispatch(
+      view.state.tr.insertText(
+        "Gone.",
+        textStart(view.state.doc, 1),
+        view.state.doc.content.size - 1,
+      ),
+    );
+    draftButton.click();
+    labelled("Back to comparison").click();
+    expect(state.previewShown).toBe(true);
+    expect(state.compared?.changes).toEqual([]);
+    expect(heard.filter((line) => line.startsWith("reads "))).toHaveLength(1);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.child(1).textContent).toBe("Again.");
+  });
+
+  it.each([
+    ["Load", (writing: WritingWindow) => writing.show(tideOpening)],
+    ["draft replacement", (writing: WritingWindow) => writing.replace(tideOpening)],
+    ["a new comparison", (writing: WritingWindow) => writing.compareWith(REWRITE)],
+    [
+      "an incoming baseline",
+      (writing: WritingWindow) => writing.filesChanged([{ path: draftPath(salt.folder, REWRITE) }]),
+    ],
+    [
+      "an incoming manifest",
+      (writing: WritingWindow) => writing.filesChanged([{ path: manifestPath(salt.folder) }]),
+    ],
+  ] as const)("forgets the return path on %s", async (_, replace) => {
+    const { writing, draftButton } = await jumped();
+    replace(writing);
+    await writing.idle();
+    draftButton.click();
+    expect(document.querySelector("#draft-menu")?.textContent).not.toContain("Back to comparison");
+  });
+
+  it("ends an open comparison when its baseline changes, not for other projects", async () => {
+    const { writing, state } = windowWith();
+    writing.compareWith(REWRITE);
+    await writing.idle();
+    writing.filesChanged([{ path: draftPath(tide.folder, REWRITE) }]);
+    expect(state.previewShown).toBe(true);
+    writing.filesChanged([{ path: draftPath(salt.folder, REWRITE) }]);
+    expect(state.previewShown).toBe(false);
+  });
+
+  it("discards a comparison if the script changed during the read", async () => {
+    const { writing, state } = windowWith();
+    writing.compareWith(REWRITE);
+    state.unchanged = false;
+    await writing.idle();
+    expect(state.previewShown).toBe(false);
+  });
+
   it("holds the window while it reads the other draft without opening it, then shows the draft as on screen against it, saving nothing", async () => {
     const { writing, heard, regions, state, drafts } = windowWith();
     const opened = vi.spyOn(drafts, "read");
@@ -1558,17 +1635,19 @@ describe("comparing drafts (brief, Comparing drafts)", () => {
       {
         kind: "removed",
         from: {
+          start: 0,
           lines: [{ type: "sceneHeading", text: "INT. DOCK - NIGHT", marked: [] }],
           scene: 1,
           heading: "INT. DOCK - NIGHT",
           page: 1,
         },
-        to: { lines: [], scene: 0, heading: "", page: 1 },
+        to: { start: null, lines: [], scene: 0, heading: "", page: 1 },
       },
       {
         kind: "added",
-        from: { lines: [], scene: 1, heading: "INT. DOCK - NIGHT", page: 1 },
+        from: { start: null, lines: [], scene: 1, heading: "INT. DOCK - NIGHT", page: 1 },
         to: {
+          start: 0,
           lines: [{ type: "sceneHeading", text: "INT. STATION - NIGHT", marked: [] }],
           scene: 1,
           heading: "INT. STATION - NIGHT",

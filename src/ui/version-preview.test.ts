@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { TextSelection } from "prosemirror-state";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readClipping } from "../core/clipping.ts";
 import { compareScripts } from "../core/comparison.ts";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
@@ -563,6 +563,7 @@ const COMPARISON: ShownComparison = {
   other: "Early Pages",
   onScreen: "First Draft",
   changes: compareScripts(EARLY, LATE),
+  goTo: vi.fn(),
 };
 
 const yard = [heading("EXT. YARD"), action("Wind.")];
@@ -617,6 +618,64 @@ const comparedChanges = () =>
   );
 
 describe("a comparison over the script (brief, Comparing drafts)", () => {
+  it("offers only actual current passages, including separate destinations for identical candidates", () => {
+    const { preview, root } = shown;
+    const goTo = vi.fn<ShownComparison["goTo"]>();
+    preview.compare({ ...COMPARISON, goTo });
+    expect(filterChanges("Removed")[0]?.querySelector("button")).toBeNull();
+    const jump = (filter: string, at = 0) => {
+      const control = filterChanges(filter)[0]?.querySelectorAll("button")[at] as HTMLButtonElement;
+      expect(control.getAttribute("aria-label")).toMatch(/^Go to change:/);
+      control.click();
+      return control.getAttribute("aria-label");
+    };
+    jump("Changed");
+    jump("Added");
+    preview.compare({ ...COMPARISON, changes: MOVED_AND_AMBIGUOUS, goTo });
+    jump("Moved");
+    expect(jump("Ambiguous")).toContain("Scene 3");
+    expect(jump("Ambiguous", 1)).toContain("Scene 4");
+    expect(goTo.mock.calls.map(([element, { filter }]) => [element, filter])).toEqual([
+      [2, "changed"],
+      [4, "added"],
+      [2, "moved"],
+      [6, "ambiguous"],
+      [8, "ambiguous"],
+    ]);
+    preview.compare(
+      { ...COMPARISON, changes: MOVED_AND_AMBIGUOUS, goTo },
+      {
+        element: 8,
+        filter: "ambiguous",
+        top: 0,
+      },
+    );
+    expect(document.activeElement?.getAttribute("aria-label")).toContain("Scene 4");
+    expect(root.querySelector('[aria-pressed="true"]')?.textContent).toBe("Ambiguous");
+    expect(root.querySelector(".comparison-count")?.textContent).toBe("1 of 2 changes");
+  });
+
+  it("returns focus when incoming work ends a comparison but leaves a dated preview alone", () => {
+    const { preview, root } = shown;
+    preview.compare(COMPARISON);
+    filterChanges("Changed");
+    preview.dismissComparison();
+    expect(root.hidden).toBe(true);
+    expect(shown.scriptFocused).toEqual(["script"]);
+    preview.open({ label: LABEL, date: DATE, script: SHORT });
+    preview.dismissComparison();
+    expect(root.hidden).toBe(false);
+  });
+
+  it("explains a missing change instead of landing on a neighbouring row", () => {
+    const { preview, root } = shown;
+    for (const changes of [COMPARISON.changes, []]) {
+      preview.compare({ ...COMPARISON, changes }, { element: 1, filter: "changed", top: 100 });
+      expect(root.querySelector(".comparison-count")?.textContent).toContain("no longer");
+      expect(document.activeElement).toBe(root);
+    }
+  });
+
   it("opens over the script with focus on itself, named by the other draft, offering no restore", () => {
     const { root, pages, preview } = shown;
     preview.compare(COMPARISON);
@@ -806,6 +865,7 @@ describe("a comparison over the script (brief, Comparing drafts)", () => {
     const selection = getSelection() as Selection;
     const list = shown.root.querySelector(".comparison");
     expect([selection.anchorNode, selection.focusNode]).toEqual([list, list]);
+    expect(selection.toString()).not.toContain("Go to change");
   });
 });
 

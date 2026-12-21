@@ -4,7 +4,12 @@ import { PAGE } from "../core/format.ts";
 import type { Script } from "../core/model.ts";
 import { draftName } from "../core/project-file.ts";
 import { button, el } from "./dom.ts";
-import { comparedWith, comparisonList, type ShownComparison } from "./draft-comparison.ts";
+import {
+  comparedWith,
+  comparisonList,
+  type ReturningToChange,
+  type ShownComparison,
+} from "./draft-comparison.ts";
 import type { ChosenVersion } from "./draft-menu.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
 import { pressed, SELECT_ALL } from "./key-records.ts";
@@ -123,11 +128,21 @@ export class VersionPreview {
     this.shownVersion = version;
   }
 
-  compare(comparison: ShownComparison): void {
-    const { content, selectable } = comparisonList(comparison);
+  compare(comparison: ShownComparison, returning?: ReturningToChange): void {
+    const { content, selectable, target } = comparisonList(comparison, returning);
     this.otherDraft.textContent = comparison.other;
     this.show("comparison", comparedWith(comparison.other), content);
     this.selectable = selectable;
+    if (!returning) return;
+    if (!target) {
+      this.focus();
+      return;
+    }
+    const bounds = this.root.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    const top = Math.max(bounds.top, Math.min(returning.top, bounds.bottom - rect.height));
+    this.root.scrollTop += rect.top - top;
+    target.focus({ preventScroll: true });
   }
 
   private show(shown: Shown, heading: string, content: readonly Node[]): void {
@@ -149,6 +164,13 @@ export class VersionPreview {
     this.sheets.replaceChildren(...content);
     this.root.scrollTo(0, 0);
     getSelection()?.removeAllRanges();
+  }
+
+  dismissComparison(): void {
+    if (this.root.hidden || this.shownVersion) return;
+    if (this.root.contains(document.activeElement) || document.activeElement === this.backButton)
+      this.back();
+    else this.close();
   }
 
   close(): boolean {

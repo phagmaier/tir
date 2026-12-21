@@ -124,7 +124,15 @@ html.version-shown :is(#status-pages, .formatting-count) {
   font-weight: 600;
 }
 .comparison-side {
+  display: flow-root;
   margin-top: 8px;
+}
+.comparison-jump {
+  float: right;
+  margin: 0 0 4px 12px;
+}
+.comparison-jump::before {
+  content: attr(data-label);
 }
 .comparison-where {
   display: flex;

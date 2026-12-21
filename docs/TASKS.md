@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T258
-- Last done: T257
+- Next: T259
+- Last done: T258
 - Last review: M32 from `177c847` through `6ef0966`; fixes committed under M32-review
 
 ## Working through the list
@@ -35,11 +35,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 ## M33 — Navigate revisions and compare history
 
 Spec: [Reviewing revisions](brief.md#reviewing-revisions), [comparing drafts](brief.md#comparing-drafts), [earlier versions](brief.md#earlier-versions), [comparison architecture](architecture.md#comparing-drafts). Use Revisions with `drafts` and `versions`. Preserve the existing matching rules, including ambiguity, and the exclusion of title pages, styling and private annotations.
-
-- [ ] T258 — Jump to a current-draft change and return to the review
-  - Depends on: T257. Files: `src/core/comparison.ts`, `src/ui/{draft-comparison,version-preview,writing-window,desk,editor,jump}.ts`; `comparison`, `version-preview`, `jump`, `writing-window` tests.
-  - Carry source positions through the comparison rather than re-finding words. Use the existing jump path. Retain review state only for the active comparison and draft.
-  - Done when: go to the second identical line, an added or moved scene, preamble and each actual current-side ambiguous candidate. Removed-only text has no bogus destination. Return to the same filter, row and scroll depth. Check Alt+←, ordinary Escape, edits that eliminate a change, Undo, switching drafts and Load. Never land in the wrong draft or display an out-of-date comparison.
 
 - [ ] T259 — Compare a recorded version directly with the working draft
   - Depends on: T258. Files: `src/ui/{version-preview,draft-comparison,draft-menu,writing-window,saving}.ts`; `version-preview`, `draft-menu`, `writing-window` tests. Reuse the recording already opened and the live snapshot, not a temporary draft.
