@@ -1,13 +1,19 @@
 import { displayedText, straightApostrophes } from "./format.ts";
+import { cueNameRange } from "./formatting-check.ts";
 import type { ElementType, Span } from "./model.ts";
 
+export type FindScope = "all" | "dialogue" | "character" | "sceneHeading" | "action";
+
 export interface FindQuery {
+  readonly scope?: FindScope;
   readonly text: string;
   readonly matchCase: boolean;
   readonly wholeWord: boolean;
 }
 
-export type Finder = (type: ElementType, text: string) => Span[];
+export type Finder = (type: ElementType, text: string) => readonly Span[];
+
+const NO_MATCHES: readonly Span[] = [];
 
 interface Split {
   readonly normalized: number;
@@ -22,12 +28,16 @@ const LAST_SINGLE_UNIT_CHARACTER = 0xffff;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-export function finder({ text, matchCase, wholeWord }: FindQuery): Finder | null {
+export function finder({ text, matchCase, wholeWord, scope = "all" }: FindQuery): Finder | null {
   if (!text) return null;
   const literal = straightApostrophes(text).normalize("NFC").replace(REGEXP_SYNTAX, "\\$&");
   const pattern = new RegExp(literal, matchCase ? "gu" : "giu");
   return (type, typed) => {
-    const shown = straightApostrophes(displayedText(type, typed));
+    if (scope !== "all" && scope !== type) return NO_MATCHES;
+    const name = scope === "character" ? cueNameRange(typed) : null;
+    const offset = name?.[0] ?? 0;
+    const eligible = name ? typed.slice(offset, name[1]) : typed;
+    const shown = straightApostrophes(displayedText(type, eligible));
     const normalized = shown.normalize("NFC");
     const differs = normalized !== shown;
     let offsets: number[] | undefined;
@@ -41,7 +51,7 @@ export function finder({ text, matchCase, wholeWord }: FindQuery): Finder | null
         const from = offsets ? offsets[start] : start;
         const to = offsets ? offsets[end] : end;
         if (from !== undefined && to !== undefined) {
-          spans.push([from, to]);
+          spans.push([offset + from, offset + to]);
           continue;
         }
       }

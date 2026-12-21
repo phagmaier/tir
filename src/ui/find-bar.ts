@@ -1,7 +1,7 @@
 import { keydownHandler } from "prosemirror-keymap";
 import { type Command, Plugin } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import type { FindQuery } from "../core/find.ts";
+import type { FindScope } from "../core/find.ts";
 import { undoKeys } from "./command-records.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import { releaseEscape, takeEscape } from "./escape.ts";
@@ -16,6 +16,7 @@ import {
   selectedText,
   setFindQuery,
 } from "./find.ts";
+import { FoldMenu } from "./fold-menu.ts";
 import {
   FIND_AND_REPLACE,
   type NamedKey,
@@ -60,6 +61,14 @@ const undoKey = keydownHandler(undoKeys);
 
 const loadBanner = () => document.getElementById("sync-banner");
 
+const SCOPES: Readonly<Record<FindScope, string>> = {
+  all: "Entire script",
+  dialogue: "Dialogue",
+  character: "Character names",
+  sceneHeading: "Scene headings",
+  action: "Action",
+};
+
 const SEARCH_ONCE_TYPING_PAUSES_MS = 150;
 const GAP_BELOW_THE_MATCH_PX = 4;
 
@@ -99,6 +108,27 @@ export function findBar(
   const toggledOn = (dom: HTMLButtonElement) => dom.getAttribute("aria-pressed") === "true";
   const matchCase = toggle("Aa", "Match case");
   const wholeWord = toggle("Word", "Whole word");
+  parent.append(bar);
+  let scope: FindScope = "all";
+  const scopeMenu = new FoldMenu(bar, {
+    id: "find-scope-menu",
+    name: "Find in",
+    title: "Find in",
+    role: "menuitemradio",
+    items: () =>
+      (Object.keys(SCOPES) as FindScope[]).map((value) => ({
+        label: SCOPES[value],
+        checked: scope === value,
+        run() {
+          scope = value;
+          scopeMenu.showChoice(SCOPES[scope]);
+          query.focus();
+          search();
+        },
+      })),
+    toScript: () => query.focus(),
+  });
+  scopeMenu.trigger.classList.add("find-scope");
   const close = iconButton("close", "Close · Esc", "Close find");
   const replacement = field("Replace with");
   const replace = button("", "Replace");
@@ -114,10 +144,11 @@ export function findBar(
   replacementRow.id = "find-replacement";
   expand.setAttribute("aria-controls", replacementRow.id);
   bar.append(
-    row(expand, query, count, previous, next, matchCase, wholeWord, close),
+    row(expand, query, count, previous, next, matchCase, wholeWord),
+    scopeMenu.trigger,
+    close,
     replacementRow,
   );
-  parent.append(bar);
   const showReplacement = (shown: boolean) => {
     replacementRow.hidden = !shown;
     expand.title = `${shown ? "Hide" : "Show"} replacement`;
@@ -136,17 +167,21 @@ export function findBar(
     clearTimeout(pending);
     pending = 0;
   };
-  const searchWith = (command: (findQuery: FindQuery | null) => Command) => {
+  const search = () => {
     cancelPendingSearch();
     run(
-      command(
+      findAndSelect(
         query.value
-          ? { text: query.value, matchCase: toggledOn(matchCase), wholeWord: toggledOn(wholeWord) }
+          ? {
+              text: query.value,
+              scope,
+              matchCase: toggledOn(matchCase),
+              wholeWord: toggledOn(wholeWord),
+            }
           : null,
       ),
     );
   };
-  const search = () => searchWith(findAndSelect);
   const searchSoon = () => {
     clearTimeout(pending);
     pending = window.setTimeout(search, SEARCH_ONCE_TYPING_PAUSES_MS);
@@ -172,6 +207,7 @@ export function findBar(
     bar.classList.toggle("displaced", top !== undefined);
   };
   const hide = () => {
+    scopeMenu.close();
     bar.hidden = true;
     placeBar();
     following = false;
@@ -202,6 +238,8 @@ export function findBar(
     const selected = selectedText(view.state);
     if (selected !== null) query.value = selected;
     if (bar.hidden) {
+      scope = "all";
+      scopeMenu.showChoice(SCOPES[scope]);
       bar.hidden = false;
       takeEscape(escaped);
       addEventListener("scroll", followTheMatchWhileMoved, { passive: true });
@@ -299,6 +337,7 @@ export function findBar(
     (shown ? replacement : query).focus();
     if (editor) (shown ? revealTheMatchIfHidden : moveTheBarOffTheMatch)(editor);
   });
+  scopeMenu.trigger.addEventListener("click", searchBeforeAClickInTheScriptMovesItsCaret, true);
   query.addEventListener("input", searchSoon);
   query.addEventListener("blur", searchBeforeAClickInTheScriptMovesItsCaret);
   previous.addEventListener("click", () => actRevealingTheMatch(findPrevious));
@@ -325,6 +364,7 @@ export function findBar(
       changeScriptIfEditable(replaceMatch(replacement.value));
     } else if (pressed(event, FIND_AND_REPLACE)) {
       event.preventDefault();
+      scopeMenu.close();
       query.focus();
       query.select();
     } else if (
@@ -356,6 +396,7 @@ export function findBar(
       return {
         update: show,
         destroy() {
+          scopeMenu.close();
           layoutMoved.disconnect();
           editor = undefined;
         },

@@ -155,7 +155,9 @@ Below a rule the same menu offers **Interface text**: Standard, Large and Larger
 
 ## Find and replace
 
-Find within the active draft by displayed text, with match case and whole word options. Canonically equivalent letters and straight/curly apostrophes match; replacements affect the original text ranges. Replace all is one undo step. Escape returns to the script at the current match.
+Find within the active draft by displayed text, with match case and whole word options. Start a fresh Find or another draft at **Entire script**. **Find in** can narrow it to **Dialogue** (spoken text only), **Character names** (cue names without surrounding spaces or extensions), **Scene headings** or **Action**. Keep the scope while changing the query, navigating or showing and hiding Replace. Reading permits scoped search but no edits.
+
+Highlights, count, navigation, Replace and Replace all use the same matches, wholly inside the scope. Canonically equivalent letters and straight/curly apostrophes match; replacements affect the original text ranges. Replace all is one undo step. Escape returns to the script at the current match.
 
 Keep Find, Replace, the current match and **Load** reachable together even in a short window. If the first lines cannot scroll clear, make room on the desk above the paper until Find closes. Never reflow the script, lose the query or dismiss the update to make room.
 
@@ -275,9 +277,7 @@ The [open tasks](TASKS.md) specify delivery order. These decisions apply as each
 
 ### Targeted rewrites
 
-**Find and Replace** offers one visible scope at a time: **Entire script** (default), **Dialogue** (spoken text only), **Character names** (the name portion of cues, not extensions), **Scene headings**, **Action** or **Current scene** (heading through the element before the next heading, all types). In the preamble, scope to that preamble; with no headings use the whole script. Fix the current scene when selected, not when visiting each result. Track its boundaries through edits and undo. If the scene disappears, stop with an explanation rather than silently widening a replacement. Re-select the scope to recapture it. Start a fresh Find or another draft at Entire script; keep scope through navigation and showing or hiding Replace.
-
-Use the same eligible matches for highlights, count, navigation, single replace and Replace all. Keep the existing case, whole word, display matching, undo and [Find placement](#find-and-replace) rules. No match may straddle a scope boundary. Reading permits scoped search but no edits.
+Add **Current scene** to [Find and replace](#find-and-replace): heading through the element before the next heading, all types. In the preamble, scope to that preamble; with no headings use the whole script. Fix the current scene when selected, not when visiting each result. Track its boundaries through edits and undo. If the scene disappears, stop with an explanation rather than silently widening a replacement. Re-select the scope to recapture it.
 
 **Rename character…** from a speaker's Dialogue review changes all that speaker's actual cue names in the open draft in one undo step. Use [Dialogue's grouping](#dialogue-review), not a substring search. Show the old name, proposed name, affected cue count and “Character cues only” before confirmation. Preserve extensions, surrounding spacing, dual pairs, breaks and unaffected formatting. Don't change mentions in prose, spoken words, private note contents, title fields or other drafts. Refuse an empty, multiline, parenthesised or unchanged name and a name belonging to another speaker; this is not a merge. Revalidate before applying. No editing in read-only views.
 

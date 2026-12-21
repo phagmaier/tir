@@ -111,7 +111,7 @@ describe("the find bar's Esc", () => {
   it("is the element menu's while it is open with focus in the script", () => {
     const { view, bar } = finding();
     view.focus();
-    const fold = document.querySelector(".fold") as HTMLButtonElement;
+    const fold = document.querySelector('[aria-controls="element-menu"]') as HTMLButtonElement;
     fold.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     const menu = document.getElementById("element-menu") as HTMLElement;
     expect(menu.hidden).toBe(false);
@@ -150,6 +150,43 @@ describe("the find bar", () => {
     enter(query);
     expect(count.textContent).toBe("2 of 3");
     enter(query, true);
+    expect(count.textContent).toBe("1 of 3");
+  });
+
+  it("applies scope immediately, keeps it while revising the query and resets on reopening", () => {
+    const { view, bar, query, topbar } = finding();
+    const scope = control(bar, "Find in: Entire script");
+    const count = bar.querySelector(".find-count") as HTMLElement;
+    const choose = (name: string) => {
+      scope.click();
+      control(topbar, name).click();
+      expect(scope.getAttribute("aria-label")).toBe(`Find in: ${name}`);
+      expect(document.activeElement).toBe(query);
+    };
+    choose("Dialogue");
+    expect(count.textContent).toBe("1 of 1");
+    expect(view.state.selection.$from.index(0)).toBe(2);
+    control(bar, "Replacement").click();
+    control(bar, "Replacement").click();
+    query.value = "harbour";
+    query.dispatchEvent(new Event("input"));
+    enter(query);
+    expect(count.textContent).toBe("No matches");
+    control(bar, "Replace all").click();
+    expect(view.state.doc.textContent).toContain("harbour");
+    query.value = "rain";
+    query.dispatchEvent(new Event("input"));
+    choose("Action");
+    expect(count.textContent).toBe("1 of 2");
+    scope.focus();
+    scope.click();
+    expect(document.activeElement?.textContent).toBe("Action");
+    pressEscape();
+    expect(document.activeElement).toBe(scope);
+    expect(bar.hidden).toBe(false);
+    pressEscape();
+    pressKey({ key: "f", ctrlKey: true }, view.dom);
+    expect(scope.getAttribute("aria-label")).toBe("Find in: Entire script");
     expect(count.textContent).toBe("1 of 3");
   });
 

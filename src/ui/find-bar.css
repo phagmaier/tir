@@ -2,13 +2,17 @@
   anchor-name: --find-bar;
   top: calc(var(--bar-h) + 10px);
   right: 16px;
-  width: min(470px, calc(100% - 32px));
+  width: min(620px, calc(100% - 32px));
   padding: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 5px 3px;
 }
 @media (max-width: 700px) {
   .find-bar {
     right: 4px;
-    width: min(470px, calc(100% - 8px));
+    width: min(620px, calc(100% - 8px));
   }
 }
 html:is(.title-page-shown, .version-shown) .find-bar {
@@ -27,8 +31,56 @@ body.focus .find-bar:not(.displaced)::before {
   align-items: center;
   gap: 3px;
 }
-.find-row + .find-row {
-  margin: 5px 0 0 calc(var(--h) + 3px);
+#find-replacement {
+  grid-column: 1 / -1;
+  margin-left: calc(var(--h) + 3px);
+}
+.find-bar .find-scope {
+  width: 11em;
+  justify-content: space-between;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  font-size: var(--t-meta);
+}
+#find-scope-menu {
+  width: 200px;
+}
+#find-scope-menu .fold-item {
+  grid-template-columns: 16px 1fr;
+  min-height: var(--h);
+}
+@media (max-width: 610px) {
+  .find-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .find-row:first-child {
+    grid-column: 1 / 3;
+    gap: 0;
+  }
+  .find-bar .find-count {
+    min-width: 0;
+    max-width: 5em;
+    padding-inline: 3px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .find-bar .find-scope {
+    grid-area: 2 / 1;
+    width: 7.25em;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.05;
+  }
+  .find-scope svg {
+    flex: none;
+  }
+  #find-replacement {
+    grid-column: 2 / -1;
+    margin-left: 0;
+  }
+  .find-bar button:not(.find-icon-button) {
+    padding-inline: 4px;
+  }
 }
 .find-row[hidden] {
   display: none;

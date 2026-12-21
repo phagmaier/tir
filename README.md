@@ -63,6 +63,12 @@ To move a scene, right-click its row or focus it and press **Shift+F10**, choose
 
 **Dialogue**, beside Scenes, lists the speakers. Pick one to read their speeches in order with scene and page; turn on **Context** to see the surrounding exchange, and choose a speech to jump to it. The target button beside Context, **Current scene**, finds their first speech in the scene you're in without moving the script; if they don't speak there, it says so and offers their nearest speeches before and after.
 
+### Find and replace
+
+Press **Ctrl+F** to search the **Entire script**, or choose **Dialogue**, **Character names**, **Scene headings** or **Action**. Dialogue skips parentheticals. Character names skips extensions such as `(V.O.)`; turn on **Word** to match `SIGNAL` but not `SIGNALMAN`.
+
+**Enter** and **Shift+Enter** in Find step through matches. Open the arrow beside Find to replace one match or all matches in that scope. **Ctrl+Z** undoes Replace all in one step. **Escape** returns to the script. Reopening Find starts at Entire script.
+
 ### Bookmarks and notes
 
 Put the caret on a word or select a passage and press **Ctrl+Shift+B** to bookmark it. To leave a private note, select text, press **Ctrl+Shift+M**, write the note under the quoted passage and press **Ctrl+Enter**; press **Ctrl+Shift+M** in the passage again to read or edit it. The bookmark switch after **Dialogue** lists both: choose one to go there, or **×** to remove it. If you delete a whole passage, its note stays in the list with the deleted text until you **Attach to selection**.

@@ -40,6 +40,26 @@ describe("characters special in a regular expression match themselves", () => {
   });
 });
 
+describe("character names", () => {
+  const name = { scope: "character", matchCase: true, wholeWord: true } as const;
+  const cue = "  e\u0301lise o’neil  (ÉLISE)";
+
+  it("returns the typed name inside its padding, not the same word in an extension", () => {
+    expect(spans(query("ÉLISE", name), cue, "character")).toEqual([[2, 8]]);
+    expect(spans(query("ÉLISE O'NEIL", name), cue, "character")).toEqual([[2, 15]]);
+    expect(spans(query("élise", name), cue, "character")).toEqual([]);
+    expect(spans(query("ÉLISE", name), "ÉLISEMENT", "character")).toEqual([]);
+  });
+
+  it("excludes padding, incomplete extensions and matches crossing either edge", () => {
+    for (const text of [" ÉLISE", "NEIL ", "NEIL  (", "(ÉLISE)"]) {
+      expect(spans(query(text, name), cue, "character")).toEqual([]);
+    }
+    expect(spans(query("VO", name), " (VO", "character")).toEqual([]);
+    expect(spans(query("VO", name), "VO(VO)", "character")).toEqual([[0, 2]]);
+  });
+});
+
 describe("match case", () => {
   it("off, finds any capitals", () => {
     expect(spans(query("ellis"), "ELLIS and Ellis")).toEqual([

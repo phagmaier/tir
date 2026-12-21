@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T254
-- Last done: T253
+- Next: T255
+- Last done: T254
 - Last review: M30 through `8946b45`; fixes in `ef55d93`
 
 ## Working through the list
@@ -36,17 +36,12 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 
 Spec: [Targeted rewrites](brief.md#targeted-rewrites), [Find and replace](brief.md#find-and-replace), [selection and commands](architecture.md#selection-and-commands). Use Signal, `sync` with Find and Load, and [navigation and writing aids](regression-cases.md#navigation-and-writing-aids). Keep one source of eligible ranges for both presentation and mutation.
 
-- [ ] T254 — Scope Find and Replace by screenplay element
-  - Files: `src/core/{find,dialogue}.ts`, `src/ui/{find,find-bar,editor}.ts`, `find-bar.css`; both `find` suites, `find-bar`, `reading-mode`, `desk`.
-  - Deliver Entire script, Dialogue, Character names, Scene headings and Action. Scope the original typed ranges, not a reconstructed script. Exclude cue extensions even for queries spanning the name boundary.
-  - Done when: in Signal, replacing `signal` with `warning` in Dialogue changes only the two speeches, not `SIGNAL HOUSE`. Each scope agrees on count, painted matches, next/previous, single Replace and Replace all. Exercise case, whole word, composed accents, curly apostrophes, emphasis, dual pairs, empty results, Undo and Redo. At 390 × 300 and 390 × 400 with Load and Replace open, every action and first-line match remains reachable. Reading has no replacement path.
-
 - [ ] T255 — Limit a search to the current scene
   - Depends on: T254. Files: `src/ui/{find,find-bar,editor,jump}.ts`, `src/core/script-map.ts`; `find`, `find-bar`, `move-scene`, `reading-mode` tests.
   - Done when: selecting Current scene in the second of two identical headings includes its own heading and final element but neither neighbour. Navigation wraps within it. Verify the preamble, a script without headings, final scene, hidden sidebar, filtered list, Reading, undo/redo, inserting before the scene and a removed boundary. Loss of the target can't broaden Replace all. Changing draft or opening a fresh Find resets scope; changing the query doesn't.
 
 - [ ] T256 — Rename one speaker's cues as a single edit
-  - Spec: Rename character, [Dialogue review](brief.md#dialogue-review). Files: `src/core/dialogue.ts`, `src/ui/{dialogue-review,dialog,editor,find,undo}.ts`; reuse the cue range work from T254. Check `dialogue`, `sidebar`, `editor`, `bookmarks` and `commands` suites.
+  - Spec: Rename character, [Dialogue review](brief.md#dialogue-review). Files: `src/core/dialogue.ts`, `src/ui/{dialogue-review,dialog,editor,find,undo}.ts`; reuse `cueNameRange` in `src/core/formatting-check.ts` from T254. Check `dialogue`, `sidebar`, `editor`, `bookmarks` and `commands` suites.
   - Done when: renaming SIGNAL changes only matching cues, including mixed case, canonical variants, extensions, styled names and dual partners. SIGNALMAN, similarly named speakers, dialogue, prose and note bodies stay unchanged. Show the real count, reject invalid names and collisions, and leave cancellation, stale selection and read-only attempts harmless. Verify one-step Undo/Redo, normal annotation mapping, refreshed speaker list, suggestions and findings, save/reopen and FDX output. No partial rename on a refused edit.
 
 - [ ] M32-review — Check scope and bulk-edit safety together

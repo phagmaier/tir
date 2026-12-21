@@ -122,6 +122,8 @@ Check the DOM selection and `document.activeElement` as well as ProseMirror stat
 
 #### Keyboard focus
 
+**Find beside Load:** opening and closing a native `<select>` by pointer in WebKitGTK sent `blur` and `focus` to the window. With an update waiting, that focus triggered [catch-up](architecture.md#incoming-work), replacing the clean draft and closing Find without choosing Load. Use an in-page menu for the search scope.
+
 **A focused button does not isolate the script.** With a script selection and focus on a button, menu row or panel button, `keydown` and `keypress` go to the button but uncancelled native actions still reach the script: arrows, Home, End and Ctrl+A move the DOM caret, focus the script and close the Scenes overlay; page keys and Alt+Down scroll the window; typing, Backspace and Delete edit, and Ctrl+Backspace and Shift+Backspace also focus the script; Ctrl+V, Ctrl+X, Shift+Insert and Shift+Delete fire `paste` or `cut`; Ctrl+B and Ctrl+I send `formatBold`/`formatItalic` `beforeinput`. Undo, Redo and element keys do nothing. Nothing reaches the script before its first click, with a field selection, without a DOM selection or with inert pages. Cancelling `keydown` stops navigation; focusing the script during the button's `keydown` sends the native action there once. See [key routing](architecture.md#keys-and-redraws).
 
 **Modal dialogs:** navigation keys scroll the window behind buttons and a checkbox, even after Tab moves focus to the body, so [Dialog](../src/ui/dialog.ts) listens on the window. In a text field, Page Up/Down and Ctrl+Up/Down scroll without moving the caret; plain and shifted Up/Down move or extend to start/end.

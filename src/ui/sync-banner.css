@@ -61,9 +61,7 @@ html.projects-shown #sync-banner {
   }
   body:not(.focus):has(#sync-banner:not([hidden])) .find-bar {
     padding-block: 3px;
-  }
-  body:not(.focus):has(#sync-banner:not([hidden])) #find-replacement {
-    margin-top: 2px;
+    row-gap: 2px;
   }
   body:not(.focus):has(.find-bar:not([hidden])) #sync-banner {
     padding-block: 2px;

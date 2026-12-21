@@ -467,9 +467,17 @@ describe("editing while reading or held (brief, Look; architecture, Saving and o
     pressKey({ key: "f", ctrlKey: true }, view.dom);
     const query = topbar.querySelector(".find-bar input") as HTMLInputElement;
     expect(document.activeElement).toBe(query);
-    query.value = MISSPELLED;
+    query.value = "lamp";
     query.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    const scope = topbar.querySelector(".find-scope") as HTMLButtonElement;
+    scope.click();
+    const action = [...topbar.querySelectorAll<HTMLButtonElement>("#find-scope-menu button")].find(
+      (item) => item.textContent === "Action",
+    );
+    action?.click();
     pressKey({ key: "Enter" }, query);
+    expect(topbar.querySelector(".find-count")?.textContent).toBe("1 of 1");
+    expect(view.state.selection.$from.index(0)).toBe(4);
     const replacement = topbar.querySelector("#find-replacement input") as HTMLInputElement;
     replacement.value = "Rain";
     pressKey({ key: "Enter" }, replacement);

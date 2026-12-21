@@ -56,6 +56,13 @@ async function findBesideLoad(driver: Driver): Promise<void> {
   await driver.key("ctrl+f");
   await driver.type(ON_THE_FIRST_LINE);
   await driver.until("the match on the first line", ONE_MATCH);
+  await driver.clickOn(".find-scope");
+  await driver.clickOn("#find-scope-menu button", "Scene headings");
+  await driver.until(
+    "a scoped match with Load still waiting",
+    `document.querySelector(".find-scope")?.textContent === "Scene headings" &&
+      ${shown("#sync-banner")} && ${ONE_MATCH}`,
+  );
   await driver.clickOn(".find-bar .find-expand");
   await driver.until("Replace", shown("#find-replacement"));
   await inShortWindows(driver, "Find, Replace and Load");

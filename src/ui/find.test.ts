@@ -1,8 +1,8 @@
 import { AllSelection, EditorState, TextSelection } from "prosemirror-state";
 import type { DecorationSet } from "prosemirror-view";
 import { describe, expect, it } from "vitest";
-import type { FindQuery } from "../core/find.ts";
-import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
+import type { FindQuery, FindScope } from "../core/find.ts";
+import { action, cue, dialogue, heading, paren } from "../core/fixtures/scripts.ts";
 import type { Element } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import {
@@ -51,6 +51,75 @@ function highlights(state: EditorState): string[] {
   }
   return ranges;
 }
+
+describe("restricting a rewrite to an element type", () => {
+  const script = [
+    action("|signal"),
+    heading("INT. SIGNAL HOUSE - DUSK"),
+    action("A signal flashes."),
+    cue("SIGNAL (V.O.)"),
+    paren("(on signal)"),
+    dialogue("That was the signal."),
+    cue("SIGNALMAN", { dual: true }),
+    dialogue("Wait."),
+    heading("EXT. SHORE - DAY"),
+    cue("ELIN"),
+    dialogue("Signal"),
+  ];
+  const before = stateOf(script);
+
+  it.each<[FindScope, number[]]>([
+    ["all", [0, 1, 2, 3, 4, 5, 6, 10]],
+    ["dialogue", [5, 10]],
+    ["character", [3, 6]],
+    ["sceneHeading", [1]],
+    ["action", [0, 2]],
+  ])("%s uses the painted ranges for navigation and both replacements", (scope, elements) => {
+    const found = run(before, findAndSelect(query("signal", { scope })));
+    const starts = elements.map((i) => {
+      const start = textStart(before.doc, i);
+      return start + before.doc.child(i).textContent.toLowerCase().indexOf("signal");
+    });
+    expect(findStatus(found)).toEqual({ current: 0, count: elements.length });
+    expect(highlights(found)).toEqual(starts.map((start) => `${start}–${start + 6}`).sort());
+    const last = run(found, findPrevious);
+    expect(last.selection.from).toBe(starts.at(-1));
+    expect(run(last, findNext).selection.from).toBe(starts[0]);
+
+    const expected = fromDocument(before.doc);
+    const once = run(found, replaceMatch("warning"));
+    for (const i of elements) {
+      const element = expected[i] as Element;
+      expected[i] = { ...element, text: element.text.replace(/signal/i, "warning") };
+      if (i === elements[0]) expect(fromDocument(once.doc)).toEqual(expected);
+    }
+    const all = run(found, replaceAll("warning"));
+    expect(fromDocument(all.doc)).toEqual(expected);
+    expect(highlights(all)).toEqual([]);
+    const undone = press(all, "Ctrl-z").state;
+    expect(undone.doc.eq(before.doc)).toBe(true);
+    expect(highlights(undone)).toEqual(highlights(found));
+    expect(press(undone, "Ctrl-Shift-z").state.doc.eq(all.doc)).toBe(true);
+  });
+
+  it("replaces styled names on both sides of a dual pair without touching their extensions", () => {
+    const found = run(
+      stateOf([
+        cue("|  e\u0301ve (ÉVE)", { bold: [[2, 6]] }),
+        dialogue("Éve?"),
+        cue("ÉVE (O.S.)", { dual: true, italic: [[0, 3]] }),
+        dialogue("Here."),
+      ]),
+      findAndSelect(query("ÉVE", { scope: "character", wholeWord: true, matchCase: true })),
+    );
+    expect(fromDocument(run(found, replaceAll("JO")).doc)).toEqual([
+      cue("  JO (ÉVE)", { bold: [[2, 4]] }),
+      dialogue("Éve?"),
+      cue("JO (O.S.)", { dual: true, italic: [[0, 2]] }),
+      dialogue("Here."),
+    ]);
+  });
+});
 
 describe("renaming a character", () => {
   const cueTypedInSmallLettersShownInCapitals = cue("ellis (cont'd)");

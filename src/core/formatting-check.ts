@@ -1,5 +1,5 @@
 import { capitals } from "./format.ts";
-import type { Element } from "./model.ts";
+import type { Element, Span } from "./model.ts";
 
 export type Finding =
   | {
@@ -193,10 +193,15 @@ function cueNames(elements: readonly Element[]): NameUse[] {
   return [...names.values()];
 }
 
+export function cueNameRange(cue: string): Span {
+  const open = cue.indexOf("(");
+  const prefix = (open < 0 ? cue : cue.slice(0, open)).trimEnd();
+  return [prefix.length - prefix.trimStart().length, prefix.length];
+}
+
 export function cueName(cue: string): string {
-  const trimmed = cue.trim();
-  const open = trimmed.indexOf("(");
-  return capitals((open < 0 ? trimmed : trimmed.slice(0, open)).trim().normalize("NFC"));
+  const [from, to] = cueNameRange(cue);
+  return capitals(cue.slice(from, to).normalize("NFC"));
 }
 
 function oneLetterEditApart(a: Letters, b: Letters): boolean {
