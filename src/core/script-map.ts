@@ -1,5 +1,6 @@
 import { finder } from "./find.ts";
 import { capitals } from "./format.ts";
+import { layoutElement } from "./layout.ts";
 import type { Element } from "./model.ts";
 import type { Page } from "./paginate.ts";
 
@@ -126,14 +127,23 @@ export class ScriptMap {
 
   linesInScenes(): number[] {
     const counts = new Array<number>(this.scenes.length).fill(0);
+    const countLine = (element: number) => {
+      const scene = this.sceneAt(element);
+      if (scene >= 0) counts[scene] = (counts[scene] as number) + 1;
+    };
+    const splitBetweenPages = this.resumes;
     for (const { lines } of this.pages) {
       let lastRow = -1;
       for (const { kind, element, row, text } of lines) {
         if (kind !== "element" || row === lastRow || !text.trim()) continue;
+        if (splitBetweenPages.has(element)) continue;
         lastRow = row;
-        const scene = this.sceneAt(element);
-        if (scene >= 0) counts[scene] = (counts[scene] as number) + 1;
+        countLine(element);
       }
+    }
+    for (const element of splitBetweenPages.keys()) {
+      const unsplit = layoutElement(this.elements[element] as Element);
+      for (const { text } of unsplit.lines) if (text.trim()) countLine(element);
     }
     return counts;
   }

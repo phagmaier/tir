@@ -233,6 +233,15 @@ describe("comparing two scripts", () => {
     ]);
   });
 
+  it("places a scene added after a removed one past it in the other script", () => {
+    const [removed, added] = compareScripts(
+      [...loft, ...yard, ...kitchen],
+      [...loft, ...stair, ...kitchen],
+    ).map(definite);
+    expect([removed?.kind, removed?.from.scene, removed?.to.scene]).toEqual(["removed", 2, 1]);
+    expect([added?.kind, added?.from.scene, added?.to.scene]).toEqual(["added", 2, 2]);
+  });
+
   it("shows a moved scene once, in full at both places, without marking its words", () => {
     const before = [...loft, ...yard, ...stair, ...kitchen];
     const after = [...loft, ...stair, ...kitchen, ...yard];

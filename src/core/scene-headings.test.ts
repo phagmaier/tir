@@ -15,6 +15,9 @@ describe("the location in a scene heading", () => {
     "INT/EXT",
     "INT. / EXT.",
     "EXT / INT",
+    "I / E.",
+    "I/ E.",
+    "I /E",
     "int",
   ])("follows the prefix %s", (prefix) => {
     expect(locationIn(`${prefix} FERRY TERMINAL - DAY`)).toBe("FERRY TERMINAL");
@@ -39,6 +42,7 @@ describe("the location in a scene heading", () => {
     ["repeated spaces of any kind", "  int.  ferry\u00a0 terminal  -  day ", "FERRY TERMINAL"],
     ["a dash before the place", "INT. - FERRY - DECK - DAY", "FERRY - DECK"],
     ["a slash between places", "INT. FERRY / EXT. DECK - DAY", "FERRY / EXT. DECK"],
+    ["a slash before a place", "INT. / E DECK - DAY", "/ E DECK"],
     ["an accent typed as a mark", "INT. CAFE\u0301 - DAY", "CAFÉ"],
   ])("keeps all but a known time, with %s", (_, heading, location) => {
     expect(locationIn(heading)).toBe(location);
@@ -69,6 +73,8 @@ describe("the location in a scene heading", () => {
     "THE SAME NIGHT",
     "EARLY THE NEXT MORNING",
     "LATE THAT NIGHT",
+    "THAT SAME NIGHT",
+    "LATER THAT SAME NIGHT",
     "THE NEXT EARLY MORNING",
   ])("ends at the time %s", (time) => {
     expect(locationIn(`INT. FERRY - ${time}`)).toBe("FERRY");

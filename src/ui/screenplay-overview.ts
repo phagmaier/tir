@@ -17,7 +17,7 @@ export const SCREENPLAY_OVERVIEW = "Screenplay overview";
 export const WHAT_COUNTS =
   "Words include headings, character names and parentheticals, but not the title page, notes or printed continuations. Percentages compare the words of dialogue with those of action.";
 export const WHAT_LENGTHS_COUNT =
-  "Lengths count printed lines, the scene’s heading included. Blank lines, page numbers and printed continuations don’t count, and lines side by side in dual dialogue count once. Text before the first scene belongs to no scene.";
+  "Lengths count printed lines, the scene’s heading included, as if no page break split a speech or action. Blank lines, page numbers and printed continuations don’t count, and lines side by side in dual dialogue count once. Text before the first scene belongs to no scene.";
 export const WHAT_CHARACTERS_COUNT =
   "Most words of dialogue first, parentheticals left out. Names and speeches are as in the Dialogue pane, with each side of dual dialogue under its own character. A mention in action isn’t speech.";
 export const WHAT_LINES_SHOW =

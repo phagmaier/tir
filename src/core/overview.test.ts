@@ -150,6 +150,27 @@ describe("scene lengths", () => {
     expect(linesIn(lengthsOf([heading("INT. ROOM"), ...pair]))).toEqual([1 + 1 + 3]);
   });
 
+  it("measures a passage split between pages as if it weren't, wherever its scene falls", () => {
+    const speech = Array(12).fill("The tide is turning now.").join(" ");
+    const positions = Array.from({ length: 12 }, (_, index) => [
+      heading("INT. ROOM"),
+      action(
+        Array(36 + index)
+          .fill("Rain.")
+          .join("\n"),
+      ),
+      heading("EXT. PIER"),
+      cue("ADA"),
+      dialogue(speech),
+    ]);
+    const splits = positions.map(
+      (elements) => paginate(elements)[1]?.lines[0]?.kind === "continued",
+    );
+    expect(new Set(splits)).toEqual(new Set([true, false]));
+    const lengths = positions.map((elements) => linesIn(lengthsOf(elements))[1]);
+    expect(new Set(lengths)).toEqual(new Set([1 + 1 + 9]));
+  });
+
   it("isn't changed by forced breaks between scenes or inside one", () => {
     const { scenes } = lengthsOf([
       heading("INT. ROOM"),
@@ -515,6 +536,17 @@ describe("length changes against another draft", () => {
       from: { number: 1, heading: "INT. KITCHEN - DAY", page: 1, lines: 2 },
       to: { number: 1, heading: "INT. KITCHEN - DAY", page: 1, lines: 4 },
     });
+  });
+
+  it("finds no change in scenes that only fall across other page breaks", () => {
+    const from = featureScript(60);
+    const to = from.toSpliced(1, 0, ...Array.from({ length: 10 }, () => action("Rain.")));
+    const changed = lengthChanges(from, mapOf(to)).flatMap((change) =>
+      change.kind === "kept" && change.from.lines !== change.to.lines
+        ? [[change.to.number, change.to.lines - change.from.lines]]
+        : [],
+    );
+    expect(changed).toEqual([[1, 10]]);
   });
 
   it("measures a moved scene where it now stands, edited or not", () => {
