@@ -11,7 +11,7 @@ Single-writer screenplay editor for x86-64 NixOS. TypeScript and ProseMirror in 
 
 [Configure NixOS](docs/development.md#setting-up-a-machine), then `mise trust && mise install && mise run install` in a trusted checkout.
 
-**Never test against the writer's library, settings, install profile or GitHub remote.** Run `mise run dev` only in an [isolated trial](docs/development.md#isolated-native-trial) with fresh settings, original fixtures and local bare remotes. Keep calibration and third-party scripts out of Git.
+**Never test against the writer's library, settings, install profile or GitHub remote.** Run `mise run dev` only in an [isolated trial](docs/development.md#isolated-native-trial) with fresh settings, original fixtures and local bare remotes; it refuses to start without `TIR_CONFIG_DIR`. Keep calibration and third-party scripts out of Git.
 
 For interface changes follow [Changing the UI](docs/development.md#changing-the-ui). Verify [native cases](docs/regression-cases.md) in [WebKitGTK](docs/development.md#desktop-ui-checks), including both depth-0 double clicks for selection changes. Chromium shows composition only.
 

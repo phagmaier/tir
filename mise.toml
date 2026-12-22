@@ -9,9 +9,12 @@ run = "pnpm install --frozen-lockfile"
 
 # dev and check need the system libraries from flake.nix: run outside the
 # Nix shell, each re-runs itself inside it (TIR_DEV_SHELL is set there).
+# Without TIR_CONFIG_DIR a dev build opens the installed app's settings and
+# library, so dev refuses to start.
 [tasks.dev]
-description = "Run Tir with the Vite dev server (enters the Nix shell if needed)"
+description = "Run an isolated trial with the Vite dev server (needs TIR_CONFIG_DIR; enters the Nix shell if needed)"
 run = """
+[ -n "${TIR_CONFIG_DIR:-}" ] || { echo "Set TIR_CONFIG_DIR to a trial folder: without it, dev opens your real library. See Isolated native trial in docs/development.md." >&2; exit 1; }
 [ -n "${TIR_DEV_SHELL:-}" ] || exec nix develop --command mise run dev
 pnpm exec tauri dev
 """
