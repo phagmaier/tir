@@ -45,7 +45,7 @@ nix profile add 'github:phagmaier/tir/stable#tir'
 
 Open **Tir** from your desktop launcher or run `tir`. To update, run `nix profile upgrade tir`. Nix builds Tir on your computer; there's no prebuilt download.
 
-The `stable` branch advances once the TypeScript checks and the Nix release build pass on `main`; Rust tests run [nightly](docs/development.md#continuous-integration). `main` is development, and an install from it keeps following it: to switch, run `nix profile remove tir`, then add it from `stable`. If you installed from a local checkout with `nix profile add .#tir`, update that checkout before upgrading.
+The `stable` branch advances once the [TypeScript checks, Rust tests and Nix release build](docs/development.md#continuous-integration) pass on `main`. `main` is development, and an install from it keeps following it: to switch, run `nix profile remove tir`, then add it from `stable`. If you installed from a local checkout with `nix profile add .#tir`, update that checkout before upgrading.
 
 ## Start writing
 
