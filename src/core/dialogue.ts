@@ -55,12 +55,12 @@ interface Part {
 const LINE_BREAK = /[\n\r\u2028\u2029]/u;
 const PARENTHESIS = /[()]/u;
 
-function speakerKey(name: string): string {
+export function nameKey(name: string): string {
   return straightApostrophes(name).toLowerCase().normalize("NFC");
 }
 
 export function spokenBy(element: Element, key: string): boolean {
-  return element.type === "character" && speakerKey(cueName(element.text)) === key;
+  return element.type === "character" && nameKey(cueName(element.text)) === key;
 }
 
 function cuesOf(elements: readonly Element[], key: string): number[] {
@@ -88,7 +88,7 @@ export function renaming(elements: readonly Element[], key: string, typed: strin
   if (!name) return refused({ kind: "empty" });
   if (LINE_BREAK.test(name)) return refused({ kind: "multiline" });
   if (PARENTHESIS.test(name)) return refused({ kind: "parenthesised" });
-  const renamed = speakerKey(cueName(name));
+  const renamed = nameKey(cueName(name));
   if (renamed === key) return refused({ kind: "unchanged" });
   const taken = cuesOf(elements, renamed);
   if (taken.length) return refused({ kind: "taken", speaker: usualName(elements, taken) });
@@ -157,7 +157,7 @@ export function speakersIn(map: ScriptMap): Speaker[] {
   };
   const add = ({ cue, end }: SpeechRange, name: string, partner?: SpeechRange) => {
     if (!name) return end;
-    const key = speakerKey(name);
+    const key = nameKey(name);
     let part = parts.get(key);
     if (!part) {
       part = { forms: new Map(), speeches: [] };
@@ -167,7 +167,7 @@ export function speakersIn(map: ScriptMap): Speaker[] {
     const scene = map.sceneAt(cue);
     const speech = { cue, end, scene: scene < 0 ? null : scene + 1, page: map.pageAt(cue, 0) };
     if (partner) {
-      const dualWith = speakerKey(cueName((elements[partner.cue] as Element).text));
+      const dualWith = nameKey(cueName((elements[partner.cue] as Element).text));
       const dual = { ...speech, partner, dualWith };
       if (dualWith) paired.push(dual);
       part.speeches.push(dual);

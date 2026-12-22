@@ -251,7 +251,8 @@ html.version-shown :is(#status-pages, .formatting-count) {
   margin: 0;
 }
 .overview-lengths,
-.overview-speakers {
+.overview-speakers,
+.overview-places {
   display: grid;
   margin: 12px 0 0;
   padding: 0;
@@ -263,7 +264,10 @@ html.version-shown :is(#status-pages, .formatting-count) {
 .overview-speakers {
   grid-template-columns: minmax(0, 1fr) auto auto auto auto;
 }
-:is(.overview-lengths, .overview-speakers) li {
+.overview-places {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+:is(.overview-lengths, .overview-speakers, .overview-places) li {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
@@ -357,12 +361,12 @@ html.version-shown :is(#status-pages, .formatting-count) {
 .overview-range {
   white-space: nowrap;
 }
-.overview :is(.overview-about, .overview-unnamed, .overview-presence) {
+.overview :is(.overview-about, .overview-unlisted, .overview-presence) {
   color: var(--muted);
   font-size: var(--t-meta);
   line-height: 1.5;
 }
 .overview-about,
-.overview-unnamed {
+.overview-unlisted {
   margin: 12px 0 0;
 }

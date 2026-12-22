@@ -877,6 +877,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
     totals: { pages: 3, scenes: 0, words: 8, dialogue: 2, action: 3 },
     lengths: { scenes: [], average: 0, longest: [] },
     characters: { ranked: [], unnamedWords: 0 },
+    locations: { ranked: [], empty: [], unread: [] },
   };
 
   it("opens over the script under its own name and note, offering neither restore nor compare", () => {

@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T266
-- Last done: T265
+- Next: T267
+- Last done: T266
 - Last review: M34 from `e4717ff` through `b20f2ef`; fixes committed under M34-review
 
 ## Working through the list
@@ -36,10 +36,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 ## M35 — Inspect a screenplay on demand
 
 Spec: [Rest of the overview](brief.md#rest-of-the-overview), the shipped [Screenplay overview](brief.md#screenplay-overview), [layout and scrolling](architecture.md#layout-and-scrolling), [Dialogue review](brief.md#dialogue-review). Use the draft menu and the existing read-only preview pattern. Keep the calculations pure in `src/core/` and presentation in `src/ui/`. Each addition must be usable when shipped, without disabled tabs for future work. Check both small hand-counted examples and Terminal. The `pdf` flow has a 120-page fixture for scale and layout checks.
-
-- [ ] T266 — Rank recurring locations
-  - Files: overview modules, `src/core/{script-map,suggestions,formatting-check}.ts`; inspect existing heading parsing before adding rules. Cover the grammar with focused examples.
-  - Done when: `INT. FERRY TERMINAL - DAY` and `EXT. FERRY TERMINAL - NIGHT` group together; `INT. FERRY - WHEELHOUSE - DAY` remains distinct from `INT. FERRY - ENGINE ROOM - DAY`. Test recognised compound prefixes, hyphenated place names, missing or unfamiliar times, spacing, canonical accents, a blank heading and no scenes. Show a consistent tie order. Counts including unclassified scenes reconcile with total scenes.
 
 - [ ] T267 — Compare scene lengths across drafts
   - Files: overview modules, `src/core/{comparison,scene-matches}.ts`, `src/ui/{writing-window,draft-comparison}.ts`; `comparison`, `writing-window` and overview suites. Reuse Compare with's source direction and matching decisions, not a second heuristic.

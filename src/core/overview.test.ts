@@ -14,7 +14,10 @@ import {
 import type { Element } from "./model.ts";
 import {
   type SceneLengths,
+  type SceneRun,
   sceneLengths,
+  sceneLocations,
+  scenesIn,
   scriptTotals,
   speakingCharacters,
   wordCount,
@@ -366,6 +369,90 @@ describe("speaking characters", () => {
     const spoken = ranked.reduce((sum, { words }) => sum + words, unnamedWords);
     expect(unnamedWords).toBe(1);
     expect(spoken).toBe(totalsOf(elements).dialogue);
+  });
+});
+
+const locationsOf = (elements: readonly Element[]) =>
+  sceneLocations(new ScriptMap(elements, paginate(elements)));
+const numbers = (runs: readonly SceneRun[]) => runs.map(({ from, to }) => [from, to]);
+
+describe("scene locations", () => {
+  it("ranks by scenes, inside and outside together and each place within a place apart", () => {
+    const { ranked } = locationsOf([
+      heading("INT. FERRY - WHEELHOUSE - DAY"),
+      heading("INT. FERRY TERMINAL - DAY"),
+      heading("EXT. FERRY TERMINAL - NIGHT"),
+      heading("INT. FERRY - ENGINE ROOM - DAY"),
+      heading("INT./EXT. FERRY TERMINAL"),
+      action("INT. FERRY TERMINAL - DAY"),
+      heading("INT. FERRY - ENGINE ROOM"),
+      heading("INT. FERRY TERMINAL - LATER"),
+    ]);
+    expect(ranked.map(({ name, scenes }) => [name, numbers(scenes)])).toEqual([
+      [
+        "FERRY TERMINAL",
+        [
+          [2, 3],
+          [5, 5],
+          [7, 7],
+        ],
+      ],
+      [
+        "FERRY - ENGINE ROOM",
+        [
+          [4, 4],
+          [6, 6],
+        ],
+      ],
+      ["FERRY - WHEELHOUSE", [[1, 1]]],
+    ]);
+  });
+
+  it("puts tied locations in the order they appear", () => {
+    const headings = ["INT. PIER", "INT. ATTIC", "INT. HOLD", "EXT. ATTIC", "EXT. PIER"];
+    const { ranked } = locationsOf(headings.map((text) => heading(text)));
+    expect(ranked.map(({ name }) => name)).toEqual(["PIER", "ATTIC", "HOLD"]);
+  });
+
+  it("joins spellings that differ by case, spaces, accents or apostrophes, under the usual one", () => {
+    const { ranked } = locationsOf([
+      heading("INT. INÉS'S CAFÉ - DAY"),
+      heading("int. inés’s  café - night"),
+      heading("INT. INE\u0301S’S CAFE\u0301 - DAWN"),
+      heading("INT. INES’S CAFE"),
+    ]);
+    expect(ranked.map(({ name, scenes }) => [name, scenesIn(scenes)])).toEqual([
+      ["INÉS’S CAFÉ", 3],
+      ["INES’S CAFE", 1],
+    ]);
+  });
+
+  it("keeps empty headings and those without a location apart, so every scene is accounted for", () => {
+    const elements = [
+      transition("FADE IN:"),
+      heading(""),
+      heading("INT. FERRY - DAY"),
+      heading("LATER"),
+      heading("INT. - NIGHT"),
+      heading("   "),
+    ];
+    const { ranked, empty, unread } = locationsOf(elements);
+    expect(numbers(empty)).toEqual([
+      [1, 1],
+      [5, 5],
+    ]);
+    expect(numbers(unread)).toEqual([[3, 4]]);
+    const placed = ranked.flatMap(({ scenes }) => scenes);
+    expect(numbers(placed)).toEqual([[2, 2]]);
+    expect(scenesIn([...placed, ...empty, ...unread])).toBe(totalsOf(elements).scenes);
+  });
+
+  it("finds none in a draft without headings", () => {
+    expect(locationsOf([action("INT. FERRY - DAY")])).toEqual({
+      ranked: [],
+      empty: [],
+      unread: [],
+    });
   });
 });
 

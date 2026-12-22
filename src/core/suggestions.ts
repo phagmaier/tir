@@ -1,4 +1,5 @@
 import type { Element, ElementType } from "./model.ts";
+import { SCENE_PREFIX, TIME_SEPARATOR } from "./scene-headings.ts";
 
 export type Source = "character" | "extension" | "prefix" | "location" | "time" | "transition";
 
@@ -37,9 +38,6 @@ export interface Use {
   readonly text: string;
 }
 
-const PREFIX = /^(int\.?\/\s?ext|ext\.?\/\s?int|int|ext|est|i\/e)\.?(?=\s)/i;
-const TIME_SEPARATOR = " - ";
-
 const prefixStem = (prefix: string) => prefix.toLowerCase().replace(/[.\s]/g, "");
 
 const SUGGESTED_PREFIXES: ReadonlyMap<string, string> = new Map(
@@ -57,7 +55,7 @@ export function usesOf(type: ElementType, text: string): Use[] {
     add("character", open < 0 ? text : text.slice(0, open));
     for (const [extension] of text.matchAll(/\([^()]*\)/g)) add("extension", extension);
   } else if (type === "sceneHeading") {
-    const prefix = PREFIX.exec(text);
+    const prefix = SCENE_PREFIX.exec(text);
     const dash = text.lastIndexOf(TIME_SEPARATOR);
     if (prefix) {
       const suggested = SUGGESTED_PREFIXES.get(prefixStem(prefix[1] as string));
@@ -186,7 +184,7 @@ function slotOf(type: ElementType, text: string): Omit<Suggestions, "options"> |
       if (!/\s/.test(text)) return text ? { source: "prefix", start: 0, suffix: " " } : null;
       const dash = text.lastIndexOf(TIME_SEPARATOR);
       if (dash >= 0) return { source: "time", start: dash + TIME_SEPARATOR.length, suffix: "" };
-      const prefix = PREFIX.exec(text);
+      const prefix = SCENE_PREFIX.exec(text);
       if (!prefix) return null;
       const start = prefix[0].length + leadingSpace(text.slice(prefix[0].length));
       return { source: "location", start, suffix: TIME_SEPARATOR };

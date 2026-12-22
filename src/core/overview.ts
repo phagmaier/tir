@@ -1,5 +1,8 @@
-import { type Speech, speakersIn } from "./dialogue.ts";
+import { nameKey, speakersIn } from "./dialogue.ts";
+import type { Element } from "./model.ts";
+import { locationIn } from "./scene-headings.ts";
 import type { ScriptMap } from "./script-map.ts";
+import { mostUsed } from "./suggestions.ts";
 
 export interface ScriptTotals {
   readonly pages: number;
@@ -41,10 +44,27 @@ export interface SpeakingCharacters {
   readonly unnamedWords: number;
 }
 
+export interface SceneLocation {
+  readonly name: string;
+  readonly scenes: readonly SceneRun[];
+}
+
+export interface SceneLocations {
+  readonly ranked: readonly SceneLocation[];
+  readonly empty: readonly SceneRun[];
+  readonly unread: readonly SceneRun[];
+}
+
 export interface Overview {
   readonly totals: ScriptTotals;
   readonly lengths: SceneLengths;
   readonly characters: SpeakingCharacters;
+  readonly locations: SceneLocations;
+}
+
+interface Place {
+  readonly forms: Map<string, number>;
+  readonly scenes: number[];
 }
 
 const segmenter = new Intl.Segmenter("en-US", { granularity: "word" });
@@ -89,10 +109,9 @@ export function scenesIn(runs: readonly SceneRun[]): number {
   return runs.reduce((sum, { from, to }) => sum + to - from + 1, 0);
 }
 
-function runsSpoken(speeches: readonly Speech[]): SceneRun[] {
+function runsOf(scenes: readonly number[]): SceneRun[] {
   const runs: SceneRun[] = [];
-  for (const { scene } of speeches) {
-    if (scene === null) continue;
+  for (const scene of scenes) {
     const last = runs.at(-1);
     if (last && scene <= last.to + 1) runs[runs.length - 1] = { from: last.from, to: scene };
     else runs.push({ from: scene, to: scene });
@@ -118,7 +137,7 @@ export function speakingCharacters(map: ScriptMap): SpeakingCharacters {
     words.slice(from, to).reduce((sum, count) => sum + count, 0);
   const ranked = speakersIn(map)
     .map(({ name, speeches }) => {
-      const speaksIn = runsSpoken(speeches);
+      const speaksIn = runsOf(speeches.flatMap(({ scene }) => scene ?? []));
       return {
         name,
         words: speeches.reduce((sum, { cue, end }) => sum + wordsFrom(cue, end), 0),
@@ -133,10 +152,34 @@ export function speakingCharacters(map: ScriptMap): SpeakingCharacters {
   return { ranked, unnamedWords: wordsFrom(0, words.length) - named };
 }
 
+export function sceneLocations({ elements, scenes }: ScriptMap): SceneLocations {
+  const places = new Map<string, Place>();
+  const empty: number[] = [];
+  const unread: number[] = [];
+  scenes.forEach(({ element }, index) => {
+    const { text } = elements[element] as Element;
+    const name = locationIn(text);
+    if (!name) {
+      (text.trim() ? unread : empty).push(index + 1);
+      return;
+    }
+    const key = nameKey(name);
+    const place: Place = places.get(key) ?? { forms: new Map(), scenes: [] };
+    place.forms.set(name, (place.forms.get(name) ?? 0) + 1);
+    place.scenes.push(index + 1);
+    places.set(key, place);
+  });
+  const ranked = [...places.values()]
+    .sort((a, b) => b.scenes.length - a.scenes.length)
+    .map(({ forms, scenes }) => ({ name: mostUsed(forms), scenes: runsOf(scenes) }));
+  return { ranked, empty: runsOf(empty), unread: runsOf(unread) };
+}
+
 export function overviewOf(map: ScriptMap): Overview {
   return {
     totals: scriptTotals(map),
     lengths: sceneLengths(map),
     characters: speakingCharacters(map),
+    locations: sceneLocations(map),
   };
 }

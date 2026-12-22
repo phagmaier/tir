@@ -4,12 +4,14 @@ import type {
   Overview,
   SceneLength,
   SceneLengths,
+  SceneLocations,
   SceneRun,
   ScriptTotals,
   SpeakingCharacter,
 } from "../core/overview.ts";
 import {
   overviewSections,
+  WHAT_A_LOCATION_IS,
   WHAT_CHARACTERS_COUNT,
   WHAT_LENGTHS_COUNT,
   WHAT_LINES_SHOW,
@@ -20,6 +22,7 @@ const NOTHING: Overview = {
   totals: TOTALS,
   lengths: { scenes: [], average: 0, longest: [] },
   characters: { ranked: [], unnamedWords: 0 },
+  locations: { ranked: [], empty: [], unread: [] },
 };
 
 function sectionNamed(name: string, overview: Partial<Overview>) {
@@ -33,6 +36,7 @@ function sectionNamed(name: string, overview: Partial<Overview>) {
 }
 
 const text = (node: Element) => (node.textContent ?? "").replace(/\s+/g, " ").trim();
+const run = (from: number, to = from): SceneRun => ({ from, to });
 const figures = (section: Element) =>
   [...section.querySelectorAll("dl > div")].map((row) => [...row.children].map(text));
 
@@ -140,7 +144,6 @@ describe("the scenes' lengths", () => {
 });
 
 describe("the characters who speak", () => {
-  const run = (from: number, to = from): SceneRun => ({ from, to });
   const ELIN: SpeakingCharacter = {
     name: "ELIN",
     words: 4210,
@@ -232,5 +235,50 @@ describe("the characters who speak", () => {
       "Characters",
       "No dialogue in this draft",
     ]);
+  });
+});
+
+describe("the locations", () => {
+  const shown = (locations: Partial<SceneLocations>, scenes = 108) =>
+    sectionNamed("Locations", {
+      totals: { ...TOTALS, scenes },
+      locations: { ...NOTHING.locations, ...locations },
+    });
+  const TERMINAL = { name: "FERRY TERMINAL", scenes: [run(1), run(7), run(19, 1218)] };
+  const DECK = { name: "FERRY - DECK", scenes: [run(4)] };
+
+  it("gives each one's scenes, by count and number, in rank order", () => {
+    const section = shown({ ranked: [TERMINAL, DECK] });
+    expect([...section.querySelectorAll("ol > li")].map(text)).toEqual([
+      "FERRY TERMINAL 1,202 scenes Scenes 1, 7, 19–1218",
+      "FERRY - DECK 1 scene Scene 4",
+    ]);
+    expect(text(section)).toContain(`Most scenes first. ${WHAT_A_LOCATION_IS}`);
+    expect(section.querySelector("button, a, [tabindex], [title]")).toBeNull();
+  });
+
+  it("accounts for headings that are empty or have no location, saying what one is", () => {
+    const section = shown({ empty: [run(2), run(5)], unread: [run(3, 4), run(9)] });
+    expect([...section.children].map(text)).toEqual([
+      "Locations",
+      WHAT_A_LOCATION_IS,
+      "2 scenes have an empty heading: 2, 5.",
+      "3 scenes have no location Tir can read: 3–4, 9.",
+    ]);
+    expect([...shown({ empty: [run(2)], unread: [run(3)] }).children].map(text).slice(2)).toEqual([
+      "Scene 2 has an empty heading.",
+      "Scene 3 has no location Tir can read.",
+    ]);
+  });
+
+  it("says no more than that of a new draft's one empty heading", () => {
+    expect([...shown({ empty: [run(1)] }, 1).children].map(text)).toEqual([
+      "Locations",
+      "Scene 1 has an empty heading.",
+    ]);
+  });
+
+  it("says a draft has no scenes, without a list", () => {
+    expect([...shown({}, 0).children].map(text)).toEqual(["Locations", "No scenes in this draft"]);
   });
 });

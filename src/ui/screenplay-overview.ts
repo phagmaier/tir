@@ -2,6 +2,8 @@ import {
   type Overview,
   type SceneLength,
   type SceneLengths,
+  type SceneLocation,
+  type SceneLocations,
   type SceneRun,
   type ScriptTotals,
   type SpeakingCharacter,
@@ -20,12 +22,16 @@ export const WHAT_CHARACTERS_COUNT =
   "Most words of dialogue first, parentheticals left out. Names and speeches are as in the Dialogue pane, with each side of dual dialogue under its own character. A mention in action isn’t speech.";
 export const WHAT_LINES_SHOW =
   "Each line runs from the first scene to the last, thick where the character speaks.";
+export const WHAT_A_LOCATION_IS =
+  "A location is what the heading says between its prefix, such as INT. or EXT., and a time of day. Rooms and other parts of a place count on their own, and an ending Tir doesn’t know as a time stays in the name.";
 
 const SCRIPT_ID = "overview-script";
 const SCENES_ID = "overview-scenes";
 const CHARACTERS_ID = "overview-characters";
+const LOCATIONS_ID = "overview-locations";
 const UNDER_ONE = "Under 1%";
 const OVER_NINETY_NINE = "Over 99%";
+const NO_SCENES = "No scenes in this draft";
 const LINES = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 function shares(dialogue: number, action: number): readonly string[] {
@@ -129,8 +135,7 @@ function lengthRow(scene: SceneLength, most: number): HTMLElement {
 
 function scenesSection(lengths: SceneLengths): HTMLElement {
   const { scenes, average, longest } = lengths;
-  if (!scenes.length)
-    return section(SCENES_ID, "Scenes", el("p", "overview-none", "No scenes in this draft"));
+  if (!scenes.length) return section(SCENES_ID, "Scenes", el("p", "overview-none", NO_SCENES));
   const figures = el("dl", "overview-figures");
   figures.append(figure("Average scene", inLines(average)));
   if (longest.length) figures.append(longestFigure(lengths));
@@ -221,7 +226,7 @@ function charactersSection(
   if (unnamedWords) {
     const words = unnamedWords === 1 ? "word of dialogue has" : "words of dialogue have";
     const unnamed = `${COUNT.format(unnamedWords)} ${words} no character name.`;
-    content.push(el("p", "overview-unnamed", unnamed));
+    content.push(el("p", "overview-unlisted", unnamed));
   }
   if (ranked.length) {
     const list = el("ol", "overview-speakers");
@@ -233,12 +238,63 @@ function charactersSection(
   return section(CHARACTERS_ID, "Characters", ...content);
 }
 
-export function overviewSections({ totals, lengths, characters }: Overview): HTMLElement {
+function locationRow({ name, scenes }: SceneLocation): HTMLElement {
+  const row = el("li");
+  const count = scenesIn(scenes);
+  const numbers = el("p", "overview-presence");
+  numbers.append(count === 1 ? "Scene " : "Scenes ", ...sceneNumbers(scenes));
+  const cells = [
+    el("span", "overview-name", name),
+    el("span", "overview-count", COUNT.format(count)),
+    el("span", "overview-unit", count === 1 ? "scene" : "scenes"),
+  ];
+  for (const cell of cells) row.append(cell, " ");
+  row.append(numbers);
+  return row;
+}
+
+function scenesWith(what: string, runs: readonly SceneRun[]): HTMLElement[] {
+  const count = scenesIn(runs);
+  if (!count) return [];
+  const line = el("p", "overview-unlisted");
+  const numbers = sceneNumbers(runs);
+  if (count === 1) line.append("Scene ", ...numbers, ` has ${what}.`);
+  else line.append(`${COUNT.format(count)} scenes have ${what}: `, ...numbers, ".");
+  return [line];
+}
+
+function locationsSection({ ranked, empty, unread }: SceneLocations): HTMLElement {
+  const content: HTMLElement[] = [];
+  if (ranked.length || unread.length) {
+    const order = ranked.length ? "Most scenes first. " : "";
+    content.push(el("p", "overview-about", order + WHAT_A_LOCATION_IS));
+  }
+  content.push(
+    ...scenesWith("an empty heading", empty),
+    ...scenesWith("no location Tir can read", unread),
+  );
+  if (ranked.length) {
+    const list = el("ol", "overview-places");
+    list.setAttribute("aria-label", "Locations by number of scenes, most first");
+    list.append(...ranked.map(locationRow));
+    content.push(list);
+  }
+  if (!content.length) content.push(el("p", "overview-none", NO_SCENES));
+  return section(LOCATIONS_ID, "Locations", ...content);
+}
+
+export function overviewSections({
+  totals,
+  lengths,
+  characters,
+  locations,
+}: Overview): HTMLElement {
   const sections = el("div", "overview");
   sections.append(
     scriptSection(totals),
     scenesSection(lengths),
     charactersSection(characters, totals.scenes),
+    locationsSection(locations),
   );
   return sections;
 }
