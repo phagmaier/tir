@@ -2,7 +2,7 @@ import type { EditorView } from "prosemirror-view";
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { PAGE } from "../core/format.ts";
 import type { Script } from "../core/model.ts";
-import type { ScriptTotals } from "../core/overview.ts";
+import type { Overview } from "../core/overview.ts";
 import { draftName } from "../core/project-file.ts";
 import { button, el } from "./dom.ts";
 import {
@@ -19,7 +19,7 @@ import { newDraftNameInput, submittedName } from "./name-field.ts";
 import { readOnlyScript } from "./paper.ts";
 import { GUTTER_PX } from "./projection.ts";
 import type { Place } from "./saving.ts";
-import { overviewFigures, SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
+import { overviewSections, SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
 import { inOrBlankSpace, titlePrint } from "./title-page.ts";
 
 export const COULD_NOT_SHOW = "Tir could not show this version";
@@ -167,10 +167,10 @@ export class VersionPreview {
     target.focus({ preventScroll: true });
   }
 
-  overview(totals: ScriptTotals): void {
-    const figures = overviewFigures(totals);
-    this.show("overview", SCREENPLAY_OVERVIEW, [figures]);
-    this.selectable = figures;
+  overview(overview: Overview): void {
+    const sections = overviewSections(overview);
+    this.show("overview", SCREENPLAY_OVERVIEW, [sections]);
+    this.selectable = sections;
   }
 
   private show(

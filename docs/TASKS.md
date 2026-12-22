@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T264
-- Last done: T263
+- Next: T265
+- Last done: T264
 - Last review: M34 from `e4717ff` through `b20f2ef`; fixes committed under M34-review
 
 ## Working through the list
@@ -37,20 +37,16 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 
 Spec: [Rest of the overview](brief.md#rest-of-the-overview), the shipped [Screenplay overview](brief.md#screenplay-overview), [layout and scrolling](architecture.md#layout-and-scrolling), [Dialogue review](brief.md#dialogue-review). Use the draft menu and the existing read-only preview pattern. Keep the calculations pure in `src/core/` and presentation in `src/ui/`. Each addition must be usable when shipped, without disabled tabs for future work. Check both small hand-counted examples and Terminal. The `pdf` flow has a 120-page fixture for scale and layout checks.
 
-- [ ] T264 — Show scene lengths and pacing in script order
-  - Depends on: T263. Files: overview modules, `src/core/{script-map,layout,paginate}.ts` and corresponding tests. Use actual laid-out lines, not browser measurements or differences between rounded page numbers.
-  - Done when: show every scene with length, average and all longest ties, plus an accessible visual comparison in order. Check two scenes starting on one page, a wrapped heading, heading alone, a speech crossing pages, uneven dual columns, forced break, preamble and no headings. Zoom, theme and interface size never alter values. Narrate the unit in the view.
-
 - [ ] T265 — Show dialogue volume and speaking presence
-  - Depends on: T263. Files: overview modules, `src/core/{dialogue,script-map}.ts`; `dialogue` and overview tests. Use the same word counter as the totals.
+  - Files: overview modules, `src/core/{dialogue,script-map}.ts`; `dialogue` and overview tests. Use the same word counter as the totals.
   - Done when: rank by spoken words with exact speech counts and a scene-by-scene presence view. A writer can identify a long absence without hovering or distinguishing colours. Verify a silent mention in Action, repeated cues in one scene, a preamble, extensions, dual and continued dialogue, missing speakers, tied totals and no dialogue. Cross-check counts against Dialogue review. Keep names and scene numbers legible at 108 scenes and narrow widths without allocating a control for every empty cell.
 
 - [ ] T266 — Rank recurring locations
-  - Depends on: T263. Files: overview modules, `src/core/{script-map,suggestions,formatting-check}.ts`; inspect existing heading parsing before adding rules. Cover the grammar with focused examples.
+  - Files: overview modules, `src/core/{script-map,suggestions,formatting-check}.ts`; inspect existing heading parsing before adding rules. Cover the grammar with focused examples.
   - Done when: `INT. FERRY TERMINAL - DAY` and `EXT. FERRY TERMINAL - NIGHT` group together; `INT. FERRY - WHEELHOUSE - DAY` remains distinct from `INT. FERRY - ENGINE ROOM - DAY`. Test recognised compound prefixes, hyphenated place names, missing or unfamiliar times, spacing, canonical accents, a blank heading and no scenes. Show a consistent tie order. Counts including unclassified scenes reconcile with total scenes.
 
 - [ ] T267 — Compare scene lengths across drafts
-  - Depends on: T264. Files: overview modules, `src/core/{comparison,scene-matches}.ts`, `src/ui/{writing-window,draft-comparison}.ts`; `comparison`, `writing-window` and overview suites. Reuse Compare with's source direction and matching decisions, not a second heuristic.
+  - Files: overview modules, `src/core/{comparison,scene-matches}.ts`, `src/ui/{writing-window,draft-comparison}.ts`; `comparison`, `writing-window` and overview suites. Reuse Compare with's source direction and matching decisions, not a second heuristic.
   - Done when: selecting a baseline shows its name, both lengths and signed current-minus-baseline changes for matched scenes. Verify growth, cuts, unchanged and moved scenes, repeated headings, ambiguous groups, additions and removals. Only compute a comparison on request. An only draft, missing baseline, read error, cancellation or delayed result doesn't lose the current overview or mutate either draft.
 
 - [ ] M35-review — Check overview consistency and retire the plan

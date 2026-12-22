@@ -13,6 +13,7 @@ import {
   heading,
 } from "../core/fixtures/scripts.ts";
 import { newTitlePage, type Script, type Element as ScriptElement } from "../core/model.ts";
+import type { Overview } from "../core/overview.ts";
 import { DEFAULT_SETTINGS } from "../core/settings.ts";
 import { Desk } from "./desk.ts";
 import { button, el } from "./dom.ts";
@@ -872,11 +873,14 @@ describe("a comparison over the script (brief, Comparing drafts)", () => {
 });
 
 describe("the screenplay overview (brief, Screenplay overview)", () => {
-  const TOTALS = { pages: 3, scenes: 2, words: 8, dialogue: 2, action: 3 };
+  const OVERVIEW: Overview = {
+    totals: { pages: 3, scenes: 0, words: 8, dialogue: 2, action: 3 },
+    lengths: { scenes: [], average: 0, longest: [] },
+  };
 
   it("opens over the script under its own name and note, offering neither restore nor compare", () => {
     const { root, pages, preview } = shown;
-    preview.overview(TOTALS);
+    preview.overview(OVERVIEW);
     expect([root.hidden, pages.inert]).toEqual([false, true]);
     expect(root.querySelector("#version-heading")?.textContent).toBe(SCREENPLAY_OVERVIEW);
     const notes = [...root.querySelectorAll<HTMLElement>(".version-note")];
@@ -895,7 +899,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
     script = scriptBehind({ from: 52, caret: 300 });
     const left = script.place();
     const { state } = script.editor.view;
-    shown.preview.overview(TOTALS);
+    shown.preview.overview(OVERVIEW);
     shown.preview.focus();
     expect(document.activeElement).toBe(shown.root);
     scrollTo(0, 0);
@@ -909,7 +913,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
   it("stays when incoming work ends the comparison it took the place of", () => {
     const { preview, root, placesKept } = shown;
     preview.compare(COMPARISON);
-    preview.overview(TOTALS);
+    preview.overview(OVERVIEW);
     preview.dismissComparison();
     expect(root.hidden).toBe(false);
     expect(root.querySelector(".comparison")).toBeNull();
@@ -918,7 +922,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
 
   it("selects its figures alone by Ctrl+A", () => {
     onTestFinished(readNoSelectionBack());
-    shown.preview.overview(TOTALS);
+    shown.preview.overview(OVERVIEW);
     shown.preview.focus();
     expect(pressKey({ key: "a", ctrlKey: true }).defaultPrevented).toBe(true);
     const selection = getSelection() as Selection;

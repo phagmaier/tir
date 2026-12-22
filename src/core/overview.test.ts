@@ -10,7 +10,7 @@ import {
   transition,
 } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
-import { scriptTotals, wordCount } from "./overview.ts";
+import { type SceneLengths, sceneLengths, scriptTotals, wordCount } from "./overview.ts";
 import { paginate } from "./paginate.ts";
 import { ScriptMap } from "./script-map.ts";
 
@@ -72,6 +72,99 @@ describe("script totals", () => {
       dialogue: 240,
       action: 24,
     });
+  });
+});
+
+const lengthsOf = (elements: readonly Element[]) =>
+  sceneLengths(new ScriptMap(elements, paginate(elements)));
+const linesIn = ({ scenes }: SceneLengths) => scenes.map(({ lines }) => lines);
+
+describe("scene lengths", () => {
+  it("counts the printed lines of scenes that start on one page, with their average and the longest", () => {
+    const lengths = lengthsOf([
+      heading("int. room"),
+      action("A door opens."),
+      cue("ADA"),
+      dialogue("Come in."),
+      heading("EXT. PIER - DUSK"),
+      action("Rain."),
+    ]);
+    const room = { number: 1, heading: "INT. ROOM", page: 1, lines: 4 };
+    const pier = { number: 2, heading: "EXT. PIER - DUSK", page: 1, lines: 2 };
+    expect(lengths).toEqual({ scenes: [room, pier], average: 3, longest: [room] });
+  });
+
+  it("names every scene that ties for the longest, in script order", () => {
+    const { average, longest } = lengthsOf([
+      heading("INT. A"),
+      action("One.\nTwo."),
+      heading("INT. B"),
+      heading("INT. C"),
+      action("One.\nTwo."),
+      heading("INT. D"),
+    ]);
+    expect(longest.map(({ number }) => number)).toEqual([1, 3]);
+    expect(average).toBe(2);
+  });
+
+  it("counts each line of a wrapped heading, and one for a heading alone", () => {
+    const wrapped =
+      "INT. THE OLD HARBOUR MASTER’S OFFICE ABOVE THE FERRY TERMINAL - LATER THAT NIGHT";
+    expect(linesIn(lengthsOf([heading(wrapped), heading("EXT. PIER")]))).toEqual([2, 1]);
+  });
+
+  it("counts a speech across pages without its printed (MORE) and (CONT’D)", () => {
+    const elements = [
+      heading("INT. ROOM"),
+      ...Array.from({ length: 22 }, () => action("Rain.")),
+      cue("ADA"),
+      dialogue(Array(30).fill("We go.").join("\n")),
+    ];
+    const pages = paginate(elements);
+    expect(pages[1]?.lines[0]?.kind).toBe("continued");
+    expect(linesIn(sceneLengths(new ScriptMap(elements, pages)))).toEqual([1 + 22 + 1 + 30]);
+  });
+
+  it.each([
+    ["left", "One.\nTwo.\nThree.", "One."],
+    ["right", "One.", "One.\nTwo.\nThree."],
+    ["right beside a blank line", "One.\n \nThree.", "One.\nTwo.\nThree."],
+  ])("counts dual lines side by side once, with lines of its own on the %s", (_, left, right) => {
+    const pair = [cue("ADA"), dialogue(left), cue("BEN", { dual: true }), dialogue(right)];
+    expect(linesIn(lengthsOf([heading("INT. ROOM"), ...pair]))).toEqual([1 + 1 + 3]);
+  });
+
+  it("isn't changed by forced breaks between scenes or inside one", () => {
+    const { scenes } = lengthsOf([
+      heading("INT. ROOM"),
+      action("Rain."),
+      action("Wind.", { pageBreakBefore: true }),
+      heading("EXT. PIER", { pageBreakBefore: true }),
+      action("Fog."),
+    ]);
+    expect(scenes.map(({ page, lines }) => [page, lines])).toEqual([
+      [1, 3],
+      [3, 2],
+    ]);
+  });
+
+  it("leaves blank lines out, typed ones and an empty heading's too", () => {
+    const lengths = lengthsOf([
+      heading("INT. ROOM"),
+      action("High water\n \nLow water"),
+      action(""),
+      heading(""),
+      action("Fog."),
+    ]);
+    expect(linesIn(lengths)).toEqual([3, 1]);
+    const blank = { number: 1, heading: "", page: 1, lines: 0 };
+    expect(lengthsOf([heading("")])).toEqual({ scenes: [blank], average: 0, longest: [] });
+  });
+
+  it("gives text before the first heading to no scene, and finds none without headings", () => {
+    const preamble = [transition("FADE IN:"), action("Rain.\nWind.")];
+    expect(linesIn(lengthsOf([...preamble, heading("INT. ROOM"), action("Fog.")]))).toEqual([2]);
+    expect(lengthsOf(preamble)).toEqual({ scenes: [], average: 0, longest: [] });
   });
 });
 

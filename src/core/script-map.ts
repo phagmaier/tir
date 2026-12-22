@@ -124,6 +124,20 @@ export class ScriptMap {
     return { from: scene.element, to: this.scenes[index + 1]?.element ?? this.elements.length };
   }
 
+  linesInScenes(): number[] {
+    const counts = new Array<number>(this.scenes.length).fill(0);
+    for (const { lines } of this.pages) {
+      let lastRow = -1;
+      for (const { kind, element, row, text } of lines) {
+        if (kind !== "element" || row === lastRow || !text.trim()) continue;
+        lastRow = row;
+        const scene = this.sceneAt(element);
+        if (scene >= 0) counts[scene] = (counts[scene] as number) + 1;
+      }
+    }
+    return counts;
+  }
+
   previousScene(element: number, offset: number): Scene | undefined {
     const own = this.sceneAt(element);
     const atItsHeading = this.scenes[own]?.element === element && offset === 0;

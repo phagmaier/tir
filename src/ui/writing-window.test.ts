@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
 import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { type Annotations, newTitlePage, type Script } from "../core/model.ts";
-import { type ScriptTotals, scriptTotals } from "../core/overview.ts";
+import { type Overview, overviewOf } from "../core/overview.ts";
 import { paginate } from "../core/paginate.ts";
 import {
   PdfRefusal,
@@ -102,7 +102,7 @@ function windowWith(
     unchanged: true,
     chosen: null as RefusedPlace | null,
     previewed: null as PreviewedVersion | null,
-    counted: null as ScriptTotals | null,
+    counted: null as Overview | null,
   };
   const doc = { size: 1 };
   let showsReading = (_reading: boolean) => {};
@@ -217,10 +217,10 @@ function windowWith(
         state.compared = comparison;
         state.returning = returning;
       },
-      overview: (totals: ScriptTotals) => {
+      overview: (overview: Overview) => {
         heard.push("preview shows the overview");
         state.previewShown = true;
-        state.counted = totals;
+        state.counted = overview;
       },
       dismissComparison: () => {
         if (state.compared) state.previewShown = false;
@@ -1904,9 +1904,11 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
     const open = () => {
       draftButton.click();
       labelled(SCREENPLAY_OVERVIEW).click();
-      return state.counted;
+      return state.counted?.totals;
     };
+    const lines = () => state.counted?.lengths.scenes.map((scene) => scene.lines);
     expect(open()).toEqual({ pages: 1, scenes: 1, words: 8, dialogue: 2, action: 3 });
+    expect(lines()).toEqual([4]);
     expect(heard).toEqual(["title page closes", "preview shows the overview", "preview focus"]);
     view.dispatch(
       view.state.tr.insertText("Rain falls. ".repeat(400), textStart(view.state.doc, 1)),
@@ -1914,6 +1916,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
     const { pageCount } = projection.map;
     expect(pageCount).toBeGreaterThan(1);
     expect(open()).toEqual({ pages: pageCount, scenes: 1, words: 808, dialogue: 2, action: 803 });
+    expect(lines()).toEqual([84]);
     editor.open([action("Dust.")]);
     expect(open()).toEqual({ pages: 1, scenes: 0, words: 1, dialogue: 0, action: 1 });
   });
@@ -1921,7 +1924,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
   it("counts once each time it opens, not for typing or the menu it opens from", () => {
     const { editor, view } = laidOutEditor([action("Rain.")]);
     const { writing, draftButton, labelled } = windowWithMenus(editor);
-    const counts = vi.mocked(scriptTotals).mockClear();
+    const counts = vi.mocked(overviewOf).mockClear();
     const type = () => view.dispatch(view.state.tr.insertText("More ", 1));
     type();
     draftButton.click();
