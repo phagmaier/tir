@@ -1,5 +1,6 @@
 import type { Change, ComparedLine, ComparedPassage } from "../core/comparison.ts";
 import { button, el } from "./dom.ts";
+import { COUNT } from "./messages.ts";
 
 export const COULD_NOT_COMPARE = "Tir could not compare these drafts";
 export const NO_CHANGES = "No changes: both scripts have the same words and elements.";
@@ -34,8 +35,6 @@ export interface ReturningToChange extends ComparisonPlace {
 }
 
 const CHANGE_GONE = "That change is no longer in these results.";
-
-const COUNT = new Intl.NumberFormat("en-US");
 
 function summary(visible: number, total: number): string {
   const count = `${COUNT.format(visible)} of ${COUNT.format(total)} ${total === 1 ? "change" : "changes"}`;

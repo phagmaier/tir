@@ -2,6 +2,7 @@ import type { Node } from "prosemirror-model";
 import { compareScripts } from "../core/comparison.ts";
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import type { Script } from "../core/model.ts";
+import { scriptTotals } from "../core/overview.ts";
 import type { RefusedPlace } from "../core/pdf-preflight.ts";
 import type { Restored } from "../core/places.ts";
 import { draftName, draftPath, manifestPath } from "../core/project-file.ts";
@@ -51,7 +52,14 @@ export interface WritingWindowParts {
   readonly titlePage: TitlePageView;
   readonly preview: Pick<
     VersionPreview,
-    "open" | "compare" | "dismissComparison" | "close" | "focus" | "withdraw" | "setEditable"
+    | "open"
+    | "compare"
+    | "overview"
+    | "dismissComparison"
+    | "close"
+    | "focus"
+    | "withdraw"
+    | "setEditable"
   >;
   readonly title: HTMLElement;
   readonly toProjects: HTMLElement;
@@ -353,6 +361,15 @@ export class WritingWindow {
       const { label, date } = chosen;
       return { kind: "preview", version: { label, date, script: read.script }, place };
     });
+  }
+
+  showOverview(): void {
+    if (!this.draftPlace()) return;
+    const { editor, preview, titlePage } = this.parts;
+    this.endReading();
+    titlePage.close();
+    preview.overview(scriptTotals(editor.map));
+    preview.focus();
   }
 
   compareVersion(version: PreviewedVersion): void {

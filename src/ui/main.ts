@@ -264,6 +264,7 @@ const draftMenu = new DraftMenu(byId("draft") as HTMLButtonElement, {
   list: listLibrary,
   versions: (folder, file) => call("list_versions", { folder, draft: file }),
   preview: (chosen) => writing.previewVersion(chosen),
+  overview: () => writing.showOverview(),
   compare: (file) => writing.compareWith(file),
   changeDraft: (action) => writing.changeDraft(action),
   backupOf: (folder, file) => backup.backupOf(folder, file),

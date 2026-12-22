@@ -31,6 +31,7 @@ import { HEADER_CHANGES, movedDown, scriptBehind } from "./fixtures/script-behin
 import { focusableOnlyWithATabIndexAsInWebKit, readNoSelectionBack } from "./fixtures/selection.ts";
 import { readOnlyScript } from "./paper.ts";
 import type { Place } from "./saving.ts";
+import { SCREENPLAY_OVERVIEW, WHAT_COUNTS } from "./screenplay-overview.ts";
 import { VersionPreview, versionScript } from "./version-preview.ts";
 
 const LABEL = "Dec 14, 3:42\u202fPM";
@@ -867,6 +868,62 @@ describe("a comparison over the script (brief, Comparing drafts)", () => {
     const list = shown.root.querySelector(".comparison");
     expect([selection.anchorNode, selection.focusNode]).toEqual([list, list]);
     expect(selection.toString()).not.toContain("Go to change");
+  });
+});
+
+describe("the screenplay overview (brief, Screenplay overview)", () => {
+  const TOTALS = { pages: 3, scenes: 2, words: 8, dialogue: 2, action: 3 };
+
+  it("opens over the script under its own name and note, offering neither restore nor compare", () => {
+    const { root, pages, preview } = shown;
+    preview.overview(TOTALS);
+    expect([root.hidden, pages.inert]).toEqual([false, true]);
+    expect(root.querySelector("#version-heading")?.textContent).toBe(SCREENPLAY_OVERVIEW);
+    const notes = [...root.querySelectorAll<HTMLElement>(".version-note")];
+    expect(notes.filter((note) => !note.hidden).map((note) => note.id)).toEqual(["overview-note"]);
+    expect(root.getAttribute("aria-describedby")).toBe("overview-note");
+    expect(root.querySelector(".overview")?.textContent).toContain(WHAT_COUNTS);
+    restoreButton().click();
+    expect(step()).toBeNull();
+    expect(root.querySelector<HTMLElement>("#back-to-version")?.hidden).toBe(true);
+  });
+
+  it.each([
+    ["Esc", () => pressEscape(document.activeElement as Element)],
+    ["Back to script in the header", () => shown.toScript.click()],
+  ])("goes back to the script as it was left, by %s", (_, goBack) => {
+    script = scriptBehind({ from: 52, caret: 300 });
+    const left = script.place();
+    const { state } = script.editor.view;
+    shown.preview.overview(TOTALS);
+    shown.preview.focus();
+    expect(document.activeElement).toBe(shown.root);
+    scrollTo(0, 0);
+    goBack();
+    expect(shown.root.hidden).toBe(true);
+    expect(shown.scriptFocused).toEqual(["script"]);
+    expect(script.place()).toEqual(left);
+    expect(script.editor.view.state).toBe(state);
+  });
+
+  it("stays when incoming work ends the comparison it took the place of", () => {
+    const { preview, root, placesKept } = shown;
+    preview.compare(COMPARISON);
+    preview.overview(TOTALS);
+    preview.dismissComparison();
+    expect(root.hidden).toBe(false);
+    expect(root.querySelector(".comparison")).toBeNull();
+    expect(placesKept).toEqual(["kept"]);
+  });
+
+  it("selects its figures alone by Ctrl+A", () => {
+    onTestFinished(readNoSelectionBack());
+    shown.preview.overview(TOTALS);
+    shown.preview.focus();
+    expect(pressKey({ key: "a", ctrlKey: true }).defaultPrevented).toBe(true);
+    const selection = getSelection() as Selection;
+    const figures = shown.root.querySelector(".overview");
+    expect([selection.anchorNode, selection.focusNode]).toEqual([figures, figures]);
   });
 });
 

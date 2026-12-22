@@ -903,6 +903,7 @@ async function focusInListOfVersions({ barLeft }: DeskParts): Promise<HTMLElemen
     list: async () => ({ names: ["Salt Line"], projects: [project], unreadable: [] }),
     versions: async () => ({ listing: 1, versions: [{ date }], limits: [] }),
     preview: () => {},
+    overview: () => {},
     compare: () => {},
     changeDraft: () => {},
     backupOf: async () => "none",

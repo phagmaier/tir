@@ -9,7 +9,7 @@ Tir is a desktop editor for feature-film spec screenplays, made for one writer o
 ## Features
 
 - **Pages as they print.** One layout engine breaks lines and pages for the editor and the PDF: US Letter in Courier Prime, with `(MORE)` and `(CONT’D)` where a speech runs onto the next page, forced page breaks and dual dialogue.
-- **Drafts.** A project holds independent drafts, each with its own title page. Duplicate a draft to try a rewrite, compare two drafts scene by scene, and preview or restore earlier versions.
+- **Drafts.** A project holds independent drafts, each with its own title page. Duplicate a draft to try a rewrite, compare two drafts scene by scene, preview or restore earlier versions, and see the script's pages, scenes and word counts at a glance.
 - **Finding your way.** A filterable scene list, Go to page and Go to scene, Go back after any jump, moving a scene in one step, one character's dialogue in order, and private bookmarks and notes that never print.
 - **Writing aids.** Enter and Tab move between screenplay elements. Autocomplete for names, locations, extensions and transitions; US English spelling with your own dictionary; an advisory formatting check; Find and Replace.
 - **Reading.** Reading mode, Focus mode, typewriter scrolling, light and dark themes, zoom and larger interface text.
@@ -109,6 +109,7 @@ Autocomplete suggestions take **Enter** or **Tab**; **F7** offers spellings for 
 The draft menu next to the project name holds a project's drafts.
 
 - **Duplicate draft…** copies the draft, title page included, and opens the copy. Edits to one never affect the other.
+- **Screenplay overview** counts the script on screen, unsaved edits included: pages, scenes, words, and how the words of dialogue and action compare. **Esc** returns to your draft. Open it again after an edit for new figures.
 - **Compare with** lists what changed between the draft on screen and another one, without switching. Choose **Changed**, **Added**, **Removed**, **Moved** or **Ambiguous** to narrow the list. A scene that moved and changed appears under both filters but counts once in **All**. **Ambiguous match** shows every candidate where Tir can't tell which scene became which. **Escape** returns to your draft.
   - **Go to change** takes you to the passage in your draft, or to the heading for a whole scene. Each possible match in your draft has its own button. **Alt+←** goes back to your previous writing position.
   - Choose **Back to comparison** in the draft menu to return to the same filter and row. If you edited the script, Tir updates the list and tells you if that change is gone.

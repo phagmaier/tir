@@ -12,7 +12,7 @@ import { EditorView } from "prosemirror-view";
 import type { Annotations, Element } from "../core/model.ts";
 import type { ScriptRange } from "../core/pdf-preflight.ts";
 import type { Restored, ScriptPlace, TextPoint, View } from "../core/places.ts";
-import type { Spot } from "../core/script-map.ts";
+import type { ScriptMap, Spot } from "../core/script-map.ts";
 import { type AnnotatedConfig, annotationList } from "./annotation-list.ts";
 import { autocomplete, closeAutocomplete, placePopup } from "./autocomplete.ts";
 import { detaching } from "./bookmarks.ts";
@@ -176,6 +176,7 @@ export interface EditorOptions {
 
 export interface Editor {
   readonly view: EditorView;
+  readonly map: ScriptMap;
   readonly reading: boolean;
   setWritable(on: boolean): void;
   startReading(show: (reading: boolean) => void): void;
@@ -497,6 +498,9 @@ export function mountEditor(
   });
   return {
     view,
+    get map() {
+      return projection.map;
+    },
     get reading() {
       return reading !== null;
     },

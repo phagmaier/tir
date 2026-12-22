@@ -107,6 +107,14 @@ async function compareWithFirstDraft(driver: Driver): Promise<void> {
   await driver.step("back from the comparison");
 }
 
+async function overviewOfTheDraft(driver: Driver): Promise<void> {
+  await draftMenu(driver, "Screenplay overview");
+  await driver.until("the overview", shown("#overview-note"), MENU_SHOWN_MS);
+  await driver.step("screenplay overview", { picture: true });
+  await driver.key("Escape");
+  await driver.step("back from the overview");
+}
+
 async function editTitlePage(driver: Driver, fields: Partial<TitlePage>): Promise<void> {
   await driver.evaluate(
     `(tirSaver.editTitlePage({ ...tirSaver.snapshot().titlePage, ...${JSON.stringify(fields)} }), true)`,
@@ -214,5 +222,6 @@ export const drafts: Flow = {
     await exportUnfinishedTitlePage(driver);
     await save(driver, { picture: true });
     await compareWithFirstDraft(driver);
+    await overviewOfTheDraft(driver);
   },
 };

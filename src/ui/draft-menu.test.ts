@@ -31,6 +31,7 @@ import { CommandError } from "./ipc.ts";
 import type { Library } from "./library.ts";
 import { DATE_UNKNOWN } from "./messages.ts";
 import type { Place } from "./saving.ts";
+import { SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
 
 focusDialogsAsWebKitDoes();
 
@@ -56,6 +57,7 @@ interface Opened {
   readonly lookups: Lookup[];
   readonly previewed: ChosenVersion[];
   readonly compared: string[];
+  readonly focusedForOverview: (Element | null)[];
   movePlace(place: Place | null): void;
 }
 
@@ -75,6 +77,7 @@ function draftMenu(
   const lookups: Lookup[] = [];
   const previewed: ChosenVersion[] = [];
   const compared: string[] = [];
+  const focusedForOverview: (Element | null)[] = [];
   const shown = project(drafts);
   let place: Place | null = { project: shown, file: FIRST };
   const draftMenu = new DraftMenu(trigger, {
@@ -86,6 +89,7 @@ function draftMenu(
       return answer.promise;
     },
     preview: (chosen) => previewed.push(chosen),
+    overview: () => focusedForOverview.push(document.activeElement),
     compare: (file) => compared.push(file),
     changeDraft: (action) => runs.push(action),
     backupOf: () => coverage.promise,
@@ -102,6 +106,7 @@ function draftMenu(
     lookups,
     previewed,
     compared,
+    focusedForOverview,
     movePlace(next) {
       place = next;
     },
@@ -196,7 +201,10 @@ describe("the draft menu", () => {
     pressKey({ key: "ArrowUp" });
     expect(document.activeElement?.textContent).toBe(EARLIER_VERSIONS);
     pressKey({ key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe(SCREENPLAY_OVERVIEW);
+    pressKey({ key: "ArrowUp" });
     expect(document.activeElement?.textContent).toBe("Rename…");
+    pressKey({ key: "ArrowDown" });
     pressKey({ key: "ArrowDown" });
     pressKey({ key: "ArrowDown" });
     expect(document.activeElement?.textContent).toContain("First Draft");
@@ -247,6 +255,14 @@ describe("the draft menu", () => {
     trigger.click();
     item(menu, "Second Draft").click();
     expect(runs).toEqual([{ kind: "switch", file: SECOND }]);
+  });
+
+  it("closes before it asks for the screenplay overview, for a project's only draft too", () => {
+    const { trigger, menu, focusedForOverview } = draftMenu([FIRST]);
+    trigger.click();
+    item(menu, SCREENPLAY_OVERVIEW).click();
+    expect(menu.hidden).toBe(true);
+    expect(focusedForOverview).toEqual([trigger]);
   });
 
   it("duplicates under the name given, and asks for one when none is", () => {

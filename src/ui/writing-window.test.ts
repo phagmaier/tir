@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { undo } from "prosemirror-history";
+import { TextSelection } from "prosemirror-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readDraft, writeDraft } from "../core/draft-file.ts";
-import { action, cue, dialogue } from "../core/fixtures/scripts.ts";
+import { action, cue, dialogue, heading } from "../core/fixtures/scripts.ts";
 import { type Annotations, newTitlePage, type Script } from "../core/model.ts";
+import { type ScriptTotals, scriptTotals } from "../core/overview.ts";
+import { paginate } from "../core/paginate.ts";
 import {
   PdfRefusal,
   type RefusedPlace,
@@ -12,8 +15,9 @@ import {
 } from "../core/pdf-preflight.ts";
 import type { Caret, Restored, ScriptPlace } from "../core/places.ts";
 import { draftPath, manifestPath, withActiveDraft, withNewDraft } from "../core/project-file.ts";
+import { ScriptMap } from "../core/script-map.ts";
 import type { Coverage } from "./backup.ts";
-import { addBookmark, removeAnnotation } from "./bookmarks.ts";
+import { addBookmark, addNote, removeAnnotation } from "./bookmarks.ts";
 import { button } from "./dom.ts";
 import {
   COULD_NOT_COMPARE,
@@ -34,9 +38,12 @@ import { painted, settled } from "./fixtures/waits.ts";
 import { CommandError } from "./ipc.ts";
 import type { Opening } from "./opening.ts";
 import type { Place } from "./saving.ts";
+import { SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
 import { sceneSidebar } from "./sidebar.ts";
 import { COULD_NOT_SHOW, type PreviewedVersion, VersionPreview } from "./version-preview.ts";
 import { CHANGED_SINCE_CHECKED, WritingWindow, type WritingWindowParts } from "./writing-window.ts";
+
+vi.mock(import("../core/overview.ts"), { spy: true });
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -95,6 +102,7 @@ function windowWith(
     unchanged: true,
     chosen: null as RefusedPlace | null,
     previewed: null as PreviewedVersion | null,
+    counted: null as ScriptTotals | null,
   };
   const doc = { size: 1 };
   let showsReading = (_reading: boolean) => {};
@@ -140,6 +148,7 @@ function windowWith(
           script.focus();
         },
       },
+      map: new ScriptMap(station.elements, paginate(station.elements)),
       get reading() {
         return state.reading;
       },
@@ -207,6 +216,11 @@ function windowWith(
         state.previewShown = true;
         state.compared = comparison;
         state.returning = returning;
+      },
+      overview: (totals: ScriptTotals) => {
+        heard.push("preview shows the overview");
+        state.previewShown = true;
+        state.counted = totals;
       },
       dismissComparison: () => {
         if (state.compared) state.previewShown = false;
@@ -384,6 +398,7 @@ function windowWithMenus(editor?: WritingWindowParts["editor"], preview?: Versio
       return lookup.promise;
     },
     preview: (chosen) => shown?.previewVersion(chosen),
+    overview: () => shown?.showOverview(),
     compare: (file) => shown?.compareWith(file),
     changeDraft: (action) => shown?.changeDraft(action),
     backupOf: () => backupChecked.promise,
@@ -1872,6 +1887,82 @@ function readDraftError(text: string): string {
   expect(read.error).toMatch(/^The draft file is damaged: it is not complete JSON/);
   return read.error;
 }
+
+describe("the screenplay overview (brief, Screenplay overview)", () => {
+  inMountedEditors();
+
+  it("counts the script on screen with its unsaved edits, on the editor's pages, each time it opens", () => {
+    const { editor, view, projection } = laidOutEditor([
+      heading("INT. ROOM"),
+      action("A door opens."),
+      cue("ADA"),
+      dialogue("Come in."),
+    ]);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 4)));
+    expect(addNote("n", "Private words")(view.state, view.dispatch)).toBe(true);
+    const { heard, state, draftButton, labelled } = windowWithMenus(editor);
+    const open = () => {
+      draftButton.click();
+      labelled(SCREENPLAY_OVERVIEW).click();
+      return state.counted;
+    };
+    expect(open()).toEqual({ pages: 1, scenes: 1, words: 8, dialogue: 2, action: 3 });
+    expect(heard).toEqual(["title page closes", "preview shows the overview", "preview focus"]);
+    view.dispatch(
+      view.state.tr.insertText("Rain falls. ".repeat(400), textStart(view.state.doc, 1)),
+    );
+    const { pageCount } = projection.map;
+    expect(pageCount).toBeGreaterThan(1);
+    expect(open()).toEqual({ pages: pageCount, scenes: 1, words: 808, dialogue: 2, action: 803 });
+    editor.open([action("Dust.")]);
+    expect(open()).toEqual({ pages: 1, scenes: 0, words: 1, dialogue: 0, action: 1 });
+  });
+
+  it("counts once each time it opens, not for typing or the menu it opens from", () => {
+    const { editor, view } = laidOutEditor([action("Rain.")]);
+    const { writing, draftButton, labelled } = windowWithMenus(editor);
+    const counts = vi.mocked(scriptTotals).mockClear();
+    const type = () => view.dispatch(view.state.tr.insertText("More ", 1));
+    type();
+    draftButton.click();
+    draftButton.click();
+    expect(counts).not.toHaveBeenCalled();
+    draftButton.click();
+    labelled(SCREENPLAY_OVERVIEW).click();
+    expect(counts).toHaveBeenCalledTimes(1);
+    writing.uncoverScript();
+    type();
+    expect(counts).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends reading first, as a version preview does", () => {
+    const { writing, heard, state } = windowWith();
+    writing.toggleReading();
+    heard.splice(0);
+    writing.showOverview();
+    expect(state.reading).toBe(false);
+    expect(heard).toEqual([
+      "editor stops reading",
+      "desk shows writing",
+      "title page closes",
+      "preview shows the overview",
+      "preview focus",
+    ]);
+  });
+
+  it("doesn't open while a draft action, a close or incoming changes hold the draft", async () => {
+    const { writing, state } = windowWith();
+    writing.exportDraft({ kind: "exportFdx" });
+    writing.showOverview();
+    await settled();
+    writing.closingChanged(true);
+    writing.showOverview();
+    writing.closingChanged(false);
+    writing.syncingChanged(true);
+    writing.showOverview();
+    expect(state.counted).toBeNull();
+  });
+});
 
 describe("restoring a version (brief, Earlier versions)", () => {
   const early: Script = {

@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T263
-- Last done: M34-review
+- Next: T264
+- Last done: T263
 - Last review: M34 from `e4717ff` through `b20f2ef`; fixes committed under M34-review
 
 ## Working through the list
@@ -35,11 +35,7 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 
 ## M35 — Inspect a screenplay on demand
 
-Spec: [Screenplay overview](brief.md#screenplay-overview), [layout and scrolling](architecture.md#layout-and-scrolling), [Dialogue review](brief.md#dialogue-review). Use the draft menu and the existing read-only preview pattern. Keep the calculations pure in `src/core/` and presentation in `src/ui/`. Each addition must be usable when shipped, without disabled tabs for future work. Check both small hand-counted examples and Terminal. The `pdf` flow has a 120-page fixture for scale and layout checks.
-
-- [ ] T263 — Open a read-only overview with script totals
-  - Files: new core overview calculations and UI view with focused tests, `src/ui/{draft-menu,desk,writing-window,version-preview}.ts`, `src/core/{model,script-map,paginate}.ts`; `draft-menu`, `desk`, `writing-window` tests.
-  - Done when: show pages, scenes, script words and Dialogue/Action counts and shares. With heading `INT. ROOM`, Action `A door opens.`, cue `ADA` and Dialogue `Come in.` expect one scene, eight words, three Action and two Dialogue words (60% and 40%). Verify an empty draft, cue-only text, preamble, punctuation, contractions, accented words, title, private note and automatic continuation. Page count matches the editor. Include unsaved changes on opening; no save or calculation while the view is closed. Escape restores caret, selection, scroll and undo. Reopen after editing and switching drafts.
+Spec: [Rest of the overview](brief.md#rest-of-the-overview), the shipped [Screenplay overview](brief.md#screenplay-overview), [layout and scrolling](architecture.md#layout-and-scrolling), [Dialogue review](brief.md#dialogue-review). Use the draft menu and the existing read-only preview pattern. Keep the calculations pure in `src/core/` and presentation in `src/ui/`. Each addition must be usable when shipped, without disabled tabs for future work. Check both small hand-counted examples and Terminal. The `pdf` flow has a 120-page fixture for scale and layout checks.
 
 - [ ] T264 — Show scene lengths and pacing in script order
   - Depends on: T263. Files: overview modules, `src/core/{script-map,layout,paginate}.ts` and corresponding tests. Use actual laid-out lines, not browser measurements or differences between rounded page numbers.

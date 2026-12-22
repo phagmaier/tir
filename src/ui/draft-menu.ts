@@ -5,10 +5,19 @@ import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
 import type { DraftChange } from "./drafts.ts";
 import type { Library } from "./library.ts";
-import { DATE_UNKNOWN, dayOf, errorMessage, knownDate, recordedAt, sentence } from "./messages.ts";
+import {
+  COUNT,
+  DATE_UNKNOWN,
+  dayOf,
+  errorMessage,
+  knownDate,
+  recordedAt,
+  sentence,
+} from "./messages.ts";
 import { nameInput, newDraftNameInput, submittedName } from "./name-field.ts";
 import { leftInWindow, moveFocusAmong, Popover, UP_AND_DOWN } from "./popover.ts";
 import type { Place } from "./saving.ts";
+import { SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
 
 export type HistoryLimit =
   | "uncertainStart"
@@ -40,6 +49,7 @@ interface DraftMenuSide {
   list(): Promise<Library>;
   versions(folder: string, file: string): Promise<VersionList>;
   preview(chosen: ChosenVersion): void;
+  overview(): void;
   compare(file: string): void;
   changeDraft(action: DraftChange): void;
   backupOf(folder: string, file: string): Promise<Coverage>;
@@ -73,8 +83,6 @@ export const LIMIT_LINE: Readonly<Record<HistoryLimit, (typeof LIMIT_LINES_IN_OR
 
 const VERSIONS_ID = "draft-versions";
 const COUNTERPARTS_ID = "draft-counterparts";
-
-const COUNT = new Intl.NumberFormat("en-US");
 
 function recordedVersions(count: number): string {
   return `${COUNT.format(count)} recorded ${count === 1 ? "version" : "versions"}`;
@@ -329,6 +337,11 @@ export class DraftMenu {
     duplicate.addEventListener("click", () => this.showDuplicate(duplicate, active));
     const rename = button("draft-action", "Rename…");
     rename.addEventListener("click", () => this.askRename(active));
+    const overview = button("draft-action", SCREENPLAY_OVERVIEW);
+    overview.addEventListener("click", () => {
+      this.dismiss();
+      this.side.overview();
+    });
     const others = project.info.drafts.filter((draft) => draft.file !== file);
     const compare = disclosure("draft-compare-toggle", COMPARE_WITH);
     compare.disabled = others.length === 0;
@@ -353,6 +366,7 @@ export class DraftMenu {
       el("hr"),
       duplicate,
       rename,
+      overview,
       compare,
       earlier,
       el("hr"),

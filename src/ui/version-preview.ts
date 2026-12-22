@@ -2,6 +2,7 @@ import type { EditorView } from "prosemirror-view";
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import { PAGE } from "../core/format.ts";
 import type { Script } from "../core/model.ts";
+import type { ScriptTotals } from "../core/overview.ts";
 import { draftName } from "../core/project-file.ts";
 import { button, el } from "./dom.ts";
 import {
@@ -18,6 +19,7 @@ import { newDraftNameInput, submittedName } from "./name-field.ts";
 import { readOnlyScript } from "./paper.ts";
 import { GUTTER_PX } from "./projection.ts";
 import type { Place } from "./saving.ts";
+import { overviewFigures, SCREENPLAY_OVERVIEW } from "./screenplay-overview.ts";
 import { inOrBlankSpace, titlePrint } from "./title-page.ts";
 
 export const COULD_NOT_SHOW = "Tir could not show this version";
@@ -41,7 +43,7 @@ interface RestoreStep {
 
 const RESTORE_NOTE_ID = "version-restore-note";
 
-type Shown = "version" | "comparison";
+type Shown = "version" | "comparison" | "overview";
 
 export type ReadVersion = (listing: number, index: number) => Promise<string>;
 
@@ -116,6 +118,7 @@ export class VersionPreview {
     this.notes = {
       version: required(root, "#version-note"),
       comparison: required(root, "#comparison-note"),
+      overview: required(root, "#overview-note"),
     };
     this.otherDraft = required(root, "#comparison-other");
     const layout = required<HTMLElement>(root, ".version-layout");
@@ -164,6 +167,12 @@ export class VersionPreview {
     target.focus({ preventScroll: true });
   }
 
+  overview(totals: ScriptTotals): void {
+    const figures = overviewFigures(totals);
+    this.show("overview", SCREENPLAY_OVERVIEW, [figures]);
+    this.selectable = figures;
+  }
+
   private show(
     shown: Shown,
     heading: string,
@@ -192,7 +201,7 @@ export class VersionPreview {
   }
 
   dismissComparison(): void {
-    if (this.root.hidden || this.view) return;
+    if (this.root.hidden || this.root.dataset.shows !== "comparison") return;
     if (this.root.contains(document.activeElement) || document.activeElement === this.backButton)
       this.back();
     else this.close();
