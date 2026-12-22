@@ -250,14 +250,20 @@ html.version-shown :is(#status-pages, .formatting-count) {
 .overview-none {
   margin: 0;
 }
-.overview-lengths {
+.overview-lengths,
+.overview-speakers {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 240px) auto auto;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
-.overview-lengths li {
+.overview-lengths {
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 240px) auto auto;
+}
+.overview-speakers {
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+}
+:is(.overview-lengths, .overview-speakers) li {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
@@ -274,10 +280,12 @@ html.version-shown :is(#status-pages, .formatting-count) {
   padding-left: 12px;
   overflow-wrap: anywhere;
 }
-.overview-lengths :is(.overview-page, .overview-lines) {
+.overview-lengths .overview-page,
+.overview-count {
   padding-left: 16px;
 }
-.overview-lengths :is(.overview-page, .overview-unit) {
+.overview-lengths .overview-page,
+.overview-unit {
   font-size: var(--t-meta);
 }
 .overview-track {
@@ -292,7 +300,7 @@ html.version-shown :is(#status-pages, .formatting-count) {
   border-radius: 0 var(--r) var(--r) 0;
   background: var(--edge);
 }
-.overview-lines {
+.overview-count {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -311,9 +319,50 @@ html.version-shown :is(#status-pages, .formatting-count) {
     margin: 6px 0 0 12px;
   }
 }
-.overview-about {
-  margin: 12px 0 0;
+.overview-name {
+  overflow-wrap: anywhere;
+}
+.overview-strip {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 8px;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+}
+.overview-strip::before {
+  content: "1";
+}
+.overview-strip::after {
+  content: attr(data-last);
+}
+.overview-line {
+  position: relative;
+  flex: 1;
+  height: round(8px * var(--ui-scale), 1px);
+  background: linear-gradient(var(--edge), var(--edge)) center / 100% 1px no-repeat;
+}
+.overview-spoken {
+  position: absolute;
+  height: 100%;
+  min-width: 2px;
+  background: var(--edge);
+}
+.overview-presence {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+}
+.overview-range {
+  white-space: nowrap;
+}
+.overview :is(.overview-about, .overview-unnamed, .overview-presence) {
   color: var(--muted);
   font-size: var(--t-meta);
   line-height: 1.5;
+}
+.overview-about,
+.overview-unnamed {
+  margin: 12px 0 0;
 }

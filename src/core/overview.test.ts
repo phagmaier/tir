@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { speakersIn } from "./dialogue.ts";
+import { dialogueScript } from "./fixtures/dialogue.ts";
 import {
   action,
   cue,
@@ -10,7 +12,13 @@ import {
   transition,
 } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
-import { type SceneLengths, sceneLengths, scriptTotals, wordCount } from "./overview.ts";
+import {
+  type SceneLengths,
+  sceneLengths,
+  scriptTotals,
+  speakingCharacters,
+  wordCount,
+} from "./overview.ts";
 import { paginate } from "./paginate.ts";
 import { ScriptMap } from "./script-map.ts";
 
@@ -165,6 +173,199 @@ describe("scene lengths", () => {
     const preamble = [transition("FADE IN:"), action("Rain.\nWind.")];
     expect(linesIn(lengthsOf([...preamble, heading("INT. ROOM"), action("Fog.")]))).toEqual([2]);
     expect(lengthsOf(preamble)).toEqual({ scenes: [], average: 0, longest: [] });
+  });
+});
+
+const charactersOf = (elements: readonly Element[]) =>
+  speakingCharacters(new ScriptMap(elements, paginate(elements)));
+const says = (name: string, words: string) => [cue(name), dialogue(words)];
+
+describe("speaking characters", () => {
+  it("ranks by words of dialogue, not by speeches, with the scenes each speaks in", () => {
+    const { ranked, unnamedWords } = charactersOf([
+      heading("INT. SIGNAL HOUSE - DUSK"),
+      action("A signal flashes."),
+      ...says("ADA", "Look."),
+      ...says("ADA", "There."),
+      heading("EXT. PIER"),
+      cue("SIGNAL (V.O.)"),
+      paren("(on signal)"),
+      dialogue("That was the signal."),
+      heading("EXT. BOAT"),
+      ...says("ada (o.s.)", "Gone."),
+    ]);
+    expect(ranked).toEqual([
+      {
+        name: "SIGNAL",
+        words: 4,
+        speeches: 1,
+        beforeScenes: false,
+        speaksIn: [{ from: 2, to: 2 }],
+        longestSilences: [
+          { from: 1, to: 1 },
+          { from: 3, to: 3 },
+        ],
+      },
+      {
+        name: "ADA",
+        words: 3,
+        speeches: 3,
+        beforeScenes: false,
+        speaksIn: [
+          { from: 1, to: 1 },
+          { from: 3, to: 3 },
+        ],
+        longestSilences: [{ from: 2, to: 2 }],
+      },
+    ]);
+    expect(unnamedWords).toBe(0);
+  });
+
+  it("puts tied words in order of speeches, then of appearance", () => {
+    const { ranked } = charactersOf([
+      ...says("CLEO", "Two words."),
+      ...says("BEN", "Two words."),
+      ...says("ADA", "Two."),
+      ...says("ADA", "Words."),
+    ]);
+    expect(ranked.map(({ name }) => name)).toEqual(["ADA", "CLEO", "BEN"]);
+  });
+
+  it("joins neighbouring scenes, and finds the longest silence at the start, middle or end", () => {
+    const speaking = (scenes: readonly number[]) =>
+      charactersOf(
+        Array.from({ length: 9 }, (_, index) => [
+          heading(`INT. ROOM ${index + 1}`),
+          ...(scenes.includes(index + 1) ? says("ADA", "Here.") : [action("ADA waits.")]),
+        ]).flat(),
+      ).ranked[0];
+    const runs = (scenes: readonly number[]) => {
+      const { speaksIn = [], longestSilences = [] } = speaking(scenes) ?? {};
+      return [speaksIn, longestSilences].map((each) => each.map(({ from, to }) => [from, to]));
+    };
+    expect(runs([5, 6, 7, 9])).toEqual([
+      [
+        [5, 7],
+        [9, 9],
+      ],
+      [[1, 4]],
+    ]);
+    expect(runs([1, 2, 6, 9])[1]).toEqual([[3, 5]]);
+    expect(runs([1, 3])[1]).toEqual([[4, 9]]);
+    expect(runs([1, 4, 7, 9])[1]).toEqual([
+      [2, 3],
+      [5, 6],
+    ]);
+    expect(runs([1, 2, 3, 4, 5, 6, 7, 8, 9])).toEqual([[[1, 9]], []]);
+  });
+
+  it("counts speech before the first scene, belonging to no scene", () => {
+    const [ada, ben] = charactersOf([
+      ...says("ADA (V.O.)", "Long before all of this."),
+      ...says("BEN", "Before."),
+      heading("INT. ROOM"),
+      ...says("BEN", "After."),
+    ]).ranked;
+    expect(ada).toMatchObject({
+      words: 5,
+      beforeScenes: true,
+      speaksIn: [],
+      longestSilences: [{ from: 1, to: 1 }],
+    });
+    expect(ben).toMatchObject({ beforeScenes: true, speaksIn: [{ from: 1, to: 1 }] });
+  });
+
+  it("gives a draft without headings no scenes to speak in or be silent in", () => {
+    expect(charactersOf(says("ADA", "Hello.")).ranked).toEqual([
+      {
+        name: "ADA",
+        words: 1,
+        speeches: 1,
+        beforeScenes: true,
+        speaksIn: [],
+        longestSilences: [],
+      },
+    ]);
+  });
+
+  it("counts each side of dual dialogue for its own speaker", () => {
+    const { ranked } = charactersOf([
+      heading("INT. ROOM"),
+      ...says("ADA", "One two three."),
+      cue("BEN", { dual: true }),
+      paren("(over her)"),
+      dialogue("Four five."),
+    ]);
+    expect(ranked.map(({ name, words, speeches }) => [name, words, speeches])).toEqual([
+      ["ADA", 3, 1],
+      ["BEN", 2, 1],
+    ]);
+  });
+
+  it("counts a speech over pages once, and one the writer continued under its own cue again", () => {
+    const elements = [
+      heading("INT. ROOM"),
+      ...Array.from({ length: 22 }, () => action("Rain.")),
+      ...says("ADA", Array(30).fill("We go.").join("\n")),
+      action("A knock."),
+      ...says("ADA (CONT’D)", "Now."),
+    ];
+    expect(paginate(elements)[1]?.lines[0]?.kind).toBe("continued");
+    expect(charactersOf(elements).ranked).toMatchObject([{ name: "ADA", words: 61, speeches: 2 }]);
+  });
+
+  it("keeps words without a character name apart, so every dialogue word is accounted for", () => {
+    const elements = [
+      heading("INT. ROOM"),
+      dialogue("Nobody said this."),
+      ...says(" (O.S.)", "Or this."),
+      ...says("ADA", "Hello."),
+      cue("BEN"),
+    ];
+    const { ranked, unnamedWords } = charactersOf(elements);
+    expect(ranked.map(({ name, words, speeches }) => [name, words, speeches])).toEqual([
+      ["ADA", 1, 1],
+      ["BEN", 0, 1],
+    ]);
+    expect(unnamedWords).toBe(5);
+    expect(totalsOf(elements).dialogue).toBe(6);
+  });
+
+  it("finds nobody in a draft without dialogue, whoever its action names", () => {
+    expect(charactersOf([heading("INT. ROOM"), action("ADA waits.")])).toEqual({
+      ranked: [],
+      unnamedWords: 0,
+    });
+  });
+
+  it("agrees with Dialogue review's speakers, speeches and scenes, and with the script's total", () => {
+    const { elements } = dialogueScript;
+    const { ranked, unnamedWords } = charactersOf(elements);
+    const reviewed = speakersIn(new ScriptMap(elements, paginate(elements)));
+    const scenesOf = (runs: readonly { from: number; to: number }[]) =>
+      runs.flatMap(({ from, to }) => Array.from({ length: to - from + 1 }, (_, at) => from + at));
+    const byName = (a: readonly unknown[], b: readonly unknown[]) =>
+      String(a[0]).localeCompare(String(b[0]));
+    expect(
+      ranked
+        .map(({ name, speeches, beforeScenes, speaksIn }) => [
+          name,
+          speeches,
+          [...(beforeScenes ? [null] : []), ...scenesOf(speaksIn)],
+        ])
+        .sort(byName),
+    ).toEqual(
+      reviewed
+        .map(({ name, speeches }) => [
+          name,
+          speeches.length,
+          [...new Set(speeches.map(({ scene }) => scene))],
+        ])
+        .sort(byName),
+    );
+    const spoken = ranked.reduce((sum, { words }) => sum + words, unnamedWords);
+    expect(unnamedWords).toBe(1);
+    expect(spoken).toBe(totalsOf(elements).dialogue);
   });
 });
 

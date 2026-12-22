@@ -1,13 +1,29 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import type { SceneLength, SceneLengths, ScriptTotals } from "../core/overview.ts";
-import { overviewSections, WHAT_LENGTHS_COUNT } from "./screenplay-overview.ts";
+import type {
+  Overview,
+  SceneLength,
+  SceneLengths,
+  SceneRun,
+  ScriptTotals,
+  SpeakingCharacter,
+} from "../core/overview.ts";
+import {
+  overviewSections,
+  WHAT_CHARACTERS_COUNT,
+  WHAT_LENGTHS_COUNT,
+  WHAT_LINES_SHOW,
+} from "./screenplay-overview.ts";
 
 const TOTALS: ScriptTotals = { pages: 1, scenes: 1, words: 8, dialogue: 2, action: 3 };
-const NO_LENGTHS: SceneLengths = { scenes: [], average: 0, longest: [] };
+const NOTHING: Overview = {
+  totals: TOTALS,
+  lengths: { scenes: [], average: 0, longest: [] },
+  characters: { ranked: [], unnamedWords: 0 },
+};
 
-function sectionNamed(name: string, totals: Partial<ScriptTotals>, lengths: SceneLengths) {
-  const sections = overviewSections({ totals: { ...TOTALS, ...totals }, lengths });
+function sectionNamed(name: string, overview: Partial<Overview>) {
+  const sections = overviewSections({ ...NOTHING, ...overview });
   const named = [...sections.querySelectorAll("section")].find((section) => {
     const label = section.getAttribute("aria-labelledby");
     return section.querySelector(`#${label}`)?.textContent === name;
@@ -22,7 +38,7 @@ const figures = (section: Element) =>
 
 describe("the script's totals", () => {
   const rows = (totals: Partial<ScriptTotals>) =>
-    figures(sectionNamed("Script", totals, NO_LENGTHS));
+    figures(sectionNamed("Script", { totals: { ...TOTALS, ...totals } }));
 
   it("labels each figure, with dialogue's and action's shares of the two together", () => {
     expect(rows({ pages: 112, words: 21034 })).toEqual([
@@ -59,7 +75,7 @@ describe("the scenes' lengths", () => {
   const PIER = scene(2, "", 1, 1);
   const BOAT = scene(3, "EXT. BOAT", 12, 40);
   const shown = (scenes: readonly SceneLength[], average: number, longest = scenes) =>
-    sectionNamed("Scenes", {}, { scenes, average, longest });
+    sectionNamed("Scenes", { lengths: { scenes, average, longest } satisfies SceneLengths });
 
   it("gives every scene in script order its number, heading, page and length with its unit", () => {
     const section = shown([ROOM, PIER, BOAT], 27, [ROOM, BOAT]);
@@ -120,5 +136,101 @@ describe("the scenes' lengths", () => {
     const section = shown([], 0);
     expect([...section.children].map(text)).toEqual(["Scenes", "No scenes in this draft"]);
     expect(section.querySelector("dl, ol")).toBeNull();
+  });
+});
+
+describe("the characters who speak", () => {
+  const run = (from: number, to = from): SceneRun => ({ from, to });
+  const ELIN: SpeakingCharacter = {
+    name: "ELIN",
+    words: 4210,
+    speeches: 312,
+    beforeScenes: false,
+    speaksIn: [run(1, 40), run(63), run(65, 108)],
+    longestSilences: [run(41, 62)],
+  };
+  const shown = (ranked: readonly SpeakingCharacter[], scenes = 108, unnamedWords = 0) =>
+    sectionNamed("Characters", {
+      totals: { ...TOTALS, scenes },
+      characters: { ranked, unnamedWords },
+    });
+  const rows = (section: Element) => [...section.querySelectorAll("ol > li")].map(text);
+  const presence = (character: Partial<SpeakingCharacter>, scenes?: number) =>
+    [...shown([{ ...ELIN, ...character }], scenes).querySelectorAll("li p")].map(text);
+
+  it("gives each one's words, speeches, scenes and longest silence in words, in rank order", () => {
+    const section = shown([
+      ELIN,
+      { ...ELIN, name: "JONAH", words: 1, speeches: 1, speaksIn: [run(2)] },
+    ]);
+    expect(rows(section)).toEqual([
+      "ELIN 4,210 words 312 speeches Speaks in 85 of 108 scenes: 1–40, 63, 65–108Longest silence: 22 scenes (41–62)",
+      "JONAH 1 word 1 speech Speaks in 1 of 108 scenes: 2Longest silence: 22 scenes (41–62)",
+    ]);
+    expect(text(section)).toContain(`${WHAT_CHARACTERS_COUNT} ${WHAT_LINES_SHOW}`);
+  });
+
+  it("names every silence that ties for the longest", () => {
+    expect(presence({ longestSilences: [run(2, 6), run(8, 12)] })[1]).toBe(
+      "Longest silences: 5 scenes each (2–6, 8–12)",
+    );
+    expect(presence({ longestSilences: [run(2)] })[1]).toBe("Longest silence: 1 scene (2)");
+  });
+
+  it("says when they speak in every scene, which leaves no silence", () => {
+    const always = { speaksIn: [run(1, 3)], longestSilences: [] };
+    expect(presence(always, 3)).toEqual(["Speaks in every scene"]);
+    expect(presence({ ...always, beforeScenes: true }, 3)).toEqual([
+      "Speaks before scene 1 and in every scene",
+    ]);
+  });
+
+  it("says when they speak before the first scene, there alone or not", () => {
+    expect(presence({ beforeScenes: true, speaksIn: [run(2)] })[0]).toBe(
+      "Speaks before scene 1 and in 1 of 108 scenes: 2",
+    );
+    expect(presence({ beforeScenes: true, speaksIn: [] })[0]).toBe("Speaks only before scene 1");
+  });
+
+  it("draws the scenes on one line for the eye alone, one mark for each run and none for a gap", () => {
+    const section = shown([{ ...ELIN, speaksIn: [run(1, 2), run(4)] }], 4);
+    const drawn = section.querySelector('li [aria-hidden="true"]') as HTMLElement;
+    expect(drawn.dataset.last).toBe("4");
+    const marks = [...drawn.querySelectorAll<HTMLElement>("[style]")];
+    expect(marks.map(({ style }) => [style.left, style.width])).toEqual([
+      ["0%", "50%"],
+      ["75%", "25%"],
+    ]);
+    expect(text(drawn)).toBe("");
+    expect(section.querySelector("button, a, [tabindex], [title]")).toBeNull();
+  });
+
+  it("draws no line of one scene, and speaks of no scenes in a draft without them", () => {
+    const one = shown([{ ...ELIN, speaksIn: [run(1)], longestSilences: [] }], 1);
+    expect(rows(one)).toEqual(["ELIN 4,210 words 312 speeches Speaks in every scene"]);
+    const unheaded = { ...ELIN, beforeScenes: true, speaksIn: [], longestSilences: [] };
+    const none = shown([unheaded], 0);
+    expect(rows(none)).toEqual(["ELIN 4,210 words 312 speeches"]);
+    for (const section of [one, none]) {
+      expect(section.querySelector("[aria-hidden]")).toBeNull();
+      expect(text(section)).not.toContain(WHAT_LINES_SHOW);
+    }
+  });
+
+  it("accounts for words without a character name", () => {
+    expect(text(shown([ELIN], 108, 1200))).toContain(
+      "1,200 words of dialogue have no character name.",
+    );
+    expect([...shown([], 1, 1).children].map(text)).toEqual([
+      "Characters",
+      "1 word of dialogue has no character name.",
+    ]);
+  });
+
+  it("says a draft has no dialogue, without a list", () => {
+    expect([...shown([], 1).children].map(text)).toEqual([
+      "Characters",
+      "No dialogue in this draft",
+    ]);
   });
 });

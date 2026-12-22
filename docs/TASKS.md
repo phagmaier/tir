@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T265
-- Last done: T264
+- Next: T266
+- Last done: T265
 - Last review: M34 from `e4717ff` through `b20f2ef`; fixes committed under M34-review
 
 ## Working through the list
@@ -36,10 +36,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 ## M35 — Inspect a screenplay on demand
 
 Spec: [Rest of the overview](brief.md#rest-of-the-overview), the shipped [Screenplay overview](brief.md#screenplay-overview), [layout and scrolling](architecture.md#layout-and-scrolling), [Dialogue review](brief.md#dialogue-review). Use the draft menu and the existing read-only preview pattern. Keep the calculations pure in `src/core/` and presentation in `src/ui/`. Each addition must be usable when shipped, without disabled tabs for future work. Check both small hand-counted examples and Terminal. The `pdf` flow has a 120-page fixture for scale and layout checks.
-
-- [ ] T265 — Show dialogue volume and speaking presence
-  - Files: overview modules, `src/core/{dialogue,script-map}.ts`; `dialogue` and overview tests. Use the same word counter as the totals.
-  - Done when: rank by spoken words with exact speech counts and a scene-by-scene presence view. A writer can identify a long absence without hovering or distinguishing colours. Verify a silent mention in Action, repeated cues in one scene, a preamble, extensions, dual and continued dialogue, missing speakers, tied totals and no dialogue. Cross-check counts against Dialogue review. Keep names and scene numbers legible at 108 scenes and narrow widths without allocating a control for every empty cell.
 
 - [ ] T266 — Rank recurring locations
   - Files: overview modules, `src/core/{script-map,suggestions,formatting-check}.ts`; inspect existing heading parsing before adding rules. Cover the grammar with focused examples.

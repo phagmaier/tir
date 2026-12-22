@@ -1,3 +1,4 @@
+import { type Speech, speakersIn } from "./dialogue.ts";
 import type { ScriptMap } from "./script-map.ts";
 
 export interface ScriptTotals {
@@ -21,9 +22,29 @@ export interface SceneLengths {
   readonly longest: readonly SceneLength[];
 }
 
+export interface SceneRun {
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface SpeakingCharacter {
+  readonly name: string;
+  readonly words: number;
+  readonly speeches: number;
+  readonly beforeScenes: boolean;
+  readonly speaksIn: readonly SceneRun[];
+  readonly longestSilences: readonly SceneRun[];
+}
+
+export interface SpeakingCharacters {
+  readonly ranked: readonly SpeakingCharacter[];
+  readonly unnamedWords: number;
+}
+
 export interface Overview {
   readonly totals: ScriptTotals;
   readonly lengths: SceneLengths;
+  readonly characters: SpeakingCharacters;
 }
 
 const segmenter = new Intl.Segmenter("en-US", { granularity: "word" });
@@ -64,6 +85,58 @@ export function sceneLengths(map: ScriptMap): SceneLengths {
   };
 }
 
+export function scenesIn(runs: readonly SceneRun[]): number {
+  return runs.reduce((sum, { from, to }) => sum + to - from + 1, 0);
+}
+
+function runsSpoken(speeches: readonly Speech[]): SceneRun[] {
+  const runs: SceneRun[] = [];
+  for (const { scene } of speeches) {
+    if (scene === null) continue;
+    const last = runs.at(-1);
+    if (last && scene <= last.to + 1) runs[runs.length - 1] = { from: last.from, to: scene };
+    else runs.push({ from: scene, to: scene });
+  }
+  return runs;
+}
+
+function longestSilences(spoken: readonly SceneRun[], sceneCount: number): SceneRun[] {
+  const silences: SceneRun[] = [];
+  let from = 1;
+  for (const run of spoken) {
+    if (run.from > from) silences.push({ from, to: run.from - 1 });
+    from = run.to + 1;
+  }
+  if (from <= sceneCount) silences.push({ from, to: sceneCount });
+  const longest = Math.max(...silences.map((run) => scenesIn([run])));
+  return silences.filter((run) => scenesIn([run]) === longest);
+}
+
+export function speakingCharacters(map: ScriptMap): SpeakingCharacters {
+  const words = map.elements.map(({ type, text }) => (type === "dialogue" ? wordCount(text) : 0));
+  const wordsFrom = (from: number, to: number) =>
+    words.slice(from, to).reduce((sum, count) => sum + count, 0);
+  const ranked = speakersIn(map)
+    .map(({ name, speeches }) => {
+      const speaksIn = runsSpoken(speeches);
+      return {
+        name,
+        words: speeches.reduce((sum, { cue, end }) => sum + wordsFrom(cue, end), 0),
+        speeches: speeches.length,
+        beforeScenes: speeches.some(({ scene }) => scene === null),
+        speaksIn,
+        longestSilences: longestSilences(speaksIn, map.scenes.length),
+      };
+    })
+    .sort((a, b) => b.words - a.words);
+  const named = ranked.reduce((sum, character) => sum + character.words, 0);
+  return { ranked, unnamedWords: wordsFrom(0, words.length) - named };
+}
+
 export function overviewOf(map: ScriptMap): Overview {
-  return { totals: scriptTotals(map), lengths: sceneLengths(map) };
+  return {
+    totals: scriptTotals(map),
+    lengths: sceneLengths(map),
+    characters: speakingCharacters(map),
+  };
 }

@@ -1907,8 +1907,11 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
       return state.counted?.totals;
     };
     const lines = () => state.counted?.lengths.scenes.map((scene) => scene.lines);
+    const speaking = () =>
+      state.counted?.characters.ranked.map(({ name, words }) => `${name} ${words}`);
     expect(open()).toEqual({ pages: 1, scenes: 1, words: 8, dialogue: 2, action: 3 });
     expect(lines()).toEqual([4]);
+    expect(speaking()).toEqual(["ADA 2"]);
     expect(heard).toEqual(["title page closes", "preview shows the overview", "preview focus"]);
     view.dispatch(
       view.state.tr.insertText("Rain falls. ".repeat(400), textStart(view.state.doc, 1)),
@@ -1919,6 +1922,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
     expect(lines()).toEqual([84]);
     editor.open([action("Dust.")]);
     expect(open()).toEqual({ pages: 1, scenes: 0, words: 1, dialogue: 0, action: 1 });
+    expect(speaking()).toEqual([]);
   });
 
   it("counts once each time it opens, not for typing or the menu it opens from", () => {
