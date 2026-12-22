@@ -299,6 +299,17 @@ describe("combining a project file", () => {
     expect(combined.project?.id).toBe("ours");
   });
 
+  it("takes the identity of a project either machine deleted and made again in its folder", () => {
+    const old = identifiedAs("salt", "first");
+    const remade = identifiedAs("remade", "opening");
+    for (const [ours, theirs] of [
+      [old, remade],
+      [remade, old],
+    ] as const) {
+      expect(combineProject({ base: old, ours, theirs }, none, []).project).toEqual(remade);
+    }
+  });
+
   const movable = (file: string, ...others: DraftInfo[]): ProjectInfo => ({
     name: "Salt Line",
     id: "salt",
@@ -401,6 +412,20 @@ describe("combining a chosen cover", () => {
       theirs: covered(SALT, "harbour"),
     });
     expect(combinedProject(d)?.cover).toBe("harbour");
+  });
+
+  it("keeps the cover of a project the other machine deleted and made again in its folder", () => {
+    const old = withProjectIdentities(SALT, "Salt Line");
+    const drafts = [{ name: "First Draft", file: "First Draft.tir", id: "opening" }];
+    const remade = { ...old, id: "remade", drafts, cover: "desert" };
+    for (const ours of [old, covered(old, "cinema")]) {
+      const d = divergence([sides(MANIFEST, "p", "o", "t"), sides(FIRST, "a", "a", "b")], {
+        base: old,
+        ours,
+        theirs: remade,
+      });
+      expect(combinedProject(d)).toEqual(remade);
+    }
   });
 
   it("deletes a project the other deleted when this machine changed only its cover", () => {
@@ -571,6 +596,60 @@ describe("combining a chosen cover with a rename that moved the folder", () => {
     };
     expect(plannedAt(d, NEW_MANIFEST)).toBeUndefined();
     expect(plannedAt(d, path)?.cover).toBe("desert");
+  });
+
+  describe("into a folder that holds a project on the other machine too", () => {
+    const COPY = `${RENAMED} 2/project.json`;
+    const drafts = [{ name: "First Draft", file: "First Draft.tir", id: "opening" }];
+    const another = { ...renamed, id: "another", drafts };
+    const clashing = (
+      old: { base: ProjectInfo; ours: ProjectInfo | null; theirs: ProjectInfo | null },
+      fresh: { ours: ProjectInfo; theirs: ProjectInfo },
+    ): Divergence => {
+      const d = moved(old, fresh);
+      const changes = d.changes.map((change) =>
+        change.path === NEW_FIRST ? sides(NEW_FIRST, null, "o", "t") : change,
+      );
+      return { ...d, changes };
+    };
+    const coversOf = (d: Divergence, theirs: ProjectInfo) => ({
+      ours: plannedAt(d, COPY)?.cover,
+      theirs: writes(d).includes(`${NEW_MANIFEST} ← theirs:${NEW_MANIFEST}`)
+        ? theirs.cover
+        : plannedAt(d, NEW_MANIFEST)?.cover,
+    });
+
+    it.each(bases)("gives the project renamed here the cover chosen there, from %s", (_, base) => {
+      const d = clashing(
+        { base, ours: null, theirs: covered(base, "cinema") },
+        { ours: renamed, theirs: another },
+      );
+      expect(plannedAt(d, COPY)).toEqual({ ...renamed, name: `${RENAMED} 2`, cover: "cinema" });
+      expect(writes(d)).toContain(`${NEW_MANIFEST} ← theirs:${NEW_MANIFEST}`);
+    });
+
+    it.each(bases)("gives the project renamed there the cover chosen here, from %s", (_, base) => {
+      const d = clashing(
+        { base, ours: covered(base, "cinema"), theirs: null },
+        { ours: another, theirs: renamed },
+      );
+      expect(plannedAt(d, NEW_MANIFEST)).toEqual({ ...renamed, cover: "cinema" });
+      expect(plannedAt(d, COPY)).toEqual({ ...another, name: `${RENAMED} 2` });
+    });
+
+    it("gives both copies of a project renamed alike the one cover chosen, or each its own", () => {
+      const old = { base: identified, ours: null, theirs: null };
+      const choices = [
+        ["cinema", undefined, { ours: "cinema", theirs: "cinema" }],
+        [undefined, "desert", { ours: "desert", theirs: "desert" }],
+        ["cinema", "desert", { ours: "cinema", theirs: "desert" }],
+      ] as const;
+      for (const [here, there, kept] of choices) {
+        const ours = here ? { ...renamed, cover: here } : renamed;
+        const theirs = there ? { ...renamed, cover: there } : renamed;
+        expect(coversOf(clashing(old, { ours, theirs }), theirs)).toEqual(kept);
+      }
+    });
   });
 
   it("gives another project made in the folder it left neither its cover nor a choice made for it", () => {

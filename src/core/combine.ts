@@ -151,7 +151,7 @@ class Combining {
   folder(folder: Folder, folders: readonly Folder[]): void {
     const { base, ours, theirs } = folder.projects;
     if (base === null && ours && theirs && !sameButForCover(folder, { ours, theirs })) {
-      this.keepBothProjects(folder, { ours, theirs });
+      this.keepBothProjects(folder, { ours, theirs }, folders);
     } else {
       this.combineFolder(folder, folders);
     }
@@ -160,6 +160,7 @@ class Combining {
   private keepBothProjects(
     folder: Folder,
     { ours, theirs }: Omit<Sides<ProjectInfo>, "base">,
+    folders: readonly Folder[],
   ): void {
     const name = numbered(ours.name, [theirs.name, ...this.taken]);
     const to = projectFolder(name, this.taken);
@@ -171,7 +172,12 @@ class Combining {
       }
       this.take(change);
     }
-    this.writes.set(manifestPath(to), { text: writeProject({ ...ours, name }) });
+    const copy = withItsCover({ ...ours, name }, folder, folders);
+    this.writes.set(manifestPath(to), { text: writeProject(copy) });
+    const kept = withItsCover(theirs, folder, folders, "theirs");
+    if (kept.cover !== theirs.cover) {
+      this.writes.set(manifestPath(folder.name), { text: writeProject(kept) });
+    }
     this.clashes.push({
       kind: "project",
       folder: folder.name,
@@ -270,6 +276,7 @@ function withItsCover(
   project: ProjectInfo,
   folder: Folder,
   folders: readonly Folder[],
+  preferred: "ours" | "theirs" = "ours",
 ): ProjectInfo {
   if (project.id === undefined) return project;
   const listed = (side: keyof ProjectSides) =>
@@ -280,7 +287,8 @@ function withItsCover(
     if (here?.id === project.id) return here;
     return copied ? null : (listed(side)[0] ?? null);
   };
-  const sides = { base: onSide("base"), ours: onSide("ours"), theirs: onSide("theirs") };
+  const other = preferred === "ours" ? "theirs" : "ours";
+  const sides = { base: onSide("base"), ours: onSide(preferred), theirs: onSide(other) };
   return { ...project, ...combinedCover(sides) };
 }
 

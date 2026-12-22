@@ -2,9 +2,9 @@
 
 ## Status
 
-- Next: M34-review
-- Last done: T262
-- Last review: M33 from `6620fd4` through `d611c64`; fixes committed under M33-review
+- Next: T263
+- Last done: M34-review
+- Last review: M34 from `e4717ff` through `b20f2ef`; fixes committed under M34-review
 
 ## Working through the list
 
@@ -32,15 +32,6 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 - Hiding the docked Scenes pane by its button while a row has focus [leaves focus on the body](findings.md#focus-and-accessibility) in WebKitGTK, not the script.
 - A library holding a folder Tir can't read pauses its own backup. Tir pushed the kit's Broken Reel (a damaged `project.json` and a `drafts/First Draft.tir` that isn't a draft); the next change from another clone left backup paused with “GitHub’s copy of “Broken Reel/drafts/First Draft.tir” is damaged, so Tir brings nothing in. Open the library on your other computer and save it again.” The other clone holds only the copy Tir pushed.
 - The `projects` flow once timed out waiting for “one match” after typing `keeper’s`, straight after `prepare` and `display start`. A probe of that step and three later runs passed, one of them the first after a display restart. It happened again in T262, on the first run after `prepare` and `display start`; the next run passed.
-
-## M34 — Distinguish projects by their covers
-
-Spec: [Covers](brief.md#covers), [Projects](brief.md#projects), [cover design](design.md#covers), [library on disk](architecture.md#library-on-disk), [writing files](architecture.md#writing-files), [combining divergence](architecture.md#combining-divergence). Use `projects` and a private two-clone trial. Cover choice is cosmetic; it must never endanger access to writing.
-
-**Contract (T260).** The writer chose to store a cover only on **Change cover…**. The [brief](brief.md#covers) holds the rules and the [observed matrix](findings.md#covers-and-earlier-readers) the reasons. [cover-contract.test.ts](../src/ui/cover-contract.test.ts), [covered-projects.json](../src/core/fixtures/covered-projects.json) for both readers and the `cover` rows of `accepts_only_manifests_in_the_shape_tir_writes` in [validate.rs](../src-tauri/src/sync/validate.rs) pin it: a cover, chosen or not, follows the project through every project change and combination, and formats 1 and 2 never hold one.
-
-- [ ] M34-review — Check cover identity across persistence paths
-  - Range: parent of the first T260 commit through HEAD. Recheck the compatibility matrix against real project creation, manual choice, duplicate draft, rename, backup, conflict and recovery. A cover conflict must never replace a draft, fork writing or prevent an otherwise valid project from opening. T262 left the assets' loading unchanged. The [projects flow](../tools/trial/flows/projects.ts) ends with Change cover… and exports its Projects steps for a one-off driver.
 
 ## M35 — Inspect a screenplay on demand
 

@@ -77,7 +77,7 @@ export function combineProject(
       ? pickName("project", { base: base?.name, ours: ours.name, theirs: theirs.name })
       : either.name;
   const activeDraft = activeDraftOf(sides, copies, drafts);
-  const id = ours?.id ?? theirs?.id;
+  const id = projectId(sides);
   if (id === undefined) return { project: { name, drafts, activeDraft }, renames };
   return {
     project: {
@@ -88,6 +88,12 @@ export function combineProject(
     },
     renames,
   };
+}
+
+function projectId({ base, ours, theirs }: ProjectSides): string | undefined {
+  if (!ours || !theirs) return (ours ?? theirs)?.id;
+  const ids = { base: base?.id, ours: ours.id, theirs: theirs.id };
+  return keptSide(ids) === "theirs" ? theirs.id : ours.id;
 }
 
 export function combinedCover({ base, ours, theirs }: ProjectSides): Pick<ProjectInfo, "cover"> {
