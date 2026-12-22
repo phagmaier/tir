@@ -167,8 +167,9 @@ export class VersionPreview {
     target.focus({ preventScroll: true });
   }
 
-  overview(overview: Overview): void {
+  overview(overview: Overview, lengthChanges: HTMLElement): void {
     const sections = overviewSections(overview);
+    sections.append(lengthChanges);
     this.show("overview", SCREENPLAY_OVERVIEW, [sections]);
     this.selectable = sections;
   }

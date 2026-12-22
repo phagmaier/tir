@@ -45,6 +45,8 @@ import { CHANGED_SINCE_CHECKED, WritingWindow, type WritingWindowParts } from ".
 
 vi.mock(import("../core/overview.ts"), { spy: true });
 
+type LaidOut = ReturnType<typeof laidOutEditor>;
+
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -1583,24 +1585,30 @@ describe("a version preview (brief, Earlier versions)", () => {
   });
 });
 
+function previewOver({ editor, view }: LaidOut, writing: () => WritingWindow) {
+  const root = fromIndex("#version-preview");
+  document.body.append(fromIndex("#back-to-script"), root);
+  const preview = new VersionPreview(
+    root,
+    view.dom,
+    () => view.focus(),
+    () => editor.rememberPlace(),
+    {
+      place: () => writing().draftPlace(),
+      compare: (version) => writing().compareVersion(version),
+      restore: (name, script) => writing().changeDraft({ kind: "restore", name, script }),
+    },
+  );
+  return { root, preview };
+}
+
 describe("comparing drafts (brief, Comparing drafts)", () => {
   inMountedEditors();
 
   it("compares a recording to unsaved writing and keeps that recording through a jump", async () => {
-    const { editor, view } = laidOutEditor([action("Again."), action("Again.")]);
-    const root = fromIndex("#version-preview");
-    document.body.append(fromIndex("#back-to-script"), root);
-    const preview = new VersionPreview(
-      root,
-      view.dom,
-      () => view.focus(),
-      () => editor.rememberPlace(),
-      {
-        place: () => writing.draftPlace(),
-        compare: (version) => writing.compareVersion(version),
-        restore: (name, script) => writing.changeDraft({ kind: "restore", name, script }),
-      },
-    );
+    const laidOut = laidOutEditor([action("Again."), action("Again.")]);
+    const { editor, view } = laidOut;
+    const { root, preview } = previewOver(laidOut, () => writing);
     const { writing, heard, saver, state, draftButton, labelled, lookups } = windowWithMenus(
       editor,
       preview,
@@ -1971,6 +1979,163 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
     writing.syncingChanged(true);
     writing.showOverview();
     expect(state.counted).toBeNull();
+  });
+
+  describe("comparing its scene lengths with another draft", () => {
+    const THIRD = "Third.tir";
+    const washing = [heading("EXT. YARD"), action("Washing.")];
+    const rain = [heading("INT. DOCK"), action("Rain.")];
+    const RAIN_THEN_WASHING = writeDraft({ ...station, elements: [...rain, ...washing] });
+
+    function overviewOver(files = [FIRST, REWRITE, THIRD]) {
+      const laidOut = laidOutEditor([...rain, action("Wind."), ...washing]);
+      const { root, preview } = previewOver(laidOut, () => opened.writing);
+      const opened = windowWith({ editor: laidOut.editor, preview });
+      const { writing, saver, state, heard } = opened;
+      saver.where = { project: project("Salt Line", files), file: FIRST };
+      state.other = RAIN_THEN_WASHING;
+      writing.showOverview();
+      const figures = root.querySelector(".overview-figures");
+      heard.splice(0);
+      const choices = () => [
+        ...root.querySelectorAll<HTMLButtonElement>(".overview-baselines button"),
+      ];
+      return {
+        ...opened,
+        ...laidOut,
+        root,
+        choices,
+        offered: () =>
+          choices().map((draft) => `${draft.textContent} ${draft.getAttribute("aria-pressed")}`),
+        changes: () =>
+          [...root.querySelectorAll(".overview-changes tbody tr")].map(
+            (row) => row.lastElementChild?.textContent,
+          ),
+        keepsItsFigures: () => !root.hidden && root.contains(figures),
+      };
+    }
+
+    it("reads the draft chosen, only when chosen, holding the window and changing neither draft", async () => {
+      const { choices, offered, changes, writing, heard, regions, view, drafts, keepsItsFigures } =
+        overviewOver();
+      const opened = vi.spyOn(drafts, "read");
+      const before = view.state;
+      await settled();
+      expect([offered(), changes(), heard]).toEqual([["Rewrite false", "Third false"], [], []]);
+      choices()[0]?.click();
+      choices()[1]?.click();
+      expect(regions.every((region) => region.inert)).toBe(true);
+      await writing.idle();
+      expect(regions.some((region) => region.inert)).toBe(false);
+      expect(heard).toEqual([
+        "saver snapshot",
+        "reads Salt Line/Rewrite.tir without opening it",
+        "sync woken",
+        "projects idle",
+      ]);
+      expect([offered(), changes()]).toEqual([
+        ["Rewrite true", "Third false"],
+        ["+1", "0"],
+      ]);
+      expect(document.activeElement).toBe(choices()[0]);
+      expect(keepsItsFigures()).toBe(true);
+      expect(view.state).toBe(before);
+      expect(opened).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["a damaged draft", "{", readDraftError("{")],
+      [
+        "a draft that is gone",
+        new CommandError("other", "Tir could not read Third.tir: it is missing."),
+        "Tir could not read Third.tir: it is missing.",
+      ],
+    ])(
+      "keeps the overview and the changes it shows when it refuses %s",
+      async (_, other, reason) => {
+        const { choices, offered, changes, writing, heard, state, keepsItsFigures } =
+          overviewOver();
+        choices()[0]?.click();
+        await writing.idle();
+        state.other = other;
+        choices()[1]?.click();
+        await writing.idle();
+        expect(heard).toContain(`tell: ${COULD_NOT_COMPARE}: ${reason}`);
+        expect([offered(), changes()]).toEqual([
+          ["Rewrite true", "Third false"],
+          ["+1", "0"],
+        ]);
+        expect(keepsItsFigures()).toBe(true);
+        expect(document.activeElement).toBe(choices()[1]);
+      },
+    );
+
+    it("drops a result that arrives after the script changed or Tir began to close, keeping the overview", async () => {
+      const { choices, changes, writing, state, keepsItsFigures } = overviewOver();
+      state.unchanged = false;
+      choices()[0]?.click();
+      await writing.idle();
+      expect([changes(), keepsItsFigures()]).toEqual([[], true]);
+      expect(document.activeElement).toBe(choices()[0]);
+      state.unchanged = true;
+      choices()[0]?.click();
+      writing.closingChanged(true);
+      await writing.idle();
+      writing.closingChanged(false);
+      expect([changes(), keepsItsFigures()]).toEqual([[], true]);
+      choices()[0]?.click();
+      await writing.idle();
+      expect(changes()).toEqual(["+1", "0"]);
+    });
+
+    it("drops a result for a draft no longer on screen", async () => {
+      const { choices, changes, writing, saver } = overviewOver();
+      choices()[0]?.click();
+      saver.where = { project: tide, file: FIRST };
+      await writing.idle();
+      expect(changes()).toEqual([]);
+    });
+
+    it("asks nothing while the window is held", () => {
+      const { choices, writing, heard } = overviewOver();
+      writing.hold(true);
+      heard.splice(0);
+      choices()[0]?.click();
+      expect(heard).toEqual([]);
+    });
+
+    it("drops the changes alone when their draft comes in changed, not another project's or draft's", async () => {
+      const { choices, offered, changes, writing, keepsItsFigures } = overviewOver();
+      choices()[0]?.click();
+      await writing.idle();
+      writing.filesChanged([
+        { path: draftPath(tide.folder, REWRITE) },
+        { path: draftPath(salt.folder, THIRD) },
+      ]);
+      expect(changes()).toEqual(["+1", "0"]);
+      writing.filesChanged([{ path: draftPath(salt.folder, REWRITE) }]);
+      expect([offered(), changes()]).toEqual([["Rewrite false", "Third false"], []]);
+      expect(keepsItsFigures()).toBe(true);
+    });
+
+    it("offers the project's drafts anew when its project file comes in changed", async () => {
+      const { choices, offered, changes, writing, root, keepsItsFigures } = overviewOver();
+      choices()[0]?.click();
+      await writing.idle();
+      writing.filesChanged([{ path: manifestPath(salt.folder) }]);
+      expect(changes()).toEqual([]);
+      writing.follow({ project: project("Salt Line", [FIRST, THIRD, "Fourth.tir"]), file: FIRST });
+      expect(offered()).toEqual(["Third false", "Fourth false"]);
+      expect(keepsItsFigures()).toBe(true);
+      expect(document.activeElement).toBe(root);
+    });
+
+    it("has nothing to offer for a project's only draft", () => {
+      const { choices, root, keepsItsFigures } = overviewOver([FIRST]);
+      expect(choices()).toEqual([]);
+      expect(root.textContent).toContain("No other draft to compare with");
+      expect(keepsItsFigures()).toBe(true);
+    });
   });
 });
 

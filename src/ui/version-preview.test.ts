@@ -882,13 +882,14 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
 
   it("opens over the script under its own name and note, offering neither restore nor compare", () => {
     const { root, pages, preview } = shown;
-    preview.overview(OVERVIEW);
+    preview.overview(OVERVIEW, el("section", "", "Length changes"));
     expect([root.hidden, pages.inert]).toEqual([false, true]);
     expect(root.querySelector("#version-heading")?.textContent).toBe(SCREENPLAY_OVERVIEW);
     const notes = [...root.querySelectorAll<HTMLElement>(".version-note")];
     expect(notes.filter((note) => !note.hidden).map((note) => note.id)).toEqual(["overview-note"]);
     expect(root.getAttribute("aria-describedby")).toBe("overview-note");
     expect(root.querySelector(".overview")?.textContent).toContain(WHAT_COUNTS);
+    expect(root.querySelector(".overview")?.lastElementChild?.textContent).toBe("Length changes");
     restoreButton().click();
     expect(step()).toBeNull();
     expect(root.querySelector<HTMLElement>("#back-to-version")?.hidden).toBe(true);
@@ -901,7 +902,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
     script = scriptBehind({ from: 52, caret: 300 });
     const left = script.place();
     const { state } = script.editor.view;
-    shown.preview.overview(OVERVIEW);
+    shown.preview.overview(OVERVIEW, el("section", "", "Length changes"));
     shown.preview.focus();
     expect(document.activeElement).toBe(shown.root);
     scrollTo(0, 0);
@@ -915,7 +916,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
   it("stays when incoming work ends the comparison it took the place of", () => {
     const { preview, root, placesKept } = shown;
     preview.compare(COMPARISON);
-    preview.overview(OVERVIEW);
+    preview.overview(OVERVIEW, el("section", "", "Length changes"));
     preview.dismissComparison();
     expect(root.hidden).toBe(false);
     expect(root.querySelector(".comparison")).toBeNull();
@@ -924,7 +925,7 @@ describe("the screenplay overview (brief, Screenplay overview)", () => {
 
   it("selects its figures alone by Ctrl+A", () => {
     onTestFinished(readNoSelectionBack());
-    shown.preview.overview(OVERVIEW);
+    shown.preview.overview(OVERVIEW, el("section", "", "Length changes"));
     shown.preview.focus();
     expect(pressKey({ key: "a", ctrlKey: true }).defaultPrevented).toBe(true);
     const selection = getSelection() as Selection;

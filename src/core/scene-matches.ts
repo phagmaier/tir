@@ -23,6 +23,12 @@ interface Pair {
   readonly scene: SceneText;
 }
 
+export type SceneMatch<Scene> =
+  | { readonly kind: "kept" | "moved"; readonly from: Scene; readonly to: Scene }
+  | { readonly kind: "removed"; readonly from: Scene }
+  | { readonly kind: "added"; readonly to: Scene }
+  | { readonly kind: "ambiguous"; readonly from: readonly Scene[]; readonly to: readonly Scene[] };
+
 interface Copies {
   readonly scene: SceneText;
   readonly from: readonly SceneText[];
@@ -247,7 +253,7 @@ function joinHeadings(copies: readonly Copies[]): void {
   }
 }
 
-export function matchScenes(before: Draft, after: Draft) {
+export function matchScenes(before: Draft, after: Draft): SceneMatch<SceneText>[] {
   const originals = scenesOf(before);
   const revisions = scenesOf(after);
   const copies = copiesOf(originals, revisions);
@@ -266,7 +272,42 @@ export function matchScenes(before: Draft, after: Draft) {
   const now = revisions.map((scene) => copiesOfScene.get(scene) as Copies);
   keepUsed(offerCopies(copies, words), was, now);
   joinHeadings(copies);
-  return { originals, revisions, ...pairScenes(originals, revisions, was, now, copies) };
+  const { matches, anchors } = pairScenes(originals, revisions, was, now, copies);
+  return inRevisedOrder(originals, revisions, matches, anchors);
+}
+
+function inRevisedOrder(
+  originals: readonly SceneText[],
+  revisions: readonly SceneText[],
+  matches: ReadonlyMap<SceneText, Group>,
+  anchors: readonly Pair[],
+): SceneMatch<SceneText>[] {
+  const ordered: SceneMatch<SceneText>[] = [];
+  let old = 0;
+  let next = 0;
+  for (const { original, scene } of anchors) {
+    gap(original.index, scene.index);
+    ordered.push({ kind: "kept", from: original, to: scene });
+    old++;
+    next++;
+  }
+  gap(originals.length, revisions.length);
+  return ordered;
+
+  function gap(fromEnd: number, toEnd: number) {
+    for (const from of originals.slice(old, fromEnd)) {
+      if (!matches.has(from)) ordered.push({ kind: "removed", from });
+    }
+    for (const to of revisions.slice(next, toEnd)) {
+      const group = matches.get(to);
+      const [from, ...others] = group?.from ?? [];
+      if (!group || !from) ordered.push({ kind: "added", to });
+      else if (!others.length && group.to.length === 1) ordered.push({ kind: "moved", from, to });
+      else if (group.to[0] === to) ordered.push({ kind: "ambiguous", ...group });
+    }
+    old = fromEnd;
+    next = toEnd;
+  }
 }
 
 interface Kin {

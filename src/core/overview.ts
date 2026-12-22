@@ -1,7 +1,10 @@
+import { matchedScenes } from "./comparison.ts";
 import { nameKey, speakersIn } from "./dialogue.ts";
 import type { Element } from "./model.ts";
+import { paginate } from "./paginate.ts";
 import { locationIn } from "./scene-headings.ts";
-import type { ScriptMap } from "./script-map.ts";
+import type { SceneMatch, SceneText } from "./scene-matches.ts";
+import { ScriptMap } from "./script-map.ts";
 import { mostUsed } from "./suggestions.ts";
 
 export interface ScriptTotals {
@@ -24,6 +27,8 @@ export interface SceneLengths {
   readonly average: number;
   readonly longest: readonly SceneLength[];
 }
+
+export type LengthChange = SceneMatch<SceneLength>;
 
 export interface SceneRun {
   readonly from: number;
@@ -103,6 +108,26 @@ export function sceneLengths(map: ScriptMap): SceneLengths {
     average: scenes.length ? total / scenes.length : 0,
     longest: most ? scenes.filter(({ lines }) => lines === most) : [],
   };
+}
+
+export function lengthChanges(baseline: readonly Element[], current: ScriptMap): LengthChange[] {
+  const original = new ScriptMap(baseline, paginate(baseline));
+  const before = sceneLengths(original).scenes;
+  const after = sceneLengths(current).scenes;
+  const was = ({ index }: SceneText) => before[index] as SceneLength;
+  const now = ({ index }: SceneText) => after[index] as SceneLength;
+  return matchedScenes(original, current).map((match) => {
+    switch (match.kind) {
+      case "removed":
+        return { kind: match.kind, from: was(match.from) };
+      case "added":
+        return { kind: match.kind, to: now(match.to) };
+      case "ambiguous":
+        return { kind: match.kind, from: match.from.map(was), to: match.to.map(now) };
+      default:
+        return { kind: match.kind, from: was(match.from), to: now(match.to) };
+    }
+  });
 }
 
 export function scenesIn(runs: readonly SceneRun[]): number {

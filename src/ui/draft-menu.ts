@@ -1,5 +1,5 @@
 import type { DraftInfo } from "../core/model.ts";
-import { draftName } from "../core/project-file.ts";
+import { draftName, otherDrafts } from "../core/project-file.ts";
 import { type Coverage, deletionNote } from "./backup.ts";
 import { Dialog } from "./dialog.ts";
 import { button, el, type IconName, icon } from "./dom.ts";
@@ -342,7 +342,7 @@ export class DraftMenu {
       this.dismiss();
       this.side.overview();
     });
-    const others = project.info.drafts.filter((draft) => draft.file !== file);
+    const others = otherDrafts(project.info, file);
     const compare = disclosure("draft-compare-toggle", COMPARE_WITH);
     compare.disabled = others.length === 0;
     if (compare.disabled) compare.lastElementChild?.replaceWith(el("small", "", NO_OTHER_DRAFT));

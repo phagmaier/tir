@@ -276,6 +276,10 @@ export function draftName(project: ProjectInfo, file: string): string | undefine
   return project.drafts.find((draft) => draft.file === file)?.name;
 }
 
+export function otherDrafts(project: ProjectInfo, file: string): readonly DraftInfo[] {
+  return project.drafts.filter((draft) => draft.file !== file);
+}
+
 export function copyOf(file: string): string {
   return file.slice(0, -DRAFT_EXTENSION.length) + COPY_EXTENSION;
 }

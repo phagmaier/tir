@@ -2,10 +2,10 @@ import type { Node } from "prosemirror-model";
 import { compareScripts } from "../core/comparison.ts";
 import { type ReadResult, readDraft } from "../core/draft-file.ts";
 import type { Script } from "../core/model.ts";
-import { overviewOf } from "../core/overview.ts";
+import { lengthChanges, overviewOf } from "../core/overview.ts";
 import type { RefusedPlace } from "../core/pdf-preflight.ts";
 import type { Restored } from "../core/places.ts";
-import { draftName, draftPath, manifestPath } from "../core/project-file.ts";
+import { draftName, draftPath, manifestPath, otherDrafts } from "../core/project-file.ts";
 import type { BackupPanel } from "./backup-panel.ts";
 import type { Desk } from "./desk.ts";
 import { aModalIsOpen } from "./dialog.ts";
@@ -30,6 +30,7 @@ import type { ExportMenu, WarnedPlace } from "./export-menu.ts";
 import type { FormattingCheck } from "./formatting-check.ts";
 import type { Tell } from "./ipc.ts";
 import { ariaKeyShortcuts, PROJECTS, withKeys } from "./key-records.ts";
+import { LengthChanges } from "./length-changes.ts";
 import { couldNotSave, errorMessage } from "./messages.ts";
 import { emptyScript, FIRST_DRAFT, type FileAction, type Opening } from "./opening.ts";
 import type { Places } from "./places.ts";
@@ -109,6 +110,14 @@ type Outcome =
       readonly source: ComparisonSource;
       readonly current: Script;
       readonly place: Place;
+    }
+  | {
+      readonly kind: "lengthChanges";
+      readonly shownIn: LengthChanges;
+      readonly file: string;
+      readonly baseline: Script["elements"] | null;
+      readonly current: Script;
+      readonly place: Place;
     };
 
 export interface WritingWindowSide {
@@ -133,6 +142,7 @@ export class WritingWindow {
   private scriptOpen = false;
   private notRebound: Place | null = null;
   private comparedFile: string | null = null;
+  private lengthChanges: LengthChanges | null = null;
 
   constructor(parts: WritingWindowParts, side: WritingWindowSide) {
     this.parts = parts;
@@ -364,12 +374,39 @@ export class WritingWindow {
   }
 
   showOverview(): void {
-    if (!this.draftPlace()) return;
+    const place = this.draftPlace();
+    if (!place) return;
     const { editor, preview, titlePage } = this.parts;
     this.endReading();
     titlePage.close();
-    preview.overview(overviewOf(editor.map));
+    const changes = new LengthChanges(otherDrafts(place.project.info, place.file), (file) =>
+      this.compareLengths(changes, file),
+    );
+    this.lengthChanges = changes;
+    preview.overview(overviewOf(editor.map), changes.section);
     preview.focus();
+  }
+
+  private compareLengths(shownIn: LengthChanges, file: string): void {
+    const place = this.draftPlace();
+    if (!place || this.frozen) return;
+    this.runDraftAction(async () => {
+      const current = this.parts.saver.snapshot();
+      const baseline = await this.readBaseline(place, file);
+      return { kind: "lengthChanges", shownIn, file, baseline, current, place };
+    });
+  }
+
+  private async readBaseline({ project }: Place, file: string): Promise<Script["elements"] | null> {
+    let read: ReadResult;
+    try {
+      read = readDraft(await this.side.readOtherDraft(project, file));
+    } catch (error) {
+      read = { ok: false, error: errorMessage(error) };
+    }
+    if (read.ok) return read.script.elements;
+    await this.side.tell(COULD_NOT_COMPARE, read.error);
+    return null;
   }
 
   compareVersion(version: PreviewedVersion): void {
@@ -391,21 +428,12 @@ export class WritingWindow {
     this.forgetReturn();
     this.runDraftAction(async () => {
       const onScreen = this.parts.saver.snapshot();
-      const { info } = place.project;
-      let read: ReadResult;
-      try {
-        read = readDraft(await this.side.readOtherDraft(place.project, file));
-      } catch (error) {
-        read = { ok: false, error: errorMessage(error) };
-      }
-      if (!read.ok) {
-        await this.side.tell(COULD_NOT_COMPARE, read.error);
-        return null;
-      }
+      const baseline = await this.readBaseline(place, file);
+      if (!baseline) return null;
       return {
         kind: "compare",
         file,
-        source: { other: draftName(info, file) ?? file, baseline: read.script.elements },
+        source: { other: draftName(place.project.info, file) ?? file, baseline },
         current: onScreen,
         place,
       };
@@ -422,13 +450,16 @@ export class WritingWindow {
 
   filesChanged(changes: readonly { readonly path: string }[]): void {
     const place = this.parts.saver.where;
-    if (!this.comparedFile || !place) return;
+    if (!place) return;
     const { folder } = place.project;
-    const baseline = draftPath(folder, this.comparedFile);
-    const current = draftPath(folder, place.file);
-    const manifest = manifestPath(folder);
-    if (!changes.some(({ path }) => path === baseline || path === current || path === manifest))
-      return;
+    const changed = new Set(changes.map(({ path }) => path));
+    const outdated = (baseline: string) =>
+      changed.has(draftPath(folder, baseline)) ||
+      changed.has(draftPath(folder, place.file)) ||
+      changed.has(manifestPath(folder));
+    const measured = this.lengthChanges?.baseline;
+    if (measured && outdated(measured)) this.lengthChanges?.clear();
+    if (!this.comparedFile || !outdated(this.comparedFile)) return;
     this.forgetReturn();
     this.comparedFile = null;
     this.parts.preview.dismissComparison();
@@ -513,6 +544,14 @@ export class WritingWindow {
           compareScripts(outcome.source.baseline, outcome.current.elements),
         );
         break;
+      case "lengthChanges": {
+        const { shownIn, file, baseline, current, place } = outcome;
+        if (this.closing || this.parts.saver.where !== place) return;
+        if (baseline && this.parts.saver.stillShows(current))
+          shownIn.show(file, lengthChanges(baseline, this.parts.editor.map));
+        if (shownIn.focus(file)) return;
+        break;
+      }
       case "goTo":
         if (this.goTo(outcome.place, outcome.checked)) return;
         this.side.exports.toast(CHANGED_SINCE_CHECKED);
@@ -615,7 +654,16 @@ export class WritingWindow {
     if (this.notRebound) this.notRebound = place;
     this.showProjectName(place.project.info.name);
     this.showDraft(place);
+    this.offerBaselines(place);
     this.parts.desk.set({ project: place.project.folder });
+  }
+
+  private offerBaselines({ project, file }: Place): void {
+    const offered = this.lengthChanges;
+    if (!offered) return;
+    const hadFocus = offered.section.contains(document.activeElement);
+    offered.offer(otherDrafts(project.info, file));
+    if (hadFocus) this.parts.preview.focus();
   }
 
   follow(place: Place): void {

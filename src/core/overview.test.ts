@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { compareScripts } from "./comparison.ts";
 import { speakersIn } from "./dialogue.ts";
 import { dialogueScript } from "./fixtures/dialogue.ts";
 import {
   action,
   cue,
   dialogue,
+  featureScript,
   general,
   heading,
   paren,
@@ -13,6 +15,9 @@ import {
 } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
 import {
+  type LengthChange,
+  lengthChanges,
+  type SceneLength,
   type SceneLengths,
   type SceneRun,
   sceneLengths,
@@ -468,5 +473,117 @@ describe("a word count", () => {
     ["spaces alone", " \n ", 0],
   ])("takes %s as a reader would", (_, text, words) => {
     expect(wordCount(text)).toBe(words);
+  });
+});
+
+const mapOf = (elements: readonly Element[]) => new ScriptMap(elements, paginate(elements));
+const shownChange = (change: LengthChange) => {
+  const lengths = (scenes: readonly SceneLength[]) =>
+    scenes.map(({ number, lines }) => `${number}: ${lines}`).join(", ");
+  if (change.kind === "ambiguous") {
+    return `ambiguous ${lengths(change.from)} | ${lengths(change.to)}`;
+  }
+  if (change.kind === "removed") return `removed ${lengths([change.from])}`;
+  if (change.kind === "added") return `added ${lengths([change.to])}`;
+  return `${change.kind} ${lengths([change.from])} | ${lengths([change.to])}`;
+};
+const changesOf = (from: readonly Element[], to: readonly Element[]) =>
+  lengthChanges(from, mapOf(to)).map(shownChange);
+
+describe("length changes against another draft", () => {
+  const steam = [heading("INT. KITCHEN - DAY"), action("Steam rises from the kettle.")];
+  const washing = [heading("EXT. YARD - DAY"), action("Washing snaps on the line.")];
+  const dust = [heading("INT. LOFT - DAY"), action("Dust hangs in the beams.")];
+  const climbs = [heading("INT. STAIR - DAY"), action("She climbs past the window.")];
+
+  it("gives both lengths of each matched scene, grown, cut or alike, by its number in each", () => {
+    const from = [action("FADE IN:"), ...steam, ...washing, action("A gate.\nA dog."), ...dust];
+    const to = [
+      ...steam,
+      action("It whistles.\nShe waits."),
+      ...washing,
+      action("A dog."),
+      ...dust,
+    ];
+    expect(changesOf(from, to)).toEqual([
+      "kept 1: 2 | 1: 4",
+      "kept 2: 4 | 2: 3",
+      "kept 3: 2 | 3: 2",
+    ]);
+    expect(lengthChanges(from, mapOf(to))[0]).toEqual({
+      kind: "kept",
+      from: { number: 1, heading: "INT. KITCHEN - DAY", page: 1, lines: 2 },
+      to: { number: 1, heading: "INT. KITCHEN - DAY", page: 1, lines: 4 },
+    });
+  });
+
+  it("measures a moved scene where it now stands, edited or not", () => {
+    const from = [...steam, ...washing, ...dust, ...climbs];
+    expect(changesOf(from, [...washing, ...dust, ...climbs, ...steam])).toEqual([
+      "kept 2: 2 | 1: 2",
+      "kept 3: 2 | 2: 2",
+      "kept 4: 2 | 3: 2",
+      "moved 1: 2 | 4: 2",
+    ]);
+    expect(
+      changesOf(from, [...washing, ...dust, ...climbs, ...steam, action("It whistles.")]).at(-1),
+    ).toBe("moved 1: 2 | 4: 3");
+  });
+
+  it("keeps added and removed scenes apart from growth, a removed one where it stood", () => {
+    expect(changesOf([...steam, ...washing, ...dust], [...steam, ...climbs, ...dust])).toEqual([
+      "kept 1: 2 | 1: 2",
+      "removed 2: 2",
+      "added 2: 2",
+      "kept 3: 2 | 3: 2",
+    ]);
+  });
+
+  it("measures the edited one of two scenes with the same heading", () => {
+    const night = [heading("INT. KITCHEN - DAY"), action("The kettle is cold.")];
+    expect(
+      changesOf(
+        [...steam, ...washing, ...night],
+        [...steam, ...washing, ...night, action("Dark.")],
+      ),
+    ).toEqual(["kept 1: 2 | 1: 2", "kept 2: 2 | 2: 2", "kept 3: 2 | 3: 3"]);
+  });
+
+  it("measures nothing between identical scenes when any could be the one added", () => {
+    expect(changesOf([...steam, ...washing], [...steam, ...washing, ...washing])).toEqual([
+      "kept 1: 2 | 1: 2",
+      "ambiguous 2: 2 | 2: 2, 3: 2",
+    ]);
+  });
+
+  it("pairs scenes as a comparison of the same drafts does", () => {
+    const from = featureScript(30);
+    const starts = from.flatMap(({ type }, at) => (type === "sceneHeading" ? [at] : []));
+    const cut = (first: number, last: number) => from.slice(starts[first], starts[last]);
+    const to = [...cut(0, 4), ...cut(9, 12), ...cut(4, 7), action("Rain."), ...cut(12, 30)];
+    const measured = lengthChanges(from, mapOf(to)).flatMap((change) => {
+      if (change.kind === "moved") return [`moved ${change.from.number} to ${change.to.number}`];
+      return change.kind === "removed" ? [`removed ${change.from.number}`] : [];
+    });
+    const compared = compareScripts(from, to).flatMap((change) => {
+      if (change.kind === "moved" || change.kind === "movedAndChanged")
+        return [`moved ${change.from.scene} to ${change.to.scene}`];
+      return change.kind === "removed" ? [`removed ${change.from.scene}`] : [];
+    });
+    expect(measured).toEqual([
+      "removed 8",
+      "removed 9",
+      "moved 5 to 8",
+      "moved 6 to 9",
+      "moved 7 to 10",
+    ]);
+    expect([...compared].sort()).toEqual([...measured].sort());
+  });
+
+  it("finds only additions or removals beside a draft without scenes, and nothing between two", () => {
+    const bare = [action("Rain.")];
+    expect(changesOf(bare, steam)).toEqual(["added 1: 2"]);
+    expect(changesOf(steam, bare)).toEqual(["removed 1: 2"]);
+    expect(changesOf(bare, bare)).toEqual([]);
   });
 });

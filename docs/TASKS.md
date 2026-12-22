@@ -2,8 +2,8 @@
 
 ## Status
 
-- Next: T267
-- Last done: T266
+- Next: M35-review
+- Last done: T267
 - Last review: M34 from `e4717ff` through `b20f2ef`; fixes committed under M34-review
 
 ## Working through the list
@@ -35,11 +35,7 @@ Unscheduled; none blocks a task below. Each fix needs its own regression test.
 
 ## M35 — Inspect a screenplay on demand
 
-Spec: [Rest of the overview](brief.md#rest-of-the-overview), the shipped [Screenplay overview](brief.md#screenplay-overview), [layout and scrolling](architecture.md#layout-and-scrolling), [Dialogue review](brief.md#dialogue-review). Use the draft menu and the existing read-only preview pattern. Keep the calculations pure in `src/core/` and presentation in `src/ui/`. Each addition must be usable when shipped, without disabled tabs for future work. Check both small hand-counted examples and Terminal. The `pdf` flow has a 120-page fixture for scale and layout checks.
-
-- [ ] T267 — Compare scene lengths across drafts
-  - Files: overview modules, `src/core/{comparison,scene-matches}.ts`, `src/ui/{writing-window,draft-comparison}.ts`; `comparison`, `writing-window` and overview suites. Reuse Compare with's source direction and matching decisions, not a second heuristic.
-  - Done when: selecting a baseline shows its name, both lengths and signed current-minus-baseline changes for matched scenes. Verify growth, cuts, unchanged and moved scenes, repeated headings, ambiguous groups, additions and removals. Only compute a comparison on request. An only draft, missing baseline, read error, cancellation or delayed result doesn't lose the current overview or mutate either draft.
+Spec: the shipped [Screenplay overview](brief.md#screenplay-overview), [layout and scrolling](architecture.md#layout-and-scrolling), [Dialogue review](brief.md#dialogue-review). Use the draft menu and the existing read-only preview pattern. Keep the calculations pure in `src/core/` and presentation in `src/ui/`. Each addition must be usable when shipped, without disabled tabs for future work. Check both small hand-counted examples and Terminal. The `pdf` flow has a 120-page fixture for scale and layout checks.
 
 - [ ] M35-review — Check overview consistency and retire the plan
   - Range: parent of the first T263 commit through HEAD. Reconcile overview totals, scene boundaries, speaker identity, revision pairing and page counts against Scenes, Dialogue, Compare with and PDF after an edit, Undo and draft switch. Check keyboard access, narrow windows, long-script responsiveness and that opening and closing the view writes no script data. No analysis should run on the normal typing path.

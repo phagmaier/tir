@@ -1,7 +1,7 @@
 import { displayedText } from "./format.ts";
 import type { Element, ElementType, Span } from "./model.ts";
 import { paginate } from "./paginate.ts";
-import { matchScenes, type SceneText } from "./scene-matches.ts";
+import { matchScenes, type SceneMatch, type SceneText } from "./scene-matches.ts";
 import { ScriptMap } from "./script-map.ts";
 
 export interface ComparedLine {
@@ -46,12 +46,11 @@ interface Compared {
 
 export function compareScripts(from: readonly Element[], to: readonly Element[]): Change[] {
   const ids = new Map<string, number>();
-  const before = compared(from, ids);
-  const after = compared(to, ids);
-  const { originals, revisions, matches, anchors } = matchScenes(before, after);
+  const before = compared(new ScriptMap(from, paginate(from)), ids);
+  const after = compared(new ScriptMap(to, paginate(to)), ids);
   const changes: Change[] = [];
-  let fromAt = originals[0]?.start ?? from.length;
-  let toAt = revisions[0]?.start ?? to.length;
+  let fromAt = before.map.scenes[0]?.element ?? from.length;
+  let toAt = after.map.scenes[0]?.element ?? to.length;
   compareLines(
     changes,
     before,
@@ -61,55 +60,53 @@ export function compareScripts(from: readonly Element[], to: readonly Element[])
     before.keys.slice(0, fromAt),
     after.keys.slice(0, toAt),
   );
-  let old = 0;
-  let next = 0;
-  for (const { original, scene } of anchors) {
-    gap(original.index, scene.index);
-    compareLines(changes, before, after, original.start, scene.start, original.keys, scene.keys);
-    old++;
-    next++;
-    fromAt = original.end;
-    toAt = scene.end;
-  }
-  gap(originals.length, revisions.length);
-  return changes;
-
-  function gap(fromEnd: number, toEnd: number) {
-    while (old < fromEnd) {
-      const scene = originals[old++] as SceneText;
-      if (matches.has(scene)) continue;
-      changes.push(
-        changeOf(
-          { fromStart: scene.start, fromEnd: scene.end, toStart: toAt, toEnd: toAt },
+  for (const match of matchScenes(before, after)) {
+    switch (match.kind) {
+      case "kept": {
+        const { from: original, to: scene } = match;
+        compareLines(
+          changes,
           before,
           after,
-        ),
-      );
-      fromAt = scene.end;
-    }
-    while (next < toEnd) {
-      const scene = revisions[next++] as SceneText;
-      const group = matches.get(scene);
-      if (!group) {
-        changes.push(
-          changeOf(
-            { fromStart: fromAt, fromEnd: fromAt, toStart: scene.start, toEnd: scene.end },
-            before,
-            after,
-          ),
+          original.start,
+          scene.start,
+          original.keys,
+          scene.keys,
         );
-      } else if (group.from.length === 1 && group.to.length === 1) {
-        const original = group.from[0] as SceneText;
-        changes.push(moveOf(before, after, original, scene));
-      } else if (group.to[0] === scene) {
-        changes.push({
-          kind: "ambiguous",
-          from: group.from.map(({ start, end }) => passageOf(before, start, end)),
-          to: group.to.map(({ start, end }) => passageOf(after, start, end)),
-        });
+        fromAt = original.end;
+        toAt = scene.end;
+        break;
       }
+      case "moved":
+        changes.push(moveOf(before, after, match.from, match.to));
+        break;
+      case "removed": {
+        const { start, end } = match.from;
+        const stretch = { fromStart: start, fromEnd: end, toStart: toAt, toEnd: toAt };
+        changes.push(changeOf(stretch, before, after));
+        fromAt = end;
+        break;
+      }
+      case "added": {
+        const { start, end } = match.to;
+        const stretch = { fromStart: fromAt, fromEnd: fromAt, toStart: start, toEnd: end };
+        changes.push(changeOf(stretch, before, after));
+        break;
+      }
+      case "ambiguous":
+        changes.push({
+          kind: match.kind,
+          from: match.from.map(({ start, end }) => passageOf(before, start, end)),
+          to: match.to.map(({ start, end }) => passageOf(after, start, end)),
+        });
     }
   }
+  return changes;
+}
+
+export function matchedScenes(from: ScriptMap, to: ScriptMap): SceneMatch<SceneText>[] {
+  const ids = new Map<string, number>();
+  return matchScenes(compared(from, ids), compared(to, ids));
 }
 
 function compareLines(
@@ -153,7 +150,8 @@ function moveOf(before: Compared, after: Compared, from: SceneText, to: SceneTex
 
 const SPACING = /\s+/gu;
 
-function compared(elements: readonly Element[], ids: Map<string, number>): Compared {
+function compared(map: ScriptMap, ids: Map<string, number>): Compared {
+  const { elements } = map;
   const shown = elements.map(({ type, text }) => displayedText(type, text).normalize("NFC"));
   return {
     elements,
@@ -161,7 +159,7 @@ function compared(elements: readonly Element[], ids: Map<string, number>): Compa
     keys: elements.map(({ type }, at) =>
       idOf(ids, `${type}\n${shown[at]?.replace(SPACING, " ").trim()}`),
     ),
-    map: new ScriptMap(elements, paginate(elements)),
+    map,
   };
 }
 

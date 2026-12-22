@@ -111,6 +111,9 @@ async function overviewOfTheDraft(driver: Driver): Promise<void> {
   await draftMenu(driver, "Screenplay overview");
   await driver.until("the overview", shown("#overview-note"), MENU_SHOWN_MS);
   await driver.step("screenplay overview", { picture: true });
+  await driver.clickOn(".overview-baselines .btn", "First Draft");
+  await driver.idle();
+  await driver.step("scene lengths compared with First Draft", { picture: true });
   await driver.key("Escape");
   await driver.step("back from the overview");
 }

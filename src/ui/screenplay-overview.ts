@@ -44,7 +44,7 @@ function shares(dialogue: number, action: number): readonly string[] {
   return [`${rounded}%`, `${100 - rounded}%`];
 }
 
-function section(id: string, name: string, ...content: readonly Node[]): HTMLElement {
+export function section(id: string, name: string, ...content: readonly Node[]): HTMLElement {
   const dom = el("section");
   const heading = el("h3", "", name);
   heading.id = id;
@@ -82,7 +82,7 @@ function inLines(lines: number): string {
   return `${shown} ${unitOf(shown)}`;
 }
 
-function headingOf({ heading }: SceneLength): HTMLElement {
+export function headingOf({ heading }: SceneLength): HTMLElement {
   return heading
     ? el("span", "overview-heading", heading)
     : el("span", "overview-heading blank", "Empty heading");

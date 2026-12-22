@@ -106,10 +106,10 @@ html.version-shown :is(#status-pages, .formatting-count) {
   font-weight: 500;
 }
 .comparison-filters button:hover,
-.comparison-filters button[aria-pressed="true"] {
+:is(.comparison-filters button, .overview-baselines .btn)[aria-pressed="true"] {
   background: var(--active);
 }
-.comparison-filters button[aria-pressed="true"] {
+:is(.comparison-filters button, .overview-baselines .btn)[aria-pressed="true"] {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -361,12 +361,76 @@ html.version-shown :is(#status-pages, .formatting-count) {
 .overview-range {
   white-space: nowrap;
 }
-.overview :is(.overview-about, .overview-unlisted, .overview-presence) {
+.overview :is(.overview-about, .overview-unlisted, .overview-presence, .overview-where) {
   color: var(--muted);
   font-size: var(--t-meta);
   line-height: 1.5;
 }
 .overview-about,
-.overview-unlisted {
+.overview-unlisted,
+.overview-compared {
   margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.overview-compared {
+  line-height: 1.5;
+}
+.overview-compared:empty {
+  margin: 0;
+}
+.overview-baselines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.overview-baselines .btn {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.overview-changes {
+  width: 100%;
+  margin-top: 12px;
+  border-spacing: 0;
+}
+.overview-changes :is(th, td) {
+  padding: 7px 0 7px 16px;
+  border-top: 1px solid var(--rule);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  vertical-align: baseline;
+}
+.overview-changes .overview-candidate > * {
+  border-top: 0;
+}
+.overview-changes .overview-number {
+  padding-left: 0;
+}
+.overview-changes .overview-scene {
+  width: 100%;
+  padding-left: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.overview-changes thead th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.overview-where {
+  display: block;
+}
+.overview-changes .overview-change:not(.same, .unmeasured) {
+  font-weight: 600;
+}
+.overview-changes .same {
+  color: var(--muted);
+}
+.overview-changes :is(thead th, .unmeasured) {
+  color: var(--muted);
+  font-size: var(--t-meta);
 }
