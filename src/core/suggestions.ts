@@ -1,3 +1,4 @@
+import { CONTINUED, hasContinued, straightApostrophes } from "./format.ts";
 import { cueName, cueNameRange, nameKey } from "./formatting-check.ts";
 import type { Element, ElementType } from "./model.ts";
 import { SCENE_PREFIX, TIME_SEPARATOR } from "./scene-headings.ts";
@@ -6,7 +7,7 @@ export type Source = "character" | "extension" | "prefix" | "location" | "time" 
 
 const BUILT_IN: Readonly<Record<Source, readonly string[]>> = {
   character: [],
-  extension: ["(V.O.)", "(O.S.)", "(O.C.)", "(SUBTITLE)"],
+  extension: ["(V.O.)", "(O.S.)", "(O.C.)", "(SUBTITLE)", CONTINUED],
   prefix: ["INT.", "EXT.", "INT./EXT.", "I/E.", "EST."],
   location: [],
   time: [
@@ -15,9 +16,12 @@ const BUILT_IN: Readonly<Record<Source, readonly string[]>> = {
     "MORNING",
     "AFTERNOON",
     "EVENING",
+    "DAWN",
+    "DUSK",
     "LATER",
     "MOMENTS LATER",
     "CONTINUOUS",
+    "SAME",
     "THE NEXT DAY",
   ],
   transition: [
@@ -83,6 +87,12 @@ function tallyKey(text: string): string {
   return out;
 }
 
+function entryKey(source: Source, text: string): string {
+  return tallyKey(source === "extension" ? straightApostrophes(text) : text);
+}
+
+const CONTINUED_KEY = entryKey("extension", CONTINUED);
+
 function restAfter(text: string, typedLength: number): string | null {
   const typedPart = text.normalize("NFC").slice(0, typedLength);
   for (let end = 0; end <= text.length; end++) {
@@ -120,7 +130,7 @@ export class Tally {
         copied.set(source, entries);
         sources.set(source, entries);
       }
-      const key = tallyKey(text);
+      const key = entryKey(source, text);
       const entry = entries.get(key);
       const forms = new Map(entry?.forms);
       const form = (forms.get(text) ?? 0) + by;
@@ -195,15 +205,26 @@ function slotOf(type: ElementType, text: string): Omit<Suggestions, "options"> |
   }
 }
 
+function speaksAgain(cue: string, sceneCuesNearestFirst: Iterable<string>): boolean {
+  const speaker = nameKey(cueName(cue));
+  if (!speaker || hasContinued(cue)) return false;
+  for (const above of sceneCuesNearestFirst) {
+    const last = nameKey(cueName(above));
+    if (last) return last === speaker;
+  }
+  return false;
+}
+
 export function suggest(
   tally: Tally,
   type: ElementType,
   text: string,
   own: readonly Use[],
+  sceneCuesNearestFirst: Iterable<string> = [],
 ): Suggestions | null {
   const slot = slotOf(type, text);
   if (!slot) return null;
-  const typed = tallyKey(text.slice(slot.start));
+  const typed = entryKey(slot.source, text.slice(slot.start));
   const counted = tally.with(own, []).entries(slot.source);
   const builtIn = BUILT_IN[slot.source];
   const known = new Map<
@@ -211,19 +232,28 @@ export function suggest(
     { readonly text: string; readonly uses: number; readonly order: number }
   >();
   builtIn.forEach((form, order) => {
-    known.set(tallyKey(form), { text: form, uses: 0, order });
+    known.set(entryKey(slot.source, form), { text: form, uses: 0, order });
   });
   for (const [key, { uses, forms }] of counted) {
     known.set(key, { text: mostUsed(forms), uses, order: known.get(key)?.order ?? builtIn.length });
   }
   if (known.has(typed)) return null;
+  const continuedPlace =
+    slot.source === "extension" && speaksAgain(text, sceneCuesNearestFirst) ? -1 : 1;
+  const place = (key: string) => (key === CONTINUED_KEY ? continuedPlace : 0);
   const options = [...known]
     .filter(([key]) => key.startsWith(typed))
     .flatMap(([key, { text, uses, order }]) => {
       const rest = restAfter(text, typed.length);
       return rest === null ? [] : [{ key, text, uses, order, rest }];
     })
-    .sort((a, b) => b.uses - a.uses || a.order - b.order || (a.key < b.key ? -1 : 1))
+    .sort(
+      (a, b) =>
+        place(a.key) - place(b.key) ||
+        b.uses - a.uses ||
+        a.order - b.order ||
+        (a.key < b.key ? -1 : 1),
+    )
     .map(({ text, uses, rest }) => ({ text, uses, rest }));
   return options.length ? { ...slot, options } : null;
 }
@@ -243,7 +273,7 @@ export function suggestNextSpeaker(
   if (last === undefined) return null;
   const known = tally.entries("character");
   const options = [...others, last].map((name) => {
-    const entry = known.get(tallyKey(name));
+    const entry = known.get(entryKey("character", name));
     const written = entry ? mostUsed(entry.forms) : name;
     return { text: written, uses: entry?.uses ?? 0, rest: written };
   });

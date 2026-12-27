@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T272
-- Last done: T271
+- Next: T273
+- Last done: T272
 - Last review: M35 through `f204be0`; fixes in `49ff6e7`
 
 ## Working through the list
@@ -22,10 +22,6 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 ## M36 — Fix two bugs and speed up typing
 
 Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scenes pane](brief.md#scenes-pane).
-
-- [ ] T272 — Offer (CONT’D), DAWN, DUSK and SAME
-  - Spec: Extensions and times. Files: `src/core/{suggestions,format}.ts`, `src/ui/autocomplete.ts`, whose `sceneCuesAbove` yields the scene's cues nearest first; compare speakers by `nameKey(cueName(cue))`; `suggestions`, `autocomplete`, `paginate` tests. Reuse `CONTINUED` from `format.ts`.
-  - Done when: after MARA speaks and Action follows, `MARA (` offers `(CONT’D)` first; after ROWE speaks it doesn't. A draft that already uses `(CONT'D)` gets one entry. A cue with the suffix that also splits across pages prints it once. The first five times stay DAY, NIGHT, MORNING, AFTERNOON and EVENING in a draft that has used none.
 
 - [ ] T273 — Open the element picker from an empty element
   - Spec: Enter on an empty element, [elements and keys](brief.md#elements-and-keys). Files: `src/ui/{commands,toolbar,fold-menu,shortcuts}.ts`; `commands`, `toolbar`, `editor`, `shortcuts` tests.

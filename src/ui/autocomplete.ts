@@ -28,7 +28,7 @@ import { type LineAt, ListPopup, lineAt } from "./list-popup.ts";
 import { ownStep } from "./undo.ts";
 import { scriptOf } from "./viewport.ts";
 
-const MOST_SHOWN = 10;
+const MOST_SHOWN = 12;
 
 const KEYS_HINT = "Enter accepts · ↑↓ choose · Esc";
 
@@ -152,7 +152,7 @@ function suggestionsIn(doc: Node, index: number, tally: Tally): Suggestions | nu
   if (type === "character" && isBlank(node)) {
     return suggestNextSpeaker(tally, text, sceneCuesAbove(doc, index));
   }
-  const found = suggest(tally, type, text, usesOfElement(node));
+  const found = suggest(tally, type, text, usesOfElement(node), sceneCuesAbove(doc, index));
   return found && { ...found, options: found.options.slice(0, MOST_SHOWN) };
 }
 

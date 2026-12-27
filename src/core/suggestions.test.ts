@@ -3,9 +3,10 @@ import { action, cue, dialogue, heading, transition } from "./fixtures/scripts.t
 import type { Element } from "./model.ts";
 import { type Source, suggest, suggestNextSpeaker, Tally, usesOf } from "./suggestions.ts";
 
-function typing(script: readonly Element[], typed: Element) {
+function typing(script: readonly Element[], typed: Element, sceneCues: readonly string[] = []) {
   const tally = Tally.of([...script, typed]);
-  const found = suggest(tally, typed.type, typed.text, usesOf(typed.type, typed.text));
+  const own = usesOf(typed.type, typed.text);
+  const found = suggest(tally, typed.type, typed.text, own, [...sceneCues].reverse());
   return found ? found.options.map(({ text, uses }) => [text, uses]) : null;
 }
 
@@ -103,6 +104,7 @@ describe("cue extensions, from an open parenthesis: Final Draft's, then any used
         ["(ON PHONE)", 1],
         ["(O.C.)", 0],
         ["(SUBTITLE)", 0],
+        ["(CONT’D)", 0],
       ],
     ],
     ["MAYA (v", [["(V.O.)", 1]]],
@@ -118,6 +120,64 @@ describe("cue extensions, from an open parenthesis: Final Draft's, then any used
     ["MAYA (V.O.) ", null],
   ])("typing %j in a cue", (typed, expected) => {
     expect(typing(script, cue(typed))).toEqual(expected);
+  });
+});
+
+describe("(CONT’D), for a speaker who also spoke last in the scene", () => {
+  const offered = (typed: string, sceneCues: readonly string[], script: readonly Element[] = []) =>
+    typing([...script, ...sceneCues.map((text) => cue(text))], cue(typed), sceneCues)?.map(
+      ([text]) => text,
+    );
+  const others = ["(V.O.)", "(O.S.)", "(O.C.)", "(SUBTITLE)"];
+  const first = ["(CONT’D)", ...others];
+  const last = [...others, "(CONT’D)"];
+
+  test.each<[string, string, string[], string[]]>([
+    ["first after the same speaker", "MARA (", ["ROWE", "MARA"], first],
+    ["last after another speaker", "MARA (", ["MARA", "ROWE"], last],
+    ["last with nobody yet in the scene", "MARA (", [], last],
+    ["first past a cue without a name", "MARA (", ["MARA", " "], first],
+    ["last in a cue without a name", "(", ["MARA", ""], last],
+    ["first however the name is written", "o'brien (", ["O’BRIEN"], first],
+    ["last in a cue that has it", "MARA (CONT’D) (", ["MARA"], last],
+  ])("%s", (_name, typed, sceneCues, expected) => {
+    expect(offered(typed, sceneCues)).toEqual(expected);
+  });
+
+  test("the scene decides its place, however often the script uses it", () => {
+    const script = [cue("TEO (V.O.)"), cue("TEO (CONT’D)"), cue("TEO (CONT’D)")];
+    expect(offered("MARA (", ["MARA"], script)).toEqual(first);
+    expect(offered("MARA (", ["MARA", "ROWE"], script)).toEqual(last);
+  });
+
+  test("goes ahead of an extension used more", () => {
+    expect(offered("MARA (", ["MARA (O.S.)"])).toEqual([
+      "(CONT’D)",
+      "(O.S.)",
+      "(V.O.)",
+      "(O.C.)",
+      "(SUBTITLE)",
+    ]);
+  });
+
+  test("a straight apostrophe and a curly one are one entry, written as the script does", () => {
+    const straight = [cue("TEO (CONT'D)"), cue("TEO (cont'd)"), cue("TEO (CONT'D)")];
+    const both = [...straight, cue("TEO (CONT’D)")];
+    for (const typed of ["MARA (c", "MARA (cont'", "MARA (cont’"]) {
+      expect(typing(straight, cue(typed))).toEqual([["(CONT'D)", 3]]);
+      expect(typing(both, cue(typed))).toEqual([["(CONT'D)", 4]]);
+    }
+  });
+
+  test("the scene's cues are read only for an extension", () => {
+    const unread: Iterable<string> = {
+      [Symbol.iterator]: () => {
+        throw new Error("read");
+      },
+    };
+    const tally = Tally.of([cue("MARA")]);
+    expect(suggest(tally, "character", "m", [], unread)?.options).toHaveLength(1);
+    expect(() => suggest(tally, "character", "m (", [], unread)).toThrow("read");
   });
 });
 
@@ -213,14 +273,16 @@ describe("times of day, after ' - ': Final Draft's, then any used", () => {
       "INT. HOUSE - ",
       [
         ["NIGHT", 3],
-        ["CONTINUOUS", 1],
         ["DUSK", 1],
+        ["CONTINUOUS", 1],
         ["DAY", 0],
         ["MORNING", 0],
         ["AFTERNOON", 0],
         ["EVENING", 0],
+        ["DAWN", 0],
         ["LATER", 0],
         ["MOMENTS LATER", 0],
+        ["SAME", 0],
         ["THE NEXT DAY", 0],
       ],
     ],
@@ -236,11 +298,29 @@ describe("times of day, after ' - ': Final Draft's, then any used", () => {
       [
         ["DUSK", 1],
         ["DAY", 0],
+        ["DAWN", 0],
       ],
     ],
     ["INT. HOUSE - DAY", null],
   ])("typing %j in a heading", (typed, expected) => {
     expect(typing(script, heading(typed))).toEqual(expected);
+  });
+
+  test("a script that has used none lists the built-in ones in order", () => {
+    expect(typing([], heading("INT. HOUSE - "))?.map(([text]) => text)).toEqual([
+      "DAY",
+      "NIGHT",
+      "MORNING",
+      "AFTERNOON",
+      "EVENING",
+      "DAWN",
+      "DUSK",
+      "LATER",
+      "MOMENTS LATER",
+      "CONTINUOUS",
+      "SAME",
+      "THE NEXT DAY",
+    ]);
   });
 });
 

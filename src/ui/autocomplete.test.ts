@@ -377,7 +377,7 @@ describe("the autocomplete popup", () => {
     });
     typeIn(view, " ");
     const rows = list.querySelectorAll('[role="option"]').length;
-    expect(rows).toBe(9);
+    expect(rows).toBe(12);
     const scrolledAfter = (key: string, times: number) => {
       for (let i = 0; i < times; i++) press(view, key);
       return scroller.scrollTop / ROW;
@@ -388,8 +388,8 @@ describe("the autocomplete popup", () => {
     expect(scrolledAfter("ArrowDown", 3)).toBe(4);
     expect(scrolledAfter("ArrowUp", 4)).toBe(4);
     expect(scrolledAfter("ArrowUp", 1)).toBe(3);
-    expect(scrolledAfter("ArrowDown", 6)).toBe(0);
-    expect(scrolledAfter("ArrowUp", 1)).toBe(4);
+    expect(scrolledAfter("ArrowDown", 9)).toBe(0);
+    expect(scrolledAfter("ArrowUp", 1)).toBe(7);
   });
 
   it("puts the ghost at the caret in the script's own coordinates, which the zoom scales", () => {
@@ -442,13 +442,13 @@ describe("the autocomplete popup", () => {
 });
 
 describe("the autocomplete popup's state", () => {
-  it("lists at most ten suggestions", () => {
-    const names = Array.from({ length: 12 }, (_, i) => `MA${String.fromCharCode(65 + i)}`);
+  it("lists at most twelve suggestions", () => {
+    const names = Array.from({ length: 14 }, (_, i) => `MA${String.fromCharCode(65 + i)}`);
     const state = type(
       stateOf([...names.flatMap((name) => [cue(name), dialogue("Hi.")]), cue("|")]),
       "ma",
     );
-    expect(popupOf(state)?.options.map((option) => option.text)).toEqual(names.slice(0, 10));
+    expect(popupOf(state)?.options.map((option) => option.text)).toEqual(names.slice(0, 12));
   });
 
   it("closes for composed input, so nothing near the caret changes while a composition is under way", () => {

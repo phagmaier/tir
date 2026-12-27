@@ -2,11 +2,11 @@ import {
   CONTINUED,
   type Column,
   ELEMENT_FORMATS,
+  hasContinued,
   LINES_PER_INCH,
   MORE,
   PAGE,
   PAGINATION,
-  straightApostrophes,
 } from "./format.ts";
 import { type Layout, LayoutCache, type Line } from "./layout.ts";
 import type { Element, ElementType } from "./model.ts";
@@ -89,12 +89,6 @@ interface Run {
   readonly blocks: readonly Block[];
   readonly layouts: LayoutCache;
   readonly perPage: number;
-}
-
-const STRAIGHT_CONTINUED = straightApostrophes(CONTINUED);
-
-function hasContinued(cue: string): boolean {
-  return straightApostrophes(cue.toUpperCase()).includes(STRAIGHT_CONTINUED);
 }
 
 class Keeps {

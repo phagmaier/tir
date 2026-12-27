@@ -203,6 +203,11 @@ export const DUAL_FORMATS: Readonly<Record<Column, Readonly<Record<SpeechType, E
 
 export const MORE = "(MORE)";
 export const CONTINUED = "(CONT’D)";
+const STRAIGHT_CONTINUED = straightApostrophes(CONTINUED);
+
+export function hasContinued(cue: string): boolean {
+  return straightApostrophes(cue.toUpperCase()).includes(STRAIGHT_CONTINUED);
+}
 
 export const PAGINATION = {
   linesPerPage: 54,

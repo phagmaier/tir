@@ -614,15 +614,12 @@ describe("a speech split across pages", () => {
     ]);
   });
 
-  it("repeats a cue that already says (CONT’D), in any case or apostrophe, as it is", () => {
-    const script = [
-      el("action", "Rain."),
-      el("character", "Maya (cont'd)"),
-      el("dialogue", dialogue),
-    ];
-    expect(rows(paginate(script, { linesPerPage: 5 }))[1]?.[0]).toBe(
-      "-1 MAYA (CONT'D) <continued>",
-    );
+  it.each([
+    ["Maya (cont'd)", "MAYA (CONT'D)"],
+    ["MAYA (CONT’D)", "MAYA (CONT’D)"],
+  ])("repeats %s, which already says it, as it is", (cue, printed) => {
+    const script = [el("action", "Rain."), el("character", cue), el("dialogue", dialogue)];
+    expect(rows(paginate(script, { linesPerPage: 5 }))[1]?.[0]).toBe(`-1 ${printed} <continued>`);
   });
 });
 

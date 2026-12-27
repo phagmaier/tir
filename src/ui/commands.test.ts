@@ -744,8 +744,11 @@ describe("autocomplete", () => {
         { text: "MORNING", uses: 0 },
         { text: "AFTERNOON", uses: 0 },
         { text: "EVENING", uses: 0 },
+        { text: "DAWN", uses: 0 },
+        { text: "DUSK", uses: 0 },
         { text: "LATER", uses: 0 },
         { text: "MOMENTS LATER", uses: 0 },
+        { text: "SAME", uses: 0 },
         { text: "THE NEXT DAY", uses: 0 },
       ],
       chosen: 0,
@@ -844,7 +847,7 @@ describe("autocomplete", () => {
       [...speeches, cue("MARA |")],
       "(",
       ["Enter"],
-      [...speeches, cue("MARA (V.O.)|")],
+      [...speeches, cue("MARA (CONT’D)|")],
     ],
     ["a transition", [transition("|")], "cu", ["Tab"], [transition("CUT TO:|")]],
     [
@@ -1067,6 +1070,22 @@ describe("autocomplete", () => {
       const moved = state.apply(state.tr.setSelection(TextSelection.create(state.doc, end)));
       expect(show(moved)).toEqual([...spoken, cue("|")]);
       expect(popupOf(moved)).toBeNull();
+    });
+  });
+
+  describe("an opened parenthesis offers (CONT’D)", () => {
+    const quay = heading("EXT. QUAY - NIGHT");
+    const mara = [cue("MARA"), dialogue("Go.")];
+    const rowe = [cue("ROWE"), dialogue("No.")];
+    const first = (elements: readonly Element[]) =>
+      popupOf(type(stateOf([...elements, cue("MARA |")]), "("))?.options[0]?.text;
+
+    test.each<[string, Element[], string]>([
+      ["after her speech and Action", [quay, ...mara, action("Rain.")], "(CONT’D)"],
+      ["after ROWE answers", [quay, ...mara, action("Rain."), ...rowe], "(V.O.)"],
+      ["in a new scene", [quay, ...mara, heading("INT. HUT - DAY"), action("Rain.")], "(V.O.)"],
+    ])("%s", (_name, elements, expected) => {
+      expect(first(elements)).toBe(expected);
     });
   });
 
