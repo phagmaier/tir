@@ -10,17 +10,20 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { displayedText } from "../core/format.ts";
+import { displayedText, NEXT_ON_RETURN } from "../core/format.ts";
+import { isSpoken } from "../core/formatting-check.ts";
 import {
   type Source,
   type Suggestion,
+  type Suggestions,
   suggest,
+  suggestNextSpeaker,
   Tally,
   type Use,
   usesOf,
 } from "../core/suggestions.ts";
 import { el } from "./dom.ts";
-import { elementTypeOf } from "./editor-model.ts";
+import { elementTypeOf, startElement } from "./editor-model.ts";
 import { type LineAt, ListPopup, lineAt } from "./list-popup.ts";
 import { ownStep } from "./undo.ts";
 import { scriptOf } from "./viewport.ts";
@@ -77,6 +80,11 @@ const sameUses = (a: readonly Use[], b: readonly Use[]) =>
   a.length === b.length &&
   a.every((use, i) => use.source === b[i]?.source && use.text === b[i].text);
 
+interface ChangedOrAdded {
+  readonly index: number;
+  readonly was: Node | null;
+}
+
 interface Replaced {
   readonly first: number;
   readonly keptAfter: number;
@@ -101,34 +109,51 @@ function followEdit(
   tally: Tally,
   before: Node,
   after: Node,
-): { tally: Tally; onlyChanged: number | null } {
+): { tally: Tally; only: ChangedOrAdded | null } {
   const { first, keptAfter } = replacedElements(before, after);
   const removed = usesOfElements(before, first, before.childCount - keptAfter);
   const added = usesOfElements(after, first, after.childCount - keptAfter);
-  const changedOne =
-    before.childCount === after.childCount && after.childCount - keptAfter === first + 1;
+  const inTheirPlace = before.childCount - keptAfter - first;
+  const one = after.childCount - keptAfter === first + 1 && inTheirPlace <= 1;
   return {
     tally: sameUses(removed, added) ? tally : tally.with(removed, added),
-    onlyChanged: changedOne ? first : null,
+    only: one ? { index: first, was: inTheirPlace ? before.child(first) : null } : null,
   };
 }
 
 const isPlainTyping = (tr: Transaction) =>
   !tr.getMeta("composition") && !tr.getMeta("uiEvent") && !isHistoryTransaction(tr);
 
-const becameAnEmptyTransition = (element: Node) =>
-  elementTypeOf(element) === "transition" && element.textContent.trim() === "";
+const isBlank = (element: Node) => element.textContent.trim() === "";
 
-function opensThePopup(tr: Transaction, onlyChanged: number | null): boolean {
-  if (onlyChanged === null || !isPlainTyping(tr)) return false;
+function opensThePopup(tr: Transaction, only: ChangedOrAdded | null): boolean {
+  if (!only || !isPlainTyping(tr)) return false;
   const { selection } = tr;
-  if (!selection.empty || selection.$from.index(0) !== onlyChanged) return false;
-  const before = tr.before.child(onlyChanged);
-  const after = tr.doc.child(onlyChanged);
-  if (elementTypeOf(before) === elementTypeOf(after)) {
-    return before.textContent !== after.textContent;
+  if (!selection.empty || selection.$from.index(0) !== only.index) return false;
+  const { was } = only;
+  const now = tr.doc.child(only.index);
+  if (was && elementTypeOf(was) === elementTypeOf(now)) return was.textContent !== now.textContent;
+  return isBlank(now);
+}
+
+function* sceneCuesAbove(doc: Node, index: number): Generator<string> {
+  for (let i = index - 1; i >= 0; i--) {
+    const node = doc.child(i);
+    const type = elementTypeOf(node);
+    if (type === "sceneHeading") return;
+    if (type === "character") yield node.textContent;
   }
-  return becameAnEmptyTransition(after);
+}
+
+function suggestionsIn(doc: Node, index: number, tally: Tally): Suggestions | null {
+  const node = doc.child(index);
+  const type = elementTypeOf(node);
+  const text = node.textContent;
+  if (type === "character" && isBlank(node)) {
+    return suggestNextSpeaker(tally, text, sceneCuesAbove(doc, index));
+  }
+  const found = suggest(tally, type, text, usesOfElement(node));
+  return found && { ...found, options: found.options.slice(0, MOST_SHOWN) };
 }
 
 function openAtCaret(state: EditorState, tally: Tally): Open | null {
@@ -137,14 +162,14 @@ function openAtCaret(state: EditorState, tally: Tally): Open | null {
   const { $from } = selection;
   const node = $from.parent;
   if ($from.depth !== 1 || $from.parentOffset !== node.content.size) return null;
-  const found = suggest(tally, elementTypeOf(node), node.textContent, usesOfElement(node));
+  const found = suggestionsIn(state.doc, $from.index(0), tally);
   if (!found) return null;
   return {
     source: found.source,
     typedFrom: $from.start() + found.start,
     typedTo: $from.pos,
     suffix: found.suffix,
-    options: found.options.slice(0, MOST_SHOWN),
+    options: found.options,
     chosen: 0,
   };
 }
@@ -170,6 +195,17 @@ const moveHighlight =
     return true;
   };
 
+function startsTheSpeech({ doc }: EditorState, { typedTo }: Open): boolean {
+  const $caret = doc.resolve(typedTo);
+  const { parent } = $caret;
+  const next = doc.maybeChild($caret.index(0) + 1);
+  return (
+    elementTypeOf(parent) === "character" &&
+    isBlank(parent) &&
+    !(next && isSpoken({ type: elementTypeOf(next) }))
+  );
+}
+
 const acceptOption =
   (index: number): Command =>
   (state, dispatch) => {
@@ -179,7 +215,9 @@ const acceptOption =
     if (dispatch) {
       const text = option.text + open.suffix;
       const tr = state.tr.insertText(text, open.typedFrom, open.typedTo);
-      tr.setSelection(TextSelection.create(tr.doc, open.typedFrom + text.length));
+      const end = open.typedFrom + text.length;
+      if (startsTheSpeech(state, open)) startElement(tr, end + 1, NEXT_ON_RETURN.character);
+      else tr.setSelection(TextSelection.create(tr.doc, end));
       dispatch(ownStep(tr.scrollIntoView()));
     }
     return true;
@@ -196,12 +234,9 @@ export const closeAutocomplete: Command = (state, dispatch) => {
   return true;
 };
 
-const nothingTypedInATransition = (open: Open) =>
-  open.source === "transition" && open.typedFrom === open.typedTo;
-
 const tab: Command = (state, dispatch, view) => {
   const open = openIn(state);
-  if (open && nothingTypedInATransition(open)) return false;
+  if (open && isBlank(state.doc.resolve(open.typedTo).parent)) return false;
   return acceptChosen(state, dispatch, view);
 };
 
@@ -258,7 +293,7 @@ export const autocomplete: Plugin<State> = new Plugin<State>({
       if (tr.docChanged) {
         const followed = followEdit(tally, tr.before, tr.doc);
         tally = followed.tally;
-        opening = opensThePopup(tr, followed.onlyChanged);
+        opening = opensThePopup(tr, followed.only);
       }
       const meta = tr.getMeta(key) as Meta | undefined;
       let open: Open | null;

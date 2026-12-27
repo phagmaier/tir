@@ -507,6 +507,25 @@ describe("a cue or scene heading still being entered", () => {
     expect(check.count()).toBe("0");
   });
 
+  it("has none while the next speaker is suggested in the empty cue, nor in the Dialogue that accepting starts", () => {
+    vi.useFakeTimers();
+    const check = checking(ROWE_HAS_SPOKEN);
+    const pressThenPause = (key: string) => {
+      check.press(key);
+      vi.advanceTimersByTime(150);
+    };
+    pressThenPause("Enter");
+    pressThenPause("Tab");
+    expect(check.suggested()).toEqual(["ROWE"]);
+    expect(check.explained()).toEqual([]);
+    pressThenPause("Enter");
+    expect(check.texts().slice(-2)).toEqual(["character: ROWE", "dialogue: "]);
+    expect(check.explained()).toEqual([]);
+    expect(check.count()).toBe("0");
+    check.caretIn(0);
+    expect(check.explained()).toEqual([CUE_ALONE, EMPTY]);
+  });
+
   it("stays unmarked through the cue's parenthetical and empty Dialogue, and the speech clears it", () => {
     const check = startingACue(ROWE_HAS_SPOKEN, "ROWE");
     const unmarkedAfter = (step: () => void) => {

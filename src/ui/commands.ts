@@ -4,7 +4,7 @@ import { NEXT_ON_RETURN, NEXT_ON_TAB, NEXT_ON_TAB_AFTER_TEXT } from "../core/for
 import type { ElementType } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { breakWouldPartSpeechesSideBySide } from "./dual-dialogue.ts";
-import { caretOffsetInNew, elementTypeOf, newElement, schema } from "./editor-model.ts";
+import { elementTypeOf, newElement, schema, startElement } from "./editor-model.ts";
 import { newStep, ownStep } from "./undo.ts";
 
 const isParenthetical = (node: Node) => elementTypeOf(node) === "parenthetical";
@@ -86,11 +86,6 @@ export function setElementType(type: ElementType): Command {
   };
 }
 
-function startElement(tr: Transaction, pos: number, node: Node): Transaction {
-  tr.insert(pos, node);
-  return tr.setSelection(TextSelection.create(tr.doc, pos + 1 + caretOffsetInNew(node)));
-}
-
 function splitOffEmptyElementAbove(tr: Transaction, $start: ResolvedPos): void {
   const node = $start.parent;
   const empty = newElement(elementTypeOf(node));
@@ -113,7 +108,7 @@ export const enter: Command = (state, dispatch) => {
   const node = $from.parent;
   const type = elementTypeOf(node);
   if (endsTypedText(node, $from.parentOffset)) {
-    startElement(tr, $from.after(), newElement(NEXT_ON_RETURN[type]));
+    startElement(tr, $from.after(), NEXT_ON_RETURN[type]);
   } else if ($from.parentOffset > 0) {
     splitInTwoOfItsType(tr, $from);
   } else {
@@ -134,7 +129,7 @@ export const tab: Command = (state, dispatch) => {
   } else if (endsTypedText(node, $from.parentOffset)) {
     const next = NEXT_ON_TAB_AFTER_TEXT[elementTypeOf(node)];
     if (next && dispatch)
-      dispatch(newStep(startElement(state.tr, $from.after(), newElement(next)).scrollIntoView()));
+      dispatch(newStep(startElement(state.tr, $from.after(), next).scrollIntoView()));
   }
   return true;
 };

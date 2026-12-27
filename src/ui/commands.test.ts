@@ -935,6 +935,141 @@ describe("autocomplete", () => {
     expect(press(open, "Shift-ArrowUp").handled).toBe(false);
   });
 
+  describe("an empty cue lists the scene's speakers before typing", () => {
+    const names = (state: EditorState) => popupOf(state)?.options.map((option) => option.text);
+    const pressEach = (state: EditorState, ...keys: string[]) =>
+      keys.reduce((next, key) => press(next, key).state, state);
+    const before = [heading("INT. CAR - DAY"), cue("TEO"), dialogue("Hi.")];
+    const exchange = [
+      heading("EXT. QUAY - NIGHT"),
+      cue("MARA"),
+      dialogue("Go."),
+      cue("ROWE"),
+      dialogue("No."),
+      cue("MARA"),
+    ];
+    const speaking = [...before, ...exchange, dialogue("Now.|")];
+    const spoken = [...before, ...exchange, dialogue("Now.")];
+
+    test("in an exchange, Enter, Tab, Enter reaches the other speaker's dialogue", () => {
+      const open = pressEach(stateOf(speaking), "Enter", "Tab");
+      expect(show(open)).toEqual([...spoken, cue("|")]);
+      expect(popupOf(open)).toEqual({
+        title: "Character",
+        options: [
+          { text: "ROWE", uses: 1 },
+          { text: "MARA", uses: 2 },
+        ],
+        chosen: 0,
+        ghost: "ROWE",
+      });
+      const accepted = press(open, "Enter").state;
+      expect(show(accepted)).toEqual([...spoken, cue("ROWE"), dialogue("|")]);
+      expect(popupOf(accepted)).toBeNull();
+    });
+
+    test("Shift+Enter accepts too, and Down first chooses the next", () => {
+      const open = pressEach(stateOf(speaking), "Enter", "Tab");
+      expect(show(pressEach(open, "ArrowDown", "Shift-Enter"))).toEqual([
+        ...spoken,
+        cue("MARA"),
+        dialogue("|"),
+      ]);
+    });
+
+    test("above a speech already there, accepting writes only the name", () => {
+      const following = [paren("(low)"), dialogue("Wait.")];
+      const cleared = backspaceAsTheEditorAppliesIt(stateOf([...spoken, cue("X|"), ...following]));
+      expect(names(cleared)).toEqual(["ROWE", "MARA"]);
+      expect(show(press(cleared, "Enter").state)).toEqual([...spoken, cue("ROWE|"), ...following]);
+    });
+
+    test.each<[string, Element[], string[] | undefined]>([
+      [
+        "after Action breaks the exchange",
+        [...spoken, action("Rain."), action("|")],
+        ["ROWE", "MARA"],
+      ],
+      [
+        "beside a dual cue, whose right side spoke last",
+        [cue("MARA"), dialogue("Go."), cue("ROWE", { dual: true }), dialogue("No."), action("|")],
+        ["MARA", "ROWE"],
+      ],
+      [
+        "before the first heading",
+        [cue("MARA"), dialogue("Go."), action("|"), ...before],
+        ["MARA"],
+      ],
+      [
+        "in a scene where nobody has spoken",
+        [...spoken, heading("INT. HUT - DAY"), action("|")],
+        undefined,
+      ],
+      [
+        "with only later speakers",
+        [heading("INT. HUT - DAY"), action("|"), cue("MARA")],
+        undefined,
+      ],
+    ])("%s", (_name, elements, expected) => {
+      expect(names(press(stateOf(elements), "Ctrl-3").state)).toEqual(expected);
+      expect(names(run(stateOf(elements), setElementType("character")))).toEqual(expected);
+    });
+
+    test("on a dual pair's right side, starts with who speaks before the left", () => {
+      const right = { dual: true } as const;
+      const following = dialogue("Yes.");
+      const cleared = backspaceAsTheEditorAppliesIt(
+        stateOf([...spoken, cue("X|", right), following]),
+      );
+      expect(names(cleared)).toEqual(["ROWE", "MARA"]);
+      expect(show(press(cleared, "Enter").state)).toEqual([
+        ...spoken,
+        cue("ROWE|", right),
+        following,
+      ]);
+    });
+
+    test("Tab after Action text starts a cue with the list", () => {
+      const state = press(stateOf([...spoken, action("Rain.|")]), "Tab").state;
+      expect(show(state).slice(-2)).toEqual([action("Rain."), cue("|")]);
+      expect(names(state)).toEqual(["ROWE", "MARA"]);
+    });
+
+    test("lists everyone in the scene, the last speaker included, however many", () => {
+      const crowd = Array.from({ length: 12 }, (_, i) => `EXTRA ${String.fromCharCode(65 + i)}`);
+      const elements = [...crowd.flatMap((name) => [cue(name), dialogue("Hi.")]), action("|")];
+      const [last, ...others] = [...crowd].reverse();
+      expect(names(press(stateOf(elements), "Tab").state)).toEqual([...others, last]);
+    });
+
+    test.each(["Tab", "Shift-Tab"])("%s there still makes it a Transition", (key) => {
+      const state = pressEach(stateOf(speaking), "Enter", "Tab", key);
+      expect(show(state)).toEqual([...spoken, transition("|")]);
+      expect(popupOf(state)?.title).toBe("Transition");
+    });
+
+    test("Escape leaves the cue empty", () => {
+      const state = pressEach(stateOf(speaking), "Enter", "Tab", "Escape");
+      expect(show(state)).toEqual([...spoken, cue("|")]);
+      expect(popupOf(state)).toBeNull();
+    });
+
+    test("typing a letter returns to the draft's names, and deleting it to the scene's", () => {
+      const open = pressEach(stateOf(speaking), "Enter", "Tab");
+      const typed = type(open, "t");
+      expect(names(typed)).toEqual(["TEO"]);
+      expect(names(backspaceAsTheEditorAppliesIt(typed))).toEqual(["ROWE", "MARA"]);
+    });
+
+    test("moving the caret there opens nothing", () => {
+      const state = stateOf([...spoken.slice(0, -1), dialogue("Now.|"), cue("")]);
+      const end = state.doc.content.size - 1;
+      const moved = state.apply(state.tr.setSelection(TextSelection.create(state.doc, end)));
+      expect(show(moved)).toEqual([...spoken, cue("|")]);
+      expect(popupOf(moved)).toBeNull();
+    });
+  });
+
   describe("an empty transition lists the transitions before typing", () => {
     const finalDraftsNine = [
       "CUT TO:",
@@ -1183,6 +1318,25 @@ describe("undo and redo", () => {
       expect(popupOf(undone)).toBeNull();
       expect(popupOf(press(press(undone, "Ctrl-z").state, "Ctrl-y").state)).toBeNull();
       expect(popupOf(type(undone, "r"))?.options).toEqual([{ text: "MARA", uses: 1 }]);
+    });
+
+    test("a next speaker accepted is one step with the dialogue it starts, apart from the words after, and undo and redo open no list", () => {
+      let state = press(
+        press(stateOf([...speeches.slice(0, -1), dialogue("No.|")]), "Enter").state,
+        "Tab",
+      ).state;
+      state = typeEach(press(state, "Enter").state, "Yes.");
+      expect(show(state).slice(-2)).toEqual([cue("MARA"), dialogue("Yes.|")]);
+      const wordsUndone = press(state, "Ctrl-z").state;
+      expect(show(wordsUndone).slice(-2)).toEqual([cue("MARA"), dialogue("|")]);
+      const nameUndone = press(wordsUndone, "Ctrl-z").state;
+      expect(show(nameUndone).slice(-2)).toEqual([dialogue("No."), cue("|")]);
+      expect(popupOf(nameUndone)).toBeNull();
+      const cueUndone = press(nameUndone, "Ctrl-z").state;
+      expect(show(cueUndone).slice(-2)).toEqual([dialogue("No."), action("|")]);
+      const redone = press(cueUndone, "Ctrl-y").state;
+      expect(show(redone).slice(-2)).toEqual([dialogue("No."), cue("|")]);
+      expect(popupOf(redone)).toBeNull();
     });
 
     test("a transition accepted in an empty one is a step of its own after the element change", () => {

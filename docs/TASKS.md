@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T270
-- Last done: T269
+- Next: T271
+- Last done: T270
 - Last review: M35 through `f204be0`; fixes in `49ff6e7`
 
 ## Working through the list
@@ -23,18 +23,13 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 
 Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scenes pane](brief.md#scenes-pane).
 
-- [ ] T270 — Suggest the next speaker on an empty cue
-  - Spec: Next speaker, [autocomplete](brief.md#autocomplete), [formatting check](brief.md#formatting-check), [design](design.md#writing-aids). Files: `src/core/suggestions.ts`, `src/ui/autocomplete.ts`; `suggestions`, `autocomplete`, `formatting-check` tests.
-  - `slotOf` returns nothing for an empty cue, and only an empty Transition opens the list without typing. The order depends on the scene, not on the whole-draft tally; read only the current scene, so typing cost doesn't grow with the draft.
-  - Done when: after speeches by MARA, then ROWE, then MARA, pressing Enter, Tab, Enter from the end of her dialogue starts ROWE's. Check three speakers, one speaker, an empty scene, text before the first heading, a name written with an extension or different capitals, both sides of dual dialogue, and an exchange broken by Action. Tab still gives a Transition, Escape an empty cue, and the caret arriving by arrow, click or Undo opens nothing. Accepting is one undo step, and no missing-dialogue mark shows meanwhile.
-
 - [ ] T271 — Keep room below the line being typed
   - Spec: Room below the line, [typewriter scrolling](brief.md#look). Files: `src/ui/{viewport,editor}.ts`; `viewport`, `editor` tests.
   - Now: the typed line rests 5 px above the status bar (`REVEAL_MARGIN_PX`). Find and the title page share that margin and keep it.
   - Done when: typing, Enter and Undo at the foot of the window leave four lines (64 px at 100%) below the caret's line, scaling with zoom, in the window and in Focus mode, and at the end of the last page as far as it scrolls. A 300 px high window never loses more than a quarter of its usable height. Clicking or arrowing to the last visible line doesn't scroll by more than now. Typewriter scrolling is unchanged.
 
 - [ ] T272 — Offer (CONT’D), DAWN, DUSK and SAME
-  - Depends on: T270, for who spoke last in the scene. Spec: Extensions and times. Files: `src/core/{suggestions,format}.ts`; `suggestions`, `autocomplete`, `paginate` tests. Reuse `CONTINUED` from `format.ts`.
+  - Spec: Extensions and times. Files: `src/core/{suggestions,format}.ts`, `src/ui/autocomplete.ts`, whose `sceneCuesAbove` yields the scene's cues nearest first; compare speakers by `nameKey(cueName(cue))`; `suggestions`, `autocomplete`, `paginate` tests. Reuse `CONTINUED` from `format.ts`.
   - Done when: after MARA speaks and Action follows, `MARA (` offers `(CONT’D)` first; after ROWE speaks it doesn't. A draft that already uses `(CONT'D)` gets one entry. A cue with the suffix that also splits across pages prints it once. The first five times stay DAY, NIGHT, MORNING, AFTERNOON and EVENING in a draft that has used none.
 
 - [ ] T273 — Open the element picker from an empty element

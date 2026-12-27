@@ -1,5 +1,6 @@
 import { matchedScenes } from "./comparison.ts";
-import { nameKey, speakersIn } from "./dialogue.ts";
+import { speakersIn } from "./dialogue.ts";
+import { nameKey } from "./formatting-check.ts";
 import type { Element } from "./model.ts";
 import { paginate } from "./paginate.ts";
 import { locationIn } from "./scene-headings.ts";

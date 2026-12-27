@@ -1,12 +1,5 @@
-import {
-  capitals,
-  displayedText,
-  type SpeechRange,
-  speechAt,
-  speechPairedWith,
-  straightApostrophes,
-} from "./format.ts";
-import { cueName, isSpoken } from "./formatting-check.ts";
+import { capitals, displayedText, type SpeechRange, speechAt, speechPairedWith } from "./format.ts";
+import { cueName, isSpoken, nameKey } from "./formatting-check.ts";
 import type { Element } from "./model.ts";
 import type { ScriptMap } from "./script-map.ts";
 import { withoutControlCharacters } from "./styled-text.ts";
@@ -54,10 +47,6 @@ interface Part {
 
 const LINE_BREAK = /[\n\r\u2028\u2029]/u;
 const PARENTHESIS = /[()]/u;
-
-export function nameKey(name: string): string {
-  return straightApostrophes(name).toLowerCase().normalize("NFC");
-}
 
 export function spokenBy(element: Element, key: string): boolean {
   return element.type === "character" && nameKey(cueName(element.text)) === key;

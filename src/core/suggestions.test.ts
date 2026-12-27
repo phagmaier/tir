@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { action, cue, dialogue, heading, transition } from "./fixtures/scripts.ts";
 import type { Element } from "./model.ts";
-import { type Source, suggest, Tally, usesOf } from "./suggestions.ts";
+import { type Source, suggest, suggestNextSpeaker, Tally, usesOf } from "./suggestions.ts";
 
 function typing(script: readonly Element[], typed: Element) {
   const tally = Tally.of([...script, typed]);
@@ -43,6 +43,51 @@ describe("character names, from cues, ranked by speeches", () => {
 
   test("the cue being typed is not a name yet", () => {
     expect(typing([], cue("ma"))).toBeNull();
+  });
+});
+
+describe("the next speaker, from the scene's cues before an empty one", () => {
+  const nextAfter = (...cues: readonly string[]) => {
+    const tally = Tally.of(cues.map((text) => cue(text)));
+    const found = suggestNextSpeaker(tally, "", [...cues].reverse());
+    return found?.options.map(({ text }) => text);
+  };
+
+  test.each<[string, string[], string[] | undefined]>([
+    ["in an exchange, the other speaker first", ["MARA", "ROWE", "MARA"], ["ROWE", "MARA"]],
+    [
+      "among three, the most recent but the last, who comes last",
+      ["MARA", "ROWE", "TEO"],
+      ["ROWE", "MARA", "TEO"],
+    ],
+    ["the only speaker", ["MARA", "MARA"], ["MARA"]],
+    ["with nobody yet, nothing", [], undefined],
+    ["passing over cues without a name", ["", "MARA", "(V.O.)", " "], ["MARA"]],
+    [
+      "without extensions, however each cue has them",
+      ["MARA (V.O.)", "ROWE", "MARA (CONT’D)"],
+      ["ROWE", "MARA"],
+    ],
+    [
+      "one name for its capitals, accents and apostrophes",
+      ["O’Brien", "Tome\u0301", "ROWE", "TOM\u00c9", "O'BRIEN"],
+      ["TOM\u00c9", "ROWE", "O'BRIEN"],
+    ],
+  ])("%s", (_name, cues, expected) => {
+    expect(nextAfter(...cues)).toEqual(expected);
+  });
+
+  test("each reads as the script most often writes it, with its uses there", () => {
+    const tally = Tally.of([cue("Mara"), cue("Mara"), cue("MARA"), cue("ROWE")]);
+    expect(suggestNextSpeaker(tally, "", ["ROWE", "MARA"])).toEqual({
+      source: "character",
+      start: 0,
+      suffix: "",
+      options: [
+        { text: "Mara", uses: 3, rest: "Mara" },
+        { text: "ROWE", uses: 1, rest: "ROWE" },
+      ],
+    });
   });
 });
 

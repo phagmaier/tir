@@ -1,4 +1,5 @@
 import { Mark, type MarkSpec, type Node, Schema } from "prosemirror-model";
+import { TextSelection, type Transaction } from "prosemirror-state";
 import {
   type Anchor,
   type Annotations,
@@ -65,6 +66,12 @@ export function newElement(type: ElementType): Node {
 }
 
 export const caretOffsetInNew = (node: Node) => (elementTypeOf(node) === "parenthetical" ? 1 : 0);
+
+export function startElement(tr: Transaction, pos: number, type: ElementType): Transaction {
+  const node = newElement(type);
+  tr.insert(pos, node);
+  return tr.setSelection(TextSelection.create(tr.doc, pos + 1 + caretOffsetInNew(node)));
+}
 
 export function textRange(node: Node) {
   const text = node.textContent;

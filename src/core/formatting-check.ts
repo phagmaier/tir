@@ -1,4 +1,4 @@
-import { capitals } from "./format.ts";
+import { capitals, straightApostrophes } from "./format.ts";
 import type { Element, Span } from "./model.ts";
 
 export type Finding =
@@ -87,7 +87,7 @@ function isBlank({ type, text }: Element): boolean {
   return !trimmed || (type === "parenthetical" && EMPTY_PARENTHESES.test(trimmed));
 }
 
-export function isSpoken({ type }: Element): boolean {
+export function isSpoken({ type }: Pick<Element, "type">): boolean {
   return type === "parenthetical" || type === "dialogue";
 }
 
@@ -202,6 +202,10 @@ export function cueNameRange(cue: string): Span {
 export function cueName(cue: string): string {
   const [from, to] = cueNameRange(cue);
   return capitals(cue.slice(from, to).normalize("NFC"));
+}
+
+export function nameKey(name: string): string {
+  return straightApostrophes(name).toLowerCase().normalize("NFC");
 }
 
 function oneLetterEditApart(a: Letters, b: Letters): boolean {

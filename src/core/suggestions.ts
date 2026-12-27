@@ -1,3 +1,4 @@
+import { cueName, cueNameRange, nameKey } from "./formatting-check.ts";
 import type { Element, ElementType } from "./model.ts";
 import { SCENE_PREFIX, TIME_SEPARATOR } from "./scene-headings.ts";
 
@@ -225,4 +226,26 @@ export function suggest(
     .sort((a, b) => b.uses - a.uses || a.order - b.order || (a.key < b.key ? -1 : 1))
     .map(({ text, uses, rest }) => ({ text, uses, rest }));
   return options.length ? { ...slot, options } : null;
+}
+
+export function suggestNextSpeaker(
+  tally: Tally,
+  text: string,
+  sceneCuesNearestFirst: Iterable<string>,
+): Suggestions | null {
+  const names = new Map<string, string>();
+  for (const cue of sceneCuesNearestFirst) {
+    const name = cue.slice(...cueNameRange(cue));
+    const key = nameKey(cueName(cue));
+    if (name && !names.has(key)) names.set(key, name);
+  }
+  const [last, ...others] = names.values();
+  if (last === undefined) return null;
+  const known = tally.entries("character");
+  const options = [...others, last].map((name) => {
+    const entry = known.get(tallyKey(name));
+    const written = entry ? mostUsed(entry.forms) : name;
+    return { text: written, uses: entry?.uses ?? 0, rest: written };
+  });
+  return { source: "character", start: text.length, suffix: "", options };
 }
