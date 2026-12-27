@@ -38,7 +38,7 @@ Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scen
   - Done when: Enter on a blank element of each type, and on `()`, opens the picker without changing the script or its undo history. Choosing by keyboard and pointer changes the type and returns focus to the caret; Escape changes nothing. Check a held Enter, Shift+Enter, Focus mode where the status bar is hidden, a 390 px window, an open suggestion list, a new empty draft and Enter relayed from a bar button.
 
 - [ ] M36-review — Check Enter, Tab and suggestions together
-  - Range: `49ff6e7` through T273. T268 to T273 share the same keys, popup and scroll path. Type a two-page exchange with no pointer, near the foot of the window: check that the list, picker, caret, scroll and formatting marks never fight, that each step undoes singly, and that Compose and dead keys still work. Check that typing in a long draft reads only the current scene.
+  - Range: `49ff6e7` through T273. T268 to T273 share the same keys, popup and scroll path. Cover Large text and Focus mode as well as Standard. Type a two-page exchange with no pointer, near the foot of the window: check that the list, picker, caret, scroll and formatting marks never fight, that each step undoes singly, and that Compose and dead keys still work. Check that typing in a long draft reads only the current scene.
 
 ## M37 — Open without waiting for GitHub
 
