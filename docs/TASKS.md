@@ -34,7 +34,7 @@ Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scen
   - Done when: no heading's `scrollWidth` exceeds its `clientWidth` from 220 to 480 px at each interface size, headings still stop at two lines, the dash stays with its time, and the icon's centre is within 0.5 px of the Scenes label's.
 
 - [ ] T270 — Suggest the next speaker on an empty cue
-  - Spec: Next speaker, [autocomplete](brief.md#autocomplete), [formatting check](brief.md#formatting-check). Files: `src/core/suggestions.ts`, `src/ui/autocomplete.ts`; `suggestions`, `autocomplete`, `formatting-check` tests.
+  - Spec: Next speaker, [autocomplete](brief.md#autocomplete), [formatting check](brief.md#formatting-check), [design](design.md#writing-aids). Files: `src/core/suggestions.ts`, `src/ui/autocomplete.ts`; `suggestions`, `autocomplete`, `formatting-check` tests.
   - `slotOf` returns nothing for an empty cue, and only an empty Transition opens the list without typing. The order depends on the scene, not on the whole-draft tally; read only the current scene, so typing cost doesn't grow with the draft.
   - Done when: after speeches by MARA, then ROWE, then MARA, pressing Enter, Tab, Enter from the end of her dialogue starts ROWE's. Check three speakers, one speaker, an empty scene, text before the first heading, a name written with an extension or different capitals, both sides of dual dialogue, and an exchange broken by Action. Tab still gives a Transition, Escape an empty cue, and the caret arriving by arrow, click or Undo opens nothing. Accepting is one undo step, and no missing-dialogue mark shows meanwhile.
 
@@ -80,7 +80,7 @@ Spec: [Scenes pane](brief.md#scenes-pane), [Quieter surfaces](brief.md#quieter-s
   - Done when: dragging a scene up, down, to the start and to the end gives the same script, caret, annotations, page breaks and single undo step as the dialog. In Terminal, drag from scene 3 to beyond the visible rows. Check two scenes with one heading, text before the first heading, a closing transition, the overlay, a plain click, the scene preview staying hidden, and every cancel in the spec. Dragging does nothing with a filter, while reading, over the title page, an overview, a comparison or a version, or while Tir holds the script.
 
 - [ ] T277 — Fit the shortcut sheet without scrolling
-  - Spec: Keyboard shortcuts. Files: `src/ui/shortcuts.{ts,css}`; `shortcuts`, `sheets` tests.
+  - Spec: Keyboard shortcuts, [design](design.md#keyboard-shortcuts). Files: `src/ui/shortcuts.{ts,css}`; `shortcuts`, `sheets` tests.
   - Now: 869 px of content in 826 px, cutting off the last row, while the first column is half empty.
   - Done when: `scrollHeight` equals `clientHeight` at 1440 × 900 with Standard text, every shortcut is still listed once, and the two-column and one-column layouts read in a sensible order.
 
