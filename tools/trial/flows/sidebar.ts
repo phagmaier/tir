@@ -7,9 +7,14 @@ import { save } from "./steps.ts";
 const SCENES = 30;
 const CLICKED = 12;
 const EDITED = 20;
+const WRAPPING_AT_280_PX = "EXT. HALVARD HARBOR - NIGHT";
 
 function writeLongFirstDraft(): void {
-  withSaltLineFirstDraft({ titlePage: newTitlePage(), elements: featureScript(SCENES) });
+  const [, ...afterFirstHeading] = featureScript(SCENES);
+  withSaltLineFirstDraft({
+    titlePage: newTitlePage(),
+    elements: [{ type: "sceneHeading", text: WRAPPING_AT_280_PX }, ...afterFirstHeading],
+  });
 }
 
 const scene = (number: number) => `#sidebar .scenes li:nth-child(${number}) .scene`;

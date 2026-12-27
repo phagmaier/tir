@@ -67,7 +67,7 @@ function pageState(panels: readonly string[]): Promise<string> {
   const describe = () => {
     const selection = getSelection();
     lines.push(
-      `viewport: ${innerWidth}x${innerHeight}`,
+      `viewport: ${innerWidth}x${innerHeight}, ${document.documentElement.clientWidth} wide without the scrollbar`,
       `root: ${openingTag(document.documentElement)}`,
       `focus: ${pathOf(document.activeElement)}`,
       selection && selection.rangeCount > 0
@@ -81,20 +81,32 @@ function pageState(panels: readonly string[]): Promise<string> {
     }
     settled.resolve(`${lines.join("\n")}\n`);
   };
-  const wait = () => {
-    const running = document
+  const stillBusy = (): string[] => [
+    ...document
       .getAnimations()
-      .some(
-        (animation) =>
-          animation.playState === "running" &&
-          animation.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
-      );
-    const passing =
-      document.querySelector("#toast.show, .status[data-saved=saving]") ||
-      [...document.querySelectorAll(".spin")].some((spinner) => spinner.checkVisibility());
-    if (!running && !passing) setTimeout(describe, 100);
-    else if (performance.now() > deadline) settled.reject(new Error("The page did not settle."));
-    else setTimeout(wait, 50);
+      .filter(
+        ({ playState, effect }) =>
+          playState === "running" &&
+          effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
+      )
+      .map(({ effect }) => {
+        const target = effect instanceof KeyframeEffect ? effect.target : null;
+        return `an animation on ${pathOf(target)}`;
+      }),
+    ...[...document.querySelectorAll("#toast.show")].map(
+      (toast) => `the toast “${toast.textContent}”`,
+    ),
+    ...[...document.querySelectorAll(".status[data-saved=saving]")].map(() => "a save"),
+    ...[...document.querySelectorAll(".spin")]
+      .filter((spinner) => spinner.checkVisibility())
+      .map((spinner) => `a spinner at ${pathOf(spinner)}`),
+  ];
+  const wait = () => {
+    const busy = stillBusy();
+    if (busy.length === 0) setTimeout(describe, 100);
+    else if (performance.now() > deadline) {
+      settled.reject(new Error(`The page did not settle, waiting for ${busy.join(", ")}.`));
+    } else setTimeout(wait, 50);
   };
   wait();
   return settled.promise;
