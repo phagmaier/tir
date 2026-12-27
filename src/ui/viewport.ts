@@ -1,7 +1,7 @@
 import type { EditorView } from "prosemirror-view";
 import { PAGE } from "../core/format.ts";
 import { type PageTurn, turnBy } from "./paging.ts";
-import { PX_PER_INCH } from "./projection.ts";
+import { PX_PER_INCH, ROW_PX } from "./projection.ts";
 import { topBarCover } from "./top-bar.ts";
 
 export interface Covered {
@@ -22,6 +22,8 @@ interface Box {
 
 const NOTHING_COVERED: Covered = { top: 0, left: 0 };
 const REVEAL_MARGIN_PX = 5;
+const EDIT_ROOM_ROWS = 4;
+const EDIT_ROOM_LARGEST_SHARE = 1 / 4;
 
 export const scriptOf = (view: EditorView) => view.dom.parentElement as HTMLElement;
 
@@ -127,19 +129,27 @@ export class Viewport {
 
   revealCaret(view: EditorView): void {
     const caret = caretBox(view);
-    const dx = this.acrossBy(caret);
     const dy = outOfSightBy(caret.top, caret.bottom, this.topEdge(), scriptFloor());
-    if (dx || dy) scrollBy(dx, dy);
+    this.scrollToCaret(caret, dy);
+  }
+
+  revealCaretWithRoomBelow(view: EditorView): boolean {
+    const caret = caretBox(view);
+    const floor = scriptFloor();
+    const room = Math.min(
+      EDIT_ROOM_ROWS * ROW_PX * this.scale,
+      (floor - this.covered.top) * EDIT_ROOM_LARGEST_SHARE,
+    );
+    const up = outOfSightBy(caret.top, caret.bottom, this.topEdge(), Infinity);
+    const down = Math.max(0, Math.floor(caret.bottom + room - floor));
+    return this.scrollToCaret(caret, up || down);
   }
 
   centreCaret(view: EditorView): boolean {
     const caret = caretBox(view);
     const middle = (this.covered.top + scriptFloor()) / 2;
     const dy = Math.max(-scrollY, Math.round((caret.top + caret.bottom) / 2 - middle));
-    const dx = this.acrossBy(caret);
-    if (!dx && !dy) return false;
-    scrollBy(dx, dy);
-    return true;
+    return this.scrollToCaret(caret, dy);
   }
 
   setCovered(next: Covered, view: EditorView, reason?: "undock"): void {
@@ -233,6 +243,13 @@ export class Viewport {
   private applyScale(): void {
     this.script.style.transform = this.scale === 1 ? "" : `scale(${this.scale})`;
     this.sizeFrame();
+  }
+
+  private scrollToCaret(caret: Box, dy: number): boolean {
+    const dx = this.acrossBy(caret);
+    if (!dx && !dy) return false;
+    scrollBy(dx, dy);
+    return true;
   }
 
   private revealCaretAcross(view: EditorView): void {

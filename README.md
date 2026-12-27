@@ -50,7 +50,7 @@ The `stable` branch advances once the [TypeScript checks, Rust tests and Nix rel
 ## Start writing
 
 1. In **Projects**, choose **New project**, or **Import…** a Fountain or FDX file as a new project or as another draft. Each new project gets a cover illustration no other project has, until all eight are in use. To pick another, choose **Change cover…** in the project's **⋯** menu; update Tir on your other computers first, since an older Tir can't open a project whose cover you chose. Type in **Filter projects** to narrow a long list; **Escape** clears it.
-2. Write. **Enter** starts the next element and **Tab** changes an empty one; **Ctrl+1** to **Ctrl+7** convert the elements you're in, or pick one at the bottom right. Headings and cues show in capitals without changing what you typed.
+2. Write. **Enter** starts the next element and **Tab** changes an empty one; **Ctrl+1** to **Ctrl+7** convert the elements you're in, or pick one at the bottom right. Headings and cues show in capitals without changing what you typed. Near the bottom of the window, Tir scrolls as you write to keep a few lines in view below yours.
 3. **Ctrl+/** lists every shortcut. **Ctrl+O** returns to Projects. Each draft reopens where you left it, even after a restart.
 
 ### Scenes and navigation

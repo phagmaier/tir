@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T271
-- Last done: T270
+- Next: T272
+- Last done: T271
 - Last review: M35 through `f204be0`; fixes in `49ff6e7`
 
 ## Working through the list
@@ -22,11 +22,6 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 ## M36 — Fix two bugs and speed up typing
 
 Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scenes pane](brief.md#scenes-pane).
-
-- [ ] T271 — Keep room below the line being typed
-  - Spec: Room below the line, [typewriter scrolling](brief.md#look). Files: `src/ui/{viewport,editor}.ts`; `viewport`, `editor` tests.
-  - Now: the typed line rests 5 px above the status bar (`REVEAL_MARGIN_PX`). Find and the title page share that margin and keep it.
-  - Done when: typing, Enter and Undo at the foot of the window leave four lines (64 px at 100%) below the caret's line, scaling with zoom, in the window and in Focus mode, and at the end of the last page as far as it scrolls. A 300 px high window never loses more than a quarter of its usable height. Clicking or arrowing to the last visible line doesn't scroll by more than now. Typewriter scrolling is unchanged.
 
 - [ ] T272 — Offer (CONT’D), DAWN, DUSK and SAME
   - Spec: Extensions and times. Files: `src/core/{suggestions,format}.ts`, `src/ui/autocomplete.ts`, whose `sceneCuesAbove` yields the scene's cues nearest first; compare speakers by `nameKey(cueName(cue))`; `suggestions`, `autocomplete`, `paginate` tests. Reuse `CONTINUED` from `format.ts`.

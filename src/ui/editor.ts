@@ -306,13 +306,16 @@ export function mountEditor(
     () => view.editable || reading !== null,
   );
   let typewriter = false;
-  let centring = false;
+  let editingAtTheCaret = false;
 
   const revealCaret = (view: EditorView) => {
     restyling.finishDue(view);
-    if (!centring) viewport.revealCaret(view);
+    if (!editingAtTheCaret) viewport.revealCaret(view);
     return true;
   };
+
+  const showEditedLine = (view: EditorView): boolean =>
+    typewriter ? viewport.centreCaret(view) : viewport.revealCaretWithRoomBelow(view);
 
   const layOut = () => {
     sheets.update(projection.sheets);
@@ -346,16 +349,15 @@ export function mountEditor(
     if (restylesIndexTheNewScript) restyling.unchangedBeforeRedraw(view, restyles);
     restyling.due = changed;
     if (changed) stops.map(changes, next.doc);
-    centring =
-      typewriter && view.editable && view.hasFocus() && editsAtTheCaret(transactions, changed);
+    editingAtTheCaret = view.editable && view.hasFocus() && editsAtTheCaret(transactions, changed);
     try {
       view.updateState(next);
       restyling.finishDue(view);
       if (next.selection.head === head && !sameBlockOrNone(blockWas, blockAt(head)))
         repaintCaretWhereItIs(view);
-      if (centring && viewport.centreCaret(view)) placePopups(view);
+      if (editingAtTheCaret && showEditedLine(view)) placePopups(view);
     } finally {
-      centring = false;
+      editingAtTheCaret = false;
     }
   }
 

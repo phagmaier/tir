@@ -1409,13 +1409,20 @@ describe("typewriter scrolling (brief, Look)", () => {
     return { left, right: left + 1, top, bottom: top + m.zoom() * ROW_PX };
   }
 
+  interface Typewriting {
+    readonly mode?: Mode;
+    readonly zoom?: number;
+    readonly on?: boolean;
+    readonly height?: number;
+  }
+
   function typewriting(
-    { mode = "normal", zoom = 1, on = true }: { mode?: Mode; zoom?: number; on?: boolean } = {},
+    { mode = "normal", zoom = 1, on = true, height = WINDOW.height }: Typewriting = {},
     plugins: MountedOptions["plugins"] = [],
   ) {
     if (mode === "Focus mode") document.body.classList.add("focus");
     const { bars, pagesTop, middle } = MODES[mode];
-    const m = laidOutEditor(PAIRED, { zoom, bars, plugins });
+    const m = laidOutEditor(PAIRED, { zoom, bars, plugins, clientHeight: () => height });
     m.scrollsAsLaidOut(pagesTop, () => 32 + PAPER * m.zoom());
     m.view.coordsAtPos = (pos) => lineBox(m, pos);
     m.editor.setTypewriter(on);
@@ -1504,7 +1511,7 @@ describe("typewriter scrolling (brief, Look)", () => {
     expect(m.scrolls).toHaveLength(1);
   });
 
-  it.each<[string, (m: LaidOutEditor) => void, number?]>([
+  const EDITS: [string, (m: LaidOutEditor) => void, number?][] = [
     ["deleting", deleteBack],
     ["Enter", (m) => pressKey({ key: "Enter" }, m.view.dom)],
     ["Tab", (m) => pressKey(TAB, m.view.dom)],
@@ -1514,7 +1521,9 @@ describe("typewriter scrolling (brief, Look)", () => {
     ["Centre", (m) => pressKey({ key: "e", ctrlKey: true }, m.view.dom)],
     ["Dual dialogue", (m) => pressKey({ key: "d", ctrlKey: true, altKey: true }, m.view.dom)],
     ["Page break", (m) => pressKey({ key: "Enter", ctrlKey: true }, m.view.dom), PAIR_AT - 1],
-  ])("centres the caret's line after %s", (_, edit, element = LEFT_SPEECH) => {
+  ];
+
+  it.each(EDITS)("centres the caret's line after %s", (_, edit, element = LEFT_SPEECH) => {
     const t = typewriting();
     const { m } = t;
     const { doc } = m.view.state;
@@ -1631,6 +1640,97 @@ describe("typewriter scrolling (brief, Look)", () => {
     typeX(m);
     expect(m.scrolls).toHaveLength(1);
     expect(lineBox(m, m.view.state.selection.head).top).toBeCloseTo(BAR + 5);
+  });
+
+  describe("with it off, an edit keeps room below the caret's line", () => {
+    const FOUR_LINES = 4 * ROW_PX;
+
+    function atTheFoot(options: Omit<Typewriting, "on"> = {}, element = LEFT_SPEECH) {
+      const { mode = "normal", height = WINDOW.height } = options;
+      const t = typewriting({ ...options, on: false });
+      const { m } = t;
+      const floor = mode === "Focus mode" ? height : height - STATUS_BAR_HEIGHT;
+      const room = () => floor - lineBox(m, m.view.state.selection.head).bottom;
+      const lineToTheFoot = () => {
+        scrollTo(scrollX, scrollY + 1 - room());
+        m.scrolls.length = 0;
+      };
+      t.caretTo(elementEnd(m, element));
+      lineToTheFoot();
+      return { ...t, room, lineToTheFoot };
+    }
+
+    it.each<[string, Omit<Typewriting, "on">, number]>([
+      ["at 100%", {}, FOUR_LINES],
+      ["at 175%", { zoom: 1.75 }, FOUR_LINES * 1.75],
+      ["in Focus mode", { mode: "Focus mode" }, FOUR_LINES],
+      ["in a short window, a quarter of the height between the bars", { height: 300 }, 230 / 4],
+      ["in a short window in Focus mode at 100%", { mode: "Focus mode", height: 300 }, FOUR_LINES],
+      [
+        "in a short window in Focus mode at 200%, a quarter of the window",
+        { mode: "Focus mode", height: 300, zoom: 2 },
+        300 / 4,
+      ],
+    ])("four lines %s", (_, options, room) => {
+      const t = atTheFoot(options);
+      typeX(t.m);
+      expect(t.room()).toBeLessThanOrEqual(room);
+      expect(t.room()).toBeGreaterThan(room - 1);
+      typeX(t.m);
+      expect(t.m.scrolls).toHaveLength(1);
+    });
+
+    it.each(EDITS)("after %s", (_, edit, element) => {
+      const t = atTheFoot({}, element);
+      edit(t.m);
+      expect(t.room()).toBeCloseTo(FOUR_LINES);
+    });
+
+    it.each([
+      ["Undo", false],
+      ["Redo", true],
+    ] as const)("after %s", (_, redoing) => {
+      const t = atTheFoot();
+      typeX(t.m);
+      if (redoing) pressKey(UNDO, t.m.view.dom);
+      t.lineToTheFoot();
+      pressKey(redoing ? REDO : UNDO, t.m.view.dom);
+      expect(t.room()).toBeCloseTo(FOUR_LINES);
+    });
+
+    it("moving nothing for a line that has it, nor for the caret going to a lower line", () => {
+      const t = atTheFoot();
+      const { m } = t;
+      const { head } = m.view.state.selection;
+      m.view.dispatch(m.view.state.tr.setSelection(m.view.state.selection).scrollIntoView());
+      expect(m.scrolls).toEqual([]);
+      scrollTo(0, scrollY + FOUR_LINES - 1);
+      typeX(m);
+      expect(m.view.state.selection.head).toBe(head + 1);
+      expect(m.scrolls).toEqual([]);
+    });
+
+    it.each([
+      ["below the line once it fits in that room", 50, "below"],
+      ["above the line while it doesn't", 200, "above"],
+    ] as const)("placing a suggestion list %s", (_, listHeight, side) => {
+      const t = atTheFoot();
+      const { m } = t;
+      pressKey({ key: "Enter" }, m.view.dom);
+      pressKey(TAB, m.view.dom);
+      expect(m.view.state.selection.$head.parent.attrs.type).toBe("character");
+      const list = document.getElementById("completion") as HTMLElement;
+      Object.defineProperty(list, "offsetHeight", { configurable: true, get: () => listHeight });
+      t.lineToTheFoot();
+      typeAsWebKitGtkAims(m.editor, "m", atTheCaret(m.editor));
+      expect(list.hidden).toBe(false);
+      expect(t.room()).toBeCloseTo(FOUR_LINES);
+      const line = lineBox(m, m.view.state.selection.head);
+      const listTop = m.frame.getBoundingClientRect().top + Number.parseFloat(list.style.top);
+      const gap = side === "below" ? listTop - line.bottom : line.top - (listTop + listHeight);
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThan(ROW_PX);
+    });
   });
 
   it("turned on or off, leaves the view where it is and has room below the pages only while on", () => {
