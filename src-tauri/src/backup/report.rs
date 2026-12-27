@@ -37,6 +37,9 @@ impl Report {
         if status.state != State::Paused {
             status.refused = None;
         }
+        if status.state != State::BackedUp {
+            status.checking = false;
+        }
         if *status != was {
             status.version += 1;
             if status.problem != was.problem

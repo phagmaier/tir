@@ -290,19 +290,23 @@ describe("bringing in the other computer's changes", () => {
       await window.publish(behind());
       expect(window.kept).toEqual([KEEP_NOTHING]);
     }
-    const typed = new Window();
-    typed.status = NOT_CONNECTED;
-    typed.sync.focused();
-    typed.edits = 1;
-    await typed.publish(behind());
-    expect(typed.kept).toEqual([]);
-    expect(typed.banner).not.toBeNull();
+    for (const moment of ["launch", "focus"] as const) {
+      const typed = new Window();
+      typed.status = NOT_CONNECTED;
+      if (moment === "launch") typed.sync.launched();
+      else typed.sync.focused();
+      typed.edits = 1;
+      await typed.publish(behind());
+      expect(typed.kept).toEqual([]);
+      expect(typed.banner).not.toBeNull();
+    }
     const late = new Window();
     late.status = NOT_CONNECTED;
     late.sync.launched();
     late.time = FRESH_MS + 1;
     await late.publish(behind());
     expect(late.kept).toEqual([]);
+    expect(late.banner).not.toBeNull();
   });
 
   it("brings the change in on Load, even over unsaved edits, which are saved first", async () => {
@@ -547,6 +551,26 @@ describe("bringing in the other computer's changes", () => {
     expect(deleted.kept).toEqual([]);
     expect(deleted.banner).not.toBeNull();
   });
+
+  it.each([
+    ["draft", [change(FIRST, "a", null)], "“First Draft” was deleted on your other computer."],
+    [
+      "project",
+      [change(FIRST, "a", null), change("Salt Line/project.json", "p", null)],
+      "“Salt Line” was deleted on your other computer.",
+    ],
+  ] as const)(
+    "closes a clean draft when GitHub answers after launch that its %s was deleted",
+    async (_, changes, said) => {
+      const window = new Window();
+      window.status = NOT_CONNECTED;
+      window.brought = { result: "updated", changes, moves: [] };
+      window.sync.launched();
+      await window.publish({ ...behind(), deleted: [FIRST] });
+      expect(window.arrived[0]?.kind).toBe("deleted");
+      expect(window.toasts).toEqual([said]);
+    },
+  );
 
   it("holds a draft deleted elsewhere while it may close", async () => {
     const window = new Window();

@@ -9,9 +9,10 @@ use crate::git::{self, Git, Repository};
 use crate::github::{self, Anonymous, Seen};
 use crate::sync::Halt;
 use crate::{lock, sync};
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub(super) enum Event {
@@ -24,27 +25,6 @@ pub(super) enum Event {
     Glance,
     BranchMoved,
     Close(Sender<()>),
-}
-
-#[derive(Default)]
-pub(super) struct FirstCheck {
-    finished: Mutex<bool>,
-    changed: Condvar,
-}
-
-impl FirstCheck {
-    fn finish(&self) {
-        *lock(&self.finished) = true;
-        self.changed.notify_all();
-    }
-
-    pub(super) fn wait(&self, within: Duration) {
-        let finished = lock(&self.finished);
-        drop(
-            self.changed
-                .wait_timeout_while(finished, within, |finished| !*finished),
-        );
-    }
 }
 
 pub(super) enum Shutdown {
@@ -90,8 +70,8 @@ enum Recorded {
 
 pub(super) struct Worker {
     setup: Setup,
-    first_check: Arc<FirstCheck>,
     last_asked: Option<Instant>,
+    launch_check_due: bool,
     anonymous: Arc<Anonymous>,
     report: Arc<Mutex<Report>>,
     publish: Arc<Publish>,
@@ -106,8 +86,8 @@ impl Worker {
     pub(super) fn new(setup: Setup, publish: Arc<Publish>, backup: &Backup) -> Self {
         Worker {
             setup,
-            first_check: backup.first_check.clone(),
             last_asked: None,
+            launch_check_due: false,
             anonymous: backup.anonymous.clone(),
             report: backup.report.clone(),
             publish,
@@ -121,9 +101,6 @@ impl Worker {
 
     pub(super) fn run(mut self, events: Receiver<Event>) {
         self.look_at_launch();
-        if self.ask_at.is_none() {
-            self.first_check.finish();
-        }
         loop {
             let event = match self.wake_at() {
                 Some(at) => events.recv_timeout(at.saturating_duration_since(Instant::now())),
@@ -132,7 +109,6 @@ impl Worker {
             match event {
                 Ok(Event::Close(stopped)) => {
                     self.close();
-                    self.first_check.finish();
                     let _ = stopped.send(());
                     return;
                 }
@@ -219,7 +195,7 @@ impl Worker {
         };
         let _library = self.setup.library.one_at_a_time();
         if sync::unfinished(&root) {
-            self.refresh_here(&root);
+            self.launch_check_due = !matches!(self.refresh_here(&root), Remote::Unconnected);
             return;
         }
         let looked = match usable(&self.setup.git, &root) {
@@ -245,6 +221,7 @@ impl Worker {
         });
         if !matches!(self.refresh_here(&root), Remote::Unconnected) {
             self.ask_at = Some(Instant::now());
+            self.launch_check_due = true;
         }
     }
 
@@ -321,7 +298,7 @@ impl Worker {
 
     fn check(&mut self, budget: Budget) {
         self.ask_github(budget);
-        self.first_check.finish();
+        self.update(|status| status.checking = false);
     }
 
     fn ask_github(&mut self, budget: Budget) {
@@ -358,6 +335,9 @@ impl Worker {
             return;
         };
         self.last_asked = Some(Instant::now());
+        if mem::take(&mut self.launch_check_due) {
+            self.update(|status| status.checking = true);
+        }
         let answer = self.sync(&root, &branch, deadline);
         self.last_failed = answer.is_err().then(Instant::now);
         self.heard(&root, answer);

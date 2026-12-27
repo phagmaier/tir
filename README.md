@@ -137,7 +137,7 @@ If Tir stops at launch with **Tir could not finish moving the library**, a move 
 
 Each project is a folder; each draft has a `.tir` file, the working draft, and a generated `.fountain` copy you can read without Tir. Don't edit the copy: Tir replaces it when saving or opening the draft. **Ctrl+S** saves at once.
 
-The status at the bottom right reads **Saved** once the draft is on your computer. Its cloud shows a check once the work has reached GitHub and a clock while a backup is still to come; **Saved locally** means no repository is connected. Backup problems show in amber, and a draft Tir couldn't save in red as **Not saved**. Point at the status, or open it, for details.
+The status at the bottom right reads **Saved** once the draft is on your computer. Its cloud shows a check once the work has reached GitHub and a clock while a backup is still to come; **Checking…** means Tir has just opened and is asking GitHub for work from your other computer, and **Saved locally** means no repository is connected. Backup problems show in amber, and a draft Tir couldn't save in red as **Not saved**. Point at the status, or open it, for details.
 
 ### Backup to GitHub
 
@@ -145,7 +145,7 @@ Create an **empty private GitHub repository**. Open the backup status at the bot
 
 On another computer, connect to the same repository. Once Tir finds your backup, choose **Review backup…**. If that library already holds work, choose a separate empty folder; Tir leaves the original library where it is. Check the repository and folder before choosing **Open and restart**. To return to the original library, set `library` to its path in the [settings file](docs/architecture.md#settings) while Tir is closed.
 
-When changes arrive while you're writing, Tir offers **Load**; choose it when you're ready. If two computers edit the same draft offline, Tir keeps both versions as separate drafts instead of merging the text.
+Tir opens your last draft at once and checks GitHub while you start. Work from your other computer appears when it arrives. If you've already begun typing in a draft it changed, Tir offers **Load** instead; choose it when you're ready. If two computers edit the same draft offline, Tir keeps both versions as separate drafts instead of merging the text.
 
 ### Recover an older draft
 

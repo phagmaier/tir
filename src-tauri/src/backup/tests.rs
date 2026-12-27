@@ -2275,28 +2275,171 @@ fn asks_github_when_the_window_regains_focus_a_while_after_it_last_did() {
     backup.finish(|| {});
 }
 
+fn hold_fetches(dir: &TempDir, answer: &str) {
+    for marker in ["asked", "release"] {
+        let _ = fs::remove_file(dir.0.join(marker));
+    }
+    upload_pack(
+        dir,
+        &format!(
+            "touch ../asked; while [ -e ../asked ] && [ ! -e ../release ]; do sleep 0.02; done; \
+             {answer}"
+        ),
+    );
+}
+
+fn wait_for_a_held_fetch(dir: &TempDir) {
+    wait_until("the fetch", || dir.0.join("asked").exists());
+}
+
+fn let_fetches_go(dir: &TempDir) {
+    fs::write(dir.0.join("release"), "").unwrap();
+}
+
 #[test]
-fn waits_at_launch_for_the_first_check_but_not_for_a_slow_github() {
+fn says_it_is_checking_at_launch_until_github_answers_or_the_check_fails() {
     let dir = TempDir::new();
     let (git, root, bare) = connected(&dir);
     git.push(&root, BRANCH, NETWORK).unwrap();
-    push_from_the_laptop(&dir, &bare);
-    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
-    assert_eq!(
-        backup.launched(Duration::from_secs(10)).state,
-        State::Behind
-    );
-    backup.finish(|| {});
+    for (answer, change, state) in [
+        ("exec git-upload-pack", false, State::BackedUp),
+        (OFFLINE, false, State::Offline),
+        ("exec git-upload-pack", true, State::Behind),
+    ] {
+        if change {
+            push_from_the_laptop(&dir, &bare);
+        }
+        hold_fetches(&dir, answer);
+        let (_, backup, heard) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+        wait_for_a_held_fetch(&dir);
+        assert!(backup.status().checking);
+        assert_eq!(backup.status().state, State::BackedUp);
+        assert_eq!(
+            backup.recover_inbound(),
+            None,
+            "a check under way must not hold the library"
+        );
+        let_fetches_go(&dir);
+        wait_until("the answer", || !backup.status().checking);
+        assert_eq!(backup.status().state, state);
+        let answered = lock(&heard).len();
+        backup.now();
+        let later = lock(&heard)[answered..].to_vec();
+        assert!(!later.iter().any(|status| status.checking), "{later:?}");
+        backup.finish(|| {});
+    }
+}
 
-    upload_pack(&dir, "sleep 3; git-upload-pack");
-    let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
-    let asked = Instant::now();
-    let status = backup.launched(Duration::from_millis(300));
-    assert!(asked.elapsed() < Duration::from_secs(2));
-    assert_ne!(status.state, State::Behind);
-    wait_until("the slow check", || backup.status().state == State::Behind);
-    assert_eq!(backup.status().reason, None);
+#[test]
+fn never_says_it_is_checking_without_a_repository_to_check() {
+    let dir = TempDir::new();
+    let (git, _) = recorded(&dir);
+    let (_, backup, heard) = start(&dir, git, TIMING);
+    backup.now();
+    assert!(!lock(&heard).iter().any(|status| status.checking));
+    assert!(!backup.status().checking);
     backup.finish(|| {});
+}
+
+#[test]
+fn closing_during_the_check_at_launch_records_the_last_save_and_pushes_it() {
+    let dir = TempDir::new();
+    let (git, root, bare) = connected(&dir);
+    git.push(&root, BRANCH, NETWORK).unwrap();
+    hold_fetches(&dir, "exec git-upload-pack");
+    let (_, backup, _) = start(&dir, git.clone(), timing(Duration::from_secs(3600)));
+    wait_for_a_held_fetch(&dir);
+    let draft = draft_fixture("Typed while Tir was checking", 1);
+    edit(&root, &draft);
+    backup.changed();
+    thread::scope(|threads| {
+        let closing = threads.spawn(|| backup.finish(|| {}));
+        wait_until("the close request", || backup.shutdown.get().is_some());
+        let_fetches_go(&dir);
+        closing.join().unwrap();
+    });
+    assert!(!git.changed(&root).unwrap());
+    let path = "HEAD:Salt Line/drafts/First Draft.tir";
+    assert_eq!(elsewhere(&dir, &bare, &["show", path]), draft.trim_end());
+}
+
+fn checks_github_saying_so(dir: &TempDir, backup: &Backup) {
+    wait_for_a_held_fetch(dir);
+    let status = backup.status();
+    assert!(status.checking, "{status:?}");
+    let_fetches_go(dir);
+    wait_until("the answer", || {
+        let status = backup.status();
+        !status.checking && fully_backed_up(&status)
+    });
+}
+
+#[test]
+fn checks_github_at_launch_after_finishing_an_interrupted_fast_forward() {
+    let dir = TempDir::new();
+    let (git, root, bare, backup) = backed_up(&dir);
+    let before = git.head_id(&root);
+    push_from_the_laptop(&dir, &bare);
+    assert_eq!(backup.now().unwrap().state, State::Behind);
+    let target = git.heard(&root, BRANCH).unwrap().unwrap();
+    backup.finish(|| {});
+    let journal = forward_journal(&before, &target);
+    fs::write(root.join(".git/tir-forward.json"), journal).unwrap();
+    hold_fetches(&dir, "exec git-upload-pack");
+    let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+    wait_until("the look at launch", || {
+        backup.status().state == State::Behind
+    });
+    assert!(matches!(
+        backup.recover_inbound(),
+        Some(BroughtIn::Updated { .. })
+    ));
+    checks_github_saying_so(&dir, &backup);
+    backup.finish(|| {});
+}
+
+#[test]
+fn checks_github_at_launch_after_a_combination_that_stopped_before_or_after_its_commit() {
+    for committed in [false, true] {
+        let dir = TempDir::new();
+        let (git, root, _, backup) = diverged(&dir);
+        let (ours, theirs, _) = described(&backup);
+        let plan = clash_plan(&ours, &theirs);
+        if committed {
+            assert!(matches!(
+                backup.combine(plan),
+                sync::combine::Combination::Combined { .. }
+            ));
+        } else {
+            let _library = backup.library.one_at_a_time();
+            stopping_after_write(2, || sync::combine::combine(&git, &root, BRANCH, &plan));
+        }
+        backup.finish(|| {});
+        if committed {
+            let journal = format!(
+                r#"{{"plan":{},"application":{{"aliases":{{}}}},"commit":"{}"}}"#,
+                clash_plan_text(&ours, &theirs),
+                git.head_id(&root)
+            );
+            fs::write(root.join(".git/tir-combine.json"), journal).unwrap();
+        }
+        hold_fetches(&dir, "exec git-upload-pack");
+        let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
+        wait_until("the look at launch", || {
+            backup.status().state == State::Diverged
+        });
+        match backup.describe() {
+            sync::describe::Described::Unfinished { plan } if !committed => assert!(matches!(
+                backup.combine(plan),
+                sync::combine::Combination::Combined { .. }
+            )),
+            sync::describe::Described::UpToDate if committed => {}
+            described => panic!("{described:?}"),
+        }
+        assert!(!sync::combine::combining(&root));
+        checks_github_saying_so(&dir, &backup);
+        backup.finish(|| {});
+    }
 }
 
 #[test]
@@ -2430,10 +2573,9 @@ fn shows_an_unfinished_combination_at_launch_though_git_could_not_read_the_repos
     let git = failing_once(&dir, &unreadable, &format!("remote.{REMOTE}.url"));
     fs::write(&unreadable, "").unwrap();
     let (_, backup, _) = start(&dir, git, timing(Duration::from_secs(3600)));
-    assert_eq!(
-        backup.launched(Duration::from_secs(10)).state,
-        State::Diverged
-    );
+    wait_until("the unfinished combination", || {
+        backup.status().state == State::Diverged
+    });
     assert!(!unreadable.exists());
     backup.finish(|| {});
 }

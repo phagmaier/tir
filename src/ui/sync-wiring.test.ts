@@ -4,12 +4,14 @@ import { writeDraft } from "../core/draft-file.ts";
 import { newTitlePage, type Script } from "../core/model.ts";
 import { DICTIONARY, draftPath, manifestPath } from "../core/project-file.ts";
 import { type BackupStatus, type Change, NOT_CONNECTED } from "./backup.ts";
+import { draftTexts } from "./draft-texts.ts";
+import { toDocument } from "./editor-model.ts";
 import type { Fate } from "./fate.ts";
 import { listedProject, withDrafts } from "./fixtures/projects.ts";
 import { flush, settled } from "./fixtures/waits.ts";
 import type { Library } from "./library.ts";
 import type { Opening } from "./opening.ts";
-import type { Place } from "./saving.ts";
+import { type Place, Saver } from "./saving.ts";
 import { type ArrivalSide, SyncWiring, type SyncWiringSide, showArrival } from "./sync-wiring.ts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -202,7 +204,15 @@ const behind = (version: number) => ({
   version,
 });
 
-function syncing(incoming = [draftPath("Salt Line", FIRST)]) {
+const cleanSaver: SyncWiringSide["saver"] = {
+  where: onSalt,
+  unsaved: false,
+  edits: 0,
+  settleReportingFailure: async () => true,
+  holdSaves: async () => () => {},
+};
+
+function syncing(incoming = [draftPath("Salt Line", FIRST)], saver = cleanSaver) {
   const heard: string[] = [];
   let status: BackupStatus = { ...behind(1), incoming };
   const state = { dialogOpen: false, inView: true };
@@ -222,13 +232,10 @@ function syncing(incoming = [draftPath("Salt Line", FIRST)]) {
     },
   };
   const side: SyncWiringSide = {
-    saver: {
-      where: onSalt,
-      unsaved: false,
-      edits: 0,
-      settleReportingFailure: async () => true,
-      holdSaves: async () => () => heard.push("saves released"),
-    },
+    saver:
+      saver === cleanSaver
+        ? { ...cleanSaver, holdSaves: async () => () => heard.push("saves released") }
+        : saver,
     backup,
     arrival: arrival.side,
     tell: async (title) => {
@@ -252,7 +259,10 @@ function syncing(incoming = [draftPath("Salt Line", FIRST)]) {
   });
   const wiring = new SyncWiring(side);
   const load = wiring.banner.element.querySelector("button") as HTMLButtonElement;
-  return { wiring, heard, state, load, arrival };
+  const answer = (next: BackupStatus) => {
+    status = next;
+  };
+  return { wiring, heard, state, load, arrival, answer };
 }
 
 describe("sync in the window", () => {
@@ -328,5 +338,39 @@ describe("sync in the window", () => {
     expect(heard[0]).toBe("status read");
     dispatchEvent(new Event("focus"));
     expect(heard).toContain("rust: glance_at_github null");
+  });
+
+  it("offers Load for a draft edited before GitHub answers after launch, saving the edit and replacing nothing", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    const written: string[] = [];
+    const saver = new Saver(
+      {
+        texts: async (script) => draftTexts(script),
+        write: async (_, { draft }) => {
+          written.push(draft);
+        },
+        reconcileCopy: async () => {},
+        create: async () => onSalt,
+      },
+      { state: () => {}, shown: () => {}, failed: () => {}, placed: () => {} },
+    );
+    const { wiring, heard, arrival, answer } = syncing(undefined, saver);
+    answer({ ...behind(1), state: "backedUp", checking: true, incoming: [] });
+    saver.showOpened(onSalt, harbour, toDocument(harbour.elements));
+    wiring.listen();
+    const typed: Script = {
+      ...harbour,
+      elements: [{ type: "sceneHeading", text: "INT. HARBOUR OFFICE - DAWN" }],
+    };
+    saver.changed(toDocument(typed.elements));
+    answer(behind(2));
+    wiring.heard(behind(2));
+    await settled();
+    expect(wiring.banner.element.hidden).toBe(false);
+    expect(heard.some((step) => step.startsWith("rust: bring_in"))).toBe(false);
+    expect(arrival.heard).toEqual([]);
+    expect(saver.snapshot()).toEqual(typed);
+    expect(await saver.settle()).toBe(true);
+    expect(written).toEqual([writeDraft(typed)]);
   });
 });

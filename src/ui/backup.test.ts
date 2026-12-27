@@ -441,6 +441,34 @@ describe("every state's words", () => {
     ]);
   });
 
+  it("say Tir is checking GitHub over what it last knew, but not over a problem", () => {
+    const checking: BackupStatus = { ...backedUp, checking: true };
+    for (const backup of [checking, { ...checking, pending: true, waiting: 2 }]) {
+      expect(words(backup)).toEqual({
+        indicator: {
+          icon: "cloudclock",
+          label: "Checking…",
+          tone: "",
+          title: "Saved on this machine. Checking GitHub for changes from your other computer.",
+        },
+        panel: {
+          tone: "",
+          icon: "cloudclock",
+          heading: "Checking GitHub…",
+          text: "Checking GitHub for changes from your other computer.",
+          note: null,
+          actions: BACK_UP,
+          busy: true,
+        },
+      });
+    }
+    expect(indicator(checking, SAVING, NOW).label).toBe("Saving…");
+    expect(indicator(checking, notSaved("No space left."), NOW).label).toBe("Not saved");
+    expect(indicator({ ...checking, problem: "Git is missing." }, SAVED, NOW).label).toBe(
+      "Not backed up",
+    );
+  });
+
   it("say offline with nothing waiting that Tir keeps trying", () => {
     expect(words({ ...backedUp, state: "offline" })).toEqual({
       indicator: {

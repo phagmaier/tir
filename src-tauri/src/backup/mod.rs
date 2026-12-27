@@ -19,7 +19,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
-use worker::{Event, FirstCheck, Shutdown, Worker};
+use worker::{Event, Shutdown, Worker};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Timing {
@@ -73,6 +73,7 @@ pub(crate) struct Status {
     pub(crate) remote: Option<String>,
     pub(crate) waiting: u32,
     pub(crate) pending: bool,
+    pub(crate) checking: bool,
     pub(crate) backed_up: Option<f64>,
     pub(crate) reason: Option<String>,
     pub(crate) problem: Option<String>,
@@ -112,7 +113,6 @@ pub(crate) struct Backup {
     anonymous: Arc<Anonymous>,
     connecting: Mutex<()>,
     switching: Mutex<Option<instance::Lock>>,
-    first_check: Arc<FirstCheck>,
 }
 
 impl Backup {
@@ -133,7 +133,6 @@ impl Backup {
             anonymous: Arc::new(anonymous),
             connecting: Mutex::default(),
             switching: Mutex::default(),
-            first_check: Arc::default(),
         };
         let worker = Worker::new(setup, publish, &backup);
         thread::Builder::new()
@@ -160,11 +159,6 @@ impl Backup {
 
     pub(crate) fn glance(&self) {
         let _ = self.events.send(Event::Glance);
-    }
-
-    pub(crate) fn launched(&self, within: Duration) -> Status {
-        self.first_check.wait(within);
-        self.status()
     }
 
     pub(crate) fn bring_in(&self, keep: &Keep) -> BroughtIn {
@@ -255,10 +249,19 @@ impl Backup {
     }
 
     pub(crate) fn describe(&self) -> sync::describe::Described {
-        let (described, tips) = match self.with_library(|root| self.describe_here(root)) {
-            Ok(described) => described,
+        let looked = self.with_library(|root| {
+            let was_combining = sync::combine::combining(root);
+            let (described, tips) = self.describe_here(root);
+            let already_combined = was_combining && !sync::combine::combining(root);
+            (described, tips, already_combined)
+        });
+        let (described, tips, already_combined) = match looked {
+            Ok(looked) => looked,
             Err(reason) => return sync::describe::Described::Failed { reason },
         };
+        if already_combined {
+            self.combined();
+        }
         if let sync::describe::Described::Refused { reason } = &described
             && let Some(Tips {
                 ours: Some(ours),
@@ -298,24 +301,28 @@ impl Backup {
             Ok(combined) => combined,
             Err(reason) => return sync::combine::Combination::Failed { reason },
         };
-        self.update_report(|report| match &combined {
-            sync::combine::Combination::Refused { reason } => report.pause(Refusal {
-                ours: plan.ours,
-                theirs: plan.theirs,
-                reason: reason.clone(),
+        match &combined {
+            sync::combine::Combination::Refused { reason } => self.update_report(|report| {
+                report.pause(Refusal {
+                    ours: plan.ours,
+                    theirs: plan.theirs,
+                    reason: reason.clone(),
+                })
             }),
-            sync::combine::Combination::Combined { .. }
-                if report.status.state == State::Diverged =>
-            {
+            sync::combine::Combination::Combined { .. } => self.combined(),
+            _ => {}
+        }
+        combined
+    }
+
+    fn combined(&self) {
+        self.update_report(|report| {
+            if report.status.state == State::Diverged {
                 report.status.state = State::BackedUp;
                 report.status.incoming.clear();
             }
-            _ => {}
         });
-        if matches!(combined, sync::combine::Combination::Combined { .. }) {
-            let _ = self.events.send(Event::BranchMoved);
-        }
-        combined
+        let _ = self.events.send(Event::BranchMoved);
     }
 
     fn combine_here(&self, root: &Path, plan: &sync::combine::Plan) -> sync::combine::Combination {

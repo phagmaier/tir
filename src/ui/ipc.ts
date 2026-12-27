@@ -80,7 +80,6 @@ interface Commands {
   choose_library_location: Signature<NoArgs, string | null>;
   move_library: Signature<{ name: string }, void>;
   backup_of: Signature<{ folder: string; draft: string | null }, Coverage>;
-  backup_at_launch: Signature<{ within: number }, BackupStatus>;
   glance_at_github: Signature<NoArgs, void>;
   bring_in: Signature<{ keep: Keep }, BroughtIn>;
   recover_inbound: Signature<NoArgs, BroughtIn | null>;

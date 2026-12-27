@@ -260,7 +260,11 @@ Save automatically, on request, and before switching the script or closing. Do n
 
 Backup uses one private GitHub repository for the library and the machine's existing Git credentials. The saved/backed-up indicator opens the backup panel from the writing status bar or Projects top bar, including in an empty library. Offline work saves and commits locally.
 
-Check for incoming work before opening the last draft, but do not wait indefinitely for GitHub. Bring in changes to drafts not on screen, including one covered by Projects, and to a clean draft on screen at [launch or when the window regains focus](architecture.md#incoming-work). Close a remotely deleted clean draft to Projects. Never replace the draft while the writer is working in it; offer **Load** instead. Save local edits before loading.
+At launch show the last draft, or Projects, from this machine without waiting for GitHub. First finish or refuse [interrupted incoming work](architecture.md#incoming-work), since the library can't be read safely until then, and bring in what Tir had already fetched but not brought in when it last closed, so an offline launch has it too. Then check GitHub with the window usable. Until GitHub answers or the check fails the backup status says Tir is checking; later checks say nothing.
+
+Bring in changes to drafts not on screen, including one covered by Projects. Replace a clean draft on screen only if it is unedited since launch, or since the window regained focus, and the change arrives [within 15 seconds](architecture.md#incoming-work), keeping the caret's place and the view. Close a remotely deleted clean draft to Projects. Never replace the draft after a keystroke in it; offer **Load** instead. Save local edits before loading. Say what was updated or combined when it arrives.
+
+Typing in a draft before GitHub answers, when the other computer has changed the same draft, leads to divergent edits, combined as below.
 
 F6 lands on **Load**. Only if the message is clipped, Shift+Tab from Load reaches it. Up, Down, Page Up, Page Down, Home and End then scroll the message, not the script. Escape and bar shortcuts work as on Load. If the message fits again while focused, focus moves to Load.
 
@@ -334,14 +338,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 The [open tasks](TASKS.md) specify delivery order. Until a task ships, the rest of this brief describes Tir; the selected task's part below then replaces what it contradicts. None of this changes pagination, printed content, the draft format or exports.
 
-### Opening before GitHub answers
-
-At launch show the last draft, or Projects, from this machine as soon as it can be read. Don't wait for GitHub. Finish or refuse [interrupted incoming work](architecture.md#incoming-work) first, as now, since the library can't be read safely until then.
-
-Check GitHub with the window already usable, and let the backup status say that Tir is checking until GitHub answers or the check fails. Then follow the rules for [regaining focus](#saving-and-backup): bring in changes to drafts not on screen, replace the draft on screen only while it is clean, unedited since launch and within 15 seconds, keeping the caret's place and the view, and otherwise offer **Load**. A remotely deleted clean draft closes to Projects. Never replace a draft after a keystroke in it, nor drop that keystroke. Messages about combined or updated work appear when it arrives.
-
-Typing in a draft before GitHub answers, when the other computer has changed the same draft, keeps both versions as [divergent edits](#saving-and-backup) do. That can already happen once the present three-second wait runs out.
-
 ### Scenes pane
 
 - **Count.** The filter's placeholder carries the number of scenes, “Filter 108 scenes”, “Filter 1 scene”, or “Filter scenes” without any. While filtering, “8 of 108” sits inside the field's right end before the clear button, and typed text never runs under it. The head loses its count and stays one row at every pane width. The field's accessible name stays “Filter scenes”, with the count as its description. Filtering still never moves the field or the list.
@@ -369,5 +365,6 @@ Typing in a draft before GitHub answers, when the other computer has changed the
 - **Private annotations:** Text pasted inside a marked passage stays out of it, leaving two parts listed at the first. Dragging the whole passage elsewhere detaches the bookmark or note, as deleting it would.
 - **Comparisons:** The names of Go to change buttons and the message when a change disappears haven't been checked with Orca or AT-SPI.
 - **Earlier versions:** The preview holding Escape while a draft action makes the window inert has unit tests only. `create_draft` removing its new files after a racing project-file change has Rust tests only.
+- **Closing during a check:** The window closes and the draft is saved at once, but Tir's process waits for GitHub's answer to a check already under way, up to two minutes if GitHub never answers, and then for the last backup. Starting Tir again meanwhile says it is already open.
 - **Switching libraries:** The [switch](../src-tauri/src/backup/mod.rs) stops new pushes from the old library after installation. The [backup worker](../src-tauri/src/backup/worker.rs) can still back up to its existing remote during review and download. Switching does not cancel a push already admitted.
 - **Retained downloads:** A later backup open sweeps beside its destination and current library, so downloads left beside a library that was since renamed or moved stay there. It leaves `.tir-open-backup-*` downloads that were changed, not recorded, recorded by older identity-only versions, or left by an unfinished or failed Git phase. Interrupted cleanup or a changed entry that cannot be put back can leave `.tir-cleanup-backup-*`; Tir does not sweep these.

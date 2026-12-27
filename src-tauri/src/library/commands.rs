@@ -335,7 +335,6 @@ mod tests {
     use crate::test_support::{TempDir, anonymous, github, pull, recorded, sandboxed, setup};
     use std::cell::RefCell;
     use std::os::unix::fs::PermissionsExt;
-    use std::time::Duration;
 
     #[test]
     fn a_save_or_copy_repair_refused_because_the_draft_changed_does_not_tell_backup() {
@@ -351,7 +350,7 @@ mod tests {
             anonymous(&dir),
             |_| {},
         );
-        backup.launched(Duration::from_secs(10));
+        backup.now();
         let (folder, draft) = ("Salt Line", "First Draft.tir");
         let file = root.join("Salt Line/drafts/First Draft.tir");
         let opened = fs::read_to_string(&file).unwrap();

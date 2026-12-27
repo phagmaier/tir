@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T274
-- Last done: M36-review
+- Next: T275
+- Last done: T274
 - Last review: M36 through `607a7e9`; fixes in the M36-review commit
 
 ## Working through the list
@@ -18,16 +18,6 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 - For each `M…-review`, use `review-changes` on the stated range. **Last review** records the exact end revision examined. After the last one, remove Planned changes and this file.
 
 Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in WebKitGTK on the kit's X11 display. **Terminal** means a disposable script of 108 scenes generated in the trial, with some headings long enough to wrap, varied speakers, one scene without speeches and an ending `FADE OUT.`.
-
-## M37 — Open without waiting for GitHub
-
-Spec: [Opening before GitHub answers](brief.md#opening-before-github-answers), [incoming work](architecture.md#incoming-work). This is the one change here that touches recovery, so its failure cases come first.
-
-- [ ] T274 — Show the local draft at launch and bring changes in afterwards
-  - Files: `src/ui/{launch,main,opening,sync,sync-wiring,combining,backup}.ts`, `src-tauri/src/backup/worker.rs`; `launch`, `sync`, `sync-wiring`, `opening`, `backup` tests and the `sync` flow.
-  - Now: `main.ts` awaits `launch()` before building the window's controls, and `launch()` waits up to 3 s for GitHub. The release build showed the script after 1.1 s with a fast remote and 3.9 s with a stalled one, with a nearly empty window meanwhile. `sync.ts` already has a `launch` moment and the 15-second rule.
-  - Write the failing tests first: a draft edited before GitHub answers is never replaced and loses nothing; an unfinished fast-forward or combination is settled before anything reads the library; an answer after 15 s offers Load; a clean draft is replaced with its caret place kept; a deleted draft or project closes to Projects; closing the window during the check saves and exits normally. If an interrupted combination can only be recognised after the backup wait, keep that wait for this case alone.
-  - Done when: with a stalled remote the script appears as soon as with a fast one, and the status says Tir is checking. To stall the trial's local remote, set `remote.origin.uploadpack` to `sleep 20; git-upload-pack` in the trial's `gitconfig`. Push from the kit's other clone before launch and repeat with a clean draft, an edited one, Projects on screen, a divergent edit and a deletion; compare both libraries and the Git history. Run `mise run check`.
 
 ## M38 — Scenes pane and quieter surfaces
 

@@ -143,6 +143,7 @@ Use one clickable status in the writing footer and Projects header, even with an
 | Saved and backed up | Cloud with check | Saved | Secondary |
 | Local write | Clock | Saving… | Secondary |
 | Saved with work pending or sending | Cloud with clock | Saved | Secondary |
+| Checking GitHub at launch | Cloud with clock | Checking… | Secondary |
 | No repository | Slashed cloud | Saved locally | Secondary |
 | Offline | Slashed cloud | Offline | Secondary |
 | Incoming or diverged | Cloud with down arrow | Update waiting, plus the Load banner when appropriate; Updating… while Tir brings changes in | Secondary |

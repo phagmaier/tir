@@ -13,7 +13,7 @@ const DRAFT_ON_SCREEN = SALT_LINE.info.activeDraft;
 
 const BACKED_UP = `import("/src/ui/ipc.ts")
   .then(({ call }) => call("backup_status"))
-  .then((status) => status.state === "backedUp")`;
+  .then((status) => status.state === "backedUp" && !status.checking)`;
 
 function holds(folder: string, file: string, text: string): string {
   return `import("/src/ui/ipc.ts")

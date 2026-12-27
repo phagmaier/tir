@@ -56,7 +56,6 @@ function rust(answers: Answers) {
   const all: Answers = {
     read_settings: () => writeSettings({ ...DEFAULT_SETTINGS, project: SALT_LINE }),
     recover_inbound: () => null,
-    backup_at_launch: () => ({}),
     describe_divergence: () => ({ result: "upToDate" }),
     list_library: () => ({
       names: [SALT_LINE, SALT_LINE_COPY],
@@ -92,8 +91,8 @@ describe("launching", () => {
     }
   });
 
-  it("opens the project last shown once GitHub has answered, waiting for it 3 s at most", async () => {
-    const { asked, args } = rust({});
+  it("opens the project last shown without waiting for GitHub, once interrupted work is settled", async () => {
+    const { asked } = rust({});
     const launched = await launch();
     expect(opened(launched)).toBe(SALT_LINE);
     expect(launched.opening?.script).toEqual(harbour);
@@ -102,16 +101,14 @@ describe("launching", () => {
     expect(asked()).toEqual([
       "read_settings",
       "recover_inbound",
-      "backup_at_launch",
       "describe_divergence",
       "list_library",
       "open_draft",
     ]);
-    expect(args[2]).toEqual(["backup_at_launch", { within: 3000 }]);
   });
 
-  it("shows the saved theme and interface text before waiting for GitHub", async () => {
-    let shownWhileWaiting: Partial<DOMStringMap> = {};
+  it("shows the saved theme and interface text before settling interrupted work", async () => {
+    let shownWhileSettling: Partial<DOMStringMap> = {};
     rust({
       read_settings: () =>
         writeSettings({
@@ -120,68 +117,70 @@ describe("launching", () => {
           interfaceText: "larger",
           project: SALT_LINE,
         }),
-      backup_at_launch: () => {
-        shownWhileWaiting = { ...document.documentElement.dataset };
-        return {};
+      recover_inbound: () => {
+        shownWhileSettling = { ...document.documentElement.dataset };
+        return null;
       },
     });
     try {
       await launch();
-      expect(shownWhileWaiting).toEqual({ theme: "light", interfaceText: "larger" });
+      expect(shownWhileSettling).toEqual({ theme: "light", interfaceText: "larger" });
     } finally {
       delete document.documentElement.dataset.theme;
       delete document.documentElement.dataset.interfaceText;
     }
   });
 
-  it("brings in what GitHub has ahead before opening, letting the draft on screen go", async () => {
+  it("brings in what Tir fetched before it last closed, then opens, keeping no draft back", async () => {
     const changes = [{ path: "Tide Line/project.json", before: null, after: "c".repeat(40) }];
-    const { args } = rust({
+    const { asked, args } = rust({
       describe_divergence: () => ({ result: "behind" }),
       bring_in: () => ({ result: "updated", changes, moves: [] }),
     });
     const launched = await launch();
+    expect(asked().indexOf("bring_in")).toBeLessThan(asked().indexOf("list_library"));
     expect(launched.brought).toEqual({ changes, moves: [], notes: null });
     expect(args.find(([command]) => command === "bring_in")?.[1]).toEqual({
       keep: { kind: "nothing" },
     });
   });
 
-  it("opens the copy that combining made of the project last shown", async () => {
-    const { args } = rust({
+  it("finishes an interrupted combination before reading the library, then opens the copy it made of the project last shown", async () => {
+    const { asked, args } = rust({
       describe_divergence: () => ({ result: "unfinished", plan: UNFINISHED }),
       combine: () => ({ result: "combined", changes: [] }),
     });
     const launched = await launch();
+    expect(asked().indexOf("combine")).toBeLessThan(asked().indexOf("list_library"));
     expect(opened(launched)).toBe(SALT_LINE_COPY);
     expect(launched.brought?.notes).toEqual(UNFINISHED.notes);
     expect(args.find(([command]) => command === "combine")?.[1]).toEqual({ plan: UNFINISHED });
   });
 
-  it("takes what an interrupted launch brought in, without asking GitHub", async () => {
+  it("finishes an interrupted fast-forward before reading the library", async () => {
     const changes = [{ path: "dictionary.txt", before: null, after: "c".repeat(40) }];
     const { asked } = rust({
       recover_inbound: () => ({ result: "updated", changes, moves: [] }),
     });
     const launched = await launch();
     expect(launched.brought).toEqual({ changes, moves: [], notes: null });
-    expect(asked()).not.toContain("backup_at_launch");
+    expect(asked()).toEqual(["read_settings", "recover_inbound", "list_library", "open_draft"]);
     expect(opened(launched)).toBe(SALT_LINE);
   });
 
-  it("opens without asking GitHub when recovery failed", async () => {
+  it("looks for nothing more to bring in when recovery failed", async () => {
     const { asked } = rust({
       recover_inbound: () => ({ result: "failed", reason: "The journal is unreadable." }),
     });
     const launched = await launch();
     expect(launched.brought).toBeNull();
-    expect(asked()).not.toContain("backup_at_launch");
+    expect(asked()).toEqual(["read_settings", "recover_inbound", "list_library", "open_draft"]);
     expect(opened(launched)).toBe(SALT_LINE);
   });
 
   it("opens the project last shown when bringing changes in fails", async () => {
     rust({
-      backup_at_launch: () => {
+      describe_divergence: () => {
         throw new Error("Git is not installed.");
       },
     });

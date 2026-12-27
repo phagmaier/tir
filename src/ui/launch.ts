@@ -9,8 +9,6 @@ import { type Opening, openAtLaunch, type Problem, unplaced } from "./opening.ts
 import { loadSettings } from "./settings-file.ts";
 import type { Toast } from "./toast.ts";
 
-const LONGEST_WAIT_FOR_GITHUB_MS = 3000;
-
 export interface Launch {
   readonly settings: Settings;
   readonly opening: Opening | null;
@@ -18,12 +16,11 @@ export interface Launch {
   readonly brought: Arrival | null;
 }
 
-async function bringInAtLaunch(): Promise<Arrival | null> {
+async function settleIncomingWork(): Promise<Arrival | null> {
   try {
     const recovered = await call("recover_inbound");
     if (recovered?.result === "updated") return broughtArrival(recovered);
     if (recovered?.result === "failed") return null;
-    await call("backup_at_launch", { within: LONGEST_WAIT_FOR_GITHUB_MS });
     return await atLaunch(
       {
         describe: () => call("describe_divergence"),
@@ -47,7 +44,7 @@ export async function launch(): Promise<Launch> {
     const { devScript } = await import("./development.ts");
     return { settings, opening: unplaced(devScript(fixture)), problem: null, brought: null };
   }
-  const brought = await bringInAtLaunch();
+  const brought = await settleIncomingWork();
   const last = lastProjectAfterSync(settings.project, brought);
   const { opening, problem } = await openAtLaunch(last, { list: listLibrary, read: openDraft });
   return { settings, opening, problem, brought };

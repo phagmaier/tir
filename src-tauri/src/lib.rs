@@ -27,12 +27,9 @@ use library_move::{Mover, Outcome};
 use paths::Paths;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
-
-const LONGEST_LAUNCH_WAIT: Duration = Duration::from_secs(10);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -71,12 +68,6 @@ async fn on_backup_thread<T: Send + 'static>(
 #[tauri::command]
 async fn back_up_now(app: AppHandle) -> Result<Option<backup::Status>, Error> {
     on_backup_thread(app, Backup::now).await
-}
-
-#[tauri::command]
-async fn backup_at_launch(app: AppHandle, within: u64) -> Result<backup::Status, Error> {
-    let within = Duration::from_millis(within).min(LONGEST_LAUNCH_WAIT);
-    on_backup_thread(app, move |backup| backup.launched(within)).await
 }
 
 #[tauri::command]
@@ -227,7 +218,6 @@ pub fn run() {
             dialogs::library_location::library_move_place,
             dialogs::library_location::choose_library_location,
             backup_of,
-            backup_at_launch,
             glance_at_github,
             bring_in,
             recover_inbound,

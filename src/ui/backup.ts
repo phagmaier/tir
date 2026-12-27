@@ -17,6 +17,7 @@ interface StatusFields {
   readonly remote: string | null;
   readonly waiting: number;
   readonly pending: boolean;
+  readonly checking: boolean;
   readonly backedUp: number | null;
   readonly reason: string | null;
   readonly problem: string | null;
@@ -43,6 +44,7 @@ export const NOT_CONNECTED: Unpaused = {
   remote: null,
   waiting: 0,
   pending: false,
+  checking: false,
   backedUp: null,
   reason: null,
   problem: null,
@@ -174,6 +176,7 @@ const BACK_UP: readonly Action[] = ["backUpNow", "change"];
 const BOTH_HAVE_CHANGES =
   "Both computers have changes. Tir combines them by itself, keeping both versions of a draft both changed.";
 const BRINGING_IN = "Bringing in changes from your other computer.";
+const CHECKING = "Checking GitHub for changes from your other computer.";
 
 function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCopy {
   const lastTry = backup.reason ? [`Last try: ${backup.reason}`] : null;
@@ -289,6 +292,18 @@ function stateCopy(backup: BackupStatus, saved: SaveState, now: number): StateCo
 }
 
 function backedUpCopy(backup: BackupStatus, saved: SaveState, now: number): StateCopy {
+  if (backup.checking) {
+    return {
+      tone: "",
+      icon: "cloudclock",
+      label: "Checking…",
+      sentence: CHECKING,
+      heading: "Checking GitHub…",
+      text: CHECKING,
+      actions: BACK_UP,
+      busy: true,
+    };
+  }
   const when = backup.backedUp === null ? "" : ` ${ago(backup.backedUp, now)}`;
   const pending = {
     label: "Saved",
