@@ -126,6 +126,19 @@ impl Paths {
     }
 }
 
+pub(crate) fn refuse_debug_build_outside_a_trial() {
+    if opens_the_writers_library(cfg!(debug_assertions), std::env::var_os(TRIAL)) {
+        eprintln!(
+            "Set {TRIAL} to a trial folder: without it, a debug build opens your real library. See Isolated native trial in docs/development.md."
+        );
+        std::process::exit(1);
+    }
+}
+
+fn opens_the_writers_library(debug_build: bool, trial: Option<OsString>) -> bool {
+    debug_build && trial_folder(trial).is_none()
+}
+
 fn trial_folder(variable: Option<OsString>) -> Option<PathBuf> {
     variable
         .filter(|folder| !folder.is_empty())
@@ -262,6 +275,17 @@ mod tests {
     fn an_empty_or_missing_trial_folder_is_no_trial() {
         assert_eq!(trial_folder(Some("".into())), None);
         assert_eq!(trial_folder(None), None);
+    }
+
+    #[test]
+    fn only_a_debug_build_without_a_trial_folder_is_kept_from_the_writers_library() {
+        assert!(opens_the_writers_library(true, None));
+        assert!(opens_the_writers_library(true, Some("".into())));
+        assert!(!opens_the_writers_library(
+            true,
+            Some("/tmp/tir-trial".into())
+        ));
+        assert!(!opens_the_writers_library(false, None));
     }
 
     #[test]

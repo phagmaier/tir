@@ -182,6 +182,7 @@ async fn backup_of(
 }
 
 pub fn run() {
+    paths::refuse_debug_build_outside_a_trial();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(dialogs::import::ImportFolder::default())
