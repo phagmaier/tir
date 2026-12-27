@@ -107,6 +107,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
   const field = sidebar.querySelector(".scenes-filter input") as HTMLInputElement;
   const clearButton = sidebar.querySelector(".scenes-filter button") as HTMLButtonElement;
   const none = sidebar.querySelector(".scenes-none") as HTMLElement;
+  const count = sidebar.querySelector(".scene-count") as HTMLElement;
   return {
     sidebar,
     view,
@@ -118,8 +119,10 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     row,
     buttons,
     state: () => host.state,
-    count: () => sidebar.querySelector(".scene-count")?.textContent,
-    countRoom: () => sidebar.querySelector<HTMLElement>(".scene-count"),
+    count,
+    countShown: () => (count.hidden ? null : count.textContent),
+    described: () =>
+      document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent,
     rows: () =>
       buttons().map((button) => ({
         number: button.querySelector(".no")?.textContent,
@@ -211,7 +214,7 @@ const THREE_SCENES = [
 
 describe("the scene sidebar", () => {
   it("lists each scene's number, heading and starting page after the sidebar's own rows", () => {
-    const { sidebar, titlePageRow, list, count, rows, field, none } = sidebarOver(THREE_SCENES);
+    const { sidebar, titlePageRow, list, rows, field, none } = sidebarOver(THREE_SCENES);
     expect(sidebar.firstChild).toBe(titlePageRow);
     const head = sidebar.children[1] as HTMLElement;
     expect(head.className).toBe("scenes-head");
@@ -220,7 +223,7 @@ describe("the scene sidebar", () => {
     expect(none.hidden).toBe(true);
     expect(list.isConnected).toBe(true);
     expect(list.className).toBe("scenes");
-    expect(count()).toBe("3");
+    expect(field.placeholder).toBe("Filter 3 scenes");
     expect(rows()).toEqual([
       {
         number: "1",
@@ -271,8 +274,9 @@ describe("the scene sidebar", () => {
   });
 
   it("shows an empty list for a script with no scene heading", () => {
-    const { count, rows } = sidebarOver([action("La|mp.")]);
-    expect(count()).toBe("0");
+    const { field, countShown, described, rows } = sidebarOver([action("La|mp.")]);
+    expect(field.placeholder).toBe("Filter scenes");
+    expect([countShown(), described()]).toEqual([null, ""]);
     expect(rows()).toEqual([]);
   });
 
@@ -332,7 +336,7 @@ describe("the scene sidebar", () => {
       heading("EXT. ROAD - DAWN"),
     ]);
     await painted();
-    expect(sidebar.count()).toBe("4");
+    expect(sidebar.field.placeholder).toBe("Filter 4 scenes");
     expect(sidebar.rows()).toEqual([
       {
         number: "1",
@@ -361,7 +365,8 @@ describe("the scene sidebar", () => {
     ]);
     sidebar.rewrite([action("Lamp."), heading("INT. HALL - DAY")]);
     await painted();
-    expect(sidebar.count()).toBe("1");
+    expect(sidebar.field.placeholder).toBe("Filter 1 scene");
+    expect(sidebar.described()).toBe("1 scene");
     expect(sidebar.list.children).toHaveLength(1);
     expect(sidebar.rows().map(({ label }) => label)).toEqual(["Scene 1: INT. HALL - DAY, page 1"]);
   });
@@ -425,7 +430,7 @@ describe("the scene sidebar", () => {
     const sidebar = sidebarOver(THREE_SCENES);
     sidebar.caretAt(textStart(sidebar.state().doc, 4));
     sidebar.open(SIX_SCENES);
-    expect(sidebar.count()).toBe("6");
+    expect(sidebar.field.placeholder).toBe("Filter 6 scenes");
     expect(sidebar.current()).toEqual([1]);
   });
 
@@ -1022,15 +1027,16 @@ describe("filtering the scene sidebar", () => {
     rows.map((row) => Number(row.number));
 
   it("names the field and leaves it empty, every row shown and the clear button hidden", () => {
-    const { field, clearButton, shown, count } = sidebarOver(revisited());
+    const { field, clearButton, shown, countShown, described } = sidebarOver(revisited());
     expect(field.getAttribute("aria-label")).toBe("Filter scenes");
-    expect(field.placeholder).toBe("Filter scenes");
+    expect(field.placeholder).toBe(`Filter ${REVISITED_SCENES} scenes`);
     expect(field.value).toBe("");
     expect(clearButton.hidden).toBe(true);
     expect(clearButton.getAttribute("aria-label")).toBe("Clear the filter");
     expect(clearButton.tabIndex).toBe(-1);
     expect(shown()).toHaveLength(REVISITED_SCENES);
-    expect(count()).toBe(String(REVISITED_SCENES));
+    expect(countShown()).toBeNull();
+    expect(described()).toBe(`${REVISITED_SCENES} scenes`);
   });
 
   it("shows only the scenes at a place, with their own numbers and pages", () => {
@@ -1039,7 +1045,9 @@ describe("filtering the scene sidebar", () => {
     expect(new Set(every.map(({ page }) => page)).size).toBeGreaterThan(5);
     sidebar.filter("kitchen");
     expect(sidebar.shown()).toEqual(KITCHEN.map((number) => every[number - 1]));
-    expect(sidebar.count()).toBe(`${KITCHEN.length} of ${REVISITED_SCENES}`);
+    expect(sidebar.countShown()).toBe(`${KITCHEN.length} of ${REVISITED_SCENES}`);
+    expect(sidebar.described()).toBe(`${KITCHEN.length} of ${REVISITED_SCENES}`);
+    expect(sidebar.field.getAttribute("aria-label")).toBe("Filter scenes");
     expect(sidebar.clearButton.hidden).toBe(false);
   });
 
@@ -1062,7 +1070,7 @@ describe("filtering the scene sidebar", () => {
     expect(sidebar.shown()).toHaveLength(REVISITED_SCENES - EMPTY_HEADINGS.length);
     sidebar.filter(" ");
     expect(empties()).toEqual(EMPTY_HEADINGS);
-    expect(sidebar.count()).toBe(String(REVISITED_SCENES));
+    expect(sidebar.countShown()).toBeNull();
   });
 
   it("clears a field holding only spaces as it clears a filter", () => {
@@ -1082,17 +1090,28 @@ describe("filtering the scene sidebar", () => {
     expect(sidebar.shown()).toEqual([]);
     expect(sidebar.none.hidden).toBe(false);
     expect(sidebar.none.textContent).toBe("No matching scenes");
-    expect(sidebar.count()).toBe(`0 of ${REVISITED_SCENES}`);
+    expect(sidebar.countShown()).toBe(`0 of ${REVISITED_SCENES}`);
     sidebar.filter("lamp");
     expect(sidebar.none.hidden).toBe(true);
     sidebar.filter("");
     expect(sidebar.none.hidden).toBe(true);
+    expect(sidebar.countShown()).toBeNull();
     expect(sidebar.shown()).toHaveLength(REVISITED_SCENES);
+  });
+
+  it("focuses the field when its count is pressed", () => {
+    const sidebar = sidebarOver(revisited());
+    sidebar.filter("kitchen");
+    const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+    sidebar.count.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(sidebar.field);
+    expect(sidebar.field.value).toBe("kitchen");
   });
 
   it("keeps room for the widest count the list can show, whatever the query", async () => {
     const sidebar = sidebarOver(revisited());
-    const widest = () => sidebar.countRoom()?.dataset.widest;
+    const widest = () => sidebar.count.dataset.widest;
     const every = `${REVISITED_SCENES} of ${REVISITED_SCENES}`;
     expect(widest()).toBe(every);
     sidebar.filter("kitchen");
@@ -1226,7 +1245,7 @@ describe("filtering the scene sidebar", () => {
     sidebar.rewrite(edited);
     await painted();
     expect(numbers(sidebar.shown())).toEqual([2, ...KITCHEN.slice(1)]);
-    expect(sidebar.count()).toBe(`${KITCHEN.length} of ${REVISITED_SCENES}`);
+    expect(sidebar.countShown()).toBe(`${KITCHEN.length} of ${REVISITED_SCENES}`);
   });
 
   it("keeps the filter for the next script opened in this window", () => {
@@ -1236,7 +1255,7 @@ describe("filtering the scene sidebar", () => {
     sidebar.open(THREE_SCENES);
     expect(sidebar.field.value).toBe("pier");
     expect(numbers(sidebar.shown())).toEqual([3]);
-    expect(sidebar.count()).toBe("1 of 3");
+    expect(sidebar.countShown()).toBe("1 of 3");
     expect(sidebar.none.hidden).toBe(true);
   });
 

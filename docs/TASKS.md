@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T275
-- Last done: T274
+- Next: T276
+- Last done: T275
 - Last review: M36 through `607a7e9`; fixes in the M36-review commit
 
 ## Working through the list
@@ -22,11 +22,6 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 ## M38 — Scenes pane and quieter surfaces
 
 Spec: [Scenes pane](brief.md#scenes-pane), [Quieter surfaces](brief.md#quieter-surfaces).
-
-- [ ] T275 — Move the scene count into the filter field
-  - Spec: Count, [scene sidebar](brief.md#scene-sidebar). Files: `src/ui/sidebar.{ts,css}`, the shared filter field and its Projects use; `sidebar`, `projects-screen` tests.
-  - Now: from ten scenes up, at the default 280 px, the count has a row of its own and the head is 72 px high instead of 47 px. T249 reserved that row so that filtering moves nothing; keep that guarantee.
-  - Done when: with Terminal the head is one row at 220, 280 and 480 px and each interface size. The placeholder isn't clipped, and the field and first row stay at the same height before, during and after a query, with no match and after clearing. A long query scrolls inside the field without touching the count or clear button. Check no scenes, one scene, the overlay at 390 px and the unchanged Projects filter.
 
 - [ ] T276 — Drag a scene to move it
   - Spec: Drag to move, [moving scenes](brief.md#moving-scenes). Files: `src/ui/{sidebar,move-scene,desk}.ts`, `sidebar.css`; `sidebar`, `move-scene`, `desk` tests.

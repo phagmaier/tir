@@ -34,6 +34,9 @@ const BOOKMARK_ADDED =
   "Bookmark added. Your backup and your other computers get it with the draft.";
 const NOT_WHILE_READING = "To add a bookmark, go back to writing first.";
 
+const SCENE_COUNT = "scene-count";
+const FILTER_SCENES = "Filter scenes";
+
 const SPACES = /\s+/gu;
 const BESIDE_PUNCTUATION = /(?!^)(?=\p{P})|(?<=\p{P})/gu;
 const NO_BREAK_SPACE = "\u00a0";
@@ -82,10 +85,10 @@ function show(dom: HTMLElement, shown: boolean): void {
 
 class SceneList {
   private readonly sidebar: HTMLElement;
-  private readonly count = el("span", "scene-count", "0");
+  private readonly count = el("span", SCENE_COUNT);
   private readonly review: DialogueReview;
   readonly bookmarks: BookmarkList;
-  private readonly filter = filterField("scenes-filter", "Filter scenes");
+  private readonly filter = filterField("scenes-filter", FILTER_SCENES);
   private readonly none = el("p", "scenes-none", "No matching scenes");
   private readonly list = el("ol", "scenes");
   private readonly rows: Row[] = [];
@@ -128,7 +131,6 @@ class SceneList {
         control.setAttribute("aria-pressed", String(name === pane));
       }
       this.previews.forget();
-      this.count.hidden = pane !== "scenes";
       browser.hidden = pane !== "scenes";
       if (pane === "dialogue") this.review.show();
       else this.review.hide();
@@ -142,8 +144,16 @@ class SceneList {
         control.focus();
       });
     }
-    head.append(scenes, dialogue, bookmarks, this.count);
+    head.append(scenes, dialogue, bookmarks);
     this.none.hidden = true;
+    this.count.id = SCENE_COUNT;
+    this.count.hidden = true;
+    this.count.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      this.filter.field.focus();
+    });
+    this.filter.field.setAttribute("aria-describedby", SCENE_COUNT);
+    this.filter.clear.before(this.count);
     sidebar.append(head, browser, this.review.dom, this.bookmarks.dom);
     this.filter.field.addEventListener("input", () => this.filterBy(this.filter.field.value));
     this.filter.clear.addEventListener("click", () => this.clearFilter());
@@ -257,8 +267,12 @@ class SceneList {
     const matching = this.matches
       ? this.rows.reduce((sum, row) => sum + (itemOf(row).hidden ? 0 : 1), 0)
       : total;
-    const text = this.matches ? `${matching} of ${total}` : String(total);
+    const scenes = total === 0 ? "" : total === 1 ? "1 scene" : `${total} scenes`;
+    const placeholder = scenes ? `Filter ${scenes}` : FILTER_SCENES;
+    if (this.filter.field.placeholder !== placeholder) this.filter.field.placeholder = placeholder;
+    const text = this.matches ? `${matching} of ${total}` : scenes;
     if (this.count.textContent !== text) this.count.textContent = text;
+    show(this.count, !!this.matches);
     const widest = `${total} of ${total}`;
     if (this.count.dataset.widest !== widest) this.count.dataset.widest = widest;
     show(this.none, !!this.matches && matching === 0);

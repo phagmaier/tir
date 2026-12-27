@@ -52,7 +52,6 @@
 .draft-duplicate input,
 .version-restore input,
 .find-bar input,
-:is(.scenes-filter, .projects-filter) input,
 .import-target select {
   padding: 7px 9px;
   border: 1px solid var(--edge);
@@ -75,20 +74,38 @@
   position: relative;
   display: flex;
   align-items: center;
+  height: var(--h);
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--desk);
+}
+:is(.scenes-filter, .projects-filter):has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 :is(.scenes-filter, .projects-filter) > svg {
   position: absolute;
-  left: 9px;
+  left: 8px;
   pointer-events: none;
 }
 :is(.scenes-filter, .projects-filter) input {
-  width: 100%;
-  height: var(--h);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
   padding: 0 var(--h) 0 29px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+}
+.scenes-filter input:has(+ .scene-count:not([hidden])) {
+  padding-right: 0;
 }
 :is(.scenes-filter-clear, .projects-filter-clear) {
   position: absolute;
-  right: 3px;
+  right: 2px;
   display: grid;
   place-items: center;
   width: calc(var(--h) - 6px);
