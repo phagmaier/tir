@@ -18,11 +18,25 @@ const SCROLL_PX_PER_MS = 1.4;
 const FIRST_FRAME_MS = 16;
 const LONGEST_FRAME_MS = 32;
 
-interface Pointer {
+export interface Pointer {
   x: number;
   y: number;
   furthestUp: number;
   furthestDown: number;
+}
+
+export const pointerAt = ({ clientX: x, clientY: y }: MouseEvent): Pointer => ({
+  x,
+  y,
+  furthestUp: y,
+  furthestDown: y,
+});
+
+export function follow(pointer: Pointer, { clientX, clientY }: MouseEvent): void {
+  pointer.x = clientX;
+  pointer.y = clientY;
+  pointer.furthestUp = Math.min(pointer.furthestUp, clientY);
+  pointer.furthestDown = Math.max(pointer.furthestDown, clientY);
 }
 
 export interface Shown extends Edges {
@@ -134,8 +148,7 @@ class Press {
       event.defaultPrevented &&
       selection instanceof TextSelection &&
       (selection.empty || event.shiftKey);
-    const { clientX: x, clientY: y } = event;
-    this.pointer = { x, y, furthestUp: y, furthestDown: y };
+    this.pointer = pointerAt(event);
     this.listen();
   }
 
@@ -199,11 +212,7 @@ class Press {
       this.edgeScroll = this.dragged;
       this.moved = true;
       if (this.dragging.keepsClickSelection) move.stopPropagation();
-      const { pointer } = this;
-      pointer.x = move.clientX;
-      pointer.y = move.clientY;
-      pointer.furthestUp = Math.min(pointer.furthestUp, pointer.y);
-      pointer.furthestDown = Math.max(pointer.furthestDown, pointer.y);
+      follow(this.pointer, move);
       this.schedule();
     }
   };
@@ -248,18 +257,10 @@ class Press {
     }
     const { scroller } = this.dragging;
     const pressure = this.edgeScroll ? edgePressure(this.pointer, scroller.shown()) : 0;
-    const before = scroller.offset().top;
-    if (pressure) {
-      const elapsed = this.lastFrame
-        ? Math.min(now - this.lastFrame, LONGEST_FRAME_MS)
-        : FIRST_FRAME_MS;
-      scroller.scrollBy(0, scrollStep(pressure, elapsed));
-    }
-    const scrolled = before !== scroller.offset().top;
-    this.lastFrame = scrolled ? now : 0;
+    this.lastFrame = scrollUnderPressure(scroller, pressure, this.lastFrame, now);
     this.moveHead(pressure !== 0 || (this.moved && this.dragging.keepsClickSelection));
     this.moved = false;
-    if (scrolled) this.schedule();
+    if (this.lastFrame) this.schedule();
   };
 
   private moveHead(atEdge: boolean): void {
@@ -294,7 +295,7 @@ function visibleScript(view: EditorView, shown: Shown) {
   return left > right || top > bottom ? undefined : { left, right, top, bottom };
 }
 
-function edgePressure(pointer: Pointer, shown: Shown): number {
+export function edgePressure(pointer: Pointer, shown: Shown): number {
   const { top } = shown;
   const bottom = shown.floor - 1;
   const band = Math.min(EDGE_BAND_PX, (bottom - top) / 2);
@@ -312,6 +313,19 @@ function edgePressure(pointer: Pointer, shown: Shown): number {
 
 const scrollStep = (pressure: number, elapsed: number): number =>
   Math.sign(pressure) * Math.max(1, Math.round(Math.abs(pressure) * SCROLL_PX_PER_MS * elapsed));
+
+export function scrollUnderPressure(
+  scroller: Scroller,
+  pressure: number,
+  lastFrame: number,
+  now: number,
+): number {
+  if (!pressure) return 0;
+  const { top } = scroller.offset();
+  const elapsed = lastFrame ? Math.min(now - lastFrame, LONGEST_FRAME_MS) : FIRST_FRAME_MS;
+  scroller.scrollBy(0, scrollStep(pressure, elapsed));
+  return scroller.offset().top === top ? 0 : now;
+}
 
 function wheelDistance(
   wheel: WheelEvent,

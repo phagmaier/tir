@@ -154,6 +154,8 @@ The preview goes when the pointer leaves or presses its row, at any key, when fo
 
 While writing a script with at least two scenes, right-click a scene row or press Shift+F10 on it. Choose **Before scene** by the other scene's current number and heading or **End of script**, then **Move**. Offer the whole script even when filtered. The current position is selected and can't be submitted. Escape returns to the row without clearing the filter. Moving is unavailable while reading or while the title page, the screenplay overview, a comparison or an earlier version covers the script.
 
+Or drag a scene's row, wherever Move scene is available and no filter is set. A press that moves less than 5 px is still a click. While dragging, a line shows where the scene would land, the list scrolls near its ends, the script stays still and no preview opens. Dropping does exactly what **Move** does. Without a line, outside the list or in the scene's own place, a drop does nothing. Escape, a right press, losing the pointer or the window's focus, a change to the script, the caret going to another scene, typing a filter, another draft, Tir holding the script, a dialog, and resizing, hiding or covering the pane end the drag at once, and the button's release then does nothing. The right press opens no menu. A drag that moves nothing leaves the script, the caret and the list's scroll as they were, though the list still follows a caret that went to another scene and a filter still starts at its first match. A touch scrolls the list and never drags a scene. Right-click and Shift+F10 stay as the keyboard route.
+
 Move the heading and everything up to but not including the next heading, so a closing transition such as FADE OUT. moves with the last scene. Text before the first heading stays first. Keep typed text, formatting, paired dialogue, manual breaks and annotations with their scene. Return to writing at the moved heading, closing the overlay. The move is one undo step. Go back stops and the dialogue review's current speech follow their text through the move, Undo and Redo.
 
 ### Dialogue review
@@ -338,10 +340,6 @@ Cancel, refusal, download failure or an unsafe destination leaves the original l
 
 The [open tasks](TASKS.md) specify delivery order. Until a task ships, the rest of this brief describes Tir; the selected task's part below then replaces what it contradicts. None of this changes pagination, printed content, the draft format or exports.
 
-### Scenes pane
-
-- **Drag to move.** Drag a scene row to move its scene, wherever [Move scene](#moving-scenes) is available and no filter is set. A press that moves less than 5 px is still a click. While dragging, a line shows where the scene would land, the list scrolls near its ends and the script stays still. Dropping does exactly what **Move** does, in one undo step. Escape, dropping outside the list, dropping in the scene's own place, losing the pointer or a change to the script leaves everything as it was. Right-click and Shift+F10 stay as the keyboard route.
-
 ### Quieter surfaces
 
 - **Keyboard shortcuts.** At 1440 × 900 with Standard text the whole sheet shows without scrolling. Put Window under Elements, leaving Finding alone in the third column.
@@ -352,7 +350,7 @@ The [open tasks](TASKS.md) specify delivery order. Until a task ships, the rest 
 
 - **Caret after a type change:** If the caret was due to blink off at the very moment its element changes type, it stays off for that blink, about 0.6 s, then shows at the new margin. [WebKitGTK gives a page no way to restart the blink](findings.md#caret-paint-and-blinking).
 - **Undo:** A draft keeps its last 100 or so undo steps, about 23 speeches of a typed exchange. Older ones are dropped without a sign.
-- **Scenes pane:** A heading of spaces alone is named as text, not “Empty heading”, by its row and by Move scene's choices. Hiding the docked pane by its button while a row has focus [leaves focus on the page body](findings.md#focus-and-accessibility), not the script.
+- **Scenes pane:** A heading of spaces alone is named as text, not “Empty heading”, by its row and by Move scene's choices. Hiding the docked pane by its button while a row has focus [leaves focus on the page body](findings.md#focus-and-accessibility), not the script. Dragging a scene was checked with a mouse on the private X11 display only, not with a pen, a touchscreen or on Hyprland. After a native message takes a drag's release, or it comes while the window is hidden, [the next press on a row](findings.md#selection-paint-and-dragging) can't drag or jump; the press after it can.
 - **Unreadable projects:** A library holding a project whose `project.json` and draft Tir can't read pauses its own backup. Tir backs the folder up as it is, then takes GitHub's copy for damaged at the next change from another computer and brings nothing in.
 - **Interchange:** Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.
 - **Desktop:** The [native regression cases](regression-cases.md) target dev builds, mostly on private X11 and some on Hyprland. Release builds were compared with dev builds for fonts and covers only. **Show in folder** was checked with Nautilus; the missing-handler fallback has Rust tests only. In a window 300 px high the Dialogue overlay has no room for speeches below a chosen speaker, and Rename character… and Current scene's offers show only in part, if at all, though Tab reaches them.

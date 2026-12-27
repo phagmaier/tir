@@ -59,7 +59,7 @@ The `stable` branch advances once the [TypeScript checks, Rust tests and Nix rel
 
 **Ctrl+Shift+G** goes to a scene by number, **Ctrl+G** to a page, and **Alt+↑** and **Alt+↓** to the previous and next scene. **Alt+←** goes back to where you were before each jump.
 
-To move a scene, right-click its row or focus it and press **Shift+F10**, choose the scene it should come before or **End of script**, then **Move**. **Ctrl+Z** undoes the whole move.
+To move a scene, drag its row: a line shows where it will land, and the list scrolls near its top and foot. **Escape**, or letting go outside the list, leaves the scene where it was. Clear the filter first. Or right-click the row, or focus it and press **Shift+F10**, choose the scene it should come before or **End of script**, then **Move**. **Ctrl+Z** undoes the whole move.
 
 **Dialogue**, beside Scenes, lists the speakers. Pick one to read their speeches in order with scene and page; turn on **Context** to see the surrounding exchange, and choose a speech to jump to it. The target button beside Context, **Current scene**, finds their first speech in the scene you're in without moving the script; if they don't speak there, it says so and offers their nearest speeches before and after. **Rename character…** under their name renames every one of their cues in this draft at once, keeping extensions such as (V.O.) and leaving dialogue, action, notes and other drafts alone. It refuses another character's name, since it never merges two characters, and one Undo puts every cue back.
 

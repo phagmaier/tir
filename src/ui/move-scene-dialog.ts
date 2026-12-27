@@ -2,10 +2,8 @@ import type { EditorView } from "prosemirror-view";
 import { choice, choiceGroup } from "./choices.ts";
 import { Dialog } from "./dialog.ts";
 import { el } from "./dom.ts";
-import { moveScene } from "./move-scene.ts";
+import { canMoveScenes, moveSceneInTheScript } from "./move-scene.ts";
 import type { Projection } from "./projection.ts";
-
-const canMove = (view: EditorView) => view.editable && !view.dom.closest("[inert]");
 
 export function moveSceneDialog(
   view: EditorView,
@@ -15,7 +13,7 @@ export function moveSceneDialog(
 ): void {
   const { scenes } = projection.map;
   const scene = scenes[source];
-  if (!scene || scenes.length < 2 || !canMove(view)) return;
+  if (!scene || scenes.length < 2 || !canMoveScenes(view)) return;
   row.focus();
   const dialog = new Dialog("dialog move-scene", "move-heading", {
     closed() {
@@ -50,9 +48,7 @@ export function moveSceneDialog(
     focus: () => destinations.querySelector("input:checked") as HTMLInputElement,
     submitted() {
       dialog.close();
-      if (!canMove(view) || projection.map.scenes !== scenes) return;
-      view.focus();
-      moveScene(projection, source, before)(view.state, view.dispatch);
+      moveSceneInTheScript(view, projection, scenes, source, before);
     },
   });
   confirm.disabled = true;

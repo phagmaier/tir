@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T276
-- Last done: T275
+- Next: T277
+- Last done: T276
 - Last review: M36 through `607a7e9`; fixes in the M36-review commit
 
 ## Working through the list
@@ -21,12 +21,7 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 
 ## M38 — Scenes pane and quieter surfaces
 
-Spec: [Scenes pane](brief.md#scenes-pane), [Quieter surfaces](brief.md#quieter-surfaces).
-
-- [ ] T276 — Drag a scene to move it
-  - Spec: Drag to move, [moving scenes](brief.md#moving-scenes). Files: `src/ui/{sidebar,move-scene,desk}.ts`, `sidebar.css`; `sidebar`, `move-scene`, `desk` tests.
-  - Reuse `moveScene` and Move scene's availability. Use pointer events, as the pane's resize handle does: native drag and drop could drop text into the script.
-  - Done when: dragging a scene up, down, to the start and to the end gives the same script, caret, annotations, page breaks and single undo step as the dialog. In Terminal, drag from scene 3 to beyond the visible rows. Check two scenes with one heading, text before the first heading, a closing transition, the overlay, a plain click, the scene preview staying hidden, and every cancel in the spec. Dragging does nothing with a filter, while reading, over the title page, an overview, a comparison or a version, or while Tir holds the script.
+Spec: [Quieter surfaces](brief.md#quieter-surfaces).
 
 - [ ] T277 — Fit the shortcut sheet without scrolling
   - Spec: Keyboard shortcuts, [design](design.md#keyboard-shortcuts). Files: `src/ui/shortcuts.{ts,css}`; `shortcuts`, `sheets` tests.

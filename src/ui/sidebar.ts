@@ -5,6 +5,7 @@ import { scenePreview } from "../core/scene-preview.ts";
 import { headingMatcher, type Scene, type Spot } from "../core/script-map.ts";
 import { BookmarkList } from "./bookmark-list.ts";
 import { addBookmark, bookmarkedRanges } from "./bookmarks.ts";
+import { aModalIsOpen } from "./dialog.ts";
 import { DialogueReview } from "./dialogue-review.ts";
 import { afterNextPaint, button, el, filterField, icon } from "./dom.ts";
 import { isReading } from "./editor.ts";
@@ -20,8 +21,10 @@ import {
   pressed,
   pressedUntaken,
 } from "./key-records.ts";
+import { canMoveScenes, moveSceneInTheScript } from "./move-scene.ts";
 import { moveSceneDialog } from "./move-scene-dialog.ts";
 import type { Projection } from "./projection.ts";
+import { SceneDrag } from "./scene-drag.ts";
 import { ScenePreviews } from "./scene-preview.ts";
 import { scrollByKey } from "./scroll-by-key.ts";
 import type { Toast } from "./toast.ts";
@@ -79,6 +82,11 @@ function itemOf(row: Row): HTMLElement {
   return row.button.parentElement as HTMLElement;
 }
 
+function canBePointedAt(dom: HTMLElement): boolean {
+  const { visibility, pointerEvents } = getComputedStyle(dom);
+  return visibility !== "hidden" && pointerEvents !== "none";
+}
+
 function show(dom: HTMLElement, shown: boolean): void {
   if (dom.hidden === shown) dom.hidden = !shown;
 }
@@ -93,6 +101,7 @@ class SceneList {
   private readonly list = el("ol", "scenes");
   private readonly rows: Row[] = [];
   private readonly previews: ScenePreviews;
+  private readonly drag: SceneDrag;
   private shown: readonly Scene[] = [];
   private current = -1;
   private matches: ((heading: string) => boolean) | null = null;
@@ -107,7 +116,7 @@ class SceneList {
   ) {
     this.sidebar = sidebar;
     this.previews = new ScenePreviews(this.list, sidebar, (row) =>
-      projection.map.scenes === this.shown
+      projection.map.scenes === this.shown && !this.drag.underWay
         ? scenePreview(
             projection.map,
             this.rows.findIndex((each) => each.button === row),
@@ -170,10 +179,26 @@ class SceneList {
       if (pressed)
         goTo(projection.map.scenes[this.rows.findIndex((row) => row.button === pressed)]);
     });
+    this.drag = new SceneDrag(this.list, {
+      listed: () => this.shown,
+      movable: () => {
+        const view = editor();
+        const upToDate = this.shown === projection.map.scenes;
+        if (!view || !upToDate || this.shown.length < 2 || this.matches) return null;
+        const reachable = canBePointedAt(this.list) && !aModalIsOpen();
+        return reachable && canMoveScenes(view) ? this.shown : null;
+      },
+      move: (source, before) => {
+        const view = editor();
+        if (view) moveSceneInTheScript(view, projection, this.shown, source, before);
+      },
+      finished: () => this.previews.forget(),
+    });
     const move = (event: Event) => {
       const row = sceneButtonOf(event);
       if (!row) return;
       event.preventDefault();
+      if (this.drag.underWay) return;
       const view = editor();
       if (!view || this.shown !== projection.map.scenes) return;
       moveSceneDialog(
@@ -190,6 +215,7 @@ class SceneList {
     });
     new ResizeObserver(() => {
       this.previews.forget();
+      this.drag.cancel();
       this.keepCurrentInView();
     }).observe(this.list);
   }
@@ -244,6 +270,7 @@ class SceneList {
     this.matches = headingMatcher(text);
     if (!was && !this.matches) return;
     this.previews.forget();
+    this.drag.cancel();
     this.shown.forEach((scene, i) => {
       this.showMatch(i, scene.heading);
     });
@@ -302,6 +329,7 @@ class SceneList {
 
   showCurrent(index: number): void {
     if (index === this.current) return;
+    this.drag.cancel();
     this.rows[this.current]?.button.removeAttribute("aria-current");
     this.current = index;
     const row = this.rows[index];

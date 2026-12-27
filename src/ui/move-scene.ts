@@ -1,5 +1,7 @@
 import { type Command, TextSelection, type Transaction } from "prosemirror-state";
 import { Mapping, ReplaceStep } from "prosemirror-transform";
+import type { EditorView } from "prosemirror-view";
+import type { Scene } from "../core/script-map.ts";
 import type { Projection } from "./projection.ts";
 import { ownStep } from "./undo.ts";
 
@@ -32,6 +34,21 @@ export function moveScene(projection: Projection, source: number, before: number
     }
     return true;
   };
+}
+
+export const canMoveScenes = (view: EditorView): boolean =>
+  view.editable && !view.dom.closest("[inert]");
+
+export function moveSceneInTheScript(
+  view: EditorView,
+  projection: Projection,
+  scenes: readonly Scene[],
+  source: number,
+  before: number,
+): void {
+  if (!canMoveScenes(view) || projection.map.scenes !== scenes) return;
+  view.focus();
+  moveScene(projection, source, before)(view.state, view.dispatch);
 }
 
 export function navigationMapping(tr: Transaction): Mapping {

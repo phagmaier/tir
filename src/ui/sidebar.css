@@ -235,6 +235,30 @@ html[data-theme="light"] .scene:is(:hover, [aria-current]) .time {
 .speaker:focus-visible {
   outline-offset: -2px;
 }
+.scenes.dragging,
+.scenes.dragging .scene {
+  cursor: grabbing;
+}
+.scenes.dragging .picked-up {
+  opacity: 0.5;
+}
+.scenes li:is(.lands-before, .lands-after) {
+  position: relative;
+}
+.scenes li.lands-before::before,
+.scenes li.lands-after::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0 auto;
+  height: 2px;
+  background: var(--accent);
+}
+.scenes li.lands-before:first-child::before {
+  top: 0;
+}
+.scenes li.lands-after::after {
+  top: 100%;
+}
 .speech:is(:hover, [aria-current]) {
   background: var(--active);
 }
