@@ -323,6 +323,38 @@ When a private repository holds work the library lacks, offer **Review backup…
 
 Cancel, refusal, download failure or an unsafe destination leaves the original library active. A later open can clean up an interrupted download once Git has stopped and Tir can prove it has not changed; see [retained downloads](#known-limits-and-verification-gaps). An empty remote or one whose branch tips the library already holds can connect for backup without replacing the library.
 
+## Planned changes
+
+The [open tasks](TASKS.md) specify delivery order. Until a task ships, the rest of this brief describes Tir; the selected task's part below then replaces what it contradicts. None of this changes pagination, printed content, the draft format or exports.
+
+### Typing without interruption
+
+- **Caret.** After any change of element type the caret shows at the new margin at once, not at its next blink.
+- **Next speaker.** An empty Character opens suggestions when the writer makes it, as an empty Transition does: by Tab, an element key, the picker or deleting its text, never by moving the caret. List the names that have spoken in this scene before the cue, most recent first, with the last speaker moved to the end, so in an exchange Enter, Tab, Enter reaches the other speaker's dialogue. Offer names only, without extensions. With nobody yet in the scene show nothing. Typing a letter returns to the usual list, ranked by use. Tab on the empty cue still makes it a Transition; Escape closes the list and leaves the cue empty.
+- **Extensions and times.** Offer `(CONT’D)` among the cue extensions, first when the cue's speaker also spoke last in the scene and otherwise last among those not yet used. Never offer it twice when the draft uses a straight apostrophe. Tir still never adds one by itself in the draft. Add DAWN and DUSK after EVENING, and SAME after CONTINUOUS.
+- **Room below the line.** With typewriter scrolling off, an edit at the caret keeps four script lines, at the current zoom, between the caret's line and the status bar or the window's foot in Focus mode, as far as the page scrolls and never more than a quarter of the usable height. The edits are those that move typewriter scrolling. Clicking, arrows, selection, jumps, Find and a reopened place keep today's margin. A suggestion list that doesn't fit in that room still opens above the line.
+- **Enter on an empty element** opens the element picker with the current type checked, instead of adding another blank. Arrows and Enter choose, returning to the script; Escape returns without a change. A parenthetical holding only its parentheses counts as empty. While suggestions show, Enter accepts as usual. A held Enter doesn't open the picker or choose in it. Enter at the start of an element with text still adds one above.
+
+### Opening before GitHub answers
+
+At launch show the last draft, or Projects, from this machine as soon as it can be read. Don't wait for GitHub. Finish or refuse [interrupted incoming work](architecture.md#incoming-work) first, as now, since the library can't be read safely until then.
+
+Check GitHub with the window already usable, and let the backup status say that Tir is checking until GitHub answers or the check fails. Then follow the rules for [regaining focus](#saving-and-backup): bring in changes to drafts not on screen, replace the draft on screen only while it is clean, unedited since launch and within 15 seconds, keeping the caret's place and the view, and otherwise offer **Load**. A remotely deleted clean draft closes to Projects. Never replace a draft after a keystroke in it, nor drop that keystroke. Messages about combined or updated work appear when it arrives.
+
+Typing in a draft before GitHub answers, when the other computer has changed the same draft, keeps both versions as [divergent edits](#saving-and-backup) do. That can already happen once the present three-second wait runs out.
+
+### Scenes pane
+
+- **Headings.** Every heading that needs a second line wraps to it. The time of day and its dash stay together, and no letter is clipped at any pane width or interface size.
+- **Count.** The filter's placeholder carries the number of scenes, “Filter 108 scenes”, “Filter 1 scene”, or “Filter scenes” without any. While filtering, “8 of 108” sits inside the field's right end before the clear button, and typed text never runs under it. The head loses its count and stays one row at every pane width. The field's accessible name stays “Filter scenes”, with the count as its description. Filtering still never moves the field or the list.
+- **Drag to move.** Drag a scene row to move its scene, wherever [Move scene](#moving-scenes) is available and no filter is set. A press that moves less than 5 px is still a click. While dragging, a line shows where the scene would land, the list scrolls near its ends and the script stays still. Dropping does exactly what **Move** does, in one undo step. Escape, dropping outside the list, dropping in the scene's own place, losing the pointer or a change to the script leaves everything as it was. Right-click and Shift+F10 stay as the keyboard route.
+
+### Quieter surfaces
+
+- **Keyboard shortcuts.** At 1440 × 900 with Standard text the whole sheet shows without scrolling. Put Window under Elements, leaving Finding alone in the third column.
+- **Projects.** Make the featured project about a third shorter, at most 290 px at 1440 × 900 with Standard text, keeping its cover uncropped, its details and Resume writing.
+- **Focus mode** hides spelling underlines and formatting marks until the writer leaves it. F7 and F8 still stop at each one, showing the mark and explanation they land on while the caret stays there, and right-clicking a misspelled word still offers corrections. Forced-break marks stay. The checks keep running, so everything returns on leaving Focus mode.
+
 ## Known limits and verification gaps
 
 - **Scenes pane:** A heading of spaces alone is named as text, not “Empty heading”, by its row and by Move scene's choices. Hiding the docked pane by its button while a row has focus [leaves focus on the page body](findings.md#focus-and-accessibility), not the script.
