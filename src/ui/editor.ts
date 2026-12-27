@@ -20,7 +20,7 @@ import { breakMarks } from "./break-marks.ts";
 import { clipboard } from "./clipboard.ts";
 import { deleteAcross } from "./clipping-edits.ts";
 import { screenplayKeys, undoKeys } from "./command-records.ts";
-import { isFormatEdit } from "./commands.ts";
+import { heldEnterAddsNoMore, isFormatEdit } from "./commands.ts";
 import { el } from "./dom.ts";
 import { dragSelection, isFromPointer, windowScroller } from "./drag-selection.ts";
 import { schema, toDocument } from "./editor-model.ts";
@@ -210,6 +210,7 @@ const statePlugins = [
   entering,
   autocomplete,
   spelling,
+  heldEnterAddsNoMore,
   keymap(screenplayKeys),
   keymap(undoKeys),
   keymap(baseKeymap),

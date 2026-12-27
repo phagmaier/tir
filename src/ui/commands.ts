@@ -1,10 +1,18 @@
+import { keydownHandler } from "prosemirror-keymap";
 import type { MarkType, Node, ResolvedPos } from "prosemirror-model";
-import { type Command, type EditorState, TextSelection, type Transaction } from "prosemirror-state";
+import {
+  type Command,
+  type EditorState,
+  Plugin,
+  TextSelection,
+  type Transaction,
+} from "prosemirror-state";
 import { NEXT_ON_RETURN, NEXT_ON_TAB, NEXT_ON_TAB_AFTER_TEXT } from "../core/format.ts";
 import type { ElementType } from "../core/model.ts";
 import { popupOf } from "./autocomplete.ts";
 import { breakWouldPartSpeechesSideBySide } from "./dual-dialogue.ts";
 import { elementTypeOf, newElement, schema, startElement } from "./editor-model.ts";
+import { isAHeldEnter } from "./key-records.ts";
 import { newStep, ownStep } from "./undo.ts";
 
 const isParenthetical = (node: Node) => elementTypeOf(node) === "parenthetical";
@@ -125,6 +133,17 @@ export const enter: Command = (state, dispatch) => {
   dispatch(newStep(tr.scrollIntoView()));
   return true;
 };
+
+const atTheStartOfAnElement = keydownHandler({
+  Enter: ({ selection }) =>
+    selection instanceof TextSelection && selection.empty && selection.$from.parentOffset === 0,
+});
+
+export const heldEnterAddsNoMore = new Plugin({
+  props: {
+    handleKeyDown: (view, event) => isAHeldEnter(event) && atTheStartOfAnElement(view, event),
+  },
+});
 
 export const tab: Command = (state, dispatch) => {
   const { selection } = state;

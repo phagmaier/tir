@@ -131,6 +131,10 @@ Check the DOM selection and `document.activeElement` as well as ProseMirror stat
 
 **Bar fields:** in the Scenes filter and Find's field, Page Up/Down and Alt+↑/↓ scroll the window, keeping focus and the script's caret. Tir leaves these keys to the field.
 
+#### Held keys
+
+If a key's release goes to another window, WebKitGTK reports `repeat` on the next fresh press of that key too. Measured with Enter on `:77`, minimising Tir while it was down. Don't let a held-key rule swallow a press whose loss the writer would notice.
+
 #### Dead keys and Compose
 
 On a button a dead key or Compose reports `Dead` or `Compose`, key code 0, with no composition events. Later keys arrive bare even after focus moves to the script, and no event marks the sequence's end. In the script the same keys report `Unidentified`, 229 and composed. ProseMirror skips `handleKeyDown` during composition; 229 can precede native replacement of a cross-element selection. Shift+Tab reports `Unidentified` with `code` `Tab`; Shift+Enter keeps `Enter`.

@@ -51,6 +51,10 @@ export class FoldMenu {
       if (this.openedFromTheScript) this.options.toScript();
       else trigger.focus({ preventScroll: true });
     },
+    closedFromOutside: () => {
+      const focusIsLeftInTheMenu = this.menu.contains(document.activeElement);
+      if (this.openedFromTheScript && focusIsLeftInTheMenu) this.options.toScript();
+    },
   });
   private openedFromTheScript = false;
   private readonly options: FoldMenuOptions;

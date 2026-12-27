@@ -705,6 +705,40 @@ describe("Enter in an empty element", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("gives the script focus when a press on a bar's button closes the picker", () => {
+    const { view, menu } = writingIn([action("|")]);
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    pressKey(ENTER);
+    outside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(view.dom);
+  });
+
+  it("leaves focus where it went when that closes the picker", () => {
+    const { menu } = writingIn([action("|")]);
+    const field = document.createElement("input");
+    document.body.append(field);
+    pressKey(ENTER);
+    field.focus();
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it.each([
+    ["before text", [action("|Rain.")], [action(""), action("|Rain.")]],
+    ["in the middle of text", [action("Rain| falls.")], [action("Rain"), action("| falls.")]],
+    ["over a selection", [action("{Rain} falls.")], [action(""), action("| falls.")]],
+    ["at the end of text", [action("Rain.|")], [action("Rain."), action("|")]],
+  ])("held %s, acts once", (_, before, after) => {
+    const { view, menu } = writingIn(before);
+    pressKey(ENTER);
+    pressKey(HELD_ENTER);
+    pressKey(HELD_ENTER);
+    expect(show(view.state)).toEqual(after);
+    expect(menu.hidden).toBe(true);
+  });
+
   it("neither opens the picker nor chooses in it while held", () => {
     const { view, menu } = writingIn([action("Rain.|")]);
     pressKey(ENTER);

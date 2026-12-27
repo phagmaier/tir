@@ -4,9 +4,9 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: M36-review
-- Last done: T273
-- Last review: M35 through `f204be0`; fixes in `49ff6e7`
+- Next: T274
+- Last done: M36-review
+- Last review: M36 through `607a7e9`; fixes in the M36-review commit
 
 ## Working through the list
 
@@ -18,13 +18,6 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 - For each `M…-review`, use `review-changes` on the stated range. **Last review** records the exact end revision examined. After the last one, remove Planned changes and this file.
 
 Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in WebKitGTK on the kit's X11 display. **Terminal** means a disposable script of 108 scenes generated in the trial, with some headings long enough to wrap, varied speakers, one scene without speeches and an ending `FADE OUT.`.
-
-## M36 — Fix two bugs and speed up typing
-
-Spec: [elements and keys](brief.md#elements-and-keys), [autocomplete](brief.md#autocomplete), [look](brief.md#look).
-
-- [ ] M36-review — Check Enter, Tab and suggestions together
-  - Range: `49ff6e7` through T273. T268 to T273 share the same keys, popup and scroll path. Cover Large text and Focus mode as well as Standard. Type a two-page exchange with no pointer, near the foot of the window: check that the list, picker, caret, scroll and formatting marks never fight, that each step undoes singly, and that Compose and dead keys still work. Check that typing in a long draft reads only the current scene.
 
 ## M37 — Open without waiting for GitHub
 
