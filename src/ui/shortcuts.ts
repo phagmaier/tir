@@ -50,7 +50,7 @@ const together = (name: string, ...records: readonly KeyRecord[]): KeyGroup => (
   keys: records.map(({ key }) => key),
 });
 
-const COLUMNS: readonly (readonly Group[])[] = [
+const STACKS: readonly (readonly Group[])[] = [
   [
     {
       heading: "Elements",
@@ -82,6 +82,8 @@ const COLUMNS: readonly (readonly Group[])[] = [
         named(NEXT_FORMATTING_FINDING),
       ],
     },
+  ],
+  [
     {
       heading: "Window",
       shortcuts: [
@@ -110,14 +112,14 @@ function shortcutRow({ name, keys }: KeyGroup): HTMLElement {
   return row;
 }
 
-function groupColumn(groups: readonly Group[]): HTMLElement {
-  const column = el("div");
+function groupStack(groups: readonly Group[]): HTMLElement {
+  const stack = el("div");
   for (const { heading, shortcuts } of groups) {
     const list = el("dl");
     list.append(...shortcuts.map(shortcutRow));
-    column.append(el("h3", "", heading), list);
+    stack.append(el("h3", "", heading), list);
   }
-  return column;
+  return stack;
 }
 
 export class ShortcutsSheet {
@@ -145,7 +147,7 @@ export class ShortcutsSheet {
     const close = button("shortcuts-close", "Close");
     close.addEventListener("click", () => this.dialog.close());
     const columns = el("div", "shortcuts-columns");
-    columns.append(...COLUMNS.map(groupColumn));
+    columns.append(...STACKS.map(groupStack));
     this.dialog.element.append(title, close, columns);
     document.body.append(this.dialog.element);
   }

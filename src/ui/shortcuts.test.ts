@@ -64,6 +64,14 @@ describe("the keyboard shortcuts sheet", () => {
     ]);
   });
 
+  it("reads through the writing keys before the finding keys and then the window's", () => {
+    new ShortcutsSheet(() => {});
+    const headings = [...document.querySelectorAll(".shortcuts h3")].map(
+      (each) => each.textContent,
+    );
+    expect(headings).toEqual(["Elements", "Format", "Editing", "Finding", "Window"]);
+  });
+
   it("shows every key of every shared record once", () => {
     new ShortcutsSheet(() => {});
     const shown = [...document.querySelectorAll(".shortcuts kbd")].map((key) => key.textContent);

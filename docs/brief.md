@@ -342,7 +342,6 @@ The [open tasks](TASKS.md) specify delivery order. Until a task ships, the rest 
 
 ### Quieter surfaces
 
-- **Keyboard shortcuts.** At 1440 × 900 with Standard text the whole sheet shows without scrolling. Put Window under Elements, leaving Finding alone in the third column.
 - **Projects.** Make the featured project about a third shorter, at most 290 px at 1440 × 900 with Standard text, keeping its cover uncropped, its details and Resume writing.
 - **Focus mode** hides spelling underlines and formatting marks until the writer leaves it. F7 and F8 still stop at each one, showing the mark and explanation they land on while the caret stays there, and right-clicking a misspelled word still offers corrections. Forced-break marks stay. The checks keep running, so everything returns on leaving Focus mode.
 

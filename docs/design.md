@@ -185,7 +185,7 @@ The script keeps its paper and page, with no caret. The header's Reading mode bu
 
 ### Keyboard shortcuts
 
-Three columns, two from 1040 px down and one from 700 px down. Key caps take the frame's colour with text in ink, as Back to script's Esc does; menu rows keep their quieter caps.
+Three columns, two from 1040 px down and one from 700 px down. Three hold Elements and Window, Format and Editing, then Finding alone; two hold Elements, Format and Editing, then Finding and Window; one runs Elements, Format, Editing, Finding, Window, the order a screen reader follows at every width. At 1440 × 900 with Standard text the whole sheet shows without scrolling: it is 805 px of the 826 px there, so another row under Elements or Window would scroll. Key caps take the frame's colour with text in ink, as Back to script's Esc does; menu rows keep their quieter caps.
 
 ### Find
 

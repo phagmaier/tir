@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T277
-- Last done: T276
+- Next: T278
+- Last done: T277
 - Last review: M36 through `607a7e9`; fixes in the M36-review commit
 
 ## Working through the list
@@ -22,11 +22,6 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 ## M38 — Scenes pane and quieter surfaces
 
 Spec: [Quieter surfaces](brief.md#quieter-surfaces).
-
-- [ ] T277 — Fit the shortcut sheet without scrolling
-  - Spec: Keyboard shortcuts, [design](design.md#keyboard-shortcuts). Files: `src/ui/shortcuts.{ts,css}`; `shortcuts`, `sheets` tests.
-  - Now: 869 px of content in 826 px, cutting off the last row, while the first column is half empty.
-  - Done when: `scrollHeight` equals `clientHeight` at 1440 × 900 with Standard text, every shortcut is still listed once, and the two-column and one-column layouts read in a sensible order.
 
 - [ ] T278 — Make the featured project shorter
   - Spec: Projects, [design](design.md#projects). Files: `src/ui/projects-screen.css`; the `projects` flow.
