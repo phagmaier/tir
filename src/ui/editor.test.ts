@@ -13,6 +13,7 @@ import {
   textPiece,
 } from "../core/fixtures/scripts.ts";
 import { PAGE } from "../core/format.ts";
+import type { Element, ElementType } from "../core/model.ts";
 import type { View } from "../core/places.ts";
 import type { Scene, Spot } from "../core/script-map.ts";
 import { popupOf } from "./autocomplete.ts";
@@ -297,6 +298,95 @@ describe("after a change, the script shows as a freshly mounted one shows the sa
     expect(shown(m)).toEqual(freshlyShown(m));
     expect(measured.length).toBeGreaterThan(0);
     expect(new Set(measured)).toEqual(new Set([first()]));
+  });
+});
+
+describe("the caret when its element moves to another margin (brief, Elements and keys)", () => {
+  function withCaretIn(elements: readonly Element[], index: number, offset = 0): LaidOutEditor {
+    const m = laidOutEditor(elements);
+    m.view.focus();
+    caretInto(m, index, offset);
+    return m;
+  }
+
+  function caretsGivenToWebKit(act: () => void): string[] {
+    const given: string[] = [];
+    const selection = document.getSelection() as globalThis.Selection;
+    const clear = selection.removeAllRanges.bind(selection);
+    const collapse = selection.collapse.bind(selection);
+    const cleared = vi.spyOn(selection, "removeAllRanges").mockImplementation(() => {
+      given.push("none");
+      clear();
+    });
+    const collapsed = vi.spyOn(selection, "collapse").mockImplementation((node, offset) => {
+      given.push(`${node?.nodeName} ${offset}`);
+      collapse(node, offset);
+    });
+    act();
+    cleared.mockRestore();
+    collapsed.mockRestore();
+    return given;
+  }
+
+  const retype = ({ view }: LaidOutEditor, type: ElementType) =>
+    setElementType(type)(view.state, view.dispatch);
+
+  it("is given to WebKit again where it was, which paints it at the new margin before its next blink", () => {
+    const m = withCaretIn([...SPEECH, action("")], 9);
+    expect(caretsGivenToWebKit(() => retype(m, "character"))).toEqual(["none", "P 0"]);
+    expect(document.activeElement).toBe(m.view.dom);
+  });
+
+  it("is given again in text, and when Undo returns the margin", () => {
+    const m = withCaretIn(SPEECH, 4, 3);
+    expect(caretsGivenToWebKit(() => retype(m, "dialogue"))).toEqual(["none", "#text 3"]);
+    expect(caretsGivenToWebKit(() => undo(m.view.state, m.view.dispatch))).toEqual([
+      "none",
+      "#text 3",
+    ]);
+  });
+
+  it("is given only once the element has its new margin", () => {
+    const m = withCaretIn([...SPEECH, action("")], 9);
+    const selection = document.getSelection() as globalThis.Selection;
+    let margin: string | undefined;
+    const clear = selection.removeAllRanges.bind(selection);
+    vi.spyOn(selection, "removeAllRanges").mockImplementation(() => {
+      margin = (m.view.dom.lastElementChild as HTMLElement).style.paddingLeft;
+      clear();
+    });
+    retype(m, "character");
+    expect(margin).toBe("3.5in");
+  });
+
+  it("is left alone by a type at the same place, by typing and by a caret move", () => {
+    const m = withCaretIn(SPEECH, 0, 3);
+    expect(caretsGivenToWebKit(() => retype(m, "shot"))).toEqual([]);
+    const typed = caretsGivenToWebKit(() =>
+      typeAsWebKitGtkAims(m.editor, "x", atTheCaret(m.editor)),
+    );
+    expect(typed).not.toContain("none");
+    expect(caretsGivenToWebKit(() => caretInto(m, 3, 2))).not.toContain("none");
+  });
+
+  it("is left alone during a dead-key or Compose sequence, which clearing it would end", () => {
+    const m = withCaretIn(SPEECH, 4, 3);
+    m.view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
+    expect(caretsGivenToWebKit(() => retype(m, "dialogue"))).not.toContain("none");
+  });
+
+  it("is left alone while a range is selected or another control has focus", () => {
+    const m = withCaretIn(SPEECH, 4, 3);
+    const { doc } = m.view.state;
+    const start = textStart(doc, 4);
+    m.view.dispatch(m.view.state.tr.setSelection(TextSelection.create(doc, start, start + 3)));
+    expect(caretsGivenToWebKit(() => retype(m, "dialogue"))).not.toContain("none");
+    caretInto(m, 4, 3);
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    expect(caretsGivenToWebKit(() => retype(m, "action"))).not.toContain("none");
+    expect(document.activeElement).toBe(field);
   });
 });
 

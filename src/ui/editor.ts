@@ -30,13 +30,20 @@ import { type Jump, jumpTo, type Stop, Stops, sameStop, selectInScript } from ".
 import { ariaKeyShortcuts, GO_BACK, NEXT_REGION, PREVIOUS_REGION } from "./key-records.ts";
 import type { PageTurn } from "./paging.ts";
 import { paper, paperProps, setBlock, takeTheSelection } from "./paper.ts";
-import { firstRowFrom, Projection, type Restyle, spotTop } from "./projection.ts";
+import {
+  type Block,
+  firstRowFrom,
+  Projection,
+  type Restyle,
+  sameBlock,
+  spotTop,
+} from "./projection.ts";
 import { caretInText } from "./selection-reach.ts";
 import { closeSpellingMenu, spelling } from "./spelling.ts";
 import { placeSpellingMenu } from "./spelling-menu.ts";
 import { suggestionMenu } from "./suggestion-menu.ts";
 import { undoHistory } from "./undo.ts";
-import { type Covered, Viewport } from "./viewport.ts";
+import { type Covered, repaintCaretWhereItIs, Viewport } from "./viewport.ts";
 
 class ScriptView extends EditorView {
   reading = false;
@@ -255,6 +262,9 @@ interface Reading {
   readonly show: (reading: boolean) => void;
 }
 
+const sameBlockOrNone = (a: Block | undefined, b: Block | undefined): boolean =>
+  a === b || (!!a && !!b && sameBlock(a, b));
+
 const sameView = (a: View | undefined, b: View | undefined): boolean =>
   a?.line.element === b?.line.element &&
   a?.line.offset === b?.line.offset &&
@@ -311,6 +321,8 @@ export function mountEditor(
 
   const stops = new Stops();
 
+  const blockAt = (pos: number) => projection.block(projection.indexAt(pos));
+
   function dispatchTransaction(this: EditorView, transaction: Transaction): void {
     const applied = this.state.applyTransaction(transaction);
     if (writing() || !applied.transactions.some(changesTheScript)) {
@@ -326,6 +338,8 @@ export function mountEditor(
     const changes = transactions.filter((tr) => tr.docChanged);
     const changed = changes.length > 0;
     if (changed || (transaction.selectionSet && !isFromPointer(transaction))) drag.cancel();
+    const { head } = view.state.selection;
+    const blockWas = blockAt(head);
     const restyles = changes.flatMap((tr) => projection.apply(tr));
     if (changed) layOut();
     const restylesIndexTheNewScript = changes.length === 1;
@@ -337,6 +351,8 @@ export function mountEditor(
     try {
       view.updateState(next);
       restyling.finishDue(view);
+      if (next.selection.head === head && !sameBlockOrNone(blockWas, blockAt(head)))
+        repaintCaretWhereItIs(view);
       if (centring && viewport.centreCaret(view)) placePopups(view);
     } finally {
       centring = false;

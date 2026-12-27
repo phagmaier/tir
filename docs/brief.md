@@ -15,7 +15,7 @@ Use [architecture](architecture.md) for implementation boundaries and [technical
 
 ## Elements and keys
 
-- Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor. In the script and in every field no key types a control character: Shift+Delete with nothing selected does nothing.
+- Scene Heading, Action, Character, Parenthetical, Dialogue, Transition and Shot are writing elements; General is for interchange. Element shortcuts convert touched elements rather than inserting new ones. Enter and Tab keep their screenplay roles in the editor. When an element changes type by any route, Undo included, the caret shows at the new margin at once, not at its next blink. In the script and in every field no key types a control character: Shift+Delete with nothing selected does nothing.
 - Headings, cues, transitions and shots display in capitals without changing stored text. Parentheticals retain parentheses. A lone parenthesis counts as typed text for Tab and Backspace but as blank for paste.
 - Dual dialogue sets the caret's speech beside the next speech, or beside the one before when the next cannot pair, never parting a pair. Where the caret's cue or the next is already marked dual, it clears that mark instead. If import or editing leaves a third speech marked after a pair, it prints unpaired but the mark can still be cleared.
 - A forced break cannot split a pair. Ctrl+Enter on the first cue starts a new page with both speeches. It cannot add a break anywhere else in the pair. A break already in an imported or older draft still prints as saved; Ctrl+Enter there removes it.
@@ -329,7 +329,6 @@ The [open tasks](TASKS.md) specify delivery order. Until a task ships, the rest 
 
 ### Typing without interruption
 
-- **Caret.** After any change of element type the caret shows at the new margin at once, not at its next blink.
 - **Next speaker.** An empty Character opens suggestions when the writer makes it, as an empty Transition does: by Tab, an element key, the picker or deleting its text, never by moving the caret. List the names that have spoken in this scene before the cue, most recent first, with the last speaker moved to the end, so in an exchange Enter, Tab, Enter reaches the other speaker's dialogue. Offer names only, without extensions. With nobody yet in the scene show nothing. Typing a letter returns to the usual list, ranked by use. Tab on the empty cue still makes it a Transition; Escape closes the list and leaves the cue empty.
 - **Extensions and times.** Offer `(CONT’D)` among the cue extensions, first when the cue's speaker also spoke last in the scene and otherwise last among those not yet used. Never offer it twice when the draft uses a straight apostrophe. Tir still never adds one by itself in the draft. Add DAWN and DUSK after EVENING, and SAME after CONTINUOUS.
 - **Room below the line.** With typewriter scrolling off, an edit at the caret keeps four script lines, at the current zoom, between the caret's line and the status bar or the window's foot in Focus mode, as far as the page scrolls and never more than a quarter of the usable height. The edits are those that move typewriter scrolling. Clicking, arrows, selection, jumps, Find and a reopened place keep today's margin. A suggestion list that doesn't fit in that room still opens above the line.
@@ -357,6 +356,7 @@ Typing in a draft before GitHub answers, when the other computer has changed the
 
 ## Known limits and verification gaps
 
+- **Caret after a type change:** If the caret was due to blink off at the very moment its element changes type, it stays off for that blink, about 0.6 s, then shows at the new margin. [WebKitGTK gives a page no way to restart the blink](findings.md#caret-paint-and-blinking).
 - **Scenes pane:** A heading of spaces alone is named as text, not “Empty heading”, by its row and by Move scene's choices. Hiding the docked pane by its button while a row has focus [leaves focus on the page body](findings.md#focus-and-accessibility), not the script.
 - **Unreadable projects:** A library holding a project whose `project.json` and draft Tir can't read pauses its own backup. Tir backs the folder up as it is, then takes GitHub's copy for damaged at the next change from another computer and brings nothing in.
 - **Interchange:** Fountain warnings use Tir's reader, not other apps; see [reader differences](findings.md#character-cues-and-other-readers). PDF refuses shaping-dependent text and unsupported glyphs.

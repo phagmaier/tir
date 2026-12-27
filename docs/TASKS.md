@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T268
-- Last done: T267
+- Next: T269
+- Last done: T268
 - Last review: M35 through `f204be0`; fixes in `49ff6e7`
 
 ## Working through the list
@@ -22,11 +22,6 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 ## M36 — Fix two bugs and speed up typing
 
 Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scenes pane](brief.md#scenes-pane).
-
-- [ ] T268 — Show the caret at the new margin as soon as an element changes type
-  - Spec: Caret. Files: `src/ui/{commands,editor,viewport}.ts`; `commands`, `editor` tests.
-  - Now: on a new line after Dialogue, Tab or Ctrl+3 makes a Character, but WebKit goes on painting the caret at the Action margin (x 590, not 782) until it next blinks on, about 0.8 s later. Clearing the DOM selection and setting it again on the next frame fixed Tab in the live page.
-  - Done when: captures taken over the first 500 ms after Tab, Ctrl+3, the picker and Undo show the caret at the new margin and never at the old one, for each pair of types whose margins differ. Focus, scroll position, undo steps, stored bold or italic, suggestions and a Compose sequence are unaffected. Check once on Hyprland too: the bug has only been seen on X11.
 
 - [ ] T269 — Stop clipping scene headings, and centre the bookmark icon
   - Spec: Headings. Files: `src/ui/sidebar.css`; the `sidebar` flow.

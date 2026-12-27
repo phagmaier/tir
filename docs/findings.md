@@ -166,6 +166,13 @@ Hold the script with `setWritable(false)`; inert regions alone are not enough.
 - WebKitGTK 2.54.2's native drag selection fails in the window and the preview alike: held at an edge it doesn't scroll, and its DOM selection runs out of the script to the window's end, so highlight and Copy disagree. [Drag selection](../src/ui/drag-selection.ts) keeps the selection in the script and scrolls the right root. In the preview the script takes the DOM selection before ProseMirror handles the press, and a focusable script (`tabindex="-1"`) keeps Tab order; focusing the preview's root instead sent Tab to Restore.
 - With the primary button held over text, wheel events could arrive without scrolling; a gesture-scoped listener avoids the stall. In the [cross-page check](development.md#desktop-ui-checks), `===` in a plain-text copy is expected with [`?fixture=spike`](../src/ui/development.ts), where every later scene has a forced break.
 
+#### Caret paint and blinking
+
+Recorded from the screen, since `page.picture()` leaves the caret out: X11 at 60 frames a second with `ffmpeg-full`'s `x11grab` (nixpkgs' plain `ffmpeg` lacks it) and Hyprland with `grim`. Both showed the late caret. The causes come from the WebKitGTK 2.54.3 source.
+
+- When only a paragraph's padding changes, the DOM selection doesn't, so WebKit goes on painting the caret at the old place until it blinks off, for up to half a second in these recordings, and shows it at the new one only when it next blinks on. Clearing the selection and setting it again in the same task makes WebKit place the caret again at its next rendering update. The caret and the element's text then move in the same frame, focus stays and one `selectionchange` follows. Forcing layout first makes no difference.
+- A selection set by script takes effect after the blink has been serviced in the same rendering update. If the caret is due to blink off in that update, the blink takes up the new place first, WebKit no longer sees a move and doesn't restart the blink, and the caret comes back at the new place about 670 ms later. Key presses had to land within some 20 ms of the 1.2 s blink to show it. Redrawing the paragraph instead of resetting the selection did the same. Taking the selection away for a frame might avoid it, but a key pressed in that frame would have nowhere to go.
+
 ### Mutation checks
 
 - In [projection](../src/ui/projection.ts), node identity alone found the changed elements in the cases tried. Rewrapping often changes several of `start`, `xIn`, `gapAbovePx` and `endBefore` together; dropping **all four** comparisons lost [parenthetical redraws outside the edit](../src/ui/projection.test.ts).

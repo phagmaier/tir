@@ -57,14 +57,30 @@ export function outOfSightBy(start: number, end: number, min: number, max: numbe
   return 0;
 }
 
-function headAsWebKitShowsIt(view: EditorView): Box | undefined {
+function selectionInFocusedScript(view: EditorView) {
   const selection = document.getSelection();
   const node = selection?.focusNode;
   if (!selection || !node || !view.dom.contains(node) || !view.hasFocus()) return undefined;
+  return { selection, node };
+}
+
+function headAsWebKitShowsIt(view: EditorView): Box | undefined {
+  const shown = selectionInFocusedScript(view);
+  if (!shown) return undefined;
+  const { selection, node } = shown;
   const range = selection.isCollapsed ? selection.getRangeAt(0) : document.createRange();
   if (!selection.isCollapsed) range.setStart(node, selection.focusOffset);
   const box = range.getBoundingClientRect();
   return box.height > 0 ? box : undefined;
+}
+
+export function repaintCaretWhereItIs(view: EditorView): void {
+  const shown = selectionInFocusedScript(view);
+  if (!shown?.selection.isCollapsed || view.composing) return;
+  const { selection, node } = shown;
+  const { focusOffset: offset } = selection;
+  selection.removeAllRanges();
+  selection.collapse(node, offset);
 }
 
 function caretBox(view: EditorView): Box {
