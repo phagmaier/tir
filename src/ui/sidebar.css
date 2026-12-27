@@ -14,6 +14,10 @@
   border-radius: var(--r);
   font-weight: 600;
 }
+.show-bookmarks {
+  display: grid;
+  place-items: center;
+}
 .scene-count:not([hidden]) {
   display: flex;
   flex-direction: column;
@@ -89,6 +93,8 @@ html:not(.title-page-shown, .version-shown) .scene[aria-current] {
 }
 .scene :is(.no, .pg, .time) {
   color: var(--muted);
+}
+.scene :is(.no, .pg) {
   white-space: nowrap;
 }
 html:not(.title-page-shown, .version-shown) .scene[aria-current] .no {

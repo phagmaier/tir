@@ -123,7 +123,7 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
     rows: () =>
       buttons().map((button) => ({
         number: button.querySelector(".no")?.textContent,
-        heading: button.querySelector(".hd")?.textContent,
+        heading: asWritten(button.querySelector(".hd")?.textContent),
         page: button.querySelector(".pg")?.textContent,
         label: button.getAttribute("aria-label"),
       })),
@@ -180,13 +180,16 @@ function sidebarOver(elements: readonly Element[], { zoom = 1 } = {}) {
           : [
               {
                 number: button.querySelector(".no")?.textContent,
-                heading: button.querySelector(".hd")?.textContent,
+                heading: asWritten(button.querySelector(".hd")?.textContent),
                 page: button.querySelector(".pg")?.textContent,
               },
             ],
       ),
   };
 }
+
+const asWritten = (text: string | null | undefined) =>
+  text?.replaceAll("\u2060", "").replaceAll("\u00a0", " ");
 
 const numbersShown = (rows: readonly { number: string | null | undefined }[]) =>
   rows.map((row) => Number(row.number));
@@ -241,7 +244,7 @@ describe("the scene sidebar", () => {
 
   it("keeps only the final dash and time together, including after a heading changes", async () => {
     const sidebar = sidebarOver([heading("|INT. NORTH-WEST WING - OFFICE - LATE NIGHT")]);
-    expect(sidebar.row(1).querySelector(".hd .time")?.textContent).toBe("- LATE NIGHT");
+    expect(asWritten(sidebar.row(1).querySelector(".hd .time")?.textContent)).toBe("- LATE NIGHT");
     expect(sidebar.row(1).getAttribute("aria-label")).toBe(
       "Scene 1: INT. NORTH-WEST WING - OFFICE - LATE NIGHT, page 1",
     );
@@ -249,6 +252,22 @@ describe("the scene sidebar", () => {
     await painted();
     expect(sidebar.row(1).querySelector(".hd .time")?.textContent).toBeFalsy();
     expect(sidebar.rows()[0]?.heading).toBe("INT. NORTH-WEST WING");
+  });
+
+  it("lets a heading break before its dash and time but nowhere inside them", () => {
+    const { list } = sidebarOver([
+      heading("|INT. NORTH-WEST WING - LATE  NIGHT "),
+      heading("EXT. PIER - PRE-DAWN/DAY"),
+      heading("INT. BOAT"),
+    ]);
+    const parts = [...list.querySelectorAll(".hd")].map((shown) =>
+      [...shown.childNodes].map((part) => part.textContent),
+    );
+    expect(parts).toEqual([
+      ["INT. NORTH-WEST WING ", "-\u2060\u00a0LATE\u00a0NIGHT"],
+      ["EXT. PIER ", "-\u2060\u00a0PRE\u2060-\u2060DAWN\u2060/\u2060DAY"],
+      ["INT. BOAT", ""],
+    ]);
   });
 
   it("shows an empty list for a script with no scene heading", () => {

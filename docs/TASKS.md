@@ -4,8 +4,8 @@ From a review of Tir at `49ff6e7` on 27 December 2026. The writer accepted every
 
 ## Status
 
-- Next: T269
-- Last done: T268
+- Next: T270
+- Last done: T269
 - Last review: M35 through `f204be0`; fixes in `49ff6e7`
 
 ## Working through the list
@@ -22,11 +22,6 @@ Pixel figures below were measured at 1440 × 900, 100% zoom, Standard text, in W
 ## M36 — Fix two bugs and speed up typing
 
 Spec: [Typing without interruption](brief.md#typing-without-interruption), [Scenes pane](brief.md#scenes-pane).
-
-- [ ] T269 — Stop clipping scene headings, and centre the bookmark icon
-  - Spec: Headings. Files: `src/ui/sidebar.css`; the `sidebar` flow.
-  - Now: `EXT. HALVARD HARBOR - NIGHT` loses part of its last letter instead of wrapping. In a 150-scene draft this clips 9 headings at a 220 px pane, 5 at 230 px and 3 at 240 px. `display: inline-block` on `.scene .time` brought all three to 0. The bookmark icon sits 2.5 px above the centre of its row because `.scenes-head button` doesn't centre an icon.
-  - Done when: no heading's `scrollWidth` exceeds its `clientWidth` from 220 to 480 px at each interface size, headings still stop at two lines, the dash stays with its time, and the icon's centre is within 0.5 px of the Scenes label's.
 
 - [ ] T270 — Suggest the next speaker on an empty cue
   - Spec: Next speaker, [autocomplete](brief.md#autocomplete), [formatting check](brief.md#formatting-check), [design](design.md#writing-aids). Files: `src/core/suggestions.ts`, `src/ui/autocomplete.ts`; `suggestions`, `autocomplete`, `formatting-check` tests.

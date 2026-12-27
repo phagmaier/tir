@@ -135,7 +135,7 @@ Scenes match exactly as in Compare with, so one with nothing but its heading in 
 
 Each Scene Heading, including an empty one, contributes a scene. Scene numbers here are navigation only, not production numbers. The sidebar shows the starting page and follows the caret's scene. Collapse it entirely, not to a rail.
 
-Show Title page above the scene list. Show up to two lines of each heading, keeping the full heading accessible. Keep the time of day with its dash. Remember whether the writer wants the sidebar docked. In a narrow window start with it closed; Scenes opens it over the page. Dismiss it on a jump, Escape or moving outside it, without changing the docked preference.
+Show Title page above the scene list. Show up to two lines of each heading, wrapping rather than clipping a letter, with an ellipsis where more is left, and keep the full heading accessible. Keep the time of day with its dash. Remember whether the writer wants the sidebar docked. In a narrow window start with it closed; Scenes opens it over the page. Dismiss it on a jump, Escape or moving outside it, without changing the docked preference.
 
 Drag the docked pane's right edge to resize Scenes and Dialogue from 220 to 480 px. Save the width on release, per machine; Escape during the drag puts it back. Tab past the list to resize with Left and Right in 16 px steps or Home and End to the limits. Enter or a double click resets to 280 px. Stop at the space left for the pane beside the paper at 100%: dock at a window width of the saved width plus 860 px. The overlay has no handle and uses the saved width up to the window's width less 48 px, without changing the preference.
 
@@ -344,7 +344,6 @@ Typing in a draft before GitHub answers, when the other computer has changed the
 
 ### Scenes pane
 
-- **Headings.** Every heading that needs a second line wraps to it. The time of day and its dash stay together, and no letter is clipped at any pane width or interface size.
 - **Count.** The filter's placeholder carries the number of scenes, “Filter 108 scenes”, “Filter 1 scene”, or “Filter scenes” without any. While filtering, “8 of 108” sits inside the field's right end before the clear button, and typed text never runs under it. The head loses its count and stays one row at every pane width. The field's accessible name stays “Filter scenes”, with the count as its description. Filtering still never moves the field or the list.
 - **Drag to move.** Drag a scene row to move its scene, wherever [Move scene](#moving-scenes) is available and no filter is set. A press that moves less than 5 px is still a click. While dragging, a line shows where the scene would land, the list scrolls near its ends and the script stays still. Dropping does exactly what **Move** does, in one undo step. Escape, dropping outside the list, dropping in the scene's own place, losing the pointer or a change to the script leaves everything as it was. Right-click and Shift+F10 stay as the keyboard route.
 

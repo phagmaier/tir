@@ -34,6 +34,11 @@ const BOOKMARK_ADDED =
   "Bookmark added. Your backup and your other computers get it with the draft.";
 const NOT_WHILE_READING = "To add a bookmark, go back to writing first.";
 
+const SPACES = /\s+/gu;
+const BESIDE_PUNCTUATION = /(?!^)(?=\p{P})|(?<=\p{P})/gu;
+const NO_BREAK_SPACE = "\u00a0";
+const WORD_JOINER = "\u2060";
+
 interface Row {
   readonly button: HTMLButtonElement;
   readonly heading: Text;
@@ -53,6 +58,10 @@ function sceneRow(number: number): { readonly item: HTMLLIElement; readonly row:
   const item = el("li");
   item.append(row.button);
   return { item, row };
+}
+
+function withoutLineBreaks(time: string): string {
+  return time.trim().replace(SPACES, NO_BREAK_SPACE).replace(BESIDE_PUNCTUATION, WORD_JOINER);
 }
 
 function sceneLabel(number: number, { heading, page }: Scene): string {
@@ -261,7 +270,7 @@ class SceneList {
       const dash = scene.heading.lastIndexOf(" - ");
       const split = dash < 0 ? scene.heading.length : dash + 1;
       const place = scene.heading.slice(0, split);
-      const time = scene.heading.slice(split);
+      const time = withoutLineBreaks(scene.heading.slice(split));
       if (row.heading.data !== place) row.heading.data = place;
       if (row.time.data !== time) row.time.data = time;
       this.showMatch(index, scene.heading);
